@@ -7,6 +7,7 @@ internal static class SortedQueries
         ReadOnlyViews();
         CaseInsensitiveKeys();
         RemoveAndRebalance();
+        DelegateComparer();
     }
 
     private static void ReadOnlyViews()
@@ -94,5 +95,27 @@ internal static class SortedQueries
             digest = unchecked(digest * 31 + entry.Key);
         }
         Console.WriteLine(digest);
+    }
+
+    private static void DelegateComparer()
+    {
+        Comparer<int> descending = new Descending();
+        Console.WriteLine(descending.Compare(-1, 3) > 0);
+        Console.WriteLine(Comparer<int>.Default.Compare(-1, 3) < 0);
+        int direction = -1;
+        var byLength = Comparer<string>.Create((left, right) => direction * left.Length.CompareTo(right.Length));
+        var words = new SortedDictionary<string, long>(byLength)
+        {
+            { "a", 1 }, { "four", 4 }, { "two", 3 }
+        };
+        GC.Collect();
+        Console.WriteLine(byLength.Compare("a", "two") > 0);
+        Console.WriteLine(words.Comparer.Compare("a", "two") > 0);
+        Console.WriteLine(string.Join("|", words.Keys.ToArray()));
+        Console.WriteLine(words["abc"]);
+        try { words.Add("same", 0); }
+        catch (ArgumentException) { Console.WriteLine("duplicate length"); }
+        try { Comparer<int>.Create(null!); }
+        catch (ArgumentNullException) { Console.WriteLine("null comparison"); }
     }
 }

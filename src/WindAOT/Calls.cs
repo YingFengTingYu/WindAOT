@@ -166,6 +166,7 @@ internal sealed partial class MethodEmitter
         if (op == Code.Callvirt && receiver is { } selfInterface && owner.Framework() &&
             (owner.FullName == "System.IDisposable" ||
              owner.GetElementType().FullName is "System.Collections.Generic.IEqualityComparer`1" or "System.Collections.Generic.IComparer`1" ||
+             c.Windows && call.Name == "Compare" && owner.GetElementType().FullName == "System.Collections.Generic.Comparer`1" ||
              c.Windows && owner.FullName == "System.Threading.SynchronizationContext" && call.Name == "Post" || c.Windows &&
                 (owner.Namespace.StartsWith("System.Collections", StringComparison.Ordinal) ||
                  owner.Namespace == "System.Linq") && owner.Name.StartsWith('I') && owner.Definition().IsInterface))
