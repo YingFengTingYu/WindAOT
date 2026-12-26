@@ -53,6 +53,7 @@ static class Program
 
     static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--leaf-poll") return LeafPolling.Run();
         if (args.Length != 0) Shutdown(true);
         // A beforefieldinit initializer may first run on the worker.
         int owner = Environment.CurrentManagedThreadId;

@@ -12,7 +12,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
             .OrderByDescending(p => Version.TryParse(Path.GetFileName(p), out var v) ? v : new Version())
             .FirstOrDefault() ?? throw new Exception($"No {marker} in {path}.");
 
-    internal void Msvc(string cwd, IEnumerable<string> sources)
+    internal void Msvc(string cwd, IEnumerable<string> sources, bool diagnostics = true)
     {
         string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
         string vswhere = Path.Combine(programFiles, "Microsoft Visual Studio", "Installer", "vswhere.exe");
@@ -33,8 +33,11 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
         var args = new List<string> { "/nologo", "/O2", "/permissive-", "/utf-8", "/std:c++14",
             "/GR-", windows ? "/EHsc" : "/EHs-c-", "/Fe:program.exe" };
         if (windows)
-            args.AddRange(["/bigobj", "/DWINDAOT_DIAGNOSTICS", "ole32.lib", "oleaut32.lib", "user32.lib", "advapi32.lib",
+        {
+            if (diagnostics) args.Add("/DWINDAOT_DIAGNOSTICS");
+            args.AddRange(["/bigobj", "ole32.lib", "oleaut32.lib", "user32.lib", "advapi32.lib",
                 "shell32.lib", "shlwapi.lib", "xmllite.lib", "bcrypt.lib", "uuid.lib", "urlmon.lib", "winhttp.lib"]);
+        }
         if (stress) args.Add("/DWINDAOT_GC_STRESS");
         if (gcStats) args.Add("/DWINDAOT_GC_STATS=1");
         Run(cwd, Path.Combine(bin, "cl.exe"), args.Concat(sources), env);

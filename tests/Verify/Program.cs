@@ -1,7 +1,7 @@
 using System.Text.Json;
 using static ProcessRunner;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly string Root = FindRoot();
     private static readonly string Configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
@@ -306,6 +306,7 @@ internal static class Program
                 }
                 if (project == "Workers")
                 {
+                    CheckLeafPolling(directory + "-release", dll, target, tools);
                     for (int attempt = 0; attempt < 8; ++attempt)
                     {
                         var failed = tools.CheckGcStats(project, Run(directory, native, ["fail"], expected: 134, timeout: 10_000));
