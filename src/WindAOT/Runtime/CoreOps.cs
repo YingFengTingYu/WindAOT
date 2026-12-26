@@ -52,6 +52,15 @@ internal static partial class RuntimeText
             for (uint32_t i = 0; i < text->length; ++i) h = h * 31u + folded(char_at(text, i));
             return h;
         }
+        static uint32_t span_text_hash(const byte* view, bool ignore_case) {
+            const byte* p = span_ptr(view);
+            uint32_t h = 0;
+            for (uint32_t i = 0; i < span_length(view); ++i) {
+                uint16_t unit = load<uint16_t>(p + size_t(i) * 2);
+                h = h * 31u + (ignore_case ? folded(unit) : unit);
+            }
+            return h;
+        }
         template<class T> static bool scalar_equal(T a, T b) { return a == b; }
         template<> inline bool scalar_equal(float a, float b) { return a == b || (std::isnan(a) && std::isnan(b)); }
         template<> inline bool scalar_equal(double a, double b) { return a == b || (std::isnan(a) && std::isnan(b)); }

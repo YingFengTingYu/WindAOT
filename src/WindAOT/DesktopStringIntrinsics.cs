@@ -42,6 +42,14 @@ internal sealed partial class MethodEmitter
         {
             switch (name)
             {
+                case "GetHashCode" when self.HasValue && (p.Length == 0 ||
+                    p.Length == 1 && p[0].FullName == "System.StringComparison"):
+                    if (p.Length > 0) Guard($"{X()} > 5u", "ArgumentException");
+                    return Return($"key_text_hash({r}, {(p.Length == 0 ? "false" : $"({X()} & 1u) != 0")})");
+                case "GetHashCode" when !self.HasValue && p.Length is 1 or 2 && Meta.Span(p[0]) &&
+                    (p.Length == 1 || p[1].FullName == "System.StringComparison"):
+                    if (p.Length == 2) Guard($"{X(1)} > 5u", "ArgumentException");
+                    return Return($"span_text_hash(addr({X()}), {(p.Length == 1 ? "false" : $"({X(1)} & 1u) != 0")})");
                 case "GetPinnableReference": return Return($"data({r})");
                 case "IsNullOrWhiteSpace": return Return($"is_blank({X()})");
                 case "CreateFromChar" when p.Length == 1: return Return($"char_string(uint16_t({X()}))");
@@ -110,14 +118,19 @@ internal sealed partial class MethodEmitter
                     string sep = name == "Concat" ? "nullptr" : p[0].MetadataType == MetadataType.Char ? Temp(Core.String, $"char_string({X()})").Name : X();
                     Check();
                     return Return($"{join.Name}({sep}, {X(a.Length - 1)})");
-                case "Format" when p.Length == 2 && p[0].MetadataType == MetadataType.String && p[1].MetadataType == MetadataType.Object:
-                    Guard($"!{X()}", "ArgumentNullException");
-                    return Return($"format_objects({X()}, addr({X(1)}), 1u)");
+                case "Format" when p.Length is >= 2 and <= 5 && p[^1].MetadataType == MetadataType.Object:
+                    int format = p[0].FullName == "System.IFormatProvider" ? 1 : 0;
+                    if (p[format].MetadataType != MetadataType.String ||
+                        p.Skip(format + 1).Any(t => t.MetadataType != MetadataType.Object)) return false;
+                    Guard($"!{X(format)}", "ArgumentNullException");
+                    string args = string.Join(", ", a.Skip(format + 1).Select(v => v.Name));
+                    return Return($"format_objects({X(format)}, reinterpret_cast<const byte*>(std::initializer_list<Ref>{{{args}}}.begin()), {p.Length - format - 1}u)");
                 case "Format" when p[^1].IsArray:
                     string pack = X(a.Length - 1);
-                    NotNull(a[^1]);
+                    Guard($"!{pack} || !{X(a.Length - 2)}", "ArgumentNullException");
                     return Return($"format_objects({X(a.Length - 2)}, data({pack}), {pack}->length)");
                 case "Format" when Meta.Span(p[^1]):
+                    Guard($"!{X(a.Length - 2)}", "ArgumentNullException");
                     string items = $"addr({X(a.Length - 1)})";
                     return Return($"format_objects({X(a.Length - 2)}, span_ptr({items}), span_length({items}))");
             }

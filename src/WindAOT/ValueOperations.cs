@@ -22,7 +22,7 @@ internal sealed partial class Compiler
     internal string ValueOp(string op, TypeReference type, string x, string? y = null, string ignore = "false")
     {
         var kind = Category(type);
-        bool hash = op == "hash", equal = op == "eq";
+        bool hash = op == "hash", equal = op is "eq" or "field_eq";
         if (kind == Kind.Reference)
         {
             if (type.MetadataType == MetadataType.String)
@@ -59,7 +59,7 @@ internal sealed partial class Compiler
             sb.AppendLine(prototype + " {");
             var methodName = hash ? "GetHashCode" : equal ? "Equals" : "CompareTo";
             var env = new Binding(type);
-            var method = type.Framework() ? null : type.Definition().Methods.FirstOrDefault(m =>
+            var method = type.Framework() || op == "field_eq" ? null : type.Definition().Methods.FirstOrDefault(m =>
                 m.Name == methodName && !m.IsStatic && m.HasBody && m.Parameters.Count == (hash ? 0 : 1) &&
                 (hash || env.Bind(m.Parameters[0].ParameterType).Key() == type.Key()));
             if (method != null)
@@ -104,6 +104,35 @@ internal sealed partial class Compiler
 
 internal sealed partial class MethodEmitter
 {
+    // A constrained call to Object.Equals selects an object override, not
+    // Equals(T). The default implementation compares values of the same type.
+    private void ConstrainedEquals(TypeReference type, Value receiver, Value other)
+    {
+        NotNull(receiver);
+        string address = Pointer(receiver);
+        string? hasValue = null;
+        if (type is GenericInstanceType g && g.ElementType.FullName == "System.Nullable`1")
+        {
+            hasValue = $"load<uint8_t>({address})";
+            address += $" + {c.Describe(type).Fields["value"].Offset}";
+            type = g.GenericArguments[0];
+        }
+        var method = type.Framework() ? null : type.Definition().Methods.FirstOrDefault(m =>
+            m.IsVirtual && !m.IsNewSlot && m.Name == "Equals" && m.Parameters.Count == 1 &&
+            m.Parameters[0].ParameterType.MetadataType == MetadataType.Object &&
+            m.ReturnType.MetadataType == MetadataType.Boolean);
+        string expression;
+        if (method != null)
+            expression = $"{c.Request(method, new Binding(type)).Name}({address}, {other.Name})";
+        else
+        {
+            string a = $"load<{c.Storage(type)}>({address})", b = $"load<{c.Storage(type)}>(data({other.Name}))";
+            expression = $"{other.Name} && {other.Name}->type == {c.Describe(type).Name} && ({c.ValueOp("field_eq", type, a, b)})";
+        }
+        Push(Core.Boolean, hasValue == null ? expression : $"{hasValue} ? ({expression}) : !{other.Name}");
+        Check();
+    }
+
     private bool ValueIntrinsic(string name, Binding env, TypeReference result, TypeReference[] p, Value[] a, Value? self, bool create)
     {
         var owner = env.Owner;

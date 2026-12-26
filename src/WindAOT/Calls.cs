@@ -62,6 +62,11 @@ internal sealed partial class MethodEmitter
             }
             if (c.Category(constraint) == Kind.Value || IsNumber(c.Category(constraint)))
             {
+                if (owner.FullName == "System.Object" && call.Name == "Equals" && p.Length == 1)
+                {
+                    ConstrainedEquals(constraint, address, args[0]);
+                    return;
+                }
                 if (owner.FullName == "System.Object" && call.Name == "GetHashCode")
                 {
                     Push(result, c.ValueOp("hash", constraint, $"load<{c.Storage(constraint)}>({Pointer(address)})"));
