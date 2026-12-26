@@ -1,6 +1,7 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using System.Text;
+using System.Text.Json.Serialization;
 using static WindAOT.JsonModel;
 
 namespace WindAOT;
@@ -86,7 +87,8 @@ internal sealed partial class Compiler
         }
     }
 
-    private sealed record JsonMember(MethodDefinition Getter, TypeReference Value, string Original, string Camel, int Order);
+    private sealed record JsonMember(MethodDefinition Getter, TypeReference Value, string Original, string Camel,
+        int Order, JsonIgnoreCondition? Ignore);
 
     private List<JsonMember> JsonProperties(TypeReference type)
     {
@@ -113,11 +115,16 @@ internal sealed partial class Compiler
                     throw new Diagnostic($"Unsupported non-public JSON getter '{p}'.");
                 continue;
             }
+            var value = binding.Bind(p.PropertyType);
+            JsonIgnoreCondition? rule = null;
             if (Attribute(p, "JsonIgnore") is { } ignore)
             {
                 var condition = ignore.Properties.FirstOrDefault(v => v.Name == "Condition");
-                if (condition.Name == null || Convert.ToInt32(condition.Argument.Value) == 1) continue;
-                if (Convert.ToInt32(condition.Argument.Value) != 0)
+                rule = condition.Name == null ? JsonIgnoreCondition.Always : (JsonIgnoreCondition)Convert.ToInt32(condition.Argument.Value);
+                if (rule == JsonIgnoreCondition.Always) continue;
+                if (rule == JsonIgnoreCondition.WhenWritingNull && Category(value) != Kind.Reference && !IsJsonNullable(value))
+                    throw new Diagnostic($"Cannot ignore null on non-nullable JSON property '{p}'.");
+                if (rule is not (JsonIgnoreCondition.Never or JsonIgnoreCondition.WhenWritingNull or JsonIgnoreCondition.WhenWritingDefault))
                     throw new Diagnostic($"Unsupported JSON ignore condition on '{p}'.");
             }
             CheckJsonAttributes(p, "JsonIgnoreAttribute", "JsonIncludeAttribute", "JsonPropertyNameAttribute",
@@ -126,9 +133,48 @@ internal sealed partial class Compiler
                 throw new Diagnostic($"Invalid JSON property name on '{p}'.");
             var (original, camel) = Names(p);
             int order = Attribute(p, "JsonPropertyOrder")?.ConstructorArguments[0].Value is int n ? n : 0;
-            properties.Add(new(getter, binding.Bind(p.PropertyType), original, camel, order));
+            properties.Add(new(getter, value, original, camel, order, rule));
         }
         return properties;
+    }
+
+    private static bool IsJsonNullable(TypeReference type) =>
+        type is GenericInstanceType g && g.ElementType.FullName == "System.Nullable`1";
+
+    // Test the stored getter result, without boxing or invoking the getter
+    // again. A present Nullable<T> is never default, even if its payload is 0.
+    private void JsonDefaultTest(ILProcessor il, VariableDefinition value)
+    {
+        var type = value.VariableType;
+        Kind kind = Category(type);
+        if (IsJsonNullable(type))
+        {
+            il.Emit(OpCodes.Ldloca, value);
+            il.Emit(OpCodes.Call, new MethodReference("get_HasValue", Core.Boolean, type) { HasThis = true });
+            il.Emit(OpCodes.Ldc_I4_0);
+        }
+        else if (kind == Kind.Value)
+        {
+            il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Ldc_I4, (int)Managed.JsonDefaultKind.Struct);
+            return;
+        }
+        else
+        {
+            il.Emit(OpCodes.Ldloc, value);
+            switch (kind)
+            {
+                case Kind.Reference: il.Emit(OpCodes.Ldnull); break;
+                case Kind.I4: il.Emit(OpCodes.Ldc_I4_0); break;
+                case Kind.I8: il.Emit(OpCodes.Ldc_I8, 0L); break;
+                case Kind.F4: il.Emit(OpCodes.Ldc_R4, 0f); break;
+                case Kind.F8: il.Emit(OpCodes.Ldc_R8, 0d); break;
+                default: throw new Diagnostic($"Unsupported JSON property type '{type}'.");
+            }
+        }
+        il.Emit(OpCodes.Ceq);
+        il.Emit(OpCodes.Ldc_I4, (int)(kind == Kind.Reference || IsJsonNullable(type) ?
+            Managed.JsonDefaultKind.Null : Managed.JsonDefaultKind.Zero));
     }
 
     private string JsonObjectWriter(TypeReference type)
@@ -161,20 +207,31 @@ internal sealed partial class Compiler
         il.Emit(OpCodes.Call, Helper("BeginObject"));
         foreach (var member in properties.OrderBy(p => p.Order))
         {
-            il.Emit(OpCodes.Ldarg_0);
-            il.Emit(OpCodes.Ldstr, member.Original);
-            il.Emit(OpCodes.Ldstr, member.Camel);
-            il.Emit(OpCodes.Call, Helper("Name"));
-            il.Emit(OpCodes.Ldarg_0);
+            var next = Instruction.Create(OpCodes.Nop);
+            var value = new VariableDefinition(member.Value);
+            write.Body.Variables.Add(value);
             if (reference) il.Emit(OpCodes.Ldarg_1);
             else il.Emit(OpCodes.Ldarga, write.Parameters[1]);
             MethodReference getter = type is GenericInstanceType
                 ? new MethodReference(member.Getter.Name, member.Getter.ReturnType, type) { HasThis = true }
                 : member.Getter;
             il.Emit(reference ? OpCodes.Callvirt : OpCodes.Call, getter);
+            il.Emit(OpCodes.Stloc, value);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldc_I4, member.Ignore.HasValue ? (int)member.Ignore.Value : -1);
+            JsonDefaultTest(il, value);
+            il.Emit(OpCodes.Call, Helper("Omit"));
+            il.Emit(OpCodes.Brtrue, next);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldstr, member.Original);
+            il.Emit(OpCodes.Ldstr, member.Camel);
+            il.Emit(OpCodes.Call, Helper("Name"));
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldloc, value);
             var put = new GenericInstanceMethod(Helper("Write"));
             put.GenericArguments.Add(member.Value);
             il.Emit(OpCodes.Call, put);
+            il.Append(next);
         }
         il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Call, Helper("EndObject"));

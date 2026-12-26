@@ -1,7 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace WindAOT.Managed;
+
+internal enum JsonDefaultKind { Null, Zero, Struct }
 
 // One buffer per call. The compiler binds each Write<T> to a typed writer.
 // Only an object slot needs a switch on the runtime type.
@@ -12,12 +15,14 @@ internal sealed partial class JsonOutput(int flags) : JsonText
     private readonly bool camelCase = (flags & 1) != 0;
     private readonly bool stringEnums = (flags & 2) != 0;
     private readonly bool indented = (flags & 4) != 0;
+    private readonly JsonIgnoreCondition defaultIgnore = (JsonIgnoreCondition)(flags >> 4);
 
     internal static string Serialize<T>(T value, int flags)
     {
-        if ((flags & ~7) != 0)
-            throw new NotSupportedException("Unsupported JSON serialization options.");
         var output = new JsonOutput(flags);
+        if ((flags & 8) != 0 || output.defaultIgnore is not (JsonIgnoreCondition.Never or
+            JsonIgnoreCondition.WhenWritingDefault or JsonIgnoreCondition.WhenWritingNull))
+            throw new NotSupportedException("Unsupported JSON serialization options.");
         output.Write(value);
         return Encoding.ASCII.GetString(output.buffer.GetBuffer(), 0, checked((int)output.buffer.Length));
     }
@@ -95,6 +100,14 @@ internal sealed partial class JsonOutput(int flags) : JsonText
     }
     internal void Unsupported(object value) =>
         throw new NotSupportedException("Unsupported JSON runtime type " + value.GetType().Name);
+    internal bool Omit(int condition, bool isDefault, JsonDefaultKind kind)
+    {
+        var rule = condition < 0 ? defaultIgnore : (JsonIgnoreCondition)condition;
+        if (rule == JsonIgnoreCondition.WhenWritingDefault && kind == JsonDefaultKind.Struct)
+            throw new NotSupportedException("Default comparison for a custom JSON value type is unavailable.");
+        return isDefault && (rule == JsonIgnoreCondition.WhenWritingDefault ||
+            rule == JsonIgnoreCondition.WhenWritingNull && kind == JsonDefaultKind.Null);
+    }
     internal void Name(string original, string camel)
     {
         Item();
