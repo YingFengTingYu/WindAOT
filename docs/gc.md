@@ -62,7 +62,9 @@ $gc | Select-Object allocations, allocated_bytes, collections, max_pause_ns, pea
 
 ### 根与堆锁
 
-[MethodEmitter.cs](../src/WindAOT/MethodEmitter.cs) 按方法注册参数、局部变量和临时槽位。IL 求值栈弹出一个值后，槽内的引用仍可能存活到方法返回。评估缩短生命周期时，需要同时检查调用实参、控制流汇合、异常边、`GC.KeepAlive`、包含引用的值类型、回调重入和 `NativeWait` 期间的根。只看 `interior_hits` 无法判断一个根是否可删，目标也可能已经通过普通引用标记。
+[MethodEmitter.cs](../src/WindAOT/MethodEmitter.cs) 按方法注册参数、局部变量和临时槽位。[ReferenceSlots.cs](../src/WindAOT/ReferenceSlots.cs) 复用求值栈上由表达式初始化的临时对象引用。一条 IL 指令弹出实参后仍可能分配、调用或让出堆锁，因此只在整条指令生成完毕后清空已消费的槽。`dup` 和类型转换仍在用的同名槽保持有效。跨块跳转先完成目标参数的并行复制，再释放原槽。
+
+局部变量、结构体、托管内部指针、异常保存槽和块参数仍独立注册。跳到异常处理代码时，失效的临时槽可能保留到重用或方法返回。[测试](../tests/Handles/TemporaryRoots.cs) 在调用、分支、初始化器和内部指针的使用过程中强制回收，并单独用弱引用检查最后一次使用后的释放。JIT 也可能延长局部对象的生命周期，该项按目标自己的回收策略检查。
 
 Windows 由 `ManagedExecution` 持有堆锁，原生等待期间保留帧并释放锁，每 128 次线程检查点检查一次等待者。锁也保护线程根、句柄表和部分原子操作的实现。要判断是否需要调整让出策略，先看多线程工作负载的获取次数、等待分布、主动让出次数和前后台线程完成情况。单线程上的大量分配本身无法证明锁竞争。
 

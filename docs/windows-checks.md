@@ -2,7 +2,7 @@
 
 > 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
 
-preview.6 的日常验证使用 Windows x64、.NET 10 和 MSVC Release。目标为独立 C++11 程序。对照使用相同输入程序集和资源的 .NET 客户端。项目目录中的测试驱动、比较程序和本地服务器属于测试设施。
+preview.6 和 preview.7 的日常验证使用 Windows x64、.NET 10 和 MSVC Release。目标为独立 C++11 程序。对照使用相同输入程序集和资源的 .NET 客户端。项目目录中的测试驱动、比较程序和本地服务器属于测试设施。
 
 ## 验证单项 API
 
@@ -23,6 +23,14 @@ dotnet $verify --windows --targets x64 --projects WinInterop --no-diagnostics --
 | `JsonData` | JsonElement.DeepEquals、无损十进制比较、重复属性次序、模型与对象集合序列化、命名与忽略策略、源生成上下文 |
 | `Streams`、`Platform` | 文本流、编码和 BOM、相对路径与长路径、通配符、临时目录、URI 查询参数和片段 |
 | `Workers`、`Concurrent` | 线程退出、竞争时让出堆锁、并发队列、Parallel.ForEach、取消和异常聚合 |
+
+## 位图与显存驻留
+
+preview.7 使用 Windows SDK 的 [GDI+ 初始化接口](https://learn.microsoft.com/en-us/windows/win32/api/gdiplusinit/nf-gdiplusinit-gdiplusstartup) 和[位图锁定接口](https://learn.microsoft.com/en-us/windows/win32/api/gdiplusheaders/nf-gdiplusheaders-bitmap-lockbits)。通过 `SafeHandle` 保活图像、设备上下文和启动令牌。只在编译器所在机器上读取版本匹配的 Windows Desktop 元数据。应用目录和 `-r` 优先。原生程序不需要部署 System.Drawing.Common.dll。
+
+以下可选测试需要 Windows Desktop 目标包。用 `GetHdc` 在内存位图绘图，逐像素复核 PNG 读写，检查行填充、重复锁定和释放。当前只支持部分位图和图形操作，未实现完整的 System.Drawing。
+
+本项未计入原项目另一个 `--widescreen` 模式。该模式依赖窗口合成器提供实际客户区画面，在当前隐藏窗口中，原版 .NET 就得到全黑图像，未通过第一张标题画面的断言。
 
 ## 边界
 

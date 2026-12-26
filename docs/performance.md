@@ -22,6 +22,26 @@
 
 后续 x64 试验参考了 [dn2cpp 的内联选择](https://github.com/takuma-komatsu/dn2cpp/blob/564fa476f8d61ed9456810187c5aa089b540f98d/src/Dn2Cpp.Transpiler/ForceInlineGraph.cs)。WindAOT 在直接调用处只给已证明无环的辅助函数施加强制内联提示。8 轮对照的每帧中位数从 0.644 ms 变成 0.655 ms，EXE 增加 54,272 字节。主分支保留 `NoInlining` 边界，强制内联试验留在 `feature/inline`。这组试验独立于上面的 preview.5 正式数据。
 
+## 后续 Windows x64 复测
+
+| 6 轮，5 个运行时或版本 | Tick 中位数 ms | P99 ms |
+| --- | ---: | ---: |
+| WindAOT preview.5 | 0.645 | 1.961 |
+| WindAOT preview.6 | 0.648 | 1.911 |
+| .NET 10 JIT | 0.612 | 1.777 |
+| .NET 10 NativeAOT | 0.474 | 1.568 |
+| dn2cpp | 0.303 | 1.033 |
+
+同轮 preview.5 和 preview.6 的中位数差约 0.6%，小于逐轮波动。下一组使用 preview.6 和两个独立构建的生成器，共 24 个计时进程。第一个试验只改变临时引用的根槽复用，第二个继续允许符合条件的短运算符使用值类型辅助函数。
+
+| 8 轮，逐步改变代码生成 | Tick 中位数 ms | P99 ms |
+| --- | ---: | ---: |
+| preview.6 | 0.651 | 2.043 |
+| 加入临时引用槽复用，`a8eeeb6` | 0.607 | 1.857 |
+| 再加入短运算符，`207cbfb` | 0.573 | 1.854 |
+
+两项合计使本轮中位耗时减少约 12.0%。这是 preview.7 开发中的代码生成对照。后续 API 改动和 BCL 改动需另测。
+
 ## 单独比较回收器
 
 [BDWGC 实验](../benchmarks/bdwgc/README.md) 固定 WindAOT、生成的 `program.cpp`、对象头和编译选项，只在隔离副本中替换分配与回收。每组预热 16 批、采样 200 批、8 轮。BDWGC 8.2.8 为单线程静态库，开启内部指针追踪。统计版验证三组请求的对象数和字节数相同，并核对显式回收和实际回收量。
