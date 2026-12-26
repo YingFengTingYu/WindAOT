@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <GameOnly>true</GameOnly>
+  </PropertyGroup>
+  <!-- Flipside.Game grants internal car-state access to Flipside.Checks. -->
+  <Import Project="../../tests/FlipsideReferences.props" />
+</Project>
