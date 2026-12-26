@@ -21,11 +21,13 @@ internal sealed partial class MethodEmitter
                 {
                     case "GetTempPath": return Return("temporary_directory()");
                     case "GetFullPath" when p.Length == 1: return Return($"from_wide(absolute_path({X()}))");
+                    case "GetRelativePath" when p.Length == 2: return Return($"relative_path({X()}, {X(1)})");
                     case "Combine" when p.Length >= 2 && p.All(t => t.MetadataType == MetadataType.String):
                         foreach (var value in a) Guard($"!{value.Name}", "ArgumentNullException");
                         string s = a.Select(x => $"wide({x.Name})").Aggregate((x, y) => $"combine_text({x}, {y})");
                         return Return($"from_wide({s})");
                     case "IsPathFullyQualified": return Return($"full_path(wide({X()}))");
+                    case "IsPathRooted" when p[0].MetadataType == MetadataType.String: return Return($"path_root(wide({X()})) != 0");
                     case "GetDirectoryName": return Return($"path_part({X()}, 0)");
                     case "GetFileName": return Return($"path_part({X()}, 1)");
                     case "GetExtension": return Return($"path_part({X()}, 2)");

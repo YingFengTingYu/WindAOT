@@ -43,6 +43,51 @@ finally
 }
 Console.WriteLine(File.Exists(path));
 
+try
+{
+    File.WriteAllText(path, "风😀\0\r\n");
+    Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
+    Console.WriteLine(File.ReadAllText(path) == "风😀\0\r\n");
+    File.WriteAllText(path, "a测试b".AsSpan(1, 2));
+    Console.WriteLine(File.ReadAllText(path));
+    byte[] bytes = [255, 0, 127, 1];
+    File.WriteAllBytes(path, bytes);
+    Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
+    File.WriteAllBytes(path, bytes.AsSpan(1, 2));
+    Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
+    try { File.WriteAllBytes(path, (byte[])null!); }
+    catch (ArgumentNullException) { Console.WriteLine(new FileInfo(path).Length); }
+    File.WriteAllText(path, null);
+    Console.WriteLine(new FileInfo(path).Length);
+    try { File.WriteAllText(path, "\ud800"); }
+    catch (EncoderFallbackException) { Console.WriteLine("invalid UTF-16"); }
+    Console.WriteLine(new FileInfo(path).Length);
+    try { File.WriteAllBytes(null!, bytes); }
+    catch (ArgumentNullException) { Console.WriteLine("null write path"); }
+    try { File.WriteAllText("", "bad"); }
+    catch (ArgumentException) { Console.WriteLine("empty path"); }
+    try { File.WriteAllBytes(Path.Combine(path + ".missing", "a"), bytes); }
+    catch (DirectoryNotFoundException) { Console.WriteLine("missing directory"); }
+}
+finally
+{
+    File.Delete(path);
+}
+
+Console.WriteLine(Path.GetRelativePath("a/b/..", "A/"));
+Console.WriteLine(Path.GetRelativePath("资源/旧", "资源/新/./纹理.png"));
+Console.WriteLine(Path.GetRelativePath("C:/Data/abc", @"c:\DATA\abcd\"));
+Console.WriteLine(Path.GetRelativePath("C:/Data/test/", "C:/Data/"));
+Console.WriteLine(Path.GetRelativePath("C:/Data", "D:/other/file"));
+Console.WriteLine(Path.GetRelativePath(@"\\host\share\a", @"\\HOST\share\b"));
+Console.WriteLine(Path.GetRelativePath(@"\\host\share\a", @"\\host\other\b"));
+Console.WriteLine(Path.GetRelativePath(@"\\?\C:\a", @"\\?\D:\b"));
+try { Console.WriteLine(Path.GetRelativePath(null!, ".")); }
+catch (ArgumentNullException) { Console.WriteLine("null path"); }
+try { Console.WriteLine(Path.GetRelativePath(".", "bad\0path")); }
+catch (ArgumentException) { Console.WriteLine("invalid path"); }
+FileSearchChecks.Run();
+
 sealed class Custom(byte[] data) : Stream
 {
     public override bool CanRead => true;

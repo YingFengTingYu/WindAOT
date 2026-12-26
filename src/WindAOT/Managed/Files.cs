@@ -12,6 +12,25 @@ internal static class Files
     internal static Stream? Embedded(byte[]? data) => data == null ? null : new MemoryStream(data, false);
     internal static DiskStream Create(string path) => new(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
     internal static DiskStream OpenRead(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    internal static void WriteBytes(string path, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        WriteSpan(path, bytes);
+    }
+
+    internal static void WriteSpan(string path, ReadOnlySpan<byte> bytes)
+    {
+        using var output = new DiskStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        output.Write(bytes);
+    }
+
+    internal static void WriteText(string path, string? text)
+    {
+        using var output = new DiskStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        if (!string.IsNullOrEmpty(text))
+            output.Write(new UTF8Encoding(false, true).GetBytes(text));
+    }
+
     internal static byte[] ReadBytes(string path)
     {
         using var input = OpenRead(path);
@@ -36,6 +55,15 @@ internal static class Files
         int start = data.Length >= 3 && data[0] == 239 && data[1] == 187 && data[2] == 191 ? 3 : 0;
         return Encoding.UTF8.GetString(data, start, data.Length - start);
     }
+
+    internal static Exception Failure(int code, string? path) => code switch
+    {
+        2 => new FileNotFoundException("File not found.", path),
+        3 => new DirectoryNotFoundException(path),
+        5 => new UnauthorizedAccessException(path),
+        206 => new PathTooLongException(path),
+        _ => new IOException("Windows file operation failed.", unchecked((int)0x80070000) | code)
+    };
 }
 
 internal sealed class Lines : IDisposable
@@ -97,17 +125,7 @@ internal sealed unsafe class DiskStream : Stream
         if (mode == FileMode.Append) appendStart = Seek(0, SeekOrigin.End);
     }
 
-    private static Exception Failure(string? path = null)
-    {
-        int code = Marshal.GetLastWin32Error();
-        return code switch
-        {
-            2 => new FileNotFoundException("File not found.", path),
-            3 => new DirectoryNotFoundException(path),
-            5 => new UnauthorizedAccessException(path),
-            _ => new IOException("Windows file operation failed.", unchecked((int)0x80070000) | code)
-        };
-    }
+    private static Exception Failure(string? path = null) => Files.Failure(Marshal.GetLastWin32Error(), path);
 
     public SafeFileHandle SafeFileHandle => handle;
     public override bool CanRead => !handle.IsClosed && (access & FileAccess.Read) != 0;

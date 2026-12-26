@@ -42,7 +42,8 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
     ];
 
     private IEnumerable<string> RuntimeErrors => Windows ? Errors.Concat(new[] {
-        "Text.DecoderFallbackException", "ObjectDisposedException", "NotSupportedException", "OperationCanceledException", "TimeoutException",
+        "Text.DecoderFallbackException", "Text.EncoderFallbackException", "ObjectDisposedException", "NotSupportedException",
+        "OperationCanceledException", "TimeoutException",
         "UnauthorizedAccessException", "IO.IOException", "IO.EndOfStreamException", "IO.FileNotFoundException",
         "IO.DirectoryNotFoundException", "IO.PathTooLongException"
     }) : Errors;

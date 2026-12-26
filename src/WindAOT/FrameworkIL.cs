@@ -42,6 +42,7 @@ internal sealed partial class Compiler
         if (name is "System.Text.Unicode.Utf16Utility" or "System.Net.WebSockets.ValueWebSocketReceiveResult") return true;
         if (name is "System.Text.Json.JsonDocumentOptions" or "System.Text.Json.JsonWriterOptions" or "System.Text.Json.Nodes.JsonNodeOptions") return true;
         if (name is "System.IO.Stream" or "System.IO.Stream/NullStream" or "System.IO.MemoryStream" or "System.IO.BinaryReader" or "System.IO.SeekOrigin" or "System.Version") return true;
+        if (name is "System.IO.Enumeration.FileSystemName" or "System.Text.ValueStringBuilder") return true;
         if (name.StartsWith("System.Linq.", StringComparison.Ordinal)) return true;
         if (name is "System.ReadOnlyMemory`1" or "System.Memory`1" or "System.Buffers.MemoryManager`1"
             or "System.GenericEmptyEnumeratorBase" or "System.Collections.Generic.BitHelper") return true;
