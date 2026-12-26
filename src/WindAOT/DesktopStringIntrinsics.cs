@@ -54,7 +54,7 @@ internal sealed partial class MethodEmitter
                     return Return($"enum_try<{c.Storage(t)}>({c.EnumLabel(t)}, {X()}, {(a.Length == 3 ? X(1) : "false")}, {Pointer(a[^1])})");
             }
         }
-        if (owner == "System.String")
+        if (owner == "System.String" || owner == "System.SR" && name == "Format")
         {
             switch (name)
             {
