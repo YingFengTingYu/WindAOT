@@ -81,6 +81,10 @@ internal sealed partial class MethodEmitter
                     case "OpenRead": return Return($"{c.SupportMethod("Files", [], "OpenRead").Name}({X()})");
                     case "ReadAllBytes" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "ReadBytes").Name}({X()})");
                     case "ReadAllText" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "ReadText").Name}({X()})");
+                    case "WriteAllBytes" when p.Length == 2 && (p[1].IsArray || Meta.Span(p[1])):
+                        return Return($"{c.SupportMethod("Files", [], p[1].IsArray ? "WriteBytes" : "WriteSpan").Name}({X()}, {X(1)})");
+                    case "WriteAllText" when p.Length == 2 && p[1].MetadataType == MetadataType.String:
+                        return Return($"{c.SupportMethod("Files", [], "WriteText").Name}({X()}, {X(1)})");
                     case "Delete": return Return($"delete_file(wide({X()}))");
                     case "Move": return Return($"move_file({X()}, {X(1)}, {(a.Length == 3 ? X(2) : "false")})");
                 }

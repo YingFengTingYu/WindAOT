@@ -12,6 +12,25 @@ internal static class Files
     internal static Stream? Embedded(byte[]? data) => data == null ? null : new MemoryStream(data, false);
     internal static DiskStream Create(string path) => new(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
     internal static DiskStream OpenRead(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+    internal static void WriteBytes(string path, byte[] bytes)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        WriteSpan(path, bytes);
+    }
+
+    internal static void WriteSpan(string path, ReadOnlySpan<byte> bytes)
+    {
+        using var output = new DiskStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        output.Write(bytes);
+    }
+
+    internal static void WriteText(string path, string? text)
+    {
+        using var output = new DiskStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
+        if (!string.IsNullOrEmpty(text))
+            output.Write(new UTF8Encoding(false, true).GetBytes(text));
+    }
+
     internal static byte[] ReadBytes(string path)
     {
         using var input = OpenRead(path);
@@ -105,6 +124,7 @@ internal sealed unsafe class DiskStream : Stream
             2 => new FileNotFoundException("File not found.", path),
             3 => new DirectoryNotFoundException(path),
             5 => new UnauthorizedAccessException(path),
+            206 => new PathTooLongException(path),
             _ => new IOException("Windows file operation failed.", unchecked((int)0x80070000) | code)
         };
     }

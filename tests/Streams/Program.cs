@@ -43,6 +43,32 @@ finally
 }
 Console.WriteLine(File.Exists(path));
 
+try
+{
+    File.WriteAllText(path, "风😀\0\r\n");
+    Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
+    Console.WriteLine(File.ReadAllText(path) == "风😀\0\r\n");
+    byte[] bytes = [255, 0, 127, 1];
+    File.WriteAllBytes(path, bytes);
+    Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
+    File.WriteAllBytes(path, bytes.AsSpan(1, 2));
+    Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
+    try { File.WriteAllBytes(path, (byte[])null!); }
+    catch (ArgumentNullException) { Console.WriteLine(new FileInfo(path).Length); }
+    File.WriteAllText(path, null);
+    Console.WriteLine(new FileInfo(path).Length);
+    try { File.WriteAllText(path, "\ud800"); }
+    catch (EncoderFallbackException) { Console.WriteLine("invalid UTF-16"); }
+    try { File.WriteAllText("", "bad"); }
+    catch (ArgumentException) { Console.WriteLine("empty path"); }
+    try { File.WriteAllBytes(Path.Combine(path + ".missing", "a"), bytes); }
+    catch (DirectoryNotFoundException) { Console.WriteLine("missing directory"); }
+}
+finally
+{
+    File.Delete(path);
+}
+
 sealed class Custom(byte[] data) : Stream
 {
     public override bool CanRead => true;

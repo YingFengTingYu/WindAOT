@@ -205,8 +205,14 @@ internal static partial class RuntimeText
                 for (uint32_t i = 0; i < r->length; ++i) if (char_at(r, i) < 128) s[i] = char(char_at(r, i));
                 return raw_bytes(s.data(), s.size(), type);
             }
-            auto s = narrow(r, cp & 0x7fffffffu);
-            return raw_bytes(s.data(), s.size(), type);
+            if (!r->length) return new_array(type, 0, 1);
+            DWORD flags = (cp & 0x80000000u) ? WC_ERR_INVALID_CHARS : 0;
+            cp &= 0x7fffffffu;
+            int n = WideCharToMultiByte(cp, flags, wptr(r), int(r->length), nullptr, 0, nullptr, nullptr);
+            if (!n) { raise(E_EncoderFallbackException); return nullptr; }
+            Ref bytes = new_array(type, n, 1);
+            if (bytes) WideCharToMultiByte(cp, flags, wptr(r), int(r->length), reinterpret_cast<char*>(data(bytes)), n, nullptr, nullptr);
+            return bytes;
         }
         static Ref unhex(Ref input, uint32_t type) {
             if (!input || (input->length & 1)) { raise(E_FormatException); return nullptr; }
