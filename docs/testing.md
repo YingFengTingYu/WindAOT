@@ -4,6 +4,19 @@
 
 所有命令从 WindAOT 根目录执行。测试驱动和转换器都用 C# 实现，验证阶段还会启动 .NET、原生编译器和目标程序。只应对自己信任的输入运行验证。
 
+## 开发时按功能验证
+
+日常优先测试 Windows x64。下例只构建转换器、验证驱动和所改功能的两个输入项目。用 `--no-diagnostics` 覆盖发布版内联路径。定位异常时可删掉此选项，诊断版和无诊断版的输出各自保存。测试 `SocketFlow` 时还要先构建 `tests/Loopback`。
+
+```powershell
+dotnet build tests/Verify -c Release -p:BuildTestInputs=false
+dotnet build tests/JsonData -c Release
+dotnet build tests/Streams -c Release
+dotnet tests/Verify/bin/Release/net10.0/Verify.dll --windows --targets x64 --projects JsonData,Streams --no-diagnostics --stress
+```
+
+完整功能验收可参考 [Windows x64 用例](windows-checks.md)。重要功能或版本收尾时，再执行相应的跨架构矩阵。
+
 ## 0.2.0-preview.5 验证范围
 
 | 配置 | 测试组合 | 说明 |
@@ -67,14 +80,7 @@ Abi 对 `Pack = 1` 的 Packet 同时验证运行结果和 `windaot.json`。32 �
 
 ## Windows 平台回归
 
-日常改动优先在 Windows x64 上只跑受影响的用例。下面以虚调用和线程调度为例，`--no-diagnostics` 同时关闭 IL 跟踪和调用统计，让测试覆盖发布时的内联路径。需要定位问题时去掉该参数，再比较诊断版。结果目录分开保存。
-
-```powershell
-dotnet build tests/Verify -c Release
-dotnet tests/Verify/bin/Release/net10.0/Verify.dll --windows --targets x64 --projects Dispatch,Workers --no-diagnostics --stress
-```
-
-版本发布或完成重要功能后，再按下文执行双位宽和跨平台矩阵。preview.5 还将全部 14 个 Windows 项目和 `Dispatch` 分别在 x64、x86 的无诊断配置上复测，全部通过。此项与上面的 171 组分开统计。
+preview.5 还将当时的 14 个 Windows 项目和 `Dispatch` 分别在 x64、x86 的无诊断配置上复测，全部通过。此项与上面的 171 组分开统计。preview.6 另增加了 `Concurrent`，验证队列快照、并行循环、异常和取消。
 
 `AsyncFlow` 对照检查计时器启动、暂停、继续、重新开始和复位，等待前及等待中的任务取消，超过 32 位有符号毫秒数的可取消延时，12 层嵌套等待和 40 次连续任务提交。使用 `--projects AsyncFlow` 可以只运行这个项目。
 
