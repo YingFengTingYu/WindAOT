@@ -61,6 +61,18 @@ internal sealed partial class MethodEmitter
         if (owner is not ("System.Math" or "System.MathF")) return false;
         switch (name)
         {
+            case "BigMul" when p.Length == 2 && p[0].MetadataType == MetadataType.Int32:
+                return Return($"uint64_t(signed_bits({X()})) * uint64_t(signed_bits({X(1)}))");
+            case "BigMul" when p.Length == 2 && p[0].MetadataType == MetadataType.UInt32:
+                return Return($"uint64_t({X()}) * uint64_t({X(1)})");
+            case "BigMul" when p.Length == 2 && result.FullName is "System.Int128" or "System.UInt128":
+                var product = Temp(result);
+                var words = c.Describe(result).Fields;
+                var low = $"addr({product.Name}) + {words["_lower"].Offset}";
+                var high = $"addr({product.Name}) + {words["_upper"].Offset}";
+                Line($"store<uint64_t>({high}, big_mul({X()}, {X(1)}, {low}, {(Signed(p[0]) ? "true" : "false")}));");
+                stack.Add(product);
+                return true;
             case "BigMul" when p.Length == 3:
                 return Return($"big_mul({X()}, {X(1)}, {Pointer(a[2])}, {(Signed(p[0]) ? "true" : "false")})");
             case "DivRem" when p.Length == 3:

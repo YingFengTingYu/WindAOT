@@ -35,7 +35,26 @@ internal static partial class RuntimeText
             for (unsigned i = 1; i < sizeof(U) * 8; i *= 2) x |= x >> i;
             return x + 1;
         }
-        static uint64_t big_mul(uint64_t x, uint64_t y, byte* low, bool sign) {
+        static inline uint64_t big_mul(uint64_t x, uint64_t y, byte* low, bool sign) {
+            // The out slot can be unaligned. Only pass aligned locals to compiler intrinsics.
+        #if defined(WA_X64_MATH)
+            if (sign) {
+                int64_t high;
+                int64_t product = _mul128(signed_bits(x), signed_bits(y), &high);
+                store<uint64_t>(low, uint64_t(product));
+                return uint64_t(high);
+            }
+            uint64_t high;
+            uint64_t product = _umul128(x, y, &high);
+            store<uint64_t>(low, product);
+            return high;
+        #elif defined(WA_INT128_MATH)
+            const __uint128_t product = sign
+                ? __uint128_t(__int128_t(signed_bits(x)) * signed_bits(y))
+                : __uint128_t(x) * y;
+            store<uint64_t>(low, uint64_t(product));
+            return uint64_t(product >> 64);
+        #else
             // Four 32-bit limbs. All intermediate sums fit in an unsigned 64-bit word.
             uint64_t a = x >> 32, b = uint32_t(x), c = y >> 32, d = uint32_t(y);
             uint64_t bd = b * d;
@@ -45,6 +64,7 @@ internal static partial class RuntimeText
             uint64_t high = a * c + (ad >> 32) + (bc >> 32);
             if (sign) { if (x >> 63) high -= y; if (y >> 63) high -= x; }
             return high;
+        #endif
         }
         template<class F> static F round_mode(F n, uint32_t mode) {
             switch (mode) {

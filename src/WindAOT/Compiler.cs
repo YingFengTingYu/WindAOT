@@ -306,6 +306,12 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
             #include <new>
             #include <type_traits>
             #include <limits>
+            #if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(WINDAOT_PORTABLE_MATH)
+            #include <intrin.h>
+            #define WA_X64_MATH 1
+            #elif defined(__SIZEOF_INT128__) && !defined(WINDAOT_PORTABLE_MATH)
+            #define WA_INT128_MATH 1
+            #endif
             #if defined(WINDAOT_GC_STATS) && WINDAOT_GC_STATS
             #define WA_GC_STATS 1
             #include <chrono>

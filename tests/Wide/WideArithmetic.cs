@@ -28,6 +28,10 @@ internal static class WideArithmetic
         Mix((ulong)packed.Signed);
         Mix(packed.Unsigned);
         Mix(packed.Tag);
+        Mix((ulong)Math.BigMul((int)x, (int)y));
+        Mix(Math.BigMul((uint)x, (uint)y));
+        Both((UInt128)Math.BigMul((long)x, (long)y));
+        Both(Math.BigMul((ulong)x, (ulong)y));
         Both(x + y);
         Both(x - y);
         Both(x * y);
