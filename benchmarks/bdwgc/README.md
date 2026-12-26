@@ -5,13 +5,18 @@
 从工作树根目录运行，需要 PowerShell 7.2 以上、.NET 10 运行时、能构建 net10.0 的 SDK 和带 C++ 桌面工作负载、CMake 的 Visual Studio。首次运行会下载并校验源码 ZIP。使用新的 `-Tag` 保存每轮结果。未提供 `-Tool` 时脚本从当前工作树构建一次 Release 工具。
 
 ```powershell
-$micro = 'D:\repos\WindAOT\artifacts\r5\Micro\Micro.dll'
-./benchmarks/bdwgc/Build.ps1 -Micro $micro -Tag trial -Jobs 1
-# 已有指定版本时另建一轮
-./benchmarks/bdwgc/Build.ps1 -Micro $micro -Tag final -Tool path/to/WindAOT.dll
+./benchmarks/bdwgc/Build.ps1 -Tag trial -Jobs 1
 ```
 
-入口 SHA-256 必须是 `F1EC4AAAC94A8C93D1C061C2C308C911932C6AE1245E71C4992CE95F1ADD37C0`。脚本还检查模块、入口、单翻译单元、方法数、显式收集调用、生成文件摘要与运行时替换点。它只调用一次转换器，原始生成目录保留在 `artifacts/bdwgc/<Tag>/original`。三个版本共用字节相同的 `program.cpp`，保留 WindAOT 对象头、根帧、线程检查及 Windows 堆锁。
+默认用仓库中的 `benchmarks/Micro/Program.cs`，固定 SHA-256 为 `7AA52507B8639A13256FC9A051C1FE2BF456153207BE5940BAD1159D587F1620`。脚本把它复制到 `artifacts/bdwgc/<Tag>/input`，创建只编译这一份应用源码的 net10.0、C# 14、Release 项目，关闭目录级构建配置、默认文件扫描和 PDB 输出。独立生成的 `input/out/Micro.dll` 由三组共用。清单记录 SDK、源码和项目摘要、实际模块 ID 与 DLL 摘要。不同 SDK 可能生成不同的 DLL，应分开测量。
+
+已有首次实验冻结 DLL 时，可指定下面的相对路径。传入 `-Micro` 时，脚本只接受 SHA-256 为 `F1EC4AAAC94A8C93D1C061C2C308C911932C6AE1245E71C4992CE95F1ADD37C0`、模块 ID 为 `a66bebcd-b5b9-4914-afc1-0d094b4c6b92` 的原文件。若要复用某次构建的转换器，两条路径均可加 `-Tool`。
+
+```powershell
+./benchmarks/bdwgc/Build.ps1 -Tag frozen -Micro artifacts/r5/Micro/Micro.dll -Tool artifacts/bdwgc/trial/tool/WindAOT.dll
+```
+
+两条路径都核验程序集入口、类型和方法数、单翻译单元、19 个转译方法和 16 个内置调用的完整签名集合、显式收集调用、生成文件摘要与运行时替换点。每轮只调用一次转换器，原始生成目录保留在 `artifacts/bdwgc/<Tag>/original`。三个版本共用字节相同的 `program.cpp`，保留 WindAOT 对象头、根帧、线程检查及 Windows 堆锁。
 
 | 清单名称 | 分配和收集 |
 | --- | --- |
@@ -30,14 +35,16 @@ $r = 'artifacts/bdwgc/trial'
 ./benchmarks/Measure.ps1 -Manifest "$r/manifest.json" -Case alloc,live -Rounds 5 -OutputPath "$r/perf.json"
 ```
 
-- `manifest.json` 只含关闭诊断和统计的 Release EXE。`stats.json` 单列开启统计的 Release EXE，计时脚本会拒绝它。
+- `manifest.json` 只含关闭诊断和统计的 Release EXE。`stats.json` 单列开启统计的 Release EXE，普通计时会拒绝它。三组统计请用 `./benchmarks/bdwgc/Verify.ps1 -Root $r` 复核。主脚本的 `-GcStats` 需要内置 GC 特有的分阶段计数，BDWGC 没有等价字段。
 - `evidence.json` 包含 16 次预热和 200 次样本，每批 4,096 次操作，含启动和打印分配。统计截止于退出收集之前，BDWGC 在初始化后取计数器差值，显式收集必须让周期编号增加。自动收集次数可由总次数减去显式次数得到。
 - `allocated_bytes` 为对象头加有效载荷之和。`bdwgc_allocated_bytes` 是库计入对齐等成本后的字节数。`bdwgc_reclaimed_bytes_approx` 来自 `GC_get_prof_stats` 的近似回收量。`bdwgc_heap_bytes` 是报告时的堆容量。两项都不代表精确存活字节数。BDWGC 的 `pause_ns` 按收集开始和结束事件记录，部分延迟清扫成本会落在分配中。统计构建只用于解释现象。
 - `alloc` 报告每次操作成本。`live` 包含存活集构造、显式收集、后续分配与内部指针读写校验，报告每批成本。保守扫描可能因栈上残留的地址保留对象，摘要通过只说明这份程序的观测值正确。
 
 ## 首次功能核验
 
-在 WindAOT `2724c96`、MSVC 19.52.37032.0 和 CMake 4.3.1-msvc1 上，三组正式版在 1,024、4,096 和 16,384 三种批量下的两项摘要均一致。前两档按主脚本常量核对，16,384 档从相同入口 DLL 取得 .NET 参考值，分别为 `3851142172` 和 `3301235355`。另验证错误 DLL 在生成前被拒绝，统计清单也被计时脚本拒绝。
+在 WindAOT `2724c96`、MSVC 19.52.37032.0 和 CMake 4.3.1-msvc1 上，使用原始冻结 DLL 的三组正式版在 1,024、4,096 和 16,384 三种批量下的两项摘要均一致。前两档按主脚本常量核对，16,384 档从相同入口 DLL 取得 .NET 参考值，分别为 `3851142172` 和 `3301235355`。另验证错误 DLL 在生成前被拒绝，统计清单也被普通计时拒绝。
+
+随后用 SDK 11.0.101 在两个不同路径下从固定源码构建，两份 DLL 的 SHA-256 均为 `8ED12F56D7542E7DF21BA899F107E93FD645205A17EB3F7782B16560807055DD`。同版 WindAOT 处理重建版和原冻结版时，生成的 `program.cpp` 完全相同。
 
 下表为这次统计版每批 4,096 的单次运行记录。前两列数字在三组完全一致。BDWGC 的近似回收量应与该库报告的分配字节比较。保守扫描结果和库触发次数可能随进程地址布局而变化。
 
