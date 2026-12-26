@@ -389,7 +389,7 @@ internal static partial class Program
                 FlipsideAcceptance.PrepareOnline(Root, Path.GetFullPath(source), args[0] == "--prepare-flipside-latency");
                 return 0;
             }
-            if (args is ["--engine-windows" or "--flipside" or "--flipside-gpu" or "--flipside-offline" or "--flipside-online" or "--flipside-courses" or "--flipside-tools" or "--flipside-peer" or "--flipside-protocol", string dll, .. var options])
+            if (args is ["--engine-windows" or "--flipside" or "--flipside-gpu" or "--flipside-residency" or "--flipside-offline" or "--flipside-online" or "--flipside-courses" or "--flipside-tools" or "--flipside-peer" or "--flipside-protocol", string dll, .. var options])
             {
                 FlipsideAcceptance.RunSuite(Root, Assembly("WindAOT", "src"), Path.GetFullPath(dll), options, args[0]);
                 return 0;

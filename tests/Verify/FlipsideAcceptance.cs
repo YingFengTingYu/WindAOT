@@ -162,6 +162,7 @@ internal static partial class FlipsideAcceptance
     internal static void RunSuite(string root, string tool, string dll, string[] options, string suite)
     {
         bool gpu = suite == "--flipside-gpu";
+        bool residency = suite == "--flipside-residency";
         bool offline = suite == "--flipside-offline";
         bool online = suite == "--flipside-online";
         bool courses = suite == "--flipside-courses";
@@ -203,7 +204,7 @@ internal static partial class FlipsideAcceptance
                     options[i + 1].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-'): variant = "-" + options[++i]; break;
                 case "--target" when i + 1 < options.Length && options[i + 1] is "x64" or "x86": target = options[++i]; break;
                 case "--require-title" when desktop: requireTitle = true; break;
-                default: throw new ArgumentException("Usage: --engine-windows|--flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--delay-proxy path] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
+                default: throw new ArgumentException("Usage: --engine-windows|--flipside|--flipside-gpu|--flipside-residency|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--delay-proxy path] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
             }
         }
         if (play && (framesSpecified || requireTitle)) throw new ArgumentException("Gameplay tests control the frame limit and check rendering independently.");
@@ -220,7 +221,9 @@ internal static partial class FlipsideAcceptance
             throw new ArgumentException("--auto tests driver selection and cannot be used with --play, --resize or --backends.");
         if (automatic) backends = ["Default", "Auto"];
         string host = DesktopHost(target, required: true);
-        string assembly = engine ? "WindowsWindowSmoke" : protocol ? "Flipside.Network.Checks" : gpu ? "Flipside.Gpu.Checks" : peer ? "Flipside.Peer.Checks" : desktop ? "Flipside" : "Flipside.Checks";
+        string assembly = engine ? "WindowsWindowSmoke" : protocol ? "Flipside.Network.Checks" :
+            residency ? "Flipside.Residency.Checks" : gpu ? "Flipside.Gpu.Checks" :
+            peer ? "Flipside.Peer.Checks" : desktop ? "Flipside" : "Flipside.Checks";
         string work = Path.Combine(root, "artifacts", suite[2..] + variant + (target == "x86" ? "-x86" : ""));
         string output = Path.Combine(work, "generated");
         string build = Path.Combine(work, "msvc");
@@ -303,6 +306,7 @@ internal static partial class FlipsideAcceptance
         else if (courses) runs = TestCourses(work, host, dll, exe);
         else if (tools) runs = TestTools(work, host, dll, exe, assets!);
         else if (engine) runs = TestWindowsHost(work, host, dll, exe, backends);
+        else if (residency) runs = TestResidency(work, host, dll, exe);
         else if (peer)
         {
             string other = Path.Combine(root, "artifacts", suite[2..] + variant + (target == "x86" ? "" : "-x86"));
