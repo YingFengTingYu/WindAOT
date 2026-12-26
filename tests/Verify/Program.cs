@@ -280,7 +280,7 @@ internal static partial class Program
         Console.WriteLine($"PASS {target} {project}: {json.GetProperty("methods").GetArrayLength()} methods, {expected.Count(x => x == '\n')} output lines");
     }
 
-    private static readonly string[] WindowsTests = ["WinInterop", "Workers", "Wide", "Queries", "Handles", "Transforms", "Streams",
+    private static readonly string[] WindowsTests = ["WinInterop", "Workers", "Concurrent", "Wide", "Queries", "Handles", "Transforms", "Streams",
         "AsyncFlow", "ComProvider", "Tracks", "JsonData", "Integrity", "Platform", "SocketFlow"];
 
     private static void CheckWindows(string root, string[] projects, bool stress, string target, HeapOptions heap, bool diagnostics)
@@ -293,6 +293,13 @@ internal static partial class Program
             Assert(WindowsTests.Contains(project) || project == "Dispatch", $"Unknown Windows test '{project}'.");
             var directory = Path.Combine(root, "windows", target, project);
             string dll = Assembly(project);
+            if (project == "Concurrent")
+            {
+                var rejected = Compile(dll, directory, target,
+                    ["--platform", "windows", "--check", "--entry", "Program::UnsupportedLoopState"], 1);
+                Assert(rejected.Output.Contains("System.Threading.Tasks.Parallel::ForEach(", StringComparison.Ordinal) &&
+                    rejected.Output.Contains("System.Threading.Tasks.ParallelLoopState", StringComparison.Ordinal), rejected.Output);
+            }
             string size = project == "Queries" ? "80" : project == "Workers" ? (heap.Stats ? "5" : "50") : "1000";
             string[] flags = diagnostics ? ["--trace-il"] : [];
             Compile(dll, directory, target, ["--platform", "windows", .. flags, "--unit-size", size]);

@@ -6,6 +6,7 @@ namespace WindAOT;
 internal sealed partial class Compiler
 {
     internal bool ArrayBoxing { get; set; }
+    internal bool ArrayElementTypes { get; set; }
     private readonly List<(Layout Array, Layout Value, int PayloadOffset)> arrayBoxes = [];
 
     // Both Array.GetValue and IEnumerator.Current box a copy of the element.
@@ -17,8 +18,14 @@ internal sealed partial class Compiler
         return (Describe(type), 0);
     }
 
-    private void PrepareArrayBoxes()
+    private void PrepareArrayMetadata()
     {
+        // GetElementType needs actual type objects, including the intermediate
+        // array types of a jagged array. Prepare them before assigning table ids.
+        if (ArrayElementTypes)
+            foreach (var layout in layouts.Values.ToArray())
+                for (var t = layout.Type; t is ArrayType a && !a.ElementType.IsPointer; t = a.ElementType)
+                    Describe(a.ElementType);
         if (!ArrayBoxing) return;
         foreach (var layout in layouts.Values.ToArray())
         {

@@ -47,6 +47,7 @@ internal sealed partial class MethodEmitter
                 if (name == "get_MainWindowHandle") return Return($"process_window({r})");
                 break;
             case "System.Environment" when name == "get_NewLine": return Return(c.Literal("\r\n"));
+            case "System.Environment" when name == "get_ProcessorCount": return Return("processor_count()");
             case "System.Environment" when name == "get_StackTrace": return Return("text_from_utf8(stack_text().c_str())");
             case "System.Environment" when name == "GetCommandLineArgs": return Return($"process_args({c.Describe(result).Name})");
             case "System.AppContext" when name == "GetData":

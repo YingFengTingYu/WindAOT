@@ -185,7 +185,7 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
             if (pending.Count == 0) DiscoverJsonWriters();
         }
         PrepareFieldMetadata();
-        PrepareArrayBoxes();
+        PrepareArrayMetadata();
         var resources = Windows && main != null ? WindowsResources.Read(Module.FileName) : null;
         if (CheckOnly) return new([], null, Module.Mvid);
         bool gui = Windows && main != null && Module.Kind == ModuleKind.Windows;

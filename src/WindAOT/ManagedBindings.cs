@@ -45,7 +45,9 @@ internal sealed partial class Compiler
             m.GenericParameters.Count == genericArguments.Length &&
             (name is not ("op_Explicit" or "op_Implicit") || binding.Bind(m.ReturnType).Key() == result.Key()) && m.Parameters.Count == parameters.Length &&
             m.Parameters.Select(p => binding.Bind(p.ParameterType).Key()).SequenceEqual(parameters.Select(t => t.Key())));
-        return match ?? throw new Diagnostic($"Unsupported method '{type.FullName}::{name}({string.Join(",", parameters.Select(t => t.FullName))})'.");
+        if (match != null) return match;
+        string owner = BackendTypes.Originals.ContainsKey(type.GetElementType().FullName) ? type.Key() : type.FullName;
+        throw new Diagnostic($"Unsupported method '{owner}::{name}({string.Join(",", parameters.Select(t => t.FullName))})'.");
     }
 }
 

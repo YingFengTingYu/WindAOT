@@ -77,6 +77,7 @@ internal sealed partial class Compiler
             sb.AppendLine("Ref invoke_member(Ref, Ref, Ref);");
         }
         if (ArrayBoxing) sb.AppendLine("Ref array_box(Ref, uint32_t);");
+        if (ArrayElementTypes) sb.AppendLine("uint32_t array_element_type(uint32_t);");
         if (FieldsUsed)
         {
             sb.AppendLine("Ref find_instance_field(uint32_t, Ref, uint32_t, uint32_t);");

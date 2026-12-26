@@ -1,4 +1,53 @@
+using System.Collections;
+using System.Collections.Concurrent;
+
 namespace WindAOT.Managed;
+
+internal sealed class ConcurrentFifo<T> : IProducerConsumerCollection<T>, IReadOnlyCollection<T>
+{
+    private readonly Queue<T> items;
+
+    public ConcurrentFifo() => items = new();
+    public ConcurrentFifo(IEnumerable<T> collection) => items = new(collection);
+    public int Count { get { lock (items) return items.Count; } }
+    public bool IsEmpty => Count == 0;
+    public void Enqueue(T value) { lock (items) items.Enqueue(value); }
+    public bool TryDequeue(out T value) { lock (items) return items.TryDequeue(out value!); }
+    public bool TryPeek(out T value) { lock (items) return items.TryPeek(out value!); }
+    public void Clear() { lock (items) items.Clear(); }
+    public T[] ToArray() { lock (items) return items.ToArray(); }
+    public void CopyTo(T[] array, int index) => CopyItems(array, index);
+    void ICollection.CopyTo(Array array, int index) => CopyItems(array, index);
+
+    private void CopyItems(Array array, int index)
+    {
+        ArgumentNullException.ThrowIfNull(array);
+        if (index < 0) throw new ArgumentOutOfRangeException(nameof(index));
+        if (array.GetType() == typeof(T[]))
+        {
+            lock (items) items.CopyTo((T[])array, index);
+            return;
+        }
+        // Array.Copy handles equal element layouts. Other reference arrays
+        // require per-element boxing and the destination's runtime type check.
+        if (array is not object?[] target) throw new ArgumentException(nameof(array));
+        var snapshot = ToArray();
+        if (target.Length - index < snapshot.Length) throw new ArgumentException(nameof(array));
+        try
+        {
+            foreach (var item in snapshot) target[index++] = item;
+        }
+        catch (ArrayTypeMismatchException) { throw new ArgumentException(nameof(array)); }
+    }
+
+    // Snapshot when GetEnumerator is called. Readers never hold the queue lock.
+    public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)ToArray()).GetEnumerator();
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    bool IProducerConsumerCollection<T>.TryAdd(T value) { Enqueue(value); return true; }
+    bool IProducerConsumerCollection<T>.TryTake(out T value) => TryDequeue(out value!);
+    bool ICollection.IsSynchronized => false;
+    object ICollection.SyncRoot => throw new NotSupportedException();
+}
 
 internal sealed class ConcurrentMap<K,V> where K : notnull
 {
