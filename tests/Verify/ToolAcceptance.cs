@@ -54,7 +54,7 @@ internal static partial class FlipsideAcceptance
                         "perf" => ["perf", "3"],
                         "atlas" => ["atlas", assets],
                         "solo" => ["flash-samples", paths[i], fixtures, "260", "20", "solo", "3"],
-                        "dual" => ["flash-samples", paths[i], fixtures, "260", "20", "dual", "--diagnose", "121", "125", "3"],
+                        "dual" => ["flash-samples", paths[i], fixtures, "260", "20", "dual", "--diagnose", "121", "125"],
                         "record" => ["course-replays", "--record", paths[i], "--prefix", fixtures, "3"],
                         _ => ["course-replays", "3", "7"]
                     };
@@ -96,7 +96,12 @@ internal static partial class FlipsideAcceptance
                     throw new InvalidDataException("Incomplete atlas verification.");
                 if (check is "solo" or "dual" or "record")
                 {
-                    string[] names = check == "record" ? ["track03-dual.inputs", "track03-dual.json"] : ["track03.json"];
+                    string[] names = check switch
+                    {
+                        "record" => ["track03-dual.inputs", "track03-dual.json"],
+                        "dual" => Enumerable.Range(1, 15).Select(t => $"track{t:D2}.json").ToArray(),
+                        _ => ["track03.json"]
+                    };
                     foreach (string name in names)
                     {
                         string expected = FileHash(Path.Combine(paths[0], name));
@@ -113,12 +118,20 @@ internal static partial class FlipsideAcceptance
                     }
                     else
                     {
-                        using var trace = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(paths[0], names[0])));
-                        var root = trace.RootElement;
-                        if (root.GetProperty("dual").GetBoolean() != (check == "dual") ||
-                            root.GetProperty("rows").GetArrayLength() != 14 ||
-                            root.GetProperty("checkpoints").GetArrayLength() != (check == "dual" ? 50 : 0))
-                            throw new InvalidDataException("Incomplete state or substep observations.");
+                        bool obstacles = false;
+                        foreach (string name in names)
+                        {
+                            using var trace = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(paths[0], name)));
+                            var root = trace.RootElement;
+                            if (root.GetProperty("dual").GetBoolean() != (check == "dual") ||
+                                root.GetProperty("track").GetInt32() != int.Parse(name.AsSpan(5, 2), CultureInfo.InvariantCulture) ||
+                                root.GetProperty("rows").GetArrayLength() != 14 ||
+                                root.GetProperty("checkpoints").GetArrayLength() != (check == "dual" ? 50 : 0))
+                                throw new InvalidDataException($"Incomplete state or substep observations in {name}.");
+                            obstacles |= root.GetProperty("bodies").GetArrayLength() != 0;
+                        }
+                        if (check == "dual" && !obstacles)
+                            throw new InvalidDataException("No moving obstacles were sampled.");
                     }
                 }
             }
