@@ -15,11 +15,16 @@ param(
     [string]$Fixtures,
     [ValidateRange(1,86400)] [int]$TimeoutSeconds = 1200,
     [switch]$VerifyOnly,
+    [switch]$GcStats,
     [string]$OutputPath = "$PSScriptRoot/artifacts/results-$(Get-Date -Format yyyyMMdd-HHmmss-fff).json"
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'This runner uses Windows process memory counters.' }
+if ($GcStats) {
+    if ($Phase -eq 'Cold') { throw 'GC counters cover the full workload, including warmup.' }
+    $Phase = 'Steady'
+}
 if (!('ProcessProbe' -as [type])) { Add-Type -Path "$PSScriptRoot/ProcessProbe.cs" }
 if (Test-Path -LiteralPath $OutputPath) { throw "Choose a new OutputPath to preserve $OutputPath" }
 $OutputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
@@ -40,7 +45,7 @@ $report = [ordered]@{
     schema = 1; status = 'verifying'; startedUtc = [DateTime]::UtcNow.ToString('o')
     os = [Environment]::OSVersion.VersionString; cpu = $env:PROCESSOR_IDENTIFIER
     logicalProcessors = [Environment]::ProcessorCount; powershell = "$($PSVersionTable.PSVersion)"
-    configuration = 'Release'; diagnostics = $false; order = 'forward/reverse alternating'
+    configuration = 'Release'; diagnostics = $false; gcStats = $GcStats.IsPresent; order = 'forward/reverse alternating'
     cases = $Case; rounds = $Rounds; phase = $Phase; verifyOnly = $VerifyOnly.IsPresent
     warmup = $Warmup; samples = $Samples; batch = $batch; timeoutSeconds = $TimeoutSeconds
     inputs = @{}; manifests = @(); skipped = @(); checks = @(); runs = @(); summary = @()
@@ -101,7 +106,9 @@ foreach ($key in $Case) {
             $report.skipped += @{ runtime = $name; case = $key; reason = 'not declared by manifest' }
             continue
         }
-        if ($cmd['diagnostics'] -or $cmd['gcStats']) { throw "Diagnostic command excluded from timing: $name $key" }
+        if ($cmd['diagnostics'] -or [bool]$cmd['gcStats'] -ne $GcStats.IsPresent) {
+            throw "Keep timing and -GcStats builds separate: $name $key"
+        }
         $root = $entries[$name].root
         $cmd.exe = [IO.Path]::GetFullPath($cmd['exe'], $root)
         $cmd.cwd = if ($cmd['cwd']) { [IO.Path]::GetFullPath($cmd['cwd'], $root) } else { Split-Path -Parent $cmd.exe }
@@ -144,7 +151,16 @@ function Invoke-Workload($plan, [string]$mode, [int]$round) {
     Write-Host "[$round] $label"
     $run = [ProcessProbe]::Run($cmd.exe,$cmd.cwd,$params,$envVars,$TimeoutSeconds)
     if ($run.ExitCode -ne 0) { throw "$label exited $($run.ExitCode) $($run.Error) $($run.Output)" }
-    if ($run.Error -match '\[WindAOT-gc\]') { throw "$label emitted GC statistics. Use a performance build." }
+    if ($GcStats) {
+        if ($run.Error.Trim() -notmatch '^\[WindAOT-gc\] (\{[^\r\n]+\})$') {
+            throw "$label expected a single GC report. $($run.Error)"
+        }
+        $stats = $Matches[1] | ConvertFrom-Json -AsHashtable
+        if ($stats.version -ne 1 -or $stats.collections -ne ($stats.pause_histogram | Measure-Object -Sum).Sum -or
+            $stats.pause_ns -ne ($stats.roots_ns + $stats.trace_ns + $stats.sweep_ns)) {
+            throw "$label inconsistent GC report"
+        }
+    } elseif ($run.Error -match '\[WindAOT-gc\]') { throw "$label emitted GC statistics. Use a performance build." }
     $lines = @($run.Output -split '\r?\n' | Where-Object { $_ -match '^WA[BR]1 ' })
     if ($lines.Count -ne 1) { throw "$label did not return exactly one benchmark record. $($run.Error)" }
     $fields = $lines[0].Trim() -split '\s+'
@@ -183,6 +199,14 @@ function Invoke-Workload($plan, [string]$mode, [int]$round) {
         return $record
     }
     $record.round = $round
+    if ($GcStats) {
+        # The diagnostic run uses the same workload and checksum, but contributes
+        # no wall or tick times to performance summaries.
+        $record.phase = 'gc'
+        $record.stats = $stats
+        $record.peakWorkingSetBytes = $run.PeakWorkingSetBytes
+        return $record
+    }
     $record.phase = $mode
     $record.wallMs = $run.WallMs
     $record.peakWorkingSetBytes = $run.PeakWorkingSetBytes
@@ -229,7 +253,7 @@ try {
         foreach ($plan in $verify) { $report.checks += Invoke-Workload $plan 'verify' 0 }
     }
     if (!$VerifyOnly) {
-        $report.status = 'measuring'
+        $report.status = if ($GcStats) { 'profiling' } else { 'measuring' }
         Save-Report
         $phases = if ($Phase -eq 'Both') { 'cold','steady' } else { $Phase.ToLowerInvariant() }
         for ($round = 1; $round -le $Rounds; ++$round) {
@@ -242,8 +266,10 @@ try {
             }
             Save-Report
         }
-        foreach ($group in ($report.runs | ForEach-Object { [pscustomobject]$_ } | Group-Object case,runtime,phase)) {
-            $report.summary += Get-Summary $group.Group
+        if (!$GcStats) {
+            foreach ($group in ($report.runs | ForEach-Object { [pscustomobject]$_ } | Group-Object case,runtime,phase)) {
+                $report.summary += Get-Summary $group.Group
+            }
         }
     }
     $report.status = 'passed'
@@ -256,4 +282,13 @@ try {
     Save-Report
     Write-Host "Report $OutputPath"
 }
-if (!$VerifyOnly) { $report.summary | ForEach-Object { [pscustomobject]$_ } | Format-Table -AutoSize }
+if ($GcStats) {
+    foreach ($run in $report.runs) {
+        [pscustomobject]@{
+            runtime = $run.runtime; case = $run.case; round = $run.round
+            allocations = $run.stats.allocations; allocatedBytes = $run.stats.allocated_bytes
+            collections = $run.stats.collections; pausesMs = $run.stats.pause_ns / 1e6
+            maxPauseMs = $run.stats.max_pause_ns / 1e6; heapWaitMs = $run.stats.heap_lock_wait_ns / 1e6
+        }
+    }
+} elseif (!$VerifyOnly) { $report.summary | ForEach-Object { [pscustomobject]$_ } | Format-Table -AutoSize }

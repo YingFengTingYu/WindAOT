@@ -25,6 +25,10 @@ live 的结果包含构造、收集和校验，不能直接当作 GC 暂停时�
 
 ## 变体与外部命令
 
+同一个编译器可以单独比较堆的两项优化。`-Heap System` 同时禁用小对象复用和内部根范围筛选。`Pool` 和 `Range` 分别只启用一项，`PoolAndRange` 同时启用两项。`Default` 使用生成工程的默认值。实际选项记录在清单的 `cpp.options` 下。
+
+下面用同一份 IL 比较两组 EXE，再单独构建带 GC 计数的版本。先执行上面的双项目构建，或者把 `$frozen` 指向现成的输入目录。
+
 ```powershell
 $base = 'benchmarks/artifacts/both-x64'
 $next = 'benchmarks/artifacts/other-x64'

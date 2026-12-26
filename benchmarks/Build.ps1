@@ -11,11 +11,17 @@ param(
     [string]$Tool,
     [string]$CMake,
     [string]$WindName = 'WindAOT',
+    [ValidateSet('Default','System','Pool','Range','PoolAndRange')] [string]$Heap = 'Default',
+    [switch]$GcStats,
     [ValidateRange(1,64)] [int]$Jobs = 2
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if (!$IsWindows) { throw 'Windows and the Visual Studio C++ desktop workload are required.' }
+if ($GcStats -and ($Runtime.Count -ne 1 -or $Runtime[0] -ne 'WindAot')) {
+    throw 'Use -Runtime WindAot for a separate -GcStats build.'
+}
+if ($Heap -ne 'Default' -and 'WindAot' -notin $Runtime) { throw '-Heap requires WindAot.' }
 
 function Invoke-BuildCommand([string]$Program, [string[]]$Params) {
     Write-Host "$Program $Params"
@@ -146,8 +152,22 @@ foreach ($kind in $Runtime) {
                 $platform = if ($Arch -eq 'x86') { 'Win32' } else { 'x64' }
                 Invoke-BuildCommand $dotnet @($Tool,$dll,'--platform','windows','--target',$Arch,'-o',$source)
                 $config = @('-S',$source,'-B',$build,'-A',$platform,'-DWINDAOT_DIAGNOSTICS=OFF','-DWINDAOT_GUI=OFF')
-                if (Select-String -LiteralPath "$source/CMakeLists.txt" -Pattern 'WINDAOT_GC_STATS' -Quiet) {
-                    $config += '-DWINDAOT_GC_STATS=OFF'
+                $project = Get-Content -LiteralPath "$source/CMakeLists.txt" -Raw
+                $options = @{
+                    WINDAOT_GC_STATS = $GcStats.IsPresent
+                    WINDAOT_SMALL_POOL = $Heap -in 'Pool','PoolAndRange'
+                    WINDAOT_INTERIOR_RANGE = $Heap -in 'Range','PoolAndRange'
+                }
+                foreach ($key in $options.Keys) {
+                    # A reused build directory must not inherit the last experiment.
+                    if ($Heap -eq 'Default' -and $key -ne 'WINDAOT_GC_STATS') {
+                        $config += "-U$key"
+                    } elseif ($project.Contains("option($key ")) {
+                        $value = if ($options[$key]) { 'ON' } else { 'OFF' }
+                        $config += "-D$key=$value"
+                    } elseif ($options[$key]) {
+                        throw "Compiler does not support $key"
+                    }
                 }
                 Invoke-BuildCommand $CMake $config
                 Invoke-BuildCommand $CMake @('--build',$build,'--config','Release','--parallel',"$Jobs")
@@ -159,6 +179,8 @@ foreach ($kind in $Runtime) {
                 $command.generatedSha256 = Get-Sha "$source/windaot.json"
                 $command.cpp = Get-CppSettings $build $source
                 $command.diagnostics = $false
+                $command.gcStats = $GcStats.IsPresent
+                $command.heap = $Heap
             }
         }
         $command.exe = (Resolve-Path -LiteralPath $exe).Path
