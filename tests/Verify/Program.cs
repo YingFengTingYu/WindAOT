@@ -228,7 +228,7 @@ internal static partial class Program
         var json = manifest.RootElement;
         Assert(!json.GetProperty("interpreter").GetBoolean(), "Unexpected interpreter flag.");
         Assert(json.GetProperty("target").GetProperty("name").GetString() == target, "Incorrect target.");
-        int width = target is "x86" or "ppc32" or "arm32" ? 4 : 8;
+        int width = target is "x86" or "ppc32" or "arm32" or "wasm32" ? 4 : 8;
         bool bigEndian = target is "ppc32" or "ppc64";
         Assert(json.GetProperty("target").GetProperty("pointerSize").GetInt32() == width &&
             json.GetProperty("target").GetProperty("endian").GetString() == (bigEndian ? "big" : "little"), "Incorrect target ABI.");
@@ -370,7 +370,7 @@ internal static partial class Program
             }
             bool wsl = false, stress = false, sanitize = false, windows = false;
             HeapOptions heap = default;
-            string? sysroot = null;
+            string? sysroot = null, wasiCxx = null, wasmtime = null;
             string[] targets = OperatingSystem.IsWindows() ? ["x64", "x86"] : ["x64"];
             string[] projects = ["Smoke", "Core", "Dispatch", "Buffers", "Abi", "Collections", "Maps", "Numeric", "Physics"];
             for (int i = 0; i < args.Length; i++)
@@ -386,6 +386,8 @@ internal static partial class Program
                     case "--no-small-pool": heap = heap with { SmallPool = false }; break;
                     case "--interior-range": heap = heap with { InteriorRange = true }; break;
                     case "--sysroot": sysroot = args[++i]; break;
+                    case "--wasi-cxx": wasiCxx = args[++i]; break;
+                    case "--wasmtime": wasmtime = args[++i]; break;
                     case "--targets": targets = args[++i].Split(','); break;
                     case "--projects": projects = args[++i].Split(','); break;
                     default: throw new ArgumentException($"Unknown option: {args[i]}");
@@ -404,12 +406,14 @@ internal static partial class Program
                 Assert(project is "Smoke" or "Core" or "Dispatch" or "Buffers" or "Abi" or "Collections" or "Maps" or
                     "Numeric" or "Wide" or "Physics" or "EngineProbe" or "Net11" or "FlipsidePortable", $"Unknown test project '{project}'.");
             foreach (var target in targets)
-                Assert(target is "x64" or "x86" or "arm32" or "arm64" or "ppc32" or "ppc64", $"Unknown test target '{target}'.");
+                Assert(target is "x64" or "x86" or "arm32" or "arm64" or "ppc32" or "ppc64" or "ppc64le" or "wasm32",
+                    $"Unknown test target '{target}'.");
             var dir = Path.Combine(verifyRoot, sanitize ? "asan" : wsl ? "wsl" : "host", Configuration);
             Reject(Path.Combine(dir, "negative"));
             foreach (var target in targets)
             {
-                var tools = new NativeToolchain(target, wsl, sysroot, stress, sanitize, heap: heap);
+                var tools = new NativeToolchain(target, wsl, sysroot, stress, sanitize, heap: heap,
+                    wasiCxx: wasiCxx, wasmtime: wasmtime);
                 foreach (var project in projects) Check(project, target, dir, tools);
             }
             return 0;

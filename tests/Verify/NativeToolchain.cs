@@ -19,7 +19,7 @@ internal readonly record struct HeapOptions(bool Stats, bool? SmallPool, bool In
 }
 
 internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, bool stress, bool sanitize,
-    bool windows = false, HeapOptions heap = default)
+    bool windows = false, HeapOptions heap = default, string? wasiCxx = null, string? wasmtime = null)
 {
     internal Result CheckGcStats(string project, Result result)
     {
@@ -68,7 +68,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
     private Result Linux(string cwd, string command, IEnumerable<string> args, int? expected = 0, int timeout = 180_000)
     {
         var argv = new List<string>();
-        if (sysroot != null)
+        if (sysroot != null && target != "wasm32")
         {
             argv.Add("PATH=" + sysroot + "/usr/bin:/usr/bin:/bin");
             argv.Add("LD_LIBRARY_PATH=" + sysroot + "/usr/lib/x86_64-linux-gnu");
@@ -92,6 +92,8 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
         {
             "ppc32" => "powerpc-linux-gnu-g++",
             "ppc64" => "powerpc64-linux-gnu-g++",
+            "ppc64le" => "powerpc64le-linux-gnu-g++",
+            "wasm32" => wasiCxx ?? "clang++",
             "arm32" => "arm-linux-gnueabihf-g++",
             "arm64" => "aarch64-linux-gnu-g++",
             "x86" => "i686-linux-gnu-g++",
@@ -102,13 +104,16 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
         var flags = new List<string> { "-std=c++11", "-pedantic-errors", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off", "-O2" };
         if (stress) flags.Add("-DWINDAOT_GC_STRESS");
         flags.AddRange(heap.Definitions("-D"));
-        if (sysroot != null) flags.Add("--sysroot=" + sysroot);
+        // The WASI SDK locates its own libc and libc++ relative to clang++.
+        if (target == "wasm32") flags.Add("--target=wasm32-wasip1");
+        else if (sysroot != null) flags.Add("--sysroot=" + sysroot);
         if (sanitize)
         {
             if (target != "x64") throw new Exception("AddressSanitizer verification uses the x64 host.");
             flags.AddRange(["-O1", "-g", "-fno-omit-frame-pointer", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]);
         }
-        else if (target != "x64" || sysroot != null) flags.Add("-static");
+        else if (target != "wasm32" && (target != "x64" || sysroot != null)) flags.Add("-static");
+        string output = target == "wasm32" ? "program.wasm" : "program";
         // Debug information and both sanitizers substantially increase GCC compile time.
         int compileTimeout = sanitize ? 900_000 : 300_000;
         if (wsl)
@@ -122,18 +127,20 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
             try
             {
                 Linux(cwd, compiler, [.. flags, .. sources, "-o", temporary], timeout: compileTimeout);
-                Linux(cwd, "/usr/bin/cp", [temporary, "program"]);
+                Linux(cwd, "/usr/bin/cp", [temporary, output]);
             }
             finally
             {
                 Linux(cwd, "/usr/bin/unlink", [temporary], expected: null);
             }
         }
-        else Linux(cwd, compiler, [.. flags, .. sources, "-o", "program"], timeout: compileTimeout);
+        else Linux(cwd, compiler, [.. flags, .. sources, "-o", output], timeout: compileTimeout);
         return target switch
         {
             "ppc32" => Linux(cwd, "qemu-ppc", ["./program", .. args], expected),
             "ppc64" => Linux(cwd, "qemu-ppc64", ["./program", .. args], expected),
+            "ppc64le" => Linux(cwd, "qemu-ppc64le", ["./program", .. args], expected),
+            "wasm32" => Linux(cwd, wasmtime ?? "wasmtime", ["run", "./program.wasm", .. args], expected),
             "arm32" => Linux(cwd, "qemu-arm", ["./program", .. args], expected),
             "arm64" => Linux(cwd, "qemu-aarch64", ["./program", .. args], expected),
             "x86" => Linux(cwd, "qemu-i386", ["./program", .. args], expected),
