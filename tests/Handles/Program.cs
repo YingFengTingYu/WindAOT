@@ -2,6 +2,24 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+if (args.Length == 1 && args[0] == "--pressure")
+{
+    // Observe WindAOT's threshold before and after the live set is remeasured.
+    var large = new byte[256 * 1024];
+    large[0] = 19;
+    int before = GC.CollectionCount(0);
+    GC.AddMemoryPressure(1);
+    int first = GC.CollectionCount(0);
+    GC.RemoveMemoryPressure(1);
+    GC.AddMemoryPressure(1);
+    int second = GC.CollectionCount(0);
+    GC.RemoveMemoryPressure(1);
+    Console.WriteLine(first - before);
+    Console.WriteLine(second - first);
+    Console.WriteLine(large[0]);
+    return;
+}
+
 var guid = new Guid("705f44ad-b0a8-4813-be16-284bfb73e8f0");
 Console.WriteLine(guid.ToString("N"));
 Console.WriteLine(Guid.NewGuid() != Guid.Empty);
