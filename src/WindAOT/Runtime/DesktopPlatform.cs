@@ -3,20 +3,27 @@ namespace WindAOT;
 internal static partial class RuntimeText
 {
     internal const string DesktopPlatform = """
+        // Cache the process-wide value across translation units. Managed calls
+        // hold the heap gate, including the first call on a background thread.
+        WA_STATE uint32_t processor_count_cache WA_INIT(0u);
         static uint32_t processor_count() {
+            if (processor_count_cache) return processor_count_cache;
             DWORD_PTR affinity, system;
             DWORD active = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
             DWORD count = active;
-            if (GetProcessAffinityMask(GetCurrentProcess(), &affinity, &system) && affinity && affinity != system) {
+            if (GetProcessAffinityMask(GetCurrentProcess(), &affinity, &system) && affinity && (!active || affinity != system)) {
                 count = 0;
                 for (; affinity; affinity &= affinity - 1) ++count;
             }
             JOBOBJECT_CPU_RATE_CONTROL_INFORMATION limit = {};
-            if (QueryInformationJobObject(nullptr, JobObjectCpuRateControlInformation, &limit, sizeof(limit), nullptr) &&
-                    (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_ENABLE) &&
-                    (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP))
-                count = std::min(count, (active * limit.CpuRate + 9999u) / 10000u);
-            return count ? count : 1u;
+            if (active && QueryInformationJobObject(nullptr, JobObjectCpuRateControlInformation, &limit, sizeof(limit), nullptr) &&
+                    (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_ENABLE)) {
+                DWORD rate = (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP) ? limit.CpuRate :
+                    (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_MIN_MAX_RATE) ? limit.MaxRate : 0u;
+                if (rate) count = std::min(count, (active * rate + 9999u) / 10000u);
+            }
+            processor_count_cache = count ? count : 1u;
+            return processor_count_cache;
         }
         static Ref process_args(uint32_t type) {
             int count;

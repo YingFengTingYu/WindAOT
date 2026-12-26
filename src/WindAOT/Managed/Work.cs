@@ -272,8 +272,14 @@ internal sealed class Promise<T>(TaskCreationOptions options)
 internal class Fault : Exception
 {
     public System.Collections.ObjectModel.ReadOnlyCollection<Exception> InnerExceptions { get; }
-    public Fault(string message, IEnumerable<Exception> errors) : base(message)
-        => InnerExceptions = Array.AsReadOnly(errors.ToArray());
+    private Fault(string message, System.Collections.ObjectModel.ReadOnlyCollection<Exception> errors)
+        : base(message, errors.Count == 0 ? null : errors[0])
+    {
+        for (int i = 0; i < errors.Count; ++i)
+            if (errors[i] == null) throw new ArgumentException(nameof(errors));
+        InnerExceptions = errors;
+    }
+    public Fault(string message, IEnumerable<Exception> errors) : this(message, Array.AsReadOnly(errors.ToArray())) { }
     public Fault(IEnumerable<Exception> errors) : this("One or more errors occurred.", errors) { }
     public Fault(Exception[] errors) : this("One or more errors occurred.", errors) { }
     public Fault(string message, Exception[] errors) : this(message, (IEnumerable<Exception>)errors) { }

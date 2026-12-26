@@ -12,7 +12,8 @@ internal sealed class LoopOptions
             degree = value;
         }
     }
-    public StopKey CancellationToken { get; set; }
+    public CancellationToken CancellationToken { get; set; }
+    public TaskScheduler? TaskScheduler { get; set; } = TaskScheduler.Default;
 }
 
 internal readonly struct LoopResult(bool completed)
@@ -32,6 +33,8 @@ internal static class ParallelLoops
         ArgumentNullException.ThrowIfNull(body);
         var token = parallelOptions.CancellationToken;
         token.ThrowIfCancellationRequested();
+        if (parallelOptions.TaskScheduler is { } scheduler && scheduler != TaskScheduler.Default)
+            throw new NotSupportedException("Parallel.ForEach requires the default task scheduler.");
         int degree = parallelOptions.MaxDegreeOfParallelism;
         if (degree == -1) degree = Environment.ProcessorCount;
         using var cursor = source.GetEnumerator();
@@ -39,7 +42,7 @@ internal static class ParallelLoops
         return new(true);
     }
 
-    private sealed class Loop<T>(IEnumerator<T> cursor, Action<T> body, StopKey token, int degree)
+    private sealed class Loop<T>(IEnumerator<T> cursor, Action<T> body, CancellationToken token, int degree)
     {
         private int workers = 1;
         private bool done;
@@ -50,8 +53,49 @@ internal static class ParallelLoops
             Worker();
             lock (this)
                 while (workers != 0) Monitor.Wait(this);
-            if (failures != null) throw new AggregateException(failures);
+            // Only cancellation of this loop's own token can replace the
+            // aggregate. Preserve unrelated cancellation and mixed failures.
+            if (failures != null)
+                foreach (var error in failures)
+                    if (!token.IsCancellationRequested || error is not OperationCanceledException canceled ||
+                        canceled.CancellationToken != token)
+                        throw new AggregateException(failures);
             token.ThrowIfCancellationRequested();
+        }
+
+        private void Fail(Exception error)
+        {
+            done = true;
+            (failures ??= new()).Add(error);
+        }
+
+        private bool TryTake(bool first, out T item)
+        {
+            lock (this)
+            {
+                item = default!;
+                if (done || token.IsCancellationRequested) return false;
+                try
+                {
+                    if (!cursor.MoveNext()) { done = true; return false; }
+                    item = cursor.Current;
+                    if (token.IsCancellationRequested) return false;
+                    // Grow on demand, one successor per worker. The caller
+                    // participates and no one queues an action per element.
+                    if (first && workers < degree)
+                    {
+                        Work.Queue(Worker);
+                        ++workers;
+                    }
+                    return true;
+                }
+                catch (Exception error)
+                {
+                    // Stop other workers before releasing a faulted cursor.
+                    Fail(error);
+                    return false;
+                }
+            }
         }
 
         private void Worker()
@@ -59,33 +103,15 @@ internal static class ParallelLoops
             try
             {
                 bool first = true;
-                while (true)
+                while (TryTake(first, out var item))
                 {
-                    T item;
-                    lock (this)
-                    {
-                        if (done || token.IsCancellationRequested) return;
-                        if (!cursor.MoveNext()) { done = true; return; }
-                        item = cursor.Current;
-                        // Grow on demand, one successor per worker. The caller
-                        // participates and no one queues an action per element.
-                        if (first && workers < degree)
-                        {
-                            Work.Queue(Worker);
-                            ++workers;
-                        }
-                        first = false;
-                    }
+                    first = false;
                     body(item);
                 }
             }
             catch (Exception error)
             {
-                lock (this)
-                {
-                    done = true;
-                    (failures ??= new()).Add(error);
-                }
+                lock (this) Fail(error);
             }
             finally
             {

@@ -70,10 +70,16 @@ internal readonly struct Subscription(Registration? record) : IDisposable
     public void Dispose() => Unregister();
 }
 
-internal readonly struct StopKey(StopSource? source)
+internal readonly struct StopKey(StopSource? origin) : IEquatable<StopKey>
 {
+    private readonly StopSource? source = origin;
     public StopKey(bool canceled) : this(canceled ? StopSource.AlreadyCanceled : null) { }
     public static StopKey None => default;
+    public bool Equals(StopKey other) => source == other.source;
+    public override bool Equals(object? obj) => obj is StopKey other && Equals(other);
+    public override int GetHashCode() => source?.GetHashCode() ?? 0;
+    public static bool operator ==(StopKey left, StopKey right) => left.Equals(right);
+    public static bool operator !=(StopKey left, StopKey right) => !left.Equals(right);
     public bool CanBeCanceled => source != null;
     public bool IsCancellationRequested => source != null && source.IsCancellationRequested;
     public void ThrowIfCancellationRequested() { if (IsCancellationRequested) throw new Stopped(this); }
