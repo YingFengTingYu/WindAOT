@@ -11,6 +11,7 @@ namespace WindAOT.Managed;
 internal class JsonTree(JsonValueKind kind, string? text)
 {
     internal readonly JsonValueKind Kind = kind;
+    internal bool DocumentDisposed;
     internal readonly string? Text = text;
     internal string? Name;
     internal JsonTree? Parent;
@@ -147,10 +148,15 @@ internal sealed class TreeDocument(JsonTree tree) : IDisposable
     public static TreeDocument Parse(ReadOnlyMemory<byte> source, JsonDocumentOptions options) => new(new JsonInput(JsonInput.Utf8(source.Span), options).Read());
     public static TreeDocument Parse(Stream source, JsonDocumentOptions options) => new(new JsonInput(Files.ReadTextFrom(source), options).Read());
     public static TreeDocument Parse(string source, JsonDocumentOptions options) => new(new JsonInput(source, options).Read());
-    public void Dispose() { RootElement.Node?.Children?.Clear(); }
+    public void Dispose()
+    {
+        var root = RootElement.Node;
+        root.DocumentDisposed = true;
+        root.Children?.Clear();
+    }
 }
 
-internal readonly struct TreeElement(JsonTree node)
+internal readonly partial struct TreeElement(JsonTree node)
 {
     internal readonly JsonTree Node = node;
     public JsonValueKind ValueKind => Node == null ? JsonValueKind.Undefined : Node.Kind;

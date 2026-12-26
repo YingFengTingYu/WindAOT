@@ -13,6 +13,7 @@ Console.WriteLine(model.Mode == Mode.Fast);
 Console.WriteLine(model.Config.Flag == true);
 Console.WriteLine(model.Config.Metrics["abc"]);
 Console.WriteLine(model.Labels[1]);
+JsonComparison.Check();
 using var doc = JsonDocument.Parse(data);
 var root = doc.RootElement;
 foreach (var field in root.EnumerateObject()) Console.WriteLine(field.Name);
