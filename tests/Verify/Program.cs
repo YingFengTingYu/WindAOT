@@ -1,7 +1,7 @@
 using System.Text.Json;
 using static ProcessRunner;
 
-internal static class Program
+internal static partial class Program
 {
     private static readonly string Root = FindRoot();
     private static readonly string Configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent!.Name;
@@ -297,6 +297,7 @@ internal static class Program
                     $"{project} mismatch\nExpected:\n{expected.Output}{expected.Error}\nActual:\n{actual.Output}{actual.Error}");
                 if (project == "Workers")
                 {
+                    CheckLeafPolling(directory + "-release", dll, target, tools);
                     for (int attempt = 0; attempt < 8; ++attempt)
                     {
                         var failed = Run(directory, native, ["fail"], expected: 134, timeout: 10_000);
