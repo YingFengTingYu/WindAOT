@@ -232,6 +232,14 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
                 endif()
                 """ : "")}}
                 set_target_properties(program PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+                option(WINDAOT_INTERIOR_RANGE "Skip interior root batches outside the managed heap" OFF)
+                if(WINDAOT_INTERIOR_RANGE)
+                    target_compile_definitions(program PRIVATE WINDAOT_INTERIOR_RANGE=1)
+                endif()
+                option(WINDAOT_SMALL_POOL "Reuse up to 512 KiB of small managed objects (disabled with ASan)" OFF)
+                if(WINDAOT_SMALL_POOL)
+                    target_compile_definitions(program PRIVATE WINDAOT_SMALL_POOL=1)
+                endif()
                 {{(main != null ? """
                 option(WINDAOT_GC_STATS "Report managed heap and GC statistics on stderr" OFF)
                 if(WINDAOT_GC_STATS)

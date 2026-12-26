@@ -33,13 +33,17 @@ internal static class GcStats
         CheckTimes("pause_histogram", "collections", "pause_ns", "max_pause_ns");
         CheckTimes("heap_lock_wait_histogram", "heap_lock_acquires", "heap_lock_wait_ns", "max_heap_lock_wait_ns");
         Require(Read("pause_ns") == Read("roots_ns") + Read("trace_ns") + Read("sweep_ns"), "Inconsistent GC phase times.");
-        Require(Read("interior_ns") <= Read("roots_ns") && Read("interior_batches") <= Read("interior_roots") &&
+        Require(Read("interior_ns") <= Read("roots_ns") && Read("interior_skipped_batches") <= Read("interior_batches") &&
+                Read("interior_batches") <= Read("interior_roots") &&
                 Read("interior_roots") <= Read("root_slots") && Read("interior_hits") <= Read("interior_scanned_objects"),
             "Inconsistent interior root counters.");
         Require(Read("allocations") >= Read("freed_objects") &&
                 Read("allocated_bytes") >= Read("allocations") * Read("object_header_bytes") &&
                 Read("allocated_bytes") >= Read("peak_heap_bytes") && Read("peak_heap_bytes") >= Read("heap_bytes") &&
                 Read("peak_heap_bytes") >= Read("peak_live_bytes"), "Inconsistent allocation counters.");
+        Require(Read("pool_reuses") <= Read("freed_objects") && Read("pool_cached_bytes") <= Read("peak_pool_cached_bytes") &&
+                Read("peak_pool_cached_bytes") <= Read("pool_limit_bytes") &&
+                Read("post_gc_pool_bytes_sum") >= Read("peak_pool_cached_bytes"), "Inconsistent small object cache.");
         Require((Read("heap_lock_acquires") != 0) == windows, "Unexpected heap gate activity.");
         Require(!stress || Read("collections") >= Read("allocations"), "Missing stress collections.");
         if (project == "Buffers")

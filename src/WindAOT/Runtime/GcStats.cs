@@ -28,9 +28,11 @@ internal static partial class RuntimeText
         struct GcStats {
             GcCounter allocations, allocated_bytes, freed_objects;
             GcCounter peak_heap_bytes, peak_live_bytes;
+            GcCounter pool_reuses, peak_pool_cached_bytes, post_gc_pool_bytes_sum;
             GcCounter roots_ns, trace_ns, sweep_ns;
             GcCounter frames, root_slots, marked_objects;
-            GcCounter interior_roots, interior_batches, interior_scanned_objects, interior_hits, interior_ns;
+            GcCounter interior_roots, interior_batches, interior_skipped_batches;
+            GcCounter interior_scanned_objects, interior_hits, interior_ns;
             GcCounter heap_lock_yields;
             GcDistribution pauses, heap_locks;
         };
@@ -55,6 +57,16 @@ internal static partial class RuntimeText
             gc_field("heap_bytes", live_bytes);
             gc_field("peak_heap_bytes", s.peak_heap_bytes);
             gc_field("peak_live_bytes", s.peak_live_bytes);
+        #if defined(WA_SMALL_POOL)
+            gc_field("pool_limit_bytes", SmallPool::byte_limit);
+            gc_field("pool_cached_bytes", small_pool.cached_bytes);
+        #else
+            gc_field("pool_limit_bytes", 0);
+            gc_field("pool_cached_bytes", 0);
+        #endif
+            gc_field("pool_reuses", s.pool_reuses);
+            gc_field("peak_pool_cached_bytes", s.peak_pool_cached_bytes);
+            gc_field("post_gc_pool_bytes_sum", s.post_gc_pool_bytes_sum);
             gc_field("histogram_first_ns", GcDistribution::first_ns);
             gc_field("collections", s.pauses.count);
             gc_field("pause_ns", s.pauses.total_ns);
@@ -68,6 +80,7 @@ internal static partial class RuntimeText
             gc_field("marked_objects", s.marked_objects);
             gc_field("interior_roots", s.interior_roots);
             gc_field("interior_batches", s.interior_batches);
+            gc_field("interior_skipped_batches", s.interior_skipped_batches);
             gc_field("interior_scanned_objects", s.interior_scanned_objects);
             gc_field("interior_hits", s.interior_hits);
             gc_field("interior_ns", s.interior_ns);

@@ -53,10 +53,18 @@ internal static partial class RuntimeText
         WA_STATE Object out_of_memory WA_INIT({nullptr, nullptr, 0, E_OutOfMemoryException, 0, nullptr, false});
         WA_STATE size_t live_bytes WA_INIT(0);
         WA_STATE size_t next_collection WA_INIT(64 * 1024);
+        #if defined(WINDAOT_INTERIOR_RANGE) && WINDAOT_INTERIOR_RANGE
+        #define WA_INTERIOR_RANGE 1
+        // Conservative inclusive bounds. Holes and freed blocks can only cost
+        // an extra scan. Reset on an empty heap, including windaot_reset().
+        WA_STATE uintptr_t heap_low WA_INIT(UINTPTR_MAX), heap_high WA_INIT(0);
+        #endif
         WA_API void trace_object(Ref);
         WA_API void trace_globals();
         WA_API bool instance(uint32_t actual, uint32_t expected);
         WA_API const char* type_name(uint32_t id);
+
+        {{SmallPool}}
 
         {{GcStats}}
 
@@ -100,12 +108,22 @@ internal static partial class RuntimeText
                 const GcCounter start = gc_timestamp_ns();
                 ++gc_stats.interior_batches;
                 gc_stats.interior_roots += count;
-                // Each batch currently walks every object, including marked ones.
-                gc_stats.interior_scanned_objects += gc_stats.allocations - gc_stats.freed_objects;
         #endif
                 std::sort(items, items + count);
                 const uintptr_t low = items[0], high = items[count-1];
-                for (Ref r = heap; r; r = r->next) {
+                Ref first = heap;
+        #if defined(WA_INTERIOR_RANGE)
+                // Stack and static addresses can straddle the heap. In that case
+                // test the first candidate at or above its lower bound.
+                const uintptr_t* candidate = std::lower_bound(items, items + count, heap_low);
+                if (candidate == items + count || *candidate > heap_high) first = nullptr;
+        #endif
+        #if defined(WA_GC_STATS)
+                // A non-skipped batch walks all objects, including marked ones.
+                if (first) gc_stats.interior_scanned_objects += gc_stats.allocations - gc_stats.freed_objects;
+                else if (heap) ++gc_stats.interior_skipped_batches;
+        #endif
+                for (Ref r = first; r; r = r->next) {
                     if (r->marked) continue;
                     const uintptr_t base = reinterpret_cast<uintptr_t>(data(r));
                     if (base > high || (low > base && low - base > r->bytes)) continue;
@@ -124,7 +142,11 @@ internal static partial class RuntimeText
         #endif
             }
         };
+        #if defined(WA_SMALL_POOL)
+        static void sweep(bool recycle = false) {
+        #else
         static void sweep() {
+        #endif
             Ref* link = &heap;
             while (*link) {
                 Ref r = *link;
@@ -133,7 +155,8 @@ internal static partial class RuntimeText
                     link = &r->next;
                 } else {
                     *link = r->next;
-                    live_bytes -= sizeof(Object) + r->bytes;
+                    const size_t payload = r->bytes;
+                    live_bytes -= sizeof(Object) + payload;
         #if defined(WA_GC_STATS)
                     ++gc_stats.freed_objects;
         #endif
@@ -142,9 +165,19 @@ internal static partial class RuntimeText
         #endif
                     std::free(r->shape);
                     r->~Object();
+        #if defined(WA_SMALL_POOL)
+                    if (recycle && small_pool.put(r, payload)) continue;
+        #endif
                     std::free(r);
                 }
             }
+        #if defined(WA_INTERIOR_RANGE)
+            if (!heap) { heap_low = UINTPTR_MAX; heap_high = 0; }
+        #endif
+        #if defined(WA_SMALL_POOL)
+            // Direct sweep() calls are program teardown or windaot_reset().
+            if (!recycle) small_pool.clear();
+        #endif
         }
         static void trace_frames(Frame* frame, InteriorRoots& interiors) {
             for (Frame* f = frame; f; f = f->prev) {
@@ -202,7 +235,11 @@ internal static partial class RuntimeText
         #if defined(WA_GC_STATS)
             const GcCounter trace_end = gc_timestamp_ns();
         #endif
+        #if defined(WA_SMALL_POOL)
+            sweep(true);
+        #else
             sweep();
+        #endif
             next_collection = live_bytes > (SIZE_MAX - 65536) / 2 ? SIZE_MAX : 65536 + live_bytes * 2;
         #if defined(WA_GC_STATS)
             // Synchronous finalizers can release the gate or trigger another collection.
@@ -212,6 +249,11 @@ internal static partial class RuntimeText
             gc_stats.sweep_ns += finish - trace_end;
             gc_stats.pauses.record(finish - start);
             if (live_bytes > gc_stats.peak_live_bytes) gc_stats.peak_live_bytes = live_bytes;
+        #if defined(WA_SMALL_POOL)
+            gc_stats.post_gc_pool_bytes_sum += small_pool.cached_bytes;
+            if (small_pool.cached_bytes > gc_stats.peak_pool_cached_bytes)
+                gc_stats.peak_pool_cached_bytes = small_pool.cached_bytes;
+        #endif
         #endif
         #if defined(WA_WINDOWS)
             run_finalizers();
@@ -225,15 +267,39 @@ internal static partial class RuntimeText
         #else
             if (live_bytes >= next_collection || size >= next_collection - live_bytes) collect();
         #endif
+        #if defined(WA_SMALL_POOL)
+            void* memory = small_pool.take(bytes);
+            if (memory) {
+                // Placement new below reinitializes the entire object header.
+                if (bytes) std::memset(static_cast<byte*>(memory) + sizeof(Object), 0, bytes);
+        #if defined(WA_GC_STATS)
+                ++gc_stats.pool_reuses;
+        #endif
+            } else memory = std::calloc(1, size);
+        #else
             void* memory = std::calloc(1, size);
+        #endif
             if (!memory) {
+        #if defined(WA_SMALL_POOL)
+                small_pool.clear();
+        #endif
                 collect();
+        #if defined(WA_SMALL_POOL)
+                // Release blocks just reclaimed by this collection before retry.
+                small_pool.clear();
+        #endif
                 memory = std::calloc(1, size);
                 if (!memory) { error = &out_of_memory; return nullptr; }
             }
             Ref r = new(memory) Object{heap, nullptr, bytes, type, length, nullptr, false};
             live_bytes += size;
             heap = r;
+        #if defined(WA_INTERIOR_RANGE)
+            const uintptr_t base = reinterpret_cast<uintptr_t>(data(r));
+            const uintptr_t end = bytes > UINTPTR_MAX - base ? UINTPTR_MAX : base + bytes;
+            if (base < heap_low) heap_low = base;
+            if (end > heap_high) heap_high = end;
+        #endif
         #if defined(WA_GC_STATS)
             ++gc_stats.allocations;
             gc_stats.allocated_bytes += size;
