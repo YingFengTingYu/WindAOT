@@ -180,6 +180,9 @@ internal sealed partial class MethodEmitter
         {
             if (address && f.Resolve().RVA != 0)
             {
+                // Taking an RVA field's address still triggers initialization
+                // of its declaring type before the first static field use.
+                Init(owner);
                 KnownAddress(type, c.Rva(f), track: false);
                 return;
             }
@@ -211,12 +214,7 @@ internal sealed partial class MethodEmitter
                 return;
             }
             Init(owner);
-            if (f.Resolve().RVA != 0)
-            {
-                if (!address) throw new Diagnostic($"Direct access to RVA field '{f}' requires a typed view.");
-                KnownAddress(type, c.Rva(f), track: false);
-                return;
-            }
+            if (f.Resolve().RVA != 0) throw new Diagnostic($"Direct access to RVA field '{f}' requires a typed view.");
             string name = c.Global(owner, f, type);
             if (store) Line($"{name} = {As(Pop(), type)};");
             else if (address) KnownAddress(type, $"addr({name})", track: false);

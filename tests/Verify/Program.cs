@@ -135,6 +135,7 @@ internal static partial class Program
         Directory.CreateDirectory(isolated);
         try
         {
+            CheckRvaInitialization(dll, isolated);
             string existing = Path.Combine(isolated, "CMakeLists.txt");
             File.WriteAllText(existing, "# external build");
             Compile(dll, isolated, "x64", ["--entry", "Probe::Good"], 1);
@@ -208,7 +209,7 @@ internal static partial class Program
         finally
         {
             foreach (string source in Directory.GetFiles(isolated, "unit_*.cpp")) File.Delete(source);
-            foreach (string name in new[] { "CMakeLists.txt", "program.cpp", "program.hpp", "windaot.h", "windaot_imports.h", "wind_rt.hpp", "windaot.json", "DOTNET-LICENSE.txt" })
+            foreach (string name in new[] { "CMakeLists.txt", "program.cpp", "program.hpp", "windaot.h", "windaot_imports.h", "wind_rt.hpp", "windaot.json", "DOTNET-LICENSE.txt", "rva-input.dll" })
                 File.Delete(Path.Combine(isolated, name));
             if (!Directory.EnumerateFileSystemEntries(isolated).Any()) Directory.Delete(isolated);
         }
