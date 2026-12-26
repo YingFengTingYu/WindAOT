@@ -21,6 +21,7 @@ internal sealed partial class MethodEmitter
                 {
                     case "GetTempPath": return Return("temporary_directory()");
                     case "GetFullPath" when p.Length == 1: return Return($"from_wide(absolute_path({X()}))");
+                    case "GetRelativePath" when p.Length == 2: return Return($"relative_path({X()}, {X(1)})");
                     case "Combine" when p.Length >= 2 && p.All(t => t.MetadataType == MetadataType.String):
                         foreach (var value in a) Guard($"!{value.Name}", "ArgumentNullException");
                         string s = a.Select(x => $"wide({x.Name})").Aggregate((x, y) => $"combine_text({x}, {y})");

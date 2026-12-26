@@ -69,6 +69,19 @@ finally
     File.Delete(path);
 }
 
+Console.WriteLine(Path.GetRelativePath("a/b/..", "A/"));
+Console.WriteLine(Path.GetRelativePath("资源/旧", "资源/新/./纹理.png"));
+Console.WriteLine(Path.GetRelativePath("C:/Data/abc", @"c:\DATA\abcd\"));
+Console.WriteLine(Path.GetRelativePath("C:/Data/test/", "C:/Data/"));
+Console.WriteLine(Path.GetRelativePath("C:/Data", "D:/other/file"));
+Console.WriteLine(Path.GetRelativePath(@"\\host\share\a", @"\\HOST\share\b"));
+Console.WriteLine(Path.GetRelativePath(@"\\host\share\a", @"\\host\other\b"));
+Console.WriteLine(Path.GetRelativePath(@"\\?\C:\a", @"\\?\D:\b"));
+try { Console.WriteLine(Path.GetRelativePath(null!, ".")); }
+catch (ArgumentNullException) { Console.WriteLine("null path"); }
+try { Console.WriteLine(Path.GetRelativePath(".", "bad\0path")); }
+catch (ArgumentException) { Console.WriteLine("invalid path"); }
+
 sealed class Custom(byte[] data) : Stream
 {
     public override bool CanRead => true;
