@@ -25,14 +25,20 @@ internal static class JsonWriting
         try { options.WriteIndented = false; }
         catch (InvalidOperationException) { Console.WriteLine("frozen"); }
         var compact = new JsonSerializerOptions(options) { WriteIndented = false };
+        Console.WriteLine(!compact.IsReadOnly && !compact.WriteIndented && compact.PropertyNamingPolicy == JsonNamingPolicy.CamelCase &&
+            compact.DefaultIgnoreCondition == JsonIgnoreCondition.Never);
         Console.WriteLine(JsonSerializer.Serialize(new Dictionary<string, Result> { ["URL+"] = sample.result }, compact));
+        var input = new JsonSerializerOptions();
+        Console.WriteLine(JsonSerializer.Deserialize<int>("128", input));
+        Console.WriteLine(input.IsReadOnly);
         Console.WriteLine(JsonSerializer.Serialize<Envelope?>(null));
         Console.WriteLine(JsonSerializer.Serialize<object?>(null));
         Console.WriteLine(JsonSerializer.Serialize(new object[] { long.MinValue, ulong.MaxValue, short.MinValue,
             ushort.MaxValue, byte.MaxValue, sbyte.MinValue, '#', Mode.Fast, true, "", new object() }));
         // These types are reached only via object, including a boxed value type.
         Console.WriteLine(JsonSerializer.Serialize<object>(new object[] { new { Extra = "x" }, new Box<int>(2),
-            new byte[] { 251, 255, 255, 7 }, new List<int?> { null, 0, 42 }, new[] { -1, 2, 3 } }));
+            new byte[] { 251, 255, 255, 7 }, new List<int?> { null, 0, 42 }, new[] { -1, 2, 3 },
+            new Dictionary<string, bool?> { ["MixedCase"] = true, ["n"] = null } }));
         Console.WriteLine(JsonSerializer.Serialize(new Collisions(), JsonSerializerOptions.Default));
         try { JsonSerializer.Serialize(new Collisions(), compact); }
         catch (InvalidOperationException) { Console.WriteLine("duplicate name"); }

@@ -37,7 +37,9 @@ internal sealed partial class Compiler
     private string? JsonScalar(TypeReference type)
     {
         var raw = Underlying(type);
-        if (type != raw) CheckJsonAttributes(type.Definition());
+        // Underlying caches by metadata key. Distinct references can describe
+        // the same non-enum struct, even when they came from different modules.
+        if (type.MetadataType != raw.MetadataType) CheckJsonAttributes(type.Definition());
         return raw.MetadataType switch
         {
             MetadataType.String => "String",
@@ -172,8 +174,14 @@ internal sealed partial class Compiler
         if (!seen.Add(type.Key())) return true;
         if (seen.Count > 64) return false;
         if (type is ArrayType array) return array.IsVector && JsonCandidate(array.ElementType, seen);
-        if (type is GenericInstanceType g && (Meta.List(type) || g.ElementType.FullName == "System.Nullable`1"))
-            return JsonCandidate(g.GenericArguments[0], seen);
+        if (type is GenericInstanceType g)
+        {
+            if (Meta.List(type) || g.ElementType.FullName == "System.Nullable`1")
+                return JsonCandidate(g.GenericArguments[0], seen);
+            if (g.ElementType.FullName == "System.Collections.Generic.Dictionary`2" &&
+                g.GenericArguments[0].MetadataType == MetadataType.String)
+                return JsonCandidate(g.GenericArguments[1], seen);
+        }
         if (type.Framework() || type.Definition().Module == Support) return false;
         var properties = JsonProperties(type);
         return properties.Count != 0 && properties.All(p => p.Getter.HasBody &&
@@ -193,9 +201,15 @@ internal sealed partial class Compiler
                 !type.IsArray && type.MetadataType != MetadataType.String && !allocated.Contains(type.Key())) continue;
             try
             {
-                if (JsonCandidate(type, [])) jsonCases.Add(layout, JsonWriter(type));
+                if (!JsonCandidate(type, [])) continue;
             }
-            catch (Diagnostic) { } // Unknown runtime shapes take the explicit failure branch below.
+            catch (Exception ex) when (ex is Diagnostic or AssemblyResolutionException or ResolutionException)
+            {
+                // Unrelated types may use unavailable converters or dependencies.
+                // Only fail if one actually reaches an object slot.
+                continue;
+            }
+            jsonCases.Add(layout, JsonWriter(type));
         }
         if (pending.Count != 0 || CheckOnly) return;
         const string prototype = "WA_API void json_object(Ref output, Ref value)";
