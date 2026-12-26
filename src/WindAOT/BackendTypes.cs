@@ -6,6 +6,7 @@ internal static class BackendTypes
     {
         ["System.AggregateException"] = "WindAOT.Managed.Fault",
         ["System.Collections.Concurrent.ConcurrentDictionary`2"] = "WindAOT.Managed.ConcurrentMap`2",
+        ["System.Collections.Concurrent.ConcurrentQueue`1"] = "WindAOT.Managed.ConcurrentFifo`1",
         ["System.Collections.Frozen.FrozenDictionary"] = "WindAOT.Managed.ImmutableMaps",
         ["System.Collections.Frozen.FrozenDictionary`2"] = "WindAOT.Managed.ImmutableMap`2",
         ["System.Lazy`1"] = "WindAOT.Managed.Deferred`1",
@@ -48,6 +49,9 @@ internal static class BackendTypes
         ["System.Threading.Channels.Channel`1"] = "WindAOT.Managed.Pipe`1",
         ["System.Threading.Channels.Channel`2"] = "WindAOT.Managed.Pipe`2",
         ["System.Threading.SemaphoreSlim"] = "WindAOT.Managed.Permits",
+        ["System.Threading.Tasks.Parallel"] = "WindAOT.Managed.ParallelLoops",
+        ["System.Threading.Tasks.ParallelLoopResult"] = "WindAOT.Managed.LoopResult",
+        ["System.Threading.Tasks.ParallelOptions"] = "WindAOT.Managed.LoopOptions",
         ["System.Threading.Tasks.Task"] = "WindAOT.Managed.Work",
         ["System.Threading.Tasks.TaskCompletionSource`1"] = "WindAOT.Managed.Promise`1",
         ["System.Threading.Tasks.Task`1"] = "WindAOT.Managed.Work`1",

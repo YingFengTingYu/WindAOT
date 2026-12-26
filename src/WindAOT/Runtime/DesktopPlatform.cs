@@ -3,6 +3,21 @@ namespace WindAOT;
 internal static partial class RuntimeText
 {
     internal const string DesktopPlatform = """
+        static uint32_t processor_count() {
+            DWORD_PTR affinity, system;
+            DWORD active = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+            DWORD count = active;
+            if (GetProcessAffinityMask(GetCurrentProcess(), &affinity, &system) && affinity && affinity != system) {
+                count = 0;
+                for (; affinity; affinity &= affinity - 1) ++count;
+            }
+            JOBOBJECT_CPU_RATE_CONTROL_INFORMATION limit = {};
+            if (QueryInformationJobObject(nullptr, JobObjectCpuRateControlInformation, &limit, sizeof(limit), nullptr) &&
+                    (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_ENABLE) &&
+                    (limit.ControlFlags & JOB_OBJECT_CPU_RATE_CONTROL_HARD_CAP))
+                count = std::min(count, (active * limit.CpuRate + 9999u) / 10000u);
+            return count ? count : 1u;
+        }
         static Ref process_args(uint32_t type) {
             int count;
             LPWSTR* args = CommandLineToArgvW(GetCommandLineW(), &count);
