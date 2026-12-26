@@ -331,7 +331,10 @@ internal sealed partial class MethodEmitter
             }
         }
         if (owner is "System.IntPtr" or "System.UIntPtr" && name == "get_Size")
-            return Simple("sizeof(void*)");
+        {
+            stack.Add(Temp(result, "sizeof(void*)") with { Constant = c.Target.PointerSize });
+            return true;
+        }
         if (owner == "System.GC")
         {
             if (name == "Collect" && p.Length == 0) { Line("collect();"); return true; }

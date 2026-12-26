@@ -76,6 +76,9 @@ static class Program
 
     static int Fibonacci(int n) => n <= 1 ? n : Fibonacci(n - 1) + Fibonacci(n - 2);
 
+    static int Word32() => 4;
+    static int Word64() => 8;
+
     static void Data()
     {
         Console.WriteLine("汉字 / 🌱");
@@ -196,6 +199,8 @@ static class Program
         Console.WriteLine(++Deferred<byte>.Address());
         Console.WriteLine(Deferred<int>.Number);
         Console.WriteLine(LeafChecks(new Chain<int>(0, null)));
+        Console.WriteLine((IntPtr.Size == 8 ? Word64() : Word32()) == UIntPtr.Size);
+        Console.WriteLine((UIntPtr.Size != 4 ? Word64() : Word32()) == IntPtr.Size);
         Console.WriteLine(sizeof(Record));
         Console.WriteLine(args.Length);
         if (args.Length != 0) Console.WriteLine(args[0]);

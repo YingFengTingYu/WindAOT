@@ -299,6 +299,22 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
                 if (stack.Count != 0) throw new Diagnostic("Nonempty stack at ret.");
                 return true;
             case Code.Br: case Code.Br_S: Edge((Instruction)i.Operand); return true;
+            // IntPtr.Size and UIntPtr.Size are properties of the selected ABI.
+            // Discard an untaken constant edge before discovering its callees.
+            case Code.Ceq or Code.Beq or Code.Beq_S or Code.Bne_Un or Code.Bne_Un_S
+                when stack.Count >= 2 && stack[^2].Constant is int lhs && stack[^1].Constant is int rhs &&
+                     c.Category(stack[^2].Type) == Kind.I4 && c.Category(stack[^1].Type) == Kind.I4:
+                Pop();
+                Pop();
+                bool equal = lhs == rhs;
+                if (op == Code.Ceq)
+                {
+                    stack.Add(Temp(Core.Int32, equal ? "1u" : "0u") with { KnownTruth = equal, Constant = equal ? 1 : 0 });
+                    break;
+                }
+                if (equal == (op is Code.Bne_Un or Code.Bne_Un_S)) break;
+                Edge((Instruction)i.Operand);
+                return true;
             case Code.Brfalse:
             case Code.Brfalse_S:
             case Code.Brtrue:
