@@ -189,6 +189,8 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
                 if (c.Trace) Line($"// IL_{current.Offset:x4} {current.OpCode.Name}");
                 try
                 {
+                    if (inlineLeaf && current.OpCode.Code == Code.Call &&
+                        !LeafIntrinsic((MethodReference)current.Operand)) return "";
                     if (Lower(current)) break;
                     if (current.Next == null) throw new Diagnostic("Control flow falls off the end of the method.");
                     if (leaders.Contains(current.Next)) { Edge(current.Next); break; }
@@ -240,7 +242,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
         else if (arg && !mutableArguments.Contains(index) && c.Category(type) is Kind.Address or Kind.Reference)
             stack.Add(Temp(type, c.ReadValue(type, name), track: false) with
             {
-                NonNull = inlineLeaf && Method.HasThis && index == 0
+                NonNull = inlineLeaf && LeafArgumentNonNull(index)
             });
         else Push(type, c.ReadValue(type, name));
     }

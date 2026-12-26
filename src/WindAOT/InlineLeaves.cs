@@ -8,15 +8,21 @@ internal sealed partial class Compiler
 {
     private readonly Dictionary<int, string?> leaves = [];
 
-    internal bool InlineLeaf(MethodPlan target)
+    internal bool InlineLeaf(MethodPlan target, Value[] arguments)
     {
-        if (CheckOnly || Trace) return false;
+        if (CheckOnly || Trace || target.Definition.Parameters.Count != arguments.Length) return false;
+        // This proof belongs to the call site. A cached helper may be used
+        // with a local's address and still be unsafe for a later null byref.
+        foreach (var parameter in target.Definition.Parameters)
+            if (Meta.Strip(parameter.ParameterType).IsByReference && !arguments[parameter.Index].NonNull)
+                return false;
         if (!leaves.TryGetValue(target.Id, out string? code))
         {
             var method = target.Definition;
             // Use the same IL lowering as a normal call. The whitelist excludes
-            // allocations, calls, type initializers, handlers and unbounded work.
-            // Even an eligible body is rejected if lowering needs a failure edge.
+            // allocations, type initializers, handlers and unbounded work.
+            // Reachable calls are checked during lowering, after target-specific
+            // branch folding. Any failure edge also disqualifies the candidate.
             if (method.Body.CodeSize <= 64 && !method.Body.HasExceptionHandlers &&
                 method.DeclaringType.IsBeforeFieldInit && method.Name != ".cctor" &&
                 (method.ImplAttributes & (MethodImplAttributes.NoInlining | MethodImplAttributes.NoOptimization |
@@ -30,7 +36,7 @@ internal sealed partial class Compiler
 
     private static bool LeafInstruction(Instruction i) => i.OpCode.Code switch
     {
-        Code.Nop or Code.Ret or Code.Dup or Code.Pop or Code.Ldnull or
+        Code.Nop or Code.Ret or Code.Dup or Code.Pop or Code.Ldnull or Code.Call or
         Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3 or Code.Ldarg or Code.Ldarg_S or
         Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3 or Code.Ldloc or Code.Ldloc_S or
         Code.Stloc_0 or Code.Stloc_1 or Code.Stloc_2 or Code.Stloc_3 or Code.Stloc or Code.Stloc_S or
@@ -56,6 +62,31 @@ internal sealed partial class MethodEmitter
 {
     private bool hasFailureEdge;
     private bool? shareEntryPoll;
+
+    private bool LeafArgumentNonNull(int index)
+    {
+        if (Method.HasThis && index == 0) return true;
+        var parameter = Method.Parameters[index - (Method.HasThis ? 1 : 0)];
+        return Meta.Strip(parameter.ParameterType).IsByReference;
+    }
+
+    private bool LeafIntrinsic(MethodReference call)
+    {
+        if (call.HasThis || call is GenericInstanceMethod || !call.DeclaringType.Framework()) return false;
+        string owner = call.DeclaringType.FullName;
+        if (owner is "System.IntPtr" or "System.UIntPtr")
+            return call.Name == "get_Size" && !call.HasParameters && call.ReturnType.MetadataType == MetadataType.Int32;
+
+        // Only the 64 x 64 -> high, out low overloads. A byref reloaded from
+        // a field or a local can still be null even with non-null inputs.
+        var p = call.Parameters;
+        var word = call.ReturnType.MetadataType;
+        return owner == "System.Math" && call.Name == "BigMul" && p.Count == 3 &&
+            word is MetadataType.Int64 or MetadataType.UInt64 &&
+            p[0].ParameterType.MetadataType == word && p[1].ParameterType.MetadataType == word &&
+            p[2].ParameterType is ByReferenceType low && low.ElementType.MetadataType == word &&
+            stack.Count >= 3 && stack[^1].NonNull;
+    }
 
     private bool CanShareEntryPoll()
     {
