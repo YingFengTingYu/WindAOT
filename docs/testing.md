@@ -9,11 +9,12 @@
 | 配置 | 测试组合 | 说明 |
 | --- | ---: | --- |
 | portable，Windows MSVC | 26 | x64 和 x86 各 13 个程序 |
-| portable，Linux GCC 13 严格 C++11 | 78 | x64 直接运行，另五个目标使用 QEMU 用户态模拟 |
+| portable，Linux GCC 13 严格 C++11 | 91 | x64 直接运行，另六个目标使用 QEMU 用户态模拟 |
+| portable，WASI SDK 35 严格 C++11 | 13 | wasm32 模块在 Wasmtime 上运行 |
 | portable，Linux x64，ASan 和 UBSan | 13 | 开启 GC 压力模式 |
 | windows，Windows MSVC | 28 | x64 和 x86 各 14 个项目 |
 
-大端测试使用 Linux PowerPC 和 PowerPC64 ABI。用 readelf 单独确认了 Smoke 和 Abi 示例的 32 位大端 ELF 文件头，Smoke 在 qemu-ppc 上的最后两行是 `4` 和 `False`。没有在游戏主机或嵌入式实机上验证。`ppc64le` 与 `wasm32` 仅有布局配置。
+以上共 171 个程序与目标组合，均使用 GC 压力模式。大端测试使用 Linux PowerPC 和 PowerPC64 ABI。另行检查了两组 ELF 文件头，Smoke 在 qemu-ppc 上的最后两行是 `4` 和 `False`。小端 PowerPC64 和 WebAssembly 的构建命令、工具版本及结果见[补充目标](portable-targets.md)。测试没有覆盖浏览器、游戏主机或嵌入式实机。
 
 ## 检查生成源码
 
@@ -100,6 +101,8 @@ dotnet $verify --wsl --stress --projects $tests --targets x64 --sanitize
 | arm32 | arm-linux-gnueabihf-g++ | qemu-arm |
 | arm64 | aarch64-linux-gnu-g++ | qemu-aarch64 |
 | ppc64 | powerpc64-linux-gnu-g++ | qemu-ppc64 |
+| ppc64le | powerpc64le-linux-gnu-g++ | qemu-ppc64le |
+| wasm32 | WASI SDK clang++ | wasmtime run |
 
 GCC 使用 `-std=c++11 -pedantic-errors -fno-exceptions -fno-rtti -ffp-contract=off`，交叉目标使用静态链接。`--sanitize` 仅用于 Linux x64，开启 AddressSanitizer 和 UndefinedBehaviorSanitizer。Windows MSVC 使用 `/std:c++14 /permissive- /GR- /EHs-c-`，C++11 标准兼容性由 GCC 验证。
 

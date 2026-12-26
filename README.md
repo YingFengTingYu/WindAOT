@@ -62,7 +62,8 @@ windaot <library.dll> --export Namespace.Type::Method[=alias] -o <目录>
 | `arm64` | 64 位 | 小端 | Linux AArch64 GCC + QEMU |
 | `ppc32` | 32 位 | 大端 | Linux PowerPC GCC + QEMU |
 | `ppc64` | 64 位 | 大端 | Linux PowerPC64 GCC + QEMU |
-| `ppc64le`、`wasm32` | 64、32 位 | 小端 | 已有布局配置，未纳入本轮矩阵 |
+| `ppc64le` | 64 位 | 小端 | Linux PowerPC64LE GCC + QEMU |
+| `wasm32` | 32 位 | 小端 | WASI SDK Clang + Wasmtime |
 
 在 Linux 里使用 PowerPC 交叉编译器和 QEMU 复测同一个程序集。大端 32 位的最后两行应为 `4` 和 `False`。
 
@@ -74,7 +75,7 @@ powerpc-linux-gnu-g++ -std=c++11 -pedantic-errors -fno-exceptions -fno-rtti \
 qemu-ppc artifacts/ppc32/hello
 ```
 
-这些验证覆盖 Linux 用户态 ABI。游戏主机 SDK、设备驱动和游戏主机实机仍需分别验证。
+这些验证覆盖 Linux 用户态 ABI 和 [WASI 模块](docs/portable-targets.md)。Wasmtime 是测试使用的 WebAssembly 运行环境，生成的 C++ 不包含 IL 解释器。浏览器、游戏主机 SDK、设备驱动和游戏主机实机仍需分别验证。
 
 ## 嵌入 C++ 宿主
 
