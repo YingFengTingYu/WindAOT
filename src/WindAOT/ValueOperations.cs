@@ -90,6 +90,15 @@ internal sealed partial class Compiler
     {
         sb.AppendLine($"WA_API Ref type_objects[{layouts.Count + 1}] = {{}};");
         sb.AppendLine($"WA_API Ref assembly_objects[{layouts.Count + 1}] = {{}};");
+        if (!ArrayElementTypes) return;
+        sb.AppendLine("WA_API uint32_t array_element_type(uint32_t id) {");
+        sb.AppendLine("    switch (id) {");
+        foreach (var layout in layouts.Values)
+            if (layout.Type is ArrayType array)
+                sb.AppendLine(array.ElementType.IsPointer
+                    ? $"    case {layout.Name}: raise(E_NotSupportedException); return 0u;"
+                    : $"    case {layout.Name}: return {Describe(array.ElementType).Name};");
+        sb.AppendLine("    default: return 0u;\n    }\n}");
     }
 }
 
@@ -119,6 +128,10 @@ internal sealed partial class MethodEmitter
                     return Return(et.Definition().IsEnum ? "1u" : "0u");
                 case "GetEnumUnderlyingType" when self?.Represented is { } enumType:
                     return Return(TypeOf(c.Describe(c.Underlying(enumType)).Name));
+                case "GetElementType" when c.Windows:
+                    c.ArrayElementTypes = true;
+                    var element = Temp(Core.UInt32, $"array_element_type({receiver}->length)");
+                    return Return($"{element.Name} ? {TypeOf(element.Name)} : nullptr");
                 case "op_Equality" when a[0].Represented is { } lt && a[1].Represented is { } rt2:
                     bool same = lt.Key() == rt2.Key();
                     stack.Add(Temp(result, same ? "1u" : "0u") with { KnownTruth = same });
