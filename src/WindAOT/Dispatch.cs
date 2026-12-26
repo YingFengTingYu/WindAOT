@@ -11,6 +11,7 @@ internal sealed partial class Compiler
         internal TypeReference Result => Binding.Bind(Method.ReturnType);
         internal TypeReference[] Parameters => Method.Parameters.Select(p => Binding.Bind(p.ParameterType)).ToArray();
         internal Dictionary<int, MethodPlan> Cases { get; } = [];
+        internal HashSet<int> LeafCases { get; } = [];
         internal Dictionary<int, string> NativeCases { get; } = [];
         internal int Seen { get; set; }
         internal MethodPlan? ArrayMethod { get; set; }
@@ -182,7 +183,14 @@ internal sealed partial class Compiler
                     site.NativeCases[l.Id] = "return safe_close(self);";
                     continue;
                 }
-                try { site.Cases.Add(l.Id, ResolveVirtual(type, site.Method, binding)); }
+                try
+                {
+                    var target = ResolveVirtual(type, site.Method, binding);
+                    site.Cases.Add(l.Id, target);
+                    // The type switch establishes a non-null receiver. It says
+                    // nothing about byrefs supplied by a particular caller.
+                    if (InlineLeaf(target, null)) site.LeafCases.Add(l.Id);
+                }
                 catch (Diagnostic error) { Issue(type.FullName, error.Message); }
             }
         }
@@ -213,7 +221,24 @@ internal sealed partial class Compiler
             foreach ((var id, var target) in site.Cases)
             {
                 string receiver = target.Definition.DeclaringType.IsValueType ? "data(self)" : "self";
-                sb.AppendLine($"    case {id}: return {target.Name}({receiver}{args});");
+                string call = $"{target.Name}({receiver}{args})";
+                if (!site.LeafCases.Contains(id))
+                {
+                    sb.AppendLine($"    case {id}: return {call};");
+                    continue;
+                }
+                if (!Windows)
+                {
+                    sb.AppendLine($"    case {id}: return leaf_{call};");
+                    continue;
+                }
+                // While another thread needs the heap, enter the ordinary
+                // method so it roots the arguments before any checkpoint.
+                sb.AppendLine($"    case {id}:");
+                sb.AppendLine("    #if !defined(WINDAOT_DIAGNOSTICS)");
+                sb.AppendLine($"        if (!waiters.load(std::memory_order_relaxed)) return leaf_{call};");
+                sb.AppendLine("    #endif");
+                sb.AppendLine($"        return {call};");
             }
             EndDispatch(sb, site);
         }

@@ -1,8 +1,14 @@
 using Rules;
+using System.Runtime.CompilerServices;
 
 static class Program
 {
     private delegate int Compute(int x, int y);
+    private interface IReader { int Read(ref Accumulator value); }
+    private sealed class Reader : IReader
+    {
+        public int Read(ref Accumulator value) => value.Total;
+    }
 
     private static int Add(int x, int y) => x + y;
     private static int Bonus(int x) => x + 42;
@@ -29,6 +35,13 @@ static class Program
         Console.WriteLine(boxed.Apply(33));
         Console.WriteLine(((Accumulator)boxed).Total);
         Console.WriteLine(acc.Total);
+        // A previously proven direct call must not lend its byref proof to
+        // every future invocation via the same interface dispatch stub.
+        var reader = new Reader();
+        Console.WriteLine(reader.Read(ref acc));
+        IReader indirect = reader;
+        try { Console.WriteLine(indirect.Read(ref Unsafe.NullRef<Accumulator>())); }
+        catch (NullReferenceException) { Console.WriteLine("null byref"); }
         Compute sum = Add;
         Console.WriteLine(sum(18, 3));
         Console.WriteLine(Score.Invoke(Bonus, 21));

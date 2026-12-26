@@ -8,13 +8,14 @@ internal sealed partial class Compiler
 {
     private readonly Dictionary<int, string?> leaves = [];
 
-    internal bool InlineLeaf(MethodPlan target, Value[] arguments)
+    internal bool InlineLeaf(MethodPlan target, Value[]? arguments)
     {
-        if (CheckOnly || Trace || target.Definition.Parameters.Count != arguments.Length) return false;
+        if (CheckOnly || Trace || arguments != null && target.Definition.Parameters.Count != arguments.Length) return false;
         // This proof belongs to the call site. A cached helper may be used
         // with a local's address and still be unsafe for a later null byref.
         foreach (var parameter in target.Definition.Parameters)
-            if (Meta.Strip(parameter.ParameterType).IsByReference && !arguments[parameter.Index].NonNull)
+            if (Meta.Strip(parameter.ParameterType).IsByReference &&
+                (arguments == null || !arguments[parameter.Index].NonNull))
                 return false;
         if (!leaves.TryGetValue(target.Id, out string? code))
         {
