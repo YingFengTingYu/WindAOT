@@ -29,11 +29,16 @@ internal static class Files
         output.Write(bytes);
     }
 
-    internal static void WriteText(string path, string? text)
+    internal static void WriteText(string path, string? text) => WriteEncoded(path, text, new UTF8Encoding(false, true));
+
+    internal static void WriteEncoded(string path, string? text, Encoding encoding)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(encoding);
         using var output = new DiskStream(path, FileMode.Create, FileAccess.Write, FileShare.Read);
-        if (!string.IsNullOrEmpty(text))
-            output.Write(new UTF8Encoding(false, true).GetBytes(text));
+        ReadOnlySpan<byte> preamble = encoding.Preamble;
+        if (!preamble.IsEmpty) output.Write(preamble);
+        if (!string.IsNullOrEmpty(text)) output.Write(encoding.GetBytes(text));
     }
 
     internal static byte[] ReadBytes(string path)
@@ -44,21 +49,20 @@ internal static class Files
         return bytes.ToArray();
     }
 
-    internal static string ReadText(string path)
+    internal static string ReadText(string path) => ReadEncoded(path, Encoding.UTF8);
+
+    internal static string ReadEncoded(string path, Encoding encoding)
     {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(encoding);
         using var stream = OpenRead(path);
-        return ReadTextFrom(stream);
+        return ReadTextFrom(stream, encoding);
     }
 
-    internal static string ReadTextFrom(Stream stream)
+    internal static string ReadTextFrom(Stream stream, Encoding? encoding = null)
     {
-        using var bytes = new MemoryStream();
-        stream.CopyTo(bytes);
-        byte[] data = bytes.ToArray();
-        if (data.Length >= 2 && data[0] == 255 && data[1] == 254)
-            return Encoding.Unicode.GetString(data, 2, data.Length - 2);
-        int start = data.Length >= 3 && data[0] == 239 && data[1] == 187 && data[2] == 191 ? 3 : 0;
-        return Encoding.UTF8.GetString(data, start, data.Length - start);
+        using var reader = new StreamReader(stream, encoding, true, 1024, leaveOpen: true);
+        return reader.ReadToEnd();
     }
 
     internal static Exception Failure(int code, string? path) => code switch
@@ -69,28 +73,6 @@ internal static class Files
         206 => new PathTooLongException(path),
         _ => new IOException("Windows file operation failed.", unchecked((int)0x80070000) | code)
     };
-}
-
-internal sealed class Lines : IDisposable
-{
-    private readonly Stream stream;
-    private readonly string text;
-    private int position;
-    public Lines(Stream source)
-    {
-        stream = source;
-        text = Files.ReadTextFrom(source);
-    }
-    public string? ReadLine()
-    {
-        if (position >= text.Length) return null;
-        int start = position;
-        while (position < text.Length && text[position] != '\r' && text[position] != '\n') ++position;
-        string line = text.Substring(start, position - start);
-        if (position < text.Length && text[position++] == '\r' && position < text.Length && text[position] == '\n') ++position;
-        return line;
-    }
-    public void Dispose() => stream.Dispose();
 }
 
 internal sealed unsafe class DiskStream : Stream

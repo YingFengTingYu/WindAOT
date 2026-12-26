@@ -136,16 +136,31 @@ internal sealed partial class MethodEmitter
                 case "ToString": return Return($"builder_text({r})");
             }
         }
-        if (owner == "System.Text.UTF8Encoding" && name == ".ctor" && create)
-            return Return($"allocate({c.Describe(env.Owner).Name}, 0, 65001u | {(p.Length == 2 ? $"({X(1)} ? 0x80000000u : 0u)" : "0u")})");
-        if (owner is "System.Text.Encoding" or "System.Text.UTF8Encoding")
+        if (owner is "System.Text.Encoding" or "System.Text.UTF8Encoding" or "System.Text.UnicodeEncoding" or "System.Text.UTF32Encoding")
         {
+            if (name == ".ctor" && create && owner != "System.Text.Encoding")
+            {
+                bool utf8 = owner == "System.Text.UTF8Encoding";
+                string code = utf8 ? "65001u" : owner == "System.Text.UnicodeEncoding" ? "1200u" : "12000u";
+                if (!utf8 && p.Length > 0) code += $" + ({X()} ? 1u : 0u)";
+                int bom = utf8 ? 0 : 1;
+                if (p.Length > bom) code += $" | ({X(bom)} ? 0u : 0x10000u)";
+                else if (utf8) code += " | 0x10000u";
+                if (p.Length > bom + 1) code += $" | ({X(bom + 1)} ? 0x80000000u : 0u)";
+                return Return($"allocate({c.Describe(env.Owner).Name}, 0, {code})");
+            }
+            string Decoder(string method) => c.SupportMethod("TextDecoder", [], method).Name;
             switch (name)
             {
-                case "GetMaxCharCount":
-                    Guard($"{X()} >= INT32_MAX", "ArgumentOutOfRangeException");
-                    return Return($"(({r}->length & 65535u) == 1200 ? ({X()} / 2 + ({X()} & 1u) + 1u) : {X()} + 1u)");
+                case "GetMaxCharCount": return Return($"{Decoder("MaxCharCount")}({r}->length, {X()})");
+                case "GetDecoder": return Return($"{Decoder("Create")}({r})");
+                case "GetPreamble": return Return($"{Decoder("PreambleBytes")}({r}->length)");
+                case "get_Preamble": return Return($"{Decoder("Preamble")}({r}->length)");
+                case "get_CodePage": return Return($"({r}->length & 65535u)");
                 case "get_Unicode": return Return(c.Shared(result, "1200"));
+                case "get_BigEndianUnicode": return Return(c.Shared(result, "1201"));
+                case "get_UTF32": return Return(c.Shared(result, "12000"));
+                case "get_Default": return Return(c.Shared(result, "65001u | 0x10000u"));
                 case "get_ASCII": return Return(c.Shared(result, "20127"));
                 case "get_UTF8": return Return(c.Shared(result, "65001"));
                 case "GetBytes" when p.Length == 2 && Meta.Span(p[0]) && Meta.Span(p[1]):

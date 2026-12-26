@@ -175,22 +175,80 @@ internal static partial class RuntimeText
             if (r && length) std::memcpy(data(r), p, length);
             return r;
         }
+        static Ref decode_unicode(const byte* p, uint32_t count, uint32_t cp, bool strict) {
+            const uint32_t width = cp >= 12000 ? 4 : 2;
+            const bool big = (cp & 1u) != 0;
+            Text text;
+            text.reserve(count / 2);
+            auto unit = [&](uint32_t i) {
+                uint32_t n = 0;
+                for (uint32_t j = 0; j < width; ++j) n = (n << 8) | p[i + (big ? j : width - 1 - j)];
+                return n;
+            };
+            uint32_t i = 0;
+            while (i < count) {
+                uint32_t ch = count - i >= width ? unit(i) : UINT32_MAX;
+                i += std::min(width, count - i);
+                if (width == 2 && ch >= 0xd800 && ch < 0xdc00 && count - i >= 2) {
+                    uint32_t low = unit(i);
+                    if (low >= 0xdc00 && low < 0xe000) {
+                        text += wchar_t(ch);
+                        text += wchar_t(low);
+                        i += 2;
+                        continue;
+                    }
+                }
+                if (ch > 0x10ffff || (ch >= 0xd800 && ch < 0xe000)) {
+                    if (strict) { raise(E_DecoderFallbackException); return nullptr; }
+                    ch = 0xfffd;
+                }
+                if (ch > 0xffff) {
+                    ch -= 0x10000;
+                    text += wchar_t(0xd800 | (ch >> 10));
+                    ch = 0xdc00 | (ch & 1023);
+                }
+                text += wchar_t(ch);
+            }
+            return from_wide(text);
+        }
+        static Ref encode_unicode(Ref r, uint32_t cp, bool strict, uint32_t type) {
+            const uint32_t width = cp >= 12000 ? 4 : 2;
+            const bool big = (cp & 1u) != 0;
+            std::vector<byte> bytes;
+            bytes.reserve(size_t(r->length) * width);
+            auto put = [&](uint32_t n) {
+                for (uint32_t j = 0; j < width; ++j)
+                    bytes.push_back(byte(n >> (8 * (big ? width - 1 - j : j))));
+            };
+            for (uint32_t i = 0; i < r->length; ++i) {
+                uint32_t ch = char_at(r, i);
+                if (ch >= 0xd800 && ch < 0xe000) {
+                    uint32_t low = i + 1 < r->length ? char_at(r, i+1) : 0;
+                    if (ch < 0xdc00 && low >= 0xdc00 && low < 0xe000) {
+                        ++i;
+                        if (width == 2) { put(ch); put(low); continue; }
+                        ch = 0x10000 + ((ch - 0xd800) << 10) + low - 0xdc00;
+                    } else {
+                        if (strict) { raise(E_EncoderFallbackException); return nullptr; }
+                        ch = 0xfffd;
+                    }
+                }
+                put(ch);
+            }
+            return raw_bytes(bytes.data(), bytes.size(), type);
+        }
         static Ref decode_string(const byte* p, uint32_t count, uint32_t cp) {
             if (!count) return new_string(0);
-            if (cp == 1200) {
-                Text t((count + 1u) / 2, 0);
-                std::memcpy(&t[0], p, count & ~1u);
-                if (count & 1) t.back() = wchar_t(0xfffd);
-                return from_wide(t);
-            }
+            bool strict = (cp & 0x80000000u) != 0;
+            cp &= 0xffffu;
+            if (cp == 1200 || cp == 1201 || cp == 12000 || cp == 12001) return decode_unicode(p, count, cp, strict);
             if (cp == 20127) {
                 Text t(count, 0);
                 for (uint32_t i = 0; i < count; ++i) t[i] = p[i] < 128 ? p[i] : '?';
                 return from_wide(t);
             }
             auto chars = reinterpret_cast<const char*>(p);
-            DWORD flags = (cp & 0x80000000u) ? MB_ERR_INVALID_CHARS : 0;
-            cp &= 0x7fffffffu;
+            DWORD flags = strict ? MB_ERR_INVALID_CHARS : 0;
             int n = MultiByteToWideChar(cp, flags, chars, count, nullptr, 0);
             if (!n) { raise(E_DecoderFallbackException); return nullptr; }
             Text t(n, 0);
@@ -199,15 +257,16 @@ internal static partial class RuntimeText
         }
         static Ref encode_string(Ref r, uint32_t cp, uint32_t type) {
             if (!r) { raise(E_ArgumentNullException); return nullptr; }
-            if (cp == 1200) return raw_bytes(data(r), size_t(r->length) * 2, type);
+            bool strict = (cp & 0x80000000u) != 0;
+            cp &= 0xffffu;
+            if (cp == 1200 || cp == 1201 || cp == 12000 || cp == 12001) return encode_unicode(r, cp, strict, type);
             if (cp == 20127) {
                 std::string s(r->length, '?');
                 for (uint32_t i = 0; i < r->length; ++i) if (char_at(r, i) < 128) s[i] = char(char_at(r, i));
                 return raw_bytes(s.data(), s.size(), type);
             }
             if (!r->length) return new_array(type, 0, 1);
-            DWORD flags = (cp & 0x80000000u) ? WC_ERR_INVALID_CHARS : 0;
-            cp &= 0x7fffffffu;
+            DWORD flags = strict ? WC_ERR_INVALID_CHARS : 0;
             int n = WideCharToMultiByte(cp, flags, wptr(r), int(r->length), nullptr, 0, nullptr, nullptr);
             if (!n) { raise(E_EncoderFallbackException); return nullptr; }
             Ref bytes = new_array(type, n, 1);
