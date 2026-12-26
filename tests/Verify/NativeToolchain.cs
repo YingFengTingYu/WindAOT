@@ -1,10 +1,32 @@
 using static ProcessRunner;
 
-internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, bool stress, bool sanitize,
-    bool windows = false, bool gcStats = false)
+internal readonly record struct HeapOptions(bool Stats, bool SmallPool, bool InteriorRange)
 {
-    internal Result CheckGcStats(string project, Result result) =>
-        gcStats ? GcStats.Check(project, result, windows, stress) : result;
+    internal IEnumerable<string> Definitions(string prefix)
+    {
+        if (Stats) yield return prefix + "WINDAOT_GC_STATS=1";
+        if (SmallPool) yield return prefix + "WINDAOT_SMALL_POOL=1";
+        if (InteriorRange) yield return prefix + "WINDAOT_INTERIOR_RANGE=1";
+    }
+
+    internal string OutputRoot(string root)
+    {
+        if (Stats) root = Path.Combine(root, "gc-stats");
+        if (SmallPool) root = Path.Combine(root, "small-pool");
+        if (InteriorRange) root = Path.Combine(root, "interior-range");
+        return root;
+    }
+}
+
+internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, bool stress, bool sanitize,
+    bool windows = false, HeapOptions heap = default)
+{
+    internal Result CheckGcStats(string project, Result result)
+    {
+        if (!heap.Stats) return result;
+        var expected = sanitize ? heap with { SmallPool = false } : heap;
+        return GcStats.Check(project, result, windows, stress, expected);
+    }
 
     private static string Latest(string path, string marker)
         => Directory.GetDirectories(path)
@@ -36,7 +58,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
             args.AddRange(["/bigobj", "/DWINDAOT_DIAGNOSTICS", "ole32.lib", "oleaut32.lib", "user32.lib", "advapi32.lib",
                 "shell32.lib", "shlwapi.lib", "xmllite.lib", "bcrypt.lib", "uuid.lib", "urlmon.lib", "winhttp.lib"]);
         if (stress) args.Add("/DWINDAOT_GC_STRESS");
-        if (gcStats) args.Add("/DWINDAOT_GC_STATS=1");
+        args.AddRange(heap.Definitions("/D"));
         Run(cwd, Path.Combine(bin, "cl.exe"), args.Concat(sources), env);
     }
 
@@ -76,7 +98,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
         };
         var flags = new List<string> { "-std=c++11", "-pedantic-errors", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off", "-O2" };
         if (stress) flags.Add("-DWINDAOT_GC_STRESS");
-        if (gcStats) flags.Add("-DWINDAOT_GC_STATS=1");
+        flags.AddRange(heap.Definitions("-D"));
         if (sysroot != null) flags.Add("--sysroot=" + sysroot);
         if (sanitize)
         {

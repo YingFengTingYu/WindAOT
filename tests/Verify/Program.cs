@@ -270,23 +270,23 @@ internal static class Program
     private static readonly string[] WindowsTests = ["WinInterop", "Workers", "Wide", "Queries", "Handles", "Transforms", "Streams",
         "AsyncFlow", "ComProvider", "Tracks", "JsonData", "Integrity", "Platform", "SocketFlow"];
 
-    private static void CheckWindows(string root, string[] projects, bool stress, string target, bool gcStats)
+    private static void CheckWindows(string root, string[] projects, bool stress, string target, HeapOptions heap)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The desktop tests require Windows.");
         Assert(target is "x64" or "x86", "Expected --targets x64 or x86.");
-        var tools = new NativeToolchain(target, false, null, stress, false, true, gcStats);
+        var tools = new NativeToolchain(target, false, null, stress, false, true, heap);
         foreach (string project in projects)
         {
             Assert(WindowsTests.Contains(project), $"Unknown Windows test '{project}'.");
             var directory = Path.Combine(root, "windows", target, project);
             string dll = Assembly(project);
-            string size = project == "Queries" ? "80" : project == "Workers" ? (gcStats ? "5" : "50") : "1000";
+            string size = project == "Queries" ? "80" : project == "Workers" ? (heap.Stats ? "5" : "50") : "1000";
             Compile(dll, directory, target, ["--platform", "windows", "--trace-il", "--unit-size", size]);
             using var metadata = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "windaot.json")));
             string[] sources = metadata.RootElement.GetProperty("files").EnumerateObject()
                 .Select(f => f.Name).Where(name => name.EndsWith(".cpp", StringComparison.Ordinal)).ToArray();
             Assert(project != "Queries" || sources.Length > 1, "Expected split method bodies.");
-            Assert(!gcStats || project != "Workers" || sources.Length > 1, "Expected shared GC statistics across method units.");
+            Assert(!heap.Stats || project != "Workers" || sources.Length > 1, "Expected shared GC statistics across method units.");
             tools.Msvc(directory, sources);
             var native = Path.Combine(directory, "program.exe");
             if (project == "SocketFlow")
@@ -354,7 +354,8 @@ internal static class Program
                 FlipsideAcceptance.RunSuite(Root, Assembly("WindAOT", "src"), Path.GetFullPath(dll), options, args[0]);
                 return 0;
             }
-            bool wsl = false, stress = false, sanitize = false, windows = false, gcStats = false;
+            bool wsl = false, stress = false, sanitize = false, windows = false;
+            HeapOptions heap = default;
             string? sysroot = null;
             string[] targets = OperatingSystem.IsWindows() ? ["x64", "x86"] : ["x64"];
             string[] projects = ["Smoke", "Core", "Dispatch", "Buffers", "Abi", "Collections", "Maps", "Numeric", "Physics"];
@@ -366,21 +367,22 @@ internal static class Program
                     case "--wsl": wsl = true; break;
                     case "--sanitize": sanitize = true; break;
                     case "--stress": stress = true; break;
-                    case "--gc-stats": gcStats = true; break;
+                    case "--gc-stats": heap = heap with { Stats = true }; break;
+                    case "--small-pool": heap = heap with { SmallPool = true }; break;
+                    case "--interior-range": heap = heap with { InteriorRange = true }; break;
                     case "--sysroot": sysroot = args[++i]; break;
                     case "--targets": targets = args[++i].Split(','); break;
                     case "--projects": projects = args[++i].Split(','); break;
                     default: throw new ArgumentException($"Unknown option: {args[i]}");
                 }
             }
-            string verifyRoot = Path.Combine(Root, "artifacts", "verify-v1");
-            if (gcStats) verifyRoot = Path.Combine(verifyRoot, "gc-stats");
+            string verifyRoot = heap.OutputRoot(Path.Combine(Root, "artifacts", "verify-v1"));
             if (windows)
             {
                 if (wsl || sanitize) throw new ArgumentException("--windows selects MSVC.");
                 foreach (var winTarget in targets)
                     CheckWindows(Path.Combine(verifyRoot, Configuration),
-                        args.Contains("--projects") ? projects : WindowsTests, stress, winTarget, gcStats);
+                        args.Contains("--projects") ? projects : WindowsTests, stress, winTarget, heap);
                 return 0;
             }
             foreach (var project in projects)
@@ -392,7 +394,7 @@ internal static class Program
             Reject(Path.Combine(dir, "negative"));
             foreach (var target in targets)
             {
-                var tools = new NativeToolchain(target, wsl, sysroot, stress, sanitize, gcStats: gcStats);
+                var tools = new NativeToolchain(target, wsl, sysroot, stress, sanitize, heap: heap);
                 foreach (var project in projects) Check(project, target, dir, tools);
             }
             return 0;

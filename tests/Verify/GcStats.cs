@@ -2,7 +2,7 @@ using System.Text.Json;
 
 internal static class GcStats
 {
-    internal static Result Check(string project, Result result, bool windows, bool stress)
+    internal static Result Check(string project, Result result, bool windows, bool stress, HeapOptions heap)
     {
         void Require(bool valid, string reason)
         {
@@ -44,10 +44,15 @@ internal static class GcStats
         Require(Read("pool_reuses") <= Read("freed_objects") && Read("pool_cached_bytes") <= Read("peak_pool_cached_bytes") &&
                 Read("peak_pool_cached_bytes") <= Read("pool_limit_bytes") &&
                 Read("post_gc_pool_bytes_sum") >= Read("peak_pool_cached_bytes"), "Inconsistent small object cache.");
+        Require(Read("pool_limit_bytes") == (heap.SmallPool ? 512UL * 1024 : 0), "Unexpected small object pool policy.");
+        Require(heap.InteriorRange || Read("interior_skipped_batches") == 0, "Unexpected skipped interior batches.");
         Require((Read("heap_lock_acquires") != 0) == windows, "Unexpected heap gate activity.");
         Require(!stress || Read("collections") >= Read("allocations"), "Missing stress collections.");
         if (project == "Buffers")
+        {
             Require(Read("interior_batches") > 1 && Read("interior_hits") > 0, "Missing heap slices.");
+            if (heap.SmallPool && stress) Require(Read("pool_reuses") != 0, "Expected small object reuse.");
+        }
         if (project == "Workers" && result.Exit == 0)
         {
             // Two worker loops collect five times each; main explicitly collects once.
