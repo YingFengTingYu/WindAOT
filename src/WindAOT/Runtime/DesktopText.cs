@@ -237,6 +237,39 @@ internal static partial class RuntimeText
             }
             return raw_bytes(bytes.data(), bytes.size(), type);
         }
+        // Win32 can merge an invalid lead/continuation pair into one replacement.
+        // .NET replaces each maximal subpart, leaving the first offending byte
+        // available as the start of the next scalar.
+        static Ref repair_utf8(const byte* p, uint32_t count) {
+            Text text;
+            text.reserve(count);
+            for (uint32_t i = 0; i < count;) {
+                byte lead = p[i++];
+                if (lead < 0x80) { text += wchar_t(lead); continue; }
+                if (lead < 0xc2 || lead > 0xf4) { text += wchar_t(0xfffd); continue; }
+                int extra = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+                uint32_t ch = lead & (63u >> extra);
+                for (int k = 0; k < extra; ++k) {
+                    if (i == count) { ch = 0xfffd; break; }
+                    byte b = p[i];
+                    if ((b & 0xc0) != 0x80 || (k == 0 &&
+                        ((lead == 0xe0 && b < 0xa0) || (lead == 0xed && b > 0x9f) ||
+                         (lead == 0xf0 && b < 0x90) || (lead == 0xf4 && b > 0x8f)))) {
+                        ch = 0xfffd;
+                        break;
+                    }
+                    ++i;
+                    ch = (ch << 6) | (b & 63);
+                }
+                if (ch > 0xffff) {
+                    ch -= 0x10000;
+                    text += wchar_t(0xd800 | (ch >> 10));
+                    ch = 0xdc00 | (ch & 1023);
+                }
+                text += wchar_t(ch);
+            }
+            return from_wide(text);
+        }
         static Ref decode_string(const byte* p, uint32_t count, uint32_t cp) {
             if (!count) return new_string(0);
             bool strict = (cp & 0x80000000u) != 0;
@@ -248,8 +281,9 @@ internal static partial class RuntimeText
                 return from_wide(t);
             }
             auto chars = reinterpret_cast<const char*>(p);
-            DWORD flags = strict ? MB_ERR_INVALID_CHARS : 0;
+            DWORD flags = strict || cp == CP_UTF8 ? MB_ERR_INVALID_CHARS : 0;
             int n = MultiByteToWideChar(cp, flags, chars, count, nullptr, 0);
+            if (!n && !strict && cp == CP_UTF8) return repair_utf8(p, count);
             if (!n) { raise(E_DecoderFallbackException); return nullptr; }
             Text t(n, 0);
             MultiByteToWideChar(cp, flags, chars, count, &t[0], n);
