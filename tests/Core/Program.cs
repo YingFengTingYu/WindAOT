@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Probes;
@@ -31,6 +32,7 @@ sealed class Chain<T>
     public T Value;
     public Chain<T>? Prior;
     public static int Count = 100;
+    public T PreviousValue() => Prior!.Value;
 
     public Chain(T value, Chain<T>? prior)
     {
@@ -38,6 +40,18 @@ sealed class Chain<T>
         Prior = prior;
         Count++;
     }
+}
+
+static class Deferred<T>
+{
+    public static int Number = 40;
+    public static ref int Address() => ref Number;
+}
+
+struct Strict
+{
+    static Strict() { Deferred<int>.Number++; }
+    public readonly int Read() => Deferred<int>.Number;
 }
 
 static class Program
@@ -111,6 +125,37 @@ static class Program
         object boxed = new Vec(12, 1);
         Console.WriteLine(boxed is Vec);
         Console.WriteLine(((Vec)boxed).X);
+        Console.WriteLine(ArgumentSnapshot(new Chain<int>(0, null)));
+    }
+
+    static int Replace(ref Chain<int> slot, int number)
+    {
+        slot = new Chain<int>(number, null);
+        GC.Collect();
+        return number;
+    }
+
+    static int Pair(Chain<int> earlier, int later) => earlier.Value * 100 + later;
+
+    static int ArgumentSnapshot(Chain<int> value)
+    {
+        // Construct through ref so no other caller temporary owns the first node.
+        // The second argument overwrites the slot while the old copy is live.
+        Replace(ref value, 42);
+        return Pair(value, Replace(ref value, 17));
+    }
+
+    static int LeafChecks(Chain<int> item)
+    {
+        var v = new Vec(7, -6);
+        int score = v.Dot(v);
+        // The same body is reachable through a possibly null managed pointer.
+        try { score += Unsafe.NullRef<Vec>().Dot(v); }
+        catch (NullReferenceException) { score += 100; }
+        // Testing the receiver of a call doesn't prove its fields non-null.
+        try { score += item.PreviousValue(); }
+        catch (NullReferenceException) { score += 200; }
+        return score;
     }
 
     static int Checked(int x, int y)
@@ -144,6 +189,13 @@ static class Program
 
     static unsafe int Main(string[] args)
     {
+        // Explicit value type initialization must run before an instance call.
+        // The first static access of another specialization takes its address.
+        Console.WriteLine(default(Strict).Read());
+        Console.WriteLine(default(Strict).Read());
+        Console.WriteLine(++Deferred<byte>.Address());
+        Console.WriteLine(Deferred<int>.Number);
+        Console.WriteLine(LeafChecks(new Chain<int>(0, null)));
         Console.WriteLine(sizeof(Record));
         Console.WriteLine(args.Length);
         if (args.Length != 0) Console.WriteLine(args[0]);

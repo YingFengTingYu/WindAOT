@@ -54,6 +54,7 @@ internal sealed partial class MethodEmitter
 
     private string Failure(Instruction site)
     {
+        hasFailureEdge = true;
         if (!Method.Body.HasExceptionHandlers) return "propagate";
         var filter = FilterAt(site);
         string next = filter == null ? "propagate" : Rejected(filter);
@@ -81,7 +82,10 @@ internal sealed partial class MethodEmitter
     private void Check() => Line($"if (error) goto {Failure(current)};");
     private void Guard(string condition, string exception) =>
         Line($"if ({condition}) {{ raise(E_{exception}); goto {Failure(current)}; }}");
-    private void NotNull(Value v) => Guard($"!{v.Name}", "NullReferenceException");
+    private void NotNull(Value v)
+    {
+        if (!v.NonNull) Guard($"!{v.Name}", "NullReferenceException");
+    }
 
     private void Throw(Value v)
     {

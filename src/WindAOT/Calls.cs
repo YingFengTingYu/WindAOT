@@ -189,7 +189,7 @@ internal sealed partial class MethodEmitter
         Value constructed = default;
         if (create)
         {
-            Init(owner);
+            if (!def.DeclaringType.IsBeforeFieldInit) Init(owner);
             var layout = c.Describe(owner);
             if (c.Category(owner) == Kind.Value)
             {
@@ -207,8 +207,17 @@ internal sealed partial class MethodEmitter
         }
         else if (receiver is { } self) arguments.Add(As(self, target.Arguments[0]));
         arguments.AddRange(args.Select((v, k) => As(v, p[k])));
-        Push(result, $"{target.Name}({string.Join(", ", arguments)})");
-        Check();
+        string invocation = $"{target.Name}({string.Join(", ", arguments)})";
+        // A direct call can carry a null receiver. Only specialize a proven
+        // non-null instance (newobj, checked callvirt, or a frame address).
+        if ((create || op == Code.Callvirt || receiver == null || receiver.Value.NonNull) &&
+            c.InlineLeaf(target))
+            LeafCall(result, invocation);
+        else
+        {
+            Push(result, invocation);
+            Check();
+        }
         if (create) stack.Add(constructed);
     }
 

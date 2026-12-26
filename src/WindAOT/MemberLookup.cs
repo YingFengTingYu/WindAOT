@@ -64,7 +64,7 @@ internal sealed partial class Compiler
                 m.Parameters.Any(p => p.ParameterType.IsByReference || p.ParameterType.IsPointer)) return;
             if (!scannedMembers.Add((owner.Id, m.MetadataToken.ToInt32()))) return;
             var plan = Request(m, new Binding(owner.Type));
-            var init = Initializer(owner.Type);
+            var init = m.DeclaringType.IsBeforeFieldInit ? null : Initializer(owner.Type);
             foreach (var p in m.Parameters) Describe(plan.Context.Bind(p.ParameterType));
             if (Category(plan.Result) is not (Kind.Void or Kind.Reference)) BoxedLayout(plan.Result);
             memberRows.Add(new(owner, name, property, plan, init));

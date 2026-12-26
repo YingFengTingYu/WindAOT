@@ -182,7 +182,11 @@ internal sealed partial class Compiler
             sb.AppendLine("#include <io.h>");
         }
         sb.AppendLine("namespace wa {");
-        if (!split) WriteTypes(sb);
+        if (!split)
+        {
+            WriteTypes(sb);
+            WriteLeaves(sb);
+        }
         WriteDescriptors(sb);
         WriteTypeInfo(sb);
         if (FieldsUsed) WriteFieldMetadata(sb);
