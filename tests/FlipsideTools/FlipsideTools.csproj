@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <GameOnly>true</GameOnly>
+  </PropertyGroup>
+  <Import Project="../FlipsideReferences.props" />
+  <ItemGroup>
+    <Reference Include="$(GpuRoot)/WindEngine.Testing.dll" />
+    <Compile Include="$(CheckRoot)/TestDisplay.cs" Link="TestDisplay.cs" />
+    <Compile Include="$(CheckRoot)/PerformanceChecks.cs" Link="PerformanceChecks.cs" />
+    <Compile Include="$(CheckRoot)/AtlasChecks.cs" Link="AtlasChecks.cs" />
+    <Compile Include="$(CheckRoot)/FlashSamples.cs" Link="FlashSamples.cs" />
+    <Compile Include="$(CheckRoot)/CourseReplayChecks.cs" Link="CourseReplayChecks.cs" />
+    <None Include="$(CheckRoot)/Fixtures/*.inputs;$(CheckRoot)/Fixtures/track*-dual.json"
+          Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckToolInputs" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(GpuRoot)/WindEngine.Testing.dll')" Text="Set GpuRoot to the matching Flipside.Gpu.Checks output directory." />
+  </Target>
+</Project>

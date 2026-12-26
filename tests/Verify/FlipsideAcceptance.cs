@@ -165,13 +165,14 @@ internal static partial class FlipsideAcceptance
         bool offline = suite == "--flipside-offline";
         bool online = suite == "--flipside-online";
         bool courses = suite == "--flipside-courses";
+        bool tools = suite == "--flipside-tools";
         bool peer = suite == "--flipside-peer";
         bool protocol = suite == "--flipside-protocol";
         bool desktop = suite == "--flipside";
         // Desktop and peer checks synchronize on live call counters. The
         // other suites compare external behavior and can use shipping code.
         bool diagnostics = desktop || peer;
-        string? relay = null, fixture = null;
+        string? relay = null, fixture = null, assets = null;
         bool nativePair = false;
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitOperatingSystem)
             throw new PlatformNotSupportedException("Flipside.Windows requires Windows x64.");
@@ -192,6 +193,7 @@ internal static partial class FlipsideAcceptance
                 case "--diagnostics" when !desktop && !peer: diagnostics = true; break;
                 case "--frames" when desktop && i + 1 < options.Length && int.TryParse(options[++i], out frames) && frames is > 0 and <= 100_000: framesSpecified = true; break;
                 case "--relay" when (online || peer || protocol) && i + 1 < options.Length: relay = Path.GetFullPath(options[++i]); break;
+                case "--source-assets" when tools && i + 1 < options.Length: assets = Path.GetFullPath(options[++i]); break;
                 case "--fixture" when peer && i + 1 < options.Length: fixture = Path.GetFullPath(options[++i]); break;
                 case "--native-pair" when peer: nativePair = true; break;
                 case "--backends" when (desktop || gpu) && i + 1 < options.Length: explicitDrivers = true; backends = options[++i].Split(','); break;
@@ -199,13 +201,16 @@ internal static partial class FlipsideAcceptance
                     options[i + 1].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-'): variant = "-" + options[++i]; break;
                 case "--target" when i + 1 < options.Length && options[i + 1] is "x64" or "x86": target = options[++i]; break;
                 case "--require-title" when desktop: requireTitle = true; break;
-                default: throw new ArgumentException("Usage: --flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-peer|--flipside-protocol input.dll [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
+                default: throw new ArgumentException("Usage: --flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
             }
         }
         if (play && (framesSpecified || requireTitle)) throw new ArgumentException("Gameplay tests control the frame limit and check rendering independently.");
         if (prebuilt && options.Contains("--diagnostics"))
             throw new ArgumentException("--diagnostics controls compilation. It cannot change a --prebuilt image.");
         if ((online || peer || protocol) && !File.Exists(relay)) throw new ArgumentException("Provide --relay with the path to Flipside.Server.dll.");
+        if (tools && (assets == null || !File.Exists(Path.Combine(assets, "sprites.json")) ||
+            !File.Exists(Path.Combine(assets, "flipside.pack.json"))))
+            throw new ArgumentException("Provide --source-assets with the matching Flipside assets directory.");
         if (peer && !File.Exists(fixture)) throw new ArgumentException("Provide --fixture with the track1-dual.inputs recording.");
         if (backends.Any(name => !Drivers.ContainsKey(name))) throw new ArgumentException("Invalid backend.");
         if (automatic && (play || explicitDrivers))
@@ -293,6 +298,7 @@ internal static partial class FlipsideAcceptance
         object runs;
         if (play) runs = backends.Select(b => TestPlay(work, host, dll, exe, b, resize)).ToArray();
         else if (courses) runs = TestCourses(work, host, dll, exe);
+        else if (tools) runs = TestTools(work, host, dll, exe, assets!);
         else if (peer)
         {
             string other = Path.Combine(root, "artifacts", suite[2..] + variant + (target == "x86" ? "" : "-x86"));
@@ -310,8 +316,12 @@ internal static partial class FlipsideAcceptance
             TestInvalidArguments(work, host, dll, exe);
             runs = backends.Select(b => TestFrames(work, host, dll, exe, b, frames, requireTitle)).ToArray();
         }
-        string[] failed = runs is OfflineResult[] results
-            ? results.Where(x => x.Failure != null).Select(x => x.Check).ToArray() : [];
+        string[] failed = runs switch
+        {
+            OfflineResult[] results => results.Where(x => x.Failure != null).Select(x => x.Check).ToArray(),
+            ToolResult[] results => results.Where(x => x.Failure != null).Select(x => x.Check).ToArray(),
+            _ => []
+        };
         var report = new
         {
             utc = DateTime.UtcNow,
@@ -339,7 +349,7 @@ internal static partial class FlipsideAcceptance
         string reportFile = Path.Combine(work, resize ? "resize.json" : play ? "play.json" : automatic ? "auto.json" : "verification.json");
         File.WriteAllText(reportFile, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }) + "\n");
         if (failed.Length > 0)
-            throw new InvalidDataException($"Offline checks failed ({string.Join(", ", failed)}). Report: {reportFile}");
+            throw new InvalidDataException($"{(tools ? "Tool" : "Offline")} checks failed ({string.Join(", ", failed)}). Report: {reportFile}");
         Console.WriteLine($"PASS {exe}\nReport: {reportFile}");
     }
 }

@@ -6,6 +6,10 @@
     <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <Compile Include="../../src/WindAOT/WindowsResources.cs" Link="WindowsResources.cs" />
     <ProjectReference Include="../../src/WindAOT/WindAOT.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <!-- The verifier resolves the selected input binaries by project path.
+       Local iterations can build those projects separately. -->
+  <ItemGroup Condition="'$(BuildTestInputs)' != 'false'">
     <ProjectReference Include="../../samples/Physics/Physics.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Smoke/Smoke.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Core/Core.csproj" ReferenceOutputAssembly="false" />
