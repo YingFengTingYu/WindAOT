@@ -4,12 +4,12 @@ WindAOT 生成非移动的标记清扫回收器。[Heap.cs](../src/WindAOT/Runti
 
 ## 运行诊断
 
-下列 CMake 选项可以独立开关，初始值均为 `OFF`。直接编译时，给所有翻译单元和预编译头传入同名宏，例如 GCC 的 `-DWINDAOT_GC_STATS=1` 或 MSVC 的 `/DWINDAOT_GC_STATS=1`。不要混用配置不同的编译产物。
+Windows 默认开启小对象复用，portable 默认关闭。GC 统计和内部根范围筛选均需显式开启。直接编译时，给所有翻译单元和预编译头传入同名宏，例如 GCC 的 `-DWINDAOT_GC_STATS=1` 或 MSVC 的 `/DWINDAOT_SMALL_POOL=0`。不要混用配置不同的编译产物。
 
 | CMake 选项 | Verify 参数 | 作用 |
 | --- | --- | --- |
 | `WINDAOT_GC_STATS` | `--gc-stats` | 程序入口退出前在标准错误流报告一次 JSON。关闭时预处理移除计数、时钟和报告代码 |
-| `WINDAOT_SMALL_POOL` | `--small-pool` | 复用小对象分配块，ASan 构建强制关闭 |
+| `WINDAOT_SMALL_POOL` | `--small-pool`、`--no-small-pool` | 复用小对象分配块，ASan 构建强制关闭 |
 | `WINDAOT_INTERIOR_RANGE` | `--interior-range` | 跳过所有地址都在托管堆边界外的内部根批次 |
 
 在 Windows 单目标控制台工程的源码目录中，可以用以下命令单独建立统计版。GUI 工程需重定向标准错误流，也可以在配置时设置 `-DWINDAOT_GUI=OFF`。

@@ -236,9 +236,11 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
                 if(WINDAOT_INTERIOR_RANGE)
                     target_compile_definitions(program PRIVATE WINDAOT_INTERIOR_RANGE=1)
                 endif()
-                option(WINDAOT_SMALL_POOL "Reuse up to 512 KiB of small managed objects (disabled with ASan)" OFF)
+                option(WINDAOT_SMALL_POOL "Reuse up to 512 KiB of small managed objects (disabled with ASan)" {{(Windows ? "ON" : "OFF")}})
                 if(WINDAOT_SMALL_POOL)
                     target_compile_definitions(program PRIVATE WINDAOT_SMALL_POOL=1)
+                else()
+                    target_compile_definitions(program PRIVATE WINDAOT_SMALL_POOL=0)
                 endif()
                 {{(main != null ? """
                 option(WINDAOT_GC_STATS "Report managed heap and GC statistics on stderr" OFF)

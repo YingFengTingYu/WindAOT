@@ -3,6 +3,11 @@ namespace WindAOT;
 internal static partial class RuntimeText
 {
     private const string SmallPool = """
+        // Match the CMake default for direct compiler invocations. Embedded
+        // targets have to opt in to the additional cached memory explicitly.
+        #if defined(WA_WINDOWS) && !defined(WINDAOT_SMALL_POOL)
+        #define WINDAOT_SMALL_POOL 1
+        #endif
         // Keep the system allocator's red zones and quarantine in ASan builds.
         #if defined(WINDAOT_SMALL_POOL) && WINDAOT_SMALL_POOL && !defined(__SANITIZE_ADDRESS__)
         #define WA_SMALL_POOL 1

@@ -1,18 +1,18 @@
 using static ProcessRunner;
 
-internal readonly record struct HeapOptions(bool Stats, bool SmallPool, bool InteriorRange)
+internal readonly record struct HeapOptions(bool Stats, bool? SmallPool, bool InteriorRange)
 {
     internal IEnumerable<string> Definitions(string prefix)
     {
         if (Stats) yield return prefix + "WINDAOT_GC_STATS=1";
-        if (SmallPool) yield return prefix + "WINDAOT_SMALL_POOL=1";
+        if (SmallPool is bool pool) yield return prefix + "WINDAOT_SMALL_POOL=" + (pool ? "1" : "0");
         if (InteriorRange) yield return prefix + "WINDAOT_INTERIOR_RANGE=1";
     }
 
     internal string OutputRoot(string root)
     {
         if (Stats) root = Path.Combine(root, "gc-stats");
-        if (SmallPool) root = Path.Combine(root, "small-pool");
+        if (SmallPool is bool pool) root = Path.Combine(root, pool ? "small-pool" : "system-allocator");
         if (InteriorRange) root = Path.Combine(root, "interior-range");
         return root;
     }
@@ -24,7 +24,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
     internal Result CheckGcStats(string project, Result result)
     {
         if (!heap.Stats) return result;
-        var expected = sanitize ? heap with { SmallPool = false } : heap;
+        var expected = heap with { SmallPool = !sanitize && (heap.SmallPool ?? windows) };
         return GcStats.Check(project, result, windows, stress, expected);
     }
 

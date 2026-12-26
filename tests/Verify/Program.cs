@@ -370,6 +370,7 @@ internal static partial class Program
                     case "--stress": stress = true; break;
                     case "--gc-stats": heap = heap with { Stats = true }; break;
                     case "--small-pool": heap = heap with { SmallPool = true }; break;
+                    case "--no-small-pool": heap = heap with { SmallPool = false }; break;
                     case "--interior-range": heap = heap with { InteriorRange = true }; break;
                     case "--sysroot": sysroot = args[++i]; break;
                     case "--targets": targets = args[++i].Split(','); break;
