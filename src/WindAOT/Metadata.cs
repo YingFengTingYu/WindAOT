@@ -36,7 +36,6 @@ internal static class Meta
             switch (t.FullName)
             {
                 case "WindAOT.Managed.DiskStream": return "System.IO.FileStream";
-                case "WindAOT.Managed.Lines": return "System.IO.StreamReader";
                 case "WindAOT.Managed.Matrix": return "System.Numerics.Matrix3x2";
                 case "WindAOT.Managed.Vec2": return "System.Numerics.Vector2";
                 case "WindAOT.Managed.Vec3": return "System.Numerics.Vector3";

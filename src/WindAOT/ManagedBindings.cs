@@ -18,7 +18,6 @@ internal sealed partial class Compiler
             return mapped;
         }
         if (Windows && type.FullName == "System.IO.FileStream") return Support.GetType("WindAOT.Managed.DiskStream");
-        if (Windows && type.FullName == "System.IO.StreamReader") return Support.GetType("WindAOT.Managed.Lines");
         if (type.FullName == "System.Numerics.Matrix3x2") return Support.GetType("WindAOT.Managed.Matrix");
         if (type.FullName is "System.Numerics.Vector2" or "System.Numerics.Vector3" or "System.Numerics.Vector4")
             return Support.GetType("WindAOT.Managed.Vec" + type.Name[^1]);

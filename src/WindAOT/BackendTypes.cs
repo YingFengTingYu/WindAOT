@@ -30,6 +30,7 @@ internal static class BackendTypes
         ["System.Runtime.CompilerServices.ValueTaskAwaiter"] = "WindAOT.Managed.SmallAwaiter",
         ["System.Runtime.CompilerServices.ValueTaskAwaiter`1"] = "WindAOT.Managed.SmallAwaiter`1",
         ["System.Runtime.ExceptionServices.ExceptionDispatchInfo"] = "WindAOT.Managed.SavedFault",
+        ["System.Text.Decoder"] = "WindAOT.Managed.TextDecoder",
         ["System.Text.Json.Utf8JsonWriter"] = "WindAOT.Managed.TreeWriter",
         ["System.Text.Json.JsonDocument"] = "WindAOT.Managed.TreeDocument",
         ["System.Text.Json.JsonElement"] = "WindAOT.Managed.TreeElement",

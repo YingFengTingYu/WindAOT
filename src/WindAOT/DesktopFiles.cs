@@ -99,16 +99,21 @@ internal sealed partial class MethodEmitter
                     case "OpenRead": return Return($"{c.SupportMethod("Files", [], "OpenRead").Name}({X()})");
                     case "ReadAllBytes" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "ReadBytes").Name}({X()})");
                     case "ReadAllText" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "ReadText").Name}({X()})");
+                    case "ReadAllText" when p.Length == 2 && p[1].FullName == "System.Text.Encoding":
+                        return Return($"{c.SupportMethod("Files", [], "ReadEncoded").Name}({X()}, {X(1)})");
                     case "WriteAllBytes" when p.Length == 2 && (p[1].IsArray || Meta.Span(p[1])):
                         return Return($"{c.SupportMethod("Files", [], p[1].IsArray ? "WriteBytes" : "WriteSpan").Name}({X()}, {X(1)})");
-                    case "WriteAllText" when p.Length == 2 && (p[1].MetadataType == MetadataType.String || Meta.Span(p[1])):
+                    case "WriteAllText" when (p.Length == 2 || p.Length == 3 && p[2].FullName == "System.Text.Encoding") &&
+                                             (p[1].MetadataType == MetadataType.String || Meta.Span(p[1])):
                         string contents = X(1);
                         if (Meta.Span(p[1]))
                         {
                             contents = Temp(Core.String, $"from_wide(wide_span(addr({contents})))").Name;
                             Check();
                         }
-                        return Return($"{c.SupportMethod("Files", [], "WriteText").Name}({X()}, {contents})");
+                        return p.Length == 2
+                            ? Return($"{c.SupportMethod("Files", [], "WriteText").Name}({X()}, {contents})")
+                            : Return($"{c.SupportMethod("Files", [], "WriteEncoded").Name}({X()}, {contents}, {X(2)})");
                     case "Delete": return Return($"delete_file(absolute_path({X()}))");
                     case "Move": return Return($"move_file({X()}, {X(1)}, {(a.Length == 3 ? X(2) : "false")})");
                 }
@@ -145,8 +150,6 @@ internal sealed partial class MethodEmitter
                     return true;
                 }
                 break;
-            case "System.IO.TextReader" when name == "ReadLine":
-                return Return($"{c.SupportMethod("Lines", [], "ReadLine").Name}({r})");
             case "System.MarshalByRefObject" when name == ".ctor" && !create:
             case "System.EventArgs" when name == ".ctor" && !create:
                 return true;
