@@ -231,6 +231,18 @@ internal static partial class Program
         bool bigEndian = target is "ppc32" or "ppc64";
         Assert(json.GetProperty("target").GetProperty("pointerSize").GetInt32() == width &&
             json.GetProperty("target").GetProperty("endian").GetString() == (bigEndian ? "big" : "little"), "Incorrect target ABI.");
+        if (project is "Core" or "Net11")
+        {
+            string cpp = File.ReadAllText(Path.Combine(directory, "program.cpp"));
+            foreach (var name in new[] { "Amount::Add(", "Amount::Read(" })
+            {
+                var entry = json.GetProperty("methods").EnumerateArray().Single(m =>
+                    m.GetProperty("method").GetString()!.Contains(name, StringComparison.Ordinal));
+                string helper = "try_" + entry.GetProperty("symbol").GetString() + "(";
+                Assert(cpp.Contains("if (!" + helper, StringComparison.Ordinal),
+                    $"Expected a guarded value path for {name}");
+            }
+        }
         if (project == "Abi")
         {
             var packet = json.GetProperty("types").EnumerateArray().Single(t => t.GetProperty("type").GetString() == "Abi:Packet");
