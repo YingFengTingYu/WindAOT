@@ -96,14 +96,23 @@ internal sealed unsafe class DiskStream : Stream
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool WriteFile(SafeFileHandle h, byte* data, int size, out int count, nint overlapped);
 
+    public DiskStream(string path, FileMode mode)
+        : this(path, mode, mode == FileMode.Append ? FileAccess.Write : FileAccess.ReadWrite) { }
+    public DiskStream(string path, FileMode mode, FileAccess access)
+        : this(path, mode, access, FileShare.Read) { }
     public DiskStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize, bool useAsync)
         : this(path, mode, access, share, bufferSize) { }
     public DiskStream(string path, FileMode mode, FileAccess access, FileShare share) : this(path, mode, access, share, 4096) { }
     public DiskStream(string path, FileMode mode, FileAccess access, FileShare share, int bufferSize)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if ((uint)mode is < 1 or > 6) throw new ArgumentOutOfRangeException(nameof(mode));
+        if ((uint)access is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(access));
+        if ((uint)(share & ~FileShare.Inheritable) > 7) throw new ArgumentOutOfRangeException(nameof(share));
         if (bufferSize < 0) throw new ArgumentOutOfRangeException(nameof(bufferSize));
-        if ((uint)mode is < 1 or > 6 || (uint)access is < 1 or > 3) throw new ArgumentException();
+        if (access == FileAccess.Read && mode is FileMode.CreateNew or FileMode.Create or FileMode.Truncate ||
+            mode == FileMode.Append && access != FileAccess.Write)
+            throw new ArgumentException("Incompatible file mode and access.");
         this.access = access;
         uint desired = ((access & FileAccess.Read) == 0 ? 0u : 0x80000000u) |
                        ((access & FileAccess.Write) == 0 ? 0u : 0x40000000u);

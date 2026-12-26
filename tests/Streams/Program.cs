@@ -45,6 +45,27 @@ Console.WriteLine(File.Exists(path));
 
 try
 {
+    using (var created = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+        created.WriteByte(19);
+    using (var appended = new FileStream(path, FileMode.Append))
+    {
+        Console.WriteLine(!appended.CanRead && appended.CanWrite && appended.Position == 1);
+        appended.WriteByte(23);
+    }
+    using (var opened = new FileStream(path, FileMode.Open))
+        Console.WriteLine(opened.CanRead && opened.CanWrite && opened.ReadByte() + opened.ReadByte() == 42);
+    try { using var invalid = new FileStream(path, FileMode.Truncate, FileAccess.Read); }
+    catch (ArgumentException) { Console.WriteLine(new FileInfo(path).Length); }
+    try { using var invalid = new FileStream(path, FileMode.Append, FileAccess.ReadWrite); }
+    catch (ArgumentException) { Console.WriteLine("invalid append"); }
+}
+finally
+{
+    File.Delete(path);
+}
+
+try
+{
     File.WriteAllText(path, "风😀\0\r\n");
     Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
     Console.WriteLine(File.ReadAllText(path) == "风😀\0\r\n");
