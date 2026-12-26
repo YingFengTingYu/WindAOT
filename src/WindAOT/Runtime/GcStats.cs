@@ -30,7 +30,8 @@ internal static partial class RuntimeText
             GcCounter peak_heap_bytes, peak_live_bytes;
             GcCounter roots_ns, trace_ns, sweep_ns;
             GcCounter frames, root_slots, marked_objects;
-            GcCounter interior_roots, interior_batches, interior_scanned_objects, interior_hits, interior_ns;
+            GcCounter interior_roots, interior_batches, interior_skipped_batches;
+            GcCounter interior_scanned_objects, interior_hits, interior_ns;
             GcCounter heap_lock_yields;
             GcDistribution pauses, heap_locks;
         };
@@ -68,6 +69,7 @@ internal static partial class RuntimeText
             gc_field("marked_objects", s.marked_objects);
             gc_field("interior_roots", s.interior_roots);
             gc_field("interior_batches", s.interior_batches);
+            gc_field("interior_skipped_batches", s.interior_skipped_batches);
             gc_field("interior_scanned_objects", s.interior_scanned_objects);
             gc_field("interior_hits", s.interior_hits);
             gc_field("interior_ns", s.interior_ns);

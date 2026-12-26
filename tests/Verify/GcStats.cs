@@ -33,7 +33,8 @@ internal static class GcStats
         CheckTimes("pause_histogram", "collections", "pause_ns", "max_pause_ns");
         CheckTimes("heap_lock_wait_histogram", "heap_lock_acquires", "heap_lock_wait_ns", "max_heap_lock_wait_ns");
         Require(Read("pause_ns") == Read("roots_ns") + Read("trace_ns") + Read("sweep_ns"), "Inconsistent GC phase times.");
-        Require(Read("interior_ns") <= Read("roots_ns") && Read("interior_batches") <= Read("interior_roots") &&
+        Require(Read("interior_ns") <= Read("roots_ns") && Read("interior_skipped_batches") <= Read("interior_batches") &&
+                Read("interior_batches") <= Read("interior_roots") &&
                 Read("interior_roots") <= Read("root_slots") && Read("interior_hits") <= Read("interior_scanned_objects"),
             "Inconsistent interior root counters.");
         Require(Read("allocations") >= Read("freed_objects") &&
