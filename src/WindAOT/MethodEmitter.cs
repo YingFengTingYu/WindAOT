@@ -25,6 +25,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
     private readonly List<string> roots = [];
     private readonly HashSet<int> mutableArguments = [];
     private readonly HashSet<Instruction> leaders = [];
+    private readonly HashSet<Instruction> loopHeaders = [];
     private readonly Queue<Instruction> pending = [];
     private readonly Dictionary<Instruction, Value[]> entries = [];
     private int serial;
@@ -147,6 +148,12 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
 
     private void FindLeaders()
     {
+        void Branch(Instruction from, Instruction to)
+        {
+            leaders.Add(to);
+            if (c.Windows && to.Offset <= from.Offset) loopHeaders.Add(to);
+        }
+
         var code = Method.Body.Instructions;
         if (code.Count == 0) throw new Diagnostic("Empty method body.");
         leaders.Add(code[0]);
@@ -154,8 +161,9 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
         {
             if (ins.OpCode.Code is Code.Starg or Code.Starg_S or Code.Ldarga or Code.Ldarga_S)
                 mutableArguments.Add(((ParameterDefinition)ins.Operand).Index + (Method.HasThis ? 1 : 0));
-            if (ins.Operand is Instruction dest) leaders.Add(dest);
-            if (ins.Operand is Instruction[] targets) leaders.UnionWith(targets);
+            if (ins.Operand is Instruction dest) Branch(ins, dest);
+            if (ins.Operand is Instruction[] targets)
+                foreach (var target in targets) Branch(ins, target);
             if (ins.OpCode.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch or FlowControl.Return or FlowControl.Throw
                 && ins.Next != null) leaders.Add(ins.Next);
         }
@@ -185,6 +193,9 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
             body.AppendLine($"{Label(first)}:");
             current = first;
             if (c.Windows && c.Trace) Line($"wa_frame.offset = {first.Offset}u;");
+            // Every backward branch (including switch and leave) reaches a
+            // registered frame with complete block arguments at this label.
+            if (!inlineLeaf && !valuePath && loopHeaders.Contains(first)) Line("loop_checkpoint();");
             while (true)
             {
                 if (c.Trace) Line($"// IL_{current.Offset:x4} {current.OpCode.Name}");

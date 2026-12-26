@@ -133,6 +133,11 @@ internal static partial class RuntimeText
                 SwitchToThread();
             }
         }
+        static inline void loop_checkpoint() {
+            // Most loops run without a contender. Avoid accessing TLS on that
+            // path, particularly on targets where thread_local is emulated.
+            if (waiters.load(std::memory_order_relaxed)) thread_checkpoint();
+        }
         static bool stack_available() {
             // VirtualQuery reports the base of the whole reserved stack, even
             // when Windows has only committed a few pages at its upper end.

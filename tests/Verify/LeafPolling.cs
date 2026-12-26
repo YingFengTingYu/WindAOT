@@ -21,6 +21,6 @@ internal static partial class Program
         var executable = Path.Combine(directory, "program.exe");
         Run(directory, DesktopHost(target), [dll, "--leaf-poll"], timeout: 20_000);
         for (int i = 0; i < 3; i++) Run(directory, executable, ["--leaf-poll"], timeout: 20_000);
-        Console.WriteLine($"PASS Windows {target} Workers leaf polling without diagnostics");
+        Console.WriteLine($"PASS Windows {target} Workers inlined and call-free loops without diagnostics");
     }
 }

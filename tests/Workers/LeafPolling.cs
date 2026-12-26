@@ -7,14 +7,29 @@ internal static class LeafPolling
     private static bool Spin(Flag flag)
     {
         // The volatile read lowers to an intrinsic. Advance is the only
-        // managed call in the loop, so its checkpoint must survive inlining.
+        // managed call in the loop. Inlining it must still allow progress.
         int count = 0;
         while (Volatile.Read(ref flag.Value) == 0 && count < 100_000_000)
             count = Advance(count);
         return Volatile.Read(ref flag.Value) != 0;
     }
 
+    private static bool SpinWithoutCalls(Flag flag)
+    {
+        // Volatile.Read is an intrinsic. No managed method is entered while
+        // this loop waits for the other thread to acquire the heap gate.
+        for (int i = 0; i < 100_000_000; i++)
+            if (Volatile.Read(ref flag.Value) != 0) return true;
+        return false;
+    }
+
     internal static int Run()
+    {
+        int first = Test(false);
+        return first == 0 ? Test(true) : first;
+    }
+
+    private static int Test(bool noCalls)
     {
         using var ready = new AutoResetEvent(false);
         using var start = new AutoResetEvent(false);
@@ -28,8 +43,8 @@ internal static class LeafPolling
         if (!ready.WaitOne(5000)) return 3;
         start.Set();
         // Join itself releases the heap gate. Observe progress before joining.
-        bool advanced = Spin(flag);
+        bool advanced = noCalls ? SpinWithoutCalls(flag) : Spin(flag);
         if (!publisher.Join(5000)) return 4;
-        return advanced ? 0 : 5;
+        return advanced ? 0 : noCalls ? 6 : 5;
     }
 }

@@ -75,7 +75,7 @@ dotnet tests/Verify/bin/Release/net10.0/Verify.dll --windows --targets x64,x86 -
 
 覆盖 Win32 导入、非托管调用约定、COM、泛型协变与分块链接、引用和句柄、后台线程、延续、取消与带超时等待、文件、压缩、JSON 对象更新、转义及流写入、反射读写、区域设置和种子随机数。`Workers` 除了锁、线程和回收，还会在入口返回后检查前台线程是否完成，并反复在后台线程被唤醒时制造一个未处理的异常，要求错误信息和进程退出码 134 一致。`SocketFlow` 使用本地回环服务。可用 `--projects WinInterop,Workers,Platform` 选择子集。
 
-`Workers` 还会单独生成一份不带 `--trace-il` 和 `WINDAOT_DIAGNOSTICS` 的程序。验证器确认循环内的短方法已使用内联辅助函数，再运行三次双线程用例。主线程必须在进入 `Join` 之前读到另一线程写入的标记，以免阻塞等待释放堆锁掩盖循环中遗漏的线程检查。
+`Workers` 还会单独生成一份不带 `--trace-il` 和 `WINDAOT_DIAGNOSTICS` 的程序。验证器确认循环内的短方法已使用内联辅助函数，再运行三次双线程用例。一种循环包含这个内联调用，另一种只读取 `Volatile` 标记。两者都必须在进入 `Join` 之前读到另一线程的写入，以免等待时释放堆锁掩盖循环中遗漏的线程检查。
 
 ## 可选的真实程序集和 .NET 11
 

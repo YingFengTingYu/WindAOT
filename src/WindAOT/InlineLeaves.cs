@@ -92,21 +92,11 @@ internal sealed partial class MethodEmitter
 
     private bool CanShareEntryPoll()
     {
-        // Every non-inlined method still polls on entry, including recursive
-        // calls. Even a loop whose only call is inlined must keep polling.
+        // Non-inlined methods poll on entry, and loop headers poll even if
+        // the loop contains only intrinsics. Bound work between these checks.
         var il = Method.Body;
-        if (il.CodeSize > 256 || il.HasExceptionHandlers || Compiler.Unmanaged(Method) ||
-            (Method.ImplAttributes & (MethodImplAttributes.NoOptimization | MethodImplAttributes.Synchronized)) != 0)
-            return false;
-        bool returns = false;
-        foreach (var i in il.Instructions)
-        {
-            if (i.Operand is Instruction dest && dest.Offset <= i.Offset ||
-                i.Operand is Instruction[] targets && targets.Any(t => t.Offset <= i.Offset))
-                return false;
-            if (i.OpCode.Code == Code.Ret) returns = true;
-        }
-        return returns;
+        return il.CodeSize <= 256 && !il.HasExceptionHandlers && !Compiler.Unmanaged(Method) &&
+            (Method.ImplAttributes & (MethodImplAttributes.NoOptimization | MethodImplAttributes.Synchronized)) == 0;
     }
 
     private void LeafCall(TypeReference result, string call)
@@ -121,7 +111,7 @@ internal sealed partial class MethodEmitter
         if (c.Windows)
         {
             // The normal method remains available to indirect calls and tracing.
-            // Only short, acyclic callers share the existing entry poll.
+            // Short callers can share existing entry and loop checkpoints.
             Line("#if defined(WINDAOT_DIAGNOSTICS)");
             Line($"{assign}{call};");
             Check();
