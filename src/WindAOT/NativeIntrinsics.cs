@@ -123,6 +123,21 @@ internal sealed partial class MethodEmitter
                 switch (name)
                 {
                     case "GetLastPInvokeError": case "GetLastWin32Error": return Return("last_win_error");
+                    case "GetFunctionPointerForDelegate" when p.Length == 1:
+                        Guard($"!{X()}", "ArgumentNullException");
+                        var handler = env.MethodArgs.Length == 1 ? env.MethodArgs[0] : a[0].Type;
+                        if (!Meta.Delegate(handler)) return false;
+                        if (handler.IsGenericInstance)
+                        {
+                            Guard("true", "ArgumentException");
+                            Push(result, "0");
+                            return true;
+                        }
+                        var invoke = handler.Definition().Methods.Single(m => m.Name == "Invoke");
+                        if (c.Category(invoke.ReturnType) == Kind.Reference ||
+                            invoke.Parameters.Any(parameter => c.Category(parameter.ParameterType) == Kind.Reference))
+                            throw new Diagnostic("Native delegate callbacks require unmanaged parameters and results.");
+                        return Return($"delegate_id({X()}) == 0 ? delegate_fn({X()}) : {c.Callback(handler, X())}");
                     case "GetDelegateForFunctionPointer" when env.MethodArgs.Length == 1:
                         c.NativeDelegate(result);
                         return Return($"native_delegate({c.Describe(result).Name}, {X()})");

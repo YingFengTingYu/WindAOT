@@ -36,6 +36,7 @@ static unsafe class Program
 
     static void Main()
     {
+        ExtraInterop.Check();
         Console.WriteLine(Enum.IsDefined(Interval.Negative));
         Console.WriteLine(Enum.IsDefined((Interval)1));
         Console.WriteLine(Enum.IsDefined(Interval.Alias));

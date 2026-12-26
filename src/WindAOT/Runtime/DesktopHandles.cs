@@ -9,6 +9,11 @@ internal static partial class RuntimeText
         static uintptr_t delegate_fn(Ref r) { return load<uintptr_t>(data(r) + sizeof(Ref) + 4); }
         static Ref native_delegate(uint32_t type, uintptr_t fn) {
             if (!fn) { raise(E_ArgumentNullException); return nullptr; }
+            for (auto slot : callbacks) {
+                if (slot->function != fn) continue;
+                if (slot->object->type != type) { raise(E_InvalidCastException); return nullptr; }
+                return slot->object;
+            }
             Ref r = allocate(type, sizeof(Ref) + 4 + sizeof(uintptr_t));
             if (r) store(data(r) + sizeof(Ref) + 4, fn);
             return r;
