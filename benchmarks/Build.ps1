@@ -23,6 +23,26 @@ function Invoke-BuildCommand([string]$Program, [string[]]$Params) {
     if ($LASTEXITCODE -ne 0) { throw "$Program exited with code $LASTEXITCODE" }
 }
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
+function Get-IlcSettings([string]$Obj, [string]$ResponseFile) {
+    $assets = Get-Content -LiteralPath "$Obj/project.assets.json" -Raw | ConvertFrom-Json -AsHashtable
+    return @{
+        packages = @($assets.libraries.Keys -like '*Microsoft.DotNet.ILCompiler/*')
+        options = @(Get-Content -LiteralPath $ResponseFile | Where-Object { $_ -cmatch '^(-O$|--O[ts]$|--target|--parallelism:)' })
+    }
+}
+function Get-CppSettings([string]$Build, [string]$Source) {
+    $compiler = Get-ChildItem -LiteralPath "$Build/CMakeFiles" -Recurse -Filter CMakeCXXCompiler.cmake |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $options = @(Get-Content -LiteralPath "$Build/CMakeCache.txt" |
+        Where-Object { $_ -cmatch '^(CMAKE_GENERATOR|CMAKE_CXX_FLAGS(_RELEASE)?|WINDAOT_\w+):' })
+    $options += @(Get-Content -LiteralPath "$Source/CMakeLists.txt" |
+        Where-Object { $_ -match 'target_compile_options\(program PRIVATE /' } | ForEach-Object { $_.Trim() })
+    return @{
+        compiler = @(Get-Content -LiteralPath $compiler.FullName |
+            Where-Object { $_ -match '^set\(CMAKE_CXX_COMPILER(_ID|_VERSION)? "' })
+        options = $options
+    }
+}
 function Test-GameInput([string]$Path) {
     $expected = @{
         'Flipside.Game.dll' = '5ABC8E2CDEC80DE24D717D0D434E71A2E132A302AD9B7D4B4E98C77B09177D02'
@@ -117,6 +137,7 @@ foreach ($kind in $Runtime) {
                 $rsp = "$OutputRoot/obj/obj/$item/release_win-$Arch/native/$name.ilc.rsp"
                 if ((Get-Content -LiteralPath $rsp -TotalCount 1) -ne $dll) { throw "ILC did not compile $dll" }
                 $command.ilcResponseSha256 = Get-Sha $rsp
+                $command.ilc = Get-IlcSettings "$OutputRoot/obj/obj/$item" $rsp
                 $exe = "$out/$name.exe"
             }
             WindAot {
@@ -136,6 +157,7 @@ foreach ($kind in $Runtime) {
                     Copy-Item -LiteralPath $assets -Destination "$build/Release" -Recurse -Force
                 }
                 $command.generatedSha256 = Get-Sha "$source/windaot.json"
+                $command.cpp = Get-CppSettings $build $source
                 $command.diagnostics = $false
             }
         }

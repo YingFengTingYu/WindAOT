@@ -12,7 +12,7 @@
 ./benchmarks/Measure.ps1 -Rounds 5
 ```
 
-`Build.ps1` 先构建一份普通 IL，随后生成可独立运行的 `manifest.json` 清单。CoreCLR、NativeAOT 的 ILC 和 WindAOT 读取相同入口 DLL。构建会检查 ILC 响应文件里的输入路径。可指定 `-Runtime Jit,JitOptimized,NativeAot,WindAot` 的任意子集。Jit 设置 `DOTNET_TieredCompilation=1`，JitOptimized 设为 0，便于判断短进程能否完成分层优化。后者仍由 CoreCLR 即时编译。NativeAOT 使用 `OptimizationPreference=Speed`。
+`Build.ps1` 先构建一份普通 IL，随后生成 `manifest.json` 运行清单。CoreCLR、NativeAOT 的 ILC 和 WindAOT 读取相同入口 DLL。构建会检查 ILC 响应文件里的输入路径。清单记录入口和可执行文件摘要、ILC 包版本、C++ 编译器版本与优化选项。可指定 `-Runtime Jit,JitOptimized,NativeAot,WindAot` 的任意子集。Jit 设置 `DOTNET_TieredCompilation=1`，JitOptimized 设为 0，便于判断短进程能否完成分层优化。后者仍由 CoreCLR 即时编译。NativeAOT 使用 `OptimizationPreference=Speed`。
 
 | 用例 | 一批的默认规模 | 工作内容 | 稳态报告单位 |
 | --- | ---: | --- | --- |
