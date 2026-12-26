@@ -5,6 +5,13 @@ namespace WindAOT;
 
 internal sealed partial class MethodEmitter
 {
+    private void JsonWrite(Value writer, TypeReference type, Value value)
+    {
+        string argument = c.ReadValue(type, As(value, type));
+        Line($"{c.JsonWriter(type)}({writer.Name}, {argument});");
+        Check();
+    }
+
     private bool JsonOperation(string name, Binding env, TypeReference result, TypeReference[] p, Value[] a, Value? self, bool create)
     {
         string owner = env.Owner.FullName;
@@ -34,12 +41,22 @@ internal sealed partial class MethodEmitter
                 return true;
             case "System.Text.Json.JsonNamingPolicy" when name == "get_CamelCase": return Return(c.Shared(result, "1"));
             case "System.Text.Json.JsonSerializerOptions":
+                if (name.StartsWith("set_", StringComparison.Ordinal))
+                    Guard($"({r}->length & 8u) != 0", "InvalidOperationException");
                 switch (name)
                 {
-                    case ".ctor" when create && p.Length <= 1:
-                        return Return($"allocate({c.Describe(env.Owner).Name}, 0, {(p.Length == 0 ? "0" : X() + "->length")})");
-                    case "set_PropertyNamingPolicy": return Return($"{r}->length = ({r}->length & ~1u) | ({X()} ? 1u : 0u)");
-                    case "set_DefaultIgnoreCondition": return Return($"{r}->length = ({r}->length & ~0xf0u) | ({X()} << 4)");
+                    case ".ctor" when create && p.Length == 0: return Return($"allocate({c.Describe(env.Owner).Name}, 0)");
+                    case ".ctor" when create && p.Length == 1 && p[0].FullName == owner:
+                        Guard($"!{X()}", "ArgumentNullException");
+                        return Return($"allocate({c.Describe(env.Owner).Name}, 0, {X()}->length & ~8u)");
+                    case "get_Default": return Return(c.Shared(result, "8u"));
+                    case "get_IsReadOnly": return Return($"({r}->length & 8u) != 0");
+                    case "set_PropertyNamingPolicy":
+                        Guard($"{X()} && ({X()}->type != {c.Describe(p[0]).Name} || {X()}->length != 1u)", "NotSupportedException");
+                        return Return($"{r}->length = ({r}->length & ~1u) | ({X()} ? 1u : 0u)");
+                    case "set_DefaultIgnoreCondition":
+                        Guard($"{X()} == 1u || {X()} > 5u", "ArgumentException");
+                        return Return($"{r}->length = ({r}->length & ~0xf0u) | ({X()} << 4)");
                     case "set_WriteIndented": return Return($"{r}->length = ({r}->length & ~4u) | ({X()} ? 4u : 0u)");
                     case "GetTypeInfo" when current.Next?.OpCode.Code == Code.Castclass:
                         var target = Bind((TypeReference)current.Next.Operand);
@@ -60,6 +77,11 @@ internal sealed partial class MethodEmitter
                 }
                 if (name == "get_Options") return Return($"load<Ref>(data({r}))");
                 break;
+            case "System.Text.Json.JsonSerializer" when name == "Serialize" && env.MethodArgs.Length == 1 &&
+                result.MetadataType == MetadataType.String && p.Length == 2 && p[1].FullName == "System.Text.Json.JsonSerializerOptions":
+                var serialize = c.SupportMethod("JsonOutput", [], "Serialize", p[0]);
+                Line($"if ({X(1)}) {X(1)}->length |= 8u;");
+                return Return($"{serialize.Name}({As(a[0], p[0])}, {X(1)} ? {X(1)}->length & ~8u : 0u)");
             case "System.Text.Json.JsonSerializer" when name == "Deserialize" && p.Length == 2 &&
                 (p[1].Name == "JsonTypeInfo`1" || p[1].FullName == "System.Text.Json.JsonSerializerOptions") &&
                 (p[0].MetadataType == MetadataType.String || Meta.Span(p[0])):

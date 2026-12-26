@@ -182,6 +182,7 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
             }
             if (pending.Count == 0) DiscoverOverrides();
             if (pending.Count == 0) DiscoverMembers();
+            if (pending.Count == 0) DiscoverJsonWriters();
         }
         PrepareFieldMetadata();
         PrepareArrayBoxes();

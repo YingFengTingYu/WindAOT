@@ -1,6 +1,6 @@
 using Mono.Cecil;
 using Mono.Cecil.Cil;
-using System.Text.Json;
+using static WindAOT.JsonModel;
 
 namespace WindAOT;
 
@@ -137,16 +137,6 @@ internal sealed partial class Compiler
             il.Emit(OpCodes.Ldloc, i); il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Add); il.Emit(OpCodes.Stloc, i);
             il.Emit(OpCodes.Br, loop);
             il.Append(done);
-        }
-
-        private static CustomAttribute? Attribute(ICustomAttributeProvider item, string name) =>
-            item.CustomAttributes.FirstOrDefault(a => a.AttributeType.FullName == "System.Text.Json.Serialization." + name + "Attribute");
-
-        private static (string Original, string Camel) Names(PropertyDefinition p)
-        {
-            if (Attribute(p, "JsonPropertyName")?.ConstructorArguments[0].Value is string explicitName)
-                return (explicitName, explicitName);
-            return (p.Name, JsonNamingPolicy.CamelCase.ConvertName(p.Name));
         }
 
         private void Default(VariableDefinition dest, ParameterDefinition p)

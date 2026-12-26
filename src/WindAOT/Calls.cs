@@ -132,6 +132,12 @@ internal sealed partial class MethodEmitter
             SocketOperation(call.Name, result, args, socket);
             return;
         }
+        if (c.Windows && owner.FullName == "WindAOT.Managed.JsonOutput" && call.Name == "Write" &&
+            owner.Definition().Module == c.Support && receiver is { } writer)
+        {
+            JsonWrite(writer, binding.MethodArgs[0], args[0]);
+            return;
+        }
         if (c.Windows && owner.FullName == "WindAOT.Managed.XmlSource" && call.Name == "Tokenize")
         {
             var failure = c.Support.GetTypeReferences().First(t => t.FullName == "System.Xml.XmlException");
