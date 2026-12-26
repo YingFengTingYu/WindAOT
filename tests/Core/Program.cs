@@ -40,6 +40,18 @@ sealed class Chain<T>
     }
 }
 
+static class Deferred<T>
+{
+    public static int Number = 40;
+    public static ref int Address() => ref Number;
+}
+
+struct Strict
+{
+    static Strict() { Deferred<int>.Number++; }
+    public readonly int Read() => Deferred<int>.Number;
+}
+
 static class Program
 {
     static int counter;
@@ -162,6 +174,12 @@ static class Program
 
     static unsafe int Main(string[] args)
     {
+        // Explicit value type initialization must run before an instance call.
+        // The first static access of another specialization takes its address.
+        Console.WriteLine(default(Strict).Read());
+        Console.WriteLine(default(Strict).Read());
+        Console.WriteLine(++Deferred<byte>.Address());
+        Console.WriteLine(Deferred<int>.Number);
         Console.WriteLine(sizeof(Record));
         Console.WriteLine(args.Length);
         if (args.Length != 0) Console.WriteLine(args[0]);

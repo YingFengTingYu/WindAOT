@@ -169,7 +169,10 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
         for (int i = 0; i < parameters.Length; i++) Track("a" + i, parameters[i]);
         for (int i = 0; i < locals.Length; i++) Declare(locals[i], "l" + i);
         FindLeaders();
-        if (Method.Name != ".cctor" && (Method.IsStatic || Method.IsConstructor || Method.DeclaringType.IsValueType))
+        // BeforeFieldInit types only require initialization by the first static
+        // field access. Field() emits that check, including for ldsflda.
+        if (Method.Name != ".cctor" && !Method.DeclaringType.IsBeforeFieldInit &&
+            (Method.IsStatic || Method.IsConstructor || Method.DeclaringType.IsValueType))
         {
             if (c.Initializer(plan.Context.Owner) is { } init) Line($"{init}(); if (error) goto propagate;");
         }

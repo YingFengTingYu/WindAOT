@@ -189,7 +189,7 @@ internal sealed partial class MethodEmitter
         Value constructed = default;
         if (create)
         {
-            Init(owner);
+            if (!def.DeclaringType.IsBeforeFieldInit) Init(owner);
             var layout = c.Describe(owner);
             if (c.Category(owner) == Kind.Value)
             {
