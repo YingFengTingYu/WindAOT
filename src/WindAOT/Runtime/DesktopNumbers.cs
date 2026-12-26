@@ -55,35 +55,56 @@ internal static partial class RuntimeText
             uint32_t count, width;
             bool sign, flags;
         };
-        static bool enum_parse(const EnumInfo& e, Ref text, bool ignore, uint64_t& bits) {
+        // Return the exception type so Parse and TryParse use the same conversion.
+        static uint32_t enum_parse(const EnumInfo& e, Ref text, bool ignore, uint64_t& bits) {
             bits = 0;
-            Text s = trim_wide(wide(text));
-            if (s.empty()) return false;
+            if (!text) return E_ArgumentNullException;
+            Text s = trim_wide(wide(text), {}, 1);
+            if (s.empty()) return E_ArgumentException;
             if (s.front() == '-' || s.front() == '+' || digit_ascii(s.front())) {
+                // Integer parsing accepts trailing ASCII whitespace followed by NULs.
+                s.resize(s.find_last_not_of(L'\0') + 1);
+                s.resize(s.find_last_not_of(L" \t\r\n\v\f") + 1);
                 bool overflow;
-                return parse_integer_bits(s, 7, e.width*8, e.sign, bits, overflow);
+                if (parse_integer_bits(s, 4, e.width*8, e.sign, bits, overflow)) return 0;
+                // Reject malformed input even if its numeric prefix already overflowed.
+                if (overflow && s.find_first_not_of(L"0123456789", 1) == Text::npos) return E_OverflowException;
             }
             size_t start = 0;
             uint64_t value = 0;
             for (;;) {
                 auto end = s.find(',', start);
                 Text word = trim_wide(s.substr(start, end - start));
+                if (word.empty()) return E_ArgumentException;
                 bool matched = false;
                 for (uint32_t i = 0; i < e.count; ++i) {
-                    if ((ignore && _wcsicmp(word.c_str(), e.entries[i].name) == 0) || (!ignore && word == e.entries[i].name)) {
+                    const wchar_t* name = e.entries[i].name;
+                    if (ignore ? CompareStringOrdinal(word.data(), int(word.size()), name, -1, TRUE) == CSTR_EQUAL : word == name) {
                         value |= e.entries[i].value;
                         matched = true;
                         break;
                     }
                 }
-                if (!matched) return false;
-                if (end == Text::npos) { bits = value; return true; }
+                if (!matched) return E_ArgumentException;
+                if (end == Text::npos) { bits = value; return 0; }
                 start = end + 1;
             }
         }
+        template<class T> static T enum_value(const EnumInfo& e, Ref name, bool ignore) {
+            uint64_t bits;
+            if (uint32_t failure = enum_parse(e, name, ignore, bits)) raise(failure);
+            return T(bits);
+        }
+        template<class T> static Ref enum_box(uint32_t type, const EnumInfo& e, Ref name, bool ignore) {
+            T value = enum_value<T>(e, name, ignore);
+            if (error) return nullptr;
+            Ref box = allocate(type, sizeof(T));
+            if (box) store<T>(data(box), value);
+            return box;
+        }
         template<class T> static bool enum_try(const EnumInfo& e, Ref name, bool ignore, byte* dest) {
-            uint64_t bits = 0;
-            bool ok = enum_parse(e, name, ignore, bits);
+            uint64_t bits;
+            bool ok = enum_parse(e, name, ignore, bits) == 0;
             store<T>(dest, T(bits));
             return ok;
         }

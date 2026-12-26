@@ -9,6 +9,7 @@ internal sealed partial class Compiler
         "L\"" + string.Concat(value.Select(c => "\\x" + ((int)c).ToString("x4"))) + "\"";
 
     internal string EnumLabel(TypeReference t) => "enum_" + Describe(t).Name;
+    internal bool EnumParseBoxing { get; set; }
 
     private void WriteDesktopFormatting(StringBuilder sb)
     {
@@ -28,6 +29,17 @@ internal sealed partial class Compiler
             if (entries.Length == 0) sb.AppendLine("    {0, L\"\"}");
             sb.AppendLine("};");
             sb.AppendLine($"WA_API const EnumInfo enum_{e.Name} = {{entries_{e.Name}, {entries.Length}u, {e.Size}u, {(signed ? 1 : 0)}, {(flags ? 1 : 0)}}};");
+        }
+        if (EnumParseBoxing)
+        {
+            sb.AppendLine("""
+                WA_API Ref enum_parse_boxed(Ref type, Ref text, bool ignore) {
+                    if (!type || !text) { raise(E_ArgumentNullException); return nullptr; }
+                    switch (type->length) {
+                """);
+            foreach (var e in enums)
+                sb.AppendLine($"        case {e.Name}: return enum_box<{Storage(e.Type)}>({e.Name}, enum_{e.Name}, text, ignore);");
+            sb.AppendLine("        default: raise(E_ArgumentException); return nullptr;\n    }\n}");
         }
         sb.AppendLine("WA_API Ref object_text(Ref obj, Ref format" + (split ? "" : " = nullptr") +
             ") { if (!obj) return nullptr; switch (obj->type) {");

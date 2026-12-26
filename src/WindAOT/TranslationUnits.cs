@@ -85,6 +85,7 @@ internal sealed partial class Compiler
             sb.AppendLine("void write_field(Ref, Ref, Ref);");
         }
         if (Colors) sb.AppendLine("void lookup_color(Ref, byte*, byte*, byte*);");
+        if (EnumParseBoxing) sb.AppendLine("Ref enum_parse_boxed(Ref, Ref, bool);");
         foreach (var e in layouts.Values.Where(l => !l.Type.IsArray && l.Type.MetadataType == MetadataType.ValueType &&
                      l.Type.Definition().IsEnum))
             sb.AppendLine($"extern const EnumInfo enum_{e.Name};");
