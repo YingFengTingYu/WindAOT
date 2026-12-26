@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using Mono.Cecil;
@@ -192,6 +193,8 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
         {
             schema = 1,
             generatorVersion = typeof(Compiler).Assembly.GetName().Version?.ToString(),
+            generatorPackageVersion = typeof(Compiler).Assembly
+                .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0],
             assembly = Module.Assembly.Name.Name,
             inputModule = Module.Mvid,
             entry = main?.Display,

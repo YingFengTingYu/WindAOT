@@ -4,6 +4,8 @@
 
 WindAOT 把 .NET 程序集里从入口可达的 IL 编译成 C++11 源码。转换器由 C# 编写，通过 Mono.Cecil 读取元数据。生成程序包含编译好的函数、静态类型信息、垃圾回收器和目标平台支持代码。运行时无需原始程序集或 .NET，没有解释器、JIT 和动态程序集加载器。
 
+0.2.0-preview.5 加入了小函数内联、值类型常用路径、目标位宽分支裁剪和 128 位整数优化。Windows 在没有方法调用的循环里也会检查等待执行的线程。默认复用最多 512 KiB 的小对象分配块，使用 CMake 的 `-DWINDAOT_SMALL_POOL=OFF` 可关闭。portable 默认不占用这个缓存。详见[堆与 GC 诊断](docs/gc.md)和[同一份 IL 的性能对比方法](benchmarks/README.md)。
+
 ## 选择目标
 
 如果已经有本地发布目录，直接执行 `.\artifacts\tool\WindAOT.exe --help` 即可。复制工具时保留同目录的 DLL 和 JSON 文件，主机需要 .NET 10 运行时。目标程序不依赖这些文件。

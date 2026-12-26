@@ -16,6 +16,7 @@
 
 - 目标指针宽度与 64 位数值字段的自然对齐分别由 Target 指定。portable x86 为 4/4，Windows x86 为 4/8，ARM32 和 PPC32 为 4/8，x64、ARM64 和 PPC64 为 8/8。这里描述的是 WindAOT 的托管内存布局。对外 ABI 采用目标 C++ 编译器对标量和指针的约定。
 - 数值按目标机原生字节序存储。IL 求值栈上的整数使用无符号位模式，用显式的有符号解释完成比较、算术右移、除法和转换。这样可以避免 C++ 有符号溢出的未定义行为。
+- [128 位运算](../src/WindAOT/Runtime/WideMath.cs)按目标字节序拆成两个无符号 64 位字，移位量先按 128 取模。乘法、除法可以使用 [MSVC x64 乘法](https://learn.microsoft.com/en-us/cpp/intrinsics/mul128)与[除法指令](https://learn.microsoft.com/en-us/cpp/intrinsics/udiv128)或编译器提供的[宽整数类型](https://gcc.gnu.org/onlinedocs/gcc/_005f_005fint128.html)。其他工具链使用不依赖扩展的 C++11 实现。给所有翻译单元定义 `WINDAOT_PORTABLE_MATH=1` 可强制走这条路径。除数为零以及带符号最小值除以 -1 的情况仍抛出托管异常。显式检查溢出的宽整数运算沿用框架 IL。
 - 结构体按元数据顺序或显式字段偏移布局，保留 Pack 和 Size。字段、数组及切片通过 memcpy 读写，避免未对齐解引用。对 Win32 调用，编译器按原生 ABI 生成参数类型、布局和封送逻辑。`Int128` 和 `UInt128` 的高低字按目标字节序布局。
 - .NET 的 PE 静态数组初值为小端。InitializeArray 按元素宽度处理，CreateSpan 的数值内容在生成时按目标转换。字节数组和 UTF-8 字面量保留原始字节。字符串字面量由 UTF-16 码元生成。
 - MemoryMarshal 的字节视图保留原始内存次序，BinaryPrimitives 按调用指定的读写次序处理数值。转换器拒绝将含托管引用或内部指针的结构体作为裸字节处理。
