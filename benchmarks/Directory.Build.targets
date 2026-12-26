@@ -1,0 +1,12 @@
+<Project>
+  <!-- NativeAOT's RID-specific publish recompiles the application. Feed ILC
+       the identical Release entry assembly used by CoreCLR and WindAOT. -->
+  <Target Name="SelectBenchmarkInput" AfterTargets="ComputeIlcCompileInputs"
+          Condition="'$(PublishAot)' == 'true' and '$(BenchmarkInput)' != ''">
+    <Error Condition="!Exists('$(BenchmarkInput)')" Text="Missing benchmark assembly $(BenchmarkInput)" />
+    <ItemGroup>
+      <IlcCompileInput Remove="@(ManagedBinary)" />
+      <IlcCompileInput Include="$(BenchmarkInput)" />
+    </ItemGroup>
+  </Target>
+</Project>
