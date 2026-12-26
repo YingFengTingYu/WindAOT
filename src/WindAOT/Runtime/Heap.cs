@@ -163,7 +163,7 @@ internal static partial class RuntimeText
         #if defined(WA_WINDOWS)
                     destroy_native(r);
         #endif
-                    std::free(r->shape);
+                    if (r->shape) std::free(r->shape);
                     r->~Object();
         #if defined(WA_SMALL_POOL)
                     if (recycle && small_pool.put(r, payload)) continue;
