@@ -41,7 +41,9 @@ internal sealed partial class MethodEmitter
             if (name is "AddMemoryPressure" or "RemoveMemoryPressure")
             {
                 Guard($"signed_bits({X()}) <= 0", "ArgumentOutOfRangeException");
-                if (name == "AddMemoryPressure") Line($"if ({X()} > next_collection - live_bytes) collect();");
+                // A single allocation can cross the threshold after its pre-allocation GC.
+                if (name == "AddMemoryPressure")
+                    Line($"if (live_bytes >= next_collection || {X()} > next_collection - live_bytes) collect();");
                 return true;
             }
             if (name == "SuppressFinalize")

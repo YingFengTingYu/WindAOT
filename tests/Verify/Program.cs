@@ -297,6 +297,13 @@ internal static class Program
                 var actual = tools.CheckGcStats(project, Run(directory, native, []));
                 Assert(expected.Output == actual.Output && expected.Error == actual.Error,
                     $"{project} mismatch\nExpected:\n{expected.Output}{expected.Error}\nActual:\n{actual.Output}{actual.Error}");
+                if (project == "Handles")
+                {
+                    // The pressure threshold is specific to WindAOT. .NET chooses its own collection schedule.
+                    var pressure = tools.CheckGcStats(project, Run(directory, native, ["--pressure"]));
+                    Assert(pressure.Output == "1\n0\n19\n" && pressure.Error.Length == 0,
+                        $"Unexpected collection under memory pressure\n{pressure.Output}{pressure.Error}");
+                }
                 if (project == "Workers")
                 {
                     for (int attempt = 0; attempt < 8; ++attempt)
