@@ -67,6 +67,15 @@ Abi 对 `Pack = 1` 的 Packet 同时验证运行结果和 `windaot.json`。32 �
 
 ## Windows 平台回归
 
+日常改动优先在 Windows x64 上只跑受影响的用例。下面以虚调用和线程调度为例，`--no-diagnostics` 同时关闭 IL 跟踪和调用统计，让测试覆盖发布时的内联路径。需要定位问题时去掉该参数，再比较诊断版。结果目录分开保存。
+
+```powershell
+dotnet build tests/Verify -c Release
+dotnet tests/Verify/bin/Release/net10.0/Verify.dll --windows --targets x64 --projects Dispatch,Workers --no-diagnostics --stress
+```
+
+版本发布或完成重要功能后，再按下文执行双位宽和跨平台矩阵。preview.5 还将全部 14 个 Windows 项目和 `Dispatch` 分别在 x64、x86 的无诊断配置上复测，全部通过。此项与上面的 171 组分开统计。
+
 `AsyncFlow` 对照检查计时器启动、暂停、继续、重新开始和复位，等待前及等待中的任务取消，超过 32 位有符号毫秒数的可取消延时，12 层嵌套等待和 40 次连续任务提交。使用 `--projects AsyncFlow` 可以只运行这个项目。
 
 ```powershell

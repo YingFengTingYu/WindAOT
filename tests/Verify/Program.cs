@@ -283,24 +283,33 @@ internal static partial class Program
     private static readonly string[] WindowsTests = ["WinInterop", "Workers", "Wide", "Queries", "Handles", "Transforms", "Streams",
         "AsyncFlow", "ComProvider", "Tracks", "JsonData", "Integrity", "Platform", "SocketFlow"];
 
-    private static void CheckWindows(string root, string[] projects, bool stress, string target, HeapOptions heap)
+    private static void CheckWindows(string root, string[] projects, bool stress, string target, HeapOptions heap, bool diagnostics)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The desktop tests require Windows.");
         Assert(target is "x64" or "x86", "Expected --targets x64 or x86.");
         var tools = new NativeToolchain(target, false, null, stress, false, true, heap);
         foreach (string project in projects)
         {
-            Assert(WindowsTests.Contains(project), $"Unknown Windows test '{project}'.");
+            Assert(WindowsTests.Contains(project) || project == "Dispatch", $"Unknown Windows test '{project}'.");
             var directory = Path.Combine(root, "windows", target, project);
             string dll = Assembly(project);
             string size = project == "Queries" ? "80" : project == "Workers" ? (heap.Stats ? "5" : "50") : "1000";
-            Compile(dll, directory, target, ["--platform", "windows", "--trace-il", "--unit-size", size]);
+            string[] flags = diagnostics ? ["--trace-il"] : [];
+            Compile(dll, directory, target, ["--platform", "windows", .. flags, "--unit-size", size]);
             using var metadata = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "windaot.json")));
             string[] sources = metadata.RootElement.GetProperty("files").EnumerateObject()
                 .Select(f => f.Name).Where(name => name.EndsWith(".cpp", StringComparison.Ordinal)).ToArray();
             Assert(project != "Queries" || sources.Length > 1, "Expected split method bodies.");
             Assert(!heap.Stats || project != "Workers" || sources.Length > 1, "Expected shared GC statistics across method units.");
-            tools.Msvc(directory, sources);
+            if (project == "Dispatch" && !diagnostics)
+            {
+                var targetMethod = metadata.RootElement.GetProperty("methods").EnumerateArray().Single(m =>
+                    m.GetProperty("method").GetString() == "Rules.DoubleRule::Apply(System.Int32)");
+                string code = File.ReadAllText(Path.Combine(directory, "program.cpp"));
+                string invocation = "return leaf_" + targetMethod.GetProperty("symbol").GetString() + "(self,";
+                Assert(code.Contains(invocation, StringComparison.Ordinal), "Missing optimized virtual switch case.");
+            }
+            tools.Msvc(directory, sources, diagnostics);
             var native = Path.Combine(directory, "program.exe");
             if (project == "SocketFlow")
                 tools.CheckGcStats(project, Run(directory, "dotnet", [Assembly("Loopback"), dll, native]));
@@ -368,7 +377,7 @@ internal static partial class Program
                 FlipsideAcceptance.RunSuite(Root, Assembly("WindAOT", "src"), Path.GetFullPath(dll), options, args[0]);
                 return 0;
             }
-            bool wsl = false, stress = false, sanitize = false, windows = false;
+            bool wsl = false, stress = false, sanitize = false, windows = false, diagnostics = true;
             HeapOptions heap = default;
             string? sysroot = null, wasiCxx = null, wasmtime = null;
             string[] targets = OperatingSystem.IsWindows() ? ["x64", "x86"] : ["x64"];
@@ -378,6 +387,7 @@ internal static partial class Program
                 switch (args[i])
                 {
                     case "--windows": windows = true; break;
+                    case "--no-diagnostics": diagnostics = false; break;
                     case "--wsl": wsl = true; break;
                     case "--sanitize": sanitize = true; break;
                     case "--stress": stress = true; break;
@@ -394,12 +404,17 @@ internal static partial class Program
                 }
             }
             string verifyRoot = heap.OutputRoot(Path.Combine(Root, "artifacts", "verify-v1"));
+            if (!diagnostics)
+            {
+                if (!windows) throw new ArgumentException("--no-diagnostics requires --windows.");
+                verifyRoot = Path.Combine(verifyRoot, "no-diagnostics");
+            }
             if (windows)
             {
                 if (wsl || sanitize) throw new ArgumentException("--windows selects MSVC.");
                 foreach (var winTarget in targets)
                     CheckWindows(Path.Combine(verifyRoot, Configuration),
-                        args.Contains("--projects") ? projects : WindowsTests, stress, winTarget, heap);
+                        args.Contains("--projects") ? projects : WindowsTests, stress, winTarget, heap, diagnostics);
                 return 0;
             }
             foreach (var project in projects)
