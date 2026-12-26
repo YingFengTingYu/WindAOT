@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <GameOnly>true</GameOnly>
+  </PropertyGroup>
+  <Import Project="../FlipsideReferences.props" />
+  <ItemGroup>
+    <None Include="$(CheckRoot)/Fixtures/track??-dual.inputs;$(CheckRoot)/Fixtures/track??-dual.json"
+          Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

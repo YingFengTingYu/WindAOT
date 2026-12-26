@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Flipside.Network.Checks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Flipside.Network" HintPath="$(InputRoot)/Flipside.Network.dll" />
+    <Compile Include="../../artifacts/protocol-source/ProtocolClient.cs" Link="ProtocolClient.cs" />
+  </ItemGroup>
+  <Target Name="CheckProtocolInputs" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(InputRoot)/Flipside.Network.dll')" Text="Set InputRoot to the directory of the Windows build." />
+    <Error Condition="!Exists('../../artifacts/protocol-source/ProtocolClient.cs')" Text="Run Verify --prepare-flipside-protocol first." />
+  </Target>
+</Project>

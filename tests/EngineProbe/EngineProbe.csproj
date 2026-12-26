@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <WindEngineAssembly Condition="'$(WindEngineAssembly)' == ''">$(MSBuildThisFileDirectory)../../../WindEngine/src/WindEngine/bin/Release/net10.0/WindEngine.dll</WindEngineAssembly>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="WindEngine" HintPath="$(WindEngineAssembly)" />
+  </ItemGroup>
+</Project>

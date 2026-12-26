@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <Import Project="../FlipsideReferences.props" />
+  <ItemGroup>
+    <Compile Include="../../artifacts/online-source/OnlineClient.cs" Link="OnlineClient.cs" />
+    <Compile Include="../../artifacts/online-source/OnlineResults.cs" Link="OnlineResults.cs" />
+    <None Include="$(CheckRoot)/Fixtures/track1-dual.inputs" Link="Fixtures/track1-dual.inputs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

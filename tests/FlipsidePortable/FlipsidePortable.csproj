@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Flipside.Checks</AssemblyName>
+    <InputRoot Condition="'$(InputRoot)' == ''">$(MSBuildThisFileDirectory)../../../Flipside/platforms/Flipside.Windows/bin/Release/net10.0-windows</InputRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(InputRoot)/*.dll" Exclude="$(InputRoot)/Flipside.dll" />
+  </ItemGroup>
+</Project>

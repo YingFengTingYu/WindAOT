@@ -1,0 +1,74 @@
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+namespace WindAOT;
+
+internal sealed partial class MethodEmitter
+{
+    private bool JsonOperation(string name, Binding env, TypeReference result, TypeReference[] p, Value[] a, Value? self, bool create)
+    {
+        string owner = env.Owner.FullName;
+        string r = self?.Name ?? "";
+        string X(int i = 0) => a[i].Name;
+        bool Return(string expr)
+        {
+            Push(create ? env.Owner : result, expr);
+            Check();
+            return true;
+        }
+        switch (owner)
+        {
+            case "System.Text.Json.JsonWriterHelper" when name == "ValidateIndentCharacter" && p.Length == 1:
+                Guard($"{X()} != 9u && {X()} != 32u", "ArgumentOutOfRangeException");
+                return true;
+            case "System.Text.Json.JsonWriterHelper" when name == "ValidateIndentSize" && p.Length == 1:
+                Guard($"uint32_t({X()}) > 127u", "ArgumentOutOfRangeException");
+                return true;
+            case "System.Text.Json.JsonEncodedText" when name == "Encode" && p[0].MetadataType == MetadataType.String:
+                var text = Temp(result);
+                var fields = c.Describe(result).Fields;
+                Line($"store<Ref>(addr({text.Name}) + {fields["_value"].Offset}, {X()});");
+                Line($"store<Ref>(addr({text.Name}) + {fields["_utf8Value"].Offset}, encode_string({X()}, CP_UTF8, {c.Describe(new ArrayType(Core.Byte)).Name}));");
+                Check();
+                stack.Add(text);
+                return true;
+            case "System.Text.Json.JsonNamingPolicy" when name == "get_CamelCase": return Return(c.Shared(result, "1"));
+            case "System.Text.Json.JsonSerializerOptions":
+                switch (name)
+                {
+                    case ".ctor" when create && p.Length <= 1:
+                        return Return($"allocate({c.Describe(env.Owner).Name}, 0, {(p.Length == 0 ? "0" : X() + "->length")})");
+                    case "set_PropertyNamingPolicy": return Return($"{r}->length = ({r}->length & ~1u) | ({X()} ? 1u : 0u)");
+                    case "set_DefaultIgnoreCondition": return Return($"{r}->length = ({r}->length & ~0xf0u) | ({X()} << 4)");
+                    case "set_WriteIndented": return Return($"{r}->length = ({r}->length & ~4u) | ({X()} ? 4u : 0u)");
+                    case "GetTypeInfo" when current.Next?.OpCode.Code == Code.Castclass:
+                        var target = Bind((TypeReference)current.Next.Operand);
+                        if (target is not GenericInstanceType ti || ti.ElementType.FullName != "System.Text.Json.Serialization.Metadata.JsonTypeInfo`1") return false;
+                        Guard($"{X()}->length != {c.Describe(ti.GenericArguments[0]).Name}", "InvalidOperationException");
+                        return Return($"allocate({c.Describe(target).Name}, 0, {r}->length)");
+                }
+                break;
+            case "System.Text.Json.Serialization.JsonSerializerContext":
+                if (name == ".ctor" && !create)
+                {
+                    Line($"store<Ref>(data({r}), {X()});");
+                    bool enums = Method.DeclaringType.CustomAttributes.Any(attr =>
+                        attr.AttributeType.Name == "JsonSourceGenerationOptionsAttribute" &&
+                        attr.Properties.Any(v => v.Name == "UseStringEnumConverter" && v.Argument.Value is true));
+                    if (enums) Line($"if ({X()}) {X()}->length |= 2u;");
+                    return true;
+                }
+                if (name == "get_Options") return Return($"load<Ref>(data({r}))");
+                break;
+            case "System.Text.Json.JsonSerializer" when name == "Deserialize" && p.Length == 2 &&
+                (p[1].Name == "JsonTypeInfo`1" || p[1].FullName == "System.Text.Json.JsonSerializerOptions") &&
+                (p[0].MetadataType == MetadataType.String || Meta.Span(p[0])):
+                var parse = c.SupportMethod("JsonInput", [], Meta.Span(p[0]) ? "ReadBytes" : "ReadText");
+                var tree = Temp(parse.Result, $"{parse.Name}({X()})");
+                Check();
+                if (p[1].Name == "JsonTypeInfo`1") NotNull(a[1]);
+                return Return($"{c.JsonReader(result).Name}({tree.Name}, {X(1)} ? {X(1)}->length : 0u)");
+        }
+        return false;
+    }
+}

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>windaot</ToolCommandName>
+    <PackageId>WindAOT</PackageId>
+    <Version>0.2.0-preview.4</Version>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description>Ahead-of-time IL to portable C++11 compiler.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../licenses/DOTNET-LICENSE.txt" LogicalName="WindAOT.DotNetLicense" />
+    <None Include="../../licenses/DOTNET-LICENSE.txt" Pack="true" PackagePath="" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+  </ItemGroup>
+</Project>

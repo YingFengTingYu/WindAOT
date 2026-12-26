@@ -1,0 +1,167 @@
+using System.Runtime.InteropServices;
+
+namespace Probes;
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+struct Record
+{
+    public byte Code;
+    public int Score;
+    public short Delta;
+}
+
+[StructLayout(LayoutKind.Explicit, Size = 4)]
+struct Overlay
+{
+    [FieldOffset(0)] public uint Word;
+    [FieldOffset(0)] public byte First;
+}
+
+struct Vec
+{
+    public int X;
+    public int Y;
+    public Vec(int x, int y) { X = x; Y = y; }
+    public readonly int Dot(Vec other) => X * other.X + Y * other.Y;
+    public void Advance(int x) { X += x; Y -= x; }
+}
+
+sealed class Chain<T>
+{
+    public T Value;
+    public Chain<T>? Prior;
+    public static int Count = 100;
+
+    public Chain(T value, Chain<T>? prior)
+    {
+        Value = value;
+        Prior = prior;
+        Count++;
+    }
+}
+
+static class Program
+{
+    static int counter;
+    static readonly int[] table = [0x01020304, -2, 731, 2147483647, -217];
+    static readonly ushort[] years = [2001, 2002, 2003, 2004];
+    static readonly long[] wide = [-1, 0x1234567890abcdef, long.MaxValue, long.MinValue];
+
+    static void Swap<T>(ref T left, ref T right) => (left, right) = (right, left);
+
+    static int Choose(int x) => x switch
+    {
+        0 => -2,
+        1 => 3,
+        2 => -5,
+        3 => 7,
+        4 => -11,
+        5 => 13,
+        _ => 19
+    };
+
+    static int Fibonacci(int n) => n <= 1 ? n : Fibonacci(n - 1) + Fibonacci(n - 2);
+
+    static void Data()
+    {
+        Console.WriteLine("汉字 / 🌱");
+        string a = "你好🌊", b = " · world";
+        var combined = string.Concat(a, b);
+        Console.WriteLine(combined.Length);
+        Console.WriteLine(combined.Substring(1, 3));
+        Console.WriteLine(combined[0]);
+        Console.WriteLine(combined == "你好🌊 · world");
+        Console.WriteLine(table[0]);
+        Console.WriteLine(years[2]);
+        Console.WriteLine(wide[1]);
+        Console.WriteLine(0x01020304u == new Overlay { Word = 0x01020304u }.Word);
+        Console.WriteLine((new Overlay { Word = 0x01020304u }).First == (BitConverter.IsLittleEndian ? 4 : 1));
+        var records = new Record[2];
+        records[1].Code = 7;
+        records[1].Score = -3000;
+        records[1].Delta = -2;
+        Console.WriteLine(records[1].Score + records[1].Delta + records[1].Code);
+        var vectors = new Vec[2];
+        vectors[0] = new Vec(2, 3);
+        vectors[1] = new Vec(7, -1);
+        Swap(ref vectors[0], ref vectors[1]);
+        vectors[0].Advance(3);
+        Console.WriteLine(vectors[0].Dot(vectors[1]));
+        int x = 1, y = 2;
+        Swap(ref x, ref y);
+        Console.WriteLine(x * 10 + y);
+    }
+
+    static void Heap()
+    {
+        Chain<Vec>? chain = null;
+        for (int i = 0; i < 160; i++) chain = new Chain<Vec>(new Vec(i, i + 1), chain);
+        var text = new Chain<string>("still live", null);
+        GC.Collect();
+        int sum = 0;
+        while (chain != null)
+        {
+            sum += chain.Value.X;
+            chain = chain.Prior;
+        }
+        Console.WriteLine(sum);
+        Console.WriteLine(text.Value);
+        Console.WriteLine(Chain<Vec>.Count);
+        Console.WriteLine(Chain<string>.Count);
+        object boxed = new Vec(12, 1);
+        Console.WriteLine(boxed is Vec);
+        Console.WriteLine(((Vec)boxed).X);
+    }
+
+    static int Checked(int x, int y)
+    {
+        try
+        {
+            if (x == -1) throw new InvalidOperationException("handled");
+            if (x == -2) return table[y];
+            if (x == -3) return checked(x * y);
+            return checked(x + 17) / y;
+        }
+        catch (IndexOutOfRangeException) { return 31; }
+        catch (DivideByZeroException) { return 32; }
+        catch (OverflowException) { return 33; }
+        catch (InvalidOperationException e) { Console.WriteLine(e.Message); return 34; }
+        finally { counter += 7; }
+    }
+
+    static void Nested()
+    {
+        try
+        {
+            try { throw new ArgumentNullException(); }
+            catch (ArgumentException) { counter += 2; throw; }
+            finally { counter *= 2; }
+        }
+        catch (Exception) { Console.WriteLine(counter); }
+    }
+
+    static long Rotate(long x, int offset) => (x >> offset) ^ (x << offset);
+
+    static unsafe int Main(string[] args)
+    {
+        Console.WriteLine(sizeof(Record));
+        Console.WriteLine(args.Length);
+        if (args.Length != 0) Console.WriteLine(args[0]);
+        Data();
+        Heap();
+        Console.WriteLine(Checked(1, 2));
+        Console.WriteLine(Checked(-2, -1));
+        Console.WriteLine(Checked(1, 0));
+        Console.WriteLine(Checked(int.MaxValue, 1));
+        Console.WriteLine(Checked(-3, int.MinValue));
+        Console.WriteLine(Checked(-1, 0));
+        Nested();
+        int score = 0;
+        for (int i = -1; i <= 7; ++i) score += Choose(i);
+        Console.WriteLine(score);
+        Console.WriteLine(Fibonacci(12));
+        Console.WriteLine(Rotate(-1234567891234567L, 67));
+        Console.WriteLine(Rotate(-1234567891234567L, 0));
+        return 0;
+    }
+}

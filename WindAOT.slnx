@@ -1,0 +1,36 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/Physics/Physics.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/WindAOT/WindAOT.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Abi/Abi.csproj" />
+    <Project Path="tests/AsyncFlow/AsyncFlow.csproj" />
+    <Project Path="tests/ComProvider/ComProvider.csproj" />
+    <Project Path="tests/Handles/Handles.csproj" />
+    <Project Path="tests/Integrity/Integrity.csproj" />
+    <Project Path="tests/JsonData/JsonData.csproj" />
+    <Project Path="tests/Loopback/Loopback.csproj" />
+    <Project Path="tests/Platform/Platform.csproj" />
+    <Project Path="tests/Queries/Queries.csproj" />
+    <Project Path="tests/SocketFlow/SocketFlow.csproj" />
+    <Project Path="tests/Streams/Streams.csproj" />
+    <Project Path="tests/Tracks/Tracks.csproj" />
+    <Project Path="tests/Transforms/Transforms.csproj" />
+    <Project Path="tests/Wide/Wide.csproj" />
+    <Project Path="tests/WinInterop/WinInterop.csproj" />
+    <Project Path="tests/Workers/Workers.csproj" />
+    <Project Path="tests/Buffers/Buffers.csproj" />
+    <Project Path="tests/Collections/Collections.csproj" />
+    <Project Path="tests/Core/Core.csproj" />
+    <Project Path="tests/Dispatch/Dispatch.csproj" />
+    <Project Path="tests/Maps/Maps.csproj" />
+    <Project Path="tests/Numeric/Numeric.csproj" />
+    <Project Path="tests/Reject/Reject.csproj" />
+    <Project Path="tests/Rules/Rules.csproj" />
+    <Project Path="tests/Verify/Verify.csproj" />
+    <Project Path="tests/Smoke/Smoke.csproj" />
+  </Folder>
+</Solution>

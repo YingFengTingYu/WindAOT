@@ -1,0 +1,64 @@
+using System.Reflection;
+using System.Text;
+
+var assembly = Assembly.GetEntryAssembly()!;
+Console.WriteLine(assembly.GetManifestResourceNames()[0]);
+using var stream = assembly.GetManifestResourceStream("test.txt")!;
+using var lines = new StreamReader(stream);
+Console.WriteLine(lines.ReadLine());
+Console.WriteLine(lines.ReadLine());
+string path = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N") + ".tmp");
+try
+{
+    using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+    {
+        output.Write([1,2,3,4,5,6]);
+        output.Flush(true);
+    }
+    Console.WriteLine(File.Exists(path));
+    Console.WriteLine(new FileInfo(path).Length);
+    Console.WriteLine(File.ReadAllBytes(path)[3]);
+    using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
+    Span<byte> data = stackalloc byte[3];
+    Console.WriteLine(RandomAccess.Read(input.SafeFileHandle, data, 2));
+    Console.WriteLine(data[2]);
+    Stream reader = input;
+    reader.Position = 0;
+    using var memory = new MemoryStream();
+    reader.CopyTo(memory);
+    memory.Position = 0;
+    using var binary = new BinaryReader(memory);
+    Console.WriteLine(binary.ReadInt32());
+    Console.WriteLine(binary.ReadByte());
+    Console.WriteLine(binary.ReadBytes(9).Length);
+    Console.WriteLine(memory.ToArray().Length);
+    using Stream custom = new Custom([9, 8, 7, 6, 5]);
+    custom.ReadExactly(data);
+    Console.WriteLine(data[2]);
+    Console.WriteLine(custom.ReadByte());
+}
+finally
+{
+    File.Delete(path);
+}
+Console.WriteLine(File.Exists(path));
+
+sealed class Custom(byte[] data) : Stream
+{
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => data.Length;
+    public override long Position { get; set; }
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        if (Position == Length) return 0;
+        buffer[offset] = data[Position++];
+        return 1;
+    }
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void Flush() { }
+    protected override void Dispose(bool disposing) { Console.WriteLine(disposing); base.Dispose(disposing); }
+}

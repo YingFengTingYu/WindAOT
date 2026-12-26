@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <AssemblyName>Flipside.Checks</AssemblyName>
+    <FlipsideRoot Condition="'$(FlipsideRoot)' == ''">$(MSBuildThisFileDirectory)../../Flipside</FlipsideRoot>
+    <CheckRoot>$(FlipsideRoot)/tests/Flipside.Checks</CheckRoot>
+    <InputRoot Condition="'$(InputRoot)' == ''">$(FlipsideRoot)/platforms/Flipside.Windows/bin/Release/net10.0-windows</InputRoot>
+    <GpuRoot Condition="'$(GpuRoot)' == ''">$(MSBuildThisFileDirectory)../artifacts/gpu/reference/bin/Flipside.Gpu.Checks/release</GpuRoot>
+  </PropertyGroup>
+  <Target Name="CheckExternalInputs" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(InputRoot)/Flipside.Client.dll')" Text="Set InputRoot to the Flipside.Windows output folder." />
+    <Error Condition="!Exists('$(CheckRoot)/ReplayChecks.cs')" Text="Set FlipsideRoot to an existing Flipside checkout." />
+    <Error Condition="'$(GameOnly)' != 'true' and !Exists('$(GpuRoot)/WindEngine.Testing.dll')" Text="Set GpuRoot to the Flipside.Gpu.Checks output folder." />
+  </Target>
+  <ItemGroup>
+    <Reference Include="$(InputRoot)/*.dll" Exclude="$(InputRoot)/Flipside.dll" />
+    <None Include="$(InputRoot)/wind-assets/**/*" Link="wind-assets/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(GameOnly)' != 'true'">
+    <Reference Include="$(GpuRoot)/WindEngine.Testing.dll" />
+    <Compile Include="$(CheckRoot)/TestMenu.cs" Link="TestMenu.cs" Condition="Exists('$(CheckRoot)/TestMenu.cs')" />
+    <Compile Include="$(CheckRoot)/PlayerChecks.cs" Link="PlayerChecks.cs" />
+    <Compile Include="$(CheckRoot)/TestDisplay.cs" Link="TestDisplay.cs" />
+    <Compile Include="$(CheckRoot)/LayoutChecks.cs" Link="LayoutChecks.cs" />
+  </ItemGroup>
+</Project>

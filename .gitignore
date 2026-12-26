@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+.work/
+artifacts/
+*.user
+*.suo
+*.nupkg
+*.obj
+*.pdb
+*.exe
+*.out
+*.dll
+*.a
+*.so
+*.dylib

@@ -1,0 +1,17 @@
+using System.Numerics;
+var at = new Vector2(4,9);
+var m = Matrix3x2.CreateScale(2, 0.5f, at) * Matrix3x2.CreateRotation(MathF.PI/2) * Matrix3x2.CreateTranslation(10, 20);
+var v = Vector2.Transform(new Vector2(1,-1), m);
+Console.WriteLine(v.X);
+Console.WriteLine(v.Y);
+Console.WriteLine(Matrix3x2.Invert(m, out var back));
+Console.WriteLine(Vector2.Transform(v, back) == new Vector2(1,-1));
+UInt128 bits = (UInt128.MaxValue >> 1) - 17;
+BigInteger n = (BigInteger)bits * bits + 19;
+BigInteger q = BigInteger.DivRem(n, (BigInteger)bits, out var remainder);
+Console.WriteLine(q == bits);
+Console.WriteLine((long)(Int128)remainder);
+Console.WriteLine((long)((UInt128)(q >> 63)));
+Console.WriteLine((n << 80).GetBitLength());
+Console.WriteLine((n >> 17).IsEven);
+Console.WriteLine(n > q && q >= 0);

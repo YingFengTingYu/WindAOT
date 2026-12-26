@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/WindAOT/WindowsResources.cs" Link="WindowsResources.cs" />
+    <ProjectReference Include="../../src/WindAOT/WindAOT.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../samples/Physics/Physics.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Smoke/Smoke.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Core/Core.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Dispatch/Dispatch.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Buffers/Buffers.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Abi/Abi.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Collections/Collections.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Numeric/Numeric.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Maps/Maps.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Reject/Reject.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../WinInterop/WinInterop.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Workers/Workers.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Wide/Wide.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Queries/Queries.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Handles/Handles.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Transforms/Transforms.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Streams/Streams.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../AsyncFlow/AsyncFlow.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../ComProvider/ComProvider.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Tracks/Tracks.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../JsonData/JsonData.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Integrity/Integrity.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Platform/Platform.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../SocketFlow/SocketFlow.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Loopback/Loopback.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

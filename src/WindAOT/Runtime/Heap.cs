@@ -1,0 +1,244 @@
+namespace WindAOT;
+
+internal static partial class RuntimeText
+{
+    // Target-side support code is emitted with the program. No PE reader, IL stream or VM dispatch.
+    internal const string Heap = """
+        using byte = unsigned char;
+        struct Object;
+        using Ref = Object*;
+
+        template<class T> static inline T load(const void* p) {
+            T value;
+            std::memcpy(&value, p, sizeof(T));
+            return value;
+        }
+        template<class T> static inline void store(void* p, T value) {
+            std::memcpy(p, &value, sizeof(T));
+        }
+        template<class T> static inline byte* addr(T& x) {
+            return reinterpret_cast<byte*>(&x);
+        }
+        #if defined(WA_WINDOWS)
+        #define WA_LOCAL thread_local
+        struct Attachment;
+        static void destroy_native(Ref);
+        static void mark_native(Ref);
+        struct InteriorRoots;
+        static void trace_threads(InteriorRoots&);
+        static void mark_handles();
+        static void mark_dependents();
+        static void prune_weak();
+        static void queue_finalizers();
+        static void run_finalizers();
+        #else
+        #define WA_LOCAL
+        #endif
+        struct Object {
+            Ref next;
+            Ref pending;
+            size_t bytes;
+            uint32_t type;
+            uint32_t length;
+            uint32_t* shape;
+            bool marked;
+        #if defined(WA_WINDOWS)
+            Attachment* attachment;
+        #endif
+        };
+        static inline byte* data(Ref r) { return reinterpret_cast<byte*>(r + 1); }
+        WA_STATE Ref heap WA_INIT(nullptr), pending WA_INIT(nullptr);
+        WA_STATE WA_LOCAL Ref error WA_INIT(nullptr);
+        WA_STATE uint32_t collection_count WA_INIT(0);
+        WA_STATE Object out_of_memory WA_INIT({nullptr, nullptr, 0, E_OutOfMemoryException, 0, nullptr, false});
+        WA_STATE size_t live_bytes WA_INIT(0);
+        WA_STATE size_t next_collection WA_INIT(64 * 1024);
+        WA_API void trace_object(Ref);
+        WA_API void trace_globals();
+        WA_API bool instance(uint32_t actual, uint32_t expected);
+        WA_API const char* type_name(uint32_t id);
+
+        struct Root { const void* slot; bool interior; };
+        struct Frame {
+            static WA_LOCAL Frame* top;
+            Frame* prev;
+            const Root* slots;
+            size_t count;
+            template<size_t N> explicit Frame(const Root (&roots)[N])
+                : prev(top), slots(roots), count(N) { top = this; }
+            ~Frame() { top = prev; }
+            Frame(const Frame&) = delete;
+            Frame& operator=(const Frame&) = delete;
+        };
+        #if !defined(WA_PART)
+        WA_LOCAL Frame* Frame::top = nullptr;
+        #endif
+
+        static void mark(Ref obj) {
+            if (!obj || obj->marked || obj == &out_of_memory) return;
+            obj->marked = true;
+            obj->pending = pending;
+            pending = obj;
+        }
+        // Scan the heap once per batch of managed byrefs. Bounded storage keeps
+        // collection independent of successful dynamic allocation, even on OOM.
+        struct InteriorRoots {
+            static constexpr size_t capacity = 256;
+            uintptr_t items[capacity];
+            size_t count;
+            InteriorRoots() : count(0) {}
+            void add(const byte* ptr) {
+                if (!ptr) return;
+                items[count++] = reinterpret_cast<uintptr_t>(ptr);
+                if (count == capacity) flush();
+            }
+            void flush() {
+                if (!count) return;
+                std::sort(items, items + count);
+                const uintptr_t low = items[0], high = items[count-1];
+                for (Ref r = heap; r; r = r->next) {
+                    if (r->marked) continue;
+                    const uintptr_t base = reinterpret_cast<uintptr_t>(data(r));
+                    if (base > high || (low > base && low - base > r->bytes)) continue;
+                    const uintptr_t* it = std::lower_bound(items, items + count, base);
+                    // A span can legally start just past the last element.
+                    if (it != items + count && *it - base <= r->bytes) mark(r);
+                }
+                count = 0;
+            }
+        };
+        static void sweep() {
+            Ref* link = &heap;
+            while (*link) {
+                Ref r = *link;
+                if (r->marked) {
+                    r->marked = false;
+                    link = &r->next;
+                } else {
+                    *link = r->next;
+                    live_bytes -= sizeof(Object) + r->bytes;
+        #if defined(WA_WINDOWS)
+                    destroy_native(r);
+        #endif
+                    std::free(r->shape);
+                    r->~Object();
+                    std::free(r);
+                }
+            }
+        }
+        static void trace_frames(Frame* frame, InteriorRoots& interiors) {
+            for (Frame* f = frame; f; f = f->prev) {
+                for (size_t i = 0; i < f->count; ++i) {
+                    const Root& root = f->slots[i];
+                    if (root.interior) interiors.add(load<byte*>(root.slot));
+                    else mark(load<Ref>(root.slot));
+                }
+            }
+        }
+        static void collect() {
+            ++collection_count;
+            InteriorRoots interiors;
+            mark(error);
+            trace_globals();
+        #if defined(WA_WINDOWS)
+            trace_threads(interiors);
+            mark_handles();
+        #else
+            trace_frames(Frame::top, interiors);
+        #endif
+            interiors.flush();
+        #if defined(WA_WINDOWS)
+            for (int pass = 0; pass < 2; ++pass) {
+                if (pass) queue_finalizers();
+                do {
+        #endif
+            while (pending) {
+                Ref r = pending;
+                pending = r->pending;
+                trace_object(r);
+        #if defined(WA_WINDOWS)
+                mark_native(r);
+        #endif
+            }
+        #if defined(WA_WINDOWS)
+                    mark_dependents();
+                } while (pending);
+            }
+            prune_weak();
+        #endif
+            sweep();
+            next_collection = live_bytes > (SIZE_MAX - 65536) / 2 ? SIZE_MAX : 65536 + live_bytes * 2;
+        #if defined(WA_WINDOWS)
+            run_finalizers();
+        #endif
+        }
+        static Ref allocate(uint32_t type, size_t bytes, uint32_t length = 0) {
+            if (bytes > SIZE_MAX - sizeof(Object)) { error = &out_of_memory; return nullptr; }
+            const size_t size = sizeof(Object) + bytes;
+        #if defined(WINDAOT_GC_STRESS)
+            collect();
+        #else
+            if (live_bytes >= next_collection || size >= next_collection - live_bytes) collect();
+        #endif
+            void* memory = std::calloc(1, size);
+            if (!memory) {
+                collect();
+                memory = std::calloc(1, size);
+                if (!memory) { error = &out_of_memory; return nullptr; }
+            }
+            Ref r = new(memory) Object{heap, nullptr, bytes, type, length, nullptr, false};
+            live_bytes += size;
+            heap = r;
+            return r;
+        }
+        static void raise(uint32_t type) {
+            Ref r = allocate(type, 2*sizeof(Ref));
+            if (r) error = r;
+        }
+        static Ref new_array(uint32_t type, uintptr_t count, size_t stride) {
+            if (count > INT32_MAX) { raise(E_OverflowException); return nullptr; }
+            if (count && stride > SIZE_MAX / count) { error = &out_of_memory; return nullptr; }
+            return allocate(type, count * stride, uint32_t(count));
+        }
+        static uint32_t rank_of(Ref r) { return r->shape ? r->shape[0] : 1u; }
+        static uint32_t dimension_of(Ref r, uint32_t index) { return r->shape ? r->shape[index + 1] : r->length; }
+        static Ref new_rectangular(uint32_t type, size_t width, std::initializer_list<uint32_t> dimensions) {
+            uint32_t n = 1;
+            for (auto d : dimensions) {
+                if (d > INT32_MAX) { raise(E_OverflowException); return nullptr; }
+                if (d && n > INT32_MAX / d) { error = &out_of_memory; return nullptr; }
+                n *= d;
+            }
+            Ref r = new_array(type, n, width);
+            if (!r) return nullptr;
+            r->shape = static_cast<uint32_t*>(std::malloc(sizeof(uint32_t) * (dimensions.size() + 1)));
+            if (!r->shape) { error = &out_of_memory; return nullptr; }
+            r->shape[0] = uint32_t(dimensions.size());
+            std::memcpy(r->shape + 1, dimensions.begin(), dimensions.size() * sizeof(uint32_t));
+            return r;
+        }
+        static uint32_t rectangular_index(Ref r, std::initializer_list<uint32_t> indices) {
+            uint32_t k = 0, result = 0;
+            for (auto index : indices) {
+                uint32_t d = dimension_of(r, k++);
+                if (index >= d) { raise(E_IndexOutOfRangeException); return 0; }
+                result = result * d + index;
+            }
+            return result;
+        }
+        static void fill_rva(Ref arr, const byte* bytes, size_t size, size_t width) {
+            if (!arr) { raise(E_ArgumentNullException); return; }
+            if (size < arr->bytes) { raise(E_ArgumentException); return; }
+            if (target_little_endian || width == 1) {
+                std::memcpy(data(arr), bytes, arr->bytes);
+            } else {
+                for (size_t i = 0; i < arr->bytes; i += width)
+                    for (size_t k = 0; k < width; ++k) data(arr)[i + k] = bytes[i + width - 1 - k];
+            }
+        }
+        static inline bool check_target() {
+            const uint16_t probe = 1;
+            return (load<byte>(&probe) == 1) == target_little_endian;
+        }
+        """;
+}

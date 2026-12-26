@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <Import Project="../FlipsideReferences.props" />
+  <PropertyGroup Condition="'$(LayoutActions)' == 'true'">
+    <DefineConstants>$(DefineConstants);FLIPSIDE_LAYOUT_ACTIONS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(LayoutActions)' == 'true'">
+    <Compile Include="../../artifacts/layout-source/LayoutActions.cs" Link="LayoutActions.cs" />
+  </ItemGroup>
+  <PropertyGroup Condition="Exists('$(CheckRoot)/OpeningChecks.cs')">
+    <DefineConstants>$(DefineConstants);FLIPSIDE_EXTENDED</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="Exists('$(CheckRoot)/OpeningChecks.cs')">
+    <Compile Include="$(CheckRoot)/OpeningChecks.cs" Link="OpeningChecks.cs" />
+    <Compile Include="$(CheckRoot)/AudioPriorityChecks.cs" Link="AudioPriorityChecks.cs" />
+    <Compile Include="$(CheckRoot)/GamepadChecks.cs" Link="GamepadChecks.cs" />
+    <Compile Include="$(CheckRoot)/FrameRateChecks.cs" Link="FrameRateChecks.cs" />
+    <Compile Include="$(CheckRoot)/../Flipside.Residency.Checks/AtlasSnapshot.cs" Link="AtlasSnapshot.cs" />
+    <Compile Include="$(CheckRoot)/PressureChecks.cs" Link="PressureChecks.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(CheckRoot)/Fixtures/*" Link="Fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(CheckRoot)/AiChecks.cs" Link="AiChecks.cs" />
+    <Compile Include="$(CheckRoot)/FinishChecks.cs" Link="FinishChecks.cs" />
+    <Compile Include="$(CheckRoot)/MotionChecks.cs" Link="MotionChecks.cs" />
+    <Compile Include="$(CheckRoot)/NumericsChecks.cs" Link="NumericsChecks.cs" />
+    <Compile Include="$(CheckRoot)/ToiChecks.cs" Link="ToiChecks.cs" />
+    <Compile Include="$(CheckRoot)/TrackChecks.cs" Link="TrackChecks.cs" />
+    <Compile Include="$(CheckRoot)/ReplayChecks.cs" Link="ReplayChecks.cs" />
+    <Compile Include="$(CheckRoot)/ScoresChecks.cs" Link="ScoresChecks.cs" />
+    <Compile Include="$(CheckRoot)/LanguageChecks.cs" Link="LanguageChecks.cs" />
+  </ItemGroup>
+</Project>
