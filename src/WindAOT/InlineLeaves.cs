@@ -1,0 +1,81 @@
+using System.Text;
+using Mono.Cecil;
+using Mono.Cecil.Cil;
+
+namespace WindAOT;
+
+internal sealed partial class Compiler
+{
+    private readonly Dictionary<int, string?> leaves = [];
+
+    internal bool InlineLeaf(MethodPlan target)
+    {
+        if (CheckOnly || Trace) return false;
+        if (!leaves.TryGetValue(target.Id, out string? code))
+        {
+            var method = target.Definition;
+            // Use the same IL lowering as a normal call. The whitelist excludes
+            // allocations, calls, type initializers, handlers and unbounded work.
+            // Even an eligible body is rejected if lowering needs a failure edge.
+            if (method.Body.CodeSize <= 64 && !method.Body.HasExceptionHandlers &&
+                method.DeclaringType.IsBeforeFieldInit && method.Name != ".cctor" &&
+                (method.ImplAttributes & (MethodImplAttributes.NoInlining | MethodImplAttributes.NoOptimization |
+                    MethodImplAttributes.Synchronized)) == 0 && !Unmanaged(method) &&
+                method.Body.Instructions.All(LeafInstruction))
+                code = new MethodEmitter(this, target, inlineLeaf: true).Emit();
+            leaves.Add(target.Id, code);
+        }
+        return !string.IsNullOrEmpty(code);
+    }
+
+    private static bool LeafInstruction(Instruction i) => i.OpCode.Code switch
+    {
+        Code.Nop or Code.Ret or Code.Dup or Code.Pop or Code.Ldnull or
+        Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3 or Code.Ldarg or Code.Ldarg_S or
+        Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3 or Code.Ldloc or Code.Ldloc_S or
+        Code.Stloc_0 or Code.Stloc_1 or Code.Stloc_2 or Code.Stloc_3 or Code.Stloc or Code.Stloc_S or
+        Code.Ldfld or Code.Stfld or >= Code.Ldc_I4_M1 and <= Code.Ldc_I4_8 or
+        Code.Ldc_I4 or Code.Ldc_I4_S or Code.Ldc_I8 or Code.Ldc_R4 or Code.Ldc_R8 or
+        Code.Add or Code.Sub or Code.Mul or Code.Neg or Code.Not or Code.Or or Code.And or Code.Xor or
+        Code.Shl or Code.Shr or Code.Shr_Un or Code.Ceq or Code.Clt or Code.Clt_Un or Code.Cgt or Code.Cgt_Un or
+        Code.Conv_I4 or Code.Conv_U4 or Code.Conv_I8 or Code.Conv_U8 => true,
+        _ => i.OpCode.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch &&
+            i.Operand is Instruction dest && dest.Offset > i.Offset && i.OpCode.Code is not (Code.Leave or Code.Leave_S)
+    };
+
+    private void WriteLeaves(StringBuilder sb)
+    {
+        if (Windows) sb.AppendLine("#if !defined(WINDAOT_DIAGNOSTICS)");
+        foreach (string? leaf in leaves.Values)
+            if (!string.IsNullOrEmpty(leaf)) sb.AppendLine(leaf);
+        if (Windows) sb.AppendLine("#endif");
+    }
+}
+
+internal sealed partial class MethodEmitter
+{
+    private bool hasFailureEdge;
+
+    private void LeafCall(TypeReference result, string call)
+    {
+        string assign = "";
+        if (c.Category(result) != Kind.Void)
+        {
+            var value = Temp(result);
+            stack.Add(value);
+            assign = value.Name + " = ";
+        }
+        if (c.Windows)
+        {
+            // The normal method remains available to indirect calls and tracing.
+            // Poll in its caller, whose arguments are still rooted here.
+            Line("#if defined(WINDAOT_DIAGNOSTICS)");
+            Line($"{assign}{call};");
+            Check();
+            Line("#else");
+            Line("thread_checkpoint();");
+        }
+        Line($"{assign}leaf_{call};");
+        if (c.Windows) Line("#endif");
+    }
+}

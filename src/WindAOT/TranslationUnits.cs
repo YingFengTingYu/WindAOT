@@ -59,6 +59,7 @@ internal sealed partial class Compiler
         Includes(sb);
         sb.AppendLine("namespace wa {");
         WriteTypes(sb);
+        WriteLeaves(sb);
         sb.AppendLine("""
             size_t array_stride(uint32_t);
             bool is_array(uint32_t);

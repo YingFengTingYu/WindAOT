@@ -5,13 +5,13 @@ using System.Text;
 namespace WindAOT;
 
 internal readonly record struct Value(TypeReference Type, string Name, string? Token = null, FieldReference? Data = null, bool? KnownTruth = null, TypeReference? Represented = null,
-    object? Constant = null, MethodPlan? Reflected = null);
+    object? Constant = null, MethodPlan? Reflected = null, bool NonNull = false);
 
 /// <summary>
 /// Lower CIL once, at compile time. The evaluation stack is a list of typed C++ names.
 /// Each control-flow edge assigns typed block arguments before a direct C++ branch.
 /// </summary>
-internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
+internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, bool inlineLeaf = false)
 {
     private readonly Compiler c = compiler;
     private readonly MethodPlan plan = plan;
@@ -165,7 +165,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
 
     internal string Emit()
     {
-        string prototype = c.Prototype(plan);
+        string prototype = c.Prototype(plan, inlineLeaf);
         for (int i = 0; i < parameters.Length; i++) Track("a" + i, parameters[i]);
         for (int i = 0; i < locals.Length; i++) Declare(locals[i], "l" + i);
         FindLeaders();
@@ -200,6 +200,8 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
                 }
             }
         }
+        if (inlineLeaf)
+            return hasFailureEdge ? "" : $"{prototype} {{\n{declarations}{body}}}\n";
         WriteHandlers();
         body.AppendLine("propagate:");
         if (c.Windows) Line("remember_failure();");
@@ -234,9 +236,12 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
         // that slot are tracked independently. A copy of a stable argument
         // also has an existing root for the entire method. An exposed or
         // overwritten argument can change while a previous copy is live.
-        else if (address) stack.Add(Temp(new ByReferenceType(type), $"addr({name})", track: false));
+        else if (address) stack.Add(Temp(new ByReferenceType(type), $"addr({name})", track: false) with { NonNull = true });
         else if (arg && !mutableArguments.Contains(index) && c.Category(type) is Kind.Address or Kind.Reference)
-            stack.Add(Temp(type, c.ReadValue(type, name), track: false));
+            stack.Add(Temp(type, c.ReadValue(type, name), track: false) with
+            {
+                NonNull = inlineLeaf && Method.HasThis && index == 0
+            });
         else Push(type, c.ReadValue(type, name));
     }
 

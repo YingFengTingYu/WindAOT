@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Probes;
@@ -31,6 +32,7 @@ sealed class Chain<T>
     public T Value;
     public Chain<T>? Prior;
     public static int Count = 100;
+    public T PreviousValue() => Prior!.Value;
 
     public Chain(T value, Chain<T>? prior)
     {
@@ -143,6 +145,19 @@ static class Program
         return Pair(value, Replace(ref value, 17));
     }
 
+    static int LeafChecks(Chain<int> item)
+    {
+        var v = new Vec(7, -6);
+        int score = v.Dot(v);
+        // The same body is reachable through a possibly null managed pointer.
+        try { score += Unsafe.NullRef<Vec>().Dot(v); }
+        catch (NullReferenceException) { score += 100; }
+        // Testing the receiver of a call doesn't prove its fields non-null.
+        try { score += item.PreviousValue(); }
+        catch (NullReferenceException) { score += 200; }
+        return score;
+    }
+
     static int Checked(int x, int y)
     {
         try
@@ -180,6 +195,7 @@ static class Program
         Console.WriteLine(default(Strict).Read());
         Console.WriteLine(++Deferred<byte>.Address());
         Console.WriteLine(Deferred<int>.Number);
+        Console.WriteLine(LeafChecks(new Chain<int>(0, null)));
         Console.WriteLine(sizeof(Record));
         Console.WriteLine(args.Length);
         if (args.Length != 0) Console.WriteLine(args[0]);

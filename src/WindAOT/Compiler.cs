@@ -134,7 +134,8 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
         return x.Name;
     }
 
-    internal string Prototype(MethodPlan plan) => $"WA_API {Cpp(plan.Result)} {EntryConvention(plan.Definition)}{plan.Name}(" +
+    internal string Prototype(MethodPlan plan, bool leaf = false) =>
+        $"{(leaf ? "static inline" : "WA_API")} {Cpp(plan.Result)} {(leaf ? "leaf_" : EntryConvention(plan.Definition))}{plan.Name}(" +
         string.Join(", ", plan.Arguments.Select((t, i) => $"{Storage(t)} a{i}")) + ")";
 
     private MethodPlan Entry(string? name)
