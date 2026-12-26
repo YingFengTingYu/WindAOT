@@ -54,6 +54,41 @@ struct Strict
     public readonly int Read() => Deferred<int>.Number;
 }
 
+struct Cell<T> { public T Item; }
+
+struct Amount
+{
+    public int Raw;
+    public static int SlowCalls;
+    public Amount(int n) => Raw = n;
+    private void Increment() => Raw++;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Slow(int n)
+    {
+        ++SlowCalls;
+        if (n < 0) throw new InvalidOperationException();
+        return n * 7;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static Amount Add(Amount value, Cell<int> delta)
+    {
+        // Only the argument copy may change. On a slow edge the original
+        // method must receive its original input and perform each effect once.
+        value.Increment();
+        if (delta.Item == 0) return new Amount(Slow(value.Raw));
+        return new Amount(value.Raw + delta.Item);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ref readonly int Address(in Amount a) => ref a.Raw;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static int Read(Amount value, bool indirect) =>
+        indirect ? Address(in value) : value.Raw + 2;
+}
+
 static class Program
 {
     static int counter;
@@ -149,15 +184,17 @@ static class Program
     }
 
     static int ReadX(ref Vec v) => v.X;
+    // Keep the same probe buildable on .NET Framework and .NET Standard.
+    static unsafe ref Vec NullVector() => ref *(Vec*)0;
 
     static int LeafChecks(Chain<int> item)
     {
         var v = new Vec(7, -6);
         int score = v.Dot(v) + ReadX(ref v);
         // The same body is reachable through a possibly null managed pointer.
-        try { score += Unsafe.NullRef<Vec>().Dot(v); }
+        try { score += NullVector().Dot(v); }
         catch (NullReferenceException) { score += 100; }
-        try { score += ReadX(ref Unsafe.NullRef<Vec>()); }
+        try { score += ReadX(ref NullVector()); }
         catch (NullReferenceException) { score += 400; }
         // Testing the receiver of a call doesn't prove its fields non-null.
         try { score += item.PreviousValue(); }
@@ -203,6 +240,13 @@ static class Program
         Console.WriteLine(++Deferred<byte>.Address());
         Console.WriteLine(Deferred<int>.Number);
         Console.WriteLine(LeafChecks(new Chain<int>(0, null)));
+        var amount = new Amount(44);
+        Console.WriteLine(Amount.Add(amount, new Cell<int> { Item = 19 }).Raw);
+        Console.WriteLine(Amount.Add(amount, default).Raw);
+        try { Console.WriteLine(Amount.Add(new Amount(-10), default).Raw); }
+        catch (InvalidOperationException) { Console.WriteLine(Amount.SlowCalls); }
+        Console.WriteLine(Amount.Read(amount, false));
+        Console.WriteLine(Amount.Read(amount, true));
         Console.WriteLine((IntPtr.Size == 8 ? Word64() : Word32()) == UIntPtr.Size);
         Console.WriteLine((UIntPtr.Size != 4 ? Word64() : Word32()) == IntPtr.Size);
         Console.WriteLine(sizeof(Record));

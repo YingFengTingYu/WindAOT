@@ -213,6 +213,8 @@ internal sealed partial class MethodEmitter
         bool safeReceiver = create || !def.HasThis || receiver is { } instance && (op == Code.Callvirt || instance.NonNull);
         if (safeReceiver && c.InlineLeaf(target, args))
             LeafCall(result, invocation);
+        else if (c.TryValuePath(target))
+            CallValuePath(result, target.Name, arguments);
         else
         {
             Push(result, invocation);

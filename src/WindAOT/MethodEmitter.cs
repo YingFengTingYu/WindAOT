@@ -11,7 +11,7 @@ internal readonly record struct Value(TypeReference Type, string Name, string? T
 /// Lower CIL once, at compile time. The evaluation stack is a list of typed C++ names.
 /// Each control-flow edge assigns typed block arguments before a direct C++ branch.
 /// </summary>
-internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, bool inlineLeaf = false)
+internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, bool inlineLeaf = false, bool valuePath = false)
 {
     private readonly Compiler c = compiler;
     private readonly MethodPlan plan = plan;
@@ -165,6 +165,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
 
     internal string Emit()
     {
+        if (valuePath && (!LocalData(plan.Result) || !parameters.All(LocalData) || !locals.All(LocalData))) return "";
         string prototype = c.Prototype(plan, inlineLeaf);
         for (int i = 0; i < parameters.Length; i++) Track("a" + i, parameters[i]);
         for (int i = 0; i < locals.Length; i++) Declare(locals[i], "l" + i);
@@ -191,7 +192,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
                 {
                     if (inlineLeaf && current.OpCode.Code == Code.Call &&
                         !LeafIntrinsic((MethodReference)current.Operand)) return "";
-                    if (Lower(current)) break;
+                    if (valuePath ? LowerValuePath(current) : Lower(current)) break;
                     if (current.Next == null) throw new Diagnostic("Control flow falls off the end of the method.");
                     if (leaders.Contains(current.Next)) { Edge(current.Next); break; }
                     current = current.Next;
@@ -202,6 +203,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
                 }
             }
         }
+        if (valuePath) return ValueDefinition();
         if (inlineLeaf)
             return hasFailureEdge ? "" : $"{prototype} {{\n{declarations}{body}}}\n";
         WriteHandlers();

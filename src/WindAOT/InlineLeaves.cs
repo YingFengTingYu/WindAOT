@@ -34,7 +34,7 @@ internal sealed partial class Compiler
         return !string.IsNullOrEmpty(code);
     }
 
-    private static bool LeafInstruction(Instruction i) => i.OpCode.Code switch
+    internal static bool LeafInstruction(Instruction i) => i.OpCode.Code switch
     {
         Code.Nop or Code.Ret or Code.Dup or Code.Pop or Code.Ldnull or Code.Call or
         Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3 or Code.Ldarg or Code.Ldarg_S or
@@ -54,6 +54,8 @@ internal sealed partial class Compiler
         if (Windows) sb.AppendLine("#if !defined(WINDAOT_DIAGNOSTICS)");
         foreach (string? leaf in leaves.Values)
             if (!string.IsNullOrEmpty(leaf)) sb.AppendLine(leaf);
+        foreach (string? path in valuePaths.Values)
+            if (!string.IsNullOrEmpty(path)) sb.AppendLine(path);
         if (Windows) sb.AppendLine("#endif");
     }
 }
