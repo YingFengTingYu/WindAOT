@@ -71,6 +71,10 @@ internal sealed partial class MethodEmitter
         }
         switch (owner)
         {
+            case "System.IO.Path" when name == "GetTempFileName":
+                return Return("create_temporary(nullptr, 0)");
+            case "System.IO.Path" when name == "GetRandomFileName":
+                return Return("from_wide(random_filename())");
             case "System.Reflection.Assembly":
                 switch (name)
                 {
@@ -116,8 +120,11 @@ internal sealed partial class MethodEmitter
             case "System.IO.Directory":
                 if (name == "CreateDirectory" && p.Length == 1)
                     return Return($"file_info({c.Describe(result).Name}, {X()}, true, true)");
+                if (name == "CreateTempSubdirectory" && p.Length == 1)
+                    return Return($"create_temporary({X()}, {c.Describe(result).Name})");
                 if (name == "Exists") return Return($"file_exists({X()}, true)");
-                if (name == "Delete" && p.Length == 1) return Return($"delete_directory(absolute_path({X()}))");
+                if (name == "Delete" && p.Length is 1 or 2)
+                    return Return($"delete_directory(absolute_path({X()}), {(p.Length == 2 ? X(1) : "false")})");
                 break;
             case "System.IO.FileInfo": case "System.IO.DirectoryInfo": case "System.IO.FileSystemInfo":
                 if (name == ".ctor" && create)
@@ -127,6 +134,8 @@ internal sealed partial class MethodEmitter
                 if (name == "get_Exists") return Return($"file_info_exists({r})");
                 if (name == "get_Length") return Return($"file_attribute({r}, false)");
                 if (name == "Delete" && p.Length == 0) return Return($"delete_info({r})");
+                if (name == "Delete" && p.Length == 1 && owner == "System.IO.DirectoryInfo")
+                    return Return($"delete_directory(resource<FileInfoData>({r})->path, {X()})");
                 if (name == "get_LastWriteTimeUtc")
                 {
                     var value = Temp(result);
