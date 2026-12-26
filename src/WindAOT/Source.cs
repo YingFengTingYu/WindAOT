@@ -336,6 +336,10 @@ internal sealed partial class Compiler
                 #endif
                     rc = 134;
                 }
+            #if defined(WA_GC_STATS)
+                // Report under the heap gate before shutdown collection or ExitProcess.
+                report_gc_stats();
+            #endif
             #if defined(WA_WINDOWS)
             #if defined(WINDAOT_DIAGNOSTICS)
                 report_profile();
