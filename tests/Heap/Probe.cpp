@@ -22,7 +22,7 @@ extern "C" float sample_force(int32_t direction, int32_t frame) {
 
 // Optional GNU ld wrappers test allocator failure without exhausting the host.
 #if defined(WA_PROBE_WRAP)
-static unsigned fail_next, allocated, released;
+static unsigned fail_next, allocated, released, null_releases;
 static bool tracking;
 extern "C" void* __real_calloc(size_t, size_t);
 extern "C" void __real_free(void*);
@@ -33,7 +33,10 @@ extern "C" void* __wrap_calloc(size_t n, size_t size) {
     return p;
 }
 extern "C" void __wrap_free(void* p) {
-    if (tracking && p) ++released;
+    if (tracking) {
+        if (p) ++released;
+        else ++null_releases;
+    }
     __real_free(p);
 }
 #endif
@@ -51,6 +54,67 @@ struct CountedResource : wa::Resource {
     return 1; \
 } } while (false)
 
+#if defined(WA_WINDOWS)
+static unsigned finalizer_runs;
+static wa::Ref resurrected;
+static void collect_in_finalizer(wa::Ref object) {
+    ++finalizer_runs;
+    wa::collect(); // Only the runtime's current-finalizer frame keeps object alive.
+    resurrected = object;
+}
+
+static int check_windows_roots() {
+    using namespace wa;
+    // Use string_type for synthetic objects without ordinary reference slots.
+    Ref a = nullptr, b = nullptr, key = nullptr, middle = nullptr, value = nullptr;
+    Ref weak_key = nullptr, weak_value = nullptr;
+    const Root slots[] = {{&a, false}, {&b, false}, {&key, false}, {&middle, false},
+        {&value, false}, {&weak_key, false}, {&weak_value, false}, {&resurrected, false}};
+    Frame frame(slots);
+    // Register the second table first so finding the value needs another pass.
+    b = weak_table(string_type);
+    a = weak_table(string_type);
+    key = allocate(string_type, 0);
+    middle = allocate(string_type, 0);
+    value = allocate(string_type, 0);
+    CHECK(a && b && key && middle && value);
+    CHECK(weak_access(a, key, middle, nullptr, 2) && weak_access(b, middle, value, nullptr, 2));
+    set_resource(value, new InvocationList())->items.push_back(key);
+    weak_key = weak_new(string_type, key);
+    weak_value = weak_new(string_type, value);
+    CHECK(weak_key && weak_value);
+    uintptr_t handle = handle_new(key);
+    key = middle = value = nullptr;
+    collect();
+    CHECK(load<Ref>(data(weak_key)) == handle_read(handle) && load<Ref>(data(weak_value)));
+    handle_free(addr(handle));
+    collect();
+    CHECK(!load<Ref>(data(weak_key)) && !load<Ref>(data(weak_value)));
+    CHECK(resource<WeakTable>(a)->entries.empty() && resource<WeakTable>(b)->entries.empty());
+    for (int i = 0; i < 3; ++i) CHECK(allocate(string_type, 0));
+    CHECK(!load<Ref>(data(weak_key)) && !load<Ref>(data(weak_value)));
+    a = b = weak_key = weak_value = nullptr;
+    collect();
+    CHECK(!heap && weak_refs.empty() && weak_tables.empty() && gc_handles.empty());
+
+    unsigned destroyed = 0;
+    value = allocate(string_type, 0);
+    CHECK(value && set_resource(value, new CountedResource(destroyed)));
+    finalizers[value] = collect_in_finalizer;
+    value = nullptr;
+    const GcCounter before = gc_stats.pauses.count;
+    collect();
+    CHECK(gc_stats.pauses.count == before + 2 && finalizer_runs == 1);
+    CHECK(resurrected && heap == resurrected && !destroyed && !finalizing);
+    CHECK(finalizers.empty() && finalizer_queue.empty());
+    resurrected = nullptr;
+    collect();
+    CHECK(!heap && destroyed == 1 && finalizer_runs == 1 && !error);
+    sweep();
+    return 0;
+}
+#endif
+
 int main() {
     using namespace wa;
 #if defined(WA_WINDOWS)
@@ -58,6 +122,9 @@ int main() {
 #endif
     CHECK(check_target());
     CHECK(!heap && !pending && !error && live_bytes == 0);
+#if defined(WA_WINDOWS)
+    CHECK(check_windows_roots() == 0);
+#endif
     wa::byte* p = nullptr;
     const Root slots[] = { { &p, true } };
     Frame frame(slots);
@@ -163,7 +230,14 @@ int main() {
     sweep();
     CHECK(!heap && !live_bytes && !small_pool.cached_bytes);
 #if defined(WA_PROBE_WRAP)
-    CHECK(allocated == released);
+    CHECK(allocated == released && !null_releases);
+    const unsigned previous = released;
+    Ref rectangular = new_rectangular(string_type, sizeof(uint32_t), {3, 4});
+    CHECK(rectangular && rectangular->shape && rank_of(rectangular) == 2);
+    collect();
+    CHECK(released == previous + 1); // Only the separate shape buffer.
+    sweep();
+    CHECK(released == previous + 2 && !null_releases);
     tracking = false;
     CHECK(allocate(string_type, 0));
     collect();

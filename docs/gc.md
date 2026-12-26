@@ -93,7 +93,9 @@ g++ -std=c++11 -pedantic-errors -fno-exceptions -fno-rtti -O1 -Iartifacts/heap-c
 artifacts/heap-check/probe
 ```
 
-`WA_PROBE_WRAP` 使用 GNU 链接器包装函数，统计超限块和全部缓存块是否真正归还，分别模拟第一次分配失败、连同重试一起失败。用 `Physics` 的导出库工程替换包含路径并增加 `-DWA_PROBE_PHYSICS=1`，可反复检查托管异常后的 `windaot_reset()`。Windows 使用 `--unit-size 0` 生成的工程，链接相同的系统库，额外检查监视器和原生附件的析构。
+`WA_PROBE_WRAP` 使用 GNU 链接器包装函数，检查超限块和全部缓存块是否真正归还，分别模拟第一次分配失败、连同重试一起失败。它还验证没有形状信息的普通对象跳过 `free(nullptr)`，矩形数组独立释放形状缓冲区。用 `Physics` 的导出库工程替换包含路径并增加 `-DWA_PROBE_PHYSICS=1`，可反复检查托管异常后的 `windaot_reset()`。
+
+Windows 使用 `--unit-size 0` 生成的工程，链接相同的系统库。探针会构造两张有依赖关系的弱表，让值反向引用键，检查仅由强句柄保活、释放句柄、清除弱引用和复用同一大小的地址。它还会在终结器内再次回收，检查对象复活后再失去最后一个根时，原生附件恰好析构一次。
 
 [GCC](https://gcc.gnu.org/onlinedocs/cpp/Common-Predefined-Macros.html)、[MSVC](https://learn.microsoft.com/en-us/cpp/sanitizers/asan-building?view=msvc-170) 定义 `__SANITIZE_ADDRESS__` 或 [Clang](https://clang.llvm.org/docs/AddressSanitizer.html#conditional-compilation-with-has-feature-address-sanitizer) 报告 `__has_feature(address_sanitizer)` 时，缓存强制关闭。ASan 可直接检查每次底层释放，统计中的 `pool_limit_bytes` 应为 0。下列命令还会读取 ASan 的地址状态，核对失去最后一个根的对象是否真的不可访问。单独启用 UBSan 时可以检查复用路径。
 
