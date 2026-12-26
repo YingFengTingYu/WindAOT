@@ -23,6 +23,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
     private readonly StringBuilder body = new();
     private readonly List<Value> stack = [];
     private readonly List<string> roots = [];
+    private readonly HashSet<int> mutableArguments = [];
     private readonly HashSet<Instruction> leaders = [];
     private readonly Queue<Instruction> pending = [];
     private readonly Dictionary<Instruction, Value[]> entries = [];
@@ -43,16 +44,16 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
             roots.Add($"{{ {root.Address}, {(root.Interior ? "true" : "false")} }}");
     }
 
-    private void Declare(TypeReference t, string name, bool storage = true)
+    private void Declare(TypeReference t, string name, bool storage = true, bool track = true)
     {
         declarations.AppendLine($"    {(storage ? c.Storage(t) : c.Cpp(t))} {name}{{}};");
-        Track(name, t);
+        if (track) Track(name, t);
     }
 
-    private Value Temp(TypeReference type, string? expr = null)
+    private Value Temp(TypeReference type, string? expr = null, bool track = true)
     {
         string name = "v" + serial++;
-        Declare(type, name, false);
+        Declare(type, name, false, track);
         if (expr != null) Line($"{name} = {expr};");
         return new Value(type, name);
     }
@@ -151,6 +152,8 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
         leaders.Add(code[0]);
         foreach (var ins in code)
         {
+            if (ins.OpCode.Code is Code.Starg or Code.Starg_S or Code.Ldarga or Code.Ldarga_S)
+                mutableArguments.Add(((ParameterDefinition)ins.Operand).Index + (Method.HasThis ? 1 : 0));
             if (ins.Operand is Instruction dest) leaders.Add(dest);
             if (ins.Operand is Instruction[] targets) leaders.UnionWith(targets);
             if (ins.OpCode.FlowControl is FlowControl.Branch or FlowControl.Cond_Branch or FlowControl.Return or FlowControl.Throw
@@ -224,7 +227,13 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
         TypeReference type = (arg ? parameters : locals)[index];
         string name = (arg ? "a" : "l") + index;
         if (store) Line($"{name} = {As(Pop(), type)};");
-        else if (address) Push(new ByReferenceType(type), $"addr({name})");
+        // ldarga/ldloca point to this native frame. Any references *inside*
+        // that slot are tracked independently. A copy of a stable argument
+        // also has an existing root for the entire method. An exposed or
+        // overwritten argument can change while a previous copy is live.
+        else if (address) stack.Add(Temp(new ByReferenceType(type), $"addr({name})", track: false));
+        else if (arg && !mutableArguments.Contains(index) && c.Category(type) is Kind.Address or Kind.Reference)
+            stack.Add(Temp(type, c.ReadValue(type, name), track: false));
         else Push(type, c.ReadValue(type, name));
     }
 
@@ -269,7 +278,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan)
             case Code.Ldc_I8: Push(Core.Int64, $"{unchecked((ulong)(long)i.Operand)}ull"); break;
             case Code.Ldc_R4: Push(Core.Single, $"float32({BitConverter.SingleToUInt32Bits((float)i.Operand)}u)"); break;
             case Code.Ldc_R8: Push(Core.Double, $"float64({BitConverter.DoubleToUInt64Bits((double)i.Operand)}ull)"); break;
-            case Code.Ldnull: Push(Core.Object, "nullptr"); break;
+            case Code.Ldnull: stack.Add(Temp(Core.Object, "nullptr", track: false)); break;
             case Code.Ldstr:
                 stack.Add(Temp(Core.String, c.Literal((string)i.Operand)) with { Constant = i.Operand });
                 Check();

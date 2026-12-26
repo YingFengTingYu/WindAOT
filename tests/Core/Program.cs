@@ -111,6 +111,24 @@ static class Program
         object boxed = new Vec(12, 1);
         Console.WriteLine(boxed is Vec);
         Console.WriteLine(((Vec)boxed).X);
+        Console.WriteLine(ArgumentSnapshot(new Chain<int>(0, null)));
+    }
+
+    static int Replace(ref Chain<int> slot, int number)
+    {
+        slot = new Chain<int>(number, null);
+        GC.Collect();
+        return number;
+    }
+
+    static int Pair(Chain<int> earlier, int later) => earlier.Value * 100 + later;
+
+    static int ArgumentSnapshot(Chain<int> value)
+    {
+        // Construct through ref so no other caller temporary owns the first node.
+        // The second argument overwrites the slot while the old copy is live.
+        Replace(ref value, 42);
+        return Pair(value, Replace(ref value, 17));
     }
 
     static int Checked(int x, int y)
