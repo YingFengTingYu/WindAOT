@@ -5,7 +5,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>windaot</ToolCommandName>
     <PackageId>WindAOT</PackageId>
-    <Version>0.2.0-preview.5</Version>
+    <Version>0.2.0-preview.6</Version>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <Description>Ahead-of-time IL to portable C++11 compiler.</Description>
   </PropertyGroup>

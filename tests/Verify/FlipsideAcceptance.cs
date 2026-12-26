@@ -35,11 +35,11 @@ internal static partial class FlipsideAcceptance
         return "cmake";
     }
 
-    private static void CopyAssets(string input, string output)
+    private static void CopyAssets(string input, string output, string catalog)
     {
         string assets = Path.Combine(Path.GetDirectoryName(input)!, "wind-assets");
-        if (!File.Exists(Path.Combine(assets, "Flipside.catalog")))
-            throw new FileNotFoundException("Expected Flipside.catalog next to the Windows build in wind-assets.");
+        if (!File.Exists(Path.Combine(assets, catalog)))
+            throw new FileNotFoundException($"Expected {catalog} next to the Windows build in wind-assets.");
         foreach (string path in Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories))
         {
             string copy = Path.Combine(output, "wind-assets", Path.GetRelativePath(assets, path));
@@ -169,18 +169,19 @@ internal static partial class FlipsideAcceptance
         bool peer = suite == "--flipside-peer";
         bool protocol = suite == "--flipside-protocol";
         bool desktop = suite == "--flipside";
+        bool engine = suite == "--engine-windows";
         // Desktop and peer checks synchronize on live call counters. The
         // other suites compare external behavior and can use shipping code.
         bool diagnostics = desktop || peer;
         string? relay = null, fixture = null, assets = null;
         bool nativePair = false;
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitOperatingSystem)
-            throw new PlatformNotSupportedException("Flipside.Windows requires Windows x64.");
-        if (!File.Exists(dll) || !File.Exists(tool)) throw new FileNotFoundException("Build WindAOT and Flipside.Windows first.");
+            throw new PlatformNotSupportedException("The desktop acceptance suites require Windows x64.");
+        if (!File.Exists(dll) || !File.Exists(tool)) throw new FileNotFoundException("Build WindAOT and the managed input first.");
         string target = "x64";
         string variant = "";
         int frames = 3;
-        string[] backends = Drivers.Keys.ToArray();
+        string[] backends = engine ? ["Direct3D11"] : Drivers.Keys.ToArray();
         bool requireTitle = false, prebuilt = false, play = false, resize = false, framesSpecified = false, automatic = false, explicitDrivers = false;
         for (int i = 0; i < options.Length; ++i)
         {
@@ -196,12 +197,12 @@ internal static partial class FlipsideAcceptance
                 case "--source-assets" when tools && i + 1 < options.Length: assets = Path.GetFullPath(options[++i]); break;
                 case "--fixture" when peer && i + 1 < options.Length: fixture = Path.GetFullPath(options[++i]); break;
                 case "--native-pair" when peer: nativePair = true; break;
-                case "--backends" when (desktop || gpu) && i + 1 < options.Length: explicitDrivers = true; backends = options[++i].Split(','); break;
+                case "--backends" when (desktop || gpu || engine) && i + 1 < options.Length: explicitDrivers = true; backends = options[++i].Split(','); break;
                 case "--variant" when i + 1 < options.Length && options[i + 1].Length is > 0 and <= 32 &&
                     options[i + 1].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-'): variant = "-" + options[++i]; break;
                 case "--target" when i + 1 < options.Length && options[i + 1] is "x64" or "x86": target = options[++i]; break;
                 case "--require-title" when desktop: requireTitle = true; break;
-                default: throw new ArgumentException("Usage: --flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
+                default: throw new ArgumentException("Usage: --engine-windows|--flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
             }
         }
         if (play && (framesSpecified || requireTitle)) throw new ArgumentException("Gameplay tests control the frame limit and check rendering independently.");
@@ -217,7 +218,7 @@ internal static partial class FlipsideAcceptance
             throw new ArgumentException("--auto tests driver selection and cannot be used with --play, --resize or --backends.");
         if (automatic) backends = ["Default", "Auto"];
         string host = DesktopHost(target, required: true);
-        string assembly = protocol ? "Flipside.Network.Checks" : gpu ? "Flipside.Gpu.Checks" : peer ? "Flipside.Peer.Checks" : desktop ? "Flipside" : "Flipside.Checks";
+        string assembly = engine ? "WindowsWindowSmoke" : protocol ? "Flipside.Network.Checks" : gpu ? "Flipside.Gpu.Checks" : peer ? "Flipside.Peer.Checks" : desktop ? "Flipside" : "Flipside.Checks";
         string work = Path.Combine(root, "artifacts", suite[2..] + variant + (target == "x86" ? "-x86" : ""));
         string output = Path.Combine(work, "generated");
         string build = Path.Combine(work, "msvc");
@@ -287,7 +288,7 @@ internal static partial class FlipsideAcceptance
         }
         if (Directory.EnumerateFiles(native, "*.dll").Any())
             throw new Exception($"The native test folder {native} must be independent of .NET libraries.");
-        if (!protocol && !prebuilt) CopyAssets(dll, native);
+        if (!protocol && !prebuilt) CopyAssets(dll, native, engine ? "engine.catalog" : "Flipside.catalog");
         else if (!protocol)
         {
             string expected = Path.Combine(Path.GetDirectoryName(dll)!, "wind-assets");
@@ -299,6 +300,7 @@ internal static partial class FlipsideAcceptance
         if (play) runs = backends.Select(b => TestPlay(work, host, dll, exe, b, resize)).ToArray();
         else if (courses) runs = TestCourses(work, host, dll, exe);
         else if (tools) runs = TestTools(work, host, dll, exe, assets!);
+        else if (engine) runs = TestWindowsHost(work, host, dll, exe, backends);
         else if (peer)
         {
             string other = Path.Combine(root, "artifacts", suite[2..] + variant + (target == "x86" ? "" : "-x86"));
