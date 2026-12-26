@@ -210,8 +210,8 @@ internal sealed partial class MethodEmitter
         string invocation = $"{target.Name}({string.Join(", ", arguments)})";
         // A direct call can carry a null receiver. Only specialize a proven
         // non-null instance (newobj, checked callvirt, or a frame address).
-        if ((create || op == Code.Callvirt || receiver == null || receiver.Value.NonNull) &&
-            c.InlineLeaf(target))
+        bool safeReceiver = create || !def.HasThis || receiver is { } instance && (op == Code.Callvirt || instance.NonNull);
+        if (safeReceiver && c.InlineLeaf(target, args))
             LeafCall(result, invocation);
         else
         {

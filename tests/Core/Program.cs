@@ -148,13 +148,17 @@ static class Program
         return Pair(value, Replace(ref value, 17));
     }
 
+    static int ReadX(ref Vec v) => v.X;
+
     static int LeafChecks(Chain<int> item)
     {
         var v = new Vec(7, -6);
-        int score = v.Dot(v);
+        int score = v.Dot(v) + ReadX(ref v);
         // The same body is reachable through a possibly null managed pointer.
         try { score += Unsafe.NullRef<Vec>().Dot(v); }
         catch (NullReferenceException) { score += 100; }
+        try { score += ReadX(ref Unsafe.NullRef<Vec>()); }
+        catch (NullReferenceException) { score += 400; }
         // Testing the receiver of a call doesn't prove its fields non-null.
         try { score += item.PreviousValue(); }
         catch (NullReferenceException) { score += 200; }
