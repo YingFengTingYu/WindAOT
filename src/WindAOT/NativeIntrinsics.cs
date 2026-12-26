@@ -75,6 +75,17 @@ internal sealed partial class MethodEmitter
                 if (name == "GetElapsedTime")
                     return SetBits($"uint64_t(int64_t(double(signed_bits({(p.Length == 1 ? "performance_ticks()" : X(1))} - {X()})) * (10000000.0 / performance_frequency())))");
                 break;
+            case "System.DateTime" when name == "get_SystemSupportsLeapSeconds":
+                // The tick clock has no separate representation of second 60.
+                // Let the managed constructor validate the ordinary range 0..59.
+                stack.Add(Temp(Core.Boolean, "0u") with { KnownTruth = false });
+                return true;
+            case "System.DateTime" when name is "ThrowMillisecondOutOfRange" or "ThrowMicrosecondOutOfRange":
+                Guard("true", "ArgumentOutOfRangeException");
+                return true;
+            case "System.Runtime.CompilerServices.RuntimeHelpers" when name == "IsKnownConstant":
+                stack.Add(Temp(Core.Boolean, "0u") with { KnownTruth = false });
+                return true;
             case "System.DateTimeOffset":
                 if (name == "get_UtcNow") return SetBits("utc_ticks()", c.Describe(result).Fields["_dateTime"].Offset);
                 if (name == "op_LessThanOrEqual") return Return($"{Bits()} <= {Bits(1)}");

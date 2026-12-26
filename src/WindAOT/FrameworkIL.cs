@@ -39,6 +39,7 @@ internal sealed partial class Compiler
             || name.StartsWith("System.Numerics.BigInteger", StringComparison.Ordinal)) return true;
         if (!Windows) return false;
         if (name is "System.Random/ImplBase" or "System.Random/CompatSeedImpl" or "System.Random/CompatPrng") return true;
+        if (name is "System.DateTime" or "System.DateTimeOffset") return true;
         if (name == "System.Threading.SpinWait") return true;
         if (name is "System.Text.Unicode.Utf16Utility" or "System.Net.WebSockets.ValueWebSocketReceiveResult") return true;
         if (name is "System.Text.Json.JsonDocumentOptions" or "System.Text.Json.JsonWriterOptions" or "System.Text.Json.Nodes.JsonNodeOptions") return true;

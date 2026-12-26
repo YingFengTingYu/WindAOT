@@ -129,6 +129,13 @@ internal sealed partial class JsonOutput(int flags) : JsonText
         foreach (T item in values) { Item(); Write(item); }
         End(']');
     }
+    internal void ReadOnlyList<T>(IReadOnlyList<T>? values)
+    {
+        if (values == null) { Null(); return; }
+        Begin('[');
+        foreach (T item in values) { Item(); Write(item); }
+        End(']');
+    }
     internal void Map<T>(Dictionary<string, T>? values)
     {
         if (values == null) { Null(); return; }

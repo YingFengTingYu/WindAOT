@@ -22,11 +22,13 @@ internal sealed partial class Compiler
         writer = type switch
         {
             { MetadataType: MetadataType.Object } => "json_object",
-            _ when JsonScalar(type) is { } scalar => type.MetadataType == MetadataType.ValueType
+            _ when JsonScalar(type) is { } scalar => type.MetadataType != Underlying(type).MetadataType
                 ? JsonEnumWriter(type, Helper(scalar)) : Helper(scalar),
             ArrayType { IsVector: true, ElementType.MetadataType: MetadataType.Byte } => Helper("Bytes"),
             ArrayType { IsVector: true } vector => Helper("Vector", vector.ElementType),
             GenericInstanceType g when Meta.List(type) => Helper("Sequence", g.GenericArguments[0]),
+            GenericInstanceType g when g.ElementType.FullName == "System.Collections.Generic.IReadOnlyList`1" =>
+                Helper("ReadOnlyList", g.GenericArguments[0]),
             GenericInstanceType g when g.ElementType.FullName == "System.Nullable`1" => Helper("Optional", g.GenericArguments[0]),
             GenericInstanceType g when g.ElementType.FullName == "System.Collections.Generic.Dictionary`2" &&
                 g.GenericArguments[0].MetadataType == MetadataType.String => Helper("Map", g.GenericArguments[1]),
@@ -38,6 +40,7 @@ internal sealed partial class Compiler
 
     private string? JsonScalar(TypeReference type)
     {
+        if (type.FullName == "System.DateTimeOffset") return "Timestamp";
         var raw = Underlying(type);
         // Underlying caches by metadata key. Distinct references can describe
         // the same non-enum struct, even when they came from different modules.
@@ -147,7 +150,14 @@ internal sealed partial class Compiler
     {
         var type = value.VariableType;
         Kind kind = Category(type);
-        if (IsJsonNullable(type))
+        if (type.FullName == "System.DateTimeOffset")
+        {
+            // DateTimeOffset.Equals compares instants independently of offset.
+            il.Emit(OpCodes.Ldloca, value);
+            il.Emit(OpCodes.Call, new MethodReference("get_UtcTicks", Core.Int64, type) { HasThis = true });
+            il.Emit(OpCodes.Ldc_I8, 0L);
+        }
+        else if (IsJsonNullable(type))
         {
             il.Emit(OpCodes.Ldloca, value);
             il.Emit(OpCodes.Call, new MethodReference("get_HasValue", Core.Boolean, type) { HasThis = true });
@@ -253,7 +263,7 @@ internal sealed partial class Compiler
         if (type is ArrayType array) return array.IsVector && JsonCandidate(array.ElementType, seen);
         if (type is GenericInstanceType g)
         {
-            if (Meta.List(type) || g.ElementType.FullName == "System.Nullable`1")
+            if (Meta.List(type) || g.ElementType.FullName is "System.Nullable`1" or "System.Collections.Generic.IReadOnlyList`1")
                 return JsonCandidate(g.GenericArguments[0], seen);
             if (g.ElementType.FullName == "System.Collections.Generic.Dictionary`2" &&
                 g.GenericArguments[0].MetadataType == MetadataType.String)
