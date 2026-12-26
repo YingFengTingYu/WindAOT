@@ -7,6 +7,8 @@ internal sealed partial class MethodEmitter
     private bool ProcessorIntrinsic(string name, Binding binding, TypeReference result, TypeReference[] p, Value[] a)
     {
         string owner = binding.Owner.FullName;
+        if (owner is "System.Int128" or "System.UInt128")
+            return WideIntrinsic(owner, name, result, p, a);
         string X(int i = 0) => a[i].Name;
         bool Return(string expr) { Push(result, expr); return true; }
         bool Constant(bool truth)

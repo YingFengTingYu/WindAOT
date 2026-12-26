@@ -308,6 +308,9 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
             #include <limits>
             #if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(WINDAOT_PORTABLE_MATH)
             #include <intrin.h>
+            #if _MSC_VER >= 1920 && !defined(__clang__)
+            #include <immintrin.h>
+            #endif
             #define WA_X64_MATH 1
             #elif defined(__SIZEOF_INT128__) && !defined(WINDAOT_PORTABLE_MATH)
             #define WA_INT128_MATH 1
@@ -329,6 +332,8 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
         sb.AppendLine(split ? SharedLinkage : LocalLinkage);
         sb.AppendLine(RuntimeText.Heap);
         sb.AppendLine(RuntimeText.Numeric);
+        if (layouts.ContainsKey("System.Int128") || layouts.ContainsKey("System.UInt128"))
+            sb.AppendLine(RuntimeText.WideMath);
         sb.AppendLine(RuntimeText.Strings);
         sb.AppendLine(RuntimeText.Buffers);
         sb.AppendLine(RuntimeText.Collections);
