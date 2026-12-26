@@ -32,7 +32,10 @@ if (!(Test-Path -LiteralPath "$root/Directory.Build.props")) {
     Set-Content -LiteralPath "$root/Directory.Build.props" -Value '<Project />'
 }
 
+$dotnet = (Get-Command dotnet.exe).Source
 if ($env:VSCMD_ARG_TGT_ARCH -ne 'x64') {
+    # VsDevCmd runs through cmd.exe, which drops PATH above 8191 characters.
+    if ($env:PATH.Length -gt 7000) { $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$(Split-Path $dotnet)" }
     $where = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $vs = & $where -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
     & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
@@ -49,7 +52,8 @@ if (!(Get-Command rc.exe -ErrorAction SilentlyContinue)) {
     $env:LIB += ";$kits\Lib\$sdk\ucrt\x64;$kits\Lib\$sdk\um\x64"
 }
 
-dotnet build "$src/src/Dn2Cpp.Cli" -c Release "-m:$Jobs" -p:UseSharedCompilation=false
+$env:PATH = "$(Split-Path $dotnet);$env:PATH"
+& $dotnet build "$src/src/Dn2Cpp.Cli" -c Release "-m:$Jobs" -p:UseSharedCompilation=false
 $cli = "$src/src/Dn2Cpp.Cli/bin/Release/net11.0/dn2cpp.dll"
 $runtime = "$root/runtime-x64"
 cmake -S "$src/runtime" -B $runtime -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -59,21 +63,29 @@ $entry = [ordered]@{
     metadata = [ordered]@{
         revision = $revision
         cliSha256 = (Get-FileHash -LiteralPath $cli).Hash
-        sdk = (dotnet --version)
-        framework = @(dotnet --list-runtimes | Where-Object { $_ -like 'Microsoft.NETCore.App 11.*' })
-        compiler = (Get-Command cl.exe).FileVersionInfo.ProductVersion
+        sdk = (& $dotnet --version)
+        framework = @(& $dotnet --list-runtimes | Where-Object { $_ -like 'Microsoft.NETCore.App 11.*' })
+        msvcToolset = (Get-Command cl.exe).FileVersionInfo.ProductVersion
+        cmake = (cmake --version)[0]
+        ninja = (ninja --version)
         gc = 'Unity BDWGC, console default'
     }
 }
 foreach ($item in $suites) {
     $key = $item.ToLowerInvariant()
     $dll = $inputs[$item]
-    $generated = "$root/out-$key"
-    $build = "$root/build-$key"
-    $refs = foreach ($ref in Get-ChildItem -LiteralPath $dll.DirectoryName -Filter '*.dll' -File | Sort-Object Name) {
-        if ($ref.Name -ne $dll.Name) { '-r'; $ref.FullName }
+    $generated = "$root/generated/$key"
+    $build = "$root/build/$key"
+    $refs = @()
+    if ($key -eq 'race') {
+        # Pass the full assembly reference closure of the headless replay.
+        # Unrelated Windows client DLLs also present in the snapshot import unsupported HID calls.
+        $refs += '--no-ildiet'
+        foreach ($name in 'Flipside.Game','WindEngine','Markdig','NLayer','StbImageSharp','StbTrueTypeSharp','ZstdSharp') {
+            $refs += '-r', (Join-Path $dll.DirectoryName "$name.dll")
+        }
     }
-    dotnet $cli $dll.FullName --auto-ref --jobs $Jobs @refs -o $generated
+    & $dotnet $cli $dll.FullName --auto-ref --jobs $Jobs @refs -o $generated
     cmake -S "$src/runtime" -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release `
         "-DDN2CPP_RUNTIME_EXPORT=$runtime/dn2cpp-targets.cmake" "-DDN2CPP_APP_DIR=$generated" "-DDN2CPP_APP_NAME=dn2cpp-$key"
     cmake --build $build --parallel $Jobs
@@ -85,6 +97,7 @@ foreach ($item in $suites) {
         exe = $exe
         cwd = (Split-Path $exe)
         args = @()
+        ildiet = ($key -eq 'micro')
         exeSha256 = (Get-FileHash -LiteralPath $exe).Hash
         inputSha256 = (Get-FileHash -LiteralPath $dll.FullName).Hash
     }
