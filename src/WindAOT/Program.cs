@@ -116,7 +116,16 @@ internal static class Program
                 resolver.AddSearchDirectory(Path.GetDirectoryName(input)!);
                 foreach (var p in search) resolver.AddSearchDirectory(p);
                 // Used for metadata resolution only. Never load or invoke an input through the CLR.
-                resolver.AddSearchDirectory(Path.GetDirectoryName(typeof(object).Assembly.Location)!);
+                var runtime = new DirectoryInfo(Path.GetDirectoryName(typeof(object).Assembly.Location)!);
+                resolver.AddSearchDirectory(runtime.FullName);
+                // Only use a matching installed desktop pack. An app-local copy
+                // or an explicit -r directory has priority over shared metadata.
+                if (platform == "windows" && runtime.Parent?.Name == "Microsoft.NETCore.App" &&
+                    runtime.Parent.Parent is { } shared)
+                {
+                    string desktop = Path.Combine(shared.FullName, "Microsoft.WindowsDesktop.App", runtime.Name);
+                    if (Directory.Exists(desktop)) resolver.AddSearchDirectory(desktop);
+                }
                 using var module = ModuleDefinition.ReadModule(input, new ReaderParameters { AssemblyResolver = resolver });
                 using var support = ModuleDefinition.ReadModule(typeof(Compiler).Assembly.Location, new ReaderParameters { AssemblyResolver = resolver });
                 if (platform == "windows")

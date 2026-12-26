@@ -111,6 +111,7 @@ static unsafe class Program
         var kernel = GetModuleHandle("kernel32.dll");
         var pid = (delegate* unmanaged[Stdcall]<uint>)GetProcAddress(kernel, "GetCurrentProcessId");
         Console.WriteLine(pid() == GetCurrentProcessId());
+        Console.WriteLine(Environment.ProcessId == GetCurrentProcessId());
         GetSystemTimeAsFileTime(out long fileTime);
         Console.WriteLine(fileTime > 0);
         int hit = 0;

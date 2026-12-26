@@ -47,6 +47,7 @@ internal sealed partial class MethodEmitter
                 if (name == "get_MainWindowHandle") return Return($"process_window({r})");
                 break;
             case "System.Environment" when name == "get_NewLine": return Return(c.Literal("\r\n"));
+            case "System.Environment" when name == "get_ProcessId": return Return("uint32_t(GetCurrentProcessId())");
             case "System.Environment" when name == "get_ProcessorCount": return Return("processor_count()");
             case "System.Environment" when name == "get_IsSingleProcessor": return Return("processor_count() == 1");
             case "System.Environment" when name == "get_TickCount": return Return("uint32_t(GetTickCount64())");
