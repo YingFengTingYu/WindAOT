@@ -43,6 +43,11 @@ static class ReaderChecks
         using var strict = new StreamReader(truncated, utf8, false, 128, true);
         try { _ = strict.ReadToEnd(); }
         catch (DecoderFallbackException) { Console.WriteLine("truncated"); }
+        byte[] invalid = [0xed, 0xb1, 0xbc, 0x41, 0xf4, 0x90, 0x80, 0x80, 0xe2, 0x82, 0x42];
+        Console.WriteLine(Convert.ToHexString(Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(invalid))));
+        using var malformed = new MemoryStream(invalid);
+        using var fallback = new StreamReader(malformed);
+        Console.WriteLine(fallback.ReadToEnd() == Encoding.UTF8.GetString(invalid));
         using var marked = new MemoryStream([0xef, 0xbb, 0xbf, 0x41]);
         using var literal = new StreamReader(marked, utf8, false, 128, true);
         Console.WriteLine(literal.ReadToEnd() == "\ufeffA");
