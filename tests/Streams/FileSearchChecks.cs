@@ -46,6 +46,7 @@ static class FileSearchChecks
             catch (DirectoryNotFoundException) { Console.WriteLine("missing root"); }
             try { File.Delete(image + "\0bad"); }
             catch (ArgumentException) { Console.WriteLine(File.Exists(image)); }
+            LongPaths(root);
         }
         finally
         {
@@ -58,5 +59,27 @@ static class FileSearchChecks
             Directory.Delete(root);
         }
         Console.WriteLine(Directory.Exists(root));
+    }
+
+    private static void LongPaths(string root)
+    {
+        string first = Path.Combine(root, new string('a', 120));
+        string second = Path.Combine(first, new string('b', 120));
+        string file = Path.Combine(second, "长路径.txt");
+        Directory.CreateDirectory(second);
+        try
+        {
+            File.WriteAllText(file, "你好");
+            Console.WriteLine(Directory.Exists(second) && File.Exists(file));
+            Console.WriteLine(new FileInfo(file).Length);
+            Console.WriteLine(Directory.GetFiles(second, "*.txt")[0] == file);
+            Console.WriteLine(File.ReadAllText(file));
+        }
+        finally
+        {
+            File.Delete(file);
+            Directory.Delete(second);
+            Directory.Delete(first);
+        }
     }
 }

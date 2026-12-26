@@ -1,4 +1,5 @@
 using Microsoft.Win32.SafeHandles;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,6 +9,10 @@ namespace WindAOT.Managed;
 // compiler itself never opens a target file or calls the Windows functions.
 internal static class Files
 {
+    // Add the extended prefix only at the Win32 boundary. Public paths keep their original roots.
+    [MethodImpl(MethodImplOptions.InternalCall)]
+    internal static extern string NativePath(string fullPath);
+
     internal static Work CopyAsync(Stream input, Stream output) => Work.Run(() => input.CopyTo(output));
     internal static Stream? Embedded(byte[]? data) => data == null ? null : new MemoryStream(data, false);
     internal static DiskStream Create(string path) => new(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
@@ -120,7 +125,7 @@ internal sealed unsafe class DiskStream : Stream
         this.access = access;
         uint desired = ((access & FileAccess.Read) == 0 ? 0u : 0x80000000u) |
                        ((access & FileAccess.Write) == 0 ? 0u : 0x40000000u);
-        handle = OpenFile(Path.GetFullPath(path), desired, (uint)share & 7, 0, mode == FileMode.Append ? 4u : (uint)mode, 0x80, 0);
+        handle = OpenFile(Files.NativePath(Path.GetFullPath(path)), desired, (uint)share & 7, 0, mode == FileMode.Append ? 4u : (uint)mode, 0x80, 0);
         if (handle.IsInvalid) throw Failure(path);
         if (mode == FileMode.Append) appendStart = Seek(0, SeekOrigin.End);
     }

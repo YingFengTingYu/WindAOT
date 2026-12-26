@@ -121,6 +121,12 @@ internal sealed partial class MethodEmitter
             }
             throw new Diagnostic($"Unsupported delegate operation {call.FullName}.");
         }
+        if (c.Windows && owner.FullName == "WindAOT.Managed.Files" && call.Name == "NativePath" && owner.Definition().Module == c.Support)
+        {
+            Push(result, $"native_file_path({args[0].Name})");
+            Check();
+            return;
+        }
         if (c.Windows && owner.FullName == "WindAOT.Managed.BackgroundWorker" && call.Name == "ResetThread" &&
             owner.Definition().Module == c.Support)
         {

@@ -25,13 +25,15 @@ internal static partial class RuntimeText
             if (y.empty()) return x;
             return directory_sep(x.back()) || x.back() == L':' ? x+y : x+L'\\'+y;
         }
+        static bool device_path(const Text& s) {
+            return s.size() >= 4 && directory_sep(s[0]) && directory_sep(s[3]) &&
+                ((directory_sep(s[1]) && (s[2] == L'?' || s[2] == L'.')) || (s[1] == L'?' && s[2] == L'?'));
+        }
         static size_t path_root(const Text& s) {
             if (drive_path(s)) return s.size() > 2 && directory_sep(s[2]) ? 3 : 2;
             if (s.empty() || !directory_sep(s.front())) return 0;
             size_t k = 2;
-            bool device = s.size() >= 4 && directory_sep(s[3]) &&
-                ((directory_sep(s[1]) && (s[2] == L'?' || s[2] == L'.')) || (s[1] == L'?' && s[2] == L'?'));
-            if (device) {
+            if (device_path(s)) {
                 if (s.size() >= 8 && directory_sep(s[7]) && CompareStringOrdinal(s.data()+4, 3, L"UNC", 3, TRUE) == CSTR_EQUAL)
                     k = 8;
                 else {
@@ -68,15 +70,21 @@ internal static partial class RuntimeText
             } else if (mode == 3 && s.size() > root && directory_sep(s.back())) s.pop_back();
             return from_wide(s);
         }
-        static Text absolute_path(Ref path) {
-            if (!path) { raise(E_ArgumentNullException); return {}; }
+        static Text absolute_path(Ref path, bool report = true) {
+            if (!path) { if (report) raise(E_ArgumentNullException); return {}; }
             Text t = wide(path);
-            if (t.find_first_not_of(L' ') == Text::npos || t.find(L'\0') != Text::npos) { raise(E_ArgumentException); return {}; }
+            if (t.find_first_not_of(L' ') == Text::npos || t.find(L'\0') != Text::npos) {
+                if (report) raise(E_ArgumentException);
+                return {};
+            }
             if (t.compare(0, 4, L"\\\\?\\") == 0 || t.compare(0, 4, L"\\??\\") == 0) return t;
             DWORD size = GetFullPathNameW(t.c_str(), 0, nullptr, nullptr);
             std::vector<wchar_t> full(size);
             DWORD n = size ? GetFullPathNameW(t.c_str(), size, full.data(), nullptr) : 0;
-            if (!n || n >= size) { raise(GetLastError() == ERROR_FILENAME_EXCED_RANGE ? E_PathTooLongException : E_IOException); return {}; }
+            if (!n || n >= size) {
+                if (report) raise(GetLastError() == ERROR_FILENAME_EXCED_RANGE ? E_PathTooLongException : E_IOException);
+                return {};
+            }
             return Text(full.data(), n);
         }
         static size_t after_separators(const Text& s, size_t i) {
