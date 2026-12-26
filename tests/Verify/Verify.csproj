@@ -18,6 +18,7 @@
     <ProjectReference Include="../Reject/Reject.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../WinInterop/WinInterop.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Workers/Workers.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../Concurrent/Concurrent.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Wide/Wide.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Queries/Queries.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../Handles/Handles.csproj" ReferenceOutputAssembly="false" />

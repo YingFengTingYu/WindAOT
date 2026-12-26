@@ -9,6 +9,7 @@
     <Project Path="tests/Abi/Abi.csproj" />
     <Project Path="tests/AsyncFlow/AsyncFlow.csproj" />
     <Project Path="tests/ComProvider/ComProvider.csproj" />
+    <Project Path="tests/Concurrent/Concurrent.csproj" />
     <Project Path="tests/Handles/Handles.csproj" />
     <Project Path="tests/Integrity/Integrity.csproj" />
     <Project Path="tests/JsonData/JsonData.csproj" />
