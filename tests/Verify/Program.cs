@@ -13,7 +13,8 @@ internal static partial class Program
     }
 
     private static string Assembly(string project, string? group = null)
-        => Path.Combine(Root, group ?? "tests", project, "bin", Configuration, project == "Net11" ? "net11.0" : "net10.0",
+        => Path.Combine(Root, group ?? "tests", project, "bin", Configuration,
+            project switch { "Net11" => "net11.0", "Drawing" => "net10.0-windows", _ => "net10.0" },
             project == "FlipsidePortable" ? "Flipside.Checks.dll" : project + ".dll");
 
     private static Result Compile(string dll, string output, string target, string[] extra, int exit = 0)
@@ -294,7 +295,7 @@ internal static partial class Program
         var tools = new NativeToolchain(target, false, null, stress, false, true, heap);
         foreach (string project in projects)
         {
-            Assert(WindowsTests.Contains(project) || project == "Dispatch", $"Unknown Windows test '{project}'.");
+            Assert(WindowsTests.Contains(project) || project is "Dispatch" or "Drawing", $"Unknown Windows test '{project}'.");
             var directory = Path.Combine(root, "windows", target, project);
             string dll = Assembly(project);
             if (project == "Concurrent")
