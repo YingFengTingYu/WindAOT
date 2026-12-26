@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Flipside.Checks</AssemblyName>
+    <FlipsideRoot Condition="'$(FlipsideRoot)' == ''">$(MSBuildThisFileDirectory)../../../Flipside</FlipsideRoot>
+    <InputRoot Condition="'$(InputRoot)' == ''">$(FlipsideRoot)/platforms/Flipside.Windows/bin/Release/net10.0-windows</InputRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="Flipside.Network" HintPath="$(InputRoot)/Flipside.Network.dll" />
+    <Compile Include="$(FlipsideRoot)/tests/Flipside.Checks/DelayedRelay.cs" Link="DelayedRelay.cs" />
+  </ItemGroup>
+</Project>

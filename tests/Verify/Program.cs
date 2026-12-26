@@ -374,9 +374,9 @@ internal static partial class Program
                 FlipsideAcceptance.PrepareProtocol(Root, Path.GetFullPath(protocolSource));
                 return 0;
             }
-            if (args is ["--prepare-flipside-online", string source])
+            if (args is ["--prepare-flipside-online" or "--prepare-flipside-latency", string source])
             {
-                FlipsideAcceptance.PrepareOnline(Root, Path.GetFullPath(source));
+                FlipsideAcceptance.PrepareOnline(Root, Path.GetFullPath(source), args[0] == "--prepare-flipside-latency");
                 return 0;
             }
             if (args is ["--engine-windows" or "--flipside" or "--flipside-gpu" or "--flipside-offline" or "--flipside-online" or "--flipside-courses" or "--flipside-tools" or "--flipside-peer" or "--flipside-protocol", string dll, .. var options])

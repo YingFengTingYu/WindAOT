@@ -173,7 +173,7 @@ internal static partial class FlipsideAcceptance
         // Desktop and peer checks synchronize on live call counters. The
         // other suites compare external behavior and can use shipping code.
         bool diagnostics = desktop || peer;
-        string? relay = null, fixture = null, assets = null;
+        string? relay = null, fixture = null, assets = null, delayProxy = null;
         bool nativePair = false;
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitOperatingSystem)
             throw new PlatformNotSupportedException("The desktop acceptance suites require Windows x64.");
@@ -194,6 +194,7 @@ internal static partial class FlipsideAcceptance
                 case "--diagnostics" when !desktop && !peer: diagnostics = true; break;
                 case "--frames" when desktop && i + 1 < options.Length && int.TryParse(options[++i], out frames) && frames is > 0 and <= 100_000: framesSpecified = true; break;
                 case "--relay" when (online || peer || protocol) && i + 1 < options.Length: relay = Path.GetFullPath(options[++i]); break;
+                case "--delay-proxy" when online && i + 1 < options.Length: delayProxy = Path.GetFullPath(options[++i]); break;
                 case "--source-assets" when tools && i + 1 < options.Length: assets = Path.GetFullPath(options[++i]); break;
                 case "--fixture" when peer && i + 1 < options.Length: fixture = Path.GetFullPath(options[++i]); break;
                 case "--native-pair" when peer: nativePair = true; break;
@@ -202,13 +203,14 @@ internal static partial class FlipsideAcceptance
                     options[i + 1].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-'): variant = "-" + options[++i]; break;
                 case "--target" when i + 1 < options.Length && options[i + 1] is "x64" or "x86": target = options[++i]; break;
                 case "--require-title" when desktop: requireTitle = true; break;
-                default: throw new ArgumentException("Usage: --engine-windows|--flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
+                default: throw new ArgumentException("Usage: --engine-windows|--flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-tools|--flipside-peer|--flipside-protocol input.dll [--source-assets path] [--relay Flipside.Server.dll] [--delay-proxy path] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
             }
         }
         if (play && (framesSpecified || requireTitle)) throw new ArgumentException("Gameplay tests control the frame limit and check rendering independently.");
         if (prebuilt && options.Contains("--diagnostics"))
             throw new ArgumentException("--diagnostics controls compilation. It cannot change a --prebuilt image.");
         if ((online || peer || protocol) && !File.Exists(relay)) throw new ArgumentException("Provide --relay with the path to Flipside.Server.dll.");
+        if (delayProxy != null && !File.Exists(delayProxy)) throw new FileNotFoundException("Missing delay proxy", delayProxy);
         if (tools && (assets == null || !File.Exists(Path.Combine(assets, "sprites.json")) ||
             !File.Exists(Path.Combine(assets, "flipside.pack.json"))))
             throw new ArgumentException("Provide --source-assets with the matching Flipside assets directory.");
@@ -307,6 +309,7 @@ internal static partial class FlipsideAcceptance
             runs = TestPeers(work, target, dll, exe, relay!, fixture!, nativePair ? other : null);
         }
         else if (protocol) runs = TestProtocol(work, host, dll, exe, relay!);
+        else if (online && delayProxy != null) runs = TestLatency(work, host, dll, exe, relay!, delayProxy);
         else if (online) runs = TestOnlineSuite(work, host, dll, exe, relay!);
         else if (offline) runs = TestOfflineSuite(work, host, dll, exe);
         else if (gpu)
@@ -333,6 +336,7 @@ internal static partial class FlipsideAcceptance
             variant = variant.TrimStart('-'),
             input = new { file = Path.GetFileName(dll), sha256 = inputHash },
             relay = relay == null ? null : new { file = Path.GetFileName(relay), sha256 = FileHash(relay) },
+            delayProxy = delayProxy == null ? null : new { file = Path.GetFileName(delayProxy), sha256 = FileHash(delayProxy) },
             dependencies = Directory.EnumerateFiles(Path.GetDirectoryName(dll)!, "*.dll")
                 .Order(StringComparer.Ordinal).Select(p => new { file = Path.GetFileName(p), sha256 = FileHash(p) }).ToArray(),
             prebuilt,
@@ -348,7 +352,8 @@ internal static partial class FlipsideAcceptance
             image = new { resources = resourceCount, file = Path.GetFileName(exe), bytes = new FileInfo(exe).Length, sha256 = FileHash(exe), libraries = imports },
             runs
         };
-        string reportFile = Path.Combine(work, resize ? "resize.json" : play ? "play.json" : automatic ? "auto.json" : "verification.json");
+        string reportFile = Path.Combine(work, delayProxy != null ? "latency.json" :
+            resize ? "resize.json" : play ? "play.json" : automatic ? "auto.json" : "verification.json");
         File.WriteAllText(reportFile, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }) + "\n");
         if (failed.Length > 0)
             throw new InvalidDataException($"{(tools ? "Tool" : "Offline")} checks failed ({string.Join(", ", failed)}). Report: {reportFile}");

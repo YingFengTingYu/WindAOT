@@ -6,7 +6,7 @@ internal static partial class FlipsideAcceptance
 {
     // Keep the original peer UI and all race assertions. The ASP.NET server is
     // hosted separately, so that only the real client path is compiled to C++.
-    internal static void PrepareOnline(string root, string path)
+    internal static void PrepareOnline(string root, string path, bool latency)
     {
         static string Prepare(string path, string declaration, string first, string after, string marker, string entry)
         {
@@ -27,13 +27,31 @@ internal static partial class FlipsideAcceptance
         var results = Prepare(Path.Combine(Path.GetDirectoryName(path)!, "OnlineResultChecks.cs"),
             "    internal static async Task CheckResults()", "            byte[] inputs = File.ReadAllBytes(",
             "    private static RoomScore PlayRound(", "two complete one-lap races", "CheckResults(Uri endpoint)");
-        var dir = Directory.CreateDirectory(Path.Combine(root, "artifacts", "online-source"));
+        var dir = Directory.CreateDirectory(Path.Combine(root, "artifacts", latency ? "latency-source" : "online-source"));
+        if (latency)
+        {
+            var full = File.ReadAllText(Path.Combine(Path.GetDirectoryName(path)!, "OnlineLatencyChecks.cs")).ReplaceLineEndings("\n");
+            int main = full.IndexOf("    internal static async Task MeasureLatency()", StringComparison.Ordinal);
+            int scenario = full.IndexOf("    private static void RunLinkScenario(", StringComparison.Ordinal);
+            const string report = "        first.Report(deliveries);";
+            if (main < 0 || scenario < main || full.Split(report).Length != 2 ||
+                !full.Contains("DelayedRelay.Start(", StringComparison.Ordinal) ||
+                !full.Contains("FinalMeasuredFrame = 365;", StringComparison.Ordinal) ||
+                !full.Contains("probes.Count < 7", StringComparison.Ordinal))
+                throw new InvalidDataException("Unexpected Flipside latency test structure.");
+            // Preserve the host/guest loop, timeouts, sampling and assertions.
+            // Stop the clock before importing the proxy's packet timestamps.
+            string code = full[..main].Replace("using Flipside.Server;\n", "", StringComparison.Ordinal) +
+                full[scenario..].Replace(report, "        ReadDeliveries(deliveries, nominalRtt);\n" + report, StringComparison.Ordinal);
+            File.WriteAllText(Path.Combine(dir.FullName, "OnlineLatency.cs"), code);
+        }
         File.WriteAllText(Path.Combine(dir.FullName, "OnlineClient.cs"), client);
         File.WriteAllText(Path.Combine(dir.FullName, "OnlineResults.cs"), results);
         Console.WriteLine("Prepared the loopback client checks in " + dir.FullName);
     }
 
-    private static T WithLoopbackRelay<T>(string work, string side, string server, Func<string, string, T> test)
+    private static T WithLoopbackRelay<T>(string work, string side, string server, Func<string, string, T> test,
+        params string[] serviceArgs)
     {
         string temp = Directory.CreateDirectory(Path.Combine(work, "userdata", $"{side} {Guid.NewGuid():N}")).FullName;
         using var service = new Process();
@@ -45,9 +63,10 @@ internal static partial class FlipsideAcceptance
         info.RedirectStandardError = info.RedirectStandardOutput = true;
         info.WorkingDirectory = Path.GetDirectoryName(server)!;
         info.Environment["TMP"] = info.Environment["TEMP"] = temp;
-        string[] options = [server, "--urls", "http://127.0.0.1:0", "--Logging:LogLevel:Microsoft.Hosting.Lifetime", "Information"];
+        string[] options = serviceArgs.Length > 0 ? [server, .. serviceArgs] :
+            [server, "--urls", "http://127.0.0.1:0", "--Logging:LogLevel:Microsoft.Hosting.Lifetime", "Information"];
         foreach (string option in options) info.ArgumentList.Add(option);
-        if (!service.Start()) throw new InvalidOperationException("Unable to launch Flipside.Server.");
+        if (!service.Start()) throw new InvalidOperationException("Unable to launch " + server);
         var messages = service.StandardError.ReadToEndAsync();
         var startup = new StringBuilder();
         Task<string>? tail = null;
