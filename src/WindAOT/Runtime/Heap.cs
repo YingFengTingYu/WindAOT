@@ -3,7 +3,7 @@ namespace WindAOT;
 internal static partial class RuntimeText
 {
     // Target-side support code is emitted with the program. No PE reader, IL stream or VM dispatch.
-    internal const string Heap = """
+    internal const string Heap = $$"""
         using byte = unsigned char;
         struct Object;
         using Ref = Object*;
@@ -58,6 +58,8 @@ internal static partial class RuntimeText
         WA_API bool instance(uint32_t actual, uint32_t expected);
         WA_API const char* type_name(uint32_t id);
 
+        {{GcStats}}
+
         struct Root { const void* slot; bool interior; };
         struct Frame {
             static WA_LOCAL Frame* top;
@@ -94,6 +96,13 @@ internal static partial class RuntimeText
             }
             void flush() {
                 if (!count) return;
+        #if defined(WA_GC_STATS)
+                const GcCounter start = gc_timestamp_ns();
+                ++gc_stats.interior_batches;
+                gc_stats.interior_roots += count;
+                // Each batch currently walks every object, including marked ones.
+                gc_stats.interior_scanned_objects += gc_stats.allocations - gc_stats.freed_objects;
+        #endif
                 std::sort(items, items + count);
                 const uintptr_t low = items[0], high = items[count-1];
                 for (Ref r = heap; r; r = r->next) {
@@ -102,9 +111,17 @@ internal static partial class RuntimeText
                     if (base > high || (low > base && low - base > r->bytes)) continue;
                     const uintptr_t* it = std::lower_bound(items, items + count, base);
                     // A span can legally start just past the last element.
-                    if (it != items + count && *it - base <= r->bytes) mark(r);
+                    if (it != items + count && *it - base <= r->bytes) {
+        #if defined(WA_GC_STATS)
+                        ++gc_stats.interior_hits;
+        #endif
+                        mark(r);
+                    }
                 }
                 count = 0;
+        #if defined(WA_GC_STATS)
+                gc_stats.interior_ns += gc_timestamp_ns() - start;
+        #endif
             }
         };
         static void sweep() {
@@ -117,6 +134,9 @@ internal static partial class RuntimeText
                 } else {
                     *link = r->next;
                     live_bytes -= sizeof(Object) + r->bytes;
+        #if defined(WA_GC_STATS)
+                    ++gc_stats.freed_objects;
+        #endif
         #if defined(WA_WINDOWS)
                     destroy_native(r);
         #endif
@@ -128,6 +148,10 @@ internal static partial class RuntimeText
         }
         static void trace_frames(Frame* frame, InteriorRoots& interiors) {
             for (Frame* f = frame; f; f = f->prev) {
+        #if defined(WA_GC_STATS)
+                ++gc_stats.frames;
+                gc_stats.root_slots += f->count;
+        #endif
                 for (size_t i = 0; i < f->count; ++i) {
                     const Root& root = f->slots[i];
                     if (root.interior) interiors.add(load<byte*>(root.slot));
@@ -136,6 +160,9 @@ internal static partial class RuntimeText
             }
         }
         static void collect() {
+        #if defined(WA_GC_STATS)
+            const GcCounter start = gc_timestamp_ns();
+        #endif
             ++collection_count;
             InteriorRoots interiors;
             mark(error);
@@ -147,6 +174,9 @@ internal static partial class RuntimeText
             trace_frames(Frame::top, interiors);
         #endif
             interiors.flush();
+        #if defined(WA_GC_STATS)
+            const GcCounter roots_end = gc_timestamp_ns();
+        #endif
         #if defined(WA_WINDOWS)
             for (int pass = 0; pass < 2; ++pass) {
                 if (pass) queue_finalizers();
@@ -155,6 +185,9 @@ internal static partial class RuntimeText
             while (pending) {
                 Ref r = pending;
                 pending = r->pending;
+        #if defined(WA_GC_STATS)
+                ++gc_stats.marked_objects;
+        #endif
                 trace_object(r);
         #if defined(WA_WINDOWS)
                 mark_native(r);
@@ -166,8 +199,20 @@ internal static partial class RuntimeText
             }
             prune_weak();
         #endif
+        #if defined(WA_GC_STATS)
+            const GcCounter trace_end = gc_timestamp_ns();
+        #endif
             sweep();
             next_collection = live_bytes > (SIZE_MAX - 65536) / 2 ? SIZE_MAX : 65536 + live_bytes * 2;
+        #if defined(WA_GC_STATS)
+            // Synchronous finalizers can release the gate or trigger another collection.
+            const GcCounter finish = gc_timestamp_ns();
+            gc_stats.roots_ns += roots_end - start;
+            gc_stats.trace_ns += trace_end - roots_end;
+            gc_stats.sweep_ns += finish - trace_end;
+            gc_stats.pauses.record(finish - start);
+            if (live_bytes > gc_stats.peak_live_bytes) gc_stats.peak_live_bytes = live_bytes;
+        #endif
         #if defined(WA_WINDOWS)
             run_finalizers();
         #endif
@@ -189,6 +234,11 @@ internal static partial class RuntimeText
             Ref r = new(memory) Object{heap, nullptr, bytes, type, length, nullptr, false};
             live_bytes += size;
             heap = r;
+        #if defined(WA_GC_STATS)
+            ++gc_stats.allocations;
+            gc_stats.allocated_bytes += size;
+            if (live_bytes > gc_stats.peak_heap_bytes) gc_stats.peak_heap_bytes = live_bytes;
+        #endif
             return r;
         }
         static void raise(uint32_t type) {

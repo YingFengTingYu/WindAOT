@@ -231,6 +231,12 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
                 endif()
                 """ : "")}}
                 set_target_properties(program PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+                {{(main != null ? """
+                option(WINDAOT_GC_STATS "Report managed heap and GC statistics on stderr" OFF)
+                if(WINDAOT_GC_STATS)
+                    target_compile_definitions(program PRIVATE WINDAOT_GC_STATS=1)
+                endif()
+                """ : "")}}
                 {{(Windows ? "target_link_libraries(program PRIVATE ole32 oleaut32 user32 advapi32 shell32 shlwapi xmllite bcrypt uuid urlmon winhttp)" : "")}}
                 {{(Windows ? """
                 option(WINDAOT_DIAGNOSTICS "Enable native crash reporting and optional call counts" OFF)
@@ -300,6 +306,10 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
             #include <new>
             #include <type_traits>
             #include <limits>
+            #if defined(WINDAOT_GC_STATS) && WINDAOT_GC_STATS
+            #define WA_GC_STATS 1
+            #include <chrono>
+            #endif
             namespace wa {
             using std::size_t;
             static_assert(CHAR_BIT == 8 && sizeof(float) == 4 && sizeof(double) == 8, "Unsupported representation");

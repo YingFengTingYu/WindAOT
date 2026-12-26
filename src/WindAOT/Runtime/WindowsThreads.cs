@@ -81,9 +81,19 @@ internal static partial class RuntimeText
         WA_STATE std::atomic<unsigned> waiters WA_INIT({0u});
         static void acquire_heap() {
             ++waiters;
+        #if defined(WA_GC_STATS)
+            const GcCounter start = gc_timestamp_ns();
+        #endif
             heap_gate.lock();
+        #if defined(WA_GC_STATS)
+            const GcCounter elapsed = gc_timestamp_ns() - start;
+        #endif
             --waiters;
             owns_heap = true;
+        #if defined(WA_GC_STATS)
+            // Record only after taking the gate. Include uncontended acquisitions.
+            gc_stats.heap_locks.record(elapsed);
+        #endif
         }
         static void release_heap() { owns_heap = false; heap_gate.unlock(); }
         struct ManagedExecution {
@@ -113,6 +123,9 @@ internal static partial class RuntimeText
         };
         static void thread_checkpoint() {
             if ((++checkpoint_counter & 127u) == 0 && waiters.load(std::memory_order_relaxed) != 0) {
+        #if defined(WA_GC_STATS)
+                ++gc_stats.heap_lock_yields;
+        #endif
                 NativeWait pause;
                 SwitchToThread();
             }
