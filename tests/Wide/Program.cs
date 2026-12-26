@@ -63,6 +63,7 @@ static class Program
 
     private static void Main()
     {
+        WideArithmetic.Check();
         Multiword();
         Span<byte> bytes = stackalloc byte[17];
         var target = bytes.Slice(1);
