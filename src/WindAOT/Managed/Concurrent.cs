@@ -52,6 +52,20 @@ internal sealed class ConcurrentFifo<T> : IProducerConsumerCollection<T>, IReadO
 internal sealed class ConcurrentMap<K,V> where K : notnull
 {
     private readonly Dictionary<K,V> values = new();
+    public int Count { get { lock (values) return values.Count; } }
+    public bool IsEmpty => Count == 0;
+    public bool ContainsKey(K key) { lock (values) return values.ContainsKey(key); }
+    public bool TryAdd(K key, V value) { lock (values) return values.TryAdd(key, value); }
+    public bool TryGetValue(K key, out V value) { lock (values) return values.TryGetValue(key, out value!); }
+    public V GetOrAdd(K key, V value)
+    {
+        lock (values)
+        {
+            if (values.TryGetValue(key, out var hit)) return hit;
+            values.Add(key, value);
+            return value;
+        }
+    }
     public V GetOrAdd(K key, Func<K,V> factory)
     {
         lock (values) if (values.TryGetValue(key, out var hit)) return hit;

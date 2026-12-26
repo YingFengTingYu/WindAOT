@@ -261,6 +261,20 @@ internal static partial class RuntimeText
             NativeWait pause;
             Sleep(ms);
         }
+        static void sleep_ticks(uint64_t ticks) {
+            const int64_t ms = signed_bits(ticks) / 10000;
+            if (ms < -1 || ms > INT32_MAX) { raise(E_ArgumentOutOfRangeException); return; }
+            sleep_ms(uint32_t(ms));
+        }
+        static uint32_t yield_thread() {
+            NativeWait pause;
+            return SwitchToThread() != 0;
+        }
+        static void spin_thread(uint32_t n) {
+            if (signed_bits(n) <= 0) return;
+            NativeWait pause;
+            while (n--) YieldProcessor();
+        }
         struct WinThread : KernelHandle {
             Ref start;
             void (*invoke)(Ref);

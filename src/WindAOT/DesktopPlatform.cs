@@ -48,6 +48,8 @@ internal sealed partial class MethodEmitter
                 break;
             case "System.Environment" when name == "get_NewLine": return Return(c.Literal("\r\n"));
             case "System.Environment" when name == "get_ProcessorCount": return Return("processor_count()");
+            case "System.Environment" when name == "get_IsSingleProcessor": return Return("processor_count() == 1");
+            case "System.Environment" when name == "get_TickCount": return Return("uint32_t(GetTickCount64())");
             case "System.Environment" when name == "get_StackTrace": return Return("text_from_utf8(stack_text().c_str())");
             case "System.Environment" when name == "GetCommandLineArgs": return Return($"process_args({c.Describe(result).Name})");
             case "System.AppContext" when name == "GetData":

@@ -144,7 +144,13 @@ internal sealed partial class MethodEmitter
                 case "Start" when p.Length == 0: return Return($"start_thread({r})");
                 case "Join": return Return($"wait_handle({r}, {(p.Length == 0 ? "INFINITE" : X())})");
                 case "Sleep" when p[0].MetadataType == MetadataType.Int32: return Return($"sleep_ms({X()})");
-                case "Yield": return Return("SwitchToThread()");
+                case "Sleep" when p[0].FullName == "System.TimeSpan":
+                    return Return($"sleep_ticks(load<uint64_t>(addr({X()})))");
+                case "SpinWait" when p.Length == 1: return Return($"spin_thread({X()})");
+                // SpinWait.SpinOnceCore asks the runtime to bound each busy
+                // wait. Use a fixed cap before its existing yield/sleep policy.
+                case "get_OptimalMaxSpinWaitsPerSpinIteration": return Return("64u");
+                case "Yield": return Return("yield_thread()");
             }
         }
         if (owner is "System.Threading.EventWaitHandle" or "System.Threading.AutoResetEvent" or
