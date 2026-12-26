@@ -332,6 +332,11 @@ internal static partial class Program
                     var pressure = tools.CheckGcStats(project, Run(directory, native, ["--pressure"]));
                     Assert(pressure.Output == "1\n0\n19\n" && pressure.Error.Length == 0,
                         $"Unexpected collection under memory pressure\n{pressure.Output}{pressure.Error}");
+                    // A particular JIT may extend the lifetime beyond the last
+                    // use. Check the generated code's own root policy directly.
+                    var roots = tools.CheckGcStats(project, Run(directory, native, ["--temporary-roots"]));
+                    Assert(roots.Output == "42\nFalse\n" && roots.Error.Length == 0,
+                        $"Unexpected temporary root lifetime\n{roots.Output}{roots.Error}");
                 }
                 if (project == "Workers")
                 {

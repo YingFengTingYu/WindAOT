@@ -2,6 +2,12 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
+if (args.Length == 1 && args[0] == "--temporary-roots")
+{
+    TemporaryRoots.Released();
+    return;
+}
+
 if (args.Length == 1 && args[0] == "--pressure")
 {
     // Observe WindAOT's threshold before and after the live set is remeasured.
@@ -61,6 +67,7 @@ f!(7);
 foreach (var fn in Delegate.EnumerateInvocationList(f)) fn(1);
 Console.WriteLine(f.GetInvocationList().Length);
 AllocationCounts.Check();
+TemporaryRoots.Check();
 static void Print(int v) => Console.WriteLine(-v);
 delegate uint QueryProcess();
 readonly struct Receiver(int v)

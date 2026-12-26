@@ -53,6 +53,13 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
 
     private Value Temp(TypeReference type, string? expr = null, bool track = true)
     {
+        if (track && expr != null && !inlineLeaf && !valuePath && !c.CheckOnly &&
+            c.Category(type) == Kind.Reference)
+        {
+            string slot = TakeReferenceSlot();
+            Line($"{slot} = {expr};");
+            return new Value(type, slot);
+        }
         string name = "v" + serial++;
         Declare(type, name, false, track);
         if (expr != null) Line($"{name} = {expr};");
@@ -136,6 +143,10 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
             args = args.Select(a => Temp(a.Type, a.Name)).ToArray();
         for (int i = 0; i < target.Length; i++)
             Line($"{indent}{target[i].Name} = {As(args[i], target[i].Type)};");
+        // The target has its own rooted copies. Keep the lowering state
+        // intact here because a conditional edge also has a fallthrough.
+        for (int i = 0; i < activeReferences; i++)
+            Line($"{indent}{referenceSlots[i]} = nullptr;");
         Line($"{indent}goto {Label(dest)};");
     }
 
@@ -188,6 +199,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
         Line($"goto {Label(Method.Body.Instructions[0])};");
         while (pending.TryDequeue(out var first))
         {
+            activeReferences = 0;
             stack.Clear();
             stack.AddRange(entries[first]);
             body.AppendLine($"{Label(first)}:");
@@ -204,6 +216,7 @@ internal sealed partial class MethodEmitter(Compiler compiler, MethodPlan plan, 
                     if (inlineLeaf && current.OpCode.Code == Code.Call &&
                         !LeafIntrinsic((MethodReference)current.Operand)) return "";
                     if (valuePath ? LowerValuePath(current) : Lower(current)) break;
+                    ReleaseConsumedReferences();
                     if (current.Next == null) throw new Diagnostic("Control flow falls off the end of the method.");
                     if (leaders.Contains(current.Next)) { Edge(current.Next); break; }
                     current = current.Next;
