@@ -8,6 +8,7 @@ param(
     [string]$FrozenRoot,
     [string]$InputRoot = "$PSScriptRoot/../artifacts/v102/reference/bin/Flipside.Windows/release",
     [string]$FlipsideRoot = "$PSScriptRoot/../.work/Flipside-b59fde9",
+    [switch]$AllowRebuiltGame,
     [string]$Tool,
     [string]$CMake,
     [string]$WindName = 'WindAOT',
@@ -49,14 +50,19 @@ function Get-CppSettings([string]$Build, [string]$Source) {
         options = $options
     }
 }
-function Test-GameInput([string]$Path) {
+function Get-GameInput([string]$Path) {
     $expected = @{
         'Flipside.Game.dll' = '5ABC8E2CDEC80DE24D717D0D434E71A2E132A302AD9B7D4B4E98C77B09177D02'
         'WindEngine.dll' = '19E3BB5B4DE288F5965A782463BE82E75731F95FCF1EFB8B3CED5BDAE024928E'
     }
+    $actual = @{}
     foreach ($file in $expected.Keys) {
-        if ((Get-Sha "$Path/$file") -ne $expected[$file]) { throw "Expected Flipside 1.0.2 snapshot in $Path ($file differs)" }
+        $actual[$file] = Get-Sha "$Path/$file"
+        if ($actual[$file] -ne $expected[$file] -and !$AllowRebuiltGame) {
+            throw "Expected Flipside 1.0.2 snapshot in $Path ($file differs). Use -AllowRebuiltGame for a local rebuild."
+        }
     }
+    return $actual
 }
 
 $dotnet = (Get-Command dotnet.exe).Source
@@ -77,11 +83,12 @@ $assemblies = @{ Micro = 'Micro'; Race = 'Flipside.Checks' }
 foreach ($item in $suites) {
     $props[$item] = @()
     if ($item -eq 'Race') {
+        $reference = $null
         $FlipsideRoot = (Resolve-Path -LiteralPath $FlipsideRoot).Path
         $metadata.fixtures = (Resolve-Path -LiteralPath "$FlipsideRoot/tests/Flipside.Checks/Fixtures").Path
         if (!$FrozenRoot -or 'NativeAot' -in $Runtime) {
             $InputRoot = (Resolve-Path -LiteralPath $InputRoot).Path
-            Test-GameInput $InputRoot
+            $reference = Get-GameInput $InputRoot
             $props[$item] = @("-p:InputRoot=$InputRoot","-p:FlipsideRoot=$FlipsideRoot")
         }
     }
@@ -91,7 +98,16 @@ foreach ($item in $suites) {
     } else {
         $dir = "$FrozenRoot/$item"
     }
-    if ($item -eq 'Race') { Test-GameInput $dir }
+    if ($item -eq 'Race') {
+        $metadata.game = Get-GameInput $dir
+        if ($reference) {
+            foreach ($file in $reference.Keys) {
+                if ($reference[$file] -ne $metadata.game[$file]) {
+                    throw "$file differs between InputRoot and the benchmark IL directory"
+                }
+            }
+        }
+    }
     $inputs[$item] = (Resolve-Path -LiteralPath "$dir/$($assemblies[$item]).dll").Path
 }
 

@@ -55,6 +55,39 @@ function Save-Report {
 }
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
 
+function Test-RaceInputs($command, $identity, [string]$name) {
+    # Check the files actually staged for this runtime, even if it is an
+    # external command without a game dependency manifest.
+    $content = if ($command['assetRoot']) {
+        [IO.Path]::GetFullPath($command.assetRoot, $command.cwd)
+    } else { Join-Path $command.cwd 'wind-assets' }
+    if (!(Test-Path -LiteralPath "$content/Flipside.catalog" -PathType Leaf)) {
+        throw "$name has no Flipside catalog in $content"
+    }
+    $items = @(Get-ChildItem -LiteralPath $content -File -Recurse | ForEach-Object {
+        $relative = [IO.Path]::GetRelativePath($content, $_.FullName).Replace('\','/')
+        "$(Get-Sha $_.FullName)  $relative"
+    } | Sort-Object)
+    if ($report.race['assets'] -and ($report.race.assets -join "`n") -cne ($items -join "`n")) {
+        throw "Race assets differ for $name"
+    }
+    $report.race.assets = $items
+    foreach ($file in 'Flipside.Game.dll','WindEngine.dll') {
+        $hash = if ($identity) { $identity[$file] }
+        $local = Join-Path $command.cwd $file
+        if (Test-Path -LiteralPath $local -PathType Leaf) {
+            $actual = Get-Sha $local
+            if ($hash -and $hash -ne $actual) { throw "$name changed $file" }
+            $hash = $actual
+        }
+        if (!$hash) { continue }
+        if ($report.race.game[$file] -and $report.race.game[$file] -ne $hash) {
+            throw "Race inputs differ for $file in $name"
+        }
+        $report.race.game[$file] = $hash
+    }
+}
+
 $entries = [ordered]@{}
 $arch = $null
 foreach ($file in $Manifest) {
@@ -70,7 +103,7 @@ foreach ($file in $Manifest) {
     foreach ($entry in $spec['runtimes']) {
         $name = [string]$entry['name']
         if (!$name -or $entries.Contains($name)) { throw "Missing or duplicate runtime name '$name' in $file" }
-        $entries[$name] = @{ runtime = $entry; root = $root }
+        $entries[$name] = @{ runtime = $entry; root = $root; game = $spec['game'] }
     }
     $report.manifests += @{ path = $file; sha256 = Get-Sha $file; spec = $spec }
 }
@@ -88,7 +121,7 @@ if ('race' -in $Case) {
     }
     if ($fixture.Seed -ne 37 -or $fixture.Laps -ne 3 -or $fixture.Frames * 2 -ne (Get-Item $commands).Length -or
         $RaceWarmup -ge $fixture.Frames) { throw 'Invalid replay fixture or warmup.' }
-    $report.race = @{ course = $Course; warmup = $RaceWarmup; commands = $commands; inputSha256 = $sha
+    $report.race = @{ course = $Course; warmup = $RaceWarmup; commands = $commands; inputSha256 = $sha; game = @{}
         fixtureSha256 = Get-Sha "$prefix.json"; expected = $fixture }
     $golden.race = $fixture.FinalState
     if ($Course -eq 3) { $golden.cold = '955A35EE' }
@@ -122,6 +155,7 @@ foreach ($key in $Case) {
                 (Get-Sha ([IO.Path]::GetFullPath($cmd.args[0],$cmd.cwd))) -ne $inputSha) { throw "$name entry assembly changed" }
             $report.inputs[$suite] = $inputSha
         }
+        if ($key -eq 'race') { Test-RaceInputs $cmd $entries[$name].game $name }
         $plans[$key] += @{ name = $name; cmd = $cmd; case = $key }
     }
     if (!$plans[$key].Count) { Write-Warning "No selected runtime declares $key" }
