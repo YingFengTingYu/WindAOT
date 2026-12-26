@@ -4,7 +4,7 @@ internal static partial class RuntimeText
 {
     internal const string DesktopUri = """
         struct UriInfo : Resource {
-            Text original, scheme, host, absolute, fragment, target;
+            Text original, scheme, host, absolute, fragment, target, path, query;
             DWORD port;
             UriInfo() : port(0) {}
             bool parse(Ref input, uint32_t kind) {
@@ -32,6 +32,8 @@ internal static partial class RuntimeText
                 host = read(Uri_PROPERTY_HOST);
                 fragment = read(Uri_PROPERTY_FRAGMENT);
                 target = read(Uri_PROPERTY_PATH_AND_QUERY);
+                path = read(Uri_PROPERTY_PATH);
+                query = read(Uri_PROPERTY_QUERY);
                 uri->GetPort(&port);
                 if (ws) { absolute.replace(0, scheme.size(), prefix); scheme = prefix; }
                 return true;

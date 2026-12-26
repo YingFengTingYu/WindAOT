@@ -59,6 +59,7 @@ internal static class BackendTypes
         ["System.Threading.Tasks.ValueTask"] = "WindAOT.Managed.SmallWork",
         ["System.Threading.Tasks.ValueTask`1"] = "WindAOT.Managed.SmallWork`1",
         ["System.Threading.Timer"] = "WindAOT.Managed.WakeTimer",
+        ["System.UriBuilder"] = "WindAOT.Managed.WebAddressBuilder",
         ["System.Xml.Linq.XAttribute"] = "WindAOT.Managed.ElementAttribute",
         ["System.Xml.Linq.XComment"] = "WindAOT.Managed.ElementComment",
         ["System.Xml.Linq.XContainer"] = "WindAOT.Managed.ElementContainer",

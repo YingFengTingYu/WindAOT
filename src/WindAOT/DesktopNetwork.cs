@@ -29,6 +29,9 @@ internal sealed partial class MethodEmitter
         if (owner == "System.Net.WebSockets.WebSocketException" && create && p.Length == 1 && p[0].MetadataType == MetadataType.Int32)
             return Return($"native_error({c.Describe(env.Owner).Name}, {X()}, nullptr)");
         if (owner != "System.Uri") return false;
+        if (name is "get_AbsoluteUri" or "get_AbsolutePath" or "get_PathAndQuery" or "get_Query" or
+            "get_Fragment" or "get_Host" or "get_Port" or "get_Scheme")
+            Guard($"resource<UriInfo>({r})->scheme.empty()", "InvalidOperationException");
         switch (name)
         {
             case ".ctor" when create && p[0].MetadataType == MetadataType.String:
@@ -39,6 +42,10 @@ internal sealed partial class MethodEmitter
             case "ToString": return Return($"uri_text({r})");
             case "get_OriginalString": return Return($"from_wide(resource<UriInfo>({r})->original)");
             case "get_AbsoluteUri": return Return($"from_wide(resource<UriInfo>({r})->absolute)");
+            case "get_AbsolutePath": return Return($"from_wide(resource<UriInfo>({r})->path)");
+            case "get_PathAndQuery": return Return($"from_wide(resource<UriInfo>({r})->target)");
+            case "get_Query": return Return($"from_wide(resource<UriInfo>({r})->query)");
+            case "get_Port": return Return($"resource<UriInfo>({r})->port");
             case "get_IsAbsoluteUri": return Return($"!resource<UriInfo>({r})->scheme.empty()");
             case "get_Fragment": return Return($"from_wide(resource<UriInfo>({r})->fragment)");
             case "get_Host": return Return($"from_wide(resource<UriInfo>({r})->host)");

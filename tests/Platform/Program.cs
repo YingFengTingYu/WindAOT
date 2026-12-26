@@ -17,6 +17,21 @@ Console.WriteLine(new Uri("https://Example.org/a%20b/%E6%B1%89%2Fq").ToString())
 var uri = new Uri("https://Example.org/path?a=b#sub");
 Console.WriteLine(uri.AbsoluteUri);
 Console.WriteLine(uri.Fragment);
+var builder = new UriBuilder(new Uri("ws://127.0.0.1:9999/track%2F3?old#view"));
+Console.WriteLine(builder.Query);
+builder.Query = "seat=0";
+Console.WriteLine(builder.Uri.AbsoluteUri);
+Console.WriteLine(builder.Uri.Port);
+Console.WriteLine(builder.Uri.Query);
+Console.WriteLine(builder.Uri.AbsolutePath);
+Console.WriteLine(builder.Uri.PathAndQuery);
+builder.Query = "?seat=1";
+builder.Fragment = "other";
+Console.WriteLine(builder.Uri.AbsoluteUri);
+builder.Query = "";
+Console.WriteLine(builder.Uri.AbsoluteUri);
+try { Console.WriteLine(new Uri("game/assets", UriKind.Relative).PathAndQuery); }
+catch (InvalidOperationException) { Console.WriteLine("relative"); }
 Console.WriteLine(Uri.EscapeDataString("A B/#"));
 Console.WriteLine(Uri.UnescapeDataString("A%20B%2F%23"));
 var gl = Regex.Match("OpenGL ES 3.2", @"OpenGL ES(?:-CM)?\s+(?<major>[0-9]+)\.(?<minor>[0-9]+)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
