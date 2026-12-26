@@ -15,6 +15,7 @@ internal sealed partial class Compiler
         return type switch
         {
             "System.String" => name == "EnumerateRunes",
+            "System.Collections.Generic.Comparer`1" => name == ".ctor",
             "System.Security.Cryptography.CryptographicOperations" => name == "FixedTimeEquals",
             "System.Runtime.CompilerServices.RuntimeHelpers" => name == "GetSubArray",
             "System.Numerics.BitOperations" => name == "Log2Ceiling",
@@ -57,6 +58,7 @@ internal sealed partial class Compiler
             "System.Collections.Generic.Dictionary`2" or "System.Collections.Generic.HashSet`1" or
             "System.Collections.Generic.KeyValuePair`2" or "System.Collections.HashHelpers" or
             "System.Collections.Generic.EnumerableHelpers" or "System.Collections.Generic.SortedSet`1" or
+            "System.Collections.Generic.SortedDictionary`2" or "System.Collections.Generic.TreeSet`1" or
             "System.Collections.Generic.ArrayBuilder`1" or "System.Collections.Generic.Dictionary" or
             "System.Collections.Generic.List`1" or
             "System.Collections.Generic.Queue`1" or "System.Collections.Generic.LinkedList`1" or
