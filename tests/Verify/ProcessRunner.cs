@@ -41,10 +41,10 @@ internal static class ProcessRunner
         info.FileName = app;
         info.WorkingDirectory = cwd;
         info.UseShellExecute = false;
-        // The portable managed oracle inherits the parent's UTF-8 console.
-        // A private Windows console can lose supplementary characters before
-        // the child writes them to the pipe. GUI tests pass an absolute host.
-        info.CreateNoWindow = app != "dotnet";
+        // Inherit the verifier's UTF-8 console for both PATH and absolute
+        // dotnet hosts. A new console can replace non-BMP characters before
+        // a managed child even writes them to the redirected output pipe.
+        info.CreateNoWindow = !Path.GetFileNameWithoutExtension(app).Equals("dotnet", StringComparison.OrdinalIgnoreCase);
         info.WindowStyle = ProcessWindowStyle.Hidden;
         info.RedirectStandardOutput = info.RedirectStandardError = true;
         foreach (var arg in args) info.ArgumentList.Add(arg);
