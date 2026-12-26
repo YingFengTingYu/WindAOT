@@ -22,6 +22,9 @@ internal static partial class RuntimeText
             }
         }
         static void finish_process(int code) {
+        #if defined(WA_SMALL_POOL)
+            small_pool.clear();
+        #endif
             // The main thread still owns the heap gate. Returning through the
             // CRT with workers alive would let their final GC or thread-exit
             // code race destruction of the global root vectors and mutex.

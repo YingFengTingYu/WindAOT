@@ -64,6 +64,8 @@ internal static partial class RuntimeText
         WA_API bool instance(uint32_t actual, uint32_t expected);
         WA_API const char* type_name(uint32_t id);
 
+        {{SmallPool}}
+
         {{GcStats}}
 
         struct Root { const void* slot; bool interior; };
@@ -140,7 +142,11 @@ internal static partial class RuntimeText
         #endif
             }
         };
+        #if defined(WA_SMALL_POOL)
+        static void sweep(bool recycle = false) {
+        #else
         static void sweep() {
+        #endif
             Ref* link = &heap;
             while (*link) {
                 Ref r = *link;
@@ -149,7 +155,8 @@ internal static partial class RuntimeText
                     link = &r->next;
                 } else {
                     *link = r->next;
-                    live_bytes -= sizeof(Object) + r->bytes;
+                    const size_t payload = r->bytes;
+                    live_bytes -= sizeof(Object) + payload;
         #if defined(WA_GC_STATS)
                     ++gc_stats.freed_objects;
         #endif
@@ -158,11 +165,18 @@ internal static partial class RuntimeText
         #endif
                     std::free(r->shape);
                     r->~Object();
+        #if defined(WA_SMALL_POOL)
+                    if (recycle && small_pool.put(r, payload)) continue;
+        #endif
                     std::free(r);
                 }
             }
         #if defined(WA_INTERIOR_RANGE)
             if (!heap) { heap_low = UINTPTR_MAX; heap_high = 0; }
+        #endif
+        #if defined(WA_SMALL_POOL)
+            // Direct sweep() calls are program teardown or windaot_reset().
+            if (!recycle) small_pool.clear();
         #endif
         }
         static void trace_frames(Frame* frame, InteriorRoots& interiors) {
@@ -221,7 +235,11 @@ internal static partial class RuntimeText
         #if defined(WA_GC_STATS)
             const GcCounter trace_end = gc_timestamp_ns();
         #endif
+        #if defined(WA_SMALL_POOL)
+            sweep(true);
+        #else
             sweep();
+        #endif
             next_collection = live_bytes > (SIZE_MAX - 65536) / 2 ? SIZE_MAX : 65536 + live_bytes * 2;
         #if defined(WA_GC_STATS)
             // Synchronous finalizers can release the gate or trigger another collection.
@@ -231,6 +249,11 @@ internal static partial class RuntimeText
             gc_stats.sweep_ns += finish - trace_end;
             gc_stats.pauses.record(finish - start);
             if (live_bytes > gc_stats.peak_live_bytes) gc_stats.peak_live_bytes = live_bytes;
+        #if defined(WA_SMALL_POOL)
+            gc_stats.post_gc_pool_bytes_sum += small_pool.cached_bytes;
+            if (small_pool.cached_bytes > gc_stats.peak_pool_cached_bytes)
+                gc_stats.peak_pool_cached_bytes = small_pool.cached_bytes;
+        #endif
         #endif
         #if defined(WA_WINDOWS)
             run_finalizers();
@@ -244,9 +267,27 @@ internal static partial class RuntimeText
         #else
             if (live_bytes >= next_collection || size >= next_collection - live_bytes) collect();
         #endif
+        #if defined(WA_SMALL_POOL)
+            void* memory = small_pool.take(bytes);
+            if (memory) {
+                // Placement new below reinitializes the entire object header.
+                if (bytes) std::memset(static_cast<byte*>(memory) + sizeof(Object), 0, bytes);
+        #if defined(WA_GC_STATS)
+                ++gc_stats.pool_reuses;
+        #endif
+            } else memory = std::calloc(1, size);
+        #else
             void* memory = std::calloc(1, size);
+        #endif
             if (!memory) {
+        #if defined(WA_SMALL_POOL)
+                small_pool.clear();
+        #endif
                 collect();
+        #if defined(WA_SMALL_POOL)
+                // Release blocks just reclaimed by this collection before retry.
+                small_pool.clear();
+        #endif
                 memory = std::calloc(1, size);
                 if (!memory) { error = &out_of_memory; return nullptr; }
             }

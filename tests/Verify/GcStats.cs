@@ -41,6 +41,9 @@ internal static class GcStats
                 Read("allocated_bytes") >= Read("allocations") * Read("object_header_bytes") &&
                 Read("allocated_bytes") >= Read("peak_heap_bytes") && Read("peak_heap_bytes") >= Read("heap_bytes") &&
                 Read("peak_heap_bytes") >= Read("peak_live_bytes"), "Inconsistent allocation counters.");
+        Require(Read("pool_reuses") <= Read("freed_objects") && Read("pool_cached_bytes") <= Read("peak_pool_cached_bytes") &&
+                Read("peak_pool_cached_bytes") <= Read("pool_limit_bytes") &&
+                Read("post_gc_pool_bytes_sum") >= Read("peak_pool_cached_bytes"), "Inconsistent small object cache.");
         Require((Read("heap_lock_acquires") != 0) == windows, "Unexpected heap gate activity.");
         Require(!stress || Read("collections") >= Read("allocations"), "Missing stress collections.");
         if (project == "Buffers")
