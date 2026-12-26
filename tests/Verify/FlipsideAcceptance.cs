@@ -168,6 +168,9 @@ internal static partial class FlipsideAcceptance
         bool peer = suite == "--flipside-peer";
         bool protocol = suite == "--flipside-protocol";
         bool desktop = suite == "--flipside";
+        // Desktop and peer checks synchronize on live call counters. The
+        // other suites compare external behavior and can use shipping code.
+        bool diagnostics = desktop || peer;
         string? relay = null, fixture = null;
         bool nativePair = false;
         if (!OperatingSystem.IsWindows() || !Environment.Is64BitOperatingSystem)
@@ -186,6 +189,7 @@ internal static partial class FlipsideAcceptance
                 case "--resize" when desktop && !play: play = true; resize = true; break;
                 case "--auto" when desktop: automatic = true; break;
                 case "--prebuilt": prebuilt = true; break;
+                case "--diagnostics" when !desktop && !peer: diagnostics = true; break;
                 case "--frames" when desktop && i + 1 < options.Length && int.TryParse(options[++i], out frames) && frames is > 0 and <= 100_000: framesSpecified = true; break;
                 case "--relay" when (online || peer || protocol) && i + 1 < options.Length: relay = Path.GetFullPath(options[++i]); break;
                 case "--fixture" when peer && i + 1 < options.Length: fixture = Path.GetFullPath(options[++i]); break;
@@ -195,10 +199,12 @@ internal static partial class FlipsideAcceptance
                     options[i + 1].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '-'): variant = "-" + options[++i]; break;
                 case "--target" when i + 1 < options.Length && options[i + 1] is "x64" or "x86": target = options[++i]; break;
                 case "--require-title" when desktop: requireTitle = true; break;
-                default: throw new ArgumentException("Usage: --flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-peer|--flipside-protocol input.dll [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
+                default: throw new ArgumentException("Usage: --flipside|--flipside-gpu|--flipside-offline|--flipside-online|--flipside-courses|--flipside-peer|--flipside-protocol input.dll [--relay Flipside.Server.dll] [--fixture track1-dual.inputs] [--native-pair] [--target x64|x86] [--variant name] [--prebuilt|--diagnostics] [--play|--resize] [--frames N] [--require-title] [--auto|--backends Direct3D11,Direct3D12,Vulkan,OpenGL]");
             }
         }
         if (play && (framesSpecified || requireTitle)) throw new ArgumentException("Gameplay tests control the frame limit and check rendering independently.");
+        if (prebuilt && options.Contains("--diagnostics"))
+            throw new ArgumentException("--diagnostics controls compilation. It cannot change a --prebuilt image.");
         if ((online || peer || protocol) && !File.Exists(relay)) throw new ArgumentException("Provide --relay with the path to Flipside.Server.dll.");
         if (peer && !File.Exists(fixture)) throw new ArgumentException("Provide --fixture with the track1-dual.inputs recording.");
         if (backends.Any(name => !Drivers.ContainsKey(name))) throw new ArgumentException("Invalid backend.");
@@ -252,7 +258,8 @@ internal static partial class FlipsideAcceptance
         {
             string cmake = CMake(root);
             Console.WriteLine("Building native Release executable...");
-            var configure = Run(root, cmake, ["-S", output, "-B", build, "-A", target == "x64" ? "x64" : "Win32", "-DWINDAOT_DIAGNOSTICS=ON"]);
+            var configure = Run(root, cmake, ["-S", output, "-B", build, "-A", target == "x64" ? "x64" : "Win32",
+                "-DWINDAOT_GC_STATS=OFF", "-DWINDAOT_DIAGNOSTICS=" + (diagnostics ? "ON" : "OFF")]);
             var compile = Run(root, cmake, ["--build", build, "--config", "Release", "--target", "program", "-j", "4"],
                 timeout: 3_600_000);
             File.WriteAllText(Path.Combine(work, "msvc.log"), configure.Output + configure.Error + compile.Output + compile.Error);
@@ -317,6 +324,7 @@ internal static partial class FlipsideAcceptance
             dependencies = Directory.EnumerateFiles(Path.GetDirectoryName(dll)!, "*.dll")
                 .Order(StringComparer.Ordinal).Select(p => new { file = Path.GetFileName(p), sha256 = FileHash(p) }).ToArray(),
             prebuilt,
+            diagnostics = prebuilt ? (bool?)null : diagnostics,
             play,
             resize,
             compiler = prebuilt ? null : new { file = Path.GetFileName(tool), sha256 = compilerHash },
