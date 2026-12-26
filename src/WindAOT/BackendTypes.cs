@@ -9,6 +9,11 @@ internal static class BackendTypes
         ["System.Collections.Concurrent.ConcurrentQueue`1"] = "WindAOT.Managed.ConcurrentFifo`1",
         ["System.Collections.Frozen.FrozenDictionary"] = "WindAOT.Managed.ImmutableMaps",
         ["System.Collections.Frozen.FrozenDictionary`2"] = "WindAOT.Managed.ImmutableMap`2",
+        ["System.Drawing.Bitmap"] = "WindAOT.Managed.Drawing.Bitmap",
+        ["System.Drawing.Image"] = "WindAOT.Managed.Drawing.Image",
+        ["System.Drawing.Graphics"] = "WindAOT.Managed.Drawing.Graphics",
+        ["System.Drawing.Imaging.BitmapData"] = "WindAOT.Managed.Drawing.BitmapData",
+        ["System.Drawing.Imaging.ImageFormat"] = "WindAOT.Managed.Drawing.ImageFormat",
         ["System.Lazy`1"] = "WindAOT.Managed.Deferred`1",
         ["System.Net.WebSockets.ClientWebSocket"] = "WindAOT.Managed.ClientTransport",
         ["System.Net.WebSockets.WebSocket"] = "WindAOT.Managed.Transport",
@@ -73,5 +78,10 @@ internal static class BackendTypes
         ["System.Xml.XmlReaderSettings"] = "WindAOT.Managed.ReaderSettings",
     };
 
-    internal static readonly Dictionary<string, string> Originals = Names.ToDictionary(p => p.Value, p => p.Key);
+    internal static readonly Dictionary<string, string> Originals = new(Names.ToDictionary(p => p.Value, p => p.Key))
+    {
+        // Signature aliases only. Keep the input assembly's enum definitions.
+        ["WindAOT.Managed.Drawing.PixelFormat"] = "System.Drawing.Imaging.PixelFormat",
+        ["WindAOT.Managed.Drawing.ImageLockMode"] = "System.Drawing.Imaging.ImageLockMode",
+    };
 }
