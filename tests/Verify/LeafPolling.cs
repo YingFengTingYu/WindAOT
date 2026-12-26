@@ -12,10 +12,17 @@ internal static partial class Program
         var root = manifest.RootElement;
         string[] sources = root.GetProperty("files").EnumerateObject()
             .Select(f => f.Name).Where(name => name.EndsWith(".cpp", StringComparison.Ordinal)).ToArray();
-        var step = root.GetProperty("methods").EnumerateArray()
-            .Single(m => m.GetProperty("method").GetString() == "LeafPolling::Advance(System.Int32)");
-        string call = "leaf_" + step.GetProperty("symbol").GetString() + "(";
-        Assert(sources.Any(name => File.ReadAllText(Path.Combine(directory, name)).Contains(call, StringComparison.Ordinal)),
+        string Symbol(string method) => root.GetProperty("methods").EnumerateArray()
+            .Single(m => m.GetProperty("method").GetString() == $"LeafPolling::{method}(System.Int32)")
+            .GetProperty("symbol").GetString()!;
+        string header = File.ReadAllText(Path.Combine(directory, "program.hpp"));
+        string code = string.Join('\n', sources.Select(name => File.ReadAllText(Path.Combine(directory, name))));
+        string published = Symbol("Published");
+        string signature = "WA_API WA_NOINLINE uint32_t " + published + "(";
+        Assert(header.Contains(signature, StringComparison.Ordinal) && code.Contains(signature, StringComparison.Ordinal) &&
+            !header.Contains("leaf_" + published + "(", StringComparison.Ordinal),
+            "NoInlining must reach both the declaration and definition and prevent leaf specialization.");
+        Assert(code.Contains("leaf_" + Symbol("Advance") + "(", StringComparison.Ordinal),
             "The Windows polling test must exercise an inlined call.");
         tools.Msvc(directory, sources, diagnostics: false);
         var executable = Path.Combine(directory, "program.exe");
