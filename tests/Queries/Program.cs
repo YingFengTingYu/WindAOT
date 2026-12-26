@@ -63,6 +63,7 @@ static class Program
 
     private static void Main()
     {
+        SortedQueries.Run();
         Arithmetic();
         var pairs = new List<Pair> { new(2), new(7) };
         VariantViews(pairs);
