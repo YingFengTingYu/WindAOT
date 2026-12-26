@@ -2,7 +2,7 @@
 
 > 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
 
-Windows x64，使用 [coreclr-full 的固定提交](https://github.com/focus-creative-games/leanclr/tree/7cc5628b546b70b304b6da4470a0f5ccabf6bb5f)。需要 PowerShell 7.2+、Git、.NET SDK、.NET 10 x64 运行时以及包含 MSVC、Windows SDK、CMake 和 Ninja 的 VS C++ 工作负载。本机验证使用 SDK 11.0.101、Microsoft.NETCore.App 10.0.16、MSVC 19.52.37032。首次构建会还原 LeanAOT 的 NuGet 依赖。已有同一提交的干净检出时可传 `-LeanRoot`。
+Windows x64，使用 [coreclr-full 的固定提交](https://github.com/focus-creative-games/leanclr/tree/7cc5628b546b70b304b6da4470a0f5ccabf6bb5f)。需要 PowerShell 7.2+、Git、.NET SDK、.NET 10 x64 运行时以及包含 MSVC、Windows SDK、CMake 3.19+ 和 Ninja 的 VS C++ 工作负载。本机验证使用 SDK 11.0.101、Microsoft.NETCore.App 10.0.16、MSVC 19.52.37032。首次构建会还原 LeanAOT 的 NuGet 依赖。已有同一提交的干净检出时可传 `-LeanRoot`。
 
 ```powershell
 pwsh -File benchmarks/leanaot/Build.ps1 -FrozenRoot artifacts/r5
@@ -35,3 +35,12 @@ try {
 ```
 
 TSV 列依次为绑定方式、调用次数、程序集、十进制元数据令牌、类型与方法名。计数来自上游 PGO，只统计被记录的方法。原生内部调用不一定出现，带异常处理的方法可能在抛异常后转交解释器，不能把方法数折算成原生执行时间占比。
+
+本机按上述参数运行，四份记录的并集覆盖 Micro 的全部 19 个具体方法，均为 AOT。每次运行还记录了两个解释执行的 `Stopwatch.GetTimestamp` 调用。计时源最终通过运行时绑定读取 Windows 计数器。
+
+| 样本 | 诊断版观察到的调用 |
+|---|---|
+| fixed | `Program.Fixed` 为 AOT。Int128 和 UInt128 的乘法、除法各执行 1024 次，均走解释器 |
+| dispatch | 四个 `Apply` 分别执行 176、290、391 和 167 次，合计 1024 次 AOT |
+| alloc | `Cell` 构造 1024 次和 `Fold` 1 次均为 AOT |
+| live | `Cell` 构造 1153 次和 `Interior` 1 次均为 AOT。托管 `GC.Collect` 入口执行 1 次，走解释器 |

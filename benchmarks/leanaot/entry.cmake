@@ -68,6 +68,11 @@ function(wind_bench_entry)
     string(REPLACE "Entry method must have no parameters"
                    "Expected int Main(string[])" host "${host}")
     string(REPLACE "auto invoke_result = vm::Runtime::invoke_array_arguments_with_run_cctor(entry_method, nullptr, nullptr);" [=[
+    using E = metadata::RtElementType;
+    auto* param = entry_method->parameters[0];
+    if (param->is_by_ref() || param->ele_type != E::SZArray || param->data.element_type->ele_type != E::String ||
+        entry_method->return_type->is_by_ref() || entry_method->return_type->ele_type != E::I4)
+        return report_error("Expected int Main(string[])");
     auto* original = vm::Environment::get_command_line_args();
     const int count = static_cast<int>(dll_args.size());
     if (!original || original->length != count + 1)
@@ -86,10 +91,12 @@ function(wind_bench_entry)
     for (const auto& call : calls)
     {
         const auto* m = call.method;
+        using Backend = metadata::RtInvokerType;
         const auto type = m->invoker_type;
-        const char* backend = type == metadata::RtInvokerType::Aot ? "AOT" :
-                              type == metadata::RtInvokerType::Interpreter ? "IL" : "OTHER";
-        std::cerr << backend << '\t' << call.calls << '\t' << m->parent->image->get_name_no_ext()
+        const char* backend = type == Backend::Aot || type == Backend::AotVirtualAdjustThunk ? "AOT" :
+                              type == Backend::Interpreter || type == Backend::InterpreterVirtualAdjustThunk ? "IL" : "OTHER";
+        const char* module = m->parent->image ? m->parent->image->get_name_no_ext() : "?";
+        std::cerr << backend << '\t' << call.calls << '\t' << module
                   << '\t' << m->token << '\t' << m->parent->name << "::" << m->name << '\n';
     }
 #endif

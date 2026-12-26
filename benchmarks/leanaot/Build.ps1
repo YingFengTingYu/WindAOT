@@ -43,6 +43,7 @@ if ((git -C $LeanRoot rev-parse HEAD) -ne $pin -or (git -C $LeanRoot status --po
 }
 $dotnet = (Get-Command dotnet.exe).Source
 $tools = Join-Path $OutputRoot 'tools'
+$env:DOTNET_PROCESSOR_COUNT = "$Jobs"
 Invoke-Build $dotnet @('build',"$LeanRoot/src/leanaot/LeanAOT/LeanAOT.csproj",'-c','Release',
     "-m:$Jobs",'-p:UseSharedCompilation=false',"-p:LEANCLR_OUT_ROOT=$tools")
 $tool = (Resolve-Path "$tools/dotnet/LeanAOT/Release/net8.0/LeanAOT.dll").Path
@@ -80,8 +81,16 @@ foreach ($item in $suites) {
     if ($race) { Copy-Item -LiteralPath "$FrozenRoot/$item/wind-assets" -Destination $dir -Recurse }
     $gen = "$dir/generated"
     if (Test-Path -LiteralPath $gen) { throw "LeanAOT requires a new output path: $gen" }
-    $options = @($tool,'--leanaot-runtime-api-profile','coreclr-net10','-d',$dir,'-d',$RuntimeDir,'-a',$name,'-o',$gen)
-    if ($race) { $options += @('-a','Flipside.Game','--leanaot-max-generic-depth',"$RaceGenericDepth") }
+    $assemblies = @($name)
+    $options = @($tool,'--leanaot-runtime-api-profile','coreclr-net10','-d',$dir,'-d',$RuntimeDir,'-o',$gen)
+    if ($race) {
+        $assemblies += 'Flipside.Game'
+        $options += @('--leanaot-max-generic-depth',"$RaceGenericDepth")
+        $entry.metadata.raceGenericDepth = $RaceGenericDepth
+        $entry.metadata.gameSha256 = Get-Sha "$dir/Flipside.Game.dll"
+        $entry.metadata.engineSha256 = Get-Sha "$dir/WindEngine.dll"
+    }
+    foreach ($assembly in $assemblies) { $options += @('-a',$assembly) }
     if ($Diagnostics) { $options += '--leanaot-enable-pgo-profile' }
     Invoke-Build $dotnet $options
     Invoke-Build cmake @('-S',"$LeanRoot/src/tests/aot-tester",'-B',$build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',
@@ -97,8 +106,7 @@ foreach ($item in $suites) {
     $entry[$item.ToLowerInvariant()] = [ordered]@{
         exe = $exe; args = $arguments + @($name,'--'); cwd = $dir; diagnostics = $Diagnostics.IsPresent
         inputSha256 = Get-Sha "$dir/$name.dll"; exeSha256 = Get-Sha $exe
-        report = "$gen/generic-aot-report.json"
-        assemblies = @($name) + @(if ($race) { 'Flipside.Game' })
+        report = "$gen/generic-aot-report.json"; assemblies = $assemblies
     }
 }
 $manifest = "$run/manifest.json"
