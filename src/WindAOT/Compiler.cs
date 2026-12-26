@@ -344,6 +344,8 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
         foreach (string e in RuntimeErrors)
             sb.AppendLine($"static constexpr uint32_t E_{e.Split('.').Last()} = {Describe(SystemType("System." + e)).Id};");
         sb.AppendLine(split ? SharedLinkage : LocalLinkage);
+        if (CountThreadAllocations) sb.AppendLine("#define WA_COUNT_THREAD_ALLOCATIONS 1");
+        if (CountTotalAllocations) sb.AppendLine("#define WA_COUNT_TOTAL_ALLOCATIONS 1");
         sb.AppendLine(RuntimeText.Heap);
         sb.AppendLine(RuntimeText.Numeric);
         if (layouts.ContainsKey("System.Int128") || layouts.ContainsKey("System.UInt128"))

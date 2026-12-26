@@ -53,6 +53,12 @@ internal static partial class RuntimeText
         WA_STATE Object out_of_memory WA_INIT({nullptr, nullptr, 0, E_OutOfMemoryException, 0, nullptr, false});
         WA_STATE size_t live_bytes WA_INIT(0);
         WA_STATE size_t next_collection WA_INIT(64 * 1024);
+        #if defined(WA_COUNT_THREAD_ALLOCATIONS)
+        WA_STATE WA_LOCAL uint64_t thread_allocated_bytes WA_INIT(0);
+        #endif
+        #if defined(WA_COUNT_TOTAL_ALLOCATIONS)
+        WA_STATE uint64_t total_allocated_bytes WA_INIT(0);
+        #endif
         #if defined(WINDAOT_INTERIOR_RANGE) && WINDAOT_INTERIOR_RANGE
         #define WA_INTERIOR_RANGE 1
         // Conservative inclusive bounds. Holes and freed blocks can only cost
@@ -294,6 +300,14 @@ internal static partial class RuntimeText
             Ref r = new(memory) Object{heap, nullptr, bytes, type, length, nullptr, false};
             live_bytes += size;
             heap = r;
+            // Count logical managed allocations, including reused storage.
+            // Neither sweep nor a full collection subtracts from these totals.
+        #if defined(WA_COUNT_THREAD_ALLOCATIONS)
+            thread_allocated_bytes += size;
+        #endif
+        #if defined(WA_COUNT_TOTAL_ALLOCATIONS)
+            total_allocated_bytes += size;
+        #endif
         #if defined(WA_INTERIOR_RANGE)
             const uintptr_t base = reinterpret_cast<uintptr_t>(data(r));
             const uintptr_t end = bytes > UINTPTR_MAX - base ? UINTPTR_MAX : base + bytes;

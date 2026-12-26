@@ -4,6 +4,9 @@ namespace WindAOT;
 
 internal sealed partial class Compiler
 {
+    internal bool CountThreadAllocations { get; set; }
+    internal bool CountTotalAllocations { get; set; }
+
     internal string InvokeFor(TypeReference type) =>
         DelegateInvoke(type.Definition().Methods.Single(m => m.Name == "Invoke"), new Binding(type));
 }
@@ -32,6 +35,20 @@ internal sealed partial class MethodEmitter
         if (owner == "System.Threading.Tasks.TaskScheduler" && name == "get_Default") return Return(c.Shared(result));
         if (owner == "System.GC")
         {
+            if (name == "GetAllocatedBytesForCurrentThread" && p.Length == 0)
+            {
+                c.CountThreadAllocations = true;
+                Push(result, "thread_allocated_bytes");
+                return true;
+            }
+            if (name == "GetTotalAllocatedBytes" && p.Length == 1 && p[0].MetadataType == MetadataType.Boolean)
+            {
+                // All managed allocation happens under the Windows heap gate,
+                // so the exact counter serves both precision requests.
+                c.CountTotalAllocations = true;
+                Push(result, "total_allocated_bytes");
+                return true;
+            }
             if (name == "GetTotalMemory")
             {
                 Line($"if ({X()}) collect();");

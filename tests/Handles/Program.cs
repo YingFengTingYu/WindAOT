@@ -60,6 +60,7 @@ f -= Print;
 f!(7);
 foreach (var fn in Delegate.EnumerateInvocationList(f)) fn(1);
 Console.WriteLine(f.GetInvocationList().Length);
+AllocationCounts.Check();
 static void Print(int v) => Console.WriteLine(-v);
 delegate uint QueryProcess();
 readonly struct Receiver(int v)
