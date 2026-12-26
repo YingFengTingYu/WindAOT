@@ -81,6 +81,7 @@ using (var target = new MemoryStream())
 }
 
 JsonWriting.Check();
+JsonContextWriting.Check(model);
 
 internal sealed record Scene(int Id, Sprite[] Sprites, Mode Mode, Config Config, List<string> Labels);
 internal readonly record struct Sprite(string Name, float X, float Opacity = 1);
