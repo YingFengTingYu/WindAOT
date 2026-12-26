@@ -14,7 +14,12 @@ internal sealed partial class Compiler
     {
         if (CheckOnly || Trace) return false;
         var method = target.Definition;
-        if ((method.ImplAttributes & MethodImplAttributes.AggressiveInlining) == 0) return false;
+        // Small user-defined conversions and comparisons often need a
+        // constructor or a property read, which disqualifies a simple leaf.
+        // Subject them to the same side-effect checks as a hinted helper.
+        if ((method.ImplAttributes & MethodImplAttributes.AggressiveInlining) == 0 &&
+            !(method.IsSpecialName && method.Name.StartsWith("op_", StringComparison.Ordinal) &&
+              method.Body.CodeSize <= 64)) return false;
         if (!valuePaths.TryGetValue(target.Id, out string? code))
         {
             if (method.IsStatic && method.DeclaringType.IsValueType && method.DeclaringType.IsBeforeFieldInit &&

@@ -87,6 +87,17 @@ struct Amount
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static int Read(Amount value, bool indirect) =>
         indirect ? Address(in value) : value.Raw + 2;
+
+    public static implicit operator Amount(int raw) => new(raw);
+
+    public static Amount operator +(Amount left, Amount right)
+    {
+        left.Increment();
+        return right.Raw == 0 ? new Amount(Slow(left.Raw)) : new Amount(left.Raw + right.Raw);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static Amount operator -(Amount value) => new(-value.Raw);
 }
 
 static class Program
@@ -247,6 +258,11 @@ static class Program
         catch (InvalidOperationException) { Console.WriteLine(Amount.SlowCalls); }
         Console.WriteLine(Amount.Read(amount, false));
         Console.WriteLine(Amount.Read(amount, true));
+        Console.WriteLine((amount + 3).Raw);
+        Console.WriteLine((amount + 0).Raw);
+        try { Console.WriteLine((-amount + 0).Raw); }
+        catch (InvalidOperationException) { Console.WriteLine(Amount.SlowCalls); }
+        Console.WriteLine(amount.Raw);
         Console.WriteLine((IntPtr.Size == 8 ? Word64() : Word32()) == UIntPtr.Size);
         Console.WriteLine((UIntPtr.Size != 4 ? Word64() : Word32()) == IntPtr.Size);
         Console.WriteLine(sizeof(Record));

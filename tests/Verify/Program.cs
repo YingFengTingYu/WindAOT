@@ -235,13 +235,17 @@ internal static partial class Program
         if (project is "Core" or "Net11")
         {
             string cpp = File.ReadAllText(Path.Combine(directory, "program.cpp"));
-            foreach (var name in new[] { "Amount::Add(", "Amount::Read(" })
+            foreach (var name in new[] { "Amount::Add(", "Amount::Read(", "Amount::op_Implicit(",
+                "Amount::op_Addition(", "Amount::op_UnaryNegation(" })
             {
                 var entry = json.GetProperty("methods").EnumerateArray().Single(m =>
                     m.GetProperty("method").GetString()!.Contains(name, StringComparison.Ordinal));
                 string helper = "try_" + entry.GetProperty("symbol").GetString() + "(";
-                Assert(cpp.Contains("if (!" + helper, StringComparison.Ordinal),
-                    $"Expected a guarded value path for {name}");
+                if (name == "Amount::op_UnaryNegation(")
+                    Assert(!cpp.Contains(helper, StringComparison.Ordinal), "NoInlining operator was specialized.");
+                else
+                    Assert(cpp.Contains("if (!" + helper, StringComparison.Ordinal),
+                        $"Expected a guarded value path for {name}");
             }
         }
         if (project == "Abi")
