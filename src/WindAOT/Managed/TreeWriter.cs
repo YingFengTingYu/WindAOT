@@ -2,12 +2,10 @@ using System.Text.Json;
 
 namespace WindAOT.Managed;
 
-// Stream-based Utf8JsonWriter for JsonNode.WriteTo. The default JSON encoder
-// escapes non-ASCII code units, so the staged bytes are already valid UTF-8.
-internal sealed class TreeWriter : IDisposable
+// Stream-based Utf8JsonWriter for JsonNode.WriteTo.
+internal sealed class TreeWriter : JsonText, IDisposable
 {
     private readonly Stream output;
-    private readonly MemoryStream buffer = new();
     private readonly JsonWriterOptions options;
     private readonly int depthLimit;
     private bool written;
@@ -23,48 +21,6 @@ internal sealed class TreeWriter : IDisposable
         depthLimit = options.MaxDepth == 0 ? 1000 : options.MaxDepth;
     }
 
-    private void Put(char c) => buffer.WriteByte((byte)c);
-    private void Ascii(string value)
-    {
-        for (int i = 0; i < value.Length; i++) Put(value[i]);
-    }
-    private void Escape(char c)
-    {
-        const string hex = "0123456789ABCDEF";
-        Ascii("\\u");
-        Put(hex[c >> 12]);
-        Put(hex[(c >> 8) & 15]);
-        Put(hex[(c >> 4) & 15]);
-        Put(hex[c & 15]);
-    }
-    private void Quoted(string value)
-    {
-        Put('"');
-        for (int i = 0; i < value.Length; i++)
-        {
-            char c = value[i];
-            switch (c)
-            {
-                case '\b': Ascii("\\b"); break;
-                case '\t': Ascii("\\t"); break;
-                case '\n': Ascii("\\n"); break;
-                case '\f': Ascii("\\f"); break;
-                case '\r': Ascii("\\r"); break;
-                case '\\': Ascii("\\\\"); break;
-                default:
-                    if (char.IsHighSurrogate(c) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
-                    {
-                        Escape(c);
-                        Escape(value[++i]);
-                    }
-                    else if (char.IsSurrogate(c)) Escape('\uFFFD');
-                    else if (c is < ' ' or > '~' or '"' or '&' or '\'' or '+' or '<' or '>' or '`') Escape(c);
-                    else Put(c);
-                    break;
-            }
-        }
-        Put('"');
-    }
     private void Indent(int level)
     {
         if (!options.Indented) return;

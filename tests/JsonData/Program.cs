@@ -80,6 +80,8 @@ using (var target = new MemoryStream())
     Console.WriteLine(saved["moved"] is JsonValue moved && moved.TryGetValue<int>(out var v) ? v : -1);
 }
 
+JsonWriting.Check();
+
 internal sealed record Scene(int Id, Sprite[] Sprites, Mode Mode, Config Config, List<string> Labels);
 internal readonly record struct Sprite(string Name, float X, float Opacity = 1);
 internal enum Mode { None, Fast }
