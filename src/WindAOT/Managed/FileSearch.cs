@@ -57,7 +57,7 @@ internal static class FileSearch
         {
             string relative = pending.Dequeue();
             string current = Path.Combine(root, relative);
-            nint handle = FindFirstFileW(Path.Combine(current, "*"), out var entry);
+            nint handle = FindFirstFileW(Files.NativePath(Path.Combine(current, "*")), out var entry);
             if (handle == -1)
             {
                 int code = Marshal.GetLastWin32Error();

@@ -16,14 +16,25 @@ internal static partial class RuntimeText
             Ref ex = native_error(type, code, nullptr);
             if (ex) { ex->length = uint32_t(HRESULT_FROM_WIN32(code)); error = ex; }
         }
+        // CreateDirectoryW reserves 12 characters below MAX_PATH on processes without long-path awareness.
+        static Text native_file_path(Text full) {
+            if (full.size() >= MAX_PATH - 12 && !device_path(full)) {
+                if (drive_path(full)) full.insert(0, L"\\\\?\\");
+                else full.replace(0, 2, L"\\\\?\\UNC\\");
+            }
+            return full;
+        }
+        static Ref native_file_path(Ref path) {
+            return path->length < MAX_PATH - 12 ? path : from_wide(native_file_path(wide(path)));
+        }
         static bool file_exists(const Text& path, bool directory) {
-            if (path.find_first_not_of(L' ') == Text::npos || path.find(L'\0') != Text::npos || (!directory && directory_sep(path.back()))) return false;
-            DWORD attributes = GetFileAttributesW(path.c_str());
+            if (path.empty() || (!directory && directory_sep(path.back()))) return false;
+            DWORD attributes = GetFileAttributesW(native_file_path(path).c_str());
             return attributes != INVALID_FILE_ATTRIBUTES && ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) == directory;
         }
-        static bool file_exists(Ref path, bool directory) { return file_exists(wide(path), directory); }
+        static bool file_exists(Ref path, bool directory) { return file_exists(absolute_path(path, false), directory); }
         static uint32_t file_attributes(Ref path) {
-            Text s = absolute_path(path);
+            Text s = native_file_path(absolute_path(path));
             if (error) return 0;
             DWORD attributes = GetFileAttributesW(s.c_str());
             if (attributes == INVALID_FILE_ATTRIBUTES) io_failure(GetLastError());
@@ -48,7 +59,7 @@ internal static partial class RuntimeText
         }
         static Ref file_info(uint32_t type, Ref path, bool directory, bool make) {
             Text s = absolute_path(path);
-            if (error || (make && !ensure_directory(s))) return nullptr;
+            if (error || (make && !ensure_directory(native_file_path(s)))) return nullptr;
             Ref r = allocate(type, 0);
             if (r) set_resource(r, new FileInfoData(s, directory));
             return r;
@@ -69,7 +80,8 @@ internal static partial class RuntimeText
         }
         static uint64_t file_attribute(Ref r, bool time) {
             WIN32_FILE_ATTRIBUTE_DATA info = {};
-            if (!GetFileAttributesExW(resource<FileInfoData>(r)->path.c_str(), GetFileExInfoStandard, &info)) {
+            Text path = native_file_path(resource<FileInfoData>(r)->path);
+            if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &info)) {
                 io_failure(GetLastError());
                 return 0;
             }
@@ -77,12 +89,14 @@ internal static partial class RuntimeText
             return (uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
         }
         static void delete_file(const Text& path) {
-            if (error || DeleteFileW(path.c_str())) return;
+            Text name = native_file_path(path);
+            if (error || DeleteFileW(name.c_str())) return;
             DWORD code = GetLastError();
             if (code != ERROR_FILE_NOT_FOUND) io_failure(code);
         }
         static void delete_directory(const Text& path) {
-            if (error || RemoveDirectoryW(path.c_str())) return;
+            Text name = native_file_path(path);
+            if (error || RemoveDirectoryW(name.c_str())) return;
             DWORD code = GetLastError();
             io_failure(code == ERROR_FILE_NOT_FOUND ? ERROR_PATH_NOT_FOUND : code);
         }
@@ -92,9 +106,9 @@ internal static partial class RuntimeText
             else delete_file(info->path);
         }
         static void move_file(Ref from, Ref to, bool overwrite) {
-            Text source = absolute_path(from);
+            Text source = native_file_path(absolute_path(from));
             if (error) return;
-            Text destination = absolute_path(to);
+            Text destination = native_file_path(absolute_path(to));
             if (!error && !MoveFileExW(source.c_str(), destination.c_str(), MOVEFILE_COPY_ALLOWED | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0)))
                 io_failure(GetLastError());
         }
