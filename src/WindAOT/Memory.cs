@@ -156,9 +156,14 @@ internal sealed partial class MethodEmitter
         _ => throw new Diagnostic($"Expected pointer, got {v.Type}.")
     };
 
-    private void Read(TypeReference type, string p, bool address = false)
+    private void KnownAddress(TypeReference type, string p, bool track) =>
+        stack.Add(Temp(new ByReferenceType(type), p, track) with { NonNull = true });
+
+    private void Read(TypeReference type, string p, bool checkedAddress = false)
     {
-        if (address) Push(new ByReferenceType(type), p);
+        // ldflda, ldelema, rectangular Address and unbox have already checked
+        // their receivers. Keep the interior root even when the address is known.
+        if (checkedAddress) KnownAddress(type, p, track: true);
         else Push(type, c.ReadValue(type, $"load<{c.Storage(type)}>({p})"));
     }
 
@@ -175,7 +180,7 @@ internal sealed partial class MethodEmitter
         {
             if (address && f.Resolve().RVA != 0)
             {
-                Push(new ByReferenceType(type), c.Rva(f));
+                KnownAddress(type, c.Rva(f), track: false);
                 return;
             }
             if (owner.Framework() && !c.FrameworkIL(owner))
@@ -209,12 +214,12 @@ internal sealed partial class MethodEmitter
             if (f.Resolve().RVA != 0)
             {
                 if (!address) throw new Diagnostic($"Direct access to RVA field '{f}' requires a typed view.");
-                Push(new ByReferenceType(type), c.Rva(f));
+                KnownAddress(type, c.Rva(f), track: false);
                 return;
             }
             string name = c.Global(owner, f, type);
             if (store) Line($"{name} = {As(Pop(), type)};");
-            else if (address) Push(new ByReferenceType(type), $"addr({name})");
+            else if (address) KnownAddress(type, $"addr({name})", track: false);
             else Push(type, c.ReadValue(type, name));
             return;
         }
