@@ -136,9 +136,12 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
         return x.Name;
     }
 
-    internal string Prototype(MethodPlan plan, bool leaf = false) =>
-        $"{(leaf ? "static inline" : "WA_API")} {Cpp(plan.Result)} {(leaf ? "leaf_" : EntryConvention(plan.Definition))}{plan.Name}(" +
-        string.Join(", ", plan.Arguments.Select((t, i) => $"{Storage(t)} a{i}")) + ")";
+    internal string Prototype(MethodPlan plan, bool leaf = false)
+    {
+        string qualifier = leaf ? "static inline" : plan.Definition.NoInlining ? "WA_API WA_NOINLINE" : "WA_API";
+        return $"{qualifier} {Cpp(plan.Result)} {(leaf ? "leaf_" : EntryConvention(plan.Definition))}{plan.Name}(" +
+            string.Join(", ", plan.Arguments.Select((t, i) => $"{Storage(t)} a{i}")) + ")";
+    }
 
     private MethodPlan Entry(string? name)
     {
@@ -322,6 +325,13 @@ internal sealed partial class Compiler(ModuleDefinition module, Target target, b
             #include <new>
             #include <type_traits>
             #include <limits>
+            #if defined(_MSC_VER)
+            #define WA_NOINLINE __declspec(noinline)
+            #elif defined(__GNUC__) || defined(__clang__)
+            #define WA_NOINLINE __attribute__((__noinline__))
+            #else
+            #define WA_NOINLINE
+            #endif
             #if defined(_MSC_VER) && defined(_M_X64) && !defined(_M_ARM64EC) && !defined(WINDAOT_PORTABLE_MATH)
             #include <intrin.h>
             #if _MSC_VER >= 1920 && !defined(__clang__)

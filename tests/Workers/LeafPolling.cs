@@ -1,8 +1,13 @@
+using System.Runtime.CompilerServices;
+
 internal static class LeafPolling
 {
     private sealed class Flag { public int Value; }
 
     private static int Advance(int count) => count + 1;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool Published(int value) => value != 0;
 
     private static bool Spin(Flag flag)
     {
@@ -11,7 +16,8 @@ internal static class LeafPolling
         int count = 0;
         while (Volatile.Read(ref flag.Value) == 0 && count < 100_000_000)
             count = Advance(count);
-        return Volatile.Read(ref flag.Value) != 0;
+        // Take the snapshot before entering a method that can yield the heap lock.
+        return Published(Volatile.Read(ref flag.Value));
     }
 
     private static bool SpinWithoutCalls(Flag flag)
