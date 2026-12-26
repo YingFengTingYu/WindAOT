@@ -21,7 +21,8 @@ internal sealed partial class Compiler
         writer = type switch
         {
             { MetadataType: MetadataType.Object } => "json_object",
-            _ when JsonScalar(type) is { } scalar => Helper(scalar),
+            _ when JsonScalar(type) is { } scalar => type.MetadataType == MetadataType.ValueType
+                ? JsonEnumWriter(type, Helper(scalar)) : Helper(scalar),
             ArrayType { IsVector: true, ElementType.MetadataType: MetadataType.Byte } => Helper("Bytes"),
             ArrayType { IsVector: true } vector => Helper("Vector", vector.ElementType),
             GenericInstanceType g when Meta.List(type) => Helper("Sequence", g.GenericArguments[0]),
@@ -39,7 +40,12 @@ internal sealed partial class Compiler
         var raw = Underlying(type);
         // Underlying caches by metadata key. Distinct references can describe
         // the same non-enum struct, even when they came from different modules.
-        if (type.MetadataType != raw.MetadataType) CheckJsonAttributes(type.Definition());
+        if (type.MetadataType != raw.MetadataType)
+        {
+            CheckJsonAttributes(type.Definition());
+            foreach (var field in type.Definition().Fields.Where(f => f.IsLiteral))
+                CheckJsonAttributes(field);
+        }
         return raw.MetadataType switch
         {
             MetadataType.String => "String",
@@ -53,6 +59,20 @@ internal sealed partial class Compiler
             MetadataType.Double => "Double",
             _ => null
         };
+    }
+
+    private string JsonEnumWriter(TypeReference type, string number)
+    {
+        var named = SupportMethod("JsonOutput", [], "TryEnumName", type);
+        string writer = "json_" + EnumLabel(type);
+        string prototype = $"WA_API void {writer}(Ref output, {Storage(type)} value)";
+        valueBodies.Add((prototype, $$"""
+            {{prototype}} {
+                if ({{named.Name}}(output, value) || error) return;
+                {{number}}(output, {{ReadValue(type, "value")}});
+            }
+            """));
+        return writer;
     }
 
     private static void CheckJsonAttributes(ICustomAttributeProvider item, params string[] allowed)

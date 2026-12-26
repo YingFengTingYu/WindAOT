@@ -71,21 +71,33 @@ internal sealed partial class MethodEmitter
                 }
                 break;
             case "System.Text.Json.Serialization.JsonSerializerContext":
-                if (name == ".ctor" && !create)
+                if (name == ".ctor" && !create && p.Length == 1)
                 {
-                    Line($"store<Ref>(data({r}), {X()});");
+                    // A parameterless generated context passes null. Its options
+                    // use the framework defaults, unlike the generated Default
+                    // instance which passes an explicit copy of the attribute options.
+                    var options = Temp(p[0], X());
+                    Line($"if (!{options.Name}) {options.Name} = allocate({c.Describe(p[0]).Name}, 0);");
+                    Check();
+                    Line($"store<Ref>(data({r}), {options.Name});");
                     bool enums = Method.DeclaringType.CustomAttributes.Any(attr =>
-                        attr.AttributeType.Name == "JsonSourceGenerationOptionsAttribute" &&
+                        attr.AttributeType.FullName == "System.Text.Json.Serialization.JsonSourceGenerationOptionsAttribute" &&
                         attr.Properties.Any(v => v.Name == "UseStringEnumConverter" && v.Argument.Value is true));
-                    Line($"if ({X()}) {X()}->length |= {(enums ? "10u" : "8u")};");
+                    Line($"{options.Name}->length |= {(enums ? "10u" : "8u")};");
                     return true;
                 }
                 if (name == "get_Options") return Return($"load<Ref>(data({r}))");
                 break;
             case "System.Text.Json.JsonSerializer" when name == "Serialize" && env.MethodArgs.Length == 1 &&
-                result.MetadataType == MetadataType.String && p.Length == 2 && p[1].FullName == "System.Text.Json.JsonSerializerOptions":
+                result.MetadataType == MetadataType.String && p.Length == 2:
+                if (p[1].FullName == "System.Text.Json.JsonSerializerOptions")
+                    Line($"if ({X(1)}) {X(1)}->length |= 8u;");
+                else if (p[1] is GenericInstanceType info &&
+                    info.ElementType.FullName == "System.Text.Json.Serialization.Metadata.JsonTypeInfo`1" &&
+                    info.GenericArguments[0].Key() == p[0].Key())
+                    Guard($"!{X(1)}", "ArgumentNullException");
+                else return false;
                 var serialize = c.SupportMethod("JsonOutput", [], "Serialize", p[0]);
-                Line($"if ({X(1)}) {X(1)}->length |= 8u;");
                 return Return($"{serialize.Name}({As(a[0], p[0])}, {X(1)} ? {X(1)}->length & ~8u : 0u)");
             case "System.Text.Json.JsonSerializer" when name == "Deserialize" && p.Length == 2 &&
                 (p[1].Name == "JsonTypeInfo`1" || p[1].FullName == "System.Text.Json.JsonSerializerOptions") &&

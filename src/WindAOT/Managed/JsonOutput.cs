@@ -10,11 +10,12 @@ internal sealed partial class JsonOutput(int flags) : JsonText
     private int depth;
     private bool first;
     private readonly bool camelCase = (flags & 1) != 0;
+    private readonly bool stringEnums = (flags & 2) != 0;
     private readonly bool indented = (flags & 4) != 0;
 
     internal static string Serialize<T>(T value, int flags)
     {
-        if ((flags & ~5) != 0)
+        if ((flags & ~7) != 0)
             throw new NotSupportedException("Unsupported JSON serialization options.");
         var output = new JsonOutput(flags);
         output.Write(value);
@@ -38,6 +39,15 @@ internal sealed partial class JsonOutput(int flags) : JsonText
         UInt64((ulong)(value < 0 ? unchecked(-value) : value));
     }
     internal void UInt64(ulong value) => Digits(value, 0, 21);
+    internal bool TryEnumName<T>(T value) where T : struct, Enum
+    {
+        if (!stringEnums) return false;
+        string name = value.ToString();
+        // The default string converter writes unnamed values as JSON numbers.
+        if (name.Length == 0 || name[0] == '-' || char.IsAsciiDigit(name[0])) return false;
+        Quoted(name);
+        return true;
+    }
     internal void Optional<T>(T? value) where T : struct
     {
         if (value.HasValue) Write(value.GetValueOrDefault());
