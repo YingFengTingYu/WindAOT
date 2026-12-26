@@ -17,8 +17,17 @@ internal static partial class RuntimeText
                 std::snprintf(buffer, capacity, "%.*G", p, double(value));
                 if (parse_decimal(buffer, value) == value) {
                     const char* e = std::strchr(buffer, 'E');
-                    if (e && e[1] == '+' && std::atoi(e + 1) < digits)
-                        std::snprintf(buffer, capacity, "%.0f", double(value));
+                    if (e && e[1] == '+' && std::atoi(e + 1) < digits) {
+                        // Preserve the shortest round-tripping decimal. Printing
+                        // the binary value again with %.0f can add spurious digits.
+                        const int width = std::atoi(e + 1) + 1;
+                        char* start = buffer + (buffer[0] == '-');
+                        char* out = start;
+                        for (const char* in = start; in < e; ++in)
+                            if (*in != '.') *out++ = *in;
+                        while (out < start + width) *out++ = '0';
+                        *out = 0;
+                    }
                     break;
                 }
             }
@@ -40,14 +49,26 @@ internal static partial class RuntimeText
             }
             return result;
         }
+        template<size_t N> static Ref grouped_decimal(const char (&text)[N]) {
+            char result[N + N / 3 + 1];
+            size_t first = text[0] == '-' ? 1 : 0, end = first, n = 0;
+            while (text[end] >= '0' && text[end] <= '9') ++end;
+            for (size_t i = 0; text[i]; ++i) {
+                if (i > first && i < end && (end - i) % 3 == 0) result[n++] = ',';
+                result[n++] = text[i];
+            }
+            result[n] = 0;
+            return text_from_utf8(result);
+        }
         template<class F> static Ref decimal_string(F value, Ref format) {
             char buffer[430] = {};
             uint16_t code = format && format->length ? char_at(format, 0) : 'G';
-            if (code == 'f' || code == 'F') {
+            if (code == 'f' || code == 'F' || code == 'n' || code == 'N') {
                 int p = format_precision(format, 2);
                 if (error) return nullptr;
                 if (std::isfinite(value)) std::snprintf(buffer, sizeof(buffer), "%.*f", p, double(value));
                 else decimal_text(buffer, sizeof(buffer), value);
+                if (code == 'n' || code == 'N') return grouped_decimal(buffer);
             } else if ((code == 'G' || code == 'R' || code == 'g' || code == 'r') && (!format || format->length <= 1)) {
                 decimal_text(buffer, sizeof(buffer), value);
                 char* e = std::strchr(buffer, 'E');
@@ -64,12 +85,23 @@ internal static partial class RuntimeText
                     if (char_at(format, i) != '0') { raise(E_FormatException); return nullptr; }
                 precision = int(format->length);
                 code = 'D';
-            } else precision = format_precision(format, 1);
+            } else precision = format_precision(format, code == 'N' || code == 'n' || code == 'F' || code == 'f' ? 2 : 1);
             if (error) return nullptr;
-            char buffer[120] = {};
+            char buffer[128] = {};
             if (code == 'X' || code == 'x') {
                 std::snprintf(buffer, sizeof(buffer), code == 'X' ? "%0*llX" : "%0*llx",
                     precision, static_cast<unsigned long long>(value));
+            } else if (code == 'n' || code == 'N' || code == 'f' || code == 'F') {
+                bool negative = is_signed && signed_bits(value) < 0;
+                U magnitude = negative ? U(0 - value) : value;
+                std::snprintf(buffer, sizeof(buffer), "%s%llu", negative ? "-" : "",
+                    static_cast<unsigned long long>(magnitude));
+                if (precision) {
+                    const size_t n = std::strlen(buffer);
+                    buffer[n] = '.';
+                    std::memset(buffer + n + 1, '0', size_t(precision));
+                }
+                if (code == 'n' || code == 'N') return grouped_decimal(buffer);
             } else if (code == 'D' || code == 'd' || ((code == 'G' || code == 'g') && format->length == 1)) {
                 if (is_signed) {
                     bool negative = signed_bits(value) < 0;

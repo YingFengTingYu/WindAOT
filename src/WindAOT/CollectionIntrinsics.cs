@@ -1,4 +1,5 @@
 using Mono.Cecil;
+using Mono.Cecil.Cil;
 
 namespace WindAOT;
 
@@ -54,6 +55,28 @@ internal sealed partial class MethodEmitter
         {
             int n = args.Length;
             string X(int i = 0) => args[i].Name;
+            if (n == 2 && method.Name is "op_Division" or "op_CheckedDivision" or "op_Modulus" or
+                "op_Multiply" or "op_CheckedMultiply" or "op_CheckedSubtraction" &&
+                result.Key() == constraintType.Key() && p[0].Key() == result.Key() && p[1].Key() == result.Key() &&
+                c.SizeOf(result) >= 4)
+            {
+                // LINQ Average and user-defined generic math use static
+                // interface calls even on primitive types. Share direct CIL
+                // lowering so overflow, unsigned bits and FP remainders agree.
+                bool fp = Floating(c.Category(result)), uns = !fp && !Signed(result);
+                var op = method.Name switch
+                {
+                    "op_Multiply" => Code.Mul,
+                    "op_CheckedMultiply" => fp ? Code.Mul : uns ? Code.Mul_Ovf_Un : Code.Mul_Ovf,
+                    "op_CheckedSubtraction" => fp ? Code.Sub : uns ? Code.Sub_Ovf_Un : Code.Sub_Ovf,
+                    "op_Modulus" => uns ? Code.Rem_Un : Code.Rem,
+                    _ => uns ? Code.Div_Un : Code.Div
+                };
+                stack.AddRange(args);
+                Binary(op);
+                stack[^1] = stack[^1] with { Type = result };
+                return true;
+            }
             string? operation = method.Name switch
             {
                 "op_GreaterThan" => $"{c.ValueOp("order", p[0], X(), X(1))} > 0",
