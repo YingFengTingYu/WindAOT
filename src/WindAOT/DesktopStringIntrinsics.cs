@@ -28,12 +28,28 @@ internal sealed partial class MethodEmitter
         if (owner == "System.Enum")
         {
             if (name == "HasFlag") return Return($"has_flag({r}, {X()})");
+            if (name == "Parse" && p[0].FullName == "System.Type" && p[1].MetadataType == MetadataType.String)
+            {
+                c.EnumParseBoxing = true;
+                return Return($"enum_parse_boxed({X()}, {X(1)}, {(a.Length == 3 ? X(2) : "false")})");
+            }
             if (env.MethodArgs.Length == 1)
             {
                 var t = env.MethodArgs[0];
                 if (name == "IsDefined" && p.Length == 1)
                     return Return($"enum_defined({c.EnumLabel(t)}, uint64_t({As(a[0], t)}))");
                 if (name == "GetValues") return Return($"enum_values<{c.Storage(t)}>({c.EnumLabel(t)}, {c.Describe(result).Name})");
+                if (name == "Parse" && p[0].MetadataType == MetadataType.String)
+                {
+                    if (!t.Definition().IsEnum)
+                    {
+                        Guard($"!{X()}", "ArgumentNullException");
+                        Guard("true", "ArgumentException");
+                        stack.Add(Temp(result));
+                        return true;
+                    }
+                    return Return(c.ReadValue(t, $"enum_value<{c.Storage(t)}>({c.EnumLabel(t)}, {X()}, {(a.Length == 2 ? X(1) : "false")})"));
+                }
                 if (name == "TryParse" && p[0].MetadataType == MetadataType.String)
                     return Return($"enum_try<{c.Storage(t)}>({c.EnumLabel(t)}, {X()}, {(a.Length == 3 ? X(1) : "false")}, {Pointer(a[^1])})");
             }

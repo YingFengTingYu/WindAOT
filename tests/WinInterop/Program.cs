@@ -33,10 +33,66 @@ static unsafe class Program
     }
 
     private enum Interval : sbyte { Negative = -2, Low = 0, High = 5, Alias = High }
+    [Flags]
+    private enum Access : ulong { Read = 1, Write = 2, Édit = 4, Top = 1UL << 63 }
+    private enum Signed : long { }
+
+    private static object ParseBoxed(Type type, string text) => Enum.Parse(type, text, true);
+
+    private static void ParseFailures<T>(string text) where T : struct
+    {
+        for (int i = 0; i < 2; ++i)
+        {
+            try
+            {
+                if (i == 0) _ = Enum.Parse<T>(text);
+                else _ = Enum.Parse(typeof(T), text);
+                Console.WriteLine("unexpected success");
+            }
+            catch (ArgumentNullException) { Console.WriteLine("null"); }
+            catch (ArgumentException) { Console.WriteLine("invalid"); }
+            catch (OverflowException) { Console.WriteLine("overflow"); }
+        }
+    }
+
+    private static void ParseEnums()
+    {
+        Console.WriteLine((int)Enum.Parse<Interval>(" Negative "));
+        Console.WriteLine((int)Enum.Parse<Interval>("-128"));
+        Console.WriteLine((int)Enum.Parse<Interval>("+127"));
+        Console.WriteLine((long)Enum.Parse<Signed>("-9223372036854775808"));
+        Console.WriteLine((ulong)Enum.Parse<Access>("  rEaD, WRITE , édit, top ", true));
+        Console.WriteLine((ulong)Enum.Parse<Access>("18446744073709551615"));
+        Console.WriteLine((ulong)Enum.Parse<Access>("-0"));
+        Console.WriteLine((int)(Interval)Enum.Parse(typeof(Interval), "Alias"));
+        object bits = ParseBoxed(typeof(Access), "read, TOP");
+        Console.WriteLine(bits.GetType() == typeof(Access));
+        Console.WriteLine((ulong)(Access)bits);
+        Console.WriteLine((int)(Interval)ParseBoxed(typeof(Interval), "negative"));
+        Console.WriteLine((ulong)(Access)ParseBoxed(bits.GetType(), "18446744073709551615"));
+        Console.WriteLine(Enum.TryParse<Access>("READ,write", true, out var flags) && (ulong)flags == 3);
+        Console.WriteLine(!Enum.TryParse("Read,missing", out flags) && flags == 0);
+        Console.WriteLine(!Enum.TryParse("18446744073709551616", out flags) && flags == 0);
+        Console.WriteLine(!Enum.TryParse("read\0junk", true, out flags) && flags == 0);
+        ParseFailures<Interval>("negative");
+        ParseFailures<Interval>("128");
+        ParseFailures<Interval>("-129");
+        ParseFailures<Interval>("9999x");
+        ParseFailures<Access>("-1");
+        ParseFailures<Access>("18446744073709551616");
+        ParseFailures<Access>("Read,");
+        ParseFailures<Access>("Read, 2");
+        ParseFailures<Access>("  ");
+        ParseFailures<Access>(null!);
+        ParseFailures<int>("1");
+        try { _ = ParseBoxed(null!, "Read"); }
+        catch (ArgumentNullException) { Console.WriteLine("null type"); }
+    }
 
     static void Main()
     {
         ExtraInterop.Check();
+        ParseEnums();
         Console.WriteLine(Enum.IsDefined(Interval.Negative));
         Console.WriteLine(Enum.IsDefined((Interval)1));
         Console.WriteLine(Enum.IsDefined(Interval.Alias));
