@@ -262,6 +262,7 @@ internal static class Program
             }
         }
         var result = tools.Test(directory, library, argv);
+        if (!library) tools.CheckGcStats(project, result);
         Assert(expected == result.Output, $"{project}/{target} mismatch\nExpected:\n{expected}\nActual:\n{result.Output}");
         Console.WriteLine($"PASS {target} {project}: {json.GetProperty("methods").GetArrayLength()} methods, {expected.Count(x => x == '\n')} output lines");
     }
@@ -269,37 +270,38 @@ internal static class Program
     private static readonly string[] WindowsTests = ["WinInterop", "Workers", "Wide", "Queries", "Handles", "Transforms", "Streams",
         "AsyncFlow", "ComProvider", "Tracks", "JsonData", "Integrity", "Platform", "SocketFlow"];
 
-    private static void CheckWindows(string root, string[] projects, bool stress, string target)
+    private static void CheckWindows(string root, string[] projects, bool stress, string target, bool gcStats)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("The desktop tests require Windows.");
         Assert(target is "x64" or "x86", "Expected --targets x64 or x86.");
-        var tools = new NativeToolchain(target, false, null, stress, false, true);
+        var tools = new NativeToolchain(target, false, null, stress, false, true, gcStats);
         foreach (string project in projects)
         {
             Assert(WindowsTests.Contains(project), $"Unknown Windows test '{project}'.");
             var directory = Path.Combine(root, "windows", target, project);
             string dll = Assembly(project);
-            string size = project == "Queries" ? "80" : project == "Workers" ? "50" : "1000";
+            string size = project == "Queries" ? "80" : project == "Workers" ? (gcStats ? "5" : "50") : "1000";
             Compile(dll, directory, target, ["--platform", "windows", "--trace-il", "--unit-size", size]);
             using var metadata = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(directory, "windaot.json")));
             string[] sources = metadata.RootElement.GetProperty("files").EnumerateObject()
                 .Select(f => f.Name).Where(name => name.EndsWith(".cpp", StringComparison.Ordinal)).ToArray();
             Assert(project != "Queries" || sources.Length > 1, "Expected split method bodies.");
+            Assert(!gcStats || project != "Workers" || sources.Length > 1, "Expected shared GC statistics across method units.");
             tools.Msvc(directory, sources);
             var native = Path.Combine(directory, "program.exe");
             if (project == "SocketFlow")
-                Run(directory, "dotnet", [Assembly("Loopback"), dll, native]);
+                tools.CheckGcStats(project, Run(directory, "dotnet", [Assembly("Loopback"), dll, native]));
             else
             {
                 var expected = Run(directory, DesktopHost(target), [dll]);
-                var actual = Run(directory, native, []);
+                var actual = tools.CheckGcStats(project, Run(directory, native, []));
                 Assert(expected.Output == actual.Output && expected.Error == actual.Error,
                     $"{project} mismatch\nExpected:\n{expected.Output}{expected.Error}\nActual:\n{actual.Output}{actual.Error}");
                 if (project == "Workers")
                 {
                     for (int attempt = 0; attempt < 8; ++attempt)
                     {
-                        var failed = Run(directory, native, ["fail"], expected: 134, timeout: 10_000);
+                        var failed = tools.CheckGcStats(project, Run(directory, native, ["fail"], expected: 134, timeout: 10_000));
                         Assert(failed.Error.Contains("expected worker shutdown", StringComparison.Ordinal) &&
                             !failed.Error.Contains("Native exception", StringComparison.Ordinal),
                             "Unexpected worker shutdown: " + failed.Error);
@@ -345,7 +347,7 @@ internal static class Program
                 FlipsideAcceptance.RunSuite(Root, Assembly("WindAOT", "src"), Path.GetFullPath(dll), options, args[0]);
                 return 0;
             }
-            bool wsl = false, stress = false, sanitize = false, windows = false;
+            bool wsl = false, stress = false, sanitize = false, windows = false, gcStats = false;
             string? sysroot = null;
             string[] targets = OperatingSystem.IsWindows() ? ["x64", "x86"] : ["x64"];
             string[] projects = ["Smoke", "Core", "Dispatch", "Buffers", "Abi", "Collections", "Maps", "Numeric", "Physics"];
@@ -357,18 +359,21 @@ internal static class Program
                     case "--wsl": wsl = true; break;
                     case "--sanitize": sanitize = true; break;
                     case "--stress": stress = true; break;
+                    case "--gc-stats": gcStats = true; break;
                     case "--sysroot": sysroot = args[++i]; break;
                     case "--targets": targets = args[++i].Split(','); break;
                     case "--projects": projects = args[++i].Split(','); break;
                     default: throw new ArgumentException($"Unknown option: {args[i]}");
                 }
             }
+            string verifyRoot = Path.Combine(Root, "artifacts", "verify-v1");
+            if (gcStats) verifyRoot = Path.Combine(verifyRoot, "gc-stats");
             if (windows)
             {
                 if (wsl || sanitize) throw new ArgumentException("--windows selects MSVC.");
                 foreach (var winTarget in targets)
-                    CheckWindows(Path.Combine(Root, "artifacts", "verify-v1", Configuration),
-                        args.Contains("--projects") ? projects : WindowsTests, stress, winTarget);
+                    CheckWindows(Path.Combine(verifyRoot, Configuration),
+                        args.Contains("--projects") ? projects : WindowsTests, stress, winTarget, gcStats);
                 return 0;
             }
             foreach (var project in projects)
@@ -376,11 +381,11 @@ internal static class Program
                     "Numeric" or "Wide" or "Physics" or "EngineProbe" or "Net11" or "FlipsidePortable", $"Unknown test project '{project}'.");
             foreach (var target in targets)
                 Assert(target is "x64" or "x86" or "arm32" or "arm64" or "ppc32" or "ppc64", $"Unknown test target '{target}'.");
-            var dir = Path.Combine(Root, "artifacts", "verify-v1", sanitize ? "asan" : wsl ? "wsl" : "host", Configuration);
+            var dir = Path.Combine(verifyRoot, sanitize ? "asan" : wsl ? "wsl" : "host", Configuration);
             Reject(Path.Combine(dir, "negative"));
             foreach (var target in targets)
             {
-                var tools = new NativeToolchain(target, wsl, sysroot, stress, sanitize);
+                var tools = new NativeToolchain(target, wsl, sysroot, stress, sanitize, gcStats: gcStats);
                 foreach (var project in projects) Check(project, target, dir, tools);
             }
             return 0;

@@ -1,7 +1,11 @@
 using static ProcessRunner;
 
-internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, bool stress, bool sanitize, bool windows = false)
+internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, bool stress, bool sanitize,
+    bool windows = false, bool gcStats = false)
 {
+    internal Result CheckGcStats(string project, Result result) =>
+        gcStats ? GcStats.Check(project, result, windows, stress) : result;
+
     private static string Latest(string path, string marker)
         => Directory.GetDirectories(path)
             .Where(p => File.Exists(Path.Combine(p, marker)))
@@ -32,6 +36,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
             args.AddRange(["/bigobj", "/DWINDAOT_DIAGNOSTICS", "ole32.lib", "oleaut32.lib", "user32.lib", "advapi32.lib",
                 "shell32.lib", "shlwapi.lib", "xmllite.lib", "bcrypt.lib", "uuid.lib", "urlmon.lib", "winhttp.lib"]);
         if (stress) args.Add("/DWINDAOT_GC_STRESS");
+        if (gcStats) args.Add("/DWINDAOT_GC_STATS=1");
         Run(cwd, Path.Combine(bin, "cl.exe"), args.Concat(sources), env);
     }
 
@@ -71,6 +76,7 @@ internal sealed class NativeToolchain(string target, bool wsl, string? sysroot, 
         };
         var flags = new List<string> { "-std=c++11", "-pedantic-errors", "-fno-exceptions", "-fno-rtti", "-ffp-contract=off", "-O2" };
         if (stress) flags.Add("-DWINDAOT_GC_STRESS");
+        if (gcStats) flags.Add("-DWINDAOT_GC_STATS=1");
         if (sysroot != null) flags.Add("--sysroot=" + sysroot);
         if (sanitize)
         {
