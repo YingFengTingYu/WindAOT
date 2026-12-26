@@ -34,7 +34,10 @@ internal sealed partial class Compiler
         string name = site.Method.Name;
         if (ArrayInterfaces.Contains(type))
             site.ArrayMethod = SupportMethod("ArrayView`1", [item], name);
-        if (type is "System.Collections.Generic.IEqualityComparer`1" or "System.Collections.Generic.IComparer`1")
+        // Comparer<T>.Default has no managed subclass in the target. Only use
+        // the intrinsic ordering after trying real overrides and delegate comparers.
+        if (type is "System.Collections.Generic.IEqualityComparer`1" or "System.Collections.Generic.IComparer`1" or
+            "System.Collections.Generic.Comparer`1")
         {
             var op = name switch { "Equals" => "eq", "GetHashCode" => "hash", "Compare" => "order", _ => null };
             if (op != null)
