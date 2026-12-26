@@ -76,10 +76,12 @@ internal sealed partial class MethodEmitter
                 stack.Add(product);
                 return true;
             case "BigMul" when p.Length == 3:
+                NotNull(a[2]);
                 return Return($"big_mul({X()}, {X(1)}, {Pointer(a[2])}, {(Signed(p[0]) ? "true" : "false")})");
             case "DivRem" when p.Length == 3:
                 var q = Temp(result, $"divide({X()}, {X(1)}, false, false)");
                 Check();
+                NotNull(a[2]);
                 Line($"store<{c.Storage(result)}>({Pointer(a[2])}, {X()} - {q.Name} * {X(1)});");
                 stack.Add(q);
                 return true;

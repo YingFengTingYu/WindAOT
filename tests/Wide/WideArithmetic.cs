@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 // Emit a digest of both halves for differential testing against the .NET host.
@@ -56,6 +57,15 @@ internal static class WideArithmetic
     internal static void Check()
     {
         hash = 14695981039346656037UL;
+        try { Math.BigMul(-3L, 2L, out Unsafe.NullRef<long>()); }
+        catch (NullReferenceException) { Mix(21); }
+        try { Math.BigMul(3UL, 2UL, out Unsafe.NullRef<ulong>()); }
+        catch (NullReferenceException) { Mix(22); }
+        try { Math.DivRem(5, 2, out Unsafe.NullRef<int>()); }
+        catch (NullReferenceException) { Mix(23); }
+        // DivRem must compute the quotient before writing the remainder.
+        try { Math.DivRem(5L, 0L, out Unsafe.NullRef<long>()); }
+        catch (DivideByZeroException) { Mix(24); }
         UInt128 top = (UInt128)1 << 127, word = (UInt128)1 << 64;
         UInt128[] values = [0, 1, 2, 3, uint.MaxValue, (ulong)long.MaxValue, word >> 1, word - 1,
             word, word + 1, top - 1, top, top + 1, UInt128.MaxValue - 1, UInt128.MaxValue];
