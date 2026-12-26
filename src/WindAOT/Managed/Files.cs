@@ -55,6 +55,15 @@ internal static class Files
         int start = data.Length >= 3 && data[0] == 239 && data[1] == 187 && data[2] == 191 ? 3 : 0;
         return Encoding.UTF8.GetString(data, start, data.Length - start);
     }
+
+    internal static Exception Failure(int code, string? path) => code switch
+    {
+        2 => new FileNotFoundException("File not found.", path),
+        3 => new DirectoryNotFoundException(path),
+        5 => new UnauthorizedAccessException(path),
+        206 => new PathTooLongException(path),
+        _ => new IOException("Windows file operation failed.", unchecked((int)0x80070000) | code)
+    };
 }
 
 internal sealed class Lines : IDisposable
@@ -116,18 +125,7 @@ internal sealed unsafe class DiskStream : Stream
         if (mode == FileMode.Append) appendStart = Seek(0, SeekOrigin.End);
     }
 
-    private static Exception Failure(string? path = null)
-    {
-        int code = Marshal.GetLastWin32Error();
-        return code switch
-        {
-            2 => new FileNotFoundException("File not found.", path),
-            3 => new DirectoryNotFoundException(path),
-            5 => new UnauthorizedAccessException(path),
-            206 => new PathTooLongException(path),
-            _ => new IOException("Windows file operation failed.", unchecked((int)0x80070000) | code)
-        };
-    }
+    private static Exception Failure(string? path = null) => Files.Failure(Marshal.GetLastWin32Error(), path);
 
     public SafeFileHandle SafeFileHandle => handle;
     public override bool CanRead => !handle.IsClosed && (access & FileAccess.Read) != 0;

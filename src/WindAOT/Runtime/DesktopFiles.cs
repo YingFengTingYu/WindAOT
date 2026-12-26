@@ -5,7 +5,8 @@ internal static partial class RuntimeText
     internal const string DesktopFiles = """
         struct FileInfoData : Resource {
             Text path;
-            explicit FileInfoData(const Text& name) : path(name) {}
+            bool directory;
+            FileInfoData(const Text& name, bool dir) : path(name), directory(dir) {}
         };
         static void io_failure(DWORD code) {
             uint32_t type = code == ERROR_FILE_NOT_FOUND ? E_FileNotFoundException :
@@ -15,10 +16,18 @@ internal static partial class RuntimeText
             Ref ex = native_error(type, code, nullptr);
             if (ex) { ex->length = uint32_t(HRESULT_FROM_WIN32(code)); error = ex; }
         }
-        static bool file_exists(Ref path) {
-            if (!path || !path->length) return false;
-            DWORD attributes = GetFileAttributesW(wptr(path));
-            return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+        static bool file_exists(const Text& path, bool directory) {
+            if (path.find_first_not_of(L' ') == Text::npos || path.find(L'\0') != Text::npos || (!directory && directory_sep(path.back()))) return false;
+            DWORD attributes = GetFileAttributesW(path.c_str());
+            return attributes != INVALID_FILE_ATTRIBUTES && ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0) == directory;
+        }
+        static bool file_exists(Ref path, bool directory) { return file_exists(wide(path), directory); }
+        static uint32_t file_attributes(Ref path) {
+            Text s = absolute_path(path);
+            if (error) return 0;
+            DWORD attributes = GetFileAttributesW(s.c_str());
+            if (attributes == INVALID_FILE_ATTRIBUTES) io_failure(GetLastError());
+            return attributes;
         }
         static bool ensure_directory(const Text& dir) {
             DWORD attributes = GetFileAttributesW(dir.c_str());
@@ -37,15 +46,26 @@ internal static partial class RuntimeText
             io_failure(code);
             return false;
         }
-        static Ref info_path(uint32_t type, const Text& s) {
-            Ref r = allocate(type, 0);
-            if (r) set_resource(r, new FileInfoData(s));
-            return r;
-        }
-        static Ref file_info(uint32_t type, Ref path, bool make) {
+        static Ref file_info(uint32_t type, Ref path, bool directory, bool make) {
             Text s = absolute_path(path);
             if (error || (make && !ensure_directory(s))) return nullptr;
-            return info_path(type, s);
+            Ref r = allocate(type, 0);
+            if (r) set_resource(r, new FileInfoData(s, directory));
+            return r;
+        }
+        static bool file_info_exists(Ref r) {
+            auto info = resource<FileInfoData>(r);
+            return file_exists(info->path, info->directory);
+        }
+        static Ref file_info_name(Ref r) {
+            auto info = resource<FileInfoData>(r);
+            const Text& path = info->path;
+            size_t end = path.size(), root = path_root(path);
+            if (info->directory) while (end > root && directory_sep(path[end-1])) --end;
+            size_t start = end;
+            while (start > root && !directory_sep(path[start-1])) --start;
+            if (info->directory && end == root) start = 0;
+            return from_wide(path.data()+start, end-start);
         }
         static uint64_t file_attribute(Ref r, bool time) {
             WIN32_FILE_ATTRIBUTE_DATA info = {};
@@ -57,37 +77,26 @@ internal static partial class RuntimeText
             return (uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow;
         }
         static void delete_file(const Text& path) {
-            if (DeleteFileW(path.c_str())) return;
+            if (error || DeleteFileW(path.c_str())) return;
             DWORD code = GetLastError();
             if (code != ERROR_FILE_NOT_FOUND) io_failure(code);
         }
-        static void move_file(Ref from, Ref to, bool overwrite) {
-            if (!MoveFileExW(wptr(from), wptr(to), MOVEFILE_COPY_ALLOWED | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0)))
-                io_failure(GetLastError());
+        static void delete_directory(const Text& path) {
+            if (error || RemoveDirectoryW(path.c_str())) return;
+            DWORD code = GetLastError();
+            io_failure(code == ERROR_FILE_NOT_FOUND ? ERROR_PATH_NOT_FOUND : code);
         }
-        static Ref enumerate_files(Ref r, Ref pattern, uint32_t array_type, uint32_t item_type) {
-            const Text& directory = resource<FileInfoData>(r)->path;
-            WIN32_FIND_DATAW info = {};
-            HANDLE h = FindFirstFileW(combine_text(directory, wide(pattern)).c_str(), &info);
-            std::vector<Text> paths;
-            if (h == INVALID_HANDLE_VALUE) {
-                DWORD code = GetLastError();
-                if (code != ERROR_FILE_NOT_FOUND) { io_failure(code); return nullptr; }
-            } else {
-                do {
-                    if (!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
-                        paths.push_back(combine_text(directory, info.cFileName));
-                } while (FindNextFileW(h, &info));
-                DWORD code = GetLastError();
-                FindClose(h);
-                if (code != ERROR_NO_MORE_FILES) { io_failure(code); return nullptr; }
-            }
-            Ref values = new_array(array_type, paths.size(), sizeof(Ref));
-            Root roots[] = {{&values, false}};
-            Frame frame(roots);
-            if (values) for (size_t i = 0; i < paths.size() && !error; ++i)
-                store(data(values)+i*sizeof(Ref), info_path(item_type, paths[i]));
-            return values;
+        static void delete_info(Ref r) {
+            auto info = resource<FileInfoData>(r);
+            if (info->directory) delete_directory(info->path);
+            else delete_file(info->path);
+        }
+        static void move_file(Ref from, Ref to, bool overwrite) {
+            Text source = absolute_path(from);
+            if (error) return;
+            Text destination = absolute_path(to);
+            if (!error && !MoveFileExW(source.c_str(), destination.c_str(), MOVEFILE_COPY_ALLOWED | (overwrite ? MOVEFILE_REPLACE_EXISTING : 0)))
+                io_failure(GetLastError());
         }
         static uint32_t file_read_at(Ref file, const byte* destination, uint64_t position) {
             if (signed_bits(position) < 0) { raise(E_ArgumentOutOfRangeException); return 0; }

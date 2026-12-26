@@ -48,6 +48,8 @@ try
     File.WriteAllText(path, "风😀\0\r\n");
     Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
     Console.WriteLine(File.ReadAllText(path) == "风😀\0\r\n");
+    File.WriteAllText(path, "a测试b".AsSpan(1, 2));
+    Console.WriteLine(File.ReadAllText(path));
     byte[] bytes = [255, 0, 127, 1];
     File.WriteAllBytes(path, bytes);
     Console.WriteLine(Convert.ToHexString(File.ReadAllBytes(path)));
@@ -59,6 +61,9 @@ try
     Console.WriteLine(new FileInfo(path).Length);
     try { File.WriteAllText(path, "\ud800"); }
     catch (EncoderFallbackException) { Console.WriteLine("invalid UTF-16"); }
+    Console.WriteLine(new FileInfo(path).Length);
+    try { File.WriteAllBytes(null!, bytes); }
+    catch (ArgumentNullException) { Console.WriteLine("null write path"); }
     try { File.WriteAllText("", "bad"); }
     catch (ArgumentException) { Console.WriteLine("empty path"); }
     try { File.WriteAllBytes(Path.Combine(path + ".missing", "a"), bytes); }
@@ -81,6 +86,7 @@ try { Console.WriteLine(Path.GetRelativePath(null!, ".")); }
 catch (ArgumentNullException) { Console.WriteLine("null path"); }
 try { Console.WriteLine(Path.GetRelativePath(".", "bad\0path")); }
 catch (ArgumentException) { Console.WriteLine("invalid path"); }
+FileSearchChecks.Run();
 
 sealed class Custom(byte[] data) : Stream
 {

@@ -56,6 +56,19 @@ internal sealed partial class MethodEmitter
             Check();
             return true;
         }
+        if (owner is "System.IO.Directory" or "System.IO.DirectoryInfo" && name is "EnumerateFiles" or "GetFiles")
+        {
+            bool info = owner == "System.IO.DirectoryInfo";
+            int start = info ? 0 : 1;
+            int count = p.Length - start;
+            if (count is < 0 or > 2 || count > 0 && p[start].MetadataType != MetadataType.String ||
+                count == 2 && p[start + 1].FullName != "System.IO.SearchOption") return false;
+            string search = info ? (name == "EnumerateFiles" ? "EnumerateInfo" : "GetInfo") : name;
+            string pattern = count > 0 ? X(start) : Temp(Core.String, c.Literal("*")).Name;
+            if (count == 0) Check();
+            string option = count == 2 ? X(start + 1) : "0u";
+            return Return($"{c.SupportMethod("FileSearch", [], search).Name}({(info ? r : X())}, {pattern}, {option})");
+        }
         switch (owner)
         {
             case "System.Reflection.Assembly":
@@ -76,16 +89,23 @@ internal sealed partial class MethodEmitter
             case "System.IO.File":
                 switch (name)
                 {
-                    case "Exists": return Return($"file_exists({X()})");
+                    case "Exists": return Return($"file_exists({X()}, false)");
+                    case "GetAttributes" when p[0].MetadataType == MetadataType.String: return Return($"file_attributes({X()})");
                     case "Create" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "Create").Name}({X()})");
                     case "OpenRead": return Return($"{c.SupportMethod("Files", [], "OpenRead").Name}({X()})");
                     case "ReadAllBytes" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "ReadBytes").Name}({X()})");
                     case "ReadAllText" when p.Length == 1: return Return($"{c.SupportMethod("Files", [], "ReadText").Name}({X()})");
                     case "WriteAllBytes" when p.Length == 2 && (p[1].IsArray || Meta.Span(p[1])):
                         return Return($"{c.SupportMethod("Files", [], p[1].IsArray ? "WriteBytes" : "WriteSpan").Name}({X()}, {X(1)})");
-                    case "WriteAllText" when p.Length == 2 && p[1].MetadataType == MetadataType.String:
-                        return Return($"{c.SupportMethod("Files", [], "WriteText").Name}({X()}, {X(1)})");
-                    case "Delete": return Return($"delete_file(wide({X()}))");
+                    case "WriteAllText" when p.Length == 2 && (p[1].MetadataType == MetadataType.String || Meta.Span(p[1])):
+                        string contents = X(1);
+                        if (Meta.Span(p[1]))
+                        {
+                            contents = Temp(Core.String, $"from_wide(wide_span(addr({contents})))").Name;
+                            Check();
+                        }
+                        return Return($"{c.SupportMethod("Files", [], "WriteText").Name}({X()}, {contents})");
+                    case "Delete": return Return($"delete_file(absolute_path({X()}))");
                     case "Move": return Return($"move_file({X()}, {X(1)}, {(a.Length == 3 ? X(2) : "false")})");
                 }
                 break;
@@ -93,12 +113,20 @@ internal sealed partial class MethodEmitter
                 return Return($"{c.SupportMethod("Files", [], "CopyAsync").Name}({r}, {X()})");
             case "System.IO.RandomAccess" when name == "Read" && Meta.Span(p[1]):
                 return Return($"file_read_at({X()}, addr({X(1)}), {X(2)})");
-            case "System.IO.Directory" when name == "CreateDirectory":
-                return Return($"file_info({c.Describe(result).Name}, {X()}, true)");
+            case "System.IO.Directory":
+                if (name == "CreateDirectory" && p.Length == 1)
+                    return Return($"file_info({c.Describe(result).Name}, {X()}, true, true)");
+                if (name == "Exists") return Return($"file_exists({X()}, true)");
+                if (name == "Delete" && p.Length == 1) return Return($"delete_directory(absolute_path({X()}))");
+                break;
             case "System.IO.FileInfo": case "System.IO.DirectoryInfo": case "System.IO.FileSystemInfo":
-                if (name == ".ctor" && create) return Return($"file_info({c.Describe(env.Owner).Name}, {X()}, false)");
+                if (name == ".ctor" && create)
+                    return Return($"file_info({c.Describe(env.Owner).Name}, {X()}, {(owner == "System.IO.DirectoryInfo" ? "true" : "false")}, false)");
+                if (name == "get_FullName") return Return($"from_wide(resource<FileInfoData>({r})->path)");
+                if (name == "get_Name") return Return($"file_info_name({r})");
+                if (name == "get_Exists") return Return($"file_info_exists({r})");
                 if (name == "get_Length") return Return($"file_attribute({r}, false)");
-                if (name == "Delete") return Return($"delete_file(resource<FileInfoData>({r})->path)");
+                if (name == "Delete" && p.Length == 0) return Return($"delete_info({r})");
                 if (name == "get_LastWriteTimeUtc")
                 {
                     var value = Temp(result);
@@ -106,11 +134,6 @@ internal sealed partial class MethodEmitter
                     Check();
                     stack.Add(value);
                     return true;
-                }
-                if (name == "EnumerateFiles" && p.Length == 1)
-                {
-                    var item = ((GenericInstanceType)result).GenericArguments[0];
-                    return Return($"enumerate_files({r}, {X()}, {c.Describe(new ArrayType(item)).Name}, {c.Describe(item).Name})");
                 }
                 break;
             case "System.IO.TextReader" when name == "ReadLine":

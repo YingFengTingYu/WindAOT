@@ -97,7 +97,7 @@ internal static partial class RuntimeText
             if (root != path_root(target) || CompareStringOrdinal(base.data(), int(root), target.data(), int(root), TRUE) != CSTR_EQUAL)
                 return from_wide(target);
 
-            // Compare complete components so a shared prefix like "src" and "src2" is not a shared directory.
+            // Match whole components to distinguish siblings such as "src" and "src2".
             size_t i = after_separators(base, root), j = after_separators(target, root);
             while (i < base.size() && j < target.size()) {
                 size_t a = component_end(base, i), b = component_end(target, j);

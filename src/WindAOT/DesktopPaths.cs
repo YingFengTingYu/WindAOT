@@ -27,6 +27,7 @@ internal sealed partial class MethodEmitter
                         string s = a.Select(x => $"wide({x.Name})").Aggregate((x, y) => $"combine_text({x}, {y})");
                         return Return($"from_wide({s})");
                     case "IsPathFullyQualified": return Return($"full_path(wide({X()}))");
+                    case "IsPathRooted" when p[0].MetadataType == MetadataType.String: return Return($"path_root(wide({X()})) != 0");
                     case "GetDirectoryName": return Return($"path_part({X()}, 0)");
                     case "GetFileName": return Return($"path_part({X()}, 1)");
                     case "GetExtension": return Return($"path_part({X()}, 2)");

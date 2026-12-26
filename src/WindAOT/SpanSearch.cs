@@ -46,9 +46,9 @@ internal sealed partial class MethodEmitter
             if (!span && !element) return false;
             if (name == "TrimStart" && p.Length == 2 && element && result.Name == "Span`1")
                 return Return(Use("TrimPrefix", $"{X()}, {X(1)}"));
-            if (name is "ContainsAnyInRange" or "IndexOfAnyInRange" or "IndexOfAny" && p.Length == 3 &&
+            if (name is "ContainsAnyInRange" or "IndexOfAnyInRange" or "IndexOfAny" or "ContainsAny" && p.Length == 3 &&
                 element && p[2].Key() == p[1].Key())
-                return Return(Use(name == "IndexOfAny" ? "Any" : "Range", $"{X()}, {X(1)}, {X(2)}"));
+                return Return(Use(name is "IndexOfAny" or "ContainsAny" ? "Any" : "Range", $"{X()}, {X(1)}, {X(2)}"));
             if (p.Length == 2 || p.Length == 3 && p[2].Name == "IEqualityComparer`1")
             {
                 string cmp = p.Length == 3 ? X(2) : "nullptr";
