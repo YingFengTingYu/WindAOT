@@ -17,8 +17,8 @@ internal static partial class RuntimeText
             if (ex) { ex->length = uint32_t(HRESULT_FROM_WIN32(code)); error = ex; }
         }
         // CreateDirectoryW reserves 12 characters below MAX_PATH on processes without long-path awareness.
-        static Text native_file_path(Text full) {
-            if (full.size() >= MAX_PATH - 12 && !device_path(full)) {
+        static Text native_file_path(Text full, bool verbatim = false) {
+            if ((verbatim || full.size() >= MAX_PATH - 12) && !device_path(full)) {
                 if (drive_path(full)) full.insert(0, L"\\\\?\\");
                 else full.replace(0, 2, L"\\\\?\\UNC\\");
             }
@@ -64,6 +64,52 @@ internal static partial class RuntimeText
             if (r) set_resource(r, new FileInfoData(s, directory));
             return r;
         }
+        static void random_bytes(byte* buffer, uint32_t length);
+        static Text random_filename() {
+            static const wchar_t alphabet[] = L"abcdefghijklmnopqrstuvwxyz012345";
+            byte bytes[11] = {};
+            random_bytes(bytes, sizeof(bytes));
+            Text name;
+            for (byte b : bytes) name += alphabet[b & 31];
+            name.insert(8, 1, L'.');
+            return name;
+        }
+        static Ref create_temporary(Ref prefix, uint32_t directory_type) {
+            Text start = wide(prefix);
+            if (start.find_first_of(L"\\/") != Text::npos || start.find(L'\0') != Text::npos) {
+                raise(E_ArgumentException); return nullptr;
+            }
+            Ref temp = temporary_directory();
+            if (error) return nullptr;
+            Text dir = absolute_path(temp);
+            if (error) return nullptr;
+            if (!directory_sep(dir.back())) dir += L'\\';
+            for (int attempt = 0; attempt < 100; ++attempt) {
+                Text name = random_filename();
+                if (error) return nullptr;
+                Text full = dir + (directory_type ? start + name : L"tmp" + name.substr(0, 6) + L".tmp");
+                Text path = native_file_path(full);
+                // Reserve the name in the same operation that tests for a collision.
+                if (directory_type) {
+                    if (CreateDirectoryW(path.c_str(), nullptr)) {
+                        Ref r = allocate(directory_type, 0);
+                        if (r) set_resource(r, new FileInfoData(full, true));
+                        else RemoveDirectoryW(path.c_str());
+                        return r;
+                    }
+                } else {
+                    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+                    if (file != INVALID_HANDLE_VALUE) {
+                        CloseHandle(file);
+                        return from_wide(full);
+                    }
+                }
+                DWORD code = GetLastError();
+                if (code != ERROR_ALREADY_EXISTS && code != ERROR_FILE_EXISTS) { io_failure(code); return nullptr; }
+            }
+            io_failure(ERROR_ALREADY_EXISTS);
+            return nullptr;
+        }
         static bool file_info_exists(Ref r) {
             auto info = resource<FileInfoData>(r);
             return file_exists(info->path, info->directory);
@@ -94,11 +140,65 @@ internal static partial class RuntimeText
             DWORD code = GetLastError();
             if (code != ERROR_FILE_NOT_FOUND) io_failure(code);
         }
-        static void delete_directory(const Text& path) {
-            Text name = native_file_path(path);
-            if (error || RemoveDirectoryW(name.c_str())) return;
-            DWORD code = GetLastError();
-            io_failure(code == ERROR_FILE_NOT_FOUND ? ERROR_PATH_NOT_FOUND : code);
+        struct DirectoryWalk {
+            size_t length;
+            HANDLE directory, search = INVALID_HANDLE_VALUE;
+            DirectoryWalk(size_t n, HANDLE h) : length(n), directory(h) {}
+            ~DirectoryWalk() {
+                if (search != INVALID_HANDLE_VALUE) FindClose(search);
+                CloseHandle(directory);
+            }
+        };
+        static DWORD remove_tree(Text path) {
+            // Use literal directory entries, including trailing spaces and dots.
+            size_t root = path_root(path);
+            while (path.size() > root && directory_sep(path.back())) path.pop_back();
+            if (path.size() <= root) return ERROR_ACCESS_DENIED;
+            std::vector<std::unique_ptr<DirectoryWalk>> stack;
+            WIN32_FIND_DATAW item;
+            bool enter = true;
+            for (;;) {
+                bool found = false;
+                if (enter) {
+                    // Hold each ancestor open without sharing deletion. Inspect the link
+                    // itself, even if a directory was replaced after enumeration.
+                    HANDLE h = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+                    if (h == INVALID_HANDLE_VALUE) return GetLastError();
+                    stack.emplace_back(new DirectoryWalk(path.size(), h));
+                    BY_HANDLE_FILE_INFORMATION info;
+                    if (!GetFileInformationByHandle(h, &info)) return GetLastError();
+                    if (!(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return ERROR_DIRECTORY;
+                    if (!(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+                        HANDLE search = FindFirstFileW((path + L"\\*").c_str(), &item);
+                        stack.back()->search = search;
+                        found = search != INVALID_HANDLE_VALUE;
+                        if (!found && GetLastError() != ERROR_FILE_NOT_FOUND) return GetLastError();
+                    }
+                } else {
+                    path.resize(stack.back()->length);
+                    found = FindNextFileW(stack.back()->search, &item) != FALSE;
+                    if (!found && GetLastError() != ERROR_NO_MORE_FILES) return GetLastError();
+                }
+                enter = false;
+                if (!found) {
+                    stack.pop_back();
+                    if (!RemoveDirectoryW(path.c_str())) return GetLastError();
+                    if (stack.empty()) return ERROR_SUCCESS;
+                    continue;
+                }
+                if (!std::wcscmp(item.cFileName, L".") || !std::wcscmp(item.cFileName, L"..")) continue;
+                path += L'\\';
+                path += item.cFileName;
+                enter = (item.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+                if (!enter && !DeleteFileW(path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) return GetLastError();
+            }
+        }
+        static void delete_directory(const Text& path, bool recursive = false) {
+            if (error) return;
+            Text name = native_file_path(path, recursive);
+            DWORD code = recursive ? remove_tree(name) : RemoveDirectoryW(name.c_str()) ? ERROR_SUCCESS : GetLastError();
+            if (code) io_failure(code == ERROR_FILE_NOT_FOUND ? ERROR_PATH_NOT_FOUND : code);
         }
         static void delete_info(Ref r) {
             auto info = resource<FileInfoData>(r);

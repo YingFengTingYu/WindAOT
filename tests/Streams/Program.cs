@@ -87,6 +87,7 @@ catch (ArgumentNullException) { Console.WriteLine("null path"); }
 try { Console.WriteLine(Path.GetRelativePath(".", "bad\0path")); }
 catch (ArgumentException) { Console.WriteLine("invalid path"); }
 FileSearchChecks.Run();
+TemporaryChecks.Run();
 
 sealed class Custom(byte[] data) : Stream
 {
