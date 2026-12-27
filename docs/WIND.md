@@ -91,6 +91,18 @@ $cli = (Resolve-Path artifacts/tool/windaot.dll).Path
 运行库布局或公开头文件修改后，使用新构建目录重新生成运行库和所有调用方，避免复用旧的预编译头与对象文件。
 动态资源、外部语言包、依赖操作系统的调用和图形后端应在实际应用中额外验证。
 
+### 泛型虚方法
+
+WindAOT 保留每个封闭类型和方法的反射信息。对于密封引用类型上的泛型虚方法，转换器先确定实际覆盖方法，再检查不同接收者能否使用同一份 C++ 实现。共享要求接收者布局和调用签名相容，方法实参保持精确，候选函数体还须通过 dn2cpp 的共享分析。需要额外泛型上下文的实现继续单独生成。
+
+该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
+
+可单独运行两组回归，检查直接调用、反射、委托、类型相关的静态状态和结构体传参。各用例的 `generic-output.json` 记录了实际生成的函数或分派表数量。
+
+```powershell
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases GenericDispatch,GenericOwners -Jobs 2
+```
+
 ## 与 0.2 系列的关系
 
 这个入口优先覆盖可执行程序集，原生工程包含独立的 C++ 运行库和第三方依赖。旧系列的指定方法入口、导出库、WASI 等用法保留在 [legacy 分支](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。

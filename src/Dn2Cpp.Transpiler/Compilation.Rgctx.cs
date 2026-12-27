@@ -96,9 +96,9 @@ internal sealed partial class Compilation
     /// canonical owner (or the class itself when ungrouped) at canonicalized
     /// method arguments. The method-dimension analog of
     /// <see cref="LinkCanonicalOwners"/>, run after it each sync round so the
-    /// class dimension is settled first. GVM-shaped instantiations stay
-    /// per-instantiation (their type-switch dispatchers bind real signatures),
-    /// and a counterpart whose signature fails to decode leaves the
+    /// class dimension is settled first. A sealed reference override can share
+    /// the receiver layout while retaining the exact virtual method arguments.
+    /// A counterpart whose signature fails to decode leaves the
     /// instantiation unlinked — no sharing rather than wrong sharing.</summary>
     private void LinkCanonicalMethodOwners()
     {
@@ -147,8 +147,13 @@ internal sealed partial class Compilation
     private void LinkCanonicalMethodInstance(MethodInfo m)
     {
         // The formatter body carries the exact underlying primitive identity.
-        if (m.SharedOwner is not null || m.Rva == 0 || (m.IsVirtual && m.VtableSlot < 0)
+        if (m.SharedOwner is not null || m.Rva == 0
             || CoreIntrinsics.BrEnumStaticFormat.Matches(m))
+            return;
+        bool gvm = m.IsVirtual && m.VtableSlot < 0;
+        if (gvm && (_hotUpdateBase || !IsGvmCall(m) || IsCanonicalMethod(m)
+            || m.DeclaringClass is not { IsSealed: true, IsValueType: false, IsInterface: false, SharedOwner: not null }
+            || m.IsRuntimeAsync || m.IsUnmanagedCallersOnly || m.Handle.IsNil))
             return;
         var args = m.Context.MethodArgs;
         if (args.Any(ContainsOpenGenerics))
@@ -158,7 +163,9 @@ internal sealed partial class Compilation
         bool changed = !ReferenceEquals(canonDecl, m.DeclaringClass);
         for (int i = 0; i < args.Length; i++)
         {
-            canon[i] = Canon.CanonicalForm(args[i]);
+            // GVM resolution already selected the exact override and method
+            // instantiation. Share code only along the declaring-type axis.
+            canon[i] = gvm ? args[i] : Canon.CanonicalForm(args[i]);
             changed |= !ReferenceEquals(canon[i], args[i]);
         }
         if (!changed)
@@ -180,10 +187,12 @@ internal sealed partial class Compilation
         if (ReferenceEquals(counterpart, m))
             return;
         m.EnsureSignature();
-        if (!SameVectorSignatureStorage(m.Signature.ReturnType, counterpart.Signature.ReturnType))
+        bool Compatible(TypeDesc real, TypeDesc candidate) =>
+            (!gvm || SameTypeArg(real, candidate)) && SameVectorSignatureStorage(real, candidate);
+        if (!Compatible(m.Signature.ReturnType, counterpart.Signature.ReturnType))
             return;
         for (int i = 0; i < m.Signature.ParameterTypes.Length; i++)
-            if (!SameVectorSignatureStorage(m.Signature.ParameterTypes[i], counterpart.Signature.ParameterTypes[i]))
+            if (!Compatible(m.Signature.ParameterTypes[i], counterpart.Signature.ParameterTypes[i]))
                 return;
         m.SharedOwner = counterpart;
         counterpart.AddSharedUser(m);
@@ -1230,6 +1239,13 @@ internal sealed partial class Compilation
             if (m.SharedOwner is not { } methodOwner || IsCanonicalMethod(m))
                 continue;
             if (!Reachable.Contains(m) || unshareable(m.DeclaringClass, m))
+                continue;
+            // Keep the concrete method rows and delegate identities. A virtual
+            // dispatcher passes no dictionary, and its receiver cast is valid
+            // only for a verified common C++ layout. Decline a context-dependent
+            // body instead of changing the signature of any dispatch edge.
+            if (IsGvmCall(m) && (methodOwner.RgctxUses ||
+                m.DeclaringClass.CppStructName != methodOwner.DeclaringClass.CppStructName))
                 continue;
             if (!eligible.Add(m))
                 continue;

@@ -7826,6 +7826,8 @@ internal sealed partial class CppEmitter
         if (dispatchers.Count == 0)
             return;
         o.Header.AppendLine("// ---- generic virtual method dispatchers ----");
+        var selectors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var definitions = new List<string>();
         StringBuilder? previousBlock = null;
         foreach (var disp in dispatchers)
         {
@@ -7911,6 +7913,7 @@ internal sealed partial class CppEmitter
             // types that don't override fall through to the shared base case.
             var branches = new List<string>();
             var bindingBranches = new List<string>();
+            var calls = new List<(string Receiver, string Statement)>();
             bool templateCase = false;
             foreach (var (type, impl) in disp.Cases
                          .Where(kv => kv.Value != gvm && _c.Reachable.Contains(kv.Value))
@@ -7930,8 +7933,9 @@ internal sealed partial class CppEmitter
                             + "a placeholder-level body the eligibility verdict did not admit");
                     templateCase = true;
                 }
-                branches.Add($"    if (__t == {TypeInfoRef(type, "generic-virtual dispatcher case", caseDetail)}) {{ {Stmt(impl)} }}");
+                calls.Add((TypeInfoRef(type, "generic-virtual dispatcher case", caseDetail), Stmt(impl)));
             }
+            AddGvmBranches(o, calls, branches, selectors, definitions);
             // An ambiguous interface override throws .NET's exception, as the
             // matching interface-table slot does, instead of running the base default.
             foreach (var type in disp.Ambiguous.OrderBy(t => t.CppName, StringComparer.Ordinal))
@@ -8001,8 +8005,48 @@ internal sealed partial class CppEmitter
             output.AppendLine($"    return (void*)&{name};");
             output.AppendLine("}");
         }
-        o.Header.AppendLine();
         previousBlock?.AppendLine();
+        foreach (string definition in definitions)
+            o.BeginDataBlock().AppendLine(definition);
+        o.Header.AppendLine();
+    }
+
+    // Several receivers can reach the same compiled override. Share only
+    // the type-to-index test across dispatchers. Calls stay typed, including
+    // receiver adjustments, value-type initializer guards and byref bridges.
+    private static void AddGvmBranches(CppOutput output, List<(string Receiver, string Statement)> calls,
+        List<string> branches, Dictionary<string, string> selectors, List<string> definitions)
+    {
+        if (calls.Count >= 16)
+        {
+            var indices = new Dictionary<string, int>(StringComparer.Ordinal);
+            var statements = new List<string>();
+            foreach (var (_, statement) in calls)
+                if (indices.TryAdd(statement, statements.Count))
+                    statements.Add(statement);
+            if (statements.Count * 2 <= calls.Count)
+            {
+                var tests = new StringBuilder();
+                foreach (var (receiver, statement) in calls)
+                    tests.AppendLine($"    if (__t == {receiver}) return {indices[statement]};");
+                string key = tests.ToString();
+                if (!selectors.TryGetValue(key, out string? selector))
+                {
+                    selector = $"dn2cpp_gvm_selector_{definitions.Count}";
+                    selectors.Add(key, selector);
+                    string signature = $"DN2CPP_NOINLINE int32_t {selector}(const Dn2CppTypeInfo* __t)";
+                    output.Header.AppendLine(signature + ";");
+                    definitions.Add($"{signature}\n{{\n{key}    return -1;\n}}");
+                }
+                branches.Add($"    switch ({selector}(__t)) {{");
+                for (int i = 0; i < statements.Count; i++)
+                    branches.Add($"    case {i}: {{ {statements[i]} }}");
+                branches.Add("    }");
+                return;
+            }
+        }
+        foreach (var (receiver, statement) in calls)
+            branches.Add($"    if (__t == {receiver}) {{ {statement} }}");
     }
 
     /// <summary>The dispatchers the reflection row table names, which a row's invoker

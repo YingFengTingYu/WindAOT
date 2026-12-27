@@ -10,7 +10,7 @@ param(
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'WindowsRuntime','WindowsInterop','WindowsPipes')
+        'GenericOwners','WindowsRuntime','WindowsInterop','WindowsPipes')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -26,6 +26,33 @@ function Invoke-Build([string]$Log, [string]$Exe, [string[]]$Options) {
         Get-Content $Log -Tail 12
         throw "$Log failed with exit code $LASTEXITCODE"
     }
+}
+
+function Test-GenericOutput([string]$Name, [string]$Dir) {
+    $generated = "$Dir/project/generated"
+    $header = "$generated/generated.h"
+    $counts = [ordered]@{}
+    if ($Name -eq 'GenericDispatch') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count
+        $counts.selectors = @(Select-String -LiteralPath $sources -SimpleMatch 'DN2CPP_NOINLINE int32_t dn2cpp_gvm_selector_').Count
+        $counts.switches = @(Select-String -LiteralPath $sources -SimpleMatch 'switch (dn2cpp_gvm_selector_').Count
+        # 32 receivers x 33 closed method arguments without receiver sharing.
+        if ($counts.readBodies -le 0 -or $counts.readBodies -ge 1056 -or
+            $counts.selectors -le 0 -or $counts.selectors -ge $counts.switches) {
+            throw 'Generic receiver code or the receiver selector was not shared.'
+        }
+    } elseif ($Name -eq 'GenericOwners') {
+        foreach ($member in 'Build','Outer','Next') {
+            $counts[$member] = @(Select-String -LiteralPath $header -Pattern "^[^/\s].* Builder_$($member)_Tis\w+\(.*\);$").Count
+        }
+        # Six receiver types, two Build instantiations, one Outer and three Next.
+        # Outer observes typeof(TOwner) and Next writes owner-specific statics.
+        if ($counts.Build -le 0 -or $counts.Build -ge 12 -or $counts.Outer -ne 6 -or $counts.Next -ne 18) {
+            throw 'Generic method sharing did not respect declaring-type dependencies.'
+        }
+    } else { return }
+    $counts | ConvertTo-Json | Set-Content -LiteralPath "$Dir/generic-output.json" -Encoding utf8NoBOM
 }
 
 function Invoke-Probe([string]$Label, [string]$Image, [string[]]$Options, [int]$Expected) {
@@ -87,6 +114,7 @@ $results = foreach ($name in $Cases) {
         [IO.File]::WriteAllBytes($dll,$bytes)
     }
     Invoke-Build "$dir/convert.log" dotnet @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
+    Test-GenericOutput $name $dir
     $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
