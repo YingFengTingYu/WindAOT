@@ -63,7 +63,7 @@ internal sealed partial class MethodCompiler
         {
             var signature = !specification.IsNil && CppEmitter.HasSignatureShape(methodArgs[0])
                 ? CppEmitter.DecodeReflectionMethodArgument(_c, _method, specification, 0) : null;
-            EmitEmptyArray(methodArgs[0], signature, specification.IsNil ? 0 : SRME.GetToken(specification));
+            EmitEmptyArray(methodArgs[0], signature, specification);
             return true;
         }
         // EnumComparer's JIT helper uses Enum.CompareTo's width and signedness.
@@ -197,7 +197,7 @@ internal sealed partial class MethodCompiler
             if (csig.ParameterTypes.Length == 2)
                 Pop(); // the `pinned` flag
             var len = Pop();
-            EmitNewarr(methodArgs[0], len.Expr);
+            EmitNewarr(methodArgs[0], len.Expr, allocationSite: msh);
             return;
         }
 

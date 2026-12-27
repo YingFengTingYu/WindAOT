@@ -334,7 +334,22 @@ internal sealed partial class MethodCompiler
         EmitNewarr(element, len.Expr);
     }
 
-    private void EmitNewarr(TypeDesc element, string lenExpr, int token = 0)
+    // Array intrinsics use a MethodSpec, while IL newarr names an element
+    // type. A token-free wrapper has no site to re-resolve. Runtime templates
+    // can also change the storage representation, so keep both fallbacks.
+    private string? SharedMethodSpecArrayInfo(TypeDesc element, MethodSpecificationHandle site)
+    {
+        if (!SharedTrial || !Compilation.ContainsCanonPlaceholder(element))
+            return null;
+        if (site.IsNil || Compilation.ContainsCanonAny(element) || Compilation.ContainsGenericVar(element)
+            || CppEmitter.HasSignatureShape(element))
+            ThrowSharedTaint("newarr", element);
+        return "(const Dn2CppTypeInfo*)" + RgctxSlotAccess(
+            RgctxSlotKind.MethodSpecArrayTypeInfo, SRME.GetToken(site), "newarr", element);
+    }
+
+    private void EmitNewarr(TypeDesc element, string lenExpr, int token = 0,
+        MethodSpecificationHandle allocationSite = default)
     {
         // A shared body allocating a placeholder-element array tags it with the
         // real instantiation's precise handle out of an rgctx slot keyed on the
@@ -342,8 +357,7 @@ internal sealed partial class MethodCompiler
         // so the group handle must never leak. Intrinsic materializations with
         // no site token (Enum.GetValues copies, …) still fall back per
         // instantiation.
-        if (token == 0)
-            TaintIfCanonical(element, "newarr");
+        string? sharedArrayTi = token == 0 ? SharedMethodSpecArrayInfo(element, allocationSite) : null;
         if (token != 0 && BoxedTemplateValue(element))
         {
             // A clone's argument can be a value type or a reference type; its
@@ -364,10 +378,10 @@ internal sealed partial class MethodCompiler
                 _c.NoteMdArrayUse();
             else
                 _c.NoteConstructedArrayElement(element);
-            string ti = signatureArray ? SignatureTypeInfoExpr(token, arrayElement: true)
+            string ti = sharedArrayTi ?? (signatureArray ? SignatureTypeInfoExpr(token, arrayElement: true)
                 : token != 0 && SharedTrial && Compilation.ContainsCanonPlaceholder(element)
                 ? "(const Dn2CppTypeInfo*)" + RgctxSlotAccess(RgctxSlotKind.NewArrayTypeInfo, token, "newarr", element)
-                : PreciseArrayTypeInfoExpr(element);
+                : PreciseArrayTypeInfoExpr(element));
             switch (RepOf(element))
             {
                 case ArrRep.I4:
@@ -399,17 +413,17 @@ internal sealed partial class MethodCompiler
     /// <summary><c>Array.Empty&lt;T&gt;</c> -&gt; the per-element-type cached length-0
     /// singleton (<c>dn2cpp_array_empty_*</c>): the same instance every call, no
     /// per-call allocation, matching .NET's <c>EmptyArray&lt;T&gt;.Value</c>. Mirrors
-    /// <see cref="EmitNewarr(TypeDesc, string, int)"/>'s rep / precise-type-info
+    /// <see cref="EmitNewarr(TypeDesc, string, int, MethodSpecificationHandle)"/>'s rep / precise-type-info
     /// selection; the ti_arr_&lt;T&gt; handle doubles as the cache key.</summary>
-    private void EmitEmptyArray(TypeDesc element, CppEmitter.SpelledType? signature = null, int token = 0)
+    private void EmitEmptyArray(TypeDesc element, CppEmitter.SpelledType? signature = null,
+        MethodSpecificationHandle site = default)
     {
-        // Same canonical-placeholder rule as newarr: the singleton is tagged (and
-        // keyed) by the precise handle, so a shared body must never bake the
-        // group handle in.
-        TaintIfCanonical(element, "newarr");
+        // The exact handle is also the empty singleton's cache key.
+        string? sharedArrayTi = SharedMethodSpecArrayInfo(element, site);
         _c.NoteConstructedArrayElement(element);
-        string ti = CppEmitter.HasSignatureShape(element)
-            ? SignatureArrayTypeInfoExpr(element, signature, token) : PreciseArrayTypeInfoExpr(element);
+        string ti = sharedArrayTi ?? (CppEmitter.HasSignatureShape(element)
+            ? SignatureArrayTypeInfoExpr(element, signature, site.IsNil ? 0 : SRME.GetToken(site))
+            : PreciseArrayTypeInfoExpr(element));
         switch (RepOf(element))
         {
             case ArrRep.I4:

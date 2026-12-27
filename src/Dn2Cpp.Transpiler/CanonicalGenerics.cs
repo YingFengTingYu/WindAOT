@@ -83,6 +83,9 @@ internal enum RgctxSlotKind
     NewArrayTypeInfo,
     /// <summary>The precise substituted identity of a typed-reference token.</summary>
     TypedReferenceTypeInfo,
+    /// <summary>The exact SZArray of the sole argument of an array intrinsic's
+    /// MethodSpec. The argument itself may be an array.</summary>
+    MethodSpecArrayTypeInfo,
 }
 
 /// <summary>One runtime-generic-context slot of a canonical owner class: the

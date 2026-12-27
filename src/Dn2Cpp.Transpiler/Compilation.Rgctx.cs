@@ -2300,13 +2300,33 @@ internal sealed partial class Compilation
             }
             case RgctxSlotKind.ArrayTypeInfo:
             case RgctxSlotKind.NewArrayTypeInfo:
+            case RgctxSlotKind.MethodSpecArrayTypeInfo:
             {
-                var t = RgctxResolveTypeToken(module, handle, ctx);
+                TypeDesc t;
+                if (slot.Kind == RgctxSlotKind.MethodSpecArrayTypeInfo)
+                {
+                    // Array.Empty<T> and GC.Allocate[Uninitialized]Array<T> name
+                    // a method. Decode its whole argument under the real owner
+                    // and method arguments, even for T = U[] or T = U[,].
+                    if (handle.Kind != HandleKind.MethodSpecification)
+                        throw new NotSupportedException("rgctx: array intrinsic requires a MethodSpec");
+                    var spec = module.Reader.GetMethodSpecification((MethodSpecificationHandle)handle);
+                    var args = spec.DecodeSignature(SigProvider, ctx);
+                    if (args.Length != 1)
+                        throw new NotSupportedException("rgctx: array intrinsic requires one element type");
+                    t = args[0];
+                    if (t.Kind is not (TypeKind.Primitive or TypeKind.Class or TypeKind.SZArray or TypeKind.MDArray)
+                        || t.IsVoid || ContainsCanonPlaceholder(t) || ContainsGenericVar(t)
+                        || OpenGenericDefBacktickNameOf(ArrayLeaf(t).Element) is not null)
+                        throw new NotSupportedException("rgctx: array intrinsic requires a closed element type");
+                }
+                else
+                    t = RgctxResolveTypeToken(module, handle, ctx);
                 var elem = slot.Kind == RgctxSlotKind.ArrayTypeInfo && t.Kind == TypeKind.SZArray
                     ? t.Element! : t;
                 if (CppEmitter.HasSignatureShape(elem) || !HasResolvedArrayLeaf(elem))
                     throw new NotSupportedException("rgctx: exact array identity requires its closed body");
-                if (slot.Kind == RgctxSlotKind.NewArrayTypeInfo)
+                if (slot.Kind is RgctxSlotKind.NewArrayTypeInfo or RgctxSlotKind.MethodSpecArrayTypeInfo)
                     NoteConstructedArrayElement(elem);
                 else
                     NoteArrayElementType(elem);

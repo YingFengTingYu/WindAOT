@@ -10,7 +10,7 @@ param(
     [switch]$CompactTypeof,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
-        'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity',
+        'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
@@ -99,6 +99,24 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $counts.staticFieldAccessors = $statics
         $counts.signatures = $definitions
         $counts.signatureUses = $references
+    } elseif ($Name -eq 'MethodSpecArrays') {
+        $types = @{}
+        foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
+            if ($type.module -eq '0') { $types[$type.id] = $type.definition }
+        }
+        $methods = @(Import-Csv "$generated/closure/methods.tsv" -Delimiter ([char]9) |
+            Where-Object { $types[$_.owner] -ceq 'Program' -and $_.reachable -eq '1' })
+        foreach ($member in 'Empty','Allocate','Raw','New','EmptyRows','Rows') {
+            $closed = @($methods | Where-Object { $_.name -ceq $member -and $_.canonical -eq '0' })
+            $donors = @($methods | Where-Object { $_.name -ceq $member -and $_.canonical -eq '1' -and $_.body -eq '1' -and $_.rgctx -eq '1' })
+            $nested = $member -in 'EmptyRows','Rows'
+            if ($closed.Count -ne $(if ($nested) { 2 } else { 12 }) -or
+                $donors.Count -ne $(if ($nested) { 1 } else { 4 }) -or
+                @($closed | Where-Object { $_.sharedImpl -notin $donors.id }).Count) {
+                throw "Unexpected array allocation sharing in $member."
+            }
+            $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
+        }
     } elseif ($Name -eq 'GvmFactories') {
         $owners = @{}
         foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
@@ -418,7 +436,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'ReceiverLookups','GvmFactories') { $conversion += '--closure' }
+    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays') { $conversion += '--closure' }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
     Invoke-Build "$dir/convert.log" dotnet $conversion
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
