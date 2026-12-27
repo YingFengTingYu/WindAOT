@@ -543,8 +543,9 @@ internal sealed partial class Compilation
     }
 
     /// <summary>Record that <paramref name="caller"/>'s body names <paramref name="callee"/>'s
-    /// C++ method symbol, so some body must define it. Write-only: it cannot change what is
-    /// emitted, and costs nothing at all while the audit is off. First caller wins — one
+    /// C++ method symbol, so some body must define it. The structural helper pool
+    /// consults the completed set only after all body workers finish, retaining
+    /// every helper already named by generated code. First caller wins — one
     /// witness is all a diagnostic needs, and the compile order it is picked out of is
     /// already content-derived, so the message stays a function of the input.</summary>
     internal void NoteNamedBodySymbol(MethodInfo caller, MethodInfo callee,

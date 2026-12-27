@@ -10,7 +10,7 @@ param(
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'GenericOwners','DispatchReachability','DispatchFamilies','JsonCollections','WindowsRuntime','WindowsInterop','WindowsPipes')
+        'GenericOwners','DispatchReachability','DispatchFamilies','SyntheticProbe','JsonCollections','WindowsRuntime','WindowsInterop','WindowsPipes')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -43,6 +43,15 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($counts.readBodies -le 0 -or $counts.readBodies -ge 264 -or
             $counts.selectors -le 0 -or $counts.selectors -ge $counts.switches) {
             throw 'Generic receiver code or the receiver selector was not shared.'
+        }
+    } elseif ($Name -eq 'SyntheticProbe') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        # Six closed Stamp<T> types have identical layouts and field walks.
+        # The unboxing guards must remain specific to the actual boxed type.
+        $counts.walks = @(Select-String -LiteralPath $header -Pattern '^int32_t Stamp_1_\w+__vt(eq|hash)\(').Count
+        $counts.entries = @(Select-String -LiteralPath $sources -Pattern '^static int32_t (eq|gh)thunk_Stamp').Count
+        if ($counts.walks -ne 2 -or $counts.entries -ne 12) {
+            throw "Unexpected structural walks or boxed entries for Stamp<T>."
         }
     } elseif ($Name -eq 'GenericOwners') {
         $expected = @{ Outer=12; Next=18; Argument=18; Second=18 }

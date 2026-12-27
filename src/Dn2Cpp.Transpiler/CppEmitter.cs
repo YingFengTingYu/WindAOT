@@ -2519,6 +2519,8 @@ internal sealed partial class CppEmitter
         // Per-pass, not per-emitter: this method runs twice (planning, then emission) and
         // the emission pass has to define the same bodies the planning pass discarded.
         var mintedSymbols = new HashSet<string>(StringComparer.Ordinal);
+        var structural = !planning && _c.SharedGenericsEnabled && !_hotUpdateBase && !_c.ObfuscationEnabled
+            && _c.NamedBodySymbols is not null ? new StructuralBodyPool() : null;
         // The candidate queue and its cursor into the reachable set's admission log. Every
         // body this loop compiles is reachable, so the log IS the source of candidates:
         // draining it per round replaces a walk over every class's every method, whose cost
@@ -2694,6 +2696,8 @@ internal sealed partial class CppEmitter
                     if (emitBody is not null || diagnostics is not null)
                     {
                         string body = new MethodCompiler(_c, m, literals, _backend).CompileSynthesizedValueBody();
+                        if (structural?.Defer(m, body) == true)
+                            continue;
                         emitBody?.Invoke(m, body);
                     }
                     compiledMethods.Add(m);
@@ -3154,6 +3158,7 @@ internal sealed partial class CppEmitter
                 catch (Exception ex) when (!Compilation.IsMustEscape(ex))
                 { diagnostics.Add(MeasureGap.From("compile-spec", null, ex)); break; }
         }
+        structural?.Finish(_c, emitBody, compiledMethods);
     }
 
     /// <summary>Self-hosting feasibility harness: attempt discovered method bodies,
