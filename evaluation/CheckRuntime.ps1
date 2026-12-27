@@ -51,6 +51,24 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($counts.Build -le 0 -or $counts.Build -ge 12 -or $counts.Outer -ne 6 -or $counts.Next -ne 18) {
             throw 'Generic method sharing did not respect declaring-type dependencies.'
         }
+        # A record can be emitted in both pointer-width branches. Each logical
+        # table must have one unambiguous storage name throughout the project.
+        $labels = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        $records = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName + @($header)
+        $pattern = 'static constexpr auto (\w+) = Dn2CppMetadataTable<\w+>::from_static\((md_record_\w+)\);'
+        foreach ($line in Select-String -LiteralPath $sources -Pattern $pattern) {
+            $table = $line.Matches[0].Groups[1].Value
+            $label = $line.Matches[0].Groups[2].Value
+            if (($labels.ContainsKey($table) -and $labels[$table] -cne $label) -or
+                ($records.ContainsKey($label) -and $records[$label] -cne $table)) {
+                throw "Inconsistent metadata label for $table"
+            }
+            $labels[$table] = $label
+            $records[$label] = $table
+        }
+        if (!$records.Count) { throw 'Missing packed metadata records.' }
+        $counts.metadataLabels = $records.Count
     } else { return }
     $counts | ConvertTo-Json | Set-Content -LiteralPath "$Dir/generic-output.json" -Encoding utf8NoBOM
 }

@@ -845,8 +845,7 @@ internal sealed partial class CppEmitter
         // counter per kind, claimed in TopoOrder first-encounter order, so definition
         // sites reproduce byte-identically — the self-host fixpoint relies on it) and
         // every symbol a shareable initializer names resolves globally; an initializer
-        // naming a file-local symbol (ubthunk_, attribute factories) embeds its
-        // uniquely named owner, so it is unique by construction.
+        // naming a file-local symbol uses its globally unique label.
         private readonly Dictionary<string, string> _parmPools = new(System.StringComparer.Ordinal);
         private int _parmPoolSeq;
         // Same pattern for interface slot tables (itfpool_) and generic-argument
@@ -3604,22 +3603,21 @@ internal sealed partial class CppEmitter
             string initializer = string.Join(", ", entries);
             // A stripped-target diagnostic keys on the table address; never pool its table.
             // HotUpdate also retains the original table per type. Other readers index slots.
-            if (!_e.HotUpdateBase && targets.Count == 0)
-            {
-                if (_unit.Vtables.TryGetValue(initializer, out string? shared))
-                    return shared;
-                _unit.Vtables.Add(initializer, cls.CppVtableName);
-            }
-            _sb.AppendLine($"DN2CPP_MAYBE_UNUSED static const void* {cls.CppVtableName}[] = {{ {initializer} }};");
+            bool pool = !_e.HotUpdateBase && targets.Count == 0;
+            if (pool && _unit.Vtables.TryGetValue(initializer, out string? shared))
+                return shared;
+            string table = _e.HotUpdateBase ? cls.CppVtableName : _e.StorageLabel("vt_");
+            if (pool) _unit.Vtables.Add(initializer, table);
+            _sb.AppendLine($"DN2CPP_MAYBE_UNUSED static const void* {table}[] = {{ {initializer} }};");
             if (targets.Count > 0)
             {
-                string symbol = $"virtualmethods_{cls.CppName}";
+                string symbol = _e.HotUpdateBase ? $"virtualmethods_{cls.CppName}" : _e.StorageLabel("virtualmethods_");
                 _o.Header.AppendLine($"extern const Dn2CppVirtualMethodTarget {symbol}[];");
                 _sb.AppendLine($"extern const Dn2CppVirtualMethodTarget {symbol}[] = {{");
                 for (int i = 0; i < targets.Count; i++)
                 {
                     var (slot, method) = targets[i];
-                    _sb.AppendLine($"    {{ {cls.CppVtableName}, {slot}, {{ "
+                    _sb.AppendLine($"    {{ {table}, {slot}, {{ "
                         + $"{_e.TypeInfoRef(method.DeclaringClass, "virtual selected method owner")}, "
                         + $"{DelegateIdentityToken(method)}, {{ }}, {CppStringLiteral(method.Name)}, "
                         + $"{(_c.IsPreservableTemplateRow(method) ? 1 : 0)} }} }},");
@@ -3627,7 +3625,7 @@ internal sealed partial class CppEmitter
                 }
                 _sb.AppendLine("};");
             }
-            return cls.CppVtableName;
+            return table;
         }
 
         // The selected filler remains identifiable without its body or reflection rows.
@@ -3817,7 +3815,8 @@ internal sealed partial class CppEmitter
                                ?? impl.Emittable.CppName));
                         continue;
                     }
-                    string thunk = $"ubthunk_{cls.CppName}_{itf.CppName}_{i}";
+                    string thunk = _e.HotUpdateBase
+                        ? $"ubthunk_{cls.CppName}_{itf.CppName}_{i}" : _e.StorageLabel("ubthunk_");
                     EmitUnboxingThunk(_sb, thunk, cls, im, impl, BoxedEntryGuard(impl));
                     slots.Add($"(const void*)&{thunk}");
                 }
@@ -3852,7 +3851,8 @@ internal sealed partial class CppEmitter
                 }
                 if ((_c.ReflectionInvokeUsed || _c.ReadsDelegateMethod || _c.NeedsReflectionDelegateBind) && targets.Count > 0)
                 {
-                    string targetSymbol = $"itfmethods_{cls.CppName}_{itf.CppName}";
+                    string targetSymbol = _e.HotUpdateBase
+                        ? $"itfmethods_{cls.CppName}_{itf.CppName}" : _e.StorageLabel("itfmethods_");
                     _sb.AppendLine($"static const Dn2CppInterfaceMethodTarget {targetSymbol}[] = {{ {string.Join(", ", targets)} }};");
                     targetSyms[itf] = targetSymbol;
                 }

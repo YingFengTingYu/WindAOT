@@ -72,11 +72,27 @@ internal sealed partial class CppEmitter
     private MetadataBlock? _metadataRootBlock;
     private MetadataBlock? _metadataActiveBlock;
     private int _metadataBlockCount;
+    // Storage labels are internal to one generated program. Their addresses,
+    // emitted order and logical metadata keys must stay distinct. Use a single
+    // deterministic sequence across translation units, including file-local
+    // labels that can occur inside the key of a global initializer pool.
+    private int _metadataStorageId;
+    private string StorageLabel(string prefix) => prefix + _metadataStorageId++;
     private bool _metadataBlockOpen;
     private bool _metadataNativeRows;
     private readonly List<(string Symbol, int Size)> _metadataMethodRanges = new();
     private readonly List<(string Symbol, int Size)> _metadataCtorRanges = new();
-    private readonly Dictionary<string, string[]> _metadataRecordAddresses = new(System.StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Storage, string[] Rows)> _metadataRecordAddresses = new(System.StringComparer.Ordinal);
+
+    private string MetadataStorage(string prefix, string symbol)
+    {
+        if (_hotUpdateBase) return prefix + symbol;
+        // The pointer-width alternatives of one table are mutually exclusive
+        // definitions of the same symbol. References can follow the #endif.
+        return _metadataRecordAddresses.TryGetValue(symbol, out var previous)
+            && previous.Storage.StartsWith(prefix, StringComparison.Ordinal)
+            ? previous.Storage : StorageLabel(prefix);
+    }
 
     private MetadataBlock NewMetadataBlock()
     {
@@ -186,8 +202,8 @@ internal sealed partial class CppEmitter
 
     private string MetadataPointer(string expression)
     {
-        if (_metadataRecordAddresses.TryGetValue(expression, out var rows))
-            return rows[0];
+        if (_metadataRecordAddresses.TryGetValue(expression, out var table))
+            return table.Rows[0];
         return expression;
     }
 
@@ -230,7 +246,7 @@ internal sealed partial class CppEmitter
         MetadataBlock block = useRootBlock || !_metadataBlockOpen ? root : _metadataActiveBlock ??= NewMetadataBlock();
         var bytes = new List<byte>();
         var addresses = new string[rows.Count];
-        string recordSymbol = "md_record_" + symbol;
+        string recordSymbol = MetadataStorage("md_record_", symbol);
         for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             MetadataValue[] row = rows[rowIndex].Values;
@@ -306,7 +322,7 @@ internal sealed partial class CppEmitter
                 bytes.Add(0);
             ValidateMetadataRow(rowType, symbol, rowIndex, row, block, bytes, start);
         }
-        _metadataRecordAddresses[symbol] = addresses;
+        _metadataRecordAddresses[symbol] = (recordSymbol, addresses);
         // A registered extent proves its records live as long as the image; the
         // runtime publishes invoke plans only for records inside one.
         var ranges = extent switch
@@ -338,7 +354,7 @@ internal sealed partial class CppEmitter
     private void EmitNativeMetadataTable(StringBuilder sb, string rowType, string symbol,
         IReadOnlyList<MetadataRow> rows, bool external)
     {
-        string recordSymbol = "md_native_" + symbol;
+        string recordSymbol = MetadataStorage("md_native_", symbol);
         var addresses = new string[rows.Count];
         if (external)
             _metadataHeader.AppendLine($"extern const {rowType} {recordSymbol}[{rows.Count}];");
@@ -368,12 +384,12 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    { " + string.Join(", ", fields) + " },");
         }
         sb.AppendLine("};");
-        _metadataRecordAddresses[symbol] = addresses;
+        _metadataRecordAddresses[symbol] = (recordSymbol, addresses);
         (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr Dn2CppMetadataTable<{rowType}> {symbol}{{ {recordSymbol} }};");
     }
 
     private string MetadataTableKey(IReadOnlyList<MetadataRow> rows) =>
         (!_c.CompressMetadata || _metadataNativeRows ? "native:" : "packed:") + MetadataRowsKey(rows);
 
-    private string MetadataRowAddress(string symbol, int row) => _metadataRecordAddresses[symbol][row];
+    private string MetadataRowAddress(string symbol, int row) => _metadataRecordAddresses[symbol].Rows[row];
 }
