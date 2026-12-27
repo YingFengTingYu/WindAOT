@@ -23,6 +23,26 @@ Console.WriteLine(First<Root>((IList<Root>)(object)new Leaf[] { new Leaf() }).Va
 Console.WriteLine(First<Leaf>(new List<Leaf> { new Leaf() }).Value);
 Console.WriteLine(Enumerate(new string[] { "erased" }));
 Console.WriteLine(Enumerate(new List<string> { "concrete" }));
+Inspect<int>(new int[] { 1, 2 });
+Inspect<string>(new string[] { "a", "b" });
+Inspect<string[]>(new string[][] { ["x"], ["y"] });
+Inspect<object>((IList<object>)(object)new string[] { "a", "b" });
+Inspect<string>(new List<string> { "a", "b" });
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static void Inspect<T>(IList<T> source)
+{
+    Func<T, int> index = source.IndexOf;
+    Func<IEnumerator<T>> enumerate = source.GetEnumerator;
+    var args = index.Method.GetGenericArguments();
+    var enumArgs = enumerate.Method.GetGenericArguments();
+    Console.WriteLine(index(source[1]));
+    Console.WriteLine(index.Method.DeclaringType!.Name);
+    Console.WriteLine(args.Length == 0 ? "none" : args[0].Name);
+    Console.WriteLine(enumArgs.Length == 0 ? "none" : enumArgs[0].Name);
+    using var iter = enumerate();
+    Console.WriteLine(iter.MoveNext());
+}
 
 [MethodImpl(MethodImplOptions.NoInlining)]
 static T Exact<T>(IFactory<T> source) => source.Create();

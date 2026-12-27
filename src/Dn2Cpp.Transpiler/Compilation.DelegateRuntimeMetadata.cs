@@ -101,13 +101,19 @@ internal sealed partial class Compilation
                     }
                     if (dispatch.Itf.Context.TypeArgs is not [{ } element])
                         continue;
+                    // CoreCLR's array.cpp selects SZArrayHelper.M<object> for
+                    // reference elements, except GetEnumerator whose result
+                    // carries T. Keep the requested interface on the key. Only
+                    // the method identity exposed by the delegate is shared.
+                    var argument = declaration.Name != "GetEnumerator" && IsReferenceArg(element)
+                        ? TypeDesc.MakePrimitive(System.Reflection.Metadata.PrimitiveTypeCode.Object) : element;
                     foreach (var handle in helper.Module.Reader.GetTypeDefinition(helper.Handle).GetMethods())
                     {
                         var definition = helper.Module.Reader.GetMethodDefinition(handle);
                         if (helper.Module.Reader.GetString(definition.Name) != declaration.Name
                             || definition.GetGenericParameters().Count != 1)
                             continue;
-                        var method = InstantiateMethodOnClass(helper, helper.Module, handle, new[] { element });
+                        var method = InstantiateMethodOnClass(helper, helper.Module, handle, new[] { argument });
                         method.EnsureSignature();
                         if (method.Signature.ParameterTypes.Length == declaration.Signature.ParameterTypes.Length)
                         {

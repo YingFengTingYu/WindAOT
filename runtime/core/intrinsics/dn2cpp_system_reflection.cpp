@@ -8291,8 +8291,8 @@ static const Dn2CppInterfaceMethodTarget* dn2cpp_delegate_interface_identity(
 {
     if (slot < 0)
         return nullptr;
-    // Array variance shares an executable row, but the CLR helper instantiation
-    // retains the requested closed interface's type argument.
+    // The executable row can be shared. Get the helper's metadata from the
+    // requested interface, including its exact GetEnumerator<T> instantiation.
     if ((receiver->flags & DN2CPP_TF_ARRAY) != 0)
         for (int32_t i = 0; i < g_delegate_interface_target_count; ++i)
         {
