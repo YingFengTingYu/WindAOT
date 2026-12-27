@@ -10,7 +10,7 @@ param(
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','SyntheticProbe','JsonCollections',
+        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','SyntheticProbe','TypeGuards','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes')
 )
 $ErrorActionPreference = 'Stop'

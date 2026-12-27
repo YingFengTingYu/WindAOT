@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches') {
+    'ReflectionCaches','TypeGuards') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -85,6 +85,20 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS receiver and slot reachability, module initializer and native callback roots'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/guards-$mode"
+    $flags = @("$Out/TypeGuards/TypeGuards.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "guards-$mode" $flags
+    $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object assembly -eq 'TypeGuards' | ForEach-Object { "$($_.type).$($_.method)" })
+    foreach ($required in 'Hit.Value','Hit.Reference','Program.Filter','Program.Guarded','Program.Spill','Program.Merge') {
+        if ($required -notin $bodies) { throw "Missing reachable type guard target $required in $mode" }
+    }
+    if ($bodies -match '^Never\.') { throw "An unreachable type guard acquired a body in $mode" }
+}
+Write-Output 'PASS type guards, local spills, control-flow merges and exception regions'
 
 $cache = "$Out/ReflectionCaches/ReflectionCaches.dll"
 foreach ($mode in 'trimmed','untrimmed') {

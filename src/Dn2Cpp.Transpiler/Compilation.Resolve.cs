@@ -2890,8 +2890,8 @@ internal sealed partial class Compilation
         MethodInfo method, List<Instruction> instructions, MethodBodyBlock body) =>
         BranchLiveness.ComputeCached(method, instructions, body,
             token => ConstFoldedCallTarget(method, token),
-            token => ClassifyTypeIdentityCall(method.Module, token),
-            (left, right) => TypeEqualityVerdict(method.Module, left, right, method.Context));
+            token => ClassifyTypeIdentityCall(method.Module, token, verifyScope: true),
+            test => TypeBranchVerdict(method, test));
 
     /// <summary>The folded compile-time constant for a call token targeting a
     /// const-folded getter (see <see cref="CoreIntrinsics.ConstFoldedGetter"/>),
@@ -2999,52 +2999,86 @@ internal sealed partial class Compilation
         }
     }
 
-    /// <summary>Classifies a call token for the typeof-equality fold's identity window
-    /// (<c>typeof(A) ==/!= typeof(B)</c> feeding a branch — see
-    /// <see cref="BranchLiveness"/>) and for <c>typeof(T).IsValueType</c>
-    /// (MethodCompiler.TryFoldValueTypeTest). Raw metadata-name reads only, name gate
-    /// first, so probing a call site costs one string read; both the MemberRef
-    /// arm (the common cross-assembly case) and the MethodDef arm (the loaded
-    /// CoreLib's own bodies name Type's operators with MethodDef tokens) are
-    /// covered, like <see cref="ConstFoldedCallTarget"/>.</summary>
-    internal TypeIdentityCall ClassifyTypeIdentityCall(Module module, int token)
+    // The common classifier is also used for name-only emission queries.
+    // Before removing a control-flow edge, require the owning framework
+    // definition. A namesake in another assembly must not discard code.
+    internal TypeIdentityCall ClassifyTypeIdentityCall(Module module, int token, bool verifyScope = false)
     {
         if (token == 0 || (uint)token >> 24 == 0x70)
             return TypeIdentityCall.None;
         var handle = SRME.EntityHandle(token);
-        string? name;
-        string? declType;
+        string name;
+        EntityHandle owner;
         switch (handle.Kind)
         {
             case HandleKind.MethodDefinition:
-            {
-                var h = (MethodDefinitionHandle)handle;
-                name = module.Reader.GetString(module.Reader.GetMethodDefinition(h).Name);
-                if (name is not ("GetTypeFromHandle" or "op_Equality" or "op_Inequality" or "get_IsValueType"))
-                    return TypeIdentityCall.None;
-                declType = MethodDefParentTypeName(module, h);
+                var method = module.Reader.GetMethodDefinition((MethodDefinitionHandle)handle);
+                name = module.Reader.GetString(method.Name);
+                owner = method.GetDeclaringType();
                 break;
-            }
             case HandleKind.MemberReference:
-            {
-                var h = (MemberReferenceHandle)handle;
-                name = module.Reader.GetString(module.Reader.GetMemberReference(h).Name);
-                if (name is not ("GetTypeFromHandle" or "op_Equality" or "op_Inequality" or "get_IsValueType"))
-                    return TypeIdentityCall.None;
-                declType = MemberRefParentTypeName(module, h);
+                var reference = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+                name = module.Reader.GetString(reference.Name);
+                owner = reference.Parent;
                 break;
-            }
             default:
                 return TypeIdentityCall.None;
         }
-        if (declType != "System.Type")
-            return TypeIdentityCall.None;
-        return name switch
+        var kind = name switch
         {
             "GetTypeFromHandle" => TypeIdentityCall.GetTypeFromHandle,
             "op_Equality" => TypeIdentityCall.OpEquality,
             "op_Inequality" => TypeIdentityCall.OpInequality,
-            _ => TypeIdentityCall.IsValueType,
+            "get_IsValueType" => TypeIdentityCall.IsValueType,
+            "get_IsEnum" => TypeIdentityCall.IsEnum,
+            "GetType" => TypeIdentityCall.ObjectGetType,
+            _ => TypeIdentityCall.None,
+        };
+        if (kind == TypeIdentityCall.None) return kind;
+        string? declaring = handle.Kind == HandleKind.MethodDefinition
+            ? MethodDefParentTypeName(module, (MethodDefinitionHandle)handle)
+            : MemberRefParentTypeName(module, (MemberReferenceHandle)handle);
+        if (declaring != (kind == TypeIdentityCall.ObjectGetType ? "System.Object" : "System.Type"))
+            return TypeIdentityCall.None;
+        if (verifyScope && TypeDefinitionOf(module, owner)?.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib"))
+            return TypeIdentityCall.None;
+        return kind;
+    }
+
+    private bool? TypeBranchVerdict(MethodInfo method, TypeBranch branch)
+    {
+        if (_hotUpdatePosture)
+            return null;
+        if (branch.Operation is TypeIdentityCall.OpEquality or TypeIdentityCall.OpInequality)
+        {
+            bool? equal = TypeEqualityVerdict(method.Module, branch.FirstToken, branch.SecondToken, method.Context);
+            return branch.Operation == TypeIdentityCall.OpEquality ? equal : !equal;
+        }
+
+        TypeDesc? type;
+        try
+        {
+            type = ResolveTypeTokenForScan(method.Module, SRME.EntityHandle(branch.FirstToken), method.Context);
+        }
+        catch (Exception ex) when (!IsMustEscape(ex)
+                                   && ex is NotSupportedException or InvalidOperationException)
+        {
+            return null;
+        }
+        if (type is null || ContainsGenericVar(type) || ContainsCanonAny(type))
+            return null;
+        // A canonical integer can represent an enum or its underlying
+        // primitive. The value/reference split is uniform, enum identity is not.
+        bool isEnum = branch.Operation == TypeIdentityCall.IsEnum;
+        if (isEnum && type.IsCanonPlaceholder)
+            return null;
+        return type.Kind switch
+        {
+            TypeKind.Primitive => !isEnum && type.Primitive is not (PrimitiveTypeCode.String or PrimitiveTypeCode.Object),
+            TypeKind.SZArray or TypeKind.MDArray => false,
+            TypeKind.Class when type.Class is { ShapeReady: true } cls &&
+                cls.GenericArity == cls.Context.TypeArgs.Length => cls.IsEnum || !isEnum && cls.IsValueType,
+            _ => null,
         };
     }
 

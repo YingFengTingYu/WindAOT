@@ -17,7 +17,7 @@ internal sealed partial class BranchLiveness
     /// <para>A hit equals a recompute because the result is a pure function of inputs fixed
     /// for the run: the IL bytes at <see cref="MethodInfo.Rva"/> (immutable PE),
     /// <see cref="MethodInfo.Context"/> (fixed at construction), and the three callbacks'
-    /// answers — two of which read raw metadata names only, while <c>TypeEqualityVerdict</c>
+    /// answers — token classification reads metadata and the type test
     /// resolves tokens in that same context over an assembly set closed before any body
     /// compiles. Skipping the recompute perturbs no state either: the callbacks' only side
     /// effect is minting closed generics, which is idempotent and already done by whoever
@@ -31,11 +31,11 @@ internal sealed partial class BranchLiveness
     public static BranchLiveness? ComputeCached(
         MethodInfo m,
         List<Instruction> insns, MethodBodyBlock body, Func<int, bool?> foldedConst,
-        Func<int, TypeIdentityCall> typeIdentityCall, Func<int, int, bool?> typeEqualityVerdict)
+        Func<int, TypeIdentityCall> typeIdentityCall, Func<TypeBranch, bool?> typeVerdict)
     {
         if (m.LivenessCache is { } cached)
             return ReferenceEquals(cached, s_notApplicable) ? null : cached;
-        var result = Compute(m, insns, body, foldedConst, typeIdentityCall, typeEqualityVerdict);
+        var result = Compute(m, insns, body, foldedConst, typeIdentityCall, typeVerdict);
         m.LivenessCache = result ?? s_notApplicable;
         return result;
     }

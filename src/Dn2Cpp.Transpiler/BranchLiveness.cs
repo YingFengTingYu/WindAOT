@@ -2,18 +2,6 @@ using System.Reflection.Metadata;
 
 namespace Dn2Cpp;
 
-/// <summary>Classification of a call token for the typeof windows — raw metadata-name
-/// reads only (see <c>Compilation.ClassifyTypeIdentityCall</c>), so probing every
-/// call-before-branch site stays cheap.</summary>
-internal enum TypeIdentityCall
-{
-    None,
-    GetTypeFromHandle,
-    OpEquality,
-    OpInequality,
-    IsValueType,
-}
-
 /// <summary>A folded getter still pushes its condition. An elided window pushes nothing.</summary>
 internal readonly record struct FoldedBranch(bool Taken, bool PopCondition);
 
@@ -26,27 +14,13 @@ internal readonly record struct FoldedBranch(bool Taken, bool PopCondition);
 /// a folded branch. The recognized shapes are:
 ///  - `call folded-getter; brtrue/brfalse` (<see cref="CoreIntrinsics.ConstFoldedGetter"/>);
 ///  - a verified CoreCLR binder telemetry-only arm, on a runtime without binder tracing;
-///  - `ldtoken A; call GetTypeFromHandle; ldtoken B; call GetTypeFromHandle;
-///    call Type.op_[In]Equality; brtrue/brfalse` — Roslyn's shape for
-///    `if (typeof(A) ==/!= typeof(B))` — when both tokens resolve to closed types
-///    (<c>Compilation.TypeEqualityVerdict</c>). The five pre-branch instructions of such a
-///    window are additionally ELIDED (<see cref="ElidedAt"/>) and the branch then pops
-///    nothing, so no dead type-info loads are emitted.
-/// Reachability, shared-body validation and emission use <see cref="Compilation.GetBranchLiveness"/>
-/// so they agree on the live edges in each method context.
-///
-/// Conservative bail-outs (Compute returns null, callers treat the body as fully live, and
-/// any dead-arm leaf falls back to the bounded-method cut):
-///  - no folded call+branch pair in the body;
-///  - a guard value flowing through a local instead of feeding the branch directly — the
-///    peephole does not see it, so both arms stay live, which can only over-approximate;
-///  - a dead offset inside any exception region, since a fully-dead try/catch would need
-///    region-aware emission surgery. Not free: a body whose dead arm sits inside a `using`
-///    keeps its whole subtree reachable, enough to drag an untranspilable cascade in. Answer
-///    such a body with a call-site const-fold intercept instead of widening this pass.
-/// A window that some branch/switch/handler enters PAST its first instruction is dropped —
-/// the verdict describes operands that entry never computes; entering AT the window start is
-/// an ordinary join and folds fine.</summary>
+///  - ILC type equality, IsValueType and IsEnum tests over statically decidable types.
+/// Reachability, shared-body validation and emission consume the same per-method
+/// result. An entry in the middle of a producer sequence invalidates its verdict.
+/// A stored result must still be computed because other code can read the local.
+/// The protected region graph keeps the original try, handler and filter boundaries.
+/// A completely dead try or changes to a handler still require EH-aware rewriting
+/// and conservatively keep the full method.</summary>
 internal sealed partial class BranchLiveness
 {
     private readonly HashSet<int> _liveOffsets;
@@ -94,12 +68,11 @@ internal sealed partial class BranchLiveness
     /// apply (see the class remarks). <paramref name="foldedConst"/> resolves a
     /// call token to its folded constant (null for a normal call);
     /// <paramref name="typeIdentityCall"/> classifies a call token for the type-identity
-    /// window (raw name reads); <paramref name="typeEqualityVerdict"/> answers
-    /// whether two ldtoken type tokens name the same closed type (null: no fold —
-    /// open/placeholder/unresolved, or a hot-update base build).</summary>
+    /// window. <paramref name="typeVerdict"/> returns the result of the test,
+    /// or null for an unresolved or shared shape without a uniform answer.</summary>
     public static BranchLiveness? Compute(
         MethodInfo method, List<Instruction> insns, MethodBodyBlock body, Func<int, bool?> foldedConst,
-        Func<int, TypeIdentityCall> typeIdentityCall, Func<int, int, bool?> typeEqualityVerdict)
+        Func<int, TypeIdentityCall> typeIdentityCall, Func<TypeBranch, bool?> typeVerdict)
     {
         // 1. Verdicts: every folded pattern whose result directly feeds the next
         // branch. The constant decides the edge; brtrue takes it when true,
@@ -112,7 +85,17 @@ internal sealed partial class BranchLiveness
         {
             // Entry at the first producer is safe. Any later entry, including
             // the branch itself, can supply a different condition.
-            targets ??= NonFallthroughEntries(insns, body);
+            if (targets is null)
+            {
+                targets = NonFallthroughEntries(insns, body);
+                // A straight-line pattern must not cross a protected region.
+                foreach (var r in body.ExceptionRegions)
+                {
+                    targets.Add(r.TryOffset);
+                    targets.Add(r.TryOffset + r.TryLength);
+                    targets.Add(r.HandlerOffset + r.HandlerLength);
+                }
+            }
             for (int k = start + 1; k <= branch; k++)
                 if (targets.Contains(insns[k].Offset))
                     return;
@@ -126,53 +109,39 @@ internal sealed partial class BranchLiveness
         }
 
         var binder = CoreLibBinderTrace.ClassifyGuardCaller(method, body);
-        for (int i = 0; i + 1 < insns.Count; i++)
+        byte[]? bytes = null;
+        for (int branch = 1; branch < insns.Count; branch++)
         {
-            if (insns[i].OpCode is not (ILOpCode.Call or ILOpCode.Callvirt))
-                continue;
-            var br = insns[i + 1].OpCode;
+            var br = insns[branch].OpCode;
             bool isTrue = br is ILOpCode.Brtrue or ILOpCode.Brtrue_s;
             if (!isTrue && br is not (ILOpCode.Brfalse or ILOpCode.Brfalse_s))
                 continue;
-            if (binder != CoreLibBinderTrace.Kind.None && !isTrue
-                && CoreLibBinderTrace.IsTelemetryWindow(method, binder, insns, i))
+            int call = branch - 1;
+            if (insns[call].OpCode is ILOpCode.Call or ILOpCode.Callvirt)
             {
-                Fold(i, i + 1, new FoldedBranch(Taken: true, PopCondition: false));
-                continue;
+                if (binder != CoreLibBinderTrace.Kind.None && !isTrue
+                    && CoreLibBinderTrace.IsTelemetryWindow(method, binder, insns, call))
+                {
+                    Fold(call, branch, new FoldedBranch(Taken: true, PopCondition: false));
+                    continue;
+                }
+                if (foldedConst(insns[call].Token) is bool c)
+                {
+                    Fold(call, branch, new FoldedBranch(isTrue == c, PopCondition: true));
+                    continue;
+                }
             }
-            if (foldedConst(insns[i].Token) is bool c)
-            {
-                Fold(i, i + 1, new FoldedBranch(isTrue == c, PopCondition: true));
-                continue;
-            }
-            // Type-identity window. Cheapest test outermost: opcode shape (free), then the
-            // raw-name gates (one metadata string read each), then the resolving verdict —
-            // so a body without the pattern pays only the shape test per call site.
-            if (i < 4
-                || insns[i].OpCode != ILOpCode.Call
-                || insns[i - 1].OpCode != ILOpCode.Call || insns[i - 3].OpCode != ILOpCode.Call
-                || insns[i - 2].OpCode != ILOpCode.Ldtoken || insns[i - 4].OpCode != ILOpCode.Ldtoken)
-                continue;
-            var op = typeIdentityCall(insns[i].Token);
-            if (op is not (TypeIdentityCall.OpEquality or TypeIdentityCall.OpInequality))
-                continue;
-            if (typeIdentityCall(insns[i - 1].Token) != TypeIdentityCall.GetTypeFromHandle
-                || typeIdentityCall(insns[i - 3].Token) != TypeIdentityCall.GetTypeFromHandle)
-                continue;
-            if (typeEqualityVerdict(insns[i - 4].Token, insns[i - 2].Token) is not bool eq)
-                continue;
-            if (op == TypeIdentityCall.OpInequality)
-                eq = !eq;
-            Fold(i - 4, i + 1, new FoldedBranch(isTrue == eq, PopCondition: false));
+            if (TypeBranch.TryRead(insns, branch, body, typeIdentityCall, ref bytes, out var test)
+                && typeVerdict(test) is bool value)
+                Fold(test.Start, branch, new FoldedBranch(isTrue == value, PopCondition: test.HasSpill));
         }
         if (verdicts is null)
             return null;
 
-        // 2. Live-offset walk. Handlers and filters are entered exceptionally,
-        // not by an IL edge, so they are roots alongside the entry point.
-        var byOffset = new Dictionary<int, int>(insns.Count);
-        for (int i = 0; i < insns.Count; i++)
-            byOffset[insns[i].Offset] = i;
+        // 2. As in ILImporter.Scanner.StartImportingBasicBlock, entering a
+        // protected block activates all its handlers and filters. Exception
+        // paths do not depend on a particular instruction known to throw.
+        var byOffset = ILDecoder.IndexByOffset(insns);
         var live = new HashSet<int>();
         var work = new Stack<int>();
         void Visit(int offset)
@@ -181,15 +150,17 @@ internal sealed partial class BranchLiveness
                 work.Push(idx);
         }
         Visit(0);
-        foreach (var region in body.ExceptionRegions)
-        {
-            Visit(region.HandlerOffset);
-            if (region.Kind == ExceptionRegionKind.Filter)
-                Visit(region.FilterOffset);
-        }
+        var regions = body.ExceptionRegions;
         while (work.Count > 0)
         {
             var insn = insns[work.Pop()];
+            foreach (var region in regions)
+            {
+                if (region.TryOffset != insn.Offset) continue;
+                Visit(region.HandlerOffset);
+                if (region.Kind == ExceptionRegionKind.Filter)
+                    Visit(region.FilterOffset);
+            }
             if (insn.SwitchTargets is not null)
             {
                 foreach (int t in insn.SwitchTargets)
@@ -217,17 +188,20 @@ internal sealed partial class BranchLiveness
         if (live.Count == insns.Count)
             return null; // every arm reachable — nothing to prune
 
-        // 3. Bail if any dead offset lies inside an exception region.
-        foreach (var region in body.ExceptionRegions)
+        // 3. MethodCompiler opens a try after the live-instruction check,
+        // but closes it before that check. Never remove its opening. Keep all
+        // filter/finally/catch instructions and async resume bookkeeping.
+        foreach (var region in regions)
         {
+            if (!live.Contains(region.TryOffset))
+                return null;
+            int start = region.Kind == ExceptionRegionKind.Filter ? region.FilterOffset : region.HandlerOffset;
             foreach (var insn in insns)
             {
                 int o = insn.Offset;
-                bool inRegion = (o >= region.TryOffset && o < region.TryOffset + region.TryLength)
-                    || (o >= region.HandlerOffset && o < region.HandlerOffset + region.HandlerLength)
-                    || (region.Kind == ExceptionRegionKind.Filter
-                        && o >= region.FilterOffset && o < region.HandlerOffset);
-                if (inRegion && !live.Contains(o))
+                if ((o >= start && o < region.HandlerOffset + region.HandlerLength
+                     || method.IsRuntimeAsync && o >= region.TryOffset && o < region.TryOffset + region.TryLength)
+                    && !live.Contains(o))
                     return null;
             }
         }
