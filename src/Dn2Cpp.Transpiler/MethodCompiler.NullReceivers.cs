@@ -10,6 +10,7 @@ internal sealed partial class MethodCompiler
     private bool _keepsReceiver;
     private bool _receiverNeverNull;
     private HashSet<int>? _testedLoads;
+    private HashSet<int>? _directArgumentLoads;
 
     private void SetupReceiverFacts(List<Instruction> insns)
     {
@@ -19,11 +20,83 @@ internal sealed partial class MethodCompiler
         _receiverNeverNull = _keepsReceiver && _c.ReceiverNeverNull(_method);
     }
 
-    private void PushArg(int index)
+    private void PushArg(int index, int offset)
     {
-        PushVar(_args[index]);
+        var arg = _args[index];
+        if (_directArgumentLoads?.Contains(offset) == true)
+            PushEntry(new StackEntry(arg.Name, arg.Kind, arg.CppType, StaticType: arg.Type));
+        else
+            PushVar(arg);
         if (index == 0 && _keepsReceiver)
             Top = Top with { Receiver = ReceiverFact.Own };
+    }
+
+    // Only an ordinary managed reference with its exact declared spelling
+    // can be read directly. Each ldarg still produces a fresh stack entry.
+    private void FindDirectArgumentLoads(List<Instruction> insns, ImmutableArray<ExceptionRegion> handlers)
+    {
+        if (_args.Count == 0 || handlers.Length != 0 || _method.IsRuntimeAsync || _method.IsSynchronized
+            || _c.EmitWebGcLiveness || _c.ShadowStackEnabled || SharedTrial || _method.RgctxParam
+            || _method.NoAlias || _method.IsObfuscationTarget || _method.InlineCppBody is not null)
+            return;
+
+        HashSet<int>? mutable = null;
+        foreach (var insn in insns)
+        {
+            if (insn.OpCode == ILOpCode.Tail)
+                return;
+            if (insn.OpCode is ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+                (mutable ??= new()).Add((int)insn.Operand);
+        }
+
+        for (int i = 0; i + 1 < insns.Count; i++)
+        {
+            if (LoadedSlot(insns[i]) is not int encoded || encoded >= 0)
+                continue;
+            int index = ~encoded;
+            if ((uint)index >= (uint)_args.Count || mutable?.Contains(index) == true)
+                continue;
+            var arg = _args[index];
+            if (arg.Kind != StackKind.Ref || !arg.CppType.StartsWith("t_", StringComparison.Ordinal))
+                continue;
+            var owner = index == 0 && _keepsReceiver ? _method.DeclaringClass
+                : arg.Type is { Kind: TypeKind.Class, IsCanonPlaceholder: false } ? arg.Type.Class : null;
+            if (owner is not { IsValueType: false, IntrinsicCppName: null }
+                || arg.CppType != owner.CppStructPtrName || Compilation.ContainsCanonPlaceholder(owner))
+                continue;
+
+            // An immediate reader must consume the entry on this path. In
+            // particular, it cannot duplicate it, expose its address, suspend,
+            // pass it to a call lowering, or carry it through a stack join.
+            var next = insns[i + 1];
+            if (!StraightLine(next))
+                continue;
+            bool read = next.OpCode switch
+            {
+                ILOpCode.Ldfld or ILOpCode.Stfld => true,
+                ILOpCode.Ret => _method.Signature.ReturnType.Class == owner,
+                ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s =>
+                    _liveness?.VerdictAt(next.Offset) is null,
+                _ => ILDecoder.IsStoreLocal(next.OpCode) && ILDecoder.LocalIndex(next) is int local
+                    && (uint)local < (uint)_locals.Count && _locals[local].CppType == arg.CppType
+                    && _locals[local].Kind == StackKind.Ref,
+            };
+            // A simple setter can load the receiver and the value back to
+            // back. The second load cannot write through the first entry.
+            if (!read && i + 2 < insns.Count && insns[i + 2].OpCode == ILOpCode.Stfld
+                && StraightLine(insns[i + 2]) && LoadedSlot(next) is int other && other < 0
+                && (uint)~other < (uint)_args.Count)
+            {
+                var value = _args[~other];
+                read = value.Kind is StackKind.I4 or StackKind.I8 or StackKind.R8
+                    || value.Kind == StackKind.Ref && value.CppType.StartsWith("t_", StringComparison.Ordinal);
+            }
+            if (read)
+                (_directArgumentLoads ??= new()).Add(insns[i].Offset);
+        }
+
+        bool StraightLine(Instruction step) => !_labels.Contains(step.Offset)
+            && _liveness?.LiveAt(step.Offset) != false && _liveness?.ElidedAt(step.Offset) != true;
     }
 
     /// <summary>Whether <paramref name="obj"/> needs no null check.</summary>

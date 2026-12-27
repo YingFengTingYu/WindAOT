@@ -69,6 +69,7 @@ static class Program
         if (Frame<T03>.Count != 32 || Frame<T14>.Count != 32)
             throw new Exception("Static owner state changed");
         MethodRuns.CheckException();
+        AssignmentRunCases.Verify();
         Console.WriteLine(checks);
     }
 

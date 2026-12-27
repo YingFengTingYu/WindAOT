@@ -217,7 +217,35 @@ internal sealed partial class MethodCompiler
             return $"({obj.Expr}).{fld.CppAccess}";
         if (!cls.IsEnum)
             _c.NoteNamedStructSymbol(_method, cls.CppStructName);
+        if (_indexedAssignmentField is not null)
+            return IndexedAssignmentLValue(fld, obj);
+        // dn2cpp_null_check(T*) returns the same T*. Only omit the conversion
+        // when the actual C++ declaration proves that this is already a T*.
+        if (obj.CppType == cls.CppStructPtrName && IsDeclaredFieldPointer(obj))
+            return $"{NullCheckReceiver(obj)}->{fld.CppAccess}";
         return $"(({cls.CppStructName}*){NullCheckReceiver(obj)})->{fld.CppAccess}";
+    }
+
+    private bool IsDeclaredFieldPointer(StackEntry obj)
+    {
+        // A synthetic stack entry can carry an expression with a different
+        // native type. Match an entire declared name, including its storage
+        // type. Bound the search even for very large generated constructors.
+        if (obj.Kind is not (StackKind.Ref or StackKind.Ptr) || obj.Expr.Length < 2)
+            return false;
+        if (obj.Expr[0] == 't')
+        {
+            for (int i = _decls.Count - 1; i >= 0 && i >= _decls.Count - 8; i--)
+                if (_decls[i].Name == obj.Expr)
+                    return _decls[i].Type == obj.CppType;
+        }
+        else if (obj.Expr[0] == 'a' && obj.Kind == StackKind.Ref)
+        {
+            foreach (var arg in _args)
+                if (arg.Name == obj.Expr)
+                    return arg.Kind == StackKind.Ref && arg.CppType == obj.CppType;
+        }
+        return false;
     }
 
     private string? RuntimeValueFieldRead(ClassInfo cls, FieldInfo fld, StackEntry obj)

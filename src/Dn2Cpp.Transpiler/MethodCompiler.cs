@@ -871,6 +871,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
         }
 
+        FindDirectArgumentLoads(insns, bodyBlock.ExceptionRegions);
         _testedLoads = TestedLoads(insns, bodyBlock.ExceptionRegions);
 
         // Classify each ldftn as a delegate creation (its result feeds a delegate
@@ -1097,7 +1098,10 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             _resultCast = index + 1 < insns.Count && insns[index + 1].OpCode == ILOpCode.Castclass
                 ? insns[index + 1].Token : 0;
-            if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Call
+            if (insn.OpCode == ILOpCode.Ldarg_0 && insns.Count - index >= MinimumAssignments * AssignmentWidth
+                && TryEmitAssignmentRun(insns, index, bodyBlock, out int assignmentConsumed))
+                index += assignmentConsumed;
+            else if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Call
                 && TryLocaleQuery(insns, index, out int localeConsumed))
                 index += localeConsumed;
             else if (simplifyBoxUses && insn.OpCode == ILOpCode.Box
@@ -3109,6 +3113,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                 break;
             case ILOpCode.Ldstr:
             {
+                if (_indexedAssignmentKey)
+                {
+                    _indexedAssignmentKey = false;
+                    Push(StackKind.Ref, "Dn2CppString*", LiteralPool.StringTableSymbol + "[assignmentKeys[assignmentRow]]");
+                    break;
+                }
                 if (_emitDelegateRegistryRow)
                 {
                     Push(StackKind.Ref, "Dn2CppString*", LiteralPool.StringTableSymbol + "[registryKeys[registryRow]]");
@@ -3126,11 +3136,11 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Ldarg_0: case ILOpCode.Ldarg_1: case ILOpCode.Ldarg_2: case ILOpCode.Ldarg_3:
             {
                 int index = (int)op - (int)ILOpCode.Ldarg_0;
-                PushArg(index);
+                PushArg(index, insn.Offset);
                 break;
             }
             case ILOpCode.Ldarg_s: case ILOpCode.Ldarg:
-                PushArg((int)insn.Operand);
+                PushArg((int)insn.Operand, insn.Offset);
                 break;
             case ILOpCode.Starg_s: case ILOpCode.Starg:
             {

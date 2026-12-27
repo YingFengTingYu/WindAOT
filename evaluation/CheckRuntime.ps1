@@ -136,6 +136,12 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $counts[$method] = $count
         }
         $counts.metadata = & "$PSScriptRoot/CheckMetadata.ps1" -Generated $generated -RequireMethodRuns
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $counts.assignmentLoops = @(Select-String -LiteralPath $sources -SimpleMatch 'for (size_t assignmentRow = 0;').Count
+        $counts.assignmentMembers = @(Select-String -LiteralPath $sources -Pattern '^\s+&AssignmentOwner::f_[XY]\d+,$').Count
+        if ($counts.assignmentLoops -ne 2 -or $counts.assignmentMembers -ne 63) {
+            throw 'Expected two ordered initialization loops and a leading direct store for each.'
+        }
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count

@@ -526,6 +526,7 @@ internal sealed partial class Compilation
     /// either way, or (Enumerable.IsSizeOptimized) select arms inside System.Linq
     /// bodies, which a patch calls but never re-lowers.</summary>
     private readonly bool _hotUpdatePosture;
+    internal bool IsHotUpdate => _hotUpdatePosture;
 
     /// <summary>A <c>--hotupdate-base</c> build, whose generic virtual rows a patch can
     /// call virtually (<see cref="ReachPatchCallableGvms"/>).</summary>
