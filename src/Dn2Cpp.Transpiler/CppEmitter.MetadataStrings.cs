@@ -11,11 +11,13 @@ internal sealed partial class CppEmitter
 
     // Packed rows name ids, not C++ symbols. Only emit aliases consumed by native
     // rows and type info in other translation units.
-    private string InternMetadataName(string text)
+    private string InternMetadataName(string text) => "md_name_pool + " + InternMetadataOffset(text);
+
+    private string InternMetadataOffset(string text)
     {
         int id = InternMetadataNameId(text);
         _metadataNameAliases.Add(id);
-        return "md_name_" + id;
+        return "md_offset_" + id;
     }
 
     private int InternMetadataNameId(string text)
@@ -75,9 +77,11 @@ internal sealed partial class CppEmitter
         ValidateMetadataNames(_metadataNames, layout.Offsets, layout.Roots, layout.Bytes);
         var aliases = new StringBuilder();
         aliases.AppendLine($"extern const char md_name_pool[{Math.Max(layout.Bytes, 1)}];");
+        // A pointer-valued alias can make MSVC initialize large method arrays
+        // at startup. Integer constants let it relocate the pooled addresses.
         for (int i = 0; i < _metadataNames.Count; i++)
             if (_metadataNameAliases.Contains(i))
-                aliases.AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr const char* md_name_{i} = md_name_pool + {layout.Offsets[i]};");
+                aliases.AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr int32_t md_offset_{i} = {layout.Offsets[i]};");
         // Bind diagnostic fragments only after the reflection IDs and pool layout
         // are final. A name missing from metadata stays a dead-strippable literal.
         for (int i = 0; i < _slotNames.Count; i++)

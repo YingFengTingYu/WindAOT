@@ -11,12 +11,24 @@ if (Select-String -LiteralPath "$Generated/generated.h" -Pattern 'constexpr auto
     throw 'Packed parameters should only publish their raw array declarations.'
 }
 
-# nameRef stores a signed byte offset. MSVC would otherwise narrow ptrdiff_t
-# for every pooled name when building an x64 application.
+# Nonnegative Int32 offsets index the pooled bytes. Negative values belong
+# to the separate literal list.
 $registry = [regex]::Match($code, '(?m)^const Dn2CppTypeRegEntry dn2cpp_type_registry\[\] = (.*);')
-$offsets = [regex]::Matches($registry.Groups[1].Value, 'md_name_\d+ - md_name_pool').Count
-$typed = [regex]::Matches($registry.Groups[1].Value, 'static_cast<int32_t>\(md_name_\d+ - md_name_pool\)').Count
-if (!$registry.Success -or !$offsets -or $typed -ne $offsets) { throw 'Unbounded registry name offsets.' }
+$header = [IO.File]::ReadAllText("$Generated/generated.h")
+$pool = [regex]::Match($header, 'extern const char md_name_pool\[(\d+)\];')
+$poolSize = [int]$pool.Groups[1].Value
+$nameIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($label in [regex]::Matches($header, 'static constexpr int32_t (md_offset_\d+) = (\d+);')) {
+    if (!$nameIds.Add($label.Groups[1].Value) -or [int]$label.Groups[2].Value -ge $poolSize) {
+        throw 'Invalid or duplicate name offset.'
+    }
+}
+$typed = 0
+foreach ($ref in [regex]::Matches($registry.Groups[1].Value, '\bmd_offset_\d+\b')) {
+    if (!$nameIds.Contains($ref.Value)) { throw 'Registry references an unknown name offset.' }
+    $typed++
+}
+if (!$registry.Success -or !$typed -or $registry.Value.Contains('md_name_pool')) { throw 'Unbounded registry name offsets.' }
 
 function Read-VirtualArray([string]$Name) {
     $match = [regex]::Matches($code, "(?s)\bdn2cpp_virtual_method_$Name\[\] = \{\r?\n(.*?)\r?\n\};")
@@ -180,7 +192,6 @@ if ($next -ne $extents.Count) { throw 'Unreferenced member extent.' }
 # A constexpr handle needs a visible array bound. In particular, MSVC treats
 # an incomplete extern array as size zero during constant evaluation.
 $declared = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$header = [IO.File]::ReadAllText("$Generated/generated.h")
 foreach ($decl in [regex]::Matches($header + $code, 'extern const uint8_t (md_record_\w+)\[(\d*)\];')) {
     $symbol = $decl.Groups[1].Value
     if (!$ranges.ContainsKey($symbol)) { continue }

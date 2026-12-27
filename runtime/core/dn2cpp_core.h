@@ -1490,7 +1490,7 @@ struct Dn2CppMethodInfo
     const char* name;
     const Dn2CppTypeInfo* declaringType;
     const Dn2CppTypeInfo* returnType;
-    Dn2CppMetadataTable<Dn2CppParamInfo> parameters;
+    Dn2CppMethodTableRef<Dn2CppParamInfo> parameters;
     int32_t paramCount;
     int32_t attrs;                       // DN2CPP_MTHA_* (== DN2CPP_FLDA_*) bits
     int32_t vtableSlot;                  // virtual slot, or -1
@@ -1505,7 +1505,7 @@ struct Dn2CppMethodInfo
     //                     const Dn2CppTypeInfo* retType)
     void* invoker;
     // Custom attributes applied to this method/constructor; 0-fill trailing.
-    Dn2CppMetadataTable<Dn2CppAttrInfo> customAttrs;
+    Dn2CppMethodTableRef<Dn2CppAttrInfo> customAttrs;
     int32_t customAttrCount;
     // The method's sigShape ("(paramTypes):retType" in TypeDesc rendering, led by
     // "<typeArgs>" on a generic method's instantiation) — the overload
@@ -1572,7 +1572,7 @@ struct Dn2CppMethodInfo
     // carries it.
     void (*initializer)();
     // ECMA parameter sequence zero belongs to the return, not the method itself.
-    Dn2CppMetadataTable<Dn2CppAttrInfo> returnCustomAttrs;
+    Dn2CppMethodTableRef<Dn2CppAttrInfo> returnCustomAttrs;
     int32_t returnCustomAttrCount;
     // Binding-only flags; the field's historic name refers to its constructor
     // use (VarArgs and final SZ-array ParamArray, including declaration-only rows).

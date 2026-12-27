@@ -75,6 +75,7 @@ internal static class Program
         StaticStorage.Verify();
         ReadonlyArgumentCases.Verify();
         SlotWidths.Verify();
+        MethodTableCases.Verify();
         FieldOffsetCases.Verify();
         var byRef = typeof(Forward[]).MakeByRefType();
         var reverse = typeof(Reverse[]).MakeByRefType();

@@ -203,7 +203,7 @@ internal sealed partial class CppEmitter
         // The live image root makes the codec ABI check survive linker dead stripping.
         // Append after all indexed entries so their original ids do not move.
         if (block.Id == 0)
-            values.Add("&dn2cpp_metadata_row_layout_v15");
+            values.Add("&dn2cpp_metadata_row_layout_v16");
         if (values.Count == 0)
             values.Add("nullptr");
         sb.AppendLine($"extern const void* const {symbol}[] = {{ {string.Join(", ", values)} }};");
@@ -514,12 +514,26 @@ internal sealed partial class CppEmitter
         for (int i = 0; i < rows.Count; i++)
         {
             addresses[i] = recordSymbol + " + " + i;
-            var fields = new List<string>();
-            for (int field = 0; field < rows[i].Values.Length; field++)
+            var row = rows[i].Values;
+            int count = row.Length;
+            bool method = rowType == "Dn2CppMethodInfo";
+            // Native method records are aggregates. Omitted trailing members
+            // are value-initialized, including null attribute tables.
+            if (method)
+                while (count > 0 && row[count - 1] is { Pointer: null, StringValue: null, Encoded: 0, Present: false })
+                    count--;
+            var fields = new List<string>(count);
+            for (int field = 0; field < count; field++)
             {
-                var value = rows[i].Values[field];
+                var value = row[field];
                 string expression;
-                if (value.StringValue is { } text)
+                if (method && (MethodColumn)field is MethodColumn.Parameters or MethodColumn.CustomAttrs or MethodColumn.ReturnCustomAttrs)
+                {
+                    // Name the original tagged or native address without a
+                    // temporary typed table object in the static initializer.
+                    expression = value.Pointer is { } handle ? "{ " + MetadataPointer(handle) + " }" : "{}";
+                }
+                else if (value.StringValue is { } text)
                     expression = InternMetadataName(text);
                 else if (value.Pointer is { } pointer)
                     expression = (rowType == "Dn2CppPropInfo" && field is 3 or 4)

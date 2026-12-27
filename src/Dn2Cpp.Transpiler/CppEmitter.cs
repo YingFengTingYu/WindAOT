@@ -6796,12 +6796,11 @@ internal sealed partial class CppEmitter
         {
             var row = rows[i];
             if (i != 0) sb.Append(", ");
-            // Every alias denotes a byte in the same array. FinishMetadataStrings
-            // rejects pools above Int32.MaxValue, so the pointer difference fits
-            // the signed nameRef field even when ptrdiff_t is 64 bits.
+            // Nonnegative signed byte offsets distinguish pooled names from
+            // complemented literal indices. FinishMetadataStrings checks the bound.
             string name;
             if (_metadataNameIds.ContainsKey(row.Name) && IsCLiteralSafe(row.Name))
-                name = $"static_cast<int32_t>({InternMetadataName(row.Name)} - md_name_pool)";
+                name = InternMetadataOffset(row.Name);
             else
             {
                 if (literalNames.Count == int.MaxValue)

@@ -3,7 +3,7 @@
 #include <iterator>
 #include <limits>
 
-const uint8_t dn2cpp_metadata_row_layout_v15 = 1;
+const uint8_t dn2cpp_metadata_row_layout_v16 = 1;
 
 namespace {
 enum class Encoding : unsigned char { Pointer, Name, Signed32, Unsigned32, Signed64 };

@@ -10,6 +10,12 @@ internal static class StaticStorage
 
     private sealed class Token(int id) { public int Id = id; }
 
+    private sealed class Pair
+    {
+        public static Token? First = null;
+        public static Token? Second = null;
+    }
+
     private sealed class State<T> where T : class
     {
         public static T? Current = null;
@@ -77,6 +83,17 @@ internal static class StaticStorage
         current.SetValue(null, null);
         if (State<Token>.Current != null || State<object>.Current != second)
             throw new Exception("Static reset crossed owners");
+
+        // Discover the owner from an allocation, without a typeof preference.
+        var pair = new Pair().GetType();
+        var firstSlot = pair.GetField(nameof(Pair.First))!;
+        var secondSlot = pair.GetField(nameof(Pair.Second))!;
+        Publish(firstSlot);
+        secondSlot.SetValue(null, second);
+        GC.Collect();
+        if (Pair.First?.Id != 42 || Pair.Second != second || firstSlot.GetValue(null) != Pair.First ||
+            secondSlot.GetValue(null) != Pair.Second)
+            throw new Exception("Identically typed static fields lost their own addresses");
 
         var bad = typeof(Fault).GetField("Current")!;
         try { bad.GetValue(null); throw new Exception("Failed initializer returned a value"); }

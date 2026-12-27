@@ -18,7 +18,7 @@ struct Dn2CppEnumMember;
 
 // Every image references its metadata schema so an older runtime fails to
 // link instead of decoding packed fields or type registry entries incorrectly.
-extern const uint8_t dn2cpp_metadata_row_layout_v15;
+extern const uint8_t dn2cpp_metadata_row_layout_v16;
 
 // No pointers: even equal-shaped methods keep their own declaring type and invoke target.
 struct Dn2CppPackedMethodShape
@@ -256,3 +256,37 @@ static_assert(sizeof(Dn2CppMetadataHandle<Dn2CppMethodInfo>) == sizeof(void*), "
 static_assert(sizeof(Dn2CppMetadataTable<Dn2CppMethodInfo>) == sizeof(void*), "invalid metadata representation");
 static_assert(std::is_trivially_copyable<Dn2CppMetadataHandle<Dn2CppMethodInfo>>::value, "must be trivially copyable");
 static_assert(std::is_trivially_copyable<Dn2CppMetadataTable<Dn2CppMethodInfo>>::value, "must be trivially copyable");
+
+// MSVC can emit a function to construct every row in a large table when
+// method addresses and converting constructors occur in the same initializer.
+// Store these three nested handles as one-word aggregates. Native and packed
+// addresses use the same tag and the usual typed table API at the use site.
+template<class Row>
+struct Dn2CppMethodTableRef
+{
+    const void* data;
+
+    constexpr Dn2CppMetadataTable<Row> view() const { return Dn2CppMetadataTable<Row>::from_raw(data); }
+    constexpr operator Dn2CppMetadataTable<Row>() const { return view(); }
+    constexpr explicit operator bool() const { return data != nullptr; }
+    constexpr bool operator==(std::nullptr_t) const { return data == nullptr; }
+    constexpr bool operator!=(std::nullptr_t) const { return data != nullptr; }
+    constexpr const void* identity() const { return data; }
+    Dn2CppMetadataHandle<Row> operator[](std::size_t index) const { return view()[index]; }
+    typename Dn2CppMetadataTable<Row>::Cursor scan(int32_t count) const { return view().scan(count); }
+
+    Dn2CppMethodTableRef& operator=(Dn2CppMetadataTable<Row> table)
+    {
+        data = table.identity();
+        return *this;
+    }
+};
+
+static_assert(sizeof(Dn2CppMethodTableRef<Dn2CppParamInfo>) == sizeof(void*), "unexpected method table stride");
+static_assert(std::is_trivial<Dn2CppMethodTableRef<Dn2CppParamInfo>>::value, "expected a plain metadata address");
+static_assert(sizeof(Dn2CppMethodTableRef<Dn2CppAttrInfo>) == sizeof(void*), "unexpected method attribute stride");
+static_assert(alignof(Dn2CppMethodTableRef<Dn2CppParamInfo>) == alignof(void*), "unexpected parameter alignment");
+static_assert(alignof(Dn2CppMethodTableRef<Dn2CppAttrInfo>) == alignof(void*), "unexpected attribute alignment");
+static_assert(std::is_standard_layout<Dn2CppMethodTableRef<Dn2CppParamInfo>>::value &&
+    std::is_standard_layout<Dn2CppMethodTableRef<Dn2CppAttrInfo>>::value &&
+    std::is_trivial<Dn2CppMethodTableRef<Dn2CppAttrInfo>>::value, "expected plain nested metadata addresses");

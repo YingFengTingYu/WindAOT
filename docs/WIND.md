@@ -117,20 +117,26 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 `inspection` 只接受入口和输入程序集摘要一致的分析报告，按程序集和方法令牌列出展开次数较多的方法。检查 `differentSettings` 中的工具版本、目标和裁剪差异，并确认 `passed`。方法体数分为含 IL 和不含 IL 两类，后者包括编译器合成的方法。可达方法、分析阶段记录的方法体、共享后实际输出的函数数量含义不同。只有 Ninja 日志覆盖了清单中的全部 C++ 单元，`allUnitsInLog` 才为真。该字段不验证链接和执行结果。
 
-### 泛型虚方法
+### 泛型共享和反射表
 
 依赖图接入范围、可达性计数和验证方法见[编译器依赖分析](DEPENDENCIES.md)。
 
-WindAOT 保留每个封闭类型和方法的反射信息。对于密封引用类型上的泛型虚方法，转换器先确定实际覆盖方法，再检查接收者布局和调用签名。参数和返回值中出现的泛型实参保持精确。只在方法体中使用的引用类型实参可以共享实现。
+对于裁剪后仍需反射的封闭类型和方法，WindAOT 分别保留身份和签名。对密封引用类型上的泛型虚方法，转换器先确定实际覆盖方法，再检查接收者布局和调用签名。无须访问接收者的工厂方法可以复用相同的实现。方法地址、静态字段和类型相关的构造行为仍需分别检查。
 
 当函数需要读取 `typeof(T)` 或访问封闭类型的静态字段时，原始签名的入口可以把对应字典传给共享函数。委托与反射仍使用实际封闭方法。共享分析无法证明签名、布局或字典有效时，转换器保留独立方法体。
 
+`Array.Empty<T>()` 和泛型数组分配按实际元素类型查找数组句柄。`T` 本身为数组时，`T[]` 仍多一层。对于存放在 GC 可见线程块中的固定引用字段，字典保存 C++ 数据成员指针的描述符。实际访问会重新取得当前线程的存储。原生线程局部变量和存储形式依赖泛型实参的字段保留独立实现。
+
+重复的泛型方法表可以共用参数和目标索引序列。每条记录仍有独立地址。反射方法表中的原生行继续支持直接索引。运行库与生成代码通过 `dn2cpp_metadata_row_layout_v16` 标记核对布局版本。若链接器提示缺少该符号，请重新导出工程，并用同一版工具附带的运行库重建所有目标文件。
+
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
-可单独运行两组回归，检查直接调用、反射、委托、类型相关的静态状态和结构体传参。各用例的 `generic-output.json` 记录了实际生成的函数或分派表数量。
+以下命令将相关用例作为一批运行，复用上文构建的运行库。部分用例还在 `generic-output.json` 中记录共享方法、元数据表和字典的检查结果。`NullContext` 在测试输出目录内生成独立的 IL 副本，让 CoreCLR 和转译器执行同样的普通 `call` 指令，核对空接收者分支上的副作用和异常时机。
 
 ```powershell
-./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases GenericDispatch,GenericOwners -Jobs 2
+$cases = 'GenericDispatch','GenericOwners','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext','BindingSignatures'
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases $cases -Jobs 2
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures -Jobs 2
 ```
 
 ## 与 NativeAOT 对照

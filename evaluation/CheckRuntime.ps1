@@ -76,6 +76,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $staticSlots = 0
         $tls = 0
         $access = 0
+        $nativeMethods = 0
+        $pairSlots = 0
+        $offsets = 0
         $checkedStore = $false
         $checkedBlock = $false
         foreach ($unit in Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp') {
@@ -86,6 +89,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $staticSlots += [regex]::Matches($code, '\(const void\*\)\(&sf_SharedFields_Slots_\w+_Root\)').Count
             $tls += [regex]::Matches($code, '(?m)^static (?:Dn2CppObject\*|void) fld(?:get|set)_StaticStorage_State_\w+_f_Local\(').Count
             $access += [regex]::Matches($code, '&Dn2CppStaticReference<\w+\*>::access').Count
+            $pairSlots += [regex]::Matches($code, '\(const void\*\)\(&sf_BindingSignatures_StaticStorage_Pair_(First|Second)\)').Count
+            $offsets += [regex]::Matches($code, 'const size_t t\d+ = offsetof\(t_FieldOffsetCases_(First|Second), ').Count
+            $nativeMethods += [regex]::Matches($code, '(?m)^    \{ md_name_pool \+ md_offset_\d+, &ti_BindingSignatures_MethodTableCases_Directory, &ti_MethodTableCases_Tag_\w+, \{ md_native_\d+ \+ \d+ \}').Count
             $checkedStore = $checkedStore -or $code.Contains('Dn2CppSlotAccess<sizeof(Dn2CppObject*), sizeof(t_BindingSignatures_SlotWidths_Payload)>::copy(')
             $checkedBlock = $checkedBlock -or $code.Contains('dn2cpp_checked_slot_bytes(')
             foreach ($m in [regex]::Matches($code, 'static const Dn2CppBindingSignature (bindsig_\d+) =|&(bindsig_\d+)\b')) {
@@ -103,6 +109,13 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             throw 'Expected shared instance fields, independent static fields and checked slot writes.'
         }
         if ($CompactTypeof -and ($staticSlots -ne 2 -or !$access)) { throw 'No shared static operations in the packed image.' }
+        if ($pairSlots -ne 2 -or !$access -or $offsets -lt 2) { throw 'Missing static slots or distinct member offsets.' }
+        $counts.pairSlots = $pairSlots
+        $counts.explicitLayoutOffsets = $offsets
+        if ($nativeMethods -ne $(if ($CompactTypeof) { 0 } else { 196 })) {
+            throw 'Unexpected representation for the closed method array.'
+        }
+        $counts.nativeMethods = $nativeMethods
         $counts.instanceFieldAccessors = $instances
         $counts.staticFieldAccessors = $statics
         $counts.staticReferenceSlots = $staticSlots
