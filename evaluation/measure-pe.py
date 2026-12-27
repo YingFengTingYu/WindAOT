@@ -9,6 +9,7 @@ against the emitter before treating a size estimate as a payload measurement.
 functions. Compiler folding can give unrelated symbols the same address. Mixed
 families at one address are counted once as mixedAliases. No attempt is made
 to infer which generated methods share generic bodies from decorated names.
+NativeAOT .managedcode and .unbox are measured by LINK subsection boundaries.
 """
 import argparse
 from bisect import bisect_left
@@ -221,6 +222,11 @@ def code_family(symbol, origin):
     return "generatedOther"
 
 
+# MSVC prints a hexadecimal Rva+Base after the symbol. NativeAOT symbols can
+# contain spaces, including the calling convention of a generated helper.
+MAP_ADDRESS = re.compile(rb"(?<!\S)[0-9A-Fa-f]{8,16}(?!\S)")
+
+
 class LinkMap:
     def __init__(self, path, base, stamp):
         self.path = path
@@ -258,24 +264,31 @@ class LinkMap:
                     break
                 if not line.startswith(prefix):
                     continue
-                fields = line.split(None, 3)
+                fields = line.split(None, 2)
                 if len(fields) < 3:
                     raise ValueError("Missing map symbol address")
-                address = int(fields[0].split(b":")[1], 16)
-                va = int(fields[2], 16)
+                location, name, tail = fields
+                match = MAP_ADDRESS.search(tail)
+                if match is None or MAP_ADDRESS.search(tail, match.end()):
+                    raise ValueError("Missing or ambiguous map symbol address")
+                if match.start():
+                    name += b" " + tail[:match.start()].rstrip()
+                address = int(location.split(b":")[1], 16)
+                va = int(match[0], 16)
                 # LINK can print an empty import range at RVA zero, using a
                 # wrapped 32-bit displacement from the start of .rdata.
-                if fields[1].startswith(b".idata$") and va == self.base and address == (-section.rva & 0xffffffff):
+                if name.startswith(b".idata$") and va == self.base and address == (-section.rva & 0xffffffff):
                     continue
                 if va != self.base + section.rva + address or address < last or address > section.size:
                     raise ValueError("Map addresses do not match PE section")
                 last = address
                 if section.name == ".text":
-                    if len(fields) < 4 or fields[3].split(None, 1)[:1] != [b"f"]:
+                    origin = tail[match.end():].strip()
+                    if origin.split(None, 1)[:1] != [b"f"]:
                         continue  # Ignore interior labels and other non-functions.
-                    yield address, code_family(fields[1], fields[3])
+                    yield address, code_family(name, origin)
                 else:
-                    yield address, family(fields[1])
+                    yield address, family(name)
 
     def spans(self, section):
         # Public and static symbols are sorted independently. Bound spans at
@@ -299,7 +312,8 @@ class LinkMap:
             if is_code:
                 tag = {b".text$di": "initializers", b".text$x": "exceptionHelpers"}.get(name, ".text")
             elif section.name == ".text":
-                tag = "otherCode"
+                # NativeAOT code symbols need not carry LINK's function flag.
+                tag = kind.decode("ascii") if kind in (b".managedcode", b".unbox") else "otherCode"
             if not is_code and name not in (b".rdata", b".data"):
                 yield end, tag, tag, 0
             else:

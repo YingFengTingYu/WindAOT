@@ -50,7 +50,7 @@ class ImageLayout(unittest.TestCase):
             return f" 0001:{address:08x}  ?{name}@@  {base + 0x1000 + address:016x}  generated.cpp.obj"
         text.extend([symbol(8, "ti_first"), symbol(64, "ti_second"), " Static symbols",
                      f" 0001:fffff000  .idata$6  {base:016x}  obj:lib.dll",
-                     symbol(8, "ti_alias"), symbol(24, "arr_itf_methods_example"), symbol(64, "md_ptr_alias")])
+                     symbol(8, "ti_alias with spaces"), symbol(24, "arr_itf_methods_example"), symbol(64, "md_ptr_alias")])
         self.map.write_text("\n".join(text), encoding="ascii")
 
     def test_section_and_relocation_accounting(self):

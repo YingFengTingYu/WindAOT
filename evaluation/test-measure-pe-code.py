@@ -46,6 +46,30 @@ def write_fixture(directory):
 
 
 class CodeTests(unittest.TestCase):
+    def test_native_subsections_and_spaced_symbols(self):
+        with TemporaryDirectory() as directory:
+            image, link_map = write_fixture(Path(directory))
+            data = link_map.read_bytes().replace(
+                b"0001:00000020 00000050H .text$mn CODE",
+                b"0001:00000020 00000040H .managedcode$I CODE\n"
+                b" 0001:00000060 00000010H .unbox$A CODE")
+            data = data.replace(b"?Private_m1234@@ 140001020 f generated_b1.cpp.obj",
+                                b"Helper__<Calli>Convention, Static<Int32> 0000000140001020     app.obj")
+            data = data.replace(b"?md_native_hidden@@", b"?md_native_hidden@@ With Spaces")
+            data = data.replace(b"?catch$hidden", b"?catch$hidden more words")
+            link_map.write_bytes(data)
+            doc = tool['measure'](image, link_map, code=True)
+            text, rdata = doc['sections']
+            self.assertEqual(text['subsectionBytes']['.managedcode'], 0x40)
+            self.assertEqual(text['estimatedSpans']['.unbox']['fileBytes'], 0x10)
+            self.assertEqual(text['estimatedSpans']['exceptionHelper']['fileBytes'], 0x20)
+            self.assertEqual(rdata['estimatedSpans']['md_native_']['fileBytes'], 0x20)
+            self.assertNotIn("Helper__<Calli>", json.dumps(doc))
+            for bad in (b"0000000140001021", b"missing", b"0000000140001020 0000000140001021"):
+                link_map.write_bytes(data.replace(b"0000000140001020", bad))
+                with self.subTest(address=bad), self.assertRaises(ValueError):
+                    tool['measure'](image, link_map, code=True)
+
     def test_map(self):
         with TemporaryDirectory() as directory:
             image, link_map = write_fixture(Path(directory))
