@@ -10,6 +10,10 @@ Console.WriteLine(Call(new WordReader(), "abcd"));
 Console.WriteLine(Call(new LongReader(), 31L));
 Console.WriteLine(Produce(new Producer<Leaf>(new Leaf())));
 Console.WriteLine(Consume(new Consumer<Root>()));
+Console.WriteLine(ConsumeValue(new IntConsumer()));
+Console.WriteLine(Produce(new Many()));
+Console.WriteLine(Produce(new Producer<Branch>(new Twig())));
+Console.WriteLine(Produce(new Producer<Twig>(new Twig())));
 Console.WriteLine(Nested(new Producer<IFactory<Leaf>>(new Producer<Leaf>(new Leaf()))));
 Console.WriteLine(Exact(new Producer<int>(44)));
 Console.WriteLine(Exact(new Producer<Leaf>(new Leaf())).Value);
@@ -74,6 +78,9 @@ static int Produce(IFactory<Root> producer) => producer.Create().Value;
 static int Consume(IConsumer<Leaf> consumer) => consumer.Accept(new Leaf());
 
 [MethodImpl(MethodImplOptions.NoInlining)]
+static int ConsumeValue(IConsumer<int> consumer) => consumer.Accept(27);
+
+[MethodImpl(MethodImplOptions.NoInlining)]
 static int Nested(IFactory<IFactory<Root>> source) => source.Create().Create().Value;
 
 interface IInvariant<T>
@@ -99,7 +106,17 @@ sealed class WordReader : Reader<string> { public override int Read(string input
 sealed class LongReader : Reader<long> { public override int Read(long input) => (int)input + 2; }
 class Root { public virtual int Value => 9; }
 sealed class Leaf : Root { public override int Value => 73; }
+class Branch : Root { public override int Value => 82; }
+sealed class Twig : Branch { public override int Value => 93; }
 interface IFactory<out T> { T Create(); }
 interface IConsumer<in T> { int Accept(T value); }
+sealed class IntConsumer : IConsumer<int> { public int Accept(int value) => value; }
+// One receiver enters both the covariant base and the opaque-object index.
+// Only the Leaf instantiation satisfies the request for IFactory<Root>.
+sealed class Many : IFactory<object>, IFactory<Leaf>
+{
+    object IFactory<object>.Create() => new object();
+    Leaf IFactory<Leaf>.Create() => new Leaf();
+}
 sealed class Producer<T>(T value) : IFactory<T> { public T Create() => value; }
 sealed class Consumer<T> : IConsumer<T> where T : Root { public int Accept(T value) => value.Value; }

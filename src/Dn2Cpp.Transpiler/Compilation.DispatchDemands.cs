@@ -13,7 +13,13 @@ internal sealed partial class Compilation
     private long _virtualIndexFallbacks;
     private long _genericVirtualCandidatePairs;
 
-    private readonly record struct DispatchKey(int Module, TypeDefinitionHandle Handle, ClassInfo? Exact, bool ObjectArray = false);
+    private enum ReceiverGroup : byte
+    {
+        Type, ReferenceArgument, ReferenceArray, ObjectArray, CovariantBase, UnknownBase,
+    }
+
+    private readonly record struct DispatchKey(int Module, TypeDefinitionHandle Handle, ClassInfo? Exact,
+        ReceiverGroup Group = ReceiverGroup.Type);
     private readonly record struct DispatchQuery(DispatchKey Primary, DispatchKey? Additional = null);
 
     private static DispatchKey DispatchDefinition(ClassInfo cls) => new(cls.Module.Index, cls.Handle, null);
@@ -40,34 +46,68 @@ internal sealed partial class Compilation
         // Variance cannot convert value arguments. Covariance into a sealed
         // reference type can only match that same type. A delegate or array
         // can itself be variant, and a contravariant slot can accept a base.
-        if (argument.IsCanonPlaceholder || argument.Class is { ShapeReady: false })
-            return new(family);
+        if (argument.Class is { ShapeReady: false }) return new(family);
+        // RefAssignable treats canonical placeholders as exact matches, and
+        // ReachArrayWrapperItfImpl never crosses a placeholder boundary.
         if (!IsReferenceArg(argument)) return new(exact);
-        if (variance == VarianceContravariant || argument.IsObject ||
-            !(argument.IsString || argument.Class is { IsSealed: true, IsDelegate: false, IsInterface: false }))
-            return new(family);
-        // The object array adapter can also serve an all-reference request
-        // even when the requested interface is invariant.
-        return array ? new(exact, family with { ObjectArray = true }) : new(exact);
+        if (variance != VarianceContravariant &&
+            (argument.IsString || argument.Class is { IsSealed: true, IsDelegate: false, IsInterface: false }))
+            return array ? new(exact, family with { Group = ReceiverGroup.ObjectArray }) : new(exact);
+        if (variance == 0)
+            return new(exact, family with { Group = ReceiverGroup.ReferenceArray });
+        if (variance == VarianceCovariant &&
+            argument.Class is { IsInterface: false, IsDelegate: false, FullName: not "System.Object" } target)
+            return new(family with { Group = ReceiverGroup.CovariantBase, Exact = target },
+                family with { Group = ReceiverGroup.UnknownBase });
+        // Reference variance never accepts a value-type argument. Leave
+        // interface inheritance, nested variance and contravariance to the
+        // full resolver after this inexpensive partition.
+        return new(family with { Group = ReceiverGroup.ReferenceArgument });
     }
 
     private List<DispatchKey> ReceiverDefinitions(ClassInfo cls, out bool complete)
     {
         var definitions = new List<DispatchKey>();
         var seen = new HashSet<DispatchKey>();
-        bool objectArray = cls.Context.TypeArgs is [{ IsObject: true, IsCanonPlaceholder: false }]
+        bool referenceArray = cls.Context.TypeArgs is [var elem] && (IsReferenceArg(elem) || elem.Class is { ShapeReady: false })
             && GenericDefFullName(cls) == "Dn2Cpp.Runtime.SZArrayEnumerable";
+        bool objectArray = referenceArray && cls.Context.TypeArgs[0].IsObject;
+        void Add(DispatchKey key)
+        {
+            if (seen.Add(key)) definitions.Add(key);
+        }
         void Index(ClassInfo owner)
         {
             var family = DispatchDefinition(owner);
-            if (seen.Add(family)) definitions.Add(family);
+            Add(family);
             if (owner.Context.TypeArgs.Length == 0) return;
-            var exact = family with { Exact = owner };
-            if (seen.Add(exact)) definitions.Add(exact);
-            if (objectArray && owner.IsInterface)
+            Add(family with { Exact = owner });
+            if (!owner.IsInterface || owner.Context.TypeArgs is not [var arg]) return;
+            if (referenceArray) Add(family with { Group = ReceiverGroup.ReferenceArray });
+            if (objectArray) Add(family with { Group = ReceiverGroup.ObjectArray });
+            if (!IsReferenceArg(arg) && arg.Class is not { ShapeReady: false }) return;
+            int variance = GenericVarianceMask(owner);
+            if (variance == 0) return;
+            Add(family with { Group = ReceiverGroup.ReferenceArgument });
+            if (variance != VarianceCovariant) return;
+
+            // Only a real class hierarchy proves which non-sealed base
+            // requests can match. Keep an extra candidate for opaque
+            // arguments, unfinished chains and the erased object adapter.
+            if (arg.Class == null || objectArray)
             {
-                var erased = family with { ObjectArray = true };
-                if (seen.Add(erased)) definitions.Add(erased);
+                Add(family with { Group = ReceiverGroup.UnknownBase });
+                return;
+            }
+            for (var level = arg.Class; level is not null; level = level.BaseClass)
+            {
+                if (!level.ShapeReady)
+                {
+                    Add(family with { Group = ReceiverGroup.UnknownBase });
+                    break;
+                }
+                if (!level.IsSealed && !level.IsInterface && !level.IsDelegate && level.FullName != "System.Object")
+                    Add(family with { Group = ReceiverGroup.CovariantBase, Exact = level });
             }
         }
         for (var b = cls; b is not null; b = b.BaseClass)
@@ -151,8 +191,13 @@ internal sealed partial class Compilation
     {
         var definitions = ReceiverDefinitions(cls, out bool complete);
         if (!complete) _virtualIndexFallbacks++;
+        int last = -1;
         foreach (var use in _dependencyGraph.Construct(cls, definitions, complete))
         {
+            // A single receiver can implement both the primary and the
+            // additional bucket. Construct sorts both by registration order.
+            if (use.Order == last) continue;
+            last = use.Order;
             if (use.Generic is { } gvm)
                 ReachGvmImpl(gvm, cls);
             else
@@ -168,6 +213,17 @@ internal sealed partial class Compilation
         var rows = new Dictionary<(string Assembly, string Name, int Token, bool Generic), (int Uses, long Full, long Indexed)>();
         int Count(DispatchKey key) => _dispatchProvisional ? _allocatedTypeOrder.Count
             : _dispatchReceivers.TryGetValue(key, out var values) ? values.Count : 0;
+        int UnionCount(DispatchQuery query)
+        {
+            if (_dispatchProvisional || query.Additional is not { } extra
+                || !_dispatchReceivers.TryGetValue(extra, out var b)) return Count(query.Primary);
+            if (!_dispatchReceivers.TryGetValue(query.Primary, out var a)) return b.Count;
+            if (a.Count > b.Count) (a, b) = (b, a);
+            int result = b.Count;
+            foreach (int index in a)
+                if (b.BinarySearch(index) < 0) result++;
+            return result;
+        }
         foreach (var use in _dependencyGraph.Uses)
         {
             bool generic = use.Generic != null;
@@ -176,8 +232,7 @@ internal sealed partial class Compilation
                 System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(owner.Handle), generic);
             var row = rows.GetValueOrDefault(key);
             var query = DispatchLookup(owner, generic);
-            int matched = Count(query.Primary);
-            if (!_dispatchProvisional && query.Additional is { } extra) matched += Count(extra);
+            int matched = UnionCount(query);
             rows[key] = (row.Uses + 1, row.Full + Count(DispatchDefinition(owner)), row.Indexed + matched);
         }
         var report = new System.Text.StringBuilder();

@@ -157,7 +157,7 @@ internal sealed partial class Compilation
             {
                 sink.AddConditional(Target, owner, "A compatible receiver was constructed");
                 if (additional != null)
-                    sink.AddConditional(Target, additional, "Reference array adapter");
+                    sink.AddConditional(Target, additional, "Array adapter or unknown argument hierarchy");
                 if (!owner.Marked)
                     sink.AddConditional(Target, context._incomplete, "Defer precise matching to the resolver");
             }

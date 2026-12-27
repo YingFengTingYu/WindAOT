@@ -124,7 +124,10 @@ Write-Output 'PASS static reflection caches, recursive initialization and unknow
 
 Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
 $families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t"
-foreach ($type in 'Reader','IInvariant','IFactory','System.Collections.Generic.IList',
+if ($families | Where-Object { [long]$_.indexedPairs -gt [long]$_.definitionPairs }) {
+    throw 'Overlapping receiver sets counted a dispatch pair twice.'
+}
+foreach ($type in 'Reader','IInvariant','IFactory','IConsumer','System.Collections.Generic.IList',
     'System.Collections.Generic.ICollection','System.Collections.Generic.IEnumerable','System.Collections.Generic.IEnumerator') {
     $assembly = if ($type.StartsWith('System.')) { 'System.Private.CoreLib' } else { 'DispatchFamilies' }
     $rows = @($families | Where-Object { $_.assembly -eq $assembly -and $_.type -eq $type -and $_.kind -eq 'virtual' })
