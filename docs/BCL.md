@@ -1,0 +1,25 @@
+# 基础类库与运行库的分工
+
+WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。转换器从主机的 .NET 框架读取包括 `System.Private.CoreLib`、集合、LINQ 和 `System.Text.Json` 在内的可达 IL。目标工程使用 C++11 运行库。
+
+## 选择实现
+
+先确认方法来自哪个程序集、声明类型和签名，再追踪原始 IL 需要的运行库服务。能通过既有类型系统和原生调用执行的方法，优先保留原 IL。分配和 GC、线程切换、类型句柄、互操作以及查询进程状态等操作需要由运行库配合。使用特殊实现时，检查直接调用、虚调用、反射和委托能否得到一致的结果。
+
+### 应用目录
+
+微软的 [AppContext.BaseDirectory](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.cs#L26-L73) 会先查询 `APP_CONTEXT_BASE_DIRECTORY`，并缓存缺省目录。转换器保留这个 getter 和数据字典。只有 [GetBaseDirectoryCore](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.AnyOS.cs#L18-L33) 需要读取目标进程映像的位置。没有这个私有方法的旧框架仍使用原有目录回退。
+
+[AppContextStore](../evaluation/AppContextStore/Program.cs) 验证目录覆盖、空字符串、非字符串回退、清空、重复引用、反射和 GC。启动目录按各自的入口文件位置判断。
+
+### 异步调度
+
+[`ManualResetValueTaskSourceCore<T>`](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Sources/ManualResetValueTaskSourceCore.cs#L150-L166) 可以单独捕获同步上下文或任务调度器。转换器保留微软的 [ScheduleCapturedContext](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Sources/ManualResetValueTaskSourceCore.cs#L294-L330)，由它向目标上下文投递回调。
+
+[ValueTaskContexts](../evaluation/ValueTaskContexts/Program.cs) 和 [SchedulerContexts](../evaluation/SchedulerContexts/Program.cs) 覆盖先注册、先完成、自定义调度器、异常以及回调次数。执行上下文是另一项契约。依赖 `AsyncLocal<T>`、`ExecutionContext.Capture` 或流动抑制的应用仍须单独验证。
+
+## 读报告
+
+运行 `--check --report <新目录>`。在 `s0-bodies.tsv` 中查看实际生成的 IL 方法体，在 `s0-boundaries.tsv` 中核对调用方和替代行为。`bounded-default` 表示该位置可能返回默认值。编译成功、运行退出码为零都不能证明副作用已经发生。涉及 I/O 时还应检查实际文件内容，涉及异步操作时还应检查回调次数与完成状态。
+
+对比同一份 IL 开关 `--no-ildiet` 前后的结果，避免把预裁剪造成的差异误判成运行库问题。应用动态选择的成员还要核对 `reflection-unrecognized.tsv` 和实际输入。运行脚本与工具链见[开发回归](WIND.md#开发时的回归)。
