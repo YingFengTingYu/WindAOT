@@ -499,7 +499,10 @@ internal sealed partial class Compilation
         if (_reflectionTrimLevel == ReflectionTrimLevel.Aggressive && !identityOnly)
             _reflectionMemberMetadataOwners.Add(cls);
         if (_reflectionMetadataOwnersSeen.Add(cls))
+        {
+            _dispatchGraph.NoteMetadata(cls);
             _reflectionMetadataOwners.Add(cls);
+        }
     }
 
     /// <summary>Methods a recognized lookup, enumeration or MakeGenericMethod lists. Their

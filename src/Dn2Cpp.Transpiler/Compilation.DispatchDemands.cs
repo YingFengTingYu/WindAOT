@@ -5,14 +5,13 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private readonly List<ClassInfo> _allocatedTypeOrder = new();
-    private readonly Dictionary<MethodInfo, int> _virtualDemandOrder = new();
     private readonly Dictionary<(int, TypeDefinitionHandle), List<ClassInfo>> _dispatchReceivers = new();
-    private readonly Dictionary<(int, TypeDefinitionHandle), List<MethodInfo>> _dispatchDemands = new();
     private int _dispatchReceiverCursor;
     private int _dispatchInterfaceVersion;
     private bool _dispatchProvisional;
     private int _boxedEqualityCursor;
     private long _virtualIndexFallbacks;
+    private long _genericVirtualCandidatePairs;
 
     private static (int, TypeDefinitionHandle) DispatchDefinition(ClassInfo cls) =>
         (cls.Module.Index, cls.Handle);
@@ -88,29 +87,16 @@ internal sealed partial class Compilation
         return ordered;
     }
 
-    private void RegisterVirtualDemand(MethodInfo method)
+    private void DispatchConstructedReceiver(ClassInfo cls)
     {
-        _virtualDemandOrder.Add(method, _virtualDemandOrder.Count);
-        var definition = DispatchDefinition(method.DeclaringClass);
-        if (!_dispatchDemands.TryGetValue(definition, out var demands))
-            _dispatchDemands.Add(definition, demands = new List<MethodInfo>());
-        demands.Add(method);
-    }
-
-    private List<MethodInfo> ReceiverVirtualDemands(ClassInfo cls)
-    {
-        var demands = new List<MethodInfo>();
         var definitions = ReceiverDefinitions(cls, out bool complete);
-        if (!complete)
+        if (!complete) _virtualIndexFallbacks++;
+        foreach (var use in _dispatchGraph.Construct(cls, definitions, complete))
         {
-            _virtualIndexFallbacks++;
-            return _usedVirtualDecls.ToList();
+            if (use.Generic is { } gvm)
+                ReachGvmImpl(gvm, cls);
+            else
+                ReachVirtualImpl(cls, use.Method);
         }
-        foreach (var definition in definitions)
-            if (_dispatchDemands.TryGetValue(definition, out var matching))
-                demands.AddRange(matching);
-        // Preserve the old used-slot order across different declaring definitions.
-        demands.Sort((left, right) => _virtualDemandOrder[left].CompareTo(_virtualDemandOrder[right]));
-        return demands;
     }
 }

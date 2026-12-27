@@ -44,12 +44,14 @@ internal static class Inspection
             .Where(line => line.Length != 0).Select(line => line.Split('\t'))
             .Select(r => new { Library = r[0], Symbol = r[1], Caller = r[2], Behavior = r[3] }).ToArray();
         string reflection = Path.Combine(folder, "reflection-unrecognized.tsv");
+        var dependencies = File.ReadLines(Path.Combine(folder, "s0-dependencies.tsv"))
+            .Select(line => line.Split('\t')).ToDictionary(row => row[0], row => long.Parse(row[1]));
         var document = new
         {
             Schema = 1, Tool = Program.Version, Framework = Environment.Version.ToString(),
             options.Platform, options.Target, ILDiet = options.Trim, options.ReflectionRoots,
             ReflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(), options.CompactConsole,
-            PassedStaticAnalysis = passed, Measurement = counts,
+            PassedStaticAnalysis = passed, Measurement = counts, Dependencies = dependencies,
             Inputs = inputs.Libraries.Prepend(inputs.Main).Select(m => new { m.Name, m.Mvid, m.Sha256 }),
             Modules = modules.Values.OrderBy(m => m.Name, StringComparer.Ordinal),
             DistinctBoundaries = boundaryCounts, DefaultReturns = defaults, BoundedImports = imports,

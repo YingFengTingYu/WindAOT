@@ -22,7 +22,7 @@ function Invoke-WindCheck([string] $Name, [string[]] $Arguments, [int] $Code = 0
     if (Select-String -LiteralPath $log -SimpleMatch '.windaot-') { throw "$Name printed a private staging path." }
 }
 
-foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch') {
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -51,6 +51,28 @@ Invoke-WindCheck 'overwrite' @($dll,'-o',$dll) 2
 Invoke-WindCheck 'nesting' @($dll,'--content',"$Out/Portability",'-o',"$Out/Portability/recursive") 2
 if ((Get-FileHash -LiteralPath $dll).Hash -ne $before) { throw 'Input changed.' }
 Write-Output 'PASS static analysis, diagnostic status, report location and output protection'
+
+$dispatch = "$Out/DispatchReachability/DispatchReachability.dll"
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/dispatch-$mode"
+    $flags = @($dispatch,'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "dispatch-$mode" $flags
+    $graph = (Get-Content -LiteralPath "$report/summary.json" -Raw | ConvertFrom-Json).dependencies
+    if (!$graph -or $graph.activeSlots -le 0 -or $graph.genericVirtualCases -lt 3 -or
+        $graph.genericVirtualCandidates -ge $graph.genericVirtualDensePairs) {
+        throw "Unexpected dispatch graph in $mode"
+    }
+    $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object assembly -eq 'DispatchReachability' | ForEach-Object { "$($_.type).$($_.method)" })
+    foreach ($required in 'Boot.Initialize','Boot.Callback','First.Number','Later.Add','Names.Pick','ValueReader.Read') {
+        if ($required -notin $bodies) { throw "Missing $required in $mode" }
+    }
+    if ($bodies -match '^(MetadataOnly|Sentinels)\.' -or 'Reader.Uncalled' -in $bodies) {
+        throw "An unused slot or metadata-only receiver acquired a body in $mode"
+    }
+}
+Write-Output 'PASS receiver and slot reachability, module initializer and native callback roots'
 
 $projectDir = [IO.Path]::GetFullPath("$Out/export")
 $asset = "$Out/input data"

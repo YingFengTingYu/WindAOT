@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../internal/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj" />
     <!-- The target backends and the CLI composition root drive the core's
          internal model directly. -->
     <InternalsVisibleTo Include="Dn2Cpp.Godot" />

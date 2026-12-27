@@ -434,13 +434,7 @@ internal sealed partial class Compilation
         // message), so an allocated exception dispatches that slot.
         if (!_runtimeExceptionMessageReached && InheritsFromException(c))
             ReachRuntimeExceptionMessage(c);
-        // Reaching an inherited wrapper can introduce the protected slot it dispatches.
-        foreach (var decl in ReceiverVirtualDemands(c))
-            ReachVirtualImpl(c, decl);
-        // A newly-allocated type also contributes its override to every already-used
-        // generic virtual method (the GVM half of the used×allocated cross product).
-        foreach (var disp in _usedGvms.Values.ToList())
-            ReachGvmImpl(disp, c);
+        DispatchConstructedReceiver(c);
         // A user comparer `class MyCmp : EqualityComparer<T>` inherits IEqualityComparer<T>
         // from its intrinsic-opaque base, whose shape decode (CompleteShape) short-circuits
         // on the intrinsic map before ever populating .Interfaces — so the base chain never
@@ -460,6 +454,7 @@ internal sealed partial class Compilation
                 // A cached closure may inherit c through another type's base chain.
                 // Invalidate both membership and DFS order for every dependent root.
                 _interfaceClosureVersion++;
+                _dispatchGraph.AddInterface(eqItf);
             }
             // Record that this element type's IEqualityComparer<T> type-info is now emitted
             // (RenderItfTables lays it down as c's interface). The concrete form AND its
@@ -2289,11 +2284,12 @@ internal sealed partial class Compilation
             NoteReferencedType(runtimeOverride.DeclaringClass);
             Reach(runtimeOverride);
         }
-        RegisterVirtualDemand(decl);
+        bool hasReceivers = _dispatchGraph.UseSlot(decl);
         NoteRuntimeRaisedHeirs(decl.DeclaringClass);
         // Slot resolution can allocate types; their allocation path visits the used slots.
-        foreach (var c in DispatchReceivers(decl.DeclaringClass))
-            ReachVirtualImpl(c, decl);
+        if (hasReceivers)
+            foreach (var c in DispatchReceivers(decl.DeclaringClass))
+                ReachVirtualImpl(c, decl);
         // String's interface map (when wired) dispatches like an allocated type,
         // but String never enters _allocatedRefTypes — cross its impls in here.
         ReachStringVirtualImpl(decl);
@@ -2500,8 +2496,9 @@ internal sealed partial class Compilation
         disp.BindingSite = bindingSite;
         SetOptionalGvmOverrides(disp);
         _usedGvms.Add(gvm.CppName, disp);
-        foreach (var c in _allocatedRefTypes.ToList())
-            ReachGvmImpl(disp, c);
+        if (_dispatchGraph.UseSlot(gvm, disp))
+            foreach (var c in DispatchReceivers(disp.Decl))
+                ReachGvmImpl(disp, c);
     }
 
     /// <summary>Decides again each receiver <paramref name="disp"/> stripped: a case is
@@ -2577,6 +2574,7 @@ internal sealed partial class Compilation
     /// the dispatcher skips it (<see cref="SetOptionalGvmOverrides"/>).</summary>
     private void ReachGvmImpl(GvmDispatch disp, ClassInfo c)
     {
+        _genericVirtualCandidatePairs++;
         if (disp.Cases.ContainsKey(c) || disp.Ambiguous.Contains(c) || disp.Stripped.Contains(c))
             return;
         if (disp.Decl.IsInterface)

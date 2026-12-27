@@ -243,6 +243,9 @@ public static class TranspileDriver
                 Directory.CreateDirectory(outDir);
                 var result = new CppEmitter(compilation, backend).MeasureGaps(outDir);
                 MeasureReport.Write(result, outDir);
+                File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
+                    string.Concat(compilation.DependencyCounts().Select(row =>
+                        $"{row.Name}\t{row.Count}{Environment.NewLine}").ToArray()));
                 string reportPath = Path.Combine(outDir, "s0-gaps.tsv");
                 // Byte-for-byte equal to File.WriteAllLines (each line + Environment.NewLine,
                 // including a trailing newline; empty -> ""), but routed through the
@@ -376,6 +379,9 @@ public static class TranspileDriver
                 ? $" (+{chunks} split TUs, {GeneratedFiles.Header})"
                 : $" (+{GeneratedFiles.Header})";
             Console.WriteLine($"dn2cpp: {asms}, {compilation.Classes.Count} types, {emitted} reachable methods -> {outPath}{splitNote}");
+            if (options.Verbose)
+                Console.WriteLine("dn2cpp: dependencies: " + string.Join(" ", compilation.DependencyCounts()
+                    .Select(row => $"{row.Name}={row.Count}").ToArray()));
             ReportBoundedImports(compilation, options.Verbose);
             if (compilation.GodotClassTrimEnabled)
             {

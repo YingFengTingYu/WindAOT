@@ -22,7 +22,7 @@ namespace ILCompiler.DependencyAnalysisFramework
     /// is configurable via the MarkStrategy
     ///
     /// </summary>
-    public sealed class DependencyAnalyzer<MarkStrategy, DependencyContextType> : DependencyAnalyzerBase<DependencyContextType> where MarkStrategy : struct, IDependencyAnalysisMarkStrategy<DependencyContextType>
+    public sealed partial class DependencyAnalyzer<MarkStrategy, DependencyContextType> : DependencyAnalyzerBase<DependencyContextType> where MarkStrategy : struct, IDependencyAnalysisMarkStrategy<DependencyContextType>
     {
 #pragma warning disable SA1129 // Do not use default value type constructor
         private MarkStrategy _marker = new MarkStrategy();

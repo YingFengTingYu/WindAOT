@@ -619,7 +619,9 @@ internal sealed partial class Compilation
             + $" array-search-value-types {_finiteArraySearchElements.Count}"
             + $" array-search-unknown {(_unknownArraySearchReceiver ? 1 : 0)}"
             + $" shared-class-visits {_sharedClassDemandVisits} shared-method-visits {_sharedMethodDemandVisits}"
-            + $" virtual-index-fallbacks {_virtualIndexFallbacks}";
+            + $" virtual-index-fallbacks {_virtualIndexFallbacks}"
+            + $" dispatch-identities {_dispatchGraph.Identities} active-slots {_dispatchGraph.ActiveUses}"
+            + $" waiting-slots {_dispatchGraph.PendingUses} gvm-candidates {_genericVirtualCandidatePairs}";
         var loadSet = options.ResolvedLoadSet ?? AssemblyLoadSet.Resolve(assemblyPaths, options);
         OriginalAssemblyPaths = loadSet.Paths.ToArray();
         foreach (var status in loadSet.DefaultRefStatus)

@@ -1,0 +1,44 @@
+# 编译器依赖分析
+
+WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。宿主编译器复用 [.NET NativeAOT ILC 的依赖图框架](../internal/ILCompiler.DependencyAnalysisFramework/ORIGIN.md)。目标仍是 C++11，应用运行时不需要安装 ILC。
+
+## 接入范围
+
+微软的 [ILC 架构说明](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/docs/design/coreclr/botr/ilc-architecture.md) 将依赖分析和最终机器码生成分开。WindAOT 使用同一套节点标记、条件边存储和增量动态依赖遍历算法。
+
+| 部件 | 在 WindAOT 中的处理 |
+| --- | --- |
+| 依赖图 | 直接编译微软的框架源码。新增入口支持多轮发现依赖，保留前一轮未满足的条件。 |
+| IL 扫描 | 继续从程序集元数据解析 IL。分支活性、可识别的反射、装箱、数组和调用指令产生依赖。 |
+| 类型 | 区分类型身份、反射所需的成员和可以参与分派的实例。名称查询本身不会创建对象。 |
+| 虚调用和接口调用 | 已使用的槽位与实际构造的接收者共同决定实现。先按程序集和类型定义匹配，再按封闭类型检查继承、变体及默认接口方法。 |
+| 泛型虚方法 | 保留真实的接收者、覆盖方法、方法参数和反射身份。经过布局、签名及泛型上下文检查后才共享代码。 |
+| 运行时 | 入口、模块初始化器、原生回调、后端分配和运行库主动调用都可能引入根。类型初始化、异常、GC 和互操作沿用 dn2cpp 的运行时约定。 |
+
+没有直接移植整个 [ILScanner](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs)。它的 [IL 导入器](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs) 依赖微软的类型系统、方法入口、泛型字典和运行时辅助函数。将这些符号直接交给 C++ 后端会丢失 dn2cpp 对装箱入口、原生签名和运行时布局的约束。
+
+## 分派依赖如何生效
+
+1. [依赖图](../src/Dn2Cpp.Transpiler/Compilation.DispatchGraph.cs) 收到构造、装箱或运行时提供的接收者后，标记其类型身份。
+2. 动态依赖遍历本轮新出现的接收者，更新可用的基类和接口定义。多个槽位共用一次遍历。
+3. 槽位已被使用且对应类型族出现时，条件边激活。无论先发现调用还是先发现实例，都要检查匹配的另一方。
+4. [具体实现解析](../src/Dn2Cpp.Transpiler/Compilation.Reachability.cs) 负责覆盖关系、显式接口实现、数组适配、歧义和未保留方法的异常行为。接口形状尚未确定时扩大候选范围，以免漏掉合法调用。
+
+该流程参考 [EEType 的条件依赖](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs#L335-L565) 和 [GVMDependenciesNode](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)。微软的[运行时查找](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs#L289-L339)可以同时返回代码和字典。WindAOT 通过现有的泛型上下文表和转发函数提供所需信息。虚调用缺少传递上下文的安全途径时保留独立实现。该版本的 [ILC 类型系统](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs#L293-L322) 也明确区分引用类型共享与通用规范化。不同值类型的大小、对齐和返回值约定仍需分别处理。
+
+## 读报告
+
+`--check --report <新目录>` 会生成 `s0-dependencies.tsv`，同一组计数也保存在 `summary.json` 的 `dependencies` 中。正常导出可加 `--verbose` 查看生成阶段的计数。
+
+| 字段 | 含义 |
+| --- | --- |
+| `modelTypes`、`constructedTypes` | 模型中的类型和实际登记的接收者，后者包括装箱和运行时提供的接收者 |
+| `reachableIlMethods`、`scannedMethods` | 有 IL 的可达方法与扫描过的方法。泛型规划会尝试候选实现，最终可能只保留其中一部分 |
+| `activeSlots`、`waitingSlots` | 已有候选接收者的槽位与仍在等待的槽位 |
+| `genericVirtualDensePairs` | 已登记泛型虚调用数乘以接收者总数，仅作为全量遍历的比较基准 |
+| `genericVirtualCandidates`、`genericVirtualCases` | 进入精确解析器的次数和已匹配的分派项。候选可能被重试或因类型不符而排除 |
+| `provisionalLookups` | 因接口形状不完整而扩大查找范围的次数 |
+
+[DispatchReachability](../evaluation/DispatchReachability/Program.cs) 覆盖仅查询类型名、未调用的槽位、延后创建的接收者、变体接口、默认接口实现、结构体装箱和模块初始化器。[CheckWind.ps1](../evaluation/CheckWind.ps1) 分别检查开启和关闭 ILDiet 时应出现与应排除的方法。运行验证参见[回归说明](WIND.md)。
+
+静态分析无法推断任意外部输入指定的类型和方法。遇到此类调用应检查 `reflection-unrecognized.tsv`、显式反射根及应用的实际运行路径。候选数下降本身无法证明运行语义正确。
