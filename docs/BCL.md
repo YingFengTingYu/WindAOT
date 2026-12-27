@@ -14,6 +14,8 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 两项导入都要匹配框架身份、原始签名、可见性、入口和调用约定。应用显式提供的绑定优先。可使用 [CoreClrImports](../evaluation/CoreClrImports/Program.cs) 对照实际 CoreLib 文件和不匹配的声明。
 
+当前镜像不支持热重载，因此默认跳过 `JsonSerializerOptions.TrackOptionsInstance`。微软的[元数据更新处理器](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Text.Json/src/System/Text/Json/Serialization/JsonSerializerOptionsUpdateHandler.cs) 会在更新时遍历弱键表并清除反射缓存。省略登记会改变私有反射可观察到的表内容。在一个只测选项构造和复制的 Windows x64 用例里，恢复登记后每个实例多分配约 110 字节。这个测量不代表 JSON 序列化吞吐量。
+
 ### 数组枚举
 
 一维零起点数组可以通过不同的 `IEnumerable<T>` 接口枚举。经反射调用接口方法时，返回的枚举器应按请求的 `T` 构造。对可识别的引用元素数组，编译器把已知分配与已请求的接口方法配对，复用微软的 [SZArrayHelper.GetEnumerator<T>](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Array.CoreCLR.cs)。空数组使用该封闭类型的缓存，非空数组的各个枚举器独立前进。

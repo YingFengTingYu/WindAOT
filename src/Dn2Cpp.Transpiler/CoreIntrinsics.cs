@@ -114,11 +114,11 @@ internal static partial class CoreIntrinsics
             = BoundedVerdict.Silent,
         [("System.Collections.Generic.NonRandomizedStringEqualityComparer", "GetStringComparer")]
             = BoundedVerdict.Silent,
-        // JsonSerializerOptions.TrackOptionsInstance(options): registers the new options
-        // instance into a static ConditionalWeakTable used only for cross-instance cache
-        // coherence. Its body reaches DependentHandle's InternalCalls (the CWT's weak-key GC
-        // primitive), and the table is never read on the (de)serialize path, so dropping the
-        // registration is output-neutral.
+        // .NET 11 stores each instance as a weak key with a null value. The
+        // metadata update handler enumerates these keys to clear reflection caches.
+        // This image cannot apply CoreCLR updates. Skip registration on construction
+        // and copy, saving a weak handle per instance. Private reflection can observe
+        // the empty registry. ConditionalWeakTable.Add itself uses the framework IL.
         [("System.Text.Json.JsonSerializerOptions", "TrackOptionsInstance")]
             = BoundedVerdict.Silent,
         // Base System.IO.Stream APM internals: the BeginRead/EndRead-bridging path behind
