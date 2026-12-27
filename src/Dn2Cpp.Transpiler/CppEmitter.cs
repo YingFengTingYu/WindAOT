@@ -3376,6 +3376,33 @@ internal sealed partial class CppEmitter
     private readonly List<string> _signatureTypeArgumentInitializers = new();
     private readonly HashSet<ClassInfo> _signatureTemplateTargets = new();
 
+    private void EmitReceiverMethodQueries(StringBuilder sb)
+    {
+        if (_c.NamedReceiverQueries.Count == 0) return;
+        var groups = new List<string>();
+        foreach (var (key, types) in _c.NamedReceiverQueries
+                     .OrderBy(p => p.Key.Name, StringComparer.Ordinal).ThenBy(p => p.Key.Flags))
+        {
+            var receivers = types.Where(t => !_c.KeepsReflectionMetadata(t)
+                && _emit.Contains(t) && !IsOpaque(t)).ToList();
+            if (receivers.Count == 0) continue;
+            receivers.Sort(ClassInfo.CompareByOrder);
+            string symbol = "methodReceivers_" + groups.Count;
+            sb.AppendLine($"    static const Dn2CppTypeInfo* const {symbol}[] = {{");
+            foreach (var cls in receivers)
+                sb.AppendLine($"        {TypeInfoRef(cls, "instance method query")},");
+            sb.AppendLine("    };");
+            // A missing method name is arbitrary IL text, including C++11 trigraphs.
+            string name = CppUtf8Literal(key.Name).Replace("?", "\\?");
+            groups.Add($"{{ {name}, {symbol}, {receivers.Count}, {key.Flags} }}");
+        }
+        if (groups.Count == 0) return;
+        sb.AppendLine("    static const Dn2CppReceiverMethodQuery methodQueries[] = {");
+        foreach (var row in groups) sb.AppendLine($"        {row},");
+        sb.AppendLine("    };");
+        sb.AppendLine($"    dn2cpp_set_receiver_method_queries(methodQueries, {groups.Count});");
+    }
+
     /// <summary>Emits the runtime-init prologue shared by backend epilogues
     /// (runtime init, string literal table init, then the module initializers in
     /// <paramref name="cctors"/>).</summary>
@@ -3503,6 +3530,7 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"    dn2cpp_set_resourcemanager_default_type_row(Dn2CppMetadataHandle<Dn2CppMethodInfo>::from_raw({resourceManagerRow}));");
         if (_dateOnlyDeconstructRow is { } dateOnlyRow)
             sb.AppendLine($"    dn2cpp_set_dateonly_deconstruct_row(Dn2CppMetadataHandle<Dn2CppMethodInfo>::from_raw({dateOnlyRow}));");
+        EmitReceiverMethodQueries(sb);
         if (_namedRuntimeMethodRows.Count != 0)
         {
             sb.AppendLine("    static const Dn2CppMetadataHandle<Dn2CppMethodInfo> namedRuntimeMethods[] = {");

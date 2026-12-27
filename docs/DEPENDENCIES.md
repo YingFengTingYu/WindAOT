@@ -71,6 +71,8 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 非密封基类的构造器可以用 `this.GetType()` 查询派生类是否重写了某个方法。如果类型经过直接调用或已识别的缓存回调传给 `Type.GetMethod`，分析器会把名称和绑定标志已知的查询与实际构造的接收者关联起来。只有查询需求时，保留方法描述即可。[ReceiverLookups](../evaluation/ReceiverLookups/Library/Readers.cs) 检查继承、重写、带 `out` 的参数、空查询结果及缓存命中。分析器仍报告无法确定全部输入的调用位置。按运行时输入选择名称或调用查询结果时，还需验证相应的成员和可执行入口。
 
+在 `aggressive` 模式下，普通非泛型类上的部分实例方法查询可跳过没有匹配声明的层级。生成器按起始类型、名称和绑定标志登记查询，保留同名重载和声明类型的元数据。查找时仍由运行库匹配参数类型、处理虚槽和歧义。该登记只适用于相同查询，不能用于枚举整个类型。[裁剪检查](../evaluation/ReceiverLookups/Program.cs) 会验证空结果、其他名称、大小写选项、静态查找及其他接收者。
+
 对于同步方法，常量分支分析会检查所有受保护区间、处理器和筛选器。只有全部异常区域都没有可达指令时，生成器才可以省略整套异常处理结构。若任一区域可达，处理器与跳转仍按原有边界校验。[DeadExceptionRegions](../evaluation/DeadExceptionRegions/Program.cs) 覆盖嵌套处理、筛选器、跨区域退出和迭代器异常清理。
 
 对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。

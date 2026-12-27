@@ -11,6 +11,9 @@ internal sealed partial class Compilation
     private readonly Dictionary<ClassInfo, List<ReceiverLookup>> _receiverLookups = new();
     private readonly Queue<(ClassInfo Bound, ReceiverLookup Lookup)> _newReceiverLookups = new();
     private int _lookupAllocationCursor;
+    private readonly Dictionary<(string Name, int Flags), HashSet<ClassInfo>> _namedReceiverQueries = new();
+
+    internal IReadOnlyDictionary<(string Name, int Flags), HashSet<ClassInfo>> NamedReceiverQueries => _namedReceiverQueries;
 
     private void ObserveReceiverMethodLookup(ReflectionApplication app, RSite site)
     {
@@ -91,12 +94,63 @@ internal sealed partial class Compilation
     {
         if (receiver.IsValueType || receiver.IsInterface || receiver.IsAbstract
             || ContainsGenericVar(receiver) || ContainsCanonPlaceholder(receiver)) return false;
+        if (TryKeepReceiverDeclarations(receiver, lookup))
+        {
+            NoteReflectionMetadataOwner(receiver, identityOnly: true);
+            return true;
+        }
         // A missing name must be distinguishable from a stripped table. A
         // lookup alone never justifies reaching the selected method bodies.
         NoteReflectionMetadataOwner(receiver);
         foreach (string name in lookup.Names)
             foreach (int flags in lookup.Flags)
                 NoteListedRows(SelectMembers(receiver, LookupMemberKind.Method, name, flags, lookup.Types, lookup.Arity));
+        return true;
+    }
+
+    private bool TryKeepReceiverDeclarations(ClassInfo receiver, ReceiverLookup lookup)
+    {
+        const int allowed = ReflectionApis.Instance | ReflectionApis.Public | ReflectionApis.NonPublic
+            | ReflectionApis.DeclaredOnly;
+        if (_reflectionTrimLevel != ReflectionTrimLevel.Aggressive || _hotUpdateBase
+            || lookup.Flags is not [var flags] || (flags & ~allowed) != 0 || (flags & ReflectionApis.Instance) == 0
+            || lookup.Names is not [var name] || name.Length == 0 || name.Contains('\0') || name.Any(char.IsSurrogate)
+            || CoreIntrinsics.IsObjectMemberRowName(name))
+            return false;
+
+        var key = (name, flags);
+        if (!_namedReceiverQueries.TryGetValue(key, out var receivers))
+            _namedReceiverQueries.Add(key, receivers = new());
+        if (receivers.Contains(receiver)) return true;
+
+        // Only skip levels with no matching declaration. Keep complete owners
+        // for hits so subsequent GetBaseDefinition and inherited attribute
+        // walks can still inspect the intermediate overrides. Account for all
+        // overloads, since the run-time check does not compare parameter types.
+        for (var c = receiver; c is not null; c = c.BaseClass)
+        {
+            if (c.Module.AssemblyName == "System.Private.CoreLib" && c.FullName == "System.Object") break;
+            if (c.Module.IsTargetFramework || c.IsDelegate || c.Handle.IsNil || c.GenericArity != 0
+                || CoreIntrinsics.RuntimeOwnsTypeInfo(c) || CoreIntrinsics.IsIntrinsicType(c.FullName))
+                return false;
+            // Slot hiding precedes name matching in the runtime. An explicit
+            // class override can therefore affect a query for another name.
+            foreach (var (declaration, body) in c.ExplicitInterfaceImpls)
+            {
+                if (declaration.DeclaringClass.IsInterface || declaration.Name != name || body.Name == name) continue;
+                NoteReflectionMetadataOwner(c);
+                ListReflectionRow(body);
+            }
+            var methods = SelectMembers(c, LookupMemberKind.Method, name,
+                flags | ReflectionApis.DeclaredOnly, null, -1);
+            if (methods.Count == 0) continue;
+            if (methods.Any(e => e.Method is not { } m || m.Handle.IsNil
+                    || m.Context.MethodArgs.Length != 0 || GenericParameterCount(m) != 0))
+                return false;
+            NoteReflectionMetadataOwner(c);
+            NoteListedRows(methods);
+        }
+        receivers.Add(receiver);
         return true;
     }
 }

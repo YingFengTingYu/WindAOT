@@ -37,6 +37,9 @@ public abstract class Reader
         var attempt = type.GetMethod("TryRead", hidden, null, [typeof(int), typeof(int).MakeByRefType()], null)!;
         if (read.ReflectedType != type || attempt.ReflectedType != type)
             throw new Exception("Incorrect reflected type");
+        if (read.GetBaseDefinition().DeclaringType != typeof(Reader)
+            || attempt.GetBaseDefinition().DeclaringType != typeof(Reader))
+            throw new Exception("Missing base declaration");
         var hooks = read.DeclaringType != typeof(Reader) ? Hooks.Read : Hooks.None;
         if (attempt.DeclaringType != typeof(Reader)) hooks |= Hooks.Try;
         if (type.GetMethod("Read", visible | BindingFlags.DeclaredOnly, null, [typeof(int)], null) != null)
@@ -68,7 +71,8 @@ public sealed class Dormant : Reader
 public abstract class EmptyProbe
 {
     public bool Missing() => GetType().GetMethod("Absent", BindingFlags.Instance |
-        BindingFlags.Public | BindingFlags.DeclaredOnly) == null;
+        BindingFlags.Public | BindingFlags.DeclaredOnly) == null
+        && GetType().GetMethod("??/", BindingFlags.Instance | BindingFlags.Public) == null;
 }
 public sealed class Empty : EmptyProbe { }
 

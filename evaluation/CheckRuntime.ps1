@@ -63,6 +63,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if (!$listed -or (Compare-Object $expected @($listed | Sort-Object -Unique) -CaseSensitive)) {
             throw "Unexpected receiver lookups $listed"
         }
+        if (!(Select-String -LiteralPath "$generated/generated.cpp" -SimpleMatch 'dn2cpp_set_receiver_method_queries(' -Quiet)) {
+            throw 'The empty receiver retained its entire member table.'
+        }
         $counts.queries = $listed
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
@@ -363,6 +366,9 @@ $results = foreach ($name in $Cases) {
         Copy-Item -LiteralPath $helper -Destination "$dir/native/bin"
     }
     $modes = @('default')
+    if ($name -eq 'ReceiverLookups') {
+        $null = Invoke-Probe "$dir/check-trimming" $exe @('--check-trimming') 0
+    }
     if ($name -eq 'WindowsOverlappedFiles') {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
     }

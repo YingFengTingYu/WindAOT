@@ -5106,6 +5106,29 @@ void dn2cpp_set_named_runtime_methods(const Dn2CppMetadataHandle<Dn2CppMethodInf
     g_named_runtime_method_count = count;
 }
 
+static const Dn2CppReceiverMethodQuery* g_receiver_method_queries;
+static int32_t g_receiver_method_query_count;
+
+void dn2cpp_set_receiver_method_queries(const Dn2CppReceiverMethodQuery* queries, int32_t count)
+{
+    g_receiver_method_queries = queries;
+    g_receiver_method_query_count = count;
+}
+
+static bool dn2cpp_has_receiver_method_query(const Dn2CppTypeInfo* queried, Dn2CppString* name, int32_t flags)
+{
+    for (int32_t i = 0; i < g_receiver_method_query_count; ++i)
+    {
+        const auto& query = g_receiver_method_queries[i];
+        if (query.flags != flags || !dn2cpp_member_name_matches(query.name, name, 0, false))
+            continue;
+        for (int32_t j = 0; j < query.count; ++j)
+            if (query.receivers[j] == queried)
+                return true;
+    }
+    return false;
+}
+
 static Dn2CppMetadataHandle<Dn2CppMethodInfo> g_culture_compare_info_row;
 
 void dn2cpp_set_culture_compare_info_row(Dn2CppMetadataHandle<Dn2CppMethodInfo> method)
@@ -5407,9 +5430,18 @@ Dn2CppMethodRef* dn2cpp_type_get_method_full(Dn2CppType* t, Dn2CppString* name,
     Dn2CppSeenSlots seen;
     Dn2CppGvmHiding gvm;
     gvm.reflected = t->typeInfo;
+    bool completeQuery = false;
     for (const Dn2CppTypeInfo* ti = t->typeInfo; ti != nullptr; ti = dn2cpp_reflection_base(ti))
     {
-        dn2cpp_require_metadata(ti);
+        // Keep the normal validation, binder and slot hiding rules. A retained
+        // query applies to this exact starting type, never to an independent
+        // query on one of its ancestors or to a general enumeration.
+        if (!completeQuery && (ti->flags & DN2CPP_TF_METADATA_STRIPPED) != 0)
+        {
+            completeQuery = dn2cpp_has_receiver_method_query(t->typeInfo, name, bindingFlags);
+            if (!completeQuery)
+                dn2cpp_require_metadata(ti);
+        }
         const auto reflection = ti->reflection();
         bool inherited = (ti != t->typeInfo);
         for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)

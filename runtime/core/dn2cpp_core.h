@@ -1770,6 +1770,16 @@ struct Dn2CppDelegateMethodCatalog
 void dn2cpp_set_delegate_method_catalog(const Dn2CppDelegateMethodCatalog* rows, int32_t count);
 // Selected named rows leave runtime-owned reflection handles immutable.
 void dn2cpp_set_named_runtime_methods(const Dn2CppMetadataHandle<Dn2CppMethodInfo>* rows, int32_t count);
+// Type.GetMethod may inspect a stripped hierarchy only for a complete
+// name/flags lookup rooted at the original receiver. Entries include misses.
+struct Dn2CppReceiverMethodQuery
+{
+    const char* name;
+    const Dn2CppTypeInfo* const* receivers;
+    int32_t count;
+    int32_t flags;
+};
+void dn2cpp_set_receiver_method_queries(const Dn2CppReceiverMethodQuery* queries, int32_t count);
 // Selected PropertyDefs on immutable runtime-owned type-info handles.
 struct Dn2CppRuntimePropertyTable
 {
