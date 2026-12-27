@@ -15,6 +15,7 @@ internal sealed partial class MethodCompiler
 
     private static void Main()
     {
+        PrototypeTests.Verify();
         Check([]);
         Check([("int32_t", "t0"), ("t_Item**", "t1"), ("int32_t", "t2"), ("t_Item*", "t3"),
                ("t_Item**", "t4"), ("t_Item*", "t5"), ("void***", "t6"), ("void***", "t7")],

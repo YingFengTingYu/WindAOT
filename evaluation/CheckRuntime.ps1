@@ -171,7 +171,12 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         }
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
-        $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count
+        # Count actual definitions, including bodies promoted into the header.
+        $counts.readBodies = @(Select-String -LiteralPath (@($sources) + $header) -CaseSensitive -Pattern '^[^/\s][^;({]* Reader_1_Read_Tis\w+\([^;{}]*\)(?:\s*\{.*)?$').Count
+        $counts.groupedReaders = @(Select-String -LiteralPath $header -CaseSensitive -Pattern '^    Reader_1_Read_Tis\w+[,;]$').Count
+        if (!$counts.groupedReaders -or $counts.groupedReaders -gt $counts.readBodies) {
+            throw 'Expected declarations sharing a function type, with separate method definitions.'
+        }
         $counts.selectors = @(Select-String -LiteralPath $sources -SimpleMatch 'DN2CPP_NOINLINE int32_t dn2cpp_gvm_selector_').Count
         $counts.switches = @(Select-String -LiteralPath $sources -SimpleMatch 'switch (dn2cpp_gvm_selector_').Count
         # 32 receivers x 33 method arguments. Eight receiver layouts alone
@@ -272,7 +277,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         # Six closed Stamp<T> types have identical layouts and field walks.
         # The unboxing guards must remain specific to the actual boxed type.
-        $counts.walks = @(Select-String -LiteralPath $header -Pattern '^int32_t Stamp_1_\w+__vt(eq|hash)\(').Count
+        $counts.walks = @(Select-String -LiteralPath (@($sources) + $header) -CaseSensitive -Pattern '^int32_t Stamp_1_\w+__vt(eq|hash)\([^;{}]*\)(?:\s*\{.*)?$').Count
         $counts.entries = @(Select-String -LiteralPath $sources -Pattern '^static int32_t (eq|gh)thunk_Stamp').Count
         if ($counts.walks -ne 2 -or $counts.entries -ne 12) {
             throw "Unexpected structural walks or boxed entries for Stamp<T>."
@@ -306,11 +311,12 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $counts.overrideOwners = $bindings.Count
     } elseif ($Name -eq 'GenericOwners') {
         $expected = @{ Outer=12; Next=18; Argument=18; Second=18 }
-        $counts.Build = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Builder_Build_Tis\w+\(.*\);$').Count
+        $sources = @((Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName) + $header
+        $definitions = @(Select-String -LiteralPath $sources -CaseSensitive -Pattern '^[^/\s][^;({]* Builder_(Build|Next|Outer|Argument|Second)_Tis\w+\([^;{}]*\)(?:\s*\{.*)?$')
+        $counts.Build = @($definitions | Where-Object { $_.Matches[0].Groups[1].Value -ceq 'Build' }).Count
         if ($counts.Build -le 0 -or $counts.Build -ge 12) { throw 'Missing context-free GVM sharing.' }
         foreach ($member in $expected.Keys | Sort-Object) {
-            $pattern = "^[^/\s].* Builder_$($member)_Tis\w+\(.*\);$"
-            $entries = @(Select-String -LiteralPath $header -Pattern $pattern)
+            $entries = @($definitions | Where-Object { $_.Matches[0].Groups[1].Value -ceq $member })
             $bodies = @($entries | Where-Object { $_.Line.Contains('__rgctx') }).Count
             $tables = @(Select-String -LiteralPath $header -Pattern "^extern const void\* const rgctx_Builder_$($member)_Tis\w+\[\];$").Count
             # Each dictionary is passed by an entry point with the original
@@ -325,7 +331,6 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $labels = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
         $records = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
         $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName + @($header)
         $pattern = 'static constexpr auto (\w+) = Dn2CppMetadataTable<\w+>::from_static\((md_record_\w+)(?: \+ (\d+))?\);$'
         foreach ($line in Select-String -LiteralPath $sources -CaseSensitive -Pattern 'Dn2CppMetadataTable<\w+>::from_static\(') {
             $alias = [regex]::Match($line.Line, $pattern)

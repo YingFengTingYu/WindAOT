@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/Dn2Cpp.Transpiler/MethodCompiler.TemporaryDeclarations.cs" Link="MethodCompiler.TemporaryDeclarations.cs" />
+    <Compile Include="../../src/Dn2Cpp.Transpiler/MethodDeclarations.cs" Link="MethodDeclarations.cs" />
   </ItemGroup>
 </Project>

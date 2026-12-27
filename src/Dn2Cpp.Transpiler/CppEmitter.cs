@@ -1192,6 +1192,7 @@ internal sealed partial class CppEmitter
         // struct by value, so its extern "C" declaration references the managed struct's
         // complete C++ layout (t_<Name>), which EmitStructs defines.
         _metadataStringHeaderOffset = o.Header.Length;
+        _metadataPrefixLength = 0;
         _interfaceRowsFinal = true;
         EmitStructs(o.Header);
         Timing.Mark("emit-structs");
@@ -1215,9 +1216,20 @@ internal sealed partial class CppEmitter
         // Method prototypes go in the header (external linkage): a body in any TU may call
         // a method defined in another TU.
         o.Header.AppendLine("// ---- method forward declarations ----");
+        var declarations = splitBytes > 0 && _backend is ConsoleBackend && !_c.IsHotUpdate && !_c.ObfuscationEnabled
+            ? new MethodDeclarations() : null;
+        int prototypeStart = o.Header.Length;
         foreach (var m in compiledMethods)
-            o.Header.Append(_factoryPrototypes.TryGetValue(m, out var pooledGvmPrototype)
-                ? pooledGvmPrototype : MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName))).AppendLine(";");
+        {
+            bool custom = _factoryPrototypes.TryGetValue(m, out var pooledGvmPrototype);
+            string prototype = custom ? pooledGvmPrototype! : MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName));
+            if (declarations is null || custom || m.InlineCppBody is not null || m.IsUnmanagedCallersOnly)
+                o.Header.Append(prototype).AppendLine(";");
+            else
+                declarations.Add(o.Header, m.CppName, prototype, MethodCompiler.EmitsInline(m),
+                    MethodCompiler.InliningOf(m) == MethodInlining.Default);
+        }
+        declarations?.AppendGroups(o.Header);
         if (_c.CalledArrayEnumerators.Count != 0)
         {
             // Keep the typed function pointer in a data object. An rgctx slot
@@ -1441,6 +1453,8 @@ internal sealed partial class CppEmitter
         // Inline-promoted bodies close the header —
         // after the cctor __ensure guards just above, the last header-declared
         // symbols a body can name.
+        declarations?.InsertInlinePrototypes(o.Header, prototypeStart + _metadataPrefixLength,
+            inlineBodies.Select(x => (x.Method.CppName, x.Text)));
         if (inlineBodies.Count > 0)
         {
             o.Header.AppendLine("// ---- inline-promoted method bodies ----");

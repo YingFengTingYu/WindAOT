@@ -87,7 +87,7 @@ internal sealed partial class CppEmitter
                 ? $"(md_name_pool + {layout.Offsets[id]})" : CppUtf8Literal(name);
             aliases.AppendLine($"#define dn2cpp_slot_name_{i} {value}");
         }
-        _metadataHeader.Insert(_metadataStringHeaderOffset, aliases.ToString());
+        InsertMetadataDeclarations(aliases);
         // Keep the suffix-folded pool contiguous so shared offsets remain valid.
         var pool = output.BeginDataBlock();
         pool.AppendLine("extern const char md_name_pool[] =");
@@ -116,4 +116,11 @@ internal sealed partial class CppEmitter
     }
 
     private int _metadataStringHeaderOffset;
+    private int _metadataPrefixLength;
+
+    private void InsertMetadataDeclarations(StringBuilder text)
+    {
+        _metadataHeader.Insert(_metadataStringHeaderOffset, text.ToString());
+        _metadataPrefixLength += text.Length;
+    }
 }

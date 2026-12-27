@@ -214,7 +214,7 @@ internal sealed partial class CppEmitter
         var sb = output.Data;
         _ = RootMetadataBlock;
         if (_metadataMemberDeclarations.Length != 0)
-            _metadataHeader.Insert(_metadataStringHeaderOffset, _metadataMemberDeclarations.ToString());
+            InsertMetadataDeclarations(_metadataMemberDeclarations);
         FinishMetadataStrings(output);
         EmitMetadataPointers(sb, RootMetadataBlock.Pool);
         sb.Append(_metadataPrivateCtorDeclarations);
