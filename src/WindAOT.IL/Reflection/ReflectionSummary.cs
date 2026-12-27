@@ -269,8 +269,28 @@ internal sealed class ReflectionSummary
     public RTerm[] Terms = Array.Empty<RTerm>();
     /// <summary>In ascending IL offset.</summary>
     public RSite[] Sites = Array.Empty<RSite>();
-    /// <summary>Runtime array types at non-generic searches, in ascending IL offset.</summary>
-    public (int Offset, RValue Types)[] ArraySearchSites = Array.Empty<(int, RValue)>();
+    /// <summary>Runtime array types for searches, reads and copies, in IL order.</summary>
+    public (int Offset, RValue Types, RValue Destination)[] ArraySearchSites =
+        Array.Empty<(int, RValue, RValue)>();
+
+    // A partial set could exclude a valid allocation from another control-flow arm.
+    public int[]? ArrayElementTokens(RValue arrays)
+    {
+        if (!arrays.IsKnown) return null;
+        var tokens = new int[arrays.Count];
+        int index = 0;
+        foreach (int id in arrays.Alternatives!)
+        {
+            var term = Terms[id];
+            if (term.Kind != TermKind.ArrayOf || term.Children.Length != 1) return null;
+            var child = ValueOf(term.Children[0]);
+            if (!child.IsKnown || child.Count != 1) return null;
+            var element = Terms[child.Alternatives![0]];
+            if (element.Kind != TermKind.TypeToken) return null;
+            tokens[index++] = element.Token;
+        }
+        return tokens;
+    }
     /// <summary>Known values and forwarded Type parameters at calls, in IL order.</summary>
     public RTypeArgumentSite[] TypeArgumentSites = Array.Empty<RTypeArgumentSite>();
     // A zero token denotes a return, not a store.
@@ -409,6 +429,11 @@ internal sealed class ReflectionSummary
             renderer.ResetBudget();
             text.Append("  IL_").Append(site.Offset.ToString("x4")).Append(" ArraySearch types=");
             renderer.Value(text, site.Types, 0, false);
+            if (!site.Destination.IsEmpty)
+            {
+                text.Append(" destination=");
+                renderer.Value(text, site.Destination, 0, false);
+            }
             text.Append('\n');
         }
     }
@@ -941,6 +966,7 @@ internal sealed class ReflectionSummarizer
         public string[]? TypeArguments;
         public ReflectionApi? Api;
         public bool ArraySearch;
+        public int CopyDestination = -1;
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
@@ -1024,9 +1050,23 @@ internal sealed class ReflectionSummarizer
             && !info.HasThis && signature.GenericParameterCount == 0 && info.Parameters.Length == 0
             && signature.ReturnType == info.Parent
             && _contracts?.IsCoreType(Reader, SRME.EntityHandle(info.DeclaringType), "TaskScheduler", "System.Threading.Tasks") == true;
-        info.ArraySearch = info.Parent == "System.Array" && info.Name is "IndexOf" or "LastIndexOf"
-            && !info.HasThis && signature.GenericParameterCount == 0
-            && info.Parameters.Length >= 2 && info.Parameters[0] == "System.Array";
+        info.ArraySearch = info.Parent == "System.Array" && signature.GenericParameterCount == 0
+            && (!info.HasThis && info.Name is "IndexOf" or "LastIndexOf"
+                    && info.Parameters.Length >= 2 && info.Parameters[0] == "System.Array"
+                || info.HasThis && info.Name == "GetValue" && signature.ReturnType == "System.Object"
+                    && info.Parameters.Length is >= 1 and <= 3);
+        // ConstrainedCopy refuses boxing. CopyTo uses the receiver as source.
+        if (info.Parent == "System.Array" && signature.GenericParameterCount == 0 && info.ReturnsVoid)
+        {
+            info.CopyDestination = (info.Name, info.HasThis, info.Parameters) switch
+            {
+                ("Copy", false, ["System.Array", "System.Array", _]) => 1,
+                ("Copy", false, ["System.Array", _, "System.Array", _, _]) => 2,
+                ("CopyTo", true, ["System.Array", _]) => 0,
+                _ => -1,
+            };
+            info.ArraySearch |= info.CopyDestination >= 0;
+        }
         if (ReflectionApis.IsCandidateName(info.Name) || IsTransferName(info.Name))
         {
             // Only the validated CoreLib override shares Type's construction planner.
@@ -1897,6 +1937,7 @@ internal sealed class SummaryInterpreter
     private Dictionary<int, Allocation> _allocations = new();
     private Dictionary<int, RSite> _recorded = new();
     private Dictionary<int, RValue> _arraySearchTypes = new();
+    private Dictionary<int, RValue>? _arrayCopyDestinations;
     private Dictionary<int, RValue[]>? _typeArguments;
     private Dictionary<int, (RValue Target, RValue Argument)>? _typeCallbacks;
     private Dictionary<int, RValue>? _typeWrites;
@@ -2136,6 +2177,7 @@ internal sealed class SummaryInterpreter
         _allocations = new Dictionary<int, Allocation>();
         _recorded = new Dictionary<int, RSite>();
         _arraySearchTypes = new Dictionary<int, RValue>();
+        _arrayCopyDestinations = null;
         _typeArguments = null;
         _typeCallbacks = null;
         _typeWrites = null;
@@ -2704,7 +2746,9 @@ internal sealed class SummaryInterpreter
         var args = PopArguments(call.Parameters.Length);
         var receiver = call.HasThis ? Pop() : RValue.None;
         if (call.ArraySearch)
-            _arraySearchTypes[i] = TypeOfObject(args[0], insn.Token);
+            _arraySearchTypes[i] = TypeOfObject(call.HasThis ? receiver : args[0], insn.Token);
+        if (call.CopyDestination >= 0)
+            (_arrayCopyDestinations ??= new())[i] = TypeOfObject(args[call.CopyDestination], insn.Token);
         if (call.TypeCallback && _sink is null)
             (_typeCallbacks ??= new())[i] = (call.Name == "Invoke" ? receiver : args[1], args[0]);
         else
@@ -3221,7 +3265,7 @@ internal sealed class SummaryInterpreter
     private ReflectionSummary Build()
     {
         var sites = new List<RSite>();
-        var arraySites = new List<(int Offset, RValue Types)>();
+        var arraySites = new List<(int Offset, RValue Types, RValue Destination)>();
         List<RTypeArgumentSite>? typeArgumentSites = null;
         List<RTypeWriteSite>? typeWrites = null;
         for (int k = 0; k < _siteIndexes.Count; k++)
@@ -3265,7 +3309,9 @@ internal sealed class SummaryInterpreter
                     : _stackShape ? Unknown(UnknownReason.StackShape)
                     : insn.OpCode is ILOpCode.Ldftn or ILOpCode.Ldvirtftn ? Unknown(UnknownReason.MethodGroup)
                     : _arraySearchTypes.TryGetValue(i, out var known) ? known : Unknown(UnknownReason.Unreached);
-                arraySites.Add((insn.Offset, types));
+                RValue destination = !_budget && !_stackShape && _arrayCopyDestinations is not null &&
+                    _arrayCopyDestinations.TryGetValue(i, out var target) ? target : RValue.None;
+                arraySites.Add((insn.Offset, types, destination));
                 continue;
             }
             if (call.Api is not { Kind: not ReflectionOpKind.Transfer } api)

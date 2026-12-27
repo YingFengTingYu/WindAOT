@@ -20,6 +20,12 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 [ReflectedSZ](../evaluation/ReflectedSZ/Program.cs) 检查实际泛型实参、委托、数组秩和错误接收者。[ReflectedVariants](../evaluation/ReflectedVariants/Program.cs) 还验证继承接口、嵌套协变和逆变。[ReflectedFactories](../evaluation/ReflectedFactories/Program.cs) 覆盖从常量类型和单个长度创建的数组。仅从外部配置得到的类型、跨方法传递后无法静态识别的 `MethodInfo` 等路径仍需单独验证。
 
+### 数组的隐式装箱
+
+`Array.GetValue` 和向兼容引用数组执行的 `Array.Copy`、`CopyTo` 可以装箱元素，即使方法中没有 `box` 指令。编译器要为这些值保留对象和接口分派入口。遇到泛型共享体时，已知的元素类型定义只匹配同一声明的实际构造类型。无法确定数组来源和动态工厂参数时，候选集合可能扩大。
+
+[ArrayReadBoxes](../evaluation/ArrayReadBoxes/Program.cs) 检查默认值、结构体重写、多维数组、非零下界和异步方法。精确来源子集还检查同元素类型复制、仅写入以及拒绝装箱的 `ConstrainedCopy`，防止这些路径单独引入无关的接口实现。
+
 ### 线程身份
 
 对带有托管 getter 的 CoreLib，转译器保留微软的 [Thread.IsThreadPoolThread](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Threading/Thread.CoreCLR.cs)，包括已停止线程的异常分支。运行库提供线程状态及线程池身份。这两项由目标线程维护。将普通线程设为后台线程不会改变它的线程池身份。

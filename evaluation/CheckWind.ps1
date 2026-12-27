@@ -232,6 +232,29 @@ foreach ($mode in 'trimmed','untrimmed') {
 }
 Write-Output 'PASS reflected array enumerators use CoreLib IL for constructed receivers'
 
+# Keep this subset free of unknown source arrays. A read through an unknown
+# Array or a reflection factory legitimately includes more candidates.
+& dotnet build "$PSScriptRoot/ArrayReadBoxes" -c Release -m:1 -p:NuGetAudit=false -p:PreciseArraysOnly=true `
+    -o "$Out/array-boxes" *> "$Out/array-boxes.log"
+if ($LASTEXITCODE) { throw 'Cannot build ArrayReadBoxes.' }
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/array-reads-$mode"
+    $flags = @("$Out/array-boxes/ArrayReadBoxes.dll",'--check','--closure','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "array-reads-$mode" $flags
+    $types = @(Import-Csv "$report/closure/types.tsv" -Delimiter ([char]9) |
+        Where-Object { $_.module -eq '0' })
+    $values = @($types | Where-Object { $_.definition -eq 'Dn2Cpp.Evaluation.Payload`1' -and $_.constructed -eq '1' })
+    $negative = @($types | Where-Object { $_.definition -eq 'Dn2Cpp.Evaluation.Unboxed' })
+    if ($values.Count -ne 7 -or $negative.Count -ne 1 -or $negative[0].constructed -ne '0') {
+        throw "Unexpected implicit box receivers in $mode."
+    }
+    $slots = @(Import-Csv "$report/closure/methods.tsv" -Delimiter ([char]9) |
+        Where-Object { $_.owner -in $values.id -and $_.name -eq 'Read' -and $_.reachable -eq '1' })
+    if ($slots.Count -ne $values.Count) { throw "Missing boxed interface method in $mode." }
+}
+Write-Output 'PASS array reads and copies retain the boxed value implementations'
+
 Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
 $families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t"
 if ($families | Where-Object { [long]$_.indexedPairs -gt [long]$_.definitionPairs }) {

@@ -3489,6 +3489,8 @@ internal sealed partial class Compilation
         if (ContainsCanonPlaceholder(element) || !HasResolvedArrayLeaf(element))
             return;
         string key = ArrayElemMangle(element);
+        if (constructed)
+            NoteCreatedValueArray(element);
         // A preceding typeof(T[]) is not evidence of an allocation. Record
         // newarr even when the identity row is already present.
         if (constructed && IsReferenceArg(element) && !ContainsGenericVar(element)
@@ -5997,6 +5999,8 @@ internal sealed partial class Compilation
     {
         int reached = Reachable.Count;
         int allocated = _allocatedRefTypes.Count;
+        while (_pendingArrayBoxes.TryDequeue(out var value))
+            NoteArrayReadBox(value);
         if (_structuralArrayDispatchUsed)
         {
             foreach (var element in ArrayElementTypes.Values.ToList())
@@ -6010,7 +6014,7 @@ internal sealed partial class Compilation
         {
             bool structural = _structuralArrayDispatchUsed
                 && (_unknownArrayFactoryElement || _arrayFactoryElements.Contains(type.Class!));
-            if (!structural && !_runtimeHandleBoxUsed)
+            if (!structural && !_runtimeHandleBoxUsed && !(_unknownArrayReadReceiver && _unknownArrayFactoryElement))
                 continue;
             // RuntimeTypeHandle has a native pointer payload and a supported
             // serialization rejection body, without an IL box allocation edge.

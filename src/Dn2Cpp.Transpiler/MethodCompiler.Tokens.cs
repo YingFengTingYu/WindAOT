@@ -453,6 +453,7 @@ internal sealed partial class MethodCompiler
         string atomic = element.ContainsGcReferences() ? "" : ", nullptr, true";
         Emit($"{temp} = dn2cpp_newmdarr({arrayTi}, {rank}, dn2cpp_i32s({lengthsInit}).v, (int32_t)sizeof({st}){atomic});");
         Push(StackKind.Ref, "Dn2CppMDArray*", temp);
+        _c.NoteCreatedValueArray(element);
         _c.AddConservativeArraySearchType(arrayType);
     }
 

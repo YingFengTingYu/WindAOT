@@ -19,9 +19,15 @@ internal sealed partial class Compilation
     private bool _runtimeHandleBoxUsed;
     private bool _structuralArrayDispatchUsed;
     private bool _unknownArraySearchReceiver;
+    private bool _unknownArrayReadReceiver;
+    private readonly HashSet<ClassInfo> _createdArrayValues = new();
+    private readonly HashSet<(Module Module, TypeDefinitionHandle Type)> _arrayReadFamilies = new();
+    private readonly HashSet<ClassInfo> _requestedArrayBoxes = new();
+    private readonly Queue<ClassInfo> _pendingArrayBoxes = new();
     private readonly HashSet<TypeDesc> _finiteArraySearchElements = new();
     private bool BoxesRuntimeLayouts =>
-        _runtimeHandleBoxUsed || _structuralArrayDispatchUsed && _arraySearchRuntimeFactoryUsed;
+        _runtimeHandleBoxUsed || _structuralArrayDispatchUsed && _arraySearchRuntimeFactoryUsed
+        || _unknownArrayReadReceiver && _unknownArrayFactoryElement;
     internal bool NeedsRuntimeArrayLayoutClosure =>
         _unknownArraySearchReceiver || BoxesRuntimeLayouts || (_runtimeArrayInitialize && _arraySearchRuntimeFactoryUsed);
 
@@ -31,26 +37,122 @@ internal sealed partial class Compilation
         _nonGenericArrayEqualityDispatched = true;
         if (_unknownArraySearchReceiver)
             return;
+        if (KnownArrayElements(method, offset, true) is { } elements)
+        {
+            foreach (var element in elements)
+                if (element.Kind == TypeKind.Class)
+                    _finiteArraySearchElements.Add(element);
+        }
+        else
+            _unknownArraySearchReceiver = true;
+    }
+
+    // GetValue returns an object. The runtime boxes a value payload even when
+    // no box instruction occurs in IL. A SetValue call only consumes a value.
+    private void NoteArrayRead(MethodInfo? method, int offset)
+    {
+        if (KnownArrayElements(method, offset, false) is { } elements)
+        {
+            foreach (var element in elements)
+            {
+                if (ContainsCanonPlaceholder(element) || ContainsGenericVar(element))
+                {
+                    // Scanning a shared body still identifies the declaration of
+                    // S<T>[] even though its T is a placeholder. Never allocate a
+                    // placeholder. Match actual constructions in either order.
+                    var family = (NullableUnderlying(element) ?? element).Class!;
+                    if (_arrayReadFamilies.Add((family.Module, family.Handle)))
+                        foreach (var c in _createdArrayValues)
+                            if (c.Module == family.Module && c.Handle == family.Handle)
+                                RequestArrayBox(c);
+                }
+                else
+                    NoteCreatedValueArray(element, read: true);
+            }
+        }
+        else if (!_unknownArrayReadReceiver)
+        {
+            _unknownArrayReadReceiver = true;
+            var values = _createdArrayValues.ToList();
+            values.Sort(ClassInfo.CompareByOrder);
+            foreach (var value in values)
+                RequestArrayBox(value);
+            _createdArrayValues.Clear();
+        }
+    }
+
+    // Record only concrete candidates. As with AddConservativeArraySearchType,
+    // array creation is processed by the serial lowering and dictionary passes.
+    // Different TypeDesc wrappers can describe the same interned ClassInfo.
+    internal void NoteCreatedValueArray(TypeDesc element, bool read = false)
+    {
+        if (element.Kind != TypeKind.Class || ContainsGenericVar(element)
+            || ContainsCanonPlaceholder(element) || ContainsCanonAny(element)
+            || (NullableUnderlying(element) ?? element) is not { Kind: TypeKind.Class, Class: { } c }
+            || c.Context.TypeArgs.Length != c.GenericArity)
+            return;
+        if (read || _unknownArrayReadReceiver || _arrayReadFamilies.Contains((c.Module, c.Handle)))
+            RequestArrayBox(c);
+        else
+            _createdArrayValues.Add(c);
+    }
+
+    private void RequestArrayBox(ClassInfo c)
+    {
+        if (_requestedArrayBoxes.Add(c))
+            _pendingArrayBoxes.Enqueue(c);
+    }
+
+    private void NoteArrayReadBox(ClassInfo c)
+    {
+        if (!IsBoxableArrayElement(c))
+            return;
+        if (!IsUserModule(c.Module) && !CoreIntrinsics.IsIntrinsicType(c.FullName)
+            && c.IntrinsicCppName is null && !CoreIntrinsics.RuntimeOwnsTypeInfo(c)
+            && !CoreIntrinsics.IsDelegateStorage(c) && !HoldsUncomparableIntrinsic(c))
+            ReachValueBox(c);
+        else
+            NoteReflectionBoxed(c);
+    }
+
+    // The dynamic Copy helper boxes only a value source and a compatible
+    // reference destination. Keep all candidates for an unresolved destination.
+    internal void NoteArrayCopy(MethodInfo method, int offset)
+    {
+        if (KnownArrayElements(method, offset, false, destination: true) is { } targets
+            && !targets.Any(MayReceiveBox))
+            return;
+        NoteArrayRead(method, offset);
+    }
+
+    private bool MayReceiveBox(TypeDesc element)
+    {
+        if (element.Kind == TypeKind.Primitive)
+            return element.Primitive == PrimitiveTypeCode.Object;
+        if (element.Kind is TypeKind.SZArray or TypeKind.MDArray)
+            return false;
+        if (element.Kind != TypeKind.Class)
+            return true;
+        var type = EnsureShape(element.Class!);
+        return type.IsInterface || type.FullName is "System.Object" or "System.ValueType" or "System.Enum";
+    }
+
+    private List<TypeDesc>? KnownArrayElements(MethodInfo? method, int offset, bool forSearch, bool destination = false)
+    {
         if (method is not null && method.Module.ReflectionSummaries.TryGetValue(method.Handle, out var summary))
             foreach (var site in summary.ArraySearchSites)
-                if (site.Offset == offset && site.Types.IsKnown)
+                if (site.Offset == offset
+                    && summary.ArrayElementTokens(destination ? site.Destination : site.Types) is { } tokens)
                 {
                     var elements = new List<TypeDesc>();
-                    foreach (int id in site.Types.Alternatives!)
+                    foreach (int token in tokens)
                     {
-                        var term = summary.Terms[id];
-                        if (term.Kind != TermKind.ArrayOf || term.Children.Length != 1)
-                            break;
-                        var child = summary.ValueOf(term.Children[0]);
-                        if (!child.IsKnown || child.Count != 1)
-                            break;
-                        var elementTerm = summary.Terms[child.Alternatives![0]];
-                        if (elementTerm.Kind != TermKind.TypeToken)
-                            break;
                         var element = ResolveTypeTokenForScan(method.Module,
-                            SRME.EntityHandle(elementTerm.Token), method.Context);
-                        if (element is null || ContainsGenericVar(element) || ContainsCanonAny(element)
-                            || ContainsCanonPlaceholder(element))
+                            SRME.EntityHandle(token), method.Context);
+                        if (element is null) break;
+                        if ((ContainsGenericVar(element) || ContainsCanonPlaceholder(element) || ContainsCanonAny(element))
+                            && (forSearch || (NullableUnderlying(element) ?? element) is not
+                                { Kind: TypeKind.Class, Class: { Handle.IsNil: false } }))
                             break;
                         // Reference arrays may contain boxes whose runtime types the
                         // local array identity does not constrain.
@@ -58,20 +160,15 @@ internal sealed partial class Compilation
                             ? element.Primitive is not (PrimitiveTypeCode.Object or PrimitiveTypeCode.String
                                 or PrimitiveTypeCode.Void)
                             : element.Kind == TypeKind.Class && EnsureShape(element.Class!).IsValueType;
-                        if (!value)
+                        if (forSearch && !value)
                             break;
                         elements.Add(element);
                     }
-                    if (elements.Count == site.Types.Count)
-                    {
-                        foreach (var element in elements)
-                            if (element.Kind == TypeKind.Class)
-                                _finiteArraySearchElements.Add(element);
-                        return;
-                    }
+                    if (elements.Count == tokens.Length && elements.Count > 0)
+                        return elements;
                     break;
                 }
-        _unknownArraySearchReceiver = true;
+        return null;
     }
 
     private IReadOnlyList<TypeDesc> ArraySearchEqualityElements()
@@ -172,6 +269,7 @@ internal sealed partial class Compilation
         {
             if ((NullableUnderlying(element) ?? element) is { Kind: TypeKind.Class, Class: { } cls })
                 _arrayFactoryElements.Add(cls);
+            NoteCreatedValueArray(element);
             // A direct typeof(T) and a single Int32 length prove T[].
             // Leave runtime type interning alone. An unknown Type, a lengths
             // vector and explicit lower bounds provide no such evidence.

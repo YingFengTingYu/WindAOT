@@ -644,13 +644,14 @@ internal sealed partial class AssemblyDiet
                     if (dep.Op == Code.Newobj) NoteAttributeAllocation(target.DeclaringType);
                     if (!_registryFactories.ContainsKey(dep.Instruction)) MarkMethod(target);
                     NoteDelegateInvokeCapability(target);
-                    NoteImplicitDispatchOperation(target);
+                    NoteImplicitDispatchOperation(target, body, dep.Instruction.Offset);
                     if (target.Name == "Initialize" && target.DeclaringType.FullName == "System.Array" && target.Parameters.Count == 0)
                         ArmArrayInitialize();
                     break;
                 case FieldReference field: MarkField(field); break;
                 case TypeReference type:
                     NoteMediumType(type);
+                    if (dep.Op == Code.Newarr) NoteArrayElement(type);
                     if (dep.Op == Code.Box) QueueDemand(type, Demand.Boxed);
                     // A named ref struct token exposes metadata, not an instance's
                     // virtual bodies. Direct and constrained operands remain executable.

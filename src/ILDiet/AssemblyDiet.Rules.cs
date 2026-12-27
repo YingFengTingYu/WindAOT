@@ -2170,13 +2170,41 @@ internal sealed partial class AssemblyDiet
             QueueDemand(type, Demand.Boxed);
     }
 
-    private void NoteImplicitDispatchOperation(MethodReference target)
+    // A value destination can only copy or unbox. For a known source,
+    // request boxing on its elements alone. An opaque source may need any
+    // of the array layouts reaching this compilation.
+    private bool NoteCopyBoxes(BodyDeps body, int offset)
+    {
+        if (body.Reflection is not { } summary) return false;
+        foreach (var site in summary.ArraySearchSites)
+        {
+            if (site.Offset != offset) continue;
+            if (summary.ArrayElementTokens(site.Destination) is { } targets
+                && targets.All(t => body.Tokens.TryGetValue(t, out var item)
+                    && item is TypeReference { IsValueType: true }))
+                return true;
+            if (summary.ArrayElementTokens(site.Types) is not { } sources) return false;
+            foreach (int token in sources)
+            {
+                if (!body.Tokens.TryGetValue(token, out var item) || item is not TypeReference element)
+                    return false;
+                QueueDemand(element, Demand.Boxed);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void NoteImplicitDispatchOperation(MethodReference target, BodyDeps body, int offset)
     {
         bool before = NeedsMetadataValueDispatch;
         bool boxedBefore = _boxesArrayElements;
         if (target.DeclaringType.FullName == "System.Array")
         {
-            if (target is not GenericInstanceMethod && target.Name is "IndexOf" or "LastIndexOf")
+            if (target is not GenericInstanceMethod && target.Name is "IndexOf" or "LastIndexOf" or "GetValue")
+                _boxesArrayElements = true;
+            if (!_boxesArrayElements && target.Name is "Copy" or "CopyTo"
+                && !NoteCopyBoxes(body, offset))
                 _boxesArrayElements = true;
             if (target.Name is "CreateInstance" or "CreateInstanceFromArrayType") _arrayFactoryUsed = true;
         }

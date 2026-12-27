@@ -3531,6 +3531,8 @@ internal sealed partial class Compilation
                 ReachNonGenericArrayComparer();
             if (IsArraySearch(owner, name))
                 NoteNonGenericArraySearch(null, 0);
+            if (owner == "System.Array" && name == "GetValue")
+                NoteArrayRead(null, 0);
             if (owner == "System.Array" && name == "Initialize")
                 _runtimeArrayInitialize = true;
             if (IsStringJoinCall(owner, name))
@@ -7386,9 +7388,14 @@ internal sealed partial class Compilation
                             && (handle.Kind == HandleKind.MemberReference
                                 ? module.Reader.GetString(module.Reader.GetMemberReference((MemberReferenceHandle)handle).Name)
                                 : module.Reader.GetString(module.Reader.GetMethodDefinition((MethodDefinitionHandle)handle).Name))
-                                is "IndexOf" or "LastIndexOf"
+                                is string arrayOp && arrayOp is "IndexOf" or "LastIndexOf" or "GetValue"
                             && CallTargetTypeName(module, handle) == "System.Array")
-                            NoteNonGenericArraySearch(m, insn.Offset);
+                        {
+                            if (arrayOp == "GetValue")
+                                NoteArrayRead(m, insn.Offset);
+                            else
+                                NoteNonGenericArraySearch(m, insn.Offset);
+                        }
                         // A custom (non-Task) awaiter that genuinely suspends —
                         // AwaitOnCompleted/AwaitUnsafeOnCompleted resolves only to
                         // MoveNext above; also reach the awaiter's OnCompleted and the

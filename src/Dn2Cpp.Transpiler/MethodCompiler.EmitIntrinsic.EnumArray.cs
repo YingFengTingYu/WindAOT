@@ -307,6 +307,7 @@ internal sealed partial class MethodCompiler
                 var src = Pop();
                 Comp.AddConservativeArraySearchType(src.StaticType);
                 Comp.AddConservativeArraySearchType(dst.StaticType);
+                NoteArrayCopyBoxes(src, dst);
                 if (ArrayRepOfCppTypeOrNull(src.CppType) is null || ArrayRepOfCppTypeOrNull(dst.CppType) is null)
                     Emit($"dn2cpp_array_copy_all_dyn({Cast(src, "Dn2CppObject*")}, {Cast(dst, "Dn2CppObject*")}, (int32_t)({len.Expr}));");
                 else
@@ -322,6 +323,7 @@ internal sealed partial class MethodCompiler
                 var src = Pop();
                 Comp.AddConservativeArraySearchType(src.StaticType);
                 Comp.AddConservativeArraySearchType(dst.StaticType);
+                NoteArrayCopyBoxes(src, dst);
                 EmitArrayCopy(src, srcIdx.Expr, dst, dstIdx.Expr, len.Expr);
                 return true;
             }
@@ -991,6 +993,7 @@ internal sealed partial class MethodCompiler
                 var src = Pop();   // this array (the source)
                 Comp.AddConservativeArraySearchType(src.StaticType);
                 Comp.AddConservativeArraySearchType(dst.StaticType);
+                NoteArrayCopyBoxes(src, dst);
                 // The Array.Clear(array) shape with the operands' exception types
                 // swapped round: the length comes off the RECEIVER, so a null one is
                 // a NullReferenceException (checked once into a temp, as there too),

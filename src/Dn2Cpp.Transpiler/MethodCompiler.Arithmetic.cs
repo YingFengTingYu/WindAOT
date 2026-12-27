@@ -462,6 +462,15 @@ internal sealed partial class MethodCompiler
         _ => castExpr,
     };
 
+    private void NoteArrayCopyBoxes(StackEntry source, StackEntry destination)
+    {
+        // These concrete SZ representations preclude the boxing arm. An
+        // erased System.Array or MD array still requires the original IL facts.
+        if (source.CppType == "Dn2CppArrayRef*" ||
+            destination.CppType is "Dn2CppArrayI4*" or "Dn2CppArrayN*") return;
+        _c.NoteArrayCopy(_method, _callSiteOffset);
+    }
+
     /// <summary>Whether two Array.Copy operand element types are provably the
     /// SAME type at transpile time — the precondition for the inline
     /// memmove arms. Structural, not reference, equality: SZArray TypeDescs are
