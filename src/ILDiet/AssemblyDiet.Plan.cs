@@ -255,7 +255,12 @@ internal sealed partial class AssemblyDiet
         foreach (var method in item.Methods)
         {
             if (method.Decision == MethodDecision.Remove) item.Type.Methods.Remove(method.Method);
-            else if (method.Decision == MethodDecision.Stub && method.Method.HasBody) StubBody(method.Method);
+            else if (method.Decision == MethodDecision.Stub && method.Method.HasBody)
+            {
+                StubBody(method.Method);
+                if (_request.TokenMap is not null)
+                    (_mappedStubs ??= new(ReferenceEqualityComparer.Instance)).Add(method.Method);
+            }
         }
         foreach (var property in item.RemovedProperties) item.Type.Properties.Remove(property);
         foreach (var itemEvent in item.RemovedEvents) item.Type.Events.Remove(itemEvent);

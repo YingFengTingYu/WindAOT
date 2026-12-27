@@ -15,12 +15,14 @@ internal static class Program
             {
                 Console.WriteLine("Usage: ildiet <assembly.dll> [-r <reference.dll>] --link-xml <file> [-o <directory>] [--project-root <directory>] [--link-feature <com|sre|remoting>] [--work-budget <n>] [--ildiet-skip-assembly <name>] [--stripping-level high|medium|low]");
                 Console.WriteLine("       ildiet --request <request.xml> --result <result.xml> [--work-budget <n>] [--no-output-path]");
+                Console.WriteLine("       Either mode accepts --token-map <new.tsv> outside the managed output directory.");
                 return args.Length == 0 ? 1 : 0;
             }
             var request = new DietRequest();
             bool showOutputPath = true;
             string? requestPath = null;
             string? resultPath = null;
+            string? tokenMap = null;
             string? directInputOption = null;
             for (int i = 0; i < args.Length; i++)
             {
@@ -42,6 +44,11 @@ internal static class Program
                             throw new NotSupportedException("--result may only be specified once");
                         resultPath = Value();
                         break;
+                    case "--token-map":
+                        if (tokenMap is not null)
+                            throw new NotSupportedException("--token-map may only be specified once");
+                        tokenMap = Path.GetFullPath(Value());
+                        break;
                     case "-o": request.Output = Value(); break;
                     case "-r": request.References.Add(Value()); break;
                     case "--link-xml": request.LinkXml.Add(Value()); break;
@@ -57,7 +64,7 @@ internal static class Program
                         request.Input = args[i];
                         break;
                 }
-                if (argument is not ("--request" or "--result" or "--work-budget" or "--no-output-path"))
+                if (argument is not ("--request" or "--result" or "--work-budget" or "--no-output-path" or "--token-map"))
                     directInputOption ??= argument;
             }
             if (requestPath is not null)
@@ -72,6 +79,7 @@ internal static class Program
                 request.RequestFile = Path.GetFullPath(requestPath);
             }
             if (request.Input.Length == 0) throw new NotSupportedException("an input assembly is required");
+            request.TokenMap = tokenMap;
             using var diet = new AssemblyDiet(request);
             diet.Run(resultPath, showOutputPath);
             return 0;
@@ -87,6 +95,7 @@ internal static class Program
 internal sealed class DietRequest
 {
     internal string? RequestFile;
+    internal string? TokenMap;
     internal string Input = "";
     internal string Output = "ildiet-output";
     internal bool CopyAll;

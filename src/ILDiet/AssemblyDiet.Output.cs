@@ -61,14 +61,17 @@ internal sealed partial class AssemblyDiet
                 throw new NotSupportedException("ILDiet result would replace an input or directory: " + result);
         }
 
+        if (_request.TokenMap is { } map)
+            ValidateTokenMapPath(map, physicalOutput, result);
         Directory.CreateDirectory(output);
         if (!File.Exists(Path.Combine(output, OutputMarker)))
             WriteText(Path.Combine(output, OutputMarker), OutputOwnership);
         string stage = Path.Combine(output, ".stage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
-        string? pointerTemporary = null, resultTemporary = null;
+        string? pointerTemporary = null, resultTemporary = null, mapTemporary = null;
         try
         {
+            using var tokens = _request.TokenMap is null ? null : CreateTokenMap(_request.TokenMap, out mapTemporary);
             // Snapshot kept original tokens before Cecil.Write reassigns them.
             var strippedSelectedDefaultCtors = CollectStrippedSelectedDefaultCtors();
             var hashes = new List<string>();
@@ -77,6 +80,8 @@ internal sealed partial class AssemblyDiet
             {
                 var assembly = _assemblies[i];
                 string path = Path.Combine(stage, files[i]);
+                var originals = tokens is null || assembly.Copy ? null
+                    : Definitions(assembly.Assembly.MainModule).Select(d => (d.MetadataToken.ToInt32(), d)).ToArray();
                 if (assembly.Copy) File.Copy(assembly.Path, path);
                 else
                 {
@@ -88,12 +93,14 @@ internal sealed partial class AssemblyDiet
                 if (verified.Name.FullName != assembly.Assembly.Name.FullName)
                     throw new InvalidOperationException("Writing changed assembly identity: " + assembly.Path);
                 byte[] bytes = File.ReadAllBytes(path);
+                if (tokens is not null) WriteTokenMap(tokens, assembly, originals, verified.MainModule, bytes);
                 var fileHash = new StableHash();
                 fileHash.AddBytes(bytes);
                 hashes.Add(fileHash.Hex());
                 generationHash.AddText(files[i]);
                 generationHash.AddFrame(bytes);
             }
+            tokens?.Dispose();
             var typeNames = TypeNameSnapshot.Capture(_assemblies.Select(assembly =>
                 (assembly.Assembly.Name.Name, assembly.Path)).ToArray());
             foreach (var (assemblyName, typeKey) in strippedSelectedDefaultCtors)
@@ -141,6 +148,11 @@ internal sealed partial class AssemblyDiet
                 File.Move(resultTemporary, result!, overwrite: true);
                 resultTemporary = null;
             }
+            if (mapTemporary is not null)
+            {
+                File.Move(mapTemporary, _request.TokenMap!);
+                mapTemporary = null;
+            }
             CleanupOutputs(output, generation, result);
         }
         finally
@@ -148,6 +160,7 @@ internal sealed partial class AssemblyDiet
             CleanupDirectory(stage);
             CleanupFile(pointerTemporary);
             CleanupFile(resultTemporary);
+            CleanupFile(mapTemporary);
         }
     }
 
