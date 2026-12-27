@@ -18,9 +18,15 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 ### 数组枚举
 
-一维零起点数组可以通过不同的 `IEnumerable<T>` 接口枚举。经反射调用接口方法时，返回的枚举器应按请求的 `T` 构造。对可识别的引用元素数组，编译器把已知分配与已请求的接口方法配对，复用微软的 [SZArrayHelper.GetEnumerator<T>](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Array.CoreCLR.cs)。空数组使用该封闭类型的缓存，非空数组的各个枚举器独立前进。
+一维零起点数组可以通过不同的 `IEnumerable<T>` 接口枚举。对能识别的数组分配和接口请求，编译器复用微软的 [SZArrayHelper.GetEnumerator<T>](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Array.CoreCLR.cs#L353-L370)。例如通过 `IEnumerable<object>` 读取 `string[]` 时，游标的泛型实参是 `object`。共享调用通过泛型字典取得对应的工厂，空数组使用该封闭类型的缓存。类型查询本身不要求生成枚举器。
 
-[ReflectedSZ](../evaluation/ReflectedSZ/Program.cs) 检查实际泛型实参、委托、数组秩和错误接收者。[ReflectedVariants](../evaluation/ReflectedVariants/Program.cs) 还验证继承接口、嵌套协变和逆变。[ReflectedFactories](../evaluation/ReflectedFactories/Program.cs) 覆盖从常量类型和单个长度创建的数组。仅从外部配置得到的类型、跨方法传递后无法静态识别的 `MethodInfo` 等路径仍需单独验证。
+普通 `Array.GetEnumerator()` 和非泛型 `IEnumerable` 复用 [CoreLib 的 ArrayEnumerator](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Array.Enumerators.cs#L11-L63)。多维和非零下界数组按展平后的偏移取值。接入点会核对框架方法签名和工厂 IL，无法识别的框架实现仍使用原有适配器。非泛型 `IList.Clear` 会将数组元素重置为默认值，泛型 `ICollection<T>.Clear` 仍会抛出异常。非泛型索引赋值与查找分别委托给 `Array.SetValue` 和 `Array.IndexOf(Array, object)`。
+
+[ArrayCursors](../evaluation/ArrayCursors/Program.cs)、[ArrayEnumerationStates](../evaluation/ArrayEnumerationStates/Program.cs) 和 [ArrayListSemantics](../evaluation/ArrayListSemantics/Program.cs) 检查起止状态、克隆、列表写入与相等性。[ArrayEnumeratorIdentity](../evaluation/ArrayEnumeratorIdentity/Program.cs) 和 [ArrayCallbackIdentity](../evaluation/ArrayCallbackIdentity/Program.cs) 检查共享泛型、受约束调用、委托和反射入口。
+
+[SignedEnumeration](../evaluation/SignedEnumeration/Program.cs) 覆盖数组特有的同宽整数规则。例如 `int[]` 可以通过 `IEnumerable<uint>` 读取。运行库只对相容的一维零起点数组查找请求类型对应的接口表，保留原数组的类型和存储。普通泛型集合不获得这种转换，`bool`、`char` 和浮点类型也不按整数宽度参与匹配。
+
+[ReflectedSZ](../evaluation/ReflectedSZ/Program.cs) 检查实际泛型实参、委托、数组秩和错误接收者。[ReflectedVariants](../evaluation/ReflectedVariants/Program.cs) 还验证继承接口、嵌套协变和逆变。[ReflectedFactories](../evaluation/ReflectedFactories/Program.cs) 覆盖从常量类型和单个长度创建的数组。外部配置提供的类型、无法静态判定的间接调用和未识别的分配路径仍需单独验证。
 
 ### 数组的隐式装箱
 

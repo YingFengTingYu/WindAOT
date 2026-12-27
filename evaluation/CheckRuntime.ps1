@@ -10,6 +10,8 @@ param(
     [switch]$CompactTypeof,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
+        'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity',
+        'SignedEnumeration','ForwardedMethods',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
@@ -77,6 +79,10 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             (Select-String -LiteralPath $sources -SimpleMatch 'arrctx_Object[]' -Quiet)) {
             throw 'Expected shared SZArray enumerators, separate contexts, a concrete IndexOf and a concrete object fallback.'
         }
+    } elseif ($Name -eq 'ArrayEnumeratorIdentity') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $counts.sharedCursors = @(Select-String -LiteralPath $sources -SimpleMatch 'static_cast<const Dn2CppArrayCursorFactory*>(__rgctx[').Count
+        if (!$counts.sharedCursors) { throw 'The shared array enumerator did not read a closed cursor factory.' }
     } elseif ($Name -eq 'ReflectedVariants') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         # Nested instantiations can share the same display name. Check the
@@ -98,10 +104,10 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
                 throw "Unexpected reflected factory enumerator targets $helpers"
             }
         } else {
-            foreach ($target in 'Cat','Animal','Packet','String','Object') {
+            foreach ($target in 'Cat','Animal','Packet','String','Object','Flag','Int32') {
                 if ($target -notin $helpers) { throw "Missing reflected array enumerator for $target" }
             }
-            if ($helpers.Count -ne 7 -or $helpers -match '^(MetadataOnly|Flag|Int32)$') {
+            if ($helpers.Count -ne 9 -or 'MetadataOnly' -in $helpers) {
                 throw "Unexpected reflected array enumerator targets $helpers"
             }
         }

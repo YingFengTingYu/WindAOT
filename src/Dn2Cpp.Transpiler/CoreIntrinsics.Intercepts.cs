@@ -3893,6 +3893,8 @@ internal static partial class CoreIntrinsics
         new(CallableBody.Ordinary, CallableBinding.VectorValueEquals, nameGate: "Equals",
             extra: static m => (IsVectorValueMethod(m) || IsVectorManagedValueMethod(m))
                 && m.Signature.ParameterTypes[0].Class == m.DeclaringClass),
+        new(CallableBody.RealBody, typeGate: "System.Array", nameGate: "GetEnumerator",
+            opaque: OpaqueRow.Listed, extra: IsPlainArrayFactory),
         new(CallableBody.Ordinary, CallableBinding.ArrayEnumerator, typeGate: "System.Array",
             nameGate: "GetEnumerator", extra: static m => m.Signature.ParameterTypes.Length == 0),
         new(CallableBody.Ordinary, CallableBinding.DefaultEqualityComparer,

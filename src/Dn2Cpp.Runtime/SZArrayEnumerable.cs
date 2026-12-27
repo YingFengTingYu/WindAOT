@@ -191,7 +191,8 @@ namespace Dn2Cpp.Runtime
 
         object ICollection.SyncRoot
         {
-            get { return this; }
+            // Dispatch may create a fresh wrapper on every call.
+            get { return _array; }
         }
 
         // Unchecked ON PURPOSE — see the generic indexer above. Real .NET raises
@@ -200,7 +201,9 @@ namespace Dn2Cpp.Runtime
         object? IList.this[int index]
         {
             get { return _array[index]; }
-            set { _array[index] = (T)value!; }
+            // Array.SetValue checks the index before converting the boxed value.
+            // It also handles null, primitive widening and the actual element type.
+            set { _array.SetValue(value, index); }
         }
 
         int IList.Add(object? value)
@@ -210,7 +213,8 @@ namespace Dn2Cpp.Runtime
 
         void IList.Clear()
         {
-            throw new NotSupportedException();
+            // This operation resets the elements and leaves the length unchanged.
+            Array.Clear(_array);
         }
 
         bool IList.Contains(object? value)
@@ -220,18 +224,9 @@ namespace Dn2Cpp.Runtime
 
         int IList.IndexOf(object? value)
         {
-            // A correctly-typed value forwards to the generic IndexOf (EqualityComparer<T>);
-            // a null searches for a null reference element; anything else is not present.
-            if (value is null)
-            {
-                for (int i = 0; i < _array.Length; i++)
-                    if (_array[i] is null)
-                        return i;
-                return -1;
-            }
-            if (value is T t)
-                return IndexOf(t);
-            return -1;
+            // Non-generic IList uses the element's Equals(object), including
+            // when the search value has a different type. Keep IndexOf(T) separate.
+            return Array.IndexOf((Array)_array, value);
         }
 
         void IList.Insert(int index, object? value)

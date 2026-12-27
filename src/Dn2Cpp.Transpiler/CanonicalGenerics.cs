@@ -64,6 +64,9 @@ internal enum RgctxSlotKind
     /// String, or null. The call token resolves a comparer parent or a scan
     /// MethodSpec.</summary>
     EquatableInterface,
+    /// <summary>Typed factory for the requested IEnumerable&lt;T&gt;.GetEnumerator
+    /// interface. The runtime array's actual element can be more derived.</summary>
+    ArrayEnumerator,
     /// <summary>Another grouped class's rgctx table — passed as the hidden
     /// parameter when a shared body direct-calls a context-needing shared body
     /// of a different canonical class (the token is the call/newobj method

@@ -17,10 +17,35 @@ internal sealed partial class CppEmitter
         rows.Any(r => r.Targets != "nullptr")
             ? string.Join(", ", rows.Select(r => indexed && r.Targets == "nullptr" ? "0" : r.Targets)) : null;
 
+    private bool _arrayColumnTypeDeclared;
+
     private string EmitInterfaceTable(StringBuilder sb, string name,
-        IReadOnlyList<(string Row, string Targets)> rows, bool external = false) =>
-        EmitInterfaceTable(sb, name, string.Join(", ", rows.Select(r => r.Row)), rows.Count,
-            InterfaceTargetsInitializer(rows), external);
+        IReadOnlyList<(string Row, string Targets)> rows, bool external = false,
+        Dictionary<(int Count, string Targets), string>? arrayColumns = null)
+    {
+        string entries = string.Join(", ", rows.Select(r => r.Row));
+        string? targets = InterfaceTargetsInitializer(rows);
+        int count = rows.Count;
+        if (arrayColumns is null || targets is null || count <= 1 || arrayColumns.TryAdd((count, targets), name))
+            return EmitInterfaceTable(sb, name, entries, count, targets, external);
+
+        // Only the first map owns an inline column. Its array address is a C++11
+        // constant initializer even in the separate method-directory data unit.
+        // Keep that address next to the hot entries too: data folding must not
+        // merge otherwise equal maps that dispatch to different reflection rows.
+        string column = arrayColumns[(count, targets)] + ".targets";
+        if (!_arrayColumnTypeDeclared)
+        {
+            _metadataHeader.AppendLine("template <size_t N> struct Dn2CppArrayInterfaceMapRef { "
+                + "Dn2CppInterfaceEntry entries[N]; const Dn2CppInterfaceMethodTarget* const* targetIdentity; };");
+            _arrayColumnTypeDeclared = true;
+        }
+        string type = $"Dn2CppArrayInterfaceMapRef<{count}>";
+        _metadataHeader.AppendLine($"extern const {type} {name};");
+        sb.AppendLine($"extern const {type} {name} = {{ {{ {entries} }}, {column} }};");
+        _interfaceMethodTables.Add($"{{ {name}.entries, {column}, {count}, nullptr }}");
+        return $"{name}.entries";
+    }
 
     // Use a plain array if no row has method identities. Otherwise put that
     // column in the same object and publish its address for cold lookups.

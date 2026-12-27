@@ -7341,6 +7341,9 @@ internal sealed partial class Compilation
                                      && constrained is { Kind: TypeKind.Primitive, Primitive: not (PrimitiveTypeCode.Object or PrimitiveTypeCode.String) }))
                             {
                                 ReachUsedVirtual(t);
+                                if (t.Name == "GetEnumerator" && constrained?.Class?.IsValueType != true
+                                    && RequestArrayEnumeratorCall(t) && insn.OpCode == ILOpCode.Ldvirtftn)
+                                    BoundArrayEnumerators.Add(t);
                                 if (ClosureReport is not null && t.VtableSlot >= 0 && t.Context.MethodArgs.Length == 0
                                     && !(insn.OpCode == ILOpCode.Callvirt && constrained?.Class?.IsValueType == true))
                                     DispatchFacts(t).Site(m, insn.Offset, insn.OpCode);

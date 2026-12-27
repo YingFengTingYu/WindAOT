@@ -2341,6 +2341,13 @@ internal sealed partial class Compilation
                     Reach(cc);
                 return "&" + cc.CppName + "__ensure";
             }
+            case RgctxSlotKind.ArrayEnumerator:
+            {
+                var slotMethod = ResolveMethodHandle(module, handle, ctx, scope);
+                if (slotMethod is null || !RequestArrayEnumeratorCall(slotMethod))
+                    throw new NotSupportedException("rgctx: no closed IEnumerable<T>.GetEnumerator slot");
+                return "&" + ArrayCursorEntry(slotMethod.DeclaringClass);
+            }
             case RgctxSlotKind.ComparerDefault:
             {
                 var getter = ResolveMethodHandle(module, handle, ctx, scope)

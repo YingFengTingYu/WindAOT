@@ -2732,7 +2732,29 @@ internal sealed partial class MethodCompiler
             : dequeue ? TaskSchedulerDequeueAddress(receiver, slot)
             : $"((Dn2CppObject*){receiver})->type->vtable[{ClassSlotOperand(slot)}]";
         string indirect = $"(({FnPtrType(slot)})({address}))({string.Join(", ", args)})";
+        indirect = ArrayEnumeratorCall(slot, $"((Dn2CppObject*){receiver})", indirect);
         return prefix.Length == 0 ? indirect : $"({prefix}{indirect})";
+    }
+
+    private string ArrayEnumeratorCall(MethodInfo slot, string receiver, string fallback)
+    {
+        if (!_c.IsArrayEnumeratorSlot(slot))
+            return fallback;
+        var itf = slot.DeclaringClass;
+        string factory;
+        if (SharedTrial && Compilation.ContainsCanonPlaceholder(itf))
+        {
+            if (!CallTokenResolvesTo(slot))
+                ThrowSharedTaint("array-enumerator", itf.FullName);
+            string entry = RgctxSlotAccess(RgctxSlotKind.ArrayEnumerator, _callSiteToken, "array-enumerator", itf.FullName);
+            factory = $"static_cast<const Dn2CppArrayCursorFactory*>({entry})->invoke";
+        }
+        else if (_c.CalledArrayEnumerators.ContainsKey(itf))
+            factory = Compilation.ArrayCursorEntry(itf) + ".invoke";
+        else
+            return fallback;
+        string target = CppTypes.Of(slot.Signature.ReturnType);
+        return $"(dn2cpp_is_sz_array({receiver}->type) && {factory} ? ({target}){factory}({receiver}) : {fallback})";
     }
 
     private bool ExactDispatchType(ClassInfo cls) =>
@@ -3880,7 +3902,7 @@ internal sealed partial class MethodCompiler
         string dispatch = callee.DeclaringClass.IsInterface
             ? $"dn2cpp_resolve_interface({obj}->type, &{ItfDispatchTi(callee.DeclaringClass).CppTypeInfoName})[{callee.VtableSlot}]"
             : $"{obj}->type->vtable[{ClassSlotOperand(callee)}]";
-        EmitCallResult(callee, $"(({fnPtrType})({dispatch}))({string.Join(", ", args2)})");
+        EmitCallResult(callee, ArrayEnumeratorCall(callee, obj, $"(({fnPtrType})({dispatch}))({string.Join(", ", args2)})"));
     }
 
     /// <summary>True for a (closed) <c>ReadOnlySpan&lt;char&gt;</c>/<c>Span&lt;char&gt;</c>

@@ -1205,6 +1205,46 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("// ---- method forward declarations ----");
         foreach (var m in compiledMethods)
             o.Header.AppendLine($"{MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName))};");
+        if (_c.CalledArrayEnumerators.Count != 0)
+        {
+            // Keep the typed function pointer in a data object. An rgctx slot
+            // holds the data address, including on descriptor-based ABIs.
+            o.Header.AppendLine("struct Dn2CppArrayCursorFactory { Dn2CppObject* (*invoke)(Dn2CppObject*); };");
+            foreach (var (itf, declaration) in _c.CalledArrayEnumerators)
+            {
+                string name = Compilation.ArrayCursorEntry(itf);
+                o.Header.AppendLine($"extern const Dn2CppArrayCursorFactory {name};");
+                string address = "nullptr";
+                if (_c.ReflectedArrayEnumerators.TryGetValue(declaration, out var cursor))
+                {
+                    string receiver = MethodCompiler.ReceiverCppType(cursor.DeclaringClass);
+                    o.Data.AppendLine($"static Dn2CppObject* {name}_invoke(Dn2CppObject* self) {{");
+                    o.Data.AppendLine($"    return (Dn2CppObject*){cursor.Emittable.CppName}(reinterpret_cast<{receiver}>(self));");
+                    o.Data.AppendLine("}");
+                    address = "&" + name + "_invoke";
+                }
+                o.Data.AppendLine($"const Dn2CppArrayCursorFactory {name} = {{ {address} }};");
+                if (_c.BoundArrayEnumerators.Contains(declaration))
+                {
+                    // A closed delegate takes an erased receiver but calls through
+                    // the exact Invoke return type. Keep a stable address per slot.
+                    string result = CppTypes.Of(declaration.Signature.ReturnType);
+                    o.Header.AppendLine($"{result} {name}_bind(Dn2CppObject* self);");
+                    o.Data.AppendLine($"{result} {name}_bind(Dn2CppObject* self) {{");
+                    o.Data.AppendLine($"    return reinterpret_cast<{result}>({name}.invoke(self));");
+                    o.Data.AppendLine("}");
+                }
+            }
+        }
+        if (_c.PlainArrayFactory is { } factory && _c.PlainArraySlot is { } plainSlot)
+        {
+            // Keep the interface's exact receiver signature, including on 32-bit targets.
+            string ret = CppTypes.Of(plainSlot.Signature.ReturnType);
+            string receiver = MethodCompiler.ReceiverCppType(factory.DeclaringClass);
+            o.Header.AppendLine($"inline {ret} dn2cpp_plain_array_cursor({plainSlot.DeclaringClass.CppStructName}* self) {{");
+            o.Header.AppendLine($"    return {factory.Emittable.CppName}(reinterpret_cast<{receiver}>(self));");
+            o.Header.AppendLine("}");
+        }
         o.Header.AppendLine();
 
         // The reflection keep-set (reflection trimming), materialized HERE and not earlier:
@@ -2556,6 +2596,7 @@ internal sealed partial class CppEmitter
             // reaching the wrapper support so the next batch compiles it. Runs each round
             // because the noted-array / cast-target sets keep growing as bodies compile.
             _c.ExpandArrayEnumerableMaps();
+            _c.ReachPlainArrayEnumerator();
             if (!_hotUpdateBase)
                 _c.ReachReflectedArrayEnumerators();
             _c.PrepareArrayDelegateMetadata();
@@ -3861,6 +3902,11 @@ internal sealed partial class CppEmitter
             {
                 if (decl.VtableSlot < 0)
                     continue;
+                if (decl == _c.PlainArraySlot)
+                {
+                    slots[decl.VtableSlot] = "(const void*)&dn2cpp_plain_array_cursor";
+                    continue;
+                }
                 if (!_c.Reachable.Contains(impl))
                 {
                     slots[decl.VtableSlot] = ReceiverIsFirstArg(decl.Signature.ReturnType)
@@ -4464,6 +4510,9 @@ internal sealed partial class CppEmitter
         // primary-unit targets are visible only in the current data unit.
         Dictionary<string, string>? arrMethodTargets = output.SplitData && !_hotUpdateBase
             ? new(System.StringComparer.Ordinal) : null;
+        // Whole target columns use the same visibility window as their private rows.
+        var arrTargetColumns = arrMethodTargets is null ? null
+            : new Dictionary<(int Count, string Targets), string>();
         // Named trap stubs for unreached dispatch-table slots (see EmitArrayEnumerableMap);
         // pooled alongside the TU-local slot tables.
         var arrSlotStubs = new Dictionary<string, string>(System.StringComparer.Ordinal);
@@ -4507,6 +4556,7 @@ internal sealed partial class CppEmitter
                 arrItfPools.Clear();
                 arrThunks.Clear();
                 arrMethodTargets?.Clear();
+                arrTargetColumns?.Clear();
                 arrSlotStubs.Clear();
             }
             var sb = output.BeginDataBlock();
@@ -4522,8 +4572,9 @@ internal sealed partial class CppEmitter
             // IList), normally forwarding through a fresh SZArrayEnumerable<T>.
             string itfsExpr = "nullptr", itfCount = "0", arrayContext = "nullptr";
             if (_c.ArrayEnumerableElementTypes.TryGetValue(key, out var aei)
-                && EmitArrayEnumerableMap(sb, key, aei, arrThunks, arrItfPools, arrMethodTargets, arrSlotStubs, -output.DataChunks,
-                    output.SplitData && IsReferenceFallbackArray(aei), output.SplitData ? output.Data : null) is { } map)
+                && EmitArrayEnumerableMap(sb, key, aei, arrThunks, arrItfPools, arrMethodTargets, arrTargetColumns,
+                    arrSlotStubs, -output.DataChunks, output.SplitData && IsReferenceFallbackArray(aei),
+                    output.SplitData ? output.Data : null) is { } map)
             {
                 itfsExpr = map.Sym;
                 itfCount = map.Count.ToString();
@@ -4602,6 +4653,7 @@ internal sealed partial class CppEmitter
     private (string Sym, int Count, bool UsesContext)? EmitArrayEnumerableMap(StringBuilder sb, string key, Compilation.ArrayEnumerableInfo aei,
         Dictionary<ArrayThunkShape, string> arrThunks,
         Dictionary<string, string> arrItfPools, Dictionary<string, string>? arrMethodTargets,
+        Dictionary<(int Count, string Targets), string>? arrTargetColumns,
         Dictionary<string, string> arrSlotStubs, int reportUnit, bool externalMap,
         StringBuilder? directMetadataOwner)
     {
@@ -4637,6 +4689,11 @@ internal sealed partial class CppEmitter
             {
                 if (decl.VtableSlot < 0)
                     continue;
+                if (decl == _c.PlainArraySlot)
+                {
+                    slots[decl.VtableSlot] = "(const void*)&dn2cpp_plain_array_cursor";
+                    continue;
+                }
                 if (!_c.Reachable.Contains(impl))
                 {
                     // Same receiver-readable / struct-return split as the class itables
@@ -4695,7 +4752,11 @@ internal sealed partial class CppEmitter
                         ? $"return {MethodCompiler.NfiUnwrapExpr(call, retCpp)};"
                         : $"return ({retCpp}){call};";
                 string thunk, wrapperType;
-                if (canShare && impl.Emittable != impl && !_c.TakesSZArraySlotAddress(decl))
+                // A signed/unsigned or enum array can use another element's
+                // generic map. The receiver's dictionary may be absent or name
+                // the other wrapper, so bind the requested type on those slots.
+                if (canShare && impl.Emittable != impl && !_c.TakesSZArraySlotAddress(decl)
+                    && (disp.Itf.Context.TypeArgs.Length == 0 || !Compilation.CanUseIntegerArrayAlias(aei.Elem)))
                 {
                     usesContext = true;
                     var shape = new ArrayThunkShape(retCpp, parameters, aei.Szae.CppStructName, ctor, forward);
@@ -4739,7 +4800,8 @@ internal sealed partial class CppEmitter
                 entries.Add(InterfaceRow(TypeInfoRef(citf, "SZArray interface-dispatch map (canonical alias row)"), slotSym, methods));
             i++;
         }
-        return (EmitInterfaceTable(sb, "arr_itfs_" + key, entries, external: externalMap), entries.Count, usesContext);
+        return (EmitInterfaceTable(sb, "arr_itfs_" + key, entries, external: externalMap,
+            arrayColumns: arrTargetColumns), entries.Count, usesContext);
     }
 
     private bool CanSkipSZArrayCountBody(MethodInfo method)
@@ -6188,7 +6250,7 @@ internal sealed partial class CppEmitter
         // targets and arguments. The erased array fallback cannot supply
         // IEnumerator<T> with the requested closed identity.
         var szHelper = instance && ps.Length == 0 && retKind == 1 && !contextArg
-            ? _c.ReflectedArrayEnumerators.GetValueOrDefault(m) : null;
+            ? _c.ReflectedArrayEnumerator(m) : null;
         if (szHelper is not null)
             key.Append("_sz_").Append(szHelper.CppName);
 
@@ -6205,7 +6267,7 @@ internal sealed partial class CppEmitter
                 _ => $"{retSig} r = {call}; return dn2cpp_box(retType, &r, sizeof(r));",
             };
             if (szHelper is not null)
-                body = $"if (self && dn2cpp_is_ref_array(self->type)) return (Dn2CppObject*){szHelper.Emittable.CppName}("
+                body = $"if (self && dn2cpp_is_sz_array(self->type)) return (Dn2CppObject*){szHelper.Emittable.CppName}("
                     + $"reinterpret_cast<{szHelper.DeclaringClass.CppStructName}*>(self)); " + body;
             sb.AppendLine($"static Dn2CppObject* {name}(void* fn, DN2CPP_MAYBE_UNUSED Dn2CppObject* self, " +
                           $"DN2CPP_MAYBE_UNUSED Dn2CppObject** args, DN2CPP_MAYBE_UNUSED const Dn2CppTypeInfo* retType) " +

@@ -1,8 +1,16 @@
+using System.Reflection.Metadata;
+
 namespace Dn2Cpp;
 
 internal sealed partial class Compilation
 {
     private readonly HashSet<MethodInfo> _requestedArrayEnumerators = new();
+    private readonly HashSet<MethodInfo> _reflectedEnumeratorRequests = new();
+    internal readonly Dictionary<ClassInfo, MethodInfo> CalledArrayEnumerators = new();
+    internal readonly HashSet<MethodInfo> BoundArrayEnumerators = new();
+    private readonly HashSet<string> _allocatedArrayValueElements = new(StringComparer.Ordinal);
+    private readonly HashSet<PrimitiveTypeCode> _arrayIntegerKinds = new();
+    private int _checkedValueElements;
     private readonly HashSet<string> _allocatedArrayElements = new(StringComparer.Ordinal);
     private readonly List<TypeDesc> _pendingArrayReceivers = new();
     private readonly HashSet<(ClassInfo? Owner, int Depth)> _arrayElementBases = new();
@@ -11,6 +19,40 @@ internal sealed partial class Compilation
     private readonly Dictionary<(DispatchKey Family, int Depth), HashSet<ClassInfo>> _arrayInterfaceCandidates = new();
     private int _arrayInterfaceVersion;
     private bool _arrayInterfacesProvisional;
+
+    internal bool IsArrayEnumeratorSlot(MethodInfo slot) =>
+        slot.Name == "GetEnumerator" && !slot.IsStatic && slot.IsVirtual && slot.DeclaringClass.IsInterface
+        && slot.Module.AssemblyName == "System.Private.CoreLib" && slot.Signature.ParameterTypes.Length == 0
+        && slot.DeclaringClass.Context.TypeArgs.Length == 1
+        && GenericDefFullName(slot.DeclaringClass) == "System.Collections.Generic.IEnumerable";
+
+    private bool IsClosedArrayEnumeratorSlot(MethodInfo slot)
+    {
+        if (!IsArrayEnumeratorSlot(slot))
+            return false;
+        var item = slot.DeclaringClass.Context.TypeArgs[0];
+        return item.Kind is TypeKind.Primitive or TypeKind.Class or TypeKind.SZArray or TypeKind.MDArray
+            && !ContainsCanonPlaceholder(item) && !ContainsGenericVar(item)
+            && !ContainsCanonAny(item) && !CppEmitter.HasSignatureShape(item);
+    }
+
+    // Register actual IL calls. Wiring a map on an array for compatibility
+    // alone is not a request for another CoreLib enumerator.
+    private bool RequestArrayEnumeratorCall(MethodInfo slot)
+    {
+        if (!IsClosedArrayEnumeratorSlot(slot))
+            return false;
+        CalledArrayEnumerators.TryAdd(slot.DeclaringClass, slot);
+        _requestedArrayEnumerators.Add(slot);
+        return true;
+    }
+
+    internal static string ArrayCursorEntry(ClassInfo itf) => "szcursor_" + itf.CppTypeInfoName;
+
+    internal static bool CanUseIntegerArrayAlias(TypeDesc element) => ReducedArrayInteger(element) is not null;
+
+    internal MethodInfo? ReflectedArrayEnumerator(MethodInfo method) =>
+        _reflectedEnumeratorRequests.Contains(method) ? ReflectedArrayEnumerators.GetValueOrDefault(method) : null;
 
     private static (TypeDesc Element, int Depth) ArrayLeaf(TypeDesc element)
     {
@@ -72,8 +114,9 @@ internal sealed partial class Compilation
             bool incomplete = false;
             for (int depth = 0; IsReferenceArg(current); depth++)
             {
-                var cls = current.IsString
-                    ? FindClassByFullName("System.String") : current.Class;
+                var cls = current.IsString ? FindClassByFullName("System.String")
+                    : current.Kind is TypeKind.SZArray or TypeKind.MDArray
+                        ? FindClassByFullName("System.Array") : current.Class;
                 if (cls is { ShapeReady: false })
                 {
                     incomplete = true;
@@ -100,7 +143,10 @@ internal sealed partial class Compilation
 
     private bool HasArrayReceiver(TypeDesc element)
     {
-        if (!IsReferenceArg(element) || element.Class is { ShapeReady: false }) return false;
+        if (element.Class is { ShapeReady: false }) return false;
+        if (!IsReferenceArg(element))
+            return _allocatedArrayValueElements.Contains(ArrayElemMangle(element))
+                || ReducedArrayInteger(element) is { } code && _arrayIntegerKinds.Contains(code);
         if (_allocatedArrayElements.Contains(ArrayElemMangle(element))) return true;
         var (leaf, depth) = ArrayLeaf(element);
         if (leaf.IsObject) return _arrayElementBases.Contains((null, depth));
@@ -113,17 +159,20 @@ internal sealed partial class Compilation
         return mask != 0 && candidates.Any(have => VariantMatches(have, target, mask));
     }
 
-    // Only select an explicitly invoked IEnumerable<T>.GetEnumerator on a
-    // known compatible reference array. Its enumerator closes over the
+    // Only select a requested IEnumerable<T>.GetEnumerator on a
+    // known compatible vector. Its enumerator closes over the
     // requested T including when a derived array served the request.
     // CoreLib's own IL implements both the empty singleton and fresh cursors.
     internal void ReachReflectedArrayEnumerators()
     {
-        if (_requestedArrayEnumerators.Count == ReflectedArrayEnumerators.Count || _allocatedArrayElements.Count == 0
+        if (_requestedArrayEnumerators.Count == ReflectedArrayEnumerators.Count
+            || _allocatedArrayElements.Count == 0 && _allocatedArrayValueElements.Count == 0
             || _pendingArrayReceivers.Count == 0 && _checkedArrayEnumeratorRequests == _requestedArrayEnumerators.Count
+                && _checkedValueElements == _allocatedArrayValueElements.Count
                 && !_arrayInterfacesProvisional && _arrayInterfaceVersion == _interfaceClosureVersion)
             return;
         IndexArrayReceivers();
+        _checkedValueElements = _allocatedArrayValueElements.Count;
         _checkedArrayEnumeratorRequests = _requestedArrayEnumerators.Count;
         foreach (var decl in _requestedArrayEnumerators.ToList())
         {
@@ -148,6 +197,11 @@ internal sealed partial class Compilation
                     || !SameTypeArg(method.Signature.ReturnType, decl.Signature.ReturnType))
                     continue;
                 ReflectedArrayEnumerators.Add(decl, method);
+                // Reflection validates and resolves the interface slot before
+                // entering the typed invoker. An equivalent integer array may
+                // be the only actual receiver of a request for this element.
+                if (_reflectedEnumeratorRequests.Contains(decl) && ReducedArrayInteger(elem) is not null)
+                    NoteArrayEnumerableElement(elem);
                 NoteReferencedType(helper);
                 Reach(method);
                 DrainReachability();

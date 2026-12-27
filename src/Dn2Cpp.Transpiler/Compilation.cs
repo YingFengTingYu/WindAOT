@@ -3490,7 +3490,15 @@ internal sealed partial class Compilation
             return;
         string key = ArrayElemMangle(element);
         if (constructed)
+        {
             NoteCreatedValueArray(element);
+            if (!IsReferenceArg(element) && !ContainsGenericVar(element))
+            {
+                _allocatedArrayValueElements.Add(key);
+                if (ReducedArrayInteger(element) is { } code)
+                    _arrayIntegerKinds.Add(code);
+            }
+        }
         // A preceding typeof(T[]) is not evidence of an allocation. Record
         // newarr even when the identity row is already present.
         if (constructed && IsReferenceArg(element) && !ContainsGenericVar(element)
@@ -4984,12 +4992,11 @@ internal sealed partial class Compilation
             ? (m.Rva == 0 ? !named : cls.Module != AppModule && !Reachable.Contains(m))
             : !m.IsAbstract && !Reachable.Contains(m))
             return false;
-        if (named && m.Name == "GetEnumerator" && cls.IsInterface && m.Signature.ParameterTypes.Length == 0
-            && m.Module.AssemblyName == "System.Private.CoreLib"
-            && GenericDefFullName(cls) == "System.Collections.Generic.IEnumerable"
-            && cls.Context.TypeArgs is [var elem] && IsReferenceArg(elem) && elem.Kind != TypeKind.External
-            && !ContainsCanonPlaceholder(elem) && !ContainsGenericVar(elem) && !CppEmitter.HasSignatureShape(elem))
+        if (named && IsClosedArrayEnumeratorSlot(m))
+        {
+            _reflectedEnumeratorRequests.Add(m);
             _requestedArrayEnumerators.Add(m);
+        }
         bool noted = NoteReflectedRowBoxes(m);
         if (_usedVirtualDecls.Contains(m) || !cls.IsInterface && ClassSlotUsedAtOrAbove(m))
             return noted;
@@ -5216,7 +5223,7 @@ internal sealed partial class Compilation
         // A runtime factory can prove a reference vector without creating
         // a static identity. Reflection resolves its ordinary slot before
         // entering the typed invoker.
-        bool anyRef = _requestedArrayEnumerators.Count > 0 && _allocatedArrayElements.Count > 0
+        bool anyRef = _reflectedEnumeratorRequests.Count > 0 && _allocatedArrayElements.Count > 0
             || ArrayElementTypes.Values.Any(a => !IsValueElement(a));
         if (!anyRef)
             return false;

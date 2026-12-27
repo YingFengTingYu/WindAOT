@@ -86,6 +86,34 @@ internal sealed partial class MethodCompiler
                     $"({rc})dn2cpp_enum_get_values_underlying({Cast(t, "Dn2CppType*")})");
                 return true;
             }
+            // ArrayEnumerator.Current has checked the flattened index and the cursor state.
+            // Public one-index GetValue cannot address an MD or non-zero-bound array.
+            case ("System.Array", "InternalGetValue") when Method.Name == "get_Current"
+                && Method.DeclaringClass.FullName == "System.ArrayEnumerator"
+                && Method.Module.AssemblyName == "System.Private.CoreLib"
+                && sig.Header.RawValue == 0x20 && sig.ReturnType.IsObject
+                && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }]:
+            {
+                var index = Pop();
+                var array = Pop();
+                string receiver = NewTemp("Dn2CppObject*");
+                string offset = NewTemp("uintptr_t");
+                string result = NewTemp("Dn2CppObject*");
+                Emit($"{receiver} = dn2cpp_null_check({Cast(array, "Dn2CppObject*")});");
+                Emit($"{offset} = (uintptr_t)({index.Expr});");
+                Emit($"if (!dn2cpp_is_md_array({receiver}->type)) {{");
+                Emit($"    {result} = dn2cpp_array_get_value({receiver}, (int64_t){offset});");
+                Emit("} else {");
+                Emit($"    auto* md = reinterpret_cast<Dn2CppMDArray*>({receiver});");
+                Emit($"    const auto* elem = {receiver}->type->elementType;");
+                Emit("    if (!elem) dn2cpp_throw_platform_not_supported(\"array element type is unavailable\");");
+                Emit($"    if ({offset} >= (uintptr_t)dn2cpp_md_total_length(md)) dn2cpp_throw_index_out_of_range();");
+                Emit($"    {result} = dn2cpp_array_box_element(elem, md->data + {offset} * (size_t)md->elemSize,");
+                Emit("        md->elemSize, dn2cpp_array_element_is_reference(elem), true);");
+                Emit("}");
+                PushEntry(new StackEntry(result, StackKind.Ref, "Dn2CppObject*"));
+                return true;
+            }
             // System.Array.GetEnumerator (non-generic, → ): a foreach over a
             // bare System.Array (e.g. the non-generic Enum.GetValues(Type) result above)
             // lowers to this. Dispatch the non-generic IEnumerable.GetEnumerator on the

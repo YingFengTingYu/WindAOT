@@ -280,16 +280,14 @@ internal sealed partial class MethodCompiler : IEvalStack
             ThrowSharedTaint(taintKind, site);
         if (!_c.TryUseRgctxSlot(_method, new RgctxSlot(kind, token), SharedDirectCallees is not null, out int i))
             ThrowSharedTaint(taintKind, site);
-        // CctorEnsureFn is the one slot kind whose VALUE is invoked — the emitted
-        // ((void(*)())__rgctx[i])() names no callee symbol (no NoteNamedBodySymbol
-        // edge) and spells no runtime token the [HotPath(NoAlloc)] body scan could
-        // see, so what the ensure wrapper (and the cctor behind it) allocates would
-        // be invisible to the closure walk. Treat it like calli: a statically
+        // A cctor guard or array cursor factory can call through the slot
+        // without naming its callee. The [HotPath(NoAlloc)] closure walk would
+        // otherwise miss the allocation. Treat it like calli: a statically
         // unprovable indirect call, folded into this body's dispatch verdict. The
         // data kinds stay unmarked — a ti_/sf_ slot read is not a call, and the
         // rgctx-table kinds ride a direct call whose edge IS recorded. No-op unless
         // recording is armed (planning included: arming happens at emission).
-        if (kind == RgctxSlotKind.CctorEnsureFn)
+        if (kind is RgctxSlotKind.CctorEnsureFn or RgctxSlotKind.ArrayEnumerator)
             _c.NoteHotIndirectCall(_method);
         _usedRgctx = true;
         return $"__rgctx[{i}]";
@@ -4650,6 +4648,14 @@ internal sealed partial class MethodCompiler : IEvalStack
                     NoteCanonicalItfDispatch(m.DeclaringClass);
                     expr = $"dn2cpp_bind_interface_slot(dn2cpp_resolve_interface(((Dn2CppObject*)dn2cpp_null_check({obj.Expr}))->type, "
                         + $"&{ItfDispatchTi(m.DeclaringClass).CppTypeInfoName})[{m.VtableSlot}], {obj.Expr})";
+                    if (_c.BoundArrayEnumerators.Contains(m))
+                    {
+                        // A closed delegate binds now. Preserve the requested interface
+                        // for Delegate.Method and the null check at ldvirtftn.
+                        var factory = Compilation.ArrayCursorEntry(m.DeclaringClass);
+                        expr = $"(dn2cpp_is_sz_array(((Dn2CppObject*)dn2cpp_null_check({obj.Expr}))->type) "
+                            + $"&& {factory}.invoke ? (void*)&{factory}_bind : {expr})";
+                    }
                 }
                 else
                 {

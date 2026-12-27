@@ -727,6 +727,26 @@ const Dn2CppInterfaceEntry* dn2cpp_dispatch_interface_row_of(const Dn2CppTypeInf
 {
     if (const Dn2CppInterfaceEntry* row = dn2cpp_interface_row_walk(t, itf))
         return row;
+    // The CLR permits int[] -> IList<uint> and the corresponding enum
+    // cases. A successful type check must also supply the requested slot
+    // ABI. Consult the requested vector's exact map, never the object[]
+    // fallback or a row chosen by width alone. This rule is array-specific.
+    if (dn2cpp_is_sz_array(t) && t != &dn2cpp_array_n_type && t->elementType != nullptr
+        && (t->elementType->flags & DN2CPP_TF_VALUETYPE) != 0
+        && itf->genericDef != nullptr && (itf->genericDef->flags & DN2CPP_TF_ARRAY_GEN_ITF) != 0
+        && itf->genericArgCount == 1)
+    {
+        const auto* element = itf->genericArgs[0];
+        if (element != nullptr && element != t->elementType
+            && (element->flags & DN2CPP_TF_VALUETYPE) != 0
+            && dn2cpp_array_elem_covariant(t->elementType, element))
+        {
+            const auto* requested = dn2cpp_find_array_ti(element);
+            if (requested != nullptr && requested != t && dn2cpp_is_sz_array(requested))
+                if (const auto* result = dn2cpp_interface_row_walk(requested, itf))
+                    return result;
+        }
+    }
     // Reference-element SZArray fallback: a rank-1 array of reference elements
     // services the SZArray collection interfaces through the shared object-element
     // table even when its own per-element map was never wired. Sound because every
