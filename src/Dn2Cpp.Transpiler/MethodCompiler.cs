@@ -843,6 +843,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                 Emit($"{argument.Name} = {CoerceToSlot(new StackEntry(argument.Name, argument.Kind, argument.CppType), argument.Type, argument.CppType)};");
         SetupNoAliasSpanLocals(insns);
         SetupReceiverFacts(insns);
+        bool planOffsets = _c.Phase == EmitPhase.Emission && !ParallelWorker && !_method.IsRuntimeAsync
+            && _method.InlineCppBody is null && insns.Count >= 16;
 
         foreach (var insn in insns)
         {
@@ -851,6 +853,9 @@ internal sealed partial class MethodCompiler : IEvalStack
             // emits a dangling (unused) C++ label.
             if (_liveness is not null && !_liveness.LiveAt(insn.Offset))
                 continue;
+            if (planOffsets && insn.OpCode is (ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld)
+                && _liveness?.ElidedAt(insn.Offset) != true)
+                (_fieldOffsets ??= new()).CountSite(insn.Token);
             if (insn.OpCode is ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
                 PrepareAddressableNfiSlot(insn);
             if (ILDecoder.IsBranch(insn.OpCode))
@@ -1298,6 +1303,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (_noAliasSpansUsed.Contains(argSlot))
                 sb.AppendLine($"    {elemSt}* __restrict {localName} = ({elemSt}*){argName}.f__reference;");
         AppendLocalDeclarations(sb);
+        _fieldOffsets?.Declare(sb);
         sb.Append(_body);
         if (narrowInteger)
             sb.AppendLine("#endif");
@@ -1482,6 +1488,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         AppendTemporaryDeclarations(sb, _decls);
+        _fieldOffsets?.Declare(sb);
         sb.Append(_body);
         sb.AppendLine("}");
         return sb.ToString();
@@ -3615,11 +3622,14 @@ internal sealed partial class MethodCompiler : IEvalStack
                 var obj = Pop();
                 // A shared-layout member is declared with the owner's erased
                 // spelling; cast the load back to this site's real spelling.
-                string fldExpr = CopiedFieldRead(cls, fld, obj)
-                    ?? RuntimeValueFieldRead(cls, fld, obj) ?? FieldAccess(cls, fld, obj);
-                if (LayoutFieldType(cls, fld) != CppTypes.FieldOf(fld))
-                    fldExpr = $"(({CppTypes.Of(fld.Type)})({fldExpr}))";
-                PushFieldValue(fld, fldExpr);
+                string? copied = CopiedFieldRead(cls, fld, obj);
+                if (copied is null || !TryPushCopiedTemp(CppTypes.KindOf(fld.Type), CppTypes.Of(fld.Type), copied))
+                {
+                    string fldExpr = copied ?? RuntimeValueFieldRead(cls, fld, obj) ?? FieldAccess(cls, fld, obj);
+                    if (LayoutFieldType(cls, fld) != CppTypes.FieldOf(fld))
+                        fldExpr = $"(({CppTypes.Of(fld.Type)})({fldExpr}))";
+                    PushFieldValue(fld, fldExpr);
+                }
                 if (fld.Name == "_items" && _c.ListArrayNeverNull && _c.IsList(cls))
                     Emit($"DN2CPP_ASSUME({Top.Expr} != nullptr);");
                 // Thread the field's declared type as StaticType so a List<T> read
@@ -3914,7 +3924,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                 else
                 {
                     string value = copy ? CopyFromAddress(mt, p.Expr, p.WholeSlotStorage) : $"*(({mt}*)({p.Expr}))";
-                    Push(kind, ct, mt == ct ? value : $"({ct})({value})");
+                    if (!copy || !TryPushCopiedTemp(kind, ct, value))
+                        Push(kind, ct, mt == ct ? value : $"({ct})({value})");
                 }
                 break;
             }

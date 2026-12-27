@@ -228,7 +228,9 @@ internal sealed partial class MethodCompiler
                     return true;
                 }
                 string tmp = CopyFromAddress(st, src.Expr, src.WholeSlotStorage);
-                Push(CppTypes.KindOf(ga[0]), ct, st == ct ? tmp : $"({ct})({tmp})");
+                var kind = CppTypes.KindOf(ga[0]);
+                if (!TryPushCopiedTemp(kind, ct, tmp))
+                    Push(kind, ct, st == ct ? tmp : $"({ct})({tmp})");
                 return true;
             }
             case "Write":

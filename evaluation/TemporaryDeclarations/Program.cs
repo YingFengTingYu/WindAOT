@@ -37,6 +37,22 @@ internal sealed partial class MethodCompiler
             "uintptr_t " + string.Join(", ", Enumerable.Range(start, count).Select(i => $"t{i}"));
         Check(Enumerable.Range(0, 65).Select(i => ("uintptr_t", $"t{i}")).ToList(),
             Group(0, 32), Group(32, 32), Group(64, 1));
+        // Exercise bit 63 and coalesce two interleaved types across the old boundary.
+        var alternating = Enumerable.Range(0, 64)
+            .Select(i => (i % 2 == 0 ? "Dn2CppArrayN**" : "int32_t", $"t{i}")).ToList();
+        Check(alternating,
+            "Dn2CppArrayN** " + string.Join(", **", Enumerable.Range(0, 32).Select(i => $"t{2 * i}")),
+            "int32_t " + string.Join(", ", Enumerable.Range(0, 32).Select(i => $"t{2 * i + 1}")));
+        foreach (string type in new[] { "Dn2CppArrayN", "Dn2CppArrayRef", "Dn2CppArrayI4", "Dn2CppTaskAwaiter",
+                     "Dn2CppConfiguredTaskAwaiter", "Dn2CppAsyncBuilder", "Dn2CppStringBuilder", "Dn2CppISB" })
+        {
+            Check([(type + "*", "t0"), (type + "*", "t1"), (type, "t2"), (type + "*", "t3")],
+                $"{type}* t0, *t1", $"{type} t2", $"{type}* t3");
+            Check([(type + "**", "t0"), (type + "* const", "t1"), (type + "**", "t2")],
+                $"{type}** t0", $"{type}* const t1", $"{type}** t2");
+        }
+        Check([("Dn2CppArrayN*", "t0"), ("Dn2CppHeldException", "__eptr0"), ("Dn2CppArrayN*", "t1")],
+            "Dn2CppArrayN* t0", "Dn2CppHeldException __eptr0", "Dn2CppArrayN* t1");
         Console.WriteLine("Temporary declaration checks passed.");
     }
 }

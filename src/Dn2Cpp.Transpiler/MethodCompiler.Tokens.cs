@@ -57,6 +57,7 @@ internal sealed partial class MethodCompiler
                 throw new NotSupportedException($"{_method.DeclaringClass.FullName}.{_method.Name}: "
                     + $"ResourceManager header fields support readonly value loads only; {resolved.Field.Name} uses {operation} "
                     + "(field addresses, writes and instance access are not supported)");
+            _fieldOffsets?.Bind(token, resolved.Field);
             return resolved;
         }
     }

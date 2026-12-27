@@ -9,7 +9,8 @@ internal sealed partial class MethodCompiler
     // A bounded window avoids allocating a grouping table for each compiled method.
     private static void AppendTemporaryDeclarations(StringBuilder sb, List<(string Type, string Name)> declarations)
     {
-        const int window = 32; // One bit per entry and at most 32 declarators per line.
+        const int window = 64; // One bit per input. Keep output lines bounded separately.
+        const int maxDeclarators = 32;
         for (int start = 0; start < declarations.Count;)
         {
             int end = start;
@@ -20,15 +21,16 @@ internal sealed partial class MethodCompiler
             if (end == start)
                 end++;
 
-            uint emitted = 0;
+            ulong emitted = 0;
             for (int i = start; i < end; i++)
             {
-                if ((emitted & (1u << (i - start))) != 0)
+                if ((emitted & (1UL << (i - start))) != 0)
                     continue;
                 var (type, name) = declarations[i];
                 sb.Append("    DN2CPP_MAYBE_UNUSED ").Append(type).Append(' ').Append(name);
                 int star = type.IndexOf('*');
-                for (int j = i + 1; j < end; j++)
+                int count = 1;
+                for (int j = i + 1; j < end && count < maxDeclarators; j++)
                 {
                     if (declarations[j].Type != type)
                         continue;
@@ -37,7 +39,8 @@ internal sealed partial class MethodCompiler
                     if (star >= 0)
                         sb.Append('*', type.Length - star);
                     sb.Append(declarations[j].Name);
-                    emitted |= 1u << (j - start);
+                    emitted |= 1UL << (j - start);
+                    count++;
                 }
                 sb.AppendLine(";");
             }
@@ -69,8 +72,12 @@ internal sealed partial class MethodCompiler
             return true;
         }
         var element = type.AsSpan(0, star);
+        // Only pointer declarators reach this list. In particular, a by-value
+        // awaiter, builder or any other class still ends the current window.
         return element is "void" or "Dn2CppObject" or "Dn2CppString" or "Dn2CppType" or "Dn2CppTypeInfo"
-            or "Dn2CppArray" or "Dn2CppDelegate" or "Dn2CppTask" || Scalar(element);
+            or "Dn2CppArray" or "Dn2CppArrayN" or "Dn2CppArrayRef" or "Dn2CppArrayI4"
+            or "Dn2CppDelegate" or "Dn2CppTask" or "Dn2CppTaskAwaiter" or "Dn2CppConfiguredTaskAwaiter"
+            or "Dn2CppAsyncBuilder" or "Dn2CppStringBuilder" or "Dn2CppISB" || Scalar(element);
 
         static bool Scalar(ReadOnlySpan<char> type) => type is "bool" or "char" or "char16_t" or "float" or "double"
             or "int8_t" or "uint8_t" or "int16_t" or "uint16_t" or "int32_t" or "uint32_t"

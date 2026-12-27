@@ -1960,6 +1960,19 @@ internal sealed partial class MethodCompiler
         return value;
     }
 
+    // CopyFromAddress already materialized an independent, single-assignment
+    // temporary. Reuse it only at the exact stack spelling. Widening, erased
+    // references, value copies and direct lvalue reads still go through Push.
+    private bool TryPushCopiedTemp(StackKind kind, string type, string expression)
+    {
+        if (kind is not (StackKind.I4 or StackKind.I8 or StackKind.Ptr or StackKind.Ref)
+            || IsNfiCppType(type) || _decls.Count == 0
+            || _decls[^1].Name != expression || _decls[^1].Type != type)
+            return false;
+        PushEntry(new StackEntry(expression, kind, type));
+        return true;
+    }
+
     private void CopyToAddress(string storage, string address, string value, bool release, string? wholeSlot = null)
     {
         string copy = NewTemp(storage);
@@ -1986,7 +1999,8 @@ internal sealed partial class MethodCompiler
     private void LoadIndirect(string memType, StackKind kind, string stackType)
     {
         string value = ReadAddress(Pop(), memType);
-        Push(kind, stackType, $"({stackType})({value})");
+        if (!TryPushCopiedTemp(kind, stackType, value))
+            Push(kind, stackType, $"({stackType})({value})");
     }
 
     /// <summary>stind.*: store through a managed pointer.</summary>
