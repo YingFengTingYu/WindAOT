@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- ILReader.ReadILDouble carries an unsafe modifier in dotnet/runtime. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../internal/ILCompiler.TypeSystem/IL/*.cs" Link="ILC/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="Dn2Cpp.Transpiler" />
+    <InternalsVisibleTo Include="ILDiet" />
+    <InternalsVisibleTo Include="ILDecoding" />
+  </ItemGroup>
+</Project>

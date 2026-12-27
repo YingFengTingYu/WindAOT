@@ -30,7 +30,7 @@
     <Compile Include="../Dn2Cpp.Transpiler/StrippingLevel.cs" Link="StrippingLevel.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/TargetFrameworkAssets.cs" Link="TargetFrameworkAssets.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/TypeNameSnapshot.cs" Link="TypeNameSnapshot.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/ILDecoder.cs" Link="ILDecoder.cs" />
+    <ProjectReference Include="../WindAOT.IL/WindAOT.IL.csproj" />
     <Compile Include="../Dn2Cpp.Transpiler/ReflectionApis.cs" Link="ReflectionApis.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/ReflectionSummary.cs" Link="ReflectionSummary.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/DynamicDependencyMetadata.cs" Link="DynamicDependencyMetadata.cs" />

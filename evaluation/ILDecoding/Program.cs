@@ -1,0 +1,88 @@
+using System.Collections.Immutable;
+using System.Reflection.Emit;
+using System.Reflection.Metadata;
+using Dn2Cpp;
+
+// Generate expected operands from Reflection.Emit independently of ILC's
+// opcode table. Prefix every sample so relative branch bases are non-zero.
+var codes = typeof(OpCodes).GetFields()
+    .Where(f => f.FieldType == typeof(OpCode))
+    .Select(f => (OpCode)f.GetValue(null)!)
+    .ToDictionary(op => unchecked((ushort)op.Value));
+int tested = 0, rejected = 0;
+foreach (var op in Enum.GetValues<ILOpCode>())
+{
+    var info = codes[(ushort)op];
+    using var bytes = new MemoryStream();
+    using var writer = new BinaryWriter(bytes);
+    writer.Write((byte)0);
+    if (info.Size == 2) writer.Write((byte)0xfe);
+    writer.Write((byte)op);
+    if (op is ILOpCode.Break or ILOpCode.Jmp or ILOpCode.Cpobj or ILOpCode.Arglist)
+    {
+        writer.Write(0);
+        Reject(bytes.ToArray());
+        continue;
+    }
+    int token = 0;
+    long operand = 0;
+    double real = 0;
+    int[]? targets = null;
+    switch (info.OperandType)
+    {
+        case OperandType.InlineNone: break;
+        case OperandType.ShortInlineI:
+            operand = op == ILOpCode.Unaligned ? 4 : -98;
+            writer.Write(unchecked((byte)operand));
+            break;
+        case OperandType.ShortInlineVar: writer.Write((byte)245); operand = 245; break;
+        case OperandType.InlineVar: writer.Write((ushort)55000); operand = 55000; break;
+        case OperandType.InlineI: writer.Write(int.MinValue); operand = int.MinValue; break;
+        case OperandType.InlineI8: writer.Write(long.MinValue); operand = long.MinValue; break;
+        case OperandType.ShortInlineR: writer.Write(-2.75f); real = -2.75; break;
+        case OperandType.InlineR: writer.Write(double.Epsilon); real = double.Epsilon; break;
+        case OperandType.ShortInlineBrTarget: writer.Write((sbyte)-3); operand = bytes.Length - 3; break;
+        case OperandType.InlineBrTarget: writer.Write(-5); operand = bytes.Length - 5; break;
+        case OperandType.InlineSwitch:
+            writer.Write(3);
+            writer.Write(-18);
+            writer.Write(-17);
+            writer.Write(0);
+            targets = [0, 1, 18];
+            break;
+        case OperandType.InlineField or OperandType.InlineMethod or OperandType.InlineType
+            or OperandType.InlineSig or OperandType.InlineString or OperandType.InlineTok:
+            writer.Write(token = 0x12345678);
+            break;
+        default: throw new Exception($"Unknown operand for {op}");
+    }
+    byte[] data = bytes.ToArray();
+    var decoded = ILDecoder.Decode(ImmutableArray.Create(data));
+    var actual = decoded[1];
+    if (decoded.Count != 2 || actual.OpCode != op || actual.Offset != 1 || actual.NextOffset != data.Length
+        || actual.Token != token || actual.Operand != operand || actual.FloatOperand != real
+        || !(actual.SwitchTargets ?? []).SequenceEqual(targets ?? [])
+        || ILDecoder.IsBranch(op) != (info.OperandType is OperandType.InlineBrTarget or OperandType.ShortInlineBrTarget))
+        throw new Exception($"Incorrect decoding of {op}");
+    for (int end = 2; end < data.Length; end++) Reject(data[..end]);
+    tested++;
+}
+Reject([0xfe]);
+Reject([0xff]);
+Reject([0xfe, 0x19, 1]);
+Reject([0x45, 255, 255, 255, 255]);
+Reject([0x45, 0, 0, 0, 64]);
+Console.WriteLine($"PASS {tested} opcodes and {rejected} invalid, unsupported or truncated encodings");
+
+void Reject(byte[] bytes)
+{
+    var il = ImmutableArray.Create(bytes);
+    if (ILDecoder.TryDecode(il) != null) throw new Exception($"Accepted {Convert.ToHexString(bytes)}");
+    try { ILDecoder.Decode(il); }
+    catch (Exception error) when (error is BadImageFormatException or NotSupportedException)
+    {
+        rejected++;
+        return;
+    }
+    throw new Exception("Strict decode accepted an invalid operand.");
+}

@@ -22,6 +22,13 @@ function Invoke-WindCheck([string] $Name, [string[]] $Arguments, [int] $Code = 0
     if (Select-String -LiteralPath $log -SimpleMatch '.windaot-') { throw "$Name printed a private staging path." }
 }
 
+& dotnet run --project "$PSScriptRoot/ILDecoding" -c Release -p:NuGetAudit=false *> "$Out/il-decoding.log"
+if ($LASTEXITCODE) {
+    Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 10
+    throw 'IL decoding checks failed.'
+}
+Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
+
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
