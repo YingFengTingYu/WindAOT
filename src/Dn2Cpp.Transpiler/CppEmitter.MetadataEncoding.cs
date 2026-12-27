@@ -96,6 +96,7 @@ internal sealed partial class CppEmitter
     private MetadataBlock? _metadataUnitRows;
     private readonly List<MetadataBlock> _metadataUnitMembers = new();
     private readonly StringBuilder _metadataMemberDeclarations = new();
+    private readonly StringBuilder _typeTableDeclarations = new();
     private readonly StringBuilder _metadataPrivateCtorDeclarations = new();
     private MetadataExtent _metadataOwnerExtents;
     private bool _shareMetadataPointers;
@@ -167,6 +168,7 @@ internal sealed partial class CppEmitter
 
     private void FinishMetadataUnit(CppOutput output)
     {
+        _typeInfoTables?.FinishUnit(output, _typeTableDeclarations);
         if (_metadataUnitPointers is not { } pool)
             return;
         void FinishArray(StringBuilder? contents, (string Symbol, int Size) range)
@@ -213,6 +215,14 @@ internal sealed partial class CppEmitter
     {
         var sb = output.Data;
         _ = RootMetadataBlock;
+        if (_typeTableDeclarations.Length != 0)
+        {
+            // The prefix precedes the header's usual visibility block. Preserve
+            // hidden linkage at the declaration as well as the definition.
+            BeginHiddenDeclarations(_metadataMemberDeclarations);
+            _metadataMemberDeclarations.Append(_typeTableDeclarations);
+            EndHiddenDeclarations(_metadataMemberDeclarations);
+        }
         if (_metadataMemberDeclarations.Length != 0)
             InsertMetadataDeclarations(_metadataMemberDeclarations);
         FinishMetadataStrings(output);

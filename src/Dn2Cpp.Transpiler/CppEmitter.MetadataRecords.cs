@@ -143,6 +143,7 @@ internal sealed partial class CppEmitter
     // Only describe the exact handle we emitted. Runtime-owned aliases and writable
     // signature-template slots must still be searched in normal registry order.
     private readonly Dictionary<string, string?> _aotGenericRegistryDefinitions = new(StringComparer.Ordinal);
+    private TypeInfoTables? _typeInfoTables;
 
     private void EmitTypeInfo(StringBuilder sb, string symbol, TypeMetadata data, bool writable = false)
     {
@@ -206,8 +207,11 @@ internal sealed partial class CppEmitter
             data.InstanceSize, data.InterfaceCount.ToString(), data.Flags, data.GenericArgCount.ToString(), data.ArrayRank.ToString(), data.VarianceMask.ToString(),
             coldHandle,
         };
+        string initializer = $"{{ {string.Join(", ", hot)} }}";
+        if (!writable && _typeInfoTables?.Defer(symbol, initializer) == true)
+            return;
         string qualifier = writable ? "" : "const ";
-        sb.AppendLine($"{qualifier}Dn2CppTypeInfo {symbol} = {{ {string.Join(", ", hot)} }};");
+        sb.AppendLine($"{qualifier}Dn2CppTypeInfo {symbol} = {initializer};");
     }
 
     private string EmitTypeReflectionRow(StringBuilder sb, string symbol, TypeMetadata data, MetadataValue[] cold)

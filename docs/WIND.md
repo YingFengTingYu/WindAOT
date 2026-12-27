@@ -135,13 +135,16 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 重复的泛型方法表可以共用参数和目标索引序列。每条记录仍有独立地址。静态压缩记录利用定义列已知的表号缩短元数据令牌，解码时恢复完整的 32 位令牌。原生行和运行时创建的记录仍使用完整令牌。运行库与生成代码通过 `dn2cpp_metadata_row_layout_v17` 标记核对布局版本。若链接器提示缺少该符号，请重新导出工程，并用同一版工具附带的运行库重建所有目标文件。
 
+拆分导出时，部分带嵌套泛型实参的类型按编译单元组成只读数组，每张表最多 512 行。生成的 C++ 直接取数组元素地址。每个封闭类型仍有自己的类型记录和 `System.Type` 对象。启用热更新、混淆或内联 C++ 时，转换器继续使用独立类型符号。带 `--closure` 的导出如果使用了分表，可以在 `type-layout.tsv` 中查到原符号、表名和行号。
+
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
 以下命令将相关用例作为一批运行，复用上文构建的运行库。部分用例还在 `generic-output.json` 中记录共享方法、元数据表和字典的检查结果。`NullContext` 在测试输出目录内生成独立的 IL 副本，让 CoreCLR 和转译器执行同样的普通 `call` 指令，核对空接收者分支上的副作用和异常时机。
 
 ```powershell
 $cases = 'GenericDispatch','GenericOwners','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries',
-         'SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','SpanCovariance','NullContext','BindingSignatures','DefinitionTokens'
+         'SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','SpanCovariance','NullContext',
+         'BindingSignatures','DefinitionTokens','TypeHandleTables'
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases $cases -Jobs 2
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures,DefinitionTokens -Jobs 2
 ```

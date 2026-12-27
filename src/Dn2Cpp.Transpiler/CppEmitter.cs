@@ -833,7 +833,8 @@ internal sealed partial class CppEmitter
     /// emission streams them out rather than holding the program's text to the end (see
     /// <see cref="CppOutput"/>) — and the returned <see cref="EmittedSources"/> carries
     /// only what is left: generated.h and generated.cpp.</summary>
-    internal EmittedSources Emit(Action<string, string> writeChunk, int splitBytes = 1 << 20)
+    internal EmittedSources Emit(Action<string, string> writeChunk, int splitBytes = 1 << 20,
+        TypeInfoTables? typeInfoTables = null)
     {
         // The output sink exists before the bodies do, because bodies are routed into it
         // AS THEY COMPILE rather than collected and replayed. A body's destination is a
@@ -1277,7 +1278,14 @@ internal sealed partial class CppEmitter
         // which is one of the seeds. A no-op when trimming is disabled.
         _c.ComputeReflectionKeepSet();
         _bindingSignatureOutput = o;
+        if (splitBytes > 0 && _backend is ConsoleBackend && !_c.IsHotUpdate && !_hotUpdateBase
+            && !_c.ObfuscationEnabled && inlineCppBodies.Count == 0
+            && !compiledMethods.Any(static m => m.UnmanagedEntryPoint?.StartsWith(
+                TypeInfoTables.SymbolPrefix, StringComparison.Ordinal) == true))
+            _typeInfoTables = typeInfoTables;
         EmitTypeInfos(o);
+        if (_typeInfoTables is { Ready: true } layout)
+            _c.ClosureReport?.TypeInfoLayout(layout);
         _bindingSignatureOutput = null;
         _bindingSignatures.Clear();
         if (_c.PendingEmbeddedTypeObjects is { Count: > 0 } pendingTypeObjects)

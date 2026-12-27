@@ -16,7 +16,8 @@ param(
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
-        'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
+        'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','TypeHandleTables',
+        'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
@@ -140,6 +141,43 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
             $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
         }
+    } elseif ($Name -eq 'TypeHandleTables') {
+        $map = @(Import-Csv "$generated/closure/type-layout.tsv" -Delimiter ([char]9))
+        $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $units = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $tables = @{}
+        foreach ($file in Get-ChildItem -LiteralPath $generated -File -Filter 'generated_m*.cpp') {
+            $text = [IO.File]::ReadAllText($file.FullName)
+            $pattern = '(?ms)^const Dn2CppTypeInfo (dn2cpp_type_rows_\d+)\[(\d+)\] = \{\r?\n(.*?)^\};'
+            foreach ($m in [regex]::Matches($text, $pattern)) {
+                $symbol = $m.Groups[1].Value
+                $rows = @($m.Groups[3].Value.TrimEnd() -split '\r?\n')
+                $size = [int]$m.Groups[2].Value
+                if ($rows.Count -ne $size -or $size -lt 1 -or $size -gt 512 -or
+                    !(Select-String -LiteralPath $header -SimpleMatch "extern const Dn2CppTypeInfo $symbol[$size];" -Quiet)) {
+                    throw "Incorrect row count for $symbol."
+                }
+                $tables.Add($symbol, $rows)
+                $null = $units.Add($file.FullName)
+            }
+        }
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($entry in $map) {
+            $rows = $tables[$entry.table]
+            $i = [int]$entry.row
+            $address = "&$($entry.table)[$i]"
+            if (!$rows -or $i -lt 0 -or $i -ge $rows.Count -or !$names.Add($entry.symbol) -or !$seen.Add($address) -or
+                !$rows[$i].Contains("Dn2CppTypeObjectSlot::baked($address)")) {
+                throw "Duplicate or inconsistent type handle $address."
+            }
+        }
+        if (@($map | Where-Object symbol -CLike 'ti_Cell_Ginst*').Count -ne 6 -or
+            ($tables.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum -ne $map.Count) {
+            throw 'Missing closed class records.'
+        }
+        $counts.rows = $map.Count
+        $counts.tables = $tables.Count
+        $counts.units = $units.Count
     } elseif ($Name -eq 'DefinitionTokens') {
         $definitions = @(Select-String -Path "$generated/generated*.cpp" -Pattern '^const Dn2CppTypeInfo ti_Subject_(Object|String) = ')
         if ($definitions.Count -ne 2) { throw 'Missing generic definitions for the token fixture.' }
@@ -607,9 +645,10 @@ $results = foreach ($name in $Cases) {
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
-        'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction') {
+        'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
         $conversion += '--closure'
     }
+    if ($name -eq 'TypeHandleTables') { $conversion += @('--cpp-unit-kib','128') }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
     Invoke-Build "$dir/convert.log" dotnet $conversion
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json

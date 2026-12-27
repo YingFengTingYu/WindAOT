@@ -82,6 +82,9 @@ internal sealed class ClosureReport : IDisposable
     private static int Bit(bool state) => state ? 1 : 0;
     private static string Token(EntityHandle h) => h.IsNil ? "" : Tokens.GetToken(h).ToString("x8");
 
+    internal void TypeInfoLayout(TypeInfoTables layout) =>
+        layout.WriteLayout(Open("type-layout", "symbol\ttable\trow"));
+
     private sealed record ReflectionSets(HashSet<ClassInfo> Roots, HashSet<ClassInfo> Independent,
         HashSet<ClassInfo>? IndependentCtors, HashSet<ClassInfo> SelectedOwners);
 

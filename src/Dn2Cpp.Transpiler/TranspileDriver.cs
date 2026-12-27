@@ -312,17 +312,39 @@ public static class TranspileDriver
             replacingSources = true;
             RemoveGeneratedSources(outDir);
 
+            var tables = new TypeInfoTables();
+            var pending = new List<(string File, int Length, int Hash)>();
+            void WriteUnit(string fileName, string text)
+            {
+                string path = Path.Combine(outDir, fileName);
+                File.WriteAllText(path, text);
+                if ((GeneratedFiles.IsNumberedChunk(fileName)
+                    || fileName is GeneratedFiles.Hot or GeneratedFiles.Fast or GeneratedFiles.HotFast)
+                    && TypeInfoTables.HasSites(text))
+                    pending.Add((path, text.Length, text.GetHashCode(StringComparison.Ordinal)));
+            }
             var sources = new CppEmitter(compilation, backend, options.HotupdateBase).Emit(
-                (fileName, text) => File.WriteAllText(Path.Combine(outDir, fileName), text),
-                options.SplitBytes);
+                WriteUnit, options.SplitBytes, tables);
+
+            // Only revisit our own streamed chunks, one at a time. A body can
+            // precede the metadata TU that owns its type by hundreds of files.
+            // No source globs, additional staging tree or runtime indirection.
+            if (tables.Ready)
+                foreach (var (path, length, hash) in pending)
+                {
+                    string original = File.ReadAllText(path);
+                    if (original.Length != length || original.GetHashCode(StringComparison.Ordinal) != hash)
+                        throw new IOException("Generated unit changed during emission: " + path);
+                    tables.WriteSource(path, original, alreadyWritten: true);
+                }
 
             string outPath = Path.Combine(outDir, GeneratedFiles.Primary);
             // What emission did not stream: the shared header and the primary TU. A build
             // compiles every generated*.cpp; generated.h is include-only. One at a time —
             // ToString() the builder, write it, drop it — so the two final strings never
             // coexist.
-            File.WriteAllText(Path.Combine(outDir, GeneratedFiles.Header), sources.Header.ToString());
-            File.WriteAllText(outPath, sources.Data.ToString());
+            tables.WriteSource(Path.Combine(outDir, GeneratedFiles.Header), sources.Header.ToString());
+            tables.WriteSource(outPath, sources.Data.ToString());
             File.WriteAllText(Path.Combine(outDir, GeneratedFiles.FloatingPointMode),
                 options.FloatingPointMode == FloatingPointMode.Precise ? "precise\n" : "strict\n");
 

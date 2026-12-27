@@ -1930,7 +1930,9 @@ internal sealed partial class CppEmitter
                 // metadata carries the tibind_ name instead. A runtime-OWNED type is skipped
                 // outright: the runtime defines both its handle and its Type object, and a
                 // second definition here would be a second identity for one CLR type.
-                _o.Header.AppendLine($"extern const Dn2CppTypeInfo {cls.CppTypeInfoDefName};");
+                if (_e._signatureTemplateTargets.Contains(cls) || _e.IsCanonicalWorld(cls)
+                    || _e.IsRuntimeTemplateLevel(cls) || _e._typeInfoTables?.Reserve(cls) != true)
+                    _o.Header.AppendLine($"extern const Dn2CppTypeInfo {cls.CppTypeInfoDefName};");
                 NoteDefinedTypeInfo(cls.CppTypeInfoDefName);
             }
             foreach (var en in _c.ReferencedTypes.Where(c => c.IsEnum).OrderBy(c => c.CppName, System.StringComparer.Ordinal))
@@ -2264,7 +2266,7 @@ internal sealed partial class CppEmitter
                 RenderFieldTable(cls);
                 RenderMemberTables(cls);
                 RenderTypeInfo(cls, vtable);
-                int deferredChars = _e.EndMetadataBlock(block);
+                int deferredChars = _e.EndMetadataBlock(block) + (_e._typeInfoTables?.TakeDeferredChars() ?? 0);
                 if (block.Length > 0 || deferredChars != 0)
                     _o.AppendMetadata(block.ToString(), deferredChars);
             }
