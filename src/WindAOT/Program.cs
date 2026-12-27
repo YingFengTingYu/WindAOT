@@ -88,7 +88,7 @@ internal static class Program
                 {
                     if (report.GetValueOrDefault("runStatus") == "completed")
                         Inspection.Write(work, inputs, options, passed, report);
-                    Directory.Move(work, output);
+                    Staging.Publish(work, output);
                     Console.WriteLine($"Report: {output}");
                 }
                 Console.WriteLine(passed ? "PASS static analysis" : "FAIL static analysis");
@@ -96,18 +96,13 @@ internal static class Program
             }
             string archive = Path.Combine(temp, "export.zip");
             Project.Write(project, inputs, options, options.Archive ? archive : null);
-            if (options.Archive)
-                File.Move(archive, output!);
-            else Directory.Move(project, output!);
+            Staging.Publish(options.Archive ? archive : project, output!, options.Archive);
             Console.WriteLine($"C++11 AOT project: {output}");
             return 0;
         }
         finally
         {
-            // The scratch tree has a private generated name. Output and user
-            // content are never deleted, even after a failed conversion.
-            if (Directory.Exists(temp) && (File.GetAttributes(temp) & FileAttributes.ReparsePoint) == 0)
-                Directory.Delete(temp, true);
+            Staging.Clean(temp);
         }
     }
 

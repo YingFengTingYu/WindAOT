@@ -57,6 +57,11 @@ $asset = "$Out/input data"
 $null = New-Item -ItemType Directory -Path $asset
 [IO.File]::WriteAllBytes("$asset/data.bin",[byte[]]@(0,1,2,255))
 if ($IsWindows) {
+    & dotnet run --project "$PSScriptRoot/OutputStaging" -c Release -p:NuGetAudit=false *> "$Out/staging.log"
+    if ($LASTEXITCODE) {
+        Get-Content -LiteralPath "$Out/staging.log" -Tail 12
+        throw 'Output staging checks failed.'
+    }
     Invoke-WindCheck 'compact' @($dll,'--compact-console','--reflection-trim-level','conservative','--check','--report',"$Out/compact")
     $compact = Get-Content -LiteralPath "$Out/compact/summary.json" -Raw | ConvertFrom-Json
     if (!$compact.compactConsole -or $compact.reflectionTrimLevel -ne 'conservative' -or $success.compactConsole) {
