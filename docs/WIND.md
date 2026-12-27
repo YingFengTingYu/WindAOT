@@ -50,6 +50,7 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 - `summary.json` 汇总一次完整扫描的输入散列、框架版本、程序集依赖、方法体数、原生边界、默认返回和反射提示。`s0-assemblies.tsv` 记录程序集身份及声明依赖，`s0-bodies.tsv` 按程序集、类型、方法、元数据标记和符号列出编译结果。泛型共享后计数不可直接当作原始 IL 方法数。
 - `s0-runtime-types.tsv` 记录由运行库表示的类型。查 `s0-boundaries.tsv` 中的 `bounded-default`、`s0-bounded-imports.tsv` 和 `reflection-unrecognized.tsv`，确认是否需要补原生调用、反射根或运行时语义。可用 `python evaluation/verify-report.py <报告目录>` 检查内部一致性。
 - 默认保留 `System.Enum` 的反射元数据。可额外传 `--reflection-root "Namespace.Type, Assembly"`。用 `--no-ildiet` 做裁剪对照，仍会按入口分析闭包。内存受限时先用 `--jobs 1`。进程环境变量 `DN2CPP_MAX_HEAP_MB` 可设置托管堆预算，不限制整个进程的驻留内存。
+- `--cpp-unit-kib 4096` 将分片目标设为约 4 MiB，默认值为 1024 KiB。每个方法或完整类型块保持连续，所以单个源文件可以超过目标值。分片增大通常会减少重复解析头文件的次数，也可能提高单次编译的峰值内存。比较时保持输入、裁剪、编译选项和并发数一致，查看 `windaot.json` 中的 `cppUnitKiB` 与 `translationUnits`。
 - 导出的 `windaot.json` 包含工具版本、主机框架、目标、入口及引用散列、原生资源数量等。`SHA256SUMS` 覆盖导出时除清单本身之外的每个文件，可以用 `sha256sum -c SHA256SUMS` 复核。它不提供签名认证。只编译信任的程序集。
 
 ## 目标和工具链

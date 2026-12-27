@@ -38,6 +38,10 @@ $dll = "$Out/Portability/Portability.dll"
 $bad = "$Out/UnmanagedReturn/UnmanagedReturn.dll"
 $before = (Get-FileHash -LiteralPath $dll).Hash
 Invoke-WindCheck 'check' @($dll,'--check','--report',"$Out/check")
+foreach ($size in '0','-1','2097152','abc') {
+    Invoke-WindCheck "unit-invalid-$size" @($dll,'--cpp-unit-kib',$size,'-o',"$Out/bad-unit") 2
+}
+if (Test-Path -LiteralPath "$Out/bad-unit") { throw 'Invalid unit size created a project.' }
 Invoke-WindCheck 'reject' @($bad,'--check','--report',"$Out/rejected") 1
 $success = Get-Content -Raw -LiteralPath "$Out/check/summary.json" | ConvertFrom-Json
 $failure = Get-Content -Raw -LiteralPath "$Out/rejected/summary.json" | ConvertFrom-Json
@@ -145,15 +149,20 @@ if ($IsWindows) {
         throw 'Console or metadata options did not propagate.'
     }
     foreach ($name in 'first','repeat') {
-        Invoke-WindCheck $name @($dll,'--windows-project',"$Out/$name.zip",'--content',$asset,'--target','x64')
+        Invoke-WindCheck $name @($dll,'--windows-project',"$Out/$name.zip",'--content',$asset,'--target','x64','--cpp-unit-kib','128')
     }
     if ((Get-FileHash "$Out/first.zip").Hash -ne (Get-FileHash "$Out/repeat.zip").Hash) { throw 'Non-deterministic archive.' }
     [IO.Compression.ZipFile]::ExtractToDirectory("$Out/first.zip",$projectDir)
 } else {
-    Invoke-WindCheck 'export' @($dll,'--content',$asset,'-o',$projectDir)
+    Invoke-WindCheck 'export' @($dll,'--content',$asset,'-o',$projectDir,'--cpp-unit-kib','128')
 }
 $project = Get-Content -Raw "$projectDir/windaot.json" | ConvertFrom-Json
 if ($project.interpreter -or $project.standard -ne 'c++11' -or $project.assemblies[0].Sha256 -ne $before) { throw 'Unexpected project metadata.' }
+$units = @(Get-ChildItem -LiteralPath "$projectDir/generated" -File -Filter 'generated*.cpp')
+if ($project.cppUnitKiB -ne 128 -or $project.translationUnits -ne $units.Count -or
+    (Select-String -LiteralPath $units.FullName -SimpleMatch 'DN2CPP_WEB_GC_LIVENESS(' -Quiet)) {
+    throw 'Unexpected native translation units or Web-only stack markers.'
+}
 $listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($line in Get-Content "$projectDir/SHA256SUMS") {
     if ($line -notmatch '^([a-f0-9]{64})  (.+)$') { throw "Malformed checksum $line" }

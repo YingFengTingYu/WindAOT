@@ -92,6 +92,10 @@ public sealed record TranspileOptions
     /// (<see cref="Compilation.ShadowStackEnabled"/>).</summary>
     public bool ShadowStack { get; init; }
 
+    /// <summary>Emit liveness markers needed for Emscripten's Boehm collector.
+    /// The general-purpose emitter keeps them for portable exports.</summary>
+    public bool EmitWebGcLiveness { get; init; } = true;
+
     /// <summary>Use the smaller fixed UTF-8 console path on Windows. The default
     /// routes text through the managed writers and follows the console code page.
     /// Standard byte streams are independent of this choice.</summary>

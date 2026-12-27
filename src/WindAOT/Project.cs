@@ -58,7 +58,7 @@ internal static class Project
             reflectionRoots = options.ReflectionRoots,
             reflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
             compactConsole = options.CompactConsole, content,
-            translationUnits = Directory.GetFiles(generated, "generated*.cpp").Length,
+            cppUnitKiB = options.CppUnitKiB, translationUnits = Directory.GetFiles(generated, "generated*.cpp").Length,
             assemblies = inputs.Libraries.Prepend(inputs.Main).Select(x => new { x.Name, x.Mvid, x.Sha256 })
         };
         File.WriteAllText(Path.Combine(folder, "windaot.json"),

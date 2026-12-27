@@ -4837,7 +4837,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// pushed return value is a different entry, so neither is extended.</para></summary>
     private void TranslateWithPendingReferenceBarriers(Instruction insn)
     {
-        if (_stack.Count == 0
+        if (!_c.EmitWebGcLiveness || _stack.Count == 0
             || insn.OpCode is not (ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Calli
                 or ILOpCode.Newobj or ILOpCode.Newarr or ILOpCode.Box or ILOpCode.Ldstr
                 or ILOpCode.Ldind_ref or ILOpCode.Ldobj)

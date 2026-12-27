@@ -1764,8 +1764,11 @@ internal sealed partial class MethodCompiler
                 Emit($"{result} = 0;");
                 Emit($"if ({that} != nullptr && {that}->type == {self}->type) {{");
                 Emit($"    {result} = {walkCall};");
-                Emit($"    DN2CPP_WEB_GC_LIVENESS({self});");
-                Emit($"    DN2CPP_WEB_GC_LIVENESS({that});");
+                if (Comp.EmitWebGcLiveness)
+                {
+                    Emit($"    DN2CPP_WEB_GC_LIVENESS({self});");
+                    Emit($"    DN2CPP_WEB_GC_LIVENESS({that});");
+                }
                 Emit("}");
                 Push(StackKind.I4, "int32_t", result);
                 return true;

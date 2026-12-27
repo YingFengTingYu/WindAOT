@@ -65,6 +65,10 @@ internal static class Program
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 CompactConsole = options.CompactConsole,
                 MaxDegreeOfParallelism = options.Jobs,
+                SplitBytes = checked(options.CppUnitKiB * 1024),
+                // The generated CMake project supports native Windows and
+                // Linux toolchains. Neither uses Binaryen's pointer spiller.
+                EmitWebGcLiveness = false,
                 Verbose = options.Verbose,
                 Measure = options.Check
             }, temp, options);

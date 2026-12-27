@@ -307,6 +307,7 @@ internal sealed partial class Compilation
     /// per-call cost and the flag changes the emitted C++, which is why it is
     /// a CLI flag and never an environment variable (self-host fixpoint).</summary>
     public bool ShadowStackEnabled { get; }
+    internal bool EmitWebGcLiveness { get; }
 
     // Generic support (shared across modules).
     private readonly Dictionary<MetadataReader, Module> _byReader = new();
@@ -589,6 +590,7 @@ internal sealed partial class Compilation
             ? processorCount
             : System.Math.Min(options.MaxDegreeOfParallelism, processorCount);
         ShadowStackEnabled = options.ShadowStack;
+        EmitWebGcLiveness = options.EmitWebGcLiveness;
         // Otherwise select the console path lazily from the loaded reference pack.
         if (options.CompactConsole) _windowsConsoleWriters = false;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.

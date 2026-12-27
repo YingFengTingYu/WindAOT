@@ -119,7 +119,8 @@ internal sealed partial class MethodCompiler
         string actualText = NewTemp("Dn2CppString*");
         Emit($"{actual} = dn2cpp_box({typeInfo}, &{era}, sizeof({era}));");
         Emit($"{actualText} = dn2cpp_format_int({era}, 4, nullptr);");
-        Emit($"DN2CPP_WEB_GC_LIVENESS({actual});");
+        if (Comp.EmitWebGcLiveness)
+            Emit($"DN2CPP_WEB_GC_LIVENESS({actual});");
         Emit($"dn2cpp_throw_argument_out_of_range_actual(\"{CppLiteralBody(message)}\", \"era\", {actual}, {actualText});");
         Emit("}");
         Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd(callee.Name == "GetAbbreviatedEraName" ? "AD" : "A.D."));

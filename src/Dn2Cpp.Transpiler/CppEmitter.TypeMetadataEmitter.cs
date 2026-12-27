@@ -5203,8 +5203,10 @@ internal sealed partial class CppEmitter
                     string thunk = $"eqthunk_{cls.CppName}";
                     // Keep both boxes alive while the typed walk reads live
                     // fields across user callbacks. The Object entry checks identity.
+                    string web = _c.EmitWebGcLiveness
+                        ? " DN2CPP_WEB_GC_LIVENESS(a); DN2CPP_WEB_GC_LIVENESS(b);" : "";
                     _sb.AppendLine(ReferenceEquals(eq, synEq)
-                        ? $"static int32_t {thunk}(Dn2CppObject* a, Dn2CppObject* b) {{ if (!b || b->type != a->type) return 0; int32_t equal = {eq.Emittable.CppName}(({cls.CppStructName}*)(a + 1), ({cls.CppStructName}*)(b + 1)); DN2CPP_WEB_GC_LIVENESS(a); DN2CPP_WEB_GC_LIVENESS(b); return equal; }}"
+                        ? $"static int32_t {thunk}(Dn2CppObject* a, Dn2CppObject* b) {{ if (!b || b->type != a->type) return 0; int32_t equal = {eq.Emittable.CppName}(({cls.CppStructName}*)(a + 1), ({cls.CppStructName}*)(b + 1));{web} return equal; }}"
                         : $"static int32_t {thunk}(Dn2CppObject* a, Dn2CppObject* b) {{ {BoxedEntryGuard(eq)}return {eq.Emittable.CppName}(({cls.CppStructName}*)(a + 1), b); }}");
                     equals = $"&{thunk}";
                 }

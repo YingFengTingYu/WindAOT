@@ -12,6 +12,7 @@ internal sealed class Arguments
     internal bool CompactConsole { get; private set; }
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
     internal int Jobs { get; private set; } = 2;
+    internal int CppUnitKiB { get; private set; } = 1024;
     internal string Target { get; private set; } = "auto";
     internal string Platform => OperatingSystem.IsWindows() ? "windows" : "linux";
     internal List<string> References { get; } = [];
@@ -32,6 +33,7 @@ internal sealed class Arguments
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --jobs <n>                        Maximum parallel code generation jobs (default 2).
+        --cpp-unit-kib <n>                Target size for split C++ files in KiB (default 1024).
         --verbose                         Print detailed diagnostics.
 
         References beside the input are resolved from its assembly dependencies.
@@ -80,6 +82,11 @@ internal sealed class Arguments
                 case "--jobs":
                     if (!int.TryParse(Next(), out int n) || n < 1) throw new ArgumentException("Use a positive job count.");
                     result.Jobs = n;
+                    break;
+                case "--cpp-unit-kib":
+                    if (!int.TryParse(Next(), out int size) || size <= 0 || size > int.MaxValue / 1024)
+                        throw new ArgumentException("Use a positive C++ unit size representable in bytes.");
+                    result.CppUnitKiB = size;
                     break;
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
                 case "--reference" or "-r": result.References.Add(Path.GetFullPath(Next())); break;
