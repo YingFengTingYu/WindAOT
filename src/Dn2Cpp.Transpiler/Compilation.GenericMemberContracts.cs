@@ -118,6 +118,7 @@ internal sealed partial class Compilation
     internal bool ApplyPendingMemberContracts()
     {
         bool appliedDependencies = ApplyPendingDynamicDependencies();
+        appliedDependencies |= ReplayMethodAttributeReads();
         if (_pendingContractTypes.Count == 0 && _pendingGenericParameterContracts.Count == 0)
             return appliedDependencies;
         while (_pendingContractTypes.Count > 0)

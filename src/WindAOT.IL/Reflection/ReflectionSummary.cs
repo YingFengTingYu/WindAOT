@@ -222,6 +222,8 @@ internal sealed class RTerm
     public long Number;
     /// <summary>Term ids by position; -1 for an absent operand.</summary>
     public int[] Children = Array.Empty<int>();
+    // The Type parameters that reached a method lookup without changing identity.
+    public int[]? OwnerParameters;
 }
 
 internal readonly struct RUnknown
@@ -2843,7 +2845,7 @@ internal sealed class SummaryInterpreter
                 {
                     Child(target), Optional(api.Name), Child(Flags(api, Op)), Optional(api.Types),
                     Optional(api.Arity), Optional(api.ReturnType), Optional(api.MemberTypes),
-                }));
+                }, api.Op == ReflectionOp.GetMethod ? target.TypeParameters : null));
                 return api.Op == ReflectionOp.GetMember ? FreshArray(offset, lookup) : lookup;
             }
             case ReflectionOp.Accessor:
@@ -4311,20 +4313,24 @@ internal sealed class SummaryInterpreter
         return id;
     }
 
-    private int Term(TermKind kind, int token, string? text = null, long number = 0, int[]? children = null)
+    private int Term(TermKind kind, int token, string? text = null, long number = 0, int[]? children = null,
+        int[]? ownerParameters = null)
     {
         children ??= Array.Empty<int>();
         var key = new StringBuilder();
         key.Append((int)kind).Append(',').Append(token).Append(',').Append(number);
         foreach (int child in children)
             key.Append(',').Append(child);
+        if (ownerParameters is not null)
+            foreach (int parameter in ownerParameters) key.Append('@').Append(parameter);
         if (text is not null)
             key.Append('"').Append(text);
         string k = key.ToString();
         if (_termIds.TryGetValue(k, out int id))
             return id;
         id = Terms.Count;
-        Terms.Add(new RTerm { Kind = kind, Token = token, Text = text, Number = number, Children = children });
+        Terms.Add(new RTerm { Kind = kind, Token = token, Text = text, Number = number, Children = children,
+            OwnerParameters = ownerParameters });
         _categories.Add(CategoryOf(kind, number, children));
         _termIds.Add(k, id);
         return id;

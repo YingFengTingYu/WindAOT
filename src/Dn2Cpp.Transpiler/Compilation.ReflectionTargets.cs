@@ -2059,9 +2059,86 @@ internal sealed partial class Compilation
         string? ownerUnknown = OwnerUnknown(owners);
         if (ownerUnknown is null)
             return;
+        if (construct && (filters is null || !open))
+            ObserveMethodAttributeRead(app, site, inherit, known);
         RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.AttributeInstances,
             "attribute owner comes from " + ownerUnknown,
             null, null, null);
+    }
+
+    // DAM keeps the provider methods. An instance read also needs the factories
+    // of matching attributes, including those inherited from overridden methods.
+    private readonly record struct MethodAttributeRead(MethodInfo Method, ReflectionSummary Summary,
+        RTerm Lookup, bool Inherit, List<ClassInfo>? Filter);
+
+    private readonly HashSet<(MethodInfo, int, int)> _methodAttributeReads = new();
+    private readonly Queue<(MethodAttributeRead Read, TypeParameterFlow<MethodInfo>.Input Input)> _methodAttributeInputs = new();
+
+    private void ObserveMethodAttributeRead(ReflectionApplication app, RSite site, bool inherit, List<ClassInfo>? filter)
+    {
+        var target = site.Api.Target;
+        var value = target == ReflectionApi.Receiver ? site.Receiver
+            : target >= 0 && target < site.Operands.Length ? site.Operands[target] : default;
+        foreach (int id in value.Alternatives ?? Array.Empty<int>())
+        {
+            var lookup = app.Summary.Terms[id];
+            if (lookup.Kind != TermKind.Lookup || (ReflectionOp)lookup.Number != ReflectionOp.GetMethod
+                || lookup.OwnerParameters is not { } parameters || !_methodAttributeReads.Add((app.Method, site.Offset, id)))
+                continue;
+            var flags = FlagAlternatives(Child(app, lookup, ReflectionSummary.LookupFlags), ReflectionApis.DefaultLookup,
+                out bool known);
+            if (!known) continue;
+            var needed = AccessedMembers.None;
+            foreach (int option in flags)
+            {
+                if ((option & ReflectionApis.Public) != 0) needed |= AccessedMembers.PublicMethods;
+                if ((option & ReflectionApis.NonPublic) != 0) needed |= AccessedMembers.NonPublicMethods;
+            }
+            if (needed == AccessedMembers.None) continue;
+            var read = new MethodAttributeRead(app.Method, app.Summary, lookup, inherit, filter);
+            void Enqueue(TypeParameterFlow<MethodInfo>.Input input) => _methodAttributeInputs.Enqueue((read, input));
+            foreach (int parameter in parameters)
+                if ((AttributeParameterMembers(app.Method, parameter) & needed) == needed)
+                    _typeParameterFlow.Watch(app.Method, parameter, Enqueue);
+        }
+    }
+
+    private bool ReplayMethodAttributeReads()
+    {
+        if (_methodAttributeInputs.Count == 0) return false;
+        while (_methodAttributeInputs.TryDequeue(out var request))
+        {
+            var (read, input) = request;
+            try
+            {
+                // Resolve each TypeSpec in its original context. Only the resulting
+                // closed types may cross the call boundary into the lookup.
+                var origin = new ReflectionApplication
+                {
+                    Method = input.Caller, Summary = input.Summary, Canonical = ContextIsCanonical(input.Caller.Context),
+                };
+                var owners = new RResolved();
+                foreach (var e in Resolve(origin, input.Argument).Items)
+                    if (e is { Kind: REntityKind.Type, Inherited: false, Type.Class: { } cls }
+                        && !ContainsGenericVar(cls) && !ContainsCanonPlaceholder(cls))
+                        owners.Add(e);
+                if (owners.Items.Count == 0) continue;
+                var app = new ReflectionApplication
+                {
+                    Method = read.Method, Summary = read.Summary, Canonical = ContextIsCanonical(read.Method.Context),
+                };
+                var selected = new RResolved();
+                ResolveLookup(app, read.Lookup, selected, owners);
+                foreach (var member in selected.Items)
+                    if (!member.Inherited)
+                        ReachOwnerAttributes(member, read.Inherit, read.Filter, construct: true);
+            }
+            catch (NotSupportedException e) when (!IsMustEscape(e))
+            {
+                // The original unknown-owner diagnostic remains in the report.
+            }
+        }
+        return true;
     }
 
     /// <summary>The attribute classes a filter's known alternatives admit rows of, by
@@ -5497,10 +5574,10 @@ internal sealed partial class Compilation
         return kinds;
     }
 
-    private void ResolveLookup(ReflectionApplication app, RTerm t, RResolved result)
+    private void ResolveLookup(ReflectionApplication app, RTerm t, RResolved result, RResolved? knownOwners = null)
     {
         var op = (ReflectionOp)t.Number;
-        var owners = Child(app, t, ReflectionSummary.LookupOwner);
+        var owners = knownOwners ?? Child(app, t, ReflectionSummary.LookupOwner);
         var nameValue = t.Children.Length > ReflectionSummary.LookupName && t.Children[ReflectionSummary.LookupName] >= 0
             ? Child(app, t, ReflectionSummary.LookupName) : null;
         var flagSet = FlagAlternatives(Child(app, t, ReflectionSummary.LookupFlags), ReflectionApis.DefaultLookup,

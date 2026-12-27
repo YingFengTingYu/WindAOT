@@ -12,9 +12,10 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
         public AccessedMembers Members;
         public List<Parameter>? Sources;
         public List<Input>? Inputs;
+        public List<Action<Input>>? Observers;
     }
 
-    private readonly record struct Input(TMethod Caller, ReflectionSummary Summary,
+    internal readonly record struct Input(TMethod Caller, ReflectionSummary Summary,
         RValue Argument, AccessedMembers Declared);
 
     private readonly Dictionary<(TMethod Method, int Position), Parameter> _parameters = new();
@@ -56,7 +57,7 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
         Require(caller, value, declared);
         // Virtual and unresolved calls still apply the declared contract. A body
         // selected at run time cannot supply an inferred contract for its slot.
-        if (exactTarget is null || declared == AccessedMembers.All) return;
+        if (exactTarget is null) return;
 
         var target = At(exactTarget, site.Parameter);
         if (value.TypeParameters is { } parameters)
@@ -66,12 +67,36 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
                 if (source == target || (target.Sources ??= new()).Contains(source)) continue;
                 target.Sources.Add(source);
                 Grow(source, target.Members);
+                if (target.Observers is not null)
+                    foreach (var observer in target.Observers) Watch(source, observer);
             }
 
         if (value.Count == 0) return;
         var input = new Input(caller, summary, value, declared);
         (target.Inputs ??= new()).Add(input);
         Schedule(input, target.Members);
+        if (target.Observers is not null)
+            foreach (var observer in target.Observers) observer(input);
+    }
+
+    // Consumers that need the actual type can arrive before or after an input.
+    // Propagate subscriptions through the same direct edges as member contracts.
+    internal void Watch(TMethod method, int position, Action<Input> observer) =>
+        Watch(At(method, position), observer);
+
+    private static void Watch(Parameter parameter, Action<Input> observer)
+    {
+        var pending = new Queue<Parameter>();
+        pending.Enqueue(parameter);
+        while (pending.TryDequeue(out var slot))
+        {
+            if ((slot.Observers ??= new()).Contains(observer)) continue;
+            slot.Observers.Add(observer);
+            if (slot.Inputs is not null)
+                foreach (var input in slot.Inputs) observer(input);
+            if (slot.Sources is not null)
+                foreach (var source in slot.Sources) pending.Enqueue(source);
+        }
     }
 
     // Replay the full union. DAM.All also drives inherited interface and nested
