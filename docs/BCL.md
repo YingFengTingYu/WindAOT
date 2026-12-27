@@ -18,6 +18,12 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 [ThreadPoolIdentity](../evaluation/TaskContracts/ThreadPoolIdentity.cs) 检查普通线程、线程池和跨线程读取。[ThreadCallbacks](../evaluation/ThreadCallbacks/Program.cs) 使用同一份原生库从主线程、工作线程及外部 C++ 线程回调。只有运行库能观察到线程退出时，才能更新保留下来的线程对象。宿主自行注册的原生线程和禁用 GC 的配置需要单独检查。
 
+### 委托取消
+
+`Task.Run(Action)`、`Task.Factory.StartNew`、`ContinueWith` 和显式启动的任务遵循 [Task 的取消判定](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs#L2344-L2363)。委托抛出的 `OperationCanceledException` 必须携带该任务已请求取消的令牌。仅请求取消后正常返回仍算成功。
+
+`Task.Run(Func<Task>)` 与泛型重载还要区分外层委托和返回的任务。外层直接抛出取消异常时，[代理任务会进入取消状态](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs#L7092-L7097)。返回的任务如果已失败，则保留失败状态。[DelegateCancellation](../evaluation/TaskContracts/DelegateCancellation.cs) 同时检查异常对象、令牌和显式 `Unwrap()`。
+
 ### 应用目录
 
 微软的 [AppContext.BaseDirectory](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.cs#L26-L73) 会先查询 `APP_CONTEXT_BASE_DIRECTORY`，并缓存缺省目录。转换器保留这个 getter 和数据字典。只有 [GetBaseDirectoryCore](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.AnyOS.cs#L18-L33) 需要读取目标进程映像的位置。没有这个私有方法的旧框架仍使用原有目录回退。

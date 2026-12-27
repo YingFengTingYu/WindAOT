@@ -127,6 +127,7 @@ internal static class Program
         ThreadPoolIdentity.Run();
         Scalars();
         Unwrap();
+        DelegateCancellation.Run();
         TaskAwaitProgress.Run();
         Timer();
     }

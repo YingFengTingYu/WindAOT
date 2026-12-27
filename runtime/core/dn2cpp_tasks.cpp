@@ -5857,6 +5857,38 @@ static Dn2CppTask* dn2cpp_pool_inner_chain(Dn2CppObject* del)
     return reinterpret_cast<Dn2CppTask* (*)(Dn2CppObject*)>(d->method)(d->target);
 }
 
+static void dn2cpp_pool_run_unwrap(Dn2CppTask* proxy, Dn2CppObject* del)
+{
+    Dn2CppTask* inner;
+    try
+    {
+        // The hidden Task.Run owner denies child attachment.
+        Dn2CppTaskDelegateScope scope(nullptr);
+        scope.hiddenId = -1;
+        inner = dn2cpp_pool_inner_chain(del);
+    }
+    catch (const Dn2CppException& e)
+    {
+        // Task.Run(Func<Task>) treats an OperationCanceledException thrown
+        // by its outer delegate as cancellation, even without a matching token.
+        dn2cpp_task_set_exception_or_canceled(proxy, e.obj);
+        dn2cpp_exc_inflight_pop(e.obj);
+        return;
+    }
+
+    // A returned task keeps its own status, including a faulted OCE.
+    if (inner == nullptr)
+        dn2cpp_task_set_canceled(proxy);
+    else if (inner->status != DN2CPP_TASK_PENDING)
+        dn2cpp_task_forward_completion(proxy, inner, inner->result);
+    else
+    {
+        // The inner task roots the proxy until the completion callback runs.
+        dn2cpp_task_on_completed_sync(inner, &dn2cpp_forward_promise,
+            dn2cpp_task_proxy(inner, proxy));
+    }
+}
+
 static void dn2cpp_task_append_terminal_fault(Dn2CppTask* task, Dn2CppObject* exception)
 {
     if (g_task_holder_create != nullptr)
@@ -5870,7 +5902,9 @@ static void dn2cpp_task_append_terminal_fault(Dn2CppTask* task, Dn2CppObject* ex
     dn2cpp_gc_store_ref(&task->exceptionAggregate, dn2cpp_aggregate_exception_new(dn2cpp_reflist_to_array(faults)));
 }
 
-static void dn2cpp_task_finish_cold_delegate(Dn2CppTask* task, uint64_t result, Dn2CppObject* exception)
+// A delegate acknowledges cancellation only by throwing with the task's
+// own token after cancellation was requested. A normal return still succeeds.
+static void dn2cpp_task_finish_delegate(Dn2CppTask* task, uint64_t result, Dn2CppObject* exception)
 {
     int32_t status = DN2CPP_TASK_SUCCEEDED;
     Dn2CppCancelSource* cancellation = nullptr;
@@ -6017,26 +6051,7 @@ static void dn2cpp_pool_worker()
             if (source != nullptr && dn2cpp_cts_is_cancelled(source))
                 dn2cpp_task_set_canceled(it.task, source);
             else if (it.unwrap)
-            {
-                // The hidden Task.Run owner denies child attachment.
-                Dn2CppTask* inner;
-                {
-                    Dn2CppTaskDelegateScope scope(nullptr);
-                    scope.hiddenId = -1;
-                    inner = dn2cpp_pool_inner_chain(it.del);
-                }
-                if (inner == nullptr)
-                    dn2cpp_task_set_canceled(it.task);
-                else if (inner->status != DN2CPP_TASK_PENDING)
-                    dn2cpp_task_forward_completion(it.task, inner, inner->result);
-                else
-                {
-                    // The inner task roots the proxy. Its producer owns
-                    // progress until the native completion callback runs.
-                    dn2cpp_task_on_completed_sync(inner, &dn2cpp_forward_promise,
-                        dn2cpp_task_proxy(inner, it.task));
-                }
-            }
+                dn2cpp_pool_run_unwrap(it.task, it.del);
             else if (it.invoke2 != nullptr)
             {
                 // State-carrying Task item: the 2-arg thunk reads the delegate and
@@ -6053,8 +6068,9 @@ static void dn2cpp_pool_worker()
         catch (const Dn2CppException& e)
         {
             int32_t origin = it.task->startKind.load(std::memory_order_acquire);
-            if (origin == DN2CPP_TASK_ORIGIN_COLD || origin == DN2CPP_TASK_ORIGIN_UNOWNED_QUEUE)
-                dn2cpp_task_finish_cold_delegate(it.task, it.task->result, e.obj);
+            if (origin == DN2CPP_TASK_ORIGIN_COLD || origin == DN2CPP_TASK_ORIGIN_UNOWNED_QUEUE
+                || origin == DN2CPP_TASK_ORIGIN_SCHEDULED)
+                dn2cpp_task_finish_delegate(it.task, it.task->result, e.obj);
             else
                 dn2cpp_task_finish_recorded(it.task, DN2CPP_TASK_FAULTED, it.task->result, e.obj);
             dn2cpp_exc_inflight_pop(e.obj);
@@ -6733,7 +6749,7 @@ static void dn2cpp_task_invoke_cold(Dn2CppTask* t, Dn2CppTaskCold* c)
         exception = e.obj;
         dn2cpp_exc_inflight_pop(e.obj);
     }
-    dn2cpp_task_finish_cold_delegate(t, result, exception);
+    dn2cpp_task_finish_delegate(t, result, exception);
 }
 
 Dn2CppObject* dn2cpp_task_executing_scheduler(Dn2CppTask* task)
@@ -7215,7 +7231,7 @@ static void dn2cpp_cont_with_run(void* state)
     }
     catch (const Dn2CppException& e)
     {
-        dn2cpp_task_finish_recorded(c->task, DN2CPP_TASK_FAULTED, c->task->result, e.obj);
+        dn2cpp_task_finish_delegate(c->task, c->task->result, e.obj);
         dn2cpp_exc_inflight_pop(e.obj);
     }
 }
