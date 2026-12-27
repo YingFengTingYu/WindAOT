@@ -3873,6 +3873,7 @@ struct Dn2CppCancelReg
     bool delay;                // only Delay cancellation adds RunContinuationsAsynchronously
     bool delayArmed;           // guarded by g_cts_mtx; consumed by claim or cleanup
     bool delegateTask;         // cancellation is protected by the delegate's start claim
+    bool send;                 // state points to a pending or executing Dn2CppCancelSend
     Dn2CppObject* callback;      // non-null: an Action to invoke on Cancel()
     Dn2CppObject* stateCallback; // non-null: an Action<object> to invoke with `state`
     Dn2CppObject* tokenCallback; // non-null: an Action<object, CancellationToken>
@@ -4001,6 +4002,71 @@ Dn2CppCancelSource* dn2cpp_cts_canceled()
     return source;
 }
 
+// Only a registration that captures a non-null context needs this payload.
+// The list owns it before dispatch. The real SendOrPostCallback and the
+// invoking frame keep it reachable during Send, including across a thread hop.
+struct Dn2CppCancelSend : Dn2CppObject
+{
+    Dn2CppObject* context;
+    Dn2CppObject* callback;
+    Dn2CppObject* state;
+    const Dn2CppTypeInfo* delegateType;
+    int32_t slot;
+    bool stateful;
+    std::thread::id sender, executor; // protected by g_cts_mtx
+};
+
+static std::condition_variable& g_cts_send_done = dn2cpp_never_destroyed<std::condition_variable>();
+
+static void dn2cpp_cts_sent(Dn2CppObject* target, Dn2CppObject* state)
+{
+    // A custom context receives both arguments and can pass a different
+    // state to the delegate. Never reinterpret an arbitrary managed object.
+    if (dn2cpp_null_check(state) != target)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
+    auto* send = static_cast<Dn2CppCancelSend*>(target);
+    {
+        std::lock_guard<std::mutex> lk(g_cts_mtx);
+        send->executor = std::this_thread::get_id();
+    }
+    if (send->stateful) dn2cpp_paramthread_invoke(send->callback, send->state);
+    else dn2cpp_action_invoke(send->callback);
+}
+
+static void dn2cpp_cts_dispatch_send(Dn2CppCancelReg* reg)
+{
+    Dn2CppCancelSend* send;
+    {
+        std::lock_guard<std::mutex> lk(g_cts_mtx);
+        send = static_cast<Dn2CppCancelSend*>(reg->state);
+        if (send == nullptr) return; // unregistered after list detachment
+        send->sender = std::this_thread::get_id();
+    }
+    struct Release
+    {
+        Dn2CppCancelReg* reg;
+        ~Release()
+        {
+            {
+                std::lock_guard<std::mutex> lk(g_cts_mtx);
+                dn2cpp_gc_store_ref(&reg->state, static_cast<Dn2CppObject*>(nullptr));
+            }
+            g_cts_send_done.notify_all();
+        }
+    } release{reg};
+    auto* context = send->context;
+    if (send->slot < 0 || send->delegateType == nullptr || context->type->vtable == nullptr ||
+        context->type->vtable[send->slot] == nullptr)
+        dn2cpp_throw_platform_not_supported("SynchronizationContext.Send is unavailable");
+    auto* callback = new (dn2cpp_alloc(sizeof(Dn2CppDelegate))) Dn2CppDelegate();
+    callback->type = send->delegateType;
+    dn2cpp_gc_store_ref(&callback->target, static_cast<Dn2CppObject*>(send));
+    callback->method = reinterpret_cast<void*>(&dn2cpp_cts_sent);
+    using Send = void (*)(Dn2CppObject*, Dn2CppObject*, Dn2CppObject*);
+    auto invoke = reinterpret_cast<Send>(const_cast<void*>(context->type->vtable[send->slot]));
+    invoke(context, callback, send);
+}
+
 void dn2cpp_cts_cancel(Dn2CppCancelSource* src, bool throwOnFirstException)
 {
     if (src == nullptr)
@@ -4041,6 +4107,8 @@ void dn2cpp_cts_cancel(Dn2CppCancelSource* src, bool throwOnFirstException)
                 if (r->task->status == DN2CPP_TASK_PENDING)
                     dn2cpp_task_try_set_canceled(r->task, r->source);
             }
+            else if (r->send)
+                dn2cpp_cts_dispatch_send(r);
             else if (r->callback != nullptr)
             {
                 dn2cpp_action_invoke(r->callback);
@@ -4214,6 +4282,37 @@ Dn2CppCancelReg* dn2cpp_cts_register_state(Dn2CppCancelSource* src, Dn2CppObject
     return nullptr;
 }
 
+Dn2CppCancelReg* dn2cpp_cts_register_sync_v1(Dn2CppCancelSource* src, Dn2CppObject* callback,
+    Dn2CppObject* state, bool stateful, bool useContext, const Dn2CppTypeInfo* delegateType, int32_t slot)
+{
+    if (callback == nullptr) dn2cpp_throw_argument_null_param("callback");
+    if (src == nullptr) return nullptr;
+    auto* context = useContext ? dn2cpp_sync_ctx_get() : nullptr;
+    if (context == nullptr)
+        return stateful ? dn2cpp_cts_register_state(src, callback, state) : dn2cpp_cts_register(src, callback);
+    auto* send = new (dn2cpp_alloc(sizeof(Dn2CppCancelSend))) Dn2CppCancelSend();
+    send->type = &dn2cpp_object_type;
+    dn2cpp_gc_store_ref(&send->context, context);
+    dn2cpp_gc_store_ref(&send->callback, callback);
+    dn2cpp_gc_store_ref(&send->state, state);
+    send->stateful = stateful;
+    send->delegateType = delegateType;
+    send->slot = slot;
+    auto* reg = new (dn2cpp_alloc(sizeof(Dn2CppCancelReg))) Dn2CppCancelReg();
+    reg->send = true;
+    dn2cpp_gc_store_ref(&reg->source, src);
+    dn2cpp_gc_store_ref(&reg->state, static_cast<Dn2CppObject*>(send));
+    {
+        std::lock_guard<std::mutex> lk(g_cts_mtx);
+        if (!src->canceled && src->disposed) return nullptr;
+        if (dn2cpp_cts_try_publish_locked(src, reg)) return reg;
+    }
+    // Already canceled at publication: run directly on the registering thread.
+    if (stateful) dn2cpp_paramthread_invoke(callback, state);
+    else dn2cpp_action_invoke(callback);
+    return nullptr;
+}
+
 // Invoke a two-arg Action<object, CancellationToken> delegate (and its multicast chain),
 // mirroring dn2cpp_paramthread_invoke with the token appended. The token is a
 // one-pointer struct passed BY VALUE, exactly as an emitted delegate invoke passes it.
@@ -4266,11 +4365,26 @@ int32_t dn2cpp_ctr_unregister(Dn2CppCancelReg* reg)
         return 0;
     Dn2CppCancelSource* src = reg->source;
     std::lock_guard<std::mutex> lk(g_cts_mtx);
+    if (reg->send && (src->canceled || src->disposed))
+    {
+        // Disposal may have detached a pending callback. Cancel can also
+        // detach the list before it claims this item. Leave next intact
+        // for the thread walking the list in the latter case.
+        auto* send = static_cast<Dn2CppCancelSend*>(reg->state);
+        if (send == nullptr || send->sender != std::thread::id{}) return 0;
+        dn2cpp_gc_store_ref(&reg->state, static_cast<Dn2CppObject*>(nullptr));
+        return 1;
+    }
     for (Dn2CppCancelReg** pp = &src->regs; *pp != nullptr; pp = &(*pp)->next)
     {
         if (*pp == reg)
         {
             dn2cpp_gc_store_ref(pp, reg->next);
+            if (reg->send)
+            {
+                dn2cpp_gc_store_ref(&reg->state, static_cast<Dn2CppObject*>(nullptr));
+                dn2cpp_gc_store_ref(&reg->next, static_cast<Dn2CppCancelReg*>(nullptr));
+            }
             return 1;
         }
     }
@@ -4279,7 +4393,16 @@ int32_t dn2cpp_ctr_unregister(Dn2CppCancelReg* reg)
 
 void dn2cpp_cts_unregister(Dn2CppCancelReg* reg)
 {
-    (void)dn2cpp_ctr_unregister(reg);
+    if (dn2cpp_ctr_unregister(reg) || reg == nullptr || !reg->send) return;
+    // Dispose waits for an already claimed callback. Reentrant disposal by
+    // the Send override or by its marshaled callback cannot wait for itself.
+    std::unique_lock<std::mutex> lk(g_cts_mtx);
+    while (auto* send = static_cast<Dn2CppCancelSend*>(reg->state))
+    {
+        auto self = std::this_thread::get_id();
+        if (self == send->sender || self == send->executor) return;
+        g_cts_send_done.wait(lk);
+    }
 }
 
 Dn2CppCancelToken dn2cpp_ctr_token(Dn2CppCancelReg* reg)
@@ -4504,12 +4627,12 @@ void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
         std::lock_guard<std::mutex> lk(g_cts_mtx);
         if (!src->disposed)
         {
-            // Cancel owns an already-detached list. Drop only delegate tasks still
-            // registered on this source, before they can be claimed by Cancel.
+            // Cancel owns any already-detached list. Drop captured targets and
+            // delegate tasks still registered on this source.
             auto** link = &src->regs;
             while (auto* registration = *link)
             {
-                if (!registration->delegateTask)
+                if (!registration->delegateTask && !registration->send)
                 {
                     link = &registration->next;
                     continue;
@@ -4517,6 +4640,15 @@ void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
                 dn2cpp_gc_store_ref(link, registration->next);
                 dn2cpp_gc_store_ref(&registration->next, static_cast<Dn2CppCancelReg*>(nullptr));
                 dn2cpp_gc_store_ref(&registration->task, static_cast<Dn2CppTask*>(nullptr));
+                if (registration->send)
+                {
+                    // A retained registration can still be unregistered once.
+                    // Keep that state without keeping the user objects alive.
+                    auto* send = static_cast<Dn2CppCancelSend*>(registration->state);
+                    dn2cpp_gc_store_ref(&send->context, static_cast<Dn2CppObject*>(nullptr));
+                    dn2cpp_gc_store_ref(&send->callback, static_cast<Dn2CppObject*>(nullptr));
+                    dn2cpp_gc_store_ref(&send->state, static_cast<Dn2CppObject*>(nullptr));
+                }
             }
         }
         src->disposed = 1;

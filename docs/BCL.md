@@ -38,6 +38,14 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 `Task.Run(Func<Task>)` 与泛型重载还要区分外层委托和返回的任务。外层直接抛出取消异常时，[代理任务会进入取消状态](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs#L7092-L7097)。返回的任务如果已失败，则保留失败状态。[DelegateCancellation](../evaluation/TaskContracts/DelegateCancellation.cs) 同时检查异常对象、令牌和显式 `Unwrap()`。
 
+### 取消回调和同步上下文
+
+`CancellationToken.Register` 的两个布尔重载会保留运行时传入的 `useSynchronizationContext`。设为 true 且注册时存在托管同步上下文时，取消方经过捕获的 [SynchronizationContext.Send](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/CancellationTokenSource.cs#L730-L751) 调用回调。令牌在发布注册前已经取消时，注册线程直接执行回调。若上下文拒绝发送，回调不会被补执行。
+
+[CancellationSend](../evaluation/CancellationSend/Program.cs) 覆盖状态参数、已取消、注销和异常身份。[CancellationSendRace](../evaluation/CancellationSendRace/Program.cs) 覆盖跨线程转送、释放与注销竞争、回调内部释放及 GC。这里沿用运行库自己的注册对象，未完整实现框架内部回调节点的反射身份、通用 `ExecutionContext`、`AsyncLocal<T>` 或所有异步注销情形。
+
+`3bc25ad3` 及此前的导出会丢弃这个布尔参数。使用上述重载的项目应更新工具、重新转译和编译。只替换运行库无法恢复旧代码已丢失的参数。
+
 ### 应用目录
 
 微软的 [AppContext.BaseDirectory](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.cs#L26-L73) 会先查询 `APP_CONTEXT_BASE_DIRECTORY`，并缓存缺省目录。转换器保留这个 getter 和数据字典。只有 [GetBaseDirectoryCore](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.AnyOS.cs#L18-L33) 需要读取目标进程映像的位置。没有这个私有方法的旧框架仍使用原有目录回退。

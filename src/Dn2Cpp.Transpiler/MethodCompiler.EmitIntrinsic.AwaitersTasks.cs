@@ -664,37 +664,42 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // ---- The Register / UnsafeRegister family ----
-            // Every arm is keyed on the DELEGATE SHAPE and answers BOTH spellings of the
-            // name: the two differ only in the ExecutionContext capture Register performs,
-            // and ExecutionContext.Capture() already lowers to the null "nothing to flow"
-            // encoding here (CoreIntrinsics.MdExecutionContextCapture). One arm per shape
-            // keeps the LIFO/already-canceled discipline in one place
-            // (the sibling-overload rule, docs/ARCHITECTURE.md §4-B).
-            //
-            // Register(Action) / Register(Action, bool): run the Action when the
-            // token's source cancels (LIFO), or immediately if already canceled. The
-            // bool overload's useSynchronizationContext flag is irrelevant here. Push
-            // materializes the call into a temp, so the registration runs even when the
-            // returned CancellationTokenRegistration is discarded.
+            // Send is independent of ExecutionContext. Preserve the runtime bool
+            // and distinguish a stateful callback with null state from an Action.
             case ("System.Threading.CancellationToken", "Register")
-                when DelegateParamName(sig.ParameterTypes[0]) == "System.Action":
+                when sig.ParameterTypes.Length is 2 or 3 &&
+                    sig.ParameterTypes[^1] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean } &&
+                    DelegateParamName(sig.ParameterTypes[0]) == (sig.ParameterTypes.Length == 2 ? "System.Action" : "System.Action_Object"):
             {
-                for (int i = 1; i < sig.ParameterTypes.Length; i++)
-                    Pop(); // useSynchronizationContext (bool) — unmodeled
+                bool stateful = sig.ParameterTypes.Length == 3;
+                string ask = Cast(Pop(), "int32_t");
+                string state = stateful ? Cast(Pop(), "Dn2CppObject*") : "nullptr";
+                string callback = Cast(Pop(), "Dn2CppObject*");
+                var token = Pop();
+                string dispatch = "nullptr, -1";
+                if (Comp.SynchronizationContextSend is { } send)
+                {
+                    string type = TypeInfoExpr(send.Signature.ParameterTypes[0])
+                        ?? throw new InvalidOperationException("SendOrPostCallback has no runtime type info");
+                    dispatch = $"{type}, {ClassSlotOperand(send)}";
+                }
+                Push(StackKind.Ref, "Dn2CppCancelReg*",
+                    $"dn2cpp_cts_register_sync_v1(((Dn2CppCancelToken*)({token.Expr}))->source, {callback}, " +
+                    $"{state}, {(stateful ? 1 : 0)}, {ask}, {dispatch})");
+                return true;
+            }
+            case ("System.Threading.CancellationToken", "Register")
+                when sig.ParameterTypes.Length == 1 && DelegateParamName(sig.ParameterTypes[0]) == "System.Action":
+            {
                 var cb = Pop();   // Action callback
                 var t = Pop();    // ref this (CancellationToken value struct)
                 Push(StackKind.Ref, "Dn2CppCancelReg*",
                     $"dn2cpp_cts_register(((Dn2CppCancelToken*)({t.Expr}))->source, (Dn2CppObject*)({cb.Expr}))");
                 return true;
             }
-            // Register / UnsafeRegister(Action<object> callback, object state [, bool]): the
-            // state-carrying form — the callback runs as callback(state) on cancel. A
-            // trailing useSynchronizationContext bool is dropped as in the Action form above.
             case ("System.Threading.CancellationToken", "Register" or "UnsafeRegister")
-                when DelegateParamName(sig.ParameterTypes[0]) == "System.Action_Object":
+                when sig.ParameterTypes.Length == 2 && DelegateParamName(sig.ParameterTypes[0]) == "System.Action_Object":
             {
-                for (int i = 2; i < sig.ParameterTypes.Length; i++)
-                    Pop(); // useSynchronizationContext (bool) — unmodeled
                 var state = Pop(); // object state
                 var cb = Pop();    // Action<object> callback
                 var t = Pop();     // ref this (CancellationToken value struct)

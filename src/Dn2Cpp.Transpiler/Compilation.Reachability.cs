@@ -3542,6 +3542,8 @@ internal sealed partial class Compilation
             ReachThreadPoolWorkItemExecute(target.Signature);
         if (owner == SynchronizationContextType && name == SetSynchronizationContextName)
             ReachSynchronizationContextPost(cls);
+        if (owner == "System.Threading.CancellationToken" && name == "Register")
+            NoteSyncRegistration(target.Module, target.Handle);
         HashSet<int>? entries = null;
         NoteTaskSchedulerDispatch(new SchedulerCall(target), ref entries);
         if (cls.GenericArity > 0)
@@ -7506,8 +7508,11 @@ internal sealed partial class Compilation
                         // can produce a CANCELED task / ThrowIfCancellationRequested,
                         // which throws an OperationCanceledException built in the runtime
                         // — force-reach that type so it is catchable by a typed clause.
-                        if (IsCancellationType(CallTargetTypeName(module, handle)))
+                        string? cancellationOwner = CallTargetTypeName(module, handle);
+                        if (IsCancellationType(cancellationOwner))
                             ReachCancellationException();
+                        if (cancellationOwner == "System.Threading.CancellationToken")
+                            NoteSyncRegistration(module, handle);
                         // Async Task/ValueTask builders turn an OperationCanceledException
                         // passed to SetException into a CANCELED task. The lowering tests
                         // against the real exception type-info, so force-reach/register it

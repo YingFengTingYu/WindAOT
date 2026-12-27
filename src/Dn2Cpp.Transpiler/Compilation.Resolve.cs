@@ -3503,6 +3503,40 @@ internal sealed partial class Compilation
     }
 
     internal MethodInfo? SynchronizationContextPost { get; private set; }
+    internal MethodInfo? SynchronizationContextSend { get; private set; }
+    private bool _sawSyncRegistration;
+
+    // Only these two overloads request synchronous dispatch. Registration and
+    // the first managed context installation can be discovered in either order.
+    private void NoteSyncRegistration(Module module, EntityHandle handle)
+    {
+        if (_sawSyncRegistration || handle.IsNil || CallTargetMethodName(module, handle) != "Register")
+            return;
+        var md = module.Reader;
+        var provider = RawSignatureProvider.Instance;
+        var signature = handle.Kind switch
+        {
+            HandleKind.MemberReference => md.GetMemberReference((MemberReferenceHandle)handle).DecodeMethodSignature(provider, null),
+            HandleKind.MethodDefinition => md.GetMethodDefinition((MethodDefinitionHandle)handle).DecodeSignature(provider, null),
+            _ => default
+        };
+        if (signature.ReturnType != "System.Threading.CancellationTokenRegistration" ||
+            signature.ParameterTypes is not (["System.Action", "System.Boolean"]
+                or ["System.Action`1<System.Object>", "System.Object", "System.Boolean"]))
+            return;
+        _sawSyncRegistration = true;
+        ReachSynchronizationContextSend();
+    }
+
+    private void ReachSynchronizationContextSend()
+    {
+        if (!_sawSyncRegistration || SynchronizationContextPost is not { } post || SynchronizationContextSend is not null)
+            return;
+        var send = post.DeclaringClass.Methods.Single(m => m.Name == "Send" && m.IsVirtual && m.VtableSlot >= 0
+            && m.Signature.ReturnType.IsVoid && SameParameterTypes(m.Signature, post.Signature));
+        SynchronizationContextSend = send;
+        ReachUsedVirtual(send);
+    }
 
     // An installed managed context can receive await callbacks without an IL
     // callvirt or a newobj for its delegate at the suspension site.
@@ -3538,6 +3572,7 @@ internal sealed partial class Compilation
         if (post is null)
             return;
         SynchronizationContextPost = post;
+        ReachSynchronizationContextSend();
         var callback = post.Signature.ParameterTypes[0].Class!;
         ReachUsedVirtual(post);
         NoteReferencedType(context);

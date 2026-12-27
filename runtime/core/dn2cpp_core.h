@@ -9488,6 +9488,10 @@ Dn2CppCancelReg* dn2cpp_cts_register(Dn2CppCancelSource* src, Dn2CppObject* call
 // The state-carrying sibling (CancellationToken.Register(Action<object>, object)): the
 // callback is invoked with `state` on cancel. Same LIFO / already-canceled discipline.
 Dn2CppCancelReg* dn2cpp_cts_register_state(Dn2CppCancelSource* src, Dn2CppObject* callback, Dn2CppObject* state);
+// The Boolean Register overloads need a versioned entrypoint. An older
+// runtime must not silently discard a requested SynchronizationContext.Send.
+Dn2CppCancelReg* dn2cpp_cts_register_sync_v1(Dn2CppCancelSource* src, Dn2CppObject* callback,
+    Dn2CppObject* state, bool stateful, bool useContext, const Dn2CppTypeInfo* delegateType, int32_t slot);
 // CancellationToken.Register/UnsafeRegister(Action<object, CancellationToken>, object): the
 // node fires callback(state, <this source's token>). Both spellings land here — the only
 // difference between Register and UnsafeRegister is ExecutionContext capture, and dn2cpp
