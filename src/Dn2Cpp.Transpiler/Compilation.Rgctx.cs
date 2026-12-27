@@ -2358,8 +2358,14 @@ internal sealed partial class Compilation
                 var ctor = ResolveMethodHandle(module, handle, ctx, scope)
                     ?? throw new NotSupportedException("rgctx: unresolved allocation ctor token");
                 var rc = ctor.DeclaringClass;
+                // Sharing a class table with a live sibling method does not
+                // imply that this particular newobj can run. Only bind an
+                // allocation already admitted by the real program. A missing
+                // entry rejects the slot during planning, so the actual callers
+                // keep their closed bodies and the cold type gains no roots.
+                if (!IsAllocated(rc))
+                    throw new NotSupportedException("rgctx: no closed allocation for this table entry");
                 NoteForceEmit(rc);
-                ReachAllocatedType(rc);
                 return "&" + rc.CppTypeInfoName;
             }
             case RgctxSlotKind.ClosedDelegateEntry:

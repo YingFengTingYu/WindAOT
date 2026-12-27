@@ -17,7 +17,7 @@ param(
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
-        'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries',
+        'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
@@ -140,6 +140,22 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
             $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
         }
+    } elseif ($Name -eq 'GenericConstruction') {
+        $rows = Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)
+        $cold = @($rows | Where-Object owner -CEQ '[GenericConstruction]Wrapper`1[[GenericConstruction]Second]')
+        if ($cold.Count -ne 1 -or $cold[0].constructed -ne '0' -or $cold[0].typeInfo -ne '1') {
+            throw 'The cold wrapper must retain its handle without becoming a virtual receiver.'
+        }
+        $methods = Import-Csv "$generated/closure/methods.tsv" -Delimiter ([char]9)
+        if ($methods | Where-Object { $_.owner -eq $cold[0].id -and $_.reachable -eq '1' }) {
+            throw 'The generic dictionary reached a method of the unconstructed wrapper.'
+        }
+        $factory = @(Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9) |
+            Where-Object { $_.owner.StartsWith('[GenericConstruction]Factory`1[') })
+        $make = @($factory | Where-Object name -CEQ 'Make')
+        if ($make.Count -ne 1 -or $make[0].bound -ne '2') { throw 'Fully populated allocations stopped sharing.' }
+        $counts.coldHandle = $cold[0].id
+        $counts.sharedAllocations = [int]$make[0].bound
     } elseif ($Name -in 'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries') {
         $decisions = Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9)
         function Check-SharedRows([string]$Owner, [string]$Method, [int]$Users,
@@ -576,7 +592,7 @@ $results = foreach ($name in $Cases) {
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
-        'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries') {
+        'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction') {
         $conversion += '--closure'
     }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
