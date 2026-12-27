@@ -34,6 +34,8 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 ## 读报告
 
+需要查对单个定义、封闭实例、分派目标或反射记录时，使用 [ILC 逐项差分](ILC-COMPARISON.md) 的 `--closure`。它会另外记录裁剪前后的定义令牌、扫描来源与共享体。完整导出还会写出实际反射表行。
+
 `--check --report <新目录>` 会生成 `s0-dependencies.tsv`，同一组计数也保存在 `summary.json` 的 `dependencies` 中。正常导出可加 `--verbose` 查看生成阶段的计数。
 
 | 字段 | 含义 |
