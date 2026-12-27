@@ -52,6 +52,12 @@ internal static class Program
         try
         {
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
+            string[] diet = ["--no-output-path"];
+            if (options.Closure && options.Trim)
+            {
+                string closure = Directory.CreateDirectory(Path.Combine(work, "closure")).FullName;
+                diet = [.. diet, "--token-map", Path.Combine(closure, "tokens.tsv")];
+            }
             int status = Transpile(new TranspileOptions
             {
                 Input = inputs.Main.File,
@@ -59,7 +65,8 @@ internal static class Program
                 OutDir = work,
                 AutoRef = true,
                 UseILDiet = options.Trim,
-                ILDietArguments = ["--no-output-path"],
+                ILDietArguments = diet,
+                TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
                 ReflectionRoots = options.ReflectionRoots,
                 ReflectionTrimLevel = options.ReflectionPolicy,

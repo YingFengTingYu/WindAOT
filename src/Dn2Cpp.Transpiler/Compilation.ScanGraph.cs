@@ -22,6 +22,7 @@ internal sealed partial class Compilation
         internal int SharedScans { get; private set; }
         internal int ImportedBodies { get; private set; }
         internal bool HasWork => _pending.Count != 0;
+        internal MethodInfo? ActiveImporter => _scanning.TryPeek(out var scan) ? scan.Method : null;
 
         private sealed class Scan(MethodInfo method) : Fact
         {
@@ -59,6 +60,7 @@ internal sealed partial class Compilation
 
         internal void RequestScan(MethodInfo method, bool revisit = false)
         {
+            method.Module.Owner.ClosureReport?.Scan(method, ActiveImporter, revisit);
             // A preservation-only body can become executable. The stronger
             // request is a new fact and must run the IL importer again.
             if (revisit) PreservationRevisits++;
@@ -96,6 +98,7 @@ internal sealed partial class Compilation
                 || !family.TryGetValue(method.Context.MethodArgs, out var representative))
                 return false;
             Require(representative, "Identical IL dependencies for the exact method arguments");
+            method.Module.Owner.ClosureReport?.Reuse(method, representative.Method);
             SharedScans++;
             return true;
         }

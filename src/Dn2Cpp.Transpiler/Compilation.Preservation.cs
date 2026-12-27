@@ -428,10 +428,13 @@ internal sealed partial class Compilation
         }
     }
 
-    private bool AddReachable(MethodInfo method)
+    private bool AddReachable(MethodInfo method,
+        [System.Runtime.CompilerServices.CallerMemberName] string origin = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         if (!Reachable.Add(method))
             return false;
+        ClosureReport?.Admit(method, _dependencyGraph.ActiveImporter, origin, line, Phase);
         // Validate explicit options and register NoAlloc roots even for synthesized wrappers
         // and --measure, before a backend can skip their IL or start parallel workers.
         _ = method.IsHotPath;

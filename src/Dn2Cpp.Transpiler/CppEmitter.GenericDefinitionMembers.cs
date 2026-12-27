@@ -78,6 +78,17 @@ internal sealed partial class CppEmitter
             return (symbol, entries.Count);
         }
 
+        // An open definition may have no ClassInfo. Keep the original TypeDef
+        // and avoid creating a specialization just to describe its member rows.
+        private void ReportDefinitionRows(ConstraintDefinition owner, List<MetadataRow> rows, string kind, string table)
+        {
+            if (_c.ClosureReport is not { } report)
+                return;
+            foreach (var row in rows)
+                report.Member(owner.Module, owner.Handle, MemberRowHandle(row, kind), kind, table,
+                    name: row.Values[0].StringValue);
+        }
+
         private TypeMetadata GenericDefinitionMembers(TypeMetadata data)
         {
             string key = data.DefinitionKey ?? data.Name!;
@@ -187,9 +198,15 @@ internal sealed partial class CppEmitter
                         reader, parameters.GetValueOrDefault(signature.ParameterTypes.Length - 1))));
             }
             if (methods.Count > 0)
+            {
                 _e.EmitMetadataTable(_sb, "Dn2CppMethodInfo", data.Methods = "definition_" + stem + "_methods", methods);
+                ReportDefinitionRows(owner, methods, "method", "definition_methods");
+            }
             if (constructors.Count > 0)
+            {
                 _e.EmitMetadataTable(_sb, "Dn2CppMethodInfo", data.Ctors = "definition_" + stem + "_ctors", constructors);
+                ReportDefinitionRows(owner, constructors, "constructor", "definition_ctors");
+            }
             foreach (var handle in addresses.Keys.ToList())
                 addresses[handle] = _e.MetadataRowAddress(data.Methods, int.Parse(addresses[handle]));
             data.MethodCount = methods.Count;
@@ -216,7 +233,10 @@ internal sealed partial class CppEmitter
                     }));
                 }
             if (fields.Count > 0)
+            {
                 _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", data.Fields = "definition_" + stem + "_fields", fields);
+                ReportDefinitionRows(owner, fields, "field", "definition_fields");
+            }
             data.FieldCount = fields.Count;
             var properties = new List<MetadataRow>();
             if (available)
@@ -238,10 +258,13 @@ internal sealed partial class CppEmitter
                     }));
                 }
             if (properties.Count > 0)
+            {
                 _e.EmitMetadataTable(_sb, "Dn2CppPropInfo", data.Props = "definition_" + stem + "_properties", properties);
+                ReportDefinitionRows(owner, properties, "property", "definition_properties");
+            }
             data.PropCount = properties.Count;
             if (available)
-                GenericDefinitionEvents(data, owner.Module, definition, stem, declaring, addresses, attributes);
+                GenericDefinitionEvents(data, owner, definition, stem, declaring, addresses, attributes);
             data.IlAttrs = (uint)definition.Attributes;
             data.MetadataToken = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(owner.Handle);
             data.AssemblyName = owner.Module.AssemblyName;

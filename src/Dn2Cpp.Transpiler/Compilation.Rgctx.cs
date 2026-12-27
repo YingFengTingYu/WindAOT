@@ -1912,7 +1912,7 @@ internal sealed partial class Compilation
         _reachingReflectedTemplateBody = reflected;
         try
         {
-            Reach(callee);
+            Reach(callee, origin: reflected ? "ReflectedTemplateCall" : "DirectCall");
         }
         finally
         {

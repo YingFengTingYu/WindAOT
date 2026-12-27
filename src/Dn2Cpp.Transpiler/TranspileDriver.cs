@@ -225,6 +225,9 @@ public static class TranspileDriver
                 backend.ValidateILDiet(options);
                 Timing.Mark("ildiet");
             }
+            using var closure = options.TraceClosure ? new ClosureReport(outDir, measure) : null;
+            if (closure is not null)
+                options = options with { ClosureReport = closure };
             var compilation = Compilation.Create(paths, options);
 
             if (options.IsaSurfaceDump is { } isaDump)

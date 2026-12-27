@@ -68,13 +68,15 @@ internal sealed partial class CppEmitter
                 return null;
             string table = "eventtab_" + cls.CppName;
             _e.EmitMetadataTable(_sb, "Dn2CppEventInfo", table, rows);
+            ReportMemberRows(cls, rows, "event", "eventtab");
             return (table, rows.Count);
         }
 
-        private void GenericDefinitionEvents(TypeMetadata data, Module module, TypeDefinition definition,
+        private void GenericDefinitionEvents(TypeMetadata data, ConstraintDefinition owner, TypeDefinition definition,
             string stem, string declaring,
             IReadOnlyDictionary<MethodDefinitionHandle, string> methods, bool attributes)
         {
+            var module = owner.Module;
             var rows = new List<MetadataRow>();
             var provider = new ConstraintProvider(_c);
             foreach (var handle in definition.GetEvents())
@@ -86,7 +88,10 @@ internal sealed partial class CppEmitter
                     "definition_" + stem + "_event_" + rows.Count, methods, attributes));
             }
             if (rows.Count > 0)
+            {
                 _e.EmitMetadataTable(_sb, "Dn2CppEventInfo", data.Events = "definition_" + stem + "_events", rows);
+                ReportDefinitionRows(owner, rows, "event", "definition_events");
+            }
             data.EventCount = rows.Count;
         }
     }

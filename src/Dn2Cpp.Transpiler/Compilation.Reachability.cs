@@ -12,8 +12,11 @@ internal sealed partial class Compilation
 {
     // ---- reachability: the reach fixpoint's edge producers and body scan ----
 
-    private void Reach(MethodInfo m, bool requireIntrinsicBody = false, bool addressed = false)
+    private void Reach(MethodInfo m, bool requireIntrinsicBody = false, bool addressed = false,
+        [System.Runtime.CompilerServices.CallerMemberName] string origin = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
+        bool Admit(MethodInfo method) => AddReachable(method, origin, line);
         if (m.ConstantMode == ConstantMode.ConstEval)
             throw new MethodOptimizationException(
                 $"{m.DeclaringClass.FullName}.{m.Name}: [ConstEval] methods cannot be used at runtime");
@@ -63,7 +66,7 @@ internal sealed partial class Compilation
         {
             var guards = ResolveGuardedVectorAsGuards(m);
             _intrinsicTypeTranspiled.Add(m);
-            if (AddReachable(m.EnsureSignature()))
+            if (Admit(m.EnsureSignature()))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 foreach (var guard in guards) Reach(guard);
@@ -74,7 +77,7 @@ internal sealed partial class Compilation
         {
             var guard = ResolveVectorMagnitudeManagedGuard(m);
             _intrinsicTypeTranspiled.Add(m);
-            if (AddReachable(m.EnsureSignature()))
+            if (Admit(m.EnsureSignature()))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 Reach(guard);
@@ -85,7 +88,7 @@ internal sealed partial class Compilation
         {
             var guard = ResolveGenericVectorEstimateGuard(m);
             _intrinsicTypeTranspiled.Add(m);
-            if (AddReachable(m.EnsureSignature()))
+            if (Admit(m.EnsureSignature()))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 Reach(guard);
@@ -99,14 +102,14 @@ internal sealed partial class Compilation
         // set is the whole of reaching it.
         if (m.IsSynthetic)
         {
-            AddReachable(m);
+            Admit(m);
             return;
         }
         // The C++ body replaces the IL, so nothing the C# body names enters the tree. Every
         // route enters the body, which runs the precise initializer first.
         if (CoreIntrinsics.BrInlineCpp.Matches(m))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 ValidateInlineCpp(m);
@@ -131,7 +134,7 @@ internal sealed partial class Compilation
         // edge is left dangling.
         if (CoreIntrinsics.BrHttpShim.Matches(m.DeclaringClass.FullName, m.Name))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
@@ -162,7 +165,7 @@ internal sealed partial class Compilation
             || CoreIntrinsics.BrEnumScalarGetName.Matches(m)
             || CoreIntrinsics.BrEnumUnderlyingType.Matches(m))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
@@ -171,7 +174,7 @@ internal sealed partial class Compilation
         }
         if (CoreIntrinsics.BrDelegateCallable.Matches(m))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
@@ -187,7 +190,7 @@ internal sealed partial class Compilation
         if (CoreIntrinsics.BrDelegateClone.Matches(m.DeclaringClass.FullName, m.Name)
             || CoreIntrinsics.IsCommonBodyReplacement(m))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
@@ -225,7 +228,7 @@ internal sealed partial class Compilation
         }
         if (CoreIntrinsics.BrLifetimeDispose.Matches(m.DeclaringClass.FullName, m.Name))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
@@ -244,7 +247,7 @@ internal sealed partial class Compilation
         // helpers, so the real IL's box and the Comparer.Default cctor behind it stay out.
         if (IsUnorderableComparerCompareBody(m))
         {
-            if (AddReachable(m))
+            if (Admit(m))
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
@@ -340,7 +343,7 @@ internal sealed partial class Compilation
         // EmitManagedCall traps attempts to load a new assembly into this image.
         if (CoreIntrinsics.IsAssemblyLoadContextRuntimeLoad(m.DeclaringClass.FullName, m.Name))
             return;
-        if (AddReachable(m))
+        if (Admit(m))
         {
             _predTrace.TryAdd(m, _currentScan);
             // Reached => decoded. This adds no decode — a reachable method's signature is
@@ -406,7 +409,9 @@ internal sealed partial class Compilation
     /// type-info carries a null vtable anyway, so its slots are only ever reached
     /// through a recorded dispatch, not boxed indirection (generalizes the
     /// used-slot model to value types).</summary>
-    private void ReachAllocatedType(ClassInfo c)
+    private void ReachAllocatedType(ClassInfo c,
+        [System.Runtime.CompilerServices.CallerMemberName] string origin = "",
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         NoteMediumType(TypeDesc.MakeClass(c));
         EnsureCompleted(c);   // vtable + the Effective* overrides an instance dispatches
@@ -424,6 +429,7 @@ internal sealed partial class Compilation
         if (!_allocatedRefTypes.Add(c))
             return;
         _allocatedTypeOrder.Add(c);
+        ClosureReport?.Allocation(c, _dependencyGraph.ActiveImporter, origin, line, Phase);
         NoteTypeContracts(c);
         NoteConditionalPreservationUse(c);
         NoteAllocatedQueueScheduler(c);
@@ -2497,6 +2503,7 @@ internal sealed partial class Compilation
         disp.BindingSite = bindingSite;
         SetOptionalGvmOverrides(disp);
         _usedGvms.Add(gvm.CppName, disp);
+        ClosureReport?.Slot(disp, _dependencyGraph.ActiveImporter, Phase);
         var lookup = DispatchLookup(disp.Decl, generic: true);
         if (_dependencyGraph.UseSlot(lookup, gvm, disp))
             foreach (var c in DispatchReceivers(lookup))
@@ -2618,6 +2625,8 @@ internal sealed partial class Compilation
             }
             // No implementation anywhere: the dispatcher's fallback runs the
             // declaration's default body, or traps when it has none.
+            if (ClosureReport is not null && !disp.Gvm.IsAbstract && disp.Gvm.Rva != 0)
+                (DispatchFacts(disp.Gvm).Defaults ??= new()).Add(c);
             return;
         }
         if (!DerivesFromOrIs(c, disp.Decl))
@@ -4505,6 +4514,8 @@ internal sealed partial class Compilation
                 if (CoreIntrinsics.CvEnumTryFormat.Matches(impl.DeclaringClass.FullName, impl.Name))
                     return;
                 Reach(impl);
+                if (ClosureReport is not null && decl.VtableSlot >= 0 && decl.Context.MethodArgs.Length == 0)
+                    DispatchFacts(decl).Match(c, impl);
                 return;
             }
             // The exact interface missed. It may still be dispatched on this receiver
@@ -4520,7 +4531,11 @@ internal sealed partial class Compilation
         // which preserves base slot order. Only meaningful when c derives from the
         // declaring type.
         if (ClassVirtualTarget(c, decl) is { } over)
+        {
             Reach(over);
+            if (ClosureReport is not null && decl.Context.MethodArgs.Length == 0)
+                DispatchFacts(decl).Match(c, over);
+        }
     }
 
     internal static MethodInfo? ClassVirtualTarget(ClassInfo receiver, MethodInfo declaration) =>
@@ -7317,7 +7332,12 @@ internal sealed partial class Compilation
                                 && t.IsVirtual
                                 && !(insn.OpCode == ILOpCode.Callvirt
                                      && constrained is { Kind: TypeKind.Primitive, Primitive: not (PrimitiveTypeCode.Object or PrimitiveTypeCode.String) }))
+                            {
                                 ReachUsedVirtual(t);
+                                if (ClosureReport is not null && t.VtableSlot >= 0 && t.Context.MethodArgs.Length == 0
+                                    && !(insn.OpCode == ILOpCode.Callvirt && constrained?.Class?.IsValueType == true))
+                                    DispatchFacts(t).Site(m, insn.Offset, insn.OpCode);
+                            }
                             // A generic virtual method has no vtable slot; its dispatch
                             // goes through a per-instantiation type-switch dispatcher whose
                             // override cases are reached here (see ReachUsedGvm).
@@ -7328,7 +7348,11 @@ internal sealed partial class Compilation
                                 && IsGvmCall(t) && !IsCanonicalMethod(m)
                                 && !(insn.OpCode == ILOpCode.Callvirt
                                      && constrained is { Kind: TypeKind.Class, Class.IsValueType: true }))
+                            {
                                 ReachUsedGvm(t, bindingSite: insn.OpCode == ILOpCode.Ldvirtftn);
+                                if (ClosureReport is not null && _usedGvms.TryGetValue(t.CppName, out var dispatcher))
+                                    DispatchFacts(dispatcher.Gvm).Site(m, insn.Offset, insn.OpCode);
+                            }
                         }
                         // Array.Sort<T>(…, IComparer<T>) dispatches T's comparer via a
                         // transpiler-emitted thunk, not an IL callvirt — and Array

@@ -4054,6 +4054,7 @@ internal sealed partial class CppEmitter
             if (rows.Count == 0)
                 return ("nullptr", 0);
             _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{en.CppName}", rows);
+            ReportMemberRows(en, rows, "field", "fldtab");
             return ($"fldtab_{en.CppName}", rows.Count);
         }
 
@@ -4418,7 +4419,53 @@ internal sealed partial class CppEmitter
                 }));
             }
             _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{cls.CppName}", rows);
+            ReportMemberRows(cls, rows, "field", "fldtab");
             _fieldTabs[cls] = ($"fldtab_{cls.CppName}", rows.Count);
+        }
+
+        // Read the logical row after successful emission. In particular an enum
+        // field decoder can abandon a partial table and name-based field lookup
+        // can produce a repeated or missing token. Preserve both cases verbatim.
+        private static EntityHandle MemberRowHandle(MetadataRow row, string kind)
+        {
+            int column = kind switch
+            {
+                "field" => 9,
+                "property" => 8,
+                "event" => 12,
+                "method" or "constructor" => (int)MethodColumn.MetadataToken,
+                _ => throw new InvalidOperationException($"Unknown member kind {kind}."),
+            };
+            int token = checked((int)row.Values[column].SignedNumber);
+            return token == 0 ? default : System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token);
+        }
+
+        private void ReportMemberRows(ClassInfo owner, List<MetadataRow> rows, string kind, string table)
+        {
+            if (_c.ClosureReport is not { } report)
+                return;
+            foreach (var row in rows)
+                report.Member(owner, MemberRowHandle(row, kind), kind, table, name: row.Values[0].StringValue);
+        }
+
+        private static string? MemberRowFlags(string? target, string? invoker)
+        {
+            if (invoker is null)
+                return null;
+            if (target is not null && target.StartsWith("(void*)&delegate_itf_invoke_", StringComparison.Ordinal)
+                && invoker.Contains("&dn2cpp_delegate_interface_invoker", StringComparison.Ordinal))
+                return "interface-context";
+            if (invoker.StartsWith("(void*)&invmiss_", StringComparison.Ordinal))
+                return "diagnostic";
+            // A runtime virtual wrapper embeds its fallback invoker as the final
+            // template argument. Only that argument can name an invoker miss.
+            if (invoker.StartsWith("(void*)&dn2cpp_runtime_virtual_invoker<", StringComparison.Ordinal))
+            {
+                int last = invoker.LastIndexOf(", &", StringComparison.Ordinal);
+                if (last >= 0 && invoker.IndexOf(", &invmiss_", last, StringComparison.Ordinal) == last)
+                    return "diagnostic";
+            }
+            return null;
         }
 
         private enum MemberTableRole { Methods, Constructors, Delegate, Auxiliary }
@@ -4449,6 +4496,9 @@ internal sealed partial class CppEmitter
                 return null;
             string tab = $"{table.Prefix}_{cls.CppName}";
             var rows = new List<MetadataRow>();
+            // A token alone cannot distinguish two closed instantiations. Retain
+            // method identities only for this table and only when reporting.
+            var reported = _c.ClosureReport is null ? null : new List<MethodInfo>(members.Count);
             bool appCls = cls.Module == _c.AppModule && !_e.IsOpaque(cls);
             // Attribute retention is independent of whether a member has an invoker.
             bool attrCls = _c.KeepsTypeAttributeMetadata(cls) && !_e.IsOpaque(cls);
@@ -4799,6 +4849,7 @@ internal sealed partial class CppEmitter
                     constructorBinding: _c.ListsNamedRuntimePrimitiveRow(m) ? 4 : ConstructorBindingFlags(m.Name, m.Signature.Header,
                         ps.Length != 0 && ps[ps.Length - 1].Kind == TypeKind.SZArray,
                         m.Module.Reader, paramHandles.GetValueOrDefault(ps.Length - 1))));
+                reported?.Add(m);
             }
             // The trim can empty a table the member list did not. A zero-length array is
             // ill-formed, and no _memberAddr entry survives to point into it, so report
@@ -4819,6 +4870,20 @@ internal sealed partial class CppEmitter
             _e.EmitMetadataTable(_sb, "Dn2CppMethodInfo", tab, rows, external: table.Role == MemberTableRole.Methods,
                 shareMethodShape: shareMethodShape, extent: extent,
                 rawReferencesOnly: table.Role == MemberTableRole.Methods && !nativeImplementation);
+            if (reported is not null)
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    var method = reported[i];
+                    string kind = IsRuntimeConstructor(method) || IsRuntimeInitializer(method) ? "constructor" : "method";
+                    var values = rows[i].Values;
+                    // The two flags describe the final slots. An invoker can be
+                    // a diagnostic stub and a delegate entry can point to context.
+                    string? target = values[(int)MethodColumn.FnPtr].Pointer;
+                    string? invoker = values[(int)MethodColumn.Invoker].Pointer;
+                    _c.ClosureReport!.Member(cls, MemberRowHandle(rows[i], kind), kind, table.Prefix, method,
+                        direct: target is not null, invoke: invoker is not null,
+                        name: values[(int)MethodColumn.Name].StringValue, flags: MemberRowFlags(target, invoker));
+                }
             if (adapters is not null)
                 foreach (var (index, entry) in adapters)
                     _hotUpdateDelegateAdapters.Add($"{{ {_e.MetadataRowAddress(tab, index)}, (void*)&{entry} }}");
@@ -4920,6 +4985,7 @@ internal sealed partial class CppEmitter
                 return null;
             string tab = $"{prefix}_{cls.CppName}";
             _e.EmitMetadataTable(_sb, "Dn2CppPropInfo", tab, rows);
+            ReportMemberRows(cls, rows, "property", prefix);
             return (tab, rows.Count);
         }
 

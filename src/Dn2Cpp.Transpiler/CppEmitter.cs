@@ -1425,6 +1425,8 @@ internal sealed partial class CppEmitter
         if (_c.ObfuscationEnabled)
             writeChunk(GeneratedFiles.ObfuscationTargets, BuildObfuscationTargets());
         ReportParallelBodyStats();
+        if (_c.ClosureReport != null)
+            _c.FinishClosure(compiledMethods, this);
         return new EmittedSources(o.Header, o.Data, o.BodyChunks, o.MetadataChunks, o.DataChunks,
             o.HotPathChunks, baseAbiJson);
     }
@@ -3265,6 +3267,8 @@ internal sealed partial class CppEmitter
         ReportParallelBodyStats();
         if (reportDirectory is not null)
             _c.WriteFrameworkReport(reportDirectory, compiledMethods);
+        if (_c.ClosureReport != null)
+            _c.FinishClosure(compiledMethods, null);
         return new MeasureResult(attempted, compiledMethods.Count, diagnostics, namedCount);
     }
 

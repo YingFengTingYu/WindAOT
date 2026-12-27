@@ -8,6 +8,10 @@ namespace Dn2Cpp;
 /// internal, and their defaults are what that caller wants.</summary>
 public sealed record TranspileOptions
 {
+    /// <summary>Collect per-identity dependency diagnostics alongside generated sources or measurements.</summary>
+    public bool TraceClosure { get; init; }
+    internal ClosureReport? ClosureReport { get; init; }
+
     /// <summary>Keep reachable attributed implementations out of line and emit
     /// their DeClang target manifest.</summary>
     public bool Obfuscate { get; init; }

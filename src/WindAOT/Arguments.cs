@@ -7,6 +7,7 @@ internal sealed class Arguments
     internal string? Report { get; private set; }
     internal bool Archive { get; private set; }
     internal bool Check { get; private set; }
+    internal bool Closure { get; private set; }
     internal bool Trim { get; private set; } = true;
     internal bool Verbose { get; private set; }
     internal bool CompactConsole { get; private set; }
@@ -34,6 +35,7 @@ internal sealed class Arguments
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --no-ildiet                       Skip the optional IL pre-trim pass.
+        --closure                         Trace reachability and identities in the report or generated/closure.
         --jobs <n>                        Maximum parallel code generation jobs (default 2).
         --cpp-unit-kib <n>                Target size for split C++ files in KiB (default 1024).
         --verbose                         Print detailed diagnostics.
@@ -59,6 +61,7 @@ internal sealed class Arguments
             switch (flag)
             {
                 case "--check": result.Check = true; break;
+                case "--closure": result.Closure = true; break;
                 case "--no-ildiet": result.Trim = false; break;
                 case "--verbose": result.Verbose = true; break;
                 case "--compact-typeof": result.CompactTypeof = true; break;
@@ -115,6 +118,8 @@ internal sealed class Arguments
             throw new ArgumentException("For --check use --report instead of a project output or --content.");
         if (!result.Check && result.Report != null)
             throw new ArgumentException("--report requires --check.");
+        if (result.Check && result.Closure && result.Report == null)
+            throw new ArgumentException("--check --closure requires --report.");
         if (!result.Check && result.Output == null)
             result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
         return result;

@@ -546,6 +546,7 @@ internal sealed partial class Compilation
 
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
+        ClosureReport = options.ClosureReport;
         _backend = options.Backend;
         _strippingLevel = options.StrippingLevel;
         if (!_strippingLevel.IsValid())
