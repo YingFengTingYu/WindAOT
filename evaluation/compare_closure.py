@@ -186,6 +186,7 @@ class Index:
             PRAGMA cache_size=-98304;
             PRAGMA temp_store=FILE;
             CREATE TABLE inputs(assembly TEXT PRIMARY KEY, mvid TEXT, sha256 TEXT);
+            CREATE TABLE provenance(file TEXT PRIMARY KEY, sha256 TEXT NOT NULL);
             CREATE TABLE definitions(id INTEGER PRIMARY KEY, assembly TEXT, token TEXT,
                 declaringType TEXT, name TEXT, kind TEXT, UNIQUE(assembly,token));
             CREATE TABLE spellings(id INTEGER PRIMARY KEY, text TEXT);
@@ -232,6 +233,7 @@ class Index:
     def ilc(self, folder):
         for phase, file in (("scan", "scan.dgml.ids.tsv"), ("final", "final.dgml.ids.tsv"),
                             ("maps", "final.dgml.maps.tsv")):
+            self.db.execute("INSERT INTO provenance VALUES(?,?)", (file, digest(folder / file)))
             for i, r in enumerate(rows(folder / file, ILC_HEADER)):
                 node, _, kind, role, asm, mvid, token, declaring, owner, name, _, args, _, _, flags, _ = r
                 if int(node) != i:
@@ -262,6 +264,10 @@ class Index:
         self.flush()
 
     def wind(self, folder, summary, job):
+        for file in ("admissions.tsv", "methods.tsv", "modules.tsv", "types.tsv", "dispatch.tsv", "members.tsv",
+                     "tokens.tsv", "definitions.tsv", "allocations.tsv", "sites.tsv", "summary.json"):
+            if (folder / file).is_file():
+                self.db.execute("INSERT INTO provenance VALUES(?,?)", (file, digest(folder / file)))
         modules = {}
         for mid, asm, _, mvid, sha, _, rewritten in rows(folder / "modules.tsv", "id assembly version mvid sha256 framework diet"):
             if mid in modules or any(a[0] == asm for a in modules.values()):
@@ -489,7 +495,8 @@ def compare(wind, ilc, out):
         ix.ilc(ilc)
         ix.wind(wind, summary, job)
         pairs = ix.compare(summary["stage"] == "emit")
-        report = dict(schema=1, wind=summary, profile=profile, sections=pairs, raw=ix.tally,
+        provenance = dict(db.execute("SELECT file,sha256 FROM provenance"))
+        report = dict(schema=1, wind=summary, profile=profile, provenance=provenance, sections=pairs, raw=ix.tally,
                       withoutILCNodes=sorted(apps.keys() - ix.ilc_assemblies), skipped=ix.skips)
         db.commit()
         if db.execute("PRAGMA quick_check").fetchone() != ("ok",):

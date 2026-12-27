@@ -175,6 +175,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
             if (typical is EcmaMethod m)
             {
                 module = m.Module;
+                definition = Definition(m.OwningType);
                 token = MetadataTokens.GetToken(m.Handle);
                 var md = m.Module.MetadataReader;
                 var row = md.GetMethodDefinition(m.Handle);
@@ -210,6 +211,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
             if (field.GetTypicalFieldDefinition() is EcmaField f)
             {
                 module = f.Module;
+                definition = Definition(f.OwningType);
                 token = MetadataTokens.GetToken(f.Handle);
                 try
                 {
@@ -229,7 +231,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
             if (owner.GetTypeDefinition() is EcmaType t)
             {
                 module ??= t.Module;
-                definition = Definition(t);
+                if (definition.Length == 0) definition = Definition(t);
                 if (token == 0 && method == null && field == null)
                     token = MetadataTokens.GetToken(t.Handle);
             }

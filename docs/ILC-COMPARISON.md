@@ -71,3 +71,17 @@ ORDER BY windRows + ilcRows DESC;
 跨阶段的见证编号不能通用。扫描和最终阶段分别查询对应图，反射映射查 `final.dgml.maps.tsv`。WindAOT 的方法、类型使用自己的 ID，反射行按数据行号从 1 开始。运行 `python -B evaluation/wind_trace.py <closure目录> <方法ID>` 查询保留原因。更详细的证据见 [图查询](../evaluation/ILC-GRAPH.md)、[MSTAT 读取](../evaluation/MstatReader/README.md) 和 [最终图校核](../evaluation/ILC-AUDIT.md)。
 
 对不同构建的框架程序集，MVID 或令牌可能都不同。按程序集、嵌套声明、泛型元数、返回类型、参数和调用约定复核名义对应，另查修饰符、函数指针及重载歧义。不能将同名框架方法视为相同的输入 IL。
+
+### 保留原因和框架差异
+
+```powershell
+python -B evaluation/ilc_graph.py build "$run/observer/scan.dgml" "$run/scan.sqlite" --mode all
+python -B evaluation/closure_reasons.py "$run/sets/sets.sqlite" "$run/scan.sqlite" "$run/reasons.json"
+python -B evaluation/compare_framework.py "$run/project/generated/closure" "$run/observer" "$run/framework"
+```
+
+这里的 `--mode all` 对应上文的 `-Full`。用首次标记图时改为 `--mode first`。查询最终图时，用 `final.dgml` 建立另一份索引，并给 `closure_reasons.py` 传入 `--phase final`。工具核对索引与差分所用身份表的 SHA-256。
+
+`selected` 为每个独有方法定义选择一个见证。`nodes` 保留这些见证的上游子图，联合依赖会同时记录主条件和次条件。`directReasons` 按直接引入原因而非所有调用点计数。WindAOT 记录扫描栈外的请求，不会将它们臆断为应用入口。精查具体方法时还要结合分派、接收者和共享关系。
+
+框架对照的 `alignment.tsv` 按定义记录匹配方式、签名和注意事项。按 `id` 连到 `evidence.tsv`，可看实际行数和首个见证。`counts.tsv` 中 `both` 只统计双方都观察到且可唯一配对的定义。`review` 表示需要复核，`unpaired` 表示缺少可用的对应声明。ILC 只报告观察到的节点，因此这些分类不能作为框架 API 覆盖率。
