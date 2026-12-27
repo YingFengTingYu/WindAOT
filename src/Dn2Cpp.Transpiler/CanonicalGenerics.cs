@@ -86,6 +86,9 @@ internal enum RgctxSlotKind
     /// <summary>The exact SZArray of the sole argument of an array intrinsic's
     /// MethodSpec. The argument itself may be an array.</summary>
     MethodSpecArrayTypeInfo,
+    /// <summary>Address of a typed data-member pointer into Dn2CppThreadStatics.
+    /// No thread's block or field address appears in an rgctx table.</summary>
+    GcThreadStaticMember,
 }
 
 /// <summary>One runtime-generic-context slot of a canonical owner class: the

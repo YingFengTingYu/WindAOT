@@ -17,7 +17,7 @@ param(
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
-        'NullContext',
+        'SharedThreadStatics','SharedTypeQueries','NullContext',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
@@ -126,6 +126,41 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
                 throw "Unexpected array allocation sharing in $member."
             }
             $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
+        }
+    } elseif ($Name -in 'SharedThreadStatics','SharedTypeQueries') {
+        $types = @{}
+        foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
+            $types[$type.id] = $type.definition
+        }
+        $methods = @(Import-Csv "$generated/closure/methods.tsv" -Delimiter ([char]9) |
+            Where-Object { $_.canonical -eq '0' -and $_.reachable -eq '1' })
+        $expect = if ($Name -eq 'SharedThreadStatics') {
+            @{
+                'Local`1' = @{ Read=2; Write=2; Address=2; Buckets=2; SetBuckets=2; Exchange=0; Bind=0; Next=0 }
+                'Program' = @{ ReadInitialized=2 }
+            }
+        } else {
+            @{
+                'Probe`1' = @{ Primitive=8; NotBoolean=8; IsInt=8; Enum=0; Same=0 }
+                'Program' = @{ UseRaw=8 }
+                'System.Buffers.SharedArrayPool`1' = @{ Rent=6 }
+            }
+        }
+        foreach ($owner in $expect.Keys) {
+            foreach ($member in $expect[$owner].Keys) {
+                $entries = @($methods | Where-Object { $types[$_.owner] -ceq $owner -and $_.name -ceq $member })
+                $shared = @($entries | Where-Object { $_.sharedImpl -ne '0' })
+                $donors = @($shared.sharedImpl | Sort-Object -Unique)
+                if (!$entries.Count -or $shared.Count -ne $expect[$owner][$member] -or
+                    ($shared.Count -and $donors.Count -ge $shared.Count)) {
+                    throw "Unexpected generic sharing for $owner.$member."
+                }
+                $counts["$owner.$member"] = @{ entries=$entries.Count; shared=$shared.Count; bodies=$donors.Count }
+            }
+        }
+        $counts.descriptors = @(Select-String -LiteralPath $header -Pattern '^extern .* Dn2CppThreadStatics::\* const tlsm_').Count
+        if (!$counts.descriptors -or (Select-String -LiteralPath $header -Pattern 'tlsm_.*_(counter|typed);' -Quiet)) {
+            throw 'Expected thread-local member pointers only for fixed GC reference slots.'
         }
     } elseif ($Name -eq 'GvmFactories') {
         $owners = @{}
@@ -459,7 +494,9 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays') { $conversion += '--closure' }
+    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries') {
+        $conversion += '--closure'
+    }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
     Invoke-Build "$dir/convert.log" dotnet $conversion
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json

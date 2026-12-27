@@ -10058,7 +10058,7 @@ internal sealed partial class CppEmitter
             .Where(c => !IsOpaque(c) && !SkipsCanonicalMetadata(c))
             .SelectMany(c => c.Fields.Where(f => f.IsStatic && !f.IsLiteral))
             .Concat(_c.IntrinsicManagedStaticFields).Distinct().ToList();
-        if (statics.Count == 0)
+        if (statics.Count == 0 && _c.RgctxThreadStatics.Count == 0)
             return;
         o.Header.AppendLine("// ---- static fields ----");
         o.Data.AppendLine("// ---- static fields ----");
@@ -10117,6 +10117,28 @@ internal sealed partial class CppEmitter
             o.Header.AppendLine("{");
             o.Header.AppendLine("    return (Dn2CppThreadStatics*)dn2cpp_threadstatic_block((int32_t)sizeof(Dn2CppThreadStatics));");
             o.Header.AppendLine("}");
+        }
+        if (_c.RgctxThreadStatics.Count != 0)
+        {
+            if (!_c.RgctxThreadStatics.IsSubsetOf(gcThreadStatics))
+                throw new InvalidOperationException("rgctx: thread-static descriptor missing its GC field");
+            // The target compiler owns the representation and offset of a data
+            // member pointer. Only the descriptor object's address enters the
+            // table. Each use obtains the calling thread's live block.
+            o.Header.AppendLine("template<class T> inline T* dn2cpp_threadstatic_member(const void* descriptor)");
+            o.Header.AppendLine("{");
+            o.Header.AppendLine("    typedef T Dn2CppThreadStatics::* Member;");
+            o.Header.AppendLine("    const Member member = *static_cast<const Member*>(descriptor);");
+            o.Header.AppendLine("    return &(dn2cpp_threadstatics()->*member);");
+            o.Header.AppendLine("}");
+            foreach (var f in gcThreadStatics)
+            {
+                if (!_c.RgctxThreadStatics.Contains(f))
+                    continue;
+                string declaration = $"{CppTypes.FieldOf(f)} Dn2CppThreadStatics::* const {Compilation.ThreadStaticMemberSymbol(f)}";
+                o.Header.AppendLine($"extern {declaration};");
+                o.BeginDataBlock().AppendLine($"{declaration} = &Dn2CppThreadStatics::{f.CppStaticName};");
+            }
         }
         o.Header.AppendLine();
         o.Data.AppendLine();

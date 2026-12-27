@@ -134,6 +134,39 @@ internal sealed partial class MethodCompiler
             + $"(({result} (*)(Dn2CppObject*)){receiver}->type->vtable[{ClassSlotOperand(method)}])({receiver}))");
     }
 
+    // Match the actual single-assignment operands, never a static token
+    // copied through a conversion, local or control-flow join. A second
+    // placeholder operand or a different consumer keeps the original guard.
+    private (StackEntry Entry, int NextOffset)? _bareRgctxHandle;
+    private StackEntry? _bareRgctxType;
+
+    private bool ConsumesBareRgctxType(string name, MethodSignature<TypeDesc> sig, int depth)
+    {
+        if (_callSiteToken == 0 || _constrained is not null || sig.GenericParameterCount != 0
+            || sig.ReturnType is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
+            return false;
+        if (name is "op_Equality" or "op_Inequality")
+            return !_callIsVirtual && sig.Header.RawValue == 0 && sig.ParameterTypes is [var left, var right]
+                && Comp.AttrProvider.IsSystemType(left) && Comp.AttrProvider.IsSystemType(right)
+                && depth <= 2 && StackDepth >= 2
+                && Peek(3 - depth) is { CppType: "Dn2CppType*", TypeToken: { Kind: TypeKind.Primitive or TypeKind.Class } other }
+                && !Compilation.ContainsCanonPlaceholder(other) && !Compilation.ContainsGenericVar(other)
+                && Compilation.OpenGenericDefBacktickNameOf(other) is null
+                && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true)
+                    == (name == "op_Equality" ? TypeIdentityCall.OpEquality : TypeIdentityCall.OpInequality);
+        if (name != "get_IsPrimitive" || depth != 1 || sig.ParameterTypes.Length != 0
+            || sig.Header.RawValue != (byte)SignatureAttributes.Instance)
+            return false;
+        var token = SRME.EntityHandle(_callSiteToken);
+        EntityHandle owner = token.Kind switch
+        {
+            HandleKind.MethodDefinition => Reader.GetMethodDefinition((MethodDefinitionHandle)token).GetDeclaringType(),
+            HandleKind.MemberReference => Reader.GetMemberReference((MemberReferenceHandle)token).Parent,
+            _ => default,
+        };
+        return !owner.IsNil && Comp.TypeDefinitionOf(Module, owner)?.Module.AssemblyName is "System.Private.CoreLib" or "mscorlib";
+    }
+
     private bool TryEmitReflectionIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
         // Shared-body candidate: a typeof over a placeholder-bearing type rides the
@@ -164,6 +197,14 @@ internal sealed partial class MethodCompiler
                     // arm on them would deref the null.
                     if (tk.Kind is TypeKind.MDArray or TypeKind.ByRef or TypeKind.Pointer)
                         ThrowSharedTaint("type-identity", $"{declType}.{name} on {tk}");
+                    _stack[^i] = _stack[^i] with { TypeToken = null };
+                    continue;
+                }
+                if (declType == "System.Type" && ReferenceEquals(Peek(i), _bareRgctxType)
+                    && ConsumesBareRgctxType(name, sig, i))
+                {
+                    // Keep the real runtime Type and select the existing
+                    // runtime arm. The placeholder is no evidence for a fold.
                     _stack[^i] = _stack[^i] with { TypeToken = null };
                     continue;
                 }
@@ -236,6 +277,14 @@ internal sealed partial class MethodCompiler
                 var arg = Pop();
                 string type = EmbeddedTypeObjectExpr(arg) ?? $"dn2cpp_get_type_from_handle({arg.Expr})";
                 Push(StackKind.Ref, "Dn2CppType*", type, arg.TypeToken);
+                if (SharedTrial && _bareRgctxHandle is { } source && ReferenceEquals(arg, source.Entry)
+                    && _callSiteOffset == source.NextOffset && !_callIsVirtual && _constrained is null
+                    && sig.Header.RawValue == 0 && sig.GenericParameterCount == 0
+                    && sig.ParameterTypes[0] is ({ Kind: TypeKind.External, ExternalName: "System.RuntimeTypeHandle" }
+                        or { Kind: TypeKind.Class, Class.FullName: "System.RuntimeTypeHandle" })
+                    && Comp.AttrProvider.IsSystemType(sig.ReturnType)
+                    && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true) == TypeIdentityCall.GetTypeFromHandle)
+                    _bareRgctxType = Top;
                 _c.AddConservativeArraySearchType(arg.TypeToken);
                 return true;
             }

@@ -2677,11 +2677,11 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// class's static field: the per-instantiation storage address out of an
     /// rgctx slot keyed on the field token, preceded by the instantiation's
     /// first-use cctor guard (the <see cref="EnsureCctorBefore"/> ordering,
-    /// routed through a CctorEnsureFn slot on the same key). Thread-statics
-    /// have no stable address to table, so they taint.</summary>
+    /// routed through a CctorEnsureFn slot on the same key). For a supported
+    /// thread-static the table names a member of the current thread's block.</summary>
     private string RgctxStaticAddr(FieldInfo fld, int token)
     {
-        if (fld.IsThreadStatic)
+        if (fld.IsThreadStatic && !_c.CanShareThreadStatic(fld))
             ThrowSharedTaint("statics", $"{fld.DeclaringClass.FullName}.{fld.Name} (thread-static)");
         var cc = fld.DeclaringClass.DeclaredStaticCctor;
         if (cc is not null
@@ -2689,6 +2689,11 @@ internal sealed partial class MethodCompiler : IEvalStack
                 && _method.Name == ".cctor"
                 && (_method.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0))
             EmitCctorGuard($"((void(*)()){RgctxSlotAccess(RgctxSlotKind.CctorEnsureFn, token, "statics", fld.Name)})();");
+        if (fld.IsThreadStatic)
+        {
+            string member = RgctxSlotAccess(RgctxSlotKind.GcThreadStaticMember, token, "statics", fld.Name);
+            return $"dn2cpp_threadstatic_member<{CppTypes.FieldOf(fld)}>({member})";
+        }
         string addr = RgctxSlotAccess(RgctxSlotKind.StaticFieldAddr, token, "statics", fld.Name);
         // The rgctx slot is a void* to the real sf_ storage, so the cast must name the
         // slot's own width (CppTypes.FieldOf), not the int32-promoted stack model —
@@ -3754,6 +3759,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (SharedTrial && Compilation.ContainsCanonPlaceholder(fld.DeclaringClass))
                 {
                     Push(StackKind.Ptr, CppTypes.FieldOf(fld) + "*", RgctxStaticAddr(fld, insn.Token));
+                    if (fld.IsThreadStatic)
+                        Top = Top with { DirectStorage = CppTypes.FieldOf(fld) };
                     break;
                 }
                 EnsureCctorBefore(fld.DeclaringClass);
@@ -3827,11 +3834,15 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (SharedTrial && Compilation.ContainsCanonPlaceholder(fld.DeclaringClass))
                 {
                     PushFieldValue(fld, $"(*{RgctxStaticAddr(fld, insn.Token)})");
-                    break;
+                    if (!fld.IsThreadStatic)
+                        break;
                 }
-                EnsureCctorBefore(fld.DeclaringClass);
-                _c.NoteForceEmit(fld.DeclaringClass);
-                PushFieldValue(fld, fld.CppStaticAccess);
+                else
+                {
+                    EnsureCctorBefore(fld.DeclaringClass);
+                    _c.NoteForceEmit(fld.DeclaringClass);
+                    PushFieldValue(fld, fld.CppStaticAccess);
+                }
                 if (fld.Type is { Kind: TypeKind.Class or TypeKind.SZArray })
                     _stack[^1] = _stack[^1] with { StaticType = fld.Type };
                 if (fld.Type.Kind is TypeKind.SZArray or TypeKind.MDArray)
@@ -4127,6 +4138,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                     bool fromMethod = Compilation.IsGvmCall(_method) && target.IsCanonPlaceholder
                         && target.CanonAnyIndex < 0 && _c.WouldNeedRgctxParam(_method);
                     Push(StackKind.Ptr, "const Dn2CppTypeInfo*", slotTi!, fromMethod ? null : target);
+                    if (!fromMethod && target.IsCanonPlaceholder && target.CanonAnyIndex < 0)
+                        _bareRgctxHandle = (Top, insn.NextOffset);
                     break;
                 }
                 // typeof(value type) names its ti_ even when the struct is never used as a

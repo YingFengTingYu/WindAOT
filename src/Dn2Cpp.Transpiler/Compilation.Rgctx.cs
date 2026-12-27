@@ -1542,7 +1542,7 @@ internal sealed partial class Compilation
             IsCanonicalMethod,
             RgctxMethodUserLive,
             (owner, user, slot) => ResolveRgctxSlot(
-                owner.Module, user.Context, user.DeclaringClass, slot)));
+                owner.Module, user.Context, user.DeclaringClass, slot, owner.Context, owner.DeclaringClass)));
     private RgctxSystem? _rgctx;
 
     private readonly Dictionary<ClassInfo, string?> _rgctxAnchorSyms = new();
@@ -1566,8 +1566,7 @@ internal sealed partial class Compilation
         return ResolveRgctxSlot(
             owner.Module,
             new GenericContext(user.Context.TypeArgs, Array.Empty<TypeDesc>()),
-            user,
-            slot);
+            user, slot, owner.Context, owner);
     }
 
     /// <summary>Whether a grouped real instantiation can observe a runtime
@@ -2278,6 +2277,20 @@ internal sealed partial class Compilation
     /// a receiver).</summary>
     private bool RgctxMethodUserLive(MethodInfo user) => Reachable.Contains(user);
 
+    // Only fixed managed reference fields are eligible. A bare T, a value
+    // containing references, a runtime clone or a headerless storage adapter
+    // needs a separate proof of its access type. Keep the existing fallback.
+    internal bool CanShareThreadStatic(FieldInfo f) =>
+        !IsHotUpdate && !f.Handle.IsNil && f.IsStatic && !f.IsLiteral && f.IsGcRootedThreadStatic
+        && f.DeclaringClass.IntrinsicCppName is null && !ContainsGenericVar(f.DeclaringClass)
+        && !f.DeclaringClass.Context.TypeArgs.Any(ContainsCanonAny)
+        && !ContainsCanonPlaceholder(f.Type) && !ContainsGenericVar(f.Type)
+        && !CppEmitter.HasSignatureShape(f.Type) && f.Type.Kind != TypeKind.External
+        && IsReferenceArg(f.Type) && CppTypes.FieldOf(f) == CppTypes.Of(f.Type);
+
+    internal readonly HashSet<FieldInfo> RgctxThreadStatics = new();
+    internal static string ThreadStaticMemberSymbol(FieldInfo field) => "tlsm_" + field.CppStaticName;
+
     /// <summary>One slot's table entry for one group member: re-resolve the raw
     /// token under the member's real generic context (<paramref name="ctx"/> —
     /// class arguments only for a class-registry slot, the full class+method
@@ -2285,7 +2298,8 @@ internal sealed partial class Compilation
     /// references (so the symbols exist), and return the C++ expression.
     /// <paramref name="scope"/> is the member's declaring class, the resolution
     /// scope for member references.</summary>
-    private string ResolveRgctxSlot(Module module, GenericContext ctx, ClassInfo scope, RgctxSlot slot)
+    private string ResolveRgctxSlot(Module module, GenericContext ctx, ClassInfo scope, RgctxSlot slot,
+        GenericContext sharedContext, ClassInfo sharedScope)
     {
         var handle = SRME.EntityHandle(slot.Token);
         switch (slot.Kind)
@@ -2344,6 +2358,23 @@ internal sealed partial class Compilation
                 NoteForceEmit(rc);
                 ReachAllocatedType(rc);
                 return "&" + rc.CppTypeInfoName;
+            }
+            case RgctxSlotKind.GcThreadStaticMember:
+            {
+                // Verify the field definition and the exact T in T Block::*
+                // before erasing the descriptor object's address to const void*.
+                var (_, expected) = RgctxResolveField(module, handle, sharedContext, sharedScope);
+                var (cls, field) = RgctxResolveField(module, handle, ctx, scope);
+                if (!CanShareThreadStatic(expected) || !CanShareThreadStatic(field)
+                    || cls != field.DeclaringClass || ContainsCanonPlaceholder(cls)
+                    || cls.Module != expected.DeclaringClass.Module || field.Handle != expected.Handle
+                    || !SameTypeArg(field.Type, expected.Type) || CppTypes.FieldOf(field) != CppTypes.FieldOf(expected))
+                    throw new NotSupportedException("rgctx: thread-static field requires its closed body");
+                NoteForceEmit(cls);
+                ReachCctor(cls);
+                if (Phase == EmitPhase.Emission)
+                    RgctxThreadStatics.Add(field);
+                return "&" + ThreadStaticMemberSymbol(field);
             }
             case RgctxSlotKind.StaticFieldAddr:
             {
