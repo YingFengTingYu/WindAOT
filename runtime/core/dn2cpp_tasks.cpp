@@ -5670,13 +5670,26 @@ void dn2cpp_thread_sleep(int32_t ms)
     if (ms > 0)
         std::this_thread::sleep_for(std::chrono::milliseconds(ms));
     else
-        std::this_thread::yield(); // Sleep(0) yields the remainder of the time slice
+    {
+#ifdef _WIN32
+        // Use the zero-timeout sleep primitive explicitly. MSVC implements
+        // std::this_thread::yield with the processor-local SwitchToThread.
+        ::Sleep(0);
+#else
+        std::this_thread::yield();
+#endif
+    }
 }
 
 int32_t dn2cpp_thread_yield()
 {
+#if defined(_WIN32) && !defined(_WIN32_WCE) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0501)
+    return ::SwitchToThread() ? 1 : 0;
+#else
+    // Portable C++11 yield has no result indicating whether a switch occurred.
     std::this_thread::yield();
-    return 1; // Thread.Yield() reports whether it yielded; we always do
+    return 1;
+#endif
 }
 
 // Materialize a Thread object for a thread that never ran the trampoline (the

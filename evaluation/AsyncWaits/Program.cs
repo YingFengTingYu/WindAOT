@@ -31,6 +31,9 @@ internal static class Program
 
     private static void Validate()
     {
+        Thread.Sleep(0);
+        Thread.Sleep(TimeSpan.Zero);
+        Argument(() => Thread.Sleep(-2), "millisecondsTimeout", true);
         Task done = Task.CompletedTask;
         Task[] invalid = [done, null!];
         var canceled = new CancellationToken(true);
@@ -252,8 +255,18 @@ internal static class Program
         Console.WriteLine("cancel and enqueue conserve every item");
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (args is ["--yield-sample"])
+        {
+            // Scheduling determines the true count. Keep this diagnostic
+            // out of the byte-for-byte comparison of regular output.
+            int switched = 0;
+            for (int i = 0; i < 32768; ++i)
+                if (Thread.Yield()) ++switched;
+            Console.WriteLine(switched);
+            return;
+        }
         CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         Validate();
         Waits();

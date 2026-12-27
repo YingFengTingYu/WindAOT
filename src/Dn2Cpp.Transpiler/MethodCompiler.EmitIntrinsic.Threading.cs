@@ -279,10 +279,10 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", "dn2cpp_thread_yield()");
                 return true;
             // Thread.UninterruptibleSleep0() — the internal Thread.Sleep(0) the BCL's spin
-            // paths use to yield the current time slice. Route to the yield helper (its bool
-            // result is discarded); no interruptibility state to honor.
+            // paths use to yield the current time slice. Keep the sleep operation
+            // distinct from Thread.Yield on Windows.
             case ("System.Threading.Thread", "UninterruptibleSleep0"):
-                Emit("dn2cpp_thread_yield();");
+                Emit("dn2cpp_thread_sleep(0);");
                 return true;
             case ("System.Threading.Thread", "SpinWait"):
                 Pop(); // iterations — a hint; nothing to do

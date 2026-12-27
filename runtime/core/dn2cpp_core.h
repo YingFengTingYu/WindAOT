@@ -6842,7 +6842,7 @@ void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg);// Thread.Sta
 void dn2cpp_thread_join(Dn2CppThread* t);                          // Thread.Join()
 int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms);  // Thread.Join(int/TimeSpan): 1=joined, 0=timeout
 void dn2cpp_thread_sleep(int32_t ms);                             // Thread.Sleep(int)
-int32_t dn2cpp_thread_yield();                                    // Thread.Yield() (always returns 1)
+int32_t dn2cpp_thread_yield();                                    // Thread.Yield()
 Dn2CppThread* dn2cpp_thread_current();                            // Thread.CurrentThread
 int32_t dn2cpp_thread_managed_id(Dn2CppThread* t);               // ManagedThreadId
 int32_t dn2cpp_thread_is_alive(Dn2CppThread* t);                 // IsAlive
