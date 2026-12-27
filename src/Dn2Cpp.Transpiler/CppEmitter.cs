@@ -984,12 +984,24 @@ internal sealed partial class CppEmitter
         _c.BeginCallSymbolAudit();
         if (!_hotUpdateBase)
             _c.EmittedClassVtableLayout = new ClassVtableLayout();
+        if (splitBytes > 0 && _backend is ConsoleBackend && _c.SharedGenericsEnabled
+            && !_hotUpdateBase && !_c.IsHotUpdate && !_c.ObfuscationEnabled)
+            _classContexts = new ClassContextTables();
         var forceInlineGraph = _c.ForceInlineGraph = new ForceInlineGraph();
         CompileReachableBodies(_literals, EmitBody, compiledMethods, diagnostics: null);
         // Bodies can retain further interface types through signatures and fields.
         // Close their callable defaults before freezing the defined-symbol set.
         while (_hotUpdateBase && _c.ReachPatchCallableInterfaceBodies(ComputeEmitted().ToList()))
             CompileReachableBodies(_literals, EmitBody, compiledMethods, diagnostics: null);
+        if (_classContexts is { } contexts)
+        {
+            if (inlineCppBodies.Count == 0 && !compiledMethods.Any(static m =>
+                    m.UnmanagedEntryPoint?.StartsWith(ClassContextTables.Prefix, StringComparison.Ordinal) == true))
+                contexts.Plan(_c);
+            foreach (var (method, body) in contexts.Forwarders)
+                EmitBody(method, RgctxForwarderBody(method, body));
+            contexts.Forwarders.Clear();
+        }
         factories?.Finish(compiledMethods, WriteBody);
         factories = null;
         _c.ForceInlineGraph = null;
@@ -2155,7 +2167,7 @@ internal sealed partial class CppEmitter
     /// implementation emits under its own symbol: forward every argument plus
     /// this instantiation's rgctx table. Keeps a per-instantiation function
     /// with the original signature at every indirection boundary.</summary>
-    private static string RgctxForwarderBody(MethodInfo m, MethodInfo impl)
+    private string RgctxForwarderBody(MethodInfo m, MethodInfo impl)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"// {MethodCompiler.SingleLineComment(m.DeclaringClass.FullName)}::{MethodCompiler.SingleLineComment(m.Name)} -> shared body + this instantiation's rgctx table");
@@ -2202,7 +2214,7 @@ internal sealed partial class CppEmitter
         // A generic-method instantiation appends its own per-method table (its
         // method arguments are not derivable from the class); a class-grouped
         // method appends its class's table.
-        args.Add("rgctx_" + (m.NameSuffix != "" ? m.CppName : m.DeclaringClass.CppName));
+        args.Add(ContextAddress("rgctx_" + (m.NameSuffix != "" ? m.CppName : m.DeclaringClass.CppName)));
         const string noInlineCall = "DN2CPP_NOINLINE_CALL ";
         string attribute = noInline ? noInlineCall : "";
         string call = $"{impl.CppName}({string.Join(", ", args)})";
@@ -3144,8 +3156,16 @@ internal sealed partial class CppEmitter
                             if (m.SharedImpl is { } fwdImpl)
                             {
                                 _c.ForceInlineGraph?.Record(m, fwdImpl);
-                                string fwd = RgctxForwarderBody(m, fwdImpl);
-                                emitBody?.Invoke(m, fwd);
+                                // Class slot counts can grow until the last fill.
+                                // Hold only the two descriptors for deferred entries.
+                                if (_classContexts is not null && m.NameSuffix == ""
+                                    && ClassContextTables.Candidate(m.DeclaringClass))
+                                    _classContexts.Forwarders.Add((m, fwdImpl));
+                                else
+                                {
+                                    string fwd = RgctxForwarderBody(m, fwdImpl);
+                                    emitBody?.Invoke(m, fwd);
+                                }
                                 compiledMethods.Add(m);
                                 _c.RgctxForwarderCount++;
                                 continue;

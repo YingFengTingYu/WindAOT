@@ -139,6 +139,8 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 拆分导出时，部分带嵌套泛型实参的类型按编译单元组成只读数组，每张表最多 512 行。生成的 C++ 直接取数组元素地址。每个封闭类型仍有自己的类型记录和 `System.Type` 对象。启用热更新、混淆或内联 C++ 时，转换器继续使用独立类型符号。带 `--closure` 的导出如果使用了分表，可以在 `type-layout.tsv` 中查到原符号、表名和行号。
 
+带终结器的类型单独放置，避免函数指针转换导致同一张表中的其他记录也要在启动时初始化。带复合实参的类字典可以排进同一块连续存储。每个类保留独立的起始地址和完整的槽序列，包括未使用的槽。方法字典仍有各自的符号。
+
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
 以下命令将相关用例作为一批运行，复用上文构建的运行库。部分用例还在 `generic-output.json` 中记录共享方法、元数据表和字典的检查结果。`NullContext` 在测试输出目录内生成独立的 IL 副本，让 CoreCLR 和转译器执行同样的普通 `call` 指令，核对空接收者分支上的副作用和异常时机。

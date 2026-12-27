@@ -144,6 +144,8 @@ internal sealed partial class CppEmitter
     // signature-template slots must still be searched in normal registry order.
     private readonly Dictionary<string, string?> _aotGenericRegistryDefinitions = new(StringComparer.Ordinal);
     private TypeInfoTables? _typeInfoTables;
+    private ClassContextTables? _classContexts;
+    private string ContextAddress(string expr) => _classContexts?.Address(expr) ?? expr;
 
     private void EmitTypeInfo(StringBuilder sb, string symbol, TypeMetadata data, bool writable = false)
     {
@@ -208,6 +210,10 @@ internal sealed partial class CppEmitter
             coldHandle,
         };
         string initializer = $"{{ {string.Join(", ", hot)} }}";
+        // The cast between finalizer signatures is not a C++11 constant
+        // expression. MSVC otherwise initializes the entire array at startup.
+        if (data.FinalizeFn != "nullptr")
+            _typeInfoTables?.KeepIndividual(symbol, _typeTableDeclarations);
         if (!writable && _typeInfoTables?.Defer(symbol, initializer) == true)
             return;
         string qualifier = writable ? "" : "const ";

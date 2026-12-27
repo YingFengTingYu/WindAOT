@@ -76,8 +76,34 @@ static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Dispatch(Base value) => value.Read();
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static T At<T>(IList<T> items, int index) => items[index];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static object? AtUntyped(System.Collections.IList items, int index) => items[index];
+
+    static void Lists()
+    {
+        var a = new First();
+        var b = new Second();
+        IReadOnlyList<First> many = [new First(), a];
+        IReadOnlyList<Second> one = [b];
+        var source = (IList<First>)many;
+        var wrapped = new System.Collections.ObjectModel.ReadOnlyCollection<First>(source);
+        if (!ReferenceEquals(At(source, 1), a) || !ReferenceEquals(At((IList<Second>)one, 0), b)
+            || !ReferenceEquals(AtUntyped(wrapped, 1), a))
+            throw new Exception("An indexer lost its concrete receiver.");
+        // Arrays admit a covariant collection cast. Ordinary implementations
+        // of the invariant IList<T> interface do not acquire that conversion.
+        object array = new First[] { a };
+        if (!ReferenceEquals(At((IList<object>)array, 0), a)
+            || many is IList<object> || one is IList<object>)
+            throw new Exception("An array rule escaped into ordinary interface dispatch.");
+    }
+
     static void Main()
     {
+        Lists();
         var first = new Factory<First>();
         var second = new Factory<Second>();
         var third = new Factory<Third>();

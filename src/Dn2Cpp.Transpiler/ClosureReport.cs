@@ -87,6 +87,13 @@ internal sealed class ClosureReport : IDisposable
     internal void TypeInfoLayout(TypeInfoTables layout) =>
         layout.WriteLayout(Open("type-layout", "symbol\ttable\trow"));
 
+    internal void ContextLayout(Dictionary<string, (int Block, int Start, int Count)> slices)
+    {
+        var writer = Open("context-layout", "symbol\ttable\tstart\tcount");
+        foreach (var (symbol, slice) in slices.OrderBy(x => x.Value.Block).ThenBy(x => x.Value.Start))
+            writer.WriteLine($"{symbol}\t{ClassContextTables.Prefix}{slice.Block}\t{slice.Start}\t{slice.Count}");
+    }
+
     internal void InactiveSlot(ClassInfo owner, RgctxSlot slot, int readerCount)
     {
         _inactiveSlots ??= Open("inactive-slots", "module\towner\tkind\ttoken\tcheckedMethods");

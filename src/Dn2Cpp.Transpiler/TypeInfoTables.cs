@@ -48,6 +48,18 @@ internal sealed class TypeInfoTables
         return true;
     }
 
+    // The finalizer expression is known only after resolving the effective
+    // override. Keep its real function address for reflection and isolate any
+    // dynamic initialization from unrelated rows in the same translation unit.
+    internal void KeepIndividual(string symbol, StringBuilder declarations)
+    {
+        if (!_positions.Remove(symbol, out var position))
+            return;
+        if (position.Table != -1)
+            throw new InvalidOperationException("Late type-info layout change " + symbol);
+        declarations.AppendLine($"extern const Dn2CppTypeInfo {symbol};");
+    }
+
     internal int TakeDeferredChars()
     {
         int chars = _scheduledChars;

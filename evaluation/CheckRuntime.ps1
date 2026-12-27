@@ -175,6 +175,28 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             ($tables.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum -ne $map.Count) {
             throw 'Missing closed class records.'
         }
+        $finalizers = @(Select-String -LiteralPath $header -Pattern '^extern const Dn2CppTypeInfo ti_(Releasable|Derived)_Ginst')
+        if ($finalizers.Count -ne 3 -or ($map | Where-Object symbol -CMatch '^ti_(Releasable|Derived)_Ginst')) {
+            throw 'A finalizer could move the whole type table to startup initialization.'
+        }
+        $contexts = @(Import-Csv "$generated/closure/context-layout.tsv" -Delimiter ([char]9))
+        $cells = @($contexts | Where-Object symbol -CLike 'rgctx_Cell_Ginst*')
+        if ($cells.Count -ne 6 -or ($cells | Where-Object count -ne '2')) {
+            throw 'Each Cell needs distinct dictionary entries for the field and array.'
+        }
+        foreach ($group in $contexts | Group-Object table) {
+            $offset = 0
+            foreach ($slice in $group.Group) {
+                if ([int]$slice.start -ne $offset -or [int]$slice.count -le 0) {
+                    throw 'Overlapping or incomplete class dictionary placement.'
+                }
+                $offset += [int]$slice.count
+            }
+            if ($offset -gt 1024 -or !(Select-String -LiteralPath $header -SimpleMatch "extern const void* const $($group.Name)[$offset];" -Quiet)) {
+                throw 'Mismatched dictionary block size.'
+            }
+        }
+        $counts.contexts = $contexts.Count
         $counts.rows = $map.Count
         $counts.tables = $tables.Count
         $counts.units = $units.Count
@@ -196,6 +218,14 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($methods | Where-Object { $_.owner -eq $cold[0].id -and $_.reachable -eq '1' }) {
             throw 'The generic dictionary reached a method of the unconstructed wrapper.'
         }
+        $indexers = @($methods | Where-Object {
+            $_.module -eq '0' -and $_.canonical -eq '0' -and $_.reachable -eq '1' -and
+            $_.name -ceq 'System.Collections.Generic.IList<T>.get_Item'
+        })
+        if (@($indexers.owner | Sort-Object -Unique).Count -ne 2) {
+            throw 'Both compiler-created list implementations need their live indexer.'
+        }
+        $counts.listIndexers = $indexers.Count
         $factory = @(Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9) |
             Where-Object { $_.owner.StartsWith('[GenericConstruction]Factory`1[') })
         $expected = @{ Make=3; Rare=2; Relay=2; Left=1; Right=1; Mixed=0; Redirect=0; FromBranch=0; Choose=0 }

@@ -2195,11 +2195,14 @@ internal sealed partial class CppEmitter
                 {
                     foreach (var e in entries)
                         _e.RequireRenderedTypeInfoDefined(e, "rgctx type slot", user);
+                    _rgctxTableSyms.Add(user);
+                    if (_e._classContexts?.Contains("rgctx_" + user.CppName) == true)
+                        continue;
                     _o.Header.AppendLine($"extern const void* const rgctx_{user.CppName}[];");
                     _o.BeginDataBlock().AppendLine($"const void* const rgctx_{user.CppName}[] = {{ "
-                        + string.Join(", ", entries.Select(e => $"(const void*)({e})")) + " };");
-                    _rgctxTableSyms.Add(user);
+                        + string.Join(", ", entries.Select(e => $"(const void*)({_e.ContextAddress(e)})")) + " };");
                 }
+                _e._classContexts?.Emit(_o, _c.ClosureReport);
                 // Method-dimension tables: one per real generic-method
                 // instantiation bound to a context-using shared body. Never wired
                 // into a type-info (method context is not receiver-derivable) —
@@ -2213,7 +2216,7 @@ internal sealed partial class CppEmitter
                             user.DeclaringClass);
                     _o.Header.AppendLine($"extern const void* const rgctx_{user.CppName}[];");
                     _o.BeginDataBlock().AppendLine($"const void* const rgctx_{user.CppName}[] = {{ "
-                        + string.Join(", ", entries.Select(e => $"(const void*)({e})")) + " };");
+                        + string.Join(", ", entries.Select(e => $"(const void*)({_e.ContextAddress(e)})")) + " };");
                     methodTables++;
                 }
                 _c.RgctxTableCount = _rgctxTableSyms.Count + methodTables;
@@ -5598,7 +5601,7 @@ internal sealed partial class CppEmitter
             var (nestedExpr, nestedCount) = NestedTypeTable(cls.Module, cls.Handle, cls.CppName);
             // Trailing rgctx member: the grouped instantiation's slot table
             // (see the rgctx tables above); every other type leaves it null.
-            string rgctxExpr = _rgctxTableSyms.Contains(cls) ? $"rgctx_{cls.CppName}" : "nullptr";
+            string rgctxExpr = _rgctxTableSyms.Contains(cls) ? _e.ContextAddress($"rgctx_{cls.CppName}") : "nullptr";
             var (tIlAttrs, tToken) = TypeIlMeta(cls);
             int activation = ActivationBits(cls);
             string? ensure = ReflectionInitializer(cls);
