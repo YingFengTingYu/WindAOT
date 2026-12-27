@@ -5,7 +5,7 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private readonly List<ClassInfo> _allocatedTypeOrder = new();
-    private readonly Dictionary<DispatchKey, List<ClassInfo>> _dispatchReceivers = new();
+    private readonly Dictionary<DispatchKey, List<int>> _dispatchReceivers = new();
     private int _dispatchReceiverCursor;
     private int _dispatchInterfaceVersion;
     private bool _dispatchProvisional;
@@ -13,7 +13,8 @@ internal sealed partial class Compilation
     private long _virtualIndexFallbacks;
     private long _genericVirtualCandidatePairs;
 
-    private readonly record struct DispatchKey(int Module, TypeDefinitionHandle Handle, ClassInfo? Exact);
+    private readonly record struct DispatchKey(int Module, TypeDefinitionHandle Handle, ClassInfo? Exact, bool ObjectArray = false);
+    private readonly record struct DispatchQuery(DispatchKey Primary, DispatchKey? Additional = null);
 
     private static DispatchKey DispatchDefinition(ClassInfo cls) => new(cls.Module.Index, cls.Handle, null);
 
@@ -21,27 +22,53 @@ internal sealed partial class Compilation
     // definition lookup for class GVMs, which can target runtime template levels.
     // Reference arrays have an additional erased/covariant path even for the
     // invariant IList<T> and ICollection<T> interfaces implemented by the adapter.
-    private DispatchKey DispatchLookup(ClassInfo owner, bool generic = false)
+    private DispatchQuery DispatchLookup(ClassInfo owner, bool generic = false)
     {
-        if (owner.Context.TypeArgs.Length == 0 || owner.Handle.IsNil || generic && !owner.IsInterface
-            || owner.IsInterface && (GenericVarianceMask(owner) != 0 || GenericDefFullName(owner) is
-                "System.Collections.Generic.IList" or "System.Collections.Generic.ICollection"
-                or "System.Collections.Generic.IReadOnlyList" or "System.Collections.Generic.IReadOnlyCollection"
-                or "System.Collections.Generic.IEnumerable" or "System.Collections.Generic.IEnumerator"))
-            return DispatchDefinition(owner);
-        return new(owner.Module.Index, owner.Handle, owner);
+        var family = DispatchDefinition(owner);
+        if (owner.Context.TypeArgs.Length == 0 || owner.Handle.IsNil || generic && !owner.IsInterface)
+            return new(family);
+        var exact = family with { Exact = owner };
+        if (!owner.IsInterface) return new(exact);
+        int variance = GenericVarianceMask(owner);
+        bool array = !generic && GenericDefFullName(owner) is
+            "System.Collections.Generic.IList" or "System.Collections.Generic.ICollection"
+            or "System.Collections.Generic.IReadOnlyList" or "System.Collections.Generic.IReadOnlyCollection"
+            or "System.Collections.Generic.IEnumerable" or "System.Collections.Generic.IEnumerator";
+        if (variance == 0 && !array) return new(exact);
+        if (owner.Context.TypeArgs is not [var argument]) return new(family);
+
+        // Variance cannot convert value arguments. Covariance into a sealed
+        // reference type can only match that same type. A delegate or array
+        // can itself be variant, and a contravariant slot can accept a base.
+        if (argument.IsCanonPlaceholder || argument.Class is { ShapeReady: false })
+            return new(family);
+        if (!IsReferenceArg(argument)) return new(exact);
+        if (variance == VarianceContravariant || argument.IsObject ||
+            !(argument.IsString || argument.Class is { IsSealed: true, IsDelegate: false, IsInterface: false }))
+            return new(family);
+        // The object array adapter can also serve an all-reference request
+        // even when the requested interface is invariant.
+        return array ? new(exact, family with { ObjectArray = true }) : new(exact);
     }
 
     private List<DispatchKey> ReceiverDefinitions(ClassInfo cls, out bool complete)
     {
         var definitions = new List<DispatchKey>();
         var seen = new HashSet<DispatchKey>();
+        bool objectArray = cls.Context.TypeArgs is [{ IsObject: true, IsCanonPlaceholder: false }]
+            && GenericDefFullName(cls) == "Dn2Cpp.Runtime.SZArrayEnumerable";
         void Index(ClassInfo owner)
         {
             var family = DispatchDefinition(owner);
             if (seen.Add(family)) definitions.Add(family);
-            var exact = DispatchLookup(owner);
-            if (exact.Exact != null && seen.Add(exact)) definitions.Add(exact);
+            if (owner.Context.TypeArgs.Length == 0) return;
+            var exact = family with { Exact = owner };
+            if (seen.Add(exact)) definitions.Add(exact);
+            if (objectArray && owner.IsInterface)
+            {
+                var erased = family with { ObjectArray = true };
+                if (seen.Add(erased)) definitions.Add(erased);
+            }
         }
         for (var b = cls; b is not null; b = b.BaseClass)
             Index(b);
@@ -63,19 +90,20 @@ internal sealed partial class Compilation
         }
         while (_dispatchReceiverCursor < _allocatedTypeOrder.Count)
         {
-            var cls = _allocatedTypeOrder[_dispatchReceiverCursor++];
+            int index = _dispatchReceiverCursor++;
+            var cls = _allocatedTypeOrder[index];
             var definitions = ReceiverDefinitions(cls, out bool complete);
             _dispatchProvisional |= !complete;
             foreach (var definition in definitions)
             {
                 if (!_dispatchReceivers.TryGetValue(definition, out var receivers))
-                    _dispatchReceivers.Add(definition, receivers = new List<ClassInfo>());
-                receivers.Add(cls);
+                    _dispatchReceivers.Add(definition, receivers = new List<int>());
+                receivers.Add(index);
             }
         }
     }
 
-    private List<ClassInfo> DispatchReceivers(DispatchKey lookup)
+    private List<ClassInfo> DispatchReceivers(DispatchQuery lookup)
     {
         IndexDispatchReceivers();
         // A pending inherited interface can add another definition when its shape
@@ -85,8 +113,22 @@ internal sealed partial class Compilation
             _virtualIndexFallbacks++;
             return _allocatedTypeOrder.ToList();
         }
-        return _dispatchReceivers.TryGetValue(lookup, out var receivers)
-            ? receivers.ToList() : new List<ClassInfo>();
+        var direct = _dispatchReceivers.GetValueOrDefault(lookup.Primary);
+        var additional = lookup.Additional is { } extra ? _dispatchReceivers.GetValueOrDefault(extra) : null;
+        int count = direct?.Count ?? 0, others = additional?.Count ?? 0;
+        var result = new List<ClassInfo>(count + others);
+        // Both lists are sorted by allocation order. Preserve it on the slow
+        // path as well, independent of which edge satisfied the condition.
+        int i = 0, j = 0;
+        while (i < count || j < others)
+        {
+            int x = i < count ? direct![i] : int.MaxValue;
+            int y = j < others ? additional![j] : int.MaxValue;
+            if (x <= y) i++;
+            if (x >= y) j++;
+            result.Add(_allocatedTypeOrder[Math.Min(x, y)]);
+        }
+        return result;
     }
 
     // The reachability walk can fall back to every allocation while the index
@@ -100,7 +142,7 @@ internal sealed partial class Compilation
             || !_dispatchReceivers.TryGetValue(DispatchDefinition(declaration.DeclaringClass), out var receivers)
             || receivers.Count is < 1 or > 3)
             return null;
-        var ordered = receivers.ToList();
+        var ordered = receivers.Select(i => _allocatedTypeOrder[i]).ToList();
         ordered.Sort(ClassInfo.CompareByOrder);
         return ordered;
     }
@@ -133,8 +175,10 @@ internal sealed partial class Compilation
             var key = (owner.Module.AssemblyName, owner.Handle.IsNil ? owner.FullName : GenericDefFullName(owner),
                 System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(owner.Handle), generic);
             var row = rows.GetValueOrDefault(key);
-            rows[key] = (row.Uses + 1, row.Full + Count(DispatchDefinition(owner)),
-                row.Indexed + Count(DispatchLookup(owner, generic)));
+            var query = DispatchLookup(owner, generic);
+            int matched = Count(query.Primary);
+            if (!_dispatchProvisional && query.Additional is { } extra) matched += Count(extra);
+            rows[key] = (row.Uses + 1, row.Full + Count(DispatchDefinition(owner)), row.Indexed + matched);
         }
         var report = new System.Text.StringBuilder();
         report.AppendLine("assembly\ttype\ttoken\tkind\tslots\tdefinitionPairs\tindexedPairs");

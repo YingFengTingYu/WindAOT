@@ -82,10 +82,16 @@ foreach ($mode in 'trimmed','untrimmed') {
 Write-Output 'PASS receiver and slot reachability, module initializer and native callback roots'
 
 Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
-$families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t" |
-    Where-Object assembly -eq 'DispatchFamilies'
-foreach ($type in 'Reader','IInvariant') {
-    $rows = @($families | Where-Object type -eq $type)
+$families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t"
+foreach ($type in 'Reader','IInvariant','IFactory','System.Collections.Generic.IList',
+    'System.Collections.Generic.ICollection','System.Collections.Generic.IEnumerable','System.Collections.Generic.IEnumerator') {
+    $assembly = if ($type.StartsWith('System.')) { 'System.Private.CoreLib' } else { 'DispatchFamilies' }
+    $rows = @($families | Where-Object { $_.assembly -eq $assembly -and $_.type -eq $type -and $_.kind -eq 'virtual' })
+    if ($type -eq 'IInvariant') {
+        $gvm = @($families | Where-Object { $_.assembly -eq $assembly -and $_.type -eq $type -and $_.kind -eq 'gvm' })
+        if (!$gvm.Count) { throw 'Missing generic virtual method dispatch.' }
+        $rows += $gvm
+    }
     if (!$rows.Count -or ($rows | Where-Object {
         [long]$_.indexedPairs -eq 0 -or [long]$_.indexedPairs -ge [long]$_.definitionPairs
     })) { throw "Unfiltered closed dispatch family $type." }

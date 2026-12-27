@@ -11,9 +11,31 @@ Console.WriteLine(Call(new LongReader(), 31L));
 Console.WriteLine(Produce(new Producer<Leaf>(new Leaf())));
 Console.WriteLine(Consume(new Consumer<Root>()));
 Console.WriteLine(Nested(new Producer<IFactory<Leaf>>(new Producer<Leaf>(new Leaf()))));
+Console.WriteLine(Exact(new Producer<int>(44)));
+Console.WriteLine(Exact(new Producer<Leaf>(new Leaf())).Value);
 IList<object> array = (IList<object>)(object)new string[] { "covariant" };
 Console.WriteLine(array[0]);
 Console.WriteLine(((ICollection<object>)array).Count);
+Console.WriteLine(First<string>(new string[] { "sealed" }));
+Console.WriteLine(First<int>(new int[] { 42 }));
+Console.WriteLine(First<Leaf>(new Leaf[] { new Leaf() }).Value);
+Console.WriteLine(First<Root>((IList<Root>)(object)new Leaf[] { new Leaf() }).Value);
+Console.WriteLine(First<Leaf>(new List<Leaf> { new Leaf() }).Value);
+Console.WriteLine(Enumerate(new string[] { "erased" }));
+Console.WriteLine(Enumerate(new List<string> { "concrete" }));
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static T Exact<T>(IFactory<T> source) => source.Create();
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static T First<T>(IList<T> values) => values.Count == 1 ? values[0] : throw new Exception();
+
+[MethodImpl(MethodImplOptions.NoInlining)]
+static string Enumerate(IEnumerable<string> values)
+{
+    using var iter = values.GetEnumerator();
+    return iter.MoveNext() ? iter.Current : throw new Exception();
+}
 
 [MethodImpl(MethodImplOptions.NoInlining)]
 static void Report<T>(IInvariant<T> instance, T value)

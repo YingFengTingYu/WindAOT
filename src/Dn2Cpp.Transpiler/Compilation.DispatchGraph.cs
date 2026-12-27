@@ -134,19 +134,20 @@ internal sealed partial class Compilation
 
         internal readonly record struct Use(MethodInfo Method, GvmDispatch? Generic, int Order);
 
-        private sealed class Enabled(Family owner, Use use) : Fact
+        private sealed class Enabled(Family owner, Family? additional, Use use) : Fact
         {
             protected override string GetName(ReachabilityGraph context) => "Dispatch: " + use.Method.CppName;
             protected override void OnMarked(ReachabilityGraph context)
             {
                 owner.Active.Add(use);
+                additional?.Active.Add(use);
                 context._activated++;
             }
         }
 
-        private sealed class Slot(Family owner, Use use) : Fact
+        private sealed class Slot(Family owner, Family? additional, Use use) : Fact
         {
-            internal readonly Enabled Target = new(owner, use);
+            internal readonly Enabled Target = new(owner, additional, use);
             public override bool HasConditionalStaticDependencies => true;
             protected override string GetName(ReachabilityGraph context) => "Virtual use: " + use.Method.CppName;
             public override void AddStaticDependencies(DependencySink sink, ReachabilityGraph context) =>
@@ -155,6 +156,8 @@ internal sealed partial class Compilation
             public override void AddConditionalDependencies(DependencySink sink, ReachabilityGraph context)
             {
                 sink.AddConditional(Target, owner, "A compatible receiver was constructed");
+                if (additional != null)
+                    sink.AddConditional(Target, additional, "Reference array adapter");
                 if (!owner.Marked)
                     sink.AddConditional(Target, context._incomplete, "Defer precise matching to the resolver");
             }
@@ -162,19 +165,20 @@ internal sealed partial class Compilation
 
         // Publish one new fact at a time. Resolver callbacks occur after the
         // graph has drained, so a callback can itself discover a new fact.
-        internal bool UseSlot(DispatchKey lookup, MethodInfo method, GvmDispatch? generic = null)
+        internal bool UseSlot(DispatchQuery lookup, MethodInfo method, GvmDispatch? generic = null)
         {
             var use = new Use(method, generic, _uses.Count);
             _uses.Add(use);
-            var slot = new Slot(FamilyOf(lookup), use);
+            var slot = new Slot(FamilyOf(lookup.Primary),
+                lookup.Additional is { } extra ? FamilyOf(extra) : null, use);
             Require(slot, generic == null ? "Virtual or interface call" : "Generic virtual call");
             _graph.ProcessPendingNodes();
             return slot.Target.Marked;
         }
 
-        internal void AddInterface(DispatchKey lookup)
+        internal void AddInterface(DispatchQuery lookup)
         {
-            Require(FamilyOf(lookup), "Runtime-provided interface");
+            Require(FamilyOf(lookup.Primary), "Runtime-provided interface");
             _graph.ProcessPendingNodes();
         }
 
