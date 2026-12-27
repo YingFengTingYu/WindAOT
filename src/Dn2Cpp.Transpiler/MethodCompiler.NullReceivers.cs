@@ -9,6 +9,9 @@ internal sealed partial class MethodCompiler
     // the slot's address.
     private bool _keepsReceiver;
     private bool _receiverNeverNull;
+    // Nullability at a join is weaker than object identity. Only an actual
+    // load from the fixed receiver slot can certify a dictionary transfer.
+    private StackEntry? _lastThisLoad;
     private int _entryFieldRead = -1;
     private HashSet<int>? _testedLoads;
     private HashSet<int>? _directArgumentLoads;
@@ -47,7 +50,11 @@ internal sealed partial class MethodCompiler
         else
             PushVar(arg);
         if (index == 0 && _keepsReceiver)
+        {
             Top = Top with { Receiver = _receiverNeverNull ? ReceiverFact.NonNull : ReceiverFact.Own };
+            if (SharedDirectCallees is not null)
+                _lastThisLoad = Top;
+        }
     }
 
     private void FinishEntryFieldRead(int offset, ClassInfo owner, FieldInfo field, StackEntry receiver)

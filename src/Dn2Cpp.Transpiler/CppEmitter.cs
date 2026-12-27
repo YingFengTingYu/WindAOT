@@ -45,7 +45,7 @@ internal sealed partial class CppEmitter
     {
         internal string? Body;
         internal Exception? Error;
-        internal List<(MethodInfo Callee, bool RgctxPassable, int ForwardToken)>? SharedDirectCallees;
+        internal List<SharedCall>? SharedDirectCallees;
     }
 
     /// <summary>A resident, bounded worker set used by one body-compilation round.
@@ -2458,7 +2458,7 @@ internal sealed partial class CppEmitter
             {
                 mc.SharedTrial = true;
                 if (planning)
-                    mc.SharedDirectCallees = new List<(MethodInfo, bool, int)>();
+                    mc.SharedDirectCallees = new List<SharedCall>();
             }
             string body = mc.Compile();
             if (!planning)
@@ -2828,6 +2828,8 @@ internal sealed partial class CppEmitter
                 // another round, whose fill resolves them.
                 if (planning && _c.RegisterRgctxForwardingSlots())
                     continue;
+                if (!planning)
+                    _c.ValidateInactiveSlots();
                 break;
             }
             // Compile in a content-derived order: three numberings are handed out by first
@@ -3160,7 +3162,7 @@ internal sealed partial class CppEmitter
                                 var mc = new MethodCompiler(_c, m, literals, _backend, NullReceiverDictionaryChecks(m))
                                 {
                                     SharedTrial = true,
-                                    SharedDirectCallees = planning ? new List<(MethodInfo, bool, int)>() : null,
+                                    SharedDirectCallees = planning ? new List<SharedCall>() : null,
                                 };
                                 if (planning)
                                 {

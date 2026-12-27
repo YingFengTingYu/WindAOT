@@ -67,9 +67,11 @@ internal sealed partial class Compilation
         // Slot fill must never introduce a target for an uncalled path. Verify
         // the actual lowering of this same IL instruction in every live owner.
         if (!_sharedDelegateSites.TryGetValue((sharedScope, token), out var site)
-            || !scope.MembersReady || !scope.MethodByTemplate.TryGetValue(site.Caller.Handle, out var caller)
-            || !Reachable.Contains(caller)
-            || !_plainDelegateLoads.TryGetValue((caller, site.Offset), out var load)
+            || !scope.MembersReady || !scope.MethodByTemplate.TryGetValue(site.Caller.Handle, out var caller))
+            throw new NotSupportedException("rgctx: unknown delegate binding site");
+        if (!Reachable.Contains(caller))
+            throw new UnreachedClassSlotException("rgctx: no reached delegate binding site");
+        if (!_plainDelegateLoads.TryGetValue((caller, site.Offset), out var load)
             || load.Delegate != site.Delegate || load.Target.Module != site.Target.Module
             || load.Target.Handle != site.Target.Handle || IsCanonicalMethod(load.Target)
             || !Reachable.Contains(load.Target) || !PlainDelegateTarget(load.Target)

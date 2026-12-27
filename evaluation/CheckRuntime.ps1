@@ -198,10 +198,22 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         }
         $factory = @(Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9) |
             Where-Object { $_.owner.StartsWith('[GenericConstruction]Factory`1[') })
-        $make = @($factory | Where-Object name -CEQ 'Make')
-        if ($make.Count -ne 1 -or $make[0].bound -ne '2') { throw 'Fully populated allocations stopped sharing.' }
+        $expected = @{ Make=3; Rare=2; Relay=2; Left=1; Right=1; Mixed=0; Redirect=0; FromBranch=0; Choose=0 }
+        foreach ($method in $expected.Keys) {
+            $decision = @($factory | Where-Object name -CEQ $method)
+            if ($decision.Count -ne 1 -or [int]$decision[0].bound -ne $expected[$method]) {
+                throw "Incorrect allocation sharing for $method."
+            }
+        }
+        $inactive = @(Import-Csv "$generated/closure/inactive-slots.tsv" -Delimiter ([char]9) |
+            Where-Object { $_.module -eq '0' -and $_.kind -ceq 'ClassAlloc' })
+        if ($inactive.Count -ne 2 -or ($inactive | Where-Object checkedMethods -ne '2') -or
+            (Compare-Object @('Factory_Second','Factory_Third') $inactive.owner -CaseSensitive)) {
+            throw 'The shared allocation slot must check both readers and same-receiver calls.'
+        }
+        $counts.inactive = $inactive.owner
         $counts.coldHandle = $cold[0].id
-        $counts.sharedAllocations = [int]$make[0].bound
+        $counts.sharedAllocations = [int]($factory | Where-Object name -CEQ 'Make').bound
     } elseif ($Name -in 'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries') {
         $decisions = Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9)
         function Check-SharedRows([string]$Owner, [string]$Method, [int]$Users,
@@ -240,15 +252,27 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
                 Check-SharedRows '[ClosedDelegateEntries]Owner`1' $method 2
             }
             Check-SharedRows '[ClosedDelegateEntries]Binder`1' Bind 2
+            Check-SharedRows '[ClosedDelegateEntries]Sparse`1' Bind 2
             foreach ($method in 'Return','InitializeTlsBucketsAndTrimming') {
-                Check-SharedRows '[System.Private.CoreLib]System.Buffers.SharedArrayPool`1' $method 2
+                Check-SharedRows '[System.Private.CoreLib]System.Buffers.SharedArrayPool`1' $method 4
             }
             $fallbacks = @($decisions | Where-Object {
                 $_.module -eq '0' -and $_.bound -eq '0' -and $_.users -eq '1' -and
-                (($_.owner.StartsWith('[ClosedDelegateEntries]Sparse`1[') -and $_.name -eq 'Bind' -and $_.reason -eq 'rgctx-fill') -or
-                ($_.owner.StartsWith('[ClosedDelegateEntries]Fallback`1[') -and $_.name -in 'Virtual','Static' -and $_.reason -eq 'ldftn'))
+                $_.owner.StartsWith('[ClosedDelegateEntries]Fallback`1[') -and $_.name -in 'Virtual','Static' -and $_.reason -eq 'ldftn'
             })
-            if ($fallbacks.Count -ne 3) { throw 'Expected separate missing, virtual and static delegate bindings.' }
+            if ($fallbacks.Count -ne 2) { throw 'Expected separate virtual and static delegate bindings.' }
+            $empty = @(Import-Csv "$generated/closure/inactive-slots.tsv" -Delimiter ([char]9) |
+                Where-Object { $_.module -eq '0' -and $_.kind -ceq 'ClosedDelegateEntry' })
+            if ($empty.Count -ne 1 -or $empty[0].owner -cne 'Sparse_Unused' -or $empty[0].checkedMethods -ne '1') {
+                throw 'A cold binding must not pull in another callback.'
+            }
+            $counts.inactive = $empty[0].owner
+            $pool = @(Import-Csv "$generated/closure/inactive-slots.tsv" -Delimiter ([char]9) |
+                Where-Object { $_.owner -ceq 'System_Buffers_SharedArrayPool_Unused' -and $_.kind -ceq 'ClosedDelegateEntry' })
+            if ($pool.Count -ne 1 -or $pool[0].checkedMethods -ne '2') {
+                throw 'The unused pool must not prevent sharing of the nested pool callbacks.'
+            }
+            $counts.poolReaders = [int]$pool[0].checkedMethods
             $counts.fallbacks = $fallbacks.name
             $owners = @(Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9) |
                 Where-Object { $_.module -eq '0' -and $_.definition -ceq 'Owner`1' -and $_.typeInfo -eq '1' })

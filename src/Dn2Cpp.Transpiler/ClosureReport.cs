@@ -41,6 +41,8 @@ internal sealed class ClosureReport : IDisposable
     private ReflectionSets? _reflection;
     private readonly StreamWriter _admissions, _scans, _reuse, _targets, _sites, _allocations, _slots;
     private readonly StreamWriter? _members;
+    private StreamWriter? _inactiveSlots;
+    private StreamWriter? _inactiveRejections;
     private long _rows, _dispatches, _calls;
 
     internal ClosureReport(string output, bool measure)
@@ -84,6 +86,19 @@ internal sealed class ClosureReport : IDisposable
 
     internal void TypeInfoLayout(TypeInfoTables layout) =>
         layout.WriteLayout(Open("type-layout", "symbol\ttable\trow"));
+
+    internal void InactiveSlot(ClassInfo owner, RgctxSlot slot, int readerCount)
+    {
+        _inactiveSlots ??= Open("inactive-slots", "module\towner\tkind\ttoken\tcheckedMethods");
+        _inactiveSlots.WriteLine($"{owner.Module.Index}\t{Text(owner.CppName)}\t{slot.Kind}\t{slot.Token:x8}\t{readerCount}");
+    }
+
+    internal void InactiveRejection(ClassInfo group, ClassInfo user, RgctxSlot slot, string reason, MethodInfo? witness)
+    {
+        _inactiveRejections ??= Open("inactive-rejections", "module\tgroup\towner\tkind\ttoken\treason\twitness\tmethod");
+        _inactiveRejections.WriteLine($"{group.Module.Index}\t{Text(group.CppName)}\t{Text(user.CppName)}\t{slot.Kind}\t" +
+            $"{slot.Token:x8}\t{reason}\t{Text(witness?.DeclaringClass.CppName)}\t{Text(witness?.Name)}");
+    }
 
     private sealed record ReflectionSets(HashSet<ClassInfo> Roots, HashSet<ClassInfo> Independent,
         HashSet<ClassInfo>? IndependentCtors, HashSet<ClassInfo> SelectedOwners);

@@ -122,6 +122,17 @@ internal sealed class RgctxDimension<TOwner> where TOwner : class
 
     internal void ClearBodyUses() => _bodySlots.Clear();
 
+    internal IEnumerable<(MethodInfo Reader, TOwner Owner, RgctxSlot Slot)> PlannedReads()
+    {
+        foreach (var (body, reads) in _bodySlots)
+            foreach (var (owner, slot) in reads)
+                yield return (body, owner, slot);
+    }
+
+    internal bool TableForwardedTo(TOwner user) => _tableRequired.Contains(user);
+
+    internal void RejectSlot(TOwner owner, RgctxSlot slot) => _badSlots.Add((owner, slot));
+
     /// <summary>The owner's registry slots in index order, or null when no body
     /// allocated one — read by the runtime-instantiation template verdict (a
     /// template has no group members, so no fill ever visits its registry).</summary>

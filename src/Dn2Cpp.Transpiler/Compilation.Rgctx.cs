@@ -3,6 +3,11 @@ using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
+// Passing a dictionary and preserving the caller's actual receiver are
+// different facts. A zero forwarding token establishes neither on its own.
+internal readonly record struct SharedCall(MethodInfo Callee, bool RgctxPassable, int ForwardToken,
+    bool KeepsReceiver = false);
+
 internal sealed partial class Compilation
 {
     // ---- canonical shared generics (layout-coinciding instantiation grouping) ----
@@ -961,7 +966,7 @@ internal sealed partial class Compilation
     /// taints the caller instead. A nonzero <c>ForwardToken</c> is that call-site
     /// token: the caller then passes the callee's table out of a forwarding slot
     /// keyed on it.</summary>
-    internal readonly Dictionary<MethodInfo, List<(MethodInfo Callee, bool RgctxPassable, int ForwardToken)>> SharedCallEdges = new();
+    internal readonly Dictionary<MethodInfo, List<SharedCall>> SharedCallEdges = new();
     /// <summary>Canonical methods whose trial compile allocated at least one
     /// rgctx slot of their own (the roots of the context-use closure).</summary>
     private readonly HashSet<MethodInfo> _sharedRgctxRoots = new();
@@ -1042,7 +1047,7 @@ internal sealed partial class Compilation
                 var m = kv.Key;
                 if (taint.ContainsKey(m))
                     continue;
-                foreach (var (callee, passable, token) in kv.Value)
+                foreach (var (callee, passable, token, _) in kv.Value)
                 {
                     if (taint.ContainsKey(callee) || !SharedTrialCompiled.Contains(callee))
                     {
@@ -1106,6 +1111,7 @@ internal sealed partial class Compilation
         if (Phase is not EmitPhase.Planning)
             throw new InvalidOperationException(
                 $"emit protocol: RegisterRgctxForwardingSlots in phase {Phase} (legal: Planning)");
+        CheckInactiveSlots();
         var taint = new Dictionary<MethodInfo, string>(SharedTaint);
         var uses = RgctxUseClosure(taint);
         bool grew = false;
@@ -1114,7 +1120,7 @@ internal sealed partial class Compilation
             var m = kv.Key;
             if (taint.ContainsKey(m))
                 continue;
-            foreach (var (callee, _, token) in kv.Value)
+            foreach (var (callee, _, token, _) in kv.Value)
             {
                 if (token == 0 || !uses.Contains(callee) || !WouldNeedRgctxParam(callee))
                     continue;
@@ -1151,6 +1157,7 @@ internal sealed partial class Compilation
         // bodies not yet trial-compiled; run twice, the second pass would re-cascade
         // over the SharedCallEdges that ResetSharedPlanningState has since cleared —
         // an empty call graph, so nothing would taint and everything would share.
+        CheckInactiveSlots(final: true);
         EnterPhase(EmitPhase.Finalized);
         // 0a. Alias-row collision policy: a canonical interface two REAL closed
         // interfaces of one allocatable class collapse onto (e.g. IFoo<string>
@@ -1294,7 +1301,7 @@ internal sealed partial class Compilation
             if (!retained.Add(m))
                 continue;
             if (SharedCallEdges.TryGetValue(m, out var callees))
-                foreach (var (c, _, _) in callees)
+                foreach (var (c, _, _, _) in callees)
                     work.Push(c);
         }
         foreach (var m in Reachable.Where(IsCanonicalMethod).ToList())
@@ -1566,10 +1573,29 @@ internal sealed partial class Compilation
         if (Phase == EmitPhase.Planning && user.GenericDepth > _planningFillDepth)
             throw new NotSupportedException(
                 $"rgctx: {user.Name} is nested deeper than any instantiation discovery made");
-        return ResolveRgctxSlot(
-            owner.Module,
-            new GenericContext(user.Context.TypeArgs, Array.Empty<TypeDesc>()),
-            user, slot, owner.Context, owner);
+        var key = new ClassSlot(owner, user, slot);
+        if (Phase == EmitPhase.Emission && _inactiveClassSlots.TryGetValue(key, out var proof))
+        {
+            if (proof is null)
+                throw new InvalidOperationException("An unverified inactive dictionary slot reached emission");
+            _emittedInactiveSlots.Add(key);
+            return "nullptr";
+        }
+        try
+        {
+            return ResolveRgctxSlot(
+                owner.Module,
+                new GenericContext(user.Context.TypeArgs, Array.Empty<TypeDesc>()),
+                user, slot, owner.Context, owner);
+        }
+        catch (UnreachedClassSlotException) when (Phase == EmitPhase.Planning && !IsHotUpdate
+            && !ObfuscationEnabled && _backend is ConsoleBackend)
+        {
+            // Do not admit a new allocation or method just to fill this
+            // position. Verify every reader at the planning fixed point.
+            _inactiveClassSlots.TryAdd(key, null);
+            return "nullptr";
+        }
     }
 
     /// <summary>Whether a grouped real instantiation can observe a runtime
@@ -1595,6 +1621,11 @@ internal sealed partial class Compilation
     /// across both dimensions. Emission replays the retained reads.</summary>
     internal bool TryUseRgctxSlot(MethodInfo body, RgctxSlot slot, bool planning, out int index)
     {
+        if (!planning && slot.Kind is RgctxSlotKind.ClassAlloc or RgctxSlotKind.ClosedDelegateEntry
+            && !KeysMethodRgctxSlots(body)
+            && _verifiedReaders.TryGetValue((body.DeclaringClass, slot), out var readers)
+            && !readers.Contains(body))
+            throw new InvalidOperationException("A new dictionary reader appeared after slot verification");
         bool used = KeysMethodRgctxSlots(body)
             ? Rgctx.Methods.TryUseSlot(body, body, slot, planning, out index)
             : Rgctx.Classes.TryUseSlot(body.DeclaringClass, body, slot, planning, out index);
@@ -2364,7 +2395,7 @@ internal sealed partial class Compilation
                 // entry rejects the slot during planning, so the actual callers
                 // keep their closed bodies and the cold type gains no roots.
                 if (!IsAllocated(rc))
-                    throw new NotSupportedException("rgctx: no closed allocation for this table entry");
+                    throw new UnreachedClassSlotException("rgctx: no closed allocation for this table entry");
                 NoteForceEmit(rc);
                 return "&" + rc.CppTypeInfoName;
             }

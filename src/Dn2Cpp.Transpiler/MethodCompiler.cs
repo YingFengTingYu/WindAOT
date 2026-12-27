@@ -220,7 +220,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// unshareability cascade and the retention closure walk, each flagged with
     /// whether the site could pass a runtime generic context on and, when that
     /// takes a forwarding slot, the call-site token keying it (0 otherwise).</summary>
-    internal List<(MethodInfo Callee, bool RgctxPassable, int ForwardToken)>? SharedDirectCallees;
+    internal List<SharedCall>? SharedDirectCallees;
     // Whether this shared body read the runtime generic context (loaded a slot
     // or forwarded it) — drives the lazy __rgctx prologue.
     private bool _usedRgctx;
@@ -391,11 +391,14 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// <paramref name="target"/> — the shared canonical implementation when one
     /// is assigned, else the method itself — recording the cascade edge when a
     /// shared-body candidate binds another canonical method by symbol.</summary>
-    private string DirectCallSym(MethodInfo target, ReceiverFact receiver = ReceiverFact.MayBeNull)
+    private string DirectCallSym(MethodInfo target, ReceiverFact receiver = ReceiverFact.MayBeNull,
+        bool exactThis = false)
     {
         var impl = _c.SharedDonor(target).Emittable;
         if (SharedDirectCallees is not null && Compilation.IsCanonicalMethod(impl))
-            SharedDirectCallees.Add(SharedCallEdge(impl));
+            SharedDirectCallees.Add(SharedCallEdge(impl, exactThis
+                && ReferenceEquals(target, impl) && !impl.IsStatic
+                && ReferenceEquals(_method.DeclaringClass, impl.DeclaringClass)));
         // This body is about to spell impl's symbol out; some body must define it.
         _c.NoteNamedBodySymbol(_method, impl, receiver);
         return impl.CppName;
@@ -412,13 +415,13 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// it. That token is the forwarding slot's key; the slot itself is allocated
     /// only once planning knows the callee uses a context
     /// (<see cref="Compilation.RegisterRgctxForwardingSlots"/>).</summary>
-    private (MethodInfo Callee, bool RgctxPassable, int ForwardToken) SharedCallEdge(MethodInfo impl)
+    private SharedCall SharedCallEdge(MethodInfo impl, bool keepsReceiver = false)
     {
         if (!_c.WouldNeedRgctxParam(impl) || ReferenceEquals(impl, _method)
             || (impl.NameSuffix == "" && _method.NameSuffix == ""
                 && ReferenceEquals(impl.DeclaringClass, _method.DeclaringClass)))
-            return (impl, true, 0);
-        return CallTokenResolvesTo(impl) ? (impl, true, _callSiteToken) : (impl, false, 0);
+            return new(impl, true, 0, keepsReceiver);
+        return CallTokenResolvesTo(impl) ? new(impl, true, _callSiteToken) : new(impl, false, 0);
     }
 
     /// <summary>The full direct-call expression binding <paramref name="target"/>'s
@@ -431,7 +434,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// to the owner's). Value-type and scalar parameters never differ (layout
     /// identity is the grouping invariant), so only pointer spellings cast.</summary>
     private string DirectCall(MethodInfo target, IReadOnlyList<string> args,
-        ReceiverFact receiver = ReceiverFact.MayBeNull)
+        ReceiverFact receiver = ReceiverFact.MayBeNull, bool exactThis = false)
     {
         var impl = _c.SharedDonor(target).Emittable;
         var text = args as List<string> ?? args.ToList();
@@ -460,7 +463,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     text[off + i] = ErasedBoundaryCast(text[off + i], CppTypes.Of(real[i]), real[i], s);
             }
         }
-        return $"{DirectCallSym(target, receiver)}({ArgsWithRgctx(string.Join(", ", text), target)})";
+        return $"{DirectCallSym(target, receiver, exactThis)}({ArgsWithRgctx(string.Join(", ", text), target)})";
     }
 
     /// <summary>Joins already-built argument text with the callee's hidden
@@ -2714,6 +2717,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// record/verify the entry stack of the given target block.</summary>
     private void BranchTo(int targetOffset, bool emitGoto, string? condition = null, string? nonNull = null)
     {
+        _lastThisLoad = null;
         _entryStacks.TryGetValue(targetOffset, out var recorded);
         var canonical = new List<StackEntry>();
         bool forwardOnly = !_backwardBranchTargets.Contains(targetOffset);

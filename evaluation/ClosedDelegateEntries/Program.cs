@@ -4,6 +4,11 @@ using System.Runtime.CompilerServices;
 
 sealed class Left;
 sealed class Right;
+sealed class Unused;
+sealed class Envelope<T> where T : class
+{
+    public required T Item;
+}
 
 sealed class Owner<T>
 {
@@ -93,14 +98,20 @@ static class Program
         catch (ArgumentException) { }
 
         var sparse = new Sparse<Left>().Bind();
-        GC.KeepAlive(new Sparse<Right>());
+        var second = new Sparse<Right>().Bind();
+        GC.KeepAlive(new Sparse<Unused>());
         var v = new Derived<Left>().Virtual();
         var s = Fallback<Right>.Static();
-        if (!sparse(left) || sparse(right) || !v(left) || v(right) || s(left) || !s(right))
+        if (!sparse(left) || sparse(right) || second(left) || !second(right)
+            || sparse.Method == second.Method || !v(left) || v(right) || s(left) || !s(right))
             throw new Exception("A fallback changed its binding.");
 
         CheckPool(left);
         CheckPool(right);
+        CheckNestedPool(left);
+        CheckNestedPool(right);
+        // A live generic static and its pool instance do not imply a return.
+        GC.KeepAlive(ArrayPool<Unused>.Shared);
         Console.WriteLine("closed delegate entries ok");
     }
 
@@ -115,5 +126,20 @@ static class Program
         if (array.GetType() != typeof(T[]) || array[0] != null)
             throw new Exception("A pool changed its element type or retained a cleared reference.");
         pool.Return(array);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void CheckNestedPool<T>(T item) where T : class
+    {
+        var pool = ArrayPool<Envelope<T>>.Shared;
+        var buffer = pool.Rent(3);
+        buffer[0] = new Envelope<T> { Item = item };
+        if (!ReferenceEquals(buffer[0].Item, item))
+            throw new Exception("Nested pool item changed.");
+        pool.Return(buffer, clearArray: true);
+        buffer = pool.Rent(3);
+        if (buffer.GetType() != typeof(Envelope<T>[]) || buffer[0] != null)
+            throw new Exception("A nested pool reused another context.");
+        pool.Return(buffer);
     }
 }

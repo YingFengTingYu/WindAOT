@@ -2724,7 +2724,8 @@ internal sealed partial class MethodCompiler
             // Direct call: bind to the symbol that actually carries the body —
             // the canonical shared implementation when one is assigned, else
             // the method's own.
-            call = DirectCall(callee, args, receiverFact);
+            call = DirectCall(callee, args, receiverFact,
+                exactThis: receiverEntry is not null && ReferenceEquals(receiverEntry, _lastThisLoad));
         }
 
         if (callee.Name == "GetString" && !callee.IsStatic && (isCallvirt || !callee.IsVirtual)
