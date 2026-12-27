@@ -7107,7 +7107,7 @@ internal sealed partial class Compilation
                         }
                         var t = ResolveCallTarget(module, handle, m.Context);
                         if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode")
-                            NoteJsonMetadata(m, t, insns, liveness);
+                            NoteJsonMetadata(m, t, insns, index, liveness);
                         if (t is { ConstantMode: not ConstantMode.None }
                             && TryFoldConstantCall(m, t, insns, index, body, constrained is not null, ref entries, ref folds))
                             continue;

@@ -13,15 +13,27 @@ internal sealed partial class AssemblyDiet
     {
         if (!IsStripped(caller.DeclaringType)) return;
         bool dynamicValues = false;
-        foreach (var (operand, op, _) in body.Operands)
+        foreach (var (operand, op, instruction) in body.Operands)
         {
-            if (op != Code.Call || operand is not GenericInstanceMethod call
+            if (op != Code.Call || operand is not MethodReference call
                 || call.Name is not ("Serialize" or "Deserialize" or "SerializeToElement" or "SerializeToNode" or "SerializeToUtf8Bytes")
-                || call.DeclaringType.FullName != "System.Text.Json.JsonSerializer" || call.GenericArguments.Count != 1
+                || call.DeclaringType.FullName != "System.Text.Json.JsonSerializer"
                 || !call.Parameters.Any(p => p.ParameterType.FullName == "System.Text.Json.JsonSerializerOptions")
                 || Resolve(call.DeclaringType)?.Module.Assembly.Name.Name != "System.Text.Json") continue;
-            PreserveJsonType(call.GenericArguments[0]);
-            dynamicValues |= HasObject(call.GenericArguments[0]);
+            TypeReference root;
+            if (call is GenericInstanceMethod { GenericArguments.Count: 1 } generic)
+                root = generic.GenericArguments[0];
+            else if (call.Parameters.Count >= 2 && call.Parameters[^2].ParameterType.FullName == "System.Type"
+                && instruction.Previous?.OpCode.Code is Code.Ldnull or Code.Ldsfld
+                    or Code.Ldarg or Code.Ldarg_S or Code.Ldarg_0 or Code.Ldarg_1 or Code.Ldarg_2 or Code.Ldarg_3
+                    or Code.Ldloc or Code.Ldloc_S or Code.Ldloc_0 or Code.Ldloc_1 or Code.Ldloc_2 or Code.Ldloc_3
+                && instruction.Previous?.Previous is { OpCode.Code: Code.Call,
+                    Operand: MethodReference { Name: "GetTypeFromHandle", DeclaringType.FullName: "System.Type" },
+                    Previous: { OpCode.Code: Code.Ldtoken, Operand: TypeReference declared } })
+                root = declared;
+            else continue;
+            PreserveJsonType(root);
+            dynamicValues |= HasObject(root);
         }
         if (!dynamicValues) return;
         foreach (var (operand, op, _) in body.Operands)

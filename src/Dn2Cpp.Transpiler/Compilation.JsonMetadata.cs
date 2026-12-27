@@ -15,14 +15,32 @@ internal sealed partial class Compilation
     // A JsonSerializerContext already names the converter bodies. Only the
     // options overloads pass through the reflection factory's MakeGenericType
     // and Activator calls. Resolve their static inputs during reachability.
-    private void NoteJsonMetadata(MethodInfo caller, MethodInfo api, List<Instruction> code, BranchLiveness? live)
+    private void NoteJsonMetadata(MethodInfo caller, MethodInfo api, List<Instruction> code, int index, BranchLiveness? live)
     {
         if (!IsUserModule(caller.Module) || api.Module.AssemblyName != "System.Text.Json"
-            || api.DeclaringClass.FullName != "System.Text.Json.JsonSerializer"
-            || api.Context.MethodArgs is not [var root]) return;
+            || api.DeclaringClass.FullName != "System.Text.Json.JsonSerializer") return;
         api.EnsureSignature();
         if (!api.Signature.ParameterTypes.Any(t => t.Class?.FullName == "System.Text.Json.JsonSerializerOptions"))
             return;
+        TypeDesc root;
+        if (api.Context.MethodArgs is [var argument])
+            root = argument;
+        else
+        {
+            // The non-generic overload accepts an explicit typeof(T) followed
+            // by an options load. An arbitrary earlier type token could belong
+            // to another expression, so match only the direct argument here.
+            var parameters = api.Signature.ParameterTypes;
+            if (parameters.Length < 2 || parameters[^2].Class?.FullName != "System.Type" || index < 3
+                || code[index - 1].OpCode is not (ILOpCode.Ldnull or ILOpCode.Ldsfld
+                    or ILOpCode.Ldarg or ILOpCode.Ldarg_s or ILOpCode.Ldarg_0 or ILOpCode.Ldarg_1 or ILOpCode.Ldarg_2 or ILOpCode.Ldarg_3
+                    or ILOpCode.Ldloc or ILOpCode.Ldloc_s or ILOpCode.Ldloc_0 or ILOpCode.Ldloc_1 or ILOpCode.Ldloc_2 or ILOpCode.Ldloc_3)
+                || code[index - 3].OpCode != ILOpCode.Ldtoken || code[index - 2].OpCode != ILOpCode.Call
+                || ClassifyTypeIdentityCall(caller.Module, code[index - 2].Token) != TypeIdentityCall.GetTypeFromHandle
+                || ResolveTypeTokenForScan(caller.Module, SRME.EntityHandle(code[index - 3].Token), caller.Context)
+                    is not { } declared) return;
+            root = SignatureForm(declared);
+        }
         var visited = new HashSet<(Module, TypeDefinitionHandle)>();
         ReachJsonContract(root, api.Module, visited);
         if (!ContainsObject(root) || !_jsonDynamicCallers.Add(caller)) return;
@@ -89,47 +107,32 @@ internal sealed partial class Compilation
         }
         if (type.Class is not { } cls || cls.Handle.IsNil) return;
         EnsureShape(cls);
+        // Even a built-in converter (for example JsonElement) can trigger a
+        // constructor query. Preserve the distinction between no constructor
+        // and a type whose metadata was stripped.
+        NoteReflectionMetadataOwner(cls);
         if (cls.IsEnum)
         {
             ReachJsonFactory(json, "Converters.EnumConverter", type);
-            NoteReflectionMetadataOwner(cls);
             return;
         }
-        if (cls.Context.TypeArgs.Length > 0)
-        {
-            var args = cls.Context.TypeArgs;
-            string? definition = MethodCompiler.OpenDefBacktickName(cls.Module, cls.Handle);
-            string? factory = definition switch
-            {
-                "System.Nullable`1" => "NullableConverter",
-                "System.Collections.Generic.List`1" => "ListOfTConverter",
-                "System.Collections.Generic.Dictionary`2" => "DictionaryOfTKeyTValueConverter",
-                "System.Collections.Generic.IReadOnlyList`1" or
-                    "System.Collections.Generic.IEnumerable`1" => "IEnumerableOfTConverter",
-                _ => null,
-            };
-            if (factory != null)
-            {
-                ReachJsonFactory(json, "Converters." + factory, factory == "NullableConverter" ? args : [type, ..args]);
-                // The resolver queries constructors even for Nullable<T>, for
-                // which the absence of a public empty constructor is observable.
-                NoteReflectionMetadataOwner(cls);
-                if (factory != "NullableConverter" && !cls.IsInterface)
-                {
-                    EnsureCompleted(cls);
-                    ReachAccessedMembers(cls, AccessedMembers.PublicParameterlessConstructor);
-                }
-                foreach (var arg in args) ReachJsonContract(arg, json, active);
-                return;
-            }
-        }
-        if (!IsUserModule(cls.Module) || cls.IsDelegate || cls.IsInterface || cls.IsAbstract
-            || !active.Add((cls.Module, cls.Handle))) return;
+        bool applicationType = IsUserModule(cls.Module);
+        if (applicationType && !active.Add((cls.Module, cls.Handle))) return;
         try
         {
+            if (ReachJsonCollection(type, cls, json, active)) return;
+            bool pair = false;
+            if (!applicationType)
+            {
+                string? name = MethodCompiler.OpenDefBacktickName(cls.Module, cls.Handle);
+                pair = name == "System.Collections.Generic.KeyValuePair`2";
+                if (!pair && name?.StartsWith("System.Tuple`", StringComparison.Ordinal) != true) return;
+            }
+            if (cls.IsDelegate || cls.IsInterface || cls.IsAbstract) return;
             EnsureCompleted(cls);
             var constructors = cls.Methods.Where(m => m.IsPublic && !m.IsStatic && m.Name == ".ctor").ToArray();
-            var selected = !cls.IsValueType && constructors.Length == 1 ? constructors[0] : null;
+            var selected = constructors.FirstOrDefault(m => IsJsonConstructor(m, json))
+                ?? ((!cls.IsValueType || pair) && constructors.Length == 1 ? constructors[0] : null);
             selected?.EnsureSignature();
             var parameters = selected?.Signature.ParameterTypes.ToArray() ?? [];
             if (parameters.Length == 0)
@@ -144,7 +147,7 @@ internal sealed partial class Compilation
             }
             ReachAccessedMembers(cls, AccessedMembers.PublicProperties | AccessedMembers.PublicConstructors
                 | AccessedMembers.PublicFields);
-            ReachJsonAttributes(cls);
+            if (applicationType) ReachJsonAttributes(cls);
             foreach (var getter in cls.Methods.Where(m => m.IsPublic && !m.IsStatic
                 && m.Name.StartsWith("get_", StringComparison.Ordinal)).ToArray())
             {
@@ -157,7 +160,86 @@ internal sealed partial class Compilation
                 ReachJsonContract(property, json, active);
             }
         }
-        finally { active.Remove((cls.Module, cls.Handle)); }
+        finally { if (applicationType) active.Remove((cls.Module, cls.Handle)); }
+    }
+
+    // Only root the closed generic types that the reflection resolver builds
+    // with MakeGenericType. The framework IL owns construction and collection
+    // semantics. Order follows IEnumerableConverterFactory, so a dictionary
+    // reaches its key/value converter before ICollection<KeyValuePair<...>>.
+    private static readonly (string Definition, string Converter)[] JsonCollectionFactories =
+    [
+        ("System.Collections.Generic.List`1", "ListOfTConverter"),
+        ("System.Collections.Generic.Dictionary`2", "DictionaryOfTKeyTValueConverter"),
+        ("System.Collections.Generic.IDictionary`2", "IDictionaryOfTKeyTValueConverter"),
+        ("System.Collections.Generic.IReadOnlyDictionary`2", "IReadOnlyDictionaryOfTKeyTValueConverter"),
+        ("System.Collections.Generic.IList`1", "IListOfTConverter"),
+        ("System.Collections.Generic.ISet`1", "ISetOfTConverter"),
+        ("System.Collections.Generic.IReadOnlySet`1", "IReadOnlySetOfTConverter"),
+        ("System.Collections.Generic.ICollection`1", "ICollectionOfTConverter"),
+        ("System.Collections.Generic.Stack`1", "StackOfTConverter"),
+        ("System.Collections.Generic.Queue`1", "QueueOfTConverter"),
+        ("System.Collections.Concurrent.ConcurrentStack`1", "ConcurrentStackOfTConverter"),
+        ("System.Collections.Concurrent.ConcurrentQueue`1", "ConcurrentQueueOfTConverter"),
+        ("System.Collections.Generic.IEnumerable`1", "IEnumerableOfTConverter"),
+    ];
+
+    private bool ReachJsonCollection(TypeDesc type, ClassInfo cls, Module json, HashSet<(Module, TypeDefinitionHandle)> active)
+    {
+        if (cls.Context.TypeArgs is [var element] && !IsUserModule(cls.Module))
+        {
+            var converter = MethodCompiler.OpenDefBacktickName(cls.Module, cls.Handle) switch
+            {
+                "System.Nullable`1" => "NullableConverter",
+                "System.Memory`1" => "MemoryConverter",
+                "System.ReadOnlyMemory`1" => "ReadOnlyMemoryConverter",
+                _ => null,
+            };
+            if (converter != null)
+            {
+                // The byte specializations have non-generic converters.
+                if (converter == "NullableConverter" || element.Primitive != PrimitiveTypeCode.Byte)
+                    ReachJsonFactory(json, "Converters." + converter, element);
+                ReachJsonContract(element, json, active);
+                return true;
+            }
+        }
+        if (!IsUserModule(cls.Module) && cls.Namespace is not ("System.Collections.Generic" or
+            "System.Collections.Concurrent" or "System.Collections.ObjectModel"))
+            return false;
+
+        var candidates = new Dictionary<string, ClassInfo>(StringComparer.Ordinal);
+        foreach (var owner in BaseChain(cls).Concat(ReflectedInterfaces(cls)))
+        {
+            if (owner.Context.TypeArgs.Length == 0 || owner.Handle.IsNil || IsUserModule(owner.Module)) continue;
+            if (MethodCompiler.OpenDefBacktickName(owner.Module, owner.Handle) is { } name)
+                candidates.TryAdd(name, owner);
+        }
+        foreach (var (definition, converter) in JsonCollectionFactories)
+        {
+            if (!candidates.TryGetValue(definition, out var owner)) continue;
+            var args = owner.Context.TypeArgs;
+            ReachJsonFactory(json, "Converters." + converter, [type, ..args]);
+            if (!cls.IsInterface && !cls.IsAbstract)
+                ReachAccessedMembers(cls, AccessedMembers.PublicParameterlessConstructor);
+            foreach (var arg in args) ReachJsonContract(arg, json, active);
+            return true;
+        }
+        return false;
+    }
+
+    private bool IsJsonConstructor(MethodInfo ctor, Module json)
+    {
+        if (ctor.Handle.IsNil) return false;
+        var reader = ctor.Module.Reader;
+        foreach (var handle in reader.GetCustomAttributes(ctor.Handle))
+        {
+            var row = reader.GetCustomAttribute(handle);
+            if (AttributeTypeName(reader, row) == "System.Text.Json.Serialization.JsonConstructorAttribute" &&
+                ResolveAttributeConstructor(ctor.Module, row.Constructor, scopedFrameworkRow: true)?.Module == json)
+                return true;
+        }
+        return false;
     }
 
     // The reflection resolver constructs member attributes. Nullability also
