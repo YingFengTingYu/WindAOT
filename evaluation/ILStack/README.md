@@ -1,5 +1,7 @@
 # IL stack and interpolation probes
 
+WindAOT is based on [dn2cpp](https://github.com/takuma-komatsu/dn2cpp). Its sole purpose is to support older platforms.
+
 [Parser](Parser/README.md) uses an external Acornima assembly to exercise a
 Boolean reference selected from two different storage locations.
 

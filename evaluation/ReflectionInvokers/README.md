@@ -1,5 +1,7 @@
 # Cached reflection invocation
 
+WindAOT is based on [dn2cpp](https://github.com/takuma-komatsu/dn2cpp). Its sole purpose is to support older platforms.
+
 This probe exercises the public CoreLib `MethodInvoker` and
 `ConstructorInvoker` factories, fixed-arity calls and `Span<object?>` calls.
 It does not supply an explicit reflection root. The executable target must

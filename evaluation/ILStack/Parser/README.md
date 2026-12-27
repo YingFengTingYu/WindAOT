@@ -1,5 +1,7 @@
 # Managed Boolean reference join
 
+WindAOT is based on [dn2cpp](https://github.com/takuma-komatsu/dn2cpp). Its sole purpose is to support older platforms.
+
 Pass a local Acornima 1.9.0 assembly to this probe. The DLL is not included.
 Run these commands from the repository root, with a built Windows x64 tool
 and a fresh output directory. The last step can reuse an AOT-only runtime

@@ -1,5 +1,7 @@
 # Native CultureData probe
 
+WindAOT is based on [dn2cpp](https://github.com/takuma-komatsu/dn2cpp). Its sole purpose is to support older platforms.
+
 From the repository root, run these commands with CMake, Ninja and a C++ compiler on PATH.
 
 ```sh

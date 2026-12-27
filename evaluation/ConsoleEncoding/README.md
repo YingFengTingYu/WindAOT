@@ -1,5 +1,7 @@
 # Windows console encodings
 
+WindAOT is based on [dn2cpp](https://github.com/takuma-komatsu/dn2cpp). Its sole purpose is to support older platforms.
+
 Build the managed and native versions of this sample on Windows. Run the
 comparison with the paths to both files.
 
