@@ -1334,6 +1334,33 @@ internal sealed partial class CppEmitter
             NoteReflectedType(el, definitionSignature);
         }
 
+        private void NoteReflectedMethodTypes(MethodInfo m)
+        {
+            bool definitionOnly = m.Signature.GenericParameterCount > 0 && m.Context.MethodArgs.Length == 0;
+            var decodedSignature = HasReflectionSignatureShape(m.Signature.ReturnType) || m.Signature.ParameterTypes.Any(HasReflectionSignatureShape)
+                ? _e.ReflectionSignature(m) : null;
+            void NoteSignatureType(TypeDesc type, BindingSignature? binding)
+            {
+                if (definitionOnly && (Compilation.ContainsGenericVar(type) || Compilation.ContainsCanonPlaceholder(type)))
+                    return;
+                bool addedDefinition = definitionOnly && _e._metadataOnlyDefinitions.Contains(m);
+                NoteReflectedType(type, addedDefinition);
+                if (HasReflectionSignatureShape(type) && binding is not null)
+                    _e.NoteReflectionSignatureLeaves(binding, leaf => NoteReflectedType(leaf, addedDefinition));
+            }
+            NoteSignatureType(m.Signature.ReturnType, decodedSignature?.ReturnType.Binding);
+            for (int i = 0; i < m.Signature.ParameterTypes.Length; i++)
+                NoteSignatureType(m.Signature.ParameterTypes[i], decodedSignature?.ParameterTypes[i].Binding);
+            foreach (var ga in m.Context.MethodArgs)
+                NoteReflectedType(ga);
+            if (CustomModifiers(m) is { } modifiers)
+            {
+                NoteModifierTypes(modifiers.ReturnType);
+                foreach (var p in modifiers.ParameterTypes)
+                    NoteModifierTypes(p);
+            }
+        }
+
         /// <summary>Pre-notes every type the reflection tables name by its type-info
         /// (<see cref="NoteReflectedType"/>) — field types (<see cref="RenderFieldTable"/>),
         /// method/ctor return, parameter and generic-argument types
@@ -1394,29 +1421,7 @@ internal sealed partial class CppEmitter
                         accessorRows.Add(m.Handle);
                     if (!_e.KeepsReflectionMethodRow(cls, m, propertyAccessors))
                         continue;
-                    bool definitionOnly = m.Signature.GenericParameterCount > 0 && m.Context.MethodArgs.Length == 0;
-                    var decodedSignature = HasReflectionSignatureShape(m.Signature.ReturnType) || m.Signature.ParameterTypes.Any(HasReflectionSignatureShape)
-                        ? _e.ReflectionSignature(m) : null;
-                    void NoteSignatureType(TypeDesc type, BindingSignature? binding)
-                    {
-                        if (definitionOnly && (Compilation.ContainsGenericVar(type) || Compilation.ContainsCanonPlaceholder(type)))
-                            return;
-                        bool addedDefinition = definitionOnly && _e._metadataOnlyDefinitions.Contains(m);
-                        NoteReflectedType(type, addedDefinition);
-                        if (HasReflectionSignatureShape(type) && binding is not null)
-                            _e.NoteReflectionSignatureLeaves(binding, leaf => NoteReflectedType(leaf, addedDefinition));
-                    }
-                    NoteSignatureType(m.Signature.ReturnType, decodedSignature?.ReturnType.Binding);
-                    for (int i = 0; i < m.Signature.ParameterTypes.Length; i++)
-                        NoteSignatureType(m.Signature.ParameterTypes[i], decodedSignature?.ParameterTypes[i].Binding);
-                    foreach (var ga in m.Context.MethodArgs)
-                        NoteReflectedType(ga);
-                    if (CustomModifiers(m) is { } modifiers)
-                    {
-                        NoteModifierTypes(modifiers.ReturnType);
-                        foreach (var p in modifiers.ParameterTypes)
-                            NoteModifierTypes(p);
-                    }
+                    NoteReflectedMethodTypes(m);
                 }
                 // BuildPropTable's rows: a property renders (with its decoded type) when
                 // either accessor is in the type's method list; accessor descriptions
@@ -1484,6 +1489,7 @@ internal sealed partial class CppEmitter
         {
             while (true)
             {
+                NoteDelegateRows(_e._referencedIntrinsicTis);
                 foreach (var cls in _e._referencedIntrinsicTis)
                     if (_e.GenericDefInfo(cls) is not null)
                         foreach (var a in cls.Context.TypeArgs)
@@ -1858,6 +1864,7 @@ internal sealed partial class CppEmitter
             NoteConstraintMetadata();
             NoteRuntimeObjectDefinitions();
             NoteReflectedMemberTypes();
+            NoteDelegateMethodCatalog();
             _c.NoteNullableContextEnclosureHandles();
             NoteMethodConstraintDeclarations();
 
@@ -2665,26 +2672,40 @@ internal sealed partial class CppEmitter
             _sb.AppendLine($"extern \"C\" const int32_t dn2cpp_interp_delegate_adapter_count = {count};");
         }
 
-        private void EmitDelegateMethodCatalog()
+        // Delegate.Method can name runtime and opaque owners that have no ordinary
+        // member table. Plan their actual rows before declaring signature handles.
+        private ILookup<ClassInfo, MethodInfo>? _delegateTaskRows;
+        private readonly Dictionary<ClassInfo, List<MethodInfo>> _delegateRows = new();
+
+        private bool OrdinaryDelegateCatalog =>
+            _c.ReadsDelegateMethod || _c.NeedsReflectionDelegateBind || _c.HotUpdateGetType is not null;
+
+        private void NoteDelegateMethodCatalog()
         {
-            bool ordinaryCatalog = _c.ReadsDelegateMethod || _c.NeedsReflectionDelegateBind || _c.HotUpdateGetType is not null;
             var knownTaskRows = _c.NamedTaskFromResultClosures.ToLookup(m => m.DeclaringClass);
-            if (!ordinaryCatalog && knownTaskRows.Count == 0)
+            if (!OrdinaryDelegateCatalog && knownTaskRows.Count == 0)
                 return;
-            var entries = new List<string>();
-            if (_c.ReadsDelegateMethod)
-                foreach (var (method, address) in _memberAddr)
-                    _e._delegateMetadataMethods[method] = address;
-            foreach (var cls in _c.Classes.ToList().OrderBy(c => c.CppName, System.StringComparer.Ordinal))
+            _delegateTaskRows = knownTaskRows;
+            // Runtime symbols exist independently of the class layout walk. Minimal
+            // handles join later, as NoteReferencedIntrinsicArguments closes the set.
+            NoteDelegateRows(_c.Classes.Where(c => CoreIntrinsics.RuntimeTypeInfoSymbol(c) is not null).ToList());
+            NoteDelegateRows(_e.TopoOrder().Where(c => !c.IsEnum && !_e.SkipsCanonicalInterfaceTypeInfo(c)));
+        }
+
+        private void NoteDelegateRows(IEnumerable<ClassInfo> owners)
+        {
+            if (_delegateTaskRows is not { } knownTaskRows)
+                return;
+            foreach (var cls in owners)
             {
                 // Object descriptors need their declaration tokens for delegate
                 // equality even when the program never reads Delegate.Method.
-                bool includeOrdinaryRows = _c.ReadsDelegateMethod || ordinaryCatalog && cls.FullName == "System.Object";
+                bool includeOrdinaryRows = _c.ReadsDelegateMethod || OrdinaryDelegateCatalog && cls.FullName == "System.Object";
                 if (!includeOrdinaryRows && !knownTaskRows.Contains(cls))
                     continue;
                 if (_e.SkipsCanonicalMetadata(cls) || !_c.KeepsReflectionMetadata(cls)
-                    || !_e.TypeInfoSymbolDefined(cls.CppTypeInfoName)
-                    || (CoreIntrinsics.RuntimeTypeInfoSymbol(cls) is null && !_e.IsOpaque(cls)))
+                    || (CoreIntrinsics.RuntimeTypeInfoSymbol(cls) is null && !_e.IsOpaque(cls))
+                    || _delegateRows.ContainsKey(cls))
                     continue;
                 cls.EnsureMembers();
                 var methods = includeOrdinaryRows
@@ -2706,15 +2727,33 @@ internal sealed partial class CppEmitter
                         if (target.DeclaringClass == cls && !methods.Contains(target))
                             methods.Add(target);
                 }
-                if (_c.NamedIntrinsicProperties.TryGetValue(cls, out var properties))
-                    // A closed intrinsic handle's ordinary table already owns these
-                    // accessors; Delegate.Method can read the same handles there.
-                    methods.RemoveAll(m => _memberAddr.ContainsKey(m) && properties.Values.Any(p => p.Contains(m)));
                 foreach (var method in knownTaskRows[cls])
                     if (!methods.Contains(method))
                         methods.Add(method);
                 methods = methods.Where(_e.HasReflectableMethodArguments)
                     .OrderBy(m => m.CppName, System.StringComparer.Ordinal).ToList();
+                _delegateRows.Add(cls, methods);
+                foreach (var method in methods)
+                    NoteReflectedMethodTypes(method);
+            }
+        }
+
+        private void EmitDelegateMethodCatalog()
+        {
+            if (_delegateTaskRows is null)
+                return;
+            var entries = new List<string>();
+            if (_c.ReadsDelegateMethod)
+                foreach (var (method, address) in _memberAddr)
+                    _e._delegateMetadataMethods[method] = address;
+            foreach (var (cls, methods) in _delegateRows.OrderBy(row => row.Key.CppName, System.StringComparer.Ordinal))
+            {
+                if (!_e.TypeInfoSymbolDefined(cls.CppTypeInfoName))
+                    continue;
+                if (_c.NamedIntrinsicProperties.TryGetValue(cls, out var properties))
+                    // A closed intrinsic handle's ordinary table already owns these
+                    // accessors; Delegate.Method can read the same handles there.
+                    methods.RemoveAll(m => _memberAddr.ContainsKey(m) && properties.Values.Any(p => p.Contains(m)));
                 if (BuildMemberTable(cls, methods, MemberTable.Delegate) is { } table)
                 {
                     entries.Add($"{{ {_e.TypeInfoRef(cls, "delegate-only method owner")}, {table.Expr}, {table.Count} }}");

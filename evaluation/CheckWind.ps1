@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
+    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -252,6 +252,28 @@ $asset = "$Out/input data"
 $null = New-Item -ItemType Directory -Path $asset
 [IO.File]::WriteAllBytes("$asset/data.bin",[byte[]]@(0,1,2,255))
 if ($IsWindows) {
+    # Check the actual writer. A regular console can already require these
+    # signature types independently of the Delegate.Method catalog.
+    Invoke-WindCheck 'delegate' @("$Out/ReflectedVariants/ReflectedVariants.dll",
+        '--compact-console','--windows-project',"$Out/delegate.zip",'--target','x64')
+    $zip = [IO.Compression.ZipFile]::OpenRead("$Out/delegate.zip")
+    try {
+        $tables = $declarations = $definitions = $references = 0
+        foreach ($file in $zip.Entries) {
+            if ($file.FullName -notmatch '^generated/generated(?:\.h|[^/]*\.cpp)$') { continue }
+            $reader = [IO.StreamReader]::new($file.Open())
+            try { $code = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $tables += [regex]::Matches($code,'(?m)^static const Dn2CppDelegateMethodCatalog delegate_method_catalog\[').Count
+            $declarations += [regex]::Matches($code,'(?m)^extern const Dn2CppTypeInfo ti_arr_String;').Count
+            $definitions += [regex]::Matches($code,'(?m)^const Dn2CppTypeInfo ti_arr_String =').Count
+            $references += [regex]::Matches($code,'&ti_arr_String\b').Count
+        }
+        if ($tables -ne 1 -or $declarations -ne 1 -or $definitions -ne 1 -or !$references) {
+            throw "Unexpected delegate catalog or String[] identity ($tables, $declarations, $definitions, $references)."
+        }
+    } finally { $zip.Dispose() }
+    Write-Output 'PASS Delegate.Method catalog signature types'
+
     $fileCase = 'WindowsOverlappedFiles'
     & dotnet build "$PSScriptRoot/$fileCase" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$fileCase" *> "$Out/$fileCase.log"
     if ($LASTEXITCODE) { throw "Cannot build $fileCase." }
