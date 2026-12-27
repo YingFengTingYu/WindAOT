@@ -34,6 +34,12 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 该流程参考 [EEType 的条件依赖](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs#L335-L565) 和 [GVMDependenciesNode](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)。微软的[运行时查找](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs#L289-L339)可以同时返回代码和字典。WindAOT 通过现有的泛型上下文表和转发函数提供所需信息。虚调用缺少传递上下文的安全途径时保留独立实现。该版本的 [ILC 类型系统](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs#L293-L322) 也明确区分引用类型共享与通用规范化。不同值类型的大小、对齐和返回值约定仍需分别处理。
 
+### 可共用的泛型虚方法工厂
+
+大型泛型虚方法族中，一些密封类的重写方法只把第一个参数传给构造器。分片生成时，编译器比较同一方法定义上的实际方法实参、显式参数、返回类型和完整的生成实现。只有未读取接收者、没有额外泛型上下文且满足引用参数调用约定的入口可以合并。已经被直接调用或取址的入口保持原签名。反射方法、声明类型和类型的静态状态各自保留。
+
+[GvmFactories](../evaluation/GvmFactories/Program.cs) 使用 32 种外层类型和 32 种方法实参。取址的一组保留 32 个独立入口，其余 31 组各用一个实现。返回接收者及按外层类型分配的两个对照组都应保留各自的目标。回归脚本从实际导出结果核对每条逻辑方法的成员记录和代码入口。
+
 ## 读报告
 
 需要查对单个定义、封闭实例、分派目标或反射记录时，使用 [ILC 逐项差分](ILC-COMPARISON.md) 的 `--closure`。它会另外记录裁剪前后的定义令牌、扫描来源与共享体。完整导出还会写出实际反射表行。

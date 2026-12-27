@@ -863,6 +863,10 @@ internal sealed partial class CppEmitter
         // Held until every body has compiled: their preambles must precede all of them.
         var inlineCppBodies = new List<(MethodInfo Method, string Text)>();
 
+        var factories = splitBytes > 0 && _backend is ConsoleBackend && _c.SharedGenericsEnabled
+            && !_hotUpdateBase && !_c.ObfuscationEnabled && !_c.ShadowStackEnabled && !_c.EmitWebGcLiveness
+            ? new GvmFactoryPool(this) : null;
+
         void EmitBody(MethodInfo m, string body)
         {
             // Scan for [HotPath(NoAlloc)] closure verification BEFORE the inline/hot routing,
@@ -872,6 +876,12 @@ internal sealed partial class CppEmitter
             _c.RecordHotBodyFacts(m, body);
             if (teeCanonical && Compilation.IsCanonicalMethod(m))
                 canonicalBodies.Add((m, body));
+            if (factories?.Defer(m, body) != true)
+                WriteBody(m, body);
+        }
+
+        void WriteBody(MethodInfo m, string body)
+        {
             if (CoreIntrinsics.BrInlineCpp.Matches(m))
             {
                 inlineCppBodies.Add((m, body));
@@ -979,6 +989,8 @@ internal sealed partial class CppEmitter
         // Close their callable defaults before freezing the defined-symbol set.
         while (_hotUpdateBase && _c.ReachPatchCallableInterfaceBodies(ComputeEmitted().ToList()))
             CompileReachableBodies(_literals, EmitBody, compiledMethods, diagnostics: null);
+        factories?.Finish(compiledMethods, WriteBody);
+        factories = null;
         _c.ForceInlineGraph = null;
         var inlineCycles = forceInlineGraph.CyclicSymbols();
         if (_c.SharedGenericsEnabled)
@@ -1204,7 +1216,8 @@ internal sealed partial class CppEmitter
         // a method defined in another TU.
         o.Header.AppendLine("// ---- method forward declarations ----");
         foreach (var m in compiledMethods)
-            o.Header.AppendLine($"{MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName))};");
+            o.Header.Append(_factoryPrototypes.TryGetValue(m, out var pooledGvmPrototype)
+                ? pooledGvmPrototype : MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName))).AppendLine(";");
         if (_c.CalledArrayEnumerators.Count != 0)
         {
             // Keep the typed function pointer in a data object. An rgctx slot
@@ -8167,7 +8180,9 @@ internal sealed partial class CppEmitter
             // unboxing thunk passes it; an interface default body takes the box.
             string ForwardCall(MethodInfo target)
             {
-                string self = target.DeclaringClass.IsValueType
+                string self = _factoryPrototypes.Count != 0 && _factoryPrototypes.ContainsKey(target.Emittable)
+                    ? "(void*)a0"
+                    : target.DeclaringClass.IsValueType
                     ? $"({target.DeclaringClass.CppStructName}*)((Dn2CppObject*)a0 + 1)"
                     : $"({target.DeclaringClass.CppStructName}*)a0";
                 var ca = new List<string> { self };

@@ -18,7 +18,7 @@ param(
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
-        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
+        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
@@ -86,6 +86,42 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if (!$definitions -or $references -le $definitions) { throw 'Expected shared binding signatures.' }
         $counts.signatures = $definitions
         $counts.signatureUses = $references
+    } elseif ($Name -eq 'GvmFactories') {
+        $owners = @{}
+        foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
+            if ($type.module -eq '0' -and $type.definition -eq 'Frame`1+Builder') { $owners[$type.id] = $type.owner }
+        }
+        if ($owners.Count -ne 32) { throw 'Lost concrete factory types.' }
+        $rows = @{}
+        foreach ($row in Import-Csv "$generated/closure/members.tsv" -Delimiter ([char]9)) {
+            if ($row.kind -eq 'method' -and $owners.ContainsKey($row.owner)) { $rows[$row.method] = $row.owner }
+        }
+        $bodies = @{}
+        foreach ($row in Import-Csv "$generated/closure/bodies.tsv" -Delimiter ([char]9)) { $bodies[$row.method] = $true }
+        $groups = @{ Make = @{}; ByOwner = @{}; Self = @{} }
+        $entries = @{}
+        foreach ($m in Import-Csv "$generated/closure/methods.tsv" -Delimiter ([char]9)) {
+            if (!$owners.ContainsKey($m.owner) -or !$groups.ContainsKey($m.name) -or
+                $m.reachable -ne '1' -or $m.canonical -ne '0') { continue }
+            if ($rows[$m.id] -ne $m.owner -or !$bodies.ContainsKey($m.entry)) {
+                throw 'A factory lost its reflection row or physical body.'
+            }
+            $group = $groups[$m.name]
+            $group.Add("$($m.owner)/$($m.arguments)", $m.entry)
+            $signature = "$($m.name)/$($m.arguments)"
+            if ($entries.ContainsKey($m.entry) -and $entries[$m.entry] -ne $signature) {
+                throw 'An entry merged distinct factory arguments.'
+            }
+            $entries[$m.entry] = $signature
+        }
+        foreach ($method in $groups.Keys) {
+            $count = @($groups[$method].Values | Sort-Object -Unique).Count
+            if ($groups[$method].Count -ne 1024 -or
+                ($method -eq 'Make' -and $count -ne 63) -or ($method -ne 'Make' -and $count -ne 1024)) {
+                throw "Unexpected physical entry count for $method ($count)"
+            }
+            $counts[$method] = $count
+        }
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count
@@ -365,7 +401,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -eq 'ReceiverLookups') { $conversion += '--closure' }
+    if ($name -in 'ReceiverLookups','GvmFactories') { $conversion += '--closure' }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
     Invoke-Build "$dir/convert.log" dotnet $conversion
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
