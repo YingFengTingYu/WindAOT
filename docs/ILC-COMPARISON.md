@@ -72,6 +72,21 @@ ORDER BY windRows + ilcRows DESC;
 
 对不同构建的框架程序集，MVID 或令牌可能都不同。按程序集、嵌套声明、泛型元数、返回类型、参数和调用约定复核名义对应，另查修饰符、函数指针及重载歧义。不能将同名框架方法视为相同的输入 IL。
 
+### 逐项核对最终反射描述
+
+在上面的 `-ClosureCases` 实验完成后，对同一个 DLL 多做一次关闭 ILDiet 的静态检查。这里只使用它的原始定义清单，实际 WindAOT 成员行仍取自完整导出的 `sets.sqlite`。其他应用需传入原来的入口和所有本地引用。
+
+```powershell
+dotnet $tool "$run/managed/ClosureCases.dll" --platform windows --target x64 --check --no-ildiet --closure --report "$run/inventory"
+python -B evaluation/compare_metadata.py "$run/inventory/closure" "$run/observer" "$run/sets/sets.sqlite" "$run/descriptions"
+```
+
+原始应用模块的 MVID 和 SHA-256 必须与差分数据库一致。建立数据库时应把 `metadata.log` 放在观察器目录中。工具在读取前用数据库中的散列校验该日志和最终反射映射。缺少散列时用新目录重新执行 `compare_closure.py`。
+
+- `edges.tsv` 的每一行记录一个类型或一条声明类型到成员的关系。同一个 NativeFormat 句柄可能出现在多个声明类型下。先按程序集、声明类型、种类、句柄查找反射映射中的原始令牌，缺少映射时才尝试唯一签名。只有映射确认令牌后才能接受修饰符在签名文本中的缺失，结果标为 `map-modifier`。
+- `definitions.tsv` 按程序集、定义种类、原始令牌列出 WindAOT 行数、ILC 扫描节点数及最终的两个句柄。类型一栏对照 WindAOT 可用类型句柄和 ILC 类型描述。两者用途不同。方法描述存在也不能保证反射调用成功。
+- `summary.json` 中 `scanOnly` 和 `finalOnly` 比较 ILC 的两个阶段，`windOnly` 和 `ilcOnly` 比较 WindAOT 与 ILC 最终描述。某一类仍有未能确定的身份时，该类差集为 `null`，交集仅计已确认的定义。检查 `pending` 和逐行的 `decision` 后再下结论。
+
 ### 保留原因和框架差异
 
 ```powershell

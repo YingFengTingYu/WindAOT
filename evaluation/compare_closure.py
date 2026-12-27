@@ -231,6 +231,10 @@ class Index:
         self.outstanding.clear()
 
     def ilc(self, folder):
+        # A later owner/member comparison must decode the exact metadata log
+        # that accompanied the graph and its reflection maps.
+        if (folder / "metadata.log").is_file():
+            self.db.execute("INSERT INTO provenance VALUES(?,?)", ("metadata.log", digest(folder / "metadata.log")))
         for phase, file in (("scan", "scan.dgml.ids.tsv"), ("final", "final.dgml.ids.tsv"),
                             ("maps", "final.dgml.maps.tsv")):
             self.db.execute("INSERT INTO provenance VALUES(?,?)", (file, digest(folder / file)))

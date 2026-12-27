@@ -1,3 +1,4 @@
+from contextlib import closing
 import hashlib
 from pathlib import Path
 import sqlite3
@@ -32,7 +33,7 @@ class TestComparison(unittest.TestCase):
         self.assertTrue(c.concrete("[App]T`1+Inner`1[[App]S,[App]W]"))
 
     def test_repeated_token_and_projection(self):
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db:
             idx = c.Index(db, {"App": ("mvid", "hash")})
             token = idx.definition("App", "06000001", "", "F")
             self.assertEqual(idx.definition("App", "06000001", "C", "F"), token)
@@ -72,7 +73,7 @@ class TestComparison(unittest.TestCase):
 
 def verify_fixture(folder):
     """Check the public ClosureCases sample using original definitions, not fixed tokens."""
-    with sqlite3.connect((folder / "sets.sqlite").resolve().as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect((folder / "sets.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if db.execute("SELECT assembly FROM inputs").fetchall() != [("ClosureCases",)]:
             raise ValueError("expected the ClosureCases fixture")
 
