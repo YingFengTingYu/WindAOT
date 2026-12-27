@@ -57,9 +57,10 @@ internal sealed partial class Compilation
         _calledSlotAddresses = true;
     }
 
-    /// <summary>Closes the recorded calls over the receivers handed on. Legal once
-    /// <see cref="MethodInfo.SharedImpl"/> says which body each of them enters.</summary>
-    private void CloseNullReceivers()
+    // Before the sharing decision a real call can enter either its closed body
+    // or the group's candidate body. Follow both, including any further calls
+    // that pass this along. After selection keep only the bodies actually used.
+    private HashSet<MethodInfo> NullReceiverClosure(bool planning)
     {
         var closed = new HashSet<MethodInfo>();
         var pending = new Stack<MethodInfo>(_maybeNullReceivers);
@@ -69,15 +70,38 @@ internal sealed partial class Compilation
                     pending.Push(caller);
         while (pending.Count > 0)
         {
-            var body = EnteredBody(pending.Pop());
-            if (closed.Add(body) && _handedOnReceivers.TryGetValue(body, out var callees))
+            var target = pending.Pop();
+            var body = planning ? target : EnteredBody(target);
+            if (!closed.Add(body))
+                continue;
+            if (planning)
+            {
+                if (body.SharedOwner is { } methodOwner)
+                    pending.Push(methodOwner);
+                if (body.NameSuffix == "" && !body.Handle.IsNil
+                    && body.DeclaringClass.SharedOwner is { MembersReady: true } classOwner
+                    && classOwner.MethodByTemplate.TryGetValue(body.Handle, out var shared))
+                    pending.Push(shared);
+            }
+            if (_handedOnReceivers.TryGetValue(body, out var callees))
                 foreach (var callee in callees)
                     pending.Push(callee);
         }
-        _nullReceiverBodies = closed;
+        return closed;
+    }
+
+    private void CloseNullReceivers()
+    {
+        _nullReceiverBodies = NullReceiverClosure(planning: false);
         _maybeNullReceivers.Clear();
         _handedOnReceivers.Clear();
     }
+
+    // A null-bound delegate can provide a context of its own. A plain IL
+    // call or an indirect call to a slot carries no such extra argument.
+    internal bool MayEnterWithPlainNull(MethodInfo method) =>
+        _nullReceiverBodies is { } bodies && !method.IsStatic && !method.DeclaringClass.IsValueType
+        && ((_calledSlotAddresses && method.IsVirtual) || bodies.Contains(EnteredBody(method)));
 
     /// <summary>The body that runs for <paramref name="m"/>, behind any forwarder.</summary>
     private MethodInfo EnteredBody(MethodInfo m)

@@ -17,6 +17,7 @@ param(
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
+        'NullContext',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
@@ -431,6 +432,14 @@ $results = foreach ($name in $Cases) {
         foreach ($file in $pinned) {
             if ($managedFiles[$file.Name] -ne $file.Value) { throw "Different managed input $($file.Name)." }
         }
+    }
+    if ($name -eq 'NullContext') {
+        # C# emits callvirt for an unchecked receiver. Exercise plain call on
+        # a separate test assembly and give that exact image to both runtimes.
+        $alt = (New-Item -ItemType Directory -Path "$dir/plain-call").FullName
+        Copy-Item -Path "$dir/managed/*.json" -Destination $alt
+        & "$PSScriptRoot/NullContext/Patch-Calls.ps1" -Original $dll -Destination "$alt/$name.dll"
+        $dll = "$alt/$name.dll"
     }
     if ($name -eq 'TypeOwners') {
         # Make just the probe differ from CoreLib. A hard-coded current CLR

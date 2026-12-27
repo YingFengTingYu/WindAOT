@@ -341,7 +341,7 @@ internal sealed partial class CppEmitter
     private HashSet<int>? NullReceiverDictionaryChecks(MethodInfo m)
     {
         var cls = m.DeclaringClass;
-        if (!_hotUpdateBase || m.IsStatic || cls.IsValueType || cls.IsInterface
+        if ((!_hotUpdateBase && !_c.MayEnterWithPlainNull(m)) || m.IsStatic || cls.IsValueType || cls.IsInterface
             || cls.Context.TypeArgs.Length == 0 || m.Context.MethodArgs.Length != 0
             || cls.Context.TypeArgs.Any(Compilation.ContainsCanonAny)
             || m.Rva == 0 || HasReplacedBody(cls, m))

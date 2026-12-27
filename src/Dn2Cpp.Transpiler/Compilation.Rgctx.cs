@@ -998,10 +998,13 @@ internal sealed partial class Compilation
     internal IReadOnlyDictionary<string, int> SharedTaintReasons => _sharedTaintReasons;
     private readonly Dictionary<string, int> _sharedTaintReasons = new();
 
-    // A patch can pass null this. Receiver-derived context needs a closed body,
-    // including context used only to supply another body's hidden argument.
-    internal bool RequiresNullReceiverContextFallback(MethodInfo m) =>
-        _hotUpdateBase && !WouldNeedRgctxParam(m)
+    // An eager receiver-derived dictionary would fault at method entry even
+    // when the IL returns before its first lookup. A closed body can check
+    // only the lookups the CLR actually needs, after earlier side effects.
+    internal bool RequiresNullReceiverContextFallback(MethodInfo m, HashSet<MethodInfo>? planning = null) =>
+        (_hotUpdateBase || (planning is null ? MayEnterWithPlainNull(m)
+            : planning.Contains(m) || (_calledSlotAddresses && m.IsVirtual)))
+        && !WouldNeedRgctxParam(m)
         && !m.DeclaringClass.Context.TypeArgs.Any(ContainsCanonAny);
 
     /// <summary>Steps 0 and 1 of <see cref="FinalizeSharedGenerics"/> over
@@ -1023,12 +1026,13 @@ internal sealed partial class Compilation
         // slot when the edge is passable, else it taints; a forwarding slot whose
         // fill failed taints like any other bad slot). All monotone, so one loop.
         var uses = new HashSet<MethodInfo>(_sharedRgctxRoots);
+        var nullableReceivers = NullReceiverClosure(planning: true);
         bool changed = true;
         while (changed)
         {
             changed = false;
             foreach (var m in uses)
-                if (!taint.ContainsKey(m) && RequiresNullReceiverContextFallback(m))
+                if (!taint.ContainsKey(m) && RequiresNullReceiverContextFallback(m, nullableReceivers))
                 {
                     taint[m] = "null-receiver-context";
                     changed = true;
