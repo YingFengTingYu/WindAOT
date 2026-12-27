@@ -314,7 +314,7 @@ const Dn2CppInterfaceMethodTarget* dn2cpp_interface_method_target(
     const uint32_t first = image->bounds[range - 1];
     if (static_cast<uint32_t>(slot) >= image->bounds[range] - first)
         return nullptr;
-    const auto& selected = image->rows[first + static_cast<uint32_t>(slot)];
+    const auto selected = image->rows[first + static_cast<uint32_t>(slot)];
     if (selected.owner == 0)
         return nullptr;
     const auto& description = image->methods[selected.method];

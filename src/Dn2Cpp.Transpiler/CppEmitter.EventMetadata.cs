@@ -67,7 +67,7 @@ internal sealed partial class CppEmitter
             if (rows.Count == 0)
                 return null;
             string table = "eventtab_" + cls.CppName;
-            _e.EmitMetadataTable(_sb, "Dn2CppEventInfo", table, rows);
+            _e.EmitMetadataTable(_sb, "Dn2CppEventInfo", table, rows, rawReferencesOnly: true);
             ReportMemberRows(cls, rows, "event", "eventtab");
             return (table, rows.Count);
         }

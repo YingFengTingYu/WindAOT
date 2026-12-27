@@ -203,7 +203,7 @@ internal sealed partial class CppEmitter
         // The live image root makes the codec ABI check survive linker dead stripping.
         // Append after all indexed entries so their original ids do not move.
         if (block.Id == 0)
-            values.Add("&dn2cpp_metadata_row_layout_v13");
+            values.Add("&dn2cpp_metadata_row_layout_v14");
         if (values.Count == 0)
             values.Add("nullptr");
         sb.AppendLine($"extern const void* const {symbol}[] = {{ {string.Join(", ", values)} }};");
@@ -272,10 +272,12 @@ internal sealed partial class CppEmitter
                 sb.AppendLine($"    {bits}ULL,");
             sb.AppendLine("};");
         }
+        string runs = EmitMethodRuns(sb);
         sb.AppendLine("const Dn2CppMetadataImage dn2cpp_metadata_image = { "
             + (_metadataHasPackedText ? "&md_image_text" : "nullptr") + ", "
             + (count != 0 ? "md_extent_groups, md_extents" : "nullptr, nullptr") + ", "
-            + (_metadataPresenceMasks.Count != 0 ? $"md_presence_masks, {_metadataPresenceMasks.Count}" : "nullptr, 0") + " };");
+            + (_metadataPresenceMasks.Count != 0 ? $"md_presence_masks, {_metadataPresenceMasks.Count}" : "nullptr, 0")
+            + ", " + runs + " };");
     }
 
     private string MetadataPointer(string expression)
@@ -365,12 +367,18 @@ internal sealed partial class CppEmitter
         var bytes = new List<byte>();
         var addresses = new string[rows.Count];
         string recordSymbol = offset == 0 ? MetadataStorage("md_record_", symbol) : ranges![block.Id].Symbol;
+        var draft = poolRecords && extent == MetadataExtent.Methods && shareMethodShape
+            && rowType == "Dn2CppMethodInfo" && rows.Count is >= 32 and <= ushort.MaxValue
+            ? new MethodRunDraft(rows.Count, block.Pool.Id) : null;
         for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             MetadataValue[] row = rows[rowIndex].Values;
             if (row.Length > 64)
                 throw new InvalidOperationException("Metadata schema exceeds its presence mask.");
-            addresses[rowIndex] = recordSymbol + " + " + checked(offset + bytes.Count) + " + 1";
+            if (draft is null)
+                addresses[rowIndex] = recordSymbol + " + " + checked(offset + bytes.Count) + " + 1";
+            else
+                draft.Offsets[rowIndex] = checked(offset + bytes.Count);
             int shape = shareMethodShape ? InternRepeatedMethodShape(row) : -1;
             ulong presence = 0;
             var payload = new List<byte>();
@@ -440,7 +448,14 @@ internal sealed partial class CppEmitter
             bytes.AddRange(payload);
             while (bytes.Count - start < totalLength)
                 bytes.Add(0);
-            ValidateMetadataRow(rowType, symbol, rowIndex, row, block, bytes, start);
+            var decoded = ValidateMetadataRow(rowType, symbol, rowIndex, row, block, bytes, start);
+            draft?.Observe(rowIndex, shape, presence, decoded, block.Pointers.Count);
+        }
+        if (draft is not null)
+        {
+            TryWriteMethodRun(draft, block, recordSymbol, offset, bytes);
+            for (int i = 0; i < rows.Count; i++)
+                addresses[i] = recordSymbol + " + " + draft.Offsets[i] + " + 1";
         }
         _metadataRecordAddresses[symbol] = (recordSymbol, addresses);
         if (ranges is not null)

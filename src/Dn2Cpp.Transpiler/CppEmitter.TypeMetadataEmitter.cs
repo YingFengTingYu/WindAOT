@@ -798,6 +798,7 @@ internal sealed partial class CppEmitter
             internal readonly Dictionary<(ConstraintRecipeUse, ConstraintRecipeForm, string), string> ConstraintRecipes = new();
             internal readonly Dictionary<string, string> NestedTypeTables = new(StringComparer.Ordinal);
             internal readonly Dictionary<(string ToStringFn, string HashFn, string EqualsFn), string> ObjectOverrides = new();
+            internal readonly Dictionary<(string GetBody, string SetBody), (string GetName, string SetName)> FieldAccessors = new();
 
             internal MetadataUnit(int number) => Number = number;
         }
@@ -2007,7 +2008,7 @@ internal sealed partial class CppEmitter
                     // long.MinValue has no C++ literal form (`-9223372036854775808LL` is a
                     // negation of an unsigned literal, which C++11-narrows and fails to compile).
                     var rows = ordered.Select(m => new MetadataRow(new[] { MetadataValue.Text(m.name), MetadataValue.Signed(m.value) })).ToList();
-                    _e.EmitMetadataTable(_sb, "Dn2CppEnumMember", tab, rows);
+                    _e.EmitMetadataTable(_sb, "Dn2CppEnumMember", tab, rows, rawReferencesOnly: true);
                     membersExpr = tab;
                 }
                 // The reflection field surface (value__ + one literal row per
@@ -4053,7 +4054,7 @@ internal sealed partial class CppEmitter
             }
             if (rows.Count == 0)
                 return ("nullptr", 0);
-            _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{en.CppName}", rows);
+            _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{en.CppName}", rows, rawReferencesOnly: true);
             ReportMemberRows(en, rows, "field", "fldtab");
             return ($"fldtab_{en.CppName}", rows.Count);
         }
@@ -4381,8 +4382,20 @@ internal sealed partial class CppEmitter
                         getBody = $"dn2cpp_throw_invoker_missing({uninitialized}, nullptr);";
                         setBody = $"dn2cpp_throw_invoker_missing({uninitialized}, (const void*)&{setName});";
                     }
-                    _sb.AppendLine($"static Dn2CppObject* {getName}(DN2CPP_MAYBE_UNUSED Dn2CppObject* o) {{ {getBody} }}");
-                    _sb.AppendLine($"static void {setName}(DN2CPP_MAYBE_UNUSED Dn2CppObject* o, DN2CPP_MAYBE_UNUSED Dn2CppObject* val) {{ {setBody} }}");
+                    // Shared layouts often use identical storage access and barriers.
+                    // Keep each field's owner, type checks, attributes and token in its
+                    // own row. Refusals refer to their own thunk address.
+                    bool pool = _unit.Number != 0 && !_e.HotUpdateBase && !f.IsStatic && !isPointer
+                        && cls.Context.TypeArgs.Length != 0 && unboxed is null && uninitialized is null;
+                    if (pool && _unit.FieldAccessors.TryGetValue((getBody, setBody), out var accessors))
+                        (getName, setName) = accessors;
+                    else
+                    {
+                        if (pool)
+                            _unit.FieldAccessors.Add((getBody, setBody), (getName, setName));
+                        _sb.AppendLine($"static Dn2CppObject* {getName}(DN2CPP_MAYBE_UNUSED Dn2CppObject* o) {{ {getBody} }}");
+                        _sb.AppendLine($"static void {setName}(DN2CPP_MAYBE_UNUSED Dn2CppObject* o, DN2CPP_MAYBE_UNUSED Dn2CppObject* val) {{ {setBody} }}");
+                    }
                     if (isPointer)
                     {
                         string checkName = $"fldcheck_{cls.CppName}_{f.CppName}";
@@ -4418,7 +4431,7 @@ internal sealed partial class CppEmitter
                     MetadataValue.Ref(valueCheck), MetadataValue.Ref(querySignature),
                 }));
             }
-            _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{cls.CppName}", rows);
+            _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{cls.CppName}", rows, rawReferencesOnly: true);
             ReportMemberRows(cls, rows, "field", "fldtab");
             _fieldTabs[cls] = ($"fldtab_{cls.CppName}", rows.Count);
         }
@@ -4869,7 +4882,7 @@ internal sealed partial class CppEmitter
             // definitions and auxiliary tables can also use the typed alias.
             _e.EmitMetadataTable(_sb, "Dn2CppMethodInfo", tab, rows, external: table.Role == MemberTableRole.Methods,
                 shareMethodShape: shareMethodShape, extent: extent,
-                rawReferencesOnly: table.Role == MemberTableRole.Methods && !nativeImplementation);
+                rawReferencesOnly: !nativeImplementation && table.Role is MemberTableRole.Methods or MemberTableRole.Constructors);
             if (reported is not null)
                 for (int i = 0; i < rows.Count; i++)
                 {
@@ -4934,7 +4947,7 @@ internal sealed partial class CppEmitter
         // Accessors refer to retained method-table descriptions; unreachable
         // bodies remain uncallable. Row conditions mirror NoteReflectedMemberTypes.
         private (string Expr, int Count)? BuildPropTable(ClassInfo cls, List<MethodInfo> methods, string prefix = "proptab",
-            Dictionary<PropertyDefinitionHandle, List<MethodInfo>>? selected = null)
+            Dictionary<PropertyDefinitionHandle, List<MethodInfo>>? selected = null, bool rawReferencesOnly = false)
         {
             var byHandle = new Dictionary<MethodDefinitionHandle, MethodInfo>();
             foreach (var m in methods)
@@ -4984,7 +4997,7 @@ internal sealed partial class CppEmitter
             if (rows.Count == 0)
                 return null;
             string tab = $"{prefix}_{cls.CppName}";
-            _e.EmitMetadataTable(_sb, "Dn2CppPropInfo", tab, rows);
+            _e.EmitMetadataTable(_sb, "Dn2CppPropInfo", tab, rows, rawReferencesOnly: rawReferencesOnly);
             ReportMemberRows(cls, rows, "property", prefix);
             return (tab, rows.Count);
         }
@@ -5095,7 +5108,8 @@ internal sealed partial class CppEmitter
                 var valueMethods = methodsWithRows.Where(RendersSelectedRow).ToList();
                 if (BuildMemberTable(cls, valueMethods, MemberTable.Methods) is { } values)
                     _methodTabs[cls] = values;
-                if (properties is not null && BuildPropTable(cls, valueMethods, selected: properties) is { } opaqueProps)
+                if (properties is not null && BuildPropTable(cls, valueMethods, selected: properties,
+                        rawReferencesOnly: true) is { } opaqueProps)
                     _propTabs[cls] = opaqueProps;
                 return;
             }
@@ -5144,7 +5158,7 @@ internal sealed partial class CppEmitter
             // property table either — and could not: Dn2CppPropInfo::getter/setter are
             // literally `&methtab_X[k]`, so the property table cannot outlive the method
             // table it points into.
-            if (keepRefl && BuildPropTable(cls, methods) is { } pt)
+            if (keepRefl && BuildPropTable(cls, methods, rawReferencesOnly: true) is { } pt)
                 _propTabs[cls] = pt;
             if (keepRefl && BuildEventTable(cls, methods) is { } events)
                 _eventTabs[cls] = events;

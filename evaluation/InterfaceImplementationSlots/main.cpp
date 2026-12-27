@@ -6,6 +6,15 @@
 
 int main()
 {
+    const uint32_t words[] = { 0, 0x1234abcdu, 0xffffffffu };
+    const Dn2CppMethodIndexRows<Dn2CppVirtualMethodRow> packed = { words, nullptr };
+    const Dn2CppMethodIndexRows<Dn2CppInterfaceMethodRow> selected = { words, nullptr };
+    const Dn2CppVirtualMethodRow rows32[] = { { 65536, 1 }, { 0, 65537 } };
+    const Dn2CppMethodIndexRows<Dn2CppVirtualMethodRow> wide = { nullptr, rows32 };
+    if (packed[0].owner || packed[1].owner != 0xabcdu || packed[1].description != 0x1234u ||
+        selected[0].owner || selected[2].owner != 65535 || selected[2].method != 65535 ||
+        wide[0].owner != 65536 || wide[1].description != 65537)
+        return 3;
     const Dn2CppTypeInfo type[4] = {};
     const Dn2CppTypeInfo itf[5] = {};
     const Dn2CppTypeInfo* const interfaces[] = { itf, itf + 1, itf + 2, itf, itf + 3 };

@@ -71,6 +71,7 @@ internal static class Program
     private static void Main()
     {
         CheckAttributes();
+        SharedFields.Verify();
         SlotWidths.Verify();
         var byRef = typeof(Forward[]).MakeByRefType();
         var reverse = typeof(Reverse[]).MakeByRefType();

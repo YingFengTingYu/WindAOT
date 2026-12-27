@@ -70,9 +70,17 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
     } elseif ($Name -eq 'BindingSignatures') {
         $definitions = 0
         $references = 0
+        $instances = 0
+        $statics = 0
+        $checkedStore = $false
+        $checkedBlock = $false
         foreach ($unit in Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp') {
             $local = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             $code = [IO.File]::ReadAllText($unit.FullName)
+            $instances += [regex]::Matches($code, '(?m)^static (?:Dn2CppObject\*|void) fld(?:get|set)_SharedFields_Slots_\w+_f_(?:Item|Count|Other)\(').Count
+            $statics += [regex]::Matches($code, '(?m)^static (?:Dn2CppObject\*|void) fld(?:get|set)_SharedFields_Slots_\w+_f_Root\(').Count
+            $checkedStore = $checkedStore -or $code.Contains('Dn2CppSlotAccess<sizeof(Dn2CppObject*), sizeof(t_BindingSignatures_SlotWidths_Payload)>::copy(')
+            $checkedBlock = $checkedBlock -or $code.Contains('dn2cpp_checked_slot_bytes(')
             foreach ($m in [regex]::Matches($code, 'static const Dn2CppBindingSignature (bindsig_\d+) =|&(bindsig_\d+)\b')) {
                 if ($m.Groups[1].Success) {
                     $definitions++
@@ -84,6 +92,11 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
         }
         if (!$definitions -or $references -le $definitions) { throw 'Expected shared binding signatures.' }
+        if ($instances -ne 6 -or $statics -ne 4 -or !$checkedStore -or !$checkedBlock) {
+            throw 'Expected shared instance fields, independent static fields and checked slot writes.'
+        }
+        $counts.instanceFieldAccessors = $instances
+        $counts.staticFieldAccessors = $statics
         $counts.signatures = $definitions
         $counts.signatureUses = $references
     } elseif ($Name -eq 'GvmFactories') {
@@ -122,6 +135,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
             $counts[$method] = $count
         }
+        $counts.metadata = & "$PSScriptRoot/CheckMetadata.ps1" -Generated $generated -RequireMethodRuns
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count
@@ -278,7 +292,6 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $labels = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
         $records = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
         $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-        $interior = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName + @($header)
         $pattern = 'static constexpr auto (\w+) = Dn2CppMetadataTable<\w+>::from_static\((md_record_\w+)(?: \+ (\d+))?\);$'
         foreach ($line in Select-String -LiteralPath $sources -CaseSensitive -Pattern 'Dn2CppMetadataTable<\w+>::from_static\(') {
@@ -296,11 +309,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $files[$table] = $line.Path
             $labels[$table] = $address
             $records[$address] = $table
-            if ($offset) { $null = $interior.Add($label) }
         }
-        if (!$records.Count -or !($interior | Where-Object { $records.ContainsKey("$_+0") })) {
-            throw 'Expected distinct metadata tables at zero and nonzero offsets in a shared array.'
-        }
+        # Ordinary packed rows are addressed directly. Verify those addresses
+        # through each closed type, even when the image needs no typed aliases.
         $counts.metadataLabels = $records.Count
         $counts.metadata = & "$PSScriptRoot/CheckMetadata.ps1" -Generated $generated
     } else { return }

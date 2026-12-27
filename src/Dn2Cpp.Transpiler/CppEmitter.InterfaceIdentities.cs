@@ -68,14 +68,8 @@ internal sealed partial class CppEmitter
             sb.AppendLine("};");
             sb = _o.BeginDataBlock();
             var spans = _interfaceSpans.OrderBy(p => p.Value).Select(p => p.Key).ToArray();
-            sb.AppendLine("extern const Dn2CppInterfaceMethodRow dn2cpp_itf_rows[] = {");
-            foreach (var span in spans)
-            {
-                foreach (var row in span)
-                    sb.Append($"{{{row.Owner},{row.Description}}},");
-                sb.AppendLine();
-            }
-            sb.AppendLine("};");
+            var rows = EmitMethodIndexRows(sb, "dn2cpp_itf_rows", "Dn2CppInterfaceMethodRow",
+                spans, _interfaceOwners.Count, _interfaceDescriptions.Count - 1);
             sb = _o.BeginDataBlock();
             int end = 0;
             sb.AppendLine("static const uint32_t dn2cpp_itf_bounds[] = {");
@@ -88,9 +82,9 @@ internal sealed partial class CppEmitter
             sb.AppendLine("};");
             sb.AppendLine("extern const Dn2CppTypeInfo* const dn2cpp_itf_owners[];");
             sb.AppendLine("extern const Dn2CppInterfaceMethodDescription dn2cpp_itf_methods[];");
-            sb.AppendLine("extern const Dn2CppInterfaceMethodRow dn2cpp_itf_rows[];");
+            sb.AppendLine($"extern const {rows.Type} dn2cpp_itf_rows[];");
             sb.AppendLine($"extern const Dn2CppInterfaceMethodImage {image} = {{");
-            sb.AppendLine("    dn2cpp_itf_owners, dn2cpp_itf_methods, dn2cpp_itf_rows, dn2cpp_itf_bounds");
+            sb.AppendLine($"    dn2cpp_itf_owners, dn2cpp_itf_methods, {rows.Initializer}, dn2cpp_itf_bounds");
             sb.AppendLine("};");
         }
     }

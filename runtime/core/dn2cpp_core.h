@@ -350,6 +350,24 @@ struct Dn2CppVirtualMethodRow
     uint32_t description;
 };
 
+// The selected-method tables are cold companions to the regular dispatch
+// slots. One image-wide choice per table keeps both indices full-width when
+// either dictionary outgrows a 16-bit ID. No pointer tagging or byte casts.
+template <typename Row>
+struct Dn2CppMethodIndexRows
+{
+    const uint32_t* packed;
+    const Row* wide;
+
+    Row operator[](uint32_t index) const
+    {
+        if (packed == nullptr)
+            return wide[index];
+        const uint32_t pair = packed[index];
+        return Row{pair & 0xffffu, pair >> 16};
+    }
+};
+
 struct Dn2CppVirtualMethodDescription
 {
     const char* name;
@@ -359,7 +377,7 @@ struct Dn2CppVirtualMethodDescription
 
 extern const Dn2CppVirtualMethodRange* const dn2cpp_virtual_method_ranges[];
 extern const int32_t dn2cpp_virtual_method_range_count;
-extern const Dn2CppVirtualMethodRow dn2cpp_virtual_method_rows[];
+extern const Dn2CppMethodIndexRows<Dn2CppVirtualMethodRow> dn2cpp_virtual_method_index;
 extern const Dn2CppVirtualMethodDescription dn2cpp_virtual_method_descriptions[];
 extern const Dn2CppTypeInfo* const dn2cpp_virtual_method_owners[];
 
@@ -407,7 +425,7 @@ struct Dn2CppInterfaceMethodImage
 {
     const Dn2CppTypeInfo* const* owners;
     const Dn2CppInterfaceMethodDescription* methods;
-    const Dn2CppInterfaceMethodRow* rows;
+    Dn2CppMethodIndexRows<Dn2CppInterfaceMethodRow> rows;
     const uint32_t* bounds;
 };
 

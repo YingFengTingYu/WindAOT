@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace Dn2Cpp;
 
 internal sealed partial class CppEmitter
@@ -63,6 +65,36 @@ internal sealed partial class CppEmitter
             _virtualRanges.Add(symbol);
         }
 
+        private (string Type, string Initializer) EmitMethodIndexRows(StringBuilder sb,
+            string name, string wideType, IEnumerable<DiagnosticRow[]> spans, int maxOwner, int maxMethod)
+        {
+            // Owners are zero-based for class slots and one-based for interfaces.
+            // The range bounds count rows and remain 32-bit in both cases.
+            bool pack = _c.CompressMetadata && !_e.HotUpdateBase
+                && maxOwner <= ushort.MaxValue && maxMethod <= ushort.MaxValue;
+            string type = pack ? "uint32_t" : wideType;
+            sb.AppendLine($"extern const {type} {name}[] = {{");
+            bool any = false;
+            foreach (var span in spans)
+            {
+                foreach (var row in span)
+                {
+                    any = true;
+                    if (pack)
+                    {
+                        uint word = checked((ushort)row.Owner) | (uint)checked((ushort)row.Description) << 16;
+                        sb.Append(word).Append("u,");
+                    }
+                    else
+                        sb.Append('{').Append(row.Owner).Append(',').Append(row.Description).Append("},");
+                }
+                sb.AppendLine();
+            }
+            if (!any) sb.AppendLine(pack ? "    0u," : "    {},");
+            sb.AppendLine("};");
+            return (type, pack ? $"{{ {name}, nullptr }}" : $"{{ nullptr, {name} }}");
+        }
+
         private void EmitVirtualMethodTargets()
         {
             // Use typed elements on the target. There are no packed pointers,
@@ -83,15 +115,10 @@ internal sealed partial class CppEmitter
             sb.AppendLine("};");
 
             sb = _o.BeginDataBlock();
-            sb.AppendLine("extern const Dn2CppVirtualMethodRow dn2cpp_virtual_method_rows[] = {");
-            foreach (var span in _virtualSpans.OrderBy(p => p.Value))
-            {
-                foreach (var row in span.Key)
-                    sb.Append($"{{{row.Owner},{row.Description}}},");
-                sb.AppendLine();
-            }
-            if (_virtualRowCount == 0) sb.AppendLine("    {},");
-            sb.AppendLine("};");
+            var rows = EmitMethodIndexRows(sb, "dn2cpp_virtual_method_rows", "Dn2CppVirtualMethodRow",
+                _virtualSpans.OrderBy(p => p.Value).Select(p => p.Key),
+                _virtualOwners.Count - 1, _virtualDescriptions.Count - 1);
+            sb.AppendLine($"extern const Dn2CppMethodIndexRows<Dn2CppVirtualMethodRow> dn2cpp_virtual_method_index = {rows.Initializer};");
 
             sb = _o.BeginDataBlock();
             foreach (string symbol in _virtualRanges)

@@ -18,7 +18,7 @@ struct Dn2CppEnumMember;
 
 // Every image references its metadata schema so an older runtime fails to
 // link instead of decoding packed fields or type registry entries incorrectly.
-extern const uint8_t dn2cpp_metadata_row_layout_v13;
+extern const uint8_t dn2cpp_metadata_row_layout_v14;
 
 // No pointers: even equal-shaped methods keep their own declaring type and invoke target.
 struct Dn2CppPackedMethodShape
@@ -61,6 +61,27 @@ struct Dn2CppMetadataExtentGroup
 {
     uint32_t firstExtent, mask; // two presence bits (method, ctor) per block
 };
+// Method runs are a static image encoding. All pointer indices refer to
+// the original block. The table's first byte, not its tagged handle, is
+// the origin of a four-byte row sequence.
+struct Dn2CppMethodRunItem
+{
+    uint16_t parameters, target, arguments;
+};
+struct Dn2CppMethodRun
+{
+    const uint8_t* records;
+    uint32_t block, first;
+    int32_t rootToken;
+    uint16_t count, shape, owner, result, invoker, formals, signature, attrs, depth, limit;
+};
+struct Dn2CppMethodRunDirectory
+{
+    const Dn2CppMethodRun* runs;
+    uint32_t count;
+    const Dn2CppMethodRunItem* items;
+    uint32_t itemCount;
+};
 struct Dn2CppMetadataImage
 {
     const Dn2CppMetadataText* text;
@@ -68,6 +89,7 @@ struct Dn2CppMetadataImage
     const Dn2CppMetadataExtent* extents;
     const uint64_t* presenceMasks;
     std::size_t presenceCount;
+    const Dn2CppMethodRunDirectory* methodRuns;
 };
 extern const Dn2CppMetadataImage dn2cpp_metadata_image;
 extern const void* const dn2cpp_metadata_blocks[];
@@ -96,6 +118,8 @@ DN2CPP_METADATA_KIND(Dn2CppEnumMember, EnumMember);
 // addresses.
 // Image records carry ULEB block id, padded length and presence mask index, followed by
 // schema-ordered ULEBs: signed values use zigzag, references use one-based pool ids.
+// A method mask with its upper word equal to 0x80000000 stores a run
+// index in its low word. The row address determines its argument ordinal.
 // Image string ids resolve through the image text table; adjacent blocks keep their local pointers.
 // Block id UINT64_MAX instead carries a backward offset to an adjacent block
 // and the mask bits themselves. Such records need no generated image tables.

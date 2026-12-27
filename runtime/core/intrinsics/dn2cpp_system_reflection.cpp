@@ -6622,7 +6622,7 @@ void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* rece
                     continue;
                 for (uint32_t j = 0; j < range.count; ++j)
                 {
-                    const auto& selected = dn2cpp_virtual_method_rows[range.first + j];
+                    const auto selected = dn2cpp_virtual_method_index[range.first + j];
                     const auto& description = dn2cpp_virtual_method_descriptions[selected.description];
                     if (description.slot != row.vtableSlot)
                         continue;

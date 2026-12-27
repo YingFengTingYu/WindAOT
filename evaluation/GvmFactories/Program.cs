@@ -68,12 +68,14 @@ static class Program
             throw new Exception("Direct call or null receiver changed");
         if (Frame<T03>.Count != 32 || Frame<T14>.Count != 32)
             throw new Exception("Static owner state changed");
+        MethodRuns.CheckException();
         Console.WriteLine(checks);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Run<T>()
     {
+        MethodRuns.Check<T>();
         var input = new Request<T>(2);
         int count = 0;
         foreach (var factory in Factories)

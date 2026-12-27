@@ -3,7 +3,7 @@
 #include <iterator>
 #include <limits>
 
-const uint8_t dn2cpp_metadata_row_layout_v13 = 1;
+const uint8_t dn2cpp_metadata_row_layout_v14 = 1;
 
 namespace {
 enum class Encoding : unsigned char { Pointer, Name, Signed32, Unsigned32, Signed64 };
@@ -246,6 +246,75 @@ const uint8_t* metadata_next_packed_record(const uint8_t* record)
     return metadata_add(record, length);
 }
 
+DN2CPP_FORCE_INLINE void decode_method_shape(Dn2CppMethodInfo* method, const Dn2CppMetadataText* text, uint64_t index)
+{
+    if (text == nullptr || text->methodShapes == nullptr || index >= text->methodShapeCount
+        || text->names == nullptr || text->nameOffsets == nullptr)
+        dn2cpp_throw_invalid_operation();
+    const auto& shape = text->methodShapes[index];
+    uint32_t name = shape.nameAndModifierFlag >> 1;
+    if (name == 0 || name > text->nameCount)
+        dn2cpp_throw_invalid_operation();
+    method->name = text->names + text->nameOffsets[name - 1];
+    method->metadataToken = shape.metadataToken;
+    method->vtableSlot = shape.vtableSlot;
+    method->ilAttrs = shape.ilAttrs;
+    method->ilImplAttrs = shape.ilImplAttrs;
+    method->paramCount = shape.paramCount;
+    method->genericParamCount = shape.genericParamCount;
+    method->returnCustomModifiersKnown = shape.nameAndModifierFlag & 1;
+}
+
+static_assert(dn2cpp_array_count(Dn2CppMethodInfo_fields) == 36, "update the complete method run schema");
+static_assert(sizeof(Dn2CppMethodRunItem) == 6, "unexpected method run item padding");
+
+template<class T>
+DN2CPP_FORCE_INLINE void method_run_pointer(T& field, const void* pointers, uint16_t slot, uint16_t limit)
+{
+    static_assert(std::is_trivially_copyable<T>::value && sizeof(T) == sizeof(void*), "invalid pointer column");
+    if (slot == 0 || slot > limit)
+        dn2cpp_throw_invalid_operation();
+    std::memcpy(static_cast<void*>(&field), metadata_index(pointers, sizeof(void*), slot - 1), sizeof(field));
+}
+
+// The entire table is represented. There are no shared handles, record
+// back-references, previous-row scans, dynamically allocated objects or caches.
+void decode_method_run(Dn2CppMethodInfo* method, const uint8_t* record, uint64_t block, uint32_t index)
+{
+    const auto* directory = dn2cpp_metadata_image.methodRuns;
+    if (directory == nullptr || directory->runs == nullptr || directory->items == nullptr || index >= directory->count)
+        dn2cpp_throw_invalid_operation();
+    const auto& run = directory->runs[index];
+    const uintptr_t first = reinterpret_cast<uintptr_t>(run.records);
+    const uintptr_t address = reinterpret_cast<uintptr_t>(record);
+    if (run.block != block || first == 0 || address < first || ((address - first) & 3) != 0
+        || run.first > directory->itemCount || run.count > directory->itemCount - run.first
+        || run.depth == 0 || run.rootToken <= 0)
+        dn2cpp_throw_invalid_operation();
+    const uintptr_t ordinal = (address - first) / 4;
+    if (ordinal >= run.count)
+        dn2cpp_throw_invalid_operation();
+
+    const void* pointers = dn2cpp_metadata_blocks[run.block];
+    if (pointers == nullptr)
+        dn2cpp_throw_invalid_operation();
+    const auto& item = directory->items[run.first + ordinal];
+    decode_method_shape(method, dn2cpp_metadata_image.text, run.shape);
+    if (method->paramCount == 0 || method->genericParamCount == 0)
+        dn2cpp_throw_invalid_operation();
+    method_run_pointer(method->declaringType, pointers, run.owner, run.limit);
+    method_run_pointer(method->returnType, pointers, run.result, run.limit);
+    method_run_pointer(method->parameters, pointers, item.parameters, run.limit);
+    method_run_pointer(method->fnPtr, pointers, item.target, run.limit);
+    method_run_pointer(method->invoker, pointers, run.invoker, run.limit);
+    method_run_pointer(method->genericArgs, pointers, item.arguments, run.limit);
+    method_run_pointer(method->genericParameters, pointers, run.formals, run.limit);
+    method_run_pointer(method->definitionSignature, pointers, run.signature, run.limit);
+    method->attrs = run.attrs;
+    method->gvmRootDepth = run.depth;
+    method->gvmRootToken = run.rootToken;
+}
+
 int32_t access_flags(int32_t attrs)
 {
     int32_t result = (attrs & 0x10) != 0 ? DN2CPP_FLDA_STATIC : 0;
@@ -367,7 +436,15 @@ void dn2cpp_metadata_decode(void* destination, Dn2CppMetadataKind kind, const vo
         presence = dn2cpp_metadata_image.presenceMasks[static_cast<std::size_t>(presence)];
     }
     if (schema.count < 64 && (presence >> schema.count) != 0)
-        dn2cpp_throw_invalid_operation();
+    {
+        if (kind != Dn2CppMetadataKind::Method || localBlock != nullptr
+            || (presence >> 32) != 0x80000000u || length != 4 || end - cursor > 1
+            || (cursor < end && *cursor != 0))
+            dn2cpp_throw_invalid_operation();
+        decode_method_run(static_cast<Dn2CppMethodInfo*>(destination), record, block,
+                          static_cast<uint32_t>(presence));
+        return;
+    }
     const void* pointers = localBlock != nullptr ? localBlock->pointers : dn2cpp_metadata_blocks[block];
     const auto* text = localBlock == nullptr ? dn2cpp_metadata_image.text : nullptr;
     for (std::size_t i = 0; i < schema.count; i++)
@@ -407,21 +484,7 @@ void dn2cpp_metadata_decode(void* destination, Dn2CppMetadataKind kind, const vo
                 // zigzag encodings at this field to index pointer-free shared data.
                 if (kind == Dn2CppMetadataKind::Method && i == methodTokenColumn && (value & 1) != 0 && localBlock == nullptr)
                 {
-                    if (text == nullptr || (value >> 1) >= text->methodShapeCount)
-                        dn2cpp_throw_invalid_operation();
-                    const auto& shape = text->methodShapes[value >> 1];
-                    auto* method = static_cast<Dn2CppMethodInfo*>(destination);
-                    uint32_t name = shape.nameAndModifierFlag >> 1;
-                    if (name == 0 || name > text->nameCount)
-                        dn2cpp_throw_invalid_operation();
-                    method->name = text->names + text->nameOffsets[name - 1];
-                    method->metadataToken = shape.metadataToken;
-                    method->vtableSlot = shape.vtableSlot;
-                    method->ilAttrs = shape.ilAttrs;
-                    method->ilImplAttrs = shape.ilImplAttrs;
-                    method->paramCount = shape.paramCount;
-                    method->genericParamCount = shape.genericParamCount;
-                    method->returnCustomModifiersKnown = shape.nameAndModifierFlag & 1;
+                    decode_method_shape(static_cast<Dn2CppMethodInfo*>(destination), text, value >> 1);
                     break;
                 }
                 uint32_t bits = static_cast<uint32_t>((value >> 1) ^ (uint64_t(0) - (value & 1)));

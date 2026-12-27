@@ -24,7 +24,7 @@ const Dn2CppGvmRowDispatch dn2cpp_gvm_row_dispatch[] = { {} };
 const int32_t dn2cpp_gvm_row_dispatch_count = 0;
 const Dn2CppVirtualMethodRange* const dn2cpp_virtual_method_ranges[] = { nullptr };
 const int32_t dn2cpp_virtual_method_range_count = 0;
-const Dn2CppVirtualMethodRow dn2cpp_virtual_method_rows[] = { {} };
+const Dn2CppMethodIndexRows<Dn2CppVirtualMethodRow> dn2cpp_virtual_method_index{};
 const Dn2CppVirtualMethodDescription dn2cpp_virtual_method_descriptions[] = { {} };
 const Dn2CppTypeInfo* const dn2cpp_virtual_method_owners[] = { nullptr };
 const Dn2CppItfImplImage dn2cpp_itf_impl_image = {};

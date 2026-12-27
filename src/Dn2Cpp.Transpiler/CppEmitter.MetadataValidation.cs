@@ -26,7 +26,7 @@ internal sealed partial class CppEmitter
 
     // Validate while the source row and its pool are still live; no decoded program
     // graph survives the streaming metadata block.
-    private void ValidateMetadataRow(string rowType, string symbol, int rowIndex, MetadataValue[] source,
+    private ulong[] ValidateMetadataRow(string rowType, string symbol, int rowIndex, MetadataValue[] source,
         MetadataBlock block, IReadOnlyList<byte> bytes, int start)
     {
         InvalidOperationException Invalid(string message, int field = -1)
@@ -107,6 +107,11 @@ internal sealed partial class CppEmitter
             else if (value != expected.Encoded)
                 throw Invalid("Metadata changed an unsigned or null value.", field);
         }
+        // A table encoding must see the same flags as the runtime decoder,
+        // including attributes reconstructed from IL and the shared shape.
+        if (derivedField >= 0 && (presence & (1UL << derivedField)) == 0)
+            values[derivedField] = MetadataValue.Signed(derivedAttrs).Encoded;
+        return values;
     }
     private static void ValidateMetadataNames(IReadOnlyList<string> names, long[] offsets, IReadOnlyList<int> roots, long size)
     {
