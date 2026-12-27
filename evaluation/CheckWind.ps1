@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','TypeGuards') {
+    'ReflectionCaches','TypeGuards','ValueTaskContexts') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -99,6 +99,17 @@ foreach ($mode in 'trimmed','untrimmed') {
     if ($bodies -match '^Never\.') { throw "An unreachable type guard acquired a body in $mode" }
 }
 Write-Output 'PASS type guards, local spills, control-flow merges and exception regions'
+
+Invoke-WindCheck 'scheduling' @("$Out/ValueTaskContexts/ValueTaskContexts.dll",'--check','--report',"$Out/scheduling")
+$owner = 'System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared'
+$retained = Import-Csv -LiteralPath "$Out/scheduling/s0-bodies.tsv" -Delimiter "`t" |
+    Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.type -eq $owner -and
+        $_.method -eq 'ScheduleCapturedContext' -and $_.hasIL -eq '1' }
+$skipped = Import-Csv -LiteralPath "$Out/scheduling/s0-boundaries.tsv" -Delimiter "`t" |
+    Where-Object { $_.kind -eq 'bounded-default' -and $_.owner -eq $owner -and
+        $_.member.StartsWith('ScheduleCapturedContext(') }
+if (!$retained -or $skipped) { throw 'The captured scheduling context cannot use a silent fallback.' }
+Write-Output 'PASS original CoreLib scheduling helper'
 
 $cache = "$Out/ReflectionCaches/ReflectionCaches.dll"
 foreach ($mode in 'trimmed','untrimmed') {

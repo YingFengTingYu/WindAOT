@@ -157,17 +157,11 @@ internal static partial class CoreIntrinsics
         // nothing and execution would continue past a request to halt on corrupted state.
         // It is an intrinsic instead (TryEmitEnvironmentIntrinsic ->
         // dn2cpp_environment_failfast, which reports and abort()s).
-        // The ExecutionContext-flow interior of the thread-pool work-item /
-        // IValueTaskSource continuation machinery. Runtime-dead: ExecutionContext.
-        // Capture lowers to null (nothing to flow — see the intercept in
-        // MethodCompiler.TranslateCall), so the null/IsDefault fast arms always
-        // run: IThreadPoolWorkItem.Execute goes straight to ExecuteInternal
-        // (never RunForThreadPoolUnsafe), and ManualResetValueTaskSourceCore's
-        // SignalCompletion never sees a captured context (never
-        // InvokeContinuationWithContext / ScheduleCapturedContext). Their bodies
-        // read/write Thread._executionContext/_synchronizationContext on the
-        // intrinsic Thread model (no transpiled struct) and build
-        // SendOrPostCallback over Action<object>.Invoke — none of it modeled.
+        // ExecutionContext.Capture currently yields null. The paths that
+        // require a captured ExecutionContext cannot run. Scheduling is
+        // independent of that capture. ManualResetValueTaskSourceCore can
+        // retain a SynchronizationContext or a non-default TaskScheduler,
+        // so its ScheduleCapturedContext helper must run the original IL.
         [("System.Threading.ExecutionContext", "RunForThreadPoolUnsafe")] = BoundedVerdict.Silent,
         // The AsyncLocal read/write funnels — the same posture as Capture (cut to the null
         // "nothing to flow" encoding) and RunForThreadPoolUnsafe above. Both bodies reach
@@ -201,8 +195,6 @@ internal static partial class CoreIntrinsics
         [("System.Threading.AsyncFlowControl", "Undo")] = BoundedVerdict.Silent,
         [("System.Threading.AsyncFlowControl", "Dispose")] = BoundedVerdict.Silent,
         [("System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared", "InvokeContinuationWithContext")]
-            = BoundedVerdict.Silent,
-        [("System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared", "ScheduleCapturedContext")]
             = BoundedVerdict.Silent,
         // ThreadPool.UseWindowsThreadPool is false. Keep the portable CoreLib
         // binding, preallocated-overlapped lifetime and callbacks for pipes.
