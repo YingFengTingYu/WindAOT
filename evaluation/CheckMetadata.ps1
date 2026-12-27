@@ -11,6 +11,13 @@ if (Select-String -LiteralPath "$Generated/generated.h" -Pattern 'constexpr auto
     throw 'Packed parameters should only publish their raw array declarations.'
 }
 
+# nameRef stores a signed byte offset. MSVC would otherwise narrow ptrdiff_t
+# for every pooled name when building an x64 application.
+$registry = [regex]::Match($code, '(?m)^const Dn2CppTypeRegEntry dn2cpp_type_registry\[\] = (.*);')
+$offsets = [regex]::Matches($registry.Groups[1].Value, 'md_name_\d+ - md_name_pool').Count
+$typed = [regex]::Matches($registry.Groups[1].Value, 'static_cast<int32_t>\(md_name_\d+ - md_name_pool\)').Count
+if (!$registry.Success -or !$offsets -or $typed -ne $offsets) { throw 'Unbounded registry name offsets.' }
+
 function Read-VirtualArray([string]$Name) {
     $match = [regex]::Matches($code, "(?s)\bdn2cpp_virtual_method_$Name\[\] = \{\r?\n(.*?)\r?\n\};")
     if ($match.Count -ne 1) { throw "Expected one virtual method $Name array." }
@@ -216,4 +223,4 @@ foreach ($alias in [regex]::Matches($code, $pattern)) {
 if (!$interior) { throw 'Expected an interior constructor handle for a closed builder.' }
 [ordered]@{ tables=$tables.Count; entries=$total; rows=$rows.Count; descriptions=$descriptions.Count
     owners=$owners.Count; blocks=$blocks.Count; pools=$pools.Count; extents=$extents.Count
-    memberRows=$members.Count; interiorConstructors=$interior; presenceMasks=$masks.Count }
+    memberRows=$members.Count; interiorConstructors=$interior; presenceMasks=$masks.Count; registryOffsets=$typed }
