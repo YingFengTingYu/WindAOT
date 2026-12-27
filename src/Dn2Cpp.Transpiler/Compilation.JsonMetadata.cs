@@ -40,7 +40,12 @@ internal sealed partial class Compilation
                     ReachJsonContract(TypeDesc.MakeClass(ctor.DeclaringClass), api.Module, visited);
             }
             else if (ResolveTypeTokenForScan(caller.Module, token, caller.Context) is { } element)
-                ReachJsonContract(insn.OpCode == ILOpCode.Newarr ? TypeDesc.MakeSZArray(element) : element, api.Module, visited);
+            {
+                // newarr names a TypeRef, while MakeGenericType uses the
+                // signature form of the element, including nested SZ arrays.
+                var actual = SignatureForm(element);
+                ReachJsonContract(insn.OpCode == ILOpCode.Newarr ? TypeDesc.MakeSZArray(actual) : actual, api.Module, visited);
+            }
         }
 
         static bool ContainsObject(TypeDesc type) => type.IsObject
