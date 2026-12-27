@@ -11,7 +11,7 @@ param(
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','SyntheticProbe','TypeGuards','JsonCollections',
+        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','TypeGuards','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
 )
 $ErrorActionPreference = 'Stop'
@@ -66,6 +66,31 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             (Select-String -LiteralPath $sources -SimpleMatch 'static const Dn2CppInterfaceMethodTarget itfmethods_' -Quiet)) {
             throw 'Expected indexed class identities and direct array metadata.'
         }
+    } elseif ($Name -eq 'VirtualTables') {
+        $code = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp' |
+            ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join [Environment]::NewLine
+        $tables = @{}
+        $slots = @{}
+        $ranges = @{}
+        foreach ($type in 'Parent','First','Second','Third','Fourth','Changed') {
+            $binding = [regex]::Matches($code, "const Dn2CppTypeInfo ti_$type = \{ [^\r\n]*?\b(vt_\d+),")
+            if ($binding.Count -ne 1) { throw "Missing or ambiguous vtable for $type." }
+            $table = $binding[0].Groups[1].Value
+            $tables[$type] = $table
+            $impl = [regex]::Matches($code, "static const void\* $table\[\] = \{ ([^\r\n]+) \};")
+            $range = [regex]::Matches($code, "Dn2CppVirtualMethodRange \w+ = \{ $table, (\d+, \d+) \};")
+            if ($impl.Count -ne 1 -or $range.Count -ne 1) { throw "Expected a unique table and range for $type." }
+            $slots[$type] = $impl[0].Groups[1].Value
+            $ranges[$type] = $range[0].Groups[1].Value
+        }
+        if ($tables.First -ne $tables.Parent -or $tables.Second -ne $tables.Parent -or
+            $slots.Third -cne $slots.Parent -or $slots.Fourth -cne $slots.Parent -or
+            $ranges.Third -eq $ranges.Fourth -or $ranges.Parent -in @($ranges.Third,$ranges.Fourth) -or
+            $slots.Changed -ceq $slots.Parent -or $ranges.Changed -ne $ranges.Parent) {
+            throw 'A shared vtable must match both slot functions and diagnostic owners.'
+        }
+        $counts.receiverTables = $tables
+        $counts.diagnosticRanges = $ranges
     } elseif ($Name -eq 'SyntheticProbe') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         # Six closed Stamp<T> types have identical layouts and field walks.

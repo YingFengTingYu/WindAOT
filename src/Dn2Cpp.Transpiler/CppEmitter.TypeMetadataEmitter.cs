@@ -794,7 +794,7 @@ internal sealed partial class CppEmitter
             internal readonly HashSet<string> InvokerThunks = new(StringComparer.Ordinal);
             internal readonly Dictionary<string, string> SlotStubs = new(StringComparer.Ordinal);
             internal readonly Dictionary<string, string> InvokerMissStubs = new(StringComparer.Ordinal);
-            internal readonly Dictionary<string, string> Vtables = new(StringComparer.Ordinal);
+            internal readonly Dictionary<(string Slots, int First, int Count), string> Vtables = new();
             internal readonly Dictionary<(ConstraintRecipeUse, ConstraintRecipeForm, string), string> ConstraintRecipes = new();
             internal readonly Dictionary<string, string> NestedTypeTables = new(StringComparer.Ordinal);
 
@@ -3633,16 +3633,18 @@ internal sealed partial class CppEmitter
             if (entries.Count == 0)
                 entries.Add("(const void*)&dn2cpp_vcall_unimplemented");
             string initializer = string.Join(", ", entries);
-            // A stripped-target diagnostic keys on the table address; never pool its table.
-            // HotUpdate also retains the original table per type. Other readers index slots.
-            bool pool = !_e.HotUpdateBase && targets.Count == 0;
-            if (pool && _unit.Vtables.TryGetValue(initializer, out string? shared))
+            // Two stripped overrides can have identical trap thunks, yet report
+            // different declaring types. Both the slot functions and the exact
+            // diagnostic range must match. HotUpdate retains one table per type.
+            int first = InternVirtualMethodTargets(targets);
+            var key = (initializer, first, targets.Count);
+            if (!_e.HotUpdateBase && _unit.Vtables.TryGetValue(key, out string? shared))
                 return shared;
             string table = _e.HotUpdateBase ? cls.CppVtableName : _e.StorageLabel("vt_");
-            if (pool) _unit.Vtables.Add(initializer, table);
+            if (!_e.HotUpdateBase) _unit.Vtables.Add(key, table);
             _sb.AppendLine($"DN2CPP_MAYBE_UNUSED static const void* {table}[] = {{ {initializer} }};");
             if (targets.Count > 0)
-                RecordVirtualMethodTargets(cls, table, targets);
+                RecordVirtualMethodTargets(cls, table, first, targets.Count);
             return table;
         }
 

@@ -5,8 +5,9 @@ internal sealed partial class CppEmitter
     private sealed partial class TypeMetadataEmitter
     {
         // Reflection needs these fields only to explain why invoking a
-        // stripped override failed. In particular, the vtable address is the
-        // dispatch identity. Matching diagnostics never merge two vtables.
+        // stripped override failed. A table address must resolve to exactly
+        // one range. Intern the complete diagnostic sequence before deciding
+        // whether two tables may share storage.
         private readonly record struct Description(int Slot, string Name, bool Preservable);
         private readonly record struct DiagnosticRow(int Owner, int Description);
         private readonly Dictionary<ClassInfo, int> _virtualOwners = new();
@@ -28,9 +29,10 @@ internal sealed partial class CppEmitter
             }
         }
 
-        private void RecordVirtualMethodTargets(ClassInfo cls, string table,
-            List<(int Slot, MethodInfo Method)> targets)
+        private int InternVirtualMethodTargets(List<(int Slot, MethodInfo Method)> targets)
         {
+            if (targets.Count == 0) return -1;
+
             static int Index<T>(Dictionary<T, int> pool, T item) where T : notnull
             {
                 if (pool.TryGetValue(item, out int id)) return id;
@@ -51,8 +53,13 @@ internal sealed partial class CppEmitter
                 _virtualRowCount = checked(first + rows.Length);
                 _virtualSpans.Add(rows, first);
             }
+            return first;
+        }
+
+        private void RecordVirtualMethodTargets(ClassInfo cls, string table, int first, int count)
+        {
             string symbol = _e.HotUpdateBase ? $"virtualmethods_{cls.CppName}" : _e.StorageLabel("virtualmethods_");
-            _sb.AppendLine($"extern const Dn2CppVirtualMethodRange {symbol} = {{ {table}, {first}, {rows.Length} }};");
+            _sb.AppendLine($"extern const Dn2CppVirtualMethodRange {symbol} = {{ {table}, {first}, {count} }};");
             _virtualRanges.Add(symbol);
         }
 
