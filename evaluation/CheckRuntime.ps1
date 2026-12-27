@@ -140,6 +140,25 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
             $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
         }
+    } elseif ($Name -eq 'NullContext') {
+        $decisions = @{}
+        foreach ($row in Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9)) {
+            if ($row.module -eq '0' -and $row.owner.StartsWith('[NullContext]Subject`1[')) {
+                $decisions.Add($row.name, $row)
+            }
+        }
+        foreach ($method in 'Primitive','Equal','ThreadCell','Empty','Relayed','ReadInHandler') {
+            $row = $decisions[$method]
+            if ($row.reason -cne 'null-receiver-context' -or $row.users -ne '2' -or $row.bound -ne '0') {
+                throw "Expected precise null receiver timing in $method."
+            }
+        }
+        if ($decisions.ReadFirst.bound -ne '2' -or $decisions.ReadFirst.reason -cne 'shared' -or
+            $decisions.Relay.reason -cne 'cascade' -or $decisions.Relay.dependency -ne $decisions.Relayed.id) {
+            throw 'Incorrect initial field check or fallback edge.'
+        }
+        $counts.checkedAtEntry = [int]$decisions.ReadFirst.bound
+        $counts.cascadeTarget = $decisions.Relayed.name
     } elseif ($Name -in 'SharedThreadStatics','SharedTypeQueries') {
         $types = @{}
         foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
@@ -507,7 +526,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries') {
+    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext') {
         $conversion += '--closure'
     }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }

@@ -1,11 +1,12 @@
 using System;
 using System.Runtime.CompilerServices;
 
-// A top-level generic reference type. None of these nonvirtual instance
-// methods reads this. Only the path below the early return depends on T.
+// A top-level generic reference type. The first methods can write to Hits
+// before looking at the receiver. The last two start with a field read.
 sealed class Subject<T>
 {
     [ThreadStatic] internal static object? Cell;
+    private readonly int code = 17;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     public bool Primitive(bool skip)
@@ -49,13 +50,39 @@ sealed class Subject<T>
         if (skip) return true;
         return typeof(T) == typeof(string);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public bool ReadFirst(bool skip)
+    {
+        int before = code;
+        Program.Hits++;
+        if (skip) return before != 0;
+        return Array.Empty<T>().Length < before;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public bool ReadInHandler(bool skip)
+    {
+        try
+        {
+            int before = code;
+            Program.Hits++;
+            if (skip) return before != 0;
+            return Array.Empty<T>().Length < before;
+        }
+        catch (NullReferenceException)
+        {
+            Program.Hits++;
+            return false;
+        }
+    }
 }
 
 static class Program
 {
     internal static int Hits;
 
-    // Patch-Calls.ps1 changes these ten calls to plain call. The marker
+    // Patch-Calls.ps1 changes these fourteen calls to plain call. The marker
     // comparison on Empty lets us see a null result without touching the array.
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool Text(Subject<string> item, int op, bool skip)
@@ -64,7 +91,9 @@ static class Program
         if (op == 1) return item.Equal(skip);
         if (op == 2) return item.ThreadCell(skip);
         if (op == 3) return item.Empty(skip) != null;
-        return item.Relay(skip);
+        if (op == 4) return item.Relay(skip);
+        if (op == 5) return item.ReadFirst(skip);
+        return item.ReadInHandler(skip);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -74,7 +103,9 @@ static class Program
         if (op == 1) return item.Equal(skip);
         if (op == 2) return item.ThreadCell(skip);
         if (op == 3) return item.Empty(skip) != null;
-        return item.Relay(skip);
+        if (op == 4) return item.Relay(skip);
+        if (op == 5) return item.ReadFirst(skip);
+        return item.ReadInHandler(skip);
     }
 
     // Tens digit counts writes. Units are 0 for false, 1 for true, 2 for NRE.
@@ -99,7 +130,7 @@ static class Program
         Subject<object>.Cell = null;
         // Each line groups skip+null, use+null, use+live as two-digit codes.
         // Calls for string and object alternate within each operation.
-        for (int op = 0; op < 5; ++op)
+        for (int op = 0; op < 7; ++op)
             for (int i = 0; i < 2; ++i)
             {
                 int skipped = Run(i == 0, op, true, true);

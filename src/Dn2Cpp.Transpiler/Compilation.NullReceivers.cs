@@ -23,8 +23,15 @@ internal sealed partial class Compilation
     private readonly List<MethodInfo> _maybeNullReceivers = new();
     private readonly Dictionary<MethodInfo, List<MethodInfo>> _handedOnReceivers = new();
     private HashSet<MethodInfo>? _nullReceiverBodies;
+    private readonly HashSet<MethodInfo> _entryReceiverReads = new();
     private bool _uninitializedLists;
     private bool _calledSlotAddresses;
+
+    internal void NoteEntryReceiverRead(MethodInfo method)
+    {
+        if (Phase == EmitPhase.Planning && IsCanonicalMethod(method))
+            _entryReceiverReads.Add(method);
+    }
 
     /// <summary>Records what <paramref name="caller"/> knows about the receiver it enters
     /// <paramref name="callee"/> with.</summary>

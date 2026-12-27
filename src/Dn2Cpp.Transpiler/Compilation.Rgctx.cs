@@ -1002,7 +1002,7 @@ internal sealed partial class Compilation
     // when the IL returns before its first lookup. A closed body can check
     // only the lookups the CLR actually needs, after earlier side effects.
     internal bool RequiresNullReceiverContextFallback(MethodInfo m, HashSet<MethodInfo>? planning = null) =>
-        (_hotUpdateBase || (planning is null ? MayEnterWithPlainNull(m)
+        (_hotUpdateBase || !_entryReceiverReads.Contains(m) && (planning is null ? MayEnterWithPlainNull(m)
             : planning.Contains(m) || (_calledSlotAddresses && m.IsVirtual)))
         && !WouldNeedRgctxParam(m)
         && !m.DeclaringClass.Context.TypeArgs.Any(ContainsCanonAny);

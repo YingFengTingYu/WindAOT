@@ -6,7 +6,7 @@ $pe = [Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($byte
 try {
     $md = [Reflection.Metadata.PEReaderExtensions]::GetMetadataReader($pe)
     if ($md.GetString($md.GetAssemblyDefinition().Name) -cne 'NullContext') { throw 'Not the probe assembly.' }
-    $expected = 'Primitive','Equal','ThreadCell','Empty','Relay'
+    $expected = 'Primitive','Equal','ThreadCell','Empty','Relay','ReadFirst','ReadInHandler'
     $count = 0
     foreach ($handle in $md.MethodDefinitions) {
         $method = $md.GetMethodDefinition($handle)
@@ -33,7 +33,7 @@ try {
         }
         if ($found -ne $expected.Count) { throw 'Missing a probe target.' }
     }
-    if ($count -ne 10) { throw 'Missing a closed receiver.' }
+    if ($count -ne 14) { throw 'Missing a closed receiver.' }
 } finally { $pe.Dispose() }
 if ([IO.Path]::GetFullPath($Original) -eq [IO.Path]::GetFullPath($Destination)) { throw 'Expected a new output path.' }
 $stream = [IO.File]::Open($Destination, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)

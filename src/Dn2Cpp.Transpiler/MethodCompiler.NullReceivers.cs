@@ -9,15 +9,34 @@ internal sealed partial class MethodCompiler
     // the slot's address.
     private bool _keepsReceiver;
     private bool _receiverNeverNull;
+    private int _entryFieldRead = -1;
     private HashSet<int>? _testedLoads;
     private HashSet<int>? _directArgumentLoads;
 
-    private void SetupReceiverFacts(List<Instruction> insns)
+    private void SetupReceiverFacts(List<Instruction> insns, ImmutableArray<ExceptionRegion> handlers)
     {
         _keepsReceiver = !_method.IsStatic && !_method.DeclaringClass.IsValueType
             && !insns.Exists(static insn => insn.OpCode is ILOpCode.Starg or ILOpCode.Starg_s
                 or ILOpCode.Ldarga or ILOpCode.Ldarga_s && (int)insn.Operand == 0);
         _receiverNeverNull = _keepsReceiver && _c.ReceiverNeverNull(_method);
+        // With a fixed receiver, an unconditional first load from this already
+        // faults before any observable effect. Before that load permit only
+        // argument reads, with no conversion, branch, call or exception region.
+        if (!_keepsReceiver || !handlers.IsEmpty || _method.IsRuntimeAsync || _method.IsSynchronized
+            || _method.Name == ".ctor" || _c.IsHotUpdate || _backend is not ConsoleBackend
+            || _method.DeclaringClass.IntrinsicCppName is not null)
+            return;
+        foreach (var instruction in insns)
+        {
+            if (instruction.OpCode == ILOpCode.Nop)
+                continue;
+            if (LoadedSlot(instruction) is int slot && slot < 0 && (uint)~slot < (uint)_args.Count
+                && (slot == ~0 || _args[~slot].Kind is StackKind.I4 or StackKind.I8))
+                continue;
+            if (instruction.OpCode == ILOpCode.Ldfld)
+                _entryFieldRead = instruction.Offset;
+            break;
+        }
     }
 
     private void PushArg(int index, int offset)
@@ -28,7 +47,18 @@ internal sealed partial class MethodCompiler
         else
             PushVar(arg);
         if (index == 0 && _keepsReceiver)
-            Top = Top with { Receiver = ReceiverFact.Own };
+            Top = Top with { Receiver = _receiverNeverNull ? ReceiverFact.NonNull : ReceiverFact.Own };
+    }
+
+    private void FinishEntryFieldRead(int offset, ClassInfo owner, FieldInfo field, StackEntry receiver)
+    {
+        if (offset != _entryFieldRead || receiver.Kind != StackKind.Ref || receiver.Receiver != ReceiverFact.Own
+            || field.IsStatic || field.IsLiteral || field.DeclaringClass != owner || owner != _method.DeclaringClass)
+            return;
+        _c.NoteEntryReceiverRead(_method);
+        // The first load has already been emitted with its check. Later loads
+        // of the unchanged this cannot hand a null receiver to another method.
+        _receiverNeverNull = true;
     }
 
     // Only an ordinary managed reference with its exact declared spelling

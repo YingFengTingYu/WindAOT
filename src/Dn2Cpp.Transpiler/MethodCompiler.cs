@@ -842,7 +842,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (IsNarrowEnumSlot(argument.Type))
                 Emit($"{argument.Name} = {CoerceToSlot(new StackEntry(argument.Name, argument.Kind, argument.CppType), argument.Type, argument.CppType)};");
         SetupNoAliasSpanLocals(insns);
-        SetupReceiverFacts(insns);
+        SetupReceiverFacts(insns, bodyBlock.ExceptionRegions);
         bool planOffsets = _c.Phase == EmitPhase.Emission && !ParallelWorker && !_method.IsRuntimeAsync
             && _method.InlineCppBody is null && insns.Count >= 16;
 
@@ -3630,6 +3630,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                         fldExpr = $"(({CppTypes.Of(fld.Type)})({fldExpr}))";
                     PushFieldValue(fld, fldExpr);
                 }
+                FinishEntryFieldRead(insn.Offset, cls, fld, obj);
                 if (fld.Name == "_items" && _c.ListArrayNeverNull && _c.IsList(cls))
                     Emit($"DN2CPP_ASSUME({Top.Expr} != nullptr);");
                 // Thread the field's declared type as StaticType so a List<T> read
