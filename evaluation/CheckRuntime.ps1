@@ -8,7 +8,7 @@ param(
     [ValidateRange(1,64)][int]$Repeat = 3,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','ConsoleWriters','FloatBoundaries',
+        'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','SyntheticProbe','TypeGuards','JsonCollections',
@@ -46,6 +46,17 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $counts.selectors -le 0 -or $counts.selectors -ge $counts.switches) {
             throw 'Generic receiver code or the receiver selector was not shared.'
         }
+    } elseif ($Name -eq 'ConstantSpans') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $spans = @(Select-String -LiteralPath $sources -Pattern '= (t_\w+)\{ .*dn2cpp_rva_span<' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        if ($spans.Count -lt 4) { throw 'Expected distinct constant spans for char, ushort, uint and ulong.' }
+        foreach ($type in $spans) {
+            if (!(Select-String -LiteralPath $header -Pattern "^struct $type\s*$" -Quiet)) {
+                throw "Missing full layout of $type for a span literal."
+            }
+        }
+        $counts.constantSpanLayouts = $spans.Count
     } elseif ($Name -eq 'InterfaceColdProbe') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.indexedMaps = @(Select-String -LiteralPath $sources -Pattern 'Dn2CppInterfaceTableWithMethods<\d+, uint32_t> itfspool_\d+ =').Count

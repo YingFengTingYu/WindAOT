@@ -913,8 +913,13 @@ internal sealed partial class MethodCompiler
                     $"{Method.DeclaringClass.FullName}.{Method.Name}: RuntimeHelpers.CreateSpan expects "
                     + "an inline ldtoken'd RVA field — keep the array/UTF-8 literal at the call site");
             var rsSig = MethodSpecSig(msh, methodArgs);
+            // The span may live only on the evaluation stack between this
+            // intrinsic and another one (for example the string constructor).
+            // Neither call contributes an ordinary signature dependency.
+            NoteBuiltStructLayout(rsSig.ReturnType);
             string spanCt = CppTypes.Of(rsSig.ReturnType);
-            string st = CppTypes.StorageOf(t);
+            _c.NoteNamedStructSymbol(_method, spanCt);
+            string st = SizeofStorageType(t);
             // f__reference is the element-storage pointer (matches the span struct's field
             // type); f__length is the element count (a compile-time-folded constant).
             Push(StackKind.Struct, spanCt,
