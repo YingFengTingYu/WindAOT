@@ -11,7 +11,7 @@ param(
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity',
-        'SignedEnumeration','ForwardedMethods',
+        'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
@@ -47,7 +47,24 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
     $generated = "$Dir/project/generated"
     $header = "$generated/generated.h"
     $counts = [ordered]@{}
-    if ($Name -eq 'GenericDispatch') {
+    if ($Name -eq 'ReceiverLookups') {
+        $owners = @{}
+        foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
+            if ($type.definition -like 'Receivers.*') { $owners[$type.id] = $type.definition }
+        }
+        $listed = foreach ($row in Import-Csv "$generated/closure/members.tsv" -Delimiter ([char]9)) {
+            if (!$owners.ContainsKey($row.owner) -or $row.kind -ne 'method' -or
+                $row.name -notin 'Read','TryRead','Other') { continue }
+            if ($row.direct -ne '0' -or $row.invoke -ne '0') { throw 'Method discovery retained an executable target.' }
+            "$($owners[$row.owner]).$($row.name)"
+        }
+        $expected = @('Receivers.Reader.Read','Receivers.Reader.TryRead','Receivers.Intermediate.Read',
+            'Receivers.Inherited.TryRead','Receivers.Direct.Read')
+        if (!$listed -or (Compare-Object $expected @($listed | Sort-Object -Unique) -CaseSensitive)) {
+            throw "Unexpected receiver lookups $listed"
+        }
+        $counts.queries = $listed
+    } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count
         $counts.selectors = @(Select-String -LiteralPath $sources -SimpleMatch 'DN2CPP_NOINLINE int32_t dn2cpp_gvm_selector_').Count
@@ -326,6 +343,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
+    if ($name -eq 'ReceiverLookups') { $conversion += '--closure' }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
     Invoke-Build "$dir/convert.log" dotnet $conversion
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json

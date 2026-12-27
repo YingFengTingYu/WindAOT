@@ -119,6 +119,7 @@ internal sealed partial class Compilation
     {
         bool appliedDependencies = ApplyPendingDynamicDependencies();
         appliedDependencies |= ReplayMethodAttributeReads();
+        appliedDependencies |= ReplayReceiverMethodLookups();
         if (_pendingContractTypes.Count == 0 && _pendingGenericParameterContracts.Count == 0)
             return appliedDependencies;
         while (_pendingContractTypes.Count > 0)

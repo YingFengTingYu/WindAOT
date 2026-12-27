@@ -720,6 +720,11 @@ internal sealed partial class AssemblyDiet
                 result.Add(Child(0));
                 result.HasObjectOwners = true;
                 break;
+            case TermKind.RuntimeThisType:
+                // The pre-trimmer has no closed-world allocation set. In particular,
+                // a lookup on this.GetType() can see declarations on a derived class.
+                result.Add(Child(0));
+                break;
             case TermKind.TypeToken when term.Number == ReflectionSummary.StaticReceiver:
             {
                 if (SummaryToken(caller, term.Token) is TypeReference declared && ExactSummaryRuntimeType(declared))

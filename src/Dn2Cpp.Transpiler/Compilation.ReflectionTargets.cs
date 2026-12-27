@@ -1171,6 +1171,8 @@ internal sealed partial class Compilation
                     NoteReflectionDefinitionOwners(owner, members: false);
                 if (api.Kind is ReflectionOpKind.Lookup or ReflectionOpKind.Enumerate)
                     NoteListedSiteRows(app, site, owner);
+                if (api.Op == ReflectionOp.GetMethod)
+                    ObserveReceiverMethodLookup(app, site);
                 if (api.Op == ReflectionOp.AssemblyGetTypes)
                     NoteListedGenericDefinitions(owner);
                 if (api.Kind == ReflectionOpKind.AttributeData)
@@ -4740,6 +4742,9 @@ internal sealed partial class Compilation
         var result = new RResolved();
         switch (t.Kind)
         {
+            case TermKind.RuntimeThisType:
+                result.Merge(Child(app, t, 0));
+                break;
             case TermKind.TypeToken:
             {
                 var type = ResolveTypeTokenForScan(module, SRME.EntityHandle(t.Token), m.Context);

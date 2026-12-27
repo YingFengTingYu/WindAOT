@@ -31,6 +31,9 @@ internal enum TermKind : byte
     /// <see cref="ReflectionSummary.StaticReceiver"/>, the runtime type of a value of that
     /// static type, whose unknown is child 0.</summary>
     TypeToken,
+    /// <summary>The actual type of an unsealed instance receiver. Token is the declaring
+    /// TypeDef, an upper bound only. Child 0 keeps the unknown for unbounded consumers.</summary>
+    RuntimeThisType,
     /// <summary>Type argument <see cref="RTerm.Number"/> of the MethodSpec <see cref="RTerm.Token"/>.</summary>
     MethodSpecArg,
     /// <summary>A type named by the string <see cref="RTerm.Text"/>, which
@@ -517,6 +520,9 @@ internal sealed class SummaryRenderer
                     text.Append(" if sealed, else ");
                     Child(text, c.Length > 0 ? c[0] : -1, d);
                 }
+                break;
+            case TermKind.RuntimeThisType:
+                text.Append("this.GetType(").Append(TypeName(t.Token)).Append(')');
                 break;
             case TermKind.MethodSpecArg:
                 text.Append("targ(").Append(Member(t.Token)).Append(',').Append(t.Number).Append(')');
@@ -2918,7 +2924,22 @@ internal sealed class SummaryInterpreter
                 return named;
             }
             case ReflectionOp.ObjectGetType:
-                return TypeOfObject(target, token, target.Unknown >= 0 ? ReceiverTypeToken(IndexOf(offset)) : 0);
+            {
+                // Keep the receiver's identity through Type arguments and cached callbacks.
+                // The unknown reason by itself is not a proof of identity after a projection.
+                int at = target.Unknown >= 0 ? IndexOf(offset) : -1;
+                if (_hasThis && _sink is null && target is { Count: 0, Unknown: >= 0 }
+                    && _unknowns[target.Unknown] is { Reason: UnknownReason.ThisType, MultipleOrigins: false }
+                    && at > 0 && _blockStart[_blockOf[at]] != at
+                    && _code[at - 1].OpCode is ILOpCode.Ldarg_0 or ILOpCode.Ldarg or ILOpCode.Ldarg_s
+                    && ArgIndex(_code[at - 1]) == 0 && _s.IsCoreCall(token, "Object"))
+                {
+                    var definition = _r.GetMethodDefinition((MethodDefinitionHandle)SRME.EntityHandle(_method));
+                    return Known(Term(TermKind.RuntimeThisType, SRME.GetToken(definition.GetDeclaringType()),
+                        children: [Child(target)]));
+                }
+                return TypeOfObject(target, token, ReceiverTypeToken(at));
+            }
             case ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle or ReflectionOp.TypeInfoView
                 or ReflectionOp.TypeHandle:
                 return target;
@@ -4677,7 +4698,7 @@ internal sealed class ReflectionCoreContracts
     {
         var readers = modules.Where(m => m.IsAssembly).ToArray();
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
-        foreach (string name in new[] { "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
+        foreach (string name in new[] { "Object", "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
                                        "Func`2", "ConcurrentDictionary`2", "Delegate", "MethodBase", "MethodInfo", "MethodInvoker" })
         {
             var candidates = new List<(MetadataReader, TypeDefinitionHandle)>();
