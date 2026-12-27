@@ -21,7 +21,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 1. [依赖图](../src/Dn2Cpp.Transpiler/Compilation.DispatchGraph.cs) 收到构造、装箱或运行时提供的接收者后，标记其类型身份。
 2. 动态依赖遍历本轮新出现的接收者，更新可用的基类和接口定义。多个槽位共用一次遍历。
-3. 槽位已被使用且对应类型族出现时，条件边激活。无论先发现调用还是先发现实例，都要检查匹配的另一方。
+3. 槽位已被使用且对应类型族出现时，条件边激活。普通类虚方法和不涉及变体的接口按封闭类型查找。泛型类虚方法仍需考虑运行时模板。无论先发现调用还是先发现实例，都要检查匹配的另一方。
 4. [具体实现解析](../src/Dn2Cpp.Transpiler/Compilation.Reachability.cs) 负责覆盖关系、显式接口实现、数组适配、歧义和未保留方法的异常行为。接口形状尚未确定时扩大候选范围，以免漏掉合法调用。
 
 [方法扫描节点](../src/Dn2Cpp.Transpiler/Compilation.ScanGraph.cs) 在入口、初始化器或运行时提出需求时进入图。扫描过程中发现的后继通过静态依赖边进入队列。针对封闭方法实参相同的用户泛型方法，扫描器会检查签名、局部变量、控制流、反射摘要和指令操作数。只有能证明依赖集合与外层类型无关的简单方法才会引用已有扫描结果。每个封闭方法仍单独处理声明类型、初始化器和反射身份。包含调用点特有状态、异常处理、外层泛型依赖或无法判定的代码继续逐个扫描。
@@ -44,5 +44,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | `provisionalLookups` | 因接口形状不完整而扩大查找范围的次数 |
 
 [DispatchReachability](../evaluation/DispatchReachability/Program.cs) 覆盖仅查询类型名、未调用的槽位、延后创建的接收者、变体接口、默认接口实现、结构体装箱和模块初始化器。[CheckWind.ps1](../evaluation/CheckWind.ps1) 分别检查开启和关闭 ILDiet 时应出现与应排除的方法。运行验证参见[回归说明](WIND.md)。
+
+`s0-dispatch.tsv` 按程序集、类型定义和调用种类列出最终的候选数量。`definitionPairs` 表示把同一泛型定义下的所有实参放在一起匹配，`indexedPairs` 表示经过接收者索引后的候选数。两者都按最终集合计算。可用 [DispatchFamilies](../evaluation/DispatchFamilies/Program.cs) 验证显式接口实现、协变、逆变、嵌套接口与数组。
 
 静态分析无法推断任意外部输入指定的类型和方法。遇到此类调用应检查 `reflection-unrecognized.tsv`、显式反射根及应用的实际运行路径。候选数下降本身无法证明运行语义正确。

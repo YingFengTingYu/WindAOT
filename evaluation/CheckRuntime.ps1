@@ -10,7 +10,7 @@ param(
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'GenericOwners','DispatchReachability','JsonCollections','WindowsRuntime','WindowsInterop','WindowsPipes')
+        'GenericOwners','DispatchReachability','DispatchFamilies','JsonCollections','WindowsRuntime','WindowsInterop','WindowsPipes')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }

@@ -1,5 +1,4 @@
 using ILCompiler.DependencyAnalysisFramework;
-using Definition = (int Module, System.Reflection.Metadata.TypeDefinitionHandle Handle);
 
 namespace Dn2Cpp;
 
@@ -40,7 +39,7 @@ internal sealed partial class Compilation
     {
         private readonly DependencyAnalyzer<NoLogStrategy<ReachabilityGraph>, ReachabilityGraph> _graph;
         private readonly Dictionary<ClassInfo, Identity> _identities = new();
-        private readonly Dictionary<Definition, Family> _families = new();
+        private readonly Dictionary<DispatchKey, Family> _families = new();
         private readonly List<Use> _uses = new();
         private readonly Family _incomplete = new(default);
         private int _activated;
@@ -54,6 +53,7 @@ internal sealed partial class Compilation
         internal int Identities => _identities.Count;
         internal int PendingUses => _uses.Count - _activated;
         internal int ActiveUses => _activated;
+        internal IReadOnlyList<Use> Uses => _uses;
 
         private abstract class Fact : DependencyNodeCore<ReachabilityGraph>
         {
@@ -86,21 +86,21 @@ internal sealed partial class Compilation
         // This node becomes live only from a real receiver. Using definition
         // identity for the index also finds variant interfaces, array adapters
         // and runtime templates. Exact matching is still required.
-        private sealed class Family(Definition key) : Fact
+        private sealed class Family(DispatchKey key) : Fact
         {
             internal readonly List<Use> Active = new();
             protected override string GetName(ReachabilityGraph context) =>
                 this == context._incomplete ? "Incomplete receiver shape" : $"Receiver family: {key}";
         }
 
-        private Family FamilyOf(Definition key)
+        private Family FamilyOf(DispatchKey key)
         {
             if (!_families.TryGetValue(key, out var node))
                 _families.Add(key, node = new Family(key));
             return node;
         }
 
-        private sealed class Constructed(ClassInfo type, List<Definition> definitions, bool complete) : Fact
+        private sealed class Constructed(ClassInfo type, List<DispatchKey> definitions, bool complete) : Fact
         {
             public override bool InterestingForDynamicDependencyAnalysis => true;
             protected override string GetName(ReachabilityGraph context) => "Constructed: " + type.FullName;
@@ -162,23 +162,23 @@ internal sealed partial class Compilation
 
         // Publish one new fact at a time. Resolver callbacks occur after the
         // graph has drained, so a callback can itself discover a new fact.
-        internal bool UseSlot(MethodInfo method, GvmDispatch? generic = null)
+        internal bool UseSlot(DispatchKey lookup, MethodInfo method, GvmDispatch? generic = null)
         {
             var use = new Use(method, generic, _uses.Count);
             _uses.Add(use);
-            var slot = new Slot(FamilyOf(DispatchDefinition(method.DeclaringClass)), use);
+            var slot = new Slot(FamilyOf(lookup), use);
             Require(slot, generic == null ? "Virtual or interface call" : "Generic virtual call");
             _graph.ProcessPendingNodes();
             return slot.Target.Marked;
         }
 
-        internal void AddInterface(ClassInfo itf)
+        internal void AddInterface(DispatchKey lookup)
         {
-            Require(FamilyOf(DispatchDefinition(itf)), "Runtime-provided interface");
+            Require(FamilyOf(lookup), "Runtime-provided interface");
             _graph.ProcessPendingNodes();
         }
 
-        internal List<Use> Construct(ClassInfo receiver, List<Definition> definitions, bool complete)
+        internal List<Use> Construct(ClassInfo receiver, List<DispatchKey> definitions, bool complete)
         {
             Require(new Constructed(receiver, definitions, complete), "Allocated or boxed");
             _graph.ProcessPendingNodes();

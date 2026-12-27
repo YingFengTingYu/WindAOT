@@ -22,7 +22,7 @@ function Invoke-WindCheck([string] $Name, [string[]] $Arguments, [int] $Code = 0
     if (Select-String -LiteralPath $log -SimpleMatch '.windaot-') { throw "$Name printed a private staging path." }
 }
 
-foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','GenericOwners') {
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -73,6 +73,17 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS receiver and slot reachability, module initializer and native callback roots'
+
+Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
+$families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t" |
+    Where-Object assembly -eq 'DispatchFamilies'
+foreach ($type in 'Reader','IInvariant') {
+    $rows = @($families | Where-Object type -eq $type)
+    if (!$rows.Count -or ($rows | Where-Object {
+        [long]$_.indexedPairs -eq 0 -or [long]$_.indexedPairs -ge [long]$_.definitionPairs
+    })) { throw "Unfiltered closed dispatch family $type." }
+}
+Write-Output 'PASS closed generic receiver indexing'
 
 Invoke-WindCheck 'owners' @("$Out/GenericOwners/GenericOwners.dll",'--check','--report',"$Out/owners")
 $ownerGraph = (Get-Content -LiteralPath "$Out/owners/summary.json" -Raw | ConvertFrom-Json).dependencies

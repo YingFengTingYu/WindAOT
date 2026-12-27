@@ -83,7 +83,7 @@ internal sealed partial class Compilation
         foreach (var getter in _invariantCompareInfoDispatch.ToList())
         {
             if (!getter.IsVirtual || !CoreIntrinsics.IsInvariantCompareInfoGetter(getter)) continue;
-            foreach (var cls in DispatchReceivers(getter.DeclaringClass))
+            foreach (var cls in DispatchReceivers(DispatchLookup(getter.DeclaringClass)))
             {
                 if (cls == getter.DeclaringClass || !IsAllocated(cls)) continue;
                 bool descendant = false;

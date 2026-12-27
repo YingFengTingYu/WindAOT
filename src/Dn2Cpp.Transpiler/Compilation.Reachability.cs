@@ -454,7 +454,7 @@ internal sealed partial class Compilation
                 // A cached closure may inherit c through another type's base chain.
                 // Invalidate both membership and DFS order for every dependent root.
                 _interfaceClosureVersion++;
-                _dependencyGraph.AddInterface(eqItf);
+                _dependencyGraph.AddInterface(DispatchLookup(eqItf));
             }
             // Record that this element type's IEqualityComparer<T> type-info is now emitted
             // (RenderItfTables lays it down as c's interface). The concrete form AND its
@@ -2284,11 +2284,12 @@ internal sealed partial class Compilation
             NoteReferencedType(runtimeOverride.DeclaringClass);
             Reach(runtimeOverride);
         }
-        bool hasReceivers = _dependencyGraph.UseSlot(decl);
+        var lookup = DispatchLookup(decl.DeclaringClass);
+        bool hasReceivers = _dependencyGraph.UseSlot(lookup, decl);
         NoteRuntimeRaisedHeirs(decl.DeclaringClass);
         // Slot resolution can allocate types; their allocation path visits the used slots.
         if (hasReceivers)
-            foreach (var c in DispatchReceivers(decl.DeclaringClass))
+            foreach (var c in DispatchReceivers(lookup))
                 ReachVirtualImpl(c, decl);
         // String's interface map (when wired) dispatches like an allocated type,
         // but String never enters _allocatedRefTypes — cross its impls in here.
@@ -2496,8 +2497,9 @@ internal sealed partial class Compilation
         disp.BindingSite = bindingSite;
         SetOptionalGvmOverrides(disp);
         _usedGvms.Add(gvm.CppName, disp);
-        if (_dependencyGraph.UseSlot(gvm, disp))
-            foreach (var c in DispatchReceivers(disp.Decl))
+        var lookup = DispatchLookup(disp.Decl, generic: true);
+        if (_dependencyGraph.UseSlot(lookup, gvm, disp))
+            foreach (var c in DispatchReceivers(lookup))
                 ReachGvmImpl(disp, c);
     }
 

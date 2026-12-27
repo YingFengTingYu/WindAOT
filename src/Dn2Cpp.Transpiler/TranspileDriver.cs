@@ -246,6 +246,7 @@ public static class TranspileDriver
                 File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
                     string.Concat(compilation.DependencyCounts().Select(row =>
                         $"{row.Name}\t{row.Count}{Environment.NewLine}").ToArray()));
+                compilation.WriteDispatchReport(outDir);
                 string reportPath = Path.Combine(outDir, "s0-gaps.tsv");
                 // Byte-for-byte equal to File.WriteAllLines (each line + Environment.NewLine,
                 // including a trailing newline; empty -> ""), but routed through the
