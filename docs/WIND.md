@@ -43,6 +43,8 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 `--reflection-trim-level` 选择运行时保留的反射成员表。`aggressive` 是默认值，`conservative` 保留更多查询信息，`none` 关闭这一层的表裁剪。`--no-ildiet` 控制的是更早的托管程序集预裁剪。这两个开关相互独立，单独保留类型名称不能保证某个方法有可执行代码。应使用实际输入验证反射创建、泛型实例化和回调。
 
+`--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
+
 ### 诊断和复现
 
 - `--check` 完成实际可达性分析、尝试生成方法体并核对符号。退出码 0 表示本次静态扫描通过，1 表示仍有转换错误。参数、路径和输入错误通常为 2。即使静态扫描通过，仍需编译、链接、运行并比较输出。
@@ -88,6 +90,7 @@ $cli = (Resolve-Path artifacts/tool/windaot.dll).Path
 ./evaluation/VerifyPackage.ps1 -Tool $cli
 ./evaluation/CheckWind.ps1 -Tool $cli -Out artifacts/tool-check -BuildNative -RuntimeExport $rt
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/contracts -RuntimeExport $rt
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/packed -RuntimeExport $rt -CompactTypeof -Cases GenericOwners,ReflectionBaseMethods
 ```
 
 务必让工具、运行库源码、原生库和头文件来自同一版本、同一架构及同一套编译选项。

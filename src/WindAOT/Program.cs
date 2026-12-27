@@ -64,6 +64,7 @@ internal static class Program
                 ReflectionRoots = options.ReflectionRoots,
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 CompactConsole = options.CompactConsole,
+                CompactTypeof = options.CompactTypeof,
                 MaxDegreeOfParallelism = options.Jobs,
                 SplitBytes = checked(options.CppUnitKiB * 1024),
                 // The generated CMake project supports native Windows and

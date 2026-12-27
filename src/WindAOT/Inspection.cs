@@ -50,7 +50,8 @@ internal static class Inspection
         {
             Schema = 1, Tool = Program.Version, Framework = Environment.Version.ToString(),
             options.Platform, options.Target, ILDiet = options.Trim, options.ReflectionRoots,
-            ReflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(), options.CompactConsole,
+            ReflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
+            options.CompactConsole, options.CompactTypeof,
             PassedStaticAnalysis = passed, Measurement = counts, Dependencies = dependencies,
             Inputs = inputs.Libraries.Prepend(inputs.Main).Select(m => new { m.Name, m.Mvid, m.Sha256 }),
             Modules = modules.Values.OrderBy(m => m.Name, StringComparer.Ordinal),

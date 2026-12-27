@@ -136,7 +136,7 @@ internal sealed partial class Compilation
                 selected = choice;
             }
             _reflectionDefinitionFormats[name] = !CompressMetadata
-                || (selected ?? (attributed || _nativeReflectionDefinitions.Contains(name)));
+                || (selected ?? (attributed || !_compactTypeof && _nativeReflectionDefinitions.Contains(name)));
         }
         _reflectionDefinitionsPrepared = true;
     }
@@ -210,8 +210,11 @@ internal sealed partial class Compilation
             return !CompressMetadata;
         string identity = MetadataStorageIdentity(type);
         bool? selected = ReflectionMetadataOverride(MetadataTypeName(type), MetadataAssemblyName(type), identity);
+        // Keep scanning typeof for declaring-type contracts and ownership even
+        // when the generated tables are packed. Runtime-owned rows keep their policy.
+        bool preferNative = !_compactTypeof || type.Class is { } cls && CoreIntrinsics.RuntimeOwnsTypeInfo(cls);
         return !CompressMetadata || (selected ?? (HasUncompressedMetadata(type)
-            || _nativeReflectionMetadata.Contains(identity)));
+            || preferNative && _nativeReflectionMetadata.Contains(identity)));
     }
 
     internal bool UsesNativeReflectionMetadata(string definitionName)

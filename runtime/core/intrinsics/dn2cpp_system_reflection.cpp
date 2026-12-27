@@ -3781,10 +3781,11 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_canonical_method_definition
     if (row.metadataToken != 0)
     {
         const auto reflection = row.declaringType->reflection();
-        for (int32_t i = 0; i < reflection.methodCount; i++)
+        for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
         {
-            const auto candidate = reflection.methods[i];
-            if (candidate->metadataToken == row.metadataToken && candidate->genericParamCount > 0)
+            const auto candidate = *rows;
+            const auto method = candidate.operator->();
+            if (method->metadataToken == row.metadataToken && method->genericParamCount > 0)
                 return candidate;
         }
         int32_t count;
@@ -11309,19 +11310,19 @@ static Dn2CppMethodRef* dn2cpp_attribute_base_method(Dn2CppMethodRef* method)
     {
         dn2cpp_require_metadata(type);
         const auto reflection = type->reflection();
-        for (int32_t i = 0; i < reflection.methodCount; i++)
+        for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
         {
-            const auto candidate = reflection.methods[i];
-            const auto base = *candidate;
-            if ((base.ilAttrs & DN2CPP_MA_VIRTUAL) == 0 || std::strcmp(base.name, row.name) != 0)
+            const auto candidate = *rows;
+            const auto base = candidate.operator->();
+            if ((base->ilAttrs & DN2CPP_MA_VIRTUAL) == 0 || std::strcmp(base->name, row.name) != 0)
                 continue;
             if (row.vtableSlot >= 0 && !dn2cpp_symbolic_method(row))
             {
-                if (base.vtableSlot == row.vtableSlot)
+                if (base->vtableSlot == row.vtableSlot)
                     return dn2cpp_make_methodref(candidate, type);
                 continue;
             }
-            auto* view = base.genericParamCount > 0
+            auto* view = base->genericParamCount > 0
                 ? dn2cpp_make_methodref_defview(candidate, type) : dn2cpp_make_methodref(candidate, type);
             if (root == nullptr)
                 root = dn2cpp_methodref_get_base_definition(method);
@@ -12793,10 +12794,10 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_meta_object_base(
         if (!dn2cpp_meta_level_passes(ti))
             return {};
         const auto reflection = ti->reflection();
-        for (int32_t i = 0; i < reflection.methodCount; i++)
+        for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
         {
-            const Dn2CppMethodInfo level = *reflection.methods[i];
-            if ((level.ilAttrs & DN2CPP_MA_NEWSLOT) != 0 && dn2cpp_meta_object_virtual_named(level) == d)
+            const auto level = (*rows).operator->();
+            if ((level->ilAttrs & DN2CPP_MA_NEWSLOT) != 0 && dn2cpp_meta_object_virtual_named(*level.operator->()) == d)
                 return {};
         }
     }
@@ -12827,10 +12828,11 @@ Dn2CppMethodRef* dn2cpp_methodref_get_base_definition(Dn2CppMethodRef* m)
         {
             dn2cpp_require_metadata(type);
             const auto reflection = type->reflection();
-            for (int32_t i = 0; i < reflection.methodCount; i++)
+            for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
             {
-                const auto candidate = reflection.methods[i];
-                if ((candidate->ilAttrs & DN2CPP_MA_VIRTUAL) != 0 && std::strcmp(candidate->name, row.name) == 0
+                const auto candidate = *rows;
+                const auto base = candidate.operator->();
+                if ((base->ilAttrs & DN2CPP_MA_VIRTUAL) != 0 && std::strcmp(base->name, row.name) == 0
                     && dn2cpp_symbolic_parameters_equal(mi, candidate, m->reflectedType, true))
                 {
                     root = candidate;
@@ -12859,10 +12861,11 @@ Dn2CppMethodRef* dn2cpp_methodref_get_base_definition(Dn2CppMethodRef* m)
                 continue;
             dn2cpp_require_metadata(ti);
             const auto reflection = ti->reflection();
-            for (int32_t i = 0; i < reflection.methodCount; i++)
+            for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
             {
-                const auto candidate = reflection.methods[i];
-                const Dn2CppMethodInfo base = *candidate;
+                const auto candidate = *rows;
+                const auto view = candidate.operator->();
+                const auto& base = *view.operator->();
                 if (base.vtableSlot < 0 && dn2cpp_is_gvm_row(base)
                     && (slot.known() ? base.metadataToken == slot.token : dn2cpp_gvm_same_signature(row, base)))
                 {
@@ -12882,14 +12885,14 @@ Dn2CppMethodRef* dn2cpp_methodref_get_base_definition(Dn2CppMethodRef* m)
     {
         dn2cpp_require_metadata(ti);
         const auto reflection = ti->reflection();
-        for (int32_t i = 0; i < reflection.methodCount; i++)
+        for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
         {
-            const auto candidate = reflection.methods[i];
-            const Dn2CppMethodInfo base = *candidate;
-            if (base.vtableSlot == row.vtableSlot && std::strcmp(base.name, row.name) == 0)
+            const auto candidate = *rows;
+            const auto base = candidate.operator->();
+            if (base->vtableSlot == row.vtableSlot && std::strcmp(base->name, row.name) == 0)
             {
                 best = candidate;
-                bestRow = base;
+                bestRow = *base.operator->();
                 break;
             }
         }

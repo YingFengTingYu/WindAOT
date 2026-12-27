@@ -94,6 +94,8 @@ def measure_bodies(report, manifest):
     settings = ("framework", "platform", "target", "ilDiet", "reflectionTrimLevel",
                 "reflectionRoots", "compactConsole")
     differences = [key for key in settings if info.get(key) != manifest.get(key)]
+    if info.get("compactTypeof", False) != manifest.get("compactTypeof", False):
+        differences.append("compactTypeof")
     if info["tool"] != manifest["version"]:
         differences.append("tool")
     counts = Counter()

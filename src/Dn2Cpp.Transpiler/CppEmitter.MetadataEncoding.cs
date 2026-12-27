@@ -100,6 +100,8 @@ internal sealed partial class CppEmitter
     private MetadataExtent _metadataOwnerExtents;
     private bool _shareMetadataPointers;
     private readonly List<int> _metadataPointerIds = new();
+    private readonly Dictionary<ulong, int> _metadataPresenceIds = new();
+    private readonly List<ulong> _metadataPresenceMasks = new();
     // Storage labels are internal to one generated program. Their addresses,
     // emitted order and logical metadata keys must stay distinct. Use a single
     // deterministic sequence across translation units, including file-local
@@ -201,7 +203,7 @@ internal sealed partial class CppEmitter
         // The live image root makes the codec ABI check survive linker dead stripping.
         // Append after all indexed entries so their original ids do not move.
         if (block.Id == 0)
-            values.Add("&dn2cpp_metadata_row_layout_v11");
+            values.Add("&dn2cpp_metadata_row_layout_v12");
         if (values.Count == 0)
             values.Add("nullptr");
         sb.AppendLine($"extern const void* const {symbol}[] = {{ {string.Join(", ", values)} }};");
@@ -263,9 +265,17 @@ internal sealed partial class CppEmitter
             sb.AppendLine("static const Dn2CppMetadataExtent md_extents[] = {");
             sb.Append(extents).AppendLine("};");
         }
+        if (_metadataPresenceMasks.Count != 0)
+        {
+            sb.AppendLine("static const uint64_t md_presence_masks[] = {");
+            foreach (ulong bits in _metadataPresenceMasks)
+                sb.AppendLine($"    {bits}ULL,");
+            sb.AppendLine("};");
+        }
         sb.AppendLine("const Dn2CppMetadataImage dn2cpp_metadata_image = { "
             + (_metadataHasPackedText ? "&md_image_text" : "nullptr") + ", "
-            + (count != 0 ? "md_extent_groups, md_extents" : "nullptr, nullptr") + " };");
+            + (count != 0 ? "md_extent_groups, md_extents" : "nullptr, nullptr") + ", "
+            + (_metadataPresenceMasks.Count != 0 ? $"md_presence_masks, {_metadataPresenceMasks.Count}" : "nullptr, 0") + " };");
     }
 
     private string MetadataPointer(string expression)
@@ -405,7 +415,15 @@ internal sealed partial class CppEmitter
                 presence |= 1UL << field;
                 WriteMetadataUnsigned(payload, encoded);
             }
-            int bodyLength = MetadataUnsignedLength((ulong)block.Id) + MetadataUnsignedLength(presence) + payload.Count;
+            // Presence describes column positions only. A shared mask does not
+            // change the row schema, pointer pool or handle identity.
+            if (!_metadataPresenceIds.TryGetValue(presence, out int maskId))
+            {
+                maskId = _metadataPresenceMasks.Count;
+                _metadataPresenceIds.Add(presence, maskId);
+                _metadataPresenceMasks.Add(presence);
+            }
+            int bodyLength = MetadataUnsignedLength((ulong)block.Id) + MetadataUnsignedLength((ulong)maskId) + payload.Count;
             int totalLength = bodyLength + 1;
             while (true)
             {
@@ -418,7 +436,7 @@ internal sealed partial class CppEmitter
             int start = bytes.Count;
             WriteMetadataUnsigned(bytes, (ulong)block.Id);
             WriteMetadataUnsigned(bytes, (ulong)totalLength);
-            WriteMetadataUnsigned(bytes, presence);
+            WriteMetadataUnsigned(bytes, (ulong)maskId);
             bytes.AddRange(payload);
             while (bytes.Count - start < totalLength)
                 bytes.Add(0);

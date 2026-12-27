@@ -46,7 +46,10 @@ internal sealed partial class CppEmitter
         if (blockId != (ulong)block.Id || length != (ulong)(bytes.Count - start) || (length & 1) != 0)
             throw Invalid("Invalid metadata record header.");
         int end = start + (int)length;
-        ulong presence = ReadMetadataUnsigned(bytes, ref position, end);
+        ulong maskId = ReadMetadataUnsigned(bytes, ref position, end);
+        if (maskId >= (ulong)_metadataPresenceMasks.Count)
+            throw Invalid("Metadata presence index exceeds the image table.");
+        ulong presence = _metadataPresenceMasks[(int)maskId];
         if (source.Length < 64 && (presence >> source.Length) != 0)
             throw Invalid("Metadata presence mask exceeds its schema.");
         var values = new ulong[source.Length];

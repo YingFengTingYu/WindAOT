@@ -3,7 +3,7 @@
 #include <iterator>
 #include <limits>
 
-const uint8_t dn2cpp_metadata_row_layout_v11 = 1;
+const uint8_t dn2cpp_metadata_row_layout_v12 = 1;
 
 namespace {
 enum class Encoding : unsigned char { Pointer, Name, Signed32, Unsigned32, Signed64 };
@@ -360,6 +360,12 @@ void dn2cpp_metadata_decode(void* destination, Dn2CppMetadataKind kind, const vo
     else if (block >= dn2cpp_metadata_block_count)
         dn2cpp_throw_invalid_operation();
     uint64_t presence = read_unsigned(cursor, end);
+    if (localBlock == nullptr)
+    {
+        if (presence >= dn2cpp_metadata_image.presenceCount || dn2cpp_metadata_image.presenceMasks == nullptr)
+            dn2cpp_throw_invalid_operation();
+        presence = dn2cpp_metadata_image.presenceMasks[static_cast<std::size_t>(presence)];
+    }
     if (schema.count < 64 && (presence >> schema.count) != 0)
         dn2cpp_throw_invalid_operation();
     const void* pointers = localBlock != nullptr ? localBlock->pointers : dn2cpp_metadata_blocks[block];

@@ -10,6 +10,7 @@ internal sealed class Arguments
     internal bool Trim { get; private set; } = true;
     internal bool Verbose { get; private set; }
     internal bool CompactConsole { get; private set; }
+    internal bool CompactTypeof { get; private set; }
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
@@ -30,6 +31,7 @@ internal sealed class Arguments
         --platform <windows|linux>        Match the host framework used for conversion.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
+        --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --jobs <n>                        Maximum parallel code generation jobs (default 2).
@@ -59,6 +61,7 @@ internal sealed class Arguments
                 case "--check": result.Check = true; break;
                 case "--no-ildiet": result.Trim = false; break;
                 case "--verbose": result.Verbose = true; break;
+                case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
                 case "--reflection-trim-level":
                     result.ReflectionPolicy = Next() switch

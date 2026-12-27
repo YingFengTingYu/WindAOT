@@ -171,6 +171,16 @@ if ($ownerGraph.scanRoots -le 0 -or $ownerGraph.scanDependencies -le 0 -or $owne
 }
 Write-Output 'PASS static IL dependencies and shared scans'
 
+Invoke-WindCheck 'owners-packed' @("$Out/GenericOwners/GenericOwners.dll",'--compact-typeof','--check','--report',"$Out/owners-packed")
+$packed = Get-Content -LiteralPath "$Out/owners-packed/summary.json" -Raw | ConvertFrom-Json
+if (!$packed.compactTypeof -or $success.compactTypeof) { throw 'Unexpected typeof metadata option.' }
+foreach ($name in 's0-bodies.tsv','s0-dependencies.tsv','s0-boundaries.tsv','reflection-unrecognized.tsv') {
+    if ((Get-FileHash "$Out/owners/$name").Hash -ne (Get-FileHash "$Out/owners-packed/$name").Hash) {
+        throw "Packing typeof metadata changed the analysis in $name."
+    }
+}
+Write-Output 'PASS optional typeof metadata storage and unchanged dependencies'
+
 $projectDir = [IO.Path]::GetFullPath("$Out/export")
 $asset = "$Out/input data"
 $null = New-Item -ItemType Directory -Path $asset

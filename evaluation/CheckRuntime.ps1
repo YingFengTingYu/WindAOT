@@ -6,13 +6,14 @@ param(
     [string]$RuntimeExport,
     [ValidateRange(1,16)][int]$Jobs = 2,
     [ValidateRange(1,64)][int]$Repeat = 3,
+    [switch]$CompactTypeof,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
-        'TypeGuards','JsonCollections',
+        'TypeGuards','ReflectionBaseMethods','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
 )
 $ErrorActionPreference = 'Stop'
@@ -236,7 +237,11 @@ $results = foreach ($name in $Cases) {
         $dll = "$alt/$name.dll"
         [IO.File]::WriteAllBytes($dll,$bytes)
     }
-    Invoke-Build "$dir/convert.log" dotnet @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
+    $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
+    if ($CompactTypeof) { $conversion += '--compact-typeof' }
+    Invoke-Build "$dir/convert.log" dotnet $conversion
+    $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
+    if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     Test-GenericOutput $name $dir
     $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
@@ -247,11 +252,13 @@ $results = foreach ($name in $Cases) {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
     }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
+    if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
     if ($name -eq 'ReflectionCaches') { $modes += 'alternate' }
     foreach ($mode in $modes) {
         $options = @()
         $status = 0
         if ($mode -eq 'exit') { $options += $mode; $status = 23 }
+        if ($mode -eq 'sparse') { $options += '--sparse' }
         if ($mode -eq 'alternate') { $options += $mode }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options
@@ -276,5 +283,5 @@ $results = foreach ($name in $Cases) {
             input=(Get-FileHash $dll).Hash; image=(Get-FileHash $exe).Hash }
     }
 }
-[ordered]@{ tool=(Get-FileHash $Tool).Hash; results=@($results) } |
+[ordered]@{ tool=(Get-FileHash $Tool).Hash; compactTypeof=[bool]$CompactTypeof; results=@($results) } |
     ConvertTo-Json -Depth 7 | Set-Content -LiteralPath "$Out/contracts.json" -Encoding utf8NoBOM

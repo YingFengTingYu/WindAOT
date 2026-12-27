@@ -18,7 +18,7 @@ struct Dn2CppEnumMember;
 
 // Every image references its metadata schema so an older runtime fails to
 // link instead of decoding packed fields or type registry entries incorrectly.
-extern const uint8_t dn2cpp_metadata_row_layout_v11;
+extern const uint8_t dn2cpp_metadata_row_layout_v12;
 
 // No pointers: even equal-shaped methods keep their own declaring type and invoke target.
 struct Dn2CppPackedMethodShape
@@ -66,6 +66,8 @@ struct Dn2CppMetadataImage
     const Dn2CppMetadataText* text;
     const Dn2CppMetadataExtentGroup* groups;
     const Dn2CppMetadataExtent* extents;
+    const uint64_t* presenceMasks;
+    std::size_t presenceCount;
 };
 extern const Dn2CppMetadataImage dn2cpp_metadata_image;
 extern const void* const dn2cpp_metadata_blocks[];
@@ -92,11 +94,11 @@ DN2CPP_METADATA_KIND(Dn2CppEnumMember, EnumMember);
 // Static records are even-aligned; the stored pointer is one byte past their
 // start. Native rows and dynamic method and constructor deltas keep untagged real
 // addresses.
-// Records carry ULEB block id, padded byte length and presence bits, followed by
+// Image records carry ULEB block id, padded length and presence mask index, followed by
 // schema-ordered ULEBs: signed values use zigzag, references use one-based pool ids.
 // Image string ids resolve through the image text table; adjacent blocks keep their local pointers.
-// Block id UINT64_MAX inserts a backward offset before the presence mask, naming
-// an adjacent block instead of the generated image's global block registry.
+// Block id UINT64_MAX instead carries a backward offset to an adjacent block
+// and the mask bits themselves. Such records need no generated image tables.
 // Packed views decode on the stack; native views borrow the row. Identity always
 // belongs to the original handle.
 void dn2cpp_metadata_decode(void* destination, Dn2CppMetadataKind kind, const void* handle);

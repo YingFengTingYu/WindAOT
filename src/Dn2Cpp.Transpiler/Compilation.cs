@@ -284,6 +284,7 @@ internal sealed partial class Compilation
     public bool SharedGenericsEnabled { get; }
 
     public bool CompressMetadata { get; }
+    private readonly bool _compactTypeof;
     public bool ObfuscationEnabled { get; }
     internal HashSet<MethodInfo> ObfuscationMethods { get; } = new();
 
@@ -565,6 +566,7 @@ internal sealed partial class Compilation
             .Select(text => (text, Dn2Cpp.ReflectionTypeName.Parse(text)
                 ?? throw new NotSupportedException("--reflection-root: invalid CLR type name " + text))).ToArray();
         CompressMetadata = options.CompressMetadata;
+        _compactTypeof = options.CompactTypeof && !_hotUpdatePosture;
         ConfigureReflectionMetadata(options.ReflectionMetadataFormats);
         _projectRoots = options.ProjectRoots;
         _linkXmlFiles = options.LinkXmlFiles;

@@ -146,6 +146,10 @@ public sealed record TranspileOptions
     /// every record uses native storage regardless of per-type format selectors.</summary>
     public bool CompressMetadata { get; init; } = true;
 
+    /// <summary>Allow packed metadata for static typeof sites. Does not change
+    /// preservation, explicit formats, attributes or hot-update images.</summary>
+    public bool CompactTypeof { get; init; }
+
     /// <summary>Exact type selectors followed by <c>=native</c> or <c>=packed</c>.
     /// Overrides automatic native metadata for static typeof sites without preserving
     /// any type or member. An optional assembly simple name precedes <c>::</c>.
