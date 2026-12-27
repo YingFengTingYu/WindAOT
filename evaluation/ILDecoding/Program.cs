@@ -72,7 +72,37 @@ Reject([0xff]);
 Reject([0xfe, 0x19, 1]);
 Reject([0x45, 255, 255, 255, 255]);
 Reject([0x45, 0, 0, 0, 64]);
-Console.WriteLine($"PASS {tested} opcodes and {rejected} invalid, unsupported or truncated encodings");
+CheckTypeNames();
+Console.WriteLine($"PASS {tested} opcodes, {rejected} invalid, unsupported or truncated encodings, and reflection type names");
+
+static void CheckTypeNames()
+{
+    static ReflectionTypeName Parse(string s) =>
+        ReflectionTypeName.Parse(s) ?? throw new Exception($"Unrecognized name {s}");
+
+    var real = typeof(Dictionary<string, List<int[,]>>.KeyCollection);
+    var name = Parse(real.AssemblyQualifiedName!);
+    if (name.TopLevelName != "System.Collections.Generic.Dictionary`2" ||
+        name.AssemblySimpleName != real.Assembly.GetName().Name ||
+        name.NestedNames is not ["KeyCollection"] ||
+        name.DefinitionName != real.GetGenericTypeDefinition().FullName ||
+        name.GenericArguments is not [{ DefinitionName: "System.String" },
+            { DefinitionName: "System.Collections.Generic.List`1", GenericArguments:
+                [{ DefinitionName: "System.Int32", Modifiers: [2] }] }])
+        throw new Exception("Lost a nested or qualified reflection type.");
+
+    var item = Parse(@"N.A\+B+C\,D+E\[F\]*[][*][,,]&, Sample");
+    if (item.TopLevelName != "N.A+B" || item.NestedNames is not ["C,D", "E[F]"] ||
+        item.AssemblySimpleName != "Sample" ||
+        item.Modifiers is not [ReflectionTypeName.Pointer, ReflectionTypeName.SZArray, 1, 3, ReflectionTypeName.ByRef])
+        throw new Exception("Lost escaping or array rank.");
+
+    var args = Parse("Pair`2[[A, First],[B, Second]], Owner");
+    if (args.GenericArguments is not [{ AssemblySimpleName: "First" }, { AssemblySimpleName: "Second" }])
+        throw new Exception("Generic argument scope leaked.");
+    foreach (var bad in new[] { "", "+", "X[", "X]", "T`1[[A, B]", "X,", "X\\", "T[,x]" })
+        if (ReflectionTypeName.Parse(bad) != null) throw new Exception($"Accepted malformed name {bad}");
+}
 
 void Reject(byte[] bytes)
 {

@@ -21,22 +21,12 @@
     <Compile Include="../Dn2Cpp.Transpiler/UnsafeAccessorBinding.cs" Link="UnsafeAccessorBinding.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/UnsafeAccessorBinding.Typed.cs" Link="UnsafeAccessorBinding.Typed.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/RawAsyncAdoption.cs" Link="RawAsyncAdoption.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/PreservationReader.cs" Link="PreservationReader.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/PreservationReader.EmbeddedDescriptors.cs" Link="PreservationReader.EmbeddedDescriptors.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/EnvKnobs.cs" Link="EnvKnobs.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/StableHash.cs" Link="StableHash.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/ILDietProtocol.cs" Link="ILDietProtocol.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/RawTypeIdentity.cs" Link="RawTypeIdentity.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/StrippingLevel.cs" Link="StrippingLevel.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/TargetFrameworkAssets.cs" Link="TargetFrameworkAssets.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/TypeNameSnapshot.cs" Link="TypeNameSnapshot.cs" />
     <ProjectReference Include="../WindAOT.IL/WindAOT.IL.csproj" />
-    <Compile Include="../Dn2Cpp.Transpiler/ReflectionApis.cs" Link="ReflectionApis.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/ReflectionSummary.cs" Link="ReflectionSummary.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/DynamicDependencyMetadata.cs" Link="DynamicDependencyMetadata.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/FeatureGuardMetadata.cs" Link="FeatureGuardMetadata.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/DynamicDependencySignatures.cs" Link="DynamicDependencySignatures.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/RawAssemblyTypeResolver.cs" Link="RawAssemblyTypeResolver.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/ScalarNumericLeafContract.cs" Link="ScalarNumericLeafContract.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/BinaryIntegerEndianContract.cs" Link="BinaryIntegerEndianContract.cs" />
     <Compile Include="../Dn2Cpp.Transpiler/PrimitiveParseContract.cs" Link="PrimitiveParseContract.cs" />

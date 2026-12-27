@@ -15,6 +15,8 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | 泛型虚方法 | 保留真实的接收者、覆盖方法、方法参数和反射身份。经过布局、签名及泛型上下文检查后才共享代码。 |
 | 运行时 | 入口、模块初始化器、原生回调、后端分配和运行库主动调用都可能引入根。类型初始化、异常、GC 和互操作沿用 dn2cpp 的运行时约定。 |
 
+ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAOT.IL/Reflection/) 读取方法摘要、保留描述、动态依赖、特性开关与类型转发信息。[反射类型名](../src/WindAOT.IL/Reflection/ReflectionTypeName.cs) 使用微软 [ILC 类型名解析器](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/TypeSystem/Common/Utilities/CustomAttributeTypeNameParser.cs) 采用的 `System.Reflection.Metadata.TypeName`。类型名解析保留嵌套层级、泛型实参各自的程序集、转义字符和数组秩。两端再分别按输入模块解析，避免在编译器进程加载应用代码。
+
 没有直接移植整个 [ILScanner](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs)。它的 [IL 导入器](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs) 依赖微软的类型系统、方法入口、泛型字典和运行时辅助函数。将这些符号直接交给 C++ 后端会丢失 dn2cpp 对装箱入口、原生签名和运行时布局的约束。
 
 ## 分派依赖如何生效
