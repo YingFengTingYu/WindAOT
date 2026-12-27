@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
+using FieldAttributes = System.Reflection.FieldAttributes;
+using TypeAttributes = System.Reflection.TypeAttributes;
 using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
@@ -1276,6 +1278,8 @@ internal sealed class ReflectionSummarizer
         /// <summary>A field of a compiler class: every store anywhere in the nest of the
         /// class's declaring type contributes.</summary>
         Compiler,
+        /// <summary>A static reflection cache with writes confined to one type initializer.</summary>
+        StaticCache,
     }
 
     /// <summary>How the summary models the field a token names.</summary>
@@ -1284,6 +1288,8 @@ internal sealed class ReflectionSummarizer
         public FieldModel Model;
         /// <summary>The TypeDef whose nest table holds the field.</summary>
         public int Root;
+        /// <summary>The only type whose initializer can write a static cache.</summary>
+        public TypeDefinitionHandle StaticOwner;
         public string Key = "";
         public bool Static;
         public string Type = "";
@@ -1323,9 +1329,9 @@ internal sealed class ReflectionSummarizer
         }
         if (handle.IsNil)
             return Unmodeled;
-        if (CompilerClass(owner) == 0)
-            return Unmodeled;
         var field = Reader.GetFieldDefinition(handle);
+        if (CompilerClass(owner) == 0)
+            return StaticCacheShape(ownerHandle, ownerType, name, field);
         return new FieldShape
         {
             Model = FieldModel.Compiler, Root = SRME.GetToken(ownerType.GetDeclaringType()),
@@ -1334,6 +1340,37 @@ internal sealed class ReflectionSummarizer
             Array = IsSZArray(field),
             Type = field.DecodeSignature(RawSignatureProvider.Instance, null),
             Default = SummaryInterpreter.FieldDefault(field),
+        };
+    }
+
+    // A private field is accessible from its declaring nest. An internal
+    // field on a private nested class is accessible from the enclosing nest.
+    // Scan that full scope for address escapes in addition to initializer
+    // stores. Avoid rebinding type variables from another generic owner.
+    private static FieldShape StaticCacheShape(TypeDefinitionHandle owner, TypeDefinition type,
+        string name, FieldDefinition field)
+    {
+        const FieldAttributes required = FieldAttributes.Static | FieldAttributes.InitOnly;
+        if ((field.Attributes & required) != required || type.GetGenericParameters().Count != 0)
+            return Unmodeled;
+        var root = (field.Attributes & FieldAttributes.FieldAccessMask) switch
+        {
+            FieldAttributes.Private => owner,
+            FieldAttributes.Assembly when (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate
+                => type.GetDeclaringType(),
+            _ => default,
+        };
+        if (root.IsNil) return Unmodeled;
+        string fieldType = field.DecodeSignature(RawSignatureProvider.Instance, null);
+        if (fieldType is not ("System.Type" or "System.Reflection.MethodInfo" or "System.Reflection.FieldInfo"
+            or "System.Reflection.PropertyInfo" or "System.Reflection.ConstructorInfo")
+            || SummaryInterpreter.FieldDefault(field) != SummaryInterpreter.CliDefault.Null)
+            return Unmodeled;
+        return new FieldShape
+        {
+            Model = FieldModel.StaticCache, Root = SRME.GetToken(root), StaticOwner = owner,
+            Key = ClosureKey(SRME.GetToken(owner), name), Static = true, Type = fieldType,
+            Default = SummaryInterpreter.CliDefault.Null,
         };
     }
 
@@ -1485,7 +1522,10 @@ internal sealed class ReflectionSummarizer
                         continue;
                     table.IndexOf(shape.Key);
                     bool interpret;
-                    if (insn.OpCode is ILOpCode.Ldflda or ILOpCode.Ldsflda)
+                    bool unexpectedAccess = shape.Model == FieldModel.StaticCache && insn.OpCode != ILOpCode.Ldsfld
+                        && (insn.OpCode != ILOpCode.Stsfld || shape.StaticOwner != type
+                            || !Reader.StringComparer.Equals(method.Name, ".cctor"));
+                    if (insn.OpCode is ILOpCode.Ldflda or ILOpCode.Ldsflda || unexpectedAccess)
                     {
                         table.Pinned.Add(shape.Key);
                         interpret = false;
@@ -3200,13 +3240,15 @@ internal sealed class SummaryInterpreter
             bool building = shape.Array && _sink is not null && _sink.Table == table;
             if (building)
                 value = Known(Term(TermKind.FieldArray, token, null, table.IndexOf(shape.Key)));
-            if (table.Done is { } states && states.TryGetValue(shape.Key, out var state) && !state.Opaque)
+            if (table.Done is { } states && states.TryGetValue(shape.Key, out var state) && !state.Opaque
+                && (shape.Model != ReflectionSummarizer.FieldModel.StaticCache || state.Values.Count > 0))
             {
                 foreach (var c in state.Values)
                     value = Join(value, Import(c.Source, c.Value, token, reason));
                 if (!building && (state.HoldsArray || state.ArrayEscaped))
                     value = Join(value, ArrayOf(state, token, reason));
                 // A store may run after this read or affect another instance.
+                // A recursive .cctor can observe a partially initialized cache.
                 value = Join(value, shape.Default switch
                 {
                     CliDefault.Zero => IntValue(0),
@@ -3219,6 +3261,11 @@ internal sealed class SummaryInterpreter
         }
         if (value.IsEmpty)
             value = Unknown(reason, token);
+        // For an unresolved alternative, keep the contract of the field
+        // actually read. A source field's annotation cannot be transferred
+        // to another field just because its initializer copies the value.
+        if (shape.Model == ReflectionSummarizer.FieldModel.StaticCache && value.Unknown >= 0 && !IsBudget(value))
+            value = new RValue(value.Alternatives, UnknownIndex(reason, token, 0));
         _fieldReads[shape.Key] = value;
         return value;
     }

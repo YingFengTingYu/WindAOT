@@ -8,7 +8,7 @@ param(
     [ValidateRange(1,64)][int]$Repeat = 3,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','DynamicResources',
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
-        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','SpanCovariance',
+        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','DispatchReachability','DispatchFamilies','JsonCollections','WindowsRuntime','WindowsInterop','WindowsPipes')
 )
@@ -149,10 +149,12 @@ $results = foreach ($name in $Cases) {
     Invoke-Build "$dir/build.log" cmake @('--build',"$dir/native",'--target','app','--parallel',"$Jobs")
     $modes = @('default')
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
+    if ($name -eq 'ReflectionCaches') { $modes += 'alternate' }
     foreach ($mode in $modes) {
         $options = @()
         $status = 0
         if ($mode -eq 'exit') { $options += $mode; $status = 23 }
+        if ($mode -eq 'alternate') { $options += $mode }
         $expected = Invoke-Probe "$dir/$mode-managed" dotnet (@($dll) + $options) $status
         for ($i=1; $i -le $Repeat; ++$i) {
             $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status

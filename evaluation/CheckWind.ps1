@@ -29,7 +29,8 @@ if ($LASTEXITCODE) {
 }
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
-foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners') {
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
+    'ReflectionCaches') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -80,6 +81,28 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS receiver and slot reachability, module initializer and native callback roots'
+
+$cache = "$Out/ReflectionCaches/ReflectionCaches.dll"
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/cache-$mode"
+    $flags = @($cache,'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "cache-$mode" $flags
+    $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object assembly -eq 'ReflectionCaches' | ForEach-Object { "$($_.type).$($_.method)" })
+    foreach ($required in 'Entry.Number','Entry..ctor','Entry.get_Total','StaticState..cctor','First.Get','Last.Get','Other.Get') {
+        if ($required -notin $bodies) { throw "Missing cached reflection target $required in $mode" }
+    }
+    if ('Entry.Unused' -in $bodies) { throw "A cache lookup kept unrelated code in $mode" }
+    $warnings = @(Get-Content -LiteralPath "$report/reflection-unrecognized.tsv" |
+        Where-Object { $_ -match '^\w+\tReflectionCaches\t' })
+    if (($warnings -notmatch '\tDynamic::Run\(') -or !($warnings -match 'Dynamic::mutable\b') -or
+        !($warnings -match 'Dynamic::indirect\b') -or !($warnings -match '^Execution\t.*Dynamic::annotated\b.*member mask') -or
+        !($warnings -match '^Execution\t.*Dynamic::copied\b.*no method body retained')) {
+        throw "Wrong reflection cache or field annotation diagnostics in $mode"
+    }
+}
+Write-Output 'PASS static reflection caches, recursive initialization and unknown stores'
 
 Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
 $families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t"

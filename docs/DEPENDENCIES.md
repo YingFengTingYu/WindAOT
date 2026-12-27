@@ -52,3 +52,5 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 `s0-dispatch.tsv` 按程序集、类型定义和调用种类列出最终的候选数量。`definitionPairs` 表示把同一泛型定义下的所有实参放在一起匹配，`indexedPairs` 表示经过接收者索引后的候选数。两者都按最终集合计算。可用 [DispatchFamilies](../evaluation/DispatchFamilies/Program.cs) 验证显式接口实现、协变、逆变、嵌套接口与数组。
 
 静态分析无法推断任意外部输入指定的类型和方法。遇到此类调用应检查 `reflection-unrecognized.tsv`、显式反射根及应用的实际运行路径。候选数下降本身无法证明运行语义正确。
+
+对于非泛型类型里可检查全部写入点的只读静态反射缓存，分析器从类型初始化器收集可能写入的类型与成员。初始化器可能递归调用读取方，所以首次写入之前的空值也是合法结果。字段地址外泄、写入范围不明或依赖动态输入时，分析器保留未识别的诊断。[ReflectionCaches](../evaluation/ReflectionCaches/Program.cs) 覆盖了这些分支以及字段本身的成员保留注解。
