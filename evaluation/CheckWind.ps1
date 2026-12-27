@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','ReflectionFlows','TypeGuards','ValueTaskContexts','AppContextStore') {
+    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -111,6 +111,13 @@ $skipped = Import-Csv -LiteralPath "$Out/scheduling/s0-boundaries.tsv" -Delimite
 if (!$retained -or $skipped) { throw 'The captured scheduling context cannot use a silent fallback.' }
 Write-Output 'PASS original CoreLib scheduling helper'
 
+Invoke-WindCheck 'pool-identity' @("$Out/TaskContracts/TaskContracts.dll",'--check','--report',"$Out/pool-identity")
+$poolGetter = Import-Csv -LiteralPath "$Out/pool-identity/s0-bodies.tsv" -Delimiter "`t" |
+    Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.type -eq 'System.Threading.Thread' -and
+        $_.method -eq 'get_IsThreadPoolThread' -and $_.hasIL -eq '1' }
+if (!$poolGetter) { throw 'Missing CoreLib thread pool identity getter.' }
+Write-Output 'PASS thread pool identity uses the CoreLib getter'
+
 Invoke-WindCheck 'appcontext' @("$Out/AppContextStore/AppContextStore.dll",'--check','--report',"$Out/appcontext")
 $contextMethods = @(Import-Csv -LiteralPath "$Out/appcontext/s0-bodies.tsv" -Delimiter "`t" |
     Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.type -eq 'System.AppContext' -and $_.hasIL -eq '1' } |
@@ -166,6 +173,41 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS reflection parameter contracts, cycles and unresolved calls'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/attributes-$mode"
+    $flags = @("$Out/MethodAttributes/MethodAttributes.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "attributes-$mode" $flags
+    $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object { $_.assembly -eq 'MethodAttributes' -and $_.hasIL -eq '1' } |
+        ForEach-Object { "$($_.type).$($_.method)" })
+    if (@($bodies -eq 'SelectedAttribute..ctor').Count -ne 1 -or
+        'SelectedAttribute.set_Extra' -notin $bodies -or 'GroupAttribute..ctor' -notin $bodies -or
+        $bodies -match '^(Local|Declared|Other|Hidden|Dynamic|Data)Attribute\.\.ctor$') {
+        throw "Wrong custom attribute factories in $mode"
+    }
+    $unknown = '^AttributeInstances\tMethodAttributes\tProgram::Unresolved\(.*GetCustomAttributes\('
+    if (!(Select-String -LiteralPath "$report/reflection-unrecognized.tsv" -Quiet -Pattern $unknown)) {
+        throw "The unresolved provider lost its diagnostic in $mode"
+    }
+}
+Write-Output 'PASS method attributes, inheritance, metadata reads and unknown providers'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/array-helper-$mode"
+    $flags = @("$Out/ReflectedSZ/ReflectedSZ.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "array-helper-$mode" $flags
+    $helpers = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.type -eq 'System.SZArrayHelper' -and
+            $_.method -eq 'GetEnumerator' -and $_.hasIL -eq '1' } | ForEach-Object symbol)
+    if (!($helpers -match '_TisAnimal_m\d+$') -or !($helpers -match '_TisCat_m\d+$') -or
+        $helpers -match '_TisMetadataOnly_m\d+$') {
+        throw "Incorrect closed CoreLib array enumeration helpers in $mode"
+    }
+}
+Write-Output 'PASS reflected array enumerators use CoreLib IL for constructed receivers'
 
 Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
 $families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t"

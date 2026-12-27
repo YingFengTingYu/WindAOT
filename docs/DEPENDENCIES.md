@@ -55,6 +55,10 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 对于非泛型类型里可检查全部写入点的只读静态反射缓存，分析器从类型初始化器收集可能写入的类型与成员。初始化器可能递归调用读取方，所以首次写入之前的空值也是合法结果。字段地址外泄、写入范围不明或依赖动态输入时，分析器保留未识别的诊断。[ReflectionCaches](../evaluation/ReflectionCaches/Program.cs) 覆盖了这些分支以及字段本身的成员保留注解。
 
+两端共用 [Type 参数传播](../evaluation/ReflectionFlows/README.md) 逻辑。只有可达调用才传递成员要求。已知方法上的 [自定义特性](../evaluation/MethodAttributes/README.md) 还要区分读取描述和创建实例。只有后者需要相应的构造器和命名参数赋值方法。
+
+对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。
+
 ## 生成数据与二进制
 
 压缩反射记录保留类和构造器的逻辑区间，同一编译单元的记录可以指向同一份指针表。被裁掉的虚方法仍能通过虚表找到对应的声明类型、槽位、方法名和保留提示。相同的诊断记录可以共用一段索引。索引由目标 C++ 编译器按本机整数布局生成。

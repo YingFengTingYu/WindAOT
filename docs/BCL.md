@@ -6,6 +6,18 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 先确认方法来自哪个程序集、声明类型和签名，再追踪原始 IL 需要的运行库服务。能通过既有类型系统和原生调用执行的方法，优先保留原 IL。分配和 GC、线程切换、类型句柄、互操作以及查询进程状态等操作需要由运行库配合。使用特殊实现时，检查直接调用、虚调用、反射和委托能否得到一致的结果。
 
+### 数组枚举
+
+一维零起点数组可以通过不同的 `IEnumerable<T>` 接口枚举。经反射调用接口方法时，返回的枚举器应按请求的 `T` 构造。对可识别的引用元素数组，编译器把已知分配与已请求的接口方法配对，复用微软的 [SZArrayHelper.GetEnumerator<T>](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Array.CoreCLR.cs)。空数组使用该封闭类型的缓存，非空数组的各个枚举器独立前进。
+
+[ReflectedSZ](../evaluation/ReflectedSZ/Program.cs) 检查实际泛型实参、委托、数组秩和错误接收者。[ReflectedVariants](../evaluation/ReflectedVariants/Program.cs) 还验证继承接口、嵌套协变和逆变。[ReflectedFactories](../evaluation/ReflectedFactories/Program.cs) 覆盖从常量类型和单个长度创建的数组。仅从外部配置得到的类型、跨方法传递后无法静态识别的 `MethodInfo` 等路径仍需单独验证。
+
+### 线程身份
+
+对带有托管 getter 的 CoreLib，转译器保留微软的 [Thread.IsThreadPoolThread](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Threading/Thread.CoreCLR.cs)，包括已停止线程的异常分支。运行库提供线程状态及线程池身份。这两项由目标线程维护。将普通线程设为后台线程不会改变它的线程池身份。
+
+[ThreadPoolIdentity](../evaluation/TaskContracts/ThreadPoolIdentity.cs) 检查普通线程、线程池和跨线程读取。[ThreadCallbacks](../evaluation/ThreadCallbacks/Program.cs) 使用同一份原生库从主线程、工作线程及外部 C++ 线程回调。只有运行库能观察到线程退出时，才能更新保留下来的线程对象。宿主自行注册的原生线程和禁用 GC 的配置需要单独检查。
+
 ### 应用目录
 
 微软的 [AppContext.BaseDirectory](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.cs#L26-L73) 会先查询 `APP_CONTEXT_BASE_DIRECTORY`，并缓存缺省目录。转换器保留这个 getter 和数据字典。只有 [GetBaseDirectoryCore](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/AppContext.AnyOS.cs#L18-L33) 需要读取目标进程映像的位置。没有这个私有方法的旧框架仍使用原有目录回退。

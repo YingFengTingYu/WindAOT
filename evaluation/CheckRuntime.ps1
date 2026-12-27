@@ -8,9 +8,12 @@ param(
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
-        'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ValueTaskContexts',
+        'ArrayThunks','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories',
+        'StringSearch','NumberFormats','UserInterfaceCulture',
+        'TaskContracts','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
-        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','SpanCovariance',
+        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
+        'MethodAttributes','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','ReflectionBaseMethods','JsonCollections',
@@ -59,6 +62,44 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
         }
         $counts.constantSpanLayouts = $spans.Count
+    } elseif ($Name -eq 'ArrayThunks') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $counts.contexts = @(Select-String -LiteralPath $sources -Pattern '^static const void\* const arrctx_(Cat|Dog|Alpha|Beta)\[\]').Count
+        $counts.shared = @(Select-String -LiteralPath $sources -Pattern '^static .* arrthunk_shared_\d+\(.*IEnumerable__CnRef\* self\)').Count
+        $counts.addressed = @(Select-String -LiteralPath $sources -Pattern '^static int32_t arrthunk_Cat_\d+_\d+\(.*IList.* t_Cat\* p0\)').Count
+        if ($counts.contexts -ne 4 -or !$counts.shared -or !$counts.addressed -or
+            (Select-String -LiteralPath $sources -SimpleMatch 'arrctx_Object[]' -Quiet)) {
+            throw 'Expected shared SZArray enumerators, separate contexts, a concrete IndexOf and a concrete object fallback.'
+        }
+    } elseif ($Name -eq 'ReflectedVariants') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        # Nested instantiations can share the same display name. Check the
+        # actual closed enumerator owner stored in each generic dictionary.
+        $pattern = '^const void\* const rgctx_SZArrayHelper_GetEnumerator_Tis\w+\[\] = .*?&ti_System_SZGenericArrayEnumerator_(\w+)\)'
+        $owners = @(Select-String -LiteralPath $sources -Pattern $pattern |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        if ($owners.Count -ne 5 -or 'IPet' -notin $owners -or 'IPetArr' -notin $owners -or $owners -match 'Stone') {
+            throw "Unexpected reflected interface enumerator targets $owners"
+        }
+        $counts.interfaceEnumerators = $owners
+    } elseif ($Name -in 'ReflectedSZ','ReflectedFactories') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $pattern = '^static Dn2CppObject\* inv_i__r_P_sz_SZArrayHelper_GetEnumerator_Tis(\w+)_m\d+\('
+        $helpers = @(Select-String -LiteralPath $sources -Pattern $pattern |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        if ($Name -eq 'ReflectedFactories') {
+            if (($helpers -join ',') -cne 'Empty,FromType,Known') {
+                throw "Unexpected reflected factory enumerator targets $helpers"
+            }
+        } else {
+            foreach ($target in 'Cat','Animal','Packet','String','Object') {
+                if ($target -notin $helpers) { throw "Missing reflected array enumerator for $target" }
+            }
+            if ($helpers.Count -ne 7 -or $helpers -match '^(MetadataOnly|Flag|Int32)$') {
+                throw "Unexpected reflected array enumerator targets $helpers"
+            }
+        }
+        $counts.closedArrayEnumerators = $helpers
     } elseif ($Name -eq 'InterfaceColdProbe') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.indexedMaps = @(Select-String -LiteralPath $sources -Pattern 'Dn2CppInterfaceTableWithMethods<\d+, uint32_t> itfspool_\d+ =').Count
@@ -247,6 +288,15 @@ $results = foreach ($name in $Cases) {
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
     Invoke-Build "$dir/build.log" cmake @('--build',"$dir/native",'--target','app','--parallel',"$Jobs")
+    if ($name -eq 'ThreadCallbacks') {
+        # Both processes enter the same native code. The second path creates
+        # and joins a foreign thread before the managed observer reads it.
+        $helper = "$dir/managed/ThreadProbe.dll"
+        Invoke-Build "$dir/helper.log" cl.exe @('/nologo','/EHsc','/O2','/LD',"/Fe$helper",
+            "/Fo$dir/native/CMakeFiles/ThreadProbe.obj","$PSScriptRoot/$name/ThreadProbe.cpp",
+            '/link','/INCREMENTAL:NO',"/IMPLIB:$dir/native/CMakeFiles/ThreadProbe.lib")
+        Copy-Item -LiteralPath $helper -Destination "$dir/native/bin"
+    }
     $modes = @('default')
     if ($name -eq 'WindowsOverlappedFiles') {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
