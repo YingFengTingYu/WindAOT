@@ -9,9 +9,11 @@ internal static partial class CoreIntrinsics
         method.Name == "GetCustomAttributesData" && method.DeclaringClass.FullName == "System.Reflection.Module"
         && IsReflectionManagedBody(method);
 
+    private static bool IsAttributeArgumentsGetter(MethodInfo method) =>
+        ReflectionManagedBodyContract.IsAttributeArgumentsName(method.Name) && IsReflectionManagedBody(method);
+
     internal static bool IsAttributeArgumentsSlot(MethodInfo method) =>
-        method.Name == "get_ConstructorArguments" && method.DeclaringClass.FullName == "System.Reflection.CustomAttributeData"
-        && IsReflectionManagedBody(method);
+        method.DeclaringClass.FullName == "System.Reflection.CustomAttributeData" && IsAttributeArgumentsGetter(method);
 
     internal static bool IsAssemblyGetExecutingAssembly(MethodInfo method) =>
         method.Name == "GetExecutingAssembly"

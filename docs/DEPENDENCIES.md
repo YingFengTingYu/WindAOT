@@ -73,6 +73,16 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。
 
+### 自定义特性的参数描述
+
+读取 `CustomAttributeData.NamedArguments` 时，编译器为已保留的特性记录命名字段、属性和访问器描述。生成代码根据实际声明类型及字段或属性的定义令牌获取 `MemberInfo`，继承成员还保留读取时的特性类型。参数的实际编码类型决定装箱和数组元素的解释。构造参数和命名参数按需分别建立，读取描述不会单独使特性构造函数和属性 setter 可执行。
+
+生成端复用 CoreLib 的 [CustomAttributeNamedArgument](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Reflection/CustomAttributeNamedArgument.cs) 和 `Array.AsReadOnly<T>`。字段先于属性，派生类型先于其基类，遵循 [CoreLib 读取特性记录的顺序](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Reflection/RuntimeCustomAttributeData.cs#L246-L267)。覆盖范围限于编译器能够保留并解码的特性。缺少已请求的成员描述时会报告异常。
+
+[NamedAttributes](../evaluation/NamedAttributes/Program.cs) 和 [NamedOnly](../evaluation/NamedOnly/Program.cs) 校验继承、泛型、只读数组、托管重写和反射调用。[AttributeEnums](../evaluation/AttributeEnums/Program.cs) 检查从参数类型枚举字段，[AttributeReadRace](../evaluation/AttributeReadRace/Program.cs) 检查两个参数列表的并发初始化及 GC 后的读取。
+
+**升级到元数据布局 v13 时，请重新转译 IL 并重新构建原生工程和预编译运行库。** 特性记录保留六列，末列的回调新增了选择参数列表的布尔参数。新旧对象与运行库混用时，链接器会报告缺少布局版本符号。
+
 ## 生成数据与二进制
 
 压缩反射记录保留类和构造器的逻辑区间，同一编译单元的记录可以指向同一份指针表。被裁掉的虚方法仍能通过虚表找到对应的声明类型、槽位、方法名和保留提示。相同的诊断记录可以共用一段索引。索引由目标 C++ 编译器按本机整数布局生成。

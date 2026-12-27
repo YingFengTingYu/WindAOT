@@ -1455,8 +1455,7 @@ internal static partial class CoreIntrinsics
 
     public static readonly MethodDefIntercept BrAttributeArguments = new(
         InterceptCutKind.BodyReplace, InterceptEmitArm.CustomAttributeDataMemberBody,
-        typeGate: "System.Reflection.RuntimeCustomAttributeData", nameGate: "get_ConstructorArguments",
-        extra: IsReflectionManagedBody);
+        typeGate: "System.Reflection.RuntimeCustomAttributeData", extra: IsAttributeArgumentsGetter);
 
     public static readonly MethodDefIntercept BrRuntimeAssemblyCollectibility = new(
         InterceptCutKind.BodyReplace, InterceptEmitArm.RuntimeAssemblyCollectibilityBody,
@@ -3908,7 +3907,7 @@ internal static partial class CoreIntrinsics
             runtimeOverride: new("System.Reflection", "RuntimeModule", IsReflectionManagedBody),
             extra: IsModuleAttributeDataSlot),
         new(CallableBody.Ordinary, reflectedSlot: new("&dn2cpp_customattributedata_type"),
-            runtimeOverride: new("System.Reflection", "RuntimeCustomAttributeData", IsReflectionManagedBody),
+            runtimeOverride: new("System.Reflection", "RuntimeCustomAttributeData", IsAttributeArgumentsGetter),
             extra: IsAttributeArgumentsSlot),
         new(CallableBody.Ordinary, reflectedSlot: new("&dn2cpp_runtime_assembly_type"),
             runtimeOverride: new("System.Reflection", "RuntimeAssembly", IsReflectionManagedBody),
@@ -3996,9 +3995,9 @@ internal static partial class CoreIntrinsics
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Reflection.RuntimeModule",
             nameGate: "GetCustomAttributesData", extra: IsReflectionManagedBody),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Reflection.CustomAttributeData",
-            nameGate: "get_ConstructorArguments", extra: IsReflectionManagedBody),
+            extra: IsAttributeArgumentsGetter),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Reflection.RuntimeCustomAttributeData",
-            nameGate: "get_ConstructorArguments", extra: IsReflectionManagedBody),
+            extra: IsAttributeArgumentsGetter),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Threading.Tasks.TaskScheduler",
             extra: static m => IsTaskSchedulerDequeue(m) || IsTaskSchedulerExecute(m)),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Retained, typeGate: "System.Threading.Tasks.TaskFactory",

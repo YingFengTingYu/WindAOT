@@ -5535,14 +5535,86 @@ internal sealed partial class CppEmitter
             return null;
         var lines = new List<string>();
         int next = 0;
-        string? list = RenderArgumentList(attribute.Fixed, wrapEmpty: false);
-        if (list is null)
-            return null;
         var body = new StringBuilder().AppendLine("{");
-        foreach (string line in lines)
-            body.AppendLine("    " + line);
-        body.AppendLine($"    return (Dn2CppObject*){list};").AppendLine("}");
-        return "&" + EmitAttributeFactory(sb, body.ToString(), "attrargs_");
+        // One selector per row keeps the two lists lazy without a second
+        // pointer column. An unavailable description cannot hide the other list.
+        body.AppendLine("    if (named) {");
+        bool hasNamed = AppendList(RenderNamedList(), "        ");
+        body.AppendLine("    }");
+        lines.Clear();
+        next = 0;
+        bool hasFixed = AppendList(_c.ReadsFixedArguments
+            ? RenderArgumentList(attribute.Fixed, wrapEmpty: false) : null, "    ");
+        body.AppendLine("}");
+        return hasNamed || hasFixed ? "&" + EmitAttributeFactory(sb, body.ToString(), "attrargs_", "bool named") : null;
+
+        bool AppendList(string? list, string indent)
+        {
+            if (list is null)
+            {
+                body.AppendLine(indent + "return nullptr;");
+                return false;
+            }
+            foreach (string line in lines)
+                body.AppendLine(indent + line);
+            body.AppendLine($"{indent}return (Dn2CppObject*){list};");
+            return true;
+        }
+
+        string? RenderNamedList()
+        {
+            if (_c.NamedArgumentMethods is not { } named)
+                return null;
+            var element = TypeDesc.MakeClass(named.ArgumentCtor.DeclaringClass);
+            string itemType = CppTypes.Of(element);
+            string arrayType = MethodCompiler.PreciseArrayTypeInfoExprOf(element);
+            if (attribute.Named.IsEmpty)
+                return $"dn2cpp_array_empty_n({arrayType}, sizeof({itemType}))";
+
+            var members = new List<(Compilation.NamedDescription Row, CustomAttributeNamedArgument<TypeDesc> Argument)>();
+            foreach (var argument in attribute.Named)
+            {
+                if (_c.AttributeNamedDescription(attribute.AttrClass, argument) is not { } row
+                    || !AttrEncodingMatches(row.DeclaredType, argument.Type)
+                    || !TypeInfoSymbolDefined(row.Owner.CppTypeInfoName))
+                    return null;
+                members.Add((row, argument));
+            }
+            string reflected = TypeInfoRef(attribute.AttrClass, "custom-attribute named argument");
+            string memberType = CppTypes.Of(named.ArgumentCtor.Signature.ParameterTypes[0]);
+            string typed = CppTypes.Of(named.ArgumentCtor.Signature.ParameterTypes[1]);
+            lines.Add($"auto* entries = dn2cpp_newarr_n_t({members.Count}, sizeof({itemType}), {arrayType});");
+            int i = 0;
+            foreach (var (row, argument) in members.OrderBy(m => m.Row.Token >> 24)
+                .ThenBy(m => m.Row.Depth).ThenBy(m => m.Row.Token))
+            {
+                string declaring = TypeInfoRef(row.Owner, "custom-attribute named argument owner");
+                lines.Add($"{typed} item{i}{{}};");
+                if (!RenderTyped(argument.Type, argument.Value, $"&item{i}"))
+                    return null;
+                lines.Add($"auto* member{i} = dn2cpp_attribute_named_member({declaring}, {reflected}, {row.Token});");
+                lines.Add($"{named.ArgumentCtor.Emittable.CppName}(&(({itemType}*)entries->data)[{i}], "
+                    + $"({memberType})member{i}, item{i});");
+                i++;
+            }
+            return $"{named.AsReadOnly.Emittable.CppName}(entries)";
+        }
+
+        bool RenderTyped(TypeDesc type, object? source, string address)
+        {
+            if (AttrTypeHandle(type) is not { } handle)
+                return false;
+            string? value = source is System.Collections.Immutable.ImmutableArray<CustomAttributeTypedArgument<TypeDesc>> items
+                ? RenderArgumentList(items, wrapEmpty: true)
+                : RenderBoxedAttrValue(type is { Class.IsEnum: true } ? TypeDesc.MakePrimitive(type.Class.EnumUnderlying) : type,
+                    source, lines, ref next);
+            if (value is null)
+                return false;
+            string typeParameter = CppTypes.Of(methods.ArgumentCtor.Signature.ParameterTypes[0]);
+            lines.Add($"{methods.ArgumentCtor.Emittable.CppName}({address}, "
+                + $"({typeParameter})dn2cpp_get_type_from_handle({handle}), (Dn2CppObject*){value});");
+            return true;
+        }
 
         string? RenderArgumentList(System.Collections.Immutable.ImmutableArray<CustomAttributeTypedArgument<TypeDesc>> values, bool wrapEmpty)
         {
@@ -5561,18 +5633,8 @@ internal sealed partial class CppEmitter
             for (int i = 0; i < values.Length; i++)
             {
                 var argument = values[i];
-                var type = argument.Type;
-                if (AttrTypeHandle(type) is not { } handle)
+                if (!RenderTyped(argument.Type, argument.Value, $"&(({itemType}*){array}->data)[{i}]"))
                     return null;
-                string? value = argument.Value is System.Collections.Immutable.ImmutableArray<CustomAttributeTypedArgument<TypeDesc>> items
-                    ? RenderArgumentList(items, wrapEmpty: true)
-                    : RenderBoxedAttrValue(type is { Class.IsEnum: true } ? TypeDesc.MakePrimitive(type.Class.EnumUnderlying) : type,
-                        argument.Value, lines, ref next);
-                if (value is null)
-                    return null;
-                string typeParameter = CppTypes.Of(methods.ArgumentCtor.Signature.ParameterTypes[0]);
-                lines.Add($"{methods.ArgumentCtor.Emittable.CppName}(&(({itemType}*){array}->data)[{i}], "
-                    + $"({typeParameter})dn2cpp_get_type_from_handle({handle}), (Dn2CppObject*){value});");
             }
             string result = $"arglist{next++}";
             lines.Add($"auto* {result} = {methods.AsReadOnly.Emittable.CppName}({array});");
@@ -5650,13 +5712,13 @@ internal sealed partial class CppEmitter
         return EmitAttributeFactory(sb, body.ToString(), "attrcreate_");
     }
 
-    private string EmitAttributeFactory(StringBuilder sb, string text, string prefix)
+    private string EmitAttributeFactory(StringBuilder sb, string text, string prefix, string parameters = "")
     {
         if (_attributeFactories.TryGetValue(text, out var pooled))
             return pooled;
         string fn = prefix + _attrSeq++;
-        sb.AppendLine($"Dn2CppObject* {fn}()").Append(text);
-        _metadataHeader.AppendLine($"Dn2CppObject* {fn}();");
+        sb.AppendLine($"Dn2CppObject* {fn}({parameters})").Append(text);
+        _metadataHeader.AppendLine($"Dn2CppObject* {fn}({parameters});");
         _attributeFactories[text] = fn;
         return fn;
     }

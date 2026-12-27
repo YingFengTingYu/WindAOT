@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using Tokens = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
@@ -151,18 +152,45 @@ internal sealed partial class Compilation
 
     private readonly Dictionary<string, List<(Module Module, CustomAttributeHandle Handle)>> _backendAttributeDemands = new(StringComparer.Ordinal);
     internal (MethodInfo ArgumentCtor, MethodInfo AsReadOnly)? AttributeArgumentMethods { get; private set; }
+    internal (MethodInfo ArgumentCtor, MethodInfo AsReadOnly)? NamedArgumentMethods { get; private set; }
+    internal bool ReadsFixedArguments { get; private set; }
 
     private void ReachAttributeArgumentMethods(MethodInfo getter)
     {
+        bool named = getter.Name == "get_NamedArguments";
+        if (!named)
+            ReadsFixedArguments = true;
+        var arg = getter.Signature.ReturnType.Class!.Context.TypeArgs[0];
+        if (named)
+        {
+            if (NamedArgumentMethods is not null)
+                return;
+            var namedCtor = arg.Class!.EnsureMembers().Methods.Single(m => m.Name == ".ctor" && !m.IsStatic
+                && m.Signature.ParameterTypes is [{ Class.FullName: "System.Reflection.MemberInfo" },
+                    { Class.FullName: "System.Reflection.CustomAttributeTypedArgument" }]);
+            NamedArgumentMethods = BindAttributeArguments(namedCtor);
+            foreach (var pending in _pendingNamedDescriptions)
+                BindNamedDescription(pending);
+            _pendingNamedDescriptions.Clear();
+            // The typed argument constructor preserves the encoded type of object slots.
+            // Array-valued arguments contain a read-only list of typed arguments.
+            arg = namedCtor.Signature.ParameterTypes[1];
+        }
         if (AttributeArgumentMethods is not null)
             return;
-        var arg = getter.Signature.ReturnType.Class!.Context.TypeArgs[0];
         var element = arg.Class!;
         var ctor = element.EnsureMembers().Methods.First(m => m.Name == ".ctor" && !m.IsStatic
             && m.Signature.ParameterTypes is [{ Class.FullName: "System.Type" }, { IsObject: true }]);
-        if (RawMetadataDefinition(getter.Module, "System.Array") is not { } arrayHandle
-            || !getter.Module.ClassMap.TryGetValue(arrayHandle, out var array))
-            throw new NotSupportedException("CustomAttributeData.ConstructorArguments requires the CoreLib Array definition.");
+        AttributeArgumentMethods = BindAttributeArguments(ctor);
+    }
+
+    private (MethodInfo, MethodInfo) BindAttributeArguments(MethodInfo ctor)
+    {
+        var element = ctor.DeclaringClass;
+        var arg = TypeDesc.MakeClass(element);
+        if (RawMetadataDefinition(ctor.Module, "System.Array") is not { } arrayHandle
+            || !ctor.Module.ClassMap.TryGetValue(arrayHandle, out var array))
+            throw new NotSupportedException("Custom attribute arguments require the CoreLib Array definition.");
         var reader = array.Module.Reader;
         foreach (var handle in reader.GetTypeDefinition(array.Handle).GetMethods())
         {
@@ -172,14 +200,88 @@ internal sealed partial class Compilation
             var wrapper = InstantiateMethodOnClass(array, array.Module, handle, new[] { arg });
             if (wrapper.Signature.ParameterTypes is not [{ Kind: TypeKind.SZArray, Element: { } e }] || e != arg)
                 continue;
-            AttributeArgumentMethods = (ctor, wrapper);
             NoteArrayEnumerableElement(arg);
             NoteReferencedType(element);
             Reach(ctor);
             ReachIntrinsicTypeMethod(wrapper);
-            return;
+            return (ctor, wrapper);
         }
-        throw new NotSupportedException("CustomAttributeData.ConstructorArguments requires Array.AsReadOnly<CustomAttributeTypedArgument>.");
+        throw new NotSupportedException($"Custom attribute arguments require Array.AsReadOnly<{element.FullName}>.");
+    }
+
+    // Reflection enumerates fields before properties and derived declarations
+    // before their bases. A blob's source order can be different.
+    internal readonly record struct NamedDescription(ClassInfo Owner, int Token, int Depth, TypeDesc DeclaredType);
+    private readonly Dictionary<(ClassInfo Owner, CustomAttributeNamedArgumentKind Kind, string Name),
+        NamedDescription> _namedDescriptions = new();
+    // The row can precede discovery of the getter. Do not keep attribute
+    // constants (in particular, object arrays) alive during that interval.
+    private readonly record struct NamedDemand(ClassInfo Attribute, CustomAttributeNamedArgumentKind Kind,
+        string Name, TypeDesc Encoded);
+    private readonly HashSet<NamedDemand> _pendingNamedDescriptions = new();
+
+    internal NamedDescription? AttributeNamedDescription(ClassInfo owner, CustomAttributeNamedArgument<TypeDesc> arg) =>
+        arg.Name is { } name && _namedDescriptions.TryGetValue((owner, arg.Kind, name), out var row) ? row : null;
+
+    private void NoteNamedDescriptions(DecodedAttribute row)
+    {
+        foreach (var argument in row.Named)
+        {
+            if (argument.Name is not { } name)
+                continue;
+            var demand = new NamedDemand(row.AttrClass, argument.Kind, name, argument.Type);
+            if (NamedArgumentMethods is null)
+                _pendingNamedDescriptions.Add(demand);
+            else
+                BindNamedDescription(demand);
+        }
+    }
+
+    private void BindNamedDescription(NamedDemand demand)
+    {
+        NoteTypeIdentityClosure(demand.Encoded, keepSeed: false);
+        var key = (demand.Attribute, demand.Kind, demand.Name);
+        if (_namedDescriptions.ContainsKey(key))
+            return;
+        int depth = 0;
+        for (ClassInfo? owner = demand.Attribute; owner is { Handle.IsNil: false }; owner = owner.BaseClass, depth++)
+        {
+            EnsureCompleted(owner);
+            var reader = owner.Module.Reader;
+            if (demand.Kind == CustomAttributeNamedArgumentKind.Field)
+            {
+                foreach (var field in owner.Fields)
+                    if (!field.IsStatic && !field.Handle.IsNil && field.Name == demand.Name)
+                    {
+                        Keep(owner, Tokens.GetToken(field.Handle), field.Type);
+                        return;
+                    }
+                continue;
+            }
+            foreach (var handle in reader.GetTypeDefinition(owner.Handle).GetProperties())
+            {
+                var property = reader.GetPropertyDefinition(handle);
+                if (!reader.StringComparer.Equals(property.Name, demand.Name))
+                    continue;
+                var accessors = property.GetAccessors();
+                if (accessors.Setter.IsNil || MethodOf(owner, accessors.Setter) is not
+                    { IsStatic: false, Signature.ParameterTypes: [{ } parameter] } setter)
+                    continue;
+                // A metadata read does not run the setter or the attribute constructor.
+                Keep(owner, Tokens.GetToken(handle), parameter);
+                ListReflectionRow(setter);
+                if (!accessors.Getter.IsNil && MethodOf(owner, accessors.Getter) is { } getter)
+                    ListReflectionRow(getter);
+                return;
+            }
+        }
+
+        void Keep(ClassInfo owner, int token, TypeDesc declared)
+        {
+            _namedDescriptions.Add(key, new(owner, token, depth, declared));
+            NoteReflectionMetadataOwner(owner);
+            EmitRowOwnerInFull(owner);
+        }
     }
 
     private readonly HashSet<(int Module, CustomAttributeHandle Handle)> _backendAttributeRows = new();

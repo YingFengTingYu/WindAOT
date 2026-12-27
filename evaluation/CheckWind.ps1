@@ -31,7 +31,8 @@ Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
-    'TypeGuards','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore') {
+    'TypeGuards','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
+    'NamedAttributes','ReadOnlyDispatch') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -116,6 +117,23 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS dead exception regions and live cleanup paths'
+
+Invoke-WindCheck 'named' @("$Out/NamedAttributes/NamedAttributes.dll",'--check','--report',"$Out/named")
+$named = @(Import-Csv -LiteralPath "$Out/named/s0-bodies.tsv" -Delimiter "`t" |
+    Where-Object assembly -eq 'NamedAttributes')
+if ($named.type -contains 'DataAttribute' -or $named.type -contains 'ParentAttribute' -or
+    !($named | Where-Object { $_.type -eq 'OverrideData' -and $_.method -eq 'get_NamedArguments' })) {
+    throw 'A metadata-only read activated the attribute or lost its managed override.'
+}
+Invoke-WindCheck 'readonly' @("$Out/ReadOnlyDispatch/ReadOnlyDispatch.dll",'--check','--report',"$Out/readonly")
+$dispatch = @(Import-Csv -LiteralPath "$Out/readonly/s0-bodies.tsv" -Delimiter "`t" |
+    Where-Object assembly -eq 'ReadOnlyDispatch')
+$receivers = @($dispatch | Where-Object method -eq 'Measure' | ForEach-Object type | Sort-Object)
+if (($receivers -join ',') -ne 'Square,Triangle' -or
+    !($dispatch | Where-Object { $_.type -eq 'Unmeasured' -and $_.method -eq '.ctor' })) {
+    throw 'The constrained dispatch did not distinguish called slots from constructed types.'
+}
+Write-Output 'PASS named metadata and constrained receiver precision'
 
 Invoke-WindCheck 'scheduling' @("$Out/ValueTaskContexts/ValueTaskContexts.dll",'--check','--report',"$Out/scheduling")
 $owner = 'System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared'

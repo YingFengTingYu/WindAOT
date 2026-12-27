@@ -2559,7 +2559,7 @@ internal sealed partial class MethodCompiler
             case ("System.Reflection.CustomAttributeData", "get_ConstructorArguments" or "get_NamedArguments"):
             {
                 Pop();
-                string reason = name == "get_NamedArguments" ? "NamedArguments: named arguments are not recorded"
+                string reason = name == "get_NamedArguments" ? "NamedArguments: the CoreLib named-argument layout is unavailable"
                     : "ConstructorArguments: the CoreLib typed-argument layout is unavailable";
                 Emit($"dn2cpp_throw_platform_not_supported(\"CustomAttributeData.{reason}\");");
                 Push(StackKind.Ref, "Dn2CppObject*", "nullptr"); // unreachable; stack typing only

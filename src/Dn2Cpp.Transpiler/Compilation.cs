@@ -6251,6 +6251,8 @@ internal sealed partial class Compilation
         bool keep = reach || _reflectionAttrUsed;
         foreach (var da in DecodeCustomAttributes(module, handles, rows))
         {
+            if (!da.Named.IsEmpty)
+                NoteNamedDescriptions(da);
             if (rows == AttributeRows.Bound)
             {
                 ConstructAttributeRow(da);

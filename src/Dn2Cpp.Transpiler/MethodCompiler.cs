@@ -1541,12 +1541,17 @@ internal sealed partial class MethodCompiler : IEvalStack
                 TryTokenFreeGenericIntrinsic(_method.DeclaringClass.FullName, _method.Name, _method.Context.MethodArgs),
                 tokenFree.WrapperTag!);
         if (CoreIntrinsics.BrAttributeArguments.Matches(_method))
+        {
+            bool namedArgumentList = _method.Name == "get_NamedArguments";
             return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
             {
                 var result = CppTypes.Of(_method.Signature.ReturnType);
-                Push(StackKind.Ref, result, $"({result})dn2cpp_attrdata_constructor_arguments({Cast(Pop(), "Dn2CppObject*")})");
+                string argumentsHelper = namedArgumentList
+                    ? "dn2cpp_attrdata_named_arguments" : "dn2cpp_attrdata_constructor_arguments";
+                Push(StackKind.Ref, result, $"({result}){argumentsHelper}({Cast(Pop(), "Dn2CppObject*")})");
                 return true;
-            }, "custom attribute constructor arguments");
+            }, namedArgumentList ? "custom attribute named arguments" : "custom attribute constructor arguments");
+        }
         if (CoreIntrinsics.IsAssemblyGetExecutingAssembly(_method))
         {
             // Only direct calls know their caller; this body preserves the callable's identity.

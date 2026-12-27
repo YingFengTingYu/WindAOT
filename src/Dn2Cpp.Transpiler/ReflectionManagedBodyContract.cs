@@ -5,6 +5,9 @@ namespace Dn2Cpp;
 
 internal static class ReflectionManagedBodyContract
 {
+    internal static bool IsAttributeArgumentsName(string name) =>
+        name is "get_ConstructorArguments" or "get_NamedArguments";
+
     internal static bool IsName(string? owner, string name) =>
         owner == "System.Reflection.MemberInfo" && name == ".ctor"
         || owner == "System.RuntimeType" && name == "IsAssignableFrom"
@@ -22,11 +25,13 @@ internal static class ReflectionManagedBodyContract
             or "get_Attributes" or "get_IsAutoLayout" or "get_IsLayoutSequential" or "get_IsExplicitLayout"
         || owner == "System.Reflection.Module" && name is ".ctor" or "GetCustomAttributesData" or "get_CustomAttributes"
         || owner == "System.Reflection.RuntimeModule" && name == "GetCustomAttributesData"
-        || owner == "System.Reflection.CustomAttributeData" && name is ".ctor" or "GetCustomAttributes" or "get_ConstructorArguments"
-        || owner == "System.Reflection.RuntimeCustomAttributeData" && name == "get_ConstructorArguments";
+        || owner == "System.Reflection.CustomAttributeData"
+            && (name is ".ctor" or "GetCustomAttributes" || IsAttributeArgumentsName(name))
+        || owner == "System.Reflection.RuntimeCustomAttributeData" && IsAttributeArgumentsName(name);
 
     internal static bool IsRuntimeDataReaderName(string? owner, string name) =>
-        owner == "System.Reflection.RuntimeCustomAttributeData" && name is "GetCustomAttributesInternal" or "get_ConstructorArguments"
+        owner == "System.Reflection.RuntimeCustomAttributeData"
+            && (name == "GetCustomAttributesInternal" || IsAttributeArgumentsName(name))
         || owner == "System.Reflection.RuntimeAssembly" && name == "get_IsCollectible";
 
     // A native reflection handle has no vtable and reaches these base bodies through
@@ -133,14 +138,15 @@ internal static class ReflectionManagedBodyContract
                 && signature.RemainingBytes == 3 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
                 && signature.ReadByte() == (byte)SignatureTypeCode.Boolean;
         }
-        if (name == "get_ConstructorArguments")
+        if (IsAttributeArgumentsName(name))
         {
             var expected = owner == "System.Reflection.CustomAttributeData" ? newVirtual : newVirtual & ~MethodAttributes.NewSlot;
             return method.Attributes == (expected | MethodAttributes.SpecialName) && signature.RemainingBytes >= 8
                 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0 && signature.ReadByte() == 0x15
                 && ReadClass(reader, ref signature, "System.Collections.Generic", "IList`1")
                 && signature.RemainingBytes >= 3 && signature.ReadByte() == 1
-                && ReadClass(reader, ref signature, "System.Reflection", "CustomAttributeTypedArgument", 0x11)
+                && ReadClass(reader, ref signature, "System.Reflection",
+                    name == "get_NamedArguments" ? "CustomAttributeNamedArgument" : "CustomAttributeTypedArgument", 0x11)
                 && signature.RemainingBytes == 0;
         }
         bool readerLeaf = IsRuntimeDataReaderName(owner, name);

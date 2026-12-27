@@ -3293,8 +3293,8 @@ struct Dn2CppAttrInfo
     const char* unretainedSetter;
     // Bit 0: not inherited; bit 1: allow multiple. Zero is the CLR default.
     uint32_t usageFlags;
-    // Materializes fixed arguments without constructing the attribute.
-    Dn2CppObject* (*constructorArguments)();
+    // Materialize one argument list without constructing the attribute.
+    Dn2CppObject* (*arguments)(bool named);
 };
 
 // MemberInfo/ParameterInfo.GetCustomAttributes([attrType,] inherit) and
@@ -3476,8 +3476,8 @@ Dn2CppString* dn2cpp_assembly_name_missing_message(Dn2CppString* fileName);
 // native binary does not have).
 Dn2CppString* dn2cpp_module_name(const char* name);
 
-// First access to positional arguments replaces the original row with a private
-// copy carrying the list. Metadata-only enumeration keeps its one-word payload.
+// Each list is materialized on demand. The handle publishes immutable row
+// copies so metadata-only enumeration still needs only one word per object.
 struct Dn2CppAttrDataRef : Dn2CppObject
 {
     Dn2CppAttrDataRef() = default;
@@ -3496,6 +3496,9 @@ Dn2CppArrayRef* dn2cpp_assembly_custom_attributes_data(const char* name);
 // CustomAttributeData.AttributeType.
 Dn2CppType* dn2cpp_attrdata_attribute_type(Dn2CppAttrDataRef* d);
 Dn2CppObject* dn2cpp_attrdata_constructor_arguments(Dn2CppObject* value);
+Dn2CppObject* dn2cpp_attrdata_named_arguments(Dn2CppObject* value);
+Dn2CppObject* dn2cpp_attribute_named_member(const Dn2CppTypeInfo* declaring,
+    const Dn2CppTypeInfo* reflected, int32_t token);
 void dn2cpp_set_attrdata_constructor_slot(int32_t slot);
 Dn2CppMethodRef* dn2cpp_attrdata_constructor_virtual(Dn2CppObject* value);
 void* dn2cpp_attrdata_constructor_virtual_address(Dn2CppObject* value);

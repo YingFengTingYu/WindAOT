@@ -12087,38 +12087,116 @@ Dn2CppObject* dn2cpp_attrdata_constructor_invoker(void* fn, Dn2CppObject* receiv
     return reinterpret_cast<Dn2CppObject*>(dn2cpp_attrdata_constructor_virtual(receiver));
 }
 
+// The image binds a named argument to one FieldDef or PropertyDef. Tokens
+// are module-local, so never probe a different declaring type for a match.
+// A trimmed owner can still carry this exact row without supporting a scan
+// of all its members through the public reflection APIs.
+Dn2CppObject* dn2cpp_attribute_named_member(const Dn2CppTypeInfo* declaring,
+    const Dn2CppTypeInfo* reflected, int32_t token)
+{
+    const uint32_t table = static_cast<uint32_t>(token) >> 24;
+    if (declaring == nullptr || reflected == nullptr || (token & 0x00ffffff) == 0 ||
+        (table != 0x04 && table != 0x17))
+        dn2cpp_throw_platform_not_supported("CustomAttributeData.NamedArguments requires a field or property token");
+
+    const auto* scope = reflected;
+    while (scope != nullptr && scope != declaring)
+        scope = dn2cpp_reflection_base(scope);
+    if (scope == nullptr)
+        dn2cpp_throw_platform_not_supported("Named argument declaring type is outside the attribute hierarchy");
+
+    const int32_t flags = DN2CPP_BF_INSTANCE | DN2CPP_BF_PUBLIC | DN2CPP_BF_NONPUBLIC;
+    const bool inherited = declaring != reflected;
+    if (table == 0x04)
+    {
+        const auto metadata = declaring->reflection();
+        for (auto fields = metadata.fields.scan(metadata.fieldCount); fields; ++fields)
+        {
+            const auto field = *fields;
+            const auto row = field.operator->();
+            if (row->metadataToken == token && row->declaringType == declaring &&
+                dn2cpp_member_matches(row->attrs, flags, inherited))
+                return dn2cpp_make_fieldref(field, reflected);
+        }
+    }
+    else
+    {
+        const auto property = dn2cpp_property_tables(declaring).find_if([&](Dn2CppMetadataHandle<Dn2CppPropInfo> p) {
+            const auto row = p.operator->();
+            return row->metadataToken == token && row->declaringType == declaring &&
+                dn2cpp_member_matches(row->attrs, flags, inherited);
+        });
+        if (property)
+            return dn2cpp_make_propref(property, reflected);
+    }
+    dn2cpp_throw_platform_not_supported("CustomAttributeData.NamedArguments member metadata is unavailable");
+}
+
 struct Dn2CppCachedAttributeArguments : Dn2CppAttrInfo
 {
-    Dn2CppCachedAttributeArguments(const Dn2CppAttrInfo& row, Dn2CppObject* args)
-        : Dn2CppAttrInfo(row), arguments(args) {}
+    Dn2CppCachedAttributeArguments(const Dn2CppAttrInfo& row, bool named,
+        Dn2CppObject* result, Dn2CppObject* other)
+        : Dn2CppAttrInfo(row), lists{named ? other : result, named ? result : other}
+    {
+        usageFlags |= cached;
+    }
     // Only a private, GC-owned copy has this bit. Image rows retain their usage flags.
     static constexpr uint32_t cached = 1u << 31;
-    Dn2CppObject* arguments;
+    Dn2CppObject* const lists[2];
 };
+
+static Dn2CppObject* dn2cpp_attrdata_arguments(Dn2CppObject* value, bool named)
+{
+    if (value != nullptr && value->type != &dn2cpp_customattributedata_type)
+        dn2cpp_throw_platform_not_supported(named
+            ? "CustomAttributeData.NamedArguments: receiver has no native attribute row"
+            : "CustomAttributeData.ConstructorArguments: receiver has no native attribute row");
+    auto* data = static_cast<Dn2CppAttrDataRef*>(value);
+    auto source = dn2cpp_attrdataref_require(data);
+    Dn2CppObject* result = nullptr;
+    for (;;)
+    {
+        Dn2CppObject* other = nullptr;
+        const auto* native = source.native();
+        if (native != nullptr && (native->usageFlags & Dn2CppCachedAttributeArguments::cached) != 0)
+        {
+            const auto* previous = static_cast<const Dn2CppCachedAttributeArguments*>(native);
+            if (previous->lists[named] != nullptr)
+                return previous->lists[named];
+            other = previous->lists[!named];
+        }
+        const Dn2CppAttrInfo row = *source;
+        if (result == nullptr)
+        {
+            if (row.arguments != nullptr)
+                result = row.arguments(named);
+            if (result == nullptr)
+                dn2cpp_throw_platform_not_supported(named
+                    ? "CustomAttributeData.NamedArguments: argument type metadata is unavailable"
+                    : "CustomAttributeData.ConstructorArguments: argument type metadata is unavailable");
+        }
+        auto* next = new (dn2cpp_alloc(sizeof(Dn2CppCachedAttributeArguments)))
+            Dn2CppCachedAttributeArguments(row, named, result, other);
+        dn2cpp_gc_write_barrier(next);
+        if (data->attr.compare_exchange_strong(source, Dn2CppMetadataHandle<Dn2CppAttrInfo>(next),
+                std::memory_order_acq_rel, std::memory_order_acquire))
+        {
+            dn2cpp_gc_write_barrier(data);
+            return result;
+        }
+        // The failed CAS acquired the winning row. Return its list if this
+        // getter won elsewhere, or merge the other getter's list on retry.
+    }
+}
 
 Dn2CppObject* dn2cpp_attrdata_constructor_arguments(Dn2CppObject* value)
 {
-    if (value != nullptr && value->type != &dn2cpp_customattributedata_type)
-        dn2cpp_throw_platform_not_supported("CustomAttributeData.ConstructorArguments: receiver has no native attribute row");
-    auto* data = static_cast<Dn2CppAttrDataRef*>(value);
-    auto source = dn2cpp_attrdataref_require(data);
-    const auto* native = source.native();
-    if (native != nullptr && (native->usageFlags & Dn2CppCachedAttributeArguments::cached) != 0)
-        return static_cast<const Dn2CppCachedAttributeArguments*>(native)->arguments;
-    const Dn2CppAttrInfo row = *source;
-    if (row.constructorArguments == nullptr)
-        dn2cpp_throw_platform_not_supported("CustomAttributeData.ConstructorArguments: argument type metadata is unavailable");
-    auto* arguments = row.constructorArguments();
-    auto* cached = new (dn2cpp_alloc(sizeof(Dn2CppCachedAttributeArguments))) Dn2CppCachedAttributeArguments{row, arguments};
-    cached->usageFlags |= Dn2CppCachedAttributeArguments::cached;
-    dn2cpp_gc_write_barrier(cached);
-    if (data->attr.compare_exchange_strong(source, Dn2CppMetadataHandle<Dn2CppAttrInfo>(cached),
-            std::memory_order_acq_rel, std::memory_order_acquire))
-    {
-        dn2cpp_gc_write_barrier(data);
-        return arguments;
-    }
-    return static_cast<const Dn2CppCachedAttributeArguments*>(source.native())->arguments;
+    return dn2cpp_attrdata_arguments(value, false);
+}
+
+Dn2CppObject* dn2cpp_attrdata_named_arguments(Dn2CppObject* value)
+{
+    return dn2cpp_attrdata_arguments(value, true);
 }
 
 Dn2CppType* dn2cpp_attrdata_attribute_type(Dn2CppAttrDataRef* d)

@@ -3,7 +3,7 @@
 #include <iterator>
 #include <limits>
 
-const uint8_t dn2cpp_metadata_row_layout_v12 = 1;
+const uint8_t dn2cpp_metadata_row_layout_v13 = 1;
 
 namespace {
 enum class Encoding : unsigned char { Pointer, Name, Signed32, Unsigned32, Signed64 };
@@ -143,7 +143,7 @@ constexpr Field Dn2CppAttrInfo_fields[] = {
     { offsetof(Dn2CppAttrInfo, unretainedSetterOwner), Encoding::Pointer },
     { offsetof(Dn2CppAttrInfo, unretainedSetter), Encoding::Name },
     { offsetof(Dn2CppAttrInfo, usageFlags), Encoding::Unsigned32 },
-    { offsetof(Dn2CppAttrInfo, constructorArguments), Encoding::Pointer },
+    { offsetof(Dn2CppAttrInfo, arguments), Encoding::Pointer },
 };
 constexpr Field Dn2CppEnumMember_fields[] = {
     { offsetof(Dn2CppEnumMember, name), Encoding::Name },
