@@ -24,7 +24,11 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | 手动调用 `UnsafeOnCompleted` | 调度上下文 | 无 |
 | 编译器生成的常规 `await` 挂起 | 调度上下文 | 无 |
 
-[ValueTaskContexts](../evaluation/ValueTaskContexts/Program.cs)、[源注册用例](../evaluation/ValueTaskContexts/SourceAwaitTests.cs) 和 [SchedulerContexts](../evaluation/SchedulerContexts/Program.cs) 覆盖先注册、先完成、自定义调度器、异常、回调次数与取值次数。表中记录的是传递给源的请求。依赖 `AsyncLocal<T>`、`ExecutionContext.Capture` 或流动抑制的应用仍须单独验证。普通 `Task` 和基于它构造的 `ValueTask` 在部分调度路径中需要等待方驱动队列，仅轮询 `IsCompleted` 可能无法推进。
+[ValueTaskContexts](../evaluation/ValueTaskContexts/Program.cs)、[源注册用例](../evaluation/ValueTaskContexts/SourceAwaitTests.cs) 和 [SchedulerContexts](../evaluation/SchedulerContexts/Program.cs) 覆盖先注册、先完成、自定义调度器、异常、回调次数与取值次数。表中记录的是传递给源的请求。依赖 `AsyncLocal<T>`、`ExecutionContext.Capture` 或流动抑制的应用仍须单独验证。
+
+在支持线程池且允许回调离开宿主线程的目标上，普通线程注册的 `Task` 等待可以由线程池接手。这也适用于由任务支撑的 `ValueTask`。只有没有绑定同步上下文或调度器的等待才走这条路径。等待方仍能在同步阻塞时自行取出回调，避免线程池满载时互相等待。[TaskAwaitProgress](../evaluation/TaskContracts/TaskAwaitProgress.cs) 仅轮询完成状态，确认回调不依赖调用方执行 `Wait`。
+
+这项改动保留了排队调度。回调在哪个线程上运行、是否在设置结果时立即执行，可能与 .NET 不同。仅轮询也不能保证 `Task.Yield`、尚未到期的计时器、`ContinueWith` 或自定义消息循环会自行推进。
 
 ### Windows 文件句柄
 

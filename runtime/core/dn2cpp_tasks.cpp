@@ -1406,10 +1406,8 @@ static void dn2cpp_resume_posted_await(Dn2CppObject*, Dn2CppObject* state)
 
 // Append `c` (already populated, incl. its owner) onto scheduler `s`'s run queue and
 // wake a waiter. Safe to call from any thread, and safe after the owning thread has
-// exited — the scheduler is never freed. Nothing then pumps that queue, so the
-// continuation is simply never run: a spawned thread that awaits and returns before
-// the task completes drops its post-await tail. (Real .NET resumes it on the pool,
-// having captured no synchronization context.)
+// exited — the scheduler is never freed. Context-free Task awaits can also
+// progress on a worker when an ordinary registering thread stops pumping.
 static void dn2cpp_noop_cont(void*);
 static void dn2cpp_pool_offer_cont(Dn2CppScheduler* s);
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
@@ -1463,8 +1461,11 @@ static void dn2cpp_sched_enqueue(Dn2CppScheduler* s, Dn2CppCont* c)
             return;
         }
         wakePool = s->pool_worker;
-        offer = wakePool && !s->pool_offer && dn2cpp_sched_unbound(c);
-        if (offer)
+        // Ordinary schedulers do not have a worker loop or its shutdown
+        // handshake. Give each eligible Task await one claim request. Its
+        // owner can still take the same node first during a synchronous wait.
+        offer = wakePool ? !s->pool_offer && dn2cpp_sched_unbound(c) : c->shareTaskAwait;
+        if (wakePool && offer)
             s->pool_offer = true;
         if (wakePool && !s->pool_local_principal.load(std::memory_order_relaxed))
         {
@@ -1497,6 +1498,7 @@ static void dn2cpp_sched_post_to(Dn2CppScheduler* s, void (*fn)(void*), void* st
     dn2cpp_gc_write_barrier(&c->state);
     c->owner = s;
     c->capturedContext = dn2cpp_has_custom_sync_context();
+    c->shareTaskAwait = false;
     c->resumeMode = Dn2CppResumeScope::current();
     dn2cpp_sched_enqueue(s, c);
 }
@@ -2035,6 +2037,11 @@ static Dn2CppCont* dn2cpp_task_register_cont(Dn2CppTask* t, void (*fn)(void*), v
     dn2cpp_gc_write_barrier(&c->state);
     c->owner = synchronous ? nullptr : dn2cpp_sched_self();
     c->capturedContext = needsOwner;
+    // Decide affinity on the registering thread, including when completion
+    // already won. Captured hooks and blocking-wait wakeups stay on their routes.
+    c->shareTaskAwait = taskAwait && c->owner != nullptr && dn2cpp_sched_unbound(c)
+        && !c->owner->pool_worker && !dn2cpp_is_deadline_callback_owner(c->owner)
+        && dn2cpp_sched_can_dispatch_pool();
     c->resumeMode = Dn2CppResumeScope::current();
     std::lock_guard<std::mutex> lk(g_task_mtx);
     if (dependent != nullptr && dependent->status != DN2CPP_TASK_PENDING)
@@ -4763,12 +4770,12 @@ Dn2CppTask* dn2cpp_task_block_wait(Dn2CppTask* t)
     return t;
 }
 
-static Dn2CppCont* dn2cpp_sched_take_unbound_locked(Dn2CppScheduler* s)
+static Dn2CppCont* dn2cpp_sched_take_unbound_locked(Dn2CppScheduler* s, bool taskAwaitsOnly = false)
 {
     Dn2CppCont* prev = nullptr;
     for (auto* c = s->head; c != nullptr; c = c->next)
     {
-        if (dn2cpp_sched_unbound(c))
+        if (dn2cpp_sched_unbound(c) && (!taskAwaitsOnly || c->shareTaskAwait))
         {
             if (prev == nullptr)
                 s->head = c->next;
@@ -4794,8 +4801,10 @@ static void dn2cpp_pool_take_cont(Dn2CppObject*, Dn2CppObject* state)
     bool more;
     {
         std::lock_guard<std::mutex> lock(s->mtx);
-        c = dn2cpp_sched_take_unbound_locked(s);
-        more = c != nullptr && s->head != nullptr;
+        // A request from an ordinary scheduler must not steal unrelated work
+        // that happens to precede its Task await in the same queue.
+        c = dn2cpp_sched_take_unbound_locked(s, !s->pool_worker);
+        more = s->pool_worker && c != nullptr && s->head != nullptr;
         s->pool_offer = more;
     }
     if (c == nullptr)

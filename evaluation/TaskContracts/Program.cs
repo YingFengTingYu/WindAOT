@@ -126,6 +126,7 @@ internal static class Program
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         Scalars();
         Unwrap();
+        TaskAwaitProgress.Run();
         Timer();
     }
 }

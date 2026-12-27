@@ -8764,6 +8764,7 @@ struct Dn2CppCont
     bool capturedContext;
     Dn2CppResumeMode resumeMode;
     uint8_t workerDispatch; // per notification, since Release can complete different kinds of waits
+    bool shareTaskAwait; // an ordinary owner's context-free Task await may also run on the pool
 };
 
 // The not-yet-started work of a cold task (`new Task(...)`): the delegate, its
