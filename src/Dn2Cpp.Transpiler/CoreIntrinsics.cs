@@ -204,31 +204,9 @@ internal static partial class CoreIntrinsics
             = BoundedVerdict.Silent,
         [("System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared", "ScheduleCapturedContext")]
             = BoundedVerdict.Silent,
-        // The Windows IOCP family. Runtime-dead: dn2cpp never binds a handle to a completion
-        // port (only the synchronous FileStream strategy runs, so an async-opened handle
-        // never materializes), yet real Windows FileStream construction statically reaches
-        // all of it, and the bodies are ThreadPool-counter + NativeOverlapped bookkeeping
-        // the intrinsic ThreadPool model does not carry.
+        // ThreadPool.UseWindowsThreadPool is false. Keep the portable CoreLib
+        // binding, preallocated-overlapped lifetime and callbacks for pipes.
         [("System.Threading.ThreadPoolBoundHandle", "OnNativeIOCompleted")] = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "BindHandleCore")] = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "BindHandle")] = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "AllocateNativeOverlapped")]
-            = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "UnsafeAllocateNativeOverlapped")]
-            = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "FreeNativeOverlapped")]
-            = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "GetNativeOverlappedState")]
-            = BoundedVerdict.Silent,
-        [("System.Threading.ThreadPoolBoundHandle", "Dispose")] = BoundedVerdict.Silent,
-        // PreAllocatedOverlapped — the reusable-NativeOverlapped holder of the
-        // same dead IOCP family (SafeFileHandle's async ValueTaskSource pools
-        // one per handle). Same posture: statically reached from FileStream
-        // construction, can never execute (no IOCP, no async-opened handle).
-        [("System.Threading.PreAllocatedOverlapped", "Dispose")] = BoundedVerdict.Silent,
-        [("System.Threading.PreAllocatedOverlapped", "Release")] = BoundedVerdict.Silent,
-        [("System.Threading.PreAllocatedOverlapped", "UnsafeCreate")] = BoundedVerdict.Silent,
-        [("System.Threading.PreAllocatedOverlapped", "AddRef")] = BoundedVerdict.Silent,
         // RandomAccess's async-handle overlapped factory — only called for a
         // FILE_FLAG_OVERLAPPED handle (async FileStream), which dn2cpp never
         // opens. Same dead-IOCP-family posture as ThreadPoolBoundHandle above.
@@ -572,7 +550,7 @@ internal static partial class CoreIntrinsics
         // generics the signature names — AGENTS.md), so no non-Environment member and no
         // unrelated Environment member ever pays for one.
         if (name is not ("GetEnvironmentVariable" or "get_CurrentDirectory" or "set_CurrentDirectory"
-            or "get_ProcessPath" or "Exit" or "FailFast"))
+            or "get_ProcessPath" or "get_ExitCode" or "set_ExitCode" or "Exit" or "FailFast"))
             return false;
         var decoded = sig();
         if (decoded.GenericParameterCount != 0)
@@ -584,6 +562,10 @@ internal static partial class CoreIntrinsics
             // form, which has a real body and now reaches it.
             "GetEnvironmentVariable" => ps is [{ IsString: true }],
             "get_CurrentDirectory" or "get_ProcessPath" => ps.Length == 0,
+            "get_ExitCode" => !decoded.Header.IsInstance && ps.Length == 0 &&
+                decoded.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
+            "set_ExitCode" => !decoded.Header.IsInstance && decoded.ReturnType.IsVoid &&
+                ps is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }],
             "set_CurrentDirectory" => ps is [{ IsString: true }],
             "Exit" => ps is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }],
             "FailFast" => true,
@@ -1008,8 +990,7 @@ internal static partial class CoreIntrinsics
         ["System.Threading.ReaderWriterLockSlim"] = "&dn2cpp_rwlock_type",
         ["System.Threading.CancellationTokenSource"] = "&dn2cpp_cancel_source_type",
         ["System.Threading.Tasks.ParallelLoopState"] = "&dn2cpp_parallel_loop_state_type",
-        ["System.Threading.Tasks.ParallelOptions"] = "&dn2cpp_parallel_options_type",
-        // ParallelLoopResult is the by-value peer of the two runtime parallel objects.
+        // ParallelLoopResult is the by-value peer of the runtime loop state.
         // Its box must carry the runtime struct's size and exact public CLR identity.
         ["System.Threading.Tasks.ParallelLoopResult"] = "&dn2cpp_parallel_loop_result_type",
         // The event family: four CLR types over one Dn2CppEvent — but, unlike the
@@ -1112,6 +1093,7 @@ internal static partial class CoreIntrinsics
 
     // A runtime handle's seed and any emitted definition share the defining assembly.
     public static string RuntimeTypeInfoAssemblyName(string name) =>
+        name == "System.Threading.Tasks.ParallelOptions" ? "System.Threading.Tasks.Parallel" :
         name is "System.Threading.Barrier" or "System.Threading.BarrierPostPhaseException"
             ? "System.Threading" : "System.Private.CoreLib";
 
@@ -1144,6 +1126,7 @@ internal static partial class CoreIntrinsics
     private static readonly Dictionary<string, string> s_runtimeBoundTypeInfo = new()
     {
         [InvalidEnumArgumentException] = "&dn2cpp_invalid_enum_argument_exception_type",
+        ["System.Threading.Tasks.ParallelOptions"] = "&dn2cpp_parallel_options_type",
         ["System.Enum"] = "&dn2cpp_enum_type",
         ["System.Runtime.InteropServices.SafeHandle"] = "&dn2cpp_safehandle_type",
         ["Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid"] =

@@ -1242,6 +1242,19 @@ internal sealed partial class Compilation
     }
 
     internal FieldInfo? ReflectionMissingValue { get; private set; }
+    internal FieldInfo? ReflectionDBNullValue { get; private set; }
+
+    private void ReachParameterDefaultSentinels()
+    {
+        if (ReflectionDBNullValue != null) return;
+        var owner = FindClassByFullName("System.DBNull");
+        if (owner?.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) return;
+        EnsureCompleted(owner);
+        ReflectionDBNullValue = owner.Fields.FirstOrDefault(f => f.IsStatic && f.Name == "Value");
+        if (ReflectionDBNullValue == null) return;
+        ReachCctor(owner);
+        ReachCctor(ReflectionMissingOwner());
+    }
 
     private ClassInfo ReflectionStaticFieldOwner(ClassInfo owner, string name)
     {
@@ -4075,6 +4088,32 @@ internal sealed partial class Compilation
         return factory;
     }
 
+    internal MethodInfo ParallelEnumeration(TypeDesc element)
+    {
+        var (module, handle) = RequireShimType("Dn2Cpp.Runtime", "ParallelEnumeration",
+            "Parallel.ForEach over an enumerable")[0];
+        var methods = module.Reader.GetTypeDefinition(handle).GetMethods();
+        var template = methods.Single(h => module.Reader.StringComparer.Equals(module.Reader.GetMethodDefinition(h).Name, "Run"));
+        var method = InstantiateMethodOnClass(module.ClassMap[handle], module, template, new[] { element });
+        Reach(method);
+        DrainReachability();
+        return method;
+    }
+
+    internal (MethodInfo Degree, MethodInfo Token, MethodInfo Scheduler) ParallelOptionAccessors(ClassInfo owner)
+    {
+        MethodInfo Getter(string name)
+        {
+            var getter = owner.EnsureMembers().Methods.Single(m => m.Name == name && !m.IsStatic
+                && m.Signature.ParameterTypes.Length == 0 && m.Rva != 0);
+            Reach(getter);
+            return getter;
+        }
+        var accessors = (Getter("get_MaxDegreeOfParallelism"), Getter("get_CancellationToken"), Getter("get_TaskScheduler"));
+        DrainReachability();
+        return accessors;
+    }
+
     internal MethodInfo StringBuilderFormatWithTempSpace(TypeDesc valueType)
     {
         var (module, handle) = RequireShimType("Dn2Cpp.Runtime", "StringBuilderFormat",
@@ -4150,6 +4189,35 @@ internal sealed partial class Compilation
         // then compiles them.
         DrainReachability();
         return (cls, ctor);
+    }
+
+    // ConsolePal is host-specific. Open the target's standard stream and retain
+    // System.Console's own buffering, preamble removal and synchronization.
+    internal (MethodInfo Open, MethodInfo Create)? StandardWriterInfo { get; private set; }
+    internal bool NeedsStandardOutputWriter { get; private set; }
+    internal bool NeedsStandardErrorWriter { get; private set; }
+    internal MethodInfo? ConsoleEncodingGetter { get; private set; }
+
+    // A Windows ConsolePal uses the console code page. Other reference packs
+    // retain their platform-independent UTF-8 path without Win32 imports.
+    private bool? _windowsConsoleWriters;
+    internal bool WindowsConsoleWriters => _windowsConsoleWriters ??= OperatingSystem.IsWindows()
+        && FindClassByFullName("System.Text.OSEncoding")?.Module.AssemblyName == "System.Console";
+
+    internal void ReachConsoleEncoding() =>
+        ConsoleEncodingGetter ??= ReachIntrinsicStaticMethod("System.ConsolePal", "get_OutputEncoding", static m =>
+            m.Module.AssemblyName == "System.Console" && m.Signature.ParameterTypes.Length == 0
+            && m.Signature.ReturnType.Class?.FullName == "System.Text.Encoding");
+
+    internal void ReachStandardWriter(bool error)
+    {
+        if (error) NeedsStandardErrorWriter = true;
+        else NeedsStandardOutputWriter = true;
+        StandardWriterInfo ??= (ConsoleStandardStreamFactory(),
+            ReachIntrinsicStaticMethod("System.Console", "CreateOutputWriter", static m =>
+                m.Module.AssemblyName == "System.Console" && m.Signature.ParameterTypes is
+                    [{ Class.FullName: "System.IO.Stream" }]
+                && m.Signature.ReturnType.Class?.FullName == "System.IO.TextWriter"));
     }
 
     /// <summary>The writer reached by <c>Console.Error</c>. The emitter uses its
@@ -5790,7 +5858,8 @@ internal sealed partial class Compilation
             || filter == AttributeRows.NullableContext && (!fieldNullability || ca.Parent.Kind != HandleKind.TypeDefinition
                 || AttributeTypeName(module.Reader, ca) != NullableContextAttributeName))
             return null;
-        bool scopedFrameworkRow = _selectedConverterAttributes.Contains((module, handle));
+        bool scopedFrameworkRow = _selectedConverterAttributes.Contains((module, handle))
+            || _jsonAttributeRows.Contains((module, handle));
         // A bound filter is a CLR identity, not a full name. Its admission
         // and the eventual factory must resolve the same external declaration.
         MethodInfo? ctor = ResolveAttributeConstructor(module, ca.Constructor, fieldNullability, scopedFrameworkRow,
@@ -6812,8 +6881,11 @@ internal sealed partial class Compilation
                             // or not — membership is only ever tested against attribute
                             // ctors' declaring classes, and testing attribute-hood here
                             // would cost a base-chain shape walk per token.
-                            if (IsUserModule(module)
-                                && lastLdtokenType is { Kind: TypeKind.Class, Class: { } ltc }
+                            // Framework enum converters also call IsDefined on
+                            // the application type using typeof(FlagsAttribute).
+                            if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } ltc }
+                                && (IsUserModule(module) || ltc is { FullName: "System.FlagsAttribute",
+                                    Module.AssemblyName: "System.Private.CoreLib" })
                                 && IsFrameworkAssemblyName(ltc.Module.AssemblyName))
                                 NoteUserTypeofFrameworkType(ltc.FullName);
                             // --trim-godot-classes release trigger: typeof(Sprite2D)
@@ -6906,6 +6978,19 @@ internal sealed partial class Compilation
                             mrName = module.Reader.GetString(module.Reader.GetMemberReference((MemberReferenceHandle)handle).Name);
                             if (CoreIntrinsics.ScanNeedsParentTypeName(mrName))
                                 mrParent = MemberRefParentTypeName(module, (MemberReferenceHandle)handle);
+                            if (mrName is "get_DefaultValue" or "get_RawDefaultValue"
+                                && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Reflection.ParameterInfo")
+                                ReachParameterDefaultSentinels();
+                        }
+                        else if (handle.Kind == HandleKind.MethodDefinition && module.AssemblyName == "System.Private.CoreLib"
+                            && ReflectionDBNullValue == null)
+                        {
+                            var target = (MethodDefinitionHandle)handle;
+                            var methodName = reader.GetMethodDefinition(target).Name;
+                            if ((reader.StringComparer.Equals(methodName, "get_DefaultValue")
+                                || reader.StringComparer.Equals(methodName, "get_RawDefaultValue"))
+                                && MethodDefParentTypeName(module, target) == "System.Reflection.ParameterInfo")
+                                ReachParameterDefaultSentinels();
                         }
                         if (insn.OpCode is ILOpCode.Call or ILOpCode.Callvirt && mrName is not null)
                         {
@@ -6991,7 +7076,15 @@ internal sealed partial class Compilation
                                 }
                             }
                         }
+                        if (CoreIntrinsicTypeMaps.IsCultureIdentityName(m.Name)
+                            && CoreIntrinsics.LocaleQuery(m, insns, index) is not null)
+                        {
+                            constrained = null;
+                            continue;
+                        }
                         var t = ResolveCallTarget(module, handle, m.Context);
+                        if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode")
+                            NoteJsonMetadata(m, t, insns, liveness);
                         if (t is { ConstantMode: not ConstantMode.None }
                             && TryFoldConstantCall(m, t, insns, index, body, constrained is not null, ref entries, ref folds))
                             continue;
@@ -7106,8 +7199,15 @@ internal sealed partial class Compilation
                         if (t is not null && insn.OpCode == ILOpCode.Call
                             && constrained is { Kind: TypeKind.Class, Class: { } i128scn }
                             && t.DeclaringClass.IsInterface
-                            && CoreIntrinsics.MsInt128CreateConversion.Matches(i128scn.FullName, t.Name))
+                            && CoreIntrinsics.MsInt128CreateConversion.Matches(i128scn.FullName, t.Name)
+                            && t.Context.MethodArgs is [var source128] && CoreIntrinsics.CanWidenInteger128(source128))
                         {
+                            constrained = null;
+                            continue;
+                        }
+                        if (insn.OpCode == ILOpCode.Call && t is not null && CoreIntrinsics.IsPrimitiveWideConversionBody(t))
+                        {
+                            ReachIntrinsicTypeMethod(t);
                             constrained = null;
                             continue;
                         }
@@ -7440,6 +7540,12 @@ internal sealed partial class Compilation
                     {
                         NoteObfuscationCall(module, handle, m.Context);
                         var ctor = ResolveCallTarget(module, handle, m.Context);
+                        if (handle.Kind == HandleKind.MethodDefinition && ctor is not null
+                            && CoreIntrinsics.IsPeriodicTimerBackend(m, ctor))
+                        {
+                            NoteIntrinsicInterfaces("System.TimeProvider+SystemTimeProviderTimer");
+                            continue;
+                        }
                         if (ctor is not null)
                         {
                             // An exception newobj is intercepted at EMIT time so the base

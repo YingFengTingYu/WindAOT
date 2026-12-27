@@ -4,11 +4,11 @@
 // Choices, per PORTING.md:
 //   - The bit reservoir uses ulong on all targets: only the BROTLI_64_BITS
 //     branches of the C are ported.
-//   - Little-endian is assumed (and asserted once here): the
-//     BROTLI_UNALIGNED_LOAD*LE macros map straight to Unsafe.ReadUnaligned.
+//   - The low bits of the reservoir hold the first byte in the stream.
 //   - BROTLI_UNALIGNED_READ_FAST is treated as true (Unsafe.ReadUnaligned is
 //     a plain load on every dn2cpp target).
 
+using System.Buffers.Binary;
 using System.Runtime.CompilerServices;
 using System.Numerics;
 
@@ -16,40 +16,35 @@ namespace DnBrotli.Internal;
 
 internal static unsafe class Bits
 {
-    static Bits()
-    {
-        if (!BitConverter.IsLittleEndian)
-        {
-            throw new PlatformNotSupportedException("DnBrotli requires a little-endian target.");
-        }
-    }
-
     /// <summary><c>BROTLI_UNALIGNED_LOAD16LE</c> (<c>BrotliUnalignedRead16</c>).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ushort BROTLI_UNALIGNED_LOAD16LE(void* p)
     {
-        return Unsafe.ReadUnaligned<ushort>(p);
+        ushort value = Unsafe.ReadUnaligned<ushort>(p);
+        return BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
     }
 
     /// <summary><c>BROTLI_UNALIGNED_LOAD32LE</c> (<c>BrotliUnalignedRead32</c>).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static uint BROTLI_UNALIGNED_LOAD32LE(void* p)
     {
-        return Unsafe.ReadUnaligned<uint>(p);
+        uint value = Unsafe.ReadUnaligned<uint>(p);
+        return BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
     }
 
     /// <summary><c>BROTLI_UNALIGNED_LOAD64LE</c> (<c>BrotliUnalignedRead64</c>).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static ulong BROTLI_UNALIGNED_LOAD64LE(void* p)
     {
-        return Unsafe.ReadUnaligned<ulong>(p);
+        ulong value = Unsafe.ReadUnaligned<ulong>(p);
+        return BitConverter.IsLittleEndian ? value : BinaryPrimitives.ReverseEndianness(value);
     }
 
     /// <summary><c>BROTLI_UNALIGNED_STORE64LE</c> (<c>BrotliUnalignedWrite64</c>).</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal static void BROTLI_UNALIGNED_STORE64LE(void* p, ulong v)
     {
-        Unsafe.WriteUnaligned(p, v);
+        Unsafe.WriteUnaligned(p, BitConverter.IsLittleEndian ? v : BinaryPrimitives.ReverseEndianness(v));
     }
 
     /// <summary><c>BROTLI_BSR32(x)</c>: index of the highest set bit; <paramref name="x"/>

@@ -29,6 +29,9 @@
 // Volatile bodies below stay call-site-identical to what they always were.
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
+// The Windows SDK supplies cmpxchg8b loops on IA-32 and selects native
+// interlocked instructions on targets with 64-bit read-modify-write.
+#include <windows.h>
 
 static inline int8_t dn2cpp_atomic_cmpxchg_i1(int8_t* loc, int8_t expected, int8_t value)
 { return static_cast<int8_t>(_InterlockedCompareExchange8(reinterpret_cast<volatile char*>(loc), static_cast<char>(value), static_cast<char>(expected))); }
@@ -48,14 +51,17 @@ static inline int16_t dn2cpp_atomic_exchange_i2(int16_t* loc, int16_t value)
 static inline int32_t dn2cpp_atomic_exchange_i4(int32_t* loc, int32_t value)
 { return _InterlockedExchange(reinterpret_cast<volatile long*>(loc), value); }
 static inline int64_t dn2cpp_atomic_exchange_i8(int64_t* loc, int64_t value)
-{ return _InterlockedExchange64(reinterpret_cast<volatile __int64*>(loc), value); }
+{ return InterlockedExchange64(reinterpret_cast<volatile __int64*>(loc), value); }
 static inline void* dn2cpp_atomic_exchange_ptr(void** loc, void* value)
 { return _InterlockedExchangePointer(loc, value); }
 
 static inline int32_t dn2cpp_atomic_add_i4(int32_t* loc, int32_t value) // returns the NEW value
 { return _InterlockedExchangeAdd(reinterpret_cast<volatile long*>(loc), value) + value; }
 static inline int64_t dn2cpp_atomic_add_i8(int64_t* loc, int64_t value)
-{ return _InterlockedExchangeAdd64(reinterpret_cast<volatile __int64*>(loc), value) + value; }
+{
+    auto previous = InterlockedExchangeAdd64(reinterpret_cast<volatile __int64*>(loc), value);
+    return (int64_t)((uint64_t)previous + (uint64_t)value);
+}
 
 static inline int8_t dn2cpp_atomic_or_i1(int8_t* loc, int8_t value) // returns the ORIGINAL value
 { return static_cast<int8_t>(_InterlockedOr8(reinterpret_cast<volatile char*>(loc), static_cast<char>(value))); }
@@ -64,7 +70,7 @@ static inline int16_t dn2cpp_atomic_or_i2(int16_t* loc, int16_t value)
 static inline int32_t dn2cpp_atomic_or_i4(int32_t* loc, int32_t value)
 { return _InterlockedOr(reinterpret_cast<volatile long*>(loc), value); }
 static inline int64_t dn2cpp_atomic_or_i8(int64_t* loc, int64_t value)
-{ return _InterlockedOr64(reinterpret_cast<volatile __int64*>(loc), value); }
+{ return InterlockedOr64(reinterpret_cast<volatile __int64*>(loc), value); }
 static inline int8_t dn2cpp_atomic_and_i1(int8_t* loc, int8_t value)
 { return static_cast<int8_t>(_InterlockedAnd8(reinterpret_cast<volatile char*>(loc), static_cast<char>(value))); }
 static inline int16_t dn2cpp_atomic_and_i2(int16_t* loc, int16_t value)
@@ -72,7 +78,7 @@ static inline int16_t dn2cpp_atomic_and_i2(int16_t* loc, int16_t value)
 static inline int32_t dn2cpp_atomic_and_i4(int32_t* loc, int32_t value)
 { return _InterlockedAnd(reinterpret_cast<volatile long*>(loc), value); }
 static inline int64_t dn2cpp_atomic_and_i8(int64_t* loc, int64_t value)
-{ return _InterlockedAnd64(reinterpret_cast<volatile __int64*>(loc), value); }
+{ return InterlockedAnd64(reinterpret_cast<volatile __int64*>(loc), value); }
 
 // SEQ_CST load/store on a plain (non-std::atomic) location: a same-value CAS
 // (load) / Exchange (store) is the standard MSVC idiom here — both lower to a
@@ -84,7 +90,7 @@ static inline uint64_t dn2cpp_atomic_load_u8(const uint64_t* p)
 static inline void dn2cpp_atomic_store_u4(uint32_t* p, uint32_t v)
 { _InterlockedExchange(reinterpret_cast<volatile long*>(p), v); }
 static inline void dn2cpp_atomic_store_u8(uint64_t* p, uint64_t v)
-{ _InterlockedExchange64(reinterpret_cast<volatile __int64*>(p), v); }
+{ InterlockedExchange64(reinterpret_cast<volatile __int64*>(p), v); }
 #else
 static inline int8_t dn2cpp_atomic_cmpxchg_i1(int8_t* loc, int8_t expected, int8_t value)
 { __atomic_compare_exchange_n(loc, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return expected; }
@@ -464,7 +470,8 @@ static Dn2CppMonitor* dn2cpp_monitor_owned(void* o, Dn2CppMonitorTable& table = 
 // not negative.
 static bool dn2cpp_monitor_wait_free(Dn2CppMonitor* mon, std::unique_lock<std::mutex>& lk, int32_t ms)
 {
-    auto take = [mon, self = dn2cpp_monitor_self()] {
+    const auto self = dn2cpp_monitor_self();
+    auto take = [mon, self] {
         uintptr_t none = 0;
         return mon->owner.compare_exchange_strong(none, self);
     };

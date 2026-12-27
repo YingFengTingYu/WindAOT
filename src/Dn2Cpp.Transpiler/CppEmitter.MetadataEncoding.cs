@@ -332,7 +332,7 @@ internal sealed partial class CppEmitter
             sb.Append(bytes[i]);
         }
         sb.AppendLine(" };");
-        (external ? _metadataHeader : sb).AppendLine($"[[maybe_unused]] static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({recordSymbol});");
+        (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({recordSymbol});");
     }
 
     private void EmitNativeMetadataTable(StringBuilder sb, string rowType, string symbol,
@@ -369,7 +369,7 @@ internal sealed partial class CppEmitter
         }
         sb.AppendLine("};");
         _metadataRecordAddresses[symbol] = addresses;
-        (external ? _metadataHeader : sb).AppendLine($"[[maybe_unused]] static constexpr Dn2CppMetadataTable<{rowType}> {symbol}{{ {recordSymbol} }};");
+        (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr Dn2CppMetadataTable<{rowType}> {symbol}{{ {recordSymbol} }};");
     }
 
     private string MetadataTableKey(IReadOnlyList<MetadataRow> rows) =>

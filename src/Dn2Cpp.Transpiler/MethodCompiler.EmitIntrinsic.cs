@@ -302,6 +302,14 @@ internal sealed partial class MethodCompiler
     /// on.</para></summary>
     private bool TryEmitIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
+        if (!TryRouteIntrinsic(declType, name, sig)) return false;
+        if (Comp.RecordingBoundaries)
+            Comp.NoteBoundary(Method, "intrinsic", declType, name + SigArgs(sig));
+        return true;
+    }
+
+    private bool TryRouteIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
+    {
         if (CallIsVirtual && sig.Header.IsInstance && name != ".ctor" && ChecksCallvirtReceiver(declType))
             NullCheckReceiverUnder(sig.ParameterTypes.Length);
         if (s_intrinsicProbesByType.TryGetValue(declType, out var chain))

@@ -96,6 +96,11 @@ int32_t dn2cpp_pal_default_locale_name(char* buf, size_t size)
     return 0;
 }
 
+int32_t dn2cpp_pal_user_ui_locale_name(char*, size_t)
+{
+    return 0;
+}
+
 int32_t dn2cpp_pal_numeric_fallback_locale_name(char* buf, size_t size)
 {
     if (buf != nullptr && size > 0)

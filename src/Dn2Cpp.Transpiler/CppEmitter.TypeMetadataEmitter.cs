@@ -1990,8 +1990,12 @@ internal sealed partial class CppEmitter
                 // The reflection field surface (value__ + one literal row per
                 // member), backing Type.GetField(s) like any class's fldtab_.
                 var (fldExpr, fldCount) = RenderEnumFieldTable(en);
-                // Trailing 0-fills for methods/ctors/props/customAttrs/generic, then
-                // the enum metadata (enumUnderlying, enumMembers, enumMemberCount).
+                // MemberInfo.IsDefined reads a type's attribute rows. The flags
+                // bit used by Enum.ToString does not populate that table.
+                (string Expr, int Count) enumAttrs = ("nullptr", 0);
+                if (!en.Handle.IsNil && _c.KeepsTypeAttributeMetadata(en))
+                    enumAttrs = _e.BuildAttrTable(_sb, en.CppName, en.Module,
+                        en.Module.Reader.GetTypeDefinition(en.Handle).GetCustomAttributes());
                 string enFlags = "(DN2CPP_TF_ENUM | DN2CPP_TF_VALUETYPE | DN2CPP_TF_SEALED"
                     + (IsNestedType(en) ? " | DN2CPP_TF_NESTED" : "")
                     + (EnumHasFlagsAttribute(en) ? " | DN2CPP_TF_FLAGS" : "")
@@ -2007,6 +2011,7 @@ internal sealed partial class CppEmitter
                     Native = _e._metadataNativeRows,
                     Name = Compilation.ReflectionTypeName(en), Base = "&dn2cpp_enum_type",
                     InstanceSize = enSize, ToStringFn = toStr, Flags = enFlags, Fields = fldExpr, FieldCount = fldCount,
+                    CustomAttrs = enumAttrs.Expr, CustomAttrCount = enumAttrs.Count,
                     EnumUnderlying = underlying, EnumMembers = membersExpr, EnumMemberCount = ordered.Count,
                     AssemblyName = string.IsNullOrEmpty(en.Module.AssemblyName) ? null : en.Module.AssemblyName, TypeObjectOwner = _e.TypeInfoRef(en, "enum Type companion"), IlAttrs = unchecked((uint)enIlAttrs), MetadataToken = enToken,
                     Activation = (DeclaredCctorBits(en) & (DeclaredPublicCctor | DeclaredNonPublicCctor | InvalidCctor)) != 0
@@ -3133,7 +3138,7 @@ internal sealed partial class CppEmitter
                     _ambiguousBindings.Add(check);
                     _o.Header.AppendLine($"void {check}(const void* target, void* self);");
                     return _e.SlotStubDef(name, body, decl, self) + "\n"
-                        + $"void {check}(const void* target, [[maybe_unused]] void* self) "
+                        + $"void {check}(const void* target, DN2CPP_MAYBE_UNUSED void* self) "
                         + $"{{ if (target == (const void*)&{name}) {body} }}";
                 });
         }
@@ -3141,7 +3146,7 @@ internal sealed partial class CppEmitter
         private void EmitAmbiguousBindings()
         {
             _o.Header.AppendLine("void* dn2cpp_bind_interface_slot(const void* target, void* self);");
-            _sb.AppendLine("void* dn2cpp_bind_interface_slot(const void* target, [[maybe_unused]] void* self)");
+            _sb.AppendLine("void* dn2cpp_bind_interface_slot(const void* target, DN2CPP_MAYBE_UNUSED void* self)");
             _sb.AppendLine("{");
             foreach (string check in _ambiguousBindings)
                 _sb.AppendLine($"    {check}(target, self);");
@@ -3169,9 +3174,9 @@ internal sealed partial class CppEmitter
             {
                 name = $"invmiss_{_invokerMissSeq++}";
                 string lit = desc.Replace("\\", "\\\\").Replace("\"", "\\\"");
-                _sb.AppendLine($"static Dn2CppObject* {name}([[maybe_unused]] void* fn, "
-                    + "[[maybe_unused]] Dn2CppObject* self, [[maybe_unused]] Dn2CppObject** args, "
-                    + $"[[maybe_unused]] const Dn2CppTypeInfo* retType) {{ dn2cpp_throw_invoker_missing(\"{lit}\", (const void*)&{name}); }}");
+                _sb.AppendLine($"static Dn2CppObject* {name}(DN2CPP_MAYBE_UNUSED void* fn, "
+                    + "DN2CPP_MAYBE_UNUSED Dn2CppObject* self, DN2CPP_MAYBE_UNUSED Dn2CppObject** args, "
+                    + $"DN2CPP_MAYBE_UNUSED const Dn2CppTypeInfo* retType) {{ dn2cpp_throw_invoker_missing(\"{lit}\", (const void*)&{name}); }}");
                 _unit.InvokerMissStubs[desc] = name;
             }
             return name;
@@ -3577,7 +3582,7 @@ internal sealed partial class CppEmitter
                     return shared;
                 _unit.Vtables.Add(initializer, cls.CppVtableName);
             }
-            _sb.AppendLine($"[[maybe_unused]] static const void* {cls.CppVtableName}[] = {{ {initializer} }};");
+            _sb.AppendLine($"DN2CPP_MAYBE_UNUSED static const void* {cls.CppVtableName}[] = {{ {initializer} }};");
             if (targets.Count > 0)
             {
                 string symbol = $"virtualmethods_{cls.CppName}";
@@ -4204,8 +4209,8 @@ internal sealed partial class CppEmitter
                     string access = f.IsStatic
                         ? f.CppStaticAccess
                         : (cls.IsValueType
-                            ? $"(({cls.CppStructName}*)((Dn2CppObject*)o + 1))->{f.CppName}"
-                            : $"(({cls.CppStructName}*)o)->{f.CppName}");
+                            ? $"(({cls.CppStructName}*)((Dn2CppObject*)o + 1))->{f.CppAccess}"
+                            : $"(({cls.CppStructName}*)o)->{f.CppAccess}");
                     string getName = $"fldget_{cls.CppName}_{f.CppName}";
                     string setName = $"fldset_{cls.CppName}_{f.CppName}";
                     var pointerSpelling = f.Type.Kind == TypeKind.Pointer
@@ -4290,8 +4295,8 @@ internal sealed partial class CppEmitter
                         getBody = $"dn2cpp_throw_invoker_missing({uninitialized}, nullptr);";
                         setBody = $"dn2cpp_throw_invoker_missing({uninitialized}, (const void*)&{setName});";
                     }
-                    _sb.AppendLine($"static Dn2CppObject* {getName}([[maybe_unused]] Dn2CppObject* o) {{ {getBody} }}");
-                    _sb.AppendLine($"static void {setName}([[maybe_unused]] Dn2CppObject* o, [[maybe_unused]] Dn2CppObject* val) {{ {setBody} }}");
+                    _sb.AppendLine($"static Dn2CppObject* {getName}(DN2CPP_MAYBE_UNUSED Dn2CppObject* o) {{ {getBody} }}");
+                    _sb.AppendLine($"static void {setName}(DN2CPP_MAYBE_UNUSED Dn2CppObject* o, DN2CPP_MAYBE_UNUSED Dn2CppObject* val) {{ {setBody} }}");
                     if (isPointer)
                     {
                         string checkName = $"fldcheck_{cls.CppName}_{f.CppName}";
@@ -4611,7 +4616,7 @@ internal sealed partial class CppEmitter
                     if (runtimeTarget is not null)
                     {
                         string thunk = invoker.Substring("(void*)&".Length);
-                        invoker = $"(void*)&dn2cpp_runtime_virtual_invoker<{_c.EmittedClassSlot(m)}, {slot.RuntimeType}, {runtimeTarget}, {thunk}>";
+                        invoker = $"(void*)&dn2cpp_runtime_virtual_invoker<{_c.EmittedClassSlot(m)}, {slot.RuntimeType}, decltype(&{runtimeTarget}), &{runtimeTarget}, decltype(&{thunk}), &{thunk}>";
                     }
                 }
                 if (CoreIntrinsics.IsMemberMetadataDefinitionBase(m))

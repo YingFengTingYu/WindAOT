@@ -350,7 +350,10 @@ enum : uint8_t { kCctorUntouched = 0, kCctorStarted = 1, kCctorFailed = 2 };
 
 // A bad image must stay diagnosable even inside a filter. A user-thrown
 // NotSupportedException has the same managed type but rejects only the filter.
-struct InterpFailure : Dn2CppException {};
+struct InterpFailure : Dn2CppException
+{
+    explicit InterpFailure(Dn2CppException ex) : Dn2CppException(ex) {}
+};
 
 [[noreturn]] void interp_fail(const char* msg)
 {
@@ -370,6 +373,7 @@ enum : uint32_t
 
 struct InterpTypeInfo : Dn2CppTypeInfo
 {
+    constexpr InterpTypeInfo() : Dn2CppTypeInfo{}, img(nullptr), typeIdx(0), magic(0), interfaceMethodTargets(nullptr) {}
     const Dn2CppInterpImage* img;
     uint32_t typeIdx;
     uint32_t magic;
@@ -378,13 +382,9 @@ struct InterpTypeInfo : Dn2CppTypeInfo
     const Dn2CppInterfaceMethodTarget* const* interfaceMethodTargets;
 };
 
-constexpr bool patch_type_info_starts_at_allocation()
-{
-    constexpr InterpTypeInfo record{};
-    return static_cast<const void*>(static_cast<const Dn2CppTypeInfo*>(&record))
-        == static_cast<const void*>(&record);
-}
-static_assert(patch_type_info_starts_at_allocation(),
+constexpr InterpTypeInfo patchTypeLayout{};
+static_assert(static_cast<const void*>(static_cast<const Dn2CppTypeInfo*>(&patchTypeLayout)) ==
+              static_cast<const void*>(&patchTypeLayout),
     "A patch type handle keeps the GC allocation alive without interior pointers.");
 
 const InterpTypeInfo* try_interp_type_info(const Dn2CppTypeInfo* ti)
@@ -517,7 +517,7 @@ struct IntrinsicImport
     // intrinsic bind resolving no Dn2CppMethodInfo to read it off. A null answers
     // false there, on kRecvUnspecified's terms.
     const Dn2CppTypeInfo* retTi;
-    const Dn2CppInterpDelegateEntry* delegateEntry = nullptr;
+    const Dn2CppInterpDelegateEntry* delegateEntry;
 };
 
 void intrinsic_console_writeline_str(Dn2CppString* s) { dn2cpp_console_writeline_str(s); }
@@ -3087,7 +3087,7 @@ void interp_ensure_cctor(const Dn2CppInterpImage* img, uint32_t typeIdx, int32_t
         // and answering with a *different* exception would be a lie about what
         // went wrong — fail loudly instead (the same arm as the AOT guard's
         // dn2cpp_cctor_replay_failure).
-        if (Dn2CppObject* exc = img->cctorFailed[typeIdx]; exc != nullptr)
+        if (Dn2CppObject* exc = img->cctorFailed[typeIdx])
             dn2cpp_rethrow(exc);
         dn2cpp_fail("static constructor failed with a non-managed exception; the type is unusable");
     }
@@ -3231,7 +3231,7 @@ DN2CPP_FORCE_INLINE void store_patch_field(const Dn2CppInterpImage* img, uint32_
 
 // Staticness precedes operand reads. Return the owning view so a packed
 // field stays decoded until its accessor runs, after the receiver check.
-DN2CPP_FORCE_INLINE auto import_field_view(const ImportBinding& b, bool isStatic)
+DN2CPP_FORCE_INLINE auto import_field_view(const ImportBinding& b, bool isStatic) -> decltype(b.field.operator->())
 {
     auto fi = b.field.operator->();
     if (((fi->attrs & DN2CPP_FLDA_STATIC) != 0) != isStatic)
@@ -5485,7 +5485,8 @@ Dn2CppObject* invoke_patch_method(void* function, Dn2CppObject* receiver,
     uint32_t selected = context->methodIdx;
     if (receiver != nullptr && img->methods[selected].vtableSlot != 0xFFFFu)
     {
-        if (const auto* type = try_interp_type_info(receiver->type); type != nullptr && type->img == img)
+        const auto* type = try_interp_type_info(receiver->type);
+        if (type != nullptr && type->img == img)
         {
             uint32_t replacement = resolve_override_method(img, type->typeIdx, img->methods[selected].vtableSlot);
             if (replacement != DN2CPP_BPI_REF_NONE)

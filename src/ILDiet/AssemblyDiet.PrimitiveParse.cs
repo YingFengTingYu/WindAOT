@@ -19,9 +19,7 @@ internal sealed partial class AssemblyDiet
     private bool IsCopiedPrimitiveParseBody(MethodDefinition method, string owner)
     {
         if (!PrimitiveParseContract.IsBodyCandidate(owner, method.Name, (System.Reflection.MethodAttributes)method.Attributes,
-                PrimitiveParseContract.IsFormatHelper(owner, method.Name) ? method.Parameters.Count : -1,
-                PrimitiveParseContract.IsCharNumber(owner, method.Name) && method.Parameters.Count != 0
-                    && method.Parameters[0].ParameterType.MetadataType == MetadataType.String)
+                PrimitiveParseContract.IsFormatHelper(owner, method.Name) ? method.Parameters.Count : -1)
             || method.Module.Assembly?.Name.Name != "System.Private.CoreLib" || method.DeclaringType.FullName != owner
             || method.MetadataToken.TokenType != TokenType.Method || method.MetadataToken.RID == 0
             || !_byModule.TryGetValue(method.Module, out var assembly)) return false;

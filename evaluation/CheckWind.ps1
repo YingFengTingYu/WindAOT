@@ -1,0 +1,106 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string] $Tool,
+    [Parameter(Mandatory)][string] $Out,
+    [string] $RuntimeExport,
+    [switch] $BuildNative
+)
+$ErrorActionPreference = 'Stop'
+$Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath
+$Out = [IO.Path]::GetFullPath($Out)
+if (Test-Path -LiteralPath $Out) { throw "Choose a new output directory: $Out" }
+$null = New-Item -ItemType Directory -Path $Out
+
+function Invoke-WindCheck([string] $Name, [string[]] $Arguments, [int] $Code = 0) {
+    $log = Join-Path $Out "$Name.log"
+    & dotnet $Tool @Arguments *> $log
+    if ($LASTEXITCODE -ne $Code) {
+        Get-Content -LiteralPath $log -Tail 12
+        throw "$Name expected exit $Code, observed $LASTEXITCODE"
+    }
+    if (Select-String -LiteralPath $log -SimpleMatch '.windaot-') { throw "$Name printed a private staging path." }
+}
+
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch') {
+    & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
+    if ($LASTEXITCODE) { throw "Cannot build $project." }
+}
+$dll = "$Out/Portability/Portability.dll"
+$bad = "$Out/UnmanagedReturn/UnmanagedReturn.dll"
+$before = (Get-FileHash -LiteralPath $dll).Hash
+Invoke-WindCheck 'check' @($dll,'--check','--report',"$Out/check")
+Invoke-WindCheck 'reject' @($bad,'--check','--report',"$Out/rejected") 1
+$success = Get-Content -Raw -LiteralPath "$Out/check/summary.json" | ConvertFrom-Json
+$failure = Get-Content -Raw -LiteralPath "$Out/rejected/summary.json" | ConvertFrom-Json
+if (!$success.passedStaticAnalysis -or $failure.passedStaticAnalysis -ne $false -or
+    $success.inputs[0].sha256 -ne $before -or
+    ($success.modules | Measure-Object -Property successfulBodies -Sum).Sum -ne [int]$success.measurement.successfulBodyCount) {
+    throw 'Inspection summary does not match the input or body census.'
+}
+if (!(Test-Path "$Out/check/s0-bodies.tsv") -or
+    !(Select-String -Path "$Out/rejected/s0-gaps.tsv" -SimpleMatch 'GetObject')) { throw 'Missing report evidence.' }
+Invoke-WindCheck 'no-output' @($bad,'--check') 1
+Invoke-WindCheck 'signature' @("$Out/AccessorMismatch/AccessorMismatch.dll",'--check','--report',"$Out/signature") 1
+foreach ($part in 'WrongResult','WrongArgument','WrongStatic','WrongConstructor','WrongField','WrongOwner') {
+    if (!(Select-String -LiteralPath "$Out/signature/s0-gaps.tsv" -SimpleMatch -Pattern $part)) { throw "Missed $part" }
+}
+Invoke-WindCheck 'invalid' @($dll,'--jobs','0') 2
+Invoke-WindCheck 'trim-invalid' @($dll,'--reflection-trim-level','automatic') 2
+Invoke-WindCheck 'overwrite' @($dll,'-o',$dll) 2
+Invoke-WindCheck 'nesting' @($dll,'--content',"$Out/Portability",'-o',"$Out/Portability/recursive") 2
+if ((Get-FileHash -LiteralPath $dll).Hash -ne $before) { throw 'Input changed.' }
+Write-Output 'PASS static analysis, diagnostic status, report location and output protection'
+
+$projectDir = [IO.Path]::GetFullPath("$Out/export")
+$asset = "$Out/input data"
+$null = New-Item -ItemType Directory -Path $asset
+[IO.File]::WriteAllBytes("$asset/data.bin",[byte[]]@(0,1,2,255))
+if ($IsWindows) {
+    Invoke-WindCheck 'compact' @($dll,'--compact-console','--reflection-trim-level','conservative','--check','--report',"$Out/compact")
+    $compact = Get-Content -LiteralPath "$Out/compact/summary.json" -Raw | ConvertFrom-Json
+    if (!$compact.compactConsole -or $compact.reflectionTrimLevel -ne 'conservative' -or $success.compactConsole) {
+        throw 'Console or metadata options did not propagate.'
+    }
+    foreach ($name in 'first','repeat') {
+        Invoke-WindCheck $name @($dll,'--windows-project',"$Out/$name.zip",'--content',$asset,'--target','x64')
+    }
+    if ((Get-FileHash "$Out/first.zip").Hash -ne (Get-FileHash "$Out/repeat.zip").Hash) { throw 'Non-deterministic archive.' }
+    [IO.Compression.ZipFile]::ExtractToDirectory("$Out/first.zip",$projectDir)
+} else {
+    Invoke-WindCheck 'export' @($dll,'--content',$asset,'-o',$projectDir)
+}
+$project = Get-Content -Raw "$projectDir/windaot.json" | ConvertFrom-Json
+if ($project.interpreter -or $project.standard -ne 'c++11' -or $project.assemblies[0].Sha256 -ne $before) { throw 'Unexpected project metadata.' }
+$listed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($line in Get-Content "$projectDir/SHA256SUMS") {
+    if ($line -notmatch '^([a-f0-9]{64})  (.+)$') { throw "Malformed checksum $line" }
+    $path = [IO.Path]::GetFullPath($Matches[2],$projectDir)
+    $root = $projectDir + [IO.Path]::DirectorySeparatorChar
+    if (!$path.StartsWith($root,[StringComparison]::Ordinal) -or !$listed.Add($path) -or
+        (Get-FileHash -LiteralPath $path).Hash -ne $Matches[1]) { throw "Bad file $line" }
+}
+$files = Get-ChildItem -LiteralPath $projectDir -Recurse -Force -File
+if ($files.Count -ne ($listed.Count + 1) -or ($files | Where-Object Name -Match 'dn2cpp_interp|\.(dll|exe)$')) {
+    throw 'Unexpected file in AOT project.'
+}
+Write-Output "PASS native source package with $($listed.Count) checksums"
+if (!$BuildNative) { return }
+
+$build = "$Out/native"
+$cmake = @('-S',$projectDir,'-B',$build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
+if ($RuntimeExport) { $cmake += "-DDN2CPP_RUNTIME_EXPORT=$((Resolve-Path -LiteralPath $RuntimeExport).ProviderPath)" }
+& cmake @cmake *> "$Out/configure.log"
+if ($LASTEXITCODE) { throw 'CMake configuration failed.' }
+& cmake --build $build --target app --parallel 2 *> "$Out/build.log"
+if ($LASTEXITCODE) { throw 'Native compilation failed.' }
+$image = if ($IsWindows) { "$build/bin/Portability.exe" } else { "$build/bin/Portability" }
+if (Select-String -LiteralPath "$build/compile_commands.json" -SimpleMatch -Pattern 'dn2cpp_interp.cpp') { throw 'Interpreter compiled.' }
+if ((Get-FileHash "$build/bin/input data/data.bin").Hash -ne (Get-FileHash "$asset/data.bin").Hash) { throw 'Content changed.' }
+& dotnet $dll > "$Out/dotnet.txt"
+if ($LASTEXITCODE) { throw 'Managed probe failed.' }
+& $image > "$Out/actual.txt"
+if ($LASTEXITCODE -or (Compare-Object (Get-Content "$Out/dotnet.txt") (Get-Content "$Out/actual.txt") -SyncWindow 0)) {
+    throw 'Portability output mismatch.'
+}
+Write-Output 'PASS native execution and content'

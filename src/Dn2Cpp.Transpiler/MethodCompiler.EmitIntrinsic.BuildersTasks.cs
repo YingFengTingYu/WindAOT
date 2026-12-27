@@ -136,6 +136,27 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.ThreadPool", "get_UseWindowsThreadPool"):
                 Push(StackKind.I4, "int32_t", "0");
                 return true;
+            case ("System.Threading.ThreadPool", "BindHandle") when
+                !sig.Header.IsInstance && sig.ParameterTypes is [{ Class.FullName: "System.Runtime.InteropServices.SafeHandle" }]:
+            {
+                var callback = Comp.ReachIntrinsicStaticMethod("System.Threading.IOCompletionCallbackHelper",
+                    "PerformSingleIOCompletionCallback", static m => m.Signature.ParameterTypes is [
+                        { Primitive: PrimitiveTypeCode.UInt32 }, { Primitive: PrimitiveTypeCode.UInt32 }, { Kind: TypeKind.Pointer }]);
+                var lease = PrepareBorrow(Pop(), false);
+                string result = NewTemp("int32_t");
+                string invoke = GuardEnteredCall(callback, DirectCall(callback, new List<string> { "error", "bytes", "p" }));
+                Emit(lease.Acquire);
+                Emit("try {");
+                Emit(lease.Get);
+                Emit($"{result} = dn2cpp_bind_io({lease.Raw}, +[](uint32_t error, uint32_t bytes, void* p) {{ {invoke}; }});");
+                Emit("} catch (...) {");
+                Emit(lease.Release);
+                Emit("throw;");
+                Emit("}");
+                Emit(lease.Release);
+                Push(StackKind.I4, "int32_t", result);
+                return true;
+            }
             case ("System.Threading.ThreadPool", "QueueUserWorkItem"):
             case ("System.Threading.ThreadPool", "UnsafeQueueUserWorkItem"):
                 throw new NotSupportedException(
@@ -810,57 +831,6 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
-            // System.SR.Format(resourceFormat, args...) — the composite-format helper the
-            // BCL builds most exception messages through. Its first argument is the
-            // resource TEXT the getter case below recovers (not the key), so lowering it
-            // onto the same dn2cpp_string_format engine string.Format/Console use produces
-            // the real .NET message. The (string, object[]) and (string, object[1..3])
-            // shapes match IsConsoleFormatOverload exactly. Must precede the SR catch-all,
-            // which would otherwise fold Format to the literal "Format".
-            case ("System.SR", "Format") when IsConsoleFormatOverload(sig):
-            {
-                Push(StackKind.Ref, "Dn2CppString*", BuildStringFormatExpr(sig));
-                return true;
-            }
-            // System.SR — every BCL resource-string getter. Recover the real English
-            // text from the calling assembly's own embedded .resources blob (see
-            // Compilation.SrResourceText) and fold it in as a literal, so a BCL
-            // exception message reads as real .NET does — without the ResourceManager /
-            // CultureInfo subtree ever entering the tree. A key with no recovered text
-            // (a stripped resources blob, an unknown key) falls back to the key itself.
-            // All the getters are static and return string; a non-getter, non-Format
-            // member (e.g. GetResourceString(string)) keeps the pass-through behavior —
-            // its argument is dropped and the key-or-text pushed.
-            // The one non-string shape is bool — UsingResourceKeys() and its private
-            // twin GetUsingResourceKeysSwitchValue(), the "raw resource key vs.
-            // localized text" guard the BCL emits before nearly every SR call site —
-            // folded to false, because the string arm recovers the TEXT, not the key.
-            // Any other non-void shape is unmodeled: this arm intercepts a private
-            // runtime type wholesale, so it throws rather than fall through (a pushed
-            // nothing surfaces as an IL stack underflow at a distance).
-            case ("System.SR", _):
-            {
-                for (int i = 0; i < sig.ParameterTypes.Length; i++)
-                    Pop();
-                if (sig.ReturnType.IsString)
-                {
-                    string key = name.StartsWith("get_") ? name.Substring(4) : name;
-                    string text = Comp.SrResourceText(Module, key) ?? key;
-                    Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd(text));
-                }
-                else if (sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
-                {
-                    Push(StackKind.I4, "int32_t", "0");
-                }
-                else if (!sig.ReturnType.IsVoid)
-                {
-                    throw new NotSupportedException(
-                        $"{Method.DeclaringClass.FullName}.{Method.Name}: System.SR.{name} has an " +
-                        "unmodeled return type (only string, bool and void SR members are lowered)");
-                }
-                return true;
-            }
-
             // ---- System.ThrowHelper: the GUARDS, which must be told from the SINKS ----
             //
             // A `Throw*` member of System.ThrowHelper is a [DoesNotReturn] SINK and the trap
@@ -1028,14 +998,30 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.Tasks.Task", "WaitAll") when sig.ParameterTypes.Length == 1:
                 Emit($"dn2cpp_task_wait_all({PopTaskArrayOperand(sig.ParameterTypes)});");
                 return true;
-            // Task.WaitAny(Task[] / ReadOnlySpan<Task> / IEnumerable<Task>) -> the index of
-            // the first input to settle. Same single-collection restriction as WaitAll; the
-            // winner's fault is NOT raised here (it is observed through that task), matching
-            // real .NET.
+            // WaitAny returns the first settled index without observing the winner's fault.
             case ("System.Threading.Tasks.Task", "WaitAny") when sig.ParameterTypes.Length == 1:
                 Push(StackKind.I4, "int32_t",
                     $"dn2cpp_task_wait_any({PopTaskArrayOperand(sig.ParameterTypes)})");
                 return true;
+            case ("System.Threading.Tasks.Task", "WaitAny") when
+                sig.ParameterTypes is [{ Kind: TypeKind.SZArray, Element.Class.FullName: "System.Threading.Tasks.Task" }, ..]
+                && (sig.ParameterTypes is [_, var bound] && (IsTimeoutParam(bound) || IsCancellationTokenValue(bound))
+                    || sig.ParameterTypes is [_, { Primitive: PrimitiveTypeCode.Int32 }, var ct] && IsCancellationTokenValue(ct)):
+            {
+                bool hasToken = IsCancellationTokenValue(sig.ParameterTypes[^1]);
+                string cancel = "nullptr";
+                if (hasToken)
+                {
+                    EmitCanceledExcRegistration();
+                    cancel = $"((Dn2CppCancelToken)({Pop().Expr})).source";
+                }
+                string ms = hasToken && sig.ParameterTypes.Length == 2 ? "-1"
+                    : TimeoutMs(Pop(), sig.ParameterTypes[1], "dn2cpp_task_wait_ms_from_ticks");
+                var tasks = Pop();
+                Push(StackKind.I4, "int32_t",
+                    $"dn2cpp_task_wait_any((Dn2CppArrayRef*)({tasks.Expr}), {ms}, {cancel})");
+                return true;
+            }
             // Task.Delay validates the duration before inspecting cancellation.
             case ("System.Threading.Tasks.Task", "Delay"):
             {
@@ -1246,6 +1232,19 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_task_block_wait((Dn2CppTask*)({t.Expr}));");
                 return true;
             }
+            case ("System.Threading.Tasks.Task", "Wait") when sig.ParameterTypes is
+                [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
+            {
+                var timeout = Pop();
+                var t = Pop();
+                string ms = NewTemp("int32_t");
+                Emit($"{ms} = (int32_t)({timeout.Expr});");
+                Emit($"dn2cpp_null_check((Dn2CppTask*)({t.Expr}));");
+                Emit($"if ({ms} < -1) dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, \"millisecondsTimeout\");");
+                Push(StackKind.I4, "int32_t",
+                    $"dn2cpp_task_wait_timeout((Dn2CppTask*)({t.Expr}), (int64_t){ms} * 10000LL)");
+                return true;
+            }
             case ("System.Threading.Tasks.Task", "Wait") when sig.ParameterTypes is [{ } waitTimeout]
                 && IsTimeSpan(waitTimeout):
             {
@@ -1357,6 +1356,20 @@ internal sealed partial class MethodCompiler
             // task has already settled, TrySet* returns false instead. A TCS<T> result
             // packs into the task's 8-byte slot exactly like an async Task<T>'s
             // (EmitTaskResultStore: floats bit-cast, structs heap-boxed).
+            case ("System.Threading.Tasks.TaskCompletionSource", ".ctor")
+                when sig.ParameterTypes is [{ Class.FullName: "System.Threading.Tasks.TaskCreationOptions" }]
+                && Method.DeclaringClass.BaseClass?.FullName == "System.Threading.Tasks.TaskCompletionSource":
+            {
+                // A derived waiter already has storage. Initialize its native
+                // prefix without replacing its runtime type or derived fields.
+                string options = Cast(Pop(), "int32_t");
+                string self = Cast(Pop(), "Dn2CppTaskCompletionSource*");
+                var cls = Comp.FindClassByFullName("System.Threading.Tasks.Task")
+                    ?? throw new InvalidOperationException("Missing System.Threading.Tasks.Task");
+                string info = TaskTypeInfo(TypeDesc.MakeClass(cls));
+                Emit($"dn2cpp_gc_store_ref(&({self})->task, dn2cpp_task_stamp(dn2cpp_task_alloc({options}), {info}));");
+                return true;
+            }
             case ("System.Threading.Tasks.TaskCompletionSource", "get_Task"):
             {
                 var t = Pop();

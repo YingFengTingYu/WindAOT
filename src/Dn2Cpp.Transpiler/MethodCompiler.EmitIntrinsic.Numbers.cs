@@ -182,11 +182,6 @@ internal sealed partial class MethodCompiler
                 Emit($"{r}->hresult = (int32_t)({v.Expr});");
                 return true;
             }
-            // Source has no modeled storage.
-            case ("System.Exception", "set_Source"):
-                Pop(); // value
-                Pop(); // this
-                return true;
             // System.Exception.get_HResult: read the stored hresult (set_HResult above,
             // or the COR_E_EXCEPTION base default seeded at allocation). A real value
             // matters because SetMessageField probes it
@@ -197,6 +192,30 @@ internal sealed partial class MethodCompiler
                 var o = Pop();
                 Push(StackKind.I4, "int32_t",
                     $"dn2cpp_exception_hresult((Dn2CppObject*)({o.Expr}))");
+                return true;
+            }
+            case ("System.Exception", "get_Data") when sig.ParameterTypes.Length == 0:
+            {
+                var ctor = Comp.ReachManagedMethod("System.Collections.ListDictionaryInternal", ".ctor",
+                    static ps => ps.Length == 0, allocates: true);
+                if (ctor is null)
+                    return false;
+                var cls = ctor.DeclaringClass;
+                string owner = NewTemp("Dn2CppExceptionObject*");
+                Emit($"{owner} = {Cast(Pop(), "Dn2CppExceptionObject*")};");
+                Emit($"dn2cpp_null_check({owner});");
+                string value = NewTemp(cls.CppStructName + "*");
+                Emit("{");
+                Emit($"Dn2CppMonitorGuard lock({owner});");
+                Emit($"{value} = ({cls.CppStructName}*){owner}->data;");
+                Emit($"if ({value} == nullptr) {{");
+                Emit($"{value} = ({cls.CppStructName}*)dn2cpp_alloc(sizeof({cls.CppStructName}));");
+                Emit($"{value}->type = &{cls.CppTypeInfoName};");
+                Emit(GuardEnteredCall(ctor, DirectCall(ctor, new List<string> { value })) + ";");
+                Emit($"dn2cpp_gc_store_ref(&{owner}->data, (Dn2CppObject*){value});");
+                Emit("}");
+                Emit("}");
+                Push(StackKind.Ref, "Dn2CppObject*", $"(Dn2CppObject*){value}");
                 return true;
             }
             // System.Exception.GetBaseException(): the innermost exception of the
@@ -380,16 +399,10 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_exception_stacktrace((Dn2CppObject*)({o.Expr}))");
                 return true;
             }
-            // System.Exception.get_Source: null carve-out, symmetric with the
-            // set_Source no-op above (dn2cpp does not retain the Source /
-            // TargetSite assembly identity). EXACT for an un-thrown exception
-            // (real .NET also returns null until the exception propagates) and an
-            // INTENTIONAL DIVERGENCE for a thrown one (real .NET fills in the
-            // throwing assembly's name).
             case ("System.Exception", "get_Source"):
             {
-                Pop(); // this
-                Push(StackKind.Ref, "Dn2CppString*", "nullptr");
+                string owner = Cast(Pop(), "Dn2CppExceptionObject*");
+                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_exception_source({owner})");
                 return true;
             }
             // System.Exception.GetType (and any derived exception's GetType, which
@@ -402,6 +415,15 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            case ("System.Int32" or "System.UInt32" or "System.Int64" or "System.UInt64", "IsPow2")
+                when sig.ParameterTypes is [{ Kind: TypeKind.Primitive }]:
+            {
+                string width = CppTypes.NativeAbiType(sig.ParameterTypes[0])!;
+                string value = NewTemp(width);
+                Emit($"{value} = {Cast(Pop(), width)};");
+                Push(StackKind.I4, "int32_t", $"({value} > 0 && ({value} & ({value} - 1)) == 0 ? 1 : 0)");
+                return true;
+            }
             // System.Math / System.MathF — pure numeric functions.
             case ("System.Math", _) or ("System.MathF", _) when TryMathIntrinsic(declType, name, sig):
                 return true;
@@ -831,19 +853,17 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_nfi_clone({source}, {kind})");
                 return true;
             }
-            // Static culture accessors. All three culture axes read the HOST: the
-            // CurrentCulture slot, the CurrentUICulture slot and InstalledUICulture each
-            // default to the locale dn2cpp_pal_default_locale_name resolves. Only
-            // get_InvariantCulture is a constant.
+            // Static culture accessors. Only get_InvariantCulture is a constant.
             case ("System.Globalization.CultureInfo", "get_InvariantCulture"):
                 Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_nfi_invariant()");
                 return true;
-            // CultureInfo.CurrentUICulture / InstalledUICulture. Two functions, not one:
-            // the first is a settable slot, the second is the OS's own language and no
-            // setter moves it (see the runtime note at dn2cpp_culture_current_ui for what
-            // reads this axis and what deliberately does not).
-            case ("System.Globalization.CultureInfo", "get_CurrentUICulture"):
-                Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_culture_current_ui()");
+            // CoreLib selects the effective CurrentUICulture. Ask the host for
+            // its user preference only after both nullable overrides are empty.
+            case ("System.Globalization.CultureInfo", "GetUserDefaultUICulture")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType.Class?.FullName == "System.Globalization.CultureInfo":
+                Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_culture_query_user_ui()");
+                Top = Top with { StaticType = sig.ReturnType };
                 return true;
             case ("System.Globalization.CultureInfo", "get_InstalledUICulture"):
                 Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_culture_installed_ui()");
@@ -1393,23 +1413,38 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppSearchValues*", r, sig.ReturnType);
                 return true;
             }
-            // SearchValues.Create(ReadOnlySpan<string> values, StringComparison) — the
-            // string flavor (Regex's leading-strings prefix optimization). Only
-            // Ordinal(4)/OrdinalIgnoreCase(5) exist in .NET (Create rejects the rest);
-            // the OrdinalIgnoreCase fold is the exact BMP ordinal fold.
+            // CoreLib validates comparisonType before inspecting any candidate, then
+            // passes an ignoreCase flag to its specialized string-set factory.
             case ("System.Buffers.SearchValues", "Create")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Class, Class: { } sspanCls }, _]
-                    && Comp.GenericDefFullName(sspanCls) is "System.ReadOnlySpan" or "System.Span"
+                when !sig.Header.IsInstance
+                    && sig.ParameterTypes is [{ Kind: TypeKind.Class, Class: { } sspanCls }, var mode]
+                    && IsStringComparison(mode) && Comp.GenericDefFullName(sspanCls) == "System.ReadOnlySpan"
                     && sspanCls.Context.TypeArgs is [{ IsString: true }]:
             {
-                var cmp = Pop();
+                string cmp = NewTemp("int32_t");
+                Emit($"{cmp} = {Pop().Expr};");
                 string ssv = SpanValue(Pop(), CppTypes.Of(sig.ParameterTypes[0]));
                 string typeInfo = TypeInfoExpr(sig.ReturnType)
                     ?? throw new InvalidOperationException("SearchValues.Create requires a closed return type");
+                string message = Comp.CoreLibSrText("Argument_SearchValues_UnsupportedStringComparison")
+                    ?? throw new NotSupportedException("SearchValues.Create requires CoreLib's string comparison resource");
+                Emit($"if ({cmp} != 4 && {cmp} != 5) dn2cpp_throw_argument_text(&dn2cpp_argument_exception_type, "
+                     + $"\"{CppLiteralBody(message)}\", \"comparisonType\");");
                 string r = NewTemp("Dn2CppSearchValues*");
                 Emit($"{r} = dn2cpp_search_values_create_str((Dn2CppString**){ssv}.f__reference, "
-                     + $"{ssv}.f__length, (({cmp.Expr}) == 5 ? 1 : 0), {typeInfo});");
+                     + $"{ssv}.f__length, {cmp} == 5, {typeInfo});");
                 Push(StackKind.Ref, "Dn2CppSearchValues*", r, sig.ReturnType);
+                return true;
+            }
+            // The virtual ContainsCore dispatch targets the same native set as
+            // IndexOfAnyMultiString, but membership requires a whole-string match.
+            case ("System.Buffers.SearchValues", "Contains")
+                when sig.Header.IsInstance && sig.ParameterTypes is [{ IsString: true }]
+                    && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }:
+            {
+                string value = Cast(Pop(), "Dn2CppString*");
+                string set = Cast(Pop(), "Dn2CppSearchValues*");
+                Push(StackKind.I4, "int32_t", $"dn2cpp_search_values_contains_str({value}, {set})");
                 return true;
             }
             // SearchValues<byte|char>.Contains(value) — the single-element membership
@@ -1473,21 +1508,12 @@ internal sealed partial class MethodCompiler
                 EmitNfiSet("dn2cpp_nfi_set_pos_inf"); return true;
             case ("System.Globalization.NumberFormatInfo", "set_NegativeInfinitySymbol"):
                 EmitNfiSet("dn2cpp_nfi_set_neg_inf"); return true;
-            case ("System.Globalization.NumberFormatInfo", "set_PercentSymbol"):
-                EmitNfiSet("dn2cpp_nfi_set_percent_symbol"); return true;
             case ("System.Globalization.NumberFormatInfo", "set_CurrencySymbol"):
                 EmitNfiSet("dn2cpp_nfi_set_currency_symbol"); return true;
             case ("System.Globalization.NumberFormatInfo", "set_CurrencyDecimalSeparator"):
                 EmitNfiSet("dn2cpp_nfi_set_currency_decimal"); return true;
             case ("System.Globalization.NumberFormatInfo", "set_CurrencyGroupSeparator"):
                 EmitNfiSet("dn2cpp_nfi_set_currency_group"); return true;
-            case ("System.Globalization.NumberFormatInfo", "set_CurrencyDecimalDigits"):
-            {
-                var val = Pop();
-                string recv = Cast(Pop(), "Dn2CppNumberFormatInfo*");
-                Emit($"dn2cpp_nfi_set_digits({recv}, (int32_t)({val.Expr}), true);");
-                return true;
-            }
             // Group-size setters retain the validate-and-trap contract for
             // changes, with each property checked against its own axis.
             case ("System.Globalization.NumberFormatInfo", "set_CurrencyGroupSizes"):
@@ -1513,15 +1539,6 @@ internal sealed partial class MethodCompiler
                 int axis = name == "get_CurrencyGroupSizes" ? 1 : name == "get_PercentGroupSizes" ? 2 : 0;
                 Emit($"{gsArr} = dn2cpp_nfi_group_sizes({recv}, {PrimArrayTypeInfoExpr(PrimitiveTypeCode.Int32)}, {axis});");
                 Push(StackKind.Ref, "Dn2CppArrayI4*", gsArr);
-                return true;
-            }
-            // Preserve the accepted precision-sentinel write used by libraries;
-            // setters do not replace the culture's stored numeric defaults.
-            case ("System.Globalization.NumberFormatInfo", "set_NumberDecimalDigits"):
-            {
-                var val = Pop();
-                string recv = Cast(Pop(), "Dn2CppNumberFormatInfo*");
-                Emit($"dn2cpp_nfi_set_digits({recv}, (int32_t)({val.Expr}), false);");
                 return true;
             }
             // Deref the receiver at the real 1-byte width (SubWordCppType): a bool* into

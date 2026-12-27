@@ -99,6 +99,24 @@ int32_t dn2cpp_pal_default_locale_name(char* buf, size_t size)
     return static_cast<int32_t>(written);
 }
 
+int32_t dn2cpp_pal_user_ui_locale_name(char* buf, size_t size)
+{
+    if (buf == nullptr || size == 0)
+        return 0;
+    buf[0] = '\0';
+    ULONG count = 0, chars = 0;
+    if (!::GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &chars) || chars < 2)
+        return 0;
+    std::vector<wchar_t> names(chars);
+    if (!::GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, names.data(), &chars)
+        || count == 0 || names[0] == L'\0')
+        return 0;
+    // -1 selects the first NUL-terminated name in the multi-string.
+    int written = ::WideCharToMultiByte(CP_UTF8, 0, names.data(), -1, buf,
+        static_cast<int>(size), nullptr, nullptr);
+    return written > 0 ? written - 1 : 0;
+}
+
 int32_t dn2cpp_pal_numeric_fallback_locale_name(char* buf, size_t size)
 {
     // ICU uses GetLocaleInfoEx(USER_DEFAULT, SNAME), the same user's locale
@@ -381,7 +399,9 @@ int32_t dn2cpp_pal_run_process(const char* executable, const char* const* argv, 
     startup.hStdOutput = ::GetStdHandle(STD_OUTPUT_HANDLE);
     startup.hStdError = ::GetStdHandle(STD_ERROR_HANDLE);
     PROCESS_INFORMATION child{};
-    if (!::CreateProcessW(image.c_str(), command.data(), nullptr, nullptr, TRUE, 0,
+    // CreateProcessW may edit the command line, including an empty one.
+    command.push_back(L'\0');
+    if (!::CreateProcessW(image.c_str(), &command[0], nullptr, nullptr, TRUE, 0,
                          nullptr, nullptr, &startup, &child))
         return static_cast<int32_t>(::GetLastError());
     ::CloseHandle(child.hThread);

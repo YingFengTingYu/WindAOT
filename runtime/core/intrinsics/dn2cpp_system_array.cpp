@@ -88,7 +88,7 @@ static void dn2cpp_reverse_elements(char* base, int32_t es, int32_t count)
     if (heapScratch)
     {
         // Scratch that can hold references must stay visible until they are published.
-        if constexpr (ScanScratch)
+        if (ScanScratch)
             tmp = static_cast<char*>(dn2cpp_alloc_pinned(bytes));
         else
             tmp = static_cast<char*>(dn2cpp_native_alloc(bytes));
@@ -112,7 +112,7 @@ static void dn2cpp_reverse_elements(char* base, int32_t es, int32_t count)
     }
     if (heapScratch)
     {
-        if constexpr (ScanScratch)
+        if (ScanScratch)
             dn2cpp_free_pinned(tmp);
         else
             dn2cpp_native_free(tmp);
@@ -214,6 +214,17 @@ static void dn2cpp_stable_sort_ref(Dn2CppObject** p, int32_t n, void* ctx,
 {
     if (n < 2)
         return;
+    if (n == 2)
+    {
+        // A managed comparer can observe the order of its arguments.
+        // Match CoreLib's single left-to-right comparison for a pair.
+        if (cmp(ctx, p[0], p[1]) > 0)
+        {
+            Dn2CppRefMoveScope moved(p);
+            std::swap(p[0], p[1]);
+        }
+        return;
+    }
     auto** scratch = static_cast<Dn2CppObject**>(
         dn2cpp_alloc(sizeof(Dn2CppObject*) * static_cast<size_t>(n)));
     Dn2CppRefMoveScope moved(p);
@@ -964,7 +975,13 @@ Dn2CppObject* dn2cpp_array_create_instance(Dn2CppType* t, const int32_t* lengths
     // This message belongs to the 64-bit CoreCLR VM resource table.
     if (sizeof(void*) == 8)
         dn2cpp_throw_of_msg(&dn2cpp_out_of_memory_exception_type, "Array dimensions exceeded supported range.");
+#if defined(_M_IX86)
+    // Win32 CoreCLR leaves this VM-raised exception's message unset.
+    // Exception.Message then supplies its usual type-name fallback.
+    dn2cpp_throw(dn2cpp_exception_new(&dn2cpp_out_of_memory_exception_type, nullptr, nullptr));
+#else
     dn2cpp_throw_out_of_memory();
+#endif
 }
 
 // Ranked array constructors take lengths, or interleaved (lower bound, length) pairs.

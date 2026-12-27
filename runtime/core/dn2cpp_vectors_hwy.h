@@ -48,6 +48,8 @@ template <class T, bool IsFloat = std::is_floating_point<T>::value>
 struct lane_of { using type = typename fixed_int<sizeof(T), std::is_signed<T>::value>::type; };
 template <class T> struct lane_of<T, true> { using type = T; };  // float / double pass through
 template <class T> using lane_t = typename lane_of<T>::type;
+template <class T, int N> using tag_t = hn::CappedTag<lane_t<T>, (size_t)N / sizeof(T)>;
+template <class T, int N> using vec_t = decltype(hn::Zero(tag_t<T, N>{}));
 
 // Walk the fixed buffer in native-width chunks, applying `op(d, va, vb)` per chunk.
 // `op` receives the tag so mask-producing ops can call VecFromMask(d, ...).
@@ -79,69 +81,72 @@ static inline Dn2CppVec<N> vec_create_broadcast(T value) {
 // --- arithmetic ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_add(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Add(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Add(x, y); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_subtract(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Sub(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Sub(x, y); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_multiply(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Mul(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Mul(x, y); });
 }
 // Strict floating-point Min/Max propagate NaN and order -0 below +0.
 // Native variants retain the target instruction's operand-selection rules.
 template <class T, bool Native, class V>
-static inline V min_lanes(V x, V y) {
-    if constexpr (std::is_floating_point<T>::value && !Native) {
-        auto choose_x = hn::Or(hn::Or(hn::Lt(x, y), hn::IsNaN(x)),
-            hn::And(hn::Eq(x, y), hn::IsNegative(x)));
-        return hn::IfThenElse(choose_x, x, y);
-    } else {
-        return hn::Min(x, y);
-    }
-}
+static inline typename std::enable_if<!std::is_floating_point<T>::value || Native, V>::type
+min_lanes(V x, V y) { return hn::Min(x, y); }
+
 template <class T, bool Native, class V>
-static inline V max_lanes(V x, V y) {
-    if constexpr (std::is_floating_point<T>::value && !Native) {
-        auto choose_x = hn::Or(hn::Or(hn::Lt(y, x), hn::IsNaN(x)),
-            hn::And(hn::Eq(x, y), hn::IsNegative(y)));
-        return hn::IfThenElse(choose_x, x, y);
-    } else {
-        return hn::Max(x, y);
-    }
+static inline typename std::enable_if<std::is_floating_point<T>::value && !Native, V>::type
+min_lanes(V x, V y) {
+    auto choose_x = hn::Or(hn::Or(hn::Lt(x, y), hn::IsNaN(x)),
+        hn::And(hn::Eq(x, y), hn::IsNegative(x)));
+    return hn::IfThenElse(choose_x, x, y);
+}
+
+template <class T, bool Native, class V>
+static inline typename std::enable_if<!std::is_floating_point<T>::value || Native, V>::type
+max_lanes(V x, V y) { return hn::Max(x, y); }
+
+template <class T, bool Native, class V>
+static inline typename std::enable_if<std::is_floating_point<T>::value && !Native, V>::type
+max_lanes(V x, V y) {
+    auto choose_x = hn::Or(hn::Or(hn::Lt(y, x), hn::IsNaN(x)),
+        hn::And(hn::Eq(x, y), hn::IsNegative(y)));
+    return hn::IfThenElse(choose_x, x, y);
 }
 template <class T, int N, bool Native>
 static inline Dn2CppVec<N> vec_min(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return min_lanes<T, Native>(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return min_lanes<T, Native>(x, y); });
 }
 template <class T, int N, bool Native>
 static inline Dn2CppVec<N> vec_max(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return max_lanes<T, Native>(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return max_lanes<T, Native>(x, y); });
 }
 
 // --- bitwise (T selects lane width only; the result bits are identical) ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_and(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::And(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::And(x, y); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_or(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Or(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Or(x, y); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_xor(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Xor(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Xor(x, y); });
 }
 
 // --- comparison -> all-ones-lane mask (matches the scalar dn2cpp mask ABI) ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_equals(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { return hn::VecFromMask(d, hn::Eq(x, y)); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { return hn::VecFromMask(d, hn::Eq(x, y)); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_greater_than(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { return hn::VecFromMask(d, hn::Gt(x, y)); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { return hn::VecFromMask(d, hn::Gt(x, y)); });
 }
 
 // --- reductions (accumulate across chunks, then one horizontal reduce) ---
@@ -173,22 +178,22 @@ static inline Dn2CppVec<N> map1(const Dn2CppVec<N>& a, Op op) {
 // --- more arithmetic ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_negate(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_unsigned<T>::value) return hn::Sub(hn::Zero(d), x);
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_unsigned<T>::value) return hn::Sub(hn::Zero(d), x);
         else { (void)d; return hn::Neg(x); }
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_abs(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
         (void)d;
-        if constexpr (std::is_unsigned<T>::value) return x;
+        DN2CPP_IF_CONSTEXPR (std::is_unsigned<T>::value) return x;
         else return hn::Abs(x);
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_sqrt(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto, auto x) { return hn::Sqrt(x); });
+    return map1<T, N>(a, [](tag_t<T, N>, vec_t<T, N> x) { return hn::Sqrt(x); });
 }
 template <class T, int N, bool Native>
 static inline Dn2CppVec<N> vec_clamp(const Dn2CppVec<N>& v, const Dn2CppVec<N>& lo, const Dn2CppVec<N>& hi) {
@@ -213,7 +218,7 @@ static inline Dn2CppVec<N> vec_fma(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b,
         auto av = hn::LoadU(d, reinterpret_cast<const lane_t<T>*>(a.b) + i);
         auto bv = hn::LoadU(d, reinterpret_cast<const lane_t<T>*>(b.b) + i);
         auto cv = hn::LoadU(d, reinterpret_cast<const lane_t<T>*>(c.b) + i);
-        if constexpr (std::is_floating_point<T>::value) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) {
             hn::StoreU(hn::MulAdd(av, bv, cv), d, reinterpret_cast<lane_t<T>*>(r.b) + i);
         } else {
             hn::StoreU(hn::Add(hn::Mul(av, bv), cv), d, reinterpret_cast<lane_t<T>*>(r.b) + i);
@@ -236,11 +241,11 @@ static inline T vec_dot(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
 // CopySign: float = IEEE; signed int = |a| with sign of b; unsigned = a.
 template <class T, int N>
 static inline Dn2CppVec<N> vec_copysign(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    if constexpr (std::is_unsigned<T>::value) {
+    DN2CPP_IF_CONSTEXPR (std::is_unsigned<T>::value) {
         return a;
     } else {
-        return map2<T, N>(a, b, [](auto d, auto x, auto y) {
-            if constexpr (std::is_floating_point<T>::value) { (void)d; return hn::CopySign(x, y); }
+        return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) {
+            DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) { (void)d; return hn::CopySign(x, y); }
             else return hn::IfThenElse(hn::IsNegative(y), hn::Neg(hn::Abs(x)), hn::Abs(x));
         });
     }
@@ -250,24 +255,24 @@ static inline Dn2CppVec<N> vec_copysign(const Dn2CppVec<N>& a, const Dn2CppVec<N
 template <class T, int N>
 static inline Dn2CppVec<N> vec_andnot(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
     // dn2cpp andnot(a,b) = a & ~b == AndNot(b, a) in Highway (~first & second).
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::AndNot(y, x); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::AndNot(y, x); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_ones_complement(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) { (void)d; return hn::Not(x); });
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) { (void)d; return hn::Not(x); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_shift_left(const Dn2CppVec<N>& a, int count) {
-    if constexpr (std::is_integral<T>::value) {
-        return map1<T, N>(a, [count](auto d, auto x) { (void)d; return hn::ShiftLeftSame(x, count); });
+    DN2CPP_IF_CONSTEXPR (std::is_integral<T>::value) {
+        return map1<T, N>(a, [count](tag_t<T, N> d, vec_t<T, N> x) { (void)d; return hn::ShiftLeftSame(x, count); });
     } else {
         (void)count; return a;
     }
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_shift_right_logical(const Dn2CppVec<N>& a, int count) {
-    if constexpr (std::is_integral<T>::value) {
-        return map1<T, N>(a, [count](auto d, auto x) {
+    DN2CPP_IF_CONSTEXPR (std::is_integral<T>::value) {
+        return map1<T, N>(a, [count](tag_t<T, N> d, vec_t<T, N> x) {
             const hn::RebindToUnsigned<decltype(d)> du;
             return hn::BitCast(d, hn::ShiftRightSame(hn::BitCast(du, x), count));
         });
@@ -277,9 +282,9 @@ static inline Dn2CppVec<N> vec_shift_right_logical(const Dn2CppVec<N>& a, int co
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_shift_right_arithmetic(const Dn2CppVec<N>& a, int count) {
-    if constexpr (std::is_integral<T>::value) {
+    DN2CPP_IF_CONSTEXPR (std::is_integral<T>::value) {
         // Signed T -> arithmetic (sign-filling) shift; unsigned T -> logical (same as the BCL).
-        return map1<T, N>(a, [count](auto d, auto x) { (void)d; return hn::ShiftRightSame(x, count); });
+        return map1<T, N>(a, [count](tag_t<T, N> d, vec_t<T, N> x) { (void)d; return hn::ShiftRightSame(x, count); });
     } else {
         (void)count; return a;
     }
@@ -288,19 +293,19 @@ static inline Dn2CppVec<N> vec_shift_right_arithmetic(const Dn2CppVec<N>& a, int
 // --- comparison (remaining) -> all-ones-lane mask ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_not_equals(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { return hn::VecFromMask(d, hn::Ne(x, y)); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { return hn::VecFromMask(d, hn::Ne(x, y)); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_less_than(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { return hn::VecFromMask(d, hn::Lt(x, y)); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { return hn::VecFromMask(d, hn::Lt(x, y)); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_greater_than_or_equal(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { return hn::VecFromMask(d, hn::Ge(x, y)); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { return hn::VecFromMask(d, hn::Ge(x, y)); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_less_than_or_equal(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto d, auto x, auto y) { return hn::VecFromMask(d, hn::Le(x, y)); });
+    return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { return hn::VecFromMask(d, hn::Le(x, y)); });
 }
 
 // --- rounding (float lanes; integer lanes are identity) ---
@@ -316,28 +321,28 @@ static inline V round_sign(V rounded, V input) {
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_ceiling(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return round_sign(hn::Ceil(x), x);
+    return map1<T, N>(a, [](tag_t<T, N>, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return round_sign(hn::Ceil(x), x);
         else return x;
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_floor(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return round_sign(hn::Floor(x), x);
+    return map1<T, N>(a, [](tag_t<T, N>, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return round_sign(hn::Floor(x), x);
         else return x;
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_round(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return round_sign(hn::Round(x), x);
+    return map1<T, N>(a, [](tag_t<T, N>, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return round_sign(hn::Round(x), x);
         else return x;
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_round_away(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
         // The predecessor of 0.5 moves exact ties across the integer
         // boundary without also moving the representable value below a tie.
         constexpr T bias = T(0.5) - std::numeric_limits<T>::epsilon() * T(0.25);
@@ -346,8 +351,8 @@ static inline Dn2CppVec<N> vec_round_away(const Dn2CppVec<N>& a) {
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_truncate(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return round_sign(hn::Trunc(x), x);
+    return map1<T, N>(a, [](tag_t<T, N>, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return round_sign(hn::Trunc(x), x);
         else return x;
     });
 }
@@ -355,34 +360,34 @@ static inline Dn2CppVec<N> vec_truncate(const Dn2CppVec<N>& a) {
 // --- category predicates -> all-ones-lane mask (the covered subset) ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_zero(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) { return hn::VecFromMask(d, hn::Eq(x, hn::Zero(d))); });
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) { return hn::VecFromMask(d, hn::Eq(x, hn::Zero(d))); });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_nan(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsNaN(x));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsNaN(x));
         else { (void)x; return hn::Zero(d); }   // an integer is never NaN
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_finite(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsFinite(x));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsFinite(x));
         else return hn::VecFromMask(d, hn::Eq(x, x));   // every integer is finite (all-ones)
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_infinity(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsInf(x));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsInf(x));
         else { (void)x; return hn::Zero(d); }
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_negative(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsNegative(x));         // sign bit (-0 counts)
-        else if constexpr (std::is_signed<T>::value) return hn::VecFromMask(d, hn::Lt(x, hn::Zero(d)));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::IsNegative(x));         // sign bit (-0 counts)
+        else DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) return hn::VecFromMask(d, hn::Lt(x, hn::Zero(d)));
         else { (void)x; return hn::Zero(d); }
     });
 }
@@ -520,7 +525,7 @@ static inline Dn2CppVec<N> vec_convert(const Dn2CppVec<N>& v) {
     for (size_t i = 0; i < total; i += step) {
         auto x = hn::LoadU(dfrom, reinterpret_cast<const lane_t<TFrom>*>(v.b) + i);
         auto dst = reinterpret_cast<lane_t<TTo>*>(r.b) + i;
-        if constexpr (Indefinite) {
+        DN2CPP_IF_CONSTEXPR (Indefinite) {
             // Map even unordered inputs to the exactly representable lower bound
             // before conversion. A raw out-of-range cast can be undefined.
             constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
@@ -529,7 +534,7 @@ static inline Dn2CppVec<N> vec_convert(const Dn2CppVec<N>& v) {
             hn::StoreU(hn::ConvertInRangeTo(dto, x), dto, dst);
         } else {
             // Highway saturates overflow but leaves NaN target-dependent.
-            if constexpr (std::is_floating_point<TFrom>::value)
+            DN2CPP_IF_CONSTEXPR (std::is_floating_point<TFrom>::value)
                 x = hn::IfThenZeroElse(hn::IsNaN(x), x);
             hn::StoreU(hn::ConvertTo(dto, x), dto, dst);
         }
@@ -567,7 +572,6 @@ static inline Dn2CppVec<16> vec_shuffle_bytes(const Dn2CppVec<16>& v, const Dn2C
     hn::StoreU(hn::IfThenElseZero(in_range, hn::TableLookupBytes(hn::LoadU(d, v.b), idx)), d, r.b);
     return r;
 }
-#endif
 
 // --- widening promotion: low / high half of TSrc lanes -> double-width TDst lanes ---
 // PromoteLowerTo/PromoteUpperTo need the source vector to hold 2*Lanes(ddst)
@@ -577,7 +581,7 @@ static inline Dn2CppVec<16> vec_shuffle_bytes(const Dn2CppVec<16>& v, const Dn2C
 // loop -- calling the scalar helper would recurse back through its prologue.
 template <class TSrc, class TDst, int N>
 static inline Dn2CppVec<N> vec_widen_lower(const Dn2CppVec<N>& v) {
-    if constexpr (hn::Lanes(hn::CappedTag<lane_t<TSrc>, (size_t)(N / (int)sizeof(TSrc))>()) ==
+    DN2CPP_IF_CONSTEXPR (hn::Lanes(hn::CappedTag<lane_t<TSrc>, (size_t)(N / (int)sizeof(TSrc))>()) ==
                   (size_t)(N / (int)sizeof(TSrc))) {
         Dn2CppVec<N> r;
         const hn::CappedTag<lane_t<TSrc>, (size_t)(N / (int)sizeof(TSrc))> dsrc;
@@ -597,7 +601,7 @@ static inline Dn2CppVec<N> vec_widen_lower(const Dn2CppVec<N>& v) {
 }
 template <class TSrc, class TDst, int N>
 static inline Dn2CppVec<N> vec_widen_upper(const Dn2CppVec<N>& v) {
-    if constexpr (hn::Lanes(hn::CappedTag<lane_t<TSrc>, (size_t)(N / (int)sizeof(TSrc))>()) ==
+    DN2CPP_IF_CONSTEXPR (hn::Lanes(hn::CappedTag<lane_t<TSrc>, (size_t)(N / (int)sizeof(TSrc))>()) ==
                   (size_t)(N / (int)sizeof(TSrc))) {
         Dn2CppVec<N> r;
         const hn::CappedTag<lane_t<TSrc>, (size_t)(N / (int)sizeof(TSrc))> dsrc;
@@ -616,10 +620,12 @@ static inline Dn2CppVec<N> vec_widen_upper(const Dn2CppVec<N>& v) {
     }
 }
 
+#endif // HWY_TARGET != HWY_SCALAR
+
 // Integer lanes use the managed division checks in dn2cpp_vec_divide.
 template <class T, int N>
 static inline Dn2CppVec<N> vec_divide(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    return map2<T, N>(a, b, [](auto, auto x, auto y) { return hn::Div(x, y); });
+    return map2<T, N>(a, b, [](tag_t<T, N>, vec_t<T, N> x, vec_t<T, N> y) { return hn::Div(x, y); });
 }
 
 // --- saturating add/sub. float = plain add/sub (no clamp); 8/16-bit int = native
@@ -627,10 +633,10 @@ static inline Dn2CppVec<N> vec_divide(const Dn2CppVec<N>& a, const Dn2CppVec<N>&
 //     The scalar path mirrors dn2cpp_sat_add_int / _sub_int bit-for-bit. ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_add_saturate(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    if constexpr (std::is_floating_point<T>::value) {
-        return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Add(x, y); });
-    } else if constexpr (sizeof(T) <= 2) {
-        return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::SaturatedAdd(x, y); });
+    DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) {
+        return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Add(x, y); });
+    } else DN2CPP_IF_CONSTEXPR (sizeof(T) <= 2) {
+        return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::SaturatedAdd(x, y); });
     } else {
         Dn2CppVec<N> r;
         const int lanes = N / (int)sizeof(T);
@@ -641,10 +647,10 @@ static inline Dn2CppVec<N> vec_add_saturate(const Dn2CppVec<N>& a, const Dn2CppV
         T* rr = reinterpret_cast<T*>(r.b);
         for (int i = 0; i < lanes; ++i) {
             T av = ra[i], bv = rb[i];
-            if constexpr (std::is_signed<T>::value) {
+            DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) {
                 if (bv >= 0) { if (av > (T)(mx - bv)) { rr[i] = mx; continue; } }
                 else         { if (av < (T)(mn - bv)) { rr[i] = mn; continue; } }
-                using U = std::make_unsigned_t<T>;
+                using U = Dn2CppLaneBits<T>;
                 rr[i] = (T)((U)av + (U)bv);
             } else {
                 T s = (T)(av + bv);
@@ -656,10 +662,10 @@ static inline Dn2CppVec<N> vec_add_saturate(const Dn2CppVec<N>& a, const Dn2CppV
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_subtract_saturate(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
-    if constexpr (std::is_floating_point<T>::value) {
-        return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::Sub(x, y); });
-    } else if constexpr (sizeof(T) <= 2) {
-        return map2<T, N>(a, b, [](auto d, auto x, auto y) { (void)d; return hn::SaturatedSub(x, y); });
+    DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) {
+        return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::Sub(x, y); });
+    } else DN2CPP_IF_CONSTEXPR (sizeof(T) <= 2) {
+        return map2<T, N>(a, b, [](tag_t<T, N> d, vec_t<T, N> x, vec_t<T, N> y) { (void)d; return hn::SaturatedSub(x, y); });
     } else {
         Dn2CppVec<N> r;
         const int lanes = N / (int)sizeof(T);
@@ -670,10 +676,10 @@ static inline Dn2CppVec<N> vec_subtract_saturate(const Dn2CppVec<N>& a, const Dn
         T* rr = reinterpret_cast<T*>(r.b);
         for (int i = 0; i < lanes; ++i) {
             T av = ra[i], bv = rb[i];
-            if constexpr (std::is_signed<T>::value) {
+            DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) {
                 if (bv >= 0) { if (av < (T)(mn + bv)) { rr[i] = mn; continue; } }
                 else         { if (av > (T)(mx + bv)) { rr[i] = mx; continue; } }
-                using U = std::make_unsigned_t<T>;
+                using U = Dn2CppLaneBits<T>;
                 rr[i] = (T)((U)av - (U)bv);
             } else {
                 rr[i] = av < bv ? (T)0 : (T)(av - bv);
@@ -686,23 +692,23 @@ static inline Dn2CppVec<N> vec_subtract_saturate(const Dn2CppVec<N>& a, const Dn
 // --- remaining category predicates -> all-ones-lane mask ---
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_positive(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::Not(hn::IsNegative(x)));   // sign bit clear (complement of IsNegative)
-        else if constexpr (std::is_signed<T>::value) return hn::VecFromMask(d, hn::Ge(x, hn::Zero(d)));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::Not(hn::IsNegative(x)));   // sign bit clear (complement of IsNegative)
+        else DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) return hn::VecFromMask(d, hn::Ge(x, hn::Zero(d)));
         else return hn::VecFromMask(d, hn::Eq(x, x));   // every unsigned lane is positive (all-ones)
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_positive_infinity(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::Eq(x, hn::Set(d, std::numeric_limits<T>::infinity())));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::Eq(x, hn::Set(d, std::numeric_limits<T>::infinity())));
         else { (void)x; return hn::Zero(d); }
     });
 }
 template <class T, int N>
 static inline Dn2CppVec<N> vec_is_negative_infinity(const Dn2CppVec<N>& a) {
-    return map1<T, N>(a, [](auto d, auto x) {
-        if constexpr (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::Eq(x, hn::Set(d, -std::numeric_limits<T>::infinity())));
+    return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
+        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) return hn::VecFromMask(d, hn::Eq(x, hn::Set(d, -std::numeric_limits<T>::infinity())));
         else { (void)x; return hn::Zero(d); }
     });
 }

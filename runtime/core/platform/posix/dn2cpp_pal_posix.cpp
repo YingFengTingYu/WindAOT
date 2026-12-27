@@ -332,6 +332,11 @@ int32_t dn2cpp_pal_default_locale_name(char* buf, size_t size)
 #endif
 }
 
+int32_t dn2cpp_pal_user_ui_locale_name(char*, size_t)
+{
+    return 0; // CoreLib uses the default culture on Unix.
+}
+
 int32_t dn2cpp_pal_numeric_fallback_locale_name(char* buf, size_t size)
 {
     if (buf == nullptr || size == 0)

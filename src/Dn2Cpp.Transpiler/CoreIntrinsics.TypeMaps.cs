@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Reflection.Metadata;
 
 namespace Dn2Cpp;
@@ -166,6 +167,99 @@ internal static class CoreIntrinsicTypeMaps
         bool exactDeclaration, bool exactSignature) =>
         assembly == "System.Private.CoreLib" && owner == "System.Globalization.CultureInfo"
         && name == "VerifyCultureName" && exactDeclaration && exactSignature;
+
+    internal static bool IsArrayMismatchThrow(MetadataReader reader, MethodDefinitionHandle handle)
+    {
+        if (handle.IsNil || !reader.IsAssembly ||
+            !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Private.CoreLib")) return false;
+        var method = reader.GetMethodDefinition(handle);
+        var type = reader.GetTypeDefinition(method.GetDeclaringType());
+        var sig = reader.GetBlobReader(method.Signature);
+        return reader.StringComparer.Equals(type.Namespace, "System") && reader.StringComparer.Equals(type.Name, "ThrowHelper")
+            && type.GetDeclaringType().IsNil && type.GetGenericParameters().Count == 0
+            && reader.StringComparer.Equals(method.Name, "ThrowArrayTypeMismatchException")
+            && method.Attributes == (MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig)
+            && method.ImplAttributes == MethodImplAttributes.IL && method.RelativeVirtualAddress != 0
+            && method.GetGenericParameters().Count == 0 && sig.RemainingBytes == 3 && sig.ReadByte() == 0
+            && sig.ReadByte() == 0 && sig.ReadByte() == (byte)SignatureTypeCode.Void;
+    }
+
+    internal static bool IsCultureIdentityName(string name) =>
+        name is "get_Parent" or "get_EnglishName" or "get_UseUserOverride" or "GetCultureInfo" or "get_CachedCulturesByName";
+
+    internal static bool IsCultureIdentityMethod(MetadataReader reader, MethodDefinitionHandle handle, string name)
+    {
+        if (!IsCultureIdentityName(name) || handle.IsNil || !reader.IsAssembly
+            || !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Private.CoreLib")) return false;
+        var method = reader.GetMethodDefinition(handle);
+        var owner = method.GetDeclaringType();
+        var type = reader.GetTypeDefinition(owner);
+        bool lookup = name == "GetCultureInfo";
+        bool cache = name == "get_CachedCulturesByName";
+        var attributes = MethodAttributes.Public | MethodAttributes.HideBySig |
+            (lookup ? MethodAttributes.Static : MethodAttributes.SpecialName);
+        if (cache) attributes = MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName;
+        if (name is "get_Parent" or "get_EnglishName")
+            attributes |= MethodAttributes.Virtual | MethodAttributes.NewSlot;
+        if (!type.GetDeclaringType().IsNil || type.GetGenericParameters().Count != 0
+            || !reader.StringComparer.Equals(type.Name, "CultureInfo")
+            || !reader.StringComparer.Equals(type.Namespace, "System.Globalization")
+            || !reader.StringComparer.Equals(method.Name, name) || method.Attributes != attributes
+            || method.GetGenericParameters().Count != 0 || method.ImplAttributes != MethodImplAttributes.IL
+            || method.RelativeVirtualAddress == 0) return false;
+        var signature = reader.GetBlobReader(method.Signature);
+        if (signature.RemainingBytes < 3 || signature.ReadByte() != (lookup || cache ? 0 : 0x20)
+            || signature.ReadByte() != (lookup ? 2 : 0)) return false;
+        if (cache)
+        {
+            if (signature.ReadByte() != (byte)SignatureTypeCode.GenericTypeInstance ||
+                signature.ReadByte() != (byte)SignatureTypeKind.Class ||
+                signature.ReadTypeHandle() is not { Kind: HandleKind.TypeDefinition } token) return false;
+            var dictionary = reader.GetTypeDefinition((TypeDefinitionHandle)token);
+            return reader.StringComparer.Equals(dictionary.Namespace, "System.Collections.Generic")
+                && reader.StringComparer.Equals(dictionary.Name, "Dictionary`2") && dictionary.GetDeclaringType().IsNil
+                && signature.ReadByte() == 2 && signature.ReadByte() == (byte)SignatureTypeCode.String
+                && signature.ReadByte() == (byte)SignatureTypeKind.Class && signature.ReadTypeHandle() == owner
+                && signature.RemainingBytes == 0;
+        }
+        if (name is "get_EnglishName" or "get_UseUserOverride")
+            return signature.RemainingBytes == 1 && signature.ReadByte() ==
+                (byte)(name == "get_EnglishName" ? SignatureTypeCode.String : SignatureTypeCode.Boolean);
+        if (signature.ReadByte() != (byte)SignatureTypeKind.Class || signature.ReadTypeHandle() != owner)
+            return false;
+        return lookup ? signature.RemainingBytes == 2 && signature.ReadByte() == (byte)SignatureTypeCode.String
+            && (SignatureTypeCode)signature.ReadByte() is SignatureTypeCode.Boolean or SignatureTypeCode.String
+            : signature.RemainingBytes == 0;
+    }
+
+    internal static bool IsUICultureName(string name) =>
+        name is "get_CurrentUICulture" or "get_UserDefaultUICulture" or "InitializeUserDefaultUICulture";
+
+    internal static bool IsUICultureMethod(MetadataReader reader, MethodDefinitionHandle handle, string name)
+    {
+        if (!IsUICultureName(name) || handle.IsNil || !reader.IsAssembly
+            || !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Private.CoreLib"))
+            return false;
+        var method = reader.GetMethodDefinition(handle);
+        var type = reader.GetTypeDefinition(method.GetDeclaringType());
+        var flags = name switch
+        {
+            "get_CurrentUICulture" => MethodAttributes.Public | MethodAttributes.SpecialName,
+            "get_UserDefaultUICulture" => MethodAttributes.Assembly | MethodAttributes.SpecialName,
+            _ => MethodAttributes.Private,
+        };
+        if (!reader.StringComparer.Equals(type.Namespace, "System.Globalization")
+            || !reader.StringComparer.Equals(type.Name, "CultureInfo") || !type.GetDeclaringType().IsNil
+            || type.GetGenericParameters().Count != 0 || method.GetGenericParameters().Count != 0
+            || !reader.StringComparer.Equals(method.Name, name)
+            || method.Attributes != (flags | MethodAttributes.Static | MethodAttributes.HideBySig)
+            || method.ImplAttributes != MethodImplAttributes.IL || method.RelativeVirtualAddress == 0)
+            return false;
+        var signature = reader.GetBlobReader(method.Signature);
+        return signature.RemainingBytes >= 4 && signature.ReadByte() == 0 && signature.ReadByte() == 0
+            && signature.ReadByte() == (byte)SignatureTypeKind.Class
+            && signature.ReadTypeHandle() == method.GetDeclaringType() && signature.RemainingBytes == 0;
+    }
 
     public static bool IsSearchValuesShuffleMethod(string? assembly, string? owner, string name,
         bool exactDeclaration, bool exactSignature) =>
@@ -354,13 +448,6 @@ internal static class CoreIntrinsicTypeMaps
         // semantics. Dropping this row transpiles and runs — the route to take if ParamName
         // and the full argument formatting ever need to be exact.
         "System.ThrowHelper",
-        // The resource-string accessor the BCL routes every exception message through. Its
-        // real bodies pull in ResourceManager + CultureInfo; the intrinsic instead recovers
-        // the real English text from the assembly's embedded .resources blob at transpile
-        // time (ResourceStrings / Compilation.SrResourceText), folds it in as a literal,
-        // and lowers SR.Format onto the string.Format engine — so the message text is the
-        // real one while that IL never enters the tree.
-        "System.SR",
         // The non-generic async/await BCL types (the generic ones — Task<T>,
         // AsyncTaskMethodBuilder<T>, TaskAwaiter<T> — are matched by their
         // arity-stripped name via the Task-family map below). Their real bodies
@@ -447,13 +534,12 @@ internal static class CoreIntrinsicTypeMaps
         // Data-parallel loops (For/ForEach/Invoke) on a real per-call OS-thread fan-out
         // with a deterministic join barrier, lowered to dn2cpp_parallel_* helpers; the real
         // body is the TPL partitioner/scheduler. ParallelLoopResult is the value struct
-        // For/ForEach return. ParallelOptions holds only MaxDegreeOfParallelism
-        // (CancellationToken/TaskScheduler are a carve-out) and is built at newobj.
+        // For/ForEach return. ParallelOptions keeps its framework constructor,
+        // accessors and validation when the Parallel assembly is available.
         // ParallelLoopState has no public constructor, so every member dispatches through
         // runtime helper calls and needs no newobj intercept.
         "System.Threading.Tasks.Parallel",
         "System.Threading.Tasks.ParallelLoopResult",
-        "System.Threading.Tasks.ParallelOptions",
         "System.Threading.Tasks.ParallelLoopState",
         // System.Threading.Thread — real OS threads (std::thread). new Thread(...) is
         // intercepted at newobj; Start/Join/Sleep/Yield/CurrentThread/ManagedThreadId/

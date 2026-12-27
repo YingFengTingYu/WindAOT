@@ -1,7 +1,7 @@
 # Vendored zlib
 
 This directory is a **vendored subset** of classic zlib, compiled directly
-into the dn2cpp runtime (IL2CPP-style) to back `System.IO.Compression`'s
+into the dn2cpp runtime to back `System.IO.Compression`'s
 `DeflateStream`/`GZipStream` native P/Invoke surface
 (`libSystem.IO.Compression.Native`'s `CompressionNative_*` entry points; see
 `runtime/core/intrinsics/dn2cpp_zlib_native.cpp`).

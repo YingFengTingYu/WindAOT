@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="../Base/RootBase.csproj" Aliases="real" />
-    <ProjectReference Include="../Decoy/RootDecoy.csproj" Aliases="decoy" />
-  </ItemGroup>
-</Project>

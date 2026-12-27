@@ -844,8 +844,8 @@ static void** dn2cpp_pinvoke_alloc_ptrarr(int32_t n)
     return static_cast<void**>(dn2cpp_alloc(static_cast<size_t>(n > 0 ? n : 1) * sizeof(void*)));
 }
 
-template <auto Encode>
-static void** dn2cpp_pinvoke_strarr_to_native(Dn2CppArrayRef* arr, int32_t copyIn)
+template <class Encoder>
+static void** dn2cpp_pinvoke_strarr_to_native(Dn2CppArrayRef* arr, int32_t copyIn, Encoder Encode)
 {
     if (arr == nullptr)
         return nullptr;
@@ -861,17 +861,17 @@ static void** dn2cpp_pinvoke_strarr_to_native(Dn2CppArrayRef* arr, int32_t copyI
 
 void** dn2cpp_pinvoke_strarr_to_utf8(Dn2CppArrayRef* arr, int32_t copyIn)
 {
-    return dn2cpp_pinvoke_strarr_to_native<dn2cpp_pinvoke_str_to_utf8>(arr, copyIn);
+    return dn2cpp_pinvoke_strarr_to_native(arr, copyIn, dn2cpp_pinvoke_str_to_utf8);
 }
 
 void** dn2cpp_pinvoke_strarr_to_utf16(Dn2CppArrayRef* arr, int32_t copyIn)
 {
-    return dn2cpp_pinvoke_strarr_to_native<dn2cpp_pinvoke_str_to_utf16>(arr, copyIn);
+    return dn2cpp_pinvoke_strarr_to_native(arr, copyIn, dn2cpp_pinvoke_str_to_utf16);
 }
 
 void** dn2cpp_pinvoke_strarr_to_ansi(Dn2CppArrayRef* arr, int32_t copyIn)
 {
-    return dn2cpp_pinvoke_strarr_to_native<dn2cpp_pinvoke_str_to_ansi>(arr, copyIn);
+    return dn2cpp_pinvoke_strarr_to_native(arr, copyIn, dn2cpp_pinvoke_str_to_ansi);
 }
 
 // A GC-allocated snapshot of a P/Invoke pointer-array's contents, taken just before the
@@ -903,21 +903,14 @@ static void dn2cpp_pinvoke_strarr_from_native(Dn2CppArrayRef* arr, void** buf, v
         Char* p = static_cast<Char*>(buf[i]);
         if (p == nullptr)
         {
-            if constexpr (std::is_same_v<Char, char16_t>)
+            if (std::is_same<Char, char16_t>::value)
                 arr->data[i] = nullptr;
             else
                 dn2cpp_gc_store_ref(&arr->data[i], static_cast<Dn2CppObject*>(nullptr));
             continue;
         }
 
-        int32_t len = 0;
-        if constexpr (std::is_same_v<Char, char16_t>)
-        {
-            while (p[len] != u'\0')
-                len++;
-        }
-        else
-            len = static_cast<int32_t>(std::strlen(p));
+        const int32_t len = static_cast<int32_t>(std::char_traits<Char>::length(p));
         dn2cpp_gc_store_ref(&arr->data[i], reinterpret_cast<Dn2CppObject*>(Decode(p, len)));
         if (inbuf == nullptr || p != inbuf[i])
             std::free(p);
@@ -1042,7 +1035,7 @@ void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName)
         dn2cpp_throw_argument_null_param("name");
     int32_t n = dn2cpp_string_to_utf8(symbolName, nullptr, 0);
     std::string narrow(static_cast<size_t>(n), '\0');
-    dn2cpp_string_to_utf8(symbolName, narrow.data(), n);
+    dn2cpp_string_to_utf8(symbolName, &narrow[0], n);
 #ifdef _WIN32
     return reinterpret_cast<void*>(::GetProcAddress(static_cast<HMODULE>(handle), narrow.c_str()));
 #else
@@ -1070,7 +1063,7 @@ static std::string dn2cpp_native_utf8(Dn2CppString* value)
     int32_t n = dn2cpp_string_to_utf8(value, nullptr, 0);
     std::string result(static_cast<size_t>(n), '\0');
     if (n > 0)
-        dn2cpp_string_to_utf8(value, result.data(), n);
+        dn2cpp_string_to_utf8(value, &result[0], n);
     return result;
 }
 
@@ -1095,7 +1088,7 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
         return nullptr;
     std::wstring wide(static_cast<size_t>(chars), L'\0');
     ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.c_str(),
-        static_cast<int>(name.size()), wide.data(), chars);
+        static_cast<int>(name.size()), &wide[0], chars);
     return static_cast<void*>(::LoadLibraryExW(wide.c_str(), nullptr,
         static_cast<DWORD>(flags)));
 #else
@@ -1199,16 +1192,14 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
                 if (exactFlags == 0)
                     exactFlags = LOAD_WITH_ALTERED_SEARCH_PATH;
 #endif
-                if (void* handle = dn2cpp_native_load_exact(base + candidate, exactFlags);
-                    handle != nullptr)
+                if (void* handle = dn2cpp_native_load_exact(base + candidate, exactFlags))
                     return handle;
             }
     }
     if (assemblyOnly)
         return nullptr;
     for (const std::string& candidate : candidates)
-        if (void* handle = dn2cpp_native_load_exact(candidate, loaderFlags);
-            handle != nullptr)
+        if (void* handle = dn2cpp_native_load_exact(candidate, loaderFlags))
             return handle;
     return nullptr;
 }
@@ -1292,7 +1283,7 @@ void dn2cpp_native_library_free(void* handle)
 }
 
 void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
-    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue)
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling)
 {
     Dn2CppObject* resolver = nullptr;
     Dn2CppPInvokeResolverInvoke invoke = nullptr;
@@ -1318,9 +1309,16 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
         handle = dn2cpp_native_library_load_name(moduleName, 1,
             searchPathHasValue, searchPathValue);
 #ifdef _WIN32
-    void* symbol = reinterpret_cast<void*>(::GetProcAddress(
-        static_cast<HMODULE>(handle), entryPoint));
+    auto lookup = [handle](const char* name) {
+        return reinterpret_cast<void*>(::GetProcAddress(static_cast<HMODULE>(handle), name));
+    };
+    void* symbol = spelling == 1 ? lookup((std::string(entryPoint) + "W").c_str()) : nullptr;
+    if (!symbol)
+        symbol = lookup(entryPoint);
+    if (!symbol && spelling == 2)
+        symbol = lookup((std::string(entryPoint) + "A").c_str());
 #else
+    (void)spelling;
     void* symbol = ::dlsym(handle, entryPoint);
 #endif
     if (symbol == nullptr)

@@ -16,7 +16,14 @@ internal sealed partial class Compilation
             while (type.Element is { } element) type = element;
             string? ownerName = type.Class?.FullName;
             if (type.Kind == TypeKind.Primitive)
-                ownerName = type.Primitive switch { PrimitiveTypeCode.Int32 => "System.Int32", PrimitiveTypeCode.Single => "System.Single", PrimitiveTypeCode.Double => "System.Double", _ => null };
+                ownerName = type.Primitive switch
+                {
+                    PrimitiveTypeCode.Char => "System.Char",
+                    PrimitiveTypeCode.Int32 => "System.Int32",
+                    PrimitiveTypeCode.Single => "System.Single",
+                    PrimitiveTypeCode.Double => "System.Double",
+                    _ => null,
+                };
             if (ScalarNumericLeafContract.IsCandidate(ownerName, name))
                 throw new NotSupportedException("Scalar numeric leaf requires an unmodified declaring type");
             return null;

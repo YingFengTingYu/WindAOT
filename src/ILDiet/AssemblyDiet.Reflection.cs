@@ -33,6 +33,12 @@ internal sealed partial class AssemblyDiet
 
     private readonly HashSet<PropertyDefinition> _rowOnlyProperties = new();
 
+    // Analysis still sees the original, unmodified methods. A property which
+    // already has no accessors can only contribute its row, even when all
+    // members are selected. The original signature is checked before writing.
+    private static bool HasPropertyAccessors(PropertyDefinition property) =>
+        property.GetMethod is not null || property.SetMethod is not null || property.HasOtherMethods;
+
     private void KeepPropertyRow(PropertyDefinition property, bool allowAccessorless = false)
     {
         if (_passiveAttributeMetadataDepth == 0) ReplayPassiveBindings(property);
@@ -50,7 +56,7 @@ internal sealed partial class AssemblyDiet
             foreach (var parameter in property.Parameters) MarkSignatureType(parameter.ParameterType);
             return;
         }
-        if (allowAccessorless) _rowOnlyProperties.Add(property);
+        if (allowAccessorless || !HasPropertyAccessors(property)) _rowOnlyProperties.Add(property);
         // Losing an unused setter would turn a writable guard into a read-only one.
         if (property.GetMethod is { IsStatic: true } && property.SetMethod is { } setter
             && HasAttribute(property, FeatureGuardMetadata.AttributeName))
@@ -69,7 +75,7 @@ internal sealed partial class AssemblyDiet
     private void KeepPropertySignature(PropertyDefinition property)
     {
         KeepPropertyRow(property);
-        _rowOnlyProperties.Remove(property);
+        if (HasPropertyAccessors(property)) _rowOnlyProperties.Remove(property);
         if (property.GetMethod is not null) KeepMethodSignature(property.GetMethod);
         if (property.SetMethod is not null) KeepMethodSignature(property.SetMethod);
         foreach (var method in property.OtherMethods) KeepMethodSignature(method);

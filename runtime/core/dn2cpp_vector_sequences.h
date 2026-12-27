@@ -5,7 +5,7 @@ static inline Dn2CppVec<N> dn2cpp_vec_create_sequence(T start, T step) {
     const auto indices = dn2cpp_vec_create_indices<T, N>();
     const auto steps = dn2cpp_vec_create_broadcast<T, N>(step);
     const auto starts = dn2cpp_vec_create_broadcast<T, N>(start);
-    if constexpr (std::is_floating_point_v<T>) {
+    DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) {
         // CoreLib rounds the product before adding start, including at index zero.
         return dn2cpp_vec_multiply_add_estimate<T, N>(indices, steps, starts);
     } else {
@@ -13,19 +13,31 @@ static inline Dn2CppVec<N> dn2cpp_vec_create_sequence(T start, T step) {
     }
 }
 
-template <class T, int N>
-static inline Dn2CppVec<N> dn2cpp_vec_create_harmonic_sequence(T start, T step) {
-    if constexpr (!DN2CPP_SIMD_HW_ACCEL && std::is_floating_point_v<T> && N > sizeof(Dn2CppVector128)) {
+template<class T, int N, bool Split = (!DN2CPP_SIMD_HW_ACCEL && std::is_floating_point<T>::value &&
+                                        N > sizeof(Dn2CppVector128))>
+struct Dn2CppHarmonicSequence {
+    static Dn2CppVec<N> create(T start, T step) {
+        return dn2cpp_vec_divide<T, N>(dn2cpp_vec_create_broadcast<T, N>(1),
+                                       dn2cpp_vec_create_sequence<T, N>(start, step));
+    }
+};
+
+template<class T, int N>
+struct Dn2CppHarmonicSequence<T, N, true> {
+    static Dn2CppVec<N> create(T start, T step) {
         // CoreLib rounds each upper-half start before applying local lane indices.
         constexpr int halfBytes = N / 2;
         volatile T offset = static_cast<T>(halfBytes / sizeof(T)) * step;
         const T upperStart = start + offset;
-        const auto lower = dn2cpp_vec_create_harmonic_sequence<T, halfBytes>(start, step);
-        const auto upper = dn2cpp_vec_create_harmonic_sequence<T, halfBytes>(upperStart, step);
+        const auto lower = Dn2CppHarmonicSequence<T, halfBytes>::create(start, step);
+        const auto upper = Dn2CppHarmonicSequence<T, halfBytes>::create(upperStart, step);
         return dn2cpp_vec_with_upper<T, N>(dn2cpp_vec_widen_bytes(lower), upper);
     }
-    return dn2cpp_vec_divide<T, N>(dn2cpp_vec_create_broadcast<T, N>(1),
-                                   dn2cpp_vec_create_sequence<T, N>(start, step));
+};
+
+template <class T, int N>
+static inline Dn2CppVec<N> dn2cpp_vec_create_harmonic_sequence(T start, T step) {
+    return Dn2CppHarmonicSequence<T, N>::create(start, step);
 }
 
 template <class T, int N>
@@ -40,15 +52,15 @@ template <class T, int N>
 static inline Dn2CppVec<N> dn2cpp_vec_create_geometric_sequence(T initial, T multiplier) {
     Dn2CppVec<N> result;
     constexpr int count = N / sizeof(T);
-    if constexpr (std::is_floating_point_v<T>) {
+    DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) {
         // Each power rounds independently. Repeated multiplication also changes
         // which lanes overflow when initial is small.
         for (int i = 0; i < count; ++i)
             dn2cpp_vec_set<T>(result, i, initial * std::pow(multiplier, static_cast<T>(i)));
     } else {
         // Widen narrow lanes to avoid promotion of uint16_t * uint16_t to signed int.
-        using Bits = std::make_unsigned_t<T>;
-        using Product = std::conditional_t<(sizeof(T) < sizeof(uint32_t)), uint32_t, Bits>;
+        using Bits = Dn2CppLaneBits<T>;
+        using Product = typename std::conditional<(sizeof(T) < sizeof(uint32_t)), uint32_t, Bits>::type;
         Product value = static_cast<Product>(initial);
         for (int i = 0; i < count; ++i) {
             dn2cpp_vec_set<Bits>(result, i, static_cast<Bits>(value));
@@ -70,7 +82,7 @@ static inline Dn2CppVec<N> dn2cpp_vec_concat(const Dn2CppVec<N>& left, const Dn2
 template <class T, int N, bool Upper>
 static inline Dn2CppVec<N> dn2cpp_vec_zip(const Dn2CppVec<N>& left, const Dn2CppVec<N>& right) {
     constexpr int half = N / sizeof(T) / 2;
-    if constexpr (half == 0) {
+    DN2CPP_IF_CONSTEXPR (half == 0) {
         return left;
     } else {
 #if defined(DN2CPP_USE_HIGHWAY)
@@ -93,7 +105,7 @@ static inline Dn2CppVec<N> dn2cpp_vec_zip(const Dn2CppVec<N>& left, const Dn2Cpp
 template <class T, int N, bool Odd>
 static inline Dn2CppVec<N> dn2cpp_vec_unzip(const Dn2CppVec<N>& left, const Dn2CppVec<N>& right) {
     constexpr int half = N / sizeof(T) / 2;
-    if constexpr (half == 0) {
+    DN2CPP_IF_CONSTEXPR (half == 0) {
         return Odd ? Dn2CppVec<N>{} : left;
     } else {
         Dn2CppVec<N> result;

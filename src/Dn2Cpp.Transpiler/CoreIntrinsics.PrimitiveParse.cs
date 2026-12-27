@@ -39,9 +39,10 @@ internal static partial class CoreIntrinsics
     }
 
     internal static bool IsPrimitiveParseSlotCandidate(MethodInfo method) => PrimitiveParseContract.IsSlot(method.Name)
-        && method.Module.Owner.GenericDefFullName(method.DeclaringClass) is "System.Numerics.INumberBase" or "System.ISpanParsable"
+        && method.Module.Owner.GenericDefFullName(method.DeclaringClass) is "System.Numerics.INumberBase"
+            or "System.ISpanParsable" or "System.IParsable" or "System.IUtf8SpanParsable"
         && method.Signature.ParameterTypes.Length != 0
-        && PrimitiveParseInput(method.Signature.ParameterTypes[0]) is PrimitiveParseContract.Input.Chars or PrimitiveParseContract.Input.Bytes;
+        && PrimitiveParseInput(method.Signature.ParameterTypes[0]) != PrimitiveParseContract.Input.None;
 
     internal static bool IsPrimitiveParseTarget(MethodInfo method, bool isTry, PrimitiveParseContract.Input input, bool styles)
     {
@@ -67,10 +68,7 @@ internal static partial class CoreIntrinsics
     private static bool IsPrimitiveParseBodyCandidate(MethodInfo method) =>
         PrimitiveParseContract.IsBodyCandidate(method.DeclaringClass.FullName, method.Name, method.Attributes,
             PrimitiveParseContract.IsFormatHelper(method.DeclaringClass.FullName, method.Name)
-                ? method.Signature.ParameterTypes.Length : -1,
-            PrimitiveParseContract.IsCharNumber(method.DeclaringClass.FullName, method.Name)
-                && method.Signature.ParameterTypes is [var input, ..]
-                && ParsePrimitive(input, PrimitiveTypeCode.String));
+                ? method.Signature.ParameterTypes.Length : -1);
 
     internal static bool IsPrimitiveParseBody(MethodInfo method)
     {
@@ -88,10 +86,10 @@ internal static partial class CoreIntrinsics
         bool inner = PrimitiveParseContract.IsSlot(method.Name);
         bool styles = method.Name == PrimitiveParseContract.CharName(true, "Parse")
             || method.Name == PrimitiveParseContract.CharName(true, "TryParse");
-        bool isTry = method.Name == "TryParse" || method.Name == PrimitiveParseContract.CharName(true, "TryParse")
-            || method.Name == PrimitiveParseContract.CharName(false, "TryParse");
+        bool isTry = method.Name == "TryParse" || method.Name.EndsWith(".TryParse", StringComparison.Ordinal);
         return IsScalarNumericLeafOwner(owner)
-            && IsPrimitiveParseSignature(method.Signature, isTry, PrimitiveTypeCode.Char, PrimitiveParseContract.Input.Chars, styles, !inner);
+            && method.Signature.ParameterTypes is [var first, ..]
+            && IsPrimitiveParseSignature(method.Signature, isTry, PrimitiveTypeCode.Char, PrimitiveParseInput(first), styles, !inner);
     }
 
     internal static void ValidatePrimitiveParseBody(MethodInfo method)

@@ -60,8 +60,8 @@ to verify that the checked-in blobs still match without rewriting them.
 
 ## Platform / intrinsics
 
-- `platform.h` load/store macros → `Unsafe.ReadUnaligned<T>` / `Unsafe.WriteUnaligned<T>`
-  (little-endian is assumed and asserted at init; every dn2cpp target is LE).
+- `platform.h` load/store macros → `Unsafe.ReadUnaligned<T>` / `Unsafe.WriteUnaligned<T>`.
+  Reverse multi-byte words on big-endian targets to preserve stream order.
   `BROTLI_TZCNT64`/`Log2Floor` → `System.Numerics.BitOperations`.
 - SIMD policy (the DnZlib rule): architecture-generic `Vector128<T>` only, every vector path gated
   on `Vector128.IsHardwareAccelerated` with an **independently correct** scalar fallback — under

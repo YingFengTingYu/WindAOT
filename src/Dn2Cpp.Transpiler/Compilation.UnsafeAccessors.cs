@@ -4,7 +4,7 @@ namespace Dn2Cpp;
 
 internal sealed partial class Compilation
 {
-    internal readonly Dictionary<MethodInfo, (MethodInfo? Getter, FieldInfo? Field)> UnsafeAccessorTargets = new();
+    internal readonly Dictionary<MethodInfo, (MethodInfo? Method, FieldInfo? Field)> UnsafeAccessorTargets = new();
 
     private void ReachUnsafeAccessor(MethodInfo accessor)
     {
@@ -14,18 +14,33 @@ internal sealed partial class Compilation
             var field = (FieldDefinitionHandle)target.Member;
             var owner = GetClass(target.Module, target.Module.Reader.GetFieldDefinition(field).GetDeclaringType());
             // A native-owned layout need not contain the fields declared in the managed image.
-            if (owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName) || owner.IsDelegate) return;
             owner.EnsureMembers();
+            var slot = owner.Fields.First(f => f.Handle == field);
+            bool source = owner is { FullName: "System.Exception", Module.AssemblyName: "System.Private.CoreLib" }
+                && slot is { Name: "_source", IsStatic: false, Type.IsString: true };
+            if (!source && (owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName) || owner.IsDelegate))
+                return;
             NoteDynamicDependencySource(owner, field);
-            UnsafeAccessorTargets.Add(accessor, (null, owner.Fields.First(f => f.Handle == field)));
+            UnsafeAccessorTargets.Add(accessor, (null, slot));
         }
         else
         {
             var method = (MethodDefinitionHandle)target.Member;
-            GetClass(target.Module, target.Module.Reader.GetMethodDefinition(method).GetDeclaringType()).EnsureMembers();
-            var getter = GetMethod(target.Module, method);
-            UnsafeAccessorTargets.Add(accessor, (getter, null));
-            if (ResolveCallTarget(getter.Module, getter.Handle, getter.Context) is { } body)
+            var owner = GetClass(target.Module, target.Module.Reader.GetMethodDefinition(method).GetDeclaringType());
+            owner.EnsureMembers();
+            var callee = GetMethod(target.Module, method);
+            callee.EnsureSignature();
+            if (callee.Name == ".ctor")
+            {
+                if (owner.IsDelegate || owner.IsByRefLike) return;
+                if ((owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName)) &&
+                    !CoreIntrinsics.IsDateTimeManagedBody(callee)) return;
+                if (owner.IsValueType) ReachCctor(owner);
+                else ReachAllocatedType(owner);
+            }
+            if (callee.IsStatic) ReachCctor(owner);
+            UnsafeAccessorTargets.Add(accessor, (callee, null));
+            if (ResolveCallTarget(callee.Module, callee.Handle, callee.Context) is { } body)
             {
                 _predTrace.TryAdd(body, accessor);
                 Reach(body);
@@ -60,8 +75,14 @@ internal sealed partial class Compilation
             && ResolveAccessorType(caller, reference.Parent, true) is not null
             && ResolveAccessorType(caller, fieldEnum, true) is { } incoming
             && incoming.Module == expected.Module && incoming.Type == expected.Handle) return;
-        if (BindUnsafeAccessor(method) is not null)
-            throw new NotSupportedException($"UnsafeAccessor {method.Name} requires its exact static signature and receiver type");
+        if (BindUnsafeAccessor(method) is null) return;
+        if (signature.RemainingBytes != 0 && signature.ReadSignatureHeader().RawValue == 0 &&
+            decoded.ParameterTypes.Length == method.Signature.ParameterTypes.Length &&
+            SameTypeArg(decoded.ReturnType, method.Signature.ReturnType) &&
+            decoded.ParameterTypes.Zip(method.Signature.ParameterTypes).All(p => SameTypeArg(p.First, p.Second)) &&
+            ResolveAccessorType(caller, reference.Parent, true) is { } identity &&
+            identity.Module == method.Module && identity.Type == method.DeclaringClass.Handle) return;
+        throw new NotSupportedException($"UnsafeAccessor {method.Name} requires its exact static signature and receiver type");
     }
 
     private IEnumerable<(Module Module, TypeDefinitionHandle Handle)> AccessorTypeCandidates(string ns, string name) =>

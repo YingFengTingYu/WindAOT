@@ -22,14 +22,37 @@ internal static partial class CoreIntrinsics
     }
 
     internal static bool IsDateTimeCultureMemberName(string? owner, string name) =>
-        owner == "System.Globalization.CultureInfo" && name == "VerifyCultureName"
+        owner == "System.Globalization.CultureInfo" && (name == "VerifyCultureName" || CoreIntrinsicTypeMaps.IsUICultureName(name)
+            || CoreIntrinsicTypeMaps.IsCultureIdentityName(name))
+        || NumberFormatInfoContract.IsName(owner, name)
         || owner == "System.Globalization.DateTimeFormatInfo" && IsDateTimeFormatInfoSupportedName(name)
         || IsDateTimeLeapSecondSupportName(owner, name)
         || owner is not null && IsDateTimeManagedBodyName(owner, name);
 
     internal static bool IsDateTimeCultureManagedBody(MethodInfo method) =>
         IsRangeThrowManagedBody(method)
+        || (method.Name == "ThrowArrayTypeMismatchException" && method.DeclaringClass.FullName == "System.ThrowHelper"
+            && method.Module == method.DeclaringClass.Module && !method.IsSynthetic
+            && CoreIntrinsicTypeMaps.IsArrayMismatchThrow(method.Module.Reader, method.Handle))
         || IsDateTimeManagedBody(method)
         || IsCultureInfoNameValidator(method)
+        || IsUICultureBody(method)
+        || IsCultureIdentityBody(method)
+        || IsNumberFormatInfoBody(method)
         || IsDateTimeFormatInfoManagedBody(method);
+
+    internal static bool IsCultureIdentityBody(MethodInfo method) =>
+        CoreIntrinsicTypeMaps.IsCultureIdentityName(method.Name) && method.DeclaringClass.FullName == "System.Globalization.CultureInfo"
+        && method.Module == method.DeclaringClass.Module && !method.IsSynthetic
+        && CoreIntrinsicTypeMaps.IsCultureIdentityMethod(method.Module.Reader, method.Handle, method.Name);
+
+    internal static bool IsUICultureBody(MethodInfo method) =>
+        CoreIntrinsicTypeMaps.IsUICultureName(method.Name) && method.DeclaringClass.FullName == "System.Globalization.CultureInfo"
+        && method.Module == method.DeclaringClass.Module && !method.IsSynthetic
+        && CoreIntrinsicTypeMaps.IsUICultureMethod(method.Module.Reader, method.Handle, method.Name);
+
+    internal static bool IsNumberFormatInfoBody(MethodInfo method) =>
+        NumberFormatInfoContract.IsName(method.DeclaringClass.FullName, method.Name)
+        && method.Module == method.DeclaringClass.Module && !method.IsSynthetic
+        && NumberFormatInfoContract.IsDefinition(method.Module.Reader, method.Handle, method.Name);
 }

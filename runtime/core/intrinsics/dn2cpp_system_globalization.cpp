@@ -8,9 +8,10 @@
 #include "dn2cpp_core.h"
 #include "platform/dn2cpp_pal.h"
 #include "platform/dn2cpp_locale_id.h"
+#include "platform/dn2cpp_icu_locale.h"
 
 #include <algorithm>
-#include <charconv>
+#include "dn2cpp_real_chars.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -66,30 +67,103 @@ static void dn2cpp_nfi_init_invariant(Dn2CppNumberFormatInfo* n)
     n->currencyNegPattern = 0;
 }
 
+// CultureData shares immutable identity and its derived names between
+// CultureInfo instances. Preserve keywords that the public Name may omit.
+struct Dn2CppCultureNames
+{
+    Dn2CppString* requested;
+    Dn2CppString* parent;
+    Dn2CppString* english;
+};
+
+// Only CultureInfo owns the parent and TextInfo slots. The common numeric
+// payload, including the exposed NumberFormatInfo layout, stays unchanged.
+struct Dn2CppCulturePayload : Dn2CppNumberFormatInfo
+{
+    Dn2CppCulturePayload() = default;
+    explicit Dn2CppCulturePayload(const Dn2CppNumberFormatInfo& value)
+        : Dn2CppNumberFormatInfo(value) {}
+    mutable Dn2CppTextInfo* textInfo = nullptr;
+    mutable Dn2CppObject* parent = nullptr;
+    mutable Dn2CppObject* compareInfo = nullptr;
+    const Dn2CppNumberFormatInfo* compareCulture = nullptr;
+    Dn2CppCultureNames* names = nullptr;
+    bool useUserOverride = false;
+};
+
 const Dn2CppNumberFormatInfo* dn2cpp_nfi_invariant()
 {
     // Static payloads also root their lazily allocated wrappers on Web.
-    static DN2CPP_GC_STATIC_ROOT Dn2CppNumberFormatInfo inv = [] {
-        Dn2CppNumberFormatInfo n{};
+    static DN2CPP_GC_STATIC_ROOT Dn2CppCulturePayload inv = [] {
+        Dn2CppCulturePayload n{};
         dn2cpp_nfi_init_invariant(&n);
         return n;
     }();
     return &inv;
 }
 
-// Only CultureInfo owns a TextInfo cache. Keep the numeric payload's layout
-// intact and copy only that prefix when creating a new culture identity.
-struct Dn2CppCulturePayload : Dn2CppNumberFormatInfo
+static const void* dn2cpp_nfi_header(const void* value);
+
+static const Dn2CppCulturePayload* dn2cpp_culture_payload(const Dn2CppNumberFormatInfo* culture)
 {
-    mutable Dn2CppTextInfo* textInfo;
-};
+    if (culture == nullptr)
+        dn2cpp_throw_null_reference();
+    if (dn2cpp_nfi_header(culture) != &Dn2CppNumberFormatInfo::nativeTag || culture->isNfi != 0)
+        dn2cpp_throw_platform_not_supported("Expected a native CultureInfo payload");
+    return static_cast<const Dn2CppCulturePayload*>(culture);
+}
+
+Dn2CppObject** dn2cpp_culture_parent_slot(const Dn2CppNumberFormatInfo* culture)
+{
+    return &dn2cpp_culture_payload(culture)->parent;
+}
+
+bool dn2cpp_culture_use_user_override(const Dn2CppNumberFormatInfo* culture)
+{
+    return dn2cpp_culture_payload(culture)->useUserOverride;
+}
+
+const Dn2CppNumberFormatInfo* dn2cpp_culture_compare_source(const Dn2CppNumberFormatInfo* culture)
+{
+    const auto* alternate = dn2cpp_culture_payload(culture)->compareCulture;
+    return alternate != nullptr ? alternate : culture;
+}
+
+Dn2CppObject** dn2cpp_culture_compare_slot(const Dn2CppNumberFormatInfo* culture)
+{
+    const auto* source = dn2cpp_culture_compare_source(culture);
+    // CoreLib delegates a culture with user overrides to GetCultureInfo(name).
+    // The generated CompareInfo factory owns publication of the managed value.
+    if (dn2cpp_culture_use_user_override(source))
+        source = dn2cpp_culture_by_name(source->cultureRealName, true);
+    return &dn2cpp_culture_payload(source)->compareInfo;
+}
+
+Dn2CppObject** dn2cpp_culture_pair_cache_slot()
+{
+    // The managed getter creates the dictionary and owns locking and keys.
+    static DN2CPP_GC_STATIC_ROOT Dn2CppObject* cachedCulturesByName = nullptr;
+    return &cachedCulturesByName;
+}
 
 static Dn2CppTextInfo* dn2cpp_copy_culture_text_info(
     const Dn2CppNumberFormatInfo* source, bool readOnly);
 
-static Dn2CppCulturePayload* dn2cpp_culture_copy(const Dn2CppNumberFormatInfo* source, int32_t isReadOnly)
+static Dn2CppCulturePayload* dn2cpp_culture_copy(const Dn2CppNumberFormatInfo* source,
+    int32_t isReadOnly, bool memberwise = false)
 {
-    auto* result = new (dn2cpp_alloc(sizeof(Dn2CppCulturePayload))) Dn2CppCulturePayload{*source, nullptr};
+    const auto* data = dn2cpp_culture_payload(source);
+    auto* result = new (dn2cpp_alloc(sizeof(Dn2CppCulturePayload))) Dn2CppCulturePayload(*source);
+    result->names = data->names;
+    result->useUserOverride = data->useUserOverride;
+    // MemberwiseClone preserves any cached parent and comparison identity.
+    // New constructors start with independent, uninitialized slots.
+    if (memberwise)
+    {
+        result->parent = __atomic_load_n(&data->parent, __ATOMIC_SEQ_CST);
+        result->compareInfo = __atomic_load_n(&data->compareInfo, __ATOMIC_SEQ_CST);
+        result->compareCulture = data->compareCulture;
+    }
     result->numberFormat = nullptr;
     result->isNfi = 0;
     result->isReadOnly = isReadOnly;
@@ -163,7 +237,7 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_read_only(const Dn2CppNumberFormatI
         dn2cpp_throw_argument_null_param("ci");
     if (culture->isReadOnly != 0)
         return culture;
-    auto* result = dn2cpp_culture_copy(culture, 1);
+    auto* result = dn2cpp_culture_copy(culture, 1, true);
     // Neutral ReadOnly preserves an already assigned mutable NFI. A lazy slot
     // stays lazy and is later initialized using the new culture's readonly flag.
     if (culture->numberFormat != nullptr)
@@ -415,7 +489,7 @@ static void dn2cpp_culture_recase_script(std::u16string& name)
 static void dn2cpp_culture_sort_variants(std::u16string& name,
     Dn2CppLocaleExtensionState<char16_t>& extensions, const std::u16string* privateUseTail)
 {
-    Dn2CppLocaleVariantState parsed = dn2cpp_locale_sort_variants(name.data(), name.size());
+    Dn2CppLocaleVariantState parsed = dn2cpp_locale_sort_variants(&name[0], name.size());
     name.resize(parsed.length);
 #if defined(__linux__) && !defined(__ANDROID__)
     // Restore private-use casing only after a valid BCP47 prefix was parsed;
@@ -429,10 +503,10 @@ static void dn2cpp_culture_sort_variants(std::u16string& name,
                 name.replace(i + 3, privateUseTail->size(), *privateUseTail);
                 break;
             }
-    extensions = dn2cpp_locale_identity_extensions(name.data(), name.size(), parsed, true);
+    extensions = dn2cpp_locale_identity_extensions(&name[0], name.size(), parsed, true);
 #else
     (void)privateUseTail;
-    extensions = dn2cpp_locale_identity_extensions(name.data(), name.size(), parsed);
+    extensions = dn2cpp_locale_identity_extensions(&name[0], name.size(), parsed);
 #endif
     name.resize(extensions.baseEnd);
 }
@@ -759,8 +833,8 @@ static Dn2CppString* dn2cpp_culture_normalize_name(Dn2CppString* name,
         {
             canonical = u"und-";
             canonical.append(name->chars, static_cast<size_t>(length));
-            Dn2CppLocaleVariantState parsed = dn2cpp_locale_sort_variants(canonical.data(), canonical.size());
-            extensions = dn2cpp_locale_identity_extensions(canonical.data(), canonical.size(), parsed, true);
+            Dn2CppLocaleVariantState parsed = dn2cpp_locale_sort_variants(&canonical[0], canonical.size());
+            extensions = dn2cpp_locale_identity_extensions(&canonical[0], canonical.size(), parsed, true);
             canonical.resize(extensions.baseEnd);
             if (canonical == u"und" && !extensions.keywords)
             {
@@ -1449,16 +1523,21 @@ static void dn2cpp_culture_apply_format(Dn2CppNumberFormatInfo* n, const Dn2CppC
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRow* row,
     Dn2CppString* identity, Dn2CppString* name = nullptr, int32_t lcid = -1,
     const Dn2CppCultureNumericData* numeric = nullptr,
-    const Dn2CppCultureFallbackEntry* fallback = nullptr)
+    const Dn2CppCultureFallbackEntry* fallback = nullptr,
+    Dn2CppString* requested = nullptr, bool useUserOverride = false)
 {
     if (identity == nullptr)
         identity = dn2cpp_lit16(row->name);
     if (name == nullptr)
         name = identity;
+    if (requested == nullptr)
+        requested = identity;
     std::lock_guard<std::mutex> lock(g_cultureCacheMutex);
     for (Dn2CppCultureCacheNode* p = g_cultureCache; p != nullptr; p = p->next)
     {
         if (p->row == row && p->numeric == numeric && p->fallback == fallback
+            && p->nfi.useUserOverride == useUserOverride
+            && dn2cpp_string_equals(p->nfi.names->requested, requested)
             && dn2cpp_string_equals(p->identity, identity)
             && dn2cpp_string_equals(p->nfi.cultureName, name))
             return &p->nfi;
@@ -1467,7 +1546,11 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRo
     // a scanned static slot rather than resting on the conservative stack scan.
     // The invariant copy keeps every field valid meanwhile.
     auto* node = new (dn2cpp_alloc(sizeof(Dn2CppCultureCacheNode))) Dn2CppCultureCacheNode{
-        {*dn2cpp_nfi_invariant(), nullptr}, row, nullptr, numeric, fallback, nullptr};
+        Dn2CppCulturePayload(*dn2cpp_nfi_invariant()), row, nullptr, numeric, fallback, nullptr};
+    auto* names = new (dn2cpp_alloc(sizeof(Dn2CppCultureNames))) Dn2CppCultureNames{requested, nullptr, nullptr};
+    dn2cpp_gc_write_barrier(names);
+    dn2cpp_gc_store_ref(&node->nfi.names, names);
+    node->nfi.useUserOverride = useUserOverride;
     dn2cpp_gc_store_ref(&node->next, g_cultureCache);
     g_cultureCache = node;
     dn2cpp_gc_store_ref(&node->identity, identity);
@@ -1675,7 +1758,8 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_user_number_overrides(
     return result;
 }
 
-const Dn2CppNumberFormatInfo* dn2cpp_culture_by_name(Dn2CppString* name, bool cached, bool useUserOverride)
+static const Dn2CppNumberFormatInfo* dn2cpp_culture_resolve_name(
+    Dn2CppString* name, bool cached, bool useUserOverride, bool throwOnInvalidName)
 {
     if (name == nullptr)
         return dn2cpp_nfi_invariant();
@@ -1696,7 +1780,10 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_by_name(Dn2CppString* name, bool ca
     bool hasKeywords = false;
     Dn2CppString* canonical = dn2cpp_culture_normalize_name(name, &customUndefined, &hasKeywords);
     if (canonical == nullptr)
+    {
+        if (!throwOnInvalidName) return nullptr;
         dn2cpp_throw_culture_not_found(name, 0);
+    }
     Dn2CppString request = *key;
     for (int32_t i = 0; i < request.length; i++)
         if (request.chars[i] == u'\0')
@@ -1735,12 +1822,25 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_by_name(Dn2CppString* name, bool ca
     const Dn2CppCultureNumericData* numeric = fallback != nullptr
         ? dn2cpp_culture_fallback_numeric(fallback, key) : dn2cpp_culture_numeric_data(row, key);
     const Dn2CppNumberFormatInfo* result = dn2cpp_culture_intern(
-        row, canonical, publicName, lcid, numeric, fallback);
+        row, canonical, publicName, lcid, numeric, fallback, name, useUserOverride);
     // ICU keywords distinguish the OS resource name even when the managed
     // culture's displayed identity drops them.
     result = dn2cpp_culture_user_number_overrides(result, useUserOverride && !hasKeywords);
     result = dn2cpp_culture_request_cache(key, useUserOverride, result);
     return cached ? dn2cpp_culture_named_create(result) : result;
+}
+
+const Dn2CppNumberFormatInfo* dn2cpp_culture_by_name(Dn2CppString* name, bool cached, bool useUserOverride)
+{
+    return dn2cpp_culture_resolve_name(name, cached, useUserOverride, true);
+}
+
+// CultureInfo.Parent chooses the invariant fallback in managed IL when a
+// name cannot be resolved. Allocation and platform errors still propagate.
+const Dn2CppNumberFormatInfo* dn2cpp_culture_try_new_name(Dn2CppString* name, bool useUserOverride)
+{
+    const auto* data = dn2cpp_culture_resolve_name(name, false, useUserOverride, false);
+    return data == nullptr ? nullptr : dn2cpp_culture_copy(data, 0);
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_new_name(Dn2CppString* name, bool useUserOverride)
@@ -1750,6 +1850,26 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_new_name(Dn2CppString* name, bool u
     return dn2cpp_culture_copy(dn2cpp_culture_by_name(name, false, useUserOverride), 0);
 }
 
+const Dn2CppNumberFormatInfo* dn2cpp_culture_new_alt(Dn2CppString* name, Dn2CppString* altName)
+{
+    if (altName == nullptr)
+        dn2cpp_throw_argument_null_param("textAndCompareCultureName");
+    if (name == nullptr)
+        dn2cpp_throw_argument_null_param("cultureName");
+    // GetCultureInfo(name, altName) alone reaches this private constructor.
+    // The caller publishes a read-only result. Keep both user overrides off
+    // and give each construction a fresh identity, even for equal names.
+    const auto* data = dn2cpp_culture_by_name(name, false, false);
+    const auto* alternate = dn2cpp_culture_by_name(altName, true);
+    auto* result = dn2cpp_culture_copy(data, 1);
+    dn2cpp_gc_store_ref(&result->compareCulture, alternate);
+    // The single-name cache already supplies a read-only TextInfo. ReadOnly
+    // preserves that identity and would copy a writable object before use.
+    auto* text = dn2cpp_textinfo_read_only(dn2cpp_culture_text_info(alternate));
+    dn2cpp_gc_store_ref(&result->textInfo, text);
+    return result;
+}
+
 const Dn2CppNumberFormatInfo* dn2cpp_culture_new_lcid(int32_t lcid, bool useUserOverride)
 {
     if (lcid < 0)
@@ -1757,7 +1877,9 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_new_lcid(int32_t lcid, bool useUser
     const Dn2CppNumberFormatInfo* data = dn2cpp_culture_by_lcid(lcid);
     if (data == nullptr)
         dn2cpp_throw_culture_not_found(nullptr, lcid);
-    return dn2cpp_culture_copy(dn2cpp_culture_user_number_overrides(data, useUserOverride), 0);
+    auto* result = dn2cpp_culture_copy(dn2cpp_culture_user_number_overrides(data, useUserOverride), 0);
+    result->useUserOverride = useUserOverride && lcid != 127;
+    return result;
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_create_specific(Dn2CppString* name)
@@ -1862,7 +1984,7 @@ int32_t dn2cpp_culture_is_neutral(const Dn2CppNumberFormatInfo* c)
 // formats anything never asks. `std::call_once` because two threads may reach
 // the first read together.
 using Dn2CppCultureSlot = std::atomic<const Dn2CppNumberFormatInfo*>;
-static_assert(Dn2CppCultureSlot::is_always_lock_free
+static_assert(ATOMIC_POINTER_LOCK_FREE == 2
     && sizeof(Dn2CppCultureSlot) == sizeof(const Dn2CppNumberFormatInfo*)
     && alignof(Dn2CppCultureSlot) == alignof(const Dn2CppNumberFormatInfo*),
     "culture roots must be lock-free, pointer-sized slots");
@@ -1874,6 +1996,8 @@ static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_currentUICulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_defaultThreadCulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_defaultThreadUICulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_hostCulture{nullptr};
+// CoreLib publishes the managed wrapper with CompareExchange<CultureInfo>.
+static DN2CPP_GC_STATIC_ROOT Dn2CppObject* g_userDefaultUICulture = nullptr;
 static std::once_flag& g_hostCultureOnce = dn2cpp_never_destroyed<std::once_flag>();
 
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_host_default()
@@ -1894,19 +2018,50 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_host_default()
     return g_hostCulture.load(std::memory_order_relaxed);
 }
 
+Dn2CppObject** dn2cpp_culture_user_ui_slot()
+{
+    return &g_userDefaultUICulture;
+}
+
+const Dn2CppNumberFormatInfo* dn2cpp_culture_query_user_ui()
+{
+    char name[128];
+    int32_t length = dn2cpp_pal_user_ui_locale_name(name, sizeof(name));
+    if (length > 0)
+    {
+        // Like CultureInfo.GetCultureByName, create a separate read-only
+        // object even if the formatting locale happens to have this name.
+        auto* requested = dn2cpp_string_from_utf8(name, length);
+        auto* canonical = dn2cpp_culture_normalize_name(requested);
+        return canonical != nullptr && canonical->length > 0
+            ? dn2cpp_culture_copy(dn2cpp_culture_by_name(requested), 1) : dn2cpp_nfi_invariant();
+    }
+    return dn2cpp_culture_host_default();
+}
+
+// Keep previously generated native callers on the same managed cache.
+const Dn2CppNumberFormatInfo* dn2cpp_culture_user_default_ui()
+{
+    if (auto* cached = __atomic_load_n(&g_userDefaultUICulture, __ATOMIC_SEQ_CST))
+        return dn2cpp_nfi_unwrap(cached);
+    auto* value = dn2cpp_nfi_wrap(dn2cpp_culture_query_user_ui(), DN2CPP_NFI_KIND_CULTURE);
+    auto* old = dn2cpp_interlocked_cmpxchg_ref(&g_userDefaultUICulture, value, nullptr);
+    return dn2cpp_nfi_unwrap(old != nullptr ? old : value);
+}
+
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_effective(
-    const Dn2CppCultureSlot& current, const Dn2CppCultureSlot& threadDefault)
+    const Dn2CppCultureSlot& current, const Dn2CppCultureSlot& threadDefault, bool ui)
 {
     if (const auto* c = current.load(std::memory_order_acquire))
         return c;
     if (const auto* c = threadDefault.load(std::memory_order_acquire))
         return c;
-    return dn2cpp_culture_host_default();
+    return ui ? dn2cpp_culture_user_default_ui() : dn2cpp_culture_host_default();
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current()
 {
-    return dn2cpp_culture_effective(g_currentCulture, g_defaultThreadCulture);
+    return dn2cpp_culture_effective(g_currentCulture, g_defaultThreadCulture, false);
 }
 
 void dn2cpp_culture_set_current(const Dn2CppNumberFormatInfo* c)
@@ -1926,7 +2081,7 @@ void dn2cpp_culture_set_default_thread(const Dn2CppNumberFormatInfo* c)
     g_defaultThreadCulture.store(c, std::memory_order_release);
 }
 
-// CultureInfo.CurrentUICulture — a SECOND slot over the same host default.
+// CultureInfo.CurrentUICulture has a separate override and Windows UI preference.
 // Everything said above about CurrentCulture's slot applies here; it is a
 // separate slot because .NET lets the two differ (`CurrentCulture = de-DE` with
 // `CurrentUICulture = ja-JP` is legal and meaningful: one picks separators, the
@@ -1945,7 +2100,12 @@ void dn2cpp_culture_set_default_thread(const Dn2CppNumberFormatInfo* c)
 // name table for a question a program can usually ask of the culture's NAME.
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current_ui()
 {
-    return dn2cpp_culture_effective(g_currentUICulture, g_defaultThreadUICulture);
+    return dn2cpp_culture_effective(g_currentUICulture, g_defaultThreadUICulture, true);
+}
+
+const Dn2CppNumberFormatInfo* dn2cpp_culture_current_ui_override()
+{
+    return g_currentUICulture.load(std::memory_order_acquire);
 }
 
 void dn2cpp_culture_set_current_ui(const Dn2CppNumberFormatInfo* c)
@@ -2029,7 +2189,7 @@ Dn2CppString* dn2cpp_culture_tostring(const Dn2CppNumberFormatInfo* c)
 // first word until the native payload's immutable marker has been verified.
 static const void* dn2cpp_nfi_header(const void* value)
 {
-    static_assert(offsetof(Dn2CppNumberFormatInfo, marker) == 0);
+    static_assert(offsetof(Dn2CppNumberFormatInfo, marker) == 0, "unexpected native layout");
     const void* header;
     std::memcpy(&header, value, sizeof(header));
     return header;
@@ -2043,16 +2203,77 @@ void dn2cpp_compare_info_require_native_culture(const Dn2CppNumberFormatInfo* c)
         dn2cpp_throw_platform_not_supported("CompareInfo initialization requires a native CultureInfo payload");
 }
 
+// CultureData retries the legacy identity through a script name only if
+// the original name was rejected. Unix ICU accepts zh-CHS/zh-CHT directly.
+static const char16_t* dn2cpp_culture_legacy_resource(Dn2CppString* name)
+{
+    const auto* fallback = dn2cpp_culture_compatibility_name(name);
+    return fallback != nullptr && !dn2cpp_pal_locale_name_supported(name->chars, name->length)
+        ? fallback : nullptr;
+}
+
 Dn2CppString* dn2cpp_culture_sort_name(const Dn2CppNumberFormatInfo* c)
 {
     if (c == nullptr)
         dn2cpp_throw_null_reference();
     auto* name = dn2cpp_culture_tostring(c);
-    // The public legacy Chinese identity differs from CultureData's real name.
-    // Other full identities, including alternate-sort suffixes, stay intact.
-    if (const char16_t* compatible = dn2cpp_culture_compatibility_name(name))
+    if (const char16_t* compatible = dn2cpp_culture_legacy_resource(name))
         return dn2cpp_lit16(compatible);
     return name;
+}
+
+bool dn2cpp_culture_is_predefined(Dn2CppString* name)
+{
+    if (name == nullptr)
+        dn2cpp_throw_argument_null_param("name");
+    bool result = false;
+    auto status = dn2cpp_icu_locale::predefined(name->chars, name->length, result);
+    if (status == dn2cpp_icu_locale::Status::unavailable)
+        dn2cpp_throw_platform_not_supported("Predefined locale lookup requires system ICU");
+    return status == dn2cpp_icu_locale::Status::ok && result;
+}
+
+static Dn2CppString* dn2cpp_culture_data_name(const Dn2CppNumberFormatInfo* culture, bool english)
+{
+    const auto* payload = dn2cpp_culture_payload(culture);
+    auto* data = payload->names;
+    if (data == nullptr)
+        return english ? dn2cpp_lit16(u"Invariant Language (Invariant Country)") : dn2cpp_lit16(u"");
+    static auto& mutex = dn2cpp_never_destroyed<std::mutex>();
+    std::lock_guard<std::mutex> lock(mutex);
+    auto*& slot = english ? data->english : data->parent;
+    if (slot != nullptr)
+        return slot;
+
+    // CoreLib's CultureInfo.Parent decides the separate zh-region policy.
+    const char16_t* compatible = dn2cpp_culture_legacy_resource(payload->cultureRealName);
+    if (!english && compatible != nullptr)
+    {
+        dn2cpp_gc_store_ref(&slot, dn2cpp_lit16(compatible));
+        return slot;
+    }
+    std::u16string text;
+    Dn2CppString* source = english ? data->requested : payload->cultureRealName;
+    if (compatible != nullptr)
+        source = dn2cpp_lit16(compatible);
+    auto status = english ? dn2cpp_icu_locale::english(source->chars, source->length, text)
+                          : dn2cpp_icu_locale::parent(source->chars, source->length, text);
+    if (status != dn2cpp_icu_locale::Status::ok)
+        dn2cpp_throw_platform_not_supported("CultureInfo name data require a supported system ICU locale");
+    if (english && compatible != nullptr && payload->isNeutralCulture)
+        text += u" Legacy";
+    dn2cpp_gc_store_ref(&slot, dn2cpp_string_from_chars(text.data(), static_cast<int32_t>(text.size())));
+    return slot;
+}
+
+Dn2CppString* dn2cpp_culture_parent_name(const Dn2CppNumberFormatInfo* culture)
+{
+    return dn2cpp_culture_data_name(culture, false);
+}
+
+Dn2CppString* dn2cpp_culture_english_name(const Dn2CppNumberFormatInfo* culture)
+{
+    return dn2cpp_culture_data_name(culture, true);
 }
 
 // One lazy cache per CultureInfo, with an ordinary managed TextInfo identity.
@@ -2064,14 +2285,7 @@ static std::mutex& dn2cpp_textinfo_mutex()
 
 static Dn2CppTextInfo*& dn2cpp_culture_text_info_slot(const Dn2CppNumberFormatInfo* culture)
 {
-    // The invariant numeric payload is static rather than a traced culture
-    // allocation. Root its lazily allocated TextInfo explicitly (also on Web).
-    static DN2CPP_GC_STATIC_ROOT Dn2CppTextInfo* invariant = nullptr;
-    if (culture == dn2cpp_nfi_invariant())
-        return invariant;
-    if (dn2cpp_nfi_header(culture) != &Dn2CppNumberFormatInfo::nativeTag || culture->isNfi != 0)
-        dn2cpp_throw_platform_not_supported("TextInfo requires a CultureInfo instance");
-    return static_cast<const Dn2CppCulturePayload*>(culture)->textInfo;
+    return dn2cpp_culture_payload(culture)->textInfo;
 }
 
 static Dn2CppTextInfo* dn2cpp_textinfo_new(Dn2CppString* name, Dn2CppString* displayName,
@@ -2096,11 +2310,7 @@ Dn2CppTextInfo* dn2cpp_culture_text_info(const Dn2CppNumberFormatInfo* culture)
         return slot;
 
     auto* displayName = dn2cpp_culture_tostring(culture);
-    auto* name = displayName;
-    if (dn2cpp_culture_name_eq_ci(displayName, u"zh-CHS"))
-        name = dn2cpp_lit16(u"zh-Hans");
-    else if (dn2cpp_culture_name_eq_ci(displayName, u"zh-CHT"))
-        name = dn2cpp_lit16(u"zh-Hant");
+    auto* name = dn2cpp_culture_sort_name(culture);
     auto* info = dn2cpp_textinfo_new(name, displayName,
         dn2cpp_culture_lcid(culture), culture->isReadOnly != 0, nullptr);
     dn2cpp_gc_store_ref(&slot, info);
@@ -2215,7 +2425,7 @@ Dn2CppObject* dn2cpp_nfi_clone(const Dn2CppNumberFormatInfo* n, int32_t kind)
     if (kind == DN2CPP_NFI_KIND_NFI || (kind != DN2CPP_NFI_KIND_CULTURE && n->isNfi != 0))
         return dn2cpp_nfi_wrap(dn2cpp_nfi_copy(n, 0), kind);
 
-    auto* clone = dn2cpp_culture_copy(n, 0);
+    auto* clone = dn2cpp_culture_copy(n, 0, true);
     if (n->numberFormat != nullptr)
     {
         const Dn2CppNumberFormatInfo* number = dn2cpp_nfi_copy(n->numberFormat, 0);
@@ -2538,7 +2748,8 @@ void dn2cpp_nfi_set_digits(Dn2CppNumberFormatInfo* n, int32_t value, bool curren
     dn2cpp_nfi_verify_writable(n);
     if (currency)
         n->currencyDigits = value;
-    // NumberDecimalDigits retains the accepted precision-sentinel contract.
+    else
+        n->numberDigits = value;
 }
 
 // NumberGroupSizes / CurrencyGroupSizes / PercentGroupSizes — the getter. A
@@ -2635,11 +2846,11 @@ static Dn2CppString* dn2cpp_float_format(double v, bool single, int precision, b
 
     // "[-]d[.ddd]e+XX", the layout of .NET's scientific form as well.
     char sci[DN2CPP_MAX_REAL_PRECISION + 8];
-    char* end = (precision > 0
-        ? std::to_chars(sci, sci + sizeof(sci), v, std::chars_format::scientific, precision - 1)
+    char* end = precision > 0
+        ? dn2cpp_real_chars(sci, sci + sizeof(sci), v, true, precision - 1)
         : single
-        ? std::to_chars(sci, sci + sizeof(sci), static_cast<float>(v), std::chars_format::scientific)
-        : std::to_chars(sci, sci + sizeof(sci), v, std::chars_format::scientific)).ptr;
+        ? dn2cpp_real_chars(sci, sci + sizeof(sci), static_cast<float>(v), true)
+        : dn2cpp_real_chars(sci, sci + sizeof(sci), v, true);
     char* mark = std::find(sci, end, 'e');
     if (precision > 1) // a single digit has no point to stop at
     {

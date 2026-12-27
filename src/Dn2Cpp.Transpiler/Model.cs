@@ -415,6 +415,10 @@ internal sealed class FieldInfo
     // class's CppNamePrefix is finalized before any FieldInfo exists.
     private string? _cppName;
     public string CppName => _cppName ??= "f_" + CppNaming.Sanitize(Name);
+    // An offset member of an explicit-layout union lives in a named padded arm.
+    // Symbol names and native marshalling mirrors still use the flat identifier.
+    public string CppAccess => !IsStatic && ExplicitOffset > 0 && DeclaringClass.IsExplicitLayout
+        && DeclaringClass.IntrinsicCppName is null ? $"member_{CppName}.{CppName}" : CppName;
     private string? _cppStaticName;
     public string CppStaticName => _cppStaticName ??= "sf_" + DeclaringClass.CppName + "_" + CppNaming.Sanitize(Name);
 
@@ -948,7 +952,7 @@ internal sealed class MethodInfo
 /// <summary>The decoded `[DllImport]` metadata of a P/Invoke method:
 /// the native module/library name (e.g. <c>"libc"</c>), the raw metadata entry-point
 /// name, the entry-point symbol after any platform rewrite, the
-/// raw import flags (calling convention, charset, SetLastError), and any explicit
+/// effective import flags (calling convention, charset, SetLastError), and any explicit
 /// per-parameter / return <c>[MarshalAs(UnmanagedType.*)]</c> override (
 /// <see cref="ReturnMarshalAs"/> for the return, <see cref="ParamMarshalAs"/>
 /// keyed by 0-based parameter index — both absent when no <c>[MarshalAs]</c> is
@@ -983,6 +987,10 @@ internal sealed record PInvokeInfo(
         bool uni = (ImportAttributes & MethodImportAttributes.CharSetMask)
             == MethodImportAttributes.CharSetUnicode;
         string shape = CppTypes.PInvokeNativeType(sig.ReturnType, isReturn: true, uni, ReturnMarshalAs) ?? "?";
+        // Equal parameter types can still require different Win32 stack cleanup.
+        var convention = ImportAttributes & MethodImportAttributes.CallingConventionMask;
+        if (convention is not (MethodImportAttributes.CallingConventionWinApi or MethodImportAttributes.CallingConventionStdCall))
+            shape += "|" + (int)convention;
         for (int i = 0; i < sig.ParameterTypes.Length; i++)
             shape += "|" + (CppTypes.PInvokeNativeType(
                 sig.ParameterTypes[i], charUnicode: uni,

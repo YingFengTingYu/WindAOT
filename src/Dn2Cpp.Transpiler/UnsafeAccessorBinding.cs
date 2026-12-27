@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 
 namespace Dn2Cpp;
 
-internal static class UnsafeAccessorBinding
+internal static partial class UnsafeAccessorBinding
 {
     internal enum TypeShape { Reference, Value, Enum }
 
@@ -57,6 +57,8 @@ internal static class UnsafeAccessorBinding
             return null;
         var receiver = GetterReceiver(reader.GetBlobReader(method.Signature));
         var fieldEnum = receiver.IsNil ? FieldEnum(reader.GetBlobReader(method.Signature)) : default;
+        if (BindTyped(source, method, read, resolve, shape, findOwner, IsAttribute) is { } typed)
+            return typed;
         if (receiver.IsNil && fieldEnum.IsNil) return null;
 
         string? name = null, annotatedType = null;

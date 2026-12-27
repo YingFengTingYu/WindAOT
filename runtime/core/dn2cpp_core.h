@@ -22,6 +22,23 @@
 #include <string>
 #include "dn2cpp_metadata.h"
 
+template<class T, size_t N>
+constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
+
+// For operations where both branches must type-check under C++11.
+// Keep discarded statements in the C++17 SIMD templates.
+#if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
+#define DN2CPP_IF_CONSTEXPR if constexpr
+#define DN2CPP_MAYBE_UNUSED [[maybe_unused]]
+#else
+#define DN2CPP_IF_CONSTEXPR if
+#if defined(__GNUC__) || defined(__clang__)
+#define DN2CPP_MAYBE_UNUSED __attribute__((unused))
+#else
+#define DN2CPP_MAYBE_UNUSED
+#endif
+#endif
+
 // Marks a host-facing ABI hook resolved by name from outside the process image
 // (dn2cpp_gdext_init as the .gdextension entry symbol; dn2cpp_runtime_quiesce
 // and dn2cpp_set_native_callback_gc_registration via dlsym/GetProcAddress).
@@ -215,9 +232,22 @@ inline bool __builtin_mul_overflow(int64_t a, int64_t b, int64_t* res)
 [[noreturn]] inline void __builtin_trap() { std::abort(); }
 
 inline int __builtin_clz(uint32_t x) { unsigned long i; _BitScanReverse(&i, x); return 31 - (int)i; }
-inline int __builtin_clzll(uint64_t x) { unsigned long i; _BitScanReverse64(&i, x); return 63 - (int)i; }
 inline int __builtin_ctz(uint32_t x) { unsigned long i; _BitScanForward(&i, x); return (int)i; }
+#if defined(_M_IX86)
+inline int __builtin_clzll(uint64_t x)
+{
+    uint32_t high = (uint32_t)(x >> 32);
+    return high != 0 ? __builtin_clz(high) : 32 + __builtin_clz((uint32_t)x);
+}
+inline int __builtin_ctzll(uint64_t x)
+{
+    uint32_t low = (uint32_t)x;
+    return low != 0 ? __builtin_ctz(low) : 32 + __builtin_ctz((uint32_t)(x >> 32));
+}
+#else
+inline int __builtin_clzll(uint64_t x) { unsigned long i; _BitScanReverse64(&i, x); return 63 - (int)i; }
 inline int __builtin_ctzll(uint64_t x) { unsigned long i; _BitScanForward64(&i, x); return (int)i; }
+#endif
 // Software popcount (SWAR) — no hardware POPCNT dependency, unlike MSVC's __popcnt.
 inline int __builtin_popcount(uint32_t x)
 {
@@ -291,17 +321,17 @@ struct Dn2CppBlockingCollection;
 // magnitude at emit time (matching .NET's Enum.GetNames/GetValues ordering).
 struct Dn2CppEnumMember { const char* name; int64_t value; };
 
-inline constexpr uint8_t DN2CPP_METHOD_PRESERVABILITY_UNKNOWN = 2;
-inline constexpr int32_t DN2CPP_METHOD_NO_IL_BODY = 3;
+constexpr uint8_t DN2CPP_METHOD_PRESERVABILITY_UNKNOWN = 2;
+constexpr int32_t DN2CPP_METHOD_NO_IL_BODY = 3;
 
 struct Dn2CppInterfaceMethodTarget
 {
     const Dn2CppTypeInfo* declaringType;
     int32_t metadataToken;
-    Dn2CppMetadataHandle<Dn2CppMethodInfo> method = {};
+    Dn2CppMetadataHandle<Dn2CppMethodInfo> method;
     // Refusal remedies remain exact when the implementation's reflection rows are stripped.
-    const char* methodName = nullptr;
-    uint8_t preservable = 0; // 0: not preservable, 1: preservable; raw GVMs may be UNKNOWN
+    const char* methodName;
+    uint8_t preservable; // 0: not preservable, 1: preservable; raw GVMs may be UNKNOWN
 };
 
 struct Dn2CppVirtualMethodTarget
@@ -320,7 +350,7 @@ struct Dn2CppInterfaceEntry
     const Dn2CppTypeInfo* itf;
     const void** slots;
 };
-static_assert(sizeof(Dn2CppInterfaceEntry) == 2 * sizeof(void*));
+static_assert(sizeof(Dn2CppInterfaceEntry) == 2 * sizeof(void*), "unexpected native layout");
 
 // Only emitted maps with method identities have a companion column. Keep it in
 // the same object so identical-data folding cannot alias equal dispatch rows
@@ -392,15 +422,15 @@ struct Dn2CppTypeReflection
     const char* eventSourceGuid;
     const char* genericParamNames;
     // The constructor row selected by named delegate binding.
-    Dn2CppMetadataHandle<Dn2CppMethodInfo> initializer = nullptr;
-    const Dn2CppGenericTypeMetadata* genericMetadata = nullptr;
+    Dn2CppMetadataHandle<Dn2CppMethodInfo> initializer;
+    const Dn2CppGenericTypeMetadata* genericMetadata;
     Dn2CppMetadataTable<Dn2CppEventInfo> events;
-    int32_t eventCount = 0;
+    int32_t eventCount;
     // DN2CPP_TA_* bits: what reflective construction cannot answer from the rows.
-    int32_t activation = 0;
+    int32_t activation;
     // Once-only entry for a retained initializer. A reflected .cctor call runs
     // this guard even for a beforefieldinit type.
-    void (*ensureInitializer)() = nullptr;
+    void (*ensureInitializer)();
 };
 
 // Dn2CppTypeReflection::activation. The OMITTED bits state instance constructors the
@@ -450,7 +480,7 @@ struct Dn2CppTypeReflection
 // A class layout ends at an unloaded base type.
 #define DN2CPP_TA_UNRESOLVED_BASE 0x1000000
 
-inline constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
+constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
 
 // Every managed object starts with a type pointer (dispatch goes
 // header -> type -> vtable; no C++ virtual functions in managed layouts).
@@ -594,8 +624,10 @@ static_assert(sizeof(void*) != 8 || sizeof(Dn2CppTypeInfo) <= 144,
 // zero-filled fields. Constant initialization: usable for const (.rodata) tis.
 constexpr Dn2CppTypeInfo dn2cpp_ti_with_typeobject(Dn2CppTypeInfo ti, const Dn2CppType* ty)
 {
-    ti.typeObject = ty;
-    return ti;
+    return Dn2CppTypeInfo{ ti.name, ti.base, ti.vtable, ti.interfaces, ti.tostring,
+        ti.gethashcode, ti.equals, ti.genericDef, ti.genericArgs, ti.enumOrFinalizer,
+        ti.elementType, ti.rgctx, ty, ti.instanceSize, ti.interfaceCount, ti.flags,
+        ti.genericArgCount, ti.arrayRank, ti.varianceOrDateFormat, ti.reflectionData };
 }
 
 // Dn2CppTypeInfo::flags bits. The Godot/value-type intrinsics and most
@@ -959,6 +991,9 @@ struct Dn2CppExceptionObject : Dn2CppObject
     int32_t hresult;
     const Dn2CppExcTrace* trace;
     Dn2CppString* helpLink;
+    Dn2CppObject* data;
+    Dn2CppString* source;
+    Dn2CppString* throwAssembly;
 };
 
 struct Dn2CppArrayRef;
@@ -985,7 +1020,7 @@ struct Dn2CppNumberFormatInfo
 {
     // A managed CultureInfo subclass has a type handle in this position.
     // Only native payloads may read or populate the wrapper slots below.
-    inline static const char nativeTag = 0;
+    static const char nativeTag;
     const void* const marker = &nativeTag;
     struct Wrappers
     {
@@ -1031,7 +1066,7 @@ struct Dn2CppNumberFormatInfo
     Dn2CppString* currencyGroup;     // CurrencyGroupSeparator
     int32_t currencyDigits;          // CurrencyDecimalDigits
     int32_t currencyPosPattern;      // CurrencyPositivePattern (0..3)
-    int32_t currencyNegPattern;      // CurrencyNegativePattern (0..15)
+    int32_t currencyNegPattern;      // CurrencyNegativePattern (0..16)
     Dn2CppString* cultureName;       // CultureInfo.Name ("" for invariant / plain NumberFormatInfo)
     Dn2CppString* cultureRealName;   // CultureInfo.ToString, including any alternate sort
     // CultureInfo.LCID. 127 (0x7F) for the invariant culture; the real Windows LCID
@@ -1178,10 +1213,10 @@ struct Dn2CppFieldInfo
     int64_t literalValue;
     // Pointer fields validate and unwrap their value before an initonly refusal.
     // Other fields use fieldType; hand-written rows leave this callback null.
-    Dn2CppObject* (*valueCheck)(Dn2CppObject* value) = nullptr;
+    Dn2CppObject* (*valueCheck)(Dn2CppObject* value);
     // Signature arrays retain their full element identity independently of the
     // reference ABI used by getter/setter thunks.
-    const Dn2CppBindingSignature* reflectionSignature = nullptr;
+    const Dn2CppBindingSignature* reflectionSignature;
 };
 
 // Dn2CppFieldInfo::attrs bits. PUBLIC/PRIVATE mirror the CLR field
@@ -1291,10 +1326,9 @@ void dn2cpp_set_missing_value_factory(const Dn2CppTypeInfo* type, Dn2CppObject* 
 // type, so a pointer to it has one identity.
 constexpr Dn2CppTypeInfo dn2cpp_pointee_type_info(const char* name, bool valueType = false)
 {
-    Dn2CppTypeInfo ti{};
-    ti.name = name;
-    ti.flags = DN2CPP_TF_SEALED | (valueType ? DN2CPP_TF_VALUETYPE : 0);
-    return ti;
+    return Dn2CppTypeInfo{ name, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+        nullptr, nullptr, {}, nullptr, nullptr, {}, 0, 0,
+        DN2CPP_TF_SEALED | (valueType ? DN2CPP_TF_VALUETYPE : 0), 0, 0, 0, {} };
 }
 
 // The MethodDef's formal parameter names and raw GenericParameterAttributes.
@@ -1302,8 +1336,8 @@ struct Dn2CppMethodGenericParameter
 {
     const char* name;
     int32_t attrs;
-    const Dn2CppBindingSignature* constraints = nullptr;
-    int32_t constraintCount = 0;
+    const Dn2CppBindingSignature* constraints;
+    int32_t constraintCount;
 };
 
 struct Dn2CppGenericParameterCustomAttributes
@@ -1320,8 +1354,8 @@ struct Dn2CppGenericTypeMetadata
     const Dn2CppBindingSignature* interfaces;
     int32_t interfaceCount;
     bool parameterMetadataAvailable;
-    bool publicDefaultConstructor = false;
-    bool hasParameterCustomAttributes = false;
+    bool publicDefaultConstructor;
+    bool hasParameterCustomAttributes;
 };
 
 struct Dn2CppConstraintDeclaration
@@ -1334,6 +1368,11 @@ void dn2cpp_register_constraint_declarations(const Dn2CppConstraintDeclaration* 
 // Only a definition with retained attributes needs the table for its formal types.
 struct Dn2CppAnnotatedGenericTypeMetadata : Dn2CppGenericTypeMetadata
 {
+    // A derived class is not an aggregate in C++11. Keep the generated
+    // constraint table eligible for constant initialization.
+    constexpr Dn2CppAnnotatedGenericTypeMetadata(
+        const Dn2CppGenericTypeMetadata& definition, const Dn2CppGenericParameterCustomAttributes* attributes)
+        : Dn2CppGenericTypeMetadata(definition), parameterCustomAttributes(attributes) {}
     const Dn2CppGenericParameterCustomAttributes* parameterCustomAttributes;
 };
 
@@ -1439,9 +1478,9 @@ struct Dn2CppMethodInfo
     int32_t constructorBinding;
 };
 
-inline constexpr int32_t DN2CPP_CTOR_PARAM_ARRAY = 1;
-inline constexpr int32_t DN2CPP_CTOR_VARARGS = 2;
-inline constexpr int32_t DN2CPP_MTHB_NAMED_TYPED_ONLY = 4;
+constexpr int32_t DN2CPP_CTOR_PARAM_ARRAY = 1;
+constexpr int32_t DN2CPP_CTOR_VARARGS = 2;
+constexpr int32_t DN2CPP_MTHB_NAMED_TYPED_ONLY = 4;
 
 // A synthesized constructor differs only in its allocation's declaring type.
 struct Dn2CppMethodDelta
@@ -1451,7 +1490,7 @@ struct Dn2CppMethodDelta
     Dn2CppMetadataHandle<Dn2CppMethodInfo> original;
     const Dn2CppTypeInfo* declaringType;
 };
-static_assert(sizeof(Dn2CppMethodDelta) == 3 * sizeof(void*));
+static_assert(sizeof(Dn2CppMethodDelta) == 3 * sizeof(void*), "unexpected native layout");
 
 // Dn2CppMethodInfo::attrs bits; identical layout to DN2CPP_FLDA_* so the
 // binding-flag matcher is shared between fields and methods.
@@ -1718,6 +1757,13 @@ struct Dn2CppDelegateMethodTarget
 
 struct Dn2CppDelegateMethodIdentity
 {
+    constexpr Dn2CppDelegateMethodIdentity(const Dn2CppTypeInfo* owner = nullptr, int32_t token = 0,
+        int32_t argc = 0, const Dn2CppTypeInfo* const* args = nullptr, bool virt = false,
+        int32_t n = 0, const Dn2CppDelegateMethodTarget* targets_ = nullptr, int32_t selected = 0,
+        const Dn2CppDelegateMethodTarget* selected_ = nullptr, int32_t slot = -1)
+        : declaringType(owner), metadataToken(token), genericArgCount(argc), genericArgs(args),
+          virtualBinding(virt), targetCount(n), targets(targets_), selectedTargetCount(selected),
+          selectedTargets(selected_), interfaceSlot(slot) {}
     const Dn2CppTypeInfo* declaringType;
     int32_t metadataToken;
     int32_t genericArgCount;
@@ -1762,8 +1808,8 @@ struct Dn2CppGvmRowDispatch
     Dn2CppDelegateMethodIdentity identity;
     void* dispatcher;
     bool strips;
-    int32_t strippedTargetCount = 0;
-    const Dn2CppGvmMethodTarget* strippedTargets = nullptr;
+    int32_t strippedTargetCount;
+    const Dn2CppGvmMethodTarget* strippedTargets;
 };
 extern const Dn2CppGvmRowDispatch dn2cpp_gvm_row_dispatch[];
 extern const int32_t dn2cpp_gvm_row_dispatch_count;
@@ -1785,6 +1831,12 @@ struct Dn2CppDelegateInvocationCache
 // A copied list node keeps the original entry; single-target delegates name themselves.
 struct Dn2CppDelegate : Dn2CppObject
 {
+    Dn2CppDelegate() = default;
+    Dn2CppDelegate(Dn2CppObject header, Dn2CppObject* t, void* fn, Dn2CppObject* previous,
+                   const Dn2CppDelegateMethodIdentity* id, Dn2CppObject* item,
+                   Dn2CppDelegateInvocationCache* cache, bool snapshot)
+        : Dn2CppObject(header), target(t), method(fn), prev(previous), identity(id), entry(item),
+          invocationCache(cache), bindingSnapshotted(snapshot) {}
     Dn2CppObject* target;
     void* method;
     Dn2CppObject* prev;
@@ -1852,7 +1904,7 @@ struct Dn2CppReflBind : Dn2CppObject
     uint8_t fault;
     uint8_t slotKind;
 };
-static_assert(sizeof(Dn2CppReflBind) == 5 * sizeof(void*) + 8);
+static_assert(sizeof(Dn2CppReflBind) == 5 * sizeof(void*) + 8, "unexpected native layout");
 // The node's header type-info (identity tag only; never a managed Type).
 extern const Dn2CppTypeInfo dn2cpp_reflbind_type;
 
@@ -2005,7 +2057,7 @@ struct Dn2CppInvalidTypeLoad
     const char* typeName;
     const char* assemblyName;
     bool isEnum;
-    bool deferredArgument = false;
+    bool deferredArgument;
 };
 void dn2cpp_register_invalid_type_loads(const Dn2CppInvalidTypeLoad* failures, int32_t count);
 // A type token or name loads its definition, base, element and actual type arguments.
@@ -2189,16 +2241,16 @@ int32_t dn2cpp_runtime_type_is_generic_definition(Dn2CppObject* receiver);
 void* dn2cpp_runtime_virtual_address(Dn2CppObject* receiver, int32_t slot,
     const Dn2CppTypeInfo* runtimeType, void* runtimeTarget);
 void* dn2cpp_nullable_type_address(Dn2CppObject* receiver, int32_t slot, void* runtimeTarget);
-template<int32_t Slot, auto RuntimeTarget>
-auto dn2cpp_nullable_type_virtual(Dn2CppObject* receiver)
+template<int32_t Slot, typename Target, Target RuntimeTarget>
+auto dn2cpp_nullable_type_virtual(Dn2CppObject* receiver) -> decltype(RuntimeTarget(receiver))
 {
-    using Target = decltype(RuntimeTarget(receiver)) (*)(Dn2CppObject*);
     auto target = reinterpret_cast<Target>(
         dn2cpp_nullable_type_address(receiver, Slot, reinterpret_cast<void*>(RuntimeTarget)));
     return target(receiver);
 }
 
-template<int32_t Slot, const Dn2CppTypeInfo* RuntimeType, auto RuntimeTarget, auto Invoke>
+template<int32_t Slot, const Dn2CppTypeInfo* RuntimeType, typename Target, Target RuntimeTarget,
+    typename Thunk, Thunk Invoke>
 Dn2CppObject* dn2cpp_runtime_virtual_invoker(void* fn, Dn2CppObject* receiver,
     Dn2CppObject** args, const Dn2CppTypeInfo* result)
 {
@@ -2275,6 +2327,9 @@ struct Dn2CppTypeRegEntry
 extern const Dn2CppTypeRegEntry dn2cpp_type_registry[];
 struct Dn2CppTypeForwarder
 {
+    constexpr Dn2CppTypeForwarder(const char* key = nullptr, const char* from = nullptr,
+                                const char* to = nullptr, int32_t rank = 0, bool winner = true)
+        : name(key), sourceAssembly(from), targetAssembly(to), caseFoldRank(rank), caseFoldPathWinner(winner) {}
     const char* name;
     const char* sourceAssembly;
     const char* targetAssembly;
@@ -2290,8 +2345,8 @@ struct Dn2CppTypeRegistryInfo
     const char* const* literalNames;
     // Handles no name lookup reaches (constructed generics, structurally named
     // arrays); identity searches must still find them, or a lookup mints a duplicate.
-    const Dn2CppTypeInfo* const* identityTypes = nullptr;
-    int32_t identityCount = 0;
+    const Dn2CppTypeInfo* const* identityTypes;
+    int32_t identityCount;
 };
 extern const Dn2CppTypeRegistryInfo dn2cpp_type_registry_info;
 inline const char* Dn2CppTypeRegEntry::plain_name() const
@@ -2433,316 +2488,316 @@ extern const int32_t dn2cpp_bcl_message_count;
 // The keys the runtime asks for. Spelled once, here, because the lookup is by NAME:
 // drift against the transpiler's list can only lose a message, never answer with the
 // wrong one, and gates/build-and-run-doc-claims.sh diffs the two lists.
-inline constexpr const char* DN2CPP_SR_ALIGNMENT_MUST_BE_POW2 = "Argument_AlignmentMustBePow2";
-inline constexpr const char* DN2CPP_SR_MUST_BE_PRIM_ARRAY = "Arg_MustBePrimArray";
-inline constexpr const char* DN2CPP_SR_PRIM_WIDEN = "Arg_PrimWiden";
-inline constexpr const char* DN2CPP_SR_HUGE_ARRAY_NOT_SUPPORTED = "ArgumentOutOfRange_HugeArrayNotSupported";
-inline constexpr const char* DN2CPP_SR_HAS_TO_BE_ARRAY_CLASS = "Argument_HasToBeArrayClass";
-inline constexpr const char* DN2CPP_SR_NEED_1D_ARRAY = "Arg_Need1DArray";
-inline constexpr const char* DN2CPP_SR_NEED_2D_ARRAY = "Arg_Need2DArray";
-inline constexpr const char* DN2CPP_SR_NEED_3D_ARRAY = "Arg_Need3DArray";
-inline constexpr const char* DN2CPP_SR_NEED_AT_LEAST_1_RANK = "Arg_NeedAtLeast1Rank";
-inline constexpr const char* DN2CPP_SR_NON_ZERO_LOWER_BOUND = "Arg_NonZeroLowerBound";
-inline constexpr const char* DN2CPP_SR_RANK_INDICES = "Arg_RankIndices";
-inline constexpr const char* DN2CPP_SR_RANKS_AND_BOUNDS = "Arg_RanksAndBounds";
-inline constexpr const char* DN2CPP_SR_TYPE_NOT_SUPPORTED = "Arg_TypeNotSupported";
-inline constexpr const char* DN2CPP_SR_ARGUMENT_NULL_ARRAY = "ArgumentNull_Array";
-inline constexpr const char* DN2CPP_SR_ARGUMENT_NULL_STRING = "ArgumentNull_String";
-inline constexpr const char* DN2CPP_SR_BARRIER_POST_PHASE = "System.Threading:BarrierPostPhaseException";
-inline constexpr const char* DN2CPP_SR_BLOCKING_ADD_CONCURRENT_COMPLETE = "System.Collections.Concurrent:BlockingCollection_Add_ConcurrentCompleteAdd";
-inline constexpr const char* DN2CPP_SR_BLOCKING_CANT_TAKE_WHEN_DONE = "System.Collections.Concurrent:BlockingCollection_CantTakeWhenDone";
-inline constexpr const char* DN2CPP_SR_BLOCKING_COMPLETED = "System.Collections.Concurrent:BlockingCollection_Completed";
-inline constexpr const char* DN2CPP_SR_BLOCKING_TIMEOUT_INVALID = "System.Collections.Concurrent:BlockingCollection_TimeoutInvalid";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_DECIMAL = "Overflow_Decimal";
-inline constexpr const char* DN2CPP_SR_NEGATE_MIN = "Overflow_NegateTwosCompNum";
-inline constexpr const char* DN2CPP_SR_TIMESPAN_TOO_LONG = "Overflow_TimeSpanTooLong";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_DURATION = "Overflow_Duration";
-inline constexpr const char* DN2CPP_SR_CANNOT_BE_NAN = "Arg_CannotBeNaN";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_CURRENCY = "Overflow_Currency";
-inline constexpr const char* DN2CPP_SR_DECIMAL_ROUND = "ArgumentOutOfRange_DecimalRound";
-inline constexpr const char* DN2CPP_SR_DESTINATION_TOO_SHORT = "Argument_DestinationTooShort";
-inline constexpr const char* DN2CPP_SR_HEX_BINARY_STYLES_NOT_SUPPORTED = "Arg_HexBinaryStylesNotSupported";
-inline constexpr const char* DN2CPP_SR_BINARY_STYLE_NOT_SUPPORTED = "Arg_BinaryStyleNotSupported";
-inline constexpr const char* DN2CPP_SR_INVALID_HEX_FLOAT_STYLE = "Arg_InvalidHexFloatStyle";
-inline constexpr const char* DN2CPP_SR_INDEX_COUNT_BUFFER = "ArgumentOutOfRange_IndexCountBuffer";
-inline constexpr const char* DN2CPP_SR_INVALID_ENUM_VALUE = "Argument_InvalidEnumValue";
-inline constexpr const char* DN2CPP_SR_INVALID_HEX_BINARY_STYLE = "Arg_InvalidHexBinaryStyle";
-inline constexpr const char* DN2CPP_SR_INVALID_NUMBER_STYLES = "Argument_InvalidNumberStyles";
-inline constexpr const char* DN2CPP_SR_PARALLEL_INVOKE_ACTION_NULL = "System.Threading.Tasks.Parallel:Parallel_Invoke_ActionNull";
-inline constexpr const char* DN2CPP_SR_ROUNDING_DIGITS = "ArgumentOutOfRange_RoundingDigits";
-inline constexpr const char* DN2CPP_SR_STRING_ZERO_LENGTH = "Format_StringZeroLength";
-inline constexpr const char* DN2CPP_SR_WRONG_SIZE_ARRAY_IN_NATIVE_STRUCT = "Argument_WrongSizeArrayInNativeStruct";
-inline constexpr const char* DN2CPP_SR_OVERFLOW = "Arg_OverflowException";
-inline constexpr const char* DN2CPP_SR_INDEX_OUT_OF_RANGE = "Arg_IndexOutOfRangeException";
-inline constexpr const char* DN2CPP_SR_ARGUMENT = "Arg_ArgumentException";
-inline constexpr const char* DN2CPP_SR_CULTURE_NOT_SUPPORTED = "Argument_CultureNotSupported";
-inline constexpr const char* DN2CPP_SR_CULTURE_INVALID_IDENTIFIER = "Argument_CultureInvalidIdentifier";
-inline constexpr const char* DN2CPP_SR_ADD_VALUE = "ArgumentOutOfRange_AddValue";
-inline constexpr const char* DN2CPP_SR_BAD_HOUR_MINUTE_SECOND = "ArgumentOutOfRange_BadHourMinuteSecond";
-inline constexpr const char* DN2CPP_SR_BAD_YEAR_MONTH_DAY = "ArgumentOutOfRange_BadYearMonthDay";
-inline constexpr const char* DN2CPP_SR_DATE_ARITHMETIC = "ArgumentOutOfRange_DateArithmetic";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_BAD_MONTHS = "ArgumentOutOfRange_DateTimeBadMonths";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_BAD_TICKS = "ArgumentOutOfRange_DateTimeBadTicks";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_BAD_BINARY = "Argument_DateTimeBadBinaryData";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_BAD_YEARS = "ArgumentOutOfRange_DateTimeBadYears";
-inline constexpr const char* DN2CPP_SR_FILE_TIME_INVALID = "ArgumentOutOfRange_FileTimeInvalid";
-inline constexpr const char* DN2CPP_SR_FORMAT_OFFSET_OUT_OF_RANGE = "Format_OffsetOutOfRange";
-inline constexpr const char* DN2CPP_SR_FORMAT_DATE_OUT_OF_RANGE = "Format_DateOutOfRange";
-inline constexpr const char* DN2CPP_SR_FORMAT_UTC_OUT_OF_RANGE = "Format_UTCOutOfRange";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_INVALID_STYLES = "Argument_InvalidDateTimeStyles";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_CONFLICTING_STYLES = "Argument_ConflictingDateTimeStyles";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_ROUNDTRIP_STYLES = "Argument_ConflictingDateTimeRoundtripStyles";
-inline constexpr const char* DN2CPP_SR_DATE_TIME_OFFSET_INVALID_STYLES = "Argument_DateTimeOffsetInvalidDateTimeStyles";
-inline constexpr const char* DN2CPP_SR_FORMAT_MISSING_INCOMPLETE_DATE = "Format_MissingIncompleteDate";
-inline constexpr const char* DN2CPP_SR_INVALID_DATE_TIME_KIND = "Argument_InvalidDateTimeKind";
-inline constexpr const char* DN2CPP_SR_MONTH = "ArgumentOutOfRange_Month";
-inline constexpr const char* DN2CPP_SR_OFFSET_LOCAL_MISMATCH = "Argument_OffsetLocalMismatch";
-inline constexpr const char* DN2CPP_SR_OFFSET_OUT_OF_RANGE = "Argument_OffsetOutOfRange";
-inline constexpr const char* DN2CPP_SR_OFFSET_PRECISION = "Argument_OffsetPrecision";
-inline constexpr const char* DN2CPP_SR_OFFSET_UTC_MISMATCH = "Argument_OffsetUtcMismatch";
-inline constexpr const char* DN2CPP_SR_RANGE = "ArgumentOutOfRange_Range";
-inline constexpr const char* DN2CPP_SR_UTC_OUT_OF_RANGE = "Argument_UTCOutOfRange";
-inline constexpr const char* DN2CPP_SR_YEAR = "ArgumentOutOfRange_Year";
-inline constexpr const char* DN2CPP_SR_ARGUMENT_OUT_OF_RANGE = "Arg_ArgumentOutOfRangeException";
-inline constexpr const char* DN2CPP_SR_TASK_GENERIC_AWAIT_OPTIONS = "TaskT_ConfigureAwait_InvalidOptions";
-inline constexpr const char* DN2CPP_SR_CANCELLATION_SOURCE_DISPOSED = "CancellationTokenSource_Disposed";
-inline constexpr const char* DN2CPP_SR_MUST_BE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonZero";
-inline constexpr const char* DN2CPP_SR_DUPLICATE_WAIT_OBJECT = "Arg_DuplicateWaitObjectException";
-inline constexpr const char* DN2CPP_SR_MAX_WAITHANDLES = "NotSupported_MaxWaitHandles";
-inline constexpr const char* DN2CPP_SR_EMPTY_WAITHANDLE_ARRAY = "Argument_EmptyWaithandleArray";
-inline constexpr const char* DN2CPP_SR_ARGUMENT_NULL_ARRAY_ELEMENT = "ArgumentNull_ArrayElement";
-inline constexpr const char* DN2CPP_SR_ARGUMENT_NULL = "ArgumentNull_Generic";
-inline constexpr const char* DN2CPP_SR_INVALID_OPERATION = "Arg_InvalidOperationException";
-inline constexpr const char* DN2CPP_SR_INVALID_PROGRAM = "InvalidProgram_Default";
-inline constexpr const char* DN2CPP_SR_INVALID_PROGRAM_NON_STATIC = "InvalidProgram_NonStaticMethod";
-inline constexpr const char* DN2CPP_SR_TIMEOUT = "Arg_TimeoutException";
-inline constexpr const char* DN2CPP_SR_MUST_BE_DELEGATE = "Arg_MustBeDelegate";
-inline constexpr const char* DN2CPP_SR_MUST_BE_ENUM = "Arg_MustBeEnum";
-inline constexpr const char* DN2CPP_SR_MUST_BE_ENUM_BASE_TYPE_OR_ENUM = "Arg_MustBeEnumBaseTypeOrEnum";
-inline constexpr const char* DN2CPP_SR_MUST_BE_TYPE = "Arg_MustBeType";
-inline constexpr const char* DN2CPP_SR_NOT_ENOUGH_GEN_ARGUMENTS = "Argument_NotEnoughGenArguments";
-inline constexpr const char* DN2CPP_SR_MEMBER_INFO_NOT_FOUND = "Arg_MemberInfoNotFound";
-inline constexpr const char* DN2CPP_SR_NOT_GENERIC_TYPE_DEFINITION = "Arg_NotGenericTypeDefinition";
-inline constexpr const char* DN2CPP_SR_GENERIC_ARGS_COUNT = "Argument_GenericArgsCount";
-inline constexpr const char* DN2CPP_SR_GENERIC_CONSTRAINT_VIOLATION = "Argument_GenConstraintViolation";
-inline constexpr const char* DN2CPP_SR_NEVER_VALID_GENERIC_ARGUMENT = "Argument_NeverValidGenericArgument";
-inline constexpr const char* DN2CPP_SR_OBJECT_DISPOSED = "ObjectDisposed_Generic";
-inline constexpr const char* DN2CPP_SR_ACCESSOR_CLOSED = "ObjectDisposed_ViewAccessorClosed";
-inline constexpr const char* DN2CPP_SR_OBJECT_DISPOSED_NAME = "ObjectDisposed_ObjectName_Name";
-inline constexpr const char* DN2CPP_SR_ARITHMETIC = "Arg_ArithmeticException";
-inline constexpr const char* DN2CPP_SR_OUT_OF_MEMORY = "Arg_OutOfMemoryException";
-inline constexpr const char* DN2CPP_SR_INVALID_CAST = "Arg_InvalidCastException";
-inline constexpr const char* DN2CPP_SR_ARRAY_TYPE_MISMATCH = "Arg_ArrayTypeMismatchException";
-inline constexpr const char* DN2CPP_SR_TYPE_LOAD = "Arg_TypeLoadException";
-inline constexpr const char* DN2CPP_SR_NOT_SUPPORTED = "Arg_NotSupportedException";
-inline constexpr const char* DN2CPP_SR_PLATFORM_NOT_SUPPORTED = "Arg_PlatformNotSupported";
-inline constexpr const char* DN2CPP_SR_FORMAT = "Arg_FormatException";
-inline constexpr const char* DN2CPP_SR_IO = "Arg_IOException";
-inline constexpr const char* DN2CPP_SR_FILE_NOT_FOUND = "IO_FileNotFound";
-inline constexpr const char* DN2CPP_SR_ASSEMBLY_NOT_FOUND = "FileNotFound_LoadFile";
-inline constexpr const char* DN2CPP_SR_UNAUTHORIZED_ACCESS = "Arg_UnauthorizedAccessException";
-inline constexpr const char* DN2CPP_SR_KEY_NOT_FOUND = "Arg_KeyNotFound";
-inline constexpr const char* DN2CPP_SR_AMBIGUOUS_MATCH = "Arg_AmbiguousMatchException_NoMessage";
-inline constexpr const char* DN2CPP_SR_MISSING_METHOD = "Arg_MissingMethodException";
-inline constexpr const char* DN2CPP_SR_NULL_REFERENCE = "Arg_NullReferenceException";
-inline constexpr const char* DN2CPP_SR_DIVIDE_BY_ZERO = "Arg_DivideByZero";
-inline constexpr const char* DN2CPP_SR_SYNCHRONIZATION_LOCK = "Arg_SynchronizationLockException";
-inline constexpr const char* DN2CPP_SR_TARGET_INVOCATION = "Arg_TargetInvocationException";
-inline constexpr const char* DN2CPP_SR_TYPE_INITIALIZATION = "TypeInitialization_Type";
-inline constexpr const char* DN2CPP_SR_TARGET_PARAMETER_COUNT = "Arg_TargetParameterCountException";
-inline constexpr const char* DN2CPP_SR_ENTRY_POINT_NOT_FOUND = "Arg_EntryPointNotFoundException";
-inline constexpr const char* DN2CPP_SR_TARGET_REQUIRED = "RFLCT_Targ_StatMethReqTarg";
-inline constexpr const char* DN2CPP_SR_TARGET_MISMATCH = "RFLCT_Targ_ITargMismatch_WithType";
-inline constexpr const char* DN2CPP_SR_AMBIGUOUS_MATCH_MEMBER = "Arg_AmbiguousMatchException_MemberInfo";
-inline constexpr const char* DN2CPP_SR_AMBIGUOUS_MATCH_ATTRIBUTE = "Arg_AmbiguousMatchException_Attribute";
-inline constexpr const char* DN2CPP_SR_FIELD_TARGET_REQUIRED = "RFLCT_Targ_StatFldReqTarg";
-inline constexpr const char* DN2CPP_SR_FIELD_TARGET_MISMATCH = "Arg_FieldDeclTarget";
-inline constexpr const char* DN2CPP_SR_FIELD_CONSTANT = "Acc_ReadOnly";
-inline constexpr const char* DN2CPP_SR_FIELD_INITONLY_STATIC = "RFLCT_CannotSetInitonlyStaticField";
-inline constexpr const char* DN2CPP_SR_GENERIC_PARAMETER = "Arg_GenericParameter";
-inline constexpr const char* DN2CPP_SR_NO_ACCESS_SPEC = "Arg_NoAccessSpec";
-inline constexpr const char* DN2CPP_SR_NAMED_PARAM_TOO_BIG = "Arg_NamedParamTooBig";
-inline constexpr const char* DN2CPP_SR_NAMED_PARAM_NULL = "Arg_NamedParamNull";
-inline constexpr const char* DN2CPP_SR_CREATE_INSTANCE_ACCESS = "Arg_CreatInstAccess";
-inline constexpr const char* DN2CPP_SR_CREATE_INTERFACE = "Acc_CreateInterfaceEx";
-inline constexpr const char* DN2CPP_SR_CREATE_ABSTRACT = "Acc_CreateAbstEx";
-inline constexpr const char* DN2CPP_SR_CREATE_OPEN_GENERIC = "Acc_CreateGenericEx";
-inline constexpr const char* DN2CPP_SR_INITIALIZER_NOT_CALLABLE = "Acc_NotClassInit";
-inline constexpr const char* DN2CPP_SR_HANDLE_NOT_INITIALIZED = "InvalidOperation_HandleIsNotInitialized";
-inline constexpr const char* DN2CPP_SR_CALL_TO_VARARG = "NotSupported_CallToVarArg";
-inline constexpr const char* DN2CPP_SR_FIELD_SET_GET = "Arg_FldSetGet";
-inline constexpr const char* DN2CPP_SR_FIELD_GET_PROPERTY_SET = "Arg_FldGetPropSet";
-inline constexpr const char* DN2CPP_SR_FIELD_SET_PROPERTY_GET = "Arg_FldSetPropGet";
-inline constexpr const char* DN2CPP_SR_FIELD_SET_INVOKE = "Arg_FldSetInvoke";
-inline constexpr const char* DN2CPP_SR_FIELD_GET_ARGUMENTS = "Arg_FldGetArgErr";
-inline constexpr const char* DN2CPP_SR_FIELD_SET_ARGUMENTS = "Arg_FldSetArgErr";
-inline constexpr const char* DN2CPP_SR_PROPERTY_SET_GET = "Arg_PropSetGet";
-inline constexpr const char* DN2CPP_SR_PROPERTY_SET_INVOKE = "Arg_PropSetInvoke";
-inline constexpr const char* DN2CPP_SR_MISSING_METHOD_NAME = "MissingMethod_Name";
-inline constexpr const char* DN2CPP_SR_MISSING_FIELD_NAME = "MissingField_Name";
-inline constexpr const char* DN2CPP_SR_PARAMETER_COUNT = "Arg_ParmCnt";
-inline constexpr const char* DN2CPP_SR_UNBOUND_GENERIC = "Arg_UnboundGenParam";
-inline constexpr const char* DN2CPP_SR_DELEGATE_BIND = "Arg_DlgtTargMeth";
-inline constexpr const char* DN2CPP_SR_BAD_IL_FORMAT = "BadImageFormat_BadILFormat";
-inline constexpr const char* DN2CPP_SR_OBJECT_CONVERSION = "Arg_ObjObjEx";
-inline constexpr const char* DN2CPP_SR_FORMAT_INVALID_STRING = "Format_InvalidString";
-inline constexpr const char* DN2CPP_SR_FORMAT_INVALID_STRING_WITH_VALUE = "Format_InvalidStringWithValue";
-inline constexpr const char* DN2CPP_SR_INVALID_ENUM_FORMAT_SPECIFICATION = "Format_InvalidEnumFormatSpecification";
-inline constexpr const char* DN2CPP_SR_BAD_DATETIME = "Format_BadDateTime";
-inline constexpr const char* DN2CPP_SR_BAD_FORMAT_SPECIFIER = "Format_BadFormatSpecifier";
-inline constexpr const char* DN2CPP_SR_NO_FORMAT_SPECIFIER = "Format_NoFormatSpecifier";
-inline constexpr const char* DN2CPP_SR_DELEGATE_TYPE = "Arg_DlgtTypeMis";
-inline constexpr const char* DN2CPP_SR_BAD_BOOLEAN = "Format_BadBoolean";
-inline constexpr const char* DN2CPP_SR_ENUM_ILLEGAL_VALUE = "Arg_EnumIllegalVal";
-inline constexpr const char* DN2CPP_SR_BAD_BASE64_CHAR = "Format_BadBase64Char";
-inline constexpr const char* DN2CPP_SR_BAD_HEX_LENGTH = "Format_BadHexLength";
-inline constexpr const char* DN2CPP_SR_BAD_HEX_CHAR = "Format_BadHexChar";
-inline constexpr const char* DN2CPP_SR_DECIMAL_BITS = "Arg_DecBitCtor";
-inline constexpr const char* DN2CPP_SR_INVALID_BASE = "Arg_InvalidBase";
-inline constexpr const char* DN2CPP_SR_NEGATIVE_NON_DECIMAL = "Arg_CannotHaveNegativeValue";
-inline constexpr const char* DN2CPP_SR_NEGATIVE_UNSIGNED = "Overflow_NegativeUnsigned";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_I8 = "Overflow_SByte";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_U8 = "Overflow_Byte";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_CHAR = "Overflow_Char";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_I16 = "Overflow_Int16";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_U16 = "Overflow_UInt16";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_I32 = "Overflow_Int32";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_U32 = "Overflow_UInt32";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_I64 = "Overflow_Int64";
-inline constexpr const char* DN2CPP_SR_OVERFLOW_U64 = "Overflow_UInt64";
-inline constexpr const char* DN2CPP_SR_NO_PARSIBLE_DIGITS = "Format_NoParsibleDigits";
-inline constexpr const char* DN2CPP_SR_EXTRA_JUNK_AT_END = "Format_ExtraJunkAtEnd";
-inline constexpr const char* DN2CPP_SR_BAD_DATEONLY = "Format_BadDateOnly";
-inline constexpr const char* DN2CPP_SR_BAD_TIMEONLY = "Format_BadTimeOnly";
-inline constexpr const char* DN2CPP_SR_BAD_TIMESPAN = "Format_BadTimeSpan";
-inline constexpr const char* DN2CPP_SR_NEED_SINGLE_CHAR = "Format_NeedSingleChar";
-inline constexpr const char* DN2CPP_SR_ENUM_VALUE_NOT_FOUND = "Arg_EnumValueNotFound";
-inline constexpr const char* DN2CPP_SR_PATH_TOO_LONG_PATH = "IO_PathTooLong_Path";
-inline constexpr const char* DN2CPP_SR_ADDING_DUPLICATE_WITH_KEY = "Argument_AddingDuplicateWithKey";
-inline constexpr const char* DN2CPP_SR_KEY_NOT_FOUND_WITH_KEY = "Arg_KeyNotFoundWithKey";
-inline constexpr const char* DN2CPP_SR_MUST_BE_NON_NEGATIVE = "ArgumentOutOfRange_Generic_MustBeNonNegative";
-inline constexpr const char* DN2CPP_SR_MUST_BE_NON_NEGATIVE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonNegativeNonZero";
-inline constexpr const char* DN2CPP_SR_MUST_BE_GREATER_OR_EQUAL = "ArgumentOutOfRange_Generic_MustBeGreaterOrEqual";
-inline constexpr const char* DN2CPP_SR_MUST_BE_LESS_OR_EQUAL = "ArgumentOutOfRange_Generic_MustBeLessOrEqual";
-inline constexpr const char* DN2CPP_SR_NEED_NON_NEG_NUM = "ArgumentOutOfRange_NeedNonNegNum";
-inline constexpr const char* DN2CPP_SR_START_INDEX = "ArgumentOutOfRange_StartIndex";
-inline constexpr const char* DN2CPP_SR_MUST_BE_FALSE = "Argument_MustBeFalse";
-inline constexpr const char* DN2CPP_SR_LOCK_EXIT = "Lock_Exit_SynchronizationLockException";
-inline constexpr const char* DN2CPP_SR_SEMAPHORE_TIMEOUT = "SemaphoreSlim_Wait_TimeoutWrong";
-inline constexpr const char* DN2CPP_SR_SEMAPHORE_TIMESPAN_TIMEOUT = "SemaphoreSlim_Wait_TimeSpanTimeoutWrong";
-inline constexpr const char* DN2CPP_SR_TASK_DELAY_MS = "Task_Delay_InvalidMillisecondsDelay";
-inline constexpr const char* DN2CPP_SR_TASK_MUST_BE_COMPLETED = "Task_MustBeCompleted";
-inline constexpr const char* DN2CPP_SR_TCS_EMPTY_EXCEPTIONS = "TaskCompletionSourceT_TrySetException_NoExceptions";
-inline constexpr const char* DN2CPP_SR_TCS_NULL_EXCEPTION = "TaskCompletionSourceT_TrySetException_NullException";
-inline constexpr const char* DN2CPP_SR_TASK_DELAY_SPAN = "Task_InvalidTimerTimeSpan";
-inline constexpr const char* DN2CPP_SR_TASK_START_COMPLETED = "Task_Start_TaskCompleted";
-inline constexpr const char* DN2CPP_SR_TASK_START_PROMISE = "Task_Start_Promise";
-inline constexpr const char* DN2CPP_SR_TASK_START_CONTINUATION = "Task_Start_ContinuationTask";
-inline constexpr const char* DN2CPP_SR_TASK_START_ALREADY = "Task_Start_AlreadyStarted";
-inline constexpr const char* DN2CPP_SR_TASK_SYNC_CONTINUATION = "Task_RunSynchronously_Continuation";
-inline constexpr const char* DN2CPP_SR_TASK_SYNC_PROMISE = "Task_RunSynchronously_Promise";
-inline constexpr const char* DN2CPP_SR_TASK_SYNC_COMPLETED = "Task_RunSynchronously_TaskCompleted";
-inline constexpr const char* DN2CPP_SR_TASK_SYNC_ALREADY = "Task_RunSynchronously_AlreadyStarted";
-inline constexpr const char* DN2CPP_SR_TASK_INLINE_NOT_INVOKED = "TaskScheduler_InconsistentStateAfterTryExecuteTaskInline";
-inline constexpr const char* DN2CPP_SR_THREAD_NOT_STARTED = "ThreadState_NotStarted";
-inline constexpr const char* DN2CPP_SR_THREAD_ALREADY_STARTED = "ThreadState_AlreadyStarted";
-inline constexpr const char* DN2CPP_SR_THREAD_WRONG_THREAD_START = "InvalidOperation_ThreadWrongThreadStart";
-inline constexpr const char* DN2CPP_SR_START_INDEX_LARGER_THAN_LENGTH = "ArgumentOutOfRange_StartIndexLargerThanLength";
-inline constexpr const char* DN2CPP_SR_INDEX_LENGTH = "ArgumentOutOfRange_IndexLength";
-inline constexpr const char* DN2CPP_SR_CAPACITY = "ArgumentOutOfRange_Capacity";
-inline constexpr const char* DN2CPP_SR_SMALL_CAPACITY = "ArgumentOutOfRange_SmallCapacity";
-inline constexpr const char* DN2CPP_SR_LENGTH_GREATER_THAN_CAPACITY = "ArgumentOutOfRange_LengthGreaterThanCapacity";
-inline constexpr const char* DN2CPP_SR_EMPTY_SPAN = "Arg_EmptySpan";
-inline constexpr const char* DN2CPP_SR_INVALID_OFF_LEN = "Argument_InvalidOffLen";
-inline constexpr const char* DN2CPP_SR_OFFSET_OUT = "ArgumentOutOfRange_OffsetOut";
-inline constexpr const char* DN2CPP_SR_LONGER_THAN_SRC_STRING = "Arg_LongerThanSrcString";
-inline constexpr const char* DN2CPP_SR_LONGER_THAN_SRC_ARRAY = "Arg_LongerThanSrcArray";
-inline constexpr const char* DN2CPP_SR_LONGER_THAN_DEST_ARRAY = "Arg_LongerThanDestArray";
-inline constexpr const char* DN2CPP_SR_EMPTY_STRING = "Argument_EmptyString";
-inline constexpr const char* DN2CPP_SR_INVALID_NORMALIZATION_FORM = "Argument_InvalidNormalizationForm";
-inline constexpr const char* DN2CPP_SR_FORMAT_INDEX_OUT_OF_RANGE = "Format_IndexOutOfRange";
-inline constexpr const char* DN2CPP_SR_FORMAT_INVALID_STRING_WITH_OFFSET_AND_REASON = "Format_InvalidStringWithOffsetAndReason";
-inline constexpr const char* DN2CPP_SR_FORMAT_UNEXPECTED_CLOSING_BRACE = "Format_UnexpectedClosingBrace";
-inline constexpr const char* DN2CPP_SR_FORMAT_UNCLOSED_ITEM = "Format_UnclosedFormatItem";
-inline constexpr const char* DN2CPP_SR_FORMAT_EXPECTED_ASCII_DIGIT = "Format_ExpectedAsciiDigit";
-inline constexpr const char* DN2CPP_SR_SPANS_MUST_HAVE_SAME_LENGTH = "Argument_SpansMustHaveSameLength";
-inline constexpr const char* DN2CPP_SR_PARAM_NAME = "Arg_ParamName_Name";
-inline constexpr const char* DN2CPP_SR_ACTUAL_VALUE = "ArgumentOutOfRange_ActualValue";
-inline constexpr const char* DN2CPP_SR_MUST_BE_BOOLEAN = "Arg_MustBeBoolean";
-inline constexpr const char* DN2CPP_SR_MUST_BE_CHAR = "Arg_MustBeChar";
-inline constexpr const char* DN2CPP_SR_MUST_BE_SBYTE = "Arg_MustBeSByte";
-inline constexpr const char* DN2CPP_SR_MUST_BE_BYTE = "Arg_MustBeByte";
-inline constexpr const char* DN2CPP_SR_MUST_BE_INT16 = "Arg_MustBeInt16";
-inline constexpr const char* DN2CPP_SR_MUST_BE_UINT16 = "Arg_MustBeUInt16";
-inline constexpr const char* DN2CPP_SR_MUST_BE_INT32 = "Arg_MustBeInt32";
-inline constexpr const char* DN2CPP_SR_MUST_BE_UINT32 = "Arg_MustBeUInt32";
-inline constexpr const char* DN2CPP_SR_MUST_BE_INT64 = "Arg_MustBeInt64";
-inline constexpr const char* DN2CPP_SR_MUST_BE_UINT64 = "Arg_MustBeUInt64";
-inline constexpr const char* DN2CPP_SR_MUST_BE_SINGLE = "Arg_MustBeSingle";
-inline constexpr const char* DN2CPP_SR_MUST_BE_DOUBLE = "Arg_MustBeDouble";
-inline constexpr const char* DN2CPP_SR_MUST_BE_INTPTR = "Arg_MustBeIntPtr";
-inline constexpr const char* DN2CPP_SR_MUST_BE_UINTPTR = "Arg_MustBeUIntPtr";
-inline constexpr const char* DN2CPP_SR_MUST_BE_DECIMAL = "Arg_MustBeDecimal";
-inline constexpr const char* DN2CPP_SR_MUST_BE_DATETIME = "Arg_MustBeDateTime";
-inline constexpr const char* DN2CPP_SR_OA_INVALID = "Arg_OleAutDateInvalid";
-inline constexpr const char* DN2CPP_SR_OA_SCALE = "Arg_OleAutDateScale";
-inline constexpr const char* DN2CPP_SR_MUST_BE_TIMESPAN = "Arg_MustBeTimeSpan";
-inline constexpr const char* DN2CPP_SR_MUST_BE_DATETIMEOFFSET = "Arg_MustBeDateTimeOffset";
-inline constexpr const char* DN2CPP_SR_MUST_BE_DATEONLY = "Arg_MustBeDateOnly";
-inline constexpr const char* DN2CPP_SR_MUST_BE_TIMEONLY = "Arg_MustBeTimeOnly";
-inline constexpr const char* DN2CPP_SR_MUST_BE_STRING = "Arg_MustBeString";
-inline constexpr const char* DN2CPP_SR_ENUM_AND_OBJECT_MUST_BE_SAME_TYPE = "Arg_EnumAndObjectMustBeSameType";
-inline constexpr const char* DN2CPP_SR_ENUM_TYPE_DOES_NOT_MATCH = "Argument_EnumTypeDoesNotMatch";
-inline constexpr const char* DN2CPP_SR_ENUM_UNDERLYING_AND_OBJECT_MUST_BE_SAME_TYPE = "Arg_EnumUnderlyingTypeAndObjectMustBeSameType";
-inline constexpr const char* DN2CPP_SR_UNKNOWN_ENUM_TYPE = "InvalidOperation_UnknownEnumType";
-inline constexpr const char* DN2CPP_SR_CONCURRENT_OPERATIONS = "InvalidOperation_ConcurrentOperationsNotSupported";
-inline constexpr const char* DN2CPP_SR_COUNT = "ArgumentOutOfRange_Count";
-inline constexpr const char* DN2CPP_SR_END_INDEX_START_INDEX = "ArgumentOutOfRange_EndIndexStartIndex";
-inline constexpr const char* DN2CPP_SR_INDEX_MUST_BE_LESS = "ArgumentOutOfRange_IndexMustBeLess";
-inline constexpr const char* DN2CPP_SR_INDEX_MUST_BE_LESS_OR_EQUAL = "ArgumentOutOfRange_IndexMustBeLessOrEqual";
-inline constexpr const char* DN2CPP_SR_OFFSET_LENGTH = "ArgumentOutOfRange_OffsetLength";
-inline constexpr const char* DN2CPP_SR_COMPARE_OPTION_ORDINAL = "Argument_CompareOptionOrdinal";
-inline constexpr const char* DN2CPP_SR_INVALID_FLAG = "Argument_InvalidFlag";
-inline constexpr const char* DN2CPP_SR_IMPLEMENT_ICOMPARABLE = "Argument_ImplementIComparable";
-inline constexpr const char* DN2CPP_SR_INVALID_ARGUMENT_FOR_COMPARISON = "Argument_InvalidArgumentForComparison";
-inline constexpr const char* DN2CPP_SR_MIN_MAX_VALUE = "Argument_MinMaxValue";
-inline constexpr const char* DN2CPP_SR_ICOMPARER_FAILED = "InvalidOperation_IComparerFailed";
-inline constexpr const char* DN2CPP_SR_BOGUS_ICOMPARER = "Arg_BogusIComparer";
-inline constexpr const char* DN2CPP_SR_STRING_COMPARISON = "NotSupported_StringComparison";
-inline constexpr const char* DN2CPP_SR_RANK_SINGLE_DIM_ONLY = "Rank_MultiDimNotSupported";
-inline constexpr const char* DN2CPP_SR_RANK_MULTI_DIM_NOT_SUPPORTED = "Arg_RankMultiDimNotSupported";
-inline constexpr const char* DN2CPP_SR_RANK_MUST_MATCH = "Rank_MustMatch";
-inline constexpr const char* DN2CPP_SR_NOT_ENOUGH_BYTES_TO_READ = "Argument_NotEnoughBytesToRead";
-inline constexpr const char* DN2CPP_SR_NOT_ENOUGH_BYTES_TO_WRITE = "Argument_NotEnoughBytesToWrite";
-inline constexpr const char* DN2CPP_SR_NOT_SUPPORTED_READING = "NotSupported_Reading";
-inline constexpr const char* DN2CPP_SR_NOT_SUPPORTED_WRITING = "NotSupported_Writing";
-inline constexpr const char* DN2CPP_SR_ENUM_OUT_OF_RANGE = "ArgumentOutOfRange_Enum";
-inline constexpr const char* DN2CPP_SR_NULL_CHAR_IN_PATH = "Argument_NullCharInPath";
-inline constexpr const char* DN2CPP_SR_MMF_MAP_NAME_EMPTY = "System.IO.MemoryMappedFiles:Argument_MapNameEmptyString";
-inline constexpr const char* DN2CPP_SR_MMF_CAPACITY_NEGATIVE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_PositiveOrDefaultCapacityRequired";
-inline constexpr const char* DN2CPP_SR_MMF_APPEND_MODE = "System.IO.MemoryMappedFiles:Argument_NewMMFAppendModeNotAllowed";
-inline constexpr const char* DN2CPP_SR_MMF_TRUNCATE_MODE = "System.IO.MemoryMappedFiles:Argument_NewMMFTruncateModeNotAllowed";
-inline constexpr const char* DN2CPP_SR_MMF_WRITE_ACCESS = "System.IO.MemoryMappedFiles:Argument_NewMMFWriteAccessNotAllowed";
-inline constexpr const char* DN2CPP_SR_MMF_EMPTY_FILE = "System.IO.MemoryMappedFiles:Argument_EmptyFile";
-inline constexpr const char* DN2CPP_SR_MMF_READ_ACCESS_WITH_LARGE_CAPACITY = "System.IO.MemoryMappedFiles:Argument_ReadAccessWithLargeCapacity";
-inline constexpr const char* DN2CPP_SR_MMF_CAPACITY_BELOW_FILE_SIZE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_CapacityGEFileSizeRequired";
-inline constexpr const char* DN2CPP_SR_MMF_SIZE_NEGATIVE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_PositiveOrDefaultSizeRequired";
-inline constexpr const char* DN2CPP_SR_MMF_SIZE_PAST_ADDRESS_SPACE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_CapacityLargerThanLogicalAddressSpaceNotAllowed";
-inline constexpr const char* DN2CPP_SR_MMF_NOT_ENOUGH_MEMORY = "System.IO.MemoryMappedFiles:IO_NotEnoughMemory";
-inline constexpr const char* DN2CPP_SR_MMF_IO_DENIED = "System.IO.MemoryMappedFiles:UnauthorizedAccess_IODenied_NoPathName";
+constexpr const char* DN2CPP_SR_ALIGNMENT_MUST_BE_POW2 = "Argument_AlignmentMustBePow2";
+constexpr const char* DN2CPP_SR_MUST_BE_PRIM_ARRAY = "Arg_MustBePrimArray";
+constexpr const char* DN2CPP_SR_PRIM_WIDEN = "Arg_PrimWiden";
+constexpr const char* DN2CPP_SR_HUGE_ARRAY_NOT_SUPPORTED = "ArgumentOutOfRange_HugeArrayNotSupported";
+constexpr const char* DN2CPP_SR_HAS_TO_BE_ARRAY_CLASS = "Argument_HasToBeArrayClass";
+constexpr const char* DN2CPP_SR_NEED_1D_ARRAY = "Arg_Need1DArray";
+constexpr const char* DN2CPP_SR_NEED_2D_ARRAY = "Arg_Need2DArray";
+constexpr const char* DN2CPP_SR_NEED_3D_ARRAY = "Arg_Need3DArray";
+constexpr const char* DN2CPP_SR_NEED_AT_LEAST_1_RANK = "Arg_NeedAtLeast1Rank";
+constexpr const char* DN2CPP_SR_NON_ZERO_LOWER_BOUND = "Arg_NonZeroLowerBound";
+constexpr const char* DN2CPP_SR_RANK_INDICES = "Arg_RankIndices";
+constexpr const char* DN2CPP_SR_RANKS_AND_BOUNDS = "Arg_RanksAndBounds";
+constexpr const char* DN2CPP_SR_TYPE_NOT_SUPPORTED = "Arg_TypeNotSupported";
+constexpr const char* DN2CPP_SR_ARGUMENT_NULL_ARRAY = "ArgumentNull_Array";
+constexpr const char* DN2CPP_SR_ARGUMENT_NULL_STRING = "ArgumentNull_String";
+constexpr const char* DN2CPP_SR_BARRIER_POST_PHASE = "System.Threading:BarrierPostPhaseException";
+constexpr const char* DN2CPP_SR_BLOCKING_ADD_CONCURRENT_COMPLETE = "System.Collections.Concurrent:BlockingCollection_Add_ConcurrentCompleteAdd";
+constexpr const char* DN2CPP_SR_BLOCKING_CANT_TAKE_WHEN_DONE = "System.Collections.Concurrent:BlockingCollection_CantTakeWhenDone";
+constexpr const char* DN2CPP_SR_BLOCKING_COMPLETED = "System.Collections.Concurrent:BlockingCollection_Completed";
+constexpr const char* DN2CPP_SR_BLOCKING_TIMEOUT_INVALID = "System.Collections.Concurrent:BlockingCollection_TimeoutInvalid";
+constexpr const char* DN2CPP_SR_OVERFLOW_DECIMAL = "Overflow_Decimal";
+constexpr const char* DN2CPP_SR_NEGATE_MIN = "Overflow_NegateTwosCompNum";
+constexpr const char* DN2CPP_SR_TIMESPAN_TOO_LONG = "Overflow_TimeSpanTooLong";
+constexpr const char* DN2CPP_SR_OVERFLOW_DURATION = "Overflow_Duration";
+constexpr const char* DN2CPP_SR_CANNOT_BE_NAN = "Arg_CannotBeNaN";
+constexpr const char* DN2CPP_SR_OVERFLOW_CURRENCY = "Overflow_Currency";
+constexpr const char* DN2CPP_SR_DECIMAL_ROUND = "ArgumentOutOfRange_DecimalRound";
+constexpr const char* DN2CPP_SR_DESTINATION_TOO_SHORT = "Argument_DestinationTooShort";
+constexpr const char* DN2CPP_SR_HEX_BINARY_STYLES_NOT_SUPPORTED = "Arg_HexBinaryStylesNotSupported";
+constexpr const char* DN2CPP_SR_BINARY_STYLE_NOT_SUPPORTED = "Arg_BinaryStyleNotSupported";
+constexpr const char* DN2CPP_SR_INVALID_HEX_FLOAT_STYLE = "Arg_InvalidHexFloatStyle";
+constexpr const char* DN2CPP_SR_INDEX_COUNT_BUFFER = "ArgumentOutOfRange_IndexCountBuffer";
+constexpr const char* DN2CPP_SR_INVALID_ENUM_VALUE = "Argument_InvalidEnumValue";
+constexpr const char* DN2CPP_SR_INVALID_HEX_BINARY_STYLE = "Arg_InvalidHexBinaryStyle";
+constexpr const char* DN2CPP_SR_INVALID_NUMBER_STYLES = "Argument_InvalidNumberStyles";
+constexpr const char* DN2CPP_SR_PARALLEL_INVOKE_ACTION_NULL = "System.Threading.Tasks.Parallel:Parallel_Invoke_ActionNull";
+constexpr const char* DN2CPP_SR_ROUNDING_DIGITS = "ArgumentOutOfRange_RoundingDigits";
+constexpr const char* DN2CPP_SR_STRING_ZERO_LENGTH = "Format_StringZeroLength";
+constexpr const char* DN2CPP_SR_WRONG_SIZE_ARRAY_IN_NATIVE_STRUCT = "Argument_WrongSizeArrayInNativeStruct";
+constexpr const char* DN2CPP_SR_OVERFLOW = "Arg_OverflowException";
+constexpr const char* DN2CPP_SR_INDEX_OUT_OF_RANGE = "Arg_IndexOutOfRangeException";
+constexpr const char* DN2CPP_SR_ARGUMENT = "Arg_ArgumentException";
+constexpr const char* DN2CPP_SR_CULTURE_NOT_SUPPORTED = "Argument_CultureNotSupported";
+constexpr const char* DN2CPP_SR_CULTURE_INVALID_IDENTIFIER = "Argument_CultureInvalidIdentifier";
+constexpr const char* DN2CPP_SR_ADD_VALUE = "ArgumentOutOfRange_AddValue";
+constexpr const char* DN2CPP_SR_BAD_HOUR_MINUTE_SECOND = "ArgumentOutOfRange_BadHourMinuteSecond";
+constexpr const char* DN2CPP_SR_BAD_YEAR_MONTH_DAY = "ArgumentOutOfRange_BadYearMonthDay";
+constexpr const char* DN2CPP_SR_DATE_ARITHMETIC = "ArgumentOutOfRange_DateArithmetic";
+constexpr const char* DN2CPP_SR_DATE_TIME_BAD_MONTHS = "ArgumentOutOfRange_DateTimeBadMonths";
+constexpr const char* DN2CPP_SR_DATE_TIME_BAD_TICKS = "ArgumentOutOfRange_DateTimeBadTicks";
+constexpr const char* DN2CPP_SR_DATE_TIME_BAD_BINARY = "Argument_DateTimeBadBinaryData";
+constexpr const char* DN2CPP_SR_DATE_TIME_BAD_YEARS = "ArgumentOutOfRange_DateTimeBadYears";
+constexpr const char* DN2CPP_SR_FILE_TIME_INVALID = "ArgumentOutOfRange_FileTimeInvalid";
+constexpr const char* DN2CPP_SR_FORMAT_OFFSET_OUT_OF_RANGE = "Format_OffsetOutOfRange";
+constexpr const char* DN2CPP_SR_FORMAT_DATE_OUT_OF_RANGE = "Format_DateOutOfRange";
+constexpr const char* DN2CPP_SR_FORMAT_UTC_OUT_OF_RANGE = "Format_UTCOutOfRange";
+constexpr const char* DN2CPP_SR_DATE_TIME_INVALID_STYLES = "Argument_InvalidDateTimeStyles";
+constexpr const char* DN2CPP_SR_DATE_TIME_CONFLICTING_STYLES = "Argument_ConflictingDateTimeStyles";
+constexpr const char* DN2CPP_SR_DATE_TIME_ROUNDTRIP_STYLES = "Argument_ConflictingDateTimeRoundtripStyles";
+constexpr const char* DN2CPP_SR_DATE_TIME_OFFSET_INVALID_STYLES = "Argument_DateTimeOffsetInvalidDateTimeStyles";
+constexpr const char* DN2CPP_SR_FORMAT_MISSING_INCOMPLETE_DATE = "Format_MissingIncompleteDate";
+constexpr const char* DN2CPP_SR_INVALID_DATE_TIME_KIND = "Argument_InvalidDateTimeKind";
+constexpr const char* DN2CPP_SR_MONTH = "ArgumentOutOfRange_Month";
+constexpr const char* DN2CPP_SR_OFFSET_LOCAL_MISMATCH = "Argument_OffsetLocalMismatch";
+constexpr const char* DN2CPP_SR_OFFSET_OUT_OF_RANGE = "Argument_OffsetOutOfRange";
+constexpr const char* DN2CPP_SR_OFFSET_PRECISION = "Argument_OffsetPrecision";
+constexpr const char* DN2CPP_SR_OFFSET_UTC_MISMATCH = "Argument_OffsetUtcMismatch";
+constexpr const char* DN2CPP_SR_RANGE = "ArgumentOutOfRange_Range";
+constexpr const char* DN2CPP_SR_UTC_OUT_OF_RANGE = "Argument_UTCOutOfRange";
+constexpr const char* DN2CPP_SR_YEAR = "ArgumentOutOfRange_Year";
+constexpr const char* DN2CPP_SR_ARGUMENT_OUT_OF_RANGE = "Arg_ArgumentOutOfRangeException";
+constexpr const char* DN2CPP_SR_TASK_GENERIC_AWAIT_OPTIONS = "TaskT_ConfigureAwait_InvalidOptions";
+constexpr const char* DN2CPP_SR_CANCELLATION_SOURCE_DISPOSED = "CancellationTokenSource_Disposed";
+constexpr const char* DN2CPP_SR_MUST_BE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonZero";
+constexpr const char* DN2CPP_SR_DUPLICATE_WAIT_OBJECT = "Arg_DuplicateWaitObjectException";
+constexpr const char* DN2CPP_SR_MAX_WAITHANDLES = "NotSupported_MaxWaitHandles";
+constexpr const char* DN2CPP_SR_EMPTY_WAITHANDLE_ARRAY = "Argument_EmptyWaithandleArray";
+constexpr const char* DN2CPP_SR_ARGUMENT_NULL_ARRAY_ELEMENT = "ArgumentNull_ArrayElement";
+constexpr const char* DN2CPP_SR_ARGUMENT_NULL = "ArgumentNull_Generic";
+constexpr const char* DN2CPP_SR_INVALID_OPERATION = "Arg_InvalidOperationException";
+constexpr const char* DN2CPP_SR_INVALID_PROGRAM = "InvalidProgram_Default";
+constexpr const char* DN2CPP_SR_INVALID_PROGRAM_NON_STATIC = "InvalidProgram_NonStaticMethod";
+constexpr const char* DN2CPP_SR_TIMEOUT = "Arg_TimeoutException";
+constexpr const char* DN2CPP_SR_MUST_BE_DELEGATE = "Arg_MustBeDelegate";
+constexpr const char* DN2CPP_SR_MUST_BE_ENUM = "Arg_MustBeEnum";
+constexpr const char* DN2CPP_SR_MUST_BE_ENUM_BASE_TYPE_OR_ENUM = "Arg_MustBeEnumBaseTypeOrEnum";
+constexpr const char* DN2CPP_SR_MUST_BE_TYPE = "Arg_MustBeType";
+constexpr const char* DN2CPP_SR_NOT_ENOUGH_GEN_ARGUMENTS = "Argument_NotEnoughGenArguments";
+constexpr const char* DN2CPP_SR_MEMBER_INFO_NOT_FOUND = "Arg_MemberInfoNotFound";
+constexpr const char* DN2CPP_SR_NOT_GENERIC_TYPE_DEFINITION = "Arg_NotGenericTypeDefinition";
+constexpr const char* DN2CPP_SR_GENERIC_ARGS_COUNT = "Argument_GenericArgsCount";
+constexpr const char* DN2CPP_SR_GENERIC_CONSTRAINT_VIOLATION = "Argument_GenConstraintViolation";
+constexpr const char* DN2CPP_SR_NEVER_VALID_GENERIC_ARGUMENT = "Argument_NeverValidGenericArgument";
+constexpr const char* DN2CPP_SR_OBJECT_DISPOSED = "ObjectDisposed_Generic";
+constexpr const char* DN2CPP_SR_ACCESSOR_CLOSED = "ObjectDisposed_ViewAccessorClosed";
+constexpr const char* DN2CPP_SR_OBJECT_DISPOSED_NAME = "ObjectDisposed_ObjectName_Name";
+constexpr const char* DN2CPP_SR_ARITHMETIC = "Arg_ArithmeticException";
+constexpr const char* DN2CPP_SR_OUT_OF_MEMORY = "Arg_OutOfMemoryException";
+constexpr const char* DN2CPP_SR_INVALID_CAST = "Arg_InvalidCastException";
+constexpr const char* DN2CPP_SR_ARRAY_TYPE_MISMATCH = "Arg_ArrayTypeMismatchException";
+constexpr const char* DN2CPP_SR_TYPE_LOAD = "Arg_TypeLoadException";
+constexpr const char* DN2CPP_SR_NOT_SUPPORTED = "Arg_NotSupportedException";
+constexpr const char* DN2CPP_SR_PLATFORM_NOT_SUPPORTED = "Arg_PlatformNotSupported";
+constexpr const char* DN2CPP_SR_FORMAT = "Arg_FormatException";
+constexpr const char* DN2CPP_SR_IO = "Arg_IOException";
+constexpr const char* DN2CPP_SR_FILE_NOT_FOUND = "IO_FileNotFound";
+constexpr const char* DN2CPP_SR_ASSEMBLY_NOT_FOUND = "FileNotFound_LoadFile";
+constexpr const char* DN2CPP_SR_UNAUTHORIZED_ACCESS = "Arg_UnauthorizedAccessException";
+constexpr const char* DN2CPP_SR_KEY_NOT_FOUND = "Arg_KeyNotFound";
+constexpr const char* DN2CPP_SR_AMBIGUOUS_MATCH = "Arg_AmbiguousMatchException_NoMessage";
+constexpr const char* DN2CPP_SR_MISSING_METHOD = "Arg_MissingMethodException";
+constexpr const char* DN2CPP_SR_NULL_REFERENCE = "Arg_NullReferenceException";
+constexpr const char* DN2CPP_SR_DIVIDE_BY_ZERO = "Arg_DivideByZero";
+constexpr const char* DN2CPP_SR_SYNCHRONIZATION_LOCK = "Arg_SynchronizationLockException";
+constexpr const char* DN2CPP_SR_TARGET_INVOCATION = "Arg_TargetInvocationException";
+constexpr const char* DN2CPP_SR_TYPE_INITIALIZATION = "TypeInitialization_Type";
+constexpr const char* DN2CPP_SR_TARGET_PARAMETER_COUNT = "Arg_TargetParameterCountException";
+constexpr const char* DN2CPP_SR_ENTRY_POINT_NOT_FOUND = "Arg_EntryPointNotFoundException";
+constexpr const char* DN2CPP_SR_TARGET_REQUIRED = "RFLCT_Targ_StatMethReqTarg";
+constexpr const char* DN2CPP_SR_TARGET_MISMATCH = "RFLCT_Targ_ITargMismatch_WithType";
+constexpr const char* DN2CPP_SR_AMBIGUOUS_MATCH_MEMBER = "Arg_AmbiguousMatchException_MemberInfo";
+constexpr const char* DN2CPP_SR_AMBIGUOUS_MATCH_ATTRIBUTE = "Arg_AmbiguousMatchException_Attribute";
+constexpr const char* DN2CPP_SR_FIELD_TARGET_REQUIRED = "RFLCT_Targ_StatFldReqTarg";
+constexpr const char* DN2CPP_SR_FIELD_TARGET_MISMATCH = "Arg_FieldDeclTarget";
+constexpr const char* DN2CPP_SR_FIELD_CONSTANT = "Acc_ReadOnly";
+constexpr const char* DN2CPP_SR_FIELD_INITONLY_STATIC = "RFLCT_CannotSetInitonlyStaticField";
+constexpr const char* DN2CPP_SR_GENERIC_PARAMETER = "Arg_GenericParameter";
+constexpr const char* DN2CPP_SR_NO_ACCESS_SPEC = "Arg_NoAccessSpec";
+constexpr const char* DN2CPP_SR_NAMED_PARAM_TOO_BIG = "Arg_NamedParamTooBig";
+constexpr const char* DN2CPP_SR_NAMED_PARAM_NULL = "Arg_NamedParamNull";
+constexpr const char* DN2CPP_SR_CREATE_INSTANCE_ACCESS = "Arg_CreatInstAccess";
+constexpr const char* DN2CPP_SR_CREATE_INTERFACE = "Acc_CreateInterfaceEx";
+constexpr const char* DN2CPP_SR_CREATE_ABSTRACT = "Acc_CreateAbstEx";
+constexpr const char* DN2CPP_SR_CREATE_OPEN_GENERIC = "Acc_CreateGenericEx";
+constexpr const char* DN2CPP_SR_INITIALIZER_NOT_CALLABLE = "Acc_NotClassInit";
+constexpr const char* DN2CPP_SR_HANDLE_NOT_INITIALIZED = "InvalidOperation_HandleIsNotInitialized";
+constexpr const char* DN2CPP_SR_CALL_TO_VARARG = "NotSupported_CallToVarArg";
+constexpr const char* DN2CPP_SR_FIELD_SET_GET = "Arg_FldSetGet";
+constexpr const char* DN2CPP_SR_FIELD_GET_PROPERTY_SET = "Arg_FldGetPropSet";
+constexpr const char* DN2CPP_SR_FIELD_SET_PROPERTY_GET = "Arg_FldSetPropGet";
+constexpr const char* DN2CPP_SR_FIELD_SET_INVOKE = "Arg_FldSetInvoke";
+constexpr const char* DN2CPP_SR_FIELD_GET_ARGUMENTS = "Arg_FldGetArgErr";
+constexpr const char* DN2CPP_SR_FIELD_SET_ARGUMENTS = "Arg_FldSetArgErr";
+constexpr const char* DN2CPP_SR_PROPERTY_SET_GET = "Arg_PropSetGet";
+constexpr const char* DN2CPP_SR_PROPERTY_SET_INVOKE = "Arg_PropSetInvoke";
+constexpr const char* DN2CPP_SR_MISSING_METHOD_NAME = "MissingMethod_Name";
+constexpr const char* DN2CPP_SR_MISSING_FIELD_NAME = "MissingField_Name";
+constexpr const char* DN2CPP_SR_PARAMETER_COUNT = "Arg_ParmCnt";
+constexpr const char* DN2CPP_SR_UNBOUND_GENERIC = "Arg_UnboundGenParam";
+constexpr const char* DN2CPP_SR_DELEGATE_BIND = "Arg_DlgtTargMeth";
+constexpr const char* DN2CPP_SR_BAD_IL_FORMAT = "BadImageFormat_BadILFormat";
+constexpr const char* DN2CPP_SR_OBJECT_CONVERSION = "Arg_ObjObjEx";
+constexpr const char* DN2CPP_SR_FORMAT_INVALID_STRING = "Format_InvalidString";
+constexpr const char* DN2CPP_SR_FORMAT_INVALID_STRING_WITH_VALUE = "Format_InvalidStringWithValue";
+constexpr const char* DN2CPP_SR_INVALID_ENUM_FORMAT_SPECIFICATION = "Format_InvalidEnumFormatSpecification";
+constexpr const char* DN2CPP_SR_BAD_DATETIME = "Format_BadDateTime";
+constexpr const char* DN2CPP_SR_BAD_FORMAT_SPECIFIER = "Format_BadFormatSpecifier";
+constexpr const char* DN2CPP_SR_NO_FORMAT_SPECIFIER = "Format_NoFormatSpecifier";
+constexpr const char* DN2CPP_SR_DELEGATE_TYPE = "Arg_DlgtTypeMis";
+constexpr const char* DN2CPP_SR_BAD_BOOLEAN = "Format_BadBoolean";
+constexpr const char* DN2CPP_SR_ENUM_ILLEGAL_VALUE = "Arg_EnumIllegalVal";
+constexpr const char* DN2CPP_SR_BAD_BASE64_CHAR = "Format_BadBase64Char";
+constexpr const char* DN2CPP_SR_BAD_HEX_LENGTH = "Format_BadHexLength";
+constexpr const char* DN2CPP_SR_BAD_HEX_CHAR = "Format_BadHexChar";
+constexpr const char* DN2CPP_SR_DECIMAL_BITS = "Arg_DecBitCtor";
+constexpr const char* DN2CPP_SR_INVALID_BASE = "Arg_InvalidBase";
+constexpr const char* DN2CPP_SR_NEGATIVE_NON_DECIMAL = "Arg_CannotHaveNegativeValue";
+constexpr const char* DN2CPP_SR_NEGATIVE_UNSIGNED = "Overflow_NegativeUnsigned";
+constexpr const char* DN2CPP_SR_OVERFLOW_I8 = "Overflow_SByte";
+constexpr const char* DN2CPP_SR_OVERFLOW_U8 = "Overflow_Byte";
+constexpr const char* DN2CPP_SR_OVERFLOW_CHAR = "Overflow_Char";
+constexpr const char* DN2CPP_SR_OVERFLOW_I16 = "Overflow_Int16";
+constexpr const char* DN2CPP_SR_OVERFLOW_U16 = "Overflow_UInt16";
+constexpr const char* DN2CPP_SR_OVERFLOW_I32 = "Overflow_Int32";
+constexpr const char* DN2CPP_SR_OVERFLOW_U32 = "Overflow_UInt32";
+constexpr const char* DN2CPP_SR_OVERFLOW_I64 = "Overflow_Int64";
+constexpr const char* DN2CPP_SR_OVERFLOW_U64 = "Overflow_UInt64";
+constexpr const char* DN2CPP_SR_NO_PARSIBLE_DIGITS = "Format_NoParsibleDigits";
+constexpr const char* DN2CPP_SR_EXTRA_JUNK_AT_END = "Format_ExtraJunkAtEnd";
+constexpr const char* DN2CPP_SR_BAD_DATEONLY = "Format_BadDateOnly";
+constexpr const char* DN2CPP_SR_BAD_TIMEONLY = "Format_BadTimeOnly";
+constexpr const char* DN2CPP_SR_BAD_TIMESPAN = "Format_BadTimeSpan";
+constexpr const char* DN2CPP_SR_NEED_SINGLE_CHAR = "Format_NeedSingleChar";
+constexpr const char* DN2CPP_SR_ENUM_VALUE_NOT_FOUND = "Arg_EnumValueNotFound";
+constexpr const char* DN2CPP_SR_PATH_TOO_LONG_PATH = "IO_PathTooLong_Path";
+constexpr const char* DN2CPP_SR_ADDING_DUPLICATE_WITH_KEY = "Argument_AddingDuplicateWithKey";
+constexpr const char* DN2CPP_SR_KEY_NOT_FOUND_WITH_KEY = "Arg_KeyNotFoundWithKey";
+constexpr const char* DN2CPP_SR_MUST_BE_NON_NEGATIVE = "ArgumentOutOfRange_Generic_MustBeNonNegative";
+constexpr const char* DN2CPP_SR_MUST_BE_NON_NEGATIVE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonNegativeNonZero";
+constexpr const char* DN2CPP_SR_MUST_BE_GREATER_OR_EQUAL = "ArgumentOutOfRange_Generic_MustBeGreaterOrEqual";
+constexpr const char* DN2CPP_SR_MUST_BE_LESS_OR_EQUAL = "ArgumentOutOfRange_Generic_MustBeLessOrEqual";
+constexpr const char* DN2CPP_SR_NEED_NON_NEG_NUM = "ArgumentOutOfRange_NeedNonNegNum";
+constexpr const char* DN2CPP_SR_START_INDEX = "ArgumentOutOfRange_StartIndex";
+constexpr const char* DN2CPP_SR_MUST_BE_FALSE = "Argument_MustBeFalse";
+constexpr const char* DN2CPP_SR_LOCK_EXIT = "Lock_Exit_SynchronizationLockException";
+constexpr const char* DN2CPP_SR_SEMAPHORE_TIMEOUT = "SemaphoreSlim_Wait_TimeoutWrong";
+constexpr const char* DN2CPP_SR_SEMAPHORE_TIMESPAN_TIMEOUT = "SemaphoreSlim_Wait_TimeSpanTimeoutWrong";
+constexpr const char* DN2CPP_SR_TASK_DELAY_MS = "Task_Delay_InvalidMillisecondsDelay";
+constexpr const char* DN2CPP_SR_TASK_MUST_BE_COMPLETED = "Task_MustBeCompleted";
+constexpr const char* DN2CPP_SR_TCS_EMPTY_EXCEPTIONS = "TaskCompletionSourceT_TrySetException_NoExceptions";
+constexpr const char* DN2CPP_SR_TCS_NULL_EXCEPTION = "TaskCompletionSourceT_TrySetException_NullException";
+constexpr const char* DN2CPP_SR_TASK_DELAY_SPAN = "Task_InvalidTimerTimeSpan";
+constexpr const char* DN2CPP_SR_TASK_START_COMPLETED = "Task_Start_TaskCompleted";
+constexpr const char* DN2CPP_SR_TASK_START_PROMISE = "Task_Start_Promise";
+constexpr const char* DN2CPP_SR_TASK_START_CONTINUATION = "Task_Start_ContinuationTask";
+constexpr const char* DN2CPP_SR_TASK_START_ALREADY = "Task_Start_AlreadyStarted";
+constexpr const char* DN2CPP_SR_TASK_SYNC_CONTINUATION = "Task_RunSynchronously_Continuation";
+constexpr const char* DN2CPP_SR_TASK_SYNC_PROMISE = "Task_RunSynchronously_Promise";
+constexpr const char* DN2CPP_SR_TASK_SYNC_COMPLETED = "Task_RunSynchronously_TaskCompleted";
+constexpr const char* DN2CPP_SR_TASK_SYNC_ALREADY = "Task_RunSynchronously_AlreadyStarted";
+constexpr const char* DN2CPP_SR_TASK_INLINE_NOT_INVOKED = "TaskScheduler_InconsistentStateAfterTryExecuteTaskInline";
+constexpr const char* DN2CPP_SR_THREAD_NOT_STARTED = "ThreadState_NotStarted";
+constexpr const char* DN2CPP_SR_THREAD_ALREADY_STARTED = "ThreadState_AlreadyStarted";
+constexpr const char* DN2CPP_SR_THREAD_WRONG_THREAD_START = "InvalidOperation_ThreadWrongThreadStart";
+constexpr const char* DN2CPP_SR_START_INDEX_LARGER_THAN_LENGTH = "ArgumentOutOfRange_StartIndexLargerThanLength";
+constexpr const char* DN2CPP_SR_INDEX_LENGTH = "ArgumentOutOfRange_IndexLength";
+constexpr const char* DN2CPP_SR_CAPACITY = "ArgumentOutOfRange_Capacity";
+constexpr const char* DN2CPP_SR_SMALL_CAPACITY = "ArgumentOutOfRange_SmallCapacity";
+constexpr const char* DN2CPP_SR_LENGTH_GREATER_THAN_CAPACITY = "ArgumentOutOfRange_LengthGreaterThanCapacity";
+constexpr const char* DN2CPP_SR_EMPTY_SPAN = "Arg_EmptySpan";
+constexpr const char* DN2CPP_SR_INVALID_OFF_LEN = "Argument_InvalidOffLen";
+constexpr const char* DN2CPP_SR_OFFSET_OUT = "ArgumentOutOfRange_OffsetOut";
+constexpr const char* DN2CPP_SR_LONGER_THAN_SRC_STRING = "Arg_LongerThanSrcString";
+constexpr const char* DN2CPP_SR_LONGER_THAN_SRC_ARRAY = "Arg_LongerThanSrcArray";
+constexpr const char* DN2CPP_SR_LONGER_THAN_DEST_ARRAY = "Arg_LongerThanDestArray";
+constexpr const char* DN2CPP_SR_EMPTY_STRING = "Argument_EmptyString";
+constexpr const char* DN2CPP_SR_INVALID_NORMALIZATION_FORM = "Argument_InvalidNormalizationForm";
+constexpr const char* DN2CPP_SR_FORMAT_INDEX_OUT_OF_RANGE = "Format_IndexOutOfRange";
+constexpr const char* DN2CPP_SR_FORMAT_INVALID_STRING_WITH_OFFSET_AND_REASON = "Format_InvalidStringWithOffsetAndReason";
+constexpr const char* DN2CPP_SR_FORMAT_UNEXPECTED_CLOSING_BRACE = "Format_UnexpectedClosingBrace";
+constexpr const char* DN2CPP_SR_FORMAT_UNCLOSED_ITEM = "Format_UnclosedFormatItem";
+constexpr const char* DN2CPP_SR_FORMAT_EXPECTED_ASCII_DIGIT = "Format_ExpectedAsciiDigit";
+constexpr const char* DN2CPP_SR_SPANS_MUST_HAVE_SAME_LENGTH = "Argument_SpansMustHaveSameLength";
+constexpr const char* DN2CPP_SR_PARAM_NAME = "Arg_ParamName_Name";
+constexpr const char* DN2CPP_SR_ACTUAL_VALUE = "ArgumentOutOfRange_ActualValue";
+constexpr const char* DN2CPP_SR_MUST_BE_BOOLEAN = "Arg_MustBeBoolean";
+constexpr const char* DN2CPP_SR_MUST_BE_CHAR = "Arg_MustBeChar";
+constexpr const char* DN2CPP_SR_MUST_BE_SBYTE = "Arg_MustBeSByte";
+constexpr const char* DN2CPP_SR_MUST_BE_BYTE = "Arg_MustBeByte";
+constexpr const char* DN2CPP_SR_MUST_BE_INT16 = "Arg_MustBeInt16";
+constexpr const char* DN2CPP_SR_MUST_BE_UINT16 = "Arg_MustBeUInt16";
+constexpr const char* DN2CPP_SR_MUST_BE_INT32 = "Arg_MustBeInt32";
+constexpr const char* DN2CPP_SR_MUST_BE_UINT32 = "Arg_MustBeUInt32";
+constexpr const char* DN2CPP_SR_MUST_BE_INT64 = "Arg_MustBeInt64";
+constexpr const char* DN2CPP_SR_MUST_BE_UINT64 = "Arg_MustBeUInt64";
+constexpr const char* DN2CPP_SR_MUST_BE_SINGLE = "Arg_MustBeSingle";
+constexpr const char* DN2CPP_SR_MUST_BE_DOUBLE = "Arg_MustBeDouble";
+constexpr const char* DN2CPP_SR_MUST_BE_INTPTR = "Arg_MustBeIntPtr";
+constexpr const char* DN2CPP_SR_MUST_BE_UINTPTR = "Arg_MustBeUIntPtr";
+constexpr const char* DN2CPP_SR_MUST_BE_DECIMAL = "Arg_MustBeDecimal";
+constexpr const char* DN2CPP_SR_MUST_BE_DATETIME = "Arg_MustBeDateTime";
+constexpr const char* DN2CPP_SR_OA_INVALID = "Arg_OleAutDateInvalid";
+constexpr const char* DN2CPP_SR_OA_SCALE = "Arg_OleAutDateScale";
+constexpr const char* DN2CPP_SR_MUST_BE_TIMESPAN = "Arg_MustBeTimeSpan";
+constexpr const char* DN2CPP_SR_MUST_BE_DATETIMEOFFSET = "Arg_MustBeDateTimeOffset";
+constexpr const char* DN2CPP_SR_MUST_BE_DATEONLY = "Arg_MustBeDateOnly";
+constexpr const char* DN2CPP_SR_MUST_BE_TIMEONLY = "Arg_MustBeTimeOnly";
+constexpr const char* DN2CPP_SR_MUST_BE_STRING = "Arg_MustBeString";
+constexpr const char* DN2CPP_SR_ENUM_AND_OBJECT_MUST_BE_SAME_TYPE = "Arg_EnumAndObjectMustBeSameType";
+constexpr const char* DN2CPP_SR_ENUM_TYPE_DOES_NOT_MATCH = "Argument_EnumTypeDoesNotMatch";
+constexpr const char* DN2CPP_SR_ENUM_UNDERLYING_AND_OBJECT_MUST_BE_SAME_TYPE = "Arg_EnumUnderlyingTypeAndObjectMustBeSameType";
+constexpr const char* DN2CPP_SR_UNKNOWN_ENUM_TYPE = "InvalidOperation_UnknownEnumType";
+constexpr const char* DN2CPP_SR_CONCURRENT_OPERATIONS = "InvalidOperation_ConcurrentOperationsNotSupported";
+constexpr const char* DN2CPP_SR_COUNT = "ArgumentOutOfRange_Count";
+constexpr const char* DN2CPP_SR_END_INDEX_START_INDEX = "ArgumentOutOfRange_EndIndexStartIndex";
+constexpr const char* DN2CPP_SR_INDEX_MUST_BE_LESS = "ArgumentOutOfRange_IndexMustBeLess";
+constexpr const char* DN2CPP_SR_INDEX_MUST_BE_LESS_OR_EQUAL = "ArgumentOutOfRange_IndexMustBeLessOrEqual";
+constexpr const char* DN2CPP_SR_OFFSET_LENGTH = "ArgumentOutOfRange_OffsetLength";
+constexpr const char* DN2CPP_SR_COMPARE_OPTION_ORDINAL = "Argument_CompareOptionOrdinal";
+constexpr const char* DN2CPP_SR_INVALID_FLAG = "Argument_InvalidFlag";
+constexpr const char* DN2CPP_SR_IMPLEMENT_ICOMPARABLE = "Argument_ImplementIComparable";
+constexpr const char* DN2CPP_SR_INVALID_ARGUMENT_FOR_COMPARISON = "Argument_InvalidArgumentForComparison";
+constexpr const char* DN2CPP_SR_MIN_MAX_VALUE = "Argument_MinMaxValue";
+constexpr const char* DN2CPP_SR_ICOMPARER_FAILED = "InvalidOperation_IComparerFailed";
+constexpr const char* DN2CPP_SR_BOGUS_ICOMPARER = "Arg_BogusIComparer";
+constexpr const char* DN2CPP_SR_STRING_COMPARISON = "NotSupported_StringComparison";
+constexpr const char* DN2CPP_SR_RANK_SINGLE_DIM_ONLY = "Rank_MultiDimNotSupported";
+constexpr const char* DN2CPP_SR_RANK_MULTI_DIM_NOT_SUPPORTED = "Arg_RankMultiDimNotSupported";
+constexpr const char* DN2CPP_SR_RANK_MUST_MATCH = "Rank_MustMatch";
+constexpr const char* DN2CPP_SR_NOT_ENOUGH_BYTES_TO_READ = "Argument_NotEnoughBytesToRead";
+constexpr const char* DN2CPP_SR_NOT_ENOUGH_BYTES_TO_WRITE = "Argument_NotEnoughBytesToWrite";
+constexpr const char* DN2CPP_SR_NOT_SUPPORTED_READING = "NotSupported_Reading";
+constexpr const char* DN2CPP_SR_NOT_SUPPORTED_WRITING = "NotSupported_Writing";
+constexpr const char* DN2CPP_SR_ENUM_OUT_OF_RANGE = "ArgumentOutOfRange_Enum";
+constexpr const char* DN2CPP_SR_NULL_CHAR_IN_PATH = "Argument_NullCharInPath";
+constexpr const char* DN2CPP_SR_MMF_MAP_NAME_EMPTY = "System.IO.MemoryMappedFiles:Argument_MapNameEmptyString";
+constexpr const char* DN2CPP_SR_MMF_CAPACITY_NEGATIVE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_PositiveOrDefaultCapacityRequired";
+constexpr const char* DN2CPP_SR_MMF_APPEND_MODE = "System.IO.MemoryMappedFiles:Argument_NewMMFAppendModeNotAllowed";
+constexpr const char* DN2CPP_SR_MMF_TRUNCATE_MODE = "System.IO.MemoryMappedFiles:Argument_NewMMFTruncateModeNotAllowed";
+constexpr const char* DN2CPP_SR_MMF_WRITE_ACCESS = "System.IO.MemoryMappedFiles:Argument_NewMMFWriteAccessNotAllowed";
+constexpr const char* DN2CPP_SR_MMF_EMPTY_FILE = "System.IO.MemoryMappedFiles:Argument_EmptyFile";
+constexpr const char* DN2CPP_SR_MMF_READ_ACCESS_WITH_LARGE_CAPACITY = "System.IO.MemoryMappedFiles:Argument_ReadAccessWithLargeCapacity";
+constexpr const char* DN2CPP_SR_MMF_CAPACITY_BELOW_FILE_SIZE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_CapacityGEFileSizeRequired";
+constexpr const char* DN2CPP_SR_MMF_SIZE_NEGATIVE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_PositiveOrDefaultSizeRequired";
+constexpr const char* DN2CPP_SR_MMF_SIZE_PAST_ADDRESS_SPACE = "System.IO.MemoryMappedFiles:ArgumentOutOfRange_CapacityLargerThanLogicalAddressSpaceNotAllowed";
+constexpr const char* DN2CPP_SR_MMF_NOT_ENOUGH_MEMORY = "System.IO.MemoryMappedFiles:IO_NotEnoughMemory";
+constexpr const char* DN2CPP_SR_MMF_IO_DENIED = "System.IO.MemoryMappedFiles:UnauthorizedAccess_IODenied_NoPathName";
 // The text for a key, or null when this program carries none (no corelib, a library with
 // no embedded resources or not loaded at all, or a key outside Dn2Cpp.BclMessages).
-inline constexpr const char* DN2CPP_SR_FILE_NOT_FOUND_PATH = "IO_FileNotFound_FileName";
-inline constexpr const char* DN2CPP_SR_DIRECTORY_NOT_FOUND = "IO_PathNotFound_NoPathName";
-inline constexpr const char* DN2CPP_SR_DIRECTORY_NOT_FOUND_PATH = "IO_PathNotFound_Path";
-inline constexpr const char* DN2CPP_SR_UNAUTHORIZED_ACCESS_PATH = "UnauthorizedAccess_IODenied_Path";
-inline constexpr const char* DN2CPP_SR_MMF_NAMED_MAPS = "System.IO.MemoryMappedFiles:PlatformNotSupported_NamedMaps";
-inline constexpr const char* DN2CPP_SR_BUFFER_TOO_SMALL = "Arg_BufferTooSmall";
-inline constexpr const char* DN2CPP_SR_PATH_EMPTY = "Arg_PathEmpty";
-inline constexpr const char* DN2CPP_SR_POSITION_LESS_THAN_CAPACITY_REQUIRED = "ArgumentOutOfRange_PositionLessThanCapacityRequired";
-inline constexpr const char* DN2CPP_SR_NULL_TASK = "Task_MultiTaskContinuation_NullTask";
-inline constexpr const char* DN2CPP_SR_EMPTY_TASK_LIST = "Task_MultiTaskContinuation_EmptyTaskList";
-inline constexpr const char* DN2CPP_SR_WAIT_NULL_TASK = "Task_WaitMulti_NullTask";
+constexpr const char* DN2CPP_SR_FILE_NOT_FOUND_PATH = "IO_FileNotFound_FileName";
+constexpr const char* DN2CPP_SR_DIRECTORY_NOT_FOUND = "IO_PathNotFound_NoPathName";
+constexpr const char* DN2CPP_SR_DIRECTORY_NOT_FOUND_PATH = "IO_PathNotFound_Path";
+constexpr const char* DN2CPP_SR_UNAUTHORIZED_ACCESS_PATH = "UnauthorizedAccess_IODenied_Path";
+constexpr const char* DN2CPP_SR_MMF_NAMED_MAPS = "System.IO.MemoryMappedFiles:PlatformNotSupported_NamedMaps";
+constexpr const char* DN2CPP_SR_BUFFER_TOO_SMALL = "Arg_BufferTooSmall";
+constexpr const char* DN2CPP_SR_PATH_EMPTY = "Arg_PathEmpty";
+constexpr const char* DN2CPP_SR_POSITION_LESS_THAN_CAPACITY_REQUIRED = "ArgumentOutOfRange_PositionLessThanCapacityRequired";
+constexpr const char* DN2CPP_SR_NULL_TASK = "Task_MultiTaskContinuation_NullTask";
+constexpr const char* DN2CPP_SR_EMPTY_TASK_LIST = "Task_MultiTaskContinuation_EmptyTaskList";
+constexpr const char* DN2CPP_SR_WAIT_NULL_TASK = "Task_WaitMulti_NullTask";
 const char* dn2cpp_sr_text(const char* key);
 // Substitute the supplied managed strings for numbered resource placeholders.
 // An image without text for the key returns null.
@@ -2828,8 +2883,8 @@ Dn2CppMethodRef* dn2cpp_type_get_method(Dn2CppType* t, Dn2CppString* name, int32
 // the lookup workers: a declared genericParameterCount rejects a negative count
 // (ArgumentOutOfRangeException) and a declared Type[] types a null array
 // (ArgumentNullException), after the name check and before any lookup.
-inline constexpr int32_t DN2CPP_LOOKUP_ARITY = 1;
-inline constexpr int32_t DN2CPP_LOOKUP_TYPES = 2;
+constexpr int32_t DN2CPP_LOOKUP_ARITY = 1;
+constexpr int32_t DN2CPP_LOOKUP_TYPES = 2;
 // The unified worker behind EVERY Type.GetMethod overload. genericParamCount:
 // the requested generic arity (-1 = no arity filter; 0 = non-generic only).
 // paramTypes: exact parameter-type match (null = match by name only). callConv:
@@ -2873,6 +2928,8 @@ Dn2CppString* dn2cpp_paramref_name(Dn2CppParamRef* p);
 // TargetParameterCountException, and an argument .NET would not convert
 // ArgumentException.
 Dn2CppObject* dn2cpp_methodref_invoke(Dn2CppMethodRef* m, Dn2CppObject* obj, Dn2CppArrayRef* args, bool wrapExceptions = true);
+Dn2CppObject* dn2cpp_cached_reflection_invoke(Dn2CppMethodRef* member, Dn2CppObject* receiver,
+    Dn2CppObject** arguments, int32_t count, bool construct);
 // Installs the emitted System.Reflection.Pointer class before any managed code
 // runs: `make` boxes a pointer with its pointer type, `read` answers a box's
 // pointer and stores its pointer type. An image whose reflected methods return
@@ -3121,12 +3178,12 @@ struct Dn2CppAttrInfo
     // Set on a row whose constructor the image retained but not the setter of a named
     // argument, `unretainedSetter` declared on `unretainedSetterOwner`: its null `create`
     // refuses an instance read with that setter's remedy.
-    const Dn2CppTypeInfo* unretainedSetterOwner = nullptr;
-    const char* unretainedSetter = nullptr;
+    const Dn2CppTypeInfo* unretainedSetterOwner;
+    const char* unretainedSetter;
     // Bit 0: not inherited; bit 1: allow multiple. Zero is the CLR default.
-    uint32_t usageFlags = 0;
+    uint32_t usageFlags;
     // Materializes fixed arguments without constructing the attribute.
-    Dn2CppObject* (*constructorArguments)() = nullptr;
+    Dn2CppObject* (*constructorArguments)();
 };
 
 // MemberInfo/ParameterInfo.GetCustomAttributes([attrType,] inherit) and
@@ -3178,6 +3235,7 @@ struct Dn2CppAssemblyRegEntry
     const char* version;
     const char* culture;
     const char* publicKeyToken;
+    const char* imageRuntimeVersion; // ECMA-335 metadata root version string
     // The module's EMBEDDED manifest resources, in metadata order — what
     // Assembly.GetManifestResourceNames reports and GetManifestResourceStream reads.
     // Emitted only when some emitted body actually reads a manifest resource, so a
@@ -3266,6 +3324,7 @@ const char* dn2cpp_assembly_neutral_resources_culture(const char* asmName,
 // Assembly.GetName() (parsed back through the transpiled AssemblyName(string)
 // ctor) and Type.AssemblyQualifiedName below.
 Dn2CppString* dn2cpp_assembly_full_name(const char* name);
+Dn2CppString* dn2cpp_assembly_image_runtime_version(const char* name);
 // Type.AssemblyQualifiedName — "FullName, <assembly display name>".
 // Generic arguments retain their own assembly-qualified FullName spelling.
 Dn2CppString* dn2cpp_type_assembly_qualified_name(Dn2CppType* t);
@@ -3310,6 +3369,9 @@ Dn2CppString* dn2cpp_module_name(const char* name);
 // copy carrying the list. Metadata-only enumeration keeps its one-word payload.
 struct Dn2CppAttrDataRef : Dn2CppObject
 {
+    Dn2CppAttrDataRef() = default;
+    Dn2CppAttrDataRef(Dn2CppObject header, Dn2CppMetadataHandle<Dn2CppAttrInfo> row)
+        : Dn2CppObject(header), attr(row) {}
     std::atomic<Dn2CppMetadataHandle<Dn2CppAttrInfo>> attr;
 };
 extern const Dn2CppTypeInfo dn2cpp_customattributedata_type;
@@ -3404,6 +3466,8 @@ int32_t dn2cpp_fieldref_is_specialname(Dn2CppFieldRef* f);
 Dn2CppObject* dn2cpp_paramref_member(Dn2CppParamRef* p);
 int32_t dn2cpp_paramref_attributes(Dn2CppParamRef* p);
 int32_t dn2cpp_paramref_has_default_value(Dn2CppParamRef* p);
+Dn2CppObject* dn2cpp_paramref_default_value(Dn2CppParamRef* p, bool raw,
+    Dn2CppObject* dbnull, Dn2CppObject* missing);
 int32_t dn2cpp_paramref_is_optional(Dn2CppParamRef* p);
 Dn2CppArrayRef* dn2cpp_paramref_custom_modifiers(Dn2CppParamRef* p, int32_t required);
 // Enum.InternalGetCorElementType: the CorElementType code of the boxed enum's
@@ -3568,7 +3632,7 @@ extern Dn2CppTypeInfo dn2cpp_thread_type;
 extern Dn2CppTypeInfo dn2cpp_semaphore_type;
 extern Dn2CppTypeInfo dn2cpp_cancel_source_type;
 extern const Dn2CppTypeInfo dn2cpp_parallel_loop_state_type;
-extern const Dn2CppTypeInfo dn2cpp_parallel_options_type;
+extern Dn2CppTypeInfo dn2cpp_parallel_options_type;
 // The event family: four CLR types over one Dn2CppEvent, on their REAL base chain —
 // ManualResetEvent and AutoResetEvent are sealed siblings under EventWaitHandle,
 // EventWaitHandle is under WaitHandle, and ManualResetEventSlim is not a WaitHandle at
@@ -3818,6 +3882,14 @@ extern "C" DN2CPP_RT_EXPORT int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms);
 // report from an atexit handler).
 [[noreturn]] void dn2cpp_environment_exit(int32_t code);
 
+// One slot shared by all translation units. An explicit int Main result
+// takes precedence when the entry point returns.
+inline std::atomic<int32_t>& dn2cpp_environment_exit_code()
+{
+    static std::atomic<int32_t> value{0};
+    return value;
+}
+
 /// How the generated `main` leaves. An executable terminates the process there and
 /// never returns. A plain shared library (DN2CPP_SHARED) does not: a native host
 /// dlopens it and calls `main` only to initialize the runtime, so exiting would kill
@@ -3884,11 +3956,6 @@ void dn2cpp_gc_set_manual_finalizer_drain(int on);
 // extern "C": both hooks are host-facing ABI — a dlopen host resolves the setter
 // by unmangled name (dlsym) from a shared-library build.
 extern "C" DN2CPP_RT_EXPORT void dn2cpp_native_callback_prologue();
-[[nodiscard]] inline Dn2CppTaskEntryScope dn2cpp_enter_native_callback()
-{
-    dn2cpp_native_callback_prologue();
-    return Dn2CppTaskEntryScope{};
-}
 // Control the host opt-in for GC registration performed by
 // dn2cpp_native_callback_prologue. Disabling it cannot revoke the one-way latch
 // set by a published delegate thunk, whose native owner may retain the pointer. A
@@ -3944,6 +4011,7 @@ struct Dn2CppGcCollectionPause
 // finalizer thread; does not itself block on managed Finalize() bodies —
 // see dn2cpp_gc_wait_for_pending_finalizers for that).
 void dn2cpp_gc_collect();
+void dn2cpp_gc_note_external(uint64_t bytes, bool adding);
 // System.GC.WaitForPendingFinalizers(): blocks the calling thread until every
 // finalizer queued so far (by a prior Collect or organic collection) has
 // finished running. Deterministic pairing with dn2cpp_gc_collect is what lets
@@ -4135,11 +4203,11 @@ void dn2cpp_cctor_run_startup(void (*ensure)(), const char* type, bool propagate
 template <typename T>
 [[noreturn]] inline void dn2cpp_throw_min_max_of(T min, T max)
 {
-    if constexpr (std::is_same_v<T, double>)
+    if (std::is_same<T, double>::value)
         dn2cpp_throw_min_max_r8(min, max);
-    else if constexpr (std::is_same_v<T, float>)
+    else if (std::is_same<T, float>::value)
         dn2cpp_throw_min_max_r4(min, max);
-    else if constexpr (std::is_signed_v<T>)
+    else if (std::is_signed<T>::value)
         dn2cpp_throw_min_max_int(static_cast<int64_t>(min), static_cast<int64_t>(max),
             static_cast<int32_t>(sizeof(T)));
     else
@@ -4328,18 +4396,20 @@ template <typename TTo, typename TFrom>
 inline TTo dn2cpp_create_checked(TFrom v)
 {
     static_assert(std::is_integral<TTo>::value, "dn2cpp_create_checked targets integers only");
-    if constexpr (std::is_floating_point<TFrom>::value)
+    if (std::is_floating_point<TFrom>::value)
     {
         if (std::isnan(v))
             dn2cpp_overflow();
         TFrom tv = std::trunc(v);
         // 2^(bits-1) for signed / 2^bits for unsigned targets: the valid truncated
         // range is [-bound, bound) / [0, bound).
-        constexpr TFrom bound =
-            static_cast<TFrom>(std::numeric_limits<TTo>::max() / 2 + 1) * static_cast<TFrom>(2);
+        // C++11 also instantiates this branch for integral sources, which
+        // cannot necessarily represent the bound. A double holds 2^64 exactly.
+        constexpr double bound =
+            static_cast<double>(std::numeric_limits<TTo>::max() / 2 + 1) * 2.0;
         if (tv >= bound)
             dn2cpp_overflow();
-        if constexpr (std::is_signed<TTo>::value)
+        if (std::is_signed<TTo>::value)
         {
             if (tv < -bound)
                 dn2cpp_overflow();
@@ -4357,9 +4427,9 @@ inline TTo dn2cpp_create_checked(TFrom v)
         if (static_cast<TFrom>(r) != v)
             dn2cpp_overflow();
         bool vNeg = false, rNeg = false;
-        if constexpr (std::is_signed<TFrom>::value)
+        if (std::is_signed<TFrom>::value)
             vNeg = v < static_cast<TFrom>(0);
-        if constexpr (std::is_signed<TTo>::value)
+        if (std::is_signed<TTo>::value)
             rNeg = r < static_cast<TTo>(0);
         if (vNeg != rNeg)
             dn2cpp_overflow();
@@ -4383,9 +4453,9 @@ inline TTo dn2cpp_create_saturating(TFrom v)
     TTo r = static_cast<TTo>(v);
     bool roundTrips = static_cast<TFrom>(r) == v;
     bool vNeg = false, rNeg = false;
-    if constexpr (std::is_signed<TFrom>::value)
+    if (std::is_signed<TFrom>::value)
         vNeg = v < static_cast<TFrom>(0);
-    if constexpr (std::is_signed<TTo>::value)
+    if (std::is_signed<TTo>::value)
         rNeg = r < static_cast<TTo>(0);
     if (roundTrips && vNeg == rNeg)
         return r;
@@ -4410,19 +4480,19 @@ inline TTo dn2cpp_trunc_sat(TFrom v)
     constexpr bool to64 = sizeof(TTo) == 8, from64 = sizeof(TFrom) == 8;
     static_assert(to64 || sizeof(TTo) == 4, "dn2cpp_trunc_sat has no narrower target");
     TTo r;
-    if constexpr (isSigned && !to64 && !from64)
+    if (isSigned && !to64 && !from64)
         DN2CPP_TRUNC_SAT("fcvtzs %w0, %s1", s_i32_f32);
-    else if constexpr (isSigned && !to64)
+    else if (isSigned && !to64)
         DN2CPP_TRUNC_SAT("fcvtzs %w0, %d1", s_i32_f64);
-    else if constexpr (isSigned && !from64)
+    else if (isSigned && !from64)
         DN2CPP_TRUNC_SAT("fcvtzs %x0, %s1", s_i64_f32);
-    else if constexpr (isSigned)
+    else if (isSigned)
         DN2CPP_TRUNC_SAT("fcvtzs %x0, %d1", s_i64_f64);
-    else if constexpr (!to64 && !from64)
+    else if (!to64 && !from64)
         DN2CPP_TRUNC_SAT("fcvtzu %w0, %s1", u_i32_f32);
-    else if constexpr (!to64)
+    else if (!to64)
         DN2CPP_TRUNC_SAT("fcvtzu %w0, %d1", u_i32_f64);
-    else if constexpr (!from64)
+    else if (!from64)
         DN2CPP_TRUNC_SAT("fcvtzu %x0, %s1", u_i64_f32);
     else
         DN2CPP_TRUNC_SAT("fcvtzu %x0, %d1", u_i64_f64);
@@ -4443,7 +4513,7 @@ inline TTo dn2cpp_convert_to_integer_native(TFrom v)
     static_assert(std::is_integral<TTo>::value && std::is_floating_point<TFrom>::value,
                   "dn2cpp_convert_to_integer_native is float->integer only");
 #ifdef DN2CPP_TRUNC_SAT
-    if constexpr (sizeof(TTo) >= 4)
+    if (sizeof(TTo) >= 4)
     {
         // The compiler folds a constant through the checks, not through an instruction.
         if (!DN2CPP_IS_KNOWN_CONSTANT(v))
@@ -4458,7 +4528,7 @@ inline TTo dn2cpp_convert_to_integer_native(TFrom v)
         return static_cast<TTo>(0);
     if (v >= bound)
         return std::numeric_limits<TTo>::max();
-    if constexpr (std::is_signed<TTo>::value)
+    if (std::is_signed<TTo>::value)
     {
         if (v < -bound)
             return std::numeric_limits<TTo>::min();
@@ -4493,7 +4563,7 @@ inline int32_t dn2cpp_try_read_endian(const uint8_t* src, int32_t n, int32_t isU
     int32_t start = (n > W) ? (n - W) : 0;
     for (int32_t i = start; i < n; i++)
         acc = static_cast<UT>((acc << 8) | static_cast<UT>(src[LittleEndian ? n - 1 - i : i]));
-    if constexpr (!std::is_signed<T>::value)
+    if (!std::is_signed<T>::value)
     {
         if (neg)
             return 0;
@@ -4541,10 +4611,10 @@ inline T dn2cpp_math_max(T x, T y)
 template <typename T, bool Magnitude, bool Maximum>
 inline T dn2cpp_integer_select(T x, T y)
 {
-    static_assert(std::is_integral_v<T>);
-    if constexpr (Magnitude && std::is_signed_v<T>)
+    static_assert(std::is_integral<T>::value, "integer operand required");
+    if (Magnitude && std::is_signed<T>::value)
     {
-        using U = std::make_unsigned_t<T>;
+        using U = typename std::make_unsigned<T>::type;
         // Unsigned subtraction also represents the magnitude of the signed minimum.
         U ax = x < 0 ? U(U(0) - U(x)) : U(x);
         U ay = y < 0 ? U(U(0) - U(y)) : U(y);
@@ -4729,6 +4799,7 @@ struct Dn2CppException
 // reflective call it unwinds through reports it as a fault of that call's target.
 struct Dn2CppInvokerMissing : Dn2CppException
 {
+    Dn2CppInvokerMissing(Dn2CppException ex, const void* target) : Dn2CppException(ex), call(target) {}
     const void* call;
 };
 
@@ -4758,7 +4829,8 @@ bool dn2cpp_type_is_exception(const Dn2CppTypeInfo* ti);
 // trace slot to write), and — with no shadow frames — on targets whose PAL
 // backtrace reports nothing (WASM), where the slot stays null and StackTrace
 // degrades to null.
-void dn2cpp_exc_stamp_trace(Dn2CppObject* obj);
+void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly = nullptr);
+Dn2CppString* dn2cpp_exception_source(Dn2CppExceptionObject* exception);
 
 // Opt-in shadow stack: --shadow-stack plants a Dn2CppShadowFrame guard in the prologue
 // of every managed body, and dn2cpp_exc_stamp_trace prefers the recorded names over a
@@ -4812,11 +4884,11 @@ struct Dn2CppShadowFrame
     ~Dn2CppShadowFrame() { s->depth--; }
 };
 
-[[noreturn]] inline void dn2cpp_throw(Dn2CppObject* obj)
+[[noreturn]] inline void dn2cpp_throw(Dn2CppObject* obj, Dn2CppString* assembly = nullptr)
 {
     if (obj == nullptr)
         dn2cpp_throw_null_reference();
-    dn2cpp_exc_stamp_trace(obj);
+    dn2cpp_exc_stamp_trace(obj, assembly);
     dn2cpp_exc_inflight_push(obj);
     throw Dn2CppException{ obj };
 }
@@ -4843,8 +4915,8 @@ struct Dn2CppHeldException
     Dn2CppHeldException(const Dn2CppHeldException&) = delete;
     Dn2CppHeldException& operator=(const Dn2CppHeldException&) = delete;
 };
-static_assert(std::is_trivially_destructible_v<Dn2CppHeldException>
-    && sizeof(Dn2CppHeldException) == sizeof(void*));
+static_assert(std::is_trivially_destructible<Dn2CppHeldException>::value
+    && sizeof(Dn2CppHeldException) == sizeof(void*), "must not require destruction");
 
 // Out of line so a region spends one call on each. The capture runs inside the
 // catch-all that ends the protected block; the re-raise empties the holder
@@ -5212,24 +5284,31 @@ inline void dn2cpp_memmove_release(void* destination, const void* source, size_t
 }
 
 template <typename T>
-inline void dn2cpp_store_release(T* slot, std::remove_cv_t<T> value)
+inline void dn2cpp_publish(T* slot, T value, std::true_type)
+{
+    // A packed field or byref need not have the alignment ARM64 STLR requires.
+    if (reinterpret_cast<uintptr_t>(slot) % alignof(T) != 0)
+        return dn2cpp_memmove_release(slot, &value, sizeof(value));
+#if defined(__GNUC__) || defined(__clang__)
+    __atomic_store_n(slot, value, __ATOMIC_RELEASE);
+#else
+    std::atomic_thread_fence(std::memory_order_release);
+    *static_cast<volatile T*>(slot) = value;
+#endif
+}
+
+template <typename T>
+inline void dn2cpp_publish(T* slot, T value, std::false_type)
+{
+    dn2cpp_memmove_release(slot, &value, sizeof(value));
+}
+
+template <typename T>
+inline void dn2cpp_store_release(T* slot, typename std::remove_cv<T>::type value)
 {
     // Weak handles publish disguised pointers in native integer slots.
-    if constexpr (std::is_pointer_v<T> || std::is_same_v<T, intptr_t>)
-    {
-        // A packed field or byref need not have the alignment ARM64 STLR requires.
-        if (reinterpret_cast<uintptr_t>(slot) % alignof(T) == 0)
-        {
-#if defined(__GNUC__) || defined(__clang__)
-            __atomic_store_n(slot, value, __ATOMIC_RELEASE);
-#else
-            std::atomic_thread_fence(std::memory_order_release);
-            *static_cast<volatile T*>(slot) = value;
-#endif
-            return;
-        }
-    }
-    dn2cpp_memmove_release(slot, &value, sizeof(value));
+    using Atomic = std::integral_constant<bool, std::is_pointer<T>::value || std::is_same<T, intptr_t>::value>;
+    dn2cpp_publish<T>(slot, value, Atomic{});
 }
 
 template <typename T>
@@ -5404,6 +5483,11 @@ inline Dn2CppObject* dn2cpp_castclass_class(Dn2CppObject* obj, const Dn2CppTypeI
 Dn2CppObject* dn2cpp_box(const Dn2CppTypeInfo* ti, const void* value, size_t size);
 Dn2CppObject* dn2cpp_box_large_no_refs(const Dn2CppTypeInfo* ti, const void* value, size_t size);
 
+template<class T>
+inline const void* dn2cpp_box_source(const T& source, std::false_type) { return &source; }
+template<class T>
+inline const void* dn2cpp_box_source(T source, std::true_type) { return source; }
+
 // Share the allocation and constant-width copy across all types of the same
 // size. Struct payloads can have padding and need not be naturally aligned.
 template <size_t Size, typename Source>
@@ -5411,10 +5495,7 @@ DN2CPP_NOINLINE Dn2CppObject* dn2cpp_box_fixed(const Dn2CppTypeInfo* ti, Source 
 {
     auto* obj = static_cast<Dn2CppObject*>(dn2cpp_alloc(sizeof(Dn2CppObject) + Size));
     obj->type = ti;
-    if constexpr (std::is_pointer_v<Source>)
-        std::memcpy(obj + 1, source, Size);
-    else
-        std::memcpy(obj + 1, &source, Size);
+    std::memcpy(obj + 1, dn2cpp_box_source(source, std::is_pointer<Source>{}), Size);
     return obj;
 }
 
@@ -5423,13 +5504,13 @@ DN2CPP_NOINLINE Dn2CppObject* dn2cpp_box_fixed(const Dn2CppTypeInfo* ti, Source 
 template <typename T>
 DN2CPP_FORCE_INLINE Dn2CppObject* dn2cpp_box(const Dn2CppTypeInfo* ti, const T* value)
 {
-    if constexpr ((std::is_arithmetic_v<T> || std::is_enum_v<T>) && (sizeof(T) == 4 || sizeof(T) == 8))
+    if ((std::is_arithmetic<T>::value || std::is_enum<T>::value) && (sizeof(T) == 4 || sizeof(T) == 8))
     {
-        std::conditional_t<sizeof(T) == 4, uint32_t, uint64_t> bits;
+        typename std::conditional<sizeof(T) == 4, uint32_t, uint64_t>::type bits;
         std::memcpy(&bits, value, sizeof(bits));
         return dn2cpp_box_fixed<sizeof(T)>(ti, bits);
     }
-    else if constexpr (sizeof(T) <= 32)
+    else if (sizeof(T) <= 32)
         return dn2cpp_box_fixed<sizeof(T)>(ti, static_cast<const void*>(value));
     else
         return dn2cpp_box_large_no_refs(ti, value, sizeof(T));
@@ -5790,7 +5871,7 @@ using Dn2CppPInvokeResolverInvoke = intptr_t (*)(
 void dn2cpp_pinvoke_set_resolver(const char* assemblyName, Dn2CppObject* resolver,
     Dn2CppPInvokeResolverInvoke invoke);
 void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
-    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue);
+    const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling = 0);
 // The string-only NativeLibrary overload is a path load and probes exactly the
 // supplied spelling. The Assembly overload is a name load and applies the same
 // platform filename candidates and search-path policy as DllImport.
@@ -6014,6 +6095,9 @@ Dn2CppString* dn2cpp_str_normalize(Dn2CppString* s, int32_t form);
 Dn2CppString* dn2cpp_str_copy(Dn2CppString* value);
 int32_t dn2cpp_str_char_ignorecase_range(Dn2CppString* s, char16_t value, int32_t start, int32_t count, bool reverse);
 int32_t dn2cpp_str_scalar_at_edge(Dn2CppString* s, uint32_t scalar, int32_t comparison, bool suffix);
+// Pair-aware comparison for scalar searches. The BMP-only equality/hash pair
+// above must stay in sync for existing hashed lookups.
+bool dn2cpp_chars_equals_ignorecase_utf16(const char16_t* a, const char16_t* b, int32_t length);
 int32_t dn2cpp_str_rune_search(Dn2CppString* s, uint32_t scalar, int32_t start, int32_t count,
                                int32_t comparison, bool reverse);
 Dn2CppString* dn2cpp_str_replace_rune(Dn2CppString* s, uint32_t oldValue, uint32_t newValue);
@@ -6403,28 +6487,40 @@ int8_t dn2cpp_interlocked_and_i1(int8_t* loc, int8_t value);     // fetch_and: r
 int16_t dn2cpp_interlocked_and_i2(int16_t* loc, int16_t value);
 int32_t dn2cpp_interlocked_and_i4(int32_t* loc, int32_t value);
 int64_t dn2cpp_interlocked_and_i8(int64_t* loc, int64_t value);
+#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_IX86)
+// Fences alone do not prevent a 64-bit volatile access tearing on IA-32.
+// Integer Volatile.Read/Write emit int64_t* for both signednesses.
+inline int64_t __atomic_load_n(int64_t* p, int)
+{
+    return dn2cpp_interlocked_read_i8(p);
+}
+inline void __atomic_store_n(int64_t* p, int64_t value, int)
+{
+    dn2cpp_interlocked_exchange_i8(p, value);
+}
+#endif
 // Native-integer locations are pointer-width (4 bytes on wasm32): the atomic
 // must match the storage width, so the choice is made by the C++ target.
 inline intptr_t dn2cpp_interlocked_exchange_ip(intptr_t* loc, intptr_t value) {
-    if constexpr (sizeof(intptr_t) == 8)
+    if (sizeof(intptr_t) == 8)
         return (intptr_t)dn2cpp_interlocked_exchange_i8((int64_t*)loc, (int64_t)value);
     else
         return (intptr_t)dn2cpp_interlocked_exchange_i4((int32_t*)loc, (int32_t)value);
 }
 inline intptr_t dn2cpp_interlocked_cmpxchg_ip(intptr_t* loc, intptr_t value, intptr_t comparand) {
-    if constexpr (sizeof(intptr_t) == 8)
+    if (sizeof(intptr_t) == 8)
         return (intptr_t)dn2cpp_interlocked_cmpxchg_i8((int64_t*)loc, (int64_t)value, (int64_t)comparand);
     else
         return (intptr_t)dn2cpp_interlocked_cmpxchg_i4((int32_t*)loc, (int32_t)value, (int32_t)comparand);
 }
 inline intptr_t dn2cpp_interlocked_and_ip(intptr_t* loc, intptr_t value) {
-    if constexpr (sizeof(intptr_t) == 8)
+    if (sizeof(intptr_t) == 8)
         return (intptr_t)dn2cpp_interlocked_and_i8((int64_t*)loc, (int64_t)value);
     else
         return (intptr_t)dn2cpp_interlocked_and_i4((int32_t*)loc, (int32_t)value);
 }
 inline intptr_t dn2cpp_interlocked_or_ip(intptr_t* loc, intptr_t value) {
-    if constexpr (sizeof(intptr_t) == 8)
+    if (sizeof(intptr_t) == 8)
         return (intptr_t)dn2cpp_interlocked_or_i8((int64_t*)loc, (int64_t)value);
     else
         return (intptr_t)dn2cpp_interlocked_or_i4((int32_t*)loc, (int32_t)value);
@@ -6481,26 +6577,30 @@ struct Dn2CppMonitorGuard
 // A synchronized method's exit runs after either return or throw. Keeping it outside
 // unwinding lets an unowned exit replace the body's exception without C++ terminate.
 template <typename F>
+void dn2cpp_synchronized_body(Dn2CppObject* obj, F& body, bool& exiting, std::true_type)
+{
+    body();
+    exiting = true;
+    dn2cpp_monitor_exit(obj);
+}
+
+template <typename F>
+auto dn2cpp_synchronized_body(Dn2CppObject* obj, F& body, bool& exiting, std::false_type) -> decltype(body())
+{
+    auto result = body();
+    exiting = true;
+    dn2cpp_monitor_exit(obj);
+    return result;
+}
+
+template <typename F>
 auto dn2cpp_synchronized(Dn2CppObject* obj, F body) -> decltype(body())
 {
     dn2cpp_monitor_enter(obj);
     bool exiting = false;
     try
     {
-        if constexpr (std::is_void_v<decltype(body())>)
-        {
-            body();
-            exiting = true;
-            dn2cpp_monitor_exit(obj);
-            return;
-        }
-        else
-        {
-            auto result = body();
-            exiting = true;
-            dn2cpp_monitor_exit(obj);
-            return result;
-        }
+        return dn2cpp_synchronized_body(obj, body, exiting, std::is_void<decltype(body())>{});
     }
     catch (...)
     {
@@ -6537,6 +6637,8 @@ int32_t dn2cpp_thread_managed_id(Dn2CppThread* t);               // ManagedThrea
 int32_t dn2cpp_thread_is_alive(Dn2CppThread* t);                 // IsAlive
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
+int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
+int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state);
 Dn2CppString* dn2cpp_thread_get_name(Dn2CppThread* t);          // Name (get)
 void dn2cpp_thread_set_name(Dn2CppThread* t, Dn2CppString* n);  // Name (set)
 
@@ -6579,6 +6681,7 @@ Dn2CppTask* dn2cpp_task_run_struct(Dn2CppObject* del, uint64_t (*invoke)(Dn2CppO
 // entry point for every result kind — the 8-byte result slot is copied opaquely and the
 // awaiting side reinterprets it by T (0 for a void inner Task).
 Dn2CppTask* dn2cpp_task_run_unwrap(Dn2CppObject* del, Dn2CppCancelSource* source = nullptr);
+Dn2CppTask* dn2cpp_task_unwrap_promise(Dn2CppTask* outer);
 // TaskFactory.StartNew(Func<Task> / Func<Task<T>>): the outer Task<Task<T>>
 // settles with the inner task pointer as soon as the delegate returns.
 Dn2CppTask* dn2cpp_task_run_nested(Dn2CppObject* del, int32_t options = 0, Dn2CppCancelSource* source = nullptr, Dn2CppTaskDispatch dispatch = {});
@@ -6625,7 +6728,7 @@ struct Dn2CppTaskSchedulerQueue
     int32_t dequeueSlot;
     Dn2CppObject* (*wrapException)(Dn2CppObject*);
     int32_t inlineSlot; // negative unless a reachable scheduling operation can offer inline execution
-    const Dn2CppTypeInfo* awaitActionType = nullptr; // synthesized await callback exposed through Task.AsyncState
+    const Dn2CppTypeInfo* awaitActionType; // synthesized await callback exposed through Task.AsyncState
 };
 void dn2cpp_task_start(Dn2CppTask* t, Dn2CppObject* scheduler);
 void dn2cpp_task_start(Dn2CppTask* t, Dn2CppObject* scheduler, const Dn2CppTaskSchedulerQueue* queue);
@@ -6771,34 +6874,41 @@ struct Dn2CppParallelLoopResult
     int8_t hasLowestBreak;        // 1 once Break() was ever called (LowestBreakIteration.HasValue)
     int64_t lowestBreakIteration; // the lowest Break()-called index, valid only if hasLowestBreak
 };
-// Every entry point below takes a trailing maxDop (ParallelOptions.MaxDegreeOfParallelism):
-// <= 0 means unlimited (the hardware_concurrency fan-out), > 0 clamps the OS-thread count.
-void dn2cpp_parallel_for_i4(int32_t from, int32_t to, Dn2CppObject* body, int32_t maxDop); // Parallel.For(int, int, Action<int>)
-void dn2cpp_parallel_for_i8(int64_t from, int64_t to, Dn2CppObject* body, int32_t maxDop); // Parallel.For(long, long, Action<long>)
-void dn2cpp_parallel_invoke(Dn2CppArrayRef* actions, int32_t maxDop);                      // Parallel.Invoke(params Action[])
-void dn2cpp_parallel_foreach_ref(Dn2CppArrayRef* src, Dn2CppObject* body, int32_t maxDop); // Parallel.ForEach<T>(T[], Action<T>), T : reference
-void dn2cpp_parallel_foreach_i4(Dn2CppArrayI4* src, Dn2CppObject* body, int32_t maxDop);   // T = int/uint/enum/bool/char
-void dn2cpp_parallel_foreach_i8(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop);    // T = long/ulong/nint
-void dn2cpp_parallel_foreach_r4(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop);    // T = float
-void dn2cpp_parallel_foreach_r8(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop);    // T = double
+// Snapshot the managed options before recruiting workers. A missing options
+// argument uses the default scheduler, an explicit null scheduler uses Current.
+struct Dn2CppParallelSettings
+{
+    int32_t maxDop;
+    Dn2CppCancelSource* source;
+    Dn2CppObject* scheduler;
+    Dn2CppParallelSettings(int32_t degree) : maxDop(degree), source(nullptr), scheduler(nullptr) {}
+    Dn2CppParallelSettings(int32_t degree, Dn2CppCancelSource* cancellation, Dn2CppObject* selected);
+};
+void dn2cpp_parallel_for_i4(int32_t from, int32_t to, Dn2CppObject* body, Dn2CppParallelSettings settings); // Parallel.For(int, int, Action<int>)
+void dn2cpp_parallel_for_i8(int64_t from, int64_t to, Dn2CppObject* body, Dn2CppParallelSettings settings); // Parallel.For(long, long, Action<long>)
+void dn2cpp_parallel_invoke(Dn2CppArrayRef* actions, Dn2CppParallelSettings settings);                      // Parallel.Invoke(params Action[])
+void dn2cpp_parallel_foreach_ref(Dn2CppArrayRef* src, Dn2CppObject* body, Dn2CppParallelSettings settings); // Parallel.ForEach<T>(T[], Action<T>), T : reference
+void dn2cpp_parallel_foreach_i4(Dn2CppArrayI4* src, Dn2CppObject* body, Dn2CppParallelSettings settings);   // T = int/uint/enum/bool/char
+void dn2cpp_parallel_foreach_i8(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings);    // T = long/ulong/nint
+void dn2cpp_parallel_foreach_r4(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings);    // T = float
+void dn2cpp_parallel_foreach_r8(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings);    // T = double
 // Count-aware variants for a List<T> source: List<T>'s backing array (_items) is sized
 // to capacity, which may exceed the live element count (_size), so these take an
 // explicit count instead of trusting src->length (mirrors dn2cpp_string_join_*_n's
 // trailing-count convention, count placed right after the array it describes). The
 // plain entry points above delegate to these with src->length.
-void dn2cpp_parallel_foreach_ref_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-void dn2cpp_parallel_foreach_i4_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-void dn2cpp_parallel_foreach_i8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-void dn2cpp_parallel_foreach_r4_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-void dn2cpp_parallel_foreach_r8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
+void dn2cpp_parallel_foreach_ref_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+void dn2cpp_parallel_foreach_i4_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+void dn2cpp_parallel_foreach_i8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+void dn2cpp_parallel_foreach_r4_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+void dn2cpp_parallel_foreach_r8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
 
 // ---- ParallelLoopState (Break/Stop) for the Action<int|long|T, ParallelLoopState>
 // body overloads above ----
 // ParallelLoopState is an opaque per-iteration Dn2CppObject* — its layout (a pointer to
 // the loop call's shared Break/Stop/lowestBreak block, plus this iteration's own index)
 // is private to dn2cpp_threading.cpp. The transpiler never reads/writes its fields
-// directly, only calls through these helpers (unlike ParallelOptions, whose maxDop
-// field the call sites do read/write directly).
+// directly, only calls through these helpers.
 void dn2cpp_parallel_loop_state_break(Dn2CppObject* state);
 void dn2cpp_parallel_loop_state_stop(Dn2CppObject* state);
 int32_t dn2cpp_parallel_loop_state_should_exit_current_iteration(Dn2CppObject* state);
@@ -6810,26 +6920,24 @@ int64_t dn2cpp_parallel_loop_state_lowest_break_value(Dn2CppObject* state);
 // points above, but the body's second argument is a fresh ParallelLoopState each
 // iteration (all sharing one Break/Stop/lowestBreak block for the whole call), and the
 // join barrier computes a REAL ParallelLoopResult instead of the always-completed one.
-Dn2CppParallelLoopResult dn2cpp_parallel_for_i4_state(int32_t from, int32_t to, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_for_i8_state(int64_t from, int64_t to, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state(Dn2CppArrayRef* src, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state(Dn2CppArrayI4* src, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop);
+Dn2CppParallelLoopResult dn2cpp_parallel_for_i4_state(int32_t from, int32_t to, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_for_i8_state(int64_t from, int64_t to, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state(Dn2CppArrayRef* src, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state(Dn2CppArrayI4* src, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings);
 // List<T>-source count-aware variants of the _state forms above (same convention as
 // the state-less _n group: explicit count right after the array, for a List<T>'s
 // backing array whose capacity may exceed its live element count).
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings);
 
-// System.Threading.Tasks.ParallelOptions — holds only MaxDegreeOfParallelism (the
-// CancellationToken/TaskScheduler properties are a carve-out, raised loudly by the
-// transpiler). No mutex: it is set up before a Parallel.* call and never mutated
-// concurrently, unlike Timer.
+// Fallback only for compilation without System.Threading.Tasks.Parallel.dll.
+// With the assembly loaded the emitted class supplies the real field layout.
 struct Dn2CppParallelOptions : Dn2CppObject
 {
     int32_t maxDop; // -1 = unlimited (ParallelOptions.MaxDegreeOfParallelism default)
@@ -6870,6 +6978,8 @@ void dn2cpp_safewaithandle_set_invalid(Dn2CppObject* safeHandle);
 int32_t dn2cpp_safewaithandle_addref(Dn2CppObject* safeHandle);
 void dn2cpp_safewaithandle_release(Dn2CppObject* safeHandle);
 void dn2cpp_event_set(Dn2CppObject* e);                      // Set()
+using Dn2CppIoCompletion = void (*)(uint32_t, uint32_t, void*);
+int32_t dn2cpp_bind_io(intptr_t handle, Dn2CppIoCompletion invoke);
 void dn2cpp_event_set_if_open(Dn2CppObject* e);
 Dn2CppObject* dn2cpp_task_event_new();
 void dn2cpp_event_reset(Dn2CppObject* e);                    // Reset()
@@ -7010,8 +7120,10 @@ Dn2CppObject* dn2cpp_blockingcoll_new(int32_t boundedCapacity, Dn2CppString* obj
 void dn2cpp_blockingcoll_add(Dn2CppObject* coll, Dn2CppObject* boxedOrRef);
 int32_t dn2cpp_blockingcoll_tryadd(Dn2CppObject* coll, Dn2CppObject* boxedOrRef, int32_t timeoutMs);
 Dn2CppObject* dn2cpp_blockingcoll_take(Dn2CppObject* coll);
+int32_t dn2cpp_blockingcoll_timeout_ms_from_ticks(int64_t ticks);
 int32_t dn2cpp_blockingcoll_trytake(Dn2CppObject* coll, int32_t timeoutMs, Dn2CppObject** out,
-                                    Dn2CppCancelSource* source = nullptr);
+                                    Dn2CppCancelSource* source = nullptr,
+                                    void* item = nullptr, size_t itemBytes = 0);
 void dn2cpp_blockingcoll_complete_adding(Dn2CppObject* coll);
 int32_t dn2cpp_blockingcoll_count(Dn2CppObject* coll);
 int32_t dn2cpp_blockingcoll_is_adding_completed(Dn2CppObject* coll);
@@ -7105,7 +7217,7 @@ struct Dn2CppSearchValues : Dn2CppObject {
     // the candidates stay alive through the set.
     Dn2CppString** strs;
     int32_t strCount;
-    int32_t strIgnoreCase; // 1 = OrdinalIgnoreCase (ordinal BMP fold), 0 = Ordinal
+    int32_t strIgnoreCase; // 1 = OrdinalIgnoreCase, 0 = Ordinal
 };
 
 // The *_index_of_any_* helpers take `except`: 0 = first/last index whose element IS in
@@ -7120,10 +7232,10 @@ int32_t dn2cpp_search_values_last_index_of_any_u16(const uint16_t* span, int32_t
 int32_t dn2cpp_search_values_contains_u8(uint8_t value, const Dn2CppSearchValues* sv);
 int32_t dn2cpp_search_values_contains_u16(uint16_t value, const Dn2CppSearchValues* sv);
 // SearchValues<string> (SearchValues.Create(ReadOnlySpan<string>, StringComparison);
-// only Ordinal / OrdinalIgnoreCase exist in .NET). index_of_any returns the leftmost
-// start index in the span where any candidate matches, -1 when none does; the
-// OrdinalIgnoreCase fold is the exact BMP ordinal fold (dn2cpp_ordinal_upper).
+// only Ordinal / OrdinalIgnoreCase exist in .NET). Contains compares an entire
+// string. IndexOfAny returns the leftmost substring match, or -1 when absent.
 Dn2CppSearchValues* dn2cpp_search_values_create_str(Dn2CppString** vals, int32_t n, int32_t ignoreCase, const Dn2CppTypeInfo* type);
+int32_t dn2cpp_search_values_contains_str(const Dn2CppString* value, const Dn2CppSearchValues* sv);
 int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, const Dn2CppSearchValues* sv);
 
 // String concatenation of boxed values — and the shared formatter behind
@@ -8045,7 +8157,7 @@ inline void* dn2cpp_elem_addr_unchecked(Dn2CppArrayN* arr, int32_t index)
     size_t stride = Size;
 #if defined(__GNUC__) || defined(__clang__)
     // Loops over larger structures would be vectorized one lane at a time, slower than scalar code.
-    if constexpr (Size > 16)
+    if (Size > 16)
         __asm__("" : "+r"(stride));
 #endif
     return arr->data + static_cast<size_t>(index) * stride;
@@ -8633,6 +8745,8 @@ struct Dn2CppTimer;
 
 struct Dn2CppTask : Dn2CppObject
 {
+    Dn2CppTask() = default;
+    Dn2CppTask(int32_t initialId, uint64_t completedResult);
     // The publication point: a settle stores it last with release, so every read —
     // all of them a plain `->status`, hence a seq_cst load, generated code included
     // — acquires `result` and `exception` with it. Atomic in the struct, because a
@@ -8687,10 +8801,10 @@ struct Dn2CppTaskCompletionSource : Dn2CppObject
 // collector able to see a referent through the slot.
 static_assert(sizeof(std::atomic<int32_t>) == sizeof(int32_t)
                   && alignof(std::atomic<int32_t>) == alignof(int32_t)
-                  && std::atomic<int32_t>::is_always_lock_free
+                  && std::is_same<int32_t, int>::value && ATOMIC_INT_LOCK_FREE == 2
                   && sizeof(std::atomic<void*>) == sizeof(void*)
                   && alignof(std::atomic<void*>) == alignof(void*)
-                  && std::atomic<void*>::is_always_lock_free,
+                  && ATOMIC_POINTER_LOCK_FREE == 2,
               "Dn2CppTask's atomic fields must keep the ABI of the plain scalars");
 
 // AsyncTaskMethodBuilder / AsyncTaskMethodBuilder<T> — value type. `task` is null
@@ -8797,7 +8911,12 @@ inline bool dn2cpp_is_pool_scheduler(const Dn2CppObject* scheduler)
 }
 // Managed subclasses must keep this prefix before their own fields, including
 // when allocated without running their constructor.
-struct Dn2CppTaskScheduler : Dn2CppObject { int32_t id; };
+struct Dn2CppTaskScheduler : Dn2CppObject
+{
+    Dn2CppTaskScheduler() = default;
+    Dn2CppTaskScheduler(Dn2CppObject header, int32_t value) : Dn2CppObject(header), id(value) {}
+    int32_t id;
+};
 void dn2cpp_threadpooltaskscheduler_ctor(Dn2CppTaskScheduler* scheduler);
 Dn2CppObject* dn2cpp_taskscheduler_default();
 Dn2CppObject* dn2cpp_taskscheduler_current();
@@ -9144,7 +9263,8 @@ void dn2cpp_task_wait_all(Dn2CppArrayRef* tasks);
 // Task.WaitAny(Task[]) -> index of the first input to settle. Never raises the
 // winner's fault: real .NET hands back the index and leaves the fault to be
 // observed through that task.
-int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks);
+int32_t dn2cpp_task_wait_ms_from_ticks(int64_t ticks);
+int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms = -1, Dn2CppCancelSource* source = nullptr);
 
 // ---- cancellation ----
 // A CancellationTokenSource: a canceled flag, one LIFO list of registrations, and the
@@ -9235,6 +9355,7 @@ Dn2CppTask* dn2cpp_task_delay_ct(int64_t ms, Dn2CppCancelSource* src);
 // so a CANCELED task / ThrowIfCancellationRequested throws an object catchable by a
 // typed `catch (OperationCanceledException)` — not just catch (Exception).
 void dn2cpp_set_canceled_exception_type(const Dn2CppTypeInfo* ti, size_t tokenOffset = SIZE_MAX);
+Dn2CppCancelSource* dn2cpp_canceled_exception_source(Dn2CppObject* exception);
 // Register the real TaskCanceledException type-info (emitted in generated code): a
 // CANCELED **task** then carries a TaskCanceledException, as in real .NET, while the
 // token-side throw (ThrowIfCancellationRequested) keeps OperationCanceledException.
@@ -9263,6 +9384,10 @@ inline float dn2cpp_bits_r4(uint32_t u) { float f; std::memcpy(&f, &u, 4); retur
 // output as .NET for the supported hole types.
 struct Dn2CppISB
 {
+    Dn2CppISB() = default;
+    Dn2CppISB(char16_t* storage, int32_t size, int32_t cap,
+              Dn2CppObject* formatProvider = nullptr, bool custom = false)
+        : buf(storage), length(size), capacity(cap), provider(formatProvider), hasCustomFormatter(custom) {}
     char16_t* buf;
     int32_t length;
     int32_t capacity;
@@ -9342,6 +9467,11 @@ const Dn2CppNumberFormatInfo* dn2cpp_nfi_invariant();
 const Dn2CppNumberFormatInfo* dn2cpp_culture_number_format(const Dn2CppNumberFormatInfo* culture);
 void dn2cpp_culture_set_number_format(Dn2CppNumberFormatInfo* culture, const Dn2CppNumberFormatInfo* value);
 const Dn2CppNumberFormatInfo* dn2cpp_culture_new_name(Dn2CppString* name, bool useUserOverride);
+const Dn2CppNumberFormatInfo* dn2cpp_culture_new_alt(Dn2CppString* name, Dn2CppString* altName);
+Dn2CppObject** dn2cpp_culture_pair_cache_slot();
+const Dn2CppNumberFormatInfo* dn2cpp_culture_compare_source(const Dn2CppNumberFormatInfo* culture);
+Dn2CppObject** dn2cpp_culture_compare_slot(const Dn2CppNumberFormatInfo* culture);
+const Dn2CppNumberFormatInfo* dn2cpp_culture_try_new_name(Dn2CppString* name, bool useUserOverride);
 const Dn2CppNumberFormatInfo* dn2cpp_culture_new_lcid(int32_t lcid, bool useUserOverride);
 const Dn2CppNumberFormatInfo* dn2cpp_culture_read_only(const Dn2CppNumberFormatInfo* culture);
 const Dn2CppNumberFormatInfo* dn2cpp_nfi_read_only(const Dn2CppNumberFormatInfo* n);
@@ -9365,6 +9495,10 @@ Dn2CppNumberFormatInfo* dn2cpp_nfi_new();
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current();
 void dn2cpp_culture_set_current(const Dn2CppNumberFormatInfo* c);
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current_ui();
+const Dn2CppNumberFormatInfo* dn2cpp_culture_current_ui_override();
+const Dn2CppNumberFormatInfo* dn2cpp_culture_user_default_ui();
+Dn2CppObject** dn2cpp_culture_user_ui_slot();
+const Dn2CppNumberFormatInfo* dn2cpp_culture_query_user_ui();
 void dn2cpp_culture_set_current_ui(const Dn2CppNumberFormatInfo* c);
 const Dn2CppNumberFormatInfo* dn2cpp_culture_default_thread();
 void dn2cpp_culture_set_default_thread(const Dn2CppNumberFormatInfo* c);
@@ -9377,6 +9511,11 @@ Dn2CppString* dn2cpp_culture_sort_name(const Dn2CppNumberFormatInfo* c);
 void dn2cpp_compare_info_require_native_culture(const Dn2CppNumberFormatInfo* c);
 Dn2CppString* dn2cpp_culture_two_letter_iso_language_name(const Dn2CppNumberFormatInfo* c);
 Dn2CppString* dn2cpp_culture_tostring(const Dn2CppNumberFormatInfo* c);
+bool dn2cpp_culture_is_predefined(Dn2CppString* name);
+Dn2CppString* dn2cpp_culture_parent_name(const Dn2CppNumberFormatInfo* culture);
+Dn2CppString* dn2cpp_culture_english_name(const Dn2CppNumberFormatInfo* culture);
+Dn2CppObject** dn2cpp_culture_parent_slot(const Dn2CppNumberFormatInfo* culture);
+bool dn2cpp_culture_use_user_override(const Dn2CppNumberFormatInfo* culture);
 // TextInfo is a managed object, not an escaped numeric-format payload.
 struct Dn2CppTextInfo : Dn2CppObject
 {
@@ -9592,12 +9731,12 @@ inline T dn2cpp_decimal_to_integer(Dn2CppDecimal a)
     a = dn2cpp_decimal_truncate(a);
     if (a._hi32 != 0 || a._lo64 > (a.sign() ? negativeLimit : positiveLimit))
     {
-        if constexpr (std::is_same_v<T, char16_t>)
+        if (std::is_same<T, char16_t>::value)
             dn2cpp_throw_sr0(&dn2cpp_overflow_exception_type, DN2CPP_SR_OVERFLOW_CHAR);
         else
             dn2cpp_integer_overflow(sizeof(T) * 8, Limits::is_signed);
     }
-    if constexpr (Limits::is_signed)
+    if (Limits::is_signed)
     {
         if (a.sign())
             return a._lo64 == negativeLimit ? Limits::min() : static_cast<T>(-static_cast<int64_t>(a._lo64));
@@ -9681,8 +9820,8 @@ struct Dn2CppDateTime
     // time-zone queries can distinguish the two instants in a repeated hour.
     constexpr int32_t kind() const
     {
-        int32_t flags = (int32_t)((uint64_t)_dateData >> 62);
-        return flags == 3 ? 2 : flags;
+        return static_cast<int32_t>(static_cast<uint64_t>(_dateData) >> 62) == 3
+            ? 2 : static_cast<int32_t>(static_cast<uint64_t>(_dateData) >> 62);
     }
 };
 // Ticks past DateTime.MaxValue, kept next to the struct that bounds on it.
@@ -9743,6 +9882,8 @@ inline Dn2CppDateTime dn2cpp_datetime_pack_clamped(int64_t ticks, int32_t kind)
 // plus the offset from UTC in whole minutes. UtcTicks = ticks - offsetMinutes*TPM.
 struct Dn2CppDateTimeOffset
 {
+    Dn2CppDateTimeOffset() = default;
+    constexpr Dn2CppDateTimeOffset(int64_t clock, int32_t minutes) : ticks(clock), offsetMinutes(minutes) {}
     int64_t ticks;
     int32_t offsetMinutes;
     // Task's raw default-result comparison observes the whole managed extent.

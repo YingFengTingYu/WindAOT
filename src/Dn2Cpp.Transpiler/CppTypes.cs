@@ -16,6 +16,22 @@ internal enum ArrRep { I4, Ref, N }
 
 internal static class CppTypes
 {
+    internal static bool IsCallbackField(TypeDesc t) =>
+        t is { Kind: TypeKind.Class, Class.IsDelegate: true } && IsBlittableCallbackDelegate(t);
+
+    internal static bool IsInlineWideString(FieldInfo f) =>
+        f.Type.IsString && f.DeclaringClass.LayoutCharSetUnicode &&
+        f.MarshalAs == System.Runtime.InteropServices.UnmanagedType.ByValTStr &&
+        f.MarshalSizeConst is > 0 and <= int.MaxValue / 2;
+
+    internal static bool IsFileHandle(TypeDesc t) => t.Kind == TypeKind.Class &&
+        t.Class is { Module.AssemblyName: "System.Private.CoreLib", FullName: "Microsoft.Win32.SafeHandles.SafeFileHandle" };
+    internal static bool IsBorrowedHandle(TypeDesc t) => IsFileHandle(t) || IsWaitHandle(t) ||
+        t is { Kind: TypeKind.Class, Class: { Module.AssemblyName: "System.IO.Pipes",
+            FullName: "Microsoft.Win32.SafeHandles.SafePipeHandle" } };
+    internal static bool IsWaitHandle(TypeDesc t) => t.Kind == TypeKind.Class &&
+        t.Class is { Module.AssemblyName: "System.Private.CoreLib", FullName: "Microsoft.Win32.SafeHandles.SafeWaitHandle" };
+
     public static string Of(TypeDesc t) => t.Kind switch
     {
         TypeKind.Primitive => t.Primitive switch
@@ -233,6 +249,9 @@ internal static class CppTypes
         if (marshalAs is { } u)
             return MarshalAsNativeType(t, isReturn, u);
 
+        if (isReturn ? IsFileHandle(t) : IsBorrowedHandle(t))
+            return "intptr_t";
+
         return t.IsString ? "void*"
         // A string[] -> char** / char16_t**: an array of pointers, each to a
         // NUL-terminated UTF-8 (default/Ansi) or UTF-16 (CharSet.Unicode) buffer; a null
@@ -444,6 +463,11 @@ internal static class CppTypes
         {
             if (f.IsStatic || f.IsLiteral)
                 continue;
+            // A Unicode struct's char storage is its native WCHAR storage.
+            // This includes the compiler's nested fixed char buffer type.
+            if (cls.LayoutCharSetUnicode && f.MarshalAs == default &&
+                f.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char })
+                continue;
             if (NativeAbiType(f.Type) is null && !IsBlittableStruct(f.Type))
                 return false;
             if (!StructFieldDescriptorSupported(f))
@@ -480,6 +504,7 @@ internal static class CppTypes
     /// null for it and the field loop branches on the ByValArray case.</summary>
     public static string? PInvokeStructFieldNativeType(TypeDesc ft) =>
         ft.IsString ? "void*"
+        : IsCallbackField(ft) ? "void*"
         : ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean ? "int32_t"
         : NativeAbiType(ft) is { } n ? n
         : IsBlittableStruct(ft) ? ft.Class!.CppStructName
@@ -512,7 +537,7 @@ internal static class CppTypes
 
     /// <summary>True when <paramref name="t"/> is a value-type struct that is NOT blittable
     /// (so the by-value/by-ref blittable path does not apply) yet every instance field is
-    /// individually marshalable — a <c>string</c>/<c>bool</c>/blittable-scalar/nested-blittable
+    /// individually marshalable — a string, callback, boolean or blittable
     /// field (<see cref="PInvokeStructFieldNativeType"/> non-null) or a blittable-element
     /// <c>[MarshalAs(ByValArray)]</c> inline array (<see cref="IsByValArrayField"/>) —
     /// AND no field carries a <c>[MarshalAs]</c> descriptor the <c>tn_</c> emitter does not
@@ -521,10 +546,8 @@ internal static class CppTypes
     /// its native-layout <c>tn_&lt;Name&gt;</c>. A struct with a non-marshalable field (a
     /// <c>char</c>, a plain/non-ByValArray array, a ByValArray of non-blittable elements, a
     /// nested non-blittable struct) is excluded so the lowering reports a precise carve-out
-    /// rather than corrupting the layout — and so is one whose field descriptor the emitter
-    /// would silently ignore, since a <c>[MarshalAs(ByValTStr)]</c> string field crossing as
-    /// a pointer contradicts the marshalled-layout model
-    /// (<c>Compilation.MarshalLayout.cs</c>), which sizes it as an inline buffer. The
+    /// rather than corrupting the layout. A Unicode <c>ByValTStr</c> field
+    /// occupies an inline character buffer instead of a pointer. The
     /// descriptor gate turns that into a transpile-time refusal rather than a cross-check
     /// <c>static_assert</c> failing the C++ compile.</summary>
     public static bool IsMarshalableNonBlittableStruct(TypeDesc t)
@@ -555,9 +578,8 @@ internal static class CppTypes
     /// <summary>Whether a struct field's <c>[MarshalAs]</c> descriptor is one the P/Invoke
     /// struct marshaller (<c>CppEmitter.EmitPInvokeMarshalStructs</c>) actually implements —
     /// the field-descriptor half of <see cref="IsMarshalableNonBlittableStruct"/>. The
-    /// emitter reads exactly one descriptor kind (<c>ByValArray</c>, via
-    /// <see cref="IsByValArrayField"/>) and lays every other field out from its TYPE alone,
-    /// so a descriptor is acceptable only when it is that implemented form or an exact
+    /// emitter handles <c>ByValArray</c> and fixed Unicode strings separately.
+    /// For other fields the descriptor must be an exact
     /// no-op — one naming the form the untouched lowering already emits: <c>Bool</c> on a
     /// <c>bool</c> (the 4-byte default), <c>Struct</c> on a field whose marshalled form is an
     /// inline struct, <c>FunctionPtr</c> on a function-pointer field, or a width-naming
@@ -566,8 +588,7 @@ internal static class CppTypes
     /// <see cref="Compilation.MarshalDescriptorKindAllows"/>, the one row the marshalled-layout
     /// model asks too, because a disagreement between the two is silent: one would size a
     /// struct .NET refuses to load. Everything
-    /// else — <c>ByValTStr</c> (an inline character buffer the emitter would pass as a
-    /// pointer), <c>I1</c>/<c>U1</c> on a bool (a 1-byte width the emitter would pass as 4),
+    /// else — ANSI inline strings, <c>I1</c>/<c>U1</c> on a bool (a 1-byte width the emitter would pass as 4),
     /// a string encoding override against the struct CharSet, a ByValArray of non-blittable
     /// elements — takes the struct out of the marshalable set so the P/Invoke lowering
     /// refuses loudly, naming the field (<see cref="StructFieldDescriptorReject"/>), instead
@@ -594,6 +615,11 @@ internal static class CppTypes
         if (u == System.Runtime.InteropServices.UnmanagedType.ByValArray)
             return IsByValArrayField(f);
         var t = f.Type;
+        if (t.IsString)
+            return IsInlineWideString(f) || (f.DeclaringClass.LayoutCharSetUnicode &&
+                u == System.Runtime.InteropServices.UnmanagedType.LPWStr);
+        if (IsCallbackField(t))
+            return u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr;
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)
             return u == System.Runtime.InteropServices.UnmanagedType.Bool;
         // The KIND question is one row, shared with the marshalled-layout model: a descriptor

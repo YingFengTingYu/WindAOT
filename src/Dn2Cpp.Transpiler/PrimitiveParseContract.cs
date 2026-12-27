@@ -28,14 +28,18 @@ internal static class PrimitiveParseContract
     internal static bool IsSlot(string name) => name is "Parse" or "TryParse";
     internal static bool IsFormatHelper(string owner, string name) => owner == "System.ThrowHelper"
         && name is "ThrowFormatException_NeedSingleChar" or "ThrowFormatInvalidString";
-    internal static string CharName(bool styles, string name) =>
-        (styles ? "System.Numerics.INumberBase<System.Char>." : "System.ISpanParsable<System.Char>.") + name;
+    internal static string CharName(bool styles, string name, Input input = Input.Chars) =>
+        (styles ? "System.Numerics.INumberBase<System.Char>."
+            : input == Input.Bytes ? "System.IUtf8SpanParsable<System.Char>."
+            : input == Input.String ? "System.IParsable<System.Char>." : "System.ISpanParsable<System.Char>.") + name;
     internal static bool IsCharNumber(string owner, string name) => owner == "System.Char"
         && (name == CharName(true, "Parse") || name == CharName(true, "TryParse"));
 
-    internal static bool IsBodyCandidate(string owner, string name, MethodAttributes attributes, int parameterCount, bool stringInput) =>
+    internal static bool IsBodyCandidate(string owner, string name, MethodAttributes attributes, int parameterCount) =>
         IsFormatHelper(owner, name) && parameterCount == 0 || owner == "System.Char"
-        && (IsCharNumber(owner, name) && !stringInput
+        && (IsCharNumber(owner, name)
+            || name == CharName(false, "Parse", Input.Bytes) || name == CharName(false, "TryParse", Input.Bytes)
+            || name == CharName(false, "Parse", Input.String) || name == CharName(false, "TryParse", Input.String)
             || name == CharName(false, "Parse") || name == CharName(false, "TryParse")
             || IsSlot(name) && (attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Assembly);
 
@@ -106,7 +110,7 @@ internal static class PrimitiveParseContract
         var type = reader.GetTypeDefinition(method.GetDeclaringType());
         bool character = primitive == PrimitiveTypeCode.Char;
         string name = isTry ? "TryParse" : "Parse";
-        if (character && !internalChar) name = CharName(styles, name);
+        if (character && !internalChar) name = CharName(styles, name, input);
         var access = internalChar ? MethodAttributes.Assembly : character ? MethodAttributes.Private : MethodAttributes.Public;
         return Named(reader, method.GetDeclaringType(), "System", owner.Substring(7))
             && type.GetGenericParameters().Count == 0
@@ -141,7 +145,9 @@ internal static class PrimitiveParseContract
         if (owner != "System.Char" || handle.IsNil) return false;
         bool inner = IsSlot(name);
         bool styles = name == CharName(true, "Parse") || name == CharName(true, "TryParse");
-        bool isTry = name == "TryParse" || name == CharName(true, "TryParse") || name == CharName(false, "TryParse");
+        bool isTry = name == "TryParse" || name.EndsWith(".TryParse", StringComparison.Ordinal);
+        if (!inner && IsTargetDefinition(reader, handle, owner, isTry, Input.String, styles, true)) return true;
+        if (!inner && !styles && IsTargetDefinition(reader, handle, owner, isTry, Input.Bytes, false, true)) return true;
         return (inner || styles || name == CharName(false, "Parse") || name == CharName(false, "TryParse"))
             && IsTargetDefinition(reader, handle, owner, isTry, Input.Chars, styles, !inner, inner);
     }

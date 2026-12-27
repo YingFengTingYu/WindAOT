@@ -10,9 +10,10 @@ internal static class DateTimeManagedBodyContract
     internal static bool IsName(string owner, string name) => owner switch
     {
         "System.DateOnly" => name is "Deconstruct" or "GetEquivalentDateTime",
+        "System.DateTimeOffset" => name is "Equals" or ".ctor",
         "System.DateTime" => name is "TryAddTicks" or "TryCreate" or ".ctor" or "GetDate"
-            or "CreateUnchecked" or "get_InternalKind" or "get_DaysToMonth365" or "get_DaysToMonth366"
-            or "DaysToYear" or "TimeToTicks" or "ThrowTicksOutOfRange",
+            or "CreateUnchecked" or "get_InternalKind" or "get_UTicks" or "get_DaysToMonth365" or "get_DaysToMonth366"
+            or "DaysToYear" or "TimeToTicks" or "ThrowTicksOutOfRange" or "ThrowMicrosecondOutOfRange",
         _ => false,
     };
 
@@ -36,6 +37,20 @@ internal static class DateTimeManagedBodyContract
             && reader.StringComparer.Equals(baseType.Name, name == "DateTimeKind" ? "Enum" : "ValueType");
     }
 
+    private static bool SerializationType(ref BlobReader blob, MetadataReader reader, string name, bool value)
+    {
+        if (!Byte(ref blob, (byte)(value ? SignatureTypeKind.ValueType : SignatureTypeKind.Class))
+            || !blob.TryReadCompressedInteger(out int token) || (token & 3) != 0
+            || (token >> 2) == 0 || (token >> 2) > reader.TypeDefinitions.Count) return false;
+        var type = reader.GetTypeDefinition(SRME.TypeDefinitionHandle(token >> 2));
+        if (!type.GetDeclaringType().IsNil || type.GetGenericParameters().Count != 0
+            || !reader.StringComparer.Equals(type.Namespace, "System.Runtime.Serialization")
+            || !reader.StringComparer.Equals(type.Name, name) || type.BaseType.Kind != HandleKind.TypeDefinition) return false;
+        var parent = reader.GetTypeDefinition((TypeDefinitionHandle)type.BaseType);
+        return parent.GetDeclaringType().IsNil && reader.StringComparer.Equals(parent.Namespace, "System")
+            && reader.StringComparer.Equals(parent.Name, value ? "ValueType" : "Object");
+    }
+
     private static bool Int32Ref(ref BlobReader blob) =>
         Byte(ref blob, 0x10) && Primitive(ref blob, PrimitiveTypeCode.Int32);
 
@@ -51,6 +66,23 @@ internal static class DateTimeManagedBodyContract
         attributes = MethodAttributes.Assembly | MethodAttributes.HideBySig;
         implementation = MethodImplAttributes.IL;
         bool matched;
+        if (owner == "System.DateTimeOffset")
+        {
+            if (name == ".ctor")
+            {
+                attributes = MethodAttributes.Public | MethodAttributes.HideBySig
+                    | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+                // The other nine-argument overload takes Calendar in place of microsecond.
+                if (!Header(ref blob, true, 9) || !Primitive(ref blob, PrimitiveTypeCode.Void)) return false;
+                for (int i = 0; i < 8; i++)
+                    if (!Primitive(ref blob, PrimitiveTypeCode.Int32)) return false;
+                return NamedValue(ref blob, reader, "TimeSpan") && blob.RemainingBytes == 0;
+            }
+            attributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+            return Header(ref blob, false, 2) && Primitive(ref blob, PrimitiveTypeCode.Boolean)
+                && NamedValue(ref blob, reader, "DateTimeOffset") && NamedValue(ref blob, reader, "DateTimeOffset")
+                && blob.RemainingBytes == 0;
+        }
         if (owner == "System.DateOnly")
         {
             if (name == "Deconstruct")
@@ -85,6 +117,15 @@ internal static class DateTimeManagedBodyContract
                 if (matched) { blob = local; break; }
                 attributes = MethodAttributes.Private | MethodAttributes.HideBySig
                     | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName;
+                var serialization = blob;
+                if (Header(ref serialization, true, 2) && Primitive(ref serialization, PrimitiveTypeCode.Void)
+                    && SerializationType(ref serialization, reader, "SerializationInfo", false)
+                    && SerializationType(ref serialization, reader, "StreamingContext", true))
+                {
+                    blob = serialization;
+                    matched = true;
+                    break;
+                }
                 matched = Header(ref blob, true, 1) && Primitive(ref blob, PrimitiveTypeCode.Void)
                     && Primitive(ref blob, PrimitiveTypeCode.UInt64);
                 break;
@@ -107,7 +148,7 @@ internal static class DateTimeManagedBodyContract
                 matched = Header(ref blob, false, 1) && NamedValue(ref blob, reader, "DateTime")
                     && Primitive(ref blob, PrimitiveTypeCode.Int64);
                 break;
-            case "get_InternalKind":
+            case "get_InternalKind" or "get_UTicks":
                 attributes = MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
                 matched = Header(ref blob, true, 0) && Primitive(ref blob, PrimitiveTypeCode.UInt64);
                 break;
@@ -130,6 +171,10 @@ internal static class DateTimeManagedBodyContract
                     && Primitive(ref blob, PrimitiveTypeCode.Int32) && Primitive(ref blob, PrimitiveTypeCode.Int32)
                     && Primitive(ref blob, PrimitiveTypeCode.Int32);
                 break;
+            case "ThrowMicrosecondOutOfRange":
+                attributes |= MethodAttributes.Static;
+                matched = Header(ref blob, false, 0) && Primitive(ref blob, PrimitiveTypeCode.Void);
+                break;
             default:
                 attributes = MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig;
                 matched = Header(ref blob, false, 0) && Primitive(ref blob, PrimitiveTypeCode.Void);
@@ -145,7 +190,7 @@ internal static class DateTimeManagedBodyContract
         var method = reader.GetMethodDefinition(handle);
         var type = reader.GetTypeDefinition(method.GetDeclaringType());
         if (!reader.StringComparer.Equals(type.Namespace, "System")
-            || !reader.StringComparer.Equals(type.Name, owner == "System.DateOnly" ? "DateOnly" : "DateTime")
+            || !reader.StringComparer.Equals(type.Name, owner.Substring(7))
             || !type.GetDeclaringType().IsNil || type.GetGenericParameters().Count != 0
             || (type.Attributes & (TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed)) != TypeAttributes.Sealed
             || type.BaseType.Kind != HandleKind.TypeDefinition) return false;

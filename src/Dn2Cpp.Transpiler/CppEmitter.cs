@@ -1,5 +1,7 @@
 using System.Reflection.Metadata;
 using System.Text;
+using CallingConvention = System.Runtime.InteropServices.CallingConvention;
+using ImportFlags = System.Reflection.MethodImportAttributes;
 
 namespace Dn2Cpp;
 
@@ -188,6 +190,7 @@ internal sealed partial class CppEmitter
     private readonly Dictionary<string, string> _attributeFactories = new(System.StringComparer.Ordinal);
     private readonly Dictionary<string, string> _attributeTables = new(System.StringComparer.Ordinal);
     private StringBuilder _metadataHeader = null!;
+    private StringBuilder _metadataDefinitions = null!;
 
     /// <summary>The classes whose layout/metadata is actually emitted. With a
     /// real CoreLib pulled in via -r, <see cref="Compilation.Classes"/> holds
@@ -843,6 +846,7 @@ internal sealed partial class CppEmitter
         // (SlotTrapThunk), minted lazily wherever a table needs one.
         _trapThunkHeader = o.Header;
         _metadataHeader = o.Header;
+        _metadataDefinitions = o.Data;
         // Only header-promoted bodies need buffering. ForceInlining explicitly opts a body
         // out of the IL-size limit that otherwise bounds each promoted definition.
         var inlineBodies = new List<(MethodInfo Method, string Text)>();
@@ -1147,6 +1151,7 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine($"// Source assembly: {asmName}");
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
+        o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
         // The portable-SIMD vector surface is included explicitly rather than ridden
         // in through the runtime header: generated code is the only consumer of
         // dn2cpp_vec_*, and keeping dn2cpp.h vector-free spares every runtime TU
@@ -1190,7 +1195,7 @@ internal sealed partial class CppEmitter
         // layouts stay ahead of it too: a variable takes the visibility its type was
         // declared with, which would hide a declaration that has to stay default.
         BeginHiddenDeclarations(o.Header);
-        EmitLazyPInvokeCaches(o.Header);
+        EmitLazyPInvokeCaches(o);
         EmitStaticFields(o);
 
         // Method prototypes go in the header (external linkage): a body in any TU may call
@@ -1229,6 +1234,7 @@ internal sealed partial class CppEmitter
         // The Console.Error managed-writer singleton accessor: after the type
         // infos (ti_ handles) and method forward decls (the ctor prototype) it references.
         EmitConsoleErrorWriterAccessor(o);
+        EmitStandardConsoleAccessors(o);
         EmitCompletedTaskAccessor(o);
         if (_c.NeedsEncodingDecoder)
             EmitEncodingDecoder(o.Header);
@@ -3155,7 +3161,7 @@ internal sealed partial class CppEmitter
     /// <c>string[] args</c> (which the console epilogue does not yet support) does not stop
     /// the measurement. Driven by <c>gates/selfhost-measure.sh</c> through the CLI
     /// <c>--measure</c> flag.</summary>
-    public MeasureResult MeasureGaps()
+    public MeasureResult MeasureGaps(string? reportDirectory = null)
     {
         var diagnostics = new List<MeasureGap>();
         // Reachability-phase gaps were collected during the Compilation ctor (before
@@ -3248,6 +3254,8 @@ internal sealed partial class CppEmitter
             Timing.Mark("measure-dangling");
         }
         ReportParallelBodyStats();
+        if (reportDirectory is not null)
+            _c.WriteFrameworkReport(reportDirectory, compiledMethods);
         return new MeasureResult(attempted, compiledMethods.Count, diagnostics, namedCount);
     }
 
@@ -3304,7 +3312,7 @@ internal sealed partial class CppEmitter
             // on a thread the prologue registered, and what it throws leaves the export as
             // an exception from the body does; the body's own prologue is then a no-op.
             string guard = InitializerGuard(m) is { } ensure
-                ? $"auto __entryScope = dn2cpp_enter_native_callback(); {ensure}(); " : "";
+                ? $"dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope; {ensure}(); " : "";
             sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)}) "
                 + (m.Signature.ReturnType.IsVoid ? $"{{ {guard}{call}; }}" : $"{{ {guard}return {call}; }}"));
         }
@@ -4732,6 +4740,27 @@ internal sealed partial class CppEmitter
         sb.AppendLine("}");
     }
 
+    private void EmitStandardConsoleAccessors(CppOutput o)
+    {
+        // C++11 local statics publish one encoding and separate synchronized writers.
+        void Cached(string name, MethodInfo factory, string args)
+        {
+            string type = CppTypes.Of(factory.Signature.ReturnType);
+            o.Header.AppendLine($"{type} {name}();");
+            o.Data.AppendLine($"{type} {name}() {{");
+            o.Data.AppendLine($"    static DN2CPP_GC_STATIC_ROOT {type} const cached = {factory.Emittable.CppName}({args});");
+            o.Data.AppendLine("    return cached;");
+            o.Data.AppendLine("}");
+        }
+        if (_c.ConsoleEncodingGetter is { } encoding)
+            Cached("dn2cpp_console_output_encoding", encoding, "");
+        if (_c.StandardWriterInfo is not { } writer) return;
+        if (_c.NeedsStandardOutputWriter)
+            Cached("dn2cpp_console_out_writer", writer.Create, $"{writer.Open.Emittable.CppName}(1, 256)");
+        if (_c.NeedsStandardErrorWriter)
+            Cached("dn2cpp_console_standard_error_writer", writer.Create, $"{writer.Open.Emittable.CppName}(2, 256)");
+    }
+
     /// <summary>Emits the lazy, cached <c>Console.Error</c> managed-writer singleton
     /// accessor — the "generated lazy static" the get_Error intrinsic pushes. It
     /// allocates one <c>Dn2CppConsoleWriter</c>, stamps its type header (so a callvirt
@@ -5267,7 +5296,8 @@ internal sealed partial class CppEmitter
                 || t is { Kind: TypeKind.Class, Class.IsValueType: true };
             string name = ReflectionSignatureType(t, qualifyPrimitive: true) + further;
             // Binding cannot use the erased Invoke identity or widen a value pointee as a reference.
-            _metadataHeader.AppendLine($"inline constexpr Dn2CppTypeInfo {symbol} = dn2cpp_pointee_type_info(\"{CLiteral(name)}\", {(valueType ? "true" : "false")});");
+            _metadataHeader.AppendLine($"extern const Dn2CppTypeInfo {symbol};");
+            _metadataDefinitions.AppendLine($"const Dn2CppTypeInfo {symbol} = dn2cpp_pointee_type_info(\"{CLiteral(name)}\", {(valueType ? "true" : "false")});");
             BindingSignature binding = new(type: t);
             for (int i = 0; i < remainder; i++)
                 binding = new BindingSignature(1, children: new[] { binding });
@@ -5287,8 +5317,9 @@ internal sealed partial class CppEmitter
         {
             symbol = "dn2cpp_pointee_" + _pointeeStandIns.Count;
             _pointeeStandIns[key] = symbol;
-            _metadataHeader.AppendLine(
-                $"inline constexpr Dn2CppTypeInfo {symbol} = dn2cpp_pointee_type_info(\"{CLiteral(name)}\");");
+            _metadataHeader.AppendLine($"extern const Dn2CppTypeInfo {symbol};");
+            _metadataDefinitions.AppendLine(
+                $"const Dn2CppTypeInfo {symbol} = dn2cpp_pointee_type_info(\"{CLiteral(name)}\");");
         }
         if (binding is not null)
         {
@@ -6033,8 +6064,8 @@ internal sealed partial class CppEmitter
                 3 => $"return dn2cpp_nfi_wrap({call}, {nfiRetKind});",
                 _ => $"{retSig} r = {call}; return dn2cpp_box(retType, &r, sizeof(r));",
             };
-            sb.AppendLine($"static Dn2CppObject* {name}(void* fn, [[maybe_unused]] Dn2CppObject* self, " +
-                          $"[[maybe_unused]] Dn2CppObject** args, [[maybe_unused]] const Dn2CppTypeInfo* retType) " +
+            sb.AppendLine($"static Dn2CppObject* {name}(void* fn, DN2CPP_MAYBE_UNUSED Dn2CppObject* self, " +
+                          $"DN2CPP_MAYBE_UNUSED Dn2CppObject** args, DN2CPP_MAYBE_UNUSED const Dn2CppTypeInfo* retType) " +
                           $"{{ auto f = ({fnType})fn; {body} }}");
         }
         return name;
@@ -6877,7 +6908,7 @@ internal sealed partial class CppEmitter
             if (CoreIntrinsics.RuntimeTypeInfoSymbol(type) is not null)
                 names.Add(type.Module.AssemblyName);
         names.Remove("");
-        output.Header.AppendLine($"inline constexpr int32_t dn2cpp_compiled_assembly_count = {names.Count};");
+        output.Header.AppendLine($"constexpr int32_t dn2cpp_compiled_assembly_count = {names.Count};");
         output.Header.AppendLine("extern const char* const dn2cpp_compiled_assemblies[];");
         var literals = names.OrderBy(n => n, StringComparer.Ordinal).Select(CppUtf8Literal);
         output.Data.AppendLine($"const char* const dn2cpp_compiled_assemblies[] = {{ {string.Join(", ", literals)} }};");
@@ -6949,7 +6980,8 @@ internal sealed partial class CppEmitter
                 tail = $", {res.Expr}, {res.Count}, {(res.Dropped ? 1 : 0)}, "
                     + $"{(nrl.Culture is null ? "nullptr" : CppUtf8Literal(nrl.Culture))}, {(nrl.Satellite ? 1 : 0)}, "
                     + $"{moduleAttributes.Expr}, {moduleAttributes.Count}";
-            rows.Add($"{{ \"{name}\", {ca.Expr}, {ca.Count}, {version}, {culture}, {pkt}{tail} }}");
+            string imageVersion = CppUtf8Literal(module.Reader.MetadataVersion);
+            rows.Add($"{{ \"{name}\", {ca.Expr}, {ca.Count}, {version}, {culture}, {pkt}, {imageVersion}{tail} }}");
         }
         sb.AppendLine($"const Dn2CppAssemblyRegEntry dn2cpp_assembly_registry[] = {{ {string.Join(", ", rows)} }};");
         sb.AppendLine($"const int32_t dn2cpp_assembly_registry_count = {rows.Count};");
@@ -7206,7 +7238,7 @@ internal sealed partial class CppEmitter
             }
             else
             {
-                sigParams.Add("[[maybe_unused]] Dn2CppObject* __target");
+                sigParams.Add("DN2CPP_MAYBE_UNUSED Dn2CppObject* __target");
             }
             for (int i = adapter.Closed ? 1 : 0; i < ps.Length; i++)
             {
@@ -7257,7 +7289,7 @@ internal sealed partial class CppEmitter
         }
         else
         {
-            sigParams[0] = "[[maybe_unused]] Dn2CppObject* __target";
+            sigParams[0] = "DN2CPP_MAYBE_UNUSED Dn2CppObject* __target";
         }
         for (int i = start; i < ps.Length; i++)
         {
@@ -7502,7 +7534,7 @@ internal sealed partial class CppEmitter
         sb.AppendLine($"static {retSig} {name}({string.Join(", ", sigParams)})");
         sb.AppendLine("{");
         sb.AppendLine("    auto* ctx = reinterpret_cast<Dn2CppReflBind*>(ctx0);");
-        sb.AppendLine("    [[maybe_unused]] auto mp = ctx->parameters;");
+        sb.AppendLine("    DN2CPP_MAYBE_UNUSED auto mp = ctx->parameters;");
         sb.AppendLine($"    Dn2CppObject* argv[{System.Math.Max(ps.Length + 1, 1)}];");
         sb.AppendLine("    int32_t k = 0;");
         sb.AppendLine("    Dn2CppObject* self = ctx->target;");
@@ -7648,6 +7680,7 @@ internal sealed partial class CppEmitter
                 : CppTypes.IsBlittableStruct(t) ? t.Class!.CppStructName
                 : CppTypes.NativeAbiType(t, isRet)!;
             string nativeRet = rt.IsVoid ? "void" : NativeOf(rt, isRet: true);
+            string convention = NativeDelegateConvention(cls);
             var sigParams = new List<string>();
             var callArgs = new List<string> { "dg" };
             for (int i = 0; i < ps.Length; i++)
@@ -7665,9 +7698,9 @@ internal sealed partial class CppEmitter
             for (int i = 0; i < poolSize; i++)
             {
                 string invokeCall = $"dginvoke_{cls.CppName}({string.Join(", ", callArgs)})";
-                sb.AppendLine($"static {nativeRet} dn2cpp_fnptrtramp_{cls.CppName}_{i}({string.Join(", ", sigParams)})");
+                sb.AppendLine($"static {nativeRet} {convention}dn2cpp_fnptrtramp_{cls.CppName}_{i}({string.Join(", ", sigParams)})");
                 sb.AppendLine("{");
-                sb.AppendLine("    auto __entryScope = dn2cpp_enter_native_callback();");
+                sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
                 sb.AppendLine($"    auto* dg = ({cls.CppStructName}*){pool}[{i}];");
                 sb.AppendLine("    try");
                 sb.AppendLine("    {");
@@ -7725,7 +7758,7 @@ internal sealed partial class CppEmitter
                 fwdNativeParamTypes.Add(NativeOf(ps[i], isRet: false));
                 fwdCallArgs.Add($"({NativeOf(ps[i], isRet: false)})a{i}");
             }
-            string fpType = $"{nativeRet} (*)({string.Join(", ", fwdNativeParamTypes)})";
+            string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", fwdNativeParamTypes)})";
             string fwdCall = $"fp({string.Join(", ", fwdCallArgs)})";
             sb.AppendLine($"static {managedRet} dn2cpp_fpfwd_{cls.CppName}({string.Join(", ", fwdSigParams)})");
             sb.AppendLine("{");
@@ -8220,7 +8253,7 @@ internal sealed partial class CppEmitter
             {
                 string part = key.TypeMask == 0 ? "const char*" : "const void*";
                 string ifaceDecl = key.HasInterface ? $", {part} itf" : "";
-                header.AppendLine($"[[maybe_unused, noreturn]] DN2CPP_NOINLINE static void {name}"
+                header.AppendLine($"DN2CPP_MAYBE_UNUSED [[noreturn]] DN2CPP_NOINLINE static void {name}"
                     + $"({part} owner{ifaceDecl}, const void* slotFn) {{ {body}; }}");
             }
         }
@@ -8282,7 +8315,7 @@ internal sealed partial class CppEmitter
             sig = $"void {name}()";
         else
             throw new InvalidOperationException($"{name}: a receiver-reading stub needs the slot's signature");
-        return $"[[maybe_unused]] static {sig} {{ {body} }}";
+        return $"DN2CPP_MAYBE_UNUSED static {sig} {{ {body} }}";
     }
 
     private static void EmitUnboxingThunk(StringBuilder sb, string thunk, ClassInfo cls, MethodInfo im, MethodInfo impl,
@@ -8426,6 +8459,8 @@ internal sealed partial class CppEmitter
             foreach (var f in fields)
                 o.Header.AppendLine(CppTypes.IsByValArrayField(f)
                     ? $"    {CppTypes.ByValArrayElemNative(f)} {f.CppName}[{f.ByValArraySize}];"
+                    : CppTypes.IsInlineWideString(f)
+                    ? $"    char16_t {f.CppName}[{f.MarshalSizeConst}];"
                     : $"    {CppTypes.PInvokeStructFieldNativeType(f.Type)!} {f.CppName};");
             o.Header.AppendLine("};");
             if (tnPacked)
@@ -8492,6 +8527,11 @@ internal sealed partial class CppEmitter
     {
         string fn = f.CppName;
         var ft = f.Type;
+        if (CppTypes.IsInlineWideString(f))
+            return $"{{ auto* s = src->{f.CppAccess}; std::memset(dst->{fn}, 0, sizeof(dst->{fn})); "
+                + $"if (s) for (int i = 0; i < {f.MarshalSizeConst - 1} && i < s->length; ++i) dst->{fn}[i] = s->chars[i]; }}";
+        if (CppTypes.IsCallbackField(ft))
+            return $"dst->{fn} = src->{f.CppAccess} ? dn2cpp_fnptr_for_delegate_{ft.Class!.CppName}((Dn2CppObject*)src->{f.CppAccess}) : nullptr;";
         if (CppTypes.IsByValArrayField(f))
             // Inline fixed array (managed array ref -> native <elem>[N]): copy the managed
             // elements into the inline slots (truncating a longer array, throwing on a
@@ -8500,19 +8540,19 @@ internal sealed partial class CppEmitter
             // element width for a blittable element, so the copy is a memcpy.
             return $"dn2cpp_pinvoke_byvalarr_in(dst->{fn}, {f.ByValArraySize}, "
                 + $"sizeof({CppTypes.ByValArrayElemNative(f)}), "
-                + $"src->{fn} == nullptr ? nullptr : (const void*)src->{fn}->data, "
-                + $"src->{fn} == nullptr ? 0 : src->{fn}->length);";
+                + $"src->{f.CppAccess} == nullptr ? nullptr : (const void*)src->{f.CppAccess}->data, "
+                + $"src->{f.CppAccess} == nullptr ? 0 : src->{f.CppAccess}->length);";
         if (ft.IsString)
             // The encoder allocates a GC buffer; it stays rooted across the [In] call via
             // the native struct local on the conservatively scanned stack. A struct's
             // CharSet is binary (Unicode = UTF-16, else the default Ansi = the host code
             // page on Windows / UTF-8 on Unix); struct fields have no LPUTF8Str form.
-            return $"dst->{fn} = (void*)({(unicode ? "dn2cpp_pinvoke_str_to_utf16" : "dn2cpp_pinvoke_str_to_ansi")}(src->{fn}));";
+            return $"dst->{fn} = (void*)({(unicode ? "dn2cpp_pinvoke_str_to_utf16" : "dn2cpp_pinvoke_str_to_ansi")}(src->{f.CppAccess}));";
         if (ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean)
-            return $"dst->{fn} = (src->{fn} != 0) ? 1 : 0;";
+            return $"dst->{fn} = (src->{f.CppAccess} != 0) ? 1 : 0;";
         if (CppTypes.IsBlittableStruct(ft))
-            return $"dst->{fn} = src->{fn};";
-        return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(ft)!})(src->{fn});";
+            return $"dst->{fn} = src->{f.CppAccess};";
+        return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(ft)!})(src->{f.CppAccess});";
     }
 
     /// <summary>The marshal-out statement for one struct field (native src -> managed dst).</summary>
@@ -8534,19 +8574,25 @@ internal sealed partial class CppEmitter
                 ? $"dn2cpp_signature_type({EmitBindingSignature(output, QuerySignature(ReflectionFieldSignature(f).Binding), query: true)})"
                 : MethodCompiler.PreciseArrayTypeInfoExprOf(f.Type.Element!);
             return CppTypes.ByValArrayRepIsI4(f)
-                ? $"dn2cpp_store_release(&dst->{fn}, dn2cpp_pinvoke_byvalarr_out_i4((const void*)src->{fn}, {f.ByValArraySize}, {elemTi}));"
-                : $"dn2cpp_store_release(&dst->{fn}, dn2cpp_pinvoke_byvalarr_out_n((const void*)src->{fn}, {f.ByValArraySize}, "
+                ? $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byvalarr_out_i4((const void*)src->{fn}, {f.ByValArraySize}, {elemTi}));"
+                : $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byvalarr_out_n((const void*)src->{fn}, {f.ByValArraySize}, "
                     + $"sizeof({CppTypes.ByValArrayElemNative(f)}), {elemTi}));";
         }
+        if (CppTypes.IsInlineWideString(f))
+            return $"{{ int n = 0; while (n < {f.MarshalSizeConst} && src->{fn}[n]) ++n; "
+                + $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_string_from_chars(src->{fn}, n)); }}";
+        if (CppTypes.IsCallbackField(ft))
+            return $"if (src->{fn} != insnap->{fn}) {{ if (src->{fn}) "
+                + $"dn2cpp_throw_platform_not_supported(\"Native callback replacement is unsupported.\"); dst->{f.CppAccess} = nullptr; }}";
         if (ft.IsString)
             // Decode the current native pointer; free it only when the native replaced our
             // [In] buffer (result != insnap) — our buffer is GC memory, never free()d.
-            return $"dn2cpp_store_release(&dst->{fn}, dn2cpp_pinvoke_byref_str_result(src->{fn}, insnap->{fn}, {(unicode ? 1 : 0)}));";
+            return $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byref_str_result(src->{fn}, insnap->{fn}, {(unicode ? 1 : 0)}));";
         if (ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean)
-            return $"dst->{fn} = (src->{fn} != 0) ? 1 : 0;";
+            return $"dst->{f.CppAccess} = (src->{fn} != 0) ? 1 : 0;";
         if (CppTypes.IsBlittableStruct(ft))
-            return $"dst->{fn} = src->{fn};";
-        return $"dst->{fn} = ({CppTypes.Of(ft)})(src->{fn});";
+            return $"dst->{f.CppAccess} = src->{fn};";
+        return $"dst->{f.CppAccess} = ({CppTypes.Of(ft)})(src->{fn});";
     }
 
     /// <summary>Whether a struct's <c>[StructLayout].CharSet</c> selects UTF-16 (Unicode)
@@ -8563,6 +8609,32 @@ internal sealed partial class CppEmitter
     /// metadata bit is how that disagreement arrives, so there is one.</para></summary>
     private static bool StructCharSetUnicode(ClassInfo cls) => cls.LayoutCharSetUnicode;
 
+    // A native callback and a call through a native pointer must agree on
+    // who pops arguments on Win32. An unannotated delegate uses Winapi.
+    private static string NativeDelegateConvention(ClassInfo cls)
+    {
+        if (!cls.Handle.IsNil)
+        {
+            var reader = cls.Module.Reader;
+            foreach (var handle in reader.GetTypeDefinition(cls.Handle).GetCustomAttributes())
+            {
+                var attr = reader.GetCustomAttribute(handle);
+                if (Compilation.AttributeTypeName(reader, attr) != "System.Runtime.InteropServices.UnmanagedFunctionPointerAttribute")
+                    continue;
+                var blob = reader.GetBlobReader(attr.Value);
+                if (blob.Length < 6 || blob.ReadUInt16() != 1)
+                    throw new NotSupportedException($"Invalid UnmanagedFunctionPointerAttribute on {cls.FullName}.");
+                return (CallingConvention)blob.ReadInt32() switch
+                {
+                    CallingConvention.Cdecl => "DN2CPP_WIN32_CDECL ",
+                    CallingConvention.Winapi or CallingConvention.StdCall => "DN2CPP_WIN32_STDCALL ",
+                    _ => ""
+                };
+            }
+        }
+        return "DN2CPP_WIN32_STDCALL ";
+    }
+
     /// <summary>Declare each native entry point a P/Invoke call lowered to.
     /// One <c>extern "C"</c> declaration per distinct entry-point symbol, named with a
     /// generated alias bound to the real symbol either through a platform-aware <c>asm</c>
@@ -8573,6 +8645,20 @@ internal sealed partial class CppEmitter
     /// <see cref="EmitPInvokeDecl"/>. Deterministic order (sorted by alias).</summary>
     private void EmitPInvokeDeclarations(StringBuilder sb)
     {
+        // An unmanaged calli can be the only interop in an application.
+        sb.AppendLine("""
+            #if defined(_WIN32) && (defined(_M_IX86) || defined(__i386__))
+            #define DN2CPP_WIN32_STDCALL __stdcall
+            #define DN2CPP_WIN32_CDECL __cdecl
+            #define DN2CPP_WIN32_THISCALL __thiscall
+            #define DN2CPP_WIN32_FASTCALL __fastcall
+            #else
+            #define DN2CPP_WIN32_STDCALL
+            #define DN2CPP_WIN32_CDECL
+            #define DN2CPP_WIN32_THISCALL
+            #define DN2CPP_WIN32_FASTCALL
+            #endif
+            """);
         if (_c.PInvokeCalls.Count == 0)
             return;
         // Dedupe by alias (one declaration per native symbol). Two P/Invoke methods
@@ -8603,7 +8689,7 @@ internal sealed partial class CppEmitter
                     ? u
                     : (System.Runtime.InteropServices.UnmanagedType?)null)!);
             string alias = pinv.CppAlias(m.Signature);
-            decls[alias] = EmitPInvokeDecl(pinv, alias, ret, string.Join(", ", ps));
+            decls[alias] = EmitPInvokeDecl(pinv, alias, ret, ps.ToArray());
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))
@@ -8630,17 +8716,19 @@ internal sealed partial class CppEmitter
     }
 
     /// <summary>Program-wide fixup cells for lazy imported MethodDefs and their optional
-    /// address-taken forwarders. Inline variables keep the header usable from split body
-    /// TUs while stable names and a sorted walk make the emitted bytes independent of
-    /// call-site discovery order.</summary>
-    private void EmitLazyPInvokeCaches(StringBuilder sb)
+    /// address-taken forwarders. All method units must see the same cell.
+    /// Keep a single definition in the data unit even on C++11.</summary>
+    private void EmitLazyPInvokeCaches(CppOutput o)
     {
         if (_c.LazyPInvokeCaches.Count == 0)
             return;
-        sb.AppendLine("// ---- lazy P/Invoke method caches ----");
+        o.Header.AppendLine("// ---- lazy P/Invoke method caches ----");
         foreach (string cache in _c.LazyPInvokeCaches.OrderBy(n => n, StringComparer.Ordinal))
-            sb.AppendLine($"inline std::atomic<void*> {cache}{{nullptr}};");
-        sb.AppendLine();
+        {
+            o.Header.AppendLine($"extern std::atomic<void*> {cache};");
+            o.Data.AppendLine($"std::atomic<void*> {cache}{{nullptr}};");
+        }
+        o.Header.AppendLine();
     }
 
     /// <summary>Whether <paramref name="s"/> is a bare C identifier (ASCII letter/underscore
@@ -8675,8 +8763,9 @@ internal sealed partial class CppEmitter
     /// with a CRT header's own prototype of the same symbol, and two DllImports sharing an
     /// EntryPoint with different marshalled signatures cannot collide either (aliases are
     /// deduped by <c>CppAlias</c>, and each gets its own declaration + directive).</summary>
-    private static string EmitPInvokeDecl(PInvokeInfo pinv, string alias, string ret, string paramList)
+    private static string EmitPInvokeDecl(PInvokeInfo pinv, string alias, string ret, string[] parameters)
     {
+        string paramList = string.Join(", ", parameters);
         string clangDecl =
             $"extern \"C\" {ret} {alias}({paramList}) DN2CPP_PINVOKE_ASM(\"{pinv.EntryPoint}\");";
         if (!IsBareCIdentifier(pinv.EntryPoint))
@@ -8696,12 +8785,49 @@ internal sealed partial class CppEmitter
         // /alternatename directive resolves the otherwise-undefined alias to whatever
         // exports EntryPoint; `#pragma comment(linker, ...)` appends it to this TU's
         // .drectve section, so no CMake change is needed.
-        return "#if defined(_MSC_VER) && !defined(__clang__)\n"
+        return "#if defined(_MSC_VER) && defined(_M_IX86) && !defined(__clang__)\n"
+            + EmitX86Import(pinv, alias, ret, parameters, paramList)
+            + "#elif defined(_MSC_VER) && !defined(__clang__)\n"
             + $"extern \"C\" {ret} {alias}({paramList});\n"
             + $"#pragma comment(linker, \"/alternatename:{alias}={pinv.EntryPoint}\")\n"
             + "#else\n"
             + clangDecl + "\n"
             + "#endif";
+    }
+
+    // Win32 import libraries use _name for cdecl and _name@bytes for
+    // stdcall. The declaration must select the same stack cleanup convention.
+    private static string EmitX86Import(PInvokeInfo pinv, string alias, string ret,
+        string[] parameters, string paramList)
+    {
+        string suffix = "";
+        string convention = "__cdecl";
+        switch (pinv.ImportAttributes & ImportFlags.CallingConventionMask)
+        {
+            case ImportFlags.CallingConventionCDecl:
+                break;
+            case ImportFlags.CallingConventionWinApi:
+            case ImportFlags.CallingConventionStdCall:
+                convention = "__stdcall";
+                int bytes = 0;
+                foreach (string type in parameters)
+                {
+                    // Native scalar arguments occupy at least one stack word.
+                    if (type is "uint64_t" or "int64_t" or "double")
+                        bytes += 8;
+                    else if (type is "int8_t" or "uint8_t" or "int16_t" or "uint16_t" or "int32_t"
+                        or "uint32_t" or "intptr_t" or "uintptr_t" or "float" || type.EndsWith('*'))
+                        bytes += 4;
+                    else
+                        return $"#error \"Unsupported Win32 stdcall parameter {type} in {pinv.EntryPoint}\"\n";
+                }
+                suffix = $"@{bytes}";
+                break;
+            default:
+                return $"#error \"Unsupported Win32 calling convention in {pinv.EntryPoint}\"\n";
+        }
+        return $"extern \"C\" {ret} {convention} {alias}({paramList});\n"
+            + $"#pragma comment(linker, \"/alternatename:_{alias}{suffix}=_{pinv.EntryPoint}{suffix}\")\n";
     }
 
     private void EmitStructs(StringBuilder sb)
@@ -8845,6 +8971,8 @@ internal sealed partial class CppEmitter
                 baseName = "Dn2CppExceptionObject";
             else if (!IsOpaque(cls) && cls.BaseClass?.IntrinsicCppName == "Dn2CppTask*")
                 baseName = "Dn2CppTask";
+            else if (!IsOpaque(cls) && cls.BaseClass?.IntrinsicCppName == "Dn2CppTaskCompletionSource*")
+                baseName = "Dn2CppTaskCompletionSource";
             else if (InheritsFromTaskScheduler(cls))
                 baseName = "Dn2CppTaskScheduler";
             else if (!IsOpaque(cls) && InheritsFromWaitHandle(cls))
@@ -8936,7 +9064,15 @@ internal sealed partial class CppEmitter
             // contiguous elements — lay it out as that field repeated N times so the
             // ldflda + pointer-stride element access (and the span built over it) stays
             // in bounds (params-ReadOnlySpan lowering).
-            if (cls.InlineArrayLength > 0 && instanceFields.Count == 1)
+            if (cls.Module.AssemblyName == "System.Private.CoreLib" && cls.FullName is "System.Int128" or "System.UInt128"
+                && instanceFields is [{ Name: "_lower" } low, { Name: "_upper" } high])
+            {
+                // Raw loads, stores and reinterpret casts must see native word order.
+                string lo = $"    {FieldStorage(cls, low)} {low.CppName};";
+                string hi = $"    {FieldStorage(cls, high)} {high.CppName};";
+                sb.AppendLine($"#if DN2CPP_BIG_ENDIAN\n{hi}\n{lo}\n#else\n{lo}\n{hi}\n#endif");
+            }
+            else if (cls.InlineArrayLength > 0 && instanceFields.Count == 1)
                 // Storage-width elements (FieldOf; InlineArray owners are
                 // exact-layout) — span windows over the buffer use the element's
                 // real stride.
@@ -9093,8 +9229,8 @@ internal sealed partial class CppEmitter
     /// type OR reference type as one anonymous union: a leading
     /// <c>uint8_t __explicit_pad[total]</c> arm (fixing the total size and guaranteeing
     /// <c>{}</c> zero-initialization of the whole layout), then one arm per field — the
-    /// field itself for offset 0, or an anonymous struct
-    /// <c>{ uint8_t __pad_&lt;field&gt;[offset]; T field; }</c> placing it at its exact
+    /// field itself for offset 0, or a named padded arm
+    /// <c>struct { uint8_t padding[offset]; T field; } member_field</c> placing it at its exact
     /// byte offset. For a reference type the union follows the Dn2CppObject base
     /// subobject, so the offsets are relative to the field region exactly as the CLR
     /// places them after the method-table pointer. Fields use their real storage width
@@ -9131,13 +9267,28 @@ internal sealed partial class CppEmitter
         foreach (var f in fields)
         {
             string t = FieldStorage(cls, f);
+            bool packed = CanPackWideArm(cls, f);
+            if (packed)
+            {
+                // Keep the declared scalar's contribution to the alignment of
+                // the union. Only its padded arm has four-byte alignment.
+                sb.AppendLine($"        {t} alignment_{f.CppName};");
+                sb.AppendLine("#pragma pack(push, 4)");
+            }
             sb.AppendLine(f.ExplicitOffset == 0
                 ? $"        {t} {f.CppName};"
-                : $"        struct {{ uint8_t __pad_{f.CppName}[{f.ExplicitOffset}]; {t} {f.CppName}; }};");
+                : $"        struct {{ uint8_t padding[{f.ExplicitOffset}]; {t} {f.CppName}; }} member_{f.CppName};");
+            if (packed)
+                sb.AppendLine("#pragma pack(pop)");
         }
         sb.AppendLine("    };");
         return size;
     }
+
+    private static bool CanPackWideArm(ClassInfo cls, FieldInfo field) =>
+        cls.IsValueType && (cls.LayoutPack <= 0 || cls.LayoutPack >= 8)
+        && field.ExplicitOffset % 8 == 4 &&
+        field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 };
 
     /// <summary>The explicit-layout total at a pointer width other than the model's own —
     /// a second reading, never a diagnosis: a shape the layout model refuses is refused
@@ -9178,7 +9329,7 @@ internal sealed partial class CppEmitter
                 throw new NotSupportedException(
                     $"{cls.FullName}.{f.Name}: cannot compute the size of field type {f.Type} inside a LayoutKind.Explicit struct");
             int a = pack > 0 && e.Align > pack ? pack : e.Align;
-            if (f.ExplicitOffset % a != 0)
+            if (f.ExplicitOffset % a != 0 && !CanPackWideArm(cls, f))
                 throw new NotSupportedException(
                     $"{cls.FullName}.{f.Name}: [FieldOffset({f.ExplicitOffset})] is not a multiple of the field's {a}-byte alignment, which the emitted C++ layout cannot represent");
             if (a > align) align = a;
@@ -9539,7 +9690,7 @@ internal sealed partial class CppEmitter
             // initialized and every other thread sees default(T) — exactly .NET's
             // [ThreadStatic] semantics.
             // External linkage (declare in the header, define once here) so a body in any
-            // translation unit can read/write it. [[maybe_unused]]: a static of an emitted
+            // translation unit can read/write it. DN2CPP_MAYBE_UNUSED: a static of an emitted
             // class may be untouched by reachable code (e.g. RuntimeType's cached
             // singletons pulled in by typeof machinery) — expected for generated code.
             string storage = f.IsThreadStatic ? "DN2CPP_CONSTINIT thread_local " : "";
@@ -9552,7 +9703,7 @@ internal sealed partial class CppEmitter
             // scanned bytes.
             string root = !f.IsThreadStatic && f.Type.ContainsGcReferences() ? "DN2CPP_GC_STATIC_ROOT " : "";
             o.Header.AppendLine($"{storage}extern {t} {f.CppStaticName};");
-            o.BeginDataBlock().AppendLine($"{root}[[maybe_unused]] {storage}{t} {f.CppStaticName} = {CppTypes.ZeroInit(t)};");
+            o.BeginDataBlock().AppendLine($"{root}DN2CPP_MAYBE_UNUSED {storage}{t} {f.CppStaticName} = {CppTypes.ZeroInit(t)};");
         }
         if (gcThreadStatics.Count > 0)
         {
@@ -9889,7 +10040,7 @@ internal sealed partial class CppEmitter
         {
             o.Header.AppendLine($"extern const uint8_t blob_{i}[];");
             var sb = o.BeginDataBlock();
-            sb.Append($"const uint8_t blob_{i}[] = {{ ");
+            sb.Append($"alignas(16) const uint8_t blob_{i}[] = {{ ");
             var bytes = _literals.Blobs[i];
             for (int j = 0; j < bytes.Length; j++)
             {

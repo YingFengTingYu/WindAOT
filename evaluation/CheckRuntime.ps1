@@ -1,0 +1,113 @@
+#requires -Version 7.2
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Tool,
+    [Parameter(Mandatory)][string]$Out,
+    [string]$RuntimeExport,
+    [ValidateRange(1,16)][int]$Jobs = 2,
+    [ValidateRange(1,64)][int]$Repeat = 3,
+    [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','DynamicResources',
+        'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
+        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','SpanCovariance',
+        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection',
+        'WindowsRuntime','WindowsInterop','WindowsPipes')
+)
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
+$Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath
+$Out = [IO.Path]::GetFullPath($Out)
+if (Test-Path -LiteralPath $Out) { throw "Choose a new directory: $Out" }
+$null = New-Item -ItemType Directory -Path $Out
+if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport).ProviderPath }
+
+function Invoke-Build([string]$Log, [string]$Exe, [string[]]$Options) {
+    & $Exe @Options *> $Log
+    if ($LASTEXITCODE) {
+        Get-Content $Log -Tail 12
+        throw "$Log failed with exit code $LASTEXITCODE"
+    }
+}
+
+function Invoke-Probe([string]$Label, [string]$Image, [string[]]$Options, [int]$Expected) {
+    $proc = [Diagnostics.Process]::new()
+    try {
+        $start = $proc.StartInfo
+        $start.FileName = $Image
+        $start.WorkingDirectory = (Split-Path $PSScriptRoot)
+        $start.UseShellExecute = $false
+        $start.CreateNoWindow = $true
+        $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
+        $start.RedirectStandardOutput = $start.RedirectStandardError = $true
+        # Keep a one-to-one byte mapping, including raw console data and
+        # non-UTF-8 Windows code pages. Only normalize CRLF below.
+        $start.StandardOutputEncoding = $start.StandardErrorEncoding = [Text.Encoding]::Latin1
+        foreach ($option in $Options) { $start.ArgumentList.Add($option) }
+        if (!$proc.Start()) { throw "Cannot start $Image" }
+        $output = $proc.StandardOutput.ReadToEndAsync()
+        $errors = $proc.StandardError.ReadToEndAsync()
+        if (!$proc.WaitForExit(30000)) {
+            $proc.Kill($true)
+            $proc.WaitForExit()
+            throw "Timeout in $Label"
+        }
+        # Windows Console.WriteLine and the generated printf can differ by CRLF.
+        $stdout = $output.Result.Replace("`r`n","`n")
+        $stderr = $errors.Result.Replace("`r`n","`n")
+        [IO.File]::WriteAllBytes("$Label.out", [Text.Encoding]::Latin1.GetBytes($stdout))
+        [IO.File]::WriteAllBytes("$Label.err", [Text.Encoding]::Latin1.GetBytes($stderr))
+        if ($proc.ExitCode -ne $Expected) { throw "$Label returned $($proc.ExitCode), expected $Expected" }
+        if (!$stdout -and !$stderr) { throw "No output in $Label" }
+        return [ordered]@{
+            exit = $proc.ExitCode
+            stdout = (Get-FileHash -LiteralPath "$Label.out").Hash
+            stderr = (Get-FileHash -LiteralPath "$Label.err").Hash
+            lines = ($stdout + $stderr).Split("`n",[StringSplitOptions]::RemoveEmptyEntries).Length
+        }
+    } finally { $proc.Dispose() }
+}
+
+$results = foreach ($name in $Cases) {
+    if ($name -notmatch '^[A-Za-z0-9]+$') { throw "Invalid project name $name" }
+    $dir = (New-Item -ItemType Directory -Path "$Out/$name").FullName
+    $dll = "$dir/managed/$name.dll"
+    $exe = "$dir/native/bin/$name.exe"
+    Invoke-Build "$dir/dotnet.log" dotnet @('build',"$PSScriptRoot/$name",'-c','Release','-o',"$dir/managed",'-m:1','-p:NuGetAudit=false')
+    if ($name -eq 'TypeOwners') {
+        # Make just the probe differ from CoreLib. A hard-coded current CLR
+        # metadata version otherwise passes every modern SDK input.
+        $alt = (New-Item -ItemType Directory -Path "$dir/metadata-test").FullName
+        Copy-Item -Path "$dir/managed/*.json" -Destination $alt
+        $bytes = [IO.File]::ReadAllBytes($dll)
+        $pe = [Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($bytes))
+        try { $offset = $pe.PEHeaders.MetadataStartOffset } finally { $pe.Dispose() }
+        if ([Text.Encoding]::ASCII.GetString($bytes,$offset,4) -ne 'BSJB' -or
+            [Text.Encoding]::ASCII.GetString($bytes,$offset+16,10) -ne 'v4.0.30319') { throw 'Unexpected metadata root.' }
+        [Text.Encoding]::ASCII.GetBytes('v2.0.50727').CopyTo($bytes,$offset+16)
+        $dll = "$alt/$name.dll"
+        [IO.File]::WriteAllBytes($dll,$bytes)
+    }
+    Invoke-Build "$dir/convert.log" dotnet @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
+    $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
+    if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
+    Invoke-Build "$dir/configure.log" cmake $config
+    Invoke-Build "$dir/build.log" cmake @('--build',"$dir/native",'--target','app','--parallel',"$Jobs")
+    $modes = @('default')
+    if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
+    foreach ($mode in $modes) {
+        $options = @()
+        $status = 0
+        if ($mode -eq 'exit') { $options += $mode; $status = 23 }
+        $expected = Invoke-Probe "$dir/$mode-managed" dotnet (@($dll) + $options) $status
+        for ($i=1; $i -le $Repeat; ++$i) {
+            $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status
+            if ($expected.stdout -ne $observed.stdout -or $expected.stderr -ne $observed.stderr) {
+                throw "Output mismatch in $name ($mode, run $i). See $dir"
+            }
+        }
+        Write-Host "PASS $name $mode $($expected.lines) lines, $Repeat native runs"
+        [ordered]@{ case=$name; mode=$mode; repeat=$Repeat; expected=$expected
+            input=(Get-FileHash $dll).Hash; image=(Get-FileHash $exe).Hash }
+    }
+}
+[ordered]@{ tool=(Get-FileHash $Tool).Hash; results=@($results) } |
+    ConvertTo-Json -Depth 7 | Set-Content -LiteralPath "$Out/contracts.json" -Encoding utf8NoBOM

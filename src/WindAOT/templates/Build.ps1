@@ -1,0 +1,37 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('x64','x86')][string] $Arch = 'x64',
+    [ValidateRange(1,64)][int] $Jobs = 2,
+    [string] $RuntimeExport,
+    [string] $BuildDirectory
+)
+$ErrorActionPreference = 'Stop'
+if (!$BuildDirectory) { $BuildDirectory = Join-Path $PSScriptRoot "build-$Arch" }
+$BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
+if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport).ProviderPath }
+if ($env:VSCMD_ARG_TGT_ARCH -ne $Arch -or !(Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+    $finder = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    $vs = & $finder -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vs) { throw 'Install the Visual Studio Desktop development with C++ workload.' }
+    if ($env:PATH.Length -gt 7000) { $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$PSHOME" }
+    $target = if ($Arch -eq 'x64') { 'amd64' } else { 'x86' }
+    & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $target -HostArch amd64 -SkipAutomaticLocation
+}
+if (!(Get-Command rc.exe -ErrorAction SilentlyContinue)) {
+    $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+    $sdk = Get-ChildItem "$kits\bin" -Directory -Filter '10.*' |
+        Where-Object { Test-Path -LiteralPath "$($_.FullName)\x64\rc.exe" } |
+        Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+    if (!$sdk) { throw 'Install the Windows SDK.' }
+    $env:PATH = "$kits\bin\$sdk\x64;$env:PATH"
+    $env:INCLUDE += ";$kits\Include\$sdk\ucrt;$kits\Include\$sdk\shared;$kits\Include\$sdk\um;$kits\Include\$sdk\winrt;$kits\Include\$sdk\cppwinrt"
+    $env:LIB += ";$kits\Lib\$sdk\ucrt\$Arch;$kits\Lib\$sdk\um\$Arch"
+}
+foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
+    if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
+}
+& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja -DCMAKE_BUILD_TYPE=Release "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
+if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
+& cmake.exe --build $BuildDirectory --target app --parallel $Jobs
+if ($LASTEXITCODE -ne 0) { throw 'Native compilation or linking failed.' }
+Write-Host "Output $BuildDirectory\bin"

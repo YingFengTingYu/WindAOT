@@ -66,7 +66,7 @@ internal sealed partial class AssemblyDiet : IDisposable
         _metadataResolver = new ClosedMetadataResolver(_resolver, PreserveMemberArrayKinds);
     }
 
-    internal void Run(string? resultPath)
+    internal void Run(string? resultPath, bool showOutputPath = true)
     {
         Load();
         var mixedMode = ReadPolicies();
@@ -120,7 +120,8 @@ internal sealed partial class AssemblyDiet : IDisposable
         foreach (var diagnostic in _registryDiagnostics.OrderBy(d => d.Scope, StringComparer.Ordinal)
                      .ThenBy(d => d.Reason, StringComparer.Ordinal))
             Console.WriteLine("ILDiet: constructor registry " + diagnostic.Scope + " " + diagnostic.Reason);
-        Console.WriteLine($"ILDiet: removed {plan.RemovedTypes} types and {plan.RemovedMethods} methods -> {Path.GetFullPath(_request.Output)}");
+        string location = showOutputPath ? $" -> {Path.GetFullPath(_request.Output)}" : "";
+        Console.WriteLine($"ILDiet: removed {plan.RemovedTypes} types and {plan.RemovedMethods} methods{location}");
         Console.WriteLine("ILDiet: counters " + string.Join(" ", GraphCounters().Select(p => p.Key + "=" + p.Value)));
     }
 

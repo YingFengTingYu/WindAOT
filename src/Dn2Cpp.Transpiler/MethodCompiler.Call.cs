@@ -1,5 +1,6 @@
 using System.Reflection.Metadata;
 using System.Text;
+using ImportFlags = System.Reflection.MethodImportAttributes;
 using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
@@ -950,7 +951,9 @@ internal sealed partial class MethodCompiler
                     && numItf.Name.StartsWith("INumberBase_", StringComparison.Ordinal)
                     && numItf.Context.TypeArgs is [{ IsCanonPlaceholder: false } numTSelf]
                     && ms.DecodeSignature(_c.SigProvider, _method.Context) is [{ Kind: TypeKind.Primitive, IsCanonPlaceholder: false } numTOther]
-                    && CreateTargetPrimitiveName(numTSelf, numTOther) is { } numDecl)
+                    && CreateTargetPrimitiveName(numTSelf, numTOther) is { } numDecl
+                    && (numTSelf.Kind == TypeKind.Primitive
+                        || CoreIntrinsics.MsInt128CreateConversion.Matches(numDecl, _reader.GetString(numMr.Name))))
                 {
                     TranslateGenericIntrinsic(numDecl, _reader.GetString(numMr.Name), (MethodSpecificationHandle)handle);
                     return;
@@ -960,6 +963,12 @@ internal sealed partial class MethodCompiler
                     string mname = ms.Method.Kind == HandleKind.MemberReference
                         ? _reader.GetString(_reader.GetMemberReference((MemberReferenceHandle)ms.Method).Name)
                         : _reader.GetString(_reader.GetMethodDefinition((MethodDefinitionHandle)ms.Method).Name);
+                    if (_c.TryResolveWideConversionHelper(_module, (MethodSpecificationHandle)handle, _method.Context, pn, mname)
+                        is { } helper)
+                    {
+                        EmitManagedCall(helper, isCallvirt);
+                        return;
+                    }
                     // MemoryExtensions.Contains/IndexOf (what `arr.Contains(x)` binds to,
                     // via the array -> ReadOnlySpan<T> implicit conversion) vectorize with
                     // SIMD + Unsafe.BitCast in the real BCL — untranspilable. Intercept the
@@ -998,6 +1007,7 @@ internal sealed partial class MethodCompiler
                         // {_lower,_upper}. Same row the reachability cut asks (Resolve.cs's
                         // MethodSpec arm), referenced here at this chain's position.
                         || CoreIntrinsics.MsInt128CreateConversion.Matches(pn, mname)
+                            && ms.DecodeSignature(_c.SigProvider, _method.Context) is [var source128] && CoreIntrinsics.CanWidenInteger128(source128)
                         || CoreIntrinsics.MsMemoryExtScan.Matches(pn, mname)
                         // ContainsAny[Except] route inline only in their SearchValues<T>
                         // 2-arg shape (see TranslateGenericIntrinsic). The row owns the name
@@ -1548,8 +1558,8 @@ internal sealed partial class MethodCompiler
         if (handle.Kind != HandleKind.StandaloneSignature)
             throw new NotSupportedException(
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: calli without a standalone signature is not supported");
-        var sig = _reader.GetStandaloneSignature((StandaloneSignatureHandle)handle)
-            .DecodeMethodSignature(_c.SigProvider, _method.Context);
+        var site = _reader.GetStandaloneSignature((StandaloneSignatureHandle)handle);
+        var sig = site.DecodeMethodSignature(_c.SigProvider, _method.Context);
         if (sig.Header.IsInstance)
             throw new NotSupportedException(
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: calli with a HasThis signature is not supported (C# function pointers are static)");
@@ -1575,7 +1585,8 @@ internal sealed partial class MethodCompiler
         // may know to be narrower than the declaration (IEmitBackend.CalliAbiType).
         string abiRetC = sig.ReturnType.IsVoid ? "void"
             : _backend?.CalliAbiType(_method, sig.ReturnType) ?? retC;
-        string fnPtrType = $"{abiRetC} (*)({string.Join(", ", ps.Select(CppTypes.Of))})";
+        string convention = CalliConvention(site, sig.Header.CallingConvention);
+        string fnPtrType = $"{abiRetC} ({convention}*)({string.Join(", ", ps.Select(CppTypes.Of))})";
         string call = $"(({fnPtrType})({Cast(ftn, "void*")}))({string.Join(", ", args)})";
         // A plain cast, so the widening takes its direction from the narrow type's
         // signedness rather than from the declaration's.
@@ -1586,6 +1597,51 @@ internal sealed partial class MethodCompiler
             Emit(call + ";");
         else
             Push(CppTypes.KindOf(sig.ReturnType), retC, call);
+    }
+
+    private string CalliConvention(StandaloneSignature site, SignatureCallingConvention header)
+    {
+        // A single convention usually occupies the signature header. Extended
+        // unmanaged signatures encode it among modifiers on the return type.
+        if (header == SignatureCallingConvention.Default) return "";
+        ImportFlags abi = header switch
+        {
+            SignatureCallingConvention.CDecl => ImportFlags.CallingConventionCDecl,
+            SignatureCallingConvention.StdCall => ImportFlags.CallingConventionStdCall,
+            SignatureCallingConvention.ThisCall => ImportFlags.CallingConventionThisCall,
+            SignatureCallingConvention.FastCall => ImportFlags.CallingConventionFastCall,
+            SignatureCallingConvention.Unmanaged => 0,
+            _ => throw new NotSupportedException($"Unsupported calli calling convention {header}"),
+        };
+        if (header == SignatureCallingConvention.Unmanaged)
+        {
+            var blob = _reader.GetBlobReader(site.Signature);
+            if (blob.ReadSignatureHeader().IsGeneric) blob.ReadCompressedInteger();
+            blob.ReadCompressedInteger(); // parameter count
+            while (blob.ReadSignatureTypeCode() is SignatureTypeCode.OptionalModifier or SignatureTypeCode.RequiredModifier)
+            {
+                var handle = blob.ReadTypeHandle();
+                TypeDesc? marker = handle.Kind switch
+                {
+                    HandleKind.TypeReference => _c.SigProvider.GetTypeFromReference(_reader, (TypeReferenceHandle)handle, 0),
+                    HandleKind.TypeDefinition => _c.SigProvider.GetTypeFromDefinition(_reader, (TypeDefinitionHandle)handle, 0),
+                    _ => null,
+                };
+                if (marker is null) continue;
+                var next = Compilation.NativeCallConvMarker(marker);
+                if (next == 0) continue;
+                if (abi != 0 && abi != next)
+                    throw new NotSupportedException($"Conflicting unmanaged calli conventions in {_method.Name}");
+                abi = next;
+            }
+        }
+        return abi switch
+        {
+            ImportFlags.CallingConventionCDecl => "DN2CPP_WIN32_CDECL ",
+            ImportFlags.CallingConventionThisCall => "DN2CPP_WIN32_THISCALL ",
+            ImportFlags.CallingConventionFastCall => "DN2CPP_WIN32_FASTCALL ",
+            _ => "DN2CPP_WIN32_STDCALL ", // Win32's platform default, empty on other targets.
+        };
     }
 
     /// <summary>Whether a <c>newobj</c> instruction constructs a delegate type, and if
@@ -1868,7 +1924,7 @@ internal sealed partial class MethodCompiler
         if (isCallvirt && CoreIntrinsics.IsNullableTypeQueryBase(callee))
         {
             string helper = CoreIntrinsics.NullableTypeQueryHelper(callee);
-            EmitCallResult(callee, $"({CppTypes.Of(callee.Signature.ReturnType)})dn2cpp_nullable_type_virtual<{ClassSlotOperand(callee)}, {helper}>({NullableTypeQueryReceiver(Pop())})");
+            EmitCallResult(callee, $"({CppTypes.Of(callee.Signature.ReturnType)})dn2cpp_nullable_type_virtual<{ClassSlotOperand(callee)}, decltype(&{helper}), &{helper}>({NullableTypeQueryReceiver(Pop())})");
             return;
         }
 
@@ -2217,6 +2273,11 @@ internal sealed partial class MethodCompiler
             }
             if (staticImpl is { } simpl)
             {
+                if (DecimalBinaryContract.IsConstant(simpl.Name) && CoreIntrinsics.IsDecimalBinaryBody(simpl))
+                {
+                    EmitCallResult(simpl, DirectCall(simpl, []));
+                    return;
+                }
                 // The resolved impl may live on an intrinsic-mapped type — e.g. TSelf =
                 // decimal closes IAdditionOperators<TSelf,…>::op_Addition to
                 // Decimal.op_Addition, whose real IL body Reach() cuts and is never
@@ -2312,7 +2373,7 @@ internal sealed partial class MethodCompiler
                 || floatTarget.Class.FullName == "System.Numerics.BFloat16"
                     && sourceCode is PrimitiveTypeCode.Byte or PrimitiveTypeCode.Char or PrimitiveTypeCode.UInt16
                         or PrimitiveTypeCode.UInt32 or PrimitiveTypeCode.UInt64 or PrimitiveTypeCode.UIntPtr)
-            && CoreIntrinsics.IsPrimitiveWideConversionSignature(callee.Signature, sourceCode, floatTarget))
+            && CoreIntrinsics.IsPrimitiveWideConversionSignature(callee.Signature, PrimitiveWideConversionContract.Owner(sourceCode)!, floatTarget))
         {
             var cvOut = Pop();
             Pop();
@@ -2586,6 +2647,12 @@ internal sealed partial class MethodCompiler
             // The selected sealed native receiver has no CoreCLR virtual slots.
             call = DirectCall(callee, args, receiverFact);
         }
+        else if (isCallvirt && callee.IsVirtual && CoreIntrinsics.IsCultureIdentityBody(callee))
+        {
+            // These methods receive the headerless CultureInfo payload. The
+            // callvirt null check already ran before the dispatch selection.
+            call = DirectCall(callee, args, receiverFact);
+        }
         else if (isCallvirt && callee.IsVirtual && CoreIntrinsics.IsReflectionManagedBody(callee))
         {
             call = ReflectionManagedVirtualCall(callee, args);
@@ -2763,6 +2830,12 @@ internal sealed partial class MethodCompiler
 
         // A cut bodyless import is otherwise invisible to the gap and link reports.
         _c.NoteBoundedImport(target);
+        if (_c.RecordingBoundaries)
+        {
+            string route = _c.TryBoundedImport(target, out var row) && row.Verdict == BoundedVerdict.Loud
+                ? "bounded-throw" : "bounded-default";
+            _c.NoteBoundary(Method, route, target.DeclaringClass.FullName, target.Name + SigArgs(target.Signature));
+        }
         var callee = callSite ?? target;
         var result = callee.Signature.ReturnType;
         if (!target.DeclaringClass.IsValueType)
@@ -3130,11 +3203,11 @@ internal sealed partial class MethodCompiler
         // Double/Single intrinsic surface (dn2cpp_math_maxmag & co).
         if (callee.Name is "MaxMagnitude" or "MaxMagnitudeNumber" or "MinMagnitude" or "MinMagnitudeNumber"
             && ps is [{ Kind: TypeKind.Primitive } mg, { Kind: TypeKind.Primitive }]
-            && IsIntegerPrimitive(mg.Primitive))
+            && (IsIntegerPrimitive(mg.Primitive) || mg.Primitive == PrimitiveTypeCode.Char))
         {
             string ct = CppTypes.Of(mg);
             string ut = StorageBitWidth(mg.Primitive) == 64 ? "uint64_t" : "uint32_t";
-            bool magUnsigned = mg.Primitive is PrimitiveTypeCode.Byte or PrimitiveTypeCode.UInt16
+            bool magUnsigned = mg.Primitive is PrimitiveTypeCode.Byte or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char
                 or PrimitiveTypeCode.UInt32 or PrimitiveTypeCode.UInt64 or PrimitiveTypeCode.UIntPtr;
             bool isMax = callee.Name.StartsWith("Max", StringComparison.Ordinal);
             var b = Pop();
@@ -3203,8 +3276,8 @@ internal sealed partial class MethodCompiler
         {
             // The helpers convert at the true storage widths (sub-word primitives are
             // int32-promoted on the stack, so Of() would lose the target's range).
-            string srcSt = CppTypes.StorageOf(srcT);
-            string dstSt = CppTypes.StorageOf(dstT);
+            string srcSt = ConversionStorage(srcT);
+            string dstSt = ConversionStorage(dstT);
             var outPtr = Pop(); // out result (managed pointer, top of stack)
             var val = Pop();    // value
             string srcVal = $"(({srcSt})({Cast(val, CppTypes.Of(srcT))}))";
@@ -3388,7 +3461,7 @@ internal sealed partial class MethodCompiler
                     Emit($"{t} = {Cast(v, ct)};");
                     string nz = isUnsigned ? $"{t} != 0" : $"{t} > 0";
                     Push(StackKind.I4, "int32_t",
-                        $"(((({t}) & (({t}) - 1)) == 0 && {nz}) ? 1 : 0)");
+                        $"(({nz} && (({t}) & (({t}) - 1)) == 0) ? 1 : 0)");
                     return true;
                 }
 

@@ -62,7 +62,7 @@ internal sealed class ConsoleBackend : IEmitBackend
             sb.AppendLine($"        {entryInitializer}();");
         sb.AppendLine(returnsInt
             ? $"        int32_t __rc = {ep.CppName}({callArgs});\n        dn2cpp_main_exit(__rc);\n        return __rc;"
-            : $"        {ep.CppName}({callArgs});\n        dn2cpp_main_exit(0);\n        return 0;");
+            : $"        {ep.CppName}({callArgs});\n        int32_t __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);\n        dn2cpp_main_exit(__rc);\n        return __rc;");
         sb.AppendLine("    } catch (Dn2CppException& __ex) {");
         sb.AppendLine("        dn2cpp_report_unhandled_exception(__ex.obj);");
         sb.AppendLine("        dn2cpp_main_abort();");

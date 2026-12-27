@@ -473,7 +473,7 @@ static std::string dn2cpp_path_to_utf8(Dn2CppString* p, const char* paramName = 
     }
     int32_t n = dn2cpp_string_to_utf8(p, nullptr, 0);
     std::string s(static_cast<size_t>(n), '\0');
-    if (n > 0) dn2cpp_string_to_utf8(p, s.data(), n);
+    if (n > 0) dn2cpp_string_to_utf8(p, &s[0], n);
     return s;
 }
 
@@ -737,7 +737,7 @@ void dn2cpp_file_write_all_text(Dn2CppString* path, Dn2CppString* contents)
         if (n > 0)
         {
             utf8.resize(static_cast<size_t>(n));
-            dn2cpp_string_to_utf8(contents, utf8.data(), n);
+            dn2cpp_string_to_utf8(contents, &utf8[0], n);
         }
     }
     dn2cpp_file_write_and_close(fp, path, utf8.data(), utf8.size());

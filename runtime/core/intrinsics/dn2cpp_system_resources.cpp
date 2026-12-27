@@ -283,7 +283,7 @@ const Dn2CppManifestResource* RequireSet(Dn2CppResourceManager* rm, const char* 
         int32_t n = dn2cpp_string_to_utf8(bn, nullptr, 0);
         setName.assign(static_cast<size_t>(n > 0 ? n : 0), '\0');
         if (n > 0)
-            dn2cpp_string_to_utf8(bn, setName.data(), n);
+            dn2cpp_string_to_utf8(bn, &setName[0], n);
     }
     setName += ".resources";
 
@@ -317,7 +317,7 @@ std::string CultureNameUtf8(const Dn2CppNumberFormatInfo* culture)
     int32_t n = dn2cpp_string_to_utf8(name, nullptr, 0);
     cn.assign(static_cast<size_t>(n > 0 ? n : 0), '\0');
     if (n > 0)
-        dn2cpp_string_to_utf8(name, cn.data(), n);
+        dn2cpp_string_to_utf8(name, &cn[0], n);
     return cn;
 }
 

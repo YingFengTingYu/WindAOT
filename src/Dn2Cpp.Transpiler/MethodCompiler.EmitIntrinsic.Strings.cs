@@ -117,6 +117,17 @@ internal sealed partial class MethodCompiler
         switch (declType, name)
         {
 
+            case ("System.Console", "OpenStandardInputHandle" or "OpenStandardOutputHandle" or "OpenStandardErrorHandle")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType.Class?.FullName == "Microsoft.Win32.SafeHandles.SafeFileHandle":
+            {
+                // ConsolePal selects the platform handle and its ownership.
+                var factory = Comp.ReachIntrinsicStaticMethod(declType, name, static m =>
+                    m.Module.AssemblyName == "System.Console" && m.Signature.ParameterTypes.Length == 0
+                    && m.Signature.ReturnType.Class?.FullName == "Microsoft.Win32.SafeHandles.SafeFileHandle");
+                Push(StackKind.Ref, CppTypes.Of(sig.ReturnType), $"{DirectCallSym(factory)}()");
+                return true;
+            }
             case ("System.Console", "OpenStandardInput" or "OpenStandardOutput" or "OpenStandardError")
                 when sig.ParameterTypes.Length == 0 || sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32 }]:
             {
@@ -127,6 +138,22 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            case ("System.Console", "Write" or "WriteLine")
+                when Comp.WindowsConsoleWriters && sig.Header.RawValue == 0 && sig.ReturnType.IsVoid:
+            {
+                var body = Comp.ReachIntrinsicStaticMethod(declType, name, m =>
+                {
+                    if (m.Module.AssemblyName != "System.Console" || m.Signature.Header.RawValue != 0
+                        || !m.Signature.ReturnType.IsVoid || m.Signature.ParameterTypes.Length != sig.ParameterTypes.Length)
+                        return false;
+                    for (int i = 0; i < sig.ParameterTypes.Length; ++i)
+                        if (!Compilation.SameTypeArg(m.Signature.ParameterTypes[i], sig.ParameterTypes[i]))
+                            return false;
+                    return true;
+                });
+                EmitManagedCall(body, isCallvirt: false);
+                return true;
+            }
             case ("System.Console", "WriteLine") when sig.ParameterTypes.Length == 0:
                 Emit("dn2cpp_console_writeline_empty();");
                 return true;
@@ -164,6 +191,33 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            case ("System.Console", "get_Out" or "get_Error")
+                when (name == "get_Out" || Comp.WindowsConsoleWriters)
+                    && !sig.Header.IsInstance && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType.Class?.FullName == "System.IO.TextWriter":
+            {
+                bool error = name == "get_Error";
+                Comp.ReachStandardWriter(error);
+                string accessor = error ? "dn2cpp_console_standard_error_writer()" : "dn2cpp_console_out_writer()";
+                Push(StackKind.Ref, CppTypes.Of(sig.ReturnType), accessor, sig.ReturnType);
+                return true;
+            }
+            case ("System.Console", "get_OutputEncoding")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType.Class?.FullName == "System.Text.Encoding":
+            {
+                if (Comp.WindowsConsoleWriters)
+                {
+                    Comp.ReachConsoleEncoding();
+                    Push(StackKind.Ref, CppTypes.Of(sig.ReturnType), "dn2cpp_console_output_encoding()", sig.ReturnType);
+                    return true;
+                }
+                var getter = Comp.ReachIntrinsicStaticMethod("System.Text.Encoding", "get_UTF8", static m =>
+                    m.Module.AssemblyName == "System.Private.CoreLib" && m.Signature.ParameterTypes.Length == 0
+                    && m.Signature.ReturnType.Class?.FullName == "System.Text.Encoding");
+                Push(StackKind.Ref, CppTypes.Of(sig.ReturnType), $"{DirectCallSym(getter)}()", sig.ReturnType);
+                return true;
+            }
             // AOT uses the managed singleton so a spilled TextWriter dispatches through
             // its vtable. A --measure run without CoreLib can model direct stderr writes.
             case ("System.Console", "get_Error"):

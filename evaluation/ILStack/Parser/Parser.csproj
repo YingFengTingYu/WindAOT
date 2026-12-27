@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AcornimaPath Condition="'$(AcornimaPath)' == ''">$(MSBuildThisFileDirectory)../../../artifacts/ilstack/input/Acornima.dll</AcornimaPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Acornima" HintPath="$(AcornimaPath)" Private="true" />
+  </ItemGroup>
+</Project>

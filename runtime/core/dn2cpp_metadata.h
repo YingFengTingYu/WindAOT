@@ -35,8 +35,8 @@ struct Dn2CppMetadataText
     const char* names;
     const uint32_t* nameOffsets;
     std::size_t nameCount;
-    const Dn2CppPackedMethodShape* methodShapes = nullptr;
-    std::size_t methodShapeCount = 0;
+    const Dn2CppPackedMethodShape* methodShapes;
+    std::size_t methodShapeCount;
 };
 
 struct Dn2CppMetadataBlock
@@ -45,10 +45,10 @@ struct Dn2CppMetadataBlock
     const Dn2CppMetadataText* text;
     // The block's emitted method and constructor tables: the packed records
     // known to live as long as the image.
-    const uint8_t* methodRecords = nullptr;
-    std::size_t methodRecordsSize = 0;
-    const uint8_t* ctorRecords = nullptr;
-    std::size_t ctorRecordsSize = 0;
+    const uint8_t* methodRecords;
+    std::size_t methodRecordsSize;
+    const uint8_t* ctorRecords;
+    std::size_t ctorRecordsSize;
 };
 // Generated image blocks need just the pointer pool. Adjacent/local records
 // retain the full Dn2CppMetadataBlock layout above.
@@ -124,6 +124,8 @@ inline const void* dn2cpp_metadata_native(Dn2CppMetadataKind kind, const void* d
 template<class Row> class Dn2CppMetadataHandle
 {
     const void* data_ = nullptr;
+    struct Raw {};
+    constexpr Dn2CppMetadataHandle(Raw, const void* data) : data_(data) {}
     struct View
     {
         // Native reads never initialize an expanded row. Decoded views own their
@@ -133,7 +135,7 @@ template<class Row> class Dn2CppMetadataHandle
         explicit View(const void* data)
             : native(static_cast<const Row*>(dn2cpp_metadata_native(Dn2CppMetadataTraits<Row>::kind, data)))
         {
-            static_assert(std::is_trivially_destructible_v<Row>);
+            static_assert(std::is_trivially_destructible<Row>::value, "must not require destruction");
             if (native == nullptr)
             {
                 new (&value) Row;
@@ -154,15 +156,11 @@ public:
     constexpr Dn2CppMetadataHandle(const Row* data) : data_(data) {}
     static constexpr Dn2CppMetadataHandle from_static(const uint8_t* data)
     {
-        Dn2CppMetadataHandle result;
-        result.data_ = data + 1;
-        return result;
+        return Dn2CppMetadataHandle(Raw{}, data + 1);
     }
     static constexpr Dn2CppMetadataHandle from_raw(const void* data)
     {
-        Dn2CppMetadataHandle result;
-        result.data_ = data;
-        return result;
+        return Dn2CppMetadataHandle(Raw{}, data);
     }
     constexpr const void* identity() const { return data_; }
     constexpr explicit operator bool() const { return data_ != nullptr; }
@@ -179,20 +177,18 @@ public:
 template<class Row> class Dn2CppMetadataTable
 {
     const void* data_ = nullptr;
+    struct Raw {};
+    constexpr Dn2CppMetadataTable(Raw, const void* data) : data_(data) {}
 public:
     constexpr Dn2CppMetadataTable() = default;
     constexpr Dn2CppMetadataTable(const Row* data) : data_(data) {}
     static constexpr Dn2CppMetadataTable from_static(const uint8_t* data)
     {
-        Dn2CppMetadataTable result;
-        result.data_ = data + 1;
-        return result;
+        return Dn2CppMetadataTable(Raw{}, data + 1);
     }
     static constexpr Dn2CppMetadataTable from_raw(const void* data)
     {
-        Dn2CppMetadataTable result;
-        result.data_ = data;
-        return result;
+        return Dn2CppMetadataTable(Raw{}, data);
     }
     constexpr const void* identity() const { return data_; }
     constexpr explicit operator bool() const { return data_ != nullptr; }
@@ -230,7 +226,7 @@ public:
     { return a.data_ != b.data_; }
 };
 
-static_assert(sizeof(Dn2CppMetadataHandle<Dn2CppMethodInfo>) == sizeof(void*));
-static_assert(sizeof(Dn2CppMetadataTable<Dn2CppMethodInfo>) == sizeof(void*));
-static_assert(std::is_trivially_copyable_v<Dn2CppMetadataHandle<Dn2CppMethodInfo>>);
-static_assert(std::is_trivially_copyable_v<Dn2CppMetadataTable<Dn2CppMethodInfo>>);
+static_assert(sizeof(Dn2CppMetadataHandle<Dn2CppMethodInfo>) == sizeof(void*), "invalid metadata representation");
+static_assert(sizeof(Dn2CppMetadataTable<Dn2CppMethodInfo>) == sizeof(void*), "invalid metadata representation");
+static_assert(std::is_trivially_copyable<Dn2CppMetadataHandle<Dn2CppMethodInfo>>::value, "must be trivially copyable");
+static_assert(std::is_trivially_copyable<Dn2CppMetadataTable<Dn2CppMethodInfo>>::value, "must be trivially copyable");

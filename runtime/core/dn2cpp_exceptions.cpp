@@ -271,13 +271,14 @@ bool dn2cpp_shadow_stack_is_enabled()
     return g_shadow_stack_enabled;
 }
 
-void dn2cpp_exc_stamp_trace(Dn2CppObject* obj)
+void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
 {
     // Guard on the SHAPE, not the caller: IL `throw` may raise any object, and
     // writing the trace slot into one without the exception prefix would
     // corrupt whatever the allocation holds there instead.
     if (obj->type == nullptr || !dn2cpp_type_is_exception(obj->type))
         return;
+    dn2cpp_gc_store_ref(&static_cast<Dn2CppExceptionObject*>(obj)->throwAssembly, assembly);
     // Shadow stack first: when the transpiler planted frame guards and
     // any frame is live on this thread, the recorded names beat a PC walk —
     // they survive -O2 inlining and exist on WASM. Copy EVERY stored frame
@@ -285,7 +286,8 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj)
     // kExcTraceMax the PC path caps at: the whole point of the baked names is
     // an exact trace. Frames past `cap` were counted but never stored; record
     // the loss in `dropped` instead of pretending the trace is complete.
-    if (const Dn2CppShadowStack* ss = dn2cpp_shadow_tls; ss != nullptr && ss->depth > 0)
+    const Dn2CppShadowStack* ss = dn2cpp_shadow_tls;
+    if (ss != nullptr && ss->depth > 0)
     {
         int32_t stored = ss->depth < ss->cap ? ss->depth : ss->cap;
         auto* t = static_cast<Dn2CppExcTrace*>(dn2cpp_alloc_atomic(
@@ -386,7 +388,7 @@ static std::string dn2cpp_sr_arg(Dn2CppString* s)
     int32_t n = dn2cpp_string_to_utf8(s, nullptr, 0);
     std::string out(static_cast<size_t>(n > 0 ? n : 0), '\0');
     if (n > 0)
-        dn2cpp_string_to_utf8(s, out.data(), n);
+        dn2cpp_string_to_utf8(s, &out[0], n);
     return out;
 }
 
@@ -655,7 +657,7 @@ static Dn2CppString* dn2cpp_message_with_argument(const char* key, Dn2CppString*
     {
         if (paramName != nullptr && paramName->length != 0)
         {
-            if (Dn2CppString* tail = dn2cpp_message_with_argument(DN2CPP_SR_PARAM_NAME, paramName); tail != nullptr)
+            if (Dn2CppString* tail = dn2cpp_message_with_argument(DN2CPP_SR_PARAM_NAME, paramName))
             {
                 Dn2CppString* separator = dn2cpp_string_literal(u" ", 1);
                 DN2CPP_WEB_GC_LIVENESS(message);
@@ -666,7 +668,7 @@ static Dn2CppString* dn2cpp_message_with_argument(const char* key, Dn2CppString*
         if (actualText != nullptr)
         {
             Dn2CppString* value = dn2cpp_string_from_utf8(actualText->data(), static_cast<int32_t>(actualText->size()));
-            if (Dn2CppString* tail = dn2cpp_message_with_argument(DN2CPP_SR_ACTUAL_VALUE, value); tail != nullptr)
+            if (Dn2CppString* tail = dn2cpp_message_with_argument(DN2CPP_SR_ACTUAL_VALUE, value))
             {
 #ifdef _WIN32
                 Dn2CppString* newline = dn2cpp_string_literal(u"\r\n", 2);
@@ -1553,6 +1555,22 @@ static bool dn2cpp_exc_trace_render(Dn2CppObject* ex, std::string& out)
 // resolved against the reflection method table — or null for an exception that
 // was never thrown (exact: real .NET is null there too), on a target with no
 // stack walk (WASM), or when nothing resolves.
+// Exception.Source is cached only on first access. A managed throw carries
+// the assembly ref even when frame pointers and name tables were stripped.
+Dn2CppString* dn2cpp_exception_source(Dn2CppExceptionObject* exception)
+{
+    dn2cpp_null_check(exception);
+    if (exception->source == nullptr)
+    {
+        Dn2CppString* name = exception->throwAssembly;
+        if (name == nullptr && exception->trace != nullptr)
+            name = dn2cpp_string_literal(u"<unknown>", 9);
+        if (name != nullptr)
+            dn2cpp_gc_store_ref(&exception->source, name);
+    }
+    return exception->source;
+}
+
 Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex)
 {
     if (ex == nullptr)
@@ -1590,7 +1608,7 @@ Dn2CppString* dn2cpp_exception_base_tostring(Dn2CppObject* ex)
         s += u": ";
         dn2cpp_append_exception_text(s, msg);
     }
-    if (Dn2CppObject* inner = dn2cpp_exception_inner(ex); inner != nullptr)
+    if (Dn2CppObject* inner = dn2cpp_exception_inner(ex))
     {
         s += kExceptionNewline;
         s += u" ---> ";
@@ -1598,7 +1616,7 @@ Dn2CppString* dn2cpp_exception_base_tostring(Dn2CppObject* ex)
         s += kExceptionNewline;
         s += u"   --- End of inner exception stack trace ---";
     }
-    if (Dn2CppString* trace = dn2cpp_exception_stacktrace(ex); trace != nullptr)
+    if (Dn2CppString* trace = dn2cpp_exception_stacktrace(ex))
     {
         s += kExceptionNewline;
         dn2cpp_append_exception_text(s, trace);
@@ -1646,7 +1664,7 @@ static void dn2cpp_report_unhandled_exception_chain(Dn2CppObject* ex, const char
     dn2cpp_string_to_utf8(msg, buf, n);
     buf[n] = '\0';
     std::fprintf(stderr, "%s%s: %s\n", prefix, type.c_str(), buf);
-    if (Dn2CppObject* inner = dn2cpp_exception_inner(ex); inner != nullptr)
+    if (Dn2CppObject* inner = dn2cpp_exception_inner(ex))
     {
         dn2cpp_report_unhandled_exception_chain(inner, " ---> ");
         std::fprintf(stderr, "   --- End of inner exception stack trace ---\n");

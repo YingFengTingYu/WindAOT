@@ -25,6 +25,17 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitTextInfoIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
+        if (name == "SetReadOnlyState" && sig.Header.IsInstance && sig.ReturnType.IsVoid
+            && sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }]
+            && Method.Name == "GetCultureInfo" && CoreIntrinsics.IsCultureIdentityBody(Method))
+        {
+            var value = Pop();
+            var info = TextInfoReceiver();
+            // The shared alternate TextInfo is already read-only. Never
+            // unfreeze or rewrite the shared object on concurrent cache misses.
+            Emit($"if (!{info}->isReadOnly || !({value.Expr})) dn2cpp_throw_invalid_operation();");
+            return true;
+        }
         if (!sig.Header.IsInstance)
         {
             if (name == "ReadOnly" && sig.ParameterTypes is [{ Class.FullName: TextInfoCasingContract.Owner }])

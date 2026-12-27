@@ -180,6 +180,6 @@ internal sealed class ClassVtableLayout
     internal void EmitOperands(StringBuilder header)
     {
         foreach (var (key, id) in _operands)
-            header.AppendLine($"inline constexpr int dn2cpp_class_slot_{id} = {Index(key.Owner, key.Slot)};");
+            header.AppendLine($"constexpr int dn2cpp_class_slot_{id} = {Index(key.Owner, key.Slot)};");
     }
 }

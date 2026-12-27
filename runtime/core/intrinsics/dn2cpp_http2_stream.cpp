@@ -877,7 +877,8 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
     c->requireMin = plan.requireMin;
     c->maxHostConns = maxConnsPerServer > 0 ? maxConnsPerServer : 0;
 
-    if (CURLcode grc = EnsureGlobalInit(); grc != CURLE_OK)
+    CURLcode grc = EnsureGlobalInit();
+    if (grc != CURLE_OK)
         return FailedCall(c, std::string("curl_global_init failed: ") + curl_easy_strerror(grc));
 
     CURLM* multi = EnsureHubStarted();

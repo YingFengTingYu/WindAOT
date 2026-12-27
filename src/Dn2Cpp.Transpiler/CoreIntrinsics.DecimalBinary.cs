@@ -49,6 +49,8 @@ internal static partial class CoreIntrinsics
             return !method.DeclaringClass.IsValueType && (method.Name == "CreateEndOfFileException"
                 ? DecimalBinaryNamed(signature.ReturnType, "System.Exception") : DecimalBinaryPrimitive(signature.ReturnType, PrimitiveTypeCode.Void));
         if (!method.DeclaringClass.IsValueType) return false;
+        if (DecimalBinaryContract.IsConstant(method.Name))
+            return DecimalBinaryNamed(signature.ReturnType, "System.Decimal");
         if (method.Name == "ToDecimal")
             return DecimalBinaryNamed(signature.ReturnType, "System.Decimal") && DecimalBinarySpan(signature.ParameterTypes[0], true);
         return DecimalBinaryPrimitive(signature.ReturnType, PrimitiveTypeCode.Void)

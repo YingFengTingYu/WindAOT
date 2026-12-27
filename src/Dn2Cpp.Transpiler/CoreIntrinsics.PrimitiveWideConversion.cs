@@ -4,6 +4,9 @@ namespace Dn2Cpp;
 
 internal static partial class CoreIntrinsics
 {
+    internal static bool CanWidenInteger128(TypeDesc source) =>
+        source.Kind == TypeKind.Primitive && (IsIntegerPrimitiveCode(source.Primitive) || source.Primitive == PrimitiveTypeCode.Char);
+
     internal static bool IsPrimitiveWideConversionTarget(TypeDesc type)
     {
         if (type is not { Kind: TypeKind.Class, IsCanonPlaceholder: false, Class: { } target }
@@ -17,6 +20,7 @@ internal static partial class CoreIntrinsics
         {
             case "System.Int128": assembly = "System.Private.CoreLib"; ns = "System"; name = "Int128"; break;
             case "System.UInt128": assembly = "System.Private.CoreLib"; ns = "System"; name = "UInt128"; break;
+            case "System.Half": assembly = "System.Private.CoreLib"; ns = "System"; name = "Half"; break;
             case "System.Numerics.BigInteger": assembly = "System.Runtime.Numerics"; ns = "System.Numerics"; name = "BigInteger"; break;
             default: return false;
         }
@@ -28,24 +32,38 @@ internal static partial class CoreIntrinsics
     }
 
     internal static bool IsPrimitiveWideConversionSlotFamily(MethodInfo method) =>
-        method.Name is "TryConvertToChecked" or "TryConvertToTruncating"
+        PrimitiveWideConversionContract.IsSlot(method.Name)
         && method.Module.Owner.GenericDefFullName(method.DeclaringClass) == "System.Numerics.INumberBase"
-        && method.DeclaringClass.Context.TypeArgs is [{ Kind: TypeKind.Primitive } source]
-        && method.Context.MethodArgs is [var target] && IsPrimitiveWideConversionTarget(target)
-        && PrimitiveWideConversionContract.IsPair(source.Primitive, method.Name, target.Class!.FullName);
+        && method.DeclaringClass.Context.TypeArgs is [var source] && WideConversionOwner(source) is { } owner
+        && method.Context.MethodArgs is [var target] && IsWideConversionPair(owner, target);
+
+    internal static string? WideConversionOwner(TypeDesc type) => type switch
+    {
+        { Kind: TypeKind.Primitive } => PrimitiveWideConversionContract.Owner(type.Primitive),
+        { Kind: TypeKind.Class, Class: { FullName: "System.Decimal", Module.AssemblyName: "System.Private.CoreLib" } } => "System.Decimal",
+        _ => null,
+    };
+
+    internal static bool IsWideConversionPair(string owner, TypeDesc other) =>
+        IsPrimitiveWideConversionTarget(other)
+        || owner == "System.Decimal" && other is { Kind: TypeKind.Primitive, IsCanonPlaceholder: false,
+            Primitive: PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr }
+        || owner is "System.IntPtr" or "System.UIntPtr" && WideConversionOwner(other) == "System.Decimal";
 
     private static bool IsPrimitiveWideConversionBodyCandidate(MethodInfo method) =>
         PrimitiveWideConversionContract.IsBodyName(method.DeclaringClass.FullName, method.Name)
-        && method.Context.MethodArgs is [var target] && IsPrimitiveWideConversionTarget(target)
-        && PrimitiveWideConversionContract.IsPair(PrimitiveWideConversionContract.Source(method.DeclaringClass.FullName),
-            PrimitiveWideConversionContract.Slot(PrimitiveWideConversionContract.Source(method.DeclaringClass.FullName)), target.Class!.FullName);
+        && method.Context.MethodArgs is [var target] && IsWideConversionPair(method.DeclaringClass.FullName, target);
 
-    internal static bool IsPrimitiveWideConversionSignature(MethodSignature<TypeDesc> signature, PrimitiveTypeCode source, TypeDesc target) =>
+    internal static bool IsPrimitiveWideConversionSignature(MethodSignature<TypeDesc> signature, string owner, TypeDesc target, bool from = false) =>
         signature.Header.RawValue == 0x10 && signature.GenericParameterCount == 1 && signature.RequiredParameterCount == 2
         && signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean, IsCanonPlaceholder: false }
-        && signature.ParameterTypes is [{ Kind: TypeKind.Primitive, IsCanonPlaceholder: false } value,
-            { Kind: TypeKind.ByRef, IsCanonPlaceholder: false, Element: { Kind: TypeKind.Class, IsCanonPlaceholder: false } output }]
-        && value.Primitive == source && output.Class == target.Class;
+        && signature.ParameterTypes is [{ IsCanonPlaceholder: false } value,
+            { Kind: TypeKind.ByRef, IsCanonPlaceholder: false, Element: { IsCanonPlaceholder: false } output }]
+        && WideConversionOwner(from ? output : value) == owner
+        && SameConversionType(from ? value : output, target);
+
+    internal static bool SameConversionType(TypeDesc a, TypeDesc b) =>
+        a.Kind == b.Kind && (a.Kind == TypeKind.Class ? a.Class == b.Class : a.Primitive == b.Primitive);
 
     internal static bool IsPrimitiveWideConversionBody(MethodInfo method)
     {
@@ -53,7 +71,8 @@ internal static partial class CoreIntrinsics
         var owner = method.DeclaringClass;
         if (!IsScalarNumericLeafOwner(owner) || method.Module != owner.Module || method.Handle.IsNil
             || method.IsSynthetic || method.PInvoke is not null || method.Context.TypeArgs.Length != 0
-            || !IsPrimitiveWideConversionSignature(method.Signature, PrimitiveWideConversionContract.Source(owner.FullName), method.Context.MethodArgs[0])) return false;
+            || !IsPrimitiveWideConversionSignature(method.Signature, owner.FullName,
+                method.Context.MethodArgs[0], PrimitiveWideConversionContract.From(method.Name))) return false;
         var definition = method.Module.Reader.GetMethodDefinition(method.Handle);
         return definition.GetDeclaringType() == owner.Handle && definition.RelativeVirtualAddress == method.Rva
             && definition.Attributes == method.Attributes && definition.ImplAttributes == method.ImplAttributes

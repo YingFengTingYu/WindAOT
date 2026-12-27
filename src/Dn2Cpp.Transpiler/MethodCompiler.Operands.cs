@@ -118,13 +118,13 @@ internal sealed partial class MethodCompiler
 
     /// <summary>True when a field's declaring class is System.Exception itself — an
     /// intrinsic type with no emitted struct, so its instance fields cannot be accessed
-    /// through the ordinary layout. Message, inner exception and HelpLink map onto the
+    /// through the ordinary layout. Message, inner exception, HelpLink and Source map onto the
     /// Dn2CppExceptionObject prefix. The field accessors reject other fields.</summary>
     private static bool IsExceptionBaseField(ClassInfo cls) => cls.FullName == "System.Exception";
 
     /// <summary>The C++ prefix-slot type of a mapped System.Exception field.</summary>
     private static string ExceptionFieldCppType(FieldInfo fld) =>
-        fld.Name is "_message" or "_helpURL" ? "Dn2CppString*" : "Dn2CppObject*";
+        fld.Name is "_message" or "_helpURL" or "_source" ? "Dn2CppString*" : "Dn2CppObject*";
 
     /// <summary>The lvalue for a System.Exception-declared instance field, reinterpreted
     /// onto the Dn2CppExceptionObject prefix. Fields without a native slot fail at
@@ -138,6 +138,8 @@ internal sealed partial class MethodCompiler
             "_innerException" => $"{recv}->inner",
             "_helpURL" when fld.DeclaringClass.Module.AssemblyName == "System.Private.CoreLib"
                 && fld.Type.IsString => $"dn2cpp_null_check({recv})->helpLink",
+            "_source" when fld.DeclaringClass.Module.AssemblyName == "System.Private.CoreLib"
+                && fld.Type.IsString => $"dn2cpp_null_check({recv})->source",
             _ => throw new NotSupportedException(
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: System.Exception field "
                 + $"'{fld.Name}' is not modeled by dn2cpp's exception layout "
@@ -147,6 +149,13 @@ internal sealed partial class MethodCompiler
 
     private void EmitLayoutFieldAddress(ClassInfo cls, FieldInfo fld)
     {
+        if (IsExceptionBaseField(cls))
+        {
+            var exObj = Pop();
+            Push(StackKind.Ptr, ExceptionFieldCppType(fld) + "*", $"&({ExceptionFieldLValue(fld, exObj)})");
+            Top = Top with { StaticType = TypeDesc.MakeByRef(fld.Type) };
+            return;
+        }
         if (cls is { FullName: "System.String", Module.AssemblyName: "System.Private.CoreLib" }
             && fld.Name == "_firstChar" && !fld.IsStatic && fld.Type.Primitive == PrimitiveTypeCode.Char)
         {
@@ -193,14 +202,18 @@ internal sealed partial class MethodCompiler
         if (RuntimeValueFieldLValue(cls, fld, obj) is { } runtimeField)
             return runtimeField;
         if (obj.Kind == StackKind.Struct)
-            return $"({obj.Expr}).{fld.CppName}";
+            return $"({obj.Expr}).{fld.CppAccess}";
         if (!cls.IsEnum)
             _c.NoteNamedStructSymbol(_method, cls.CppStructName);
-        return $"(({cls.CppStructName}*){NullCheckReceiver(obj)})->{fld.CppName}";
+        return $"(({cls.CppStructName}*){NullCheckReceiver(obj)})->{fld.CppAccess}";
     }
 
     private string? RuntimeValueFieldRead(ClassInfo cls, FieldInfo fld, StackEntry obj)
     {
+        if (fld.Name == "_isReadOnly" && cls == _method.DeclaringClass
+            && _method.Name == "VerifyWritable" && CoreIntrinsics.IsNumberFormatInfoBody(_method)
+            && fld.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
+            return $"dn2cpp_nfi_is_read_only({Cast(obj, "const Dn2CppNumberFormatInfo*")})";
         if (cls.FullName != "System.DateTimeOffset" || fld.Name is not ("_dateTime" or "_offsetMinutes"))
             return null;
         // CoreLib stores UTC ticks with Unspecified kind; native storage uses clock ticks.
@@ -211,10 +224,31 @@ internal sealed partial class MethodCompiler
             : $"(({CppTypes.FieldOf(fld)})(({value}).offsetMinutes))";
     }
 
+    // The native TryFormat paths encode the current UTF-16 symbols on every
+    // call. Only a known-null write to this setter's byte[] cache denotes
+    // invalidation. A different field or a non-null cache needs real storage.
+    private bool TryResetNumberFormatUtf8(ClassInfo cls, FieldInfo fld, StackEntry receiver, StackEntry value)
+    {
+        if (cls != _method.DeclaringClass || cls.FullName != NumberFormatInfoContract.Owner
+            || NumberFormatInfoContract.Slot(_method.Name) is not { Type: PrimitiveTypeCode.String } slot
+            || fld.Name == slot.Managed || !CoreIntrinsics.IsNumberFormatInfoBody(_method))
+            return false;
+        if (!value.KnownNull || fld.Name != slot.Managed + "Utf8" || fld.IsStatic
+            || fld.Type is not { Kind: TypeKind.SZArray, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte } })
+            throw new NotSupportedException($"{cls.FullName}.{_method.Name}: unexpected store to {fld.Name}");
+        if (!NeverNull(receiver))
+            Emit($"(void)({NullCheckReceiver(receiver)});");
+        return true;
+    }
+
     /// <summary>Maps managed field IL onto runtime value storage while preserving
     /// a writable lvalue of the field's declared width.</summary>
     private string? RuntimeValueFieldLValue(ClassInfo cls, FieldInfo fld, StackEntry obj)
     {
+        if (cls == _method.DeclaringClass && CoreIntrinsics.IsNumberFormatInfoBody(_method)
+            && NumberFormatInfoContract.Slot(_method.Name) is { } slot && fld.Name == slot.Managed
+            && !fld.IsStatic && fld.Type.Kind == TypeKind.Primitive && fld.Type.Primitive == slot.Type)
+            return $"((Dn2CppNumberFormatInfo*)({NullCheckReceiver(obj)}))->{slot.Native}";
         if (fld.Name == "m_defaultCreationOptions" && CoreIntrinsics.IsTaskFactoryOwner(cls))
             return $"((Dn2CppTaskFactory*)({NullCheckReceiver(obj)}))->defaultCreationOptions";
         if (cls.FullName == "System.DateTimeOffset" && fld.Name is "_dateTime" or "_offsetMinutes")

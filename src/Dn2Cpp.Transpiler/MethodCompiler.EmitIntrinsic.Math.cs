@@ -202,8 +202,7 @@ internal sealed partial class MethodCompiler
         // overloads need the 128-bit product, which lives in a runtime helper:
         // the (a, b, out low) forms return the high half and store the low one
         // like DivRem stores its remainder, and the Int128/UInt128-returning
-        // forms aggregate the helper's two halves in the struct's declaration
-        // order (_lower, _upper — both uint64 fields, little-endian layout).
+        // forms assign the halves by field name regardless of target byte order.
         // Must sit before the integer block: the (int,int)->long overload's
         // integral return type would otherwise route the name there and miss.
         if (name == "BigMul" && sig.ParameterTypes is [{ Kind: TypeKind.Primitive } m0, ..])
@@ -269,8 +268,10 @@ internal sealed partial class MethodCompiler
                     string lo = NewTemp(ct), hi = NewTemp(ct);
                     Emit($"{hi} = {helper}({Cast(a, ct)}, {Cast(b, ct)}, &{lo});");
                     string retCt = CppTypes.Of(ret);
-                    Push(StackKind.Struct, retCt,
-                        $"{retCt}{{ (uint64_t)({lo}), (uint64_t)({hi}) }}");
+                    string product = NewTemp(retCt);
+                    Emit($"{product}.f__lower = (uint64_t){lo};");
+                    Emit($"{product}.f__upper = (uint64_t){hi};");
+                    PushEntry(new StackEntry(product, StackKind.Struct, retCt));
                     return true;
                 }
             }
@@ -1030,6 +1031,18 @@ internal sealed partial class MethodCompiler
                 string tmp = NewTemp(ct);
                 Emit($"{tmp} = {Cast(val, ct)};");
                 return GuardEnteredCall(vhTs, $"{DirectCallSym(vhTs)}({ArgsWithRgctx($"&{tmp}", vhTs)})");
+            }
+            // A missing IL body can also mean an external override. Only use the
+            // type name when the virtual slot still selects ValueType.ToString.
+            if (!vh.IsByRefLike && vh.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(vh.FullName)
+                && Comp.ObjectVirtualMetadataTarget(vh, "ToString")?.DeclaringClass is
+                    { FullName: "System.ValueType", Module.AssemblyName: "System.Private.CoreLib" or "mscorlib" })
+            {
+                string ti = TypeInfoExpr(t)
+                    ?? throw new NotSupportedException(
+                        $"{Method.DeclaringClass.FullName}.{Method.Name}: interpolation of {t} has no emitted type-info");
+                Comp.NoteTypeIdentityClosure(t, keepSeed: false);
+                return $"((void)({val.Expr}), dn2cpp_type_tostring({ti}))";
             }
         }
         throw new NotSupportedException(

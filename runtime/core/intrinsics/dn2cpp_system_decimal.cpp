@@ -17,12 +17,11 @@
 // bignum (`DecBig`). Every operator rounds half to even to fit 96 bits /
 // 28-place scale, and an inexact quotient drops its trailing zeros.
 
-#if !(defined(_MSC_VER) && !defined(__clang__))
+#if defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
 typedef unsigned __int128 dec_u128;
 #else
-// Real MSVC (cl.exe) has no 128-bit integer type, not even as an extension
-// (clang-cl defines __clang__ and keeps the native unsigned __int128 above).
-// This reproduces exactly the operations this file uses on dec_u128 over a
+// MSVC and targets such as 32-bit ARM lack a native 128-bit integer.
+// Reproduce exactly the operations this file uses on dec_u128 over a
 // two-limb {hi,lo} struct. Correctness over speed — decimal arithmetic is not a
 // hot path — so multiplication uses a portable widening 64x64->128 and division
 // a 128-iteration binary long division.
@@ -1075,6 +1074,6 @@ extern const Dn2CppType dn2cpp_decimal_type_obj;
 DN2CPP_NATIVE_TYPE_REFLECTION_ATTRS(dn2cpp_decimal_type_reflection, DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE, dn2cpp_ownflds_decimal, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, nullptr, nullptr, {}, 0, DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
 static_assert(dn2cpp_decimal_type_reflection_rows[0].ilAttrs == DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE
     && dn2cpp_decimal_type_reflection_rows[0].eventCount == 0
-    && dn2cpp_decimal_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
+    && dn2cpp_decimal_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR, "runtime type attributes do not match the managed definition");
 const Dn2CppTypeInfo dn2cpp_decimal_type = dn2cpp_ti_with_typeobject({ "System.Decimal", nullptr, nullptr, nullptr, &dn2cpp_decimal_box_tostring, &dn2cpp_decimal_box_hash, &dn2cpp_decimal_box_equals, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppDecimal), 0, (DN2CPP_TF_VALUETYPE | DN2CPP_TF_SEALED), 0, 0, 0, dn2cpp_decimal_type_reflection }, &dn2cpp_decimal_type_obj);
 const Dn2CppType dn2cpp_decimal_type_obj = { { &dn2cpp_type_type }, &dn2cpp_decimal_type };

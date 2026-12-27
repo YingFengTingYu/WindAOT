@@ -216,7 +216,7 @@ internal static class ReflectionApis
         or "CreateInstance" or "CreateInstanceDefaultCtor" or "CreateInstanceOfT" or "CallDefaultStructConstructor" or "CreateDelegate" or "DynamicInvoke" or "get_Method"
         or "GetCustomAttributes" or "GetCustomAttribute" or "IsDefined" or "GetCustomAttributesData"
         or "get_CustomAttributes" or "RunClassConstructor" or "GetUninitializedObject"
-        or "PtrToStructure" or "GetConverter";
+        or "PtrToStructure" or "GetConverter" or "Create";
 
     /// <summary>Classifies a call to <paramref name="parent"/>::<paramref name="name"/>, or
     /// null when it is no reflection API. A member of a known family whose parameter list
@@ -255,6 +255,14 @@ internal static class ReflectionApis
             "System.Reflection.Module" => AssemblyMember(name, ps, plain, module: true),
             TDelegate => DelegateMember(name, ps, hasThis, methodArity),
             TMethodInfo => MethodInfoMember(name, ps, hasThis, methodArity),
+            // An invoker can be cached in a field before its first invocation.
+            // Retain the executable target where the MethodBase is still visible.
+            "System.Reflection.MethodInvoker" when name == "Create" =>
+                Shape(OnOperand(ReflectionOp.MethodInvoke, ReflectionOpKind.Execute, 0),
+                    onStatic && Sig(ps, "System.Reflection.MethodBase")),
+            "System.Reflection.ConstructorInvoker" when name == "Create" =>
+                Shape(OnOperand(ReflectionOp.CtorInvoke, ReflectionOpKind.Construct, 0),
+                    onStatic && Sig(ps, "System.Reflection.ConstructorInfo")),
             "System.Reflection.MethodBase" => MethodBaseMember(name, ps, hasThis, methodArity),
             "System.Reflection.ConstructorInfo" when name == "Invoke" => CtorInvoke(ps, plain),
             "System.Reflection.PropertyInfo" => PropertyMember(name, ps, plain),

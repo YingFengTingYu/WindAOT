@@ -7,48 +7,62 @@
 constexpr Dn2CppTypeReflection dn2cpp_native_type_identity(
     const char* assemblyName, int32_t activation = 0, uint32_t ilAttrs = 0)
 {
-    Dn2CppTypeReflection reflection{};
-    reflection.assemblyName = assemblyName;
-    reflection.ilAttrs = ilAttrs;
-    reflection.activation = activation;
-    return reflection;
+    return Dn2CppTypeReflection{ {}, 0, {}, 0, {}, 0, {}, 0, {}, 0, {}, 0, nullptr, 0,
+        assemblyName, ilAttrs, 0, nullptr, 0, nullptr, nullptr, nullptr, {}, nullptr,
+        {}, 0, activation, nullptr };
 }
 
 constexpr Dn2CppTypeReflection dn2cpp_native_type_reflection_with_attrs(
     Dn2CppTypeReflection reflection, uint32_t ilAttrs)
 {
-    reflection.ilAttrs = ilAttrs;
-    return reflection;
+    return Dn2CppTypeReflection{ reflection.fields, reflection.fieldCount,
+        reflection.methods, reflection.methodCount, reflection.ctors, reflection.ctorCount,
+        reflection.props, reflection.propCount, reflection.customAttrs, reflection.customAttrCount,
+        reflection.enumMembers, reflection.enumMemberCount, reflection.nestedTypes,
+        reflection.nestedCount, reflection.assemblyName, ilAttrs, reflection.metadataToken,
+        reflection.defaultMemberName, reflection.marshalSize, reflection.eventSourceName,
+        reflection.eventSourceGuid, reflection.genericParamNames, reflection.initializer,
+        reflection.genericMetadata, reflection.events, reflection.eventCount, reflection.activation,
+        reflection.ensureInitializer };
 }
 
-inline constexpr uint32_t DN2CPP_TA_SEQUENTIAL_VALUETYPE = 0x00100109u;
-inline constexpr uint32_t DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE = 0x00102109u;
-inline constexpr uint32_t DN2CPP_TA_NESTED_PUBLIC_SEQUENTIAL_VALUETYPE = 0x0010010Au;
+constexpr uint32_t DN2CPP_TA_SEQUENTIAL_VALUETYPE = 0x00100109u;
+constexpr uint32_t DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE = 0x00102109u;
+constexpr uint32_t DN2CPP_TA_NESTED_PUBLIC_SEQUENTIAL_VALUETYPE = 0x0010010Au;
 
 // These runtime-owned types declare a public default constructor without a row.
-inline constexpr Dn2CppTypeReflection dn2cpp_default_ctor_reflection_rows[] = {
+constexpr Dn2CppTypeReflection dn2cpp_default_ctor_reflection_rows[] = {
     dn2cpp_native_type_identity(nullptr, DN2CPP_TA_OMITTED_PUBLIC_DEFAULT_CTOR) };
-inline constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_default_ctor_reflection{
+constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_default_ctor_reflection{
     dn2cpp_default_ctor_reflection_rows };
-inline constexpr Dn2CppTypeReflection dn2cpp_default_ctor_with_cctor_reflection_rows[] = {
+constexpr Dn2CppTypeReflection dn2cpp_default_ctor_with_cctor_reflection_rows[] = {
     dn2cpp_native_type_identity(nullptr,
         DN2CPP_TA_OMITTED_PUBLIC_DEFAULT_CTOR | DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR) };
-inline constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_default_ctor_with_cctor_reflection{
+constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_default_ctor_with_cctor_reflection{
     dn2cpp_default_ctor_with_cctor_reflection_rows };
-inline constexpr Dn2CppTypeReflection dn2cpp_cctor_only_reflection_rows[] = {
+constexpr Dn2CppTypeReflection dn2cpp_cctor_only_reflection_rows[] = {
     dn2cpp_native_type_identity(nullptr, DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR) };
-inline constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_cctor_only_reflection{
+constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_cctor_only_reflection{
     dn2cpp_cctor_only_reflection_rows };
-inline constexpr Dn2CppTypeReflection dn2cpp_nonpublic_default_ctor_with_cctor_reflection_rows[] = {
+constexpr Dn2CppTypeReflection dn2cpp_nonpublic_default_ctor_with_cctor_reflection_rows[] = {
     dn2cpp_native_type_identity(nullptr,
         DN2CPP_TA_OMITTED_NONPUBLIC_DEFAULT_CTOR | DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR) };
-inline constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_nonpublic_default_ctor_with_cctor_reflection{
+constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_nonpublic_default_ctor_with_cctor_reflection{
     dn2cpp_nonpublic_default_ctor_with_cctor_reflection_rows };
-inline constexpr Dn2CppTypeReflection dn2cpp_sequential_valuetype_reflection_rows[] = {
+constexpr Dn2CppTypeReflection dn2cpp_sequential_valuetype_reflection_rows[] = {
     dn2cpp_native_type_identity(nullptr, 0, DN2CPP_TA_SEQUENTIAL_VALUETYPE) };
-inline constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_sequential_valuetype_reflection{
+constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_sequential_valuetype_reflection{
     dn2cpp_sequential_valuetype_reflection_rows };
 
+namespace dn2cpp_native_metadata {
+constexpr std::size_t field_count(const Dn2CppFieldInfo&) { return 13; }
+constexpr std::size_t field_count(const Dn2CppTypeReflection&) { return 28; }
+constexpr std::size_t field_count(const Dn2CppEventInfo&) { return 14; }
+}
+
+// This compile-time local packer is used by the native codec fixture only.
+// The console emitter creates the image's packed records in C#.
+#if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
 // Adjacent local blocks keep each record's pointer dependencies together without
 // rooting metadata or accessor thunks belonging to unrelated blocks.
 namespace dn2cpp_native_metadata {
@@ -67,7 +81,7 @@ union Pointer
     constexpr Pointer(Setter p) : setter(p) {}
     constexpr Pointer(Initializer p) : initializer(p) {}
 };
-static_assert(sizeof(Pointer) == sizeof(void*));
+static_assert(sizeof(Pointer) == sizeof(void*), "invalid metadata representation");
 
 struct Source
 {
@@ -127,7 +141,6 @@ constexpr Value pointer(const char* p) { return Value(Source(p)); }
 constexpr Value pointer(const void* p) { return Value(Source(p)); }
 constexpr Value scalar(int64_t value) { return Value(value); }
 
-constexpr std::size_t field_count(const Dn2CppFieldInfo&) { return 13; }
 constexpr Value value(const Dn2CppFieldInfo& row, std::size_t field)
 {
     switch (field)
@@ -148,7 +161,6 @@ constexpr Value value(const Dn2CppFieldInfo& row, std::size_t field)
     }
     return {};
 }
-constexpr std::size_t field_count(const Dn2CppTypeReflection&) { return 28; }
 constexpr Value value(const Dn2CppTypeReflection& row, std::size_t field)
 {
     switch (field)
@@ -201,7 +213,6 @@ constexpr bool present(const Dn2CppFieldInfo& row, std::size_t field)
     return row.attrs != derived;
 }
 
-constexpr std::size_t field_count(const Dn2CppEventInfo&) { return 14; }
 constexpr Value value(const Dn2CppEventInfo& row, std::size_t field)
 {
     switch (field)
@@ -357,6 +368,8 @@ template<auto& Rows> constexpr auto make_bytes()
         dn2cpp_native_metadata::make_pointers<Name##_rows>( \
             std::make_index_sequence<dn2cpp_native_metadata::sources<Name##_rows>.count>{}), \
         dn2cpp_native_metadata::make_bytes<Name##_rows>() }
+
+#endif
 
 // Shared runtime metadata stays native across application emission policies.
 #define DN2CPP_NATIVE_FIELDS(Name, ...) \

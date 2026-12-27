@@ -11,7 +11,7 @@ template<size_t N>
 struct Dn2CppNumberWords32
 {
     intptr_t& length;
-    using Word = std::make_unsigned_t<intptr_t>;
+    using Word = typename std::make_unsigned<intptr_t>::type;
     Word* words;
 
     Dn2CppNumberWords32(intptr_t& count, intptr_t (&storage)[N])

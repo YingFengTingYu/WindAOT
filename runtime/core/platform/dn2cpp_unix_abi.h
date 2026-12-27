@@ -9,7 +9,10 @@
 #include <sys/uio.h>
 
 // Managed Interop.Sys layouts use the target pointer width, including wasm32.
-#if !defined(__EMSCRIPTEN__)
+#if defined(__linux__) && defined(__arm__) && defined(__ARM_EABI__) && !defined(__ANDROID__)
+static_assert(sizeof(void*) == 4 && sizeof(off_t) == 8 && sizeof(time_t) == 8,
+              "Linux ARM EABI requires 32-bit pointers and 64-bit file offsets and timestamps");
+#elif !defined(__EMSCRIPTEN__)
 static_assert(sizeof(void*) == 8, "The native Unix PAL requires 64-bit pointers");
 #endif
 

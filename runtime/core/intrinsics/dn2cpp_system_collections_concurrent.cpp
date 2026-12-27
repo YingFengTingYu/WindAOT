@@ -17,6 +17,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 #include <mutex>
 
@@ -108,6 +109,18 @@ static void dn2cpp_blockingcoll_require_live(Dn2CppBlockingCollection* c)
 {
     if (c->ctl->disposed)
         dn2cpp_throw_object_disposed_named(c->objectName);
+}
+
+int32_t dn2cpp_blockingcoll_timeout_ms_from_ticks(int64_t ticks)
+{
+    Dn2CppTimeSpan timeout{ticks};
+    int64_t ms = static_cast<int64_t>(dn2cpp_timespan_total(timeout, 10000LL));
+    if (ms < -1 || ms > INT32_MAX)
+        dn2cpp_throw_argument_out_of_range_actual_sr1(DN2CPP_SR_BLOCKING_TIMEOUT_INVALID,
+            dn2cpp_format_int(INT32_MAX, 4, nullptr), "timeout",
+            dn2cpp_box(&dn2cpp_timespan_type, &timeout, sizeof(timeout)),
+            dn2cpp_timespan_to_string(timeout));
+    return static_cast<int32_t>(ms);
 }
 
 Dn2CppObject* dn2cpp_blockingcoll_new(int32_t boundedCapacity, Dn2CppString* objectName, const Dn2CppTypeInfo* type)
@@ -205,7 +218,7 @@ static void dn2cpp_blockingcoll_cancel_wait(Dn2CppObject*, Dn2CppObject* coll)
 // TryTake(out item [, timeout]): 1 + *out set on success; 0 + *out = nullptr on
 // timeout or completed-empty (0 = single immediate attempt, -1 = infinite).
 int32_t dn2cpp_blockingcoll_trytake(Dn2CppObject* coll, int32_t timeoutMs, Dn2CppObject** out,
-                                    Dn2CppCancelSource* source)
+                                    Dn2CppCancelSource* source, void* item, size_t itemBytes)
 {
     dn2cpp_blockingcoll_require_timeout(timeoutMs);
     auto* c = static_cast<Dn2CppBlockingCollection*>(coll);
@@ -214,6 +227,13 @@ int32_t dn2cpp_blockingcoll_trytake(Dn2CppObject* coll, int32_t timeoutMs, Dn2Cp
         nullptr, &dn2cpp_cts_unregister);
     std::unique_lock<std::mutex> lk(ctl->mtx);
     dn2cpp_blockingcoll_require_live(c);
+    // CoreLib clears out T after validation, before cancellation can throw.
+    // Use the storage width, including for a byref into a byte or short array.
+    if (item != nullptr)
+    {
+        std::memset(item, 0, itemBytes);
+        dn2cpp_gc_write_barrier_if_heap(item);
+    }
 #ifdef __EMSCRIPTEN__
     // The threadless CancelAfter poll may run arbitrary callbacks synchronously.
     if (source != nullptr)

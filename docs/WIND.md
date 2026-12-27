@@ -1,0 +1,97 @@
+# WindAOT 0.3 使用说明
+
+WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目的仅为适配更老的平台。
+本版本从 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d) 开始移植。
+转换阶段运行 C# 工具和 ILDiet，编译阶段运行 CMake、C/C++ 编译器与链接器。应用本身不需要安装 .NET。
+
+## Windows x64 快速试用
+
+转换机需要 .NET 11。从源码构建工具时需安装相应 SDK。编译原生程序需要 Visual Studio 的 C++ 桌面开发组件、Windows SDK、CMake 3.20 以上和 Ninja。以下命令使用 PowerShell 7，在源码根目录运行。
+
+```powershell
+dotnet publish src/WindAOT -c Release -o artifacts/tool
+dotnet build evaluation/Portability -c Release -o artifacts/example
+$tool = (Resolve-Path artifacts/tool/windaot.exe).Path
+$il = (Resolve-Path artifacts/example/Portability.dll).Path
+& $tool $il --check --report artifacts/example-check
+& $tool $il --target x64 --windows-project artifacts/Example.zip
+Expand-Archive artifacts/Example.zip artifacts/cpp
+pwsh -NoProfile -File artifacts/cpp/Build.ps1 -Arch x64 -Jobs 2
+& ./artifacts/cpp/build-x64/bin/Portability.exe
+```
+
+使用工具包时保留解压后的整个工具目录。用其中的 `windaot.exe` 和自己的入口 DLL 替换上述变量即可。
+原生程序的部署单位是最后的整个 `bin` 目录，其中包括内容包和许可证。
+同一输出路径不会自动覆盖。换一个空闲的路径即可重复导出。源码目录可直接用 `-o` 生成。
+
+### 转换自己的应用
+
+```powershell
+& $tool D:/test/MyApp/MyApp.dll --target x64 -o artifacts/MyApp --content D:/test/MyApp/wind-assets --jobs 2
+pwsh -NoProfile -File artifacts/MyApp/Build.ps1 -Arch x64 -Jobs 2
+```
+
+使用包含托管入口的程序集。工具递归检查 AssemblyRef，只加入实际引用的相邻库。动态按名称加载的库可以显式传 `-r foo.dll`。传 `-r path/to/libs` 仅增加搜索目录。外部内容、原生库、配置文件需要分别传 `--content`，文件或目录的最后一级名称会保留。不要把工程放入自己的内容目录，也不要把符号链接作为内容输入。
+
+Windows GUI 子系统、图标、版本等从输入程序集中读取。程序内资源和文件系统上的内容是两条单独的路径。框架取自转换主机，应用引用 .NET 10 时使用宿主的 .NET 11 实现，依赖版本差异应做对照。目标机上的程序直接执行原生代码。用反射动态生成机器码、运行时安装插件、热更新等能力需要单独评估。
+
+### 控制台与裁剪选项
+
+Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文本。继承 UTF‑8 控制台和以无窗口模式启动的进程可能获得不同的代码页。要固定日志文件的字节格式，应用可以使用显式编码的写入器，示例见 [ConsoleEncoding](../evaluation/ConsoleEncoding/README.md)。
+
+`--compact-console` 仅适用于 Windows。它保留旧的固定 UTF‑8 快速输出路径，适合只用少量简单重载的工具。它不会跟随系统代码页，支持的重载也更少，例如带字符数组、起始位置和长度的 `WriteLine` 仍可能给出诊断。对同一 Hello 程序的独立 x64 测试中，完整路径的文件比紧凑路径多 754,688 字节。实际增量取决于应用已经使用的框架类型。
+
+`--reflection-trim-level` 选择运行时保留的反射成员表。`aggressive` 是默认值，`conservative` 保留更多查询信息，`none` 关闭这一层的表裁剪。`--no-ildiet` 控制的是更早的托管程序集预裁剪。这两个开关相互独立，单独保留类型名称不能保证某个方法有可执行代码。应使用实际输入验证反射创建、泛型实例化和回调。
+
+### 诊断和复现
+
+- `--check` 完成实际可达性分析、尝试生成方法体并核对符号。退出码 0 表示本次静态扫描通过，1 表示仍有转换错误。参数、路径和输入错误通常为 2。即使静态扫描通过，仍需编译、链接、运行并比较输出。
+- `--report <新目录>` 保留检查数据。先看 `s0-measure.tsv` 的状态、计数和符号核对是否执行，再看 `s0-gaps.tsv` 的首个失败及调用链。修好一个失败后，同一方法内可能暴露下一处失败。
+- `summary.json` 汇总一次完整扫描的输入散列、框架版本、程序集依赖、方法体数、原生边界、默认返回和反射提示。`s0-assemblies.tsv` 记录程序集身份及声明依赖，`s0-bodies.tsv` 按程序集、类型、方法、元数据标记和符号列出编译结果。泛型共享后计数不可直接当作原始 IL 方法数。
+- `s0-runtime-types.tsv` 记录由运行库表示的类型。查 `s0-boundaries.tsv` 中的 `bounded-default`、`s0-bounded-imports.tsv` 和 `reflection-unrecognized.tsv`，确认是否需要补原生调用、反射根或运行时语义。可用 `python evaluation/verify-report.py <报告目录>` 检查内部一致性。
+- 默认保留 `System.Enum` 的反射元数据。可额外传 `--reflection-root "Namespace.Type, Assembly"`。用 `--no-ildiet` 做裁剪对照，仍会按入口分析闭包。内存受限时先用 `--jobs 1`。进程环境变量 `DN2CPP_MAX_HEAP_MB` 可设置托管堆预算，不限制整个进程的驻留内存。
+- 导出的 `windaot.json` 包含工具版本、主机框架、目标、入口及引用散列、原生资源数量等。`SHA256SUMS` 覆盖导出时除清单本身之外的每个文件，可以用 `sha256sum -c SHA256SUMS` 复核。它不提供签名认证。只编译信任的程序集。
+
+## 目标和工具链
+
+| 目标 | 转换主机 | 原生构建 |
+| --- | --- | --- |
+| Windows x64、x86 | Windows | `--target x64` 或 `x86`，与 `Build.ps1 -Arch` 一致 |
+| Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 在 Linux 运行 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
+
+上表是 CLI 可选择的架构。没有运行证据的目标仍需验证。不要把 Windows 主机的框架实现直接用于 Linux。
+显式指定目标时 CMake 会检查指针宽度、CPU 和字节序。Windows MSVC 以其可用的最低标准模式编译。严格 C++11 验收采用 GCC 的 `-std=c++11 -pedantic-errors`。
+
+```sh
+dotnet /path/to/tool/windaot.dll /path/to/App.dll --target x64 -o App-cpp
+cmake -S App-cpp -B App-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DDN2CPP_PORTABLE_WIDE=ON -DDN2CPP_USE_LIBM_CBRT=ON \
+  -DCMAKE_CXX_FLAGS=-pedantic-errors
+cmake --build App-build --target app --parallel 2
+```
+
+交叉编译时改用 `--target arm32`、`ppc64` 等选项，CMake 配置时传入 `-DCMAKE_TOOLCHAIN_FILE=...`。
+配置、编译和实际运行是三项不同的验证。ARM32 和大端 PPC64 的 QEMU 覆盖不代表实际设备、GPU 和操作系统都已验证。
+
+## 开发时的回归
+
+在 x64 开发者 PowerShell 中运行。以下命令构建可反复使用的原生运行库，再构建小型测试。发布前还应在独立目录构建一次完全自带运行库的导出工程。
+
+```powershell
+cmake -S runtime -B artifacts/runtime -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=11 -DDN2CPP_AOT_ONLY=ON
+cmake --build artifacts/runtime --parallel 2
+$rt = (Resolve-Path artifacts/runtime/dn2cpp-targets.cmake).Path
+$cli = (Resolve-Path artifacts/tool/windaot.dll).Path
+./evaluation/VerifyPackage.ps1 -Tool $cli
+./evaluation/CheckWind.ps1 -Tool $cli -Out artifacts/tool-check -BuildNative -RuntimeExport $rt
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/contracts -RuntimeExport $rt
+```
+
+务必让工具、运行库源码、原生库和头文件来自同一版本、同一架构及同一套编译选项。
+运行库布局或公开头文件修改后，使用新构建目录重新生成运行库和所有调用方，避免复用旧的预编译头与对象文件。
+动态资源、外部语言包、依赖操作系统的调用和图形后端应在实际应用中额外验证。
+
+## 与 0.2 系列的关系
+
+这个入口优先覆盖可执行程序集，原生工程包含独立的 C++ 运行库和第三方依赖。旧系列的指定方法入口、导出库、WASI 等用法保留在 [legacy 分支](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
+两套工程的生成结果、内存布局和命令行并不完全相同。迁移时从同一份托管输入重新转换，保留旧成品供对照。

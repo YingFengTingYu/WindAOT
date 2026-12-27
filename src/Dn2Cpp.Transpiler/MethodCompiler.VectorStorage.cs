@@ -15,7 +15,7 @@ internal sealed partial class MethodCompiler
         _c.NoteNamedStructSymbol(_method, owner.CppStructName);
         string address = receiver.Kind == StackKind.Struct ? $"&({StructLValue(receiver)})" : NullCheckReceiver(receiver);
         // Form the offset from bytes without first assuming an aligned owner.
-        return $"((uint8_t*)({address}) + offsetof({owner.CppStructName}, {field.CppName}))";
+        return $"((uint8_t*)({address}) + offsetof({owner.CppStructName}, {field.CppAccess}))";
     }
 
     private string? CopiedFieldRead(ClassInfo owner, FieldInfo field, StackEntry receiver)

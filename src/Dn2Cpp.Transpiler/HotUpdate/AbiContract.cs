@@ -55,8 +55,11 @@ internal static class AbiContract
     /// 15 = culture and number-format fields store managed references and
     /// their native payloads carry wrapper identity.
     /// 16 = interpolated string handlers carry provider and custom formatter state.
+    /// 17 = exception Data reference and the native TaskCompletionSource base prefix.
+    /// 18 = exception Source and throwing assembly references.
+    /// 19 = metadata root version in assembly registry entries.
     /// Bump on any future layout-mapping change.</summary>
-    public const int LayoutPolicyVersion = 16;
+    public const int LayoutPolicyVersion = 19;
 
     /// <summary>Serializes canonical contract v1 over the emitted classes. The
     /// serialization is symbolic — type names and base chains, layout

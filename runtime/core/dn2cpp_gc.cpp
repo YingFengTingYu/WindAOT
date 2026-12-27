@@ -49,6 +49,8 @@
 
 #include "dn2cpp_runtime_internal.h" // cross-TU internals of the split runtime unit
 
+thread_local bool Dn2CppGCThread::active = false;
+
 // Boehm GC is vendored under third_party/bdwgc and compiled into the runtime
 // (see gates/_common.sh::_cache_gc_obj). DN2CPP_USE_BOEHM_GC is defined by
 // default; build with DN2CPP_NO_GC=1 to opt out to the calloc fallback.
@@ -273,6 +275,7 @@ void dn2cpp_gc_set_manual_finalizer_drain(int on)
     g_finalizer_manual_drain = on ? 1 : 0;
 }
 
+#ifndef DN2CPP_AOT_ONLY
 // Hot-update external allocation hook (see dn2cpp.h). Defined here — not in
 // dn2cpp_interp.cpp — so an embedding layer (the Godot GDExtension init) can
 // register it unconditionally without pulling the interpreter TU, and its
@@ -284,6 +287,7 @@ void dn2cpp_interp_set_alloc_hook(Dn2CppObject* (*hook)(const Dn2CppTypeInfo* ty
 {
     dn2cpp_interp_alloc_hook = hook;
 }
+#endif
 
 // Native-callback GC registration (default off). An [UnmanagedCallersOnly] method
 // can be invoked from a thread the collector has never seen (a native host's own
@@ -1319,7 +1323,7 @@ void* dn2cpp_native_aligned_alloc(size_t byteCount, size_t alignment)
     // (mixing the two allocator families corrupts the heap on Windows).
 #if defined(_WIN32)
     void* p = _aligned_malloc(rounded, effAlign);
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) || __cplusplus < 201703L
     // Bionic's own aligned_alloc requires API 28+; posix_memalign is available
     // from a much lower API and is freed with plain free() just like
     // aligned_alloc.
@@ -1416,7 +1420,7 @@ constexpr uint64_t kFinalizerRingCapacity = 1u << 16;
 // clears it back to null once drained, so a wrapped physical slot can't be
 // mistaken for a fresh entry. GC_MALLOC_UNCOLLECTABLE zero-fills, so a freshly
 // allocated ring is all-null (all "empty").
-static_assert(std::atomic<Dn2CppObject*>::is_always_lock_free,
+static_assert(ATOMIC_POINTER_LOCK_FREE == 2,
     "finalizer ring relies on lock-free atomic pointer slots");
 static_assert(sizeof(std::atomic<Dn2CppObject*>) == sizeof(Dn2CppObject*),
     "atomic slot must match a raw pointer so zero-filled GC memory reads as all-null");
@@ -2364,6 +2368,45 @@ static void* GC_CALLBACK dn2cpp_gc_finalizer_dispatch_busy(void* result)
     return nullptr;
 }
 #endif
+
+// CoreLib validates byte counts. A growing native live set must be able to
+// drive finalization even when the corresponding managed wrappers are tiny.
+// Never hold the accounting lock across a collection or a finalizer callback.
+void dn2cpp_gc_note_external(uint64_t bytes, bool adding)
+{
+#ifdef DN2CPP_USE_BOEHM_GC
+    static std::mutex& gate = dn2cpp_never_destroyed<std::mutex>();
+    static uint64_t live = 0, baseline = 0;
+    static bool busy = false;
+    {
+        std::lock_guard<std::mutex> guard(gate);
+        if (!adding)
+        {
+            live = live > bytes ? live - bytes : 0;
+            if (live < baseline) baseline = live;
+            return;
+        }
+        live = bytes > UINT64_MAX - live ? UINT64_MAX : live + bytes;
+        uint64_t budget = std::max<uint64_t>(4u * 1024u * 1024u, baseline / 2);
+        if (busy || live - baseline < budget) return;
+        busy = true;
+        baseline = live;
+    }
+    struct Reset
+    {
+        ~Reset()
+        {
+            std::lock_guard<std::mutex> guard(gate);
+            busy = false;
+        }
+    } reset;
+    dn2cpp_gc_collect();
+#else
+    (void)bytes;
+    (void)adding;
+    dn2cpp_throw_platform_not_supported("Memory pressure needs a collecting GC.");
+#endif
+}
 
 void dn2cpp_gc_collect()
 {

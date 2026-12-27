@@ -236,16 +236,12 @@ static_assert(R_INVALID == 0 && R_MOV == 1 && R_EXT == 159 && R_ENDFILTER == 160
 
 // The list must stay sequential in value: positional lookups (the operand-class
 // table in dn2cpp_interp.cpp) index by opcode value.
-constexpr bool dn2cpp_regops_sequential()
-{
-    uint32_t next = 0;
-    bool ok = true;
-#define DN2CPP_REGOP_SEQ_ENTRY(name, value, cls) \
-    if ((value) != next++) \
-        ok = false;
-    DN2CPP_REGOPS(DN2CPP_REGOP_SEQ_ENTRY)
+#define DN2CPP_REGOP_SEQ_ENTRY(name, value, cls) value,
+constexpr uint32_t dn2cpp_regop_indices[] = { DN2CPP_REGOPS(DN2CPP_REGOP_SEQ_ENTRY) };
 #undef DN2CPP_REGOP_SEQ_ENTRY
-    return ok;
+constexpr bool dn2cpp_regops_sequential(uint32_t i = 0)
+{
+    return i == kRegOpCount || (dn2cpp_regop_indices[i] == i && dn2cpp_regops_sequential(i + 1));
 }
 static_assert(dn2cpp_regops_sequential(),
     "DN2CPP_REGOPS entries must be listed in value order from 0");

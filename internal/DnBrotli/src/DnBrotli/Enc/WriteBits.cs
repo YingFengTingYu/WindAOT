@@ -1,8 +1,6 @@
 // Port of c/enc/write_bits.h (brotli v1.2.1).
 //
-// Only the BROTLI_LITTLE_ENDIAN branch is ported (PORTING.md: every dn2cpp
-// target is little-endian, asserted in Internal.Bits): a single unaligned
-// 64-bit store per call, exactly like the C.
+// Bits writes a little-endian word at the current stream position.
 
 using System.Runtime.CompilerServices;
 

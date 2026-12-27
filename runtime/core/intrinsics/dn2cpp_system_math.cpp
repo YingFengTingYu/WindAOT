@@ -7,14 +7,15 @@
 // unusable because its zero/NaN return values (FP_ILOGB0, FP_ILOGBNAN) are
 // platform-defined, while .NET pins them to int.MinValue / int.MaxValue.
 #include "dn2cpp_core.h"
+#include "dn2cpp_wide_product.h"
 
 #include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <limits>
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#include <intrin.h> // _umul128 / _mul128 (MSVC targets are x64-only)
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <intrin.h>
 #endif
 
 // The AOCL-derived kernels below (SinPi/CosPi/TanPi/SinCosPi/Hypot) are
@@ -74,12 +75,10 @@ int32_t dn2cpp_math_ilogb_f(float x)
 // The full 128-bit product: the high half is returned, the low half goes
 // through *low. Emitted callers pass managed output references unchecked, so
 // a null one raises NullReferenceException here, as the managed store does.
-// clang/gcc compute it through the native unsigned __int128; real MSVC
-// (cl.exe) has no 128-bit integer type at all, but its dn2cpp targets are
-// x64-only, so the <intrin.h> _umul128/_mul128 pair is always available (the
-// same MSVC/clang split as dn2cpp_system_decimal.cpp's dec_u128).
+// Select by target capability: GCC and Clang also support targets without
+// __int128, and MSVC's _umul128/_mul128 pair is specific to x64.
 
-#if !(defined(_MSC_VER) && !defined(__clang__))
+#if defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
 
 // Math.BigMul(ulong a, ulong b, out ulong low): the unsigned high half.
 uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
@@ -98,7 +97,7 @@ int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
     return (int64_t)(uint64_t)((unsigned __int128)p >> 64);
 }
 
-#else
+#elif defined(_MSC_VER) && defined(_M_X64)
 
 uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
 {
@@ -112,6 +111,22 @@ int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
     __int64 hi;
     *dn2cpp_null_check(low) = _mul128(a, b, &hi);
     return hi;
+}
+
+#else
+
+uint64_t dn2cpp_math_bigmul_u64(uint64_t a, uint64_t b, uint64_t* low)
+{
+    auto product = dn2cpp_unsigned_product(a, b);
+    *dn2cpp_null_check(low) = product.low;
+    return product.high;
+}
+
+int64_t dn2cpp_math_bigmul_i64(int64_t a, int64_t b, int64_t* low)
+{
+    auto product = dn2cpp_signed_product(a, b);
+    *dn2cpp_null_check(low) = (int64_t)product.low;
+    return (int64_t)product.high;
 }
 
 #endif

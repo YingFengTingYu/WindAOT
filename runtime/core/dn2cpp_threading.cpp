@@ -102,6 +102,7 @@ static void dn2cpp_action_invoke_r8(Dn2CppObject* del, double arg)
 // scheduling unconditionally, with no index rule.
 struct Dn2CppParallelLoopShared
 {
+    Dn2CppCancelSource* source = nullptr;
     std::atomic<int8_t> stopped{ 0 };
     std::atomic<int8_t> broken{ 0 };
     std::atomic<int8_t> exceptional{ 0 };
@@ -172,6 +173,8 @@ int32_t dn2cpp_parallel_loop_state_should_exit_current_iteration(Dn2CppObject* s
     if (sh->stopped.load(std::memory_order_acquire))
         return 1;
     if (sh->exceptional.load(std::memory_order_acquire))
+        return 1;
+    if (sh->source != nullptr && dn2cpp_cts_is_cancelled(sh->source))
         return 1;
     if (sh->broken.load(std::memory_order_acquire) && s->iteration > sh->lowestBreak.load(std::memory_order_acquire))
         return 1;
@@ -285,6 +288,9 @@ static int64_t dn2cpp_parallel_width()
 // One loop, on its caller's stack. g_parallel_mtx guards everything about its threads.
 struct Dn2CppParallelJob
 {
+    Dn2CppParallelJob(void* context, void (*run)(void*, int64_t), Dn2CppParallelLoopShared* loop,
+                      int64_t width, int64_t remainder, int64_t helpers)
+        : ctx(context), fn(run), loopShared(loop), span(width), rem(remainder), shared(helpers) {}
     // One node per iteration that threw, across all threads, kept in ascending
     // iteration order so the aggregated InnerExceptions are deterministic despite
     // the non-deterministic parallel completion order. The nodes are GC-allocated
@@ -302,6 +308,7 @@ struct Dn2CppParallelJob
     void* ctx;
     void (*fn)(void*, int64_t);
     Dn2CppParallelLoopShared* loopShared;
+    Dn2CppCancelSource* source = nullptr;
     int64_t span;   // iterations per chunk; the first `rem` chunks have one more
     int64_t rem;
     int64_t shared; // chunks for any thread; the one after them is the caller's own
@@ -316,9 +323,9 @@ struct Dn2CppParallelJob
     int32_t excCount = 0;
 };
 
-// Each iteration runs under its own try so one throw never skips later iterations
-// (matching Parallel.Invoke, which runs every action). Not inlined: the frame of an
-// idle helper must not hold on to objects of a finished loop.
+// Invoke runs all actions after a fault. For and ForEach stop offering work
+// but still collect every fault from iterations already in flight.
+// Idle helpers must not retain objects from a finished loop in their frames.
 DN2CPP_NOINLINE static void dn2cpp_parallel_run_chunk(Dn2CppParallelJob* job, int64_t chunk)
 {
     Dn2CppParallelLoopShared* loopShared = job->loopShared;
@@ -326,14 +333,6 @@ DN2CPP_NOINLINE static void dn2cpp_parallel_run_chunk(Dn2CppParallelJob* job, in
     int64_t hi = lo + job->span + (chunk < job->rem ? 1 : 0);
     for (int64_t i = lo; i < hi; i++)
     {
-        // ParallelLoopState callers only: once Stop()/an unhandled exception has
-        // been observed, stop starting further iterations outright; once Break()
-        // has been observed, stop starting iterations past the lowest break point.
-        // Both conditions are monotonic (stopped/exceptional only ever flip on,
-        // lowestBreak only ever shrinks), so once true for index i it stays true
-        // for every later i in this chunk — breaking out of the loop entirely is
-        // safe, not just skipping this one iteration. The state-less entry points
-        // (loopShared == nullptr) keep running every iteration, unchanged.
         if (loopShared != nullptr)
         {
             if (loopShared->stopped.load(std::memory_order_acquire)
@@ -345,6 +344,8 @@ DN2CPP_NOINLINE static void dn2cpp_parallel_run_chunk(Dn2CppParallelJob* job, in
         }
         try
         {
+            if (job->source != nullptr && dn2cpp_cts_is_cancelled(job->source))
+                break;
             job->fn(job->ctx, i);
         }
         catch (const Dn2CppException& e)
@@ -548,19 +549,32 @@ int32_t dn2cpp_parallel_quiesce(std::chrono::steady_clock::time_point deadline, 
     return joined;
 }
 
+Dn2CppParallelSettings::Dn2CppParallelSettings(int32_t degree, Dn2CppCancelSource* cancellation, Dn2CppObject* selected)
+    : maxDop(degree), source(cancellation), scheduler(selected ? selected : dn2cpp_taskscheduler_current()) {}
+
 // Run fn(ctx, i) for i in [0, count) across contiguous chunks on up to
 // hardware_concurrency OS threads; block until all complete. The last chunk always runs
 // on the (already GC-registered) calling thread.
-static void dn2cpp_parallel_run(int64_t count, void* ctx, void (*fn)(void*, int64_t), int32_t maxDop,
-    Dn2CppParallelLoopShared* loopShared)
+static void dn2cpp_parallel_run(int64_t count, void* ctx, void (*fn)(void*, int64_t), Dn2CppParallelSettings settings,
+    Dn2CppParallelLoopShared* loopShared, bool invokeAll = false)
 {
+    if (settings.source != nullptr && dn2cpp_cts_is_cancelled(settings.source))
+        dn2cpp_throw_canceled(settings.source);
     if (count <= 0)
         return;
+    if (settings.scheduler != nullptr && settings.scheduler != dn2cpp_taskscheduler_default())
+        dn2cpp_throw_platform_not_supported("Parallel loops require the default TaskScheduler.");
+    Dn2CppParallelLoopShared plain;
+    if (!invokeAll && loopShared == nullptr)
+        loopShared = &plain;
+    if (loopShared != nullptr)
+        loopShared->source = settings.source;
     int64_t nthreads = std::min(dn2cpp_parallel_width(), count);
-    if (maxDop > 0 && static_cast<int64_t>(maxDop) < nthreads)
-        nthreads = static_cast<int64_t>(maxDop);
+    if (settings.maxDop > 0 && static_cast<int64_t>(settings.maxDop) < nthreads)
+        nthreads = static_cast<int64_t>(settings.maxDop);
 
     Dn2CppParallelJob job{ ctx, fn, loopShared, count / nthreads, count % nthreads, nthreads - 1 };
+    job.source = settings.source;
     if (job.shared > 0)
     {
         std::unique_lock<std::mutex> lock(g_parallel_mtx);
@@ -594,8 +608,19 @@ static void dn2cpp_parallel_run(int64_t count, void* ctx, void (*fn)(void*, int6
             thread.join();
     }
 
+    // A matching token only collapses the aggregate when every fault is
+    // cancellation of that very source. Preserve the first exception object.
+    bool canceled = settings.source != nullptr && dn2cpp_cts_is_cancelled(settings.source);
     if (job.excHead != nullptr)
     {
+        if (canceled)
+        {
+            auto* n = job.excHead;
+            while (n != nullptr && dn2cpp_canceled_exception_source(n->exc) == settings.source)
+                n = n->next;
+            if (n == nullptr)
+                dn2cpp_throw(job.excHead->exc);
+        }
         // The chain is already in iteration order; `excHead` stays live across the
         // array allocation (it is read below), keeping every exception rooted while
         // dn2cpp_newarr_ref may collect.
@@ -603,38 +628,44 @@ static void dn2cpp_parallel_run(int64_t count, void* ctx, void (*fn)(void*, int6
         int32_t k = 0;
         for (auto* n = job.excHead; n != nullptr; n = n->next)
             dn2cpp_gc_store_ref(&inner->data[k++], n->exc);
-        // Real .NET Parallel.* always wraps in an AggregateException — even a single
-        // iteration's exception.
         dn2cpp_throw(dn2cpp_aggregate_exception_new(inner));
     }
+    if (canceled)
+        dn2cpp_throw_canceled(settings.source);
 }
 
-void dn2cpp_parallel_for_i4(int32_t from, int32_t to, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_for_i4(int32_t from, int32_t to, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
+    // For returns immediately for an empty range. ForEach checks the
+    // cancellation token even for an empty collection.
+    if (to <= from) return;
     struct Ctx { Dn2CppObject* body; int32_t from; };
     Ctx c{ body, from };
     dn2cpp_parallel_run(static_cast<int64_t>(to) - static_cast<int64_t>(from), &c,
         [](void* p, int64_t k) {
             auto* c = static_cast<Ctx*>(p);
             dn2cpp_action_invoke_i4(c->body, c->from + static_cast<int32_t>(k));
-        }, maxDop, nullptr);
+        }, settings, nullptr);
 }
 
-void dn2cpp_parallel_for_i8(int64_t from, int64_t to, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_for_i8(int64_t from, int64_t to, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
+    if (to <= from) return;
     struct Ctx { Dn2CppObject* body; int64_t from; };
     Ctx c{ body, from };
     dn2cpp_parallel_run(to - from, &c, [](void* p, int64_t k) {
         auto* c = static_cast<Ctx*>(p);
         dn2cpp_action_invoke_i8(c->body, c->from + k);
-    }, maxDop, nullptr);
+    }, settings, nullptr);
 }
 
 // Every action is screened before the first one runs, as in .NET.
-void dn2cpp_parallel_invoke(Dn2CppArrayRef* actions, int32_t maxDop)
+void dn2cpp_parallel_invoke(Dn2CppArrayRef* actions, Dn2CppParallelSettings settings)
 {
     if (actions == nullptr)
         dn2cpp_throw_argument_null_param("actions");
+    if (settings.source != nullptr && dn2cpp_cts_is_cancelled(settings.source))
+        dn2cpp_throw_canceled(settings.source);
     for (int32_t i = 0; i < actions->length; i++)
     {
         if (actions->data[i] == nullptr)
@@ -644,10 +675,10 @@ void dn2cpp_parallel_invoke(Dn2CppArrayRef* actions, int32_t maxDop)
     dn2cpp_parallel_run(actions->length, actions, [](void* p, int64_t k) {
         auto* a = static_cast<Dn2CppArrayRef*>(p);
         dn2cpp_action_invoke(a->data[k]);
-    }, maxDop, nullptr);
+    }, settings, nullptr, true);
 }
 
-void dn2cpp_parallel_foreach_ref_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_ref_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
@@ -656,17 +687,17 @@ void dn2cpp_parallel_foreach_ref_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject*
     dn2cpp_parallel_run(n, &c, [](void* p, int64_t k) {
         auto* c = static_cast<Ctx*>(p);
         dn2cpp_paramthread_invoke(c->body, c->src->data[k]);
-    }, maxDop, nullptr);
+    }, settings, nullptr);
 }
 
-void dn2cpp_parallel_foreach_ref(Dn2CppArrayRef* src, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_ref(Dn2CppArrayRef* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
-    dn2cpp_parallel_foreach_ref_n(src, src->length, body, maxDop);
+    dn2cpp_parallel_foreach_ref_n(src, src->length, body, settings);
 }
 
-void dn2cpp_parallel_foreach_i4_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_i4_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
@@ -675,17 +706,17 @@ void dn2cpp_parallel_foreach_i4_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* b
     dn2cpp_parallel_run(n, &c, [](void* p, int64_t k) {
         auto* c = static_cast<Ctx*>(p);
         dn2cpp_action_invoke_i4(c->body, c->src->data[k]);
-    }, maxDop, nullptr);
+    }, settings, nullptr);
 }
 
-void dn2cpp_parallel_foreach_i4(Dn2CppArrayI4* src, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_i4(Dn2CppArrayI4* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
-    dn2cpp_parallel_foreach_i4_n(src, src->length, body, maxDop);
+    dn2cpp_parallel_foreach_i4_n(src, src->length, body, settings);
 }
 
-void dn2cpp_parallel_foreach_i8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_i8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
@@ -694,17 +725,17 @@ void dn2cpp_parallel_foreach_i8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* bo
     dn2cpp_parallel_run(n, &c, [](void* p, int64_t k) {
         auto* c = static_cast<Ctx*>(p);
         dn2cpp_action_invoke_i8(c->body, reinterpret_cast<int64_t*>(c->src->data)[k]);
-    }, maxDop, nullptr);
+    }, settings, nullptr);
 }
 
-void dn2cpp_parallel_foreach_i8(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_i8(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
-    dn2cpp_parallel_foreach_i8_n(src, src->length, body, maxDop);
+    dn2cpp_parallel_foreach_i8_n(src, src->length, body, settings);
 }
 
-void dn2cpp_parallel_foreach_r4_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_r4_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
@@ -713,17 +744,17 @@ void dn2cpp_parallel_foreach_r4_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* bo
     dn2cpp_parallel_run(n, &c, [](void* p, int64_t k) {
         auto* c = static_cast<Ctx*>(p);
         dn2cpp_action_invoke_r4(c->body, reinterpret_cast<float*>(c->src->data)[k]);
-    }, maxDop, nullptr);
+    }, settings, nullptr);
 }
 
-void dn2cpp_parallel_foreach_r4(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_r4(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
-    dn2cpp_parallel_foreach_r4_n(src, src->length, body, maxDop);
+    dn2cpp_parallel_foreach_r4_n(src, src->length, body, settings);
 }
 
-void dn2cpp_parallel_foreach_r8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_r8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
@@ -732,14 +763,14 @@ void dn2cpp_parallel_foreach_r8_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* bo
     dn2cpp_parallel_run(n, &c, [](void* p, int64_t k) {
         auto* c = static_cast<Ctx*>(p);
         dn2cpp_action_invoke_r8(c->body, reinterpret_cast<double*>(c->src->data)[k]);
-    }, maxDop, nullptr);
+    }, settings, nullptr);
 }
 
-void dn2cpp_parallel_foreach_r8(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop)
+void dn2cpp_parallel_foreach_r8(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
         return;
-    dn2cpp_parallel_foreach_r8_n(src, src->length, body, maxDop);
+    dn2cpp_parallel_foreach_r8_n(src, src->length, body, settings);
 }
 
 // ---- Action<int|long|T, ParallelLoopState> body forms ----
@@ -751,9 +782,10 @@ void dn2cpp_parallel_foreach_r8(Dn2CppArrayN* src, Dn2CppObject* body, int32_t m
 // value: real .NET's LowestBreakIteration after Parallel.ForEach(int[], ...) reports
 // the array position the Break()-calling element was found at, not its value
 // (confirmed against real .NET).
-Dn2CppParallelLoopResult dn2cpp_parallel_for_i4_state(int32_t from, int32_t to, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_for_i4_state(int32_t from, int32_t to, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
+    if (to <= from) return dn2cpp_parallel_loop_result_from_shared(&shared);
     struct Ctx { Dn2CppObject* body; int32_t from; Dn2CppParallelLoopShared* shared; };
     Ctx c{ body, from, &shared };
     dn2cpp_parallel_run(static_cast<int64_t>(to) - static_cast<int64_t>(from), &c,
@@ -762,13 +794,14 @@ Dn2CppParallelLoopResult dn2cpp_parallel_for_i4_state(int32_t from, int32_t to, 
             int32_t i = c->from + static_cast<int32_t>(k);
             Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, i);
             dn2cpp_action_invoke_i4_state(c->body, i, state);
-        }, maxDop, &shared);
+        }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_for_i8_state(int64_t from, int64_t to, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_for_i8_state(int64_t from, int64_t to, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
+    if (to <= from) return dn2cpp_parallel_loop_result_from_shared(&shared);
     struct Ctx { Dn2CppObject* body; int64_t from; Dn2CppParallelLoopShared* shared; };
     Ctx c{ body, from, &shared };
     dn2cpp_parallel_run(to - from, &c, [](void* p, int64_t k) {
@@ -776,11 +809,11 @@ Dn2CppParallelLoopResult dn2cpp_parallel_for_i8_state(int64_t from, int64_t to, 
         int64_t i = c->from + k;
         Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, i);
         dn2cpp_action_invoke_i8_state(c->body, i, state);
-    }, maxDop, &shared);
+    }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state_n(Dn2CppArrayRef* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
     if (src == nullptr)
@@ -791,21 +824,21 @@ Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state_n(Dn2CppArrayRef* src
         auto* c = static_cast<Ctx*>(p);
         Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, k);
         dn2cpp_paramthread_invoke_state(c->body, c->src->data[k], state);
-    }, maxDop, &shared);
+    }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state(Dn2CppArrayRef* src, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_ref_state(Dn2CppArrayRef* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
     {
         Dn2CppParallelLoopShared shared;
         return dn2cpp_parallel_loop_result_from_shared(&shared);
     }
-    return dn2cpp_parallel_foreach_ref_state_n(src, src->length, body, maxDop);
+    return dn2cpp_parallel_foreach_ref_state_n(src, src->length, body, settings);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state_n(Dn2CppArrayI4* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
     if (src == nullptr)
@@ -816,21 +849,21 @@ Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state_n(Dn2CppArrayI4* src, 
         auto* c = static_cast<Ctx*>(p);
         Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, k);
         dn2cpp_action_invoke_i4_state(c->body, c->src->data[k], state);
-    }, maxDop, &shared);
+    }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state(Dn2CppArrayI4* src, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i4_state(Dn2CppArrayI4* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
     {
         Dn2CppParallelLoopShared shared;
         return dn2cpp_parallel_loop_result_from_shared(&shared);
     }
-    return dn2cpp_parallel_foreach_i4_state_n(src, src->length, body, maxDop);
+    return dn2cpp_parallel_foreach_i4_state_n(src, src->length, body, settings);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
     if (src == nullptr)
@@ -841,21 +874,21 @@ Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state_n(Dn2CppArrayN* src, i
         auto* c = static_cast<Ctx*>(p);
         Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, k);
         dn2cpp_action_invoke_i8_state(c->body, reinterpret_cast<int64_t*>(c->src->data)[k], state);
-    }, maxDop, &shared);
+    }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_i8_state(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
     {
         Dn2CppParallelLoopShared shared;
         return dn2cpp_parallel_loop_result_from_shared(&shared);
     }
-    return dn2cpp_parallel_foreach_i8_state_n(src, src->length, body, maxDop);
+    return dn2cpp_parallel_foreach_i8_state_n(src, src->length, body, settings);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
     if (src == nullptr)
@@ -866,21 +899,21 @@ Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state_n(Dn2CppArrayN* src, i
         auto* c = static_cast<Ctx*>(p);
         Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, k);
         dn2cpp_action_invoke_r4_state(c->body, reinterpret_cast<float*>(c->src->data)[k], state);
-    }, maxDop, &shared);
+    }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r4_state(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
     {
         Dn2CppParallelLoopShared shared;
         return dn2cpp_parallel_loop_result_from_shared(&shared);
     }
-    return dn2cpp_parallel_foreach_r4_state_n(src, src->length, body, maxDop);
+    return dn2cpp_parallel_foreach_r4_state_n(src, src->length, body, settings);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state_n(Dn2CppArrayN* src, int32_t n, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     Dn2CppParallelLoopShared shared;
     if (src == nullptr)
@@ -891,25 +924,23 @@ Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state_n(Dn2CppArrayN* src, i
         auto* c = static_cast<Ctx*>(p);
         Dn2CppObject* state = dn2cpp_parallel_loop_state_new(c->shared, k);
         dn2cpp_action_invoke_r8_state(c->body, reinterpret_cast<double*>(c->src->data)[k], state);
-    }, maxDop, &shared);
+    }, settings, &shared);
     return dn2cpp_parallel_loop_result_from_shared(&shared);
 }
 
-Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state(Dn2CppArrayN* src, Dn2CppObject* body, int32_t maxDop)
+Dn2CppParallelLoopResult dn2cpp_parallel_foreach_r8_state(Dn2CppArrayN* src, Dn2CppObject* body, Dn2CppParallelSettings settings)
 {
     if (src == nullptr)
     {
         Dn2CppParallelLoopShared shared;
         return dn2cpp_parallel_loop_result_from_shared(&shared);
     }
-    return dn2cpp_parallel_foreach_r8_state_n(src, src->length, body, maxDop);
+    return dn2cpp_parallel_foreach_r8_state_n(src, src->length, body, settings);
 }
 
-// System.Threading.Tasks.ParallelOptions — a single int field, GC-allocated for a
-// uniform managed object header (no mutex; never mutated concurrently with a
-// Parallel.* call reading it).
+// If the Parallel assembly is loaded, generated metadata replaces this stub.
 extern const Dn2CppType dn2cpp_parallel_options_type_obj;
-const Dn2CppTypeInfo dn2cpp_parallel_options_type =
+Dn2CppTypeInfo dn2cpp_parallel_options_type =
     dn2cpp_ti_with_typeobject({ "System.Threading.Tasks.ParallelOptions", nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppParallelOptions), 0, 0, 0, 0, 0, dn2cpp_default_ctor_reflection }, &dn2cpp_parallel_options_type_obj);
 const Dn2CppType dn2cpp_parallel_options_type_obj = { { &dn2cpp_type_type }, &dn2cpp_parallel_options_type };
 
@@ -1018,6 +1049,52 @@ struct Dn2CppTaskEventHandle : Dn2CppWaitHandle
 };
 
 static std::mutex& g_wait_handle_mutex = dn2cpp_never_destroyed<std::mutex>();
+
+#ifdef _WIN32
+static std::atomic<Dn2CppIoCompletion> dn2cpp_io_completion{nullptr};
+using Dn2CppStatusToError = ULONG (WINAPI*)(LONG);
+static Dn2CppStatusToError dn2cpp_io_error_mapper()
+{
+    static auto translate = reinterpret_cast<Dn2CppStatusToError>(
+        GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlNtStatusToDosError"));
+    return translate;
+}
+
+static void CALLBACK dn2cpp_complete_io(DWORD error, DWORD transferred, OVERLAPPED* operation)
+{
+    Dn2CppGCThread registered;
+    try
+    {
+        // The thread pool can deliver NTSTATUS (notably STATUS_CANCELLED).
+        // PipeStream expects the Win32 error used by the IOCP managed poller.
+        if (static_cast<LONG>(error) < 0)
+            error = dn2cpp_io_error_mapper()(static_cast<LONG>(error));
+        dn2cpp_io_completion.load(std::memory_order_acquire)(error, transferred, operation);
+    }
+    catch (const Dn2CppException& exception)
+    {
+        dn2cpp_abort_unhandled_exception(exception.obj);
+    }
+}
+#endif
+
+int32_t dn2cpp_bind_io(intptr_t handle, Dn2CppIoCompletion invoke)
+{
+#ifdef _WIN32
+    // The routing callback belongs to CoreLib. It recovers the per-operation
+    // state, delegate and execution context from the original OVERLAPPED.
+    if (!dn2cpp_io_error_mapper())
+        dn2cpp_throw_platform_not_supported("Cannot translate Windows I/O completion statuses.");
+    dn2cpp_io_completion.store(invoke, std::memory_order_release);
+    if (!::BindIoCompletionCallback(reinterpret_cast<HANDLE>(handle), dn2cpp_complete_io, 0))
+        dn2cpp_throw(dn2cpp_exception_for_hresult(static_cast<int32_t>(HRESULT_FROM_WIN32(GetLastError()))));
+    return 1;
+#else
+    (void)handle;
+    (void)invoke;
+    dn2cpp_throw_platform_not_supported("Binding a Windows overlapped handle requires Windows.");
+#endif
+}
 
 Dn2CppObject* dn2cpp_semaphore_new(int32_t initial, int32_t maxCount)
 {
@@ -1331,6 +1408,14 @@ static void GC_CALLBACK dn2cpp_destroy_event(void* storage, void*)
 {
     static_cast<Dn2CppEvent*>(storage)->~Dn2CppEvent();
 }
+#ifdef _WIN32
+static void GC_CALLBACK dn2cpp_destroy_kernel_event(void* storage, void*)
+{
+    auto* safe = static_cast<Dn2CppSafeWaitHandle*>(storage);
+    if (safe->ownsHandle && !safe->closed && !safe->dangerousRefs)
+        ::CloseHandle(reinterpret_cast<HANDLE>(safe->handle()));
+}
+#endif
 #endif
 
 static Dn2CppEvent* dn2cpp_attach_new_event(Dn2CppWaitHandle* handle, bool initial,
@@ -1359,6 +1444,27 @@ Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2Cp
         dn2cpp_throw_argument_param(DN2CPP_SR_INVALID_FLAG, "mode");
     auto* handle = static_cast<Dn2CppWaitHandle*>(dn2cpp_alloc(sizeof(Dn2CppWaitHandle)));
     handle->type = ti != nullptr ? ti : &dn2cpp_event_type;
+#ifdef _WIN32
+    // External producers (for example a D3D fence) can signal the handle
+    // obtained through DangerousGetHandle. WaitOne, Set and multi-wait must
+    // all observe that same kernel event. Slim and task events stay private.
+    if (handle->type == &dn2cpp_event_type || handle->type == &dn2cpp_manualresetevent_type
+        || handle->type == &dn2cpp_autoresetevent_type)
+    {
+        auto* safe = static_cast<Dn2CppSafeWaitHandle*>(dn2cpp_safewaithandle_new(0, 0));
+        HANDLE token = ::CreateEventW(nullptr, manualReset != 0, initial != 0, nullptr);
+        if (!token)
+            dn2cpp_throw_invalid_operation();
+        safe->hiddenHandle = ~reinterpret_cast<intptr_t>(token);
+        safe->ownsHandle = true;
+        safe->managedEvent = true;
+#ifdef DN2CPP_USE_BOEHM_GC
+        GC_register_finalizer_unreachable(safe, dn2cpp_destroy_kernel_event, nullptr, nullptr, nullptr);
+#endif
+        dn2cpp_gc_store_ref(&handle->association, static_cast<Dn2CppObject*>(safe));
+        return handle;
+    }
+#endif
     dn2cpp_attach_new_event(handle, initial != 0, manualReset != 0, false);
     return handle;
 }
@@ -1470,7 +1576,7 @@ static void dn2cpp_safewaithandle_release_locked(Dn2CppSafeWaitHandle* safe)
 {
     auto* e = safe->event;
     dn2cpp_gc_store_ref(&safe->event, static_cast<Dn2CppEvent*>(nullptr));
-    if (safe->managedEvent)
+    if (e != nullptr && safe->managedEvent)
     {
         {
             std::lock_guard<std::mutex> lk(e->m);

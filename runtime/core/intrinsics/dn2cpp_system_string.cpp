@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <mutex>
-#include <string_view>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -392,6 +392,25 @@ struct Dn2CppScalarNeedle
             && dn2cpp_supplementary_upper(0x10000u + (high << 10) + low) == upper;
     }
 };
+
+// Equal-length UTF-16 runs. Only decode valid pairs inside the supplied slice.
+// Unpaired surrogates compare as individual code units.
+bool dn2cpp_chars_equals_ignorecase_utf16(const char16_t* a, const char16_t* b, int32_t length)
+{
+    for (int32_t i = 0; i < length; ++i)
+    {
+        if ((b[i] & 0xfc00) == 0xd800 && i + 1 < length && (b[i + 1] & 0xfc00) == 0xdc00)
+        {
+            uint32_t scalar = 0x10000u + ((b[i] - 0xd800u) << 10) + (b[i + 1] - 0xdc00u);
+            if (!Dn2CppScalarNeedle(scalar, 5).matches(a + i))
+                return false;
+            ++i;
+        }
+        else if (a[i] != b[i] && dn2cpp_ordinal_upper(a[i]) != dn2cpp_ordinal_upper(b[i]))
+            return false;
+    }
+    return true;
+}
 
 int32_t dn2cpp_str_scalar_at_edge(Dn2CppString* s, uint32_t scalar, int32_t comparison, bool suffix)
 {
@@ -1770,7 +1789,7 @@ static Dn2CppString* dn2cpp_string_format_impl(Dn2CppString* fmt, Dn2CppObject**
     if (fmt == nullptr)
         dn2cpp_throw_argument_null_param("format");
     char16_t few[256];
-    Dn2CppISB h{ few, 0, static_cast<int32_t>(std::size(few)) };
+    Dn2CppISB h{ few, 0, static_cast<int32_t>(dn2cpp_array_count(few)) };
     const char16_t* p = fmt->chars;
     int32_t n = fmt->length;
     int32_t i = 0, runStart = 0;
@@ -1974,7 +1993,7 @@ static Dn2CppString* dn2cpp_join_objects(Dn2CppString* sep, Dn2CppObject* const*
     if (d == nullptr || n <= 0)
         return dn2cpp_string_literal(u"", 0);
     Dn2CppString* few[16];
-    auto** elems = static_cast<size_t>(n) <= std::size(few) ? few
+    auto** elems = static_cast<size_t>(n) <= dn2cpp_array_count(few) ? few
         : static_cast<Dn2CppString**>(dn2cpp_alloc(sizeof(Dn2CppString*) * n));
     for (int32_t i = 0; i < n; i++)
     {
@@ -1997,7 +2016,7 @@ static Dn2CppString* dn2cpp_join_values(Dn2CppString* sep, int32_t n, Append app
     if (n <= 0)
         return dn2cpp_string_literal(u"", 0);
     char16_t few[256];
-    Dn2CppISB h{ few, 0, static_cast<int32_t>(std::size(few)) };
+    Dn2CppISB h{ few, 0, static_cast<int32_t>(dn2cpp_array_count(few)) };
     for (int32_t i = 0; i < n; i++)
     {
         if (i != 0)
@@ -2237,11 +2256,11 @@ static Dn2CppArrayN* dn2cpp_newarr_n_impl(int32_t length, int32_t elemSize, cons
     if (size < sizeof(Dn2CppArrayN))
         size = sizeof(Dn2CppArrayN);
     Dn2CppArrayN* arr;
-    if constexpr (Atomic)
+    if (Atomic)
     {
         // Only the scanned allocator supplies zeroed storage.
         arr = static_cast<Dn2CppArrayN*>(dn2cpp_alloc_atomic(size));
-        if constexpr (Clear)
+        if (Clear)
             std::memset(arr, 0, size);
     }
     else
@@ -2618,7 +2637,7 @@ Dn2CppArrayN* dn2cpp_newarr_n(int32_t length, int32_t elemSize)
 #ifdef _WIN32
 Dn2CppArrayRef* dn2cpp_argv_to_string_array(int argc, wchar_t** argv, const Dn2CppTypeInfo* ti)
 {
-    static_assert(sizeof(wchar_t) == sizeof(char16_t));
+    static_assert(sizeof(wchar_t) == sizeof(char16_t), "unexpected native layout");
     int32_t n = argc > 1 ? static_cast<int32_t>(argc - 1) : 0;
     Dn2CppArrayRef* arr = dn2cpp_newarr_ref_t(n, ti);
     for (int32_t i = 0; i < n; i++)
@@ -2751,7 +2770,7 @@ struct Dn2CppStringInternCell
 struct Dn2CppStringInternPool
 {
     std::mutex mutex;
-    std::unordered_map<std::u16string_view, Dn2CppStringInternCell*> entries;
+    std::unordered_map<std::u16string, Dn2CppStringInternCell*> entries;
 };
 
 Dn2CppStringInternPool& dn2cpp_string_intern_pool()
@@ -2760,7 +2779,7 @@ Dn2CppStringInternPool& dn2cpp_string_intern_pool()
     return pool;
 }
 
-std::u16string_view dn2cpp_string_intern_key(Dn2CppString* s)
+std::u16string dn2cpp_string_intern_key(Dn2CppString* s)
 {
     return { s->length > 0 ? s->chars : u"", static_cast<size_t>(s->length) };
 }

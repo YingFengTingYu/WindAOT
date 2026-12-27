@@ -35,7 +35,7 @@ static std::string dn2cpp_mmap_path_utf8(Dn2CppString* p)
     if (p == nullptr) dn2cpp_throw_argument_null_param("path");
     int32_t n = dn2cpp_string_to_utf8(p, nullptr, 0);
     std::string s(static_cast<size_t>(n), '\0');
-    if (n > 0) dn2cpp_string_to_utf8(p, s.data(), n);
+    if (n > 0) dn2cpp_string_to_utf8(p, &s[0], n);
     return s;
 }
 

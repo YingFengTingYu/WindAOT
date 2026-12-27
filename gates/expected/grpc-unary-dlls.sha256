@@ -1,6 +1,0 @@
-3c20488525d9c44bdd79e97c815d8771cc5734d8c1cf32212aa2f0aab633d00f  Google.Protobuf.dll
-d9b5751a0988cdcf209f669b166e20b76b6ea3af1bc6601e03f3349e97059385  Grpc.Core.Api.dll
-a2bdafc8d6a7baa8b8f6c0b39d8a7f859ad84af14380ccae118c2f5316602212  Grpc.Net.Client.dll
-b2354e7717e4d1b5b23a80d1eaf65ecc128f1b458bf052a7b83334dcbe3f6206  Grpc.Net.Common.dll
-shared-framework  Microsoft.Extensions.DependencyInjection.Abstractions.dll
-shared-framework  Microsoft.Extensions.Logging.Abstractions.dll

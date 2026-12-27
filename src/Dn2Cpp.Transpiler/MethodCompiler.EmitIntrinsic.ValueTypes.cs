@@ -382,6 +382,9 @@ internal sealed partial class MethodCompiler
                 case "IsZero":
                     Push(StackKind.I4, "int32_t", $"({DecimalSign(Pop())} == 0 ? 1 : 0)");
                     return true;
+                case "IsNormal":
+                    Push(StackKind.I4, "int32_t", $"({DecimalSign(Pop())} != 0 ? 1 : 0)");
+                    return true;
                 case "IsNegative":
                 {
                     var a = Pop();
@@ -732,6 +735,40 @@ internal sealed partial class MethodCompiler
     /// call on the constant). Returns false if the declaring type isn't one.</summary>
     private bool TryIntrinsicStaticField(FieldInfo fld, bool wantAddress, int token)
     {
+        if (fld.Name == "s_cachedCulturesByName" && fld.DeclaringClass == Method.DeclaringClass
+            && fld.IsStatic && Method.Name == "get_CachedCulturesByName" && CoreIntrinsics.IsCultureIdentityBody(Method)
+            && fld.Type.Class != null && fld.Type.Class == Method.Signature.ReturnType.Class)
+        {
+            string storage = CppTypes.Of(fld.Type) + "*";
+            Push(StackKind.Ptr, storage, $"(({storage})dn2cpp_culture_pair_cache_slot())");
+            if (!wantAddress) EmitVolatileRead(fld.Type, Pop());
+            Top = Top with { StaticType = wantAddress ? TypeDesc.MakeByRef(fld.Type) : fld.Type };
+            return true;
+        }
+        // The CoreLib getter decides the precedence. Both nullable overrides
+        // must read the same atomic slots that the native setters publish.
+        if (!wantAddress && fld.Name is "s_currentThreadUICulture" or "s_DefaultThreadCurrentUICulture"
+            && fld.DeclaringClass == Method.DeclaringClass && Method.Name == "get_CurrentUICulture"
+            && CoreIntrinsics.IsUICultureBody(Method))
+        {
+            Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", fld.Name == "s_currentThreadUICulture"
+                ? "dn2cpp_culture_current_ui_override()" : "dn2cpp_culture_default_thread_ui()");
+            Top = Top with { StaticType = fld.Type };
+            return true;
+        }
+        // Interlocked.CompareExchange<CultureInfo> needs a managed reference
+        // cell. Reads use the regular atomic load and wrapper conversion.
+        if (fld.Name == "s_userDefaultUICulture" && fld.DeclaringClass == Method.DeclaringClass
+            && fld.Type.Class == Method.DeclaringClass && fld.IsStatic
+            && Method.Name is "get_UserDefaultUICulture" or "InitializeUserDefaultUICulture"
+            && CoreIntrinsics.IsUICultureBody(Method))
+        {
+            Push(StackKind.Ptr, "Dn2CppObject**", "dn2cpp_culture_user_ui_slot()");
+            if (!wantAddress)
+                EmitVolatileRead(fld.Type, Pop());
+            Top = Top with { StaticType = wantAddress ? TypeDesc.MakeByRef(fld.Type) : fld.Type };
+            return true;
+        }
         if (!wantAddress && fld.Name == "s_asyncDebuggingEnabled" && fld.DeclaringClass.FullName == "System.Threading.Tasks.Task"
             && CoreIntrinsics.IsTaskFactoryApmBody(Method))
         {

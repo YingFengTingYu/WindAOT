@@ -1,5 +1,7 @@
 # DnBrotli
 
+> The `gates/` commands below refer to the [upstream dn2cpp test suite](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d/gates). Use the scripts in `evaluation/` for this port.
+
 A complete, from-scratch **Pure C# reimplementation of brotli** (RFC 7932), ported from
 **google/brotli v1.2.1** — the exact tree vendored at `third_party/brotli/` in this repository.
 No P/Invoke, no native dependencies, zero package references. The sibling project of

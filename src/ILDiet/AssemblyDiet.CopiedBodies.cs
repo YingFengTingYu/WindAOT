@@ -393,6 +393,20 @@ internal sealed partial class AssemblyDiet
             signature, constraints);
     }
 
+    private bool IsCopiedCultureIdentityBody(MethodDefinition method, string owner) =>
+        CoreIntrinsicTypeMaps.IsCultureIdentityName(method.Name) && owner == "System.Globalization.CultureInfo"
+        && method.MetadataToken.TokenType == TokenType.Method && method.MetadataToken.RID != 0
+        && _byModule.TryGetValue(method.Module, out var assembly)
+        && CoreIntrinsicTypeMaps.IsCultureIdentityMethod(System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(assembly.PE),
+            System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID), method.Name);
+
+    private bool IsCopiedUICultureBody(MethodDefinition method, string owner) =>
+        CoreIntrinsicTypeMaps.IsUICultureName(method.Name) && owner == "System.Globalization.CultureInfo"
+        && method.MetadataToken.TokenType == TokenType.Method && method.MetadataToken.RID != 0
+        && _byModule.TryGetValue(method.Module, out var assembly)
+        && CoreIntrinsicTypeMaps.IsUICultureMethod(System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(assembly.PE),
+            System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID), method.Name);
+
     private static bool IsCopiedCultureInfoNameValidator(MethodDefinition method, string owner) =>
         CoreIntrinsicTypeMaps.IsCultureInfoNameValidatorMethod(method.Module.Assembly?.Name.Name, owner, method.Name,
             method.DeclaringType.DeclaringType is null && !method.DeclaringType.HasGenericParameters
@@ -541,11 +555,19 @@ internal sealed partial class AssemblyDiet
         else if (IsCopiedMemberMetadataDefinition(method, owner))
             traverse = owner == "System.Reflection.MemberInfo";
         else if (IsCopiedCultureInfoNameValidator(method, owner)
+            || IsCopiedUICultureBody(method, owner)
+            || IsCopiedCultureIdentityBody(method, owner)
             || IsCopiedDateTimeManagedBody(method, owner)
             || IsCopiedDateTimeFormatInfoManagedBody(method, owner)
+            || IsCopiedNumberFormatInfoBody(method, owner)
             || IsCopiedTextInfoTitleCaseBody(method, owner)
             || IsCopiedReflectionManagedBody(method, owner)
             || IsCopiedRangeThrowManagedBody(method, owner)
+            || (method.Name == "ThrowArrayTypeMismatchException" && owner == "System.ThrowHelper"
+                && method.MetadataToken.TokenType == TokenType.Method && method.MetadataToken.RID != 0
+                && _byModule.TryGetValue(method.Module, out var throwModule)
+                && CoreIntrinsicTypeMaps.IsArrayMismatchThrow(System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(throwModule.PE),
+                    System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID)))
             || IsCopiedScalarNumericLeaf(method, owner)
             || IsCopiedBinaryIntegerEndianBody(method, owner)
             || IsCopiedPrimitiveParseBody(method, owner)

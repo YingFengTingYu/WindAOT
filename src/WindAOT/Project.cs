@@ -1,0 +1,69 @@
+using System.IO.Compression;
+using System.Text.Json;
+
+namespace WindAOT;
+
+internal static class Project
+{
+    internal static void Write(string folder, Inputs inputs, Arguments options, string? archive)
+    {
+        string local = AppContext.BaseDirectory;
+        string generated = Path.Combine(folder, "generated");
+        var files = new ProjectFiles();
+        if (!File.Exists(Path.Combine(generated, "generated.cpp")) || !File.Exists(Path.Combine(generated, "generated.h")))
+            throw new InvalidDataException("Missing generated C++ source.");
+        if (Directory.EnumerateFiles(generated, "*", SearchOption.AllDirectories).Any(f =>
+            Path.GetExtension(f).Equals(".dll", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("Unexpected managed intermediate in the native output.");
+        string payload = Path.Combine(local, "windaot-runtime.zip");
+        using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
+        files.AddRuntime(runtime);
+
+        var content = new List<string>();
+        foreach (var entry in options.Content)
+        {
+            string item = Path.TrimEndingDirectorySeparator(entry);
+            string name = Path.GetFileName(item);
+            if (name.Length == 0 || name.Equals("licenses", StringComparison.OrdinalIgnoreCase) ||
+                content.Contains(name, StringComparer.OrdinalIgnoreCase))
+                throw new IOException($"Content requires a distinct top-level name: {item}");
+            files.Add(item, "runfiles/" + name);
+            content.Add(name);
+        }
+        var resources = options.Platform == "windows" ? WindowsResources.Read(inputs.Main.File) : null;
+        if (resources != null)
+            File.WriteAllBytes(Path.Combine(folder, WindowsResources.FileName), resources.Data);
+
+        string app = Path.GetFileNameWithoutExtension(inputs.Main.File);
+        if (app.Length == 0 || app.All(c => c == '.') ||
+            !app.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.')) app = "program";
+        if (content.Any(s => string.Equals(s, app + (options.Platform == "windows" ? ".exe" : ""), StringComparison.OrdinalIgnoreCase)))
+            throw new IOException("Content basename conflicts with the native executable.");
+        string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
+        string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
+            .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
+            .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
+        File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
+        string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
+        string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{options.Platform}.md"));
+        instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
+        if (options.Platform == "windows")
+            File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));
+        var metadata = new
+        {
+            generator = "WindAOT with dn2cpp", version = Program.Version, framework = Environment.Version.ToString(),
+            platform = options.Platform, target = options.Target, standard = "c++11", interpreter = false,
+            app, gui = inputs.Main.Gui, win32Resources = resources?.Count ?? 0, ilDiet = options.Trim,
+            reflectionRoots = options.ReflectionRoots,
+            reflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
+            compactConsole = options.CompactConsole, content,
+            translationUnits = Directory.GetFiles(generated, "generated*.cpp").Length,
+            assemblies = inputs.Libraries.Prepend(inputs.Main).Select(x => new { x.Name, x.Mvid, x.Sha256 })
+        };
+        File.WriteAllText(Path.Combine(folder, "windaot.json"),
+            JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+        files.Add(folder, "");
+        files.Write(folder, archive);
+    }
+}

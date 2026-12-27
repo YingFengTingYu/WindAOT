@@ -151,6 +151,6 @@ internal sealed record NumberBigIntegerLayout(ClassInfo Number, ClassInfo Intege
         sb.AppendLine("#else");
         return true;
 
-        void AppendView(int index) => sb.AppendLine($"    Dn2CppNumberWords32 w{index}(a{index}->f__length, a{index}->f__blocks.f_e0);");
+        void AppendView(int index) => sb.AppendLine($"    Dn2CppNumberWords32<{Blocks32}> w{index}(a{index}->f__length, a{index}->f__blocks.f_e0);");
     }
 }

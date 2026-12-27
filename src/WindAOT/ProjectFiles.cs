@@ -1,0 +1,107 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace WindAOT;
+
+internal sealed class ProjectFiles
+{
+    private readonly record struct Source(string? FileName, ZipArchiveEntry? Entry)
+    {
+        internal Stream Open() => Entry?.Open() ?? File.OpenRead(FileName!);
+    }
+
+    private readonly Dictionary<string, Source> files = new(StringComparer.OrdinalIgnoreCase);
+
+    internal void AddRuntime(ZipArchive? runtime)
+    {
+        if (runtime == null)
+            Add(Path.Combine(AppContext.BaseDirectory, "native"), "native");
+        else
+        {
+            foreach (var entry in runtime.Entries)
+            {
+                if (entry.Name.Length == 0) continue;
+                string path = entry.FullName.Replace('\\', '/');
+                if (path.IndexOfAny([':', '\r', '\n', '\0']) >= 0 || path.Split('/').Any(part => part is "" or "." or ".."))
+                    throw new InvalidDataException($"Invalid runtime entry: {path}");
+                files.Add("native/" + path, new Source(null, entry));
+            }
+        }
+        if (!files.ContainsKey("native/runtime/CMakeLists.txt") ||
+            !files.ContainsKey("native/runtime/core/dn2cpp_core.h") ||
+            !files.ContainsKey("native/LICENSE") ||
+            files.Keys.Any(p => Path.GetFileName(p).StartsWith("dn2cpp_interp", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidDataException("The AOT runtime package is incomplete or contains interpreter sources.");
+
+        foreach (var (path, source) in files.ToArray())
+        {
+            const string folder = "runfiles/licenses/";
+            string name = Path.GetFileName(path);
+            if (path == "native/LICENSE")
+                files.Add(folder + "dn2cpp.txt", source);
+            else if (path.StartsWith("native/notices/", StringComparison.Ordinal))
+                files.Add(folder + name, source);
+            else if (path.StartsWith("native/third_party/", StringComparison.Ordinal) &&
+                (name.StartsWith("LICENSE", StringComparison.OrdinalIgnoreCase) ||
+                 name.StartsWith("COPYING", StringComparison.OrdinalIgnoreCase) ||
+                 name.Contains("NOTICE", StringComparison.OrdinalIgnoreCase)))
+                files.Add(folder + path["native/third_party/".Length..], source);
+        }
+    }
+
+    internal void Add(string source, string relative)
+    {
+        string name = relative.Replace(Path.DirectorySeparatorChar, '/');
+        if (name.IndexOfAny(['\n', '\r', '\\']) >= 0)
+            throw new InvalidDataException($"Cannot encode filename: {name}");
+        var flags = File.GetAttributes(source);
+        if ((flags & FileAttributes.ReparsePoint) != 0)
+            throw new IOException($"Cannot package a link or reparse point: {source}");
+        if ((flags & FileAttributes.Directory) == 0)
+        {
+            if (!files.TryAdd(name, new Source(source, null))) throw new IOException($"Duplicate project file: {name}");
+            return;
+        }
+        foreach (string child in Directory.EnumerateFileSystemEntries(source))
+            Add(child, Path.Combine(name, Path.GetFileName(child)));
+    }
+
+    internal void Write(string folder, string? archive)
+    {
+        using var zip = archive == null ? null : ZipFile.Open(archive, ZipArchiveMode.Create);
+        Stream Create(string name, string? original)
+        {
+            if (zip != null)
+            {
+                var entry = zip.CreateEntry(name, CompressionLevel.Fastest);
+                entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                return entry.Open();
+            }
+            string path = Path.GetFullPath(name, folder);
+            // The generator already wrote these files into the staging tree.
+            if (path == original) return Stream.Null;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+
+        byte[] buffer = new byte[128 * 1024];
+        var sums = new StringBuilder();
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (string name in files.Keys.Order(StringComparer.Ordinal))
+        {
+            var source = files[name];
+            using var input = source.Open();
+            using var output = Create(name, source.FileName);
+            int n;
+            while ((n = input.Read(buffer)) > 0)
+            {
+                hash.AppendData(buffer, 0, n);
+                output.Write(buffer, 0, n);
+            }
+            sums.Append(Convert.ToHexStringLower(hash.GetHashAndReset())).Append("  ").Append(name).Append('\n');
+        }
+        using var manifest = Create("SHA256SUMS", null);
+        manifest.Write(Encoding.UTF8.GetBytes(sums.ToString()));
+    }
+}

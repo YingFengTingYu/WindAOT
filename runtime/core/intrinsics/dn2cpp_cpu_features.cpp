@@ -47,12 +47,9 @@ constexpr Dn2CppCpuFeatureInfo g_features[] = {
 };
 constexpr int g_feature_count = (int)(sizeof(g_features) / sizeof(g_features[0]));
 
-constexpr uint64_t dn2cpp_cpu_all_bits()
+constexpr uint64_t dn2cpp_cpu_all_bits(int i = 0)
 {
-    uint64_t all = 0;
-    for (int i = 0; i < g_feature_count; i++)
-        all |= g_features[i].bit;
-    return all;
+    return i == g_feature_count ? 0 : g_features[i].bit | dn2cpp_cpu_all_bits(i + 1);
 }
 constexpr uint64_t g_all_bits = dn2cpp_cpu_all_bits();
 

@@ -1,5 +1,7 @@
 # DnZlib
 
+> The `gates/` commands below refer to the [upstream dn2cpp test suite](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d/gates). Use the scripts in `evaluation/` for this port.
+
 A complete, from-scratch **Pure C#** reimplementation of [zlib](https://github.com/madler/zlib)
 (RFC 1950/1951/1952) targeting `net11.0`, with an `unsafe`/pointer-based, SIMD-accelerated
 internal implementation. No P/Invoke, no native dependencies — including its lowest-level API,

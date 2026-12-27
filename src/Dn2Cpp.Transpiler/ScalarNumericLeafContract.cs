@@ -10,15 +10,18 @@ internal static class ScalarNumericLeafContract
 {
     private static bool IsInt32Leaf(string name) => name is "Sign" or "IsEvenInteger" or "IsOddInteger";
 
+    private static bool IsCharLeaf(string name) => name is "IsAsciiHexDigitUpper" or "IsAsciiHexDigitLower";
+
     private static bool IsFloatingPointLeaf(string name) => name is "get_Exponent" or "get_Significand"
         or "get_BiasedExponent" or "get_TrailingSignificand"
         or "ExtractBiasedExponentFromBits" or "ExtractTrailingSignificandFromBits";
 
-    internal static bool IsName(string name) => IsInt32Leaf(name) || IsFloatingPointLeaf(name);
+    internal static bool IsName(string name) => IsInt32Leaf(name) || IsFloatingPointLeaf(name) || IsCharLeaf(name);
 
     internal static bool IsCandidate(string? owner, string name) => owner switch
     {
         "System.Int32" => IsInt32Leaf(name),
+        "System.Char" => IsCharLeaf(name),
         "System.Decimal" => name == "get_Exponent",
         "System.Single" or "System.Double" => IsFloatingPointLeaf(name),
         _ => false,
@@ -30,13 +33,13 @@ internal static class ScalarNumericLeafContract
         IsInstance(name)
             ? (owner == "System.Decimal" ? MethodAttributes.Private : MethodAttributes.Assembly)
                 | MethodAttributes.HideBySig | MethodAttributes.SpecialName
-            : (owner == "System.Int32" ? MethodAttributes.Public : MethodAttributes.Assembly)
+            : (owner is "System.Int32" or "System.Char" ? MethodAttributes.Public : MethodAttributes.Assembly)
                 | MethodAttributes.Static | MethodAttributes.HideBySig;
 
     internal static PrimitiveTypeCode Result(string owner, string name) => name switch
     {
         "Sign" => PrimitiveTypeCode.Int32,
-        "IsEvenInteger" or "IsOddInteger" => PrimitiveTypeCode.Boolean,
+        "IsEvenInteger" or "IsOddInteger" or "IsAsciiHexDigitUpper" or "IsAsciiHexDigitLower" => PrimitiveTypeCode.Boolean,
         "get_Exponent" => owner == "System.Double" ? PrimitiveTypeCode.Int16 : PrimitiveTypeCode.SByte,
         "get_BiasedExponent" or "ExtractBiasedExponentFromBits" =>
             owner == "System.Single" ? PrimitiveTypeCode.Byte : PrimitiveTypeCode.UInt16,
@@ -46,6 +49,7 @@ internal static class ScalarNumericLeafContract
     internal static PrimitiveTypeCode Parameter(string owner) => owner switch
     {
         "System.Int32" => PrimitiveTypeCode.Int32,
+        "System.Char" => PrimitiveTypeCode.Char,
         "System.Single" => PrimitiveTypeCode.UInt32,
         _ => PrimitiveTypeCode.UInt64,
     };
@@ -67,7 +71,14 @@ internal static class ScalarNumericLeafContract
             || !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Private.CoreLib")) return false;
         var method = reader.GetMethodDefinition(handle);
         var type = reader.GetTypeDefinition(method.GetDeclaringType());
-        string simple = owner switch { "System.Int32" => "Int32", "System.Single" => "Single", "System.Double" => "Double", _ => "Decimal" };
+        string simple = owner switch
+        {
+            "System.Char" => "Char",
+            "System.Int32" => "Int32",
+            "System.Single" => "Single",
+            "System.Double" => "Double",
+            _ => "Decimal",
+        };
         if (!reader.StringComparer.Equals(type.Namespace, "System") || !reader.StringComparer.Equals(type.Name, simple)
             || !type.GetDeclaringType().IsNil || type.GetGenericParameters().Count != 0
             || (type.Attributes & (TypeAttributes.Interface | TypeAttributes.Abstract | TypeAttributes.Sealed)) != TypeAttributes.Sealed

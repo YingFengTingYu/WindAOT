@@ -14,10 +14,11 @@ internal static class Program
             if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
             {
                 Console.WriteLine("Usage: ildiet <assembly.dll> [-r <reference.dll>] --link-xml <file> [-o <directory>] [--project-root <directory>] [--link-feature <com|sre|remoting>] [--work-budget <n>] [--ildiet-skip-assembly <name>] [--stripping-level high|medium|low]");
-                Console.WriteLine("       ildiet --request <request.xml> --result <result.xml> [--work-budget <n>]");
+                Console.WriteLine("       ildiet --request <request.xml> --result <result.xml> [--work-budget <n>] [--no-output-path]");
                 return args.Length == 0 ? 1 : 0;
             }
             var request = new DietRequest();
+            bool showOutputPath = true;
             string? requestPath = null;
             string? resultPath = null;
             string? directInputOption = null;
@@ -48,6 +49,7 @@ internal static class Program
                     case "--link-feature": request.Features.Add(Value()); break;
                     case "--ildiet-skip-assembly": request.SkipAssemblies.Add(Value()); break;
                     case "--work-budget": request.WorkBudget = DietRequest.ParseWorkBudget(Value()); break;
+                    case "--no-output-path": showOutputPath = false; break;
                     case "--stripping-level": request.StrippingLevel = DietRequest.ParseStrippingLevel(Value()); break;
                     default:
                         if (args[i].StartsWith('-') || request.Input.Length != 0)
@@ -55,7 +57,7 @@ internal static class Program
                         request.Input = args[i];
                         break;
                 }
-                if (argument is not ("--request" or "--result" or "--work-budget"))
+                if (argument is not ("--request" or "--result" or "--work-budget" or "--no-output-path"))
                     directInputOption ??= argument;
             }
             if (requestPath is not null)
@@ -71,7 +73,7 @@ internal static class Program
             }
             if (request.Input.Length == 0) throw new NotSupportedException("an input assembly is required");
             using var diet = new AssemblyDiet(request);
-            diet.Run(resultPath);
+            diet.Run(resultPath, showOutputPath);
             return 0;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

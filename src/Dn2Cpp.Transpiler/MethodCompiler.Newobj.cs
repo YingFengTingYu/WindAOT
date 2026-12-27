@@ -97,11 +97,20 @@ internal sealed partial class MethodCompiler
             EmitNativeImplCall(callee, implementation);
             return;
         }
+        // Preserve explicit native bindings and CoreLib's signed input checks.
+        if (CoreIntrinsics.IsCoreClrPressureImport(callee) && _c.IsAbsentCoreClrQCall(callee))
+        {
+            _c.NoteBoundary(Method, "gc", pinv.ModuleName, pinv.EntryPoint);
+            string amount = Cast(Pop(), "uint64_t");
+            Emit($"dn2cpp_gc_note_external({amount}, {(callee.Name == "_AddMemoryPressure" ? "true" : "false")});");
+            return;
+        }
         string? refusal = _c.IsAbsentGlobalizationImport(callee)
             ? Compilation.AbsentGlobalizationImportMessage(pinv)
             : _c.IsAbsentCoreClrQCall(callee) ? Compilation.AbsentCoreClrQCallMessage(pinv) : null;
         if (refusal is not null)
         {
+            _c.NoteBoundary(Method, "native-throw", pinv.ModuleName, pinv.EntryPoint);
             PopArgs(callee, hasThis: !callee.IsStatic);
             Emit("dn2cpp_throw_platform_not_supported(\"" + refusal + "\");");
             var returnType = callee.Signature.ReturnType;
@@ -120,9 +129,8 @@ internal sealed partial class MethodCompiler
         // AArch64 AAPCS) there is exactly one C calling convention, and.NET on Unix
         // collapses Cdecl/StdCall/ThisCall/FastCall/Winapi to that single platform
         // default — the x86 register/cleanup distinctions only exist on 32-bit Windows.
-        // So every CallingConvention is accepted and lowered identically to the cdecl
-        // extern "C" call below; the one carve-out is Windows-specific stdcall name
-        // decoration / the 32-bit stdcall ABI, which has no target here.
+        // For direct imports on MSVC x86, CppEmitter.EmitX86Import supplies
+        // the convention on the declaration and decorates the linker alias.
 
         var ret = callee.Signature.ReturnType;
         var pts = callee.Signature.ParameterTypes;
@@ -171,6 +179,7 @@ internal sealed partial class MethodCompiler
                         : $"parameter {i} of type {pts[i]} is not marshallable — non-blittable array/struct or object marshalling is not supported yet"));
 
         bool direct = _c.IsDirectPInvoke(callee);
+        _c.NoteBoundary(Method, direct ? "native-direct" : "native-lazy", pinv.ModuleName, pinv.EntryPoint);
         // Only static-link imports need an extern declaration and link manifest.
         if (direct)
             _c.PInvokeCalls.Add(callee);
@@ -199,12 +208,19 @@ internal sealed partial class MethodCompiler
         // back into the managed location after the call — string fields decoded with the
         // free-only-if-replaced discipline (via the snapshot), blittable fields copied.
         var structMarshalWritebacks = new List<(string name, string nloc, string mptr, string insnap)>();
+        List<HandleBorrow>? handles = null;
         var args = new string[pts.Length];
         for (int i = pts.Length - 1; i >= 0; i--)
         {
             var e = Pop();
             var ma = Ma(i);
-            if (pts[i].Kind == TypeKind.Class && pts[i].Class!.IsDelegate
+            if (CppTypes.IsBorrowedHandle(pts[i]))
+            {
+                var borrow = PrepareBorrow(e, CppTypes.IsWaitHandle(pts[i]));
+                (handles ??= new()).Add(borrow);
+                args[i] = borrow.Raw;
+            }
+            else if (pts[i].Kind == TypeKind.Class && pts[i].Class!.IsDelegate
                 && CppTypes.IsBlittableCallbackDelegate(pts[i]))
             {
                 // A managed delegate -> a native C function pointer, routed through the
@@ -460,11 +476,13 @@ internal sealed partial class MethodCompiler
             Emit($"{fp} = {cache}.load(std::memory_order_acquire);");
             Emit($"if ({fp} == nullptr) {{");
             int searchPath = pinv.DefaultDllImportSearchPath.GetValueOrDefault();
+            int spelling = (pinv.ImportAttributes & System.Reflection.MethodImportAttributes.ExactSpelling) != 0
+                ? 0 : charUnicode ? 1 : 2;
             string resolved = NewTemp("void*");
             string expected = NewTemp("void*");
             Emit($"    {resolved} = dn2cpp_pinvoke_resolve(\"{CppString(pinv.ModuleName)}\", "
                 + $"\"{CppString(pinv.EntryPoint)}\", \"{CppString(callee.Module.AssemblyName)}\", "
-                + $"{(pinv.DefaultDllImportSearchPath.HasValue ? 1 : 0)}, {searchPath});");
+                + $"{(pinv.DefaultDllImportSearchPath.HasValue ? 1 : 0)}, {searchPath}, {spelling});");
             Emit($"    {expected} = nullptr;");
             Emit($"    if ({cache}.compare_exchange_strong({expected}, {resolved}, "
                 + "std::memory_order_acq_rel, std::memory_order_acquire))");
@@ -472,7 +490,14 @@ internal sealed partial class MethodCompiler
             Emit("    else");
             Emit($"        {fp} = {expected};");
             Emit("}");
-            call = $"((({nativeRet} (*)({nativeParams})){fp})({string.Join(", ", args)}))";
+            string convention = (pinv.ImportAttributes & MethodImportAttributes.CallingConventionMask) switch
+            {
+                MethodImportAttributes.CallingConventionCDecl => "DN2CPP_WIN32_CDECL ",
+                MethodImportAttributes.CallingConventionWinApi or MethodImportAttributes.CallingConventionStdCall =>
+                    "DN2CPP_WIN32_STDCALL ",
+                _ => ""
+            };
+            call = $"((({nativeRet} ({convention}*)({nativeParams})){fp})({string.Join(", ", args)}))";
         }
 
         // SetLastError=true: capture the platform error (errno on POSIX, GetLastError() on
@@ -506,7 +531,14 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_marshalout_{name}(&{nloc}, {mptr}, &{insnap});");
         }
 
-        if (setLastError || sbWritebacks.Count > 0 || byrefStrWritebacks.Count > 0
+        if (handles is not null || CppTypes.IsFileHandle(ret))
+        {
+            call = EmitHandleCall(ret, call, handles, setLastError, charUnicode, retMa);
+            EmitPostCallWritebacks();
+            if (ret.IsVoid)
+                return;
+        }
+        else if (setLastError || sbWritebacks.Count > 0 || byrefStrWritebacks.Count > 0
             || charArrWritebacks.Count > 0 || strArrWritebacks.Count > 0
             || structMarshalWritebacks.Count > 0)
         {
@@ -734,6 +766,16 @@ internal sealed partial class MethodCompiler
                 .DecodeMethodSignature(_c.SigProvider, _method.Context)
             : _reader.GetMethodDefinition((MethodDefinitionHandle)handle)
                 .DecodeSignature(_c.SigProvider, _method.Context);
+
+    private void EmitDateTimeManagedConstructor(EntityHandle handle, string kind)
+    {
+        var constructor = handle.Kind == HandleKind.MethodDefinition
+            ? ResolveMethodDef((MethodDefinitionHandle)handle)
+            : _c.ResolveMemberRefMethod(_module, (MemberReferenceHandle)handle, _method.Context);
+        if (constructor.Name != ".ctor" || !CoreIntrinsics.IsDateTimeManagedBody(constructor))
+            throw new NotSupportedException($"{kind} constructor requires its exact CoreLib declaration");
+        EmitDateTimeManagedConstructor(constructor);
+    }
 
     /// <summary>Map a ThreadLocal&lt;T&gt; element type to the (kind, type-info, boxing
     /// size, factory thunk) the runtime threadlocal helpers need. kind: 0=reference,
@@ -1279,10 +1321,10 @@ internal sealed partial class MethodCompiler
             Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_rwlock_new({policy})");
             return;
         }
-        // new ParallelOptions() — the parameterless ctor only (it has no others).
-        // CancellationToken/TaskScheduler stay default (a get/set on them is a carve-out,
-        // raised loudly in TryEmitConcurrentIntrinsic).
+        // A CoreLib-only load set has no Parallel assembly. Its external
+        // fallback stores just the degree. Loaded options use their real IL.
         if (NewobjTypeName(handle) == "System.Threading.Tasks.ParallelOptions"
+            && Comp.DeclaringDefinitionOf(Module, handle) is null
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
         {
             Push(StackKind.Ref, "Dn2CppObject*", "dn2cpp_parallel_options_new()");
@@ -1321,6 +1363,25 @@ internal sealed partial class MethodCompiler
                 tmSig.ParameterTypes[2], tmSig.ParameterTypes[3]);
             Push(StackKind.Ref, "Dn2CppObject*",
                 $"dn2cpp_timer_new((Dn2CppObject*)({cb.Expr}), (Dn2CppObject*)({state.Expr}), {dueMs}, {periodMs})");
+            return;
+        }
+        // Keep PeriodicTimer's validation, signal coalescing, cancellation
+        // and disposal in CoreLib. Only the queue supplying ticks is native.
+        if (_method.DeclaringClass.FullName == "System.Threading.PeriodicTimer"
+            && handle.Kind == HandleKind.MethodDefinition
+            && CoreIntrinsics.IsPeriodicTimerBackend(_method, ResolveMethodDef((MethodDefinitionHandle)handle)))
+        {
+            if (ConstIntOf(Pop()) != 0)
+                throw new NotSupportedException("PeriodicTimer requires a timer without ExecutionContext flow.");
+            var period = Pop();
+            var due = Pop();
+            var state = Pop();
+            var callback = Pop();
+            _c.NoteIntrinsicInterfaces("System.TimeProvider+SystemTimeProviderTimer");
+            var timerParameters = DecodeCtorSignature(handle).ParameterTypes;
+            var (dueMs, periodMs) = CheckedTimerMs(due, period, timerParameters[2], timerParameters[3]);
+            Push(StackKind.Ref, "Dn2CppObject*",
+                $"dn2cpp_timeprovider_timer_new((Dn2CppObject*)({callback.Expr}), (Dn2CppObject*)({state.Expr}), {dueMs}, {periodMs})");
             return;
         }
         // TimeProvider.System.CreateTimer constructs CoreLib's private adapter with
@@ -1574,6 +1635,18 @@ internal sealed partial class MethodCompiler
                 ? _reader.GetMemberReference((MemberReferenceHandle)handle)
                     .DecodeMethodSignature(_c.SigProvider, _method.Context).ParameterTypes
                 : ResolveMethodDef((MethodDefinitionHandle)handle).Signature.ParameterTypes;
+            if (ciParams is [{ IsString: true }, { IsString: true }])
+            {
+                if (_method.Name != "GetCultureInfo" || !CoreIntrinsics.IsCultureIdentityBody(_method)
+                    || handle.Kind != HandleKind.MethodDefinition
+                    || ResolveMethodDef((MethodDefinitionHandle)handle).DeclaringClass != _method.DeclaringClass)
+                    throw new NotSupportedException("Alternate culture construction requires the CoreLib cache factory.");
+                string alt = Cast(Pop(), "Dn2CppString*");
+                string primary = Cast(Pop(), "Dn2CppString*");
+                Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", $"dn2cpp_culture_new_alt({primary}, {alt})");
+                Top = Top with { StaticType = _method.Signature.ReturnType };
+                return;
+            }
             string useUserOverride = "true";
             for (int i = ciParams.Length - 1; i >= 1; i--)
             {
@@ -1637,12 +1710,7 @@ internal sealed partial class MethodCompiler
             var signature = DecodeCtorSignature(handle);
             if (CoreIntrinsics.IsPotentialDateTimeManagedConstructor(signature))
             {
-                var constructor = handle.Kind == HandleKind.MethodDefinition
-                    ? ResolveMethodDef((MethodDefinitionHandle)handle)
-                    : _c.ResolveMemberRefMethod(_module, (MemberReferenceHandle)handle, _method.Context);
-                if (!CoreIntrinsics.IsDateTimeManagedBody(constructor))
-                    throw new NotSupportedException("DateTime private constructor requires its exact CoreLib declaration");
-                EmitDateTimeManagedConstructor(constructor);
+                EmitDateTimeManagedConstructor(handle, "DateTime private");
                 return;
             }
             Push(StackKind.Struct, "Dn2CppDateTime", EmitDateTimeCtorExpr(signature));
@@ -1656,8 +1724,14 @@ internal sealed partial class MethodCompiler
         if (NewobjTypeName(handle) == "System.DateTimeOffset"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
         {
-            Push(StackKind.Struct, "Dn2CppDateTimeOffset",
-                EmitDateTimeOffsetCtorExpr(DecodeCtorSignature(handle)));
+            var signature = DecodeCtorSignature(handle);
+            if (signature.ParameterTypes.Length == 9 && signature.ParameterTypes[7] is
+                { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
+            {
+                EmitDateTimeManagedConstructor(handle, "DateTimeOffset microsecond");
+                return;
+            }
+            Push(StackKind.Struct, "Dn2CppDateTimeOffset", EmitDateTimeOffsetCtorExpr(signature));
             return;
         }
         // new DateOnly(year, month, day) — intrinsic value type, newobj expression form.
@@ -1992,6 +2066,11 @@ internal sealed partial class MethodCompiler
             _ => throw new NotSupportedException(
                 $"newobj of external type {NewobjTypeName(handle)} is not supported yet"),
         };
+        EmitResolvedConstruction(ctor, insn.Token);
+    }
+
+    private void EmitResolvedConstruction(MethodInfo ctor, int token)
+    {
         var cls = ctor.DeclaringClass;
 
         if (CoreIntrinsics.IsRuntimeTypeHandleConstructor(ctor))
@@ -2058,7 +2137,7 @@ internal sealed partial class MethodCompiler
             if (CoreIntrinsics.IsIntrinsicType(cls.FullName))
             {
                 string opaqueTi = CoreIntrinsics.RuntimeExceptionTypeInfo(cls.FullName)
-                    ?? throw UnresolvedRuntimeType("intrinsic exception construction", TypeDesc.MakeClass(cls), insn.Token);
+                    ?? throw UnresolvedRuntimeType("intrinsic exception construction", TypeDesc.MakeClass(cls), token);
                 string e = NewTemp("Dn2CppObject*");
                 Emit($"{e} = dn2cpp_exception_new({opaqueTi}, {message}, {inner});");
                 _stack.Add(new StackEntry(e, StackKind.Ref, "Dn2CppObject*",
@@ -2783,6 +2862,11 @@ internal sealed partial class MethodCompiler
         _c.NoteForceEmit(sc);
         foreach (var f in sc.Fields)
         {
+            if (!f.IsStatic && !f.IsLiteral && CppTypes.IsCallbackField(f.Type))
+            {
+                _c.MarshalFnPtrDelegates.Add(f.Type.Class!);
+                _c.NoteForceEmit(f.Type.Class!);
+            }
             if (f.IsStatic || f.IsLiteral || !CppTypes.IsByValArrayField(f))
                 continue;
             // The enumerable form, not the plain one: a precise handle without the SZArray

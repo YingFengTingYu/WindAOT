@@ -8,6 +8,7 @@
 
 #include "dn2cpp_core.h"
 #include "dn2cpp_cpu_features.h"
+#include "dn2cpp_wide_product.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -320,30 +321,23 @@ static inline void dn2cpp_isa_scatter(const X& x, Dn2CppVec<N>* item1, Dn2CppVec
 
 static inline uint64_t dn2cpp_isa_umulh64(uint64_t a, uint64_t b)
 {
-#if defined(__SIZEOF_INT128__)
+#if defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
     return (uint64_t)(((unsigned __int128)a * b) >> 64);
-#elif defined(_MSC_VER)
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_ARM64))
     return __umulh(a, b);
 #else
-    uint64_t a0 = (uint32_t)a, a1 = a >> 32, b0 = (uint32_t)b, b1 = b >> 32;
-    uint64_t p00 = a0 * b0, p01 = a0 * b1, p10 = a1 * b0, p11 = a1 * b1;
-    uint64_t mid = (p00 >> 32) + (uint32_t)p01 + (uint32_t)p10;
-    return p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+    return dn2cpp_unsigned_product(a, b).high;
 #endif
 }
 
 static inline int64_t dn2cpp_isa_smulh64(int64_t a, int64_t b)
 {
-#if defined(__SIZEOF_INT128__)
+#if defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
     return (int64_t)(((__int128)a * b) >> 64);
-#elif defined(_MSC_VER)
+#elif defined(_MSC_VER) && (defined(_M_X64) || defined(_M_ARM64))
     return __mulh(a, b);
 #else
-    // Unsigned high product corrected by the sign-extension terms.
-    uint64_t hi = dn2cpp_isa_umulh64((uint64_t)a, (uint64_t)b);
-    if (a < 0) hi -= (uint64_t)b;
-    if (b < 0) hi -= (uint64_t)a;
-    return (int64_t)hi;
+    return (int64_t)dn2cpp_signed_product(a, b).high;
 #endif
 }
 
@@ -356,29 +350,62 @@ static inline uint64_t dn2cpp_isa_udivrem128(uint64_t lo, uint64_t hi, uint64_t 
         dn2cpp_throw_divide_by_zero();
     if (hi >= divisor)
         dn2cpp_overflow();
-#if defined(__SIZEOF_INT128__)
+#if defined(__SIZEOF_INT128__) && !defined(DN2CPP_PORTABLE_WIDE)
     unsigned __int128 n = ((unsigned __int128)hi << 64) | lo;
     *rem = (uint64_t)(n % divisor);
     return (uint64_t)(n / divisor);
 #elif defined(_MSC_VER) && defined(_M_X64)
     return _udiv128(hi, lo, divisor, rem);
 #else
-    // Restoring division, one bit per step; hi < divisor keeps every partial
-    // remainder below 2*divisor, so the carry out of the shift is the only
-    // overflow to track.
-    uint64_t q = 0, r = hi;
-    for (int i = 63; i >= 0; --i)
+    if (hi == 0)
     {
-        uint64_t carry = r >> 63;
-        r = (r << 1) | ((lo >> i) & 1);
-        if (carry != 0 || r >= divisor)
-        {
-            r -= divisor;
-            q |= 1ull << i;
-        }
+        *rem = lo % divisor;
+        return lo / divisor;
     }
-    *rem = r;
-    return q;
+
+    // Normalize both operands. Because hi < divisor, no dividend bits
+    // are lost and the next quotient digit always fits in 32 bits.
+    unsigned shift = 0;
+    while ((divisor >> 56) == 0)
+    {
+        divisor <<= 8;
+        shift += 8;
+    }
+    while ((divisor >> 63) == 0)
+    {
+        divisor <<= 1;
+        ++shift;
+    }
+    if (shift != 0)
+    {
+        hi = (hi << shift) | (lo >> (64 - shift));
+        lo <<= shift;
+    }
+
+    // In base B = 2^32 the high divisor digit is at least B/2. The
+    // estimate is at most B+1, so even (B+1)*(B-1) fits in uint64_t.
+    const uint64_t top = divisor >> 32, bottom = (uint32_t)divisor;
+    const auto digit = [&](uint32_t next) -> uint64_t
+    {
+        uint64_t q = hi / top;
+        uint64_t r = ((hi % top) << 32) | next;
+        if (bottom != 0)
+        {
+            // A positive deficit is less than B^2, so at most two
+            // divisors are needed. Mask out a wrapped, nonpositive
+            // deficit. The final remainder is exact modulo 2^64.
+            const uint64_t product = q * bottom;
+            const uint64_t correction = uint64_t(product > r) * (1 + uint64_t(product - r > divisor));
+            q -= correction;
+            r += correction * divisor - product;
+        }
+        hi = r;
+        return q;
+    };
+    const uint64_t upper = digit((uint32_t)(lo >> 32));
+    const uint64_t lower = digit((uint32_t)lo);
+    *rem = hi >> shift;
+    return (upper << 32) | lower;
 #endif
 }
 

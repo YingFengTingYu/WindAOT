@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyName>windaot</AssemblyName>
+    <Version>0.3.0-preview.1</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Description>Build C++11 AOT applications from .NET executable assemblies with dn2cpp.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Dn2Cpp.Transpiler/Dn2Cpp.Transpiler.csproj" />
+    <ProjectReference Include="../Dn2Cpp.Runtime/Dn2Cpp.Runtime.csproj;../../internal/DnZlib/src/DnZlib/DnZlib.csproj;../../internal/DnBrotli/src/DnBrotli/DnBrotli.csproj;../../internal/DnZstd/src/DnZstd/DnZstd.csproj;../../internal/DnHttp/src/DnHttp/DnHttp.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Content"
+                      CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="../../runtime/CMakeLists.txt" Link="native/runtime/CMakeLists.txt" />
+    <Content Include="../../runtime/core/**/*" Exclude="../../runtime/core/dn2cpp_interp*"
+             Link="native/runtime/core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../runtime/cmake/**/*" Link="native/runtime/cmake/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../third_party/**/*" Link="native/third_party/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../LICENSE" Link="native/LICENSE" />
+    <Content Include="notices/*.txt" Link="native/notices/%(Filename)%(Extension)" />
+    <Content Include="templates/*" Link="templates/%(Filename)%(Extension)" />
+    <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="../../runtime/**/*;../../third_party/**/*;../../LICENSE;notices/*.txt"
+             CopyToPublishDirectory="Never" />
+  </ItemGroup>
+  <Import Project="../ILDiet.Companion.targets" />
+  <Target Name="PackageNativeSources" AfterTargets="Publish">
+    <ZipDirectory SourceDirectory="$(TargetDir)native" DestinationFile="$(PublishDir)windaot-runtime.zip" Overwrite="true" />
+  </Target>
+</Project>

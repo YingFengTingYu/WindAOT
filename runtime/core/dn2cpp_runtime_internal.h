@@ -97,7 +97,7 @@ void dn2cpp_isb_pool_release();
 // stays, so std::thread's ctor throws at runtime — an intended loud degrade.
 struct Dn2CppGCThread
 {
-    static inline thread_local bool active = false; // runtime-spawned, including dedicated timers and finalizers
+    static thread_local bool active; // runtime-spawned, including dedicated timers and finalizers
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
     bool registered = false;
 #endif

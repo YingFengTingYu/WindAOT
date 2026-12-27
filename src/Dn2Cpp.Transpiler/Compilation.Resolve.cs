@@ -423,6 +423,8 @@ internal sealed partial class Compilation
                     // pattern-matched: `is { }` on a non-nullable string would read as a
                     // null case that exists.
                     string msName = MethodSpecMethodName(module, ms);
+                    if (TryResolveWideConversionHelper(module, (MethodSpecificationHandle)handle, ctx, pn, msName) is { } helper)
+                        return helper;
                     if (CoreIntrinsics.IsIntrinsicType(pn)
                         // MemoryExtensions.Contains/IndexOf/SequenceEqual are emitted inline
                         // as a scalar loop; their real SIMD bodies pull in
@@ -477,7 +479,8 @@ internal sealed partial class Compilation
                         // primitives, so the row above misses them; their real body branches to
                         // TOther.TryConvertToTruncating (an InternalCall), so it is NOT an edge.
                         // Lowered inline to the sign/zero-extending widening.
-                        || CoreIntrinsics.MsInt128CreateConversion.Matches(pn, msName))
+                        || CoreIntrinsics.MsInt128CreateConversion.Matches(pn, msName)
+                            && ms.DecodeSignature(SigProvider, ctx) is [var source128] && CoreIntrinsics.CanWidenInteger128(source128))
                         return null;
                 }
                 // A generic method on a base-image type the patch converter never
@@ -808,6 +811,7 @@ internal sealed partial class Compilation
                     NoteObfuscationMethod(resolved);
                 if (resolved is not null
                     && (resolved.DeclaringClass.FullName == "System.Runtime.InteropServices.NativeLibrary"
+                        || CoreIntrinsics.IsCachedReflectionInvoker(resolved)
                         || CoreIntrinsics.IsCultureInfoBaseConstructor(resolved)
                         || mrName == "GetTypeCode" && CoreIntrinsics.PrimitiveGetTypeCodeOwner(mrParent) is not null)
                     && CoreIntrinsics.MdRuntimePrimitive.Matches(resolved))
@@ -1086,6 +1090,16 @@ internal sealed partial class Compilation
         // Non-generic static-abstract member: name+params+return resolves it directly.
         if (callee.Context.MethodArgs.Length == 0)
         {
+            // Decimal's explicit getters construct the exact 96-bit coefficient.
+            if (callee.Name is "get_E" or "get_Pi" or "get_Tau" && scc.FullName == "System.Decimal"
+                && callee.Module == scc.Module && callee.IsStatic && callee.IsAbstract
+                && GenericDefFullName(callee.DeclaringClass) == "System.Numerics.IFloatingPointConstants"
+                && callee.DeclaringClass.Context.TypeArgs is [var self] && self.Class == scc
+                && callee.Signature.ParameterTypes.Length == 0 && callee.Signature.ReturnType.Class == scc
+                && scc.ExplicitInterfaceImpls.TryGetValue(callee, out var constant)
+                && constant.Name == DecimalBinaryContract.ConstantPrefix + callee.Name
+                && CoreIntrinsics.IsDecimalBinaryBody(constant))
+                return constant;
             // An explicit static interface implementation ("static int IFoo<Bar>.M(…)")
             // carries the dotted metadata name, invisible to the SigKey scan below; its
             // .override row lands in ExplicitInterfaceImpls (PopulateMethodImpls), so
@@ -2875,7 +2889,7 @@ internal sealed partial class Compilation
     internal BranchLiveness? GetBranchLiveness(
         MethodInfo method, List<Instruction> instructions, MethodBodyBlock body) =>
         BranchLiveness.ComputeCached(method, instructions, body,
-            token => ConstFoldedCallTarget(method.Module, token),
+            token => ConstFoldedCallTarget(method, token),
             token => ClassifyTypeIdentityCall(method.Module, token),
             (left, right) => TypeEqualityVerdict(method.Module, left, right, method.Context));
 
@@ -2887,8 +2901,9 @@ internal sealed partial class Compilation
     /// is asked first and always wins; the platform-ISA fold only answers a
     /// <c>get_IsSupported</c> that table has no row for, so a row it gains by that
     /// name can never be shadowed.</summary>
-    private bool? ConstFoldedCallTarget(Module module, int token)
+    private bool? ConstFoldedCallTarget(MethodInfo caller, int token)
     {
+        var module = caller.Module;
         if (token == 0 || (uint)token >> 24 == 0x70)
             return null;
         var handle = SRME.EntityHandle(token);
@@ -2901,7 +2916,7 @@ internal sealed partial class Compilation
                 if (CoreIntrinsics.IsConstFoldedGetterName(name)
                     && MethodDefParentTypeName(module, h) is { } declType
                     && ConstFoldedGetter(declType, name) is { } folded)
-                    return folded;
+                    return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded);
                 if (module.FeatureGuardValue(h) is { } guard)
                     return guard;
                 // Only an exact CoreLib definition grants this capability verdict;
@@ -2919,7 +2934,7 @@ internal sealed partial class Compilation
                 if (CoreIntrinsics.IsConstFoldedGetterName(name)
                     && MemberRefParentTypeName(module, h) is { } declType
                     && ConstFoldedGetter(declType, name) is { } folded)
-                    return folded;
+                    return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded);
                 if (FeatureGuardReferenceValue(module, reference, name) is { } guard)
                     return guard;
                 return name == "get_IsSupported" ? PlatformIsaGetterFold(module, handle) : null;

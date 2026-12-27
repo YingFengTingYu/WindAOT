@@ -82,7 +82,7 @@ Dn2CppObject* dn2cpp_default_equality_comparer(const Dn2CppTypeInfo* comparerTyp
                                                const Dn2CppTypeInfo* nongenericInterface)
 {
     auto& bucket = g_default_equality_comparers[
-        (reinterpret_cast<uintptr_t>(genericInterface) >> 4) % std::size(g_default_equality_comparers)];
+        (reinterpret_cast<uintptr_t>(genericInterface) >> 4) % dn2cpp_array_count(g_default_equality_comparers)];
     if (auto* hit = dn2cpp_find_default_equality_comparer(
             bucket.load(std::memory_order_acquire), genericInterface))
         return hit;
@@ -242,7 +242,7 @@ void dn2cpp_set_interface_method_tables(const Dn2CppInterfaceMethodTable* tables
     auto** index = new const Dn2CppInterfaceMethodTable*[count];
     for (int32_t i = 0; i < count; ++i)
         index[i] = &tables[i];
-    std::sort(index, index + count, [](const auto* a, const auto* b) {
+    std::sort(index, index + count, [](const Dn2CppInterfaceMethodTable* a, const Dn2CppInterfaceMethodTable* b) {
         return reinterpret_cast<uintptr_t>(a->entries) < reinterpret_cast<uintptr_t>(b->entries);
     });
     g_interface_method_tables = index;
@@ -257,7 +257,7 @@ const Dn2CppInterfaceMethodTarget* dn2cpp_aot_interface_method_targets(const Dn2
     // maps occupy disjoint arrays (identical complete data can alias).
     const auto* const* begin = g_interface_method_tables;
     const auto* next = std::upper_bound(begin, begin + g_interface_method_table_count,
-        reinterpret_cast<uintptr_t>(row), [](uintptr_t address, const auto* table) {
+        reinterpret_cast<uintptr_t>(row), [](uintptr_t address, const Dn2CppInterfaceMethodTable* table) {
             return address < reinterpret_cast<uintptr_t>(table->entries);
         });
     if (next == begin)
@@ -536,7 +536,7 @@ extern const Dn2CppType dn2cpp_bool_type_obj;
 DN2CPP_NATIVE_TYPE_REFLECTION_ATTRS(dn2cpp_bool_type_reflection, DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE, dn2cpp_primflds_bool, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, nullptr, nullptr, {}, 0, DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
 static_assert(dn2cpp_bool_type_reflection_rows[0].ilAttrs == DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE
     && dn2cpp_bool_type_reflection_rows[0].eventCount == 0
-    && dn2cpp_bool_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
+    && dn2cpp_bool_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR, "runtime type attributes do not match the managed definition");
 const Dn2CppTypeInfo dn2cpp_bool_type =
     dn2cpp_ti_with_typeobject({ "System.Boolean", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 4, 0, (DN2CPP_TF_VALUETYPE | DN2CPP_TF_PRIMITIVE | DN2CPP_TF_SEALED), 0, 0, 0, dn2cpp_bool_type_reflection }, &dn2cpp_bool_type_obj);
 const Dn2CppType dn2cpp_bool_type_obj = { { &dn2cpp_type_type }, &dn2cpp_bool_type };
@@ -602,7 +602,14 @@ static Dn2CppObject* dn2cpp_nativeint_size_invoker(void* fn, Dn2CppObject*,
 }
 
 template<const Dn2CppTypeInfo& Owner>
-static const Dn2CppMethodInfo dn2cpp_nativeint_size_getter = {
+struct Dn2CppNativeSize
+{
+    static const Dn2CppMethodInfo getter;
+    static const Dn2CppPropInfo property;
+};
+
+template<const Dn2CppTypeInfo& Owner>
+const Dn2CppMethodInfo Dn2CppNativeSize<Owner>::getter = {
     "get_Size", &Owner, &dn2cpp_int32_type, {}, 0,
     DN2CPP_MTHA_PUBLIC | DN2CPP_MTHA_STATIC | DN2CPP_MTHA_SPECIALNAME, -1,
     reinterpret_cast<void*>(&dn2cpp_nativeint_get_size),
@@ -610,21 +617,21 @@ static const Dn2CppMethodInfo dn2cpp_nativeint_size_getter = {
     nullptr, 0x0896, 0, 0, 0, nullptr, nullptr, 0, 0, nullptr, 0, 1 };
 
 template<const Dn2CppTypeInfo& Owner>
-static constexpr Dn2CppPropInfo dn2cpp_nativeint_size_property = {
-    "Size", &Owner, &dn2cpp_int32_type, &dn2cpp_nativeint_size_getter<Owner>, {},
+const Dn2CppPropInfo Dn2CppNativeSize<Owner>::property = {
+    "Size", &Owner, &dn2cpp_int32_type, &Dn2CppNativeSize<Owner>::getter, {},
     DN2CPP_MTHA_PUBLIC | DN2CPP_MTHA_STATIC, {}, 0, 0 };
 
 extern const Dn2CppType dn2cpp_intptr_type_obj;
 DN2CPP_NATIVE_TYPE_REFLECTION_ATTRS(dn2cpp_intptr_type_reflection, DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE,
-    dn2cpp_primflds_intptr, 1, &dn2cpp_nativeint_size_getter<dn2cpp_intptr_type>, 1, 0, 0,
-    &dn2cpp_nativeint_size_property<dn2cpp_intptr_type>, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    dn2cpp_primflds_intptr, 1, &Dn2CppNativeSize<dn2cpp_intptr_type>::getter, 1, 0, 0,
+    &Dn2CppNativeSize<dn2cpp_intptr_type>::property, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 const Dn2CppTypeInfo dn2cpp_intptr_type =
     dn2cpp_ti_with_typeobject({ "System.IntPtr", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(intptr_t), 0, (DN2CPP_TF_VALUETYPE | DN2CPP_TF_PRIMITIVE | DN2CPP_TF_SEALED), 0, 0, 0, dn2cpp_intptr_type_reflection }, &dn2cpp_intptr_type_obj);
 const Dn2CppType dn2cpp_intptr_type_obj = { { &dn2cpp_type_type }, &dn2cpp_intptr_type };
 extern const Dn2CppType dn2cpp_uintptr_type_obj;
 DN2CPP_NATIVE_TYPE_REFLECTION_ATTRS(dn2cpp_uintptr_type_reflection, DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE,
-    dn2cpp_primflds_uintptr, 1, &dn2cpp_nativeint_size_getter<dn2cpp_uintptr_type>, 1, 0, 0,
-    &dn2cpp_nativeint_size_property<dn2cpp_uintptr_type>, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    dn2cpp_primflds_uintptr, 1, &Dn2CppNativeSize<dn2cpp_uintptr_type>::getter, 1, 0, 0,
+    &Dn2CppNativeSize<dn2cpp_uintptr_type>::property, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 const Dn2CppTypeInfo dn2cpp_uintptr_type =
     dn2cpp_ti_with_typeobject({ "System.UIntPtr", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(intptr_t), 0, (DN2CPP_TF_VALUETYPE | DN2CPP_TF_PRIMITIVE | DN2CPP_TF_SEALED), 0, 0, 0, dn2cpp_uintptr_type_reflection }, &dn2cpp_uintptr_type_obj);
 const Dn2CppType dn2cpp_uintptr_type_obj = { { &dn2cpp_type_type }, &dn2cpp_uintptr_type };
@@ -655,7 +662,7 @@ static constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_yield_awaiter
     dn2cpp_yield_awaiter_type_reflection_rows };
 static_assert(dn2cpp_yield_awaiter_type_reflection_rows[0].ilAttrs == DN2CPP_TA_NESTED_PUBLIC_SEQUENTIAL_VALUETYPE
     && dn2cpp_yield_awaiter_type_reflection_rows[0].eventCount == 0
-    && dn2cpp_yield_awaiter_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
+    && dn2cpp_yield_awaiter_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR, "runtime type attributes do not match the managed definition");
 const Dn2CppTypeInfo dn2cpp_yield_awaiter_type =
     dn2cpp_ti_with_typeobject({ "System.Runtime.CompilerServices.YieldAwaitable+YieldAwaiter", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppYieldAwaiter), 0, (DN2CPP_TF_VALUETYPE | DN2CPP_TF_SEALED | DN2CPP_TF_NOT_MARSHALABLE), 0, 0, 0, dn2cpp_yield_awaiter_type_reflection }, &dn2cpp_yield_awaiter_type_obj);
 const Dn2CppType dn2cpp_yield_awaiter_type_obj = { { &dn2cpp_type_type }, &dn2cpp_yield_awaiter_type };

@@ -1026,6 +1026,7 @@ internal static partial class CoreIntrinsics
             || IsCoreClrIntroducedMethodEnumeration(mi)
             || IsCoreClrMethodDescQuery(mi)
             || IsCoreClrJitCounter(mi)
+            || IsCachedReflectionInvoker(mi)
             || IsRuntimeConstructorInvokerMember(mi)
             || IsCoreClrFieldDescOperation(mi)
             || IsCoreClrCanonicalTypeComparison(mi)
@@ -1044,6 +1045,7 @@ internal static partial class CoreIntrinsics
             || IsRuntimeTypeHandleInterfaces(mi)
             || IsActivatorFrom(mi)
             || IsDefaultPrincipalAccessor(mi)
+            || IsProcessSerializationGuardAccessor(mi)
             || IsResourceFormatterAccessor(mi)
             || IsAppDomainExecuteAssembly(mi)
             || IsInteger128Checked(mi)
@@ -3304,6 +3306,19 @@ internal static partial class CoreIntrinsics
         && method.Signature is { Header.RawValue: 0, ParameterTypes.Length: 0,
             ReturnType: { Kind: TypeKind.SZArray, Element.Class.FullName: "System.Reflection.Assembly" } };
 
+    internal static bool IsCoreClrPressureImport(MethodInfo method)
+    {
+        if (method.DeclaringClass.FullName != "System.GC" ||
+            !method.IsPrivate || !method.IsStatic || !PiAbsentCoreClrQCall.Matches(method) ||
+            (method.Name, method.PInvoke!.RawEntryPoint) is not
+                (("_AddMemoryPressure", "GCInterface_AddMemoryPressure") or
+                 ("_RemoveMemoryPressure", "GCInterface_RemoveMemoryPressure")))
+            return false;
+        var sig = method.Signature;
+        return sig.Header.RawValue == 0 && sig.GenericParameterCount == 0 && sig.ReturnType.IsVoid
+            && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt64 }];
+    }
+
     // Public GetTotalMemory(bool) keeps its stabilization loop over this native query.
     internal static bool IsCoreClrGcMemoryQuery(MethodInfo method)
     {
@@ -3687,6 +3702,20 @@ internal static partial class CoreIntrinsics
         || IsDecimalBinaryBody(method)
         || IsPrimitiveWideConversionBody(method);
 
+    // Site-specific newobj boundary. Only the two CoreLib PeriodicTimer
+    // constructors immediately store this private backend as an ITimer.
+    internal static bool IsPeriodicTimerBackend(MethodInfo caller, MethodInfo ctor) =>
+        caller.Name == ".ctor" && caller.DeclaringClass.FullName == "System.Threading.PeriodicTimer"
+        && caller.Module.AssemblyName == "System.Private.CoreLib" && ctor.Module == caller.Module
+        && ctor.DeclaringClass.FullName == "System.Threading.TimerQueueTimer" && ctor.Name == ".ctor"
+        && !ctor.IsStatic && ctor.Signature.ParameterTypes is
+        [
+            { Class.FullName: "System.Threading.TimerCallback" }, { IsObject: true },
+            { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt32 },
+            { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt32 },
+            { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }
+        ];
+
     // Keep the BCL iterator factory and its state machine, including for ldftn.
     internal static bool IsConsumingEnumerable(ClassInfo owner, string name) =>
         name == "GetConsumingEnumerable" && owner.IntrinsicCppName == "Dn2CppBlockingCollection*"
@@ -3748,6 +3777,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsRuntimeTypeHandleInterfaces),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsActivatorFrom),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsDefaultPrincipalAccessor),
+        new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsProcessSerializationGuardAccessor),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsResourceFormatterAccessor),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsAppDomainExecuteAssembly),
         new(CallableBody.LoweringWrapper, extra: IsGen2GcCallbackRefusal),

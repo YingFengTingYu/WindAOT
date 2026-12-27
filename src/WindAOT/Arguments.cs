@@ -1,0 +1,112 @@
+namespace WindAOT;
+
+internal sealed class Arguments
+{
+    internal string Input { get; private set; } = "";
+    internal string? Output { get; private set; }
+    internal string? Report { get; private set; }
+    internal bool Archive { get; private set; }
+    internal bool Check { get; private set; }
+    internal bool Trim { get; private set; } = true;
+    internal bool Verbose { get; private set; }
+    internal bool CompactConsole { get; private set; }
+    internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
+    internal int Jobs { get; private set; } = 2;
+    internal string Target { get; private set; } = "auto";
+    internal string Platform => OperatingSystem.IsWindows() ? "windows" : "linux";
+    internal List<string> References { get; } = [];
+    internal List<string> Content { get; } = [];
+    internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
+
+    internal const string Usage = """
+        WindAOT 0.3 | dn2cpp | C++11
+        windaot <app.dll> --check [--report <new directory>]
+        windaot <app.dll> -o <new directory> [--content <directory or file>]
+        windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
+
+        -r, --reference <file|directory>   Add a managed assembly or search directory.
+        --target <architecture>           Require a matching native compiler at build time.
+        --platform <windows|linux>        Match the host framework used for conversion.
+        --reflection-root <type>          Keep reflection metadata. Repeatable.
+        --reflection-trim-level <mode>    aggressive (default), conservative, or none.
+        --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
+        --no-ildiet                       Skip the optional IL pre-trim pass.
+        --jobs <n>                        Maximum parallel code generation jobs (default 2).
+        --verbose                         Print detailed diagnostics.
+
+        References beside the input are resolved from its assembly dependencies.
+        Use .NET 11 on the target OS family, including WSL for Linux cross-builds.
+        The native project requires CMake and a C++ toolchain. No .NET runtime is shipped.
+        """;
+
+    internal static Arguments Parse(string[] args)
+    {
+        var result = new Arguments();
+        string? platform = null;
+        for (int i = 0; i < args.Length; i++)
+        {
+            string flag = args[i];
+            string Next()
+            {
+                if (++i >= args.Length || string.IsNullOrWhiteSpace(args[i]))
+                    throw new ArgumentException($"Missing value for {flag}.");
+                return args[i];
+            }
+            switch (flag)
+            {
+                case "--check": result.Check = true; break;
+                case "--no-ildiet": result.Trim = false; break;
+                case "--verbose": result.Verbose = true; break;
+                case "--compact-console": result.CompactConsole = true; break;
+                case "--reflection-trim-level":
+                    result.ReflectionPolicy = Next() switch
+                    {
+                        "aggressive" => Dn2Cpp.ReflectionTrimLevel.Aggressive,
+                        "conservative" => Dn2Cpp.ReflectionTrimLevel.Conservative,
+                        "none" => Dn2Cpp.ReflectionTrimLevel.None,
+                        _ => throw new ArgumentException("Use --reflection-trim-level aggressive, conservative or none.")
+                    };
+                    break;
+                case "--report" when result.Report is null: result.Report = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next())); break;
+                case "--output" or "-o" or "--windows-project" when result.Output is null:
+                    result.Archive = flag == "--windows-project";
+                    result.Output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next()));
+                    break;
+                case "--platform" when platform is null: platform = Next(); break;
+                case "--target" or "--arch": result.Target = Next(); break;
+                case "--cpp-standard":
+                    if (Next() != "11") throw new ArgumentException("Only C++11 is supported.");
+                    break;
+                case "--jobs":
+                    if (!int.TryParse(Next(), out int n) || n < 1) throw new ArgumentException("Use a positive job count.");
+                    result.Jobs = n;
+                    break;
+                case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
+                case "--reference" or "-r": result.References.Add(Path.GetFullPath(Next())); break;
+                case "--content": result.Content.Add(Path.GetFullPath(Next())); break;
+                default:
+                    if (result.Input.Length != 0 || flag.StartsWith('-'))
+                        throw new ArgumentException($"Unexpected argument '{flag}'. See --help.");
+                    result.Input = Path.GetFullPath(flag);
+                    break;
+            }
+        }
+        if (!File.Exists(result.Input)) throw new FileNotFoundException($"Missing input '{result.Input}'.");
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+            throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
+        if (platform != null && platform != result.Platform || result.Archive && result.Platform != "windows")
+            throw new ArgumentException("The target OS must match the .NET framework on the conversion host.");
+        if (result.CompactConsole && result.Platform != "windows")
+            throw new ArgumentException("--compact-console is only applicable to Windows.");
+        if (result.Target is not ("auto" or "x64" or "x86") &&
+            !(result.Platform == "linux" && result.Target is "arm32" or "arm64" or "ppc64" or "ppc64le"))
+            throw new ArgumentException($"Unsupported {result.Platform} target '{result.Target}'.");
+        if (result.Check && (result.Content.Count > 0 || result.Output != null))
+            throw new ArgumentException("For --check use --report instead of a project output or --content.");
+        if (!result.Check && result.Report != null)
+            throw new ArgumentException("--report requires --check.");
+        if (!result.Check && result.Output == null)
+            result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
+        return result;
+    }
+}

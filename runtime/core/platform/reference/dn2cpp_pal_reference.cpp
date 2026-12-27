@@ -31,7 +31,8 @@
 //     because the caller has no arm for "this did nothing", so weak and absent
 //     are indistinguishable from the call site.
 //   MAY-DEGRADE — executable_path (-1), run_process (-1), backtrace (0),
-//     default_locale_name (0),
+//     default_locale_name (0), user_ui_locale_name (0),
+//     numeric_fallback_locale_name (0),
 //     each returning its documented sentinel.
 //
 // dn2cpp_pal_console_write defaults to stdio, so a program built here behaves
@@ -248,6 +249,11 @@ int32_t dn2cpp_pal_default_locale_name(char* buf, size_t size)
     // invariant default is correct behaviour, merely not localised.
     (void)buf;
     (void)size;
+    return 0;
+}
+
+int32_t dn2cpp_pal_user_ui_locale_name(char*, size_t)
+{
     return 0;
 }
 

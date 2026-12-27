@@ -3,6 +3,7 @@
  * Copyright (c) 1991-1996 by Xerox Corporation.  All rights reserved.
  * Copyright (c) 1996-1999 by Silicon Graphics.  All rights reserved.
  * Copyright (C) 2007 Free Software Foundation, Inc
+ * Modified for dn2cpp to guard unallocated tables by their head pointers.
 
  * THIS MATERIAL IS PROVIDED AS IS, WITH ABSOLUTELY NO WARRANTY EXPRESSED
  * OR IMPLIED.  ANY USE IS AT YOUR OWN RISK.
@@ -123,7 +124,9 @@ STATIC void GC_grow_table(struct hash_chain_entry ***table,
     struct hash_chain_entry *p;
     signed_word log_old_size = *log_size_ptr;
     signed_word log_new_size = log_old_size + 1;
-    word old_size = log_old_size == -1 ? 0 : (word)1 << log_old_size;
+    /* A missing table has log_size == -1.  Check the allocation itself:
+       optimized MSVC x86 can drop a sentinel check on the shift count. */
+    word old_size = *table == NULL ? 0 : (word)1 << log_old_size;
     word new_size = (word)1 << log_new_size;
     /* FIXME: Power of 2 size often gets rounded up to one more page. */
     struct hash_chain_entry **new_table;
@@ -197,7 +200,7 @@ STATIC int GC_register_disappearing_link_inner(
     if (EXPECT(GC_find_leak, FALSE)) return GC_UNIMPLEMENTED;
     LOCK();
     GC_ASSERT(obj != NULL && GC_base_C(obj) == obj);
-    if (dl_hashtbl -> log_size == -1
+    if (dl_hashtbl -> head == NULL
         || dl_hashtbl -> entries > ((word)1 << dl_hashtbl -> log_size)) {
         GC_grow_table((struct hash_chain_entry ***)&dl_hashtbl -> head,
                       &dl_hashtbl -> log_size, &dl_hashtbl -> entries);
@@ -279,7 +282,7 @@ GC_INLINE struct disappearing_link *GC_unregister_disappearing_link_inner(
     size_t index;
 
     GC_ASSERT(I_HOLD_LOCK());
-    if (dl_hashtbl->log_size == -1)
+    if (dl_hashtbl->head == NULL)
         return NULL; /* prevent integer shift by a negative amount */
 
     index = HASH2(link, dl_hashtbl->log_size);
@@ -556,7 +559,7 @@ GC_API GC_await_finalize_proc GC_CALL GC_get_await_finalize_proc(void)
     word new_hidden_link;
 
     GC_ASSERT(I_HOLD_LOCK());
-    if (dl_hashtbl->log_size == -1)
+    if (dl_hashtbl->head == NULL)
         return GC_NOT_FOUND; /* prevent integer shift by a negative amount */
 
     /* Find current link.       */
@@ -709,7 +712,7 @@ STATIC void GC_register_finalizer_inner(void * obj,
 
     if (EXPECT(GC_find_leak, FALSE)) return;
     LOCK();
-    if (log_fo_table_size == -1
+    if (GC_fnlz_roots.fo_head == NULL
         || GC_fo_entries > ((word)1 << log_fo_table_size)) {
         GC_grow_table((struct hash_chain_entry ***)&GC_fnlz_roots.fo_head,
                       &log_fo_table_size, &GC_fo_entries);
@@ -873,7 +876,7 @@ GC_API void GC_CALL GC_register_finalizer_unreachable(void * obj,
   STATIC void GC_dump_finalization_links(
                                 const struct dl_hashtbl_s *dl_hashtbl)
   {
-    size_t dl_size = dl_hashtbl->log_size == -1 ? 0 :
+    size_t dl_size = dl_hashtbl->head == NULL ? 0 :
                                 (size_t)1 << dl_hashtbl->log_size;
     size_t i;
 
@@ -894,7 +897,7 @@ GC_API void GC_CALL GC_register_finalizer_unreachable(void * obj,
   GC_API void GC_CALL GC_dump_finalization(void)
   {
     struct finalizable_object * curr_fo;
-    size_t fo_size = log_fo_table_size == -1 ? 0 :
+    size_t fo_size = GC_fnlz_roots.fo_head == NULL ? 0 :
                                 (size_t)1 << log_fo_table_size;
     size_t i;
 
@@ -954,7 +957,7 @@ GC_API void GC_CALL GC_register_finalizer_unreachable(void * obj,
 #define ITERATE_DL_HASHTBL_BEGIN(dl_hashtbl, curr_dl, prev_dl) \
   { \
     size_t i; \
-    size_t dl_size = dl_hashtbl->log_size == -1 ? 0 : \
+    size_t dl_size = dl_hashtbl->head == NULL ? 0 : \
                                 (size_t)1 << dl_hashtbl->log_size; \
     GC_bool needs_barrier = FALSE; \
     GC_ASSERT(I_HOLD_LOCK()); \
@@ -1029,7 +1032,7 @@ GC_INNER void GC_finalize(void)
     struct finalizable_object * curr_fo, * prev_fo, * next_fo;
     ptr_t real_ptr;
     size_t i;
-    size_t fo_size = log_fo_table_size == -1 ? 0 :
+    size_t fo_size = GC_fnlz_roots.fo_head == NULL ? 0 :
                                 (size_t)1 << log_fo_table_size;
     GC_bool needs_barrier = FALSE;
 
@@ -1199,7 +1202,7 @@ GC_INNER void GC_finalize(void)
     int fo_size;
 
     GC_ASSERT(I_HOLD_LOCK());
-    fo_size = log_fo_table_size == -1 ? 0 : 1 << log_fo_table_size;
+    fo_size = GC_fnlz_roots.fo_head == NULL ? 0 : 1 << log_fo_table_size;
     GC_bytes_finalized = 0;
     for (i = 0; i < fo_size; i++) {
       struct finalizable_object * curr_fo = GC_fnlz_roots.fo_head[i];

@@ -847,7 +847,7 @@ static std::atomic<uint8_t> g_itf_row_hints[4096];
 static inline std::atomic<uint8_t>& dn2cpp_itf_row_hint(const Dn2CppTypeInfo* t, const Dn2CppTypeInfo* itf)
 {
     const uintptr_t mixed = reinterpret_cast<uintptr_t>(t) ^ (reinterpret_cast<uintptr_t>(itf) >> 3);
-    return g_itf_row_hints[(mixed >> 4) % std::size(g_itf_row_hints)];
+    return g_itf_row_hints[(mixed >> 4) % dn2cpp_array_count(g_itf_row_hints)];
 }
 
 // nullptr when the hinted row does not serve the pair; a relation-only row answers

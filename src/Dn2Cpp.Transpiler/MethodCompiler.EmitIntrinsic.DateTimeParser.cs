@@ -8,11 +8,12 @@ internal sealed partial class MethodCompiler
     private void EmitDateTimeManagedConstructor(MethodInfo constructor)
     {
         var arguments = PopArgs(constructor, hasThis: false);
-        string value = NewTemp("Dn2CppDateTime");
+        string type = CppTypes.Of(TypeDesc.MakeClass(constructor.DeclaringClass));
+        string value = NewTemp(type);
         Emit($"{value} = {{}};");
         arguments.Insert(0, $"&{value}");
         Emit($"{GuardEnteredCall(constructor, DirectCall(constructor, arguments))};");
         EmitByRefSlotFixups();
-        Push(StackKind.Struct, "Dn2CppDateTime", value);
+        Push(StackKind.Struct, type, value);
     }
 }

@@ -61,7 +61,7 @@ internal static partial class CoreIntrinsics
         byte code = definition.ReadByte();
         if (!DateTimeParserByte(ref reference, code)) return false;
         if (code == 0x10) return SameDateTimeManagedBlobType(ref definition, ref reference);
-        if (code == 0x11)
+        if (code is 0x11 or 0x12)
             return definition.TryReadCompressedInteger(out _)
                 && reference.TryReadCompressedInteger(out int token) && (token >> 2) != 0 && (token & 3) != 3;
         if (code == 0x15)
@@ -187,5 +187,7 @@ internal static partial class CoreIntrinsics
 
     internal static bool IsPotentialDateTimeManagedConstructor(MethodSignature<TypeDesc> signature) =>
         IsPotentialDateTimeLocalConstructor(signature)
+        || signature.ParameterTypes is [{ Class.FullName: "System.Runtime.Serialization.SerializationInfo" },
+            { Class.FullName: "System.Runtime.Serialization.StreamingContext" }]
         || signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt64 }];
 }

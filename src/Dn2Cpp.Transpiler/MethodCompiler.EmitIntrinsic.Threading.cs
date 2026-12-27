@@ -15,6 +15,24 @@ internal sealed partial class MethodCompiler
     {
         switch (declType, name)
         {
+            case ("System.Threading.ThreadPool", "RegisterWaitForSingleObject" or "UnsafeRegisterWaitForSingleObject")
+                when !sig.Header.IsInstance && sig.GenericParameterCount == 0
+                    && sig.ReturnType.Class?.FullName == "System.Threading.RegisteredWaitHandle"
+                    && sig.ParameterTypes is [{ } wait, { } callback, { Primitive: PrimitiveTypeCode.Object },
+                        { } timeout, { Primitive: PrimitiveTypeCode.Boolean }]
+                    && (wait.Class?.FullName ?? wait.ExternalName) == "System.Threading.WaitHandle"
+                    && (callback.Class?.FullName ?? callback.ExternalName) == "System.Threading.WaitOrTimerCallback"
+                    && (timeout.Primitive is PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 or PrimitiveTypeCode.Int64
+                        || IsTimeSpan(timeout)):
+            {
+                var arguments = new StackEntry[sig.ParameterTypes.Length];
+                for (int i = arguments.Length - 1; i >= 0; --i) arguments[i] = Pop();
+                foreach (var argument in arguments) Emit($"(void)({argument.Expr});");
+                NoteReferenceClass(sig.ReturnType);
+                Emit($"dn2cpp_throw_platform_not_supported(\"ThreadPool.{name}: registered wait callbacks are not supported\");");
+                Push(StackKind.Ref, CppTypes.Of(sig.ReturnType), "nullptr"); // unreachable stack shape
+                return true;
+            }
             // CoreLib's public GC TimeSpan overloads share WaitHandle's timeout
             // conversion. Reuse the established truncation and bounds contract.
             case ("System.Threading.WaitHandle", "ToTimeoutMilliseconds")
@@ -302,6 +320,23 @@ internal sealed partial class MethodCompiler
             {
                 var th = Pop();
                 Push(StackKind.I4, "int32_t", $"dn2cpp_thread_get_background({Cast(th, "Dn2CppThread*")})");
+                return true;
+            }
+            case ("System.Threading.Thread", "get_Priority" or "GetApartmentState")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                string op = name == "get_Priority" ? "priority" : "apartment";
+                string thread = Cast(Pop(), "Dn2CppThread*");
+                Push(StackKind.I4, "int32_t", $"dn2cpp_thread_{op}({thread}, false, 0)");
+                return true;
+            }
+            case ("System.Threading.Thread", "set_Priority" or "SetApartmentState")
+                when sig.Header.IsInstance && sig.ReturnType.IsVoid && sig.ParameterTypes.Length == 1:
+            {
+                string op = name == "set_Priority" ? "priority" : "apartment";
+                string value = Cast(Pop(), "int32_t");
+                string thread = Cast(Pop(), "Dn2CppThread*");
+                Emit($"dn2cpp_thread_{op}({thread}, true, {value});");
                 return true;
             }
             case ("System.Threading.Thread", "set_IsBackground"):

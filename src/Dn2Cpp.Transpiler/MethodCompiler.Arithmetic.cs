@@ -1587,18 +1587,18 @@ internal sealed partial class MethodCompiler
         if (arr.CppType == "Dn2CppMDArray*")
         {
             Emit($"{{ Dn2CppMDArray* __md = ({Cast(arr, "Dn2CppMDArray*")}); " +
-                 $"std::memcpy(__md->data, {src}, (size_t)dn2cpp_md_total_length(__md) * __md->elemSize); }}");
+                 $"dn2cpp_copy_ordered(__md->data, {src}, (size_t)dn2cpp_md_total_length(__md), __md->elemSize); }}");
             return;
         }
         switch (ArrRepOfCppType(arr.CppType))
         {
             case ArrRep.I4:
-                Emit($"std::memcpy(({Cast(arr, "Dn2CppArrayI4*")})->data, {src}, " +
-                     $"(size_t)((Dn2CppArray*)({arr.Expr}))->length * sizeof(int32_t));");
+                Emit($"dn2cpp_copy_ordered(({Cast(arr, "Dn2CppArrayI4*")})->data, {src}, " +
+                     $"(size_t)((Dn2CppArray*)({arr.Expr}))->length, sizeof(int32_t));");
                 return;
             default:
                 Emit($"{{ Dn2CppArrayN* __ia = ({Cast(arr, "Dn2CppArrayN*")}); " +
-                     $"std::memcpy(__ia->data, {src}, (size_t)__ia->length * __ia->elemSize); }}");
+                     $"dn2cpp_copy_ordered(__ia->data, {src}, (size_t)__ia->length, __ia->elemSize); }}");
                 return;
         }
     }

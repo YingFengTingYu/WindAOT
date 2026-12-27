@@ -421,6 +421,11 @@ internal sealed partial class MethodCompiler
     /// runtime plumbing, so there is nothing worth falling through to.</para></summary>
     private void EmitRuntimePrimitive(MethodInfo callee)
     {
+        if (CoreIntrinsics.IsCachedReflectionInvoker(callee))
+        {
+            EmitCachedReflectionInvoker(callee);
+            return;
+        }
         if (CoreIntrinsics.IsLoadedAssemblyQuery(callee))
         {
             // Each query owns its typed snapshot. Elements share identity with
@@ -561,7 +566,7 @@ internal sealed partial class MethodCompiler
             var result = callee.Signature.ReturnType;
             NoteReferenceClass(result);
             string value = NewTemp(CppTypes.Of(result));
-            Emit($"{value} = {CoreIntrinsics.InvariantCompareInfoFactoryName(result.Class!)}();");
+            Emit($"{value} = {CoreIntrinsics.InvariantCompareInfoFactoryName(result.Class!)}({Cast(receiver, "const Dn2CppNumberFormatInfo*")});");
             Push(StackKind.Ref, CppTypes.Of(result), value);
             Top = Top with { StaticType = result };
             return;
@@ -949,6 +954,20 @@ internal sealed partial class MethodCompiler
             var result = callee.Signature.ReturnType;
             Push(StackKind.Ref, CppTypes.Of(result), "nullptr"); // unreachable stack shape
             Top = Top with { StaticType = result };
+            return;
+        }
+
+        if (CoreIntrinsics.IsProcessSerializationGuardAccessor(callee))
+        {
+            // A static UnsafeAccessor consumes a marker, not a receiver. Keep
+            // the switch cache and run the actual managed deserialization check.
+            var cache = Pop();
+            var suffix = Pop();
+            var marker = Pop();
+            Emit($"(void)({marker.Expr});");
+            var target = Comp.ReachIntrinsicStaticMethod("System.Runtime.Serialization.SerializationInfo",
+                "ThrowIfDeserializationInProgress", CoreIntrinsics.IsSerializationGuardTarget);
+            Emit($"{DirectCallSym(target)}({Cast(suffix, "Dn2CppString*")}, {Cast(cache, CppTypes.Of(target.Signature.ParameterTypes[1]))});");
             return;
         }
 
@@ -1892,7 +1911,7 @@ internal sealed partial class MethodCompiler
     {
         if (_c.ConstFoldedGetterValue(callee) is bool value)
         {
-            EmitFoldedBoolean(value);
+            EmitFoldedBoolean(CoreIntrinsics.FoldCultureQuery(Method, callee.DeclaringClass.FullName, callee.Name, value));
             return true;
         }
         return false;
@@ -2575,6 +2594,12 @@ internal sealed partial class MethodCompiler
             // image (wasm), the executable's absolute path everywhere else.
             case "get_ProcessPath" when ps.Length == 0:
                 Push(StackKind.Ref, "Dn2CppString*", "dn2cpp_process_path()");
+                return true;
+            case "get_ExitCode" when ps.Length == 0:
+                Push(StackKind.I4, "int32_t", "dn2cpp_environment_exit_code().load(std::memory_order_relaxed)");
+                return true;
+            case "set_ExitCode" when ps.Length == 1:
+                Emit($"dn2cpp_environment_exit_code().store({Cast(Pop(), "int32_t")}, std::memory_order_relaxed);");
                 return true;
             // Terminates the process through the same funnel as a generated `main`:
             // flush stdio, then _Exit without running static destructors (the detached

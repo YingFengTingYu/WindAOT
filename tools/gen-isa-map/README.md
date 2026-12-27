@@ -1,5 +1,7 @@
 # gen-isa-map
 
+> The `gates/` commands below refer to the [upstream dn2cpp test suite](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d/gates). Use the scripts in `evaluation/` for this port.
+
 Generates the hardware-intrinsics family contract from the public surface of
 `System.Private.CoreLib`: which `System.Runtime.Intrinsics.{X86,Arm,Wasm}` families
 exist, the `IsSupported` token of each, the C++ helper every method lowers to, and

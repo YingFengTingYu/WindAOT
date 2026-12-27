@@ -150,9 +150,9 @@ constexpr Field Dn2CppEnumMember_fields[] = {
     { offsetof(Dn2CppEnumMember, value), Encoding::Signed64 },
 };
 // A schema field the native packer does not write decodes as zero.
-static_assert(dn2cpp_native_metadata::field_count(Dn2CppTypeReflection{}) == std::size(Dn2CppTypeReflection_fields));
-static_assert(dn2cpp_native_metadata::field_count(Dn2CppFieldInfo{}) == std::size(Dn2CppFieldInfo_fields));
-static_assert(dn2cpp_native_metadata::field_count(Dn2CppEventInfo{}) == std::size(Dn2CppEventInfo_fields));
+static_assert(dn2cpp_native_metadata::field_count(Dn2CppTypeReflection{}) == dn2cpp_array_count(Dn2CppTypeReflection_fields), "metadata schema mismatch");
+static_assert(dn2cpp_native_metadata::field_count(Dn2CppFieldInfo{}) == dn2cpp_array_count(Dn2CppFieldInfo_fields), "metadata schema mismatch");
+static_assert(dn2cpp_native_metadata::field_count(Dn2CppEventInfo{}) == dn2cpp_array_count(Dn2CppEventInfo_fields), "metadata schema mismatch");
 constexpr Schema schemas[] = {
     { Dn2CppTypeReflection_fields, sizeof(Dn2CppTypeReflection_fields) / sizeof(Field), sizeof(Dn2CppTypeReflection) },
     { Dn2CppFieldInfo_fields, sizeof(Dn2CppFieldInfo_fields) / sizeof(Field), sizeof(Dn2CppFieldInfo) },
@@ -163,35 +163,30 @@ constexpr Schema schemas[] = {
     { Dn2CppEnumMember_fields, sizeof(Dn2CppEnumMember_fields) / sizeof(Field), sizeof(Dn2CppEnumMember) },
     { Dn2CppEventInfo_fields, sizeof(Dn2CppEventInfo_fields) / sizeof(Field), sizeof(Dn2CppEventInfo) },
 };
-static_assert([] {
-    for (const auto& schema : schemas)
-        if (schema.count > std::numeric_limits<uint64_t>::digits)
-            return false;
-    return true;
-}(), "Packed metadata columns must fit the presence mask");
+constexpr bool dn2cpp_schema_fits(std::size_t index)
+{
+    return index == dn2cpp_array_count(schemas) ||
+        (schemas[index].count <= std::numeric_limits<uint64_t>::digits && dn2cpp_schema_fits(index + 1));
+}
+static_assert(dn2cpp_schema_fits(0), "Packed metadata columns must fit the presence mask");
 
 // A special decoding rule needs exactly one signed column at the native offset.
 template<std::size_t N>
-constexpr std::size_t signed32_column(const Field (&fields)[N], std::size_t offset)
+constexpr std::size_t signed32_column(const Field (&fields)[N], std::size_t offset,
+                                     std::size_t i = 0, std::size_t found = N)
 {
-    std::size_t column = N;
-    for (std::size_t i = 0; i < N; i++)
-    {
-        if (fields[i].offset != offset)
-            continue;
-        if (column != N || fields[i].encoding != Encoding::Signed32)
-            return N;
-        column = i;
-    }
-    return column;
+    return i == N ? found
+        : fields[i].offset != offset ? signed32_column(fields, offset, i + 1, found)
+        : (found != N || fields[i].encoding != Encoding::Signed32) ? N
+        : signed32_column(fields, offset, i + 1, i);
 }
 
 constexpr auto methodTokenColumn = signed32_column(Dn2CppMethodInfo_fields, offsetof(Dn2CppMethodInfo, metadataToken));
 constexpr auto methodAttrsColumn = signed32_column(Dn2CppMethodInfo_fields, offsetof(Dn2CppMethodInfo, attrs));
 constexpr auto fieldAttrsColumn = signed32_column(Dn2CppFieldInfo_fields, offsetof(Dn2CppFieldInfo, attrs));
-static_assert(methodTokenColumn < std::size(Dn2CppMethodInfo_fields));
-static_assert(methodAttrsColumn < std::size(Dn2CppMethodInfo_fields));
-static_assert(fieldAttrsColumn < std::size(Dn2CppFieldInfo_fields));
+static_assert(methodTokenColumn < dn2cpp_array_count(Dn2CppMethodInfo_fields), "metadata schema mismatch");
+static_assert(methodAttrsColumn < dn2cpp_array_count(Dn2CppMethodInfo_fields), "metadata schema mismatch");
+static_assert(fieldAttrsColumn < dn2cpp_array_count(Dn2CppFieldInfo_fields), "metadata schema mismatch");
 
 // Relative records and native rows can cross subobject boundaries. Resolve
 // their addresses as checked integers rather than out-of-array pointer offsets.

@@ -20,7 +20,7 @@
 #include <mutex>
 #include <unordered_map>
 #include <string>
-#include <string_view>
+#include <functional>
 #include <type_traits> // make_unsigned, for the width-templated flags formatter
 
 // ===== System.TimeSpan / System.DateTime =====
@@ -145,7 +145,7 @@ static Dn2CppTimeSpan dn2cpp_timespan_double_ticks(double ticks)
 {
     // Int64.MaxValue rounds to 2^63 as a double. Map that endpoint back
     // explicitly before converting the remaining in-range values.
-    constexpr double limit = 0x1p63;
+    constexpr double limit = static_cast<double>(uint64_t{1} << 63);
     if (!(ticks >= -limit && ticks <= limit))
         dn2cpp_throw_sr0(&dn2cpp_overflow_exception_type, DN2CPP_SR_TIMESPAN_TOO_LONG);
     return Dn2CppTimeSpan{ ticks == limit ? INT64_MAX : static_cast<int64_t>(ticks) };
@@ -208,7 +208,7 @@ double dn2cpp_timespan_total(Dn2CppTimeSpan a, int64_t ticksPerUnit)
     double total = static_cast<double>(a.ticks) / static_cast<double>(ticksPerUnit);
     // Only TotalMilliseconds clamps to the largest whole unit count.
     constexpr double maxMilliseconds = INT64_MAX / DN2CPP_TPMS;
-    return ticksPerUnit == DN2CPP_TPMS ? std::clamp(total, -maxMilliseconds, maxMilliseconds) : total;
+    return ticksPerUnit == DN2CPP_TPMS ? std::max(-maxMilliseconds, std::min(total, maxMilliseconds)) : total;
 }
 int32_t dn2cpp_timespan_hash(Dn2CppTimeSpan a) { return (int32_t)a.ticks ^ (int32_t)(a.ticks >> 32); }
 
@@ -1400,7 +1400,7 @@ static void dn2cpp_datetime_visit_formats(char16_t format, EmitPattern emit)
 Dn2CppArrayRef* dn2cpp_datetime_get_formats(Dn2CppDateTime a, int32_t format, const Dn2CppTypeInfo* arrType)
 {
     static constexpr char16_t all[] = u"dDfFgGmMoOrRstTuUyY";
-    auto visit = [&](auto emit) {
+    auto visit = [&](const std::function<void(char16_t, const char16_t*, const char16_t*)>& emit) {
         if (format >= 0) dn2cpp_datetime_visit_formats(static_cast<char16_t>(format), emit);
         else for (char16_t f : all) if (f) dn2cpp_datetime_visit_formats(f, emit);
     };
@@ -1897,9 +1897,9 @@ static bool dn2cpp_dt_parse_custom(const char16_t* p, int pn, const char16_t* in
             if (exactArray && (fi == pn || p[fi] == u'%')) return false;
             continue;
         }
-        static constexpr std::u16string_view repeatedFields = u"yMdHhmsfFtgz";
+        static constexpr char16_t repeatedFields[] = u"yMdHhmsfFtgz";
         int cnt = 1;
-        if (!exactArray || repeatedFields.find(ch) != std::u16string_view::npos)
+        if (!exactArray || std::char_traits<char16_t>::find(repeatedFields, dn2cpp_array_count(repeatedFields) - 1, ch) != nullptr)
             while (cnt < pn - fi && p[fi + cnt] == ch) ++cnt;
         auto readNumber = [&](int& field, int width, int maxDigits) {
             int value = static_cast<int>(dn2cpp_parse_digits(in, inLen, ii, maxDigits, c));
@@ -3262,7 +3262,7 @@ extern const Dn2CppType dn2cpp_timespan_type_obj;
 DN2CPP_NATIVE_TYPE_REFLECTION_ATTRS(dn2cpp_timespan_type_reflection, DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE, dn2cpp_ownflds_timespan, 25, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, nullptr, nullptr, {}, 0, DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
 static_assert(dn2cpp_timespan_type_reflection_rows[0].ilAttrs == DN2CPP_TA_SEQUENTIAL_SERIALIZABLE_VALUETYPE
     && dn2cpp_timespan_type_reflection_rows[0].eventCount == 0
-    && dn2cpp_timespan_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
+    && dn2cpp_timespan_type_reflection_rows[0].activation == DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR, "runtime type attributes do not match the managed definition");
 const Dn2CppTypeInfo dn2cpp_timespan_type = dn2cpp_ti_with_typeobject({ "System.TimeSpan", nullptr, nullptr, nullptr, &dn2cpp_timespan_box_tostring, &dn2cpp_timespan_box_hash, &dn2cpp_timespan_box_equals, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppTimeSpan), 0, (DN2CPP_TF_VALUETYPE | DN2CPP_TF_SEALED), 0, 0, DN2CPP_DATE_FORMAT_TIMESPAN, dn2cpp_timespan_type_reflection }, &dn2cpp_timespan_type_obj);
 const Dn2CppType dn2cpp_timespan_type_obj = { { &dn2cpp_type_type }, &dn2cpp_timespan_type };
 extern const Dn2CppType dn2cpp_datetime_type_obj;

@@ -77,7 +77,7 @@ internal sealed partial class CppEmitter
         aliases.AppendLine($"extern const char md_name_pool[{Math.Max(layout.Bytes, 1)}];");
         for (int i = 0; i < _metadataNames.Count; i++)
             if (_metadataNameAliases.Contains(i))
-                aliases.AppendLine($"[[maybe_unused]] static constexpr const char* md_name_{i} = md_name_pool + {layout.Offsets[i]};");
+                aliases.AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr const char* md_name_{i} = md_name_pool + {layout.Offsets[i]};");
         // Bind diagnostic fragments only after the reflection IDs and pool layout
         // are final. A name missing from metadata stays a dead-strippable literal.
         for (int i = 0; i < _slotNames.Count; i++)

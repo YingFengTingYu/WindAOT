@@ -15,22 +15,29 @@ internal sealed partial class Compilation
         bool styles = GenericDefFullName(contract) == "System.Numerics.INumberBase";
         var input = CoreIntrinsics.PrimitiveParseInput(slot.Signature.ParameterTypes[0]);
         // Char has no INumberBase UTF-8 override. Its decode-first default remains real IL.
-        if (input == PrimitiveParseContract.Input.Bytes && (!styles || self.Primitive == PrimitiveTypeCode.Char)) return null;
+        if (input == PrimitiveParseContract.Input.Bytes && styles && self.Primitive == PrimitiveTypeCode.Char) return null;
         var module = slot.Module;
         var reader = module.Reader;
         bool isTry = slot.Name == "TryParse";
         var attributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.Virtual | MethodAttributes.HideBySig;
-        if (input == PrimitiveParseContract.Input.Chars) attributes |= MethodAttributes.Abstract;
+        bool abstractSlot = !styles || input != PrimitiveParseContract.Input.Bytes;
+        string interfaceName = styles ? "INumberBase`1" : input switch
+        {
+            PrimitiveParseContract.Input.String => "IParsable`1",
+            PrimitiveParseContract.Input.Bytes => "IUtf8SpanParsable`1",
+            _ => "ISpanParsable`1",
+        };
+        if (abstractSlot) attributes |= MethodAttributes.Abstract;
         if (contract.Module != module || module.AssemblyName != "System.Private.CoreLib" || contract.Handle.IsNil || slot.Handle.IsNil
             || !contract.IsInterface || contract.IsValueType || contract.GenericArity != 1
             || contract.Context.TypeArgs is not [{ Kind: TypeKind.Primitive, IsCanonPlaceholder: false } actual] || actual.Primitive != self.Primitive
             || slot.Context.TypeArgs is not [{ Kind: TypeKind.Primitive, IsCanonPlaceholder: false } methodSelf] || methodSelf.Primitive != self.Primitive
             || slot.Context.MethodArgs.Length != 0 || slot.IsSynthetic || slot.PInvoke is not null
             || slot.Attributes != attributes || slot.ImplAttributes != MethodImplAttributes.IL
-            || (input == PrimitiveParseContract.Input.Chars ? slot.Rva != 0 : slot.Rva == 0)
+            || (abstractSlot ? slot.Rva != 0 : slot.Rva == 0)
             || !CoreIntrinsics.IsPrimitiveParseSignature(slot.Signature, isTry, self.Primitive, input, styles, true)
-            || !BinaryIntegerEndianContract.IsNamedType(reader, contract.Handle, styles ? "System.Numerics" : "System",
-                styles ? "INumberBase`1" : "ISpanParsable`1")) throw PrimitiveParseUnsupported();
+            || !BinaryIntegerEndianContract.IsNamedType(reader, contract.Handle, styles ? "System.Numerics" : "System", interfaceName))
+            throw PrimitiveParseUnsupported();
         var definition = reader.GetMethodDefinition(slot.Handle);
         if (reader.GetTypeDefinition(contract.Handle).GetGenericParameters().Count != 1
             || definition.GetDeclaringType() != contract.Handle || !reader.StringComparer.Equals(definition.Name, slot.Name)

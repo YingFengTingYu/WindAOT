@@ -1,4 +1,6 @@
 #include "dn2cpp_core.h"
+
+const char Dn2CppNumberFormatInfo::nativeTag = 0;
 #include <algorithm>
 #include <chrono>  // DateTime.Now/UtcNow wall clock
 #include <ctime>   // localtime_r for DateTime.Now local components
@@ -408,7 +410,8 @@ int32_t dn2cpp_object_gethashcode(Dn2CppObject* obj)
     if (t == &dn2cpp_cultureinfo_type)
     {
         const auto* n = reinterpret_cast<Dn2CppNfiBox*>(obj)->nfi;
-        uint32_t hash = static_cast<uint32_t>(dn2cpp_string_hashcode(dn2cpp_culture_tostring(n)));
+        const auto* comparison = dn2cpp_culture_compare_source(n);
+        uint32_t hash = static_cast<uint32_t>(dn2cpp_string_hashcode(dn2cpp_culture_tostring(comparison)));
         hash += static_cast<uint32_t>(dn2cpp_string_hashcode(dn2cpp_culture_name(n)));
         return static_cast<int32_t>(hash);
     }
@@ -514,8 +517,11 @@ int32_t dn2cpp_object_equals(Dn2CppObject* a, Dn2CppObject* b)
             const auto* bn = reinterpret_cast<Dn2CppNfiBox*>(b)->nfi;
             if (t == &dn2cpp_numberformatinfo_type)
                 return an == bn ? 1 : 0;
-            return dn2cpp_string_equals(dn2cpp_culture_tostring(an), dn2cpp_culture_tostring(bn))
-                && dn2cpp_string_equals(dn2cpp_culture_name(an), dn2cpp_culture_name(bn)) ? 1 : 0;
+            // CultureInfo.Equals combines the formatting name with the
+            // CompareInfo name, which may come from a second culture.
+            return dn2cpp_string_equals(dn2cpp_culture_name(an), dn2cpp_culture_name(bn))
+                && dn2cpp_string_equals(dn2cpp_culture_tostring(dn2cpp_culture_compare_source(an)),
+                                        dn2cpp_culture_tostring(dn2cpp_culture_compare_source(bn))) ? 1 : 0;
         }
         // A raw payload's first word is compared as a type address only.
         return static_cast<const void*>(an) == static_cast<const void*>(b) ? 1 : 0;

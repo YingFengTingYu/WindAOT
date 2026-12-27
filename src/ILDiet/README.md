@@ -1,5 +1,7 @@
 # ILDiet
 
+> The `gates/` commands below refer to the [upstream dn2cpp test suite](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d/gates). Use the scripts in `evaluation/` for this port.
+
 ILDiet removes unreachable managed definitions before dn2cpp constructs its
 transpiler model. Mono.Cecil writes the retained load set; input files remain
 unchanged. Pass the complete reference set with repeatable `-r` options. ILDiet

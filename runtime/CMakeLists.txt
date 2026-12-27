@@ -96,6 +96,9 @@ option(DN2CPP_USE_BROTLI  "Compile and link the vendored brotli for System.IO.Co
 option(DN2CPP_USE_ZSTD    "Compile and link the vendored Zstandard for System.IO.Compression" ON)
 option(DN2CPP_USE_CURL    "Compile and link the vendored libcurl (over vendored Mbed TLS + CA bundle) for HTTP/HTTPS transport" ON)
 option(DN2CPP_USE_HIGHWAY "Back the portable-SIMD ops with vendored Google Highway (static single-ISA, header-only)" ON)
+option(DN2CPP_AOT_ONLY "Exclude the BPI loader and IL interpreter from the runtime archive" OFF)
+option(DN2CPP_PORTABLE_WIDE "Use limb arithmetic instead of the compiler's __int128 extension" OFF)
+option(DN2CPP_USE_LIBM_CBRT "Call the host libm for generated double cube roots on GNU/Linux" OFF)
 # DN2CPP_HIGHWAY_ARCH (PUBLIC: every TU linking the runtime) and DN2CPP_HOT_ARCH
 # (Speed-optimized HotPath TUs) widen the ISA the compiler may assume; there the
 # target-attributed ISA helpers may inline into their generated callers, which
@@ -183,7 +186,12 @@ option(DN2CPP_PAL_REFERENCE "Build against the target-free reference PAL instead
 set(DN2CPP_MAX_STACK_FRAME "4096" CACHE STRING
     "Per-function stack-frame ceiling for the runtime's own TUs, in bytes (empty = no check)")
 
-set(CMAKE_CXX_STANDARD 17)
+if(NOT DEFINED CMAKE_CXX_STANDARD)
+    set(CMAKE_CXX_STANDARD 17)
+endif()
+if(CMAKE_CXX_STANDARD EQUAL 11)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_C_STANDARD 11)
 # PIC objects link cleanly into both an executable (console) and a shared library
@@ -461,6 +469,12 @@ if(DN2CPP_RUNTIME_EXPORT)
     # Per-app configure: pull in dn2cpp::dn2cpp_runtime / _godot (with their
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
+    get_target_property(_runtime_defs dn2cpp::dn2cpp_runtime INTERFACE_COMPILE_DEFINITIONS)
+    if("DN2CPP_AOT_ONLY" IN_LIST _runtime_defs)
+        set(DN2CPP_AOT_ONLY ON)
+    elseif(DN2CPP_AOT_ONLY)
+        message(FATAL_ERROR "The imported runtime was built without DN2CPP_AOT_ONLY. Rebuild the runtime with that flag.")
+    endif()
     # GNU/Windows curl exports a reference to its scoped Winsock alias.
     # Recreate the alias for the static consumer without changing link order.
     if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND TARGET dn2cpp::libcurl_static
@@ -967,9 +981,6 @@ else()
         "${DN2CPP_ROOT}/runtime/core/dn2cpp_metadata.cpp"
         "${DN2CPP_ROOT}/runtime/core/dn2cpp_casts.cpp"
         "${DN2CPP_ROOT}/runtime/core/dn2cpp_marshal.cpp"
-        # Hot-update BPI loader + IL interpreter. Static-archive semantics keep
-        # it out of programs that never call dn2cpp_hotupdate_run.
-        "${DN2CPP_ROOT}/runtime/core/dn2cpp_interp.cpp"
         ${DN2CPP_INTRINSIC_SRCS}
         ${DN2CPP_PLATFORM_SRCS}
         # The embedded CA bundle (empty unless DN2CPP_USE_CURL — see the arm above).
@@ -977,11 +988,29 @@ else()
         # semantics apply unchanged: the ~180 KB of anchors is pulled in only because
         # dn2cpp_http2_stream.cpp's object references the symbol.
         ${DN2CPP_CA_BUNDLE_SRC})
+    if(DN2CPP_AOT_ONLY)
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_AOT_ONLY)
+    else()
+        target_sources(dn2cpp_runtime PRIVATE "${DN2CPP_ROOT}/runtime/core/dn2cpp_interp.cpp")
+    endif()
+    # The Unix file PAL exposes Int64 offsets and timestamps even on ILP32.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4
+            AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+        set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
+            COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64 _TIME_BITS=64)
+    endif()
     if("${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_file_write_posix.cpp" IN_LIST DN2CPP_PLATFORM_SRCS)
         set_property(SOURCE "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_system_io.cpp"
             APPEND PROPERTY COMPILE_DEFINITIONS DN2CPP_POSIX_FILE_WRITE)
     endif()
     _dn2cpp_compile_options_warn(dn2cpp_runtime)
+    if(DN2CPP_PORTABLE_WIDE)
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_PORTABLE_WIDE)
+        if(DN2CPP_USE_HIGHWAY)
+            # Highway exposes this switch for targets without native 128-bit division.
+            target_compile_definitions(dn2cpp_runtime PUBLIC HWY_HAVE_DIV128=0)
+        endif()
+    endif()
     # A shared body stores an out argument as Dn2CppObject*, and its caller reads the same
     # local as Dn2CppString*, so pointers of unrelated types must be assumed to alias.
     # GCC has no switch for pointers alone; a clang that rejects this one needs none.
@@ -1145,6 +1174,9 @@ endif()
 
 # ── Final binary: the transpiler's generated output ───────────────────────────
 if(DN2CPP_APP_DIR)
+    if(DN2CPP_AOT_ONLY AND EXISTS "${DN2CPP_APP_DIR}/base-abi.json")
+        message(FATAL_ERROR "An AOT-only runtime cannot load hot-update images. Generate the app without --hotupdate-base.")
+    endif()
     file(GLOB DN2CPP_APP_SRCS CONFIGURE_DEPENDS "${DN2CPP_APP_DIR}/generated*.cpp")
     if(DN2CPP_APP_SRCS STREQUAL "")
         message(FATAL_ERROR "DN2CPP_APP_DIR has no generated*.cpp: ${DN2CPP_APP_DIR}")
@@ -1350,6 +1382,11 @@ if(DN2CPP_APP_DIR)
         endif()
     endif()
     _dn2cpp_compile_options_warn(${DN2CPP_APP_NAME})
+    if(DN2CPP_USE_LIBM_CBRT AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        # GCC may fold a constant to the exact cube root while the host libm
+        # used by CoreCLR returns an adjacent representable double.
+        target_compile_options(${DN2CPP_APP_NAME} PRIVATE -fno-builtin-cbrt)
+    endif()
     # The registry/metadata TU can contain enough COMDAT sections to exceed the
     # default COFF object limit even though method bodies are split across TUs.
     if(MSVC)

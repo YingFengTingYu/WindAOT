@@ -611,6 +611,12 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_assembly_full_name({AssemblyNameOf(asm)})");
                 return true;
             }
+            case ("System.Reflection.Assembly", "get_ImageRuntimeVersion") when sig.ParameterTypes.Length == 0 && sig.ReturnType.IsString:
+            {
+                var asm = Pop();
+                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_assembly_image_runtime_version({AssemblyNameOf(asm)})");
+                return true;
+            }
             // Assembly.GetType(name[, throwOnError[, ignoreCase]]): the type-name
             // registry restricted to the receiver assembly's rows (the global
             // Type.GetType(string) resolves across every loaded assembly).
@@ -905,6 +911,7 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // MemberInfo.DeclaringType: the retained declaration owner.
+            case ("System.Type", "get_DeclaringType") when sig.ParameterTypes.Length == 0:
             case ("System.Reflection.MemberInfo", "get_DeclaringType"):
             {
                 var a = Pop();
@@ -2503,12 +2510,16 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_paramref_has_default_value((Dn2CppParamRef*)({p.Expr}))");
                 return true;
             }
-            // Default factories serve Invoke; the raw and boxed getter APIs remain refused.
             case ("System.Reflection.ParameterInfo", "get_DefaultValue" or "get_RawDefaultValue"):
             {
-                Pop();
-                Emit("dn2cpp_throw_platform_not_supported(\"ParameterInfo.DefaultValue: the default-value constant is not recorded in the AOT image\");");
-                Push(StackKind.Ref, "Dn2CppObject*", "((Dn2CppObject*)nullptr)"); // unreachable; stack typing only
+                if (Comp.ReflectionDBNullValue is not { } dbnull || Comp.ReflectionMissingValue is not { } missing)
+                    throw new NotSupportedException("Parameter defaults require CoreLib's DBNull.Value and Missing.Value.");
+                var p = Pop();
+                EnsureCctorBefore(dbnull.DeclaringClass);
+                EnsureCctorBefore(missing.DeclaringClass);
+                string raw = name == "get_RawDefaultValue" ? "true" : "false";
+                Push(StackKind.Ref, "Dn2CppObject*",
+                    $"dn2cpp_paramref_default_value((Dn2CppParamRef*)({p.Expr}), {raw}, (Dn2CppObject*){dbnull.CppStaticAccess}, (Dn2CppObject*){missing.CppStaticAccess})");
                 return true;
             }
             // MemberInfo.CustomAttributes / GetCustomAttributesData(): the element's

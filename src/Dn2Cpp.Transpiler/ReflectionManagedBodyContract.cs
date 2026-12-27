@@ -14,7 +14,7 @@ internal static class ReflectionManagedBodyContract
             or "get_DeclaredProperties" or "get_DeclaredMembers" or "get_DeclaredEvents"
             or "get_DeclaredNestedTypes" or "get_ImplementedInterfaces" or "get_GenericTypeParameters"
             or "IsAssignableFrom"
-        || owner == "System.Exception" && name is "get_HelpLink" or "set_HelpLink"
+        || owner == "System.Exception" && name is "get_HelpLink" or "set_HelpLink" or "set_Source"
         || owner == "System.Reflection.MethodBase" && name == "GetMethodBody"
         || owner == "System.Reflection.Assembly" && name is ".ctor" or "GetAssembly" or "get_IsCollectible"
         || owner == "System.Reflection.RuntimeAssembly" && name == "get_IsCollectible"
@@ -80,7 +80,7 @@ internal static class ReflectionManagedBodyContract
             | MethodAttributes.NewSlot | MethodAttributes.HideBySig;
         if (owner == "System.Exception")
         {
-            bool setter = name == "set_HelpLink";
+            bool setter = name is "set_HelpLink" or "set_Source";
             return method.Attributes == (newVirtual | MethodAttributes.SpecialName)
                 && signature.RemainingBytes == (setter ? 4 : 3)
                 && signature.ReadByte() == 0x20 && signature.ReadByte() == (setter ? 1 : 0)

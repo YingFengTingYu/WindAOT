@@ -589,6 +589,8 @@ internal sealed partial class Compilation
             ? processorCount
             : System.Math.Min(options.MaxDegreeOfParallelism, processorCount);
         ShadowStackEnabled = options.ShadowStack;
+        // Otherwise select the console path lazily from the loaded reference pack.
+        if (options.CompactConsole) _windowsConsoleWriters = false;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.
         _fastLinq = options.FastLinq;
         // Grouped specializations name their canonical owner's struct layout
@@ -6888,9 +6890,56 @@ internal sealed partial class Compilation
             searchPath = ReadDefaultDllImportSearchPath(
                 reader, reader.GetAssemblyDefinition().GetCustomAttributes());
 
-        return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint, import.Attributes,
+        return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint,
+            ReadImportAttributes(module, md, import.Attributes),
             searchPath, retMarshal, paramMarshal);
     }
+
+    // LibraryImport can leave ImplMap at Winapi and put the ABI in CallConvs.
+    // Decode it before alias hashing so direct and lazy calls agree on x86 stack cleanup.
+    private static MethodImportAttributes ReadImportAttributes(
+        Module module, MethodDefinition method, MethodImportAttributes flags)
+    {
+        const MethodImportAttributes mask = MethodImportAttributes.CallingConventionMask;
+        if ((flags & mask) != MethodImportAttributes.CallingConventionWinApi)
+            return flags;
+
+        MethodImportAttributes convention = 0;
+        foreach (var handle in method.GetCustomAttributes())
+        {
+            var attribute = module.Reader.GetCustomAttribute(handle);
+            if (AttributeTypeName(module.Reader, attribute) != "System.Runtime.InteropServices.UnmanagedCallConvAttribute")
+                continue;
+            foreach (var argument in attribute.DecodeValue(module.Owner.AttrProvider).NamedArguments)
+            {
+                if (argument.Name != "CallConvs"
+                    || argument.Value is not ImmutableArray<CustomAttributeTypedArgument<TypeDesc>> types
+                    || types.IsDefaultOrEmpty)
+                    continue;
+                foreach (var item in types)
+                {
+                    if (item.Value is not TypeDesc type) continue;
+                    var next = NativeCallConvMarker(type);
+                    if (next == 0) continue;
+                    if (convention != 0 && convention != next)
+                        throw new NotSupportedException("Conflicting P/Invoke calling conventions on "
+                            + module.Reader.GetString(method.Name));
+                    convention = next;
+                }
+            }
+        }
+        return convention == 0 ? flags : (flags & ~mask) | convention;
+    }
+
+    internal static MethodImportAttributes NativeCallConvMarker(TypeDesc type) =>
+        (type.Class?.FullName ?? type.ExternalName) switch
+        {
+            "System.Runtime.CompilerServices.CallConvCdecl" => MethodImportAttributes.CallingConventionCDecl,
+            "System.Runtime.CompilerServices.CallConvStdcall" => MethodImportAttributes.CallingConventionStdCall,
+            "System.Runtime.CompilerServices.CallConvThiscall" => MethodImportAttributes.CallingConventionThisCall,
+            "System.Runtime.CompilerServices.CallConvFastcall" => MethodImportAttributes.CallingConventionFastCall,
+            _ => 0, // Supplemental markers such as SuppressGCTransition do not select the ABI.
+        };
 
     /// <summary>The first <c>[DefaultDllImportSearchPaths]</c> value in a metadata
     /// attribute set, or null when the attribute is absent. The value blob is the ECMA-335

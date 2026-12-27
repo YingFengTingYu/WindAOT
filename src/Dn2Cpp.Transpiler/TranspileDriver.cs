@@ -240,8 +240,8 @@ public static class TranspileDriver
             {
                 // Failed scans can hide dependencies. These are observed gaps, not a
                 // complete inventory of every failure a future transpile might expose.
-                var result = new CppEmitter(compilation, backend).MeasureGaps();
                 Directory.CreateDirectory(outDir);
+                var result = new CppEmitter(compilation, backend).MeasureGaps(outDir);
                 MeasureReport.Write(result, outDir);
                 string reportPath = Path.Combine(outDir, "s0-gaps.tsv");
                 // Byte-for-byte equal to File.WriteAllLines (each line + Environment.NewLine,

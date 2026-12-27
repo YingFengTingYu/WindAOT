@@ -316,7 +316,8 @@ Dn2CppString* dn2cpp_eventsource_name(Dn2CppObject* src)
 {
     if (src == nullptr)
         dn2cpp_throw_null_reference();
-    if (const CtorIdentity* rec = FindIdentity(src); rec != nullptr && rec->name != nullptr)
+    const CtorIdentity* rec = FindIdentity(src);
+    if (rec != nullptr && rec->name != nullptr)
         return rec->name;
     return dn2cpp_eventsource_type_name(src->type);
 }
@@ -328,7 +329,8 @@ void dn2cpp_eventsource_guid(Dn2CppObject* src, void* out16)
     // A ctor-supplied name replaces the type's, and .NET derives the guid from whichever
     // name won (EventSource(string) forwards to GenerateGuidFromName(name.ToUpper…)), so
     // the explicit [EventSource(Guid=…)] on the type does not apply to such an instance.
-    if (const CtorIdentity* rec = FindIdentity(src); rec != nullptr && rec->name != nullptr)
+    const CtorIdentity* rec = FindIdentity(src);
+    if (rec != nullptr && rec->name != nullptr)
     {
         int32_t len = rec->name->length;
         // The stamp path takes UTF-8; a managed string is UTF-16. Names are ASCII (the
@@ -379,7 +381,7 @@ int32_t dn2cpp_eventsource_settings(Dn2CppObject* src)
 {
     if (src == nullptr)
         dn2cpp_throw_null_reference();
-    if (const CtorIdentity* rec = FindIdentity(src); rec != nullptr)
+    if (const CtorIdentity* rec = FindIdentity(src))
         return rec->settings;
     // The parameterless base ctor: ValidateSettings(0).
     return kEtwManifestEventFormat;

@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <charconv>
+#include "dn2cpp_real_chars.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -30,7 +30,7 @@ static Dn2CppString* dn2cpp_format_int_exact(unsigned long long mag, bool neg, c
 
 char16_t* dn2cpp_write_decimal(char16_t* end, uint64_t v)
 {
-    static constexpr auto pairs = [] {
+    static const auto pairs = [] {
         std::array<char16_t, 200> t{};
         for (int i = 0; i < 100; i++)
         {
@@ -383,11 +383,13 @@ static Dn2CppCustomDigits dn2cpp_custom_digits_real(double mag, int precision)
     if (mag != 0.0)
     {
         char eb[40];
-        const char* end = std::to_chars(eb, eb + sizeof(eb), mag, std::chars_format::scientific, precision - 1).ptr;
+        const char* end = dn2cpp_real_chars(eb, eb + sizeof(eb), mag, true, precision - 1);
         const char* p = eb;
         for (; *p != 'e'; p++)
             if (*p != '.') x.d[x.n++] = *p;
-        std::from_chars(p + (p[1] == '+' ? 2 : 1), end, x.scale);
+        for (const char* digit = p + 2; digit != end; ++digit)
+            x.scale = x.scale * 10 + (*digit - '0');
+        if (p[1] == '-') x.scale = -x.scale;
         x.scale++;
     }
     dn2cpp_custom_digits_trim(x);
@@ -705,7 +707,7 @@ static DN2CPP_FORCE_INLINE Dn2CppString* dn2cpp_format_integral(T value, bool ne
     int prec;
     dn2cpp_parse_fmt(fmt, &letter, &prec);
     if (letter == 0 || ((letter == 'g' || letter == 'G') && prec < 1))
-        return dn2cpp_decimal_padded(mag, neg, -1, std::is_signed_v<T> ? nfi->negativeSign : nullptr);
+        return dn2cpp_decimal_padded(mag, neg, -1, std::is_signed<T>::value ? nfi->negativeSign : nullptr);
     const uint64_t bits = static_cast<uint64_t>(value);
     switch (letter)
     {
@@ -717,7 +719,7 @@ static DN2CPP_FORCE_INLINE Dn2CppString* dn2cpp_format_integral(T value, bool ne
             return dn2cpp_binary(bits, byteWidth, prec);
         case 'd':
         case 'D':
-            return dn2cpp_decimal_padded(mag, neg, prec, std::is_signed_v<T> ? nfi->negativeSign : nullptr);
+            return dn2cpp_decimal_padded(mag, neg, prec, std::is_signed<T>::value ? nfi->negativeSign : nullptr);
         case 'e':
         case 'E':
         case 'p':
@@ -737,7 +739,7 @@ static DN2CPP_FORCE_INLINE Dn2CppString* dn2cpp_format_integral(T value, bool ne
                 return r;
             return dn2cpp_format_r8_c(static_cast<double>(value), fmt, nfi);
         default:
-            if constexpr (std::is_signed_v<T>)
+            if (std::is_signed<T>::value)
                 return dn2cpp_long_to_string(value);
             else
                 return dn2cpp_decimal_padded(mag, false, -1, nullptr);
@@ -810,7 +812,7 @@ template<typename T, typename TChar>
 static bool dn2cpp_try_format(T v, int32_t byteWidth, Dn2CppString* fmt, TChar* dest, int32_t destLen,
     int32_t* written, const Dn2CppNumberFormatInfo* nfi)
 {
-    constexpr bool isSigned = std::is_signed_v<T>;
+    constexpr bool isSigned = std::is_signed<T>::value;
     if (fmt != nullptr && fmt->length != 0)
         return dn2cpp_try_emit(isSigned ? dn2cpp_format_int_c(static_cast<int64_t>(v), byteWidth, fmt, nfi)
                                         : dn2cpp_format_uint_c(static_cast<uint64_t>(v), byteWidth, fmt, nfi),
@@ -937,7 +939,7 @@ static Dn2CppString* dn2cpp_localize_fixed_mag(double mag, int prec, Dn2CppStrin
                                                int sizeCount, bool doGroup)
 {
     char buf[DN2CPP_MAX_INT_DIGITS + 1 + DN2CPP_MAX_REAL_PRECISION];
-    char* end = std::to_chars(buf, buf + sizeof(buf), mag, std::chars_format::fixed, prec).ptr;
+    char* end = dn2cpp_real_chars(buf, buf + sizeof(buf), mag, false, prec);
     int len = static_cast<int>(end - buf);
     int dot = static_cast<int>(std::find(buf, end, '.') - buf);
     unsigned char sepAfter[DN2CPP_MAX_INT_DIGITS];
@@ -1036,9 +1038,9 @@ static Dn2CppString* dn2cpp_lay_pattern(const char16_t* tpl, char16_t symCh, Dn2
 
 static const char16_t* const s_numberNeg[5] = { u"(n)", u"-n", u"- n", u"n-", u"n -" };
 static const char16_t* const s_currencyPos[4] = { u"$n", u"n$", u"$ n", u"n $" };
-static const char16_t* const s_currencyNeg[16] = {
+static const char16_t* const s_currencyNeg[] = {
     u"($n)", u"-$n", u"$-n", u"$n-", u"(n$)", u"-n$", u"n-$", u"n$-",
-    u"-n $", u"-$ n", u"n $-", u"$ n-", u"$ -n", u"n- $", u"($ n)", u"(n $)" };
+    u"-n $", u"-$ n", u"n $-", u"$ n-", u"$ -n", u"n- $", u"($ n)", u"(n $)", u"$- n" };
 static const char16_t* const s_percentPos[4] = { u"n %", u"n%", u"%n", u"% n" };
 static const char16_t* const s_percentNeg[12] = {
     u"-n %", u"-n%", u"-%n", u"%-n", u"%n-", u"n-%", u"n%-", u"-% n",
@@ -1067,7 +1069,7 @@ static Dn2CppString* dn2cpp_format_int_exact(unsigned long long mag, bool neg, c
             int cd = prec < 0 ? nfi->currencyDigits : prec;
             Dn2CppString* num = dn2cpp_localize_fixed_int(mag, cd,
                 nfi->currencyGroup, nfi->currencyDecimal, nfi->currencyGroupSizes, nfi->currencyGroupSizeCount, true);
-            const char16_t* tpl = neg ? s_currencyNeg[nfi->currencyNegPattern % 16]
+            const char16_t* tpl = neg ? s_currencyNeg[nfi->currencyNegPattern % dn2cpp_array_count(s_currencyNeg)]
                                       : s_currencyPos[nfi->currencyPosPattern % 4];
             return dn2cpp_lay_pattern(tpl, u'$', nfi->currencySymbol, num, nfi->negativeSign);
         }
@@ -1178,7 +1180,7 @@ Dn2CppString* dn2cpp_format_decimal_standard_c(const char* digits, int32_t count
         grouped);
     if (currency)
     {
-        const char16_t* pattern = neg ? s_currencyNeg[nfi->currencyNegPattern % 16]
+        const char16_t* pattern = neg ? s_currencyNeg[nfi->currencyNegPattern % dn2cpp_array_count(s_currencyNeg)]
                                       : s_currencyPos[nfi->currencyPosPattern % 4];
         return dn2cpp_lay_pattern(pattern, u'$', nfi->currencySymbol, result, nfi->negativeSign);
     }
@@ -1232,7 +1234,7 @@ Dn2CppString* dn2cpp_format_r8_c(double v, Dn2CppString* fmt, const Dn2CppNumber
             // dn2cpp_localize_ascii maps '.'->decimal and the (mantissa/exponent)
             // '-' sign(s) -> the culture negative sign.
             char buf[DN2CPP_MAX_REAL_PRECISION + 9];
-            char* end = std::to_chars(buf, buf + sizeof(buf), v, std::chars_format::scientific, prec < 0 ? 6 : prec).ptr;
+            char* end = dn2cpp_real_chars(buf, buf + sizeof(buf), v, true, prec < 0 ? 6 : prec);
             char* mark = std::find(buf, end, 'e');
             *mark = letter;
             if (end - mark == 4) // "E+05"
@@ -1274,7 +1276,7 @@ Dn2CppString* dn2cpp_format_r8_c(double v, Dn2CppString* fmt, const Dn2CppNumber
             int cd = prec < 0 ? nfi->currencyDigits : prec;
             Dn2CppString* num = dn2cpp_localize_fixed_mag(mag, cd,
                 nfi->currencyGroup, nfi->currencyDecimal, nfi->currencyGroupSizes, nfi->currencyGroupSizeCount, true);
-            const char16_t* tpl = neg ? s_currencyNeg[nfi->currencyNegPattern % 16]
+            const char16_t* tpl = neg ? s_currencyNeg[nfi->currencyNegPattern % dn2cpp_array_count(s_currencyNeg)]
                                       : s_currencyPos[nfi->currencyPosPattern % 4];
             return dn2cpp_lay_pattern(tpl, u'$', nfi->currencySymbol, num, nfi->negativeSign);
         }

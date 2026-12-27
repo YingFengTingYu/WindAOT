@@ -130,6 +130,11 @@ char16_t dn2cpp_pal_ansi_decode_char(uint8_t b);
 // PAL-CONTRACT: MAY-DEGRADE returns 0 (the caller reads it as the invariant culture)
 int32_t dn2cpp_pal_default_locale_name(char* buf, size_t size);
 
+// First user-preferred UI language, in UTF-8. Only Windows queries a
+// separate list. Other ports keep the default locale for both roles.
+// PAL-CONTRACT: MAY-DEGRADE returns 0 (use the host formatting locale)
+int32_t dn2cpp_pal_user_ui_locale_name(char* buf, size_t size);
+
 // Locale used by undefined-language numeric resource fallback. Unlike the
 // managed default, POSIX C maps to en-US-POSIX and an empty locale stays root;
 // Apple system preferences do not replace either answer. Returns a normalized

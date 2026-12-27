@@ -777,6 +777,9 @@ internal sealed partial class MethodCompiler : IEvalStack
         }
         if (CoreIntrinsics.BrStringRawByteReference.Matches(_method))
             return CompileStringRawByteReferenceBody();
+        if (_method.DeclaringClass.FullName == "System.Buffers.Binary.BinaryPrimitives"
+            && _module.AssemblyName == "System.Private.CoreLib" && CompileOrderedScalar() is { } scalar)
+            return scalar;
         if (CompileVectorGuard() is { } vectorGuard)
             return vectorGuard;
         if (CoreIntrinsics.IsVectorManagedCountCandidate(_method.DeclaringClass, _method.Name)
@@ -1086,7 +1089,10 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             _resultCast = index + 1 < insns.Count && insns[index + 1].OpCode == ILOpCode.Castclass
                 ? insns[index + 1].Token : 0;
-            if (simplifyBoxUses && insn.OpCode == ILOpCode.Box
+            if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Call
+                && TryLocaleQuery(insns, index, out int localeConsumed))
+                index += localeConsumed;
+            else if (simplifyBoxUses && insn.OpCode == ILOpCode.Box
                 && TryEmitNonescapingBox(insns, index, out int consumed))
                 index += consumed;
             else if (insn.OpCode == ILOpCode.Ldtoken && TryFoldValueTypeTest(insns, index))
@@ -1240,12 +1246,12 @@ internal sealed partial class MethodCompiler : IEvalStack
         sb.AppendLine($"// {SingleLineComment(_method.DeclaringClass.FullName)}::{SingleLineComment(_method.Name)}");
         // External linkage (no `static`): the body may live in a different translation unit
         // than its callers once the output is split across files; the header carries the
-        // forward declaration. Unused external functions don't warn, so no [[maybe_unused]].
+        // forward declaration. Unused external functions don't warn, so no DN2CPP_MAYBE_UNUSED.
         sb.AppendLine(signature);
         sb.AppendLine("{");
         // Native code can call the method address directly, bypassing any named export.
         if (_method.IsUnmanagedCallersOnly)
-            sb.AppendLine("    auto __entryScope = dn2cpp_enter_native_callback();");
+            sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         // The shadow frame brackets the body and its synchronized exit.
@@ -1328,7 +1334,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (HasDelegateTagLocal(li))
                 sb.AppendLine($"    int32_t {_locals[li].Name}_delegate_tag = 0;");
         foreach (var d in _decls)
-            sb.AppendLine($"    [[maybe_unused]] {d.Type} {d.Name};");
+            sb.AppendLine($"    DN2CPP_MAYBE_UNUSED {d.Type} {d.Name};");
     }
 
     /// <summary>The frame name the shadow-stack prologue bakes into this body's
@@ -1465,7 +1471,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         foreach (var d in _decls)
-            sb.AppendLine($"    [[maybe_unused]] {d.Type} {d.Name};");
+            sb.AppendLine($"    DN2CPP_MAYBE_UNUSED {d.Type} {d.Name};");
         sb.Append(_body);
         sb.AppendLine("}");
         return sb.ToString();
@@ -1880,16 +1886,29 @@ internal sealed partial class MethodCompiler : IEvalStack
                     EmitLayoutFieldAddress(field.DeclaringClass, field);
                     return true;
                 }, "UnsafeAccessor instance field");
-            var getter = accessor.Getter!;
+            var target = accessor.Method!;
             return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
             {
-                var receiver = _stack[^1];
-                Emit($"(void)dn2cpp_null_check({receiver.Expr});");
-                _stack[^1] = receiver with { NonNull = true };
-                _callIsVirtual = true;
-                EmitCallTarget(getter.Handle, isCallvirt: true, getter);
+                if (target.Name == ".ctor")
+                {
+                    if (CoreIntrinsics.IsDateTimeManagedBody(target))
+                        EmitDateTimeManagedConstructor(target);
+                    else
+                        EmitResolvedConstruction(target, SRME.GetToken(target.Handle));
+                    return true;
+                }
+                if (target.IsStatic)
+                    _stack.RemoveAt(0); // The owner marker can be null.
+                else
+                {
+                    var receiver = _stack[0];
+                    Emit($"(void)dn2cpp_null_check({receiver.Expr});");
+                    _stack[0] = receiver with { NonNull = true };
+                }
+                _callIsVirtual = !target.IsStatic;
+                EmitCallTarget(target.Handle, isCallvirt: !target.IsStatic, target);
                 return true;
-            }, "UnsafeAccessor instance getter");
+            }, "UnsafeAccessor method");
         }
         if (!CoreIntrinsics.TryFindCallableRow(_method, _method.DeclaringClass.FullName,
                 out var definition, out var reference, out var specification)
@@ -2346,6 +2365,19 @@ internal sealed partial class MethodCompiler : IEvalStack
 
     /// <summary>Only a native-int or 64-bit slot can hold a method address.</summary>
     private static bool CanHoldMethodAddress(StackKind kind) => kind is StackKind.Ptr or StackKind.I8;
+
+    private void PushSlotAddress((string Name, string CppType, StackKind Kind, TypeDesc? Type) slot, int? argument = null)
+    {
+        // ldloca and ldarga expose the low bytes of a promoted scalar. A pointer
+        // may escape through native int arithmetic and never reach a byref fixup.
+        string storage = slot.Kind == StackKind.I4 && slot.Type is { } type ? CppTypes.StorageOf(type) : slot.CppType;
+        bool promoted = storage != slot.CppType;
+        string address = promoted
+            ? $"({storage}*)((uint8_t*)&{slot.Name} + (DN2CPP_BIG_ENDIAN ? sizeof({slot.Name}) - sizeof({storage}) : 0))"
+            : $"&{slot.Name}";
+        Push(StackKind.Ptr, storage + "*", address);
+        Top = Top with { SlotAddr = true, ArgSlot = argument, DirectStorage = promoted ? null : storage };
+    }
 
     private void PushLocal(int index)
     {
@@ -2950,7 +2982,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     // Promoted locals and arguments still truncate at their declared CLI storage width.
     private string CoerceToSlot(StackEntry value, TypeDesc? type, string cppType)
     {
-        if (type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte or PrimitiveTypeCode.SByte
+        if (type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Byte or PrimitiveTypeCode.SByte
             or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.Char }
             || IsNarrowEnumSlot(type))
             return CoerceTo(value, type, CppTypes.StorageOf(type!));
@@ -3108,12 +3140,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // A boxed-form local has no payload to point into.
                 if (v.Type is { } lt)
                     TaintIfCanonAnyValue(lt, "local address");
-                Push(StackKind.Ptr, v.CppType + "*", $"&{v.Name}");
-                // Mark the entry as a direct local/arg slot address: the byref
-                // sub-word out-arg fixup (NoteByRefSlotFixup) must only rewrite a
-                // full-width promoted slot, never a reinterpreted buffer pointer
-                // that happens to carry the same C++ pointer type.
-                _stack[^1] = _stack[^1] with { SlotAddr = true, DirectStorage = v.CppType };
+                PushSlotAddress(v);
                 if (v.Type is { Kind: TypeKind.Class, Class.FullName: "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler" })
                     LoadHandlerAddress((int)insn.Operand);
                 break;
@@ -3121,14 +3148,13 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Ldarga_s: case ILOpCode.Ldarga:
             {
                 var v = _args[(int)insn.Operand];
-                Push(StackKind.Ptr, v.CppType + "*", $"&{v.Name}");
                 // ArgSlot as well as SlotAddr: which parameter this is the
                 // address OF cannot be read back off the temp Push materialized,
                 // and the NoAlias span route needs exactly that (see
                 // NoAliasSpanBase). The address of a parameter slot is constant
                 // for the whole body, so the mark stays true wherever the entry
                 // is later restored from a recorded branch-entry stack.
-                _stack[^1] = _stack[^1] with { SlotAddr = true, ArgSlot = (int)insn.Operand, DirectStorage = v.CppType };
+                PushSlotAddress(v, (int)insn.Operand);
                 break;
             }
             case ILOpCode.Stloc_0: case ILOpCode.Stloc_1: case ILOpCode.Stloc_2: case ILOpCode.Stloc_3:
@@ -3311,7 +3337,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Throw:
             {
                 var e = Pop();
-                Emit($"dn2cpp_throw({Cast(e, "Dn2CppObject*")});");
+                Emit($"dn2cpp_throw({Cast(e, "Dn2CppObject*")}, {Literals.GetOrAdd(_module.AssemblyName)});");
                 _unreachable = true;
                 break;
             }
@@ -3601,6 +3627,25 @@ internal sealed partial class MethodCompiler : IEvalStack
                 var val = Pop();
                 TaintPoisonedTypeEscape(val);
                 var obj = Pop();
+                if (fld.Name == "_isReadOnly" && cls == _method.DeclaringClass && _method.Name == "GetCultureInfo"
+                    && fld.Type.Primitive == PrimitiveTypeCode.Boolean && CoreIntrinsics.IsCultureIdentityBody(_method))
+                {
+                    string payload = Cast(obj, "const Dn2CppNumberFormatInfo*");
+                    Emit($"const_cast<Dn2CppNumberFormatInfo*>(dn2cpp_null_check({payload}))->isReadOnly = {Cast(val, "int32_t")};");
+                    break;
+                }
+                if (fld.Name == "_dateTime" && cls.FullName == "System.DateTimeOffset"
+                    && cls == _method.DeclaringClass && _method.Name == ".ctor"
+                    && !fld.IsStatic && IsDateTime(fld.Type) && fld.Type.Class?.Module == cls.Module
+                    && CoreIntrinsics.IsDateTimeManagedBody(_method))
+                {
+                    // CoreLib updates UTC after the chained constructor sets the offset.
+                    // Keep the native clock representation, inverse of RuntimeValueFieldRead.
+                    string target = Cast(obj, "Dn2CppDateTimeOffset*");
+                    Emit($"({target})->ticks = ({DTVal(val)}).ticks() + dn2cpp_datetimeoffset_offset(*({target})).ticks;");
+                    break;
+                }
+                if (TryResetNumberFormatUtf8(cls, fld, obj, val)) break;
                 if (cls.IntrinsicCppName == "Dn2CppStringBuilder*" && fld.Name == "m_ChunkLength")
                 {
                     string receiver = Cast(obj, "Dn2CppStringBuilder*");
@@ -3643,14 +3688,6 @@ internal sealed partial class MethodCompiler : IEvalStack
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
-                if (IsExceptionBaseField(cls))
-                {
-                    var exObj = Pop();
-                    string ect = ExceptionFieldCppType(fld);
-                    Push(StackKind.Ptr, ect + "*", $"&({ExceptionFieldLValue(fld, exObj)})");
-                    Top = Top with { StaticType = TypeDesc.MakeByRef(fld.Type) };
-                    break;
-                }
                 EmitLayoutFieldAddress(cls, fld);
                 break;
             }
@@ -3799,7 +3836,11 @@ internal sealed partial class MethodCompiler : IEvalStack
                     destination = fld.CppStaticAccess;
                 }
                 bool release = fld.Type.ContainsGcReferences() && StoresReference(staticValue);
-                Emit(StoreValue(destination, Cast(staticValue, CppTypes.FieldOf(fld)), release));
+                // The host CoreLib initializer hard-codes its own byte order.
+                string stored = _module.AssemblyName == "System.Private.CoreLib" && _method.Name == ".cctor"
+                    && fld.DeclaringClass.FullName == "System.BitConverter" && fld.Name == "IsLittleEndian"
+                    ? "!DN2CPP_BIG_ENDIAN" : Cast(staticValue, CppTypes.FieldOf(fld));
+                Emit(StoreValue(destination, stored, release));
                 if (fld.IsGcRootedThreadStatic && StoresReference(staticValue))
                     Emit($"dn2cpp_gc_write_barrier((void*)&({destination}));");
                 break;
@@ -3995,10 +4036,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                         .GetRelativeVirtualAddress() != 0)
                 {
                     byte[] blob = FieldRvaBlob((FieldDefinitionHandle)tokenHandle);
-                    Push(StackKind.Ptr, "const uint8_t*", _literals.AddBlob(blob));
-                    // Carry the blob byte length so a directly-following CreateSpan can
-                    // size the span (the Push spilled the symbol to a temp).
-                    _stack[^1] = _stack[^1] with { BlobLen = blob.Length };
+                    // CreateSpan's static backing table is keyed by the blob symbol.
+                    PushEntry(new StackEntry(_literals.AddBlob(blob), StackKind.Ptr, "const uint8_t*", BlobLen: blob.Length));
                     break;
                 }
                 // InlineTok can legally name a method or a cross-module field as well as

@@ -6,6 +6,10 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    // UIntPtr shares the signed native ABI, but numeric conversions need its unsigned range.
+    private static string ConversionStorage(TypeDesc type) =>
+        type.Primitive == PrimitiveTypeCode.UIntPtr ? "uintptr_t" : CppTypes.StorageOf(type);
+
     /// <summary>Generic core-intrinsic lowerings replayable from the closed type
     /// arguments alone (no call-site MethodSpec token). Shared between the call
     /// path (<see cref="TranslateGenericIntrinsic"/>, which decodes the token) and
@@ -435,8 +439,8 @@ internal sealed partial class MethodCompiler
             // so int.CreateChecked<char>(c) widens to its code unit, never overflowing
             // — reached by IndexOfAnyAsciiSearcher's low-nibble bitmap over a
             // ReadOnlySpan<char>. The integer-only create helpers handle uint16_t.
-            string srcCpp = CppTypes.StorageOf(src);     // recover the source's true sign/width
-            string tgtCpp = CppTypes.StorageOf(target);  // truncate to the target's natural width
+            string srcCpp = ConversionStorage(src);     // recover the source's true sign/width
+            string tgtCpp = ConversionStorage(target);  // truncate to the target's natural width
             var value = Pop();
             // The source value, with its declared signedness restored (a uint stack
             // slot is held as the int32_t bit pattern, so cast through srcCpp first).
@@ -460,9 +464,7 @@ internal sealed partial class MethodCompiler
         }
 
         // INumberBase<intTarget>.CreateTruncating<Int128|UInt128>(value): the low
-        // 64 bits narrowed to the target. Both source structs are transpiled
-        // with _lower as their first word, read by raw offset like the
-        // widening direction below.
+        // 64 bits narrowed to the target. The low word moves with byte order.
         if (name == "CreateTruncating"
             && Compilation.WellKnownPrimitive(declType) is { Kind: TypeKind.Primitive } narrowTarget
             && IsIntegerPrimitive(narrowTarget.Primitive)
@@ -475,7 +477,7 @@ internal sealed partial class MethodCompiler
             var value = Pop();
             string wide = NewTemp(wideCt);
             Emit($"{wide} = {Cast(value, wideCt)};");
-            Push(kind, stackCpp, $"(({stackCpp})(({tgtCpp})((uint64_t*)&{wide})[0]))");
+            Push(kind, stackCpp, $"(({stackCpp})(({tgtCpp}){wide}.f__lower))");
             return;
         }
 
@@ -498,7 +500,7 @@ internal sealed partial class MethodCompiler
             && isrc.Primitive is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
         {
             string srcCpp = CppTypes.StorageOf(isrc);    // float / double
-            string tgtCpp = CppTypes.StorageOf(itarget); // the target's natural width
+            string tgtCpp = ConversionStorage(itarget); // the target's natural width
             var ikind = CppTypes.KindOf(itarget);        // I4 for sub-word/32-bit, I8 for 64-bit
             string istackCpp = CppTypes.DefaultForKind(ikind);
             var value = Pop();
@@ -522,7 +524,7 @@ internal sealed partial class MethodCompiler
             && ftarget.Primitive is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double
             && methodArgs[0] is { Kind: TypeKind.Primitive } fsrc)
         {
-            string srcCpp = CppTypes.StorageOf(fsrc);    // recover the source's true sign/width
+            string srcCpp = ConversionStorage(fsrc);    // recover the source's true sign/width
             string tgtCpp = CppTypes.StorageOf(ftarget);
             var fkind = CppTypes.KindOf(ftarget);
             var value = Pop();
@@ -532,7 +534,7 @@ internal sealed partial class MethodCompiler
 
         // Int128/UInt128.CreateTruncating<TOther> from an integer-primitive source.
         // Int128/UInt128 are ordinary transpiled BCL structs — two ulong fields
-        // {_lower, _upper} in little-endian declaration order (16 bytes, no padding) —
+        // in native byte order (16 bytes, no padding) —
         // not primitives, so the primitive blocks above never match them. Widening a
         // 32/64-bit (or narrower) integer into 128 bits is a pure sign/zero extension:
         // the source's low 64 bits go in _lower, and _upper is the sign fill (all-ones
@@ -541,9 +543,7 @@ internal sealed partial class MethodCompiler
         // Int32/UInt32/Int64/UInt64); a float or non-integer source is a loud decline —
         // dn2cpp models no general Int128 generic math. The real body branches to
         // TOther.TryConvertToTruncating (an InternalCall with no IL) — cut on the reach
-        // side (MsInt128CreateConversion), lowered here. The two ulong words are written
-        // by raw offset (like the Range read in GetSubArray above), so the lowering is
-        // independent of the emitted struct's field-member spelling.
+        // side (MsInt128CreateConversion), lowered here.
         if (name == "CreateTruncating" && declType is "System.Int128" or "System.UInt128")
         {
             if (methodArgs[0] is not { Kind: TypeKind.Primitive } i128src
@@ -562,7 +562,7 @@ internal sealed partial class MethodCompiler
                     $"{Method.DeclaringClass.FullName}.{Method.Name}: {declType}.CreateTruncating "
                     + "target struct is not in the loaded type set");
             string i128Ct = CppTypes.Of(TypeDesc.MakeClass(i128cls)); // the emitted struct, by value
-            string srcCpp = CppTypes.StorageOf(i128src);
+            string srcCpp = ConversionStorage(i128src);
             bool signed = i128src.Primitive is PrimitiveTypeCode.SByte or PrimitiveTypeCode.Int16
                 or PrimitiveTypeCode.Int32 or PrimitiveTypeCode.Int64 or PrimitiveTypeCode.IntPtr;
             var value = Pop();
@@ -571,13 +571,13 @@ internal sealed partial class MethodCompiler
             {
                 string w = NewTemp("int64_t");
                 Emit($"{w} = (int64_t)(({srcCpp})({value.Expr}));");
-                Emit($"((uint64_t*)&{res})[0] = (uint64_t){w};");         // _lower
-                Emit($"((uint64_t*)&{res})[1] = (uint64_t)({w} >> 63);");  // _upper: sign fill
+                Emit($"{res}.f__lower = (uint64_t){w};");
+                Emit($"{res}.f__upper = (uint64_t)({w} >> 63);");
             }
             else
             {
-                Emit($"((uint64_t*)&{res})[0] = (uint64_t)(({srcCpp})({value.Expr}));"); // _lower
-                Emit($"((uint64_t*)&{res})[1] = 0;");                                     // _upper
+                Emit($"{res}.f__lower = (uint64_t)(({srcCpp})({value.Expr}));");
+                Emit($"{res}.f__upper = 0;");
             }
             Push(StackKind.Struct, i128Ct, res);
             return;
@@ -749,10 +749,14 @@ internal sealed partial class MethodCompiler
                             "dn2cpp_safewaithandle_new((intptr_t)0, 0)");
                         return;
                     }
+                    if (cls.FullName == "System.Threading.Lock" && cls.Module.AssemblyName == "System.Private.CoreLib")
+                    {
+                        EmitHeaderOnlyObject(cls.FullName);
+                        return;
+                    }
                     // No modeled parameterless construction for any other intrinsic
                     // reference type; throw at transpile rather than fall through and name
-                    // the cut ctor. StringBuilder is the only one the corpus reaches;
-                    // extend here if another appears.
+                    // the cut ctor.
                     throw new NotSupportedException(
                         $"{Method.DeclaringClass.FullName}.{Method.Name}: "
                         + $"Activator.CreateInstance<{cls.FullName}> over an intrinsic-mapped "
@@ -914,7 +918,7 @@ internal sealed partial class MethodCompiler
             // f__reference is the element-storage pointer (matches the span struct's field
             // type); f__length is the element count (a compile-time-folded constant).
             Push(StackKind.Struct, spanCt,
-                $"{spanCt}{{ ({st}*){handleArg.Expr}, (int32_t)({byteLen} / sizeof({st})) }}");
+                $"{spanCt}{{ ({st}*)dn2cpp_rva_span<{st}, {byteLen}, {handleArg.Expr}>(), (int32_t)({byteLen} / sizeof({st})) }}");
             return;
         }
 
@@ -1693,6 +1697,22 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        // Both CoreLib Unwrap overloads handle null and already-successful
+        // tasks in IL. Only the private completion proxy needs a runtime task.
+        if (declType == "System.Threading.Tasks.Task" && name == "CreateUnwrapPromise"
+            && _method.DeclaringClass.FullName == "System.Threading.Tasks.TaskExtensions"
+            && _method.Name == "Unwrap" && _module.AssemblyName == "System.Private.CoreLib"
+            && methodArgs.Length == 1 && !msh.IsNil)
+        {
+            var tsig = MethodSpecSig(msh, methodArgs);
+            if (tsig.ParameterTypes is not [{ Class.FullName: "System.Threading.Tasks.Task" },
+                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }] || ConstIntOf(Pop()) != 0)
+                throw new NotSupportedException("TaskExtensions.Unwrap requires CreateUnwrapPromise(Task, false).");
+            var outer = Pop();
+            PushStampedTask($"dn2cpp_task_unwrap_promise({Cast(outer, "Dn2CppTask*")})", tsig.ReturnType);
+            return;
+        }
+
         // Task.FromException<TResult>(Exception) -> a pre-completed faulted Task<T>
         // carrying the exception (the result slot is never read — it faults). Same
         // runtime helper as the non-generic FromException in EmitIntrinsic.
@@ -2090,9 +2110,8 @@ internal sealed partial class MethodCompiler
         // the backing array's capacity, via the count-aware "_n" runtime entry points (same
         // convention as string.Join/Concat over List<T>). The element representation
         // (RepOf) + element primitive pick the typed runtime thunk and the array cast.
-        // Carve-outs (loud NotSupported): a non-array, non-List<T> IEnumerable<T> source
-        // (LINQ, SortedSet, ...), sub-word/struct/IntPtr element arrays, and the
-        // thread-local-state overloads (a 3rd generic arg).
+        // For other IEnumerable<T> sources use a shared managed enumerator
+        // and the same native loop pool. Stateful bodies still need an index.
         if (declType == "System.Threading.Tasks.Parallel" && name == "ForEach")
         {
             var rsig = MethodSpecSig(msh, methodArgs);
@@ -2122,7 +2141,8 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Struct, "Dn2CppParallelLoopResult", "Dn2CppParallelLoopResult{}");
                 return;
             }
-            string maxDop = feOptions is { } fo ? ParallelOptionsMaxDop(fo) : "-1";
+            if (feOptions is not null)
+                EmitArgumentRequired(feOptions, "parallelOptions");
             EmitArgumentRequired(feBodyArg, "body");
             // A branch spill (a cached lambda body's null test) widens an array source's
             // C++ type to the object slot, so its StaticType is what still says T[].
@@ -2132,6 +2152,19 @@ internal sealed partial class MethodCompiler
                 (srcExpr, countArg, suffix) = (feSrc.Expr, "", "");
             else if (TryListBacking(feSrc) is { } lb)
                 (srcExpr, countArg, suffix) = (lb.Items, $", {lb.Count}", "_n");
+            else if (!withState && rsig.ParameterTypes[0].Class is { } sourceType
+                && Comp.GenericDefFullName(sourceType) == "System.Collections.Generic.IEnumerable"
+                && rsig.ReturnType.Class is not null)
+            {
+                PushEntry(feSrc);
+                if (feOptions is not null)
+                    PushEntry(feOptions);
+                else
+                    Push(StackKind.Ref, "Dn2CppObject*", "nullptr");
+                PushEntry(feBodyArg);
+                EmitManagedCall(Comp.ParallelEnumeration(elem), isCallvirt: false);
+                return;
+            }
             else
             {
                 // A spilled null can lose KnownNull; its source guard must still run.
@@ -2139,6 +2172,7 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Struct, "Dn2CppParallelLoopResult", "Dn2CppParallelLoopResult{}");
                 return;
             }
+            string settings = feOptions is { } fo ? ParallelSettings(fo, rsig.ParameterTypes[1]) : "-1";
             var rep = RepOf(elem);
             string fn = rep switch
             {
@@ -2162,12 +2196,12 @@ internal sealed partial class MethodCompiler
             if (withState)
             {
                 string res = NewTemp("Dn2CppParallelLoopResult");
-                Emit($"{res} = {fn}_state{suffix}({srcCast}, (Dn2CppObject*)({feBodyArg.Expr}), {maxDop});");
+                Emit($"{res} = {fn}_state{suffix}({srcCast}, (Dn2CppObject*)({feBodyArg.Expr}), {settings});");
                 Push(StackKind.Struct, "Dn2CppParallelLoopResult", res);
             }
             else
             {
-                Emit($"{fn}{suffix}({srcCast}, (Dn2CppObject*)({feBodyArg.Expr}), {maxDop});");
+                Emit($"{fn}{suffix}({srcCast}, (Dn2CppObject*)({feBodyArg.Expr}), {settings});");
                 Push(StackKind.Struct, "Dn2CppParallelLoopResult", "Dn2CppParallelLoopResult{ 1, 0, -1 }");
             }
             return;

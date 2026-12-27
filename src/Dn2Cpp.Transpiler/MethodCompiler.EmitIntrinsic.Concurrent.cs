@@ -88,8 +88,7 @@ internal sealed partial class MethodCompiler
             // ---- System.Collections.Concurrent.BlockingCollection<T> ----
             // A producer/consumer blocking queue. Elements ride in a uniform boxed slot;
             // the call site boxes (Add) / unboxes (Take) by T's kind, recovered from the
-            // Add parameter / Take return / TryTake `out` element type. The CancellationToken
-            // and TimeSpan-timeout overloads are carve-outs (the int-ms forms cover the gate).
+            // Add parameter / Take return / TryTake `out` element type.
             case ("System.Collections.Concurrent.BlockingCollection", "Add"):
             {
                 if (sig.ParameterTypes.Length != 1)
@@ -144,28 +143,26 @@ internal sealed partial class MethodCompiler
                     && sig.ParameterTypes is [{ Kind: TypeKind.ByRef }, { Primitive: PrimitiveTypeCode.Int32 },
                         { Class.FullName: "System.Threading.CancellationToken" },
                         { Class.FullName: "System.Threading.CancellationTokenSource" }]:
-            case ("System.Collections.Concurrent.BlockingCollection", "TryTake"):
+            case ("System.Collections.Concurrent.BlockingCollection", "TryTake")
+                when sig.ParameterTypes is [{ Kind: TypeKind.ByRef }]
+                    || sig.ParameterTypes is [{ Kind: TypeKind.ByRef }, var timeout] && IsTimeoutParam(timeout)
+                    || sig.ParameterTypes is [{ Kind: TypeKind.ByRef }, { Primitive: PrimitiveTypeCode.Int32 },
+                        var token] && IsCancellationTokenValue(token):
             {
                 var elemT = sig.ParameterTypes[0].Element!; // out T -> T
-                string ms;
-                string cancellation = "";
                 if (name == "TryTakeWithNoTimeValidation")
-                {
                     Pop(); // unused linked source
+                string cancellation = "";
+                if (sig.ParameterTypes.Length >= 3)
+                {
+                    EmitCanceledExcRegistration();
                     cancellation = $", ((Dn2CppCancelToken)({Pop().Expr})).source";
-                    ms = $"(int32_t)({Pop().Expr})";
                 }
-                else if (sig.ParameterTypes.Length == 1)
-                    ms = "0"; // single immediate attempt
-                else if (sig.ParameterTypes.Length == 2
-                    && sig.ParameterTypes[1] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
-                    ms = $"(int32_t)({Pop().Expr})";
-                else
-                    throw new NotSupportedException(
-                        $"{Method.DeclaringClass.FullName}.{Method.Name}: only TryTake(out T) and " +
-                        "TryTake(out T, int millisecondsTimeout) are supported (the TimeSpan / " +
-                        "CancellationToken overloads are carve-outs)");
+                string ms = sig.ParameterTypes.Length == 1 ? "0"
+                    : TimeoutMs(Pop(), sig.ParameterTypes[1], "dn2cpp_blockingcoll_timeout_ms_from_ticks");
                 var itemRef = Pop(); // out T (address)
+                if (cancellation.Length != 0)
+                    cancellation += $", (void*)({itemRef.Expr}), sizeof({CppTypes.StorageOf(elemT)})";
                 var coll = Pop();    // this
                 string box = NewTemp("Dn2CppObject*");
                 string ok = NewTemp("int32_t");
@@ -276,8 +273,8 @@ internal sealed partial class MethodCompiler
                 var to = Pop();
                 var from = Pop();
                 bool isLong = sig.ParameterTypes[0] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64 };
-                string maxDop = ParallelOptionsMaxDop(options);
-                EmitParallelFor(bodyDel4, isLong, from, to, body, maxDop);
+                EmitArgumentRequired(options, "parallelOptions");
+                EmitParallelFor(bodyDel4, isLong, from, to, body, ParallelSettings(options, optsT));
                 return true;
             }
             // Invoke([ParallelOptions,] params Action[]): run each Action in parallel,
@@ -297,8 +294,8 @@ internal sealed partial class MethodCompiler
             {
                 var actions = Pop();
                 var options = Pop();
-                string maxDop = ParallelOptionsMaxDop(options);
-                Emit($"dn2cpp_parallel_invoke({Cast(actions, "Dn2CppArrayRef*")}, {maxDop});");
+                EmitArgumentRequired(options, "parallelOptions");
+                Emit($"dn2cpp_parallel_invoke({Cast(actions, "Dn2CppArrayRef*")}, {ParallelSettings(options, optsT2)});");
                 return true;
             }
             // ParallelLoopResult.IsCompleted: false once any iteration called Break() or
@@ -368,11 +365,8 @@ internal sealed partial class MethodCompiler
             }
 
             // ---- System.Threading.Tasks.ParallelOptions ----
-            // Only MaxDegreeOfParallelism is modeled (a plain int field on the runtime
-            // object, set up before the Parallel.* call). CancellationToken and
-            // TaskScheduler are a carve-out, raised loudly rather than silently ignored —
-            // a program relying on either would otherwise diverge from real .NET with no
-            // diagnostic.
+            // Only the unloaded Parallel facade needs the legacy single-field
+            // representation. Loaded options use the framework's managed accessors.
             case ("System.Threading.Tasks.ParallelOptions", "get_MaxDegreeOfParallelism"):
             {
                 var recv = Pop(); // this
@@ -406,7 +400,7 @@ internal sealed partial class MethodCompiler
                  or "get_TaskScheduler" or "set_TaskScheduler"):
                 throw new NotSupportedException(
                     $"{Method.DeclaringClass.FullName}.{Method.Name}: ParallelOptions.{name[4..]} " +
-                    "is a carve-out (only MaxDegreeOfParallelism is supported)");
+                    "requires System.Threading.Tasks.Parallel.dll");
 
             default:
                 return false;
@@ -425,13 +419,14 @@ internal sealed partial class MethodCompiler
         _ => false,
     };
 
-    /// <summary>The maxDop argument expression for a Parallel.* runtime call from a
-    /// popped ParallelOptions stack entry, after the ArgumentNullException a null one
-    /// raises.</summary>
-    private string ParallelOptionsMaxDop(StackEntry options)
+    private string ParallelSettings(StackEntry options, TypeDesc parameter)
     {
-        EmitArgumentRequired(options, "parallelOptions");
-        return $"(((Dn2CppParallelOptions*)({options.Expr}))->maxDop)";
+        if (parameter.Class is not { } owner)
+            return $"(((Dn2CppParallelOptions*)({options.Expr}))->maxDop)";
+        var (degree, token, scheduler) = Comp.ParallelOptionAccessors(owner);
+        string[] receiver = [Cast(options, CppTypes.Of(parameter))];
+        return $"Dn2CppParallelSettings({DirectCall(degree, receiver)}, " +
+            $"({DirectCall(token, receiver)}).source, (Dn2CppObject*)({DirectCall(scheduler, receiver)}))";
     }
 
     /// <summary>Whether a decoded parameter/operand type is ParallelLoopState — same
@@ -450,7 +445,7 @@ internal sealed partial class MethodCompiler
         "supported (the thread-local-state overloads are a carve-out)";
 
     private static string ParallelForEachBodyShapeError() =>
-        "only Parallel.ForEach<T>(T[] source, [ParallelOptions, ] Action<T>) and " +
+        "only Parallel.ForEach<T>(IEnumerable<T> source, [ParallelOptions, ] Action<T>) and " +
         "Parallel.ForEach<T>(T[] source, [ParallelOptions, ] Action<T, ParallelLoopState>) are " +
         "supported (the thread-local-state overloads are a carve-out)";
 

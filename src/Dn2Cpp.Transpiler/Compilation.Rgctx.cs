@@ -796,6 +796,7 @@ internal sealed partial class Compilation
         // Reflection invocation and construction run a member reflection selects at run
         // time and box its result and each by-ref write-back; attribute reads run the
         // attribute constructors. In both tables.
+        "dn2cpp_cached_reflection_invoke(",
         "dn2cpp_methodref_invoke(",
         "dn2cpp_nullable_type_virtual<",
         "dn2cpp_attrdata_constructor_virtual", // may dispatch an arbitrary retained override
@@ -828,6 +829,7 @@ internal sealed partial class Compilation
         "dn2cpp_object_equals_",        // runtime equality-slot / typed IEquatable dispatch
         "dn2cpp_array_search_equals(",  // runtime array-element equality-slot dispatch
         "dn2cpp_default_equality_comparer_equals_nongeneric",
+        "dn2cpp_cached_reflection_invoke(",
         "dn2cpp_methodref_invoke(",     // MethodInfo.Invoke: the row's body or the receiver's override
         "dn2cpp_nullable_type_virtual<",
         "dn2cpp_attrdata_constructor_virtual", // may dispatch an arbitrary retained override

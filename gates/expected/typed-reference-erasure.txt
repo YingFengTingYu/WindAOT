@@ -1,8 +1,0 @@
-direct=accepted
-generic integer=accepted
-generic string=accepted
-generic queue=accepted
-generic matrix=accepted
-generic container=accepted
-target integer=InvalidCastException
-target matrix=InvalidCastException

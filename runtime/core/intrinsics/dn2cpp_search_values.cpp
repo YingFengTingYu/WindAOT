@@ -1,4 +1,4 @@
-// dn2cpp_search_values.cpp — System.Buffers.SearchValues<byte|char> intrinsics.
+// dn2cpp_search_values.cpp — System.Buffers.SearchValues<byte|char|string> intrinsics.
 //
 // SearchValues.Create builds a membership set; MemoryExtensions.IndexOfAny(span, sv)
 // scans a span for the first/last element in that set. The real BCL picks a
@@ -97,8 +97,7 @@ int32_t dn2cpp_search_values_contains_u16(uint16_t value, const Dn2CppSearchValu
 //
 // An EMPTY candidate is not a fault — .NET accepts it, and the accepted shape is
 // total: an empty candidate makes IndexOfAny answer 0 for EVERY input, the empty
-// span included ("".AsSpan().IndexOfAny(sv) == 0, not -1). The scan below models
-// that by running its start position to n INCLUSIVE.
+// span included ("".AsSpan().IndexOfAny(sv) == 0, not -1).
 Dn2CppSearchValues* dn2cpp_search_values_create_str(Dn2CppString** vals, int32_t n, int32_t ignoreCase, const Dn2CppTypeInfo* type)
 {
     Dn2CppSearchValues* sv = static_cast<Dn2CppSearchValues*>(dn2cpp_alloc(sizeof(Dn2CppSearchValues)));
@@ -117,26 +116,43 @@ Dn2CppSearchValues* dn2cpp_search_values_create_str(Dn2CppString** vals, int32_t
     return sv;
 }
 
-// Leftmost multi-substring scan. The start position runs to n INCLUSIVE, which is
-// not an off-by-one: at i == n every candidate of non-zero length fails the
-// `v->length > n - i` guard, so the extra position is reachable only by a
-// ZERO-LENGTH candidate — without it an empty candidate over an empty span would
-// answer -1 where .NET answers 0. `span + n` is formed but never dereferenced
-// (memcmp / the fold loop take length 0).
+static bool sv_string_match(const char16_t* text, const Dn2CppString* needle, bool ignoreCase)
+{
+    return ignoreCase
+        ? dn2cpp_chars_equals_ignorecase_utf16(text, needle->chars, needle->length)
+        : dn2cpp_elements_equal(text, needle->chars, needle->length);
+}
+
+int32_t dn2cpp_search_values_contains_str(const Dn2CppString* value, const Dn2CppSearchValues* sv)
+{
+    if (sv == nullptr)
+        dn2cpp_throw_null_reference();
+    if (value == nullptr)
+        return 0;
+    for (int32_t k = 0; k < sv->strCount; ++k)
+    {
+        const Dn2CppString* v = sv->strs[k];
+        if (v->length == value->length && sv_string_match(value->chars, v, sv->strIgnoreCase != 0))
+            return 1;
+    }
+    return 0;
+}
+
+// Check position zero even on a default span. An empty candidate matches
+// immediately, without forming a pointer from a null span reference.
 int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, const Dn2CppSearchValues* sv)
 {
-    for (int32_t i = 0; i <= n; i++)
+    int32_t i = 0;
+    do
     {
         for (int32_t k = 0; k < sv->strCount; k++)
         {
             const Dn2CppString* v = sv->strs[k];
             if (v->length > n - i)
                 continue;
-            if (sv->strIgnoreCase
-                    ? dn2cpp_chars_equals_ignorecase_ordinal(span + i, v->chars, v->length) != 0
-                    : std::memcmp(span + i, v->chars, static_cast<size_t>(v->length) * sizeof(char16_t)) == 0)
+            if (v->length == 0 || sv_string_match(span + i, v, sv->strIgnoreCase != 0))
                 return i;
         }
-    }
+    } while (++i < n);
     return -1;
 }

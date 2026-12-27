@@ -12,8 +12,7 @@
 // managed declarations in System.Private.CoreLib's Interop.Sys — the caller is
 // the transpiled managed marshalling stub, so the managed side of the contract
 // is authoritative. Values transcribed from the shipped .NET 11.0.0 metadata:
-//   - FileStatus: sequential {i32,i32,u32,u32, i64…, u32,u32}; the fill stops at
-//     UserFlags, the first trailing u32
+//   - FileStatus: sequential {i32,i32,u32,u32, i64…, u32,i32}
 //   - OpenFlags: PAL-stable bits (O_CREAT=0x20, …) converted to host O_* here
 //   - Error: PAL codes 0x1XXXX (E2BIG=0x10001, …); unknown → ENONSTANDARD
 //   - Passwd: sequential {ptr,ptr,u32,u32,ptr,ptr,ptr} (48 bytes on LP64)
@@ -256,7 +255,7 @@ void SystemNative_Free(void* ptr)
 // OutOfMemoryException.
 void* SystemNative_AlignedAlloc(uintptr_t alignment, uintptr_t size)
 {
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || __cplusplus < 201703L
     void* result = nullptr; // aligned_alloc needs API 28
     return ::posix_memalign(&result, alignment, size) == 0 ? result : nullptr;
 #else
@@ -723,9 +722,8 @@ int32_t SystemNative_FAllocate(intptr_t fd, int64_t offset, int64_t length)
 
 // ============================ stat =========================================
 
-// Managed Interop.Sys.FileStatus, sequential layout. The fields through
-// UserFlags match CoreLib's struct; its trailing HardLinkCount is never
-// written. Mode is the RAW st_mode — the managed FileTypes constants
+// Managed Interop.Sys.FileStatus, sequential layout.
+// Mode is the RAW st_mode — the managed FileTypes constants
 // (S_IFMT/S_IFREG/…) match the POSIX octal values.
 struct Dn2CppPalFileStatus
 {
@@ -746,7 +744,10 @@ struct Dn2CppPalFileStatus
     int64_t RDev;
     int64_t Ino;
     uint32_t UserFlags; // 0x8000 = hidden (macOS UF_HIDDEN)
+    int32_t HardLinkCount;
 };
+static_assert(offsetof(Dn2CppPalFileStatus, HardLinkCount) == 116, "HardLinkCount at 116");
+static_assert(sizeof(Dn2CppPalFileStatus) == 120, "managed FileStatus is 120 bytes");
 
 static void dn2cpp_pal_fill_status(const struct stat& st, Dn2CppPalFileStatus* out)
 {
@@ -757,6 +758,7 @@ static void dn2cpp_pal_fill_status(const struct stat& st, Dn2CppPalFileStatus* o
     out->Dev = (int64_t)st.st_dev;
     out->RDev = (int64_t)st.st_rdev;
     out->Ino = (int64_t)st.st_ino;
+    out->HardLinkCount = (int32_t)st.st_nlink;
 #if defined(__APPLE__)
     out->ATime = st.st_atimespec.tv_sec;
     out->ATimeNsec = st.st_atimespec.tv_nsec;

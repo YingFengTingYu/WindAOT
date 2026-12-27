@@ -6,6 +6,13 @@ namespace Dn2Cpp;
 
 internal sealed partial class AssemblyDiet
 {
+    private bool IsCopiedNumberFormatInfoBody(MethodDefinition method, string owner) =>
+        NumberFormatInfoContract.IsName(owner, method.Name) && method.DeclaringType.FullName == owner
+        && method.MetadataToken.TokenType == TokenType.Method && method.MetadataToken.RID != 0
+        && _byModule.TryGetValue(method.Module, out var assembly)
+        && NumberFormatInfoContract.IsDefinition(MetadataReaderExtensions.GetMetadataReader(assembly.PE),
+            MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID), method.Name);
+
     private bool IsCopiedDateTimeFormatInfoManagedBody(MethodDefinition method, string owner)
     {
         if (!DateTimeFormatInfoManagedBodyContract.IsName(owner, method.Name) || method.DeclaringType.FullName != owner

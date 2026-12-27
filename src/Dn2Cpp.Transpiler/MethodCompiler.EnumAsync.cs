@@ -590,11 +590,10 @@ internal sealed partial class MethodCompiler
     internal static List<(long value, string name)> SortedEnumMembers(ClassInfo enumClass) =>
         EnumMetadataMembersModel(enumClass).OrderBy(EnumSortKey(enumClass)).ToList();
 
-    /// <summary>A C++ literal for a model-width member constant. long.MinValue has no
-    /// negative literal form in C++ (the token is an unsigned literal under a unary
-    /// minus), so it is spelled as its predecessor minus one.</summary>
+    /// <summary>Keep the positive operand of unary minus within the signed
+    /// width. MSVC otherwise treats 2147483648 as unsigned in a flags table.</summary>
     internal static string EnumMemberLit(long value, bool wide) =>
-        !wide ? ((int)value).ToString()
+        !wide ? (unchecked((int)value) == int.MinValue ? "(-2147483647 - 1)" : unchecked((int)value).ToString())
         : value == long.MinValue ? "(-INT64_C(9223372036854775807) - 1)"
         : $"INT64_C({value})";
 

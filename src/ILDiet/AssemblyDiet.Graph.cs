@@ -543,6 +543,7 @@ internal sealed partial class AssemblyDiet
         // summary is null too, so null cannot serve as the preparation flag.
         if (result.ReflectionPrepared) return;
         result.ReflectionPrepared = true;
+        PreserveJsonMetadata(method, result);
         bool reflection = _byModule.ContainsKey(method.Module) && ReturnMemberDemand(method) != Demand.None;
         foreach (var operand in result.Operands)
         {

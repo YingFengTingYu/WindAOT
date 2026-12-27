@@ -6,11 +6,16 @@ using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 namespace Dn2Cpp;
 
 // Decimal's wire words are lo/mid/hi/flags, not its native field layout.
-// These four definitions retain their original reads, writes and exception order.
+// The floating-point constants also keep the precise words from CoreLib's IL.
 internal static class DecimalBinaryContract
 {
+    internal const string ConstantPrefix = "System.Numerics.IFloatingPointConstants<System.Decimal>.";
+    internal static bool IsConstant(string name) =>
+        name is ConstantPrefix + "get_E" or ConstantPrefix + "get_Pi" or ConstantPrefix + "get_Tau";
+
     internal static int ParameterCount(string owner, string name) => (owner, name) switch
     {
+        ("System.Decimal", _) when IsConstant(name) => 0,
         ("System.Decimal", "ToDecimal") => 1,
         ("System.Decimal", "GetBytes") => 2,
         ("System.ThrowHelper", "ThrowEndOfFileException" or "CreateEndOfFileException") => 0,
@@ -54,6 +59,14 @@ internal static class DecimalBinaryContract
 
     internal static bool IsBodyDefinition(MetadataReader reader, PEReader pe, MethodDefinitionHandle handle, string owner, string name)
     {
+        if (owner == "System.Decimal" && IsConstant(name))
+        {
+            if (!Declaration(reader, handle, "System", "Decimal", name, MethodAttributes.Private
+                | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName)) return false;
+            var signature = reader.GetBlobReader(reader.GetMethodDefinition(handle).Signature);
+            return Byte(ref signature, 0) && Byte(ref signature, 0)
+                && NamedType(reader, ref signature, 0x11, "System", "Decimal") && signature.RemainingBytes == 0;
+        }
         int count = ParameterCount(owner, name);
         if (count < 0 || !Declaration(reader, handle, "System", owner.Substring(7), name,
                 MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig)) return false;

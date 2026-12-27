@@ -1158,10 +1158,8 @@ internal static unsafe class DecoderEngine
         nuint upper_bound = state->mtf_upper_bound;
         uint* mtf = &state->mtf[1];  /* Make mtf[-1] addressable. */
         byte* mtf_u8 = (byte*)mtf;
-        /* The C loads the {0,1,2,3} byte pattern endian-aware via memcpy; every
-           dn2cpp target is little-endian (asserted in Bits), so the constant is
-           inlined. */
-        uint pattern = 0x03020100;
+        /* The byte view must start with {0, 1, 2, 3} in address order. */
+        uint pattern = BitConverter.IsLittleEndian ? 0x03020100u : 0x00010203u;
 
         /* Initialize list using 4 consequent values pattern. */
         mtf[0] = pattern;
