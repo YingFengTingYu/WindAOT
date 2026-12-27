@@ -796,7 +796,7 @@ internal sealed partial class Compilation
                 continue;
             try
             {
-                _typeParameterFlow.NoteIntrinsic(m, GetReflectionSummarizer(m.Module), site);
+                _typeParameterFlow.NoteIntrinsic(m, GetReflectionSummarizer(m.Module), summary, site);
                 ApplySite(app, i);
             }
             catch (NotSupportedException e) when (!IsMustEscape(e))
@@ -844,6 +844,14 @@ internal sealed partial class Compilation
             catch (NotSupportedException e) when (!IsMustEscape(e))
             {
                 // An unresolved declaration supplies no storage contract.
+            }
+        }
+        while (_typeParameterFlow.TryReadActivation(out var activation))
+        {
+            try { ActivateFactory(activation.Method, activation.Factory, activation.Source); }
+            catch (NotSupportedException e) when (!IsMustEscape(e))
+            {
+                // The original unknown activation still carries its diagnostic.
             }
         }
         while (_typeParameterFlow.TryRead(out var request))

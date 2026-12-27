@@ -39,15 +39,21 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
             Grow(At(caller, source), members);
     }
 
-    internal void NoteIntrinsic(TMethod caller, ReflectionSummarizer module, RSite site)
+    internal void NoteIntrinsic(TMethod caller, ReflectionSummarizer module, ReflectionSummary summary, RSite site)
     {
         if (!site.Api.Recognized) return;
         if (site.Api.Op == ReflectionOp.GetInterfaces && site.Receiver.TypeParameters is not null
             && module.IsCoreCall(site.Token, "Type"))
             Require(caller, site.Receiver, AccessedMembers.Interfaces);
-        else if (site.Api.Op == ReflectionOp.ActivatorCreate && site.Operands is [{ TypeParameters: not null } type]
+        else if (site.Api.Op == ReflectionOp.ActivatorCreate && site.Operands is [var type]
             && module.IsCoreCall(site.Token, "Activator"))
+        {
             Require(caller, type, AccessedMembers.PublicParameterlessConstructor);
+            foreach (var factory in GenericActivation.For(summary, type))
+                if ((_watchedFactories ??= new()).Add((caller, factory)))
+                    Watch(caller, factory.Parameter,
+                        input => (_factoryInputs ??= new()).Enqueue((caller, factory, input)));
+        }
     }
 
     internal void Observe(TMethod caller, ReflectionSummary summary, RTypeArgumentSite site,
@@ -129,7 +135,14 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
         }
     }
 
-    internal bool HasPending => _ready.Count != 0;
+    private HashSet<(TMethod, GenericActivation)>? _watchedFactories;
+    private Queue<(TMethod Method, GenericActivation Factory, Input Source)>? _factoryInputs;
+    internal bool HasPending => _ready.Count != 0 || _factoryInputs is { Count: > 0 };
+    internal bool TryReadActivation(out (TMethod Method, GenericActivation Factory, Input Source) input)
+    {
+        input = default;
+        return _factoryInputs is not null && _factoryInputs.TryDequeue(out input);
+    }
     internal bool TryRead(out (TMethod Caller, ReflectionSummary Summary, RValue Argument, AccessedMembers Members) request)
         => _ready.TryDequeue(out request);
 }

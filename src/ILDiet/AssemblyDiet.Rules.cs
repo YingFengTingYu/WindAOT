@@ -1646,7 +1646,7 @@ internal sealed partial class AssemblyDiet
         // Instance factories still wait for the settled binding pass in Drain.
         foreach (var site in summary.Sites)
         {
-            _typeParameterFlow.NoteIntrinsic(caller, GetReflectionSummarizer(caller.Module), site);
+            _typeParameterFlow.NoteIntrinsic(caller, GetReflectionSummarizer(caller.Module), summary, site);
             if (site.Api.Recognized && ReflectionRoutes.ReadsReflectedAttributes(site.Api.Kind))
                 RegisterSelectedAttributeSite(caller, summary, site);
         }
@@ -1673,6 +1673,8 @@ internal sealed partial class AssemblyDiet
                 QueueDemand(type, demand);
         }
         ReplayTypeParameters();
+        while (_typeParameterFlow.TryReadActivation(out var activation))
+            ActivateFactory(activation.Method, activation.Factory, activation.Source);
         foreach (var site in summary.Sites)
         {
             Spend();

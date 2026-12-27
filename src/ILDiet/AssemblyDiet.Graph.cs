@@ -561,6 +561,13 @@ internal sealed partial class AssemblyDiet
                 break;
             }
             if (operand.Op is not (Code.Call or Code.Callvirt or Code.Newobj)) continue;
+            if (target.Name is "Invoke" or "GetOrAdd" && target.MetadataToken.RID != 0
+                && target.DeclaringType is GenericInstanceType
+                && GetReflectionSummarizer(method.Module).Call(target.MetadataToken.ToInt32())?.TypeCallback == true)
+            {
+                reflection = true;
+                break;
+            }
             for (int parameter = 0; parameter < target.Parameters.Count; parameter++)
                 if (target.Parameters[parameter].ParameterType.FullName == "System.Type"
                     && (AccessedMemberDemand(target, parameter) != Demand.None

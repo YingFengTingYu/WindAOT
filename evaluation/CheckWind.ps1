@@ -30,7 +30,8 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
+    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments',
+    'TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -193,6 +194,28 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS method attributes, inheritance, metadata reads and unknown providers'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/factory-$mode"
+    $flags = @("$Out/FactoryArguments/FactoryArguments.dll",'--check','--report',$report,'--closure')
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "factory-$mode" $flags
+    $owners = @{}
+    foreach ($row in (Import-Csv "$report/closure/types.tsv" -Delimiter ([char]9))) {
+        if ($row.module -eq '0' -and $row.definition -in 'ArrayFactory`1','SequenceFactory`1','UnusedFactory`1') {
+            $owners[$row.id] = $row.owner
+        }
+    }
+    $created = @(Import-Csv "$report/closure/methods.tsv" -Delimiter ([char]9) |
+        Where-Object { $_.name -eq '.ctor' -and $_.reachable -eq '1' -and $_.canonical -eq '0' -and $owners.ContainsKey($_.owner) } |
+        ForEach-Object { $owners[$_.owner] })
+    $expected = @('String','Int32','Int16','Int64' | ForEach-Object { '[FactoryArguments]ArrayFactory`1[[System.Private.CoreLib]System.' + $_ + ']' })
+    $expected += @('Byte','UInt16' | ForEach-Object { '[FactoryArguments]SequenceFactory`1[[System.Private.CoreLib]System.' + $_ + ']' })
+    if ($created.Count -ne $expected.Count -or (Compare-Object $expected $created -CaseSensitive)) {
+        throw "Incorrect factory argument or overload selection in $mode"
+    }
+}
+Write-Output 'PASS generic factory arguments through calls, interfaces and delegate targets'
 
 foreach ($mode in 'trimmed','untrimmed') {
     $report = "$Out/array-helper-$mode"

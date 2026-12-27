@@ -9,7 +9,7 @@ param(
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
-        'ArrayThunks','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories',
+        'ArrayThunks','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',

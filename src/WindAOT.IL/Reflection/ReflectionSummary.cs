@@ -222,7 +222,8 @@ internal sealed class RTerm
     public long Number;
     /// <summary>Term ids by position; -1 for an absent operand.</summary>
     public int[] Children = Array.Empty<int>();
-    // The Type parameters that reached a method lookup without changing identity.
+    // Type parameters reaching the subject of a lookup or a composite child.
+    // UnknownReason.Parameter alone does not prove identity after a projection.
     public int[]? OwnerParameters;
 }
 
@@ -943,6 +944,7 @@ internal sealed class ReflectionSummarizer
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
+        public bool TypeCallback;
     }
 
     internal bool IsCoreCall(int token, string type) =>
@@ -1039,10 +1041,42 @@ internal sealed class ReflectionSummarizer
             && _contracts?.IsCoreType(Reader, SRME.EntityHandle(info.DeclaringType), "Type") == true;
         // A modeled CoreLib Activator call selects constructors by visibility and arity.
         // Applying its parameter annotation as well would root the excluded overloads.
-        info.TracksTypeArguments = Array.IndexOf(info.Parameters, "System.Type") >= 0
+        info.TypeCallback = info.HasThis && signature.GenericParameterCount == 0 && signature.ReturnType == "!1"
+            && (info.Name == "Invoke" && info.Parameters is ["!0"] && IsTypeCallback(info.DeclaringType, false)
+                || info.Name == "GetOrAdd" && info.Parameters is ["!0", "System.Func`2<!0,!1>"]
+                   && IsTypeCallback(info.DeclaringType, true));
+        info.TracksTypeArguments = info.TypeCallback || Array.IndexOf(info.Parameters, "System.Type") >= 0
             && !(info.Api is { Recognized: true, Op: ReflectionOp.ActivatorCreate }
                 && _contracts?.IsCoreType(Reader, SRME.EntityHandle(info.DeclaringType), "Activator") == true);
         return info;
+    }
+
+    // Only the real framework Func<Type,T> and ConcurrentDictionary<Type,T>
+    // guarantee that the first argument reaches the callback unchanged.
+    internal bool IsTypeCallback(int token, bool dictionary)
+    {
+        if (_contracts is null || SRME.EntityHandle(token) is not { Kind: HandleKind.TypeSpecification } owner)
+            return false;
+        var sig = Reader.GetBlobReader(Reader.GetTypeSpecification((TypeSpecificationHandle)owner).Signature);
+        if (sig.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance
+            || sig.ReadSignatureTypeCode() != SignatureTypeCode.TypeHandle)
+            return false;
+        var definition = sig.ReadTypeHandle();
+        if (!(dictionary
+                ? _contracts.IsCoreType(Reader, definition, "ConcurrentDictionary`2", "System.Collections.Concurrent")
+                : _contracts.IsCoreType(Reader, definition, "Func`2"))
+            || sig.ReadCompressedInteger() != 2 || sig.ReadSignatureTypeCode() != SignatureTypeCode.TypeHandle
+            || !_contracts.IsCoreType(Reader, sig.ReadTypeHandle(), "Type"))
+            return false;
+        var result = sig.ReadSignatureTypeCode();
+        if (result == SignatureTypeCode.TypeHandle)
+        {
+            if (sig.ReadTypeHandle().Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference))
+                return false;
+        }
+        else if (result is not (SignatureTypeCode.Object or SignatureTypeCode.String))
+            return false;
+        return sig.RemainingBytes == 0;
     }
 
     // The members the table classifies as Transfer, whose names IsCandidateName omits.
@@ -1864,6 +1898,7 @@ internal sealed class SummaryInterpreter
     private Dictionary<int, RSite> _recorded = new();
     private Dictionary<int, RValue> _arraySearchTypes = new();
     private Dictionary<int, RValue[]>? _typeArguments;
+    private Dictionary<int, (RValue Target, RValue Argument)>? _typeCallbacks;
     private Dictionary<int, RValue>? _typeWrites;
     private readonly bool _annotatedReturn;
     private Dictionary<string, RValue> _fieldReads = new();
@@ -2102,6 +2137,7 @@ internal sealed class SummaryInterpreter
         _recorded = new Dictionary<int, RSite>();
         _arraySearchTypes = new Dictionary<int, RValue>();
         _typeArguments = null;
+        _typeCallbacks = null;
         _typeWrites = null;
         _fieldReads = new Dictionary<string, RValue>();
         _sink?.Clear();
@@ -2669,7 +2705,10 @@ internal sealed class SummaryInterpreter
         var receiver = call.HasThis ? Pop() : RValue.None;
         if (call.ArraySearch)
             _arraySearchTypes[i] = TypeOfObject(args[0], insn.Token);
-        RecordTypeArguments(i, call, args);
+        if (call.TypeCallback && _sink is null)
+            (_typeCallbacks ??= new())[i] = (call.Name == "Invoke" ? receiver : args[1], args[0]);
+        else
+            RecordTypeArguments(i, call, args);
         var result = Invoke(i, insn, call, receiver, args);
         if (!call.ReturnsVoid)
             Push(result);
@@ -3197,6 +3236,23 @@ internal sealed class SummaryInterpreter
                 continue;
             }
             var call = _s.Call(insn.Token)!;
+            if (!_budget && !_stackShape && _typeCallbacks is not null && _typeCallbacks.TryGetValue(i, out var callback)
+                && (callback.Argument.Count > 0 || callback.Argument.TypeParameters is not null))
+            {
+                foreach (int id in callback.Target.Alternatives ?? [])
+                {
+                    // ldvirtftn, open delegates and opaque factories do not prove
+                    // the target. A known ldftn alternative supplies one real edge.
+                    if (Terms[id] is not { Kind: TermKind.Delegate, Children: [var method, var type] }
+                        || method < 0 || type < 0 || Terms[type] is not { Kind: TermKind.TypeToken } owner
+                        || !_s.IsTypeCallback(owner.Token, false)
+                        || Terms[method] is not { Kind: TermKind.MemberToken, Number: 0 } target
+                        || _s.Call(target.Token) is not { Parameters: ["System.Type"] })
+                        continue;
+                    (typeArgumentSites ??= new List<RTypeArgumentSite>())
+                        .Add(new RTypeArgumentSite(insn.Offset, target.Token, 0, callback.Argument, false));
+                }
+            }
             if (!_budget && !_stackShape && _typeArguments is not null && _typeArguments.TryGetValue(i, out var typesAtCall))
                 for (int parameter = 0; parameter < typesAtCall.Length; parameter++)
                     if (!typesAtCall[parameter].IsEmpty)
@@ -4398,7 +4454,7 @@ internal sealed class SummaryInterpreter
         value = Snapshot(value);
         if (value.Count == 1 && value.Unknown < 0)
             return value.Alternatives![0];
-        return Term(TermKind.Set, 0, null, value.Unknown, value.Alternatives ?? Array.Empty<int>());
+        return Term(TermKind.Set, 0, null, value.Unknown, value.Alternatives ?? Array.Empty<int>(), value.TypeParameters);
     }
 
     internal RValue JoinValues(RValue a, RValue b) => Join(a, b);
@@ -4562,7 +4618,8 @@ internal sealed class ReflectionCoreContracts
     {
         var readers = modules.Where(m => m.IsAssembly).ToArray();
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
-        foreach (string name in new[] { "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler" })
+        foreach (string name in new[] { "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
+                                       "Func`2", "ConcurrentDictionary`2" })
         {
             var candidates = new List<(MetadataReader, TypeDefinitionHandle)>();
             foreach (var reader in readers)
@@ -4570,7 +4627,12 @@ internal sealed class ReflectionCoreContracts
                 {
                     var type = reader.GetTypeDefinition(handle);
                     if (reader.StringComparer.Equals(type.Name, name)
-                        && reader.StringComparer.Equals(type.Namespace, name == "TaskScheduler" ? "System.Threading.Tasks" : "System"))
+                        && reader.StringComparer.Equals(type.Namespace, name switch
+                        {
+                            "TaskScheduler" => "System.Threading.Tasks",
+                            "ConcurrentDictionary`2" => "System.Collections.Concurrent",
+                            _ => "System",
+                        }))
                         candidates.Add((reader, handle));
                 }
             _candidates.Add(name, candidates);

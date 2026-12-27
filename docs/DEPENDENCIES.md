@@ -63,6 +63,10 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 [AssemblyAttributes](../evaluation/AssemblyAttributes/Program.cs) 检查跨程序集的特性构造、命名字段、属性和按名称查找的构造器。特性参数上的 `DynamicallyAccessedMembers` 约束可以来自 `Type` 或类型名称字符串。未限定的名称从特性所附着的模块开始解析。运行 [Test-AssemblyAttributeDiet.ps1](../evaluation/Test-AssemblyAttributeDiet.ps1) 时传入 `-Tool <ILDiet.dll> -WindTool <windaot.dll> -Out <新目录>`，可以检查裁剪前后的原始定义及实际进入编译器的构造器。
 
+当 `Activator.CreateInstance` 直接使用单实参的 `MakeGenericType` 结果时，两个前端可沿已知调用方传播 `Type`。实参可取自传入的类型本身、数组元素、已知位置的泛型实参，或者泛型接口一致的第一个实参。已知目标的 `Func<Type,T>` 调用和 `ConcurrentDictionary<Type,T>.GetOrAdd` 工厂回调也能提供参数来源。未解析的委托、存在冲突的接口以及运行时才提供的类型仍可能需要显式根。
+
+[FactoryArguments](../evaluation/FactoryArguments/Program.cs) 从六组具体输入生成封闭工厂，验证类型身份、虚调用和缓存复用。[CheckWind.ps1](../evaluation/CheckWind.ps1) 在启用和关闭 ILDiet 时检查实际选择的无参构造器，并排除无关重载和用户自定义的同名缓存 API。
+
 对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。
 
 ## 生成数据与二进制
