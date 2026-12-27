@@ -7394,16 +7394,8 @@ internal sealed partial class CppEmitter
                 // A zero-length array is ill-formed C++, hence the nullptr above for an
                 // empty resource (the length column carries the truth either way).
                 data = $"resdata_{module.Index}_{i}";
-                sb.Append("static const uint8_t ").Append(data).Append("[] = {");
-                for (int b = 0; b < bytes.Length; b++)
-                {
-                    // Wrapped rather than one enormous line: a multi-hundred-KB resource
-                    // is a realistic input and a single token run that long is a needless
-                    // burden on the C++ front end.
-                    sb.Append(b % 32 == 0 ? "\n    " : " ");
-                    sb.Append("0x").Append(bytes[b].ToString("x2")).Append(',');
-                }
-                sb.AppendLine("\n};");
+                sb.Append("static const uint8_t ").Append(data);
+                AppendByteInitializer(sb, bytes);
             }
             rows.Add($"{{ {CppUtf8Literal(name)}, {data}, {bytes.Length} }}");
         }
@@ -10451,6 +10443,24 @@ internal sealed partial class CppEmitter
         sb.AppendLine();
     }
 
+    private static void AppendByteInitializer(StringBuilder sb, byte[] bytes)
+    {
+        // A byte stays a byte, independent of the C++ execution character set
+        // and target endianness. Use the original extent and let aggregate
+        // initialization zero the tail. Keep source lines short for old tools.
+        int written = bytes.Length;
+        while (written != 0 && bytes[written - 1] == 0)
+            --written;
+        sb.Append('[').Append(Math.Max(bytes.Length, 1)).Append("] = {");
+        for (int i = 0; i < written; ++i)
+        {
+            if (i != 0 && (i & 63) == 0)
+                sb.AppendLine();
+            sb.Append(bytes[i]).Append(',');
+        }
+        sb.AppendLine("};");
+    }
+
     private void EmitBlobs(CppOutput o)
     {
         if (_literals.Blobs.Count == 0)
@@ -10464,14 +10474,8 @@ internal sealed partial class CppEmitter
         {
             o.Header.AppendLine($"extern const uint8_t blob_{i}[];");
             var sb = o.BeginDataBlock();
-            sb.Append($"alignas(16) const uint8_t blob_{i}[] = {{ ");
-            var bytes = _literals.Blobs[i];
-            for (int j = 0; j < bytes.Length; j++)
-            {
-                if (j != 0) sb.Append(", ");
-                sb.Append("0x").Append(bytes[j].ToString("x2"));
-            }
-            sb.AppendLine(" };");
+            sb.Append($"alignas(16) const uint8_t blob_{i}");
+            AppendByteInitializer(sb, _literals.Blobs[i]);
         }
         o.Header.AppendLine();
         o.Data.AppendLine();
