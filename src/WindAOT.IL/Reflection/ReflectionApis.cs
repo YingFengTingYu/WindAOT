@@ -108,6 +108,8 @@ internal readonly record struct ReflectionApi(ReflectionOp Op, ReflectionOpKind 
     public sbyte DelegateType { get; init; } = Absent;
     /// <summary>The attribute type an attribute read filters on.</summary>
     public sbyte AttributeType { get; init; } = Absent;
+    /// <summary>The declared provider of this attribute read is an Assembly.</summary>
+    internal bool AssemblyAttributeOwner { get; init; }
     public sbyte MemberTypes { get; init; } = Absent;
     public sbyte NonPublic { get; init; } = Absent;
     public sbyte ThrowOnError { get; init; } = Absent;
@@ -789,6 +791,14 @@ internal static class ReflectionApis
         "GetCustomAttributes" or "GetCustomAttribute" or "IsDefined" or "GetCustomAttributesData"
         or "get_CustomAttributes";
 
+    // The public call site already selects the provider. Reapplying the
+    // unknown-receiver rule inside its CoreLib forwarding overloads would
+    // widen a known assembly to every assembly in the image.
+    internal static bool ForwardsAttributeRead(string assembly, string owner, string method) =>
+        assembly is "System.Private.CoreLib" or "mscorlib"
+        && owner is "System.Reflection.CustomAttributeExtensions" or "System.Attribute" or "System.Reflection.Assembly"
+        && IsAttributeName(method);
+
     private static bool IsAttributeParent(string parent) => parent is
         "System.Reflection.MemberInfo" or "System.Reflection.ParameterInfo" or "System.Attribute"
         or "System.Reflection.CustomAttributeExtensions" or "System.Reflection.CustomAttributeData"
@@ -813,7 +823,7 @@ internal static class ReflectionApis
         var kind = op == ReflectionOp.GetCustomAttributes ? ReflectionOpKind.AttributeInstances : ReflectionOpKind.AttributeData;
         if (hasThis)
         {
-            var api = OnReceiver(op, kind);
+            var api = OnReceiver(op, kind) with { AssemblyAttributeOwner = parent == "System.Reflection.Assembly" };
             if (arity != 0 || parent is "System.Attribute" or "System.Reflection.CustomAttributeExtensions"
                 or "System.Reflection.CustomAttributeData")
                 return Unrecognized(api);
@@ -825,7 +835,11 @@ internal static class ReflectionApis
                 return api with { AttributeType = 0, Inherit = 1 };
             return Unrecognized(api);
         }
-        var element = OnOperand(op, kind, 0) with { DefaultInherit = !data };
+        var element = OnOperand(op, kind, 0) with
+        {
+            DefaultInherit = !data,
+            AssemblyAttributeOwner = ps.Length != 0 && ps[0] == "System.Reflection.Assembly",
+        };
         return StaticAttribute(element, parent, name, ps, arity, data);
     }
 

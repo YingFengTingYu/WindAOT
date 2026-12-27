@@ -162,6 +162,18 @@ internal sealed partial class AssemblyDiet
                     foreach (var source in SelectedAttributeSources(reference))
                         if (Resolve(source) is { } owner)
                             SelectAttributeProvider(owner.Module.Assembly, classes, open, construct);
+                // A method returning Assembly (or a sequence of them) can hide
+                // the provider. A typed instance read still bounds the actual
+                // attribute rows that can run. Do not infer other member roots.
+                if (construct && api.AssemblyAttributeOwner && owners.HasUnknownOwner && classes.Count != 0
+                    && !ReflectionApis.ForwardsAttributeRead(read.Caller.Module.Assembly.Name.Name,
+                        read.Caller.DeclaringType.FullName, read.Caller.Name))
+                    foreach (var candidate in _assemblies)
+                    {
+                        Spend();
+                        if (!PreservationReader.IsFrameworkAssemblyName(candidate.Assembly.Name.Name))
+                            SelectAttributeProvider(candidate.Assembly, classes, open: false, construct: true, matchingOnly: true);
+                    }
             }
         }
         finally
@@ -173,18 +185,20 @@ internal sealed partial class AssemblyDiet
     }
 
     private void SelectAttributeProvider(ICustomAttributeProvider provider, HashSet<TypeDefinition> filters,
-        bool open, bool construct)
+        bool open, bool construct, bool matchingOnly = false)
     {
         CheckMutable();
         if (!provider.HasCustomAttributes) return;
         foreach (var attribute in provider.CustomAttributes)
         {
             Spend();
+            if (matchingOnly && (Resolve(attribute.AttributeType) is not { } filter || !Ancestors(filter).Any(filters.Contains)))
+                continue;
             var row = AttributeRowFor(provider, attribute);
             row.RetentionRequested = true;
             KeepSelectedAttributeMetadata(attribute);
             row.Observed = true;
-            if (construct && (open || Resolve(attribute.AttributeType) is { } type
+            if (construct && (matchingOnly || open || Resolve(attribute.AttributeType) is { } type
                 && Ancestors(type).Any(filters.Contains))) row.ConstructRequested = true;
             ObserveSelectedAttribute(row);
             ConstructSelectedAttribute(row);
@@ -398,7 +412,7 @@ internal sealed partial class AssemblyDiet
         int modelDepth = _observingOriginalModel, passiveDepth = _passiveAttributeMetadataDepth;
         _observingOriginalModel = 0;
         _passiveAttributeMetadataDepth = 0;
-        try { ApplyConstructedAttribute(attribute, type!); }
+        try { ApplyConstructedAttribute(row, type!); }
         finally
         {
             _observingOriginalModel = modelDepth;
@@ -406,8 +420,15 @@ internal sealed partial class AssemblyDiet
         }
     }
 
-    private void ApplyConstructedAttribute(CustomAttribute attribute, TypeDefinition type)
+    private void ApplyConstructedAttribute(SelectedAttributeRow row, TypeDefinition type)
     {
+        var attribute = row.Attribute;
+        var scope = row.Provider switch
+        {
+            AssemblyDefinition assembly => assembly.MainModule,
+            ModuleDefinition module => module,
+            _ => AttributeIdentityOwner(row.Provider)?.Module ?? attribute.Constructor.Module,
+        };
         ReplayPassiveBindings(attribute);
         MarkMethod(attribute.Constructor);
         MarkType(attribute.AttributeType);
@@ -418,9 +439,9 @@ internal sealed partial class AssemblyDiet
             foreach (var argument in EffectiveAttributeArguments(attribute))
             {
                 MarkFixedAttributeArgument(attribute, argument);
-                if (argument.Value is TypeReference && index < attribute.Constructor.Parameters.Count
-                    && attribute.Constructor.Parameters[index].ParameterType.FullName == "System.Type")
-                    MarkAttributeAccessedMembers(argument, AccessedMemberDemand(attribute.Constructor, index));
+                if (argument.Value is TypeReference or string && index < attribute.Constructor.Parameters.Count
+                    && attribute.Constructor.Parameters[index].ParameterType.FullName is "System.Type" or "System.String")
+                    MarkAttributeAccessedMembers(argument, AccessedMemberDemand(attribute.Constructor, index), scope);
                 index++;
             }
             foreach (var argument in attribute.Fields)
@@ -430,6 +451,13 @@ internal sealed partial class AssemblyDiet
                     if (owner.Fields.FirstOrDefault(field => !field.IsStatic && field.Name == argument.Name) is { } field)
                     {
                         MarkField(field);
+                        if (argument.Argument.Value is TypeReference or string && _byModule.ContainsKey(field.Module)
+                            && field.FieldType.FullName is "System.Type" or "System.String")
+                        {
+                            var handle = System.Reflection.Metadata.Ecma335.MetadataTokens.FieldDefinitionHandle((int)field.MetadataToken.RID);
+                            var mask = GetReflectionSummarizer(field.Module).AttributeFieldMembers(handle);
+                            MarkAttributeAccessedMembers(argument.Argument, (Demand)((ulong)(uint)mask << AccessedMembersShift), scope);
+                        }
                         break;
                     }
             }
@@ -441,10 +469,10 @@ internal sealed partial class AssemblyDiet
                     {
                         MarkMethod(setter);
                         NoteReflectionInvokeBoxes(setter);
-                        if (argument.Argument.Value is TypeReference
+                        if (argument.Argument.Value is TypeReference or string
                             && AttributeNamedProperty(type!, argument.Name) is { } property
                             && property.SetMethod == setter)
-                            MarkAttributeAccessedMembers(argument.Argument, AttributePropertyDemand(property, setter));
+                            MarkAttributeAccessedMembers(argument.Argument, AttributePropertyDemand(property, setter), scope);
                         break;
                     }
             }

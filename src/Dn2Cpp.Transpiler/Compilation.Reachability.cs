@@ -5852,6 +5852,7 @@ internal sealed partial class Compilation
     /// nullability reader.</summary>
     internal sealed class DecodedAttribute
     {
+        public required Module ProviderModule;
         public required ClassInfo AttrClass;
         public required MethodInfo Ctor;
         public required ImmutableArray<CustomAttributeTypedArgument<TypeDesc>> Fixed;
@@ -5901,7 +5902,8 @@ internal sealed partial class Compilation
         // A bound filter is a CLR identity, not a full name. Its admission
         // and the eventual factory must resolve the same external declaration.
         MethodInfo? ctor = ResolveAttributeConstructor(module, ca.Constructor, fieldNullability, scopedFrameworkRow,
-            exactScope: _boundAttributeFilters.Count != 0);
+            exactScope: _boundAttributeFilters.Count != 0 ||
+                ca.Parent.Kind == HandleKind.AssemblyDefinition && _assemblyAttributeFilters.Count != 0);
         if (ctor is null
             || (IsFrameworkAssemblyName(ctor.DeclaringClass.Module.AssemblyName)
                 && !fieldNullability && !scopedFrameworkRow && !IsUserTypeofNamedFrameworkType(ctor.DeclaringClass.FullName))
@@ -5914,6 +5916,7 @@ internal sealed partial class Compilation
         catch (Exception e) when (!IsMustEscape(e)) { return null; }
         return new DecodedAttribute
         {
+            ProviderModule = module,
             AttrClass = ctor.DeclaringClass,
             Ctor = ctor,
             Fixed = val.FixedArguments,

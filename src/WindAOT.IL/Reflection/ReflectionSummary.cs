@@ -835,6 +835,16 @@ internal sealed class ReflectionSummarizer
             ? members : DynamicallyAccessedMemberTypes.None;
     }
 
+    // A named custom attribute argument can carry a serialized type name.
+    // Keep this separate from the ordinary Type-valued field-flow analysis.
+    internal DynamicallyAccessedMemberTypes AttributeFieldMembers(FieldDefinitionHandle handle)
+    {
+        var field = Reader.GetFieldDefinition(handle);
+        return field.DecodeSignature(RawSignatureProvider.Instance, null) == "System.String"
+            ? ReflectionCoreContracts.ReadAccessedMembers(Reader, field.GetCustomAttributes())
+            : FieldMembers(handle);
+    }
+
     private PropertyContracts Properties(TypeDefinitionHandle owner)
     {
         if (_propertyContracts.TryGetValue(owner, out var contracts))

@@ -908,22 +908,24 @@ internal sealed partial class Compilation
         return inherited ? FindClassByFullName("System.Array") : OwnerClass(type);
     }
 
-    private AccessedMembers AttributeParameterMembers(MethodInfo target, int index)
+    private AccessedMembers AttributeParameterMembers(MethodInfo target, int index, bool allowName = false)
         => !target.Handle.IsNil && (uint)index < (uint)target.Signature.ParameterTypes.Length
-            && AttrProvider.IsSystemType(target.Signature.ParameterTypes[index])
+            && (AttrProvider.IsSystemType(target.Signature.ParameterTypes[index])
+                || allowName && target.Signature.ParameterTypes[index].IsString)
             ? GetReflectionSummarizer(target.Module).GetDynamicallyAccessedMemberTypes(target.Handle, index)
             : AccessedMembers.None;
 
     private AccessedMembers AttributePropertyMembers(MethodInfo setter)
     {
-        if (setter.Handle.IsNil || setter.Signature.ParameterTypes is not [{ } type] || !AttrProvider.IsSystemType(type))
+        if (setter.Handle.IsNil || setter.Signature.ParameterTypes is not [{ } type]
+            || !AttrProvider.IsSystemType(type) && !type.IsString)
             return AccessedMembers.None;
         var reader = setter.Module.Reader;
         foreach (var handle in reader.GetTypeDefinition(setter.DeclaringClass.Handle).GetProperties())
         {
             var property = reader.GetPropertyDefinition(handle);
             if (property.GetAccessors().Setter == setter.Handle)
-                return AttributeParameterMembers(setter, 0)
+                return AttributeParameterMembers(setter, 0, allowName: true)
                     | ReflectionCoreContracts.ReadAccessedMembers(reader, property.GetCustomAttributes());
         }
         return AccessedMembers.None;
@@ -2040,8 +2042,8 @@ internal sealed partial class Compilation
     /// <summary>An attribute read on its owners' rows. Every row the read can see is
     /// listed; an instance read also constructs the rows its attribute-type filter
     /// admits, a data read (IsDefined, CustomAttributeData) none: a user attribute's row
-    /// renders without its factory. An unknown owner reports without selecting
-    /// additional providers or executable attribute bodies.</summary>
+    /// renders without its factory. A typed assembly read can still bound the
+    /// eligible rows when the receiver flows through an opaque call.</summary>
     private void ApplyAttributeRead(ReflectionApplication app, RSite site, RResolved owners, bool construct)
     {
         var api = site.Api;
@@ -2059,11 +2061,39 @@ internal sealed partial class Compilation
         string? ownerUnknown = OwnerUnknown(owners);
         if (ownerUnknown is null)
             return;
+        if (construct && api.AssemblyAttributeOwner && classes.Count != 0
+            && !ReflectionApis.ForwardsAttributeRead(app.Method.Module.AssemblyName,
+                app.Method.DeclaringClass.FullName, app.Method.Name))
+            ReachMatchingAssemblyAttributes(classes);
         if (construct && (filters is null || !open))
             ObserveMethodAttributeRead(app, site, inherit, known);
         RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.AttributeInstances,
             "attribute owner comes from " + ownerUnknown,
             null, null, null);
+    }
+
+    private readonly HashSet<ClassInfo> _assemblyAttributeFilters = new();
+    private readonly HashSet<(int, CustomAttributeHandle)> _selectedAssemblyAttributes = new();
+
+    private void ReachMatchingAssemblyAttributes(List<ClassInfo> filters)
+    {
+        // Assembly enumeration need not expose the exact input module. Only
+        // matching attributes on loaded application assemblies can be selected
+        // by these known filters. Keep the diagnostic for the unknown receiver.
+        var added = filters.Where(_assemblyAttributeFilters.Add).ToList();
+        if (added.Count == 0) return;
+        foreach (var module in Modules)
+        {
+            if (!IsUserModule(module) || !module.Reader.IsAssembly) continue;
+            foreach (var handle in module.Reader.GetAssemblyDefinition().GetCustomAttributes())
+            {
+                var key = (module.Index, handle);
+                if (_selectedAssemblyAttributes.Contains(key)) continue;
+                var row = DecodeCustomAttribute(module, handle, AttributeRows.All);
+                if (row != null && Admits(added, row.AttrClass) && _selectedAssemblyAttributes.Add(key))
+                    ConstructAttributeRow(row);
+            }
+        }
     }
 
     // DAM keeps the provider methods. An instance read also needs the factories
@@ -2333,8 +2363,9 @@ internal sealed partial class Compilation
         {
             var argument = da.Fixed[i];
             NoteAttrArg(argument.Type, argument.Value, i < ps.Length && ps[i].IsObject, true);
-            if (argument.Value is TypeDesc type)
-                ReachAccessedType(type, AttributeParameterMembers(da.Ctor, i));
+            if (argument.Value is TypeDesc or string)
+                ReachAttributeArgument(da.ProviderModule, argument.Value,
+                    AttributeParameterMembers(da.Ctor, i, allowName: true));
         }
         foreach (var na in da.Named)
         {
@@ -2342,13 +2373,28 @@ internal sealed partial class Compilation
             if (target.Setter is { } setter)
             {
                 Reach(setter);
-                if (na.Value is TypeDesc type)
-                    ReachAccessedType(type, AttributePropertyMembers(setter));
+                if (na.Value is TypeDesc or string)
+                    ReachAttributeArgument(da.ProviderModule, na.Value, AttributePropertyMembers(setter));
             }
             else if (target.Field is { } field)
+            {
                 NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
+                if (!field.Handle.IsNil && na.Value is TypeDesc or string)
+                    ReachAttributeArgument(da.ProviderModule, na.Value,
+                        GetReflectionSummarizer(field.DeclaringClass.Module).AttributeFieldMembers(field.Handle));
+            }
             NoteAttrArg(na.Type, na.Value, target.BoxesValue, true);
         }
+    }
+
+    private void ReachAttributeArgument(Module provider, object value, AccessedMembers members)
+    {
+        if (members == AccessedMembers.None) return;
+        if (value is TypeDesc type)
+            ReachAccessedType(type, members);
+        else if (value is string text && global::Dn2Cpp.ReflectionTypeName.Parse(text) is { } name
+            && ResolveParsedTypeName(name, provider, null, false, out _, metadataType: true) is { } resolved)
+            ReachAccessedType(NoteNamedType(resolved), members);
     }
 
     private bool _attributeArrayNoted;

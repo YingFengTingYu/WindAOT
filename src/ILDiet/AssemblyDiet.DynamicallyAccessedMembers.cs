@@ -127,10 +127,39 @@ internal sealed partial class AssemblyDiet
         return (Demand)((ulong)(uint)members << AccessedMembersShift);
     }
 
-    private void MarkAttributeAccessedMembers(CustomAttributeArgument argument, Demand demand)
+    private void MarkAttributeAccessedMembers(CustomAttributeArgument argument, Demand demand, ModuleDefinition scope)
     {
-        if (demand == Demand.None || argument.Value is not TypeReference type || !IsClosedAttributeType(type)) return;
-        QueueDemand(type, demand);
+        if (demand == Demand.None || argument.Value is null) return;
+        var type = argument.Value switch
+        {
+            TypeReference direct => direct,
+            string text when ReflectionTypeName.Parse(text) is { } name => AttributeTypeName(name, scope),
+            _ => null,
+        };
+        if (type is not null && IsClosedAttributeType(type)) QueueDemand(type, demand);
+        else _summaryUnknown++;
+    }
+
+    // A serialized name is scoped to the attributed module. Use the same
+    // ordered, case-sensitive identity and type-forwarder lookup as Type.GetType.
+    private TypeReference? AttributeTypeName(ReflectionTypeName name, ModuleDefinition scope)
+    {
+        if (ProbeNamedTypeIdentity(name, scope, null, ignoreCase: false, out _) is not { } definition)
+            return null;
+        TypeReference type = definition;
+        if (name.GenericArguments.Length != 0)
+        {
+            var instance = new GenericInstanceType(definition);
+            foreach (var item in name.GenericArguments)
+            {
+                if (AttributeTypeName(item, scope) is not { } argument) return null;
+                instance.GenericArguments.Add(argument);
+            }
+            type = instance;
+        }
+        foreach (int modifier in name.Modifiers)
+            type = modifier == ReflectionTypeName.SZArray ? new ArrayType(type) : new ArrayType(type, modifier);
+        return type;
     }
 
     private bool IsClosedAttributeType(TypeReference type) => type switch
@@ -144,7 +173,7 @@ internal sealed partial class AssemblyDiet
 
     private Demand AttributePropertyDemand(PropertyDefinition property, MethodDefinition setter)
     {
-        if (property.PropertyType.FullName != "System.Type" || !_byModule.ContainsKey(property.Module))
+        if (property.PropertyType.FullName is not ("System.Type" or "System.String") || !_byModule.ContainsKey(property.Module))
             return Demand.None;
         var reader = GetReflectionSummarizer(property.Module).Reader;
         var handle = MetadataTokens.PropertyDefinitionHandle((int)property.MetadataToken.RID);

@@ -59,6 +59,10 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 两端共用 [Type 参数传播](../evaluation/ReflectionFlows/README.md) 逻辑。只有可达调用才传递成员要求。已知方法上的 [自定义特性](../evaluation/MethodAttributes/README.md) 还要区分读取描述和创建实例。只有后者需要相应的构造器和命名参数赋值方法。
 
+按指定类型读取程序集特性时，已知的程序集只检查自身。若接收者来自无法静态还原的程序集序列，编译器会在已加载的应用程序集中寻找匹配该筛选类型的特性，保留未知接收者诊断。框架内部的重载转发不会扩大调用方已确定的范围。`IsDefined` 等元数据查询不会单独触发实例化。
+
+[AssemblyAttributes](../evaluation/AssemblyAttributes/Program.cs) 检查跨程序集的特性构造、命名字段、属性和按名称查找的构造器。特性参数上的 `DynamicallyAccessedMembers` 约束可以来自 `Type` 或类型名称字符串。未限定的名称从特性所附着的模块开始解析。运行 [Test-AssemblyAttributeDiet.ps1](../evaluation/Test-AssemblyAttributeDiet.ps1) 时传入 `-Tool <ILDiet.dll> -WindTool <windaot.dll> -Out <新目录>`，可以检查裁剪前后的原始定义及实际进入编译器的构造器。
+
 对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。
 
 ## 生成数据与二进制
