@@ -5409,6 +5409,41 @@ inline void dn2cpp_memmove_release(void* destination, const void* source, size_t
     std::memmove(destination, source, bytes);
 }
 
+// A reinterpreted ref to a *whole* IL local or argument still denotes that
+// slot. Check the target layout at the access, not when creating the view.
+// An invalid instantiation must not even emit an oversized copy.
+template <size_t Capacity, size_t Width, bool Fits = (Width <= Capacity)>
+struct Dn2CppSlotAccess
+{
+    static void* address(void* slot) { return slot; }
+    static void copy(void* destination, const void* source, bool release)
+    {
+        if (release) dn2cpp_memmove_release(destination, source, Width);
+        else std::memcpy(destination, source, Width);
+    }
+};
+
+template <size_t Capacity, size_t Width>
+struct Dn2CppSlotAccess<Capacity, Width, false>
+{
+    [[noreturn]] static void* address(void*) { dn2cpp_throw_of(&dn2cpp_invalid_program_exception_type); }
+    [[noreturn]] static void copy(void*, const void*, bool) { dn2cpp_throw_of(&dn2cpp_invalid_program_exception_type); }
+};
+
+inline size_t dn2cpp_checked_slot_bytes(size_t bytes, size_t capacity)
+{
+    if (bytes > capacity)
+        dn2cpp_throw_of(&dn2cpp_invalid_program_exception_type);
+    return bytes;
+}
+
+inline uint8_t* dn2cpp_checked_slot_field(void* address, size_t capacity, size_t offset, size_t bytes)
+{
+    if (offset > capacity || bytes > capacity - offset)
+        dn2cpp_throw_of(&dn2cpp_invalid_program_exception_type);
+    return static_cast<uint8_t*>(address) + offset;
+}
+
 template <typename T>
 inline void dn2cpp_publish(T* slot, T value, std::true_type)
 {

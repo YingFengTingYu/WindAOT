@@ -1788,7 +1788,7 @@ internal sealed partial class MethodCompiler
 
     private static string StoreThrough(StackEntry address, string storageType, string value, bool release)
     {
-        string slot = $"({storageType}*)({address.Expr})";
+        string slot = $"({storageType}*)({SlotAddressForAccess(address, storageType)})";
         return release && !address.SlotAddr
             ? $"dn2cpp_store_release({slot}, {value});"
             : $"*({slot}) = {value};";
@@ -1897,33 +1897,75 @@ internal sealed partial class MethodCompiler
             $"({stackType})dn2cpp_create_checked<{targetType}, {sourceType}>({Cast(a, sourceType)})");
     }
 
+    private static string? SlotAccess(string? wholeSlot, string storage) =>
+        wholeSlot is not null && wholeSlot != storage
+            ? $"Dn2CppSlotAccess<sizeof({wholeSlot}), sizeof({storage})>" : null;
+
+    private static string SlotAddressForAccess(StackEntry p, string storage) =>
+        SlotAccess(p.WholeSlotStorage, storage) is { } bound
+            ? $"{bound}::address((void*)({p.Expr}))" : p.Expr;
+
+    // IL block lengths are unsigned. Check both endpoints before the first
+    // write and evaluate the length exactly once.
+    private static string BlockBytes(StackEntry size, StackEntry dest, StackEntry? src = null)
+    {
+        string bytes = size.Kind == StackKind.I4 ? $"(size_t)(uint32_t)({size.Expr})" : $"(size_t)({size.Expr})";
+        if (dest.WholeSlotStorage is { } to)
+            bytes = $"dn2cpp_checked_slot_bytes({bytes}, sizeof({to}))";
+        if (src?.WholeSlotStorage is { } from && from != dest.WholeSlotStorage)
+            bytes = $"dn2cpp_checked_slot_bytes({bytes}, sizeof({from}))";
+        return bytes;
+    }
+
+    private void EmitCopyBlock()
+    {
+        var size = Pop();
+        var src = Pop();
+        var dest = Pop();
+        Emit($"dn2cpp_gc_memmove_refs((void*)({dest.Expr}), (const void*)({src.Expr}), {BlockBytes(size, dest, src)});");
+    }
+
+    private void EmitInitBlock(bool barrier)
+    {
+        var size = Pop();
+        var val = Pop();
+        var dest = Pop();
+        Emit($"std::memset((void*)({dest.Expr}), (int)({val.Expr}), {BlockBytes(size, dest)});");
+        if (barrier)
+            Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({dest.Expr}));");
+    }
+
     // IL permits different typed views of the same bytes. A fixed-size copy
     // lets the optimizer use a load/store without C++ type or alignment assumptions.
-    private string CopyFromAddress(string storage, string address)
+    private string CopyFromAddress(string storage, string address, string? wholeSlot = null)
     {
         string value = NewTemp(storage);
-        Emit($"std::memcpy(&{value}, (const void*)({address}), sizeof({value}));");
+        Emit(SlotAccess(wholeSlot, storage) is { } bound
+            ? $"{bound}::copy(&{value}, (const void*)({address}), false);"
+            : $"std::memcpy(&{value}, (const void*)({address}), sizeof({value}));");
         return value;
     }
 
-    private void CopyToAddress(string storage, string address, string value, bool release)
+    private void CopyToAddress(string storage, string address, string value, bool release, string? wholeSlot = null)
     {
         string copy = NewTemp(storage);
         Emit($"{copy} = {value};");
         string move = release ? "dn2cpp_memmove_release" : "std::memcpy";
-        Emit($"{move}((void*)({address}), &{copy}, sizeof({copy}));");
+        Emit(SlotAccess(wholeSlot, storage) is { } bound
+            ? $"{bound}::copy((void*)({address}), &{copy}, {(release ? "true" : "false")});"
+            : $"{move}((void*)({address}), &{copy}, sizeof({copy}));");
     }
 
     // Intrinsics reading a byref receiver have the same aliasing rules as ldind.
     private string ReadAddress(StackEntry p, string storage) =>
-        p.DirectStorage == storage ? $"*(({storage}*)({p.Expr}))" : CopyFromAddress(storage, p.Expr);
+        p.DirectStorage == storage ? $"*(({storage}*)({p.Expr}))" : CopyFromAddress(storage, p.Expr, p.WholeSlotStorage);
 
     private void WriteAddress(StackEntry p, string storage, string value)
     {
         if (p.DirectStorage == storage)
             Emit($"*(({storage}*)({p.Expr})) = {value};");
         else
-            CopyToAddress(storage, p.Expr, value, release: false);
+            CopyToAddress(storage, p.Expr, value, release: false, p.WholeSlotStorage);
     }
 
     /// <summary>ldind.*: dereference a managed pointer, widening to the stack type.</summary>
@@ -1956,7 +1998,7 @@ internal sealed partial class MethodCompiler
     private static string IndirectRefValue(StackEntry address, string type)
     {
         string load = IsNfiCppType(type) ? "dn2cpp_byref_load_nfi" : "dn2cpp_byref_load_ref";
-        return $"({type}){load}((const void*)({address.Expr}))";
+        return $"({type}){load}((const void*)({SlotAddressForAccess(address, type)}))";
     }
 
     private static string AtomicRefResult(StackEntry address, string type, string value)
@@ -2217,7 +2259,7 @@ internal sealed partial class MethodCompiler
     /// runtime helpers (not valid operands for the generic-N atomic builtins).</summary>
     private void EmitVolatileRead(TypeDesc elem, StackEntry loc)
     {
-        string p = loc.Expr;
+        string p = SlotAddressForAccess(loc, CppTypes.StorageOf(elem));
         if (elem.Kind == TypeKind.Primitive)
         {
             switch (elem.Primitive)
@@ -2257,7 +2299,7 @@ internal sealed partial class MethodCompiler
     /// storage width; float/double bit-cast via runtime helpers.</summary>
     private void EmitVolatileWrite(TypeDesc elem, StackEntry loc, StackEntry value)
     {
-        string p = loc.Expr, v = value.Expr;
+        string p = SlotAddressForAccess(loc, CppTypes.StorageOf(elem)), v = value.Expr;
         if (elem.Kind == TypeKind.Primitive)
         {
             switch (elem.Primitive)

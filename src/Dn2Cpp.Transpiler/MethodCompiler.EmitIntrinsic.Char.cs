@@ -15,7 +15,7 @@ internal sealed partial class MethodCompiler
 
         // A byref can name packed storage or a promoted slot whose provenance
         // was lost. Read only the code unit without assuming type or alignment.
-        return CopyFromAddress("char16_t", receiver.Expr);
+        return CopyFromAddress("char16_t", receiver.Expr, receiver.WholeSlotStorage);
     }
 
     private bool TryEmitCharIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)

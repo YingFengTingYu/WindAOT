@@ -71,6 +71,7 @@ internal static class Program
     private static void Main()
     {
         CheckAttributes();
+        SlotWidths.Verify();
         var byRef = typeof(Forward[]).MakeByRefType();
         var reverse = typeof(Reverse[]).MakeByRefType();
         var matrix = typeof(Forward[,]).MakeByRefType();

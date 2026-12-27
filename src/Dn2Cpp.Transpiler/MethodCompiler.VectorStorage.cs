@@ -10,19 +10,23 @@ internal sealed partial class MethodCompiler
             || owner.IsValueType && receiver.Kind != StackKind.Struct && receiver.DirectStorage != owner.CppStructName
                 && CoreIntrinsicTypeMaps.WellKnownPrimitiveCode(owner.FullName) is null);
 
-    private string ByteFieldAddress(ClassInfo owner, FieldInfo field, StackEntry receiver)
+    private string ByteFieldAddress(ClassInfo owner, FieldInfo field, StackEntry receiver, string? accessType = null)
     {
         _c.NoteNamedStructSymbol(_method, owner.CppStructName);
         string address = receiver.Kind == StackKind.Struct ? $"&({StructLValue(receiver)})" : NullCheckReceiver(receiver);
         // Form the offset from bytes without first assuming an aligned owner.
-        return $"((uint8_t*)({address}) + offsetof({owner.CppStructName}, {field.CppAccess}))";
+        string offset = $"offsetof({owner.CppStructName}, {field.CppAccess})";
+        if (accessType is not null && receiver.WholeSlotStorage is { } slot && slot != owner.CppStructName)
+            return $"dn2cpp_checked_slot_field((void*)({address}), sizeof({slot}), {offset}, sizeof({accessType}))";
+        return $"((uint8_t*)({address}) + {offset})";
     }
 
     private string? CopiedFieldRead(ClassInfo owner, FieldInfo field, StackEntry receiver)
     {
         if (receiver.Kind == StackKind.Struct || !NeedsFieldCopy(owner, field, receiver))
             return null;
-        return CopyFromAddress(LayoutFieldType(owner, field), ByteFieldAddress(owner, field, receiver));
+        string storage = LayoutFieldType(owner, field);
+        return CopyFromAddress(storage, ByteFieldAddress(owner, field, receiver, storage));
     }
 
     private bool TryCopyFieldStore(ClassInfo owner, FieldInfo field, StackEntry receiver, StackEntry value, bool release)
@@ -30,7 +34,7 @@ internal sealed partial class MethodCompiler
         if (!NeedsFieldCopy(owner, field, receiver))
             return false;
         string storage = LayoutFieldType(owner, field);
-        string address = ByteFieldAddress(owner, field, receiver);
+        string address = ByteFieldAddress(owner, field, receiver, storage);
         if (release && (CppTypes.KindOf(field.Type) == StackKind.Ref || CoreIntrinsics.HoldsWeakSlot(field)))
             Emit($"dn2cpp_store_release(({storage}*)({address}), {Cast(value, storage)});");
         else

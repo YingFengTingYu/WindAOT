@@ -38,7 +38,7 @@ internal sealed partial class MethodCompiler
                 // Read(ref long/ulong): a seq_cst atomic 64-bit load (tear-free even on
                 // a 32-bit target). These are the only two Read overloads in the BCL.
                 var loc = Pop();
-                Push(StackKind.I8, "int64_t", $"dn2cpp_interlocked_read_i8((int64_t*)({loc.Expr}))");
+                Push(StackKind.I8, "int64_t", $"dn2cpp_interlocked_read_i8((int64_t*)({SlotAddressForAccess(loc, "int64_t")}))");
                 return true;
             }
             case ("System.Threading.Interlocked", "Add"):
@@ -55,7 +55,7 @@ internal sealed partial class MethodCompiler
                 };
                 var loc = Pop();
                 Push(i8 ? StackKind.I8 : StackKind.I4, ct,
-                    $"dn2cpp_interlocked_add_i{(i8 ? 8 : 4)}(({ct}*)({loc.Expr}), {delta})");
+                    $"dn2cpp_interlocked_add_i{(i8 ? 8 : 4)}(({ct}*)({SlotAddressForAccess(loc, ct)}), {delta})");
                 return true;
             }
             case ("System.Threading.Interlocked", "Or"):
@@ -63,14 +63,13 @@ internal sealed partial class MethodCompiler
             {
                 // Or/And(ref x, value) return the ORIGINAL value (fetch_or/fetch_and),
                 // unlike Add which returns the new value. The BCL's And/Or surface is
-                // int/uint/long/ulong only — no nint/nuint overloads exist, so the i8
-                // test deliberately omits IntPtr/UIntPtr (unlike Add's, which has them).
+                // int/uint/long/ulong only. Generic operations use InterlockedOperand.
                 bool i8 = sig.ParameterTypes[0] is { Element.Primitive: PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 };
                 string ct = i8 ? "int64_t" : "int32_t";
                 var value = Pop();
                 var loc = Pop();
                 Push(i8 ? StackKind.I8 : StackKind.I4, ct,
-                    $"dn2cpp_interlocked_{name.ToLowerInvariant()}_i{(i8 ? 8 : 4)}(({ct}*)({loc.Expr}), {value.Expr})");
+                    $"dn2cpp_interlocked_{name.ToLowerInvariant()}_i{(i8 ? 8 : 4)}(({ct}*)({SlotAddressForAccess(loc, ct)}), {value.Expr})");
                 return true;
             }
 
@@ -1623,11 +1622,8 @@ internal sealed partial class MethodCompiler
     /// Sub-word (1-/2-byte) locations must never widen to the 4-byte helper: a
     /// `ref byte` may point into a packed struct field or array element (real-width
     /// storage) where a 4-byte RMW would clobber the live neighboring bytes. The
-    /// declared-width op is also value-correct when the same `ref byte` points at an
-    /// int32-widened slot (class instance fields and statics widen sub-word storage):
-    /// the widened slot's upper bytes are always zero, and on a little-endian target
-    /// the low-order byte the atomic touches IS the value byte, so those upper bytes
-    /// stay zero — every supported target is little-endian, which this relies on.
+    /// address of a promoted local or argument is adjusted to its low bytes by
+    /// PushSlotAddress on big-endian targets.
     ///
     /// float/double route through one integer atomic over the bit pattern, matching
     /// .NET's bitwise CompareExchange comparison (-0.0 comparand does not match a
@@ -1639,9 +1635,10 @@ internal sealed partial class MethodCompiler
         {
             string cpp = CppTypes.Of(t);
             string next = IndirectRefStoreValue(loc, value);
+            string address = SlotAddressForAccess(loc, cpp);
             string call = comparand is { } rc
-                ? $"dn2cpp_interlocked_cmpxchg_ref((Dn2CppObject**)({loc.Expr}), {next}, {IndirectRefStoreValue(loc, rc)})"
-                : $"dn2cpp_interlocked_exchange_ref((Dn2CppObject**)({loc.Expr}), {next})";
+                ? $"dn2cpp_interlocked_cmpxchg_ref((Dn2CppObject**)({address}), {next}, {IndirectRefStoreValue(loc, rc)})"
+                : $"dn2cpp_interlocked_exchange_ref((Dn2CppObject**)({address}), {next})";
             Push(StackKind.Ref, cpp, AtomicRefResult(loc, cpp, call));
             return;
         }
@@ -1650,7 +1647,7 @@ internal sealed partial class MethodCompiler
                 $"{Method.DeclaringClass.FullName}.{Method.Name}: Interlocked.{opName}<{t}> " +
                 "has no atomic width mapping (reference / integer / enum / float / double T only)");
         string fn = comparand is null ? $"dn2cpp_interlocked_exchange_{op.Suffix}" : $"dn2cpp_interlocked_cmpxchg_{op.Suffix}";
-        string args = $"({op.ArgT}*)({loc.Expr}), ({op.ArgT})({value.Expr})";
+        string args = $"({op.ArgT}*)({SlotAddressForAccess(loc, op.ArgT)}), ({op.ArgT})({value.Expr})";
         if (comparand is { } c)
             args += $", ({op.ArgT})({c.Expr})";
         PushInterlockedResult(t, loc, op.Kind, op.Ct, $"{op.Wrap}{fn}({args})");
@@ -1693,7 +1690,7 @@ internal sealed partial class MethodCompiler
         }
         string fn = $"dn2cpp_interlocked_{(opName == "And" ? "and" : "or")}_{op.Suffix}";
         PushInterlockedResult(t, loc, op.Kind, op.Ct,
-            $"{op.Wrap}{fn}(({op.ArgT}*)({loc.Expr}), ({op.ArgT})({value.Expr}))");
+            $"{op.Wrap}{fn}(({op.ArgT}*)({SlotAddressForAccess(loc, op.ArgT)}), ({op.ArgT})({value.Expr}))");
     }
 
     private void PushInterlockedResult(TypeDesc t, StackEntry loc, StackKind kind, string ct, string call)

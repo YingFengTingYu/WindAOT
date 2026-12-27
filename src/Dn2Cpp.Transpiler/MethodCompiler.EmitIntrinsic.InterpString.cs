@@ -227,22 +227,14 @@ internal sealed partial class MethodCompiler
             case ("System.Runtime.CompilerServices.Unsafe", "CopyBlock"):
             case ("System.Runtime.CompilerServices.Unsafe", "CopyBlockUnaligned"):
             {
-                var size = Pop();
-                var src = Pop();
-                var dest = Pop();
-                // As in cpblk, an untyped move may publish references.
-                Emit($"dn2cpp_gc_memmove_refs((void*)({dest.Expr}), (const void*)({src.Expr}), (size_t)({size.Expr}));");
+                EmitCopyBlock();
                 return true;
             }
             case ("System.Runtime.CompilerServices.Unsafe", "InitBlock"):
             case ("System.Runtime.CompilerServices.Unsafe", "InitBlockUnaligned"):
             {
-                var size = Pop();
-                var val = Pop();
-                var dest = Pop();
-                Emit($"std::memset((void*)({dest.Expr}), (int)({val.Expr}), (size_t)({size.Expr}));");
                 // Untyped destination: barrier conservatively (see CopyBlock above).
-                Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({dest.Expr}));");
+                EmitInitBlock(barrier: true);
                 return true;
             }
 

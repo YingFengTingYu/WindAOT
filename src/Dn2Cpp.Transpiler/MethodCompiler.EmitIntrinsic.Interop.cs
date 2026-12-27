@@ -88,6 +88,8 @@ internal sealed partial class MethodCompiler
                 var src = Pop();
                 string to = CppTypes.Of(ga[1]);
                 Push(StackKind.Ptr, to + "*", $"({to}*)({src.Expr})");
+                if (src.WholeSlotStorage is not null)
+                    Top = Top with { WholeSlotStorage = src.WholeSlotStorage };
                 return true;
             }
             case "As" when ga.Length == 1: // As<T>(object) -> T (reference reinterpret)
@@ -119,12 +121,16 @@ internal sealed partial class MethodCompiler
                 var src = Pop();
                 string et = CppTypes.Of(ga[0]);
                 Push(StackKind.Ptr, et + "*", $"({et}*)({src.Expr})");
+                if (src.WholeSlotStorage is not null)
+                    Top = Top with { WholeSlotStorage = src.WholeSlotStorage };
                 return true;
             }
             case "AsPointer": // AsPointer<T>(ref T) -> void*
             {
                 var src = Pop();
                 Push(StackKind.Ptr, "void*", $"(void*)({src.Expr})");
+                if (src.WholeSlotStorage is not null)
+                    Top = Top with { WholeSlotStorage = src.WholeSlotStorage };
                 return true;
             }
             // OpportunisticMisalignment<T>(in T, nuint alignment) -> nuint: the address's
@@ -221,7 +227,7 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.Ref, ct, IndirectRefValue(src, ct));
                     return true;
                 }
-                string tmp = CopyFromAddress(st, src.Expr);
+                string tmp = CopyFromAddress(st, src.Expr, src.WholeSlotStorage);
                 Push(CppTypes.KindOf(ga[0]), ct, st == ct ? tmp : $"({ct})({tmp})");
                 return true;
             }
@@ -238,7 +244,7 @@ internal sealed partial class MethodCompiler
                 if (name == "Write" && CppTypes.KindOf(ga[0]) == StackKind.Ref)
                     Emit(StoreThrough(dest, st, value, release));
                 else
-                    CopyToAddress(st, dest.Expr, value, release);
+                    CopyToAddress(st, dest.Expr, value, release, dest.WholeSlotStorage);
                 if (refs)
                     Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({dest.Expr}));");
                 return true;
@@ -259,7 +265,7 @@ internal sealed partial class MethodCompiler
                     return true;
                 }
                 string copy = ga[0].ContainsGcReferences() ? "dn2cpp_gc_memmove_refs" : "std::memcpy";
-                Emit($"{copy}((void*)({dest.Expr}), (const void*)({src.Expr}), sizeof({st}));");
+                Emit($"{copy}((void*)({SlotAddressForAccess(dest, st)}), (const void*)({SlotAddressForAccess(src, st)}), sizeof({st}));");
                 return true;
             }
             // NB: CopyBlock/InitBlock are non-generic, so they arrive on the

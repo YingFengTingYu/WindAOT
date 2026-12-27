@@ -50,6 +50,11 @@ internal sealed record StackEntry(string Expr, StackKind Kind, string CppType, T
     // view. Pointer casts, calls, local reloads and branch spills lose this fact.
     public string? DirectStorage { get; init; }
 
+    // The storage width of a whole IL slot survives an address-preserving
+    // Unsafe.As even when we can no longer dereference it at its original type.
+    // Interior references, offset arithmetic and control-flow joins have no bound.
+    public string? WholeSlotStorage { get; init; }
+
     // The IL F kind is shared; a join may store a known binary32 value in the common double slot.
     public bool IsSinglePrecision => Kind == StackKind.R8 && (CppType == "float" || SpilledSingle);
     public bool IsNativeWidth => Kind == StackKind.Ptr || CppType is "intptr_t" or "uintptr_t";
@@ -2382,7 +2387,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             ? $"({storage}*)((uint8_t*)&{slot.Name} + (DN2CPP_BIG_ENDIAN ? sizeof({slot.Name}) - sizeof({storage}) : 0))"
             : $"&{slot.Name}";
         Push(StackKind.Ptr, storage + "*", address);
-        Top = Top with { SlotAddr = true, ArgSlot = argument, DirectStorage = promoted ? null : storage };
+        Top = Top with { SlotAddr = true, ArgSlot = argument, DirectStorage = promoted ? null : storage,
+            WholeSlotStorage = storage };
     }
 
     private void PushLocal(int index)
@@ -3869,7 +3875,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 var p = Pop();
                 string zero = CppTypes.ZeroInitExpr(mt);
                 if (_c.ContainsVectorStorage(iot) || p.DirectStorage != mt)
-                    CopyToAddress(mt, p.Expr, zero, release: false);
+                    CopyToAddress(mt, p.Expr, zero, release: false, p.WholeSlotStorage);
                 else Emit($"*(({mt}*)({p.Expr})) = {zero};");
                 break;
             }
@@ -3886,7 +3892,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     Push(kind, ct, IndirectRefValue(p, ct));
                 else
                 {
-                    string value = copy ? CopyFromAddress(mt, p.Expr) : $"*(({mt}*)({p.Expr}))";
+                    string value = copy ? CopyFromAddress(mt, p.Expr, p.WholeSlotStorage) : $"*(({mt}*)({p.Expr}))";
                     Push(kind, ct, mt == ct ? value : $"({ct})({value})");
                 }
                 break;
@@ -3904,7 +3910,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // need not be aligned for, or contain, an object of the vector type.
                 if (_c.ContainsVectorStorage(t) || CoreIntrinsics.IsConcreteVectorWrapper(_method)
                     || p.DirectStorage != mt && CppTypes.KindOf(t) != StackKind.Ref)
-                    CopyToAddress(mt, p.Expr, Cast(val, mt), refs && !p.SlotAddr);
+                    CopyToAddress(mt, p.Expr, Cast(val, mt), refs && !p.SlotAddr, p.WholeSlotStorage);
                 else if (IsNfiCppType(ct) || ct == "Dn2CppObject*")
                     Emit(StoreThrough(p, "Dn2CppObject*", IndirectRefStoreValue(p, val), refs));
                 else Emit(StoreThrough(p, mt, mt == ct ? Cast(val, ct) : $"({mt})({Cast(val, ct)})", refs));
@@ -3955,10 +3961,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // `stackalloc T[] {... }` blob-init, and BCL bodies use it directly.
                 // memmove is the safe superset: identical to memcpy for the
                 // non-overlapping contract callers rely on, and correct under overlap.
-                var size = Pop();
-                var src = Pop();
-                var dest = Pop();
-                Emit($"dn2cpp_gc_memmove_refs((void*)({dest.Expr}), (const void*)({src.Expr}), (size_t)({size.Expr}));");
+                EmitCopyBlock();
                 break;
             }
             case ILOpCode.Initblk:
@@ -3966,10 +3969,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // initblk: set <size> bytes at addr to the byte <value> (ECMA-335
                 // III.3.36, stack:..., addr, value, size). memset reads value as
                 // unsigned char, matching the IL's "byte" semantics.
-                var size = Pop();
-                var val = Pop();
-                var addr = Pop();
-                Emit($"std::memset((void*)({addr.Expr}), (int)({val.Expr}), (size_t)({size.Expr}));");
+                EmitInitBlock(barrier: false);
                 break;
             }
             case ILOpCode.Mkrefany:
