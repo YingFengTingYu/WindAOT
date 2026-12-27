@@ -6,6 +6,14 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 先确认方法来自哪个程序集、声明类型和签名，再追踪原始 IL 需要的运行库服务。能通过既有类型系统和原生调用执行的方法，优先保留原 IL。分配和 GC、线程切换、类型句柄、互操作以及查询进程状态等操作需要由运行库配合。使用特殊实现时，检查直接调用、虚调用、反射和委托能否得到一致的结果。
 
+### 内存清零和元数据更新
+
+保留微软 [UnmanagedMemoryStream](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/IO/UnmanagedMemoryStream.cs) 的长度、位置及边界检查。[SpanHelpers](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/SpanHelpers.ByteMemOps.cs#L417-L453) 清零较大的内存区域时，缺省使用 C++11 的 `std::memset` 实现该私有导入。[StreamGaps](../evaluation/StreamGaps/Program.cs) 检查不同对齐和空隙长度的扩展、写单字节和写多字节，逐个核对实际内容及前后哨兵。
+
+原生镜像无法应用 CoreCLR 的元数据更新。转换器保留 [MetadataUpdater.IsSupported](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Reflection/Metadata/MetadataUpdater.cs) 的初始化和读取逻辑，平台能力查询返回 false。[MetadataUpdates](../evaluation/MetadataUpdates/Program.cs) 同时调用直接入口、委托和反射。
+
+两项导入都要匹配框架身份、原始签名、可见性、入口和调用约定。应用显式提供的绑定优先。可使用 [CoreClrImports](../evaluation/CoreClrImports/Program.cs) 对照实际 CoreLib 文件和不匹配的声明。
+
 ### 数组枚举
 
 一维零起点数组可以通过不同的 `IEnumerable<T>` 接口枚举。经反射调用接口方法时，返回的枚举器应按请求的 `T` 构造。对可识别的引用元素数组，编译器把已知分配与已请求的接口方法配对，复用微软的 [SZArrayHelper.GetEnumerator<T>](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Array.CoreCLR.cs)。空数组使用该封闭类型的缓存，非空数组的各个枚举器独立前进。

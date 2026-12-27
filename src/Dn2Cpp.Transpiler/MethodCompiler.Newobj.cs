@@ -105,9 +105,34 @@ internal sealed partial class MethodCompiler
             Emit($"dn2cpp_gc_note_external({amount}, {(callee.Name == "_AddMemoryPressure" ? "true" : "false")});");
             return;
         }
+        bool absentQCall = _c.IsAbsentCoreClrQCall(callee);
+        if (absentQCall && !callee.IsSynthetic && callee.Module == callee.DeclaringClass.Module
+            && pinv.ReturnMarshalAs is null && pinv.ParamMarshalAs.Count == 0)
+        {
+            if (pinv.RawEntryPoint == "memset"
+                && CoreIntrinsics.IsCoreClrSpanMemset(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))
+            {
+                _c.NoteBoundary(Method, "intrinsic", pinv.ModuleName, pinv.EntryPoint);
+                string length = NewTemp("size_t");
+                Emit($"{length} = (size_t)({Pop().Expr});");
+                var value = Pop();
+                string destination = Cast(Pop(), "void*");
+                Push(StackKind.Ptr, "void*",
+                    $"({length} ? std::memset({destination}, (int)({value.Expr}), {length}) : {destination})");
+                return;
+            }
+            if (pinv.RawEntryPoint == "AssemblyNative_IsApplyUpdateSupported"
+                && CoreIntrinsics.IsCoreClrMetadataUpdateQuery(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))
+            {
+                // This image cannot apply CoreCLR metadata updates.
+                _c.NoteBoundary(Method, "intrinsic", pinv.ModuleName, pinv.EntryPoint);
+                Push(StackKind.I4, "int32_t", "0");
+                return;
+            }
+        }
         string? refusal = _c.IsAbsentGlobalizationImport(callee)
             ? Compilation.AbsentGlobalizationImportMessage(pinv)
-            : _c.IsAbsentCoreClrQCall(callee) ? Compilation.AbsentCoreClrQCallMessage(pinv) : null;
+            : absentQCall ? Compilation.AbsentCoreClrQCallMessage(pinv) : null;
         if (refusal is not null)
         {
             _c.NoteBoundary(Method, "native-throw", pinv.ModuleName, pinv.EntryPoint);

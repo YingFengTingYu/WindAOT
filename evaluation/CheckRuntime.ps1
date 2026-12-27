@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory)][string]$Tool,
     [Parameter(Mandatory)][string]$Out,
     [string]$RuntimeExport,
+    [string]$ManagedFrom,
     [ValidateRange(1,16)][int]$Jobs = 2,
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
@@ -13,7 +14,7 @@ param(
         'TaskContracts','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
-        'MethodAttributes','AssemblyAttributes','SpanCovariance',
+        'MethodAttributes','AssemblyAttributes','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','ReflectionBaseMethods','JsonCollections',
@@ -22,6 +23,10 @@ param(
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
 $Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath
+if ($ManagedFrom) {
+    $ManagedFrom = (Resolve-Path -LiteralPath $ManagedFrom).ProviderPath
+    $reference = Get-Content -LiteralPath "$ManagedFrom/contracts.json" -Raw | ConvertFrom-Json
+}
 $Out = [IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) { throw "Choose a new directory: $Out" }
 $null = New-Item -ItemType Directory -Path $Out
@@ -263,7 +268,39 @@ $results = foreach ($name in $Cases) {
     $dir = (New-Item -ItemType Directory -Path "$Out/$name").FullName
     $dll = "$dir/managed/$name.dll"
     $exe = "$dir/native/bin/$name.exe"
-    Invoke-Build "$dir/dotnet.log" dotnet @('build',"$PSScriptRoot/$name",'-c','Release','-o',"$dir/managed",'-m:1','-p:NuGetAudit=false')
+    if ($ManagedFrom) {
+        $prior = @($reference.results | Where-Object { $_.case -ceq $name -and $_.mode -ceq 'default' })
+        if ($prior.Count -ne 1) { throw "Expected a single baseline for $name." }
+        $null = New-Item -ItemType Directory -Path "$dir/managed"
+        $source = "$ManagedFrom/$name/managed"
+        # Reuse the exact DLLs and launch settings. The native callback probe
+        # is compiled separately below, as it is for a fresh managed build.
+        foreach ($file in Get-ChildItem -LiteralPath $source -File) {
+            if ($file.Name -notmatch '\.(dll|deps\.json|runtimeconfig\.json)$' -or
+                ($name -eq 'ThreadCallbacks' -and $file.Name -eq 'ThreadProbe.dll')) { continue }
+            if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link $file." }
+            $digest = (Get-FileHash -LiteralPath $file.FullName).Hash
+            Copy-Item -LiteralPath $file.FullName -Destination "$dir/managed"
+            if ((Get-FileHash -LiteralPath "$dir/managed/$($file.Name)").Hash -ne $digest) {
+                throw "Input changed while copying $name."
+            }
+        }
+    } else {
+        Invoke-Build "$dir/dotnet.log" dotnet @('build',"$PSScriptRoot/$name",'-c','Release','-o',"$dir/managed",'-m:1','-p:NuGetAudit=false')
+    }
+    $managedFiles = [ordered]@{}
+    foreach ($file in Get-ChildItem -LiteralPath "$dir/managed" -File | Sort-Object Name) {
+        if ($file.Name -match '\.(dll|deps\.json|runtimeconfig\.json)$') {
+            $managedFiles[$file.Name] = (Get-FileHash -LiteralPath $file.FullName).Hash
+        }
+    }
+    if ($ManagedFrom -and $prior[0].PSObject.Properties['managedFiles']) {
+        $pinned = $prior[0].managedFiles.PSObject.Properties
+        if (@($pinned).Count -ne $managedFiles.Count) { throw "Different file set for $name." }
+        foreach ($file in $pinned) {
+            if ($managedFiles[$file.Name] -ne $file.Value) { throw "Different managed input $($file.Name)." }
+        }
+    }
     if ($name -eq 'TypeOwners') {
         # Make just the probe differ from CoreLib. A hard-coded current CLR
         # metadata version otherwise passes every modern SDK input.
@@ -277,6 +314,9 @@ $results = foreach ($name in $Cases) {
         [Text.Encoding]::ASCII.GetBytes('v2.0.50727').CopyTo($bytes,$offset+16)
         $dll = "$alt/$name.dll"
         [IO.File]::WriteAllBytes($dll,$bytes)
+    }
+    if ($ManagedFrom -and (Get-FileHash -LiteralPath $dll).Hash -ne $prior[0].input) {
+        throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
@@ -330,7 +370,7 @@ $results = foreach ($name in $Cases) {
         }
         Write-Host "PASS $name $mode $($expected.lines) lines, $Repeat native runs"
         [ordered]@{ case=$name; mode=$mode; repeat=$Repeat; expected=$expected
-            input=(Get-FileHash $dll).Hash; image=(Get-FileHash $exe).Hash }
+            input=(Get-FileHash $dll).Hash; managedFiles=$managedFiles; image=(Get-FileHash $exe).Hash }
     }
 }
 [ordered]@{ tool=(Get-FileHash $Tool).Hash; compactTypeof=[bool]$CompactTypeof; results=@($results) } |

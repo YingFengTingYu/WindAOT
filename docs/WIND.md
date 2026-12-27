@@ -90,8 +90,10 @@ $cli = (Resolve-Path artifacts/tool/windaot.dll).Path
 ./evaluation/VerifyPackage.ps1 -Tool $cli
 ./evaluation/CheckWind.ps1 -Tool $cli -Out artifacts/tool-check -BuildNative -RuntimeExport $rt
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/contracts -RuntimeExport $rt
-./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/packed -RuntimeExport $rt -CompactTypeof -Cases GenericOwners,ReflectionBaseMethods
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/packed -RuntimeExport $rt -ManagedFrom artifacts/contracts -CompactTypeof -Cases GenericOwners,ReflectionBaseMethods
 ```
+
+`-ManagedFrom` 使用上一次运行的托管 DLL 和启动配置。脚本核对入口散列，并对提供了 `managedFiles` 的结果逐个核对依赖和配置。这样即使两次原生构建之间出现了 Git 提交，托管程序集内的版本信息仍保持不变。需要更新样例源代码时请重新生成基线。
 
 务必让工具、运行库源码、原生库和头文件来自同一版本、同一架构及同一套编译选项。
 运行库布局或公开头文件修改后，使用新构建目录重新生成运行库和所有调用方，避免复用旧的预编译头与对象文件。
