@@ -2216,18 +2216,22 @@ internal sealed partial class CppEmitter
                 block.Clear();
                 int destination = _o.NextMetadataUnit;
                 if (_unit.Number != destination)
+                {
+                    _e.FinishMetadataUnit(_o);
                     _unit = new MetadataUnit(destination);
+                }
                 _sb = block;
-                _e.BeginMetadataBlock(_c.UsesNativeReflectionMetadata(cls));
+                _e.BeginMetadataBlock(_c.UsesNativeReflectionMetadata(cls), sharePointers: destination != 0);
                 string vtable = RenderVtable(cls);
                 RenderItfTables(cls);
                 RenderFieldTable(cls);
                 RenderMemberTables(cls);
                 RenderTypeInfo(cls, vtable);
-                _e.EndMetadataBlock(block);
+                int deferredChars = _e.EndMetadataBlock(block);
                 if (block.Length > 0)
-                    _o.AppendMetadata(block.ToString());
+                    _o.AppendMetadata(block.ToString(), deferredChars);
             }
+            _e.FinishMetadataUnit(_o);
 
             _sb = _o.Data;
             _unit = primary;

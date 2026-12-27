@@ -78,6 +78,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         }
         if (!$records.Count) { throw 'Missing packed metadata records.' }
         $counts.metadataLabels = $records.Count
+        $counts.metadata = & "$PSScriptRoot/CheckMetadata.ps1" -Generated $generated
     } else { return }
     $counts | ConvertTo-Json | Set-Content -LiteralPath "$Dir/generic-output.json" -Encoding utf8NoBOM
 }

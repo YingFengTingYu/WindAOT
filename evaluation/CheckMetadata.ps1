@@ -41,4 +41,17 @@ foreach ($symbol in [regex]::Matches((Read-VirtualArray 'ranges'), '&(\w+),')) {
 if ($definitions.Count -or $rows.Count -eq 0 -or $rows.Count -ge $total) {
     throw 'Expected referenced, shared diagnostic rows.'
 }
-[ordered]@{ tables=$tables.Count; entries=$total; rows=$rows.Count; descriptions=$descriptions.Count; owners=$owners.Count }
+
+$pools = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$used = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($match in [regex]::Matches($code, '(?m)^extern const void\* const (md_ptr_\d+)\[\] =')) {
+    if (!$pools.Add($match.Groups[1].Value)) { throw 'Duplicate pointer pool.' }
+}
+$blocks = [regex]::Matches($code, '(?m)^    (md_ptr_\d+),\r?$')
+foreach ($match in $blocks) { $null = $used.Add($match.Groups[1].Value) }
+if (!$pools.Count -or !$pools.SetEquals($used) -or $pools.Count -ge $blocks.Count -or
+    (Select-String -LiteralPath "$Generated/generated.h" -Pattern '\bmd_ptr_\d+\b' -Quiet)) {
+    throw 'Expected complete translation-unit pointer pools with private declarations.'
+}
+[ordered]@{ tables=$tables.Count; entries=$total; rows=$rows.Count; descriptions=$descriptions.Count
+    owners=$owners.Count; blocks=$blocks.Count; pools=$pools.Count }

@@ -60,18 +60,41 @@ internal sealed partial class CppEmitter
     private static int MetadataFieldAttrs(int ilAttrs) => MetadataMemberAttrs(ilAttrs)
         | ((ilAttrs & 0x20) != 0 ? 8 : 0) | ((ilAttrs & 0x40) != 0 ? 16 : 0);
 
-    private sealed class MetadataBlock
+    // A block identifies the owner's method and constructor extents. The
+    // ordinal of a pointer belongs to a separate pool, shared only by blocks
+    // emitted into the same C++ translation unit.
+    private sealed class MetadataPointers(int id)
     {
-        internal readonly int Id;
-        internal readonly Dictionary<string, ulong> PointerIndices = new(System.StringComparer.Ordinal);
+        internal readonly int Id = id;
+        internal readonly Dictionary<string, ulong> Indices = new(System.StringComparer.Ordinal);
         internal readonly List<string> Pointers = new();
+    }
 
-        internal MetadataBlock(int id) => Id = id;
+    private sealed class MetadataBlock(int id, MetadataPointers pool)
+    {
+        internal readonly int Id = id;
+        internal readonly MetadataPointers Pool = pool;
+        internal IReadOnlyList<string> Pointers => Pool.Pointers;
+        internal int AddedPointerChars;
+
+        internal ulong IndexOf(string reference)
+        {
+            if (!Pool.Indices.TryGetValue(reference, out ulong index))
+            {
+                index = (ulong)Pool.Pointers.Count + 1;
+                Pool.Pointers.Add(reference);
+                Pool.Indices.Add(reference, index);
+                AddedPointerChars += reference.Length + "(const void*)(), ".Length;
+            }
+            return index;
+        }
     }
 
     private MetadataBlock? _metadataRootBlock;
     private MetadataBlock? _metadataActiveBlock;
-    private int _metadataBlockCount;
+    private MetadataPointers? _metadataUnitPointers;
+    private bool _shareMetadataPointers;
+    private readonly List<int> _metadataPointerIds = new();
     // Storage labels are internal to one generated program. Their addresses,
     // emitted order and logical metadata keys must stay distinct. Use a single
     // deterministic sequence across translation units, including file-local
@@ -94,39 +117,62 @@ internal sealed partial class CppEmitter
             ? previous.Storage : StorageLabel(prefix);
     }
 
-    private MetadataBlock NewMetadataBlock()
+    private MetadataBlock NewMetadataBlock(bool sharePointers = false)
     {
-        var block = new MetadataBlock(_metadataBlockCount++);
+        int id = _metadataPointerIds.Count;
+        var pool = sharePointers ? _metadataUnitPointers ??= new MetadataPointers(id) : new MetadataPointers(id);
+        _metadataPointerIds.Add(pool.Id);
         _metadataMethodRanges.Add(("nullptr", 0));
         _metadataCtorRanges.Add(("nullptr", 0));
-        return block;
+        return new MetadataBlock(id, pool);
     }
 
     private MetadataBlock RootMetadataBlock => _metadataRootBlock ??= NewMetadataBlock();
 
-    private void BeginMetadataBlock(bool native)
+    private void BeginMetadataBlock(bool native, bool sharePointers = false)
     {
         if (_metadataBlockOpen)
             throw new InvalidOperationException("Nested metadata blocks.");
         _metadataBlockOpen = true;
         _metadataNativeRows = native || !_c.CompressMetadata;
+        _shareMetadataPointers = sharePointers && !_hotUpdateBase;
     }
 
-    private void EndMetadataBlock(StringBuilder sb)
+    private int EndMetadataBlock(StringBuilder sb)
     {
         if (!_metadataBlockOpen)
             throw new InvalidOperationException("No active metadata block.");
+        int deferredChars = 0;
         if (_metadataActiveBlock is { } block)
-            EmitMetadataPointers(sb, block);
+        {
+            if (_shareMetadataPointers)
+                deferredChars = block.AddedPointerChars;
+            else
+                EmitMetadataPointers(sb, block.Pool);
+        }
         _metadataActiveBlock = null;
         _metadataBlockOpen = false;
         _metadataNativeRows = false;
+        _shareMetadataPointers = false;
+        return deferredChars;
     }
 
-    private void EmitMetadataPointers(StringBuilder sb, MetadataBlock block)
+    private void FinishMetadataUnit(CppOutput output)
+    {
+        if (_metadataUnitPointers is not { } pool)
+            return;
+        // Private symbols for every contributing block are visible here.
+        // Only the primary unit's block directory references this array.
+        output.Data.AppendLine($"extern const void* const md_ptr_{pool.Id}[];");
+        EmitMetadataPointers(output.MetadataTail, pool);
+        _metadataUnitPointers = null;
+    }
+
+    private void EmitMetadataPointers(StringBuilder sb, MetadataPointers block)
     {
         string symbol = "md_ptr_" + block.Id;
-        _metadataHeader.AppendLine($"extern const void* const {symbol}[];");
+        if (_hotUpdateBase)
+            _metadataHeader.AppendLine($"extern const void* const {symbol}[];");
         var values = new List<string>();
         foreach (string pointer in block.Pointers)
             values.Add("(const void*)(" + pointer + ")");
@@ -144,15 +190,15 @@ internal sealed partial class CppEmitter
         var sb = output.Data;
         _ = RootMetadataBlock;
         FinishMetadataStrings(output);
-        EmitMetadataPointers(sb, RootMetadataBlock);
+        EmitMetadataPointers(sb, RootMetadataBlock.Pool);
         foreach (var ctors in _metadataCtorRanges)
             if (ctors.Size != 0)
                 sb.AppendLine($"extern const uint8_t {ctors.Symbol}[{ctors.Size}];");
         sb.AppendLine("const void* const dn2cpp_metadata_blocks[] = {");
-        for (int i = 0; i < _metadataBlockCount; i++)
-            sb.AppendLine($"    md_ptr_{i},");
+        foreach (int id in _metadataPointerIds)
+            sb.AppendLine($"    md_ptr_{id},");
         sb.AppendLine("};");
-        sb.AppendLine($"const std::size_t dn2cpp_metadata_block_count = {_metadataBlockCount};");
+        sb.AppendLine($"const std::size_t dn2cpp_metadata_block_count = {_metadataPointerIds.Count};");
         EmitMetadataImage(sb);
     }
 
@@ -164,7 +210,7 @@ internal sealed partial class CppEmitter
         var groups = new StringBuilder();
         var extents = new StringBuilder();
         uint count = 0, mask = 0, first = 0;
-        for (int i = 0; i < _metadataBlockCount; i++)
+        for (int i = 0; i < _metadataPointerIds.Count; i++)
         {
             int shift = 2 * (i % 16);
             var method = _metadataMethodRanges[i];
@@ -181,7 +227,7 @@ internal sealed partial class CppEmitter
                 extents.AppendLine($"    {{ {ctor.Symbol}, {ctor.Size} }},");
                 count++;
             }
-            if (i % 16 == 15 || i == _metadataBlockCount - 1)
+            if (i % 16 == 15 || i == _metadataPointerIds.Count - 1)
             {
                 groups.AppendLine($"    {{ {first}u, {mask}u }},");
                 first = count;
@@ -243,7 +289,8 @@ internal sealed partial class CppEmitter
         }
         // An owner that emits only shared or native rows needs no registry slot.
         var root = RootMetadataBlock;
-        MetadataBlock block = useRootBlock || !_metadataBlockOpen ? root : _metadataActiveBlock ??= NewMetadataBlock();
+        MetadataBlock block = useRootBlock || !_metadataBlockOpen ? root
+            : _metadataActiveBlock ??= NewMetadataBlock(_shareMetadataPointers);
         var bytes = new List<byte>();
         var addresses = new string[rows.Count];
         string recordSymbol = MetadataStorage("md_record_", symbol);
@@ -290,13 +337,7 @@ internal sealed partial class CppEmitter
                 }
                 else if (value.Pointer is { } reference)
                 {
-                    reference = MetadataPointer(reference);
-                    if (!block.PointerIndices.TryGetValue(reference, out encoded))
-                    {
-                        encoded = (ulong)block.Pointers.Count + 1;
-                        block.Pointers.Add(reference);
-                        block.PointerIndices[reference] = encoded;
-                    }
+                    encoded = block.IndexOf(MetadataPointer(reference));
                 }
                 if (encoded == 0 && !value.Present)
                     continue;

@@ -10555,13 +10555,17 @@ internal sealed class CppOutput
     /// <summary>Destination of the next metadata block. Zero denotes the primary TU.</summary>
     public int NextMetadataUnit => MetadataChunks + (MetadataWillRoll ? 1 : 0);
 
+    // A pooled initializer must follow all of its file-local dependencies.
+    // Its size was charged to the contributing blocks before selecting the next TU.
+    public StringBuilder MetadataTail => _metaCur ?? throw new InvalidOperationException("No active metadata unit.");
+
     /// <summary>Append one self-contained metadata block (a class's complete metadata:
     /// vtable, interface/field/member tables, thunks, ti_/ty_ definitions), opening a
     /// fresh metadata-only TU first when the current chunk has already crossed the byte
     /// budget (see <see cref="MetadataWillRoll"/>) and sealing the one it replaces. A
     /// block is never split across chunks. With splitting disabled the block lands in
     /// <see cref="Data"/>, exactly like the pre-split single-TU layout.</summary>
-    public void AppendMetadata(string block)
+    public void AppendMetadata(string block, int deferredChars)
     {
         if (_splitBytes <= 0)
         {
@@ -10579,7 +10583,7 @@ internal sealed class CppOutput
             MetadataChunks++;
         }
         _metaCur!.AppendLine(block);
-        _metaBytes += block.Length + 1;
+        _metaBytes += block.Length + 1 + deferredChars;
     }
 
     /// <summary>Writes out the still-open chunk of each stream. Called once, at the end
