@@ -3901,7 +3901,7 @@ internal sealed partial class CppEmitter
 
     private string EmitInterfaceMethodTargets(StringBuilder sb, string symbol, int slotCount,
         IReadOnlyList<(MethodInfo Decl, MethodInfo Impl)> methods, bool array = false,
-        StringBuilder? directMetadataOwner = null)
+        StringBuilder? directMetadataOwner = null, Dictionary<string, string>? targetPool = null)
     {
         if (!_c.ReadsDelegateMethod && !_c.NeedsReflectionDelegateBind)
             return "nullptr";
@@ -3923,15 +3923,25 @@ internal sealed partial class CppEmitter
         }
         if (targets.Length == 0)
             return "nullptr";
+        // The selected methods are immutable. Compare every slot, including
+        // its closed owner, token, missing entries and any direct method handle.
+        // The dispatch rows and their executable slots remain per array.
+        string initializer = string.Join(", ", targets);
+        if (targetPool is not null)
+        {
+            if (targetPool.TryGetValue(initializer, out var existing))
+                return existing;
+            targetPool.Add(initializer, symbol);
+        }
         // Direct handles may point into private method records in the primary unit.
         // Keep these target tables with the records, not the split dispatch maps.
         if (hasDirectMetadata && directMetadataOwner is not null)
         {
             sb.AppendLine($"extern const Dn2CppInterfaceMethodTarget {symbol}[];");
-            directMetadataOwner.AppendLine($"extern const Dn2CppInterfaceMethodTarget {symbol}[] = {{ {string.Join(", ", targets)} }};");
+            directMetadataOwner.AppendLine($"extern const Dn2CppInterfaceMethodTarget {symbol}[] = {{ {initializer} }};");
         }
         else
-            sb.AppendLine($"static const Dn2CppInterfaceMethodTarget {symbol}[] = {{ {string.Join(", ", targets)} }};");
+            sb.AppendLine($"static const Dn2CppInterfaceMethodTarget {symbol}[] = {{ {initializer} }};");
         return symbol;
     }
 
@@ -4438,6 +4448,10 @@ internal sealed partial class CppEmitter
         output.Data.AppendLine("// ---- per-element array type-infos ----");
         // Intern only within a TU: dispatch never compares slot-table addresses.
         var arrItfPools = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        // Both private target definitions and the extern declarations for
+        // primary-unit targets are visible only in the current data unit.
+        Dictionary<string, string>? arrMethodTargets = output.SplitData && !_hotUpdateBase
+            ? new(System.StringComparer.Ordinal) : null;
         // Named trap stubs for unreached dispatch-table slots (see EmitArrayEnumerableMap);
         // pooled alongside the TU-local slot tables.
         var arrSlotStubs = new Dictionary<string, string>(System.StringComparer.Ordinal);
@@ -4479,6 +4493,7 @@ internal sealed partial class CppEmitter
             if (output.DataWillRoll)
             {
                 arrItfPools.Clear();
+                arrMethodTargets?.Clear();
                 arrSlotStubs.Clear();
             }
             var sb = output.BeginDataBlock();
@@ -4494,7 +4509,7 @@ internal sealed partial class CppEmitter
             // IList), normally forwarding through a fresh SZArrayEnumerable<T>.
             string itfsExpr = "nullptr", itfCount = "0";
             if (_c.ArrayEnumerableElementTypes.TryGetValue(key, out var aei)
-                && EmitArrayEnumerableMap(sb, key, aei, arrItfPools, arrSlotStubs, -output.DataChunks,
+                && EmitArrayEnumerableMap(sb, key, aei, arrItfPools, arrMethodTargets, arrSlotStubs, -output.DataChunks,
                     output.SplitData && IsReferenceFallbackArray(aei), output.SplitData ? output.Data : null) is { } map)
             {
                 itfsExpr = map.Sym;
@@ -4560,7 +4575,8 @@ internal sealed partial class CppEmitter
     /// emitted (defensive — then the array keeps no map).
     /// </summary>
     private (string Sym, int Count)? EmitArrayEnumerableMap(StringBuilder sb, string key, Compilation.ArrayEnumerableInfo aei,
-        Dictionary<string, string> arrItfPools, Dictionary<string, string> arrSlotStubs, int reportUnit, bool externalMap,
+        Dictionary<string, string> arrItfPools, Dictionary<string, string>? arrMethodTargets,
+        Dictionary<string, string> arrSlotStubs, int reportUnit, bool externalMap,
         StringBuilder? directMetadataOwner)
     {
         if (!_emit.Contains(aei.Szae) || !_c.Reachable.Contains(aei.Ctor) || aei.Dispatches.Count == 0)
@@ -4661,7 +4677,7 @@ internal sealed partial class CppEmitter
                 arrItfPools[slotsInit] = slotSym;
             }
             string methods = EmitInterfaceMethodTargets(sb, $"arr_itf_methods_{key}_{i}", slotCount, disp.Methods,
-                array: true, directMetadataOwner: directMetadataOwner);
+                array: true, directMetadataOwner: directMetadataOwner, targetPool: arrMethodTargets);
             entries.Add(InterfaceRow(TypeInfoRef(disp.Itf, "SZArray interface-dispatch map"), slotSym, methods));
             // Canonical alias row (shared generics): a shared body enumerating
             // an enum-element array through the canonical interface handle must
