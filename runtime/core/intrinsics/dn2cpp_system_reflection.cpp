@@ -6,6 +6,7 @@
 // descriptor tables the backend emits) instead of the BCL's reflection IL.
 // Behavior matches real .NET for the modeled surface.
 #include "dn2cpp_core.h"
+#include "dn2cpp_itf_impl_index.h"
 #include "dn2cpp_metadata_native.h"
 
 #include <algorithm>
@@ -9185,20 +9186,12 @@ static int32_t dn2cpp_reflbind_class_slot(const Dn2CppReflBind* bind)
             return renamed->classSlot;
     }
     static std::once_flag& once = dn2cpp_never_destroyed<std::once_flag>();
-    static std::unordered_map<const Dn2CppTypeInfo*, std::vector<const Dn2CppItfImplSlots*>>* byType;
+    static const Dn2CppItfImplIndex* index;
     std::call_once(once, [] {
-        byType = new std::unordered_map<const Dn2CppTypeInfo*, std::vector<const Dn2CppItfImplSlots*>>();
-        for (int32_t i = 0; i < dn2cpp_itf_impl_slot_count; i++)
-            (*byType)[dn2cpp_itf_impl_slots[i].type].push_back(&dn2cpp_itf_impl_slots[i]);
+        index = new Dn2CppItfImplIndex(dn2cpp_itf_impl_image);
     });
-    const auto found = byType->find(objectSlot ? nullptr : bind->target->type);
-    if (found == byType->end())
-        return -1;
-    const Dn2CppTypeInfo* table = dn2cpp_reflbind_slot_table(bind);
-    for (const Dn2CppItfImplSlots* row : found->second)
-        if (row->itf == table)
-            return bind->slot < row->count ? row->slots[bind->slot] : -1;
-    return -1;
+    return index->lookup(objectSlot ? nullptr : bind->target->type, bind->slot,
+        [bind] { return dn2cpp_reflbind_slot_table(bind); });
 }
 
 // The body a closed binding of generic virtual `row` runs on `receiver`, known

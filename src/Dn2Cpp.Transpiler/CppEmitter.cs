@@ -267,7 +267,7 @@ internal sealed partial class CppEmitter
 
     /// <summary>The class vtable slot implementing each slot of a kept interface of a
     /// receiver whose member rows are stripped, collected in type-info render order and
-    /// emitted as <c>dn2cpp_itf_impl_slots</c>; -1 where no class slot implements it, and
+    /// emitted in <c>dn2cpp_itf_impl_image</c>; -1 where no class slot implements it, and
     /// no row where none does.</summary>
     internal readonly List<(ClassInfo Class, ClassInfo Itf, int[] Slots)> _itfImplSlotRows = new();
 
@@ -6253,35 +6253,86 @@ internal sealed partial class CppEmitter
         sb.AppendLine("}");
     }
 
-    /// <summary>Emits <c>dn2cpp_itf_impl_slots</c>: when the image binds delegates through
-    /// reflection and <c>reflection trimming</c> is on, the class slots of Object's virtual
-    /// members once, then one row per recorded interface of a stripped receiver
-    /// (<see cref="_itfImplSlotRows"/>), identical slot arrays shared, and always the
-    /// symbols, so the runtime links.</summary>
+    /// <summary>Keep one pointer per receiver run. Intern whole ordered sequences,
+    /// including duplicate interface rows and unmapped slots. The interface directory
+    /// is independent of reflection name retention and the executable slot arrays.</summary>
     private void EmitItfImplSlots(StringBuilder sb)
     {
-        var rows = new List<string>();
-        var pooled = new Dictionary<string, string>(StringComparer.Ordinal);
-        string Pool(int[] slots)
+        var interfaces = new Dictionary<string, int>(StringComparer.Ordinal);
+        var maps = new Dictionary<string, int>(StringComparer.Ordinal);
+        var spans = new Dictionary<string, int>(StringComparer.Ordinal);
+        var types = new StringBuilder();
+        var slotMaps = new StringBuilder();
+        var rows = new StringBuilder();
+        var ranges = new StringBuilder();
+        var pending = new StringBuilder();
+        string receiver = "";
+        int count = 0, rangeCount = 0, rowCount = 0;
+
+        void Flush()
         {
-            string init = string.Join(", ", slots);
-            if (!pooled.TryGetValue(init, out var sym))
+            if (count == 0) return;
+            string sequence = pending.ToString();
+            if (!spans.TryGetValue(sequence, out int first))
             {
-                sym = $"itfimpl_{pooled.Count}";
-                pooled[init] = sym;
-                sb.AppendLine($"static const int32_t {sym}[] = {{ {init} }};");
+                first = rowCount;
+                spans.Add(sequence, first);
+                rowCount = checked(rowCount + count);
+                rows.AppendLine(sequence);
             }
-            return sym;
+            ranges.AppendLine($"    {{ {receiver}, {first}, {count} }},");
+            rangeCount++;
+            pending.Clear();
+            count = 0;
+        }
+
+        void Add(string type, string itf, int[] slots)
+        {
+            if (receiver != type)
+            {
+                Flush();
+                receiver = type;
+            }
+            if (!interfaces.TryGetValue(itf, out int id))
+            {
+                id = interfaces.Count;
+                interfaces.Add(itf, id);
+                types.AppendLine($"    {itf},");
+            }
+            string key = string.Join(", ", slots);
+            if (!maps.TryGetValue(key, out int map))
+            {
+                map = maps.Count;
+                maps.Add(key, map);
+                string symbol = $"itfimpl_{map}";
+                sb.AppendLine($"static const int32_t {symbol}[] = {{ {(slots.Length == 0 ? "0" : key)} }};");
+                slotMaps.AppendLine($"    {{ {symbol}, {slots.Length} }},");
+            }
+            pending.Append($"{{{id},{map}}},");
+            count++;
         }
         if (_c.NeedsReflectionDelegateBind && _c.TrimsReflection && _c.ObjectVirtualSlots() is { } objectSlots)
-            rows.Add($"{{ nullptr, &dn2cpp_object_type, {Pool(objectSlots)}, {objectSlots.Length} }}");
+            Add("nullptr", "&dn2cpp_object_type", objectSlots);
         foreach (var (cls, itf, slots) in _itfImplSlotRows)
-            rows.Add($"{{ {TypeInfoRef(cls, "interface implementation slots")}, "
-                + $"{TypeInfoRef(itf, "interface implementation slots")}, {Pool(slots)}, {slots.Length} }}");
-        sb.AppendLine(rows.Count == 0
-            ? "const Dn2CppItfImplSlots dn2cpp_itf_impl_slots[] = { { nullptr, nullptr, nullptr, 0 } };"
-            : $"const Dn2CppItfImplSlots dn2cpp_itf_impl_slots[] = {{ {string.Join(", ", rows)} }};");
-        sb.AppendLine($"const int32_t dn2cpp_itf_impl_slot_count = {rows.Count};");
+            Add(TypeInfoRef(cls, "interface implementation slots"),
+                TypeInfoRef(itf, "interface implementation slots"), slots);
+        Flush();
+        if (rangeCount == 0)
+        {
+            sb.AppendLine("const Dn2CppItfImplImage dn2cpp_itf_impl_image = {};");
+            return;
+        }
+        sb.AppendLine("static const Dn2CppTypeInfo* const dn2cpp_itf_impl_interfaces[] = {");
+        sb.Append(types).AppendLine("};");
+        sb.AppendLine("static const Dn2CppItfImplSlots dn2cpp_itf_impl_maps[] = {");
+        sb.Append(slotMaps).AppendLine("};");
+        sb.AppendLine("static const Dn2CppItfImplRow dn2cpp_itf_impl_rows[] = {");
+        sb.Append(rows).AppendLine("};");
+        sb.AppendLine("static const Dn2CppItfImplRange dn2cpp_itf_impl_ranges[] = {");
+        sb.Append(ranges).AppendLine("};");
+        sb.AppendLine("const Dn2CppItfImplImage dn2cpp_itf_impl_image = {");
+        sb.AppendLine($"    dn2cpp_itf_impl_ranges, {rangeCount}, dn2cpp_itf_impl_interfaces, dn2cpp_itf_impl_rows, dn2cpp_itf_impl_maps");
+        sb.AppendLine("};");
     }
 
     /// <summary>Emits <c>dn2cpp_renamed_slot_bodies</c> from <see cref="_renamedSlotRows"/>:

@@ -1999,18 +1999,39 @@ bool dn2cpp_reflbind_row_key(const Dn2CppReflBind* bind,
 // through an interface slot to one through a class slot without those rows. A boxed
 // value has no vtable, but its type's slots number its methods all the same. Only a
 // kept interface has rows to bind, and a row mapping no slot is left out. The row
-// whose `type` is null and whose `itf` is System.Object gives the class slots of
+// whose `type` is null and whose interface is System.Object gives the class slots of
 // Object's virtual ToString, Equals, GetHashCode and Finalize, in that order, which
 // every type shares.
-struct Dn2CppItfImplSlots
+struct Dn2CppItfImplRange
 {
     const Dn2CppTypeInfo* type;
-    const Dn2CppTypeInfo* itf;
+    uint32_t first;
+    uint32_t count;
+};
+
+struct Dn2CppItfImplRow
+{
+    uint32_t interfaceIndex;
+    uint32_t mapIndex;
+};
+
+struct Dn2CppItfImplSlots
+{
     const int32_t* slots;
     int32_t count;
 };
-extern const Dn2CppItfImplSlots dn2cpp_itf_impl_slots[];
-extern const int32_t dn2cpp_itf_impl_slot_count;
+
+// These are native typed arrays. The two index spaces are local to the
+// image and include handles absent from the public type-name registry.
+struct Dn2CppItfImplImage
+{
+    const Dn2CppItfImplRange* receivers;
+    uint32_t receiverCount;
+    const Dn2CppTypeInfo* const* interfaces;
+    const Dn2CppItfImplRow* rows;
+    const Dn2CppItfImplSlots* maps;
+};
+extern const Dn2CppItfImplImage dn2cpp_itf_impl_image;
 // The method filling a slot of `slotOwner` on instances of `type` under a name that
 // does not name the slot's member: a MethodImpl body (VB's Implements, raw IL) or an
 // override of one. Name matching cannot find it, so Delegate.Method and delegate
