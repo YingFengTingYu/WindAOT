@@ -319,6 +319,11 @@ internal sealed partial class MethodCompiler
             // carries its primitive type in the same header. The header read faults on
             // a null receiver whether the call is virtual or not: `call` reaches here
             // with the box of an empty Nullable<T>.
+            // CoreLib Type.GetType() calls Object.GetType(). Read the receiver's
+            // actual class, even for a Type subclass wrapping a different type.
+            case ("System.Type", "GetType") when sig.Header.RawValue == (byte)SignatureAttributes.Instance
+                && sig.GenericParameterCount == 0 && sig.ParameterTypes.Length == 0
+                && Comp.AttrProvider.IsSystemType(sig.ReturnType):
             case ("System.Object", "GetType") when sig.ParameterTypes.Length == 0:
             {
                 var o = Pop();
