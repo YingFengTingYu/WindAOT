@@ -203,7 +203,7 @@ internal sealed partial class CppEmitter
         // The live image root makes the codec ABI check survive linker dead stripping.
         // Append after all indexed entries so their original ids do not move.
         if (block.Id == 0)
-            values.Add("&dn2cpp_metadata_row_layout_v16");
+            values.Add("&dn2cpp_metadata_row_layout_v17");
         if (values.Count == 0)
             values.Add("nullptr");
         sb.AppendLine($"extern const void* const {symbol}[] = {{ {string.Join(", ", values)} }};");
@@ -370,6 +370,7 @@ internal sealed partial class CppEmitter
         var draft = poolRecords && extent == MetadataExtent.Methods && shareMethodShape
             && rowType == "Dn2CppMethodInfo" && rows.Count is >= 32 and <= ushort.MaxValue
             ? new MethodRunDraft(rows.Count, block.Pool.Id) : null;
+        var token = DefinitionTokenColumn(rowType);
         for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             MetadataValue[] row = rows[rowIndex].Values;
@@ -417,6 +418,14 @@ internal sealed partial class CppEmitter
                 else if (value.Pointer is { } reference)
                 {
                     encoded = block.IndexOf(MetadataPointer(reference));
+                }
+                else if ((field == token.Column || rowType == "Dn2CppMethodInfo" && field == (int)MethodColumn.GvmRootToken)
+                    && value.SignedNumber > 0 && (value.SignedNumber & 0x00ffffff) != 0)
+                {
+                    // The table number is implicit in a definition column.
+                    // XOR also round trips nonstandard high bytes. Keep nil
+                    // tokens unchanged and preserve the low method-shape bit.
+                    encoded = MetadataValue.Signed(value.SignedNumber ^ token.Table).Encoded;
                 }
                 if (encoded == 0 && !value.Present)
                     continue;

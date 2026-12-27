@@ -16,7 +16,7 @@ param(
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
-        'MethodAttributes','AssemblyAttributes','BindingSignatures','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
+        'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
@@ -140,6 +140,14 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
             $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
         }
+    } elseif ($Name -eq 'DefinitionTokens') {
+        $definitions = @(Select-String -Path "$generated/generated*.cpp" -Pattern '^const Dn2CppTypeInfo ti_Subject_(Object|String) = ')
+        if ($definitions.Count -ne 2) { throw 'Missing generic definitions for the token fixture.' }
+        foreach ($line in $definitions) {
+            $packed = $line.Line -cmatch 'Dn2CppMetadataHandle<Dn2CppTypeReflection>::from_raw\(md_record_'
+            if ($packed -ne [bool]$CompactTypeof) { throw 'The selected reflection row format was not exercised.' }
+        }
+        $counts.packed = [bool]$CompactTypeof
     } elseif ($Name -eq 'GenericConstruction') {
         $rows = Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)
         $cold = @($rows | Where-Object owner -CEQ '[GenericConstruction]Wrapper`1[[GenericConstruction]Second]')

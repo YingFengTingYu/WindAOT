@@ -56,6 +56,19 @@ internal sealed partial class CppEmitter
         for (int field = 0; field < source.Length; field++)
             if ((presence & (1UL << field)) != 0)
                 values[field] = ReadMetadataUnsigned(bytes, ref position, end);
+        // Restore ordinary token columns before shape expansion. The shape and
+        // run tables carry full tokens, as do native and adjacent records.
+        var definition = DefinitionTokenColumn(rowType);
+        void RestoreToken(int field)
+        {
+            ulong value = values[field];
+            if ((value & 1) == 0 && ((value >> 1) & 0xffffff) != 0)
+                values[field] = value ^ ((ulong)definition.Table << 1);
+        }
+        if (definition.Column >= 0)
+            RestoreToken(definition.Column);
+        if (rowType == "Dn2CppMethodInfo")
+            RestoreToken((int)MethodColumn.GvmRootToken);
         const int token = (int)MethodColumn.MetadataToken;
         if (rowType == "Dn2CppMethodInfo" && (values[token] & 1) != 0)
         {

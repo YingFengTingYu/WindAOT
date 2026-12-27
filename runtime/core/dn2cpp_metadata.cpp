@@ -3,11 +3,18 @@
 #include <iterator>
 #include <limits>
 
-const uint8_t dn2cpp_metadata_row_layout_v16 = 1;
+const uint8_t dn2cpp_metadata_row_layout_v17 = 1;
 
 namespace {
 enum class Encoding : unsigned char { Pointer, Name, Signed32, Unsigned32, Signed64 };
-struct Field { std::size_t offset; Encoding encoding; };
+struct Field
+{
+    std::size_t offset;
+    Encoding encoding;
+    uint8_t tokenTable;
+    constexpr Field(std::size_t position, Encoding type, uint8_t table = 0)
+        : offset(position), encoding(type), tokenTable(table) {}
+};
 struct Schema { const Field* fields; std::size_t count; std::size_t size; };
 constexpr Field Dn2CppTypeReflection_fields[] = {
     { offsetof(Dn2CppTypeReflection, fields), Encoding::Pointer },
@@ -26,7 +33,7 @@ constexpr Field Dn2CppTypeReflection_fields[] = {
     { offsetof(Dn2CppTypeReflection, nestedCount), Encoding::Signed32 },
     { offsetof(Dn2CppTypeReflection, assemblyName), Encoding::Name },
     { offsetof(Dn2CppTypeReflection, ilAttrs), Encoding::Unsigned32 },
-    { offsetof(Dn2CppTypeReflection, metadataToken), Encoding::Signed32 },
+    { offsetof(Dn2CppTypeReflection, metadataToken), Encoding::Signed32, 0x02 },
     { offsetof(Dn2CppTypeReflection, defaultMemberName), Encoding::Name },
     { offsetof(Dn2CppTypeReflection, marshalSize), Encoding::Signed32 },
     { offsetof(Dn2CppTypeReflection, eventSourceName), Encoding::Name },
@@ -49,7 +56,7 @@ constexpr Field Dn2CppFieldInfo_fields[] = {
     { offsetof(Dn2CppFieldInfo, customAttrs), Encoding::Pointer },
     { offsetof(Dn2CppFieldInfo, customAttrCount), Encoding::Signed32 },
     { offsetof(Dn2CppFieldInfo, ilAttrs), Encoding::Signed32 },
-    { offsetof(Dn2CppFieldInfo, metadataToken), Encoding::Signed32 },
+    { offsetof(Dn2CppFieldInfo, metadataToken), Encoding::Signed32, 0x04 },
     { offsetof(Dn2CppFieldInfo, literalValue), Encoding::Signed64 },
     { offsetof(Dn2CppFieldInfo, valueCheck), Encoding::Pointer },
     { offsetof(Dn2CppFieldInfo, reflectionSignature), Encoding::Pointer },
@@ -71,7 +78,7 @@ constexpr Field Dn2CppMethodInfo_fields[] = {
     { offsetof(Dn2CppMethodInfo, sigShape), Encoding::Name },
     { offsetof(Dn2CppMethodInfo, ilAttrs), Encoding::Signed32 },
     { offsetof(Dn2CppMethodInfo, ilImplAttrs), Encoding::Signed32 },
-    { offsetof(Dn2CppMethodInfo, metadataToken), Encoding::Signed32 },
+    { offsetof(Dn2CppMethodInfo, metadataToken), Encoding::Signed32, 0x06 },
     { offsetof(Dn2CppMethodInfo, genericParamCount), Encoding::Signed32 },
     { offsetof(Dn2CppMethodInfo, genericArgs), Encoding::Pointer },
     { offsetof(Dn2CppMethodInfo, returnRequiredCustomModifiers), Encoding::Pointer },
@@ -82,7 +89,7 @@ constexpr Field Dn2CppMethodInfo_fields[] = {
     { offsetof(Dn2CppMethodInfo, returnCustomModifiersKnown), Encoding::Signed32 },
     { offsetof(Dn2CppMethodInfo, genericDefinitionReturnKey), Encoding::Name },
     { offsetof(Dn2CppMethodInfo, gvmRootDepth), Encoding::Signed32 },
-    { offsetof(Dn2CppMethodInfo, gvmRootToken), Encoding::Signed32 },
+    { offsetof(Dn2CppMethodInfo, gvmRootToken), Encoding::Signed32, 0x06 },
     { offsetof(Dn2CppMethodInfo, returnPassType), Encoding::Pointer },
     { offsetof(Dn2CppMethodInfo, genericParameters), Encoding::Pointer },
     { offsetof(Dn2CppMethodInfo, returnSignatureType), Encoding::Pointer },
@@ -121,7 +128,7 @@ constexpr Field Dn2CppPropInfo_fields[] = {
     { offsetof(Dn2CppPropInfo, attrs), Encoding::Signed32 },
     { offsetof(Dn2CppPropInfo, customAttrs), Encoding::Pointer },
     { offsetof(Dn2CppPropInfo, customAttrCount), Encoding::Signed32 },
-    { offsetof(Dn2CppPropInfo, metadataToken), Encoding::Signed32 },
+    { offsetof(Dn2CppPropInfo, metadataToken), Encoding::Signed32, 0x17 },
 };
 constexpr Field Dn2CppEventInfo_fields[] = {
     { offsetof(Dn2CppEventInfo, name), Encoding::Name },
@@ -136,7 +143,7 @@ constexpr Field Dn2CppEventInfo_fields[] = {
     { offsetof(Dn2CppEventInfo, eventAttributes), Encoding::Signed32 },
     { offsetof(Dn2CppEventInfo, customAttrs), Encoding::Pointer },
     { offsetof(Dn2CppEventInfo, customAttrCount), Encoding::Signed32 },
-    { offsetof(Dn2CppEventInfo, metadataToken), Encoding::Signed32 },
+    { offsetof(Dn2CppEventInfo, metadataToken), Encoding::Signed32, 0x14 },
     { offsetof(Dn2CppEventInfo, handlerRecipe), Encoding::Pointer },
 };
 constexpr Field Dn2CppAttrInfo_fields[] = {
@@ -490,6 +497,11 @@ void dn2cpp_metadata_decode(void* destination, Dn2CppMetadataKind kind, const vo
                     break;
                 }
                 uint32_t bits = static_cast<uint32_t>((value >> 1) ^ (uint64_t(0) - (value & 1)));
+                // Static rows omit the known definition table from ordinary
+                // tokens. Adjacent records and method shapes use full tokens.
+                const uint8_t table = schema.fields[i].tokenTable;
+                if (table != 0 && localBlock == nullptr && (value & 1) == 0 && (bits & 0x00ffffffu) != 0)
+                    bits ^= static_cast<uint32_t>(table) << 24;
                 std::memcpy(field, &bits, sizeof(bits));
                 break;
             }

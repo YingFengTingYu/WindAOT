@@ -133,7 +133,7 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 填充引用类型的分配槽时，编译器会核对该封闭类型是否已有构造依据。同一个类上其他方法需要字典，只能证明该类的字典可能被访问。仅因 `typeof` 保留的类型仍可获得类型句柄，无须因此保留它的虚方法实现。
 
-重复的泛型方法表可以共用参数和目标索引序列。每条记录仍有独立地址。反射方法表中的原生行继续支持直接索引。运行库与生成代码通过 `dn2cpp_metadata_row_layout_v16` 标记核对布局版本。若链接器提示缺少该符号，请重新导出工程，并用同一版工具附带的运行库重建所有目标文件。
+重复的泛型方法表可以共用参数和目标索引序列。每条记录仍有独立地址。静态压缩记录利用定义列已知的表号缩短元数据令牌，解码时恢复完整的 32 位令牌。原生行和运行时创建的记录仍使用完整令牌。运行库与生成代码通过 `dn2cpp_metadata_row_layout_v17` 标记核对布局版本。若链接器提示缺少该符号，请重新导出工程，并用同一版工具附带的运行库重建所有目标文件。
 
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
@@ -141,9 +141,9 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 ```powershell
 $cases = 'GenericDispatch','GenericOwners','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries',
-         'SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','SpanCovariance','NullContext','BindingSignatures'
+         'SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','SpanCovariance','NullContext','BindingSignatures','DefinitionTokens'
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases $cases -Jobs 2
-./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures -Jobs 2
+./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures,DefinitionTokens -Jobs 2
 ```
 
 ## 与 NativeAOT 对照

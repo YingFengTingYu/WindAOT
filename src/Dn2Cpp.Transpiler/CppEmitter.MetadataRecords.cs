@@ -4,6 +4,16 @@ namespace Dn2Cpp;
 
 internal sealed partial class CppEmitter
 {
+    private static (int Column, int Table) DefinitionTokenColumn(string rowType) => rowType switch
+    {
+        "Dn2CppTypeReflection" => (16, 0x02000000),
+        "Dn2CppFieldInfo" => (9, 0x04000000),
+        "Dn2CppMethodInfo" => ((int)MethodColumn.MetadataToken, 0x06000000),
+        "Dn2CppEventInfo" => (12, 0x14000000),
+        "Dn2CppPropInfo" => (8, 0x17000000),
+        _ => (-1, 0),
+    };
+
     // Ordinals follow the packed schemas in dn2cpp_metadata.cpp and the native
     // aggregate initializers. Both ordinary and open definition rows use them.
     private enum ParameterColumn
