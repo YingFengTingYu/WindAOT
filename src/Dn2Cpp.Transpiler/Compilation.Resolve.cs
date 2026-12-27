@@ -724,11 +724,6 @@ internal sealed partial class Compilation
                     return null;
                 if (CoreIntrinsics.MrEnvMember.Matches(mrParent, mrName, Sig))
                     return null;
-                // AppContext.BaseDirectory -> the running executable's directory; its real
-                // getter falls back to Assembly.GetEntryAssembly()?.Location, unanswerable
-                // in a native binary. Only this member; the switch/data accessors transpile.
-                if (CoreIntrinsics.MrAppContextBaseDir.Matches(mrParent, mrName, Sig))
-                    return null;
                 // Directory.Exists / GetCurrentDirectory / SetCurrentDirectory. (CreateDirectory
                 // is deliberately NOT cut — callers deref the returned DirectoryInfo, so its
                 // real body transpiles, matching the intra-CoreLib MethodDef path.)
@@ -813,6 +808,7 @@ internal sealed partial class Compilation
                     && (resolved.DeclaringClass.FullName == "System.Runtime.InteropServices.NativeLibrary"
                         || CoreIntrinsics.IsCachedReflectionInvoker(resolved)
                         || CoreIntrinsics.IsCultureInfoBaseConstructor(resolved)
+                        || CoreIntrinsics.IsAppContextDirectoryPrimitive(resolved)
                         || mrName == "GetTypeCode" && CoreIntrinsics.PrimitiveGetTypeCodeOwner(mrParent) is not null)
                     && CoreIntrinsics.MdRuntimePrimitive.Matches(resolved))
                     return null;

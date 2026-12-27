@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','TypeGuards','ValueTaskContexts') {
+    'ReflectionCaches','TypeGuards','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -110,6 +110,16 @@ $skipped = Import-Csv -LiteralPath "$Out/scheduling/s0-boundaries.tsv" -Delimite
         $_.member.StartsWith('ScheduleCapturedContext(') }
 if (!$retained -or $skipped) { throw 'The captured scheduling context cannot use a silent fallback.' }
 Write-Output 'PASS original CoreLib scheduling helper'
+
+Invoke-WindCheck 'appcontext' @("$Out/AppContextStore/AppContextStore.dll",'--check','--report',"$Out/appcontext")
+$contextMethods = @(Import-Csv -LiteralPath "$Out/appcontext/s0-bodies.tsv" -Delimiter "`t" |
+    Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.type -eq 'System.AppContext' -and $_.hasIL -eq '1' } |
+    ForEach-Object method)
+foreach ($required in 'get_BaseDirectory','GetData','SetData') {
+    if ($required -notin $contextMethods) { throw "Missing AppContext.$required IL." }
+}
+if ('GetBaseDirectoryCore' -in $contextMethods) { throw 'Host path lookup must use the native image.' }
+Write-Output 'PASS managed AppContext policy and native image lookup'
 
 $cache = "$Out/ReflectionCaches/ReflectionCaches.dll"
 foreach ($mode in 'trimmed','untrimmed') {

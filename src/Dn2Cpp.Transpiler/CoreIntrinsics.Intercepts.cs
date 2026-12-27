@@ -204,7 +204,7 @@ internal enum InterceptEmitArm
     /// members lowered inline to the intrinsic table under their own declaring
     /// type (SynchronizationContext slot statics, NativeMemory, Marshal, the
     /// non-generic MemoryMarshal.GetArrayDataReference, Buffer.BlockCopy,
-    /// AppContext.BaseDirectory, Directory). Their emit is byte-identical, so
+    /// Directory). Their emit is byte-identical, so
     /// one arm serves them all.</summary>
     IntrinsicUnderDeclType,
     /// <summary><c>EmitIntrinsic(declType, name, mr.DecodeMethodSignature(
@@ -1056,6 +1056,7 @@ internal static partial class CoreIntrinsics
             || IsVectorLog(mi)
             || IsVectorMagnitude(mi)
             || IsVectorValueMethod(mi)
+            || IsAppContextDirectoryPrimitive(mi)
             || IsAppContextOnProcessExit(mi)
             || IsRuntimeTypeHandleFunctionPointerArguments(mi)
             || IsRuntimeTypeHandleFields(mi)
@@ -2629,6 +2630,40 @@ internal static partial class CoreIntrinsics
         && blob.RemainingBytes == 2 && blob.ReadByte() == (byte)SignatureTypeCode.SZArray
         && blob.ReadByte() == (byte)SignatureTypeCode.String;
 
+    // The ordinary getter reads APP_CONTEXT_BASE_DIRECTORY on every call and
+    // caches its default. Only the private host lookup needs an AOT substitute.
+    internal static bool IsAppContextDirectoryPrimitive(MethodInfo method)
+    {
+        if (method.Name is not ("GetBaseDirectoryCore" or "get_BaseDirectory")
+            || method.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")
+            || method.DeclaringClass.Module != method.Module || method.DeclaringClass.FullName != "System.AppContext"
+            || method.Handle.IsNil || method.DeclaringClass.Handle.IsNil)
+            return false;
+        var reader = method.Module.Reader;
+        bool ReturnsString(MethodDefinition definition)
+        {
+            var signature = reader.GetBlobReader(definition.Signature);
+            return signature.Length == 3 && signature.ReadByte() == 0 && signature.ReadByte() == 0
+                && signature.ReadByte() == (byte)SignatureTypeCode.String;
+        }
+        bool IsCore(MethodDefinition definition) =>
+            reader.StringComparer.Equals(definition.Name, "GetBaseDirectoryCore")
+            && definition.Attributes == (System.Reflection.MethodAttributes.Private | System.Reflection.MethodAttributes.Static
+                | System.Reflection.MethodAttributes.HideBySig)
+            && definition.RelativeVirtualAddress != 0 && ReturnsString(definition);
+
+        var target = reader.GetMethodDefinition(method.Handle);
+        if (method.Name == "GetBaseDirectoryCore")
+            return IsCore(target);
+        if (!method.IsStatic || !ReturnsString(target))
+            return false;
+        // Older or reduced CoreLib images without the helper keep the
+        // original process-directory fallback at the public getter.
+        foreach (var handle in reader.GetTypeDefinition(method.DeclaringClass.Handle).GetMethods())
+            if (IsCore(reader.GetMethodDefinition(handle))) return false;
+        return true;
+    }
+
     // CoreCLR shutdown orchestration is not a native process-exit registration.
     internal static bool IsAppContextOnProcessExit(MethodInfo method)
     {
@@ -3794,6 +3829,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.LoweringWrapper, extra: IsCultureInfoBaseConstructor),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.IntrinsicHelper, extra: IsNativeTaskOperation),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsThreadingPrivate),
+        new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsAppContextDirectoryPrimitive),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsAppContextOnProcessExit),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsRuntimeTypeHandleFunctionPointerArguments),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsRuntimeTypeHandleFields),
@@ -4413,13 +4449,6 @@ internal static partial class CoreIntrinsics
         extra: static (_, n, _) => n is "BlockCopy" or "ByteLength" or "GetByte" or "SetByte"
             || IsBufferInternalReferenceMove(n));
 
-    /// <summary>AppContext.BaseDirectory → the running executable's directory.
-    /// Only this member; the type's switch/data accessors transpile as real
-    /// IL.</summary>
-    public static readonly MemberRefIntercept MrAppContextBaseDir = new(
-        InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
-        typeGate: "System.AppContext", nameGate: "get_BaseDirectory");
-
     /// <summary>Directory.Exists / GetCurrentDirectory / SetCurrentDirectory —
     /// lowered via the runtime helpers; CreateDirectory is deliberately NOT here
     /// (callers deref the returned DirectoryInfo, so its real body transpiles).</summary>
@@ -4455,7 +4484,6 @@ internal static partial class CoreIntrinsics
         MrObjectFinalize,
         MrSpanHelpersMemmove,
         MrBufferExtent,
-        MrAppContextBaseDir,
         MrDirectory,
     ];
 

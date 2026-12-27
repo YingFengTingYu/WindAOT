@@ -722,11 +722,6 @@ internal static partial class CoreIntrinsics
         // real bodies ldfld the intrinsic-mapped NumberFormatInfo, which has no
         // transpilable C++ layout at all.
         "System.Number" => name is "NumberGroupSizes" or "CurrencyGroupSizes" or "PercentGroupSizes",
-        // AppContext.BaseDirectory -> the running executable's directory. Its real getter's
-        // GetBaseDirectoryCore fallback resolves the entry assembly's Location — meaningless in a
-        // binary with no managed entry assembly — and cutting it keeps Assembly.GetEntryAssembly
-        // and the AppContext data dictionary out of the tree.
-        "System.AppContext" => name == "get_BaseDirectory",
         // The transcode workhorses -> the portable .NET-exact runtime decoders/encoders.
         // Ascii's Widen/Narrow are the leaves of the UTF-8 transcode subtree (the
         // `_Vector`/`_Intrinsified` paths over the generic ISimdVector abstraction, which dn2cpp

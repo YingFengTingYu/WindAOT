@@ -6,7 +6,7 @@ param(
     [string]$RuntimeExport,
     [ValidateRange(1,16)][int]$Jobs = 2,
     [ValidateRange(1,64)][int]$Repeat = 3,
-    [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','DynamicResources',
+    [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
@@ -175,7 +175,14 @@ $results = foreach ($name in $Cases) {
         $status = 0
         if ($mode -eq 'exit') { $options += $mode; $status = 23 }
         if ($mode -eq 'alternate') { $options += $mode }
-        $expected = Invoke-Probe "$dir/$mode-managed" dotnet (@($dll) + $options) $status
+        $managedOptions = @($dll) + $options
+        if ($name -eq 'AppContextStore') {
+            # The two processes start from the same working directory but
+            # each base must be the actual entry image's parent.
+            $managedOptions += [IO.Path]::GetDirectoryName($dll) + [IO.Path]::DirectorySeparatorChar
+            $options += [IO.Path]::GetDirectoryName($exe) + [IO.Path]::DirectorySeparatorChar
+        }
+        $expected = Invoke-Probe "$dir/$mode-managed" dotnet $managedOptions $status
         for ($i=1; $i -le $Repeat; ++$i) {
             $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status
             if ($expected.stdout -ne $observed.stdout -or $expected.stderr -ne $observed.stderr) {

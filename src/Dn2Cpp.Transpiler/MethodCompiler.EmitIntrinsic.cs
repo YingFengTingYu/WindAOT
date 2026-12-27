@@ -200,9 +200,6 @@ internal sealed partial class MethodCompiler
         // _directory_* helpers; the real bodies pull in the same I/O cascade.
         (["System.Environment"], static (mc, _, n, sig) => mc.TryEmitEnvironmentIntrinsic(n, sig)),
         (["System.IO.Directory"], static (mc, _, n, sig) => mc.TryEmitDirectoryIntrinsic(n, sig)),
-        // System.AppContext.BaseDirectory -> the running executable's directory. Only
-        // this member is routed here, so its siblings keep transpiling as real IL.
-        (["System.AppContext"], static (mc, _, n, sig) => mc.TryEmitAppContextIntrinsic(n, sig)),
         // MemberInfo/ParameterInfo.GetCustomAttributes([attrType,] inherit) + IsDefined.
         (s_customAttributeReceiverTypes, static (mc, dt, n, sig) =>
             n is "GetCustomAttributes" or "IsDefined" && mc.TryEmitCustomAttributeIntrinsic(dt, n, sig)),

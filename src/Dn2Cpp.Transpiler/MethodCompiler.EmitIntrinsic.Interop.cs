@@ -1007,6 +1007,12 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (CoreIntrinsics.IsAppContextDirectoryPrimitive(callee))
+        {
+            Push(StackKind.Ref, "Dn2CppString*", "dn2cpp_app_base_directory()");
+            return;
+        }
+
         if (CoreIntrinsics.IsAppContextOnProcessExit(callee))
         {
             Emit("dn2cpp_throw_platform_not_supported(\"AppContext process-exit orchestration is not supported\");");
@@ -1260,8 +1266,6 @@ internal sealed partial class MethodCompiler
             return;
         if (TryEmitNumberGroupSizes(callee))
             return;
-        if (TryEmitAppContextBaseDirectory(callee))
-            return;
         if (TryEmitAsciiTranscode(callee))
             return;
         if (TryEmitUtf8Transcode(callee))
@@ -1291,22 +1295,6 @@ internal sealed partial class MethodCompiler
         Emit($"{gsArr} = dn2cpp_nfi_group_sizes({Cast(gsNfi, "const Dn2CppNumberFormatInfo*")}, "
             + $"{PrimArrayTypeInfoExpr(PrimitiveTypeCode.Int32)}, {axis});");
         Push(StackKind.Ref, "Dn2CppArrayI4*", gsArr);
-        return true;
-    }
-
-    /// <summary><c>AppContext.BaseDirectory</c> → the running executable's directory, reached
-    /// intra-corelib. AppContext is not an intrinsic-mapped type, so this one member is routed
-    /// explicitly; its real getter's GetBaseDirectoryCore fallback resolves
-    /// Assembly.GetEntryAssembly()?.Location — meaningless in a binary with no managed entry
-    /// assembly — and cutting it also keeps the AppContext data dictionary out of the
-    /// tree.</summary>
-    private bool TryEmitAppContextBaseDirectory(MethodInfo callee)
-    {
-        if (callee.DeclaringClass.FullName != "System.AppContext"
-            || callee.Name != "get_BaseDirectory"
-            || callee.Signature.ParameterTypes.Length != 0)
-            return false;
-        EmitIntrinsic("System.AppContext", callee.Name, callee.Signature);
         return true;
     }
 
@@ -1702,7 +1690,7 @@ internal sealed partial class MethodCompiler
     /// <c>GetEntryAssemblyInternal</c>'s local null, so <c>Assembly.GetEntryAssembly</c>
     /// returns null. DECLARED DIVERGENCE: a native binary has no managed entry assembly on
     /// disk to hand back. Nothing derives a file-system location from it —
-    /// <c>AppContext.BaseDirectory</c> is intrinsified onto the process image instead — so
+    /// <c>AppContext.GetBaseDirectoryCore</c> uses the process image instead — so
     /// the null stub costs only the entry-assembly identity itself.</item>
     /// </list></summary>
     private bool TryEmitRandomBytesEntryAssemblyPrimitive(MethodInfo callee)
@@ -2635,26 +2623,6 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_environment_failfast({msg ?? "nullptr"}, {exc ?? "nullptr"});");
                 return true;
             }
-        }
-        return false;
-    }
-
-    /// <summary>System.AppContext.BaseDirectory — the directory holding the running
-    /// executable, with a trailing separator (dn2cpp_app_base_directory). The real getter
-    /// falls back to GetBaseDirectoryCore, which reads the entry assembly's Location; a
-    /// native binary has no assembly file on disk, so that chain yields "" and every caller
-    /// resolving a sibling file against it silently looks in the wrong place. NativeAOT
-    /// reports the executable's directory here, and so does dn2cpp.
-    ///
-    /// AppContext is NOT an intrinsic-mapped type: TryGetSwitch / GetData transpile as real
-    /// IL and are reached. Only this one member is routed, explicitly, from both call paths
-    /// in MethodCompiler.Call.</summary>
-    private bool TryEmitAppContextIntrinsic(string name, MethodSignature<TypeDesc> sig)
-    {
-        if (name == "get_BaseDirectory" && sig.ParameterTypes.Length == 0)
-        {
-            Push(StackKind.Ref, "Dn2CppString*", "dn2cpp_app_base_directory()");
-            return true;
         }
         return false;
     }

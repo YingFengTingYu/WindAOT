@@ -535,9 +535,7 @@ internal sealed partial class MethodCompiler
                 return true;
             // Assembly.get_Location -> null. A native binary has no assembly file on
             // disk (DECLARED DIVERGENCE; real NativeAOT returns "" here).
-            // AppContext.BaseDirectory does NOT come through this — it is intrinsified
-            // onto the process image — so nothing turns this null into a directory to
-            // probe.
+            // AppContext.GetBaseDirectoryCore uses the native process image.
             case ("System.Reflection.Assembly", "get_Location"):
                 Pop(); // assembly
                 Push(StackKind.Ref, "Dn2CppString*", "nullptr");

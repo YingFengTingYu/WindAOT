@@ -1282,10 +1282,6 @@ internal sealed partial class MethodCompiler
                     return;
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrEnvMember, mr, mrParent, mrName, Sig))
                     return;
-                // AppContext.BaseDirectory -> the running executable's directory. Only this
-                // member; the type's switch/data accessors transpile as real IL.
-                if (TryEmitMemberRefIntercept(CoreIntrinsics.MrAppContextBaseDir, mr, mrParent, mrName, Sig))
-                    return;
                 // Directory.Exists / GetCurrentDirectory / SetCurrentDirectory -> the runtime
                 // helpers. (CreateDirectory is deliberately NOT here — callers deref the
                 // returned DirectoryInfo, so its real body transpiles.)
