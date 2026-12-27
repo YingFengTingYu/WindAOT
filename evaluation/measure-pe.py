@@ -5,6 +5,10 @@ Symbol spans end at the next distinct address or subsection boundary. They can
 include alignment and unnamed data. --stride FAMILY=SIZE bounds complete rows
 per address, with the remainder reported separately. Confirm actual row counts
 against the emitter before treating a size estimate as a payload measurement.
+--code also estimates .text using LINK function symbols, including named leaf
+functions. Compiler folding can give unrelated symbols the same address. Mixed
+families at one address are counted once as mixedAliases. No attempt is made
+to infer which generated methods share generic bodies from decorated names.
 """
 import argparse
 from bisect import bisect_left
@@ -155,6 +159,68 @@ def family(name):
     return "literal" if name.startswith(b"??_C@") else "other"
 
 
+# Match only known emitter spellings from generated objects. A method identity
+# alone does not distinguish shared generic code from an ordinary IL body.
+METHOD = re.compile(rb"_m[0-9]+$")
+CODE_PREFIXES = {
+    b"fldget": "reflectionGet", b"fldset": "reflectionSet",
+    b"inv": "reflectionInvoke", b"attrcreate": "reflectionAttribute",
+    b"methtab": "reflectionTables", b"ctortab": "reflectionTables",
+    b"dgrefl": "reflectionDelegate",
+    b"arrthunk": "arrayThunk", b"mdarrthunk": "arrayThunk", b"ubthunk": "unboxThunk",
+    b"eqthunk": "equalsThunk", b"ghthunk": "hashThunk", b"tsthunk": "toStringThunk",
+    b"arrslotmiss": "missingSlot", b"slotmiss": "missingSlot",
+    b"vtrap": "dispatchTrap", b"itftrap": "dispatchTrap",
+    b"dginvoke": "delegateInvoke", b"dgmulticast": "delegateMulticast", b"dgadap": "delegateAdapter",
+    b"enumtostr": "enumToString",
+}
+
+
+def code_family(symbol, origin):
+    obj = origin.rsplit(None, 1)[-1].lower().replace(b"\\", b"/").rsplit(b"/", 1)[-1]
+    lib, sep, _ = obj.partition(b":")
+    if symbol.startswith((b"?catch$", b"__catch$", b"?dtor$", b"?fin$", b"?filt$")):
+        return "exceptionHelper"
+    if sep:
+        if lib.endswith(b".lib"):
+            lib = lib[:-4]
+        if lib in (b"dn2cpp_runtime", b"dn2cpp_gc"):
+            return "nativeRuntime"
+        if lib in (b"libcurl", b"dn2cpp_mbedtls", b"dn2cpp_nghttp2",
+                   b"dn2cpp_brotli", b"dn2cpp_zlib", b"dn2cpp_zstd"):
+            return "thirdParty"
+        if lib in (b"libcmt", b"libcpmt", b"libucrt", b"libvcruntime"):
+            return "crt"
+        return "otherLibrary"
+    if not obj.startswith((b"generated_", b"generated.")):
+        return "otherCode"
+    if symbol.startswith(b"??__Emd_native_"):
+        return "metadataInitializer"
+    if symbol.startswith(b"??__Edn2cpp_gvm_row_dispatch@"):
+        return "gvmInitializer"
+    if symbol.startswith((b"??__E", b"??__F")):
+        return "generatedInitializer"
+    name = symbol.lstrip(b"?_").partition(b"@")[0]
+    if name.startswith(b"dn2cpp_gvm_"):
+        return "gvmDispatch"
+    if name.startswith(b"dn2cpp_slot_report_"):
+        return "missingSlot"
+    label = CODE_PREFIXES.get(name.partition(b"_")[0])
+    if label and b"_" in name:
+        return label
+    if name.endswith(b"__ensure_slow"):
+        return "ensureSlow"
+    if name.endswith(b"__ensure"):
+        return "ensureFast"
+    if name.endswith((b"__vteq", b"__vthash")):
+        return "valueEquality"
+    if name.endswith((b"__async", b"__resume")):
+        return "asyncHelper"
+    if METHOD.search(name):
+        return "generatedMethod"
+    return "generatedOther"
+
+
 class LinkMap:
     def __init__(self, path, base, stamp):
         self.path = path
@@ -204,7 +270,12 @@ class LinkMap:
                 if va != self.base + section.rva + address or address < last or address > section.size:
                     raise ValueError("Map addresses do not match PE section")
                 last = address
-                yield address, family(fields[1])
+                if section.name == ".text":
+                    if len(fields) < 4 or fields[3].split(None, 1)[:1] != [b"f"]:
+                        continue  # Ignore interior labels and other non-functions.
+                    yield address, code_family(fields[1], fields[3])
+                else:
+                    yield address, family(fields[1])
 
     def spans(self, section):
         # Public and static symbols are sorted independently. Bound spans at
@@ -224,7 +295,12 @@ class LinkMap:
             tag = kind.decode("ascii") if kind in (b".rdata", b".data", b".xdata", b".bss", b".idata") else "otherData"
             while address < start:
                 address, label = next(items, stop)
-            if name not in (b".rdata", b".data"):
+            is_code = section.name == ".text" and kind == b".text"
+            if is_code:
+                tag = {b".text$di": "initializers", b".text$x": "exceptionHelpers"}.get(name, ".text")
+            elif section.name == ".text":
+                tag = "otherCode"
+            if not is_code and name not in (b".rdata", b".data"):
                 yield end, tag, tag, 0
             else:
                 if address > start:
@@ -265,7 +341,7 @@ def attribute(section, link_map, reloc, strides):
     return dict(subsectionBytes=parts, estimatedSpans=ordered)
 
 
-def measure(path, map_path=None, strides=None):
+def measure(path, map_path=None, strides=None, code=False):
     with path.open("rb", buffering=1 << 20) as stream:
         result, sections, directory, base, stamp = read_pe(stream, path.stat().st_size)
         stream.seek(0)
@@ -284,7 +360,7 @@ def measure(path, map_path=None, strides=None):
             outside += reloc.before(s.rva)
             entry = dict(name=s.name, fileBytes=s.raw, virtualBytes=s.size,
                          fileAlignmentBytes=max(0, s.raw - s.size), zeroFillBytes=max(0, s.size - s.raw))
-            if link_map and s.name in (".rdata", ".data"):
+            if link_map and (s.name in (".rdata", ".data") or (code and s.name == ".text")):
                 entry.update(attribute(s, link_map, reloc, strides or {}))
                 entry["relocations"] = sum(row["relocations"] for row in entry["estimatedSpans"].values())
             else:
@@ -304,14 +380,17 @@ def main():
     parser.add_argument("--map", type=Path, help="Matching MSVC LINK /MAP file")
     parser.add_argument("--stride", action="append", default=[], metavar="FAMILY=SIZE",
                         help="Known record width in bytes, e.g. ti_=144 for a matching x64 build")
+    parser.add_argument("--code", action="store_true", help="Also estimate .text spans from LINK function symbols")
     args = parser.parse_args()
+    if args.code and not args.map:
+        parser.error("--code requires --map")
     strides = {}
     for item in args.stride:
         key, _, value = item.partition("=")
         if not args.map or key not in LABELS.values() or not value.isdecimal() or not int(value):
             parser.error("--stride requires --map, a recognized family and a positive integer size")
         strides[key] = int(value)
-    print(json.dumps(measure(args.image, args.map, strides), indent=2))
+    print(json.dumps(measure(args.image, args.map, strides, code=args.code), indent=2))
 
 
 if __name__ == "__main__":
