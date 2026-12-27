@@ -125,6 +125,10 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 当函数需要读取 `typeof(T)` 或访问封闭类型的静态字段时，原始签名的入口可以把对应字典传给共享函数。委托与反射仍使用实际封闭方法。共享分析无法证明签名、布局或字典有效时，转换器保留独立方法体。
 
+字典中的类型句柄可以用于部分 `System.Type` 参数、构造函数中的字段赋值和类型比较。可写 `Span<T>` 仍会比较数组对象的实际类型和 `typeof(T[])`。例如把 `string[]` 作为 `object[]` 传入时，创建可写的 `Span<object>` 必须抛出 `ArrayTypeMismatchException`。
+
+对紧邻委托构造的非虚实例方法取址，编译器逐个检查封闭实例原本选择的目标和签名。共享代码可以从字典读取一对值，分别是调用地址和封闭方法身份。这样两个指向同一实现的委托仍可以通过 `Delegate.Method` 区分。缺少实际绑定、需要适配器或使用虚分派时，保留原有路径。
+
 `Array.Empty<T>()` 和泛型数组分配按实际元素类型查找数组句柄。`T` 本身为数组时，`T[]` 仍多一层。对于存放在 GC 可见线程块中的固定引用字段，字典保存 C++ 数据成员指针的描述符。实际访问会重新取得当前线程的存储。原生线程局部变量和存储形式依赖泛型实参的字段保留独立实现。
 
 重复的泛型方法表可以共用参数和目标索引序列。每条记录仍有独立地址。反射方法表中的原生行继续支持直接索引。运行库与生成代码通过 `dn2cpp_metadata_row_layout_v16` 标记核对布局版本。若链接器提示缺少该符号，请重新导出工程，并用同一版工具附带的运行库重建所有目标文件。
@@ -134,7 +138,8 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 以下命令将相关用例作为一批运行，复用上文构建的运行库。部分用例还在 `generic-output.json` 中记录共享方法、元数据表和字典的检查结果。`NullContext` 在测试输出目录内生成独立的 IL 副本，让 CoreCLR 和转译器执行同样的普通 `call` 指令，核对空接收者分支上的副作用和异常时机。
 
 ```powershell
-$cases = 'GenericDispatch','GenericOwners','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext','BindingSignatures'
+$cases = 'GenericDispatch','GenericOwners','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries',
+         'SharedTypeSinks','ClosedDelegateEntries','SpanCovariance','NullContext','BindingSignatures'
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases $cases -Jobs 2
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures -Jobs 2
 ```

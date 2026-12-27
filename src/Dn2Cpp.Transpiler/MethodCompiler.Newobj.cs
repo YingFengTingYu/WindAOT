@@ -884,6 +884,8 @@ internal sealed partial class MethodCompiler
 
     private void TranslateNewobj(Instruction insn)
     {
+        if (_pendingClosedDelegate is { } pending && pending.Offset != insn.Offset)
+            ThrowSharedTaint("ldftn", "non-adjacent delegate constructor");
         // The raw ctor token, for rgctx slot keying (verified before use).
         _callSiteToken = insn.Token;
         var handle = SRME.EntityHandle(insn.Token);
@@ -2217,6 +2219,11 @@ internal sealed partial class MethodCompiler
             NoteReferencedType(cls);
             var fnPtr = Pop();
             var target = Pop();
+            var closed = _pendingClosedDelegate;
+            if (closed is not null && (closed.Target != fnPtr.DelegateMethod || cls != closed.Type
+                || fnPtr.DelegateVirtual || !fnPtr.DelegateAddressReady))
+                ThrowSharedTaint("ldftn", "unexpected closed delegate operand");
+            _pendingClosedDelegate = null;
             // A raw address does not identify the delegate adapter or bound method.
             if (fnPtr.DelegateMethod is null && fnPtr.DelegateTag is null)
                 throw new NotSupportedException(
@@ -2380,6 +2387,7 @@ internal sealed partial class MethodCompiler
                 foreach (var arg in delegateMethod.Context.MethodArgs)
                     _c.NoteTypeIdentityClosure(arg, keepSeed: false);
                 string identity = _emitDelegateRegistryRow ? RegistryTarget + ".identity"
+                    : closed is not null ? closed.Pair + "->identity"
                     : "&" + _c.NoteDelegateIdentity(delegateMethod, fnPtr.DelegateVirtual);
                 Emit($"{dg}->f_identity = {identity};");
             }

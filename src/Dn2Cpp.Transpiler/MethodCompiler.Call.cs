@@ -1855,6 +1855,43 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
+    // Only a bare generic token and its verified GetTypeFromHandle result
+    // can cross these ordinary managed Type boundaries. Consume that stack
+    // value, leaving other operands, reflection analysis and slot checks alone.
+    private bool IsExactRgctxTypeFor(StackEntry value, TypeDesc destination) =>
+        SharedTrial && ReferenceEquals(value, _exactRgctxType)
+        && value is { Kind: StackKind.Ref, CppType: "Dn2CppType*",
+            TypeToken: { IsCanonPlaceholder: true, CanonAnyIndex: < 0 } }
+        && destination is { Kind: TypeKind.Class,
+            Class: { FullName: "System.Type", Module.AssemblyName: "System.Private.CoreLib" } };
+
+    private void ConsumeExactRgctxTypeArgument(MethodInfo callee, bool isCallvirt)
+    {
+        // Direct calls to a local, non-generic static void method or base
+        // constructor only. Intrinsics, interop and virtual calls keep their guards.
+        if (!SharedTrial || _exactRgctxType is null || isCallvirt || _callIsVirtual || _constrained is not null
+            || callee.Rva == 0 || callee.PInvoke is not null || callee.Module != Module
+            || callee.Handle.IsNil || _callSiteToken != SRME.GetToken(callee.Handle)
+            || callee.DeclaringClass.GenericArity != 0 || callee.Signature.GenericParameterCount != 0
+            || !callee.Signature.ReturnType.IsVoid || callee.Signature.ParameterTypes.Length > StackDepth)
+            return;
+        if (callee.IsStatic ? callee.Signature.Header.RawValue != 0
+            : callee.Signature.Header.RawValue != (byte)SignatureAttributes.Instance
+                || _method.Name != ".ctor" || callee.Name != ".ctor"
+                || callee.DeclaringClass != _method.DeclaringClass.BaseClass)
+            return;
+
+        var parameters = callee.Signature.ParameterTypes;
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            int depth = parameters.Length - i;
+            var value = Peek(depth);
+            if (!IsExactRgctxTypeFor(value, parameters[i])) continue;
+            _stack[^depth] = value with { TypeToken = null };
+            return;
+        }
+    }
+
     private void EmitManagedCall(MethodInfo callee, bool isCallvirt)
     {
         if (CoreIntrinsics.IsVectorManagedCountCandidate(callee.DeclaringClass, callee.Name)
@@ -2503,6 +2540,7 @@ internal sealed partial class MethodCompiler
         var receiverEntry = callee.IsStatic ? null : _stack[^(callee.Signature.ParameterTypes.Length + 1)];
         var receiverFact = receiverEntry is null ? ReceiverFact.MayBeNull
             : receiverEntry.NonNull ? ReceiverFact.NonNull : receiverEntry.Receiver;
+        ConsumeExactRgctxTypeArgument(callee, isCallvirt);
         var args = PopArgs(callee, hasThis: !callee.IsStatic);
         if (CoreIntrinsics.BrActivatorNamed.Matches(callee))
         {

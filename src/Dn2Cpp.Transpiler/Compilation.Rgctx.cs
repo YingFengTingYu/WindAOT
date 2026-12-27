@@ -2362,6 +2362,8 @@ internal sealed partial class Compilation
                 ReachAllocatedType(rc);
                 return "&" + rc.CppTypeInfoName;
             }
+            case RgctxSlotKind.ClosedDelegateEntry:
+                return ClosedDelegateEntry(sharedScope, scope, slot.Token);
             case RgctxSlotKind.GcThreadStaticMember:
             {
                 // Verify the field definition and the exact T in T Block::*

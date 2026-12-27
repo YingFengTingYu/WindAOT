@@ -17,7 +17,7 @@ param(
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
-        'SharedThreadStatics','SharedTypeQueries','NullContext',
+        'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
@@ -139,6 +139,55 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
                 throw "Unexpected array allocation sharing in $member."
             }
             $counts[$member] = @{ closed=$closed.Count; implementations=$donors.Count }
+        }
+    } elseif ($Name -in 'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries') {
+        $decisions = Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9)
+        function Check-SharedRows([string]$Owner, [string]$Method, [int]$Users,
+                                  [string]$Reason = 'shared', [int]$Candidates = 1) {
+            $rows = @($decisions | Where-Object {
+                ($_.owner -ceq $Owner -or $_.owner.StartsWith($Owner + '[',[StringComparison]::Ordinal)) -and
+                $_.name -ceq $Method -and $_.reason -ceq $Reason -and [int]$_.users -ge 2
+            })
+            $bound = if ($Reason -eq 'shared') { $Users } else { 0 }
+            if ($rows.Count -ne $Candidates -or ($rows | Measure-Object users -Sum).Sum -ne $Users -or
+                ($rows | Measure-Object bound -Sum).Sum -ne $bound) {
+                throw "Incorrect sharing decision for $Owner.$Method ($Reason)."
+            }
+            $counts["$Owner.$Method"] = @{ users=$Users; shared=$bound; candidates=$Candidates; reason=$Reason }
+        }
+        if ($Name -eq 'SpanCovariance') {
+            foreach ($method in 'IsExact','IsDifferent','Verify') {
+                Check-SharedRows '[SpanCovariance]Program' $method 4
+            }
+            Check-SharedRows '[System.Private.CoreLib]System.Span`1' '.ctor' 8 'shared' 2
+        } elseif ($Name -eq 'SharedTypeSinks') {
+            foreach ($method in '.ctor','Matches') {
+                Check-SharedRows '[SharedTypeSinks]Target`1' $method 5 'shared' 2
+            }
+            foreach ($method in '.ctor','CanConvert') {
+                Check-SharedRows '[System.Text.Json]System.Text.Json.Serialization.JsonConverter`1' $method 5 'shared' 2
+            }
+            foreach ($method in 'Read','Different') {
+                Check-SharedRows '[SharedTypeSinks]Program' $method 5 'shared' 2
+            }
+            Check-SharedRows '[SharedTypeSinks]Program' Write 4 'shared' 2
+            Check-SharedRows '[SharedTypeSinks]Program' ViaObject 5 'type-identity' 2
+            Check-SharedRows '[SharedTypeSinks]Program' ViaArray 2 'type-identity'
+        } else {
+            foreach ($method in 'Bind','Cached','Run') {
+                Check-SharedRows '[ClosedDelegateEntries]Owner`1' $method 2
+            }
+            Check-SharedRows '[ClosedDelegateEntries]Binder`1' Bind 2
+            foreach ($method in 'Return','InitializeTlsBucketsAndTrimming') {
+                Check-SharedRows '[System.Private.CoreLib]System.Buffers.SharedArrayPool`1' $method 2
+            }
+            $fallbacks = @($decisions | Where-Object {
+                $_.module -eq '0' -and $_.bound -eq '0' -and $_.users -eq '1' -and
+                (($_.owner.StartsWith('[ClosedDelegateEntries]Sparse`1[') -and $_.name -eq 'Bind' -and $_.reason -eq 'rgctx-fill') -or
+                ($_.owner.StartsWith('[ClosedDelegateEntries]Fallback`1[') -and $_.name -in 'Virtual','Static' -and $_.reason -eq 'ldftn'))
+            })
+            if ($fallbacks.Count -ne 3) { throw 'Expected separate missing, virtual and static delegate bindings.' }
+            $counts.fallbacks = $fallbacks.name
         }
     } elseif ($Name -eq 'NullContext') {
         $decisions = @{}
@@ -526,7 +575,8 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext') {
+    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
+        'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries') {
         $conversion += '--closure'
     }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }

@@ -89,6 +89,9 @@ internal enum RgctxSlotKind
     /// <summary>Address of a typed data-member pointer into Dn2CppThreadStatics.
     /// No thread's block or field address appears in an rgctx table.</summary>
     GcThreadStaticMember,
+    /// <summary>Object containing a proven closed-instance delegate's
+    /// ordinary entry address and the real method's independent identity.</summary>
+    ClosedDelegateEntry,
 }
 
 /// <summary>One runtime-generic-context slot of a canonical owner class: the

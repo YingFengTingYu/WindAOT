@@ -2991,6 +2991,11 @@ internal sealed partial class CppEmitter
                 _sb.AppendLine($"extern const Dn2CppDelegateMethodIdentity {sym} = "
                     + $"{{ {ownerExpr}, {token}, {margs.Length}, {argsExpr}, {(isVirtual ? "true" : "false")}, "
                     + $"{targetCount}, {targetsExpr}, {selectedTargetCount}, {selectedTargetsExpr}, {_c.EmittedClassSlot(m)} }};");
+                if (!isVirtual && _c.RgctxDelegateEntries.TryGetValue(sym, out var entry))
+                {
+                    _o.Header.AppendLine($"extern const Dn2CppInterpDelegateEntry dgent_{sym};");
+                    _sb.AppendLine($"extern const Dn2CppInterpDelegateEntry dgent_{sym} = {{ (void*)&{entry.CppName}, &{sym} }};");
+                }
             }
             _sb.AppendLine();
         }

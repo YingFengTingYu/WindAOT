@@ -1160,6 +1160,8 @@ internal sealed partial class MethodCompiler : IEvalStack
 
     private string FinishBody()
     {
+        if (_pendingClosedDelegate is not null)
+            ThrowSharedTaint("ldftn", "missing matching delegate constructor");
         // A patch call can enter with null this. A lazy receiver-derived context
         // would fault before the IL, or lose the exact context in nested calls.
         if (_usedRgctx && _c.RequiresNullReceiverContextFallback(_method))
@@ -3664,6 +3666,9 @@ internal sealed partial class MethodCompiler : IEvalStack
                 }
                 NoteFieldOwnerLayout(cls);
                 var val = Pop();
+                if (SharedTrial && !fld.IsStatic && !_method.IsStatic && _method.Name == ".ctor" && !cls.IsValueType
+                    && cls == _method.DeclaringClass && fld.DeclaringClass == cls && IsExactRgctxTypeFor(val, fld.Type))
+                    val = val with { TypeToken = null };
                 TaintPoisonedTypeEscape(val);
                 var obj = Pop();
                 if (fld.Name == "_isReadOnly" && cls == _method.DeclaringClass && _method.Name == "GetCultureInfo"
@@ -4150,8 +4155,9 @@ internal sealed partial class MethodCompiler : IEvalStack
                     bool fromMethod = Compilation.IsGvmCall(_method) && target.IsCanonPlaceholder
                         && target.CanonAnyIndex < 0 && _c.WouldNeedRgctxParam(_method);
                     Push(StackKind.Ptr, "const Dn2CppTypeInfo*", slotTi!, fromMethod ? null : target);
-                    if (!fromMethod && target.IsCanonPlaceholder && target.CanonAnyIndex < 0)
-                        _bareRgctxHandle = (Top, insn.NextOffset);
+                    if (!fromMethod && (target.IsCanonPlaceholder && target.CanonAnyIndex < 0
+                        || target is { Kind: TypeKind.SZArray, Element: { IsCanonPlaceholder: true, CanonAnyIndex: < 0 } }))
+                        _exactRgctxHandle = (Top, insn.NextOffset);
                     break;
                 }
                 // typeof(value type) names its ti_ even when the struct is never used as a
@@ -4767,8 +4773,12 @@ internal sealed partial class MethodCompiler : IEvalStack
         return _c.TrimLdftnRedirect(target) ?? target;
     }
 
+    private sealed record ClosedDelegateLoad(int Offset, ClassInfo Type, MethodInfo Target, string Pair);
+    private ClosedDelegateLoad? _pendingClosedDelegate;
+
     private string LowerLdftn(Instruction insn, out MethodInfo m)
     {
+        bool constrained = _constrained is not null;
         TaintCanonicalVectorOperation(SRME.EntityHandle(insn.Token), includeFixed: true);
         m = EffectiveLdftnTarget(insn, _constrained);
         _constrained = null;
@@ -4777,6 +4787,17 @@ internal sealed partial class MethodCompiler : IEvalStack
             throw new NotSupportedException(
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: taking a nonvirtual address of abstract System.Type::GetAttributeFlagsImpl() is not supported");
         _c.ReachIndirectFormatProvider(m);
+        if (SharedTrial && !ParallelWorker && !constrained && !_emitDelegateRegistryRow
+            && _pendingClosedDelegate is null && _ftnOrigins.Count == 0
+            && !_labels.Contains(insn.NextOffset) && _ftnDelegateUse.TryGetValue(insn.Offset, out var type)
+            && type is not null && _c.TrySharedDelegateSite(_method, insn, m, type))
+        {
+            string slot = RgctxSlotAccess(RgctxSlotKind.ClosedDelegateEntry, insn.Token, "ldftn", m.Name);
+            string pair = NewTemp("const Dn2CppInterpDelegateEntry*");
+            Emit($"{pair} = static_cast<const Dn2CppInterpDelegateEntry*>({slot});");
+            _pendingClosedDelegate = new(insn.NextOffset, type, m, pair);
+            return pair + "->fn";
+        }
         NoteFtnTarget(m, virtFtn: false);
         if (SubstituteFtnAddress(m, insn.Offset, receiverSlot: false, delayedDelegate: null, out _) is { } substitute)
             return substitute;
@@ -4789,6 +4810,10 @@ internal sealed partial class MethodCompiler : IEvalStack
         NoteNamedFtnTarget(impl, delegateUse ? ReceiverFact.NonNull : ReceiverFact.MayBeNull);
         if (delegateUse && DelegateAdapterName(m, delegateClass) is { } adapter)
             return $"(void*)&{adapter}";
+        if (_c.Phase == EmitPhase.Planning && !SharedTrial && !ParallelWorker && !constrained
+            && delegateUse && delegateClass is not null && impl == m && _ftnOrigins.Count == 0
+            && !_labels.Contains(insn.NextOffset))
+            _c.NotePlainDelegateLoad(_method, insn.Offset, m, delegateClass);
         return $"(void*)&{impl.CppName}";
     }
 

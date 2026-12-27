@@ -137,24 +137,43 @@ internal sealed partial class MethodCompiler
     // Match the actual single-assignment operands, never a static token
     // copied through a conversion, local or control-flow join. A second
     // placeholder operand or a different consumer keeps the original guard.
-    private (StackEntry Entry, int NextOffset)? _bareRgctxHandle;
-    private StackEntry? _bareRgctxType;
+    private (StackEntry Entry, int NextOffset)? _exactRgctxHandle;
+    private StackEntry? _exactRgctxType;
+    private StackEntry? _runtimeArrayType;
 
-    private bool ConsumesBareRgctxType(string name, MethodSignature<TypeDesc> sig, int depth)
+    private bool ConsumesExactRgctxType(string name, MethodSignature<TypeDesc> sig, int depth, TypeDesc tokenType)
     {
         if (_callSiteToken == 0 || _constrained is not null || sig.GenericParameterCount != 0
             || sig.ReturnType is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
             return false;
         if (name is "op_Equality" or "op_Inequality")
-            return !_callIsVirtual && sig.Header.RawValue == 0 && sig.ParameterTypes is [var left, var right]
-                && Comp.AttrProvider.IsSystemType(left) && Comp.AttrProvider.IsSystemType(right)
-                && depth <= 2 && StackDepth >= 2
-                && Peek(3 - depth) is { CppType: "Dn2CppType*", TypeToken: { Kind: TypeKind.Primitive or TypeKind.Class } other }
+        {
+            if (_callIsVirtual || sig.Header.RawValue != 0 || sig.ParameterTypes is not [var left, var right]
+                || !Comp.AttrProvider.IsSystemType(left) || !Comp.AttrProvider.IsSystemType(right)
+                || depth > 2 || StackDepth < 2
+                || Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true)
+                    != (name == "op_Equality" ? TypeIdentityCall.OpEquality : TypeIdentityCall.OpInequality))
+                return false;
+            var otherEntry = Peek(3 - depth);
+            // Writable spans test exact array identity. A derived array can
+            // flow through a base array reference, so compare the two runtime
+            // Type values and retain the BCL's ArrayTypeMismatchException.
+            if (tokenType.Kind == TypeKind.SZArray)
+                return ReferenceEquals(otherEntry, _runtimeArrayType);
+            // One operand is the exact RuntimeType produced by the checked
+            // dictionary path. CoreLib's Type.op_Equality never calls virtual
+            // Equals in that case, even when the other operand is a Type subclass.
+            if (tokenType is { IsCanonPlaceholder: true, CanonAnyIndex: < 0 }
+                && otherEntry is { Kind: StackKind.Ref, TypeToken: null,
+                    StaticType: { Kind: TypeKind.Class, Class: { FullName: "System.Type",
+                        Module.AssemblyName: "System.Private.CoreLib" } type } }
+                && left.Class == type && right.Class == type)
+                return true;
+            return otherEntry is { CppType: "Dn2CppType*", TypeToken: { Kind: TypeKind.Primitive or TypeKind.Class } other }
                 && !Compilation.ContainsCanonPlaceholder(other) && !Compilation.ContainsGenericVar(other)
-                && Compilation.OpenGenericDefBacktickNameOf(other) is null
-                && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true)
-                    == (name == "op_Equality" ? TypeIdentityCall.OpEquality : TypeIdentityCall.OpInequality);
-        if (name != "get_IsPrimitive" || depth != 1 || sig.ParameterTypes.Length != 0
+                && Compilation.OpenGenericDefBacktickNameOf(other) is null;
+        }
+        if (!tokenType.IsCanonPlaceholder || name != "get_IsPrimitive" || depth != 1 || sig.ParameterTypes.Length != 0
             || sig.Header.RawValue != (byte)SignatureAttributes.Instance)
             return false;
         var token = SRME.EntityHandle(_callSiteToken);
@@ -169,11 +188,9 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitReflectionIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
-        // Shared-body candidate: a typeof over a placeholder-bearing type rides the
-        // stack as a poisoned (null) handle with its static token attached (see the
-        // Ldtoken case). The folds that read only the token stay shareable; every other
-        // reflection member would consume the poisoned runtime value, so it taints the
-        // trial compile. The scan covers the args plus one deeper slot (a potential
+        // A placeholder token is not an exact runtime type. Only proven
+        // dictionary handles and folds invariant across the group may pass
+        // through here. The scan covers the args plus one deeper slot (a potential
         // receiver) — over-approximate, since a false hit only falls back to a
         // per-instantiation body.
         if (SharedTrial)
@@ -200,8 +217,8 @@ internal sealed partial class MethodCompiler
                     _stack[^i] = _stack[^i] with { TypeToken = null };
                     continue;
                 }
-                if (declType == "System.Type" && ReferenceEquals(Peek(i), _bareRgctxType)
-                    && ConsumesBareRgctxType(name, sig, i))
+                if (declType == "System.Type" && ReferenceEquals(Peek(i), _exactRgctxType)
+                    && ConsumesExactRgctxType(name, sig, i, tk))
                 {
                     // Keep the real runtime Type and select the existing
                     // runtime arm. The placeholder is no evidence for a fold.
@@ -277,14 +294,14 @@ internal sealed partial class MethodCompiler
                 var arg = Pop();
                 string type = EmbeddedTypeObjectExpr(arg) ?? $"dn2cpp_get_type_from_handle({arg.Expr})";
                 Push(StackKind.Ref, "Dn2CppType*", type, arg.TypeToken);
-                if (SharedTrial && _bareRgctxHandle is { } source && ReferenceEquals(arg, source.Entry)
+                if (SharedTrial && _exactRgctxHandle is { } source && ReferenceEquals(arg, source.Entry)
                     && _callSiteOffset == source.NextOffset && !_callIsVirtual && _constrained is null
                     && sig.Header.RawValue == 0 && sig.GenericParameterCount == 0
                     && sig.ParameterTypes[0] is ({ Kind: TypeKind.External, ExternalName: "System.RuntimeTypeHandle" }
                         or { Kind: TypeKind.Class, Class.FullName: "System.RuntimeTypeHandle" })
                     && Comp.AttrProvider.IsSystemType(sig.ReturnType)
                     && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true) == TypeIdentityCall.GetTypeFromHandle)
-                    _bareRgctxType = Top;
+                    _exactRgctxType = Top;
                 _c.AddConservativeArraySearchType(arg.TypeToken);
                 return true;
             }
@@ -385,6 +402,11 @@ internal sealed partial class MethodCompiler
                 // the same interned wrapper every other escape does, and the
                 // handle it carries is the one typeof(CultureInfo) names.
                 Push(StackKind.Ref, "Dn2CppType*", $"dn2cpp_get_type_from_handle({ReceiverHeader(o)}->type)");
+                if (SharedTrial && o.StaticType?.Kind == TypeKind.SZArray && _constrained is null
+                    && sig.Header.RawValue == (byte)SignatureAttributes.Instance && sig.GenericParameterCount == 0
+                    && Comp.AttrProvider.IsSystemType(sig.ReturnType)
+                    && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true) == TypeIdentityCall.ObjectGetType)
+                    _runtimeArrayType = Top;
                 return true;
             }
             // typeof(T).IsValueType: when T is statically known (the type token
