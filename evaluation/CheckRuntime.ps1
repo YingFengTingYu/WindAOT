@@ -144,23 +144,34 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
             $counts[$member] = @{ entries=$entries.Count-$bodies; shared=$bodies; dictionaries=$tables }
         }
-        # A record can be emitted in both pointer-width branches. Each logical
-        # table must have one unambiguous storage name throughout the project.
+        # The two pointer-width branches can repeat a definition in one file.
+        # All translation units must agree on the complete, untagged address.
         $labels = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
         $records = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        $interior = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName + @($header)
-        $pattern = 'static constexpr auto (\w+) = Dn2CppMetadataTable<\w+>::from_static\((md_record_\w+)\);'
-        foreach ($line in Select-String -LiteralPath $sources -Pattern $pattern) {
-            $table = $line.Matches[0].Groups[1].Value
-            $label = $line.Matches[0].Groups[2].Value
-            if (($labels.ContainsKey($table) -and $labels[$table] -cne $label) -or
-                ($records.ContainsKey($label) -and $records[$label] -cne $table)) {
-                throw "Inconsistent metadata label for $table"
+        $pattern = 'static constexpr auto (\w+) = Dn2CppMetadataTable<\w+>::from_static\((md_record_\w+)(?: \+ (\d+))?\);$'
+        foreach ($line in Select-String -LiteralPath $sources -CaseSensitive -Pattern 'Dn2CppMetadataTable<\w+>::from_static\(') {
+            $alias = [regex]::Match($line.Line, $pattern)
+            if (!$alias.Success) { throw "Unrecognized metadata alias at $($line.Path) line $($line.LineNumber)." }
+            $table = $alias.Groups[1].Value
+            $label = $alias.Groups[2].Value
+            $offset = [int]$alias.Groups[3].Value
+            $address = "$label+$offset"
+            if (($offset -band 1) -or
+                ($labels.ContainsKey($table) -and ($labels[$table] -cne $address -or $files[$table] -cne $line.Path)) -or
+                ($records.ContainsKey($address) -and $records[$address] -cne $table)) {
+                throw "Inconsistent metadata address for $table at $address."
             }
-            $labels[$table] = $label
-            $records[$label] = $table
+            $files[$table] = $line.Path
+            $labels[$table] = $address
+            $records[$address] = $table
+            if ($offset) { $null = $interior.Add($label) }
         }
-        if (!$records.Count) { throw 'Missing packed metadata records.' }
+        if (!$records.Count -or !($interior | Where-Object { $records.ContainsKey("$_+0") })) {
+            throw 'Expected distinct metadata tables at zero and nonzero offsets in a shared array.'
+        }
         $counts.metadataLabels = $records.Count
         $counts.metadata = & "$PSScriptRoot/CheckMetadata.ps1" -Generated $generated
     } else { return }

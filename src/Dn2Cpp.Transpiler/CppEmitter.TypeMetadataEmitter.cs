@@ -2257,7 +2257,7 @@ internal sealed partial class CppEmitter
                 RenderMemberTables(cls);
                 RenderTypeInfo(cls, vtable);
                 int deferredChars = _e.EndMetadataBlock(block);
-                if (block.Length > 0)
+                if (block.Length > 0 || deferredChars != 0)
                     _o.AppendMetadata(block.ToString(), deferredChars);
             }
             _e.FinishMetadataUnit(_o);

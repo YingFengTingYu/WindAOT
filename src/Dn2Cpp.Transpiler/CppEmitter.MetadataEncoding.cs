@@ -60,14 +60,14 @@ internal sealed partial class CppEmitter
     private static int MetadataFieldAttrs(int ilAttrs) => MetadataMemberAttrs(ilAttrs)
         | ((ilAttrs & 0x20) != 0 ? 8 : 0) | ((ilAttrs & 0x40) != 0 ? 16 : 0);
 
-    // A block identifies the owner's method and constructor extents. The
-    // ordinal of a pointer belongs to a separate pool, shared only by blocks
-    // emitted into the same C++ translation unit.
+    // A block identifies a pointer pool and optional image method and constructor
+    // extents. Only blocks emitted in the same translation unit share a pool.
     private sealed class MetadataPointers(int id)
     {
         internal readonly int Id = id;
         internal readonly Dictionary<string, ulong> Indices = new(System.StringComparer.Ordinal);
         internal readonly List<string> Pointers = new();
+        internal int DeferredChars;
     }
 
     private sealed class MetadataBlock(int id, MetadataPointers pool)
@@ -75,7 +75,7 @@ internal sealed partial class CppEmitter
         internal readonly int Id = id;
         internal readonly MetadataPointers Pool = pool;
         internal IReadOnlyList<string> Pointers => Pool.Pointers;
-        internal int AddedPointerChars;
+        internal StringBuilder? Methods, Constructors;
 
         internal ulong IndexOf(string reference)
         {
@@ -84,7 +84,7 @@ internal sealed partial class CppEmitter
                 index = (ulong)Pool.Pointers.Count + 1;
                 Pool.Pointers.Add(reference);
                 Pool.Indices.Add(reference, index);
-                AddedPointerChars += reference.Length + "(const void*)(), ".Length;
+                Pool.DeferredChars += reference.Length + "(const void*)(), ".Length;
             }
             return index;
         }
@@ -93,6 +93,11 @@ internal sealed partial class CppEmitter
     private MetadataBlock? _metadataRootBlock;
     private MetadataBlock? _metadataActiveBlock;
     private MetadataPointers? _metadataUnitPointers;
+    private MetadataBlock? _metadataUnitRows;
+    private readonly List<MetadataBlock> _metadataUnitMembers = new();
+    private readonly StringBuilder _metadataMemberDeclarations = new();
+    private readonly StringBuilder _metadataPrivateCtorDeclarations = new();
+    private MetadataExtent _metadataOwnerExtents;
     private bool _shareMetadataPointers;
     private readonly List<int> _metadataPointerIds = new();
     // Storage labels are internal to one generated program. Their addresses,
@@ -134,6 +139,7 @@ internal sealed partial class CppEmitter
         if (_metadataBlockOpen)
             throw new InvalidOperationException("Nested metadata blocks.");
         _metadataBlockOpen = true;
+        _metadataOwnerExtents = MetadataExtent.None;
         _metadataNativeRows = native || !_c.CompressMetadata;
         _shareMetadataPointers = sharePointers && !_hotUpdateBase;
     }
@@ -143,13 +149,13 @@ internal sealed partial class CppEmitter
         if (!_metadataBlockOpen)
             throw new InvalidOperationException("No active metadata block.");
         int deferredChars = 0;
-        if (_metadataActiveBlock is { } block)
+        if (_shareMetadataPointers && _metadataUnitPointers is { } pool)
         {
-            if (_shareMetadataPointers)
-                deferredChars = block.AddedPointerChars;
-            else
-                EmitMetadataPointers(sb, block.Pool);
+            deferredChars = pool.DeferredChars;
+            pool.DeferredChars = 0;
         }
+        else if (_metadataActiveBlock is { } block)
+            EmitMetadataPointers(sb, block.Pool);
         _metadataActiveBlock = null;
         _metadataBlockOpen = false;
         _metadataNativeRows = false;
@@ -161,6 +167,22 @@ internal sealed partial class CppEmitter
     {
         if (_metadataUnitPointers is not { } pool)
             return;
+        void FinishArray(StringBuilder? contents, (string Symbol, int Size) range)
+        {
+            if (contents is null)
+                return;
+            // MSVC needs the bound before it can evaluate a constexpr handle
+            // into this array, even when the offset is just the tag byte.
+            _metadataMemberDeclarations.AppendLine($"extern const uint8_t {range.Symbol}[{range.Size}];");
+            output.MetadataTail.Append(contents).AppendLine("};");
+        }
+        foreach (var block in _metadataUnitMembers)
+        {
+            FinishArray(block.Methods, _metadataMethodRanges[block.Id]);
+            FinishArray(block.Constructors, _metadataCtorRanges[block.Id]);
+        }
+        _metadataUnitMembers.Clear();
+        _metadataUnitRows = null;
         // Private symbols for every contributing block are visible here.
         // Only the primary unit's block directory references this array.
         output.Data.AppendLine($"extern const void* const md_ptr_{pool.Id}[];");
@@ -189,11 +211,11 @@ internal sealed partial class CppEmitter
     {
         var sb = output.Data;
         _ = RootMetadataBlock;
+        if (_metadataMemberDeclarations.Length != 0)
+            _metadataHeader.Insert(_metadataStringHeaderOffset, _metadataMemberDeclarations.ToString());
         FinishMetadataStrings(output);
         EmitMetadataPointers(sb, RootMetadataBlock.Pool);
-        foreach (var ctors in _metadataCtorRanges)
-            if (ctors.Size != 0)
-                sb.AppendLine($"extern const uint8_t {ctors.Symbol}[{ctors.Size}];");
+        sb.Append(_metadataPrivateCtorDeclarations);
         sb.AppendLine("const void* const dn2cpp_metadata_blocks[] = {");
         foreach (int id in _metadataPointerIds)
             sb.AppendLine($"    md_ptr_{id},");
@@ -274,7 +296,37 @@ internal sealed partial class CppEmitter
         return length;
     }
 
-    private enum MetadataExtent { None, Methods, Constructors }
+    [Flags]
+    private enum MetadataExtent { None = 0, Methods = 1, Constructors = 2 }
+
+    private MetadataBlock MetadataBlockForTable(bool useRootBlock, MetadataExtent extent)
+    {
+        // Allocate the root first even when the first table belongs to a split unit.
+        var root = RootMetadataBlock;
+        if (useRootBlock || !_metadataBlockOpen)
+            return root;
+        if (!_shareMetadataPointers)
+            return _metadataActiveBlock ??= NewMetadataBlock();
+        // Only registered members can publish invoke plans. In particular, keep
+        // auxiliary method rows out of both member arrays and their block.
+        if (extent == MetadataExtent.None)
+            return _metadataUnitRows ??= NewMetadataBlock(true);
+        if ((_metadataOwnerExtents & extent) != 0)
+            throw new InvalidOperationException("An owner can emit only one table of each member kind.");
+        _metadataOwnerExtents |= extent;
+
+        // Roll between complete tables. Even an oversized table stays contiguous
+        // so indexed lookup and cursors always follow the original row lengths.
+        if (_metadataUnitMembers.Count != 0)
+        {
+            var last = _metadataUnitMembers[^1];
+            if ((long)_metadataMethodRanges[last.Id].Size + _metadataCtorRanges[last.Id].Size < 64 * 1024)
+                return last;
+        }
+        var block = NewMetadataBlock(true);
+        _metadataUnitMembers.Add(block);
+        return block;
+    }
 
     private void EmitMetadataTable(StringBuilder sb, string rowType, string symbol,
         IReadOnlyList<MetadataRow> rows, bool external = false, bool? native = null,
@@ -289,18 +341,26 @@ internal sealed partial class CppEmitter
             return;
         }
         // An owner that emits only shared or native rows needs no registry slot.
-        var root = RootMetadataBlock;
-        MetadataBlock block = useRootBlock || !_metadataBlockOpen ? root
-            : _metadataActiveBlock ??= NewMetadataBlock(_shareMetadataPointers);
+        MetadataBlock block = MetadataBlockForTable(useRootBlock, extent);
+        var ranges = extent switch
+        {
+            MetadataExtent.Methods => _metadataMethodRanges,
+            MetadataExtent.Constructors => _metadataCtorRanges,
+            _ => null,
+        };
+        bool poolRecords = _shareMetadataPointers && !useRootBlock && ranges is not null;
+        int offset = ranges is null ? 0 : ranges[block.Id].Size;
+        if (offset != 0 && !poolRecords)
+            throw new InvalidOperationException("A metadata block owns one method table and one constructor table.");
         var bytes = new List<byte>();
         var addresses = new string[rows.Count];
-        string recordSymbol = MetadataStorage("md_record_", symbol);
+        string recordSymbol = offset == 0 ? MetadataStorage("md_record_", symbol) : ranges![block.Id].Symbol;
         for (int rowIndex = 0; rowIndex < rows.Count; rowIndex++)
         {
             MetadataValue[] row = rows[rowIndex].Values;
             if (row.Length > 64)
                 throw new InvalidOperationException("Metadata schema exceeds its presence mask.");
-            addresses[rowIndex] = recordSymbol + " + " + bytes.Count + " + 1";
+            addresses[rowIndex] = recordSymbol + " + " + checked(offset + bytes.Count) + " + 1";
             int shape = shareMethodShape ? InternRepeatedMethodShape(row) : -1;
             ulong presence = 0;
             var payload = new List<byte>();
@@ -365,36 +425,48 @@ internal sealed partial class CppEmitter
             ValidateMetadataRow(rowType, symbol, rowIndex, row, block, bytes, start);
         }
         _metadataRecordAddresses[symbol] = (recordSymbol, addresses);
-        // A registered extent proves its records live as long as the image; the
-        // runtime publishes invoke plans only for records inside one.
-        var ranges = extent switch
-        {
-            MetadataExtent.Methods => _metadataMethodRanges,
-            MetadataExtent.Constructors => _metadataCtorRanges,
-            _ => null,
-        };
         if (ranges is not null)
+            ranges[block.Id] = (recordSymbol, checked(offset + bytes.Count));
+        if (poolRecords)
         {
-            if (ranges[block.Id].Size != 0)
-                throw new InvalidOperationException("A metadata block owns one method table and one constructor table.");
-            ranges[block.Id] = (recordSymbol, bytes.Count);
+            // Keep distinct addresses even when two owners emit identical bytes.
+            // Whole rows are already even-sized and need no inter-table padding.
+            var array = extent == MetadataExtent.Methods
+                ? block.Methods ??= new StringBuilder()
+                : block.Constructors ??= new StringBuilder();
+            int start = array.Length;
+            if (offset == 0)
+                array.AppendLine($"alignas(2) extern const uint8_t {recordSymbol}[] = {{");
+            AppendMetadataBytes(array, bytes);
+            array.AppendLine(",");
+            block.Pool.DeferredChars += array.Length - start;
         }
-        // Only the registry names constructor records from another unit and it
-        // declares them itself, which keeps them out of the shared header.
-        if (external)
-            _metadataHeader.AppendLine($"extern const uint8_t {recordSymbol}[{bytes.Count}];");
-        sb.Append($"alignas(2) {(external || ranges is not null ? "extern" : "static")} const uint8_t {recordSymbol}[] = {{ ");
+        else
+        {
+            if (external || extent == MetadataExtent.Constructors)
+                (external ? _metadataHeader : _metadataPrivateCtorDeclarations)
+                    .AppendLine($"extern const uint8_t {recordSymbol}[{bytes.Count}];");
+            sb.Append($"alignas(2) {(external || ranges is not null ? "extern" : "static")} const uint8_t {recordSymbol}[] = {{ ");
+            AppendMetadataBytes(sb, bytes);
+            sb.AppendLine(" };");
+        }
+        // A packed parent stores an address from MetadataPointer. It needs
+        // the byte array, but no C++ table alias in every translation unit.
+        // Keep names that other backends and patch imports can address.
+        if (!rawReferencesOnly || _hotUpdateBase || _backend is not ConsoleBackend)
+        {
+            string address = offset == 0 ? recordSymbol : recordSymbol + " + " + offset;
+            (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({address});");
+        }
+    }
+
+    private static void AppendMetadataBytes(StringBuilder sb, List<byte> bytes)
+    {
         for (int i = 0; i < bytes.Count; i++)
         {
             if (i != 0) sb.Append(", ");
             sb.Append(bytes[i]);
         }
-        sb.AppendLine(" };");
-        // A packed parent stores an address from MetadataPointer. It needs
-        // the byte array, but no C++ table alias in every translation unit.
-        // Keep names that other backends and patch imports can address.
-        if (!rawReferencesOnly || _hotUpdateBase || _backend is not ConsoleBackend)
-            (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({recordSymbol});");
     }
 
     private void EmitNativeMetadataTable(StringBuilder sb, string rowType, string symbol,
