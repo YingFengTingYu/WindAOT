@@ -868,7 +868,6 @@ internal sealed partial class CppEmitter
         private int _slotStubSeq;
         private int _invokerMissSeq;
         private readonly List<string> _ambiguousBindings = new();
-        private readonly List<string> _virtualMethodTargets = new();
         // The C++ struct names the layout emission declares (every emitted class's
         // CppStructName — the set EmitStructs defines), computed once on first use:
         // this emitter runs strictly after the emit set is final (see the class doc),
@@ -3551,8 +3550,8 @@ internal sealed partial class CppEmitter
             layout.Freeze(_c, classes);
         }
 
-        // The virtual dispatch table and its diagnostic identities share a block;
-        // other translation units refer only to the exported diagnostic rows.
+        // The virtual dispatch table stays private. Its diagnostic range is
+        // exported only to the translation unit that registers these ranges.
         private string RenderVtable(ClassInfo cls)
         {
             if (cls.IsValueType || cls.IsEnum || cls.IsInterface || cls.IsDelegate || _e.IsOpaque(cls)
@@ -3610,37 +3609,8 @@ internal sealed partial class CppEmitter
             if (pool) _unit.Vtables.Add(initializer, table);
             _sb.AppendLine($"DN2CPP_MAYBE_UNUSED static const void* {table}[] = {{ {initializer} }};");
             if (targets.Count > 0)
-            {
-                string symbol = _e.HotUpdateBase ? $"virtualmethods_{cls.CppName}" : _e.StorageLabel("virtualmethods_");
-                _o.Header.AppendLine($"extern const Dn2CppVirtualMethodTarget {symbol}[];");
-                _sb.AppendLine($"extern const Dn2CppVirtualMethodTarget {symbol}[] = {{");
-                for (int i = 0; i < targets.Count; i++)
-                {
-                    var (slot, method) = targets[i];
-                    _sb.AppendLine($"    {{ {table}, {slot}, {{ "
-                        + $"{_e.TypeInfoRef(method.DeclaringClass, "virtual selected method owner")}, "
-                        + $"{DelegateIdentityToken(method)}, {{ }}, {CppStringLiteral(method.Name)}, "
-                        + $"{(_c.IsPreservableTemplateRow(method) ? 1 : 0)} }} }},");
-                    _virtualMethodTargets.Add($"&{symbol}[{i}]");
-                }
-                _sb.AppendLine("};");
-            }
+                RecordVirtualMethodTargets(cls, table, targets);
             return table;
-        }
-
-        // The selected filler remains identifiable without its body or reflection rows.
-        // Key by the actual table: a runtime type may share it, while a changed table
-        // must not borrow a base table's implementation identity.
-        private void EmitVirtualMethodTargets()
-        {
-            var sb = _o.BeginDataBlock();
-            sb.AppendLine("extern const Dn2CppVirtualMethodTarget* const dn2cpp_virtual_method_targets[] = {");
-            foreach (var target in _virtualMethodTargets)
-                sb.AppendLine($"    {target},");
-            if (_virtualMethodTargets.Count == 0)
-                sb.AppendLine("    nullptr,");
-            sb.AppendLine("};");
-            sb.AppendLine($"extern const int32_t dn2cpp_virtual_method_target_count = {_virtualMethodTargets.Count};");
         }
 
         // Interface dispatch tables: one per (concrete class, interface),

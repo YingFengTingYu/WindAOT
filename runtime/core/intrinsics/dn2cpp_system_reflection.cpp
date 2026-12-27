@@ -6580,18 +6580,25 @@ void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* rece
         bool found = false;
         if (!gvm)
         {
-            for (int32_t i = 0; i < dn2cpp_virtual_method_target_count; i++)
+            for (int32_t i = 0; i < dn2cpp_virtual_method_range_count && !found; ++i)
             {
-                const auto& selected = *dn2cpp_virtual_method_targets[i];
-                if (selected.vtable != entered->receiver->vtable || selected.slot != row.vtableSlot
-                    || selected.method.declaringType == nullptr || selected.method.methodName == nullptr)
+                const auto& range = *dn2cpp_virtual_method_ranges[i];
+                if (range.vtable != entered->receiver->vtable)
                     continue;
-                owner = dn2cpp_invoke_declaring(selected.method.declaringType, entered->receiver);
-                implName = selected.method.methodName;
-                templateBound = ((owner->flags | selected.method.declaringType->flags) & runtimeInstantiation) != 0
-                    && selected.method.preservable == 0;
-                found = true;
-                break;
+                for (uint32_t j = 0; j < range.count; ++j)
+                {
+                    const auto& selected = dn2cpp_virtual_method_rows[range.first + j];
+                    const auto& description = dn2cpp_virtual_method_descriptions[selected.description];
+                    if (description.slot != row.vtableSlot)
+                        continue;
+                    const auto* declaring = dn2cpp_virtual_method_owners[selected.owner];
+                    owner = dn2cpp_invoke_declaring(declaring, entered->receiver);
+                    implName = description.name;
+                    templateBound = ((owner->flags | declaring->flags) & runtimeInstantiation) != 0
+                        && description.preservable == 0;
+                    found = true;
+                    break;
+                }
             }
         }
         else if (const auto* dispatch = dn2cpp_gvm_row_dispatch_of(row))

@@ -132,6 +132,7 @@ class Relocations:
 FAMILIES = b"""
 virtualmethods_ itfmethods_ arr_itf_methods_ mdarr_itf_methods_ str_itf_methods_
 dn2cpp_virtual_method_targets dn2cpp_image_interface_method_tables dn2cpp_itf_impl_slots
+dn2cpp_virtual_method_ranges dn2cpp_virtual_method_rows dn2cpp_virtual_method_descriptions dn2cpp_virtual_method_owners
 itfspool_ arr_itfs_ itfpool_ arritfpool_ vt_ ti_arr_ ti_md_ ti_ gendef_
 md_record_refl_ md_record_methtab_ md_record_ctortab_ md_record_fldtab_
 md_record_proptab_ md_record_parmpool_ md_record_ md_native_ md_ptr_ md_name_

@@ -1,0 +1,100 @@
+namespace Dn2Cpp;
+
+internal sealed partial class CppEmitter
+{
+    private sealed partial class TypeMetadataEmitter
+    {
+        // Reflection needs these fields only to explain why invoking a
+        // stripped override failed. In particular, the vtable address is the
+        // dispatch identity. Matching diagnostics never merge two vtables.
+        private readonly record struct Description(int Slot, string Name, bool Preservable);
+        private readonly record struct DiagnosticRow(int Owner, int Description);
+        private readonly Dictionary<ClassInfo, int> _virtualOwners = new();
+        private readonly Dictionary<Description, int> _virtualDescriptions = new();
+        private readonly Dictionary<DiagnosticRow[], int> _virtualSpans = new(new SpanComparer());
+        private readonly List<string> _virtualRanges = new();
+        private int _virtualRowCount;
+
+        private sealed class SpanComparer : IEqualityComparer<DiagnosticRow[]>
+        {
+            public bool Equals(DiagnosticRow[]? x, DiagnosticRow[]? y) =>
+                ReferenceEquals(x, y) || x != null && y != null && x.AsSpan().SequenceEqual(y);
+
+            public int GetHashCode(DiagnosticRow[] rows)
+            {
+                var hash = new HashCode();
+                foreach (var row in rows) hash.Add(row);
+                return hash.ToHashCode();
+            }
+        }
+
+        private void RecordVirtualMethodTargets(ClassInfo cls, string table,
+            List<(int Slot, MethodInfo Method)> targets)
+        {
+            static int Index<T>(Dictionary<T, int> pool, T item) where T : notnull
+            {
+                if (pool.TryGetValue(item, out int id)) return id;
+                pool.Add(item, id = pool.Count);
+                return id;
+            }
+
+            var rows = new DiagnosticRow[targets.Count];
+            for (int i = 0; i < targets.Count; i++)
+            {
+                var (slot, method) = targets[i];
+                var description = new Description(slot, method.Name, _c.IsPreservableTemplateRow(method));
+                rows[i] = new(Index(_virtualOwners, method.DeclaringClass), Index(_virtualDescriptions, description));
+            }
+            if (!_virtualSpans.TryGetValue(rows, out int first))
+            {
+                first = _virtualRowCount;
+                _virtualRowCount = checked(first + rows.Length);
+                _virtualSpans.Add(rows, first);
+            }
+            string symbol = _e.HotUpdateBase ? $"virtualmethods_{cls.CppName}" : _e.StorageLabel("virtualmethods_");
+            _sb.AppendLine($"extern const Dn2CppVirtualMethodRange {symbol} = {{ {table}, {first}, {rows.Length} }};");
+            _virtualRanges.Add(symbol);
+        }
+
+        private void EmitVirtualMethodTargets()
+        {
+            // Use typed elements on the target. There are no packed pointers,
+            // byte-order conversions or relative-address range assumptions.
+            var sb = _o.BeginDataBlock();
+            sb.AppendLine("extern const Dn2CppTypeInfo* const dn2cpp_virtual_method_owners[] = {");
+            foreach (var owner in _virtualOwners.OrderBy(p => p.Value))
+                sb.AppendLine($"    {_e.TypeInfoRef(owner.Key, "virtual selected method owner")},");
+            if (_virtualOwners.Count == 0) sb.AppendLine("    nullptr,");
+            sb.AppendLine("};");
+            sb.AppendLine("extern const Dn2CppVirtualMethodDescription dn2cpp_virtual_method_descriptions[] = {");
+            foreach (var entry in _virtualDescriptions.OrderBy(p => p.Value))
+            {
+                var d = entry.Key;
+                sb.AppendLine($"    {{ {CppStringLiteral(d.Name)}, {d.Slot}, {(d.Preservable ? 1 : 0)} }},");
+            }
+            if (_virtualDescriptions.Count == 0) sb.AppendLine("    {},");
+            sb.AppendLine("};");
+
+            sb = _o.BeginDataBlock();
+            sb.AppendLine("extern const Dn2CppVirtualMethodRow dn2cpp_virtual_method_rows[] = {");
+            foreach (var span in _virtualSpans.OrderBy(p => p.Value))
+            {
+                foreach (var row in span.Key)
+                    sb.Append($"{{{row.Owner},{row.Description}}},");
+                sb.AppendLine();
+            }
+            if (_virtualRowCount == 0) sb.AppendLine("    {},");
+            sb.AppendLine("};");
+
+            sb = _o.BeginDataBlock();
+            foreach (string symbol in _virtualRanges)
+                sb.AppendLine($"extern const Dn2CppVirtualMethodRange {symbol};");
+            sb.AppendLine("extern const Dn2CppVirtualMethodRange* const dn2cpp_virtual_method_ranges[] = {");
+            foreach (string symbol in _virtualRanges)
+                sb.AppendLine($"    &{symbol},");
+            if (_virtualRanges.Count == 0) sb.AppendLine("    nullptr,");
+            sb.AppendLine("};");
+            sb.AppendLine($"extern const int32_t dn2cpp_virtual_method_range_count = {_virtualRanges.Count};");
+        }
+    }
+}

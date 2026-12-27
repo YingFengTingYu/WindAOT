@@ -334,15 +334,34 @@ struct Dn2CppInterfaceMethodTarget
     uint8_t preservable; // 0: not preservable, 1: preservable; raw GVMs may be UNKNOWN
 };
 
-struct Dn2CppVirtualMethodTarget
+// A stripped virtual call only needs a declaring type, a diagnostic name
+// and a preservation hint. The executable slot and the vtable keep their
+// own identity. All indices count native elements, never bytes or pointers.
+struct Dn2CppVirtualMethodRange
 {
     const void* const* vtable;
-    int32_t slot;
-    Dn2CppInterfaceMethodTarget method;
+    uint32_t first;
+    uint32_t count;
 };
 
-extern const Dn2CppVirtualMethodTarget* const dn2cpp_virtual_method_targets[];
-extern const int32_t dn2cpp_virtual_method_target_count;
+struct Dn2CppVirtualMethodRow
+{
+    uint32_t owner;
+    uint32_t description;
+};
+
+struct Dn2CppVirtualMethodDescription
+{
+    const char* name;
+    int32_t slot;
+    uint8_t preservable;
+};
+
+extern const Dn2CppVirtualMethodRange* const dn2cpp_virtual_method_ranges[];
+extern const int32_t dn2cpp_virtual_method_range_count;
+extern const Dn2CppVirtualMethodRow dn2cpp_virtual_method_rows[];
+extern const Dn2CppVirtualMethodDescription dn2cpp_virtual_method_descriptions[];
+extern const Dn2CppTypeInfo* const dn2cpp_virtual_method_owners[];
 
 // One hot row per implemented interface: type handle and slots (declaration order).
 struct Dn2CppInterfaceEntry
