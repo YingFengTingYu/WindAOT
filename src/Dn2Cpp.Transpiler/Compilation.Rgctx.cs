@@ -97,7 +97,8 @@ internal sealed partial class Compilation
     /// method arguments. The method-dimension analog of
     /// <see cref="LinkCanonicalOwners"/>, run after it each sync round so the
     /// class dimension is settled first. A sealed reference override can share
-    /// the receiver layout while retaining the exact virtual method arguments.
+    /// the receiver layout and non-signature reference arguments while
+    /// retaining the exact virtual method signature.
     /// A counterpart whose signature fails to decode leaves the
     /// instantiation unlinked — no sharing rather than wrong sharing.</summary>
     private void LinkCanonicalMethodOwners()
@@ -152,7 +153,7 @@ internal sealed partial class Compilation
             return;
         bool gvm = m.IsVirtual && m.VtableSlot < 0;
         if (gvm && (_hotUpdateBase || !IsGvmCall(m) || IsCanonicalMethod(m)
-            || m.DeclaringClass is not { IsSealed: true, IsValueType: false, IsInterface: false, SharedOwner: not null }
+            || m.DeclaringClass is not { IsSealed: true, IsValueType: false, IsInterface: false }
             || m.IsRuntimeAsync || m.IsUnmanagedCallersOnly || m.Handle.IsNil))
             return;
         var args = m.Context.MethodArgs;
@@ -161,11 +162,19 @@ internal sealed partial class Compilation
         var canonDecl = m.DeclaringClass.SharedOwner ?? m.DeclaringClass;
         var canon = new TypeDesc[args.Length];
         bool changed = !ReferenceEquals(canonDecl, m.DeclaringClass);
+        ulong signatureArguments = 0;
+        if (gvm && !_gvmSignatureArguments.TryGetValue((m.Module, m.Handle), out signatureArguments))
+        {
+            signatureArguments = ClassTypeParameters.MethodSignatureArguments(m.Module.Reader, m.Handle);
+            _gvmSignatureArguments.Add((m.Module, m.Handle), signatureArguments);
+        }
         for (int i = 0; i < args.Length; i++)
         {
-            // GVM resolution already selected the exact override and method
-            // instantiation. Share code only along the declaring-type axis.
-            canon[i] = gvm ? args[i] : Canon.CanonicalForm(args[i]);
+            // The slot keeps its real receiver, ABI, and method identity.
+            // A reference argument observed only inside the implementation
+            // can be supplied by the closed method dictionary.
+            bool keep = gvm && (!IsReferenceArg(args[i]) || (signatureArguments & (1UL << Math.Min(i, 63))) != 0);
+            canon[i] = keep ? args[i] : Canon.CanonicalForm(args[i]);
             changed |= !ReferenceEquals(canon[i], args[i]);
         }
         if (!changed)
@@ -197,6 +206,8 @@ internal sealed partial class Compilation
         m.SharedOwner = counterpart;
         counterpart.AddSharedUser(m);
     }
+
+    private readonly Dictionary<(Module, MethodDefinitionHandle), ulong> _gvmSignatureArguments = new();
 
     /// <summary>Current emit-pipeline phase (see <see cref="EmitPhase"/>). Owned here
     /// because every phase-sensitive mutation lives on the compilation; the emitter
@@ -1240,11 +1251,11 @@ internal sealed partial class Compilation
                 continue;
             if (!Reachable.Contains(m) || unshareable(m.DeclaringClass, m))
                 continue;
-            // Keep the concrete method rows and delegate identities. A virtual
-            // dispatcher passes no dictionary, and its receiver cast is valid
-            // only for a verified common C++ layout. Decline a context-dependent
-            // body instead of changing the signature of any dispatch edge.
-            if (IsGvmCall(m) && (methodOwner.RgctxUses ||
+            // Every indirect call uses Emittable. If a GVM needs a dictionary,
+            // keep the real entry point and let its normal method forwarder
+            // supply that dictionary. Runtime template levels can derive a
+            // different context from a receiver and must stay independent.
+            if (IsGvmCall(m) && ((methodOwner.RgctxUses && !methodOwner.RgctxParam) ||
                 m.DeclaringClass.CppStructName != methodOwner.DeclaringClass.CppStructName))
                 continue;
             if (!eligible.Add(m))

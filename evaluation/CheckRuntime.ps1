@@ -37,19 +37,28 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count
         $counts.selectors = @(Select-String -LiteralPath $sources -SimpleMatch 'DN2CPP_NOINLINE int32_t dn2cpp_gvm_selector_').Count
         $counts.switches = @(Select-String -LiteralPath $sources -SimpleMatch 'switch (dn2cpp_gvm_selector_').Count
-        # 32 receivers x 33 closed method arguments without receiver sharing.
-        if ($counts.readBodies -le 0 -or $counts.readBodies -ge 1056 -or
+        # 32 receivers x 33 method arguments. Eight receiver layouts alone
+        # would still require 264 bodies. Reference arguments outside the
+        # signature must share even across distinct closed method identities.
+        if ($counts.readBodies -le 0 -or $counts.readBodies -ge 264 -or
             $counts.selectors -le 0 -or $counts.selectors -ge $counts.switches) {
             throw 'Generic receiver code or the receiver selector was not shared.'
         }
     } elseif ($Name -eq 'GenericOwners') {
-        foreach ($member in 'Build','Outer','Next') {
-            $counts[$member] = @(Select-String -LiteralPath $header -Pattern "^[^/\s].* Builder_$($member)_Tis\w+\(.*\);$").Count
-        }
-        # Six receiver types, two Build instantiations, one Outer and three Next.
-        # Outer observes typeof(TOwner) and Next writes owner-specific statics.
-        if ($counts.Build -le 0 -or $counts.Build -ge 12 -or $counts.Outer -ne 6 -or $counts.Next -ne 18) {
-            throw 'Generic method sharing did not respect declaring-type dependencies.'
+        $expected = @{ Outer=12; Next=18; Argument=18; Second=18 }
+        $counts.Build = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Builder_Build_Tis\w+\(.*\);$').Count
+        if ($counts.Build -le 0 -or $counts.Build -ge 12) { throw 'Missing context-free GVM sharing.' }
+        foreach ($member in $expected.Keys | Sort-Object) {
+            $pattern = "^[^/\s].* Builder_$($member)_Tis\w+\(.*\);$"
+            $entries = @(Select-String -LiteralPath $header -Pattern $pattern)
+            $bodies = @($entries | Where-Object { $_.Line.Contains('__rgctx') }).Count
+            $tables = @(Select-String -LiteralPath $header -Pattern "^extern const void\* const rgctx_Builder_$($member)_Tis\w+\[\];$").Count
+            # Each dictionary is passed by an entry point with the original
+            # signature. Unshared value receivers can still have direct bodies.
+            if ($entries.Count - $bodies -ne $expected[$member] -or $bodies -le 0 -or $bodies -ge $tables) {
+                throw "Unexpected entries or dictionaries for $member."
+            }
+            $counts[$member] = @{ entries=$entries.Count-$bodies; shared=$bodies; dictionaries=$tables }
         }
         # A record can be emitted in both pointer-width branches. Each logical
         # table must have one unambiguous storage name throughout the project.

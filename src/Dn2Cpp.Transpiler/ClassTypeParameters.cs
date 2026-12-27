@@ -10,6 +10,15 @@ namespace Dn2Cpp;
 /// signature its return and parameter types'.</summary>
 internal static class ClassTypeParameters
 {
+    // GVM dispatch keeps the actual slot signature. A method argument
+    // occurring anywhere in it, including behind a byref or a function
+    // pointer, cannot be erased independently of that slot.
+    internal static ulong MethodSignatureArguments(MetadataReader reader, MethodDefinitionHandle handle)
+    {
+        var signature = reader.GetMethodDefinition(handle).DecodeSignature(Mask.Method, null);
+        return Mask.Method.GetFunctionPointerType(signature);
+    }
+
     internal static bool UsesOwnerInSignature(MetadataReader reader, MethodDefinitionHandle handle,
         StandaloneSignatureHandle locals)
     {
@@ -70,9 +79,10 @@ internal static class ClassTypeParameters
             && blob.ReadByte() == (byte)SignatureTypeKind.ValueType;
     }
 
-    private sealed class Mask : ISignatureTypeProvider<ulong, object?>
+    private sealed class Mask(bool method = false) : ISignatureTypeProvider<ulong, object?>
     {
         internal static readonly Mask Instance = new();
+        internal static readonly Mask Method = new(true);
 
         public ulong GetArrayType(ulong elementType, ArrayShape shape) => elementType;
         public ulong GetByReferenceType(ulong elementType) => elementType;
@@ -90,8 +100,8 @@ internal static class ClassTypeParameters
                 mask |= a;
             return mask;
         }
-        public ulong GetGenericMethodParameter(object? genericContext, int index) => 0;
-        public ulong GetGenericTypeParameter(object? genericContext, int index) => 1UL << Math.Min(index, 63);
+        public ulong GetGenericMethodParameter(object? genericContext, int index) => method ? 1UL << Math.Min(index, 63) : 0;
+        public ulong GetGenericTypeParameter(object? genericContext, int index) => method ? 0 : 1UL << Math.Min(index, 63);
         public ulong GetModifiedType(ulong modifier, ulong unmodifiedType, bool isRequired) => unmodifiedType;
         public ulong GetPinnedType(ulong elementType) => elementType;
         public ulong GetPointerType(ulong elementType) => elementType;

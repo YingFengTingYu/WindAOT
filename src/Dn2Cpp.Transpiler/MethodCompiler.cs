@@ -4106,7 +4106,13 @@ internal sealed partial class MethodCompiler : IEvalStack
                     };
                     if (slotTi is null)
                         ThrowSharedTaint("type-identity", "unsupported shared type token");
-                    Push(StackKind.Ptr, "const Dn2CppTypeInfo*", slotTi!, target);
+                    // A closed GVM entry supplies this exact handle through
+                    // its method dictionary. For a bare argument let the
+                    // runtime consume the handle, including when typeof(T)
+                    // escapes. A placeholder is not a compile-time Type.
+                    bool fromMethod = Compilation.IsGvmCall(_method) && target.IsCanonPlaceholder
+                        && target.CanonAnyIndex < 0 && _c.WouldNeedRgctxParam(_method);
+                    Push(StackKind.Ptr, "const Dn2CppTypeInfo*", slotTi!, fromMethod ? null : target);
                     break;
                 }
                 // typeof(value type) names its ti_ even when the struct is never used as a

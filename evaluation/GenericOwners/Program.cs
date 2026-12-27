@@ -11,6 +11,20 @@ for (int i = 0; i < factories.Length; ++i)
     Factory factory = factories[i];
     if (factory.Outer<decimal>() != owners[i] || factory.Argument<Node>() != typeof(Node))
         throw new Exception("Type argument identity changed.");
+    Func<Type> node = factory.Argument<Node>;
+    Func<Type> text = factory.Argument<string>;
+    Func<Type> array = factory.Argument<Node[]>;
+    Func<Type> outer = factory.Outer<Node>;
+    if (node == text || text == array || node.Method == text.Method ||
+        node() != typeof(Node) || text() != typeof(string) || array() != typeof(Node[]) ||
+        outer() != owners[i] || text.Method.DeclaringType != factory.GetType() ||
+        text.Method.GetGenericArguments()[0] != typeof(string) ||
+        (Type)node.Method.Invoke(factory, null)! != typeof(Node) ||
+        (Type)outer.Method.Invoke(factory, null)! != owners[i])
+        throw new Exception("A virtual method used another instantiation's dictionary.");
+    if (factory.Second<int, string>(i) != typeof(string) || factory.Second<int, Node>(i) != typeof(Node)
+        || factory.Second<Pair, Node[]>(new Pair(i, i + 1)) != typeof(Node[]))
+        throw new Exception("Mixed signature and method argument identity changed.");
     if (factory.Owned<int>().GetType().GetGenericArguments()[0] != owners[i])
         throw new Exception("Constructor dependency crossed a declaring type.");
     if (factory.Next<int>() != 1 || factory.Next<byte>() != 2)
@@ -59,6 +73,7 @@ abstract class Factory
     public abstract object Build<T, U>(Item<T, U> item, object? state);
     public abstract Type Outer<T>();
     public abstract Type Argument<T>();
+    public abstract Type Second<T, U>(T input);
     public abstract object Owned<T>();
     public abstract int Next<T>();
     public abstract T Exchange<T>(ref T value, T next);
@@ -72,6 +87,7 @@ static class Scope<TOwner>
         public override object Build<T, U>(Item<T, U> item, object? state) => new Box<T, U>(item);
         public override Type Outer<T>() => typeof(TOwner);
         public override Type Argument<T>() => typeof(T);
+        public override Type Second<T, U>(T input) => typeof(U);
         public override object Owned<T>() => new Product<TOwner, T>();
         public override int Next<T>() => ++count;
         public override T Exchange<T>(ref T value, T next)

@@ -107,7 +107,9 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 依赖图接入范围、可达性计数和验证方法见[编译器依赖分析](DEPENDENCIES.md)。
 
-WindAOT 保留每个封闭类型和方法的反射信息。对于密封引用类型上的泛型虚方法，转换器先确定实际覆盖方法，再检查不同接收者能否使用同一份 C++ 实现。共享要求接收者布局和调用签名相容，方法实参保持精确，候选函数体还须通过 dn2cpp 的共享分析。需要额外泛型上下文的实现继续单独生成。
+WindAOT 保留每个封闭类型和方法的反射信息。对于密封引用类型上的泛型虚方法，转换器先确定实际覆盖方法，再检查接收者布局和调用签名。参数和返回值中出现的泛型实参保持精确。只在方法体中使用的引用类型实参可以共享实现。
+
+当函数需要读取 `typeof(T)` 或访问封闭类型的静态字段时，原始签名的入口可以把对应字典传给共享函数。委托与反射仍使用实际封闭方法。共享分析无法证明签名、布局或字典有效时，转换器保留独立方法体。
 
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
