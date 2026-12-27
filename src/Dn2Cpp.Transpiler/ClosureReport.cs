@@ -38,6 +38,7 @@ internal sealed class ClosureReport : IDisposable
     private readonly List<ClassInfo> _types = new();
     private readonly List<StreamWriter> _streams = new();
     private readonly Dictionary<MethodInfo, MethodInfo> _sharingDependencies = new(ReferenceEqualityComparer.Instance);
+    private ReflectionSets? _reflection;
     private readonly StreamWriter _admissions, _scans, _reuse, _targets, _sites, _allocations, _slots;
     private readonly StreamWriter? _members;
     private long _rows, _dispatches, _calls;
@@ -80,6 +81,42 @@ internal sealed class ClosureReport : IDisposable
         .Replace("\r", "\\r").Replace("\n", "\\n");
     private static int Bit(bool state) => state ? 1 : 0;
     private static string Token(EntityHandle h) => h.IsNil ? "" : Tokens.GetToken(h).ToString("x8");
+
+    private sealed record ReflectionSets(HashSet<ClassInfo> Roots, HashSet<ClassInfo> Independent,
+        HashSet<ClassInfo>? IndependentCtors, HashSet<ClassInfo> SelectedOwners);
+
+    internal void ReflectionDecisions(HashSet<ClassInfo> roots, HashSet<ClassInfo> independent,
+        HashSet<ClassInfo>? independentCtors, List<MethodInfo>? selected)
+    {
+        _reflection = new(roots, independent, independentCtors,
+            selected?.Select(m => m.DeclaringClass).ToHashSet() ?? new HashSet<ClassInfo>());
+    }
+
+    // No type IDs are added for diagnostics. An owner can be both a root
+    // and a selected delegate target. The last two columns account for
+    // ordinary, inherited and delegate-type roots before attributing a delta.
+    private void WriteReflectionDecisions(Compilation compilation)
+    {
+        if (_reflection is not { } sets)
+            return;
+        var rows = Open("reflection-roots", "type\tmembers\tconstructors\troot\tdelegateType\tselectedOwner\tselectedOnlyMembers\tselectedOnlyCtors");
+        for (int i = 0; i < _types.Count; i++)
+        {
+            var type = _types[i];
+            bool members = compilation.KeepsReflectionMetadata(type);
+            bool ctors = compilation.KeepsConstructorRows(type);
+            bool otherMembers = sets.Independent.Contains(type);
+            bool otherCtors = sets.IndependentCtors?.Contains(type) ?? true;
+            if (otherMembers && !members || otherCtors && !ctors)
+                throw new InvalidDataException("A reflection root is missing from the full retention set.");
+            if (!members && !ctors)
+                continue;
+            rows.WriteLine($"{i + 1}\t{Bit(members)}\t{Bit(ctors)}\t{Bit(sets.Roots.Contains(type))}\t" +
+                $"{Bit(type.IsDelegate)}\t{Bit(sets.SelectedOwners.Contains(type))}\t" +
+                $"{Bit(members && !otherMembers)}\t{Bit(ctors && !otherCtors)}");
+        }
+        _reflection = null;
+    }
 
     // Capture the first failing edge at the actual sharing decision. A later
     // walk of the final graph may choose a different callee, even a cycle.
@@ -239,6 +276,7 @@ internal sealed class ClosureReport : IDisposable
                 $"{Text(names.Owner(t, false))}\t{Text(names.Owner(t, true))}\t{Bit(model.Contains(t))}\t{Bit(constructed.Contains(t))}\t" +
                 $"{ti}\t{Bit(t.IsValueType || t.IsEnum)}\t{Bit(t.IsInterface)}\t{Type(t.SharedOwner)}");
         }
+        WriteReflectionDecisions(c);
         foreach (var file in _streams) file.Flush();
         var counts = c.DependencyCounts().ToDictionary(r => r.Name, r => r.Count);
         if (reachableIL != counts["reachableIlMethods"] || model.Count != counts["modelTypes"] ||

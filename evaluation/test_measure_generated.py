@@ -92,6 +92,28 @@ class GeneratedReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ops["measure_sharing"](table, 7)
 
+    def test_delegate_roots_and_independent_constructors(self):
+        table = self.root / "reflection-roots.tsv"
+        header = ("type\tmembers\tconstructors\troot\tdelegateType\tselectedOwner\t"
+                  "selectedOnlyMembers\tselectedOnlyCtors\n")
+        roots = ("1\t1\t1\t0\t0\t1\t1\t0\n"
+                 "2\t1\t1\t1\t0\t1\t0\t0\n"
+                 "3\t1\t1\t0\t1\t0\t0\t1\n"
+                 "4\t1\t1\t0\t0\t0\t1\t1\n")
+        table.write_text(header + roots, encoding="utf8")
+        (self.root / "members.tsv").write_text(
+            "owner\tkind\n1\tfield\n1\tconstructor\n2\tmethod\n3\tconstructor\n4\tmethod\n0\tfield\n",
+            encoding="utf8")
+        result = ops["measure_reflection"](self.root, 6)
+        self.assertEqual(result["decisions"]["selectedOwner"], 2)
+        self.assertEqual(result["rowsUnderSelectedOnlyOwners"], {"field": 1, "constructor": 1, "method": 1})
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            ops["measure_reflection"](self.root, 7)
+        for extra in ("4\t1\t0\t0\t0\t0\t0\t0", "5\t1\t0\t1\t0\t1\t1\t0", "6\t1\t0\t0\t0\t0\t0\t1"):
+            table.write_text(header + roots + extra + "\n", encoding="utf8")
+            with self.assertRaises(ValueError):
+                ops["measure_reflection"](self.root, 6)
+
 
 if __name__ == "__main__":
     unittest.main()

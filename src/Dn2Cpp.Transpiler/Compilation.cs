@@ -1424,11 +1424,6 @@ internal sealed partial class Compilation
             if (_explicitReflectionKeep.Contains(cls))
                 keep.Add(cls);
         }
-        // A virtual binding names its selected declaration, which can belong to
-        // a receiver override or derived-interface default absent from the IL.
-        if (delegateMethods is not null)
-            foreach (var m in delegateMethods)
-                keep.Add(m.DeclaringClass);
         if (conservative)
             keep.UnionWith(_reflectionMetadataOwners);
         else
@@ -1471,19 +1466,48 @@ internal sealed partial class Compilation
         foreach (var (defName, template, _) in EligibleRuntimeTemplates)
             if (TypeofOpenGenericDefs.ContainsKey(defName))
                 keep.Add(template);
+        // Observe the contribution of Delegate.Method without changing the
+        // published sets. The extra walk follows the exact same ancestry edges
+        // and never resolves another type or admits another method.
+        var roots = ClosureReport is null ? null : new HashSet<ClassInfo>(keep);
+        var independent = roots is null ? null : new HashSet<ClassInfo>(roots);
+        if (independent is not null)
+            CloseOverAncestry(independent, independent);
+
+        // A virtual binding names its selected declaration, which can belong to
+        // a receiver override or derived-interface default absent from the IL.
+        if (delegateMethods is not null)
+            foreach (var m in delegateMethods)
+                keep.Add(m.DeclaringClass);
         CloseOverAncestry(keep, keep);
         // Constructors are never inherited, so the owners added here need no closure.
+        HashSet<ClassInfo>? independentCtors = null;
         if (!conservative)
         {
             var constructors = new HashSet<ClassInfo>(keep);
             constructors.UnionWith(_reflectionConstructedOwners);
+            if (independent is not null)
+            {
+                independentCtors = new HashSet<ClassInfo>(independent);
+                independentCtors.UnionWith(_reflectionConstructedOwners);
+            }
             if (_backend is not null)
-                constructors.UnionWith(_backend.ReflectionConstructorRoots);
+                foreach (var cls in _backend.ReflectionConstructorRoots)
+                {
+                    constructors.Add(cls);
+                    independentCtors?.Add(cls);
+                }
             _reflectionCtorKeep = constructors;
         }
         keep.UnionWith(delegates);
         CloseOverAncestry(keep, delegates);
         _reflectionKeep = keep;
+        if (independent is not null)
+        {
+            independent.UnionWith(delegates);
+            CloseOverAncestry(independent, delegates);
+            ClosureReport!.ReflectionDecisions(roots!, independent, independentCtors, delegateMethods);
+        }
 
         static void CloseOverAncestry(HashSet<ClassInfo> set, IEnumerable<ClassInfo> from)
         {

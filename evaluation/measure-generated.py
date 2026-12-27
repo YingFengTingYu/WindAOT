@@ -172,6 +172,39 @@ def measure_sharing(table, expected_shared):
                 fallbackUsers=users-bound, fallbackReasons=dict(reasons.most_common()), largestBlockers=top)
 
 
+def measure_reflection(folder, expected_members):
+    """Measure retention decisions separately from the rows emitted under those owners."""
+    owners = {}
+    counts = Counter()
+    flags = ("members", "constructors", "root", "delegateType", "selectedOwner",
+             "selectedOnlyMembers", "selectedOnlyCtors")
+    with (folder / "reflection-roots.tsv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            number = int(row["type"])
+            if number <= 0 or number in owners or any(row[k] not in ("0", "1") for k in flags):
+                raise ValueError("Invalid reflection owner")
+            members, ctors, root, delegate, selected, only_members, only_ctors = (
+                row[k] == "1" for k in flags)
+            if (not (members or ctors) or (only_members or selected or root or delegate) and not members
+                    or (root or delegate) and only_members or only_ctors and not ctors):
+                raise ValueError("Inconsistent reflection decision")
+            owners[number] = (only_members, only_ctors)
+            counts.update(k for k in flags if row[k] == "1")
+    rows = Counter()
+    selected_rows = Counter()
+    with (folder / "members.tsv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            kind = row["kind"]
+            rows[kind] += 1
+            owner = owners.get(int(row["owner"]))
+            if owner and (owner[1] if kind == "constructor" else owner[0]):
+                selected_rows[kind] += 1
+    if sum(rows.values()) != expected_members:
+        raise ValueError("Incomplete reflection rows")
+    return dict(owners=len(owners), decisions={key: counts[key] for key in flags},
+                memberRows=dict(rows), rowsUnderSelectedOnlyOwners=dict(selected_rows))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="Directory containing windaot.json")
@@ -195,6 +228,9 @@ def main():
     if sharing.is_file():
         closure = json.loads(sharing.with_name("summary.json").read_bytes())
         result["sharing"] = measure_sharing(sharing, closure["dependencies"]["sharedBodies"])
+    if sharing.with_name("reflection-roots.tsv").is_file():
+        closure = json.loads(sharing.with_name("summary.json").read_bytes())
+        result["reflection"] = measure_reflection(sharing.parent, closure["members"])
     print(json.dumps(result, indent=2))
 
 

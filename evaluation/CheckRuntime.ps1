@@ -204,6 +204,13 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             })
             if ($fallbacks.Count -ne 3) { throw 'Expected separate missing, virtual and static delegate bindings.' }
             $counts.fallbacks = $fallbacks.name
+            $owners = @(Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9) |
+                Where-Object { $_.module -eq '0' -and $_.definition -ceq 'Owner`1' -and $_.typeInfo -eq '1' })
+            $kept = @(Import-Csv "$generated/closure/reflection-roots.tsv" -Delimiter ([char]9) |
+                Where-Object { $_.type -in $owners.id -and $_.selectedOwner -eq '1' -and
+                    $_.selectedOnlyMembers -eq '1' -and $_.selectedOnlyCtors -eq '1' -and $_.root -eq '0' })
+            if ($kept.Count -ne 2) { throw 'Missing delegate-selected declaring types.' }
+            $counts.delegateOwners = $kept.Count
         }
     } elseif ($Name -eq 'NullContext') {
         $decisions = @{}

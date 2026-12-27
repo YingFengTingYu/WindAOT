@@ -30,6 +30,8 @@ dotnet $tool $app -o $project --closure
 - 启用 ILDiet 时，`tokens.tsv` 依据实际写出并重读的结果关联输入和输出 MVID、令牌与保留状态。类型、方法、字段、属性、事件分别记录。存根仍可有 RVA。排查时要同时看 `action`。可用 `--no-ildiet` 复核。
 - `methods.tsv` 覆盖扫描候选、分派槽位和共享目标。只有 `reachable=1` 且 `hasIL=1` 的行计入逻辑可达 IL。`body` 标识这一轮成功编译的体。`entry` 为调用入口，`sharedImpl` 指向共享实现。转发函数仍可有自己的入口。ID 0 表示未提供对象，模块编号从 0 开始。
 - `sharing.tsv` 按泛型共享候选统计。`users` 是参与选择的封闭方法数，`bound` 是采用该实现的数量，`hidden` 是其中需传入隐藏字典参数的数量。该表的 `id` 和 `dependency` 只在本表内关联。`reason=cascade` 时，沿 `dependency` 查找最先阻止共享的调用边，直到编号为 0。可能有多条原因链，修复第一条后仍需复测。
+- 启用反射裁剪的完整导出会写出 `reflection-roots.tsv`，用 `type` 和 `types.tsv` 的 `id` 关联。`root` 标出普通成员根，`selectedOwner` 标出被委托选中的方法的声明类型。一个类型可以同时属于两组。报告在不加入选中方法的条件下另算一次基类和接口闭包，分别记录仅因此保留成员或构造函数的类型。委托类型本身会在计算构造函数集合之后加入成员集。
+- `measure-generated.py` 的 `reflection.rowsUnderSelectedOnlyOwners` 统计这些类型下实际生成的成员行。单独保留的字段、方法及运行时依赖可能仍需这些行。减少它们前还要验证经过 `Target.GetType()` 和 `Method.DeclaringType` 的查询以及其他动态反射路径。
 - 对带 `--closure` 的导出工程运行 `python evaluation/measure-generated.py <工程目录>`，可在 `sharing.largestBlockers` 里看到按受影响实例数排序的原因。每个未共享用户只计一次。该数量不能直接换算成文件字节数或生成的函数数。单独检查转发入口及最终可执行文件时应使用完整导出结果。
 - `admissions.tsv` 记录每次成功进入可达集合时的当前扫描方法、请求来源、编译器源代码行和阶段。来源行号属于所测版本。扫描栈外的请求有规划、反射、后端等多种来源。重复入图和扫描复用都不会产生新的方法身份。
 - `slot-roots.tsv` 记录泛型虚槽位首次登记时的状态。`dispatch.tsv` 给出成功解析的静态目标和一个保留见证，`sites.tsv` 按槽位保存调用位置。接收者和槽位可以先后由不同调用方引入。普通接口变体和数组适配等存在多个候选的回退路径尚未逐条归因。静态目标不代表实测调用次数。
