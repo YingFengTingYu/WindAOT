@@ -3470,7 +3470,11 @@ internal sealed partial class Compilation
     /// SZ handle's elementType names. Only concrete element kinds are tracked; an
     /// unresolved generic var/template is ignored (the reached IL it is collected from
     /// is already monomorphized).</summary>
-    public void NoteArrayElementType(TypeDesc element)
+    public void NoteArrayElementType(TypeDesc element) => NoteArrayElementType(element, constructed: false);
+
+    internal void NoteConstructedArrayElement(TypeDesc element) => NoteArrayElementType(element, constructed: true);
+
+    private void NoteArrayElementType(TypeDesc element, bool constructed)
     {
         // Signature arrays use their structural signature and the runtime interner.
         if (CppEmitter.HasSignatureShape(element))
@@ -3483,7 +3487,13 @@ internal sealed partial class Compilation
         // must never be emitted.
         if (ContainsCanonPlaceholder(element) || !HasResolvedArrayLeaf(element))
             return;
-        if (!ArrayElementTypes.TryAdd(ArrayElemMangle(element), element))
+        string key = ArrayElemMangle(element);
+        // A preceding typeof(T[]) is not evidence of an allocation. Record
+        // newarr even when the identity row is already present.
+        if (constructed && IsReferenceArg(element) && !ContainsGenericVar(element)
+            && _allocatedArrayElements.Add(key))
+            _pendingArrayReceivers.Add(element);
+        if (!ArrayElementTypes.TryAdd(key, element))
             return;
         // An array type-info now exists, so Type.GetInterfaces() over one can be asked
         // and needs the shared non-generic rows.
@@ -3788,9 +3798,19 @@ internal sealed partial class Compilation
     // identity. Keep the distinct forwarders in images that can observe it.
     internal bool TakesSZArrayCountSlotAddress { get; private set; }
 
-    internal void NoteSZArrayCountSlotAddress(MethodInfo declaration)
+    // A single closed declaration can also dispatch through variance or an
+    // alias row. Protect all instantiations of its interface method definition.
+    private readonly HashSet<(Module, MethodDefinitionHandle)> _addressedArraySlots = new();
+
+    internal bool TakesSZArraySlotAddress(MethodInfo declaration) =>
+        declaration.Handle.IsNil || _addressedArraySlots.Contains((declaration.Module, declaration.Handle));
+
+    internal void NoteSZArraySlotAddress(MethodInfo declaration)
     {
-        if (Phase == EmitPhase.Emission && IsSZArrayCountSlot(declaration))
+        if (Phase != EmitPhase.Emission || !declaration.DeclaringClass.IsInterface)
+            return;
+        _addressedArraySlots.Add((declaration.Module, declaration.Handle));
+        if (IsSZArrayCountSlot(declaration))
             TakesSZArrayCountSlotAddress = true;
     }
 
@@ -4961,6 +4981,12 @@ internal sealed partial class Compilation
             ? (m.Rva == 0 ? !named : cls.Module != AppModule && !Reachable.Contains(m))
             : !m.IsAbstract && !Reachable.Contains(m))
             return false;
+        if (named && m.Name == "GetEnumerator" && cls.IsInterface && m.Signature.ParameterTypes.Length == 0
+            && m.Module.AssemblyName == "System.Private.CoreLib"
+            && GenericDefFullName(cls) == "System.Collections.Generic.IEnumerable"
+            && cls.Context.TypeArgs is [var elem] && IsReferenceArg(elem) && elem.Kind != TypeKind.External
+            && !ContainsCanonPlaceholder(elem) && !ContainsGenericVar(elem) && !CppEmitter.HasSignatureShape(elem))
+            _requestedArrayEnumerators.Add(m);
         bool noted = NoteReflectedRowBoxes(m);
         if (_usedVirtualDecls.Contains(m) || !cls.IsInterface && ClassSlotUsedAtOrAbove(m))
             return noted;
@@ -5184,13 +5210,11 @@ internal sealed partial class Compilation
         string objKey = ArrayElemMangle(obj);
         if (ArrayEnumerableElementTypes.ContainsKey(objKey))
             return false;
-        bool anyRef = false;
-        foreach (var a in ArrayElementTypes.Values)
-            if (!IsValueElement(a))
-            {
-                anyRef = true;
-                break;
-            }
+        // A runtime factory can prove a reference vector without creating
+        // a static identity. Reflection resolves its ordinary slot before
+        // entering the typed invoker.
+        bool anyRef = _requestedArrayEnumerators.Count > 0 && _allocatedArrayElements.Count > 0
+            || ArrayElementTypes.Values.Any(a => !IsValueElement(a));
         if (!anyRef)
             return false;
         // Deliberately NOT NoteArrayEnumerableElement: that would register `object` as a

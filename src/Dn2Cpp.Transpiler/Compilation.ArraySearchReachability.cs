@@ -159,7 +159,7 @@ internal sealed partial class Compilation
     private IReadOnlyList<TypeDesc> SelectedRuntimeLayoutBoxes() =>
         BoxesRuntimeLayouts ? SelectedArraySearchElements() : Array.Empty<TypeDesc>();
 
-    internal void NoteArraySearchRuntimeFactory(TypeDesc? element)
+    internal void NoteArraySearchRuntimeFactory(TypeDesc? element, bool knownVector = false)
     {
         _arraySearchRuntimeFactoryUsed = true;
         AddConservativeArraySearchType(element);
@@ -168,8 +168,19 @@ internal sealed partial class Compilation
         if (element is null || ContainsGenericVar(element) || ContainsCanonPlaceholder(element)
             || ContainsCanonAny(element))
             _unknownArrayFactoryElement = true;
-        else if ((NullableUnderlying(element) ?? element) is { Kind: TypeKind.Class, Class: { } cls })
-            _arrayFactoryElements.Add(cls);
+        else
+        {
+            if ((NullableUnderlying(element) ?? element) is { Kind: TypeKind.Class, Class: { } cls })
+                _arrayFactoryElements.Add(cls);
+            // A direct typeof(T) and a single Int32 length prove T[].
+            // Leave runtime type interning alone. An unknown Type, a lengths
+            // vector and explicit lower bounds provide no such evidence.
+            if (knownVector && IsReferenceArg(element) && element.Kind != TypeKind.External
+                && !CppEmitter.HasSignatureShape(element) && HasResolvedArrayLeaf(element)
+                && OpenGenericDefBacktickNameOf(ArrayLeaf(element).Element) is null
+                && _allocatedArrayElements.Add(ArrayElemMangle(element)))
+                _pendingArrayReceivers.Add(element);
+        }
     }
 
     internal void NoteRuntimeHandleBox() => _runtimeHandleBoxUsed = true;

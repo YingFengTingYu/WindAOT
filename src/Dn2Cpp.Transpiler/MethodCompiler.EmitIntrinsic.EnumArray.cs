@@ -768,7 +768,7 @@ internal sealed partial class MethodCompiler
                 var t = Pop();
                 Push(StackKind.Ref, "Dn2CppObject*",
                     $"dn2cpp_array_create_instance({Cast(t, "Dn2CppType*")}, dn2cpp_i32s({string.Join(", ", lens)}).v, {rank})");
-                _c.NoteArraySearchRuntimeFactory(t.TypeToken);
+                _c.NoteArraySearchRuntimeFactory(t.TypeToken, knownVector: rank == 1);
                 return true;
             }
             // Array.CreateInstanceFromArrayType(Type arrayType, length(s)): the
@@ -781,7 +781,7 @@ internal sealed partial class MethodCompiler
                 var t = Pop();
                 Push(StackKind.Ref, "Dn2CppObject*",
                     $"dn2cpp_array_create_instance_from_arraytype({Cast(t, "Dn2CppType*")}, dn2cpp_i32s({Cast(len, "int32_t")}).v, 1)");
-                _c.NoteArraySearchRuntimeFactory(t.TypeToken?.Element);
+                _c.NoteArraySearchRuntimeFactory(t.TypeToken?.Element, knownVector: t.TypeToken?.Kind == TypeKind.SZArray);
                 return true;
             }
             case ("System.Array", "CreateInstanceFromArrayType") when sig.ParameterTypes.Length is 2 or 3

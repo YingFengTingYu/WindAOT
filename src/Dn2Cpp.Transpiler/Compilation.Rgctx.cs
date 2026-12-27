@@ -2306,7 +2306,10 @@ internal sealed partial class Compilation
                     ? t.Element! : t;
                 if (CppEmitter.HasSignatureShape(elem) || !HasResolvedArrayLeaf(elem))
                     throw new NotSupportedException("rgctx: exact array identity requires its closed body");
-                NoteArrayElementType(elem);
+                if (slot.Kind == RgctxSlotKind.NewArrayTypeInfo)
+                    NoteConstructedArrayElement(elem);
+                else
+                    NoteArrayElementType(elem);
                 return "&ti_arr_" + ArrayElemMangle(elem);
             }
             case RgctxSlotKind.ClassAlloc:

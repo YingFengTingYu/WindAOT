@@ -363,7 +363,7 @@ internal sealed partial class MethodCompiler
             if (signatureArray)
                 _c.NoteMdArrayUse();
             else
-                _c.NoteArrayElementType(element);
+                _c.NoteConstructedArrayElement(element);
             string ti = signatureArray ? SignatureTypeInfoExpr(token, arrayElement: true)
                 : token != 0 && SharedTrial && Compilation.ContainsCanonPlaceholder(element)
                 ? "(const Dn2CppTypeInfo*)" + RgctxSlotAccess(RgctxSlotKind.NewArrayTypeInfo, token, "newarr", element)
@@ -407,7 +407,7 @@ internal sealed partial class MethodCompiler
         // keyed) by the precise handle, so a shared body must never bake the
         // group handle in.
         TaintIfCanonical(element, "newarr");
-        _c.NoteArrayElementType(element);
+        _c.NoteConstructedArrayElement(element);
         string ti = CppEmitter.HasSignatureShape(element)
             ? SignatureArrayTypeInfoExpr(element, signature, token) : PreciseArrayTypeInfoExpr(element);
         switch (RepOf(element))
@@ -2033,7 +2033,7 @@ internal sealed partial class MethodCompiler
         {
             if (SharedTrial && Compilation.IsGvmCall(m))
                 ThrowSharedTaint("gvm", m.DeclaringClass.FullName + "." + m.Name);
-            _c.NoteSZArrayCountSlotAddress(m);
+            _c.NoteSZArraySlotAddress(m);
             return;
         }
         // A bodyless P/Invoke whose call sites lower to a direct native call (a

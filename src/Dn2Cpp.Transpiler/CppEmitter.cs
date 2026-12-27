@@ -2554,6 +2554,8 @@ internal sealed partial class CppEmitter
             // reaching the wrapper support so the next batch compiles it. Runs each round
             // because the noted-array / cast-target sets keep growing as bodies compile.
             _c.ExpandArrayEnumerableMaps();
+            if (!_hotUpdateBase)
+                _c.ReachReflectedArrayEnumerators();
             _c.PrepareArrayDelegateMetadata();
             _c.PrepareRuntimeReflectionDelegateMetadata();
             _c.PrepareRuntimeDelegateInterfaceMetadata();
@@ -4453,6 +4455,7 @@ internal sealed partial class CppEmitter
         output.Data.AppendLine("// ---- per-element array type-infos ----");
         // Intern only within a TU: dispatch never compares slot-table addresses.
         var arrItfPools = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        var arrThunks = new Dictionary<ArrayThunkShape, string>();
         // Both private target definitions and the extern declarations for
         // primary-unit targets are visible only in the current data unit.
         Dictionary<string, string>? arrMethodTargets = output.SplitData && !_hotUpdateBase
@@ -4498,6 +4501,7 @@ internal sealed partial class CppEmitter
             if (output.DataWillRoll)
             {
                 arrItfPools.Clear();
+                arrThunks.Clear();
                 arrMethodTargets?.Clear();
                 arrSlotStubs.Clear();
             }
@@ -4512,13 +4516,20 @@ internal sealed partial class CppEmitter
             // resolved. Carries the full CLR SZArray interface set (IEnumerable<T>/ICollection
             // <T>/IList<T>/IReadOnly{List,Collection}<T> + non-generic IEnumerable/ICollection/
             // IList), normally forwarding through a fresh SZArrayEnumerable<T>.
-            string itfsExpr = "nullptr", itfCount = "0";
+            string itfsExpr = "nullptr", itfCount = "0", arrayContext = "nullptr";
             if (_c.ArrayEnumerableElementTypes.TryGetValue(key, out var aei)
-                && EmitArrayEnumerableMap(sb, key, aei, arrItfPools, arrMethodTargets, arrSlotStubs, -output.DataChunks,
+                && EmitArrayEnumerableMap(sb, key, aei, arrThunks, arrItfPools, arrMethodTargets, arrSlotStubs, -output.DataChunks,
                     output.SplitData && IsReferenceFallbackArray(aei), output.SplitData ? output.Data : null) is { } map)
             {
                 itfsExpr = map.Sym;
                 itfCount = map.Count.ToString();
+                if (map.UsesContext)
+                {
+                    // SZArray has no generic class dictionary. Its slot zero
+                    // identifies the exact closed adapter for the shared thunks.
+                    arrayContext = "arrctx_" + key;
+                    sb.AppendLine($"static const void* const {arrayContext}[] = {{ {TypeInfoRef(aei.Szae, "SZArray-enumerable wrapper allocation")} }};");
+                }
                 // The object-element map doubles as the runtime's shared reference-element
                 // fallback dispatch table: EmitInitCalls registers it
                 // (dn2cpp_array_set_ref_fallback_interfaces) so ANY reference-element
@@ -4543,7 +4554,7 @@ internal sealed partial class CppEmitter
             // then the trailing elementType / arrayRank.
             EmitTypeInfo(sb, sym, new TypeMetadata {
                 Native = _c.UsesNativeReflectionMetadata(TypeDesc.MakeSZArray(element)),
-                Name = clrName, Interfaces = itfsExpr, InterfaceCount = int.Parse(itfCount),
+                Name = clrName, Interfaces = itfsExpr, InterfaceCount = int.Parse(itfCount), Rgctx = arrayContext,
                 Flags = "DN2CPP_TF_ARRAY | DN2CPP_TF_SEALED", ElementType = elemTi, ArrayRank = 1, TypeObjectOwner = "&" + sym,
             });
             if (clrName is null)
@@ -4565,6 +4576,11 @@ internal sealed partial class CppEmitter
     private static bool IsReferenceFallbackArray(Compilation.ArrayEnumerableInfo info) =>
         info.Elem is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object };
 
+    // Match the full C++ ABI (including struct returns), canonical layout,
+    // selected bodies and all NFI conversions. No type-punning of signatures.
+    private readonly record struct ArrayThunkShape(string Return, string Parameters,
+        string Wrapper, string Constructor, string Forward);
+
     /// <summary>Emits an array's SZArray interface-dispatch table: one
     /// <c>Dn2CppInterfaceEntry</c> per interface the array implements (IEnumerable&lt;T&gt;/
     /// ICollection&lt;T&gt;/IList&lt;T&gt;/IReadOnly{List,Collection}&lt;T&gt; + non-generic
@@ -4579,7 +4595,8 @@ internal sealed partial class CppEmitter
     /// Returns the entry-array symbol + count, or null if the wrapper/ctor were not
     /// emitted (defensive — then the array keeps no map).
     /// </summary>
-    private (string Sym, int Count)? EmitArrayEnumerableMap(StringBuilder sb, string key, Compilation.ArrayEnumerableInfo aei,
+    private (string Sym, int Count, bool UsesContext)? EmitArrayEnumerableMap(StringBuilder sb, string key, Compilation.ArrayEnumerableInfo aei,
+        Dictionary<ArrayThunkShape, string> arrThunks,
         Dictionary<string, string> arrItfPools, Dictionary<string, string>? arrMethodTargets,
         Dictionary<string, string> arrSlotStubs, int reportUnit, bool externalMap,
         StringBuilder? directMetadataOwner)
@@ -4588,6 +4605,13 @@ internal sealed partial class CppEmitter
             return null;
         bool canShareCount = !_hotUpdateBase && !_c.TakesSZArrayCountSlotAddress
             && CanSkipSZArrayCountBody(aei.Ctor);
+        // The object map also serves arrays with no map or a different map
+        // (invariant IList<T> through a covariant array). Its wrapper identity
+        // must stay object even if the receiver has a dictionary of its own.
+        bool canShare = !_hotUpdateBase && !IsReferenceFallbackArray(aei)
+            && aei.Szae.SharedOwner is { SharedUsers.Count: > 1 }
+            && aei.Ctor.Emittable != aei.Ctor;
+        bool usesContext = false;
         string arrCpp = CppTypes.Of(aei.Ctor.Signature.ParameterTypes[0]); // T[] C++ type
         var owner = UseStructuralTypeNames
             ? ("&ti_arr_" + key, true) : (SlotDiagnosticName(ArrayClrName(aei.Elem) + "[]"), false);
@@ -4655,25 +4679,45 @@ internal sealed partial class CppEmitter
                             ? MethodCompiler.NfiWrapExpr($"p{p}", ps[p])
                             : $"({implCpp})p{p}");
                 }
-                string thunk = $"arrthunk_{key}_{i}_{decl.VtableSlot}";
-                sb.AppendLine($"static {retCpp} {thunk}({string.Join(", ", pdecls)}) {{");
-                sb.AppendLine($"    {aei.Szae.CppStructName}* w = ({aei.Szae.CppStructName}*)dn2cpp_alloc(sizeof({aei.Szae.CppStructName}));");
-                sb.AppendLine($"    ((Dn2CppObject*)w)->type = {TypeInfoRef(aei.Szae, "SZArray-enumerable wrapper allocation")};");
-                sb.AppendLine($"    {aei.Ctor.Emittable.CppName}(w, ({arrCpp})self);");
+                string parameters = string.Join(", ", pdecls);
+                string ctor = $"{aei.Ctor.Emittable.CppName}(w, ({arrCpp})self);";
                 string call = $"{impl.Emittable.CppName}({string.Join(", ", fargs)})";
                 // The symmetric return conversion: get_Item/Current on a
                 // headerless-element array come back as the wrapped slot
                 // (Dn2CppObject*) from the canonical body — unwrap to the declared
                 // element type.
-                sb.AppendLine(retCpp == "void" ? $"    {call};"
+                string forward = retCpp == "void" ? $"{call};"
                     : MethodCompiler.IsNfiCppType(retCpp)
-                        ? $"    return {MethodCompiler.NfiUnwrapExpr(call, retCpp)};"
-                        : $"    return ({retCpp}){call};");
+                        ? $"return {MethodCompiler.NfiUnwrapExpr(call, retCpp)};"
+                        : $"return ({retCpp}){call};";
+                string thunk, wrapperType;
+                if (canShare && impl.Emittable != impl && !_c.TakesSZArraySlotAddress(decl))
+                {
+                    usesContext = true;
+                    var shape = new ArrayThunkShape(retCpp, parameters, aei.Szae.CppStructName, ctor, forward);
+                    if (arrThunks.TryGetValue(shape, out var existing))
+                    {
+                        slots[decl.VtableSlot] = $"(const void*)&{existing}";
+                        continue;
+                    }
+                    thunk = $"arrthunk_shared_{arrThunks.Count}";
+                    arrThunks.Add(shape, thunk);
+                    wrapperType = "static_cast<const Dn2CppTypeInfo*>(((Dn2CppObject*)self)->type->rgctx[0])";
+                }
+                else
+                {
+                    thunk = $"arrthunk_{key}_{i}_{decl.VtableSlot}";
+                    wrapperType = TypeInfoRef(aei.Szae, "SZArray-enumerable wrapper allocation");
+                }
+                sb.AppendLine($"static {retCpp} {thunk}({parameters}) {{");
+                sb.AppendLine($"    {aei.Szae.CppStructName}* w = ({aei.Szae.CppStructName}*)dn2cpp_alloc(sizeof({aei.Szae.CppStructName}));");
+                sb.AppendLine($"    ((Dn2CppObject*)w)->type = {wrapperType};");
+                sb.AppendLine($"    {ctor}");
+                sb.AppendLine($"    {forward}");
                 sb.AppendLine("}");
                 slots[decl.VtableSlot] = $"(const void*)&{thunk}";
             }
-            // Intern byte-identical dispatch tables. A table carrying a reached
-            // thunk embeds its array key and does not alias another array's thunk.
+            // Intern byte-identical dispatch tables, including canonical thunks.
             string slotsInit = string.Join(", ", slots);
             if (!arrItfPools.TryGetValue(slotsInit, out var slotSym))
             {
@@ -4691,7 +4735,7 @@ internal sealed partial class CppEmitter
                 entries.Add(InterfaceRow(TypeInfoRef(citf, "SZArray interface-dispatch map (canonical alias row)"), slotSym, methods));
             i++;
         }
-        return (EmitInterfaceTable(sb, "arr_itfs_" + key, entries, external: externalMap), entries.Count);
+        return (EmitInterfaceTable(sb, "arr_itfs_" + key, entries, external: externalMap), entries.Count, usesContext);
     }
 
     private bool CanSkipSZArrayCountBody(MethodInfo method)
@@ -6074,6 +6118,13 @@ internal sealed partial class CppEmitter
             else { retSig = cpp; retToken = CppNaming.Sanitize(cpp); retKind = 2; }
         }
         key.Append("__r_").Append(retToken);
+        // Retain the ordinary interface slot and runtime's validation of
+        // targets and arguments. The erased array fallback cannot supply
+        // IEnumerator<T> with the requested closed identity.
+        var szHelper = instance && ps.Length == 0 && retKind == 1 && !contextArg
+            ? _c.ReflectedArrayEnumerators.GetValueOrDefault(m) : null;
+        if (szHelper is not null)
+            key.Append("_sz_").Append(szHelper.CppName);
 
         string name = "inv_" + key;
         if (seen.Add(name))
@@ -6087,6 +6138,9 @@ internal sealed partial class CppEmitter
                 3 => $"return dn2cpp_nfi_wrap({call}, {nfiRetKind});",
                 _ => $"{retSig} r = {call}; return dn2cpp_box(retType, &r, sizeof(r));",
             };
+            if (szHelper is not null)
+                body = $"if (self && dn2cpp_is_ref_array(self->type)) return (Dn2CppObject*){szHelper.Emittable.CppName}("
+                    + $"reinterpret_cast<{szHelper.DeclaringClass.CppStructName}*>(self)); " + body;
             sb.AppendLine($"static Dn2CppObject* {name}(void* fn, DN2CPP_MAYBE_UNUSED Dn2CppObject* self, " +
                           $"DN2CPP_MAYBE_UNUSED Dn2CppObject** args, DN2CPP_MAYBE_UNUSED const Dn2CppTypeInfo* retType) " +
                           $"{{ auto f = ({fnType})fn; {body} }}");
