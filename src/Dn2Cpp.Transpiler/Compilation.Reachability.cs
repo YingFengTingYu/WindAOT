@@ -5878,7 +5878,8 @@ internal sealed partial class Compilation
     /// over [Description] enum fields), and the naming is what bounds the keep — an
     /// indiscriminate framework keep would decode + reach every Nullable/CompilerGenerated
     /// row on every reflected element. CoreLib's field nullability reader also admits
-    /// its annotation rows by provider and name. Other framework attributes stay dropped
+    /// its annotation rows by provider and name. A typed attribute lookup can also select
+    /// individual rows on the queried provider. Other framework attributes stay dropped
     /// (its element reflects an empty set where real .NET reports the row — the same
     /// managed-stripping divergence as before, asserted by the reflect-types gate's
     /// framework-attribute section). The row filter runs before decoding the blob so
@@ -5901,7 +5902,10 @@ internal sealed partial class Compilation
             || filter == AttributeRows.NullableContext && (!fieldNullability || ca.Parent.Kind != HandleKind.TypeDefinition
                 || AttributeTypeName(module.Reader, ca) != NullableContextAttributeName))
             return null;
-        bool scopedFrameworkRow = _selectedConverterAttributes.Contains((module, handle))
+        if (filter == AttributeRows.Bound && IsUserModule(module))
+            NoteFrameworkAttributeFilter(module, handle, _boundAttributeFilters);
+        bool scopedFrameworkRow = _filteredFrameworkRows.Contains((module, handle))
+            || _selectedConverterAttributes.Contains((module, handle))
             || _jsonAttributeRows.Contains((module, handle));
         // A bound filter is a CLR identity, not a full name. Its admission
         // and the eventual factory must resolve the same external declaration.

@@ -2129,6 +2129,7 @@ internal sealed partial class Compilation
             {
                 var key = (module.Index, handle);
                 if (_selectedAssemblyAttributes.Contains(key)) continue;
+                NoteFrameworkAttributeFilter(module, handle, added);
                 var row = DecodeCustomAttribute(module, handle, AttributeRows.All);
                 if (row != null && Admits(added, row.AttrClass) && _selectedAssemblyAttributes.Add(key))
                     ConstructAttributeRow(row);
@@ -2326,6 +2327,9 @@ internal sealed partial class Compilation
         if (handles.Count == 0)
             return;
         _reflectionSelectionCount++;
+        if (admitted is { Count: > 0 })
+            foreach (var handle in handles)
+                NoteFrameworkAttributeFilter(module, handle, admitted);
         ReachAttributesOf(module, handles, reach: false);
         List<DecodedAttribute> rows;
         try

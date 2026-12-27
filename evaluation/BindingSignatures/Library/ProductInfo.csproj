@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AssemblyTitle>Runtime catalog</AssemblyTitle>
+    <Product>Sample library</Product>
+    <AssemblyVersion>3.7.19.23</AssemblyVersion>
+    <InformationalVersion>3.7-rc</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Copyright>Unused marker</Copyright>
+  </PropertyGroup>
+</Project>

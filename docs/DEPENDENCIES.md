@@ -65,6 +65,8 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 [AssemblyAttributes](../evaluation/AssemblyAttributes/Program.cs) 检查跨程序集的特性构造、命名字段、属性和按名称查找的构造器。特性参数上的 `DynamicallyAccessedMembers` 约束可以来自 `Type` 或类型名称字符串。未限定的名称从特性所附着的模块开始解析。运行 [Test-AssemblyAttributeDiet.ps1](../evaluation/Test-AssemblyAttributeDiet.ps1) 时传入 `-Tool <ILDiet.dll> -WindTool <windaot.dll> -Out <新目录>`，可以检查裁剪前后的原始定义及实际进入编译器的构造器。
 
+泛型查询 `GetCustomAttribute<T>()` 和 `GetCustomAttributes<T>()` 可以在没有显式 `typeof(T)` 指令时指定框架特性。编译器按查询对象、筛选类型和构造器的程序集身份选择记录。程序集上的批量读取使用程序集注册表，返回实际筛选类型的数组。[BindingSignatures](../evaluation/BindingSignatures/Program.cs) 在同一程序中检查类库静态初始化、多个同类型特性、方法特性和重载签名。
+
 当 `Activator.CreateInstance` 直接使用单实参的 `MakeGenericType` 结果时，两个前端可沿已知调用方传播 `Type`。实参可取自传入的类型本身、数组元素、已知位置的泛型实参，或者泛型接口一致的第一个实参。已知目标的 `Func<Type,T>` 调用和 `ConcurrentDictionary<Type,T>.GetOrAdd` 工厂回调也能提供参数来源。未解析的委托、存在冲突的接口以及运行时才提供的类型仍可能需要显式根。
 
 [FactoryArguments](../evaluation/FactoryArguments/Program.cs) 从六组具体输入生成封闭工厂，验证类型身份、虚调用和缓存复用。[CheckWind.ps1](../evaluation/CheckWind.ps1) 在启用和关闭 ILDiet 时检查实际选择的无参构造器，并排除无关重载和用户自定义的同名缓存 API。

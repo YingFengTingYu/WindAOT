@@ -630,7 +630,7 @@ internal sealed partial class MethodCompiler
             var msig = MethodSpecSig(msh, methodArgs);
             var retType = msig.ReturnType; // IEnumerable<T>
             string inherit = msig.ParameterTypes.Length == 2 ? Pop().Expr : "1";
-            string element = Cast(Pop(), "Dn2CppObject*");
+            var element = Pop();
             var t = methodArgs[0];
             // A shared placeholder cannot stand in for the attribute filter's identity.
             TaintIfCanonical(t, "type-identity");
@@ -638,7 +638,13 @@ internal sealed partial class MethodCompiler
                 ?? throw UnresolvedRuntimeType("GetCustomAttributes<T>", t, _callSiteToken);
             Comp.NoteArrayEnumerableElement(t); // wire ti_arr_<T> + its SZArray interface map
             string arrTmp = NewTemp("Dn2CppArrayRef*");
-            Emit($"{arrTmp} = dn2cpp_get_custom_attributes_typed({element}, dn2cpp_get_type_from_handle({tti}), {inherit});");
+            // The Assembly overload has a registry-backed provider. Treating it
+            // as a MemberInfo silently returns an empty array even for live rows.
+            string filter = $"dn2cpp_get_type_from_handle({tti})";
+            if (msig.ParameterTypes[0].ToString() == "System.Reflection.Assembly")
+                Emit($"{arrTmp} = dn2cpp_assembly_get_custom_attributes_typed({AssemblyNameOf(element)}, {filter});");
+            else
+                Emit($"{arrTmp} = dn2cpp_get_custom_attributes_typed({Cast(element, "Dn2CppObject*")}, {filter}, {inherit});");
             Emit($"((Dn2CppObject*){arrTmp})->type = {PreciseArrayTypeInfoExpr(t)};");
             string retCpp = CppTypes.Of(retType);
             PushEntry(new StackEntry($"(({retCpp}){arrTmp})", StackKind.Ref, retCpp, StaticType: retType));

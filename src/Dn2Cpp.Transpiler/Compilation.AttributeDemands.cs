@@ -98,6 +98,36 @@ internal sealed partial class Compilation
     }
 
     private readonly List<ClassInfo> _boundAttributeFilters = new();
+    private readonly HashSet<(Module, CustomAttributeHandle)> _filteredFrameworkRows = new();
+
+    // GetCustomAttribute<T> encodes T in a MethodSpec. There need not be a
+    // corresponding ldtoken in user IL. Admit the matching row on the selected
+    // provider without turning T into a global root for unrelated assemblies.
+    private void NoteFrameworkAttributeFilter(Module provider, CustomAttributeHandle handle, List<ClassInfo> filters)
+    {
+        if (_filteredFrameworkRows.Contains((provider, handle))) return;
+        var attribute = provider.Reader.GetCustomAttribute(handle);
+        MethodInfo? constructor = null;
+        foreach (var filter in filters)
+        {
+            if (!IsFrameworkAssemblyName(filter.Module.AssemblyName)
+                || filter.FullName is "System.Attribute" or "System.Object"
+                || filter.IsInterface || ContainsGenericVar(filter) || ContainsCanonPlaceholder(filter))
+                continue;
+            // The name only rules out impossible sealed matches. Check the
+            // actual class after resolving the constructor through its facade.
+            if (filter.IsSealed && AttributeTypeName(provider.Reader, attribute) is { } name
+                && name != filter.FullName) continue;
+            constructor ??= ResolveAttributeConstructor(provider, attribute.Constructor, scopedFrameworkRow: true);
+            if (constructor is null || !IsFrameworkAssemblyName(constructor.Module.AssemblyName)) return;
+            if (DerivesFromOrIs(EnsureShape(constructor.DeclaringClass), filter))
+            {
+                _filteredFrameworkRows.Add((provider, handle));
+                return;
+            }
+        }
+    }
+
     private readonly HashSet<(int Module, TypeDefinitionHandle Type)> _boundAttributeProviders = new();
     private int _appliedBoundAttributeFilters;
     internal bool ReadsBoundAttributesOn(ClassInfo owner) =>
