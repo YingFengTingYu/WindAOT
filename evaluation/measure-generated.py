@@ -5,6 +5,7 @@ import csv
 import hashlib
 import json
 from pathlib import Path
+import re
 from statistics import median
 
 
@@ -205,11 +206,67 @@ def measure_reflection(folder, expected_members):
                 memberRows=dict(rows), rowsUnderSelectedOnlyOwners=dict(selected_rows))
 
 
+def check_type_tables(generated):
+    """Cross-check the logical catalog against declarations and actual initializers."""
+    counts = Counter()
+    symbols = set()
+    with (generated / "closure" / "type-layout.tsv").open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            table = row["table"].encode("ascii")
+            symbol = row["symbol"]
+            if (not re.fullmatch(rb"dn2cpp_type_rows_[0-9]+", table) or int(row["row"]) != counts[table]
+                    or counts[table] >= 512 or not symbol.startswith("ti_") or symbol in symbols):
+                raise ValueError("Invalid type table position or duplicate logical symbol")
+            symbols.add(symbol)
+            counts[table] += 1
+    if not symbols:
+        raise ValueError("No type table entries")
+
+    decl = re.compile(rb"extern const Dn2CppTypeInfo (dn2cpp_type_rows_\d+)\[(\d+)\];")
+    definition = re.compile(rb"const Dn2CppTypeInfo (dn2cpp_type_rows_\d+)\[(\d+)\] = \{")
+    declared, defined, units = set(), set(), set()
+    with (generated / "generated.h").open("rb") as header:
+        for line in header:
+            if not line.startswith(b"extern const Dn2CppTypeInfo dn2cpp_type_rows_"):
+                continue
+            match = decl.fullmatch(line.rstrip())
+            if not match or match[1] in declared or counts.get(match[1]) != int(match[2]):
+                raise ValueError("Invalid type table declaration")
+            declared.add(match[1])
+    for path in generated.glob("generated_m*.cpp"):
+        with path.open("rb") as stream:
+            for line in stream:
+                if not line.startswith(b"const Dn2CppTypeInfo dn2cpp_type_rows_"):
+                    continue
+                match = definition.fullmatch(line.rstrip())
+                if not match or match[1] in defined or counts.get(match[1]) != int(match[2]):
+                    raise ValueError("Invalid type table definition")
+                name = match[1]
+                defined.add(name)
+                units.add(path.name)
+                for index in range(counts[name]):
+                    initializer = stream.readline().strip()
+                    # C++ implicitly zero-fills a short array. Count initializers
+                    # and also require each embedded Type to point to its own row.
+                    expected = b"Dn2CppTypeObjectSlot::baked(&%s[%d])" % (name, index)
+                    if (not initializer.startswith(b"{ ") or not initializer.endswith(b" },")
+                            or initializer.count(expected) != 1):
+                        raise ValueError(f"Missing or mismatched type table row in {path.name} at index {index}")
+                if stream.readline().strip() != b"};":
+                    raise ValueError("Extra type table row or missing terminator")
+    if set(counts) != declared or declared != defined:
+        raise ValueError("Incomplete type table coverage")
+    return dict(rows=len(symbols), tables=len(counts), units=len(units),
+                smallestTable=min(counts.values()), largestTable=max(counts.values()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="Directory containing windaot.json")
     parser.add_argument("--build", type=Path, help="Ninja build directory")
     parser.add_argument("--report", type=Path, help="Optional --check report for the same assemblies")
+    parser.add_argument("--verify-type-tables", action="store_true",
+                        help="Check a split --closure export containing type-layout.tsv")
     args = parser.parse_args()
     manifest = json.loads((args.project / "windaot.json").read_bytes())
     digest = input_id(manifest["assemblies"])
@@ -224,6 +281,8 @@ def main():
         result["allUnitsInLog"] = result["compiledUnits"] == manifest["translationUnits"]
     if args.report:
         result["inspection"] = measure_bodies(args.report, manifest)
+    if args.verify_type_tables:
+        result["typeTables"] = check_type_tables(args.project / "generated")
     sharing = args.project / "generated" / "closure" / "sharing.tsv"
     if sharing.is_file():
         closure = json.loads(sharing.with_name("summary.json").read_bytes())

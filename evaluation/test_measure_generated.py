@@ -114,6 +114,34 @@ class GeneratedReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ops["measure_reflection"](self.root, 6)
 
+    def test_type_table_positions_and_self_references(self):
+        closure = self.sources / "closure"
+        closure.mkdir()
+        layout = closure / "type-layout.tsv"
+        header = self.sources / "generated.h"
+        body = self.sources / "generated_m1.cpp"
+        table = "dn2cpp_type_rows_0"
+        entries = f"symbol\ttable\trow\nti_A\t{table}\t0\nti_B\t{table}\t1\n"
+        declaration = f"extern const Dn2CppTypeInfo {table}[2];\n"
+        rows = [f"    {{ nullptr, Dn2CppTypeObjectSlot::baked(&{table}[{i}]) }},\n" for i in range(2)]
+        definition = f"const Dn2CppTypeInfo {table}[2] = {{\n" + "".join(rows) + "};\n"
+        for file, text in ((header, declaration), (body, definition), (layout, entries)):
+            file.write_text(text, encoding="utf8")
+        check = ops["check_type_tables"]
+        self.assertEqual(check(self.sources)["rows"], 2)
+        for file, original, malformed in (
+                (layout, entries, entries.replace("ti_B", "ti_A")),
+                (layout, entries, entries.replace("\t1\n", "\t2\n")),
+                (header, declaration, declaration.replace("[2]", "[1]")),
+                (body, definition, definition.replace(rows[1], "")),
+                (body, definition, definition.replace(rows[0], rows[1])),
+                (body, definition, definition + definition),
+                (body, definition, "")):
+            file.write_text(malformed, encoding="utf8")
+            with self.assertRaises(ValueError):
+                check(self.sources)
+            file.write_text(original, encoding="utf8")
+
 
 if __name__ == "__main__":
     unittest.main()
