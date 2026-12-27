@@ -14,6 +14,14 @@ if(CMAKE_HOST_WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_GENERATO
             ERROR_VARIABLE trace ENCODING NONE)
         if(status EQUAL 0 AND trace MATCHES "(^|\n)([^\r\n]+[ \t])([A-Za-z]:[/\\\\]|[/\\\\][/\\\\])[^\r\n]*wind_probe[.]h(\r?\n|$)")
             set(prefix "${CMAKE_MATCH_2}")
+            # CMake expects UTF-8 here and encodes the prefix for the console
+            # when writing rules.ninja. Raw localized bytes can discard that file.
+            file(WRITE "${dir}/prefix.txt" "${prefix}")
+            file(STRINGS "${dir}/prefix.txt" utf8_prefix NO_HEX_CONVERSION ENCODING UTF-8)
+            if(NOT "${prefix}" STREQUAL "${utf8_prefix}")
+                execute_process(COMMAND "${CMAKE_COMMAND}" -E cat "${dir}/prefix.txt"
+                    OUTPUT_VARIABLE prefix ENCODING AUTO COMMAND_ERROR_IS_FATAL ANY)
+            endif()
             if(NOT "${prefix}" STREQUAL "${CMAKE_CL_SHOWINCLUDES_PREFIX}")
                 set(CMAKE_CL_SHOWINCLUDES_PREFIX "${prefix}" PARENT_SCOPE)
                 # A corrected prefix alone leaves stale zero-dependency records

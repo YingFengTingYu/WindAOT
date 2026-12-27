@@ -32,6 +32,13 @@ foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
 }
 & cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja -DCMAKE_BUILD_TYPE=Release "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
+$graph = Join-Path $BuildDirectory 'build.ninja'
+if (!(Test-Path -LiteralPath $graph -PathType Leaf)) { throw "CMake did not generate $graph." }
+$rules = Join-Path $BuildDirectory 'CMakeFiles/rules.ninja'
+if (!(Test-Path -LiteralPath $rules -PathType Leaf) -and
+    (Select-String -LiteralPath $graph -Pattern '^\s*include\s+CMakeFiles[\\/]rules\.ninja\s*$' -Quiet)) {
+    throw "CMake omitted $rules. Check the MSVC /showIncludes output encoding."
+}
 & cmake.exe --build $BuildDirectory --target app --parallel $Jobs
 if ($LASTEXITCODE -ne 0) { throw 'Native compilation or linking failed.' }
 Write-Host "Output $BuildDirectory\bin"

@@ -97,6 +97,12 @@ $cli = (Resolve-Path artifacts/tool/windaot.dll).Path
 运行库布局或公开头文件修改后，使用新构建目录重新生成运行库和所有调用方，避免复用旧的预编译头与对象文件。
 动态资源、外部语言包、依赖操作系统的调用和图形后端应在实际应用中额外验证。
 
+在使用本地化 MSVC 的 Windows 上，开发者终端和无控制台进程可能使用不同的输出编码。导出的 CMake 工程会探测 `/showIncludes` 前缀。若旧工程在配置成功后仍缺少 `CMakeFiles/rules.ninja`，请用更新后的工具重新导出。下面的检查从可信导出工程中读取探测函数，分别用前台和隐藏进程编译一个小对象，确认 Ninja 能发现头文件修改。
+
+```powershell
+./evaluation/Test-MsvcShowIncludes.ps1 -ProjectDirectory artifacts/cpp
+```
+
 ### 定位生成体积和编译耗时
 
 在仓库根目录用 Python 3 读取上方快速试用生成的工程。脚本只读文件，两个可选参数可分别省略。
