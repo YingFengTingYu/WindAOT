@@ -1,7 +1,5 @@
 # 如何验证生成结果
 
-> 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
-
 所有命令从 WindAOT 根目录执行。测试驱动和转换器都用 C# 实现，验证阶段还会启动 .NET、原生编译器和目标程序。只应对自己信任的输入运行验证。
 
 ## 开发时按功能验证
@@ -17,26 +15,18 @@ dotnet tests/Verify/bin/Release/net10.0/Verify.dll --windows --targets x64 --pro
 
 完整功能验收可参考 [Windows x64 用例](windows-checks.md)。重要功能或版本收尾时，再执行相应的跨架构矩阵。
 
-## 0.2.0-preview.5 验证范围
+## 跨架构检查范围
 
-| 配置 | 测试组合 | 说明 |
-| --- | ---: | --- |
-| portable，Windows MSVC | 26 | x64 和 x86 各 13 个程序 |
-| portable，Linux GCC 13 严格 C++11 | 91 | x64 直接运行，另六个目标使用 QEMU 用户态模拟 |
-| portable，WASI SDK 35 严格 C++11 | 13 | wasm32 模块在 Wasmtime 上运行 |
-| portable，Linux x64，ASan 和 UBSan | 13 | 开启 GC 压力模式 |
-| windows，Windows MSVC | 28 | x64 和 x86 各 14 个项目 |
-
-以上共 171 个程序与目标组合，均使用 GC 压力模式。大端测试使用 Linux PowerPC 和 PowerPC64 ABI。另行检查了两组 ELF 文件头，Smoke 在 qemu-ppc 上的最后两行是 `4` 和 `False`。小端 PowerPC64 和 WebAssembly 的构建命令、工具版本及结果见[补充目标](portable-targets.md)。测试没有覆盖浏览器、游戏主机或嵌入式实机。
+Windows 用 MSVC 构建 x64 和 x86 程序，Linux 用 GCC 的严格 C++11 模式交叉编译。`--stress` 用于检查分配和回收。大端目标使用 Linux PowerPC 和 PowerPC64 ABI。Smoke 在 `qemu-ppc` 上的后两行应为 `4` 和 `False`。小端 PowerPC64 和 WebAssembly 的验证方法见[补充目标](portable-targets.md)。
 
 ## 检查生成源码
 
-构建解决方案后，传入普通输出目录、单目标源码 ZIP 或 `--windows-project` 生成的双目标 ZIP。检查过程直接读取源码和清单，无需加载游戏 DLL 或调用原生编译器。
+构建解决方案后，传入普通输出目录、单目标源码 ZIP 或 `--windows-project` 生成的双目标 ZIP。检查过程直接读取源码和清单，无需加载输入 DLL 或调用原生编译器。
 
 ```powershell
 $verify = "tests/Verify/bin/Release/net10.0/Verify.dll"
 dotnet $verify --audit-sources artifacts/hello
-dotnet $verify --audit-sources artifacts/MyGame.zip
+dotnet $verify --audit-sources artifacts/Smoke.zip
 ```
 
 命令输出 JSON。每个目标应有相等的 `Methods`、`Declarations` 和 `Definitions`。检查器会核对生成文件的 SHA-256、翻译单元数、每个方法唯一的声明与定义及其 C++ 签名。双架构工程还会核对 ZIP 中的文件清单、输入模块标识和目标平台。校验值可以用来发现文件损坏，来源可信度需要另行确认。这项检查只核对文件与清单的一致性。方法行为由下述编译和运行对照测试覆盖。
@@ -44,10 +34,12 @@ dotnet $verify --audit-sources artifacts/MyGame.zip
 ### 检查 Windows EXE
 
 ```powershell
-dotnet $verify --audit-image .\artifacts\MyGame\x64 .\artifacts\MyGame\build-x64\bin\Release\MyGame.exe
+dotnet $verify --audit-image .\artifacts\Smoke\x64 .\artifacts\Smoke\build-x64\bin\Release\Smoke.exe
 ```
 
 第一个参数是含有 `windaot.json` 的 Windows 单目标源码目录，第二个参数是构建好的可执行文件。可用于默认关闭诊断的 CMake 产物。命令不会运行 EXE。它验证 PE 机器类型、位数、窗口或控制台子系统和 CLR 数据目录，列出常规导入表，检查其中的 .NET 运行库引用。如果工程有 `application.res`，还会按资源种类、编号、语言和内容比较链接结果。
+
+报告包含 EXE 和项目清单的 SHA-256。此检查无法证明任意一个文件是从指定的源码构建的，也看不到运行时加载的 DLL。发布验证应保留构建日志、输入文件和哈希，并在实测时核对进程加载的模块。
 
 ## 本机快速验证
 
@@ -80,7 +72,7 @@ Abi 对 `Pack = 1` 的 Packet 同时验证运行结果和 `windaot.json`。32 �
 
 ## Windows 平台回归
 
-preview.5 还将当时的 14 个 Windows 项目和 `Dispatch` 分别在 x64、x86 的无诊断配置上复测，全部通过。此项与上面的 171 组分开统计。preview.6 另增加了 `Concurrent`，验证队列快照、并行循环、异常和取消。
+Windows 的 `Concurrent` 用例覆盖队列快照、并行循环、异常和取消。
 
 `AsyncFlow` 对照检查计时器启动、暂停、继续、重新开始和复位，等待前及等待中的任务取消，超过 32 位有符号毫秒数的可取消延时，12 层嵌套等待和 40 次连续任务提交。使用 `--projects AsyncFlow` 可以只运行这个项目。
 
@@ -93,7 +85,16 @@ dotnet tests/Verify/bin/Release/net10.0/Verify.dll --windows --targets x64,x86 -
 
 `Workers` 还会单独生成一份不带 `--trace-il` 和 `WINDAOT_DIAGNOSTICS` 的程序。验证器确认循环内的短方法已使用内联辅助函数，再运行三次双线程用例。一种循环包含这个内联调用，另一种只读取 `Volatile` 标记。两者都必须在进入 `Join` 之前读到另一线程的写入，以免等待时释放堆锁掩盖循环中遗漏的线程检查。
 
-## 可选的真实程序集和 .NET 11
+## 可选的 .NET 11 输入
+
+安装 .NET 11 SDK 和运行时后，可以复用 Core 的同一份 C# 源码，验证不同目标框架的输入。
+
+```powershell
+dotnet build tests/Net11 -c Release
+$tests = "Smoke,Core,Dispatch,Buffers,Abi,Collections,Maps,Numeric,Physics,Net11,Wide"
+$verify = "tests/Verify/bin/Release/net10.0/Verify.dll"
+dotnet $verify --stress --projects $tests --targets x64,x86
+```
 
 ## 从 Windows 运行 Linux 交叉验证
 

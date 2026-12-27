@@ -1,7 +1,5 @@
 # 补充验证 ppc64le 和 wasm32
 
-> 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
-
 从 WindAOT 仓库根目录运行 [Verify](../tests/Verify)。下面以 Windows 上的 .NET 和 WSL 内的 Linux x64 工具为例。Linux x64 宿主可省略 `--wsl`。
 
 | 目标 | 指针与字节序 | 编译器 | 执行方式 |
@@ -61,4 +59,4 @@ PATH="$tools/ppc64le/usr/bin:$PATH" qemu-ppc64le ppc64le/Smoke/program
 "$tools/wasmtime-v52.0.1-x86_64-linux/wasmtime" run wasm32/Smoke/program.wasm
 ```
 
-这组用例只覆盖 portable 代码路径。PowerPC 使用 QEMU 用户态模拟。[Wasmtime](https://docs.wasmtime.dev/cli-options.html#run) 在宿主上编译并执行 WASI 模块。验证范围不包括 PowerPC 实机、浏览器、游戏窗口或 GPU。
+这组用例只覆盖 portable 代码路径。PowerPC 使用 QEMU 用户态模拟。[Wasmtime](https://docs.wasmtime.dev/cli-options.html#run) 在宿主上编译并执行 WASI 模块。验证范围不包括 PowerPC 实机、浏览器、窗口系统或 GPU。

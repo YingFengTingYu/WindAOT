@@ -1,12 +1,12 @@
 # LeanCLR 与 LeanAOT 对照
 
-> 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
-
 Windows x64，使用 [coreclr-full 的固定提交](https://github.com/focus-creative-games/leanclr/tree/7cc5628b546b70b304b6da4470a0f5ccabf6bb5f)。需要 PowerShell 7.2+、Git、.NET SDK、.NET 10 x64 运行时以及包含 MSVC、Windows SDK、CMake 3.19+ 和 Ninja 的 VS C++ 工作负载。本机验证使用 SDK 11.0.101、Microsoft.NETCore.App 10.0.16、MSVC 19.52.37032。首次构建会还原 LeanAOT 的 NuGet 依赖。已有同一提交的干净检出时可传 `-LeanRoot`。
 
+在仓库根目录运行，`-FrozenRoot` 指向统一的 Release 输入目录，其下应有 `Micro/Micro.dll`。
+
 ```powershell
-pwsh -File benchmarks/leanaot/Build.ps1 -FrozenRoot artifacts/r5
-pwsh -File benchmarks/leanaot/Build.ps1 -FrozenRoot artifacts/r5 -Diagnostics
+pwsh -File benchmarks/leanaot/Build.ps1 -FrozenRoot benchmarks/artifacts/x64/il
+pwsh -File benchmarks/leanaot/Build.ps1 -FrozenRoot benchmarks/artifacts/x64/il -Diagnostics
 ```
 
 每次在 `artifacts/leanaot/<时间戳>` 下创建独立输入副本、生成源码、构建日志、EXE 和 `manifest.json`，控制台打印清单路径。LeanAOT 会重建自己的生成目录，因此只给它全新目录。运行时编译缓存按执行配置和诊断开关分开。构建默认两路并行，可用 `-Jobs 1`。

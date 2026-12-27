@@ -1,10 +1,23 @@
-# WindAOT
+# WindAOT · legacy
 
-> 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
+此分支保留 WindAOT 0.2 系列的独立实现。新项目请先阅读 [main 分支的说明](https://github.com/YingFengTingYu/WindAOT/tree/main)。两条分支的转换器、命令行和原生运行库请分别使用。
 
 WindAOT 把 .NET 程序集里从入口可达的 IL 编译成 C++11 源码。转换器由 C# 编写，通过 Mono.Cecil 读取元数据。生成程序包含编译好的函数、静态类型信息、垃圾回收器和目标平台支持代码。运行时无需原始程序集或 .NET，没有解释器、JIT 和动态程序集加载器。
 
+**0.2.0-preview.7** 复用已消费的临时引用槽，优化短值类型运算符。Windows x64 补充有序字典、委托比较器、只读列表与带偏移时间戳的 JSON 输出，以及 GDI+ 位图操作。覆盖范围和限制见 [Windows x64 验证](docs/windows-checks.md)。
+
+preview.6 已支持分配量统计、泛型运算、静态生成的 JSON 写入、并发队列、并行循环、文本读取、文件枚举、枚举值解析和原生回调。
+
+Windows 默认复用最多 512 KiB 的小对象分配块，CMake 可用 `-DWINDAOT_SMALL_POOL=OFF` 关闭，portable 默认关闭。详见[托管堆与 GC 诊断](docs/gc.md)、[微基准结果](docs/performance.md)和[复现脚本](benchmarks/README.md)。
+
 ## 选择目标
+
+| 用途 | 选项 | 运行环境 |
+| --- | --- | --- |
+| Windows 桌面程序 | `--platform windows --target x64` 或 `--target x86` | Win32、COM、原生图形驱动、文件、网络、线程和异步操作等 |
+| 计算、嵌入式逻辑或静态库 | `--platform portable`，默认 | 单线程，可选大端和 32 位目标 |
+
+[Windows 构建与验收](docs/windows.md) 包含直接生成 C++、用 MSVC 构建、复制资源和对照 .NET 运行的完整步骤。命令行可用 `--check` 检查可达调用图，检查本身不会写输出目录。编译器覆盖的是 .NET API 的一个子集。对新项目应使用可信输入并在目标环境运行对照测试。
 
 如果已经有本地发布目录，直接执行 `.\artifacts\tool\WindAOT.exe --help` 即可。复制工具时保留同目录的 DLL 和 JSON 文件，主机需要 .NET 10 运行时。目标程序不依赖这些文件。
 
@@ -29,6 +42,12 @@ g++ -std=c++11 -pedantic-errors -fno-rtti -fno-exceptions -ffp-contract=off -O2 
 ```
 
 ## 打包独立 Windows 工程
+
+```powershell
+dotnet $tool .\Sample.dll --windows-project .\artifacts\Sample.zip --content .\assets
+```
+
+一次生成包含 x64、x86 和指定资源的 C++11 工程。解压后在项目根目录运行 `cmake -S . -B build -A x64` 和 `cmake --build build --config Release --target app`。要生成 32 位程序，另选构建目录并将平台换成 `Win32`。压缩包包含两种架构的源码和资源的 SHA-256 清单。[Windows 示例](docs/windows.md) 给出了完整命令。
 
 ## 转换自己的 DLL
 
@@ -110,3 +129,9 @@ int main() {
 Windows 模式还支持部分 Win32、COM、函数指针和委托回调、异常过滤器、线程和同步、任务超时等待、可取消的异步延时、后台任务调度、异步状态机、流、资源、XML、JSON 读写、WebSocket 以及封闭类型集上的反射。不同项目使用的重载、数据结构、泛型实例和原生 ABI 可能超出已有支持。泛型按实际使用的类型特化。对未保留的类型或动态生成的方法，运行时无法补编译。
 
 线程在访问托管堆时串行执行，部分原生等待会释放堆锁。回收器不移动对象，部分临时根可能保留到方法返回。区域性、正则表达式、格式化、复杂反射和异常信息与完整 .NET 运行时存在差异。图形、音频和联网能力取决于本机驱动和系统服务。
+
+- [Windows 生成、构建与验收](docs/windows.md)
+- [Windows x64 按功能验证及适用范围](docs/windows-checks.md)
+- [编译器设计与内存布局](docs/design.md)
+- [验证方法和跨架构示例](docs/testing.md)
+- [第三方许可](THIRD-PARTY-NOTICES.txt)

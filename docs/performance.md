@@ -1,6 +1,6 @@
 # WindAOT 性能实测
 
-> 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
+本页报告 legacy 分支历史版本的可复现微基准，结果仅代表表中列出的输入和配置。
 
 ## 数值、虚调用与对象分配
 
@@ -18,30 +18,6 @@
 
 默认 JIT 的结果受分层编译和预热长度影响。关闭分层编译的行单独列出，保留其启动代价。LeanAOT 微基准本身 19 个方法体均执行 AOT，系统库的 128 位乘除仍执行 IL。
 
-## 瓶颈在哪里
-
-后续 x64 试验参考了 [dn2cpp 的内联选择](https://github.com/takuma-komatsu/dn2cpp/blob/564fa476f8d61ed9456810187c5aa089b540f98d/src/Dn2Cpp.Transpiler/ForceInlineGraph.cs)。WindAOT 在直接调用处只给已证明无环的辅助函数施加强制内联提示。8 轮对照的每帧中位数从 0.644 ms 变成 0.655 ms，EXE 增加 54,272 字节。主分支保留 `NoInlining` 边界，强制内联试验留在 `feature/inline`。这组试验独立于上面的 preview.5 正式数据。
-
-## 后续 Windows x64 复测
-
-| 6 轮，5 个运行时或版本 | Tick 中位数 ms | P99 ms |
-| --- | ---: | ---: |
-| WindAOT preview.5 | 0.645 | 1.961 |
-| WindAOT preview.6 | 0.648 | 1.911 |
-| .NET 10 JIT | 0.612 | 1.777 |
-| .NET 10 NativeAOT | 0.474 | 1.568 |
-| dn2cpp | 0.303 | 1.033 |
-
-同轮 preview.5 和 preview.6 的中位数差约 0.6%，小于逐轮波动。下一组使用 preview.6 和两个独立构建的生成器，共 24 个计时进程。第一个试验只改变临时引用的根槽复用，第二个继续允许符合条件的短运算符使用值类型辅助函数。
-
-| 8 轮，逐步改变代码生成 | Tick 中位数 ms | P99 ms |
-| --- | ---: | ---: |
-| preview.6 | 0.651 | 2.043 |
-| 加入临时引用槽复用，`a8eeeb6` | 0.607 | 1.857 |
-| 再加入短运算符，`207cbfb` | 0.573 | 1.854 |
-
-两项合计使本轮中位耗时减少约 12.0%。这是 preview.7 开发中的代码生成对照。后续 API 改动和 BCL 改动需另测。
-
 ## 单独比较回收器
 
 [BDWGC 实验](../benchmarks/bdwgc/README.md) 固定 WindAOT、生成的 `program.cpp`、对象头和编译选项，只在隔离副本中替换分配与回收。每组预热 16 批、采样 200 批、8 轮。BDWGC 8.2.8 为单线程静态库，开启内部指针追踪。统计版验证三组请求的对象数和字节数相同，并核对显式回收和实际回收量。
@@ -57,3 +33,8 @@ BDWGC 在这个存活集样例的尾延迟更低。短命对象分配则以自�
 ## 复核口径
 
 机器为 Intel Core Ultra 7 258V，8 个逻辑处理器，Windows 11 版本 10.0.26300。SDK 11.0.101，.NET 10.0.16，NativeAOT 使用速度优先配置。WindAOT 经 MSVC 19.52 编译，Release `/O2 /Ob2 /fp:precise`。主表关闭调用诊断、GC 统计和压力模式。使用 [构建与测量脚本](../benchmarks/README.md) 让各后端读取同一份入口程序集，先校验再按正序、逆序交替串行启动。P99 取全部计时样本的最近秩。冷启动和稳态使用不同进程。数据为本机这一轮观测，未固定 CPU 频率。
+
+| 输入 | 标识 |
+| --- | --- |
+| WindAOT 基线与新版编译器提交 | `af97524`、`14f0f84` |
+| Micro.dll SHA-256 | `F1EC4AAAC94A8C93D1C061C2C308C911932C6AE1245E71C4992CE95F1ADD37C0` |

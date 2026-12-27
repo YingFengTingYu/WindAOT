@@ -1,7 +1,5 @@
 # Windows 同源基准
 
-> 这份历史说明省略了外部样例。当前可复现的步骤见 [legacy 文档](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
-
 在仓库根目录用 PowerShell 7.2 或更新版本执行。需要 .NET 10 运行时、能构建 net10.0 的 SDK、带 C++ 桌面工作负载和 CMake 的 Visual Studio。默认构建 x64 Release，关闭 WindAOT 诊断。产物在 `benchmarks/artifacts` 下。
 
 ## 微基准
@@ -27,14 +25,35 @@ live 的结果包含构造、收集和校验，不能直接当作 GC 暂停时�
 
 可以用同一份冻结程序集增加外部运行时。构建脚本将依赖放在各自的输出目录，正常生成的 WindAOT 程序不需要这些依赖。
 
+| 对照 | 使用范围 | 阅读结果时需要注意 |
+| --- | --- | --- |
+| [dn2cpp](dn2cpp/README.md) | Windows x64 微基准 | 使用 .NET 11 CoreLib 转译 net10.0 输入 |
+| [LeanCLR 与 LeanAOT](leanaot/README.md) | Windows x64 微基准 | 记录实际 AOT 和解释路径 |
+| [WindAOT 与 BDWGC](bdwgc/README.md) | 同一生成程序下的 `alloc` 和 `live` | 仅限固定的 Windows x64 单线程样例。使用独立的统计验证器 |
+
 同一个编译器可以单独比较堆的两项优化。`-Heap System` 同时禁用小对象复用和内部根范围筛选。`Pool` 和 `Range` 分别只启用一项，`PoolAndRange` 同时启用两项。`Default` 使用生成工程的默认值。实际选项记录在清单的 `cpp.options` 下。
 
-下面用同一份 IL 比较两组 EXE，再单独构建带 GC 计数的版本。先执行上面的双项目构建，或者把 `$frozen` 指向现成的输入目录。
+下面用同一份 IL 比较两组 EXE，再单独构建带 GC 计数的版本。先执行上面的微基准构建，或者把 `$frozen` 指向现成的输入目录。
 
 ```powershell
-$base = 'benchmarks/artifacts/both-x64'
+$frozen = 'benchmarks/artifacts/x64/il'
+$common = @{ Suite = 'Micro'; Runtime = 'WindAot'; FrozenRoot = $frozen }
+foreach ($heap in 'System','PoolAndRange') {
+    ./benchmarks/Build.ps1 @common -Heap $heap -WindName $heap -OutputRoot "benchmarks/artifacts/$heap"
+}
+./benchmarks/Measure.ps1 -Manifest 'benchmarks/artifacts/System/manifest.json','benchmarks/artifacts/PoolAndRange/manifest.json' -Case alloc,live
+./benchmarks/Build.ps1 @common -Heap PoolAndRange -GcStats -OutputRoot benchmarks/artifacts/stats
+./benchmarks/Measure.ps1 -Manifest benchmarks/artifacts/stats/manifest.json -GcStats -Rounds 3 -Case alloc,live
+```
+
+`-GcStats` 使用和稳态基准相同的输入、预热和校验规则。每个进程从启动到正常退出前的累计计数写入 `runs[].stats`，包括资源装载、预热、采样循环和输出。它不会产生计时排名。带计数和不带计数的程序必须分开测量。
+
+`-FrozenRoot` 指向包含 `Micro/Micro.dll` 的现有目录。每个编译器变体使用独立的输出目录和名称。不同位宽使用单独报告。
+
+```powershell
+$base = 'benchmarks/artifacts/x64'
 $next = 'benchmarks/artifacts/other-x64'
-./benchmarks/Build.ps1 -Suite Both -Runtime WindAot -WindName WindOther -Tool path/to/WindAOT.dll -FrozenRoot "$base/il" -OutputRoot $next
+./benchmarks/Build.ps1 -Suite Micro -Runtime WindAot -WindName WindOther -Tool path/to/WindAOT.dll -FrozenRoot "$base/il" -OutputRoot $next
 ./benchmarks/Measure.ps1 -Manifest "$base/manifest.json","$next/manifest.json" -Case fixed,live -Only WindAOT,WindOther -Phase Steady
 ```
 
@@ -64,3 +83,8 @@ $next = 'benchmarks/artifacts/other-x64'
 这是格式示例，实际运行请使用对应脚本输出的清单。可为每条命令提供 `exeSha256`，直接编译同一份入口 IL 时还可填写 `inputSha256`。脚本会校验声明的可执行文件摘要和各后端声明的输入一致性。外部命令可提供仅作用于子进程的 `env` 字典。不要在清单中放密钥。
 
 ## 读报告
+
+* 所有选中程序先在单独进程通过摘要校验，再开始计时。每轮按清单正序或逆序交替，进程之间串行执行。默认每个微基准进程预热 16 批、采样 200 批。可用 `-Warmup`、`-Samples` 和 `-Rounds` 调整。默认规模和 `-Work 1024` 有固定摘要。其他统一规模请选入 Jit 作为参考，或提供 `-Expected @{ fixed = '校验值' }`。
+* `-Phase Cold` 报告启动新进程至退出的墙钟时间，包括一批微基准及输出，不清理操作系统缓存。默认 `Both` 另起进程测稳态。`-Phase Steady` 仅测稳态。
+* `runs` 记录每次进程的耗时和 Windows 峰值工作集字节数，稳态还保存计时频率与每个原始样本。`summary` 按用例、运行时、阶段合并所有轮次，取排序后中位数与最近秩 P99。微基准的 ns/次是每批的均摊值，P99 也基于各批均摊值。少于 100 个样本时 P99 即最大值。
+* 使用新 `-OutputPath` 保存一份 JSON。脚本不会覆盖原报告。测量时关闭 .NET 诊断，移除常见 GC 压测变量，拒绝带 WindAOT GC 统计的构建。暂停、分配量和锁等待应另做采样，避免混入性能结果。
