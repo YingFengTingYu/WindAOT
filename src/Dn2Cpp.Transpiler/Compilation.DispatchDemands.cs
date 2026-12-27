@@ -15,7 +15,7 @@ internal sealed partial class Compilation
 
     private enum ReceiverGroup : byte
     {
-        Type, ReferenceArgument, ReferenceArray, ObjectArray, CovariantBase, UnknownBase,
+        Type, ReferenceArgument, ReferenceArray, ObjectArray, ArrayArgument, CovariantBase, UnknownBase,
     }
 
     private readonly record struct DispatchKey(int Module, TypeDefinitionHandle Handle, ClassInfo? Exact,
@@ -50,6 +50,14 @@ internal sealed partial class Compilation
         // RefAssignable treats canonical placeholders as exact matches, and
         // ReachArrayWrapperItfImpl never crosses a placeholder boundary.
         if (!IsReferenceArg(argument)) return new(exact);
+        // A conversion *to* an array in RefAssignable requires another
+        // array. Keep every rank and element type for the exact resolver,
+        // including reduced integer elements and nested covariance. The
+        // erased SZArrayEnumerable<object> adapter is indexed separately
+        // from the argument it physically implements. This implication does
+        // not hold in reverse for a contravariant request.
+        if (variance is 0 or VarianceCovariant && argument.Kind is TypeKind.SZArray or TypeKind.MDArray)
+            return new(exact, family with { Group = ReceiverGroup.ArrayArgument });
         if (variance != VarianceContravariant &&
             (argument.IsString || argument.Class is { IsSealed: true, IsDelegate: false, IsInterface: false }))
             return array ? new(exact, family with { Group = ReceiverGroup.ObjectArray }) : new(exact);
@@ -72,6 +80,8 @@ internal sealed partial class Compilation
         bool referenceArray = cls.Context.TypeArgs is [var elem] && (IsReferenceArg(elem) || elem.Class is { ShapeReady: false })
             && GenericDefFullName(cls) == "Dn2Cpp.Runtime.SZArrayEnumerable";
         bool objectArray = referenceArray && cls.Context.TypeArgs[0].IsObject;
+        bool servesArrayArgument = referenceArray && (objectArray
+            || cls.Context.TypeArgs[0].Kind is TypeKind.SZArray or TypeKind.MDArray);
         void Add(DispatchKey key)
         {
             if (seen.Add(key)) definitions.Add(key);
@@ -85,6 +95,8 @@ internal sealed partial class Compilation
             if (!owner.IsInterface || owner.Context.TypeArgs is not [var arg]) return;
             if (referenceArray) Add(family with { Group = ReceiverGroup.ReferenceArray });
             if (objectArray) Add(family with { Group = ReceiverGroup.ObjectArray });
+            if (servesArrayArgument || arg.Kind is TypeKind.SZArray or TypeKind.MDArray)
+                Add(family with { Group = ReceiverGroup.ArrayArgument });
             if (!IsReferenceArg(arg) && arg.Class is not { ShapeReady: false }) return;
             int variance = GenericVarianceMask(owner);
             if (variance == 0) return;

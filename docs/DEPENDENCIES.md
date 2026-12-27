@@ -28,6 +28,8 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 对单参数变体接口，值类型实参只匹配同一封闭类型。普通引用类型的协变查找会检查实参的基类链。逆变、嵌套变体和委托仍由解析器在引用类型候选中检查。数组还可能通过协变或 `SZArrayEnumerable<object>` 适配器满足集合接口。类型层次尚未确定时，索引把它留在额外的候选集合中。多个条件指向同一接收者时按构造顺序合并去重。
 
+若请求的协变接口实参本身是数组，先查找数组实参及可提供该形态的数组适配器。解析器再判断数组秩、嵌套协变和带符号整数、无符号整数及枚举的元素兼容性。逆变方向仍要考虑接受 `object` 的实现。[ArrayArguments](../evaluation/ArrayArguments/Program.cs) 同时检查普通方法与泛型虚方法。
+
 [方法扫描节点](../src/Dn2Cpp.Transpiler/Compilation.ScanGraph.cs) 在入口、初始化器或运行时提出需求时进入图。扫描过程中发现的后继通过静态依赖边进入队列。针对封闭方法实参相同的用户泛型方法，扫描器会检查签名、局部变量、控制流、反射摘要和指令操作数。只有能证明依赖集合与外层类型无关的简单方法才会引用已有扫描结果。每个封闭方法仍单独处理声明类型、初始化器和反射身份。包含调用点特有状态、异常处理、外层泛型依赖或无法判定的代码继续逐个扫描。
 
 该流程参考 [EEType 的条件依赖](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs#L335-L565) 和 [GVMDependenciesNode](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)。微软的[运行时查找](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs#L289-L339)可以同时返回代码和字典。WindAOT 通过现有的泛型上下文表和转发函数提供所需信息。虚调用缺少传递上下文的安全途径时保留独立实现。该版本的 [ILC 类型系统](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs#L293-L322) 也明确区分引用类型共享与通用规范化。不同值类型的大小、对齐和返回值约定仍需分别处理。

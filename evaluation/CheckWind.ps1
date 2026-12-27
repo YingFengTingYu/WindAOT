@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments',
+    'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
     'TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
@@ -274,6 +274,21 @@ foreach ($type in 'Reader','IInvariant','IFactory','IConsumer','System.Collectio
     })) { throw "Unfiltered closed dispatch family $type." }
 }
 Write-Output 'PASS closed generic receiver indexing'
+
+Invoke-WindCheck 'array-arguments' @("$Out/ArrayArguments/ArrayArguments.dll",'--check','--report',"$Out/array-arguments")
+$families = @(Import-Csv -LiteralPath "$Out/array-arguments/s0-dispatch.tsv" -Delimiter ([char]9) |
+    Where-Object { $_.assembly -eq 'ArrayArguments' -and $_.type -eq 'ISource' })
+# Seven actual receivers implement an array-valued ISource<T>. Every array
+# kind remains eligible until the final rank, variance or element-size check.
+foreach ($kind in 'virtual','gvm') {
+    $row = @($families | Where-Object kind -eq $kind)
+    if ($row.Count -ne 1 -or [long]$row[0].slots -lt 1 -or
+        [long]$row[0].indexedPairs -ne 7 * [long]$row[0].slots -or
+        [long]$row[0].indexedPairs -ge [long]$row[0].definitionPairs) {
+        throw "Unexpected candidates for $kind with array arguments."
+    }
+}
+Write-Output 'PASS array argument dispatch candidates'
 
 Invoke-WindCheck 'owners' @("$Out/GenericOwners/GenericOwners.dll",'--check','--report',"$Out/owners")
 $ownerGraph = (Get-Content -LiteralPath "$Out/owners/summary.json" -Raw | ConvertFrom-Json).dependencies
