@@ -197,40 +197,16 @@ internal static partial class CoreIntrinsics
         [("System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared", "InvokeContinuationWithContext")]
             = BoundedVerdict.Silent,
         // ThreadPool.UseWindowsThreadPool is false. Keep the portable CoreLib
-        // binding, preallocated-overlapped lifetime and callbacks for pipes.
+        // binding, preallocated-overlapped lifetime and callbacks for pipes and files.
         [("System.Threading.ThreadPoolBoundHandle", "OnNativeIOCompleted")] = BoundedVerdict.Silent,
-        // RandomAccess's async-handle overlapped factory — only called for a
-        // FILE_FLAG_OVERLAPPED handle (async FileStream), which dn2cpp never
-        // opens. Same dead-IOCP-family posture as ThreadPoolBoundHandle above.
-        [("System.IO.RandomAccess", "GetNativeOverlappedForAsyncHandle")] = BoundedVerdict.Silent,
-        // RandomAccess's sync-I/O-on-an-async-handle fallbacks (they wait on a
-        // CallbackResetEvent for the overlapped completion). Same dead family:
-        // dn2cpp never opens a FILE_FLAG_OVERLAPPED handle.
-        [("System.IO.RandomAccess", "ReadSyncUsingAsyncHandle")] = BoundedVerdict.Silent,
-        [("System.IO.RandomAccess", "WriteSyncUsingAsyncHandle")] = BoundedVerdict.Silent,
-        // SafeFileHandle.OverlappedValueTaskSource — another member of the same dead IOCP
-        // family. The key is unqualified because a nested type's FullName here is its bare
-        // Name (see Model.cs's ClassInfo.FullName). It is reached from any allocated
-        // SafeFileHandle through the IValueTaskSource slots it implements, but both members
-        // run only for an IOCP-bound handle: RegisterForCancellation is gated on
-        // CanBeCanceled (never true for a synchronous read/write's default token) and
-        // reaches CancellationToken.UnsafeRegister, and Complete is the completion-port
-        // callback itself.
-        [("OverlappedValueTaskSource", "RegisterForCancellation")] = BoundedVerdict.Silent,
-        [("OverlappedValueTaskSource", "Complete")] = BoundedVerdict.Silent,
-        // The same CanBeCanceled-gated UnsafeRegister shape, reached from RandomAccess's
-        // async-over-sync fallback. The branch reaching the unmodeled callback-list
-        // registration is never taken at run time but is still statically compiled.
+        // A SafeFileHandle supplied by native code can be overlapped even when
+        // managed opens use synchronous handles. Keep the original RandomAccess
+        // wait-event path and OverlappedValueTaskSource completion/cancellation IL.
+        // Canceling a blocking operation on a synchronous handle is separate.
         [("System.Threading.AsyncOverSyncWithIoCancellation", "RegisterCancellation")]
             = BoundedVerdict.Silent,
-        // The async Windows FileStream strategy's overlapped CopyToAsync. Runtime-dead: the
-        // transpiler pins every file open onto SyncWindowsFileStreamStrategy
-        // (MethodCompiler.NeutralizeFileStreamAsyncArgs masks the isAsync argument), so
-        // ChooseStrategyCore's async branch never runs — but the newobj in that dead branch
-        // still instantiates the type, and this override is its only member reaching genuine
-        // IOCP (via AsyncModeCopyToAsync -> PreAllocatedOverlapped -> NativeMemory.Alloc, a
-        // bodyless extern). At run time Stream.CopyToAsync dispatches to the sync strategy's
-        // buffered loop instead, exactly as on Unix.
+        // NeutralizeFileStreamAsyncArgs still selects the synchronous FileStream
+        // strategy. Its async counterpart has a separate CopyToAsync implementation.
         [("System.IO.Strategies.AsyncWindowsFileStreamStrategy", "CopyToAsync")]
             = BoundedVerdict.Silent,
         // win-x64 CoreLib's COM-interop-aware weak reference path (absent from Unix CoreLib

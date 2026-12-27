@@ -18,6 +18,14 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 [ValueTaskContexts](../evaluation/ValueTaskContexts/Program.cs) 和 [SchedulerContexts](../evaluation/SchedulerContexts/Program.cs) 覆盖先注册、先完成、自定义调度器、异常以及回调次数。执行上下文是另一项契约。依赖 `AsyncLocal<T>`、`ExecutionContext.Capture` 或流动抑制的应用仍须单独验证。
 
+### Windows 文件句柄
+
+应用可以通过 `SafeFileHandle` 传入带 `FILE_FLAG_OVERLAPPED` 的本机句柄。微软的 [RandomAccess](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/IO/RandomAccess.Windows.cs#L42-L103) 对这种句柄使用单独的等待事件。即使调用的是同步读写，也要保留原始的等待逻辑和完成通知。
+
+`071962e7` 及此前使用旧回退的构建可能在没有写入时返回成功，或让异步调用一直等待。使用这些版本的项目应更新工具并重新生成、编译。当前实现恢复了同步读写、重叠结构创建、取消注册和完成通知的框架 IL。[WindowsOverlappedFiles](../evaluation/WindowsOverlappedFiles/Program.cs) 检查同步和重叠句柄上的实际内容、单段异步读写、预取消、文件尾和绑定完成端口后的同步读取。
+
+托管路径的文件打开仍可能采用同步策略，`IsAsync` 可能与 .NET 不同。大文件复制、多段读写和进行中的取消需要另行验证。
+
 ## 读报告
 
 运行 `--check --report <新目录>`。在 `s0-bodies.tsv` 中查看实际生成的 IL 方法体，在 `s0-boundaries.tsv` 中核对调用方和替代行为。`bounded-default` 表示该位置可能返回默认值。编译成功、运行退出码为零都不能证明副作用已经发生。涉及 I/O 时还应检查实际文件内容，涉及异步操作时还应检查回调次数与完成状态。

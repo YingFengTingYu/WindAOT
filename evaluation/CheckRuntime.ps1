@@ -12,7 +12,7 @@ param(
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','SyntheticProbe','TypeGuards','JsonCollections',
-        'WindowsRuntime','WindowsInterop','WindowsPipes')
+        'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -168,6 +168,9 @@ $results = foreach ($name in $Cases) {
     Invoke-Build "$dir/configure.log" cmake $config
     Invoke-Build "$dir/build.log" cmake @('--build',"$dir/native",'--target','app','--parallel',"$Jobs")
     $modes = @('default')
+    if ($name -eq 'WindowsOverlappedFiles') {
+        $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
+    }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ReflectionCaches') { $modes += 'alternate' }
     foreach ($mode in $modes) {
@@ -175,6 +178,7 @@ $results = foreach ($name in $Cases) {
         $status = 0
         if ($mode -eq 'exit') { $options += $mode; $status = 23 }
         if ($mode -eq 'alternate') { $options += $mode }
+        if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options
         if ($name -eq 'AppContextStore') {
             # The two processes start from the same working directory but
@@ -188,6 +192,9 @@ $results = foreach ($name in $Cases) {
             if ($expected.stdout -ne $observed.stdout -or $expected.stderr -ne $observed.stderr) {
                 throw "Output mismatch in $name ($mode, run $i). See $dir"
             }
+        }
+        if ($name -eq 'WindowsOverlappedFiles' -and (Get-ChildItem -LiteralPath $scratch -Force)) {
+            throw 'An overlapped file test left data in the test directory.'
         }
         Write-Host "PASS $name $mode $($expected.lines) lines, $Repeat native runs"
         [ordered]@{ case=$name; mode=$mode; repeat=$Repeat; expected=$expected

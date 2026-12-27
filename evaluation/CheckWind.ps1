@@ -176,6 +176,23 @@ $asset = "$Out/input data"
 $null = New-Item -ItemType Directory -Path $asset
 [IO.File]::WriteAllBytes("$asset/data.bin",[byte[]]@(0,1,2,255))
 if ($IsWindows) {
+    $fileCase = 'WindowsOverlappedFiles'
+    & dotnet build "$PSScriptRoot/$fileCase" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$fileCase" *> "$Out/$fileCase.log"
+    if ($LASTEXITCODE) { throw "Cannot build $fileCase." }
+    Invoke-WindCheck 'overlapped' @("$Out/$fileCase/$fileCase.dll",'--check','--report',"$Out/overlapped")
+    $ioBodies = @(Import-Csv -LiteralPath "$Out/overlapped/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.hasIL -eq '1' } |
+        ForEach-Object { "$($_.type).$($_.method)" })
+    $silent = @(Import-Csv -LiteralPath "$Out/overlapped/s0-boundaries.tsv" -Delimiter "`t" |
+        Where-Object kind -eq 'bounded-default' | ForEach-Object { $_.owner + '.' + $_.member.Split('(')[0] })
+    foreach ($required in 'System.IO.RandomAccess.GetNativeOverlappedForAsyncHandle',
+        'System.IO.RandomAccess.ReadSyncUsingAsyncHandle','System.IO.RandomAccess.WriteSyncUsingAsyncHandle',
+        'OverlappedValueTaskSource.Complete','OverlappedValueTaskSource.RegisterForCancellation') {
+        if ($required -notin $ioBodies -or $required -in $silent) {
+            throw "Missing CoreLib implementation for $required."
+        }
+    }
+    Write-Output 'PASS overlapped file reads, writes and completion helpers'
     & dotnet run --project "$PSScriptRoot/OutputStaging" -c Release -p:NuGetAudit=false *> "$Out/staging.log"
     if ($LASTEXITCODE) {
         Get-Content -LiteralPath "$Out/staging.log" -Tail 12

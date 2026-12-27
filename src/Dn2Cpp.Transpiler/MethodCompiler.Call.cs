@@ -1726,27 +1726,10 @@ internal sealed partial class MethodCompiler
         return _c.GetMethod(_module, handle);
     }
 
-    // FileOptions.Asynchronous / FILE_FLAG_OVERLAPPED — the bit that steers the win-x64
-    // CoreLib onto its overlapped/IOCP-backed file I/O. dn2cpp's runtime implements no
-    // IOCP: the whole family (ThreadPoolBoundHandle.BindHandleCore,
-    // OverlappedValueTaskSource, RandomAccess.*SyncUsingAsyncHandle, ...) is bounded on
-    // the standing assumption that only the SYNCHRONOUS FileStream strategy ever runs.
-    // Unix's CoreLib reaches that path unconditionally; Windows does not.
-    //
-    // So the choice is pinned to the synchronous strategy at the two decision points that
-    // read the async flag, keeping the handle side and the strategy side consistent (a
-    // sync strategy over an overlapped handle would still route reads through the dead
-    // RandomAccess.*SyncUsingAsyncHandle path): SafeFileHandle.Open (masking the flag out
-    // of `options` opens a plain synchronous handle and makes get_IsAsync report false)
-    // and FileStreamHelpers.ChooseStrategyCore (masking `options` / zeroing `isAsync`).
-    // AsyncWindowsFileStreamStrategy stays statically reachable but runtime-dead.
-    //
-    // This fires on EVERY platform. On Unix it changes no I/O path, but it is NOT
-    // invisible: FileStream.IsAsync reports false everywhere while the user's own
-    // FileStreamOptions.Options still reads back Asynchronous (only the call-site
-    // expression is rewritten, never the user's object), and CoreLib's ValidateHandle
-    // throws ArgumentException for `new FileStream(handle, …, isAsync: true)`, which real
-    // .NET accepts. Documented carve-outs; ReadAsync/WriteAsync results are unaffected.
+    // Managed opens and FileStream strategy selection stay synchronous, which
+    // changes IsAsync. A caller can also pass an existing overlapped kernel
+    // handle. Preserve its actual mode so RandomAccess runs the matching
+    // CoreLib implementation even through a synchronous FileStream strategy.
     private void NeutralizeFileStreamAsyncArgs(MethodInfo callee)
     {
         string dt = callee.DeclaringClass.FullName;
