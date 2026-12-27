@@ -468,10 +468,11 @@ internal sealed partial class CppEmitter
             AppendMetadataBytes(sb, bytes);
             sb.AppendLine(" };");
         }
-        // A packed parent stores an address from MetadataPointer. It needs
-        // the byte array, but no C++ table alias in every translation unit.
+        // A packed parent stores an address from MetadataPointer. A type's
+        // reflection data also uses the raw record handle directly.
         // Keep names that other backends and patch imports can address.
-        if (!rawReferencesOnly || _hotUpdateBase || _backend is not ConsoleBackend)
+        if (_hotUpdateBase || _backend is not ConsoleBackend
+            || !rawReferencesOnly && rowType != "Dn2CppTypeReflection")
         {
             string address = offset == 0 ? recordSymbol : recordSymbol + " + " + offset;
             (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({address});");
@@ -482,7 +483,7 @@ internal sealed partial class CppEmitter
     {
         for (int i = 0; i < bytes.Count; i++)
         {
-            if (i != 0) sb.Append(", ");
+            if (i != 0) sb.Append(',');
             sb.Append(bytes[i]);
         }
     }

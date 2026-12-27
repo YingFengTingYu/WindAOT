@@ -67,6 +67,25 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             throw 'The empty receiver retained its entire member table.'
         }
         $counts.queries = $listed
+    } elseif ($Name -eq 'BindingSignatures') {
+        $definitions = 0
+        $references = 0
+        foreach ($unit in Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp') {
+            $local = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            $code = [IO.File]::ReadAllText($unit.FullName)
+            foreach ($m in [regex]::Matches($code, 'static const Dn2CppBindingSignature (bindsig_\d+) =|&(bindsig_\d+)\b')) {
+                if ($m.Groups[1].Success) {
+                    $definitions++
+                    if (!$local.Add($m.Groups[1].Value)) { throw "Duplicate signature in $($unit.Name)" }
+                } else {
+                    $references++
+                    if (!$local.Contains($m.Groups[2].Value)) { throw "Unresolved local signature in $($unit.Name)" }
+                }
+            }
+        }
+        if (!$definitions -or $references -le $definitions) { throw 'Expected shared binding signatures.' }
+        $counts.signatures = $definitions
+        $counts.signatureUses = $references
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $counts.readBodies = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Reader_1_Read_Tis\w+\(.*\);$').Count

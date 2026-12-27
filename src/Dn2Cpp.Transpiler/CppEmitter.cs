@@ -1251,7 +1251,10 @@ internal sealed partial class CppEmitter
         // ComputeEmitted's delegate-invoker pass above still appends to ReferencedTypes,
         // which is one of the seeds. A no-op when trimming is disabled.
         _c.ComputeReflectionKeepSet();
+        _bindingSignatureOutput = o;
         EmitTypeInfos(o);
+        _bindingSignatureOutput = null;
+        _bindingSignatures.Clear();
         if (_c.PendingEmbeddedTypeObjects is { Count: > 0 } pendingTypeObjects)
             throw new InvalidOperationException(
                 $"Direct typeof requires an embedded Type object: {pendingTypeObjects.OrderBy(s => s, StringComparer.Ordinal).First()}");
@@ -6993,6 +6996,10 @@ internal sealed partial class CppEmitter
     private readonly Dictionary<ClassInfo, List<(int Token, int Parameter, TypeDesc Type, BindingSignature Binding)>> _bindingFunctionPointers = new();
     private readonly HashSet<(MethodInfo, int)> _bindingFunctionPointerMethods = new();
     private int _bindingSignatureSequence;
+    private CppOutput? _bindingSignatureOutput;
+    private int _bindingSignatureUnit = -1;
+    private readonly Dictionary<(bool Query, int Kind, string Type, int Value, string Name, string Children), string>
+        _bindingSignatures = new();
     private string _bindingStandInExpr = "nullptr";
     private int _bindingStandInCount;
 
@@ -7032,19 +7039,9 @@ internal sealed partial class CppEmitter
             // dependency happened to give the closed leaf its own type-info.
             signature = new BindingSignature(4, signature.Type,
                 children: opaque.Context.TypeArgs.Select(t => new BindingSignature(type: t)).ToArray());
-        string symbol = "bindsig_" + _bindingSignatureSequence++;
-        var children = new List<string>();
-        foreach (var child in signature.Children)
-        {
-            string childSymbol = EmitBindingSignature(sb, child, query);
-            children.Add("*" + childSymbol);
-        }
-        string childExpr = "nullptr";
-        if (children.Count > 0)
-        {
-            childExpr = symbol + "_children";
-            sb.AppendLine($"static const Dn2CppBindingSignature {childExpr}[] = {{ {string.Join(", ", children)} }};");
-        }
+        var children = new string[signature.Children.Length];
+        for (int i = 0; i < children.Length; i++)
+            children[i] = EmitBindingSignature(sb, signature.Children[i], query);
         string type = "nullptr";
         string name = "nullptr";
         int kind = signature.Kind;
@@ -7073,8 +7070,38 @@ internal sealed partial class CppEmitter
                 name = "\"" + CLiteral(Compilation.ReflectionTypeName(named)) + "\"";
             }
         }
-        sb.AppendLine($"static const Dn2CppBindingSignature {symbol} = {{ {kind}, {type}, {signature.Value}, {childExpr}, {children.Count}, {name} }};");
-        return "&" + symbol;
+        // Only file-scope records in the final metadata pass can share a static
+        // symbol. The class scratch builder is reused across translation units.
+        // Keep unresolved leaves and declaring-context placeholders distinct.
+        string childList = string.Join(", *", children);
+        var key = (query, kind, type, signature.Value, name, childList);
+        bool share = _metadataBlockOpen && _typeInfoSymsFinal && !_hotUpdateBase
+            && _bindingSignatureOutput is not null
+            && (kind is 0 or 4 ? type != "nullptr" : kind is 1 or 2 or 3 or 6 or 7);
+        if (share)
+        {
+            int unit = ReferenceEquals(sb, _metadataDefinitions) ? 0 : _bindingSignatureOutput!.NextMetadataUnit;
+            if (_bindingSignatureUnit != unit)
+            {
+                _bindingSignatures.Clear();
+                _bindingSignatureUnit = unit;
+            }
+            if (_bindingSignatures.TryGetValue(key, out var existing))
+                return existing;
+        }
+        string symbol = "bindsig_" + _bindingSignatureSequence++;
+        // A single child already has the exact storage children[0] reads.
+        string childExpr = children.Length == 1 ? children[0] : "nullptr";
+        if (children.Length > 1)
+        {
+            childExpr = symbol + "_children";
+            sb.AppendLine($"static const Dn2CppBindingSignature {childExpr}[] = {{ *{childList} }};");
+        }
+        sb.AppendLine($"static const Dn2CppBindingSignature {symbol} = {{ {kind}, {type}, {signature.Value}, {childExpr}, {children.Length}, {name} }};");
+        string address = "&" + symbol;
+        if (share)
+            _bindingSignatures.Add(key, address);
+        return address;
     }
 
     private static bool BindingSignaturesAgree(BindingSignature a, BindingSignature b)

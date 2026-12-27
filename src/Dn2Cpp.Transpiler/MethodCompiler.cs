@@ -1336,8 +1336,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         for (int li = 0; li < _locals.Count; li++)
             if (HasDelegateTagLocal(li))
                 sb.AppendLine($"    int32_t {_locals[li].Name}_delegate_tag = 0;");
-        foreach (var d in _decls)
-            sb.AppendLine($"    DN2CPP_MAYBE_UNUSED {d.Type} {d.Name};");
+        AppendTemporaryDeclarations(sb, _decls);
     }
 
     /// <summary>The frame name the shadow-stack prologue bakes into this body's
@@ -1473,8 +1472,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         sb.AppendLine("{");
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
-        foreach (var d in _decls)
-            sb.AppendLine($"    DN2CPP_MAYBE_UNUSED {d.Type} {d.Name};");
+        AppendTemporaryDeclarations(sb, _decls);
         sb.Append(_body);
         sb.AppendLine("}");
         return sb.ToString();
