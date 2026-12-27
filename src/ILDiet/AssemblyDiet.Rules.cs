@@ -1666,7 +1666,7 @@ internal sealed partial class AssemblyDiet
         {
             Spend();
             if (SummaryToken(caller, site.Token) is not MethodReference target) continue;
-            var demand = AccessedMemberDemand(target, site.Parameter);
+            var demand = site.MethodInput ? Demand.None : AccessedMemberDemand(target, site.Parameter);
             _typeParameterFlow.Observe(caller, summary, site, ForwardingTarget(target, site.Callvirt), AccessedMask(demand));
             if (demand == Demand.None) continue;
             foreach (var type in SummaryValueOf(caller, summary, site.Argument).Types)
@@ -1675,6 +1675,17 @@ internal sealed partial class AssemblyDiet
         ReplayTypeParameters();
         while (_typeParameterFlow.TryReadActivation(out var activation))
             ActivateFactory(activation.Method, activation.Factory, activation.Source);
+        while (_typeParameterFlow.TryReadMethod(out var invocation))
+        {
+            // Lookup terms are local to the caller's summary, even when the
+            // MethodInfo has crossed several direct calls before execution.
+            Spend();
+            var input = invocation.Source;
+            _summaryValues.Clear();
+            var value = SummaryValueOf(input.Caller, input.Summary, input.Argument);
+            ApplyReflectedTarget(value, invocation.Api, executes: true, forwarded: true);
+            _summaryValues.Clear();
+        }
         foreach (var site in summary.Sites)
         {
             Spend();
@@ -1795,24 +1806,32 @@ internal sealed partial class AssemblyDiet
                 }
                 continue;
             }
-            foreach (var reference in target.Types)
-            {
-                if (IsSymbolic(reference)) QueueDemand(reference, executes ? DemandFor(api) : Demand.Metadata);
-                else if (executes && api.Op is ReflectionOp.GetUninitializedObject or ReflectionOp.RunClassConstructor) MarkType(reference);
-                else MarkSignatureType(reference);
-            }
-            foreach (var member in target.Members)
-            {
-                if (api.Op == ReflectionOp.MethodInvoke && member is MethodDefinition initializer && IsRuntimeStaticCtor(initializer)
-                    && initializer.DeclaringType.HasGenericParameters && target.ConstructedOwners?.Contains(initializer.DeclaringType) != true)
-                    continue;
-                ApplyReflectedMember(member, executes, api);
-            }
+            ApplyReflectedTarget(target, api, executes);
             if (target.Unknown)
             {
                 _summaryUnknown++;
                 if (!executes && api.Kind is ReflectionOpKind.Lookup or ReflectionOpKind.Enumerate) UnknownMembers();
             }
+        }
+    }
+
+    private void ApplyReflectedTarget(SummaryValue target, ReflectionApi api, bool executes, bool forwarded = false)
+    {
+        foreach (var reference in target.Types)
+        {
+            // A lookup on typeof(T) can still be a projection here.
+            if (IsSymbolic(reference)) QueueDemand(reference, executes ? DemandFor(api) : Demand.Metadata);
+            else if (executes && api.Op is ReflectionOp.GetUninitializedObject or ReflectionOp.RunClassConstructor) MarkType(reference);
+            else MarkSignatureType(reference);
+        }
+        foreach (var member in target.Members)
+        {
+            if (forwarded && (member is not MethodDefinition method || method.IsConstructor && api.Op != ReflectionOp.MethodInvoke))
+                continue;
+            if (api.Op == ReflectionOp.MethodInvoke && member is MethodDefinition initializer && IsRuntimeStaticCtor(initializer)
+                && initializer.DeclaringType.HasGenericParameters && target.ConstructedOwners?.Contains(initializer.DeclaringType) != true)
+                continue;
+            ApplyReflectedMember(member, executes, api);
         }
     }
 

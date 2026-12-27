@@ -32,7 +32,7 @@ Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
     'TypeGuards','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
-    'NamedAttributes','ReadOnlyDispatch') {
+    'NamedAttributes','ReadOnlyDispatch','ForwardedMethods') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -134,6 +134,22 @@ if (($receivers -join ',') -ne 'Square,Triangle' -or
     throw 'The constrained dispatch did not distinguish called slots from constructed types.'
 }
 Write-Output 'PASS named metadata and constrained receiver precision'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/forwarded-$mode"
+    $flags = @("$Out/ForwardedMethods/ForwardedMethods.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "forwarded-$mode" $flags
+    $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object assembly -eq 'ForwardedMethods' | ForEach-Object method)
+    foreach ($called in 'ViaInvoke','ViaDelegate','Optional','Read','CalledThroughType') {
+        if ($called -notin $bodies) { throw "Missing forwarded method $called in $mode." }
+    }
+    if ('MetadataOnly' -in $bodies -or 'Unused' -in $bodies) {
+        throw "Reading a name or a declaring type alone retained a method body in $mode."
+    }
+}
+Write-Output 'PASS forwarded MethodInfo execution and metadata-only reads'
 
 Invoke-WindCheck 'scheduling' @("$Out/ValueTaskContexts/ValueTaskContexts.dll",'--check','--report',"$Out/scheduling")
 $owner = 'System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared'

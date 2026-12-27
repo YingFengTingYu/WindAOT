@@ -172,10 +172,12 @@ internal readonly struct RValue
     // Identity flow is independent of the diagnostic reason. GetType() or a derived
     // member type can have the same unknown origin without denoting this argument.
     public readonly int[]? TypeParameters;
+    public readonly int[]? MethodParameters;
 
-    public RValue(int[]? alternatives, int unknown, int[]? typeParameters = null)
+    public RValue(int[]? alternatives, int unknown, int[]? typeParameters = null, int[]? methodParameters = null)
     {
         TypeParameters = typeParameters;
+        MethodParameters = methodParameters;
         Alternatives = alternatives;
         _unknownPlusOne = unknown < 0 ? 0 : unknown + 1;
     }
@@ -212,7 +214,8 @@ internal readonly struct RSite
 
 internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValue Value);
 
-internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument, bool Callvirt);
+internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument,
+    bool Callvirt, bool MethodInput = false);
 
 internal sealed class RTerm
 {
@@ -973,9 +976,12 @@ internal sealed class ReflectionSummarizer
         public bool TypeCallback;
     }
 
-    internal bool IsCoreCall(int token, string type) =>
+    internal bool IsCoreCall(int token, string type, string ns = "System") =>
         Call(token) is { DeclaringType: not 0 } call
-        && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type) == true;
+        && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type, ns) == true;
+
+    internal static bool MethodParameter(string type) =>
+        type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase";
 
     internal CallInfo? Call(int token)
     {
@@ -1085,7 +1091,8 @@ internal sealed class ReflectionSummarizer
             && (info.Name == "Invoke" && info.Parameters is ["!0"] && IsTypeCallback(info.DeclaringType, false)
                 || info.Name == "GetOrAdd" && info.Parameters is ["!0", "System.Func`2<!0,!1>"]
                    && IsTypeCallback(info.DeclaringType, true));
-        info.TracksTypeArguments = info.TypeCallback || Array.IndexOf(info.Parameters, "System.Type") >= 0
+        info.TracksTypeArguments = info.TypeCallback || Array.Exists(info.Parameters, MethodParameter)
+            || Array.IndexOf(info.Parameters, "System.Type") >= 0
             && !(info.Api is { Recognized: true, Op: ReflectionOp.ActivatorCreate }
                 && _contracts?.IsCoreType(Reader, SRME.EntityHandle(info.DeclaringType), "Activator") == true);
         return info;
@@ -2694,7 +2701,8 @@ internal sealed class SummaryInterpreter
 
     private RValue InitialArgument(int position) =>
         new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
-            _sink is null && _parameterTypes[position] == "System.Type" ? [position] : null);
+            _sink is null && _parameterTypes[position] == "System.Type" ? [position] : null,
+            _sink is null && ReflectionSummarizer.MethodParameter(_parameterTypes[position]) ? [position] : null);
 
     private RValue LoadArg(int arg)
     {
@@ -3246,7 +3254,9 @@ internal sealed class SummaryInterpreter
             return;
         RValue[]? types = null;
         for (int k = 0; k < args.Length; k++)
-            if (call.Parameters[k] == "System.Type" && (args[k].Count > 0 || args[k].TypeParameters is not null))
+            if (call.Parameters[k] == "System.Type" && (args[k].Count > 0 || args[k].TypeParameters is not null)
+                || ReflectionSummarizer.MethodParameter(call.Parameters[k])
+                    && (args[k].Count > 0 || args[k].MethodParameters is not null))
                 (types ??= new RValue[args.Length])[k] = Snapshot(args[k]);
         if (types is not null)
             (_typeArguments ??= new Dictionary<int, RValue[]>())[i] = types;
@@ -3302,7 +3312,7 @@ internal sealed class SummaryInterpreter
                     if (!typesAtCall[parameter].IsEmpty)
                         (typeArgumentSites ??= new List<RTypeArgumentSite>())
                             .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter],
-                                insn.OpCode == ILOpCode.Callvirt));
+                                insn.OpCode == ILOpCode.Callvirt, ReflectionSummarizer.MethodParameter(call.Parameters[parameter])));
             if (call.ArraySearch)
             {
                 RValue types = _budget ? Unknown(UnknownReason.Budget)
@@ -4526,7 +4536,9 @@ internal sealed class SummaryInterpreter
         }
         var sources = a.TypeParameters is null ? b.TypeParameters
             : b.TypeParameters is null ? a.TypeParameters : MergeSorted(a.TypeParameters, b.TypeParameters);
-        return new RValue(alternatives, unknown, sources);
+        var methods = a.MethodParameters is null ? b.MethodParameters
+            : b.MethodParameters is null ? a.MethodParameters : MergeSorted(a.MethodParameters, b.MethodParameters);
+        return new RValue(alternatives, unknown, sources, methods);
     }
 
     private bool IsBudget(RValue value) =>
@@ -4551,7 +4563,8 @@ internal sealed class SummaryInterpreter
     private static bool Same(RValue a, RValue b)
     {
         if (a.Unknown != b.Unknown || a.Count != b.Count
-            || !a.TypeParameters.AsSpan().SequenceEqual(b.TypeParameters))
+            || !a.TypeParameters.AsSpan().SequenceEqual(b.TypeParameters)
+            || !a.MethodParameters.AsSpan().SequenceEqual(b.MethodParameters))
             return false;
         for (int k = 0; k < a.Count; k++)
             if (a.Alternatives![k] != b.Alternatives![k])
@@ -4665,7 +4678,7 @@ internal sealed class ReflectionCoreContracts
         var readers = modules.Where(m => m.IsAssembly).ToArray();
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
         foreach (string name in new[] { "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
-                                       "Func`2", "ConcurrentDictionary`2" })
+                                       "Func`2", "ConcurrentDictionary`2", "Delegate", "MethodBase", "MethodInfo", "MethodInvoker" })
         {
             var candidates = new List<(MetadataReader, TypeDefinitionHandle)>();
             foreach (var reader in readers)
@@ -4677,6 +4690,7 @@ internal sealed class ReflectionCoreContracts
                         {
                             "TaskScheduler" => "System.Threading.Tasks",
                             "ConcurrentDictionary`2" => "System.Collections.Concurrent",
+                            "MethodBase" or "MethodInfo" or "MethodInvoker" => "System.Reflection",
                             _ => "System",
                         }))
                         candidates.Add((reader, handle));

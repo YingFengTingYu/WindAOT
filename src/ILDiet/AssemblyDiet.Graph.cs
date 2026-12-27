@@ -569,13 +569,16 @@ internal sealed partial class AssemblyDiet
                 break;
             }
             for (int parameter = 0; parameter < target.Parameters.Count; parameter++)
-                if (target.Parameters[parameter].ParameterType.FullName == "System.Type"
-                    && (AccessedMemberDemand(target, parameter) != Demand.None
-                        || ForwardingTarget(target, operand.Op == Code.Callvirt) is not null))
+            {
+                string type = target.Parameters[parameter].ParameterType.FullName;
+                if (type == "System.Type" && AccessedMemberDemand(target, parameter) != Demand.None
+                    || (type == "System.Type" || ReflectionSummarizer.MethodParameter(type))
+                        && ForwardingTarget(target, operand.Op == Code.Callvirt) is not null)
                 {
                     reflection = true;
                     break;
                 }
+            }
             if (reflection) break;
         }
         if (reflection && method.RVA != 0 && _byModule.TryGetValue(method.Module, out var assembly))

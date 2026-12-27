@@ -854,6 +854,35 @@ internal sealed partial class Compilation
                 // The original unknown activation still carries its diagnostic.
             }
         }
+        while (_typeParameterFlow.TryReadMethod(out var invocation))
+        {
+            var input = invocation.Source;
+            var original = new ReflectionApplication
+            {
+                Method = input.Caller, Summary = input.Summary,
+                Canonical = ContextIsCanonical(input.Caller.Context),
+            };
+            bool binding = _selectingBindTargets;
+            try
+            {
+                _selectingBindTargets = invocation.Api.Kind == ReflectionOpKind.Bind;
+                foreach (var entity in Resolve(original, input.Argument).Items)
+                {
+                    if (entity is { Kind: REntityKind.Method, Method: { } target }
+                        && (!_selectingBindTargets || target.Name is not (".ctor" or ".cctor")))
+                        InvokeTarget(target);
+                    else if (entity is { Kind: REntityKind.TemplateMember, Lookup: { } lookup }
+                        && (lookup.Kind == LookupMemberKind.Method ||
+                            !_selectingBindTargets && lookup.Kind == LookupMemberKind.Constructor))
+                        InvokeSelected(entity, original, ReflectionAccessor.None);
+                }
+            }
+            catch (NotSupportedException e) when (!IsMustEscape(e))
+            {
+                // Unknown inputs retain the normal execution diagnostic.
+            }
+            finally { _selectingBindTargets = binding; }
+        }
         while (_typeParameterFlow.TryRead(out var request))
         {
             var original = request.Caller == method ? app : new ReflectionApplication
@@ -885,7 +914,8 @@ internal sealed partial class Compilation
         var callee = ResolveMethodHandle(caller.Module, SRME.EntityHandle(argument.Token), caller.Context, caller.DeclaringClass);
         if (callee is null || callee.Handle.IsNil)
             return;
-        var members = GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter);
+        var members = argument.MethodInput ? AccessedMembers.None
+            : GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter);
         bool direct = callee.Rva != 0 && (!argument.Callvirt || !callee.IsVirtual
             || (callee.Attributes & MethodAttributes.Final) != 0 || callee.DeclaringClass.IsSealed);
         _typeParameterFlow.Observe(caller, app.Summary, argument, direct ? callee : null, members);
@@ -3152,10 +3182,13 @@ internal sealed partial class Compilation
         {
             if (StaticReflectionType(module, def, tuple) is not { } cls)
             {
-                RecordReflectionDiagnostic(app, app.Summary.Sites[app.Site], ReflectionDiagnosticKind.ClosedGeneric,
-                    "the constraints of " + BacktickFullName(module, def)
-                    + " over these type arguments cannot be proved, and its runtime-instantiation template cannot serve this member"
-                    + "; only instantiations the program names resolve", null, null, null);
+                // A forwarded MethodInfo is resolved in its caller's summary.
+                // The execution diagnostic belongs to the original consumer.
+                if (app.Site >= 0)
+                    RecordReflectionDiagnostic(app, app.Summary.Sites[app.Site], ReflectionDiagnosticKind.ClosedGeneric,
+                        "the constraints of " + BacktickFullName(module, def)
+                        + " over these type arguments cannot be proved, and its runtime-instantiation template cannot serve this member"
+                        + "; only instantiations the program names resolve", null, null, null);
                 return;
             }
             NoteTypeIdentityClosure(TypeDesc.MakeClass(cls));

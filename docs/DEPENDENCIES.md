@@ -73,6 +73,12 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。
 
+### 方法作为参数传递
+
+传入直接调用的 `MethodInfo` 或 `MethodBase` 可以经过多个中间函数再执行。两个前端分别在调用方的原始上下文解析查找表达式，在接收方观察 `Invoke` 或 `CreateDelegate`。只有明确的执行或绑定需求才沿实参回传。循环转发、分支合流、只读取方法名以及封闭泛型的区别可用 [ForwardedMethods](../evaluation/ForwardedMethods/Program.cs) 复核。
+
+无法确认的虚调用目标、动态产生的成员和其他未知输入仍可能需要显式保留。观察到一条已知输入不会消除原来的未知来源诊断。
+
 ### 自定义特性的参数描述
 
 读取 `CustomAttributeData.NamedArguments` 时，编译器为已保留的特性记录命名字段、属性和访问器描述。生成代码根据实际声明类型及字段或属性的定义令牌获取 `MemberInfo`，继承成员还保留读取时的特性类型。参数的实际编码类型决定装箱和数组元素的解释。构造参数和命名参数按需分别建立，读取描述不会单独使特性构造函数和属性 setter 可执行。

@@ -4,7 +4,8 @@ namespace Dn2Cpp;
 
 // Each consumer supplies its own method identity. ILDiet binds a Cecil definition and
 // later projects its symbolic types. Admission binds the exact closed MethodInfo.
-// Only a reachable use can demand members of a Type argument.
+// Only a reachable use can demand members of a Type argument, or turn a
+// MethodInfo lookup into an invocation. Their parameter origins are distinct.
 internal sealed class TypeParameterFlow<TMethod> where TMethod : class
 {
     private sealed class Parameter
@@ -42,6 +43,21 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
     internal void NoteIntrinsic(TMethod caller, ReflectionSummarizer module, ReflectionSummary summary, RSite site)
     {
         if (!site.Api.Recognized) return;
+        if (site.Api.Op is ReflectionOp.MethodInvoke or ReflectionOp.CreateDelegate)
+        {
+            var position = site.Api.Target;
+            var target = position == ReflectionApi.Receiver ? site.Receiver
+                : (uint)position < (uint)site.Operands.Length ? site.Operands[position] : default;
+            if (target.MethodParameters is { } positions &&
+                (module.IsCoreCall(site.Token, "MethodBase", "System.Reflection")
+                 || module.IsCoreCall(site.Token, "MethodInfo", "System.Reflection")
+                 || module.IsCoreCall(site.Token, "MethodInvoker", "System.Reflection")
+                 || module.IsCoreCall(site.Token, "Delegate")))
+                foreach (var source in positions)
+                    if ((_methodObservers ??= new()).Add((caller, source, site.Api)))
+                        Watch(caller, source, input => (_methodInputs ??= new()).Enqueue((site.Api, input)));
+            return;
+        }
         if (site.Api.Op == ReflectionOp.GetInterfaces && site.Receiver.TypeParameters is not null
             && module.IsCoreCall(site.Token, "Type"))
             Require(caller, site.Receiver, AccessedMembers.Interfaces);
@@ -60,13 +76,14 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
         TMethod? exactTarget, AccessedMembers declared)
     {
         var value = site.Argument;
-        Require(caller, value, declared);
+        if (!site.MethodInput)
+            Require(caller, value, declared);
         // Virtual and unresolved calls still apply the declared contract. A body
         // selected at run time cannot supply an inferred contract for its slot.
         if (exactTarget is null) return;
 
         var target = At(exactTarget, site.Parameter);
-        if (value.TypeParameters is { } parameters)
+        if ((site.MethodInput ? value.MethodParameters : value.TypeParameters) is { } parameters)
             foreach (int position in parameters)
             {
                 var source = At(caller, position);
@@ -137,7 +154,14 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
 
     private HashSet<(TMethod, GenericActivation)>? _watchedFactories;
     private Queue<(TMethod Method, GenericActivation Factory, Input Source)>? _factoryInputs;
-    internal bool HasPending => _ready.Count != 0 || _factoryInputs is { Count: > 0 };
+    private HashSet<(TMethod Method, int Position, ReflectionApi Api)>? _methodObservers;
+    private Queue<(ReflectionApi Api, Input Source)>? _methodInputs;
+    internal bool HasPending => _ready.Count != 0 || _factoryInputs is { Count: > 0 } || _methodInputs is { Count: > 0 };
+    internal bool TryReadMethod(out (ReflectionApi Api, Input Source) input)
+    {
+        input = default;
+        return _methodInputs is not null && _methodInputs.TryDequeue(out input);
+    }
     internal bool TryReadActivation(out (TMethod Method, GenericActivation Factory, Input Source) input)
     {
         input = default;
