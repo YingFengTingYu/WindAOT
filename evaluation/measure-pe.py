@@ -139,7 +139,7 @@ dn2cpp_virtual_method_targets dn2cpp_image_interface_method_tables dn2cpp_itf_im
 dn2cpp_itf_impl_interfaces dn2cpp_itf_impl_ranges dn2cpp_itf_impl_maps dn2cpp_itf_impl_rows dn2cpp_itf_impl_image itfimpl_
 dn2cpp_virtual_method_ranges dn2cpp_virtual_method_rows dn2cpp_virtual_method_descriptions dn2cpp_virtual_method_owners
 dn2cpp_itf_owners dn2cpp_itf_methods dn2cpp_itf_rows dn2cpp_itf_bounds dn2cpp_itf_method_image
-itfspool_ arr_itfs_ itfpool_ arritfpool_ vt_ ti_arr_ ti_md_ ti_ gendef_
+itfspool_ arr_itfs_ itfpool_ arritfpool_ vt_ objops_ ti_arr_ ti_md_ ti_ gendef_
 md_record_refl_ md_record_methtab_ md_record_ctortab_ md_record_fldtab_
 md_record_proptab_ md_record_parmpool_ md_record_ md_native_ md_ptr_ md_name_
 md_extents md_extent_groups md_method_shapes dn2cpp_metadata_blocks bindsig_
@@ -379,7 +379,7 @@ def main():
     parser.add_argument("image", type=Path)
     parser.add_argument("--map", type=Path, help="Matching MSVC LINK /MAP file")
     parser.add_argument("--stride", action="append", default=[], metavar="FAMILY=SIZE",
-                        help="Known record width in bytes, e.g. ti_=144 for a matching x64 build")
+                        help="Known record width in bytes, e.g. ti_=128 or objops_=24 for a matching x64 build")
     parser.add_argument("--code", action="store_true", help="Also estimate .text spans from LINK function symbols")
     args = parser.parse_args()
     if args.code and not args.map:

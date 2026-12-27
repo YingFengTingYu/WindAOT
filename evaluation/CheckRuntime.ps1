@@ -11,7 +11,8 @@ param(
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','TypeGuards','JsonCollections',
+        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
+        'TypeGuards','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
 )
 $ErrorActionPreference = 'Stop'
@@ -100,6 +101,33 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($counts.walks -ne 2 -or $counts.entries -ne 12) {
             throw "Unexpected structural walks or boxed entries for Stamp<T>."
         }
+        # A shared override row cannot name a private thunk in another unit.
+        # Stamp<T> shares field walks, but keeps the exact unboxing guards.
+        $bindings = @{}
+        foreach ($source in $sources) {
+            $localRows = @{}
+            foreach ($line in [IO.File]::ReadLines($source)) {
+                if ($line -cmatch '^static const Dn2CppObjectOverrides (objops_\d+) = \{ (.*) \};$') {
+                    if ($Matches[2] -ceq 'nullptr, nullptr, nullptr') { throw 'Unexpected empty override row.' }
+                    $localRows.Add($Matches[1], $Matches[2])
+                } elseif ($line -cmatch '^const Dn2CppTypeInfo ti_(Key|Other|Stamp_\w+) = \{ (?:[^,]+, ){4}&(objops_\d+), ') {
+                    $owner = $Matches[1]
+                    $row = $Matches[2]
+                    if (!$localRows.ContainsKey($row)) { throw "Missing local override row for $owner." }
+                    if ($owner.StartsWith('Stamp_') -and
+                        $localRows[$row] -cne "nullptr, &ghthunk_$owner, &eqthunk_$owner") {
+                        throw "Incorrect boxed overrides for $owner."
+                    }
+                    $bindings.Add($owner, @{ unit=$source; symbol=$row; targets=$localRows[$row] })
+                }
+            }
+        }
+        if ($bindings.Count -ne 8 -or !$bindings.Key -or !$bindings.Other -or
+            $bindings.Key.targets -cne $bindings.Other.targets -or
+            ($bindings.Key.unit -eq $bindings.Other.unit -and $bindings.Key.symbol -cne $bindings.Other.symbol)) {
+            throw 'Expected six Stamp<T> rows and shared inherited overrides within a unit.'
+        }
+        $counts.overrideOwners = $bindings.Count
     } elseif ($Name -eq 'GenericOwners') {
         $expected = @{ Outer=12; Next=18; Argument=18; Second=18 }
         $counts.Build = @(Select-String -LiteralPath $header -Pattern '^[^/\s].* Builder_Build_Tis\w+\(.*\);$').Count

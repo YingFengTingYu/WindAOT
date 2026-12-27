@@ -797,11 +797,28 @@ internal sealed partial class CppEmitter
             internal readonly Dictionary<(string Slots, int First, int Count), string> Vtables = new();
             internal readonly Dictionary<(ConstraintRecipeUse, ConstraintRecipeForm, string), string> ConstraintRecipes = new();
             internal readonly Dictionary<string, string> NestedTypeTables = new(StringComparer.Ordinal);
+            internal readonly Dictionary<(string ToStringFn, string HashFn, string EqualsFn), string> ObjectOverrides = new();
 
             internal MetadataUnit(int number) => Number = number;
         }
 
         private MetadataUnit _unit = new(0);
+
+        private string RenderObjectOverrides(string toString, string hash = "nullptr", string equals = "nullptr")
+        {
+            if (toString == "nullptr" && hash == "nullptr" && equals == "nullptr")
+                return "nullptr";
+            // Box-adjusting thunks may be static. Reuse only the same three
+            // expressions in the current translation unit, never just a signature.
+            var key = (toString, hash, equals);
+            if (!_unit.ObjectOverrides.TryGetValue(key, out var row))
+            {
+                row = _e.StorageLabel("objops_");
+                _sb.AppendLine($"static const Dn2CppObjectOverrides {row} = {{ {toString}, {hash}, {equals} }};");
+                _unit.ObjectOverrides.Add(key, row);
+            }
+            return "&" + row;
+        }
 
         // The grouped instantiations whose rgctx_ table was emitted (shared
         // generics), read by RenderTypeInfo to wire the type-info's trailing
@@ -1805,7 +1822,7 @@ internal sealed partial class CppEmitter
                     Name = _e.UseStructuralTypeNames && genericCount > 0 ? null : displayName,
                     Base = baseExpr, InstanceSize = size,
                     Interfaces = interfaces, InterfaceCount = interfaceCount,
-                    ToStringFn = toString, HashFn = getHash, EqualsFn = equals, Flags = flags,
+                    Flags = flags,
                     GenericDef = genericDef, GenericArgs = genericArgs, GenericArgCount = genericCount,
                     Methods = helperTable?.Expr ?? "nullptr", MethodCount = helperTable?.Count ?? 0,
                     Ctors = helperConstructors?.Expr ?? "nullptr", CtorCount = helperConstructors?.Count ?? 0,
@@ -1820,9 +1837,10 @@ internal sealed partial class CppEmitter
                 if (c.IntrinsicCppName == "Dn2CppYieldAwaiter")
                 {
                     // YieldAwaitable and its nested awaiter share storage but declare different initializers.
-                    metadata.HashFn = "&dn2cpp_empty_valuetype_hash";
-                    metadata.EqualsFn = "&dn2cpp_empty_valuetype_equals";
+                    getHash = "&dn2cpp_empty_valuetype_hash";
+                    equals = "&dn2cpp_empty_valuetype_equals";
                 }
+                metadata.ObjectOverrides = RenderObjectOverrides(toString, getHash, equals);
                 _e.EmitTypeInfo(_sb, c.CppTypeInfoName, metadata, writable: _e._signatureTemplateTargets.Contains(c));
             }
         }
@@ -2008,7 +2026,7 @@ internal sealed partial class CppEmitter
                 _e.EmitTypeInfo(_sb, en.CppTypeInfoName, new TypeMetadata {
                     Native = _e._metadataNativeRows,
                     Name = Compilation.ReflectionTypeName(en), Base = "&dn2cpp_enum_type",
-                    InstanceSize = enSize, ToStringFn = toStr, Flags = enFlags, Fields = fldExpr, FieldCount = fldCount,
+                    InstanceSize = enSize, ObjectOverrides = RenderObjectOverrides(toStr), Flags = enFlags, Fields = fldExpr, FieldCount = fldCount,
                     CustomAttrs = enumAttrs.Expr, CustomAttrCount = enumAttrs.Count,
                     EnumUnderlying = underlying, EnumMembers = membersExpr, EnumMemberCount = ordered.Count,
                     AssemblyName = string.IsNullOrEmpty(en.Module.AssemblyName) ? null : en.Module.AssemblyName, TypeObjectOwner = _e.TypeInfoRef(en, "enum Type companion"), IlAttrs = unchecked((uint)enIlAttrs), MetadataToken = enToken,
@@ -3096,14 +3114,14 @@ internal sealed partial class CppEmitter
                 var gargs = gvm.Context.MethodArgs;
                 int token = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(gvm.Handle);
                 entries.Add($"    {{ {{ {_e.TypeInfoRef(gvm.DeclaringClass, "generic virtual row dispatch owner")}, "
-                    + $"{token}, {gargs.Length}, {TypeArgumentVector(gargs)}, true, "
+                    + $"{token}, {gargs.Length}, {TypeArgumentVector(gargs)}, "
                     + $"{targetCount}, {(targetCount > 0 ? targetsExpr : "nullptr")} }}, (void*)&{name}, "
                     + $"{(disp.Strips ? "true" : "false")}, {stripped.Count}, "
                     + $"{(stripped.Count > 0 ? strippedExpr : "nullptr")} }},");
                 _e._reflectedGvmDispatchers.Add(name);
             }
             if (entries.Count == 0)
-                entries.Add("    { { nullptr, 0, 0, nullptr, false, 0, nullptr }, nullptr, false },");
+                entries.Add("    {},");
             _sb.AppendLine("// ---- generic virtual row dispatch ----");
             _sb.AppendLine("extern const Dn2CppGvmRowDispatch dn2cpp_gvm_row_dispatch[] = {");
             foreach (var entry in entries)
@@ -5439,7 +5457,7 @@ internal sealed partial class CppEmitter
                 Native = _e._metadataNativeRows,
                 Name = typeName, Base = baseExpr,
                 InstanceSize = $"(int32_t)sizeof({cls.CppStructName})", Vtable = vt, Interfaces = itfs, InterfaceCount = interfaceCount,
-                ToStringFn = toStr, HashFn = getHash, EqualsFn = equals, Flags = flags,
+                ObjectOverrides = RenderObjectOverrides(toStr, getHash, equals), Flags = flags,
                 Fields = fieldsExpr, FieldCount = fieldCount, Methods = methodsExpr, MethodCount = methodCount,
                 Ctors = ctorsExpr, CtorCount = ctorCount, Props = propsExpr, PropCount = propCount,
                 Events = eventsExpr, EventCount = eventCount,

@@ -2388,9 +2388,7 @@ Dn2CppInterpImage* dn2cpp_patch_load(const void* blobPtr, size_t len)
             ti->instanceSize = static_cast<int32_t>(size);
             ti->vtable = base->vtable;
             ti->interfaces = dn2cpp_type_interfaces(base, &ti->interfaceCount);
-            ti->tostring = base->tostring;
-            ti->gethashcode = base->gethashcode;
-            ti->equals = base->equals;
+            ti->objectOverrides = base->objectOverrides;
             ti->set_finalizer(base->finalizer());
             wire_patch_type_object(ti);
             if (bt.vtableDescOff != DN2CPP_BPI_REF_NONE)

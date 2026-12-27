@@ -109,7 +109,7 @@ internal sealed partial class CppEmitter
         internal bool Native;
         internal string? Name = "";
         internal string Base = "nullptr", Vtable = "nullptr", Interfaces = "nullptr";
-        internal string ToStringFn = "nullptr", HashFn = "nullptr", EqualsFn = "nullptr";
+        internal string ObjectOverrides = "nullptr";
         internal string GenericDef = "nullptr", GenericArgs = "nullptr", EnumUnderlying = "nullptr", ElementType = "nullptr";
         internal string FinalizeFn = "nullptr", Rgctx = "nullptr";
         internal string? TypeObjectOwner;
@@ -191,7 +191,7 @@ internal sealed partial class CppEmitter
             enumOrFinalizer = $"Dn2CppEnumOrFinalizer::for_enum({data.EnumUnderlying})";
         }
         string[] hot = {
-            data.Name is null ? "nullptr" : InternMetadataName(data.Name), data.Base, data.Vtable, data.Interfaces, data.ToStringFn, data.HashFn, data.EqualsFn,
+            data.Name is null ? "nullptr" : InternMetadataName(data.Name), data.Base, data.Vtable, data.Interfaces, data.ObjectOverrides,
             data.GenericDef, data.GenericArgs, enumOrFinalizer, data.ElementType, data.Rgctx, typeObject,
             data.InstanceSize, data.InterfaceCount.ToString(), data.Flags, data.GenericArgCount.ToString(), data.ArrayRank.ToString(), data.VarianceMask.ToString(),
             coldHandle,

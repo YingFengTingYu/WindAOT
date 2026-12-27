@@ -609,6 +609,20 @@ private:
     friend struct Dn2CppTypeInfo;
 };
 
+// The three Object virtuals share a read-only row only when their exact
+// dispatch targets match. A null row means all three use the runtime fallback.
+// Finalization remains independent, including for interpreter-owned types.
+struct Dn2CppObjectOverrides
+{
+    using ToString = Dn2CppString* (*)(Dn2CppObject*);
+    using GetHashCode = int32_t (*)(Dn2CppObject*);
+    using Equals = int32_t (*)(Dn2CppObject*, Dn2CppObject*);
+
+    ToString tostring;
+    GetHashCode gethashcode;
+    Equals equals;
+};
+
 // Dispatch and allocation paths read this fixed metadata without decoding.
 struct Dn2CppTypeInfo
 {
@@ -618,9 +632,7 @@ struct Dn2CppTypeInfo
     const Dn2CppTypeInfo* base;
     const void** vtable;
     const Dn2CppInterfaceEntry* interfaces;
-    Dn2CppString* (*tostring)(Dn2CppObject*);
-    int32_t (*gethashcode)(Dn2CppObject*);
-    int32_t (*equals)(Dn2CppObject*, Dn2CppObject*);
+    const Dn2CppObjectOverrides* objectOverrides;
     // Closed instantiations name their definition; open definitions point at self.
     const Dn2CppTypeInfo* genericDef;
     const Dn2CppTypeInfo* const* genericArgs;
@@ -646,12 +658,32 @@ struct Dn2CppTypeInfo
         return reflectionData != nullptr ? *reflectionData : dn2cpp_empty_type_reflection;
     }
 
+    Dn2CppObjectOverrides::ToString tostring_override() const
+    {
+        return objectOverrides != nullptr ? objectOverrides->tostring : nullptr;
+    }
+    Dn2CppObjectOverrides::GetHashCode gethashcode_override() const
+    {
+        return objectOverrides != nullptr ? objectOverrides->gethashcode : nullptr;
+    }
+    Dn2CppObjectOverrides::Equals equals_override() const
+    {
+        return objectOverrides != nullptr ? objectOverrides->equals : nullptr;
+    }
+
     inline const Dn2CppTypeInfo* enum_underlying() const;
     inline Dn2CppEnumOrFinalizer::Finalizer finalizer() const;
     inline void set_finalizer(Dn2CppEnumOrFinalizer::Finalizer fn);
 };
-static_assert(sizeof(void*) != 8 || sizeof(Dn2CppTypeInfo) <= 144,
-    "The direct type metadata must fit in 144 bytes on 64-bit targets.");
+static_assert(sizeof(void*) != 8 || sizeof(Dn2CppTypeInfo) <= 128,
+    "The direct type metadata must fit in 128 bytes on 64-bit targets.");
+static_assert(sizeof(void*) != 4 || sizeof(Dn2CppTypeInfo) <= 76,
+    "The direct type metadata must fit in 76 bytes on 32-bit targets.");
+static_assert(std::is_standard_layout<Dn2CppObjectOverrides>::value
+    && std::is_trivially_copyable<Dn2CppObjectOverrides>::value,
+    "Object overrides must remain a plain table of function pointers.");
+static_assert(std::is_trivially_copyable<Dn2CppTypeInfo>::value,
+    "Runtime-owned types copy the complete metadata record.");
 
 // Dn2CppTypeInfo::varianceOrDateFormat, 2 bits per type parameter.
 #define DN2CPP_VAR_NONE 0
@@ -666,8 +698,8 @@ static_assert(sizeof(void*) != 8 || sizeof(Dn2CppTypeInfo) <= 144,
 // zero-filled fields. Constant initialization: usable for const (.rodata) tis.
 constexpr Dn2CppTypeInfo dn2cpp_ti_with_typeobject(Dn2CppTypeInfo ti, const Dn2CppType* ty)
 {
-    return Dn2CppTypeInfo{ ti.name, ti.base, ti.vtable, ti.interfaces, ti.tostring,
-        ti.gethashcode, ti.equals, ti.genericDef, ti.genericArgs, ti.enumOrFinalizer,
+    return Dn2CppTypeInfo{ ti.name, ti.base, ti.vtable, ti.interfaces, ti.objectOverrides,
+        ti.genericDef, ti.genericArgs, ti.enumOrFinalizer,
         ti.elementType, ti.rgctx, ty, ti.instanceSize, ti.interfaceCount, ti.flags,
         ti.genericArgCount, ti.arrayRank, ti.varianceOrDateFormat, ti.reflectionData };
 }
@@ -1368,7 +1400,7 @@ void dn2cpp_set_missing_value_factory(const Dn2CppTypeInfo* type, Dn2CppObject* 
 // type, so a pointer to it has one identity.
 constexpr Dn2CppTypeInfo dn2cpp_pointee_type_info(const char* name, bool valueType = false)
 {
-    return Dn2CppTypeInfo{ name, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+    return Dn2CppTypeInfo{ name, nullptr, nullptr, nullptr, nullptr,
         nullptr, nullptr, {}, nullptr, nullptr, {}, 0, 0,
         DN2CPP_TF_SEALED | (valueType ? DN2CPP_TF_VALUETYPE : 0), 0, 0, 0, {} };
 }
@@ -1845,14 +1877,29 @@ struct Dn2CppGvmMethodTarget
     Dn2CppInterfaceMethodTarget method;
 };
 
+// A reflected GVM always binds a virtual method. It does not need a delegate's
+// selected-target list or interface slot. Keep these image rows aggregates:
+// a constructor here can cause one dynamic initializer per entry on MSVC.
+struct Dn2CppGvmRowIdentity
+{
+    const Dn2CppTypeInfo* declaringType;
+    int32_t metadataToken;
+    int32_t genericArgCount;
+    const Dn2CppTypeInfo* const* genericArgs;
+    int32_t targetCount;
+    const Dn2CppDelegateMethodTarget* targets;
+};
 struct Dn2CppGvmRowDispatch
 {
-    Dn2CppDelegateMethodIdentity identity;
+    Dn2CppGvmRowIdentity identity;
     void* dispatcher;
     bool strips;
     int32_t strippedTargetCount;
     const Dn2CppGvmMethodTarget* strippedTargets;
 };
+static_assert(std::is_trivial<Dn2CppGvmRowDispatch>::value
+    && std::is_standard_layout<Dn2CppGvmRowDispatch>::value,
+    "The image GVM table must remain plain data.");
 extern const Dn2CppGvmRowDispatch dn2cpp_gvm_row_dispatch[];
 extern const int32_t dn2cpp_gvm_row_dispatch_count;
 // Whether a callvirt of the row selects the receiver's override through a
@@ -7312,7 +7359,19 @@ int32_t dn2cpp_search_values_index_of_any_str(const char16_t* span, int32_t n, c
 // throws NullReferenceException on null and then shares this body. The full
 // two-caller invariant is written out at the definition.
 Dn2CppString* dn2cpp_object_tostring(Dn2CppObject* obj);
-Dn2CppString* dn2cpp_object_tostring_virtual(Dn2CppObject* obj);
+// Keep the hot override lookup visible at the call site. The common formatter
+// and value-type fallbacks stay out of line. Both virtual and delegate calls
+// still use one entry with external linkage.
+Dn2CppString* dn2cpp_object_tostring_fallback(Dn2CppObject* obj);
+inline Dn2CppString* dn2cpp_object_tostring_virtual(Dn2CppObject* obj)
+{
+    if (obj == nullptr)
+        dn2cpp_throw_null_reference();
+    const auto* t = obj->type;
+    if (auto fn = t != nullptr ? t->tostring_override() : nullptr)
+        return fn(obj);
+    return dn2cpp_object_tostring_fallback(obj);
+}
 // Object.ToString's own body for a non-virtual call (a base.ToString() inside an
 // override): the type name, never the type's tostring slot. Null throws.
 Dn2CppString* dn2cpp_object_tostring_nonvirtual(Dn2CppObject* obj);
@@ -7332,7 +7391,16 @@ inline int32_t dn2cpp_object_hashcode(Dn2CppObject* obj)
 // runtime type wires a `gethashcode`/`equals` override, call it; otherwise fall
 // back to .NET's defaults — an identity hash derived from the object pointer, and
 // reference equality. Null-safe (a null hashes to 0; equals is null-aware).
-int32_t dn2cpp_object_gethashcode(Dn2CppObject* obj);
+int32_t dn2cpp_object_gethashcode_fallback(Dn2CppObject* obj);
+inline int32_t dn2cpp_object_gethashcode(Dn2CppObject* obj)
+{
+    if (obj == nullptr)
+        return 0;
+    const auto* t = obj->type;
+    if (auto fn = t != nullptr ? t->gethashcode_override() : nullptr)
+        return fn(obj);
+    return dn2cpp_object_gethashcode_fallback(obj);
+}
 // Object.MemberwiseClone — shallow copy of a fixed-size instance (class or boxed
 // value type); fails on variable-size objects (string/array), whose managed
 // Clone paths never call it.
@@ -7342,7 +7410,7 @@ int32_t dn2cpp_object_equals(Dn2CppObject* a, Dn2CppObject* b);
 // receiver, and a wired override answers every argument, the receiver itself and
 // null included, where dn2cpp_object_equals (static Object.Equals) answers those
 // first. So every `equals` slot accepts a null argument.
-int32_t dn2cpp_object_equals_virtual(Dn2CppObject* self, Dn2CppObject* other);
+inline int32_t dn2cpp_object_equals_virtual(Dn2CppObject* self, Dn2CppObject* other);
 int32_t dn2cpp_object_equals_nonvirtual(Dn2CppObject* self, Dn2CppObject* other);
 // Non-generic Array search has a null fast path only for reference arrays.
 // A boxed value with no emitted Equals slot must fail explicitly rather than
@@ -8093,6 +8161,14 @@ inline T* dn2cpp_null_check(T* obj)
         dn2cpp_throw_null_reference();
 #endif
     return obj;
+}
+
+inline int32_t dn2cpp_object_equals_virtual(Dn2CppObject* self, Dn2CppObject* other)
+{
+    const auto* t = dn2cpp_null_check(self)->type;
+    if (auto fn = t != nullptr ? t->equals_override() : nullptr)
+        return fn(self, other);
+    return dn2cpp_object_equals(self, other);
 }
 
 // The integer div/rem guards. Real .NET: `1/0`, `1%0` and `1u/0u` all raise
