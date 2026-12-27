@@ -2266,6 +2266,7 @@ internal sealed partial class CppEmitter
             EmitDelegateCloneBinding();
             EmitGvmRowDispatch();
             EmitVirtualMethodTargets();
+            EmitInterfaceTargetImage();
             _e.EmitInterfaceMethodTables(_o);
             EmitAmbiguousBindings();
 
@@ -3694,6 +3695,7 @@ internal sealed partial class CppEmitter
             // the emission whose initializer is byte-identical.
             var slotSyms = new Dictionary<ClassInfo, string>();
             var targetSyms = new Dictionary<ClassInfo, string>();
+            bool keepTargets = _c.ReflectionInvokeUsed || _c.ReadsDelegateMethod || _c.NeedsReflectionDelegateBind;
             // A receiver whose member rows reflection trimming strips states which class slot
             // implements each slot of a kept interface, which is what reflection-bound
             // delegates over it compare (Dn2CppItfImplSlots); a stripped interface has no
@@ -3712,8 +3714,8 @@ internal sealed partial class CppEmitter
                     continue;
                 }
                 var slots = new List<string>();
-                var targets = new List<string>();
                 var ims = itf.Methods.ToList();
+                var targets = keepTargets && ims.Count > 0 ? new MethodInfo?[ims.Count] : null;
                 int[]? implSlots = recordImplSlots && _c.KeepsReflectionMetadata(itf)
                     ? Enumerable.Repeat(-1, ims.Count).ToArray()
                     : null;
@@ -3724,12 +3726,10 @@ internal sealed partial class CppEmitter
                     // e.g. a boxed primitive's corlib ClassInfo gets a full interface table
                     // but IntPtr has no concrete IBinaryInteger.DivRem.
                     var impl = _c.ResolveItfImplOrNull(cls, im, out bool ambiguous);
-                    targets.Add(!ambiguous && impl is not null
+                    if (targets is not null && !ambiguous && impl is not null
                         && !_e.SkipsCanonicalMetadata(impl.DeclaringClass)
-                        && _e.TypeInfoSymbolDefined(impl.DeclaringClass.CppTypeInfoName)
-                        ? $"{{ {_e.TypeInfoRef(impl.DeclaringClass, "interface selected method owner")}, {DelegateIdentityToken(impl)}, {{ }}, "
-                            + $"{CppStringLiteral(impl.Name)}, {(_c.IsPreservableTemplateRow(impl) ? 1 : 0)} }}"
-                        : "{ nullptr, 0 }");
+                        && _e.TypeInfoSymbolDefined(impl.DeclaringClass.CppTypeInfoName))
+                        targets[i] = impl;
                     if (recordRenamed && !ambiguous && impl is { IsStatic: false } && !impl.DeclaringClass.IsInterface
                         && im.IsVirtual && im.Signature.GenericParameterCount == 0
                         && RenamesSlot(impl.Name, im.Name) && _c.Reachable.Contains(impl))
@@ -3823,13 +3823,8 @@ internal sealed partial class CppEmitter
                     _itfPools[slotsInit] = tn;
                     slotSyms[itf] = tn;
                 }
-                if ((_c.ReflectionInvokeUsed || _c.ReadsDelegateMethod || _c.NeedsReflectionDelegateBind) && targets.Count > 0)
-                {
-                    string targetSymbol = _e.HotUpdateBase
-                        ? $"itfmethods_{cls.CppName}_{itf.CppName}" : _e.StorageLabel("itfmethods_");
-                    _sb.AppendLine($"static const Dn2CppInterfaceMethodTarget {targetSymbol}[] = {{ {string.Join(", ", targets)} }};");
-                    targetSyms[itf] = targetSymbol;
-                }
+                if (targets is not null)
+                    targetSyms[itf] = RecordInterfaceTargets(cls, itf, targets);
                 // A missing row already reads as no class slot.
                 if (implSlots is not null && implSlots.Any(slot => slot >= 0))
                     _e._itfImplSlotRows.Add((cls, itf, implSlots));
@@ -3856,7 +3851,8 @@ internal sealed partial class CppEmitter
                             slotSyms[itf], targetSyms.GetValueOrDefault(itf, "nullptr")));
             }
             _itfRowCounts[cls] = entries.Count;
-            InternItfEntryTable(cls, string.Join(", ", entries.Select(e => e.Row)), InterfaceTargetsInitializer(entries));
+            InternItfEntryTable(cls, string.Join(", ", entries.Select(e => e.Row)),
+                InterfaceTargetsInitializer(entries, indexed: !_e.HotUpdateBase));
         }
 
         // Intern byte-identical interface-entry tables across the whole
@@ -3867,7 +3863,7 @@ internal sealed partial class CppEmitter
             if (!_itfsPools.TryGetValue(key, out var pooledTab))
             {
                 pooledTab = _e.EmitInterfaceTable(_sb, $"itfspool_{_itfsPoolSeq++}", itfsInit,
-                    _itfRowCounts[cls], targets, external: true);
+                    _itfRowCounts[cls], targets, external: true, indexed: !_e.HotUpdateBase);
                 _itfsPools[key] = pooledTab;
             }
             _itfTabSyms[cls] = pooledTab;

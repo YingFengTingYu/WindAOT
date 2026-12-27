@@ -233,9 +233,11 @@ const Dn2CppInterfaceEntry* dn2cpp_type_interfaces(const Dn2CppTypeInfo* type, i
 
 static const Dn2CppInterfaceMethodTable** g_interface_method_tables = nullptr;
 static int32_t g_interface_method_table_count = 0;
+static const Dn2CppInterfaceMethodImage* g_interface_method_image = nullptr;
 static std::atomic<Dn2CppPatchInterfaceMethodResolver> g_patch_interface_method_resolver{ nullptr };
 
-void dn2cpp_set_interface_method_tables(const Dn2CppInterfaceMethodTable* tables, int32_t count)
+void dn2cpp_set_interface_method_tables(const Dn2CppInterfaceMethodTable* tables, int32_t count,
+    const Dn2CppInterfaceMethodImage* image)
 {
     if (count == 0)
         return;
@@ -245,11 +247,12 @@ void dn2cpp_set_interface_method_tables(const Dn2CppInterfaceMethodTable* tables
     std::sort(index, index + count, [](const Dn2CppInterfaceMethodTable* a, const Dn2CppInterfaceMethodTable* b) {
         return reinterpret_cast<uintptr_t>(a->entries) < reinterpret_cast<uintptr_t>(b->entries);
     });
+    g_interface_method_image = image;
     g_interface_method_tables = index;
     g_interface_method_table_count = count;
 }
 
-const Dn2CppInterfaceMethodTarget* dn2cpp_aot_interface_method_targets(const Dn2CppInterfaceEntry* row)
+static const Dn2CppInterfaceMethodTable* find_method_table(const Dn2CppInterfaceEntry* row, int32_t& index)
 {
     if (row == nullptr || g_interface_method_table_count == 0)
         return nullptr;
@@ -263,8 +266,17 @@ const Dn2CppInterfaceMethodTarget* dn2cpp_aot_interface_method_targets(const Dn2
     if (next == begin)
         return nullptr;
     const auto* table = next[-1];
-    int32_t index = dn2cpp_interface_table_index(row, table->entries, table->count);
-    return index < 0 ? nullptr : table->targets[index];
+    index = dn2cpp_interface_table_index(row, table->entries, table->count);
+    return index < 0 ? nullptr : table;
+}
+
+// Hot-update base images retain complete arrays. A patch can keep the
+// returned pointer or copy every slot into its own extended table.
+const Dn2CppInterfaceMethodTarget* dn2cpp_aot_interface_method_targets(const Dn2CppInterfaceEntry* row)
+{
+    int32_t index;
+    const auto* table = find_method_table(row, index);
+    return table != nullptr && table->targets != nullptr ? table->targets[index] : nullptr;
 }
 
 void dn2cpp_set_patch_interface_method_resolver(Dn2CppPatchInterfaceMethodResolver resolver)
@@ -272,13 +284,43 @@ void dn2cpp_set_patch_interface_method_resolver(Dn2CppPatchInterfaceMethodResolv
     g_patch_interface_method_resolver.store(resolver, std::memory_order_release);
 }
 
-const Dn2CppInterfaceMethodTarget* dn2cpp_interface_method_targets(
-    const Dn2CppTypeInfo* receiver, const Dn2CppInterfaceEntry* row)
+const Dn2CppInterfaceMethodTarget* dn2cpp_interface_method_target(
+    const Dn2CppTypeInfo* receiver, const Dn2CppInterfaceEntry* row, int32_t slot,
+    Dn2CppInterfaceMethodTarget& storage)
 {
-    if (row != nullptr && (receiver->flags & DN2CPP_TF_PATCH) != 0)
+    if (row == nullptr || slot < 0)
+        return nullptr;
+    if ((receiver->flags & DN2CPP_TF_PATCH) != 0)
         if (const auto resolver = g_patch_interface_method_resolver.load(std::memory_order_acquire))
-            return resolver(receiver, row);
-    return dn2cpp_aot_interface_method_targets(row);
+        {
+            const auto* targets = resolver(receiver, row);
+            return targets != nullptr ? &targets[slot] : nullptr;
+        }
+    int32_t index;
+    const auto* table = find_method_table(row, index);
+    if (table == nullptr)
+        return nullptr;
+    if (table->targets != nullptr)
+    {
+        const auto* targets = table->targets[index];
+        return targets != nullptr ? &targets[slot] : nullptr;
+    }
+    const auto* image = g_interface_method_image;
+    if (image == nullptr || table->ranges == nullptr)
+        return nullptr;
+    const uint32_t range = table->ranges[index];
+    if (range == 0)
+        return nullptr;
+    const uint32_t first = image->bounds[range - 1];
+    if (static_cast<uint32_t>(slot) >= image->bounds[range] - first)
+        return nullptr;
+    const auto& selected = image->rows[first + static_cast<uint32_t>(slot)];
+    if (selected.owner == 0)
+        return nullptr;
+    const auto& description = image->methods[selected.method];
+    storage = Dn2CppInterfaceMethodTarget{ image->owners[selected.owner], description.metadataToken,
+        {}, description.name, description.preservable };
+    return &storage;
 }
 
 void dn2cpp_intrinsic_set_base(Dn2CppTypeInfo* type, const Dn2CppTypeInfo* base)

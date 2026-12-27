@@ -3409,7 +3409,7 @@ internal sealed partial class CppEmitter
         foreach (string handle in _runtimeHandleObjectRows)
             sb.AppendLine($"    ({handle})->flags |= DN2CPP_TF_OBJECT_MEMBER_ROWS;");
         // Every image uses the two-word entry ABI, even if it has no cold method table.
-        sb.AppendLine($"    dn2cpp_set_interface_method_tables({(_interfaceMethodTables.Count == 0 ? "nullptr" : InterfaceMethodTablesSymbol)}, {_interfaceMethodTables.Count});");
+        sb.AppendLine($"    dn2cpp_set_interface_method_tables({(_interfaceMethodTables.Count == 0 ? "nullptr" : InterfaceMethodTablesSymbol)}, {_interfaceMethodTables.Count}, {_interfaceMethodImage});");
         if (_delegateInterfaceTargets is { } interfaceTargets)
             sb.AppendLine($"    dn2cpp_set_delegate_interface_targets({interfaceTargets.Sym}, {interfaceTargets.Count});");
         sb.AppendLine($"    dn2cpp_set_memberinfo_has_same_metadata_slot({_c.MemberMetadataDefinitionSlot()});");

@@ -6,13 +6,16 @@ internal sealed partial class CppEmitter
 {
     private (string Sym, int Count)? _runtimeInterfaceMaps;
     private const string InterfaceMethodTablesSymbol = "dn2cpp_image_interface_method_tables";
+    private string _interfaceMethodImage = "nullptr";
     private readonly List<string> _interfaceMethodTables = new();
 
     private static (string Row, string Targets) InterfaceRow(string itf, string slots, string targets) =>
         ($"{{ {itf}, {slots} }}", targets);
 
-    private static string? InterfaceTargetsInitializer(IReadOnlyList<(string Row, string Targets)> rows) =>
-        rows.Any(r => r.Targets != "nullptr") ? string.Join(", ", rows.Select(r => r.Targets)) : null;
+    private static string? InterfaceTargetsInitializer(IReadOnlyList<(string Row, string Targets)> rows,
+        bool indexed = false) =>
+        rows.Any(r => r.Targets != "nullptr")
+            ? string.Join(", ", rows.Select(r => indexed && r.Targets == "nullptr" ? "0" : r.Targets)) : null;
 
     private string EmitInterfaceTable(StringBuilder sb, string name,
         IReadOnlyList<(string Row, string Targets)> rows, bool external = false) =>
@@ -22,7 +25,7 @@ internal sealed partial class CppEmitter
     // Use a plain array if no row has method identities. Otherwise put that
     // column in the same object and publish its address for cold lookups.
     private string EmitInterfaceTable(StringBuilder sb, string name, string entries, int count,
-        string? targets, bool external)
+        string? targets, bool external, bool indexed = false)
     {
         if (targets is null)
         {
@@ -31,10 +34,13 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"{(external ? "extern" : "static")} const Dn2CppInterfaceEntry {name}[] = {{ {entries} }};");
             return name;
         }
-        string type = $"Dn2CppInterfaceTableWithMethods<{count}>";
+        string type = indexed ? $"Dn2CppInterfaceTableWithMethods<{count}, uint32_t>"
+            : $"Dn2CppInterfaceTableWithMethods<{count}>";
         _metadataHeader.AppendLine($"extern const {type} {name};");
         sb.AppendLine($"extern const {type} {name} = {{ {{ {entries} }}, {{ {targets} }} }};");
-        _interfaceMethodTables.Add($"{{ {name}.entries, {name}.targets, {count} }}");
+        _interfaceMethodTables.Add(indexed
+            ? $"{{ {name}.entries, nullptr, {count}, {name}.targets }}"
+            : $"{{ {name}.entries, {name}.targets, {count}, nullptr }}");
         return $"{name}.entries";
     }
 

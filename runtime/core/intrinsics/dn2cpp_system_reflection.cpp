@@ -6523,7 +6523,7 @@ struct Dn2CppReflectiveSlotScope
 }
 
 static const Dn2CppInterfaceMethodTarget* dn2cpp_delegate_interface_identity(
-    const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* itf, int32_t slot);
+    const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* itf, int32_t slot, Dn2CppInterfaceMethodTarget& storage);
 static const Dn2CppTypeInfo* dn2cpp_recorded_receiver(const Dn2CppTypeInfo* receiver, bool gvmCase);
 
 void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* receiver)
@@ -6545,8 +6545,9 @@ void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* rece
     {
         // The dispatch map records the selected MethodImpl even when its body or
         // reflection rows were stripped. A name match cannot identify an interface slot.
+        Dn2CppInterfaceMethodTarget storage{};
         const auto* selected = dn2cpp_delegate_interface_identity(entered->receiver,
-            row.declaringType, row.vtableSlot);
+            row.declaringType, row.vtableSlot, storage);
         if (selected != nullptr && selected->declaringType != nullptr)
         {
             owner = dn2cpp_invoke_declaring(selected->declaringType, entered->receiver);
@@ -8294,7 +8295,7 @@ void dn2cpp_set_delegate_interface_targets(const Dn2CppDelegateInterfaceTarget* 
 }
 
 static const Dn2CppInterfaceMethodTarget* dn2cpp_delegate_interface_identity(
-    const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* itf, int32_t slot)
+    const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* itf, int32_t slot, Dn2CppInterfaceMethodTarget& storage)
 {
     if (slot < 0)
         return nullptr;
@@ -8308,9 +8309,9 @@ static const Dn2CppInterfaceMethodTarget* dn2cpp_delegate_interface_identity(
                 return &candidate.target;
         }
     const auto* entry = dn2cpp_dispatch_interface_row_of(receiver, itf);
-    const auto* targets = dn2cpp_interface_method_targets(receiver, entry);
-    if (targets != nullptr && targets[slot].declaringType != nullptr)
-        return &targets[slot];
+    const auto* target = dn2cpp_interface_method_target(receiver, entry, slot, storage);
+    if (target != nullptr && target->declaringType != nullptr)
+        return target;
     for (int32_t i = 0; i < g_delegate_interface_target_count; ++i)
     {
         const auto& candidate = g_delegate_interface_targets[i];
@@ -8594,7 +8595,8 @@ bool dn2cpp_delegate_selected_key(const Dn2CppDelegateMethodIdentity* identity,
     }
     if (owner != nullptr && (owner->flags & DN2CPP_TF_INTERFACE) != 0 && identity->interfaceSlot >= 0)
     {
-        if (const auto* selected = dn2cpp_delegate_interface_identity(receiver, owner, identity->interfaceSlot))
+        Dn2CppInterfaceMethodTarget storage{};
+        if (const auto* selected = dn2cpp_delegate_interface_identity(receiver, owner, identity->interfaceSlot, storage))
         {
             owner = dn2cpp_invoke_declaring(selected->declaringType, receiver);
             token = selected->metadataToken;
@@ -8817,7 +8819,8 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_interface_provenan
     const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* owner, int32_t slot,
     int32_t argc, const Dn2CppTypeInfo* const* args)
 {
-    const auto* selected = dn2cpp_delegate_interface_identity(receiver, owner, slot);
+    Dn2CppInterfaceMethodTarget storage{};
+    const auto* selected = dn2cpp_delegate_interface_identity(receiver, owner, slot, storage);
     if (selected == nullptr)
         return {};
     const auto& target = *selected;

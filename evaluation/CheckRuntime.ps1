@@ -10,7 +10,8 @@ param(
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
-        'GenericOwners','DispatchReachability','DispatchFamilies','SyntheticProbe','JsonCollections','WindowsRuntime','WindowsInterop','WindowsPipes')
+        'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','SyntheticProbe','JsonCollections',
+        'WindowsRuntime','WindowsInterop','WindowsPipes')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -43,6 +44,15 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($counts.readBodies -le 0 -or $counts.readBodies -ge 264 -or
             $counts.selectors -le 0 -or $counts.selectors -ge $counts.switches) {
             throw 'Generic receiver code or the receiver selector was not shared.'
+        }
+    } elseif ($Name -eq 'InterfaceColdProbe') {
+        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        $counts.indexedMaps = @(Select-String -LiteralPath $sources -Pattern 'Dn2CppInterfaceTableWithMethods<\d+, uint32_t> itfspool_\d+ =').Count
+        $counts.arrayMaps = @(Select-String -LiteralPath $sources -Pattern 'Dn2CppInterfaceMethodTarget arr_itf_methods_\w+\[\] =').Count
+        $counts.bounds = @(Select-String -LiteralPath $sources -SimpleMatch 'dn2cpp_itf_bounds[] =').Count
+        if (!$counts.indexedMaps -or !$counts.arrayMaps -or $counts.bounds -ne 1 -or
+            (Select-String -LiteralPath $sources -SimpleMatch 'static const Dn2CppInterfaceMethodTarget itfmethods_' -Quiet)) {
+            throw 'Expected indexed class identities and direct array metadata.'
         }
     } elseif ($Name -eq 'SyntheticProbe') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName

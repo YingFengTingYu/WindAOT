@@ -374,11 +374,11 @@ static_assert(sizeof(Dn2CppInterfaceEntry) == 2 * sizeof(void*), "unexpected nat
 // Only emitted maps with method identities have a companion column. Keep it in
 // the same object so identical-data folding cannot alias equal dispatch rows
 // whose selected method identities differ.
-template <size_t N>
+template <size_t N, typename Target = const Dn2CppInterfaceMethodTarget*>
 struct Dn2CppInterfaceTableWithMethods
 {
     Dn2CppInterfaceEntry entries[N];
-    const Dn2CppInterfaceMethodTarget* targets[N];
+    Target targets[N];
 };
 
 struct Dn2CppInterfaceMethodTable
@@ -386,6 +386,29 @@ struct Dn2CppInterfaceMethodTable
     const Dn2CppInterfaceEntry* entries;
     const Dn2CppInterfaceMethodTarget* const* targets;
     int32_t count;
+    // One-based IDs. The index belongs to this exact dispatch table.
+    const uint32_t* ranges;
+};
+
+struct Dn2CppInterfaceMethodRow
+{
+    uint32_t owner; // zero marks an unimplemented or ambiguous slot
+    uint32_t method;
+};
+
+struct Dn2CppInterfaceMethodDescription
+{
+    const char* name;
+    int32_t metadataToken;
+    uint8_t preservable;
+};
+
+struct Dn2CppInterfaceMethodImage
+{
+    const Dn2CppTypeInfo* const* owners;
+    const Dn2CppInterfaceMethodDescription* methods;
+    const Dn2CppInterfaceMethodRow* rows;
+    const uint32_t* bounds;
 };
 
 // Test membership without subtracting pointers to unrelated tables.
@@ -3603,13 +3626,15 @@ void dn2cpp_set_runtime_interface_maps(const Dn2CppRelationRows* sets, int32_t c
 const Dn2CppInterfaceEntry* dn2cpp_type_interfaces(const Dn2CppTypeInfo* type, int32_t* count);
 // Cold identity lookup uses the actual selected row, never the requested interface
 // or pooled executable slot table. The generated image installs its tables at init.
-void dn2cpp_set_interface_method_tables(const Dn2CppInterfaceMethodTable* tables, int32_t count);
+void dn2cpp_set_interface_method_tables(const Dn2CppInterfaceMethodTable* tables, int32_t count,
+    const Dn2CppInterfaceMethodImage* image);
 const Dn2CppInterfaceMethodTarget* dn2cpp_aot_interface_method_targets(const Dn2CppInterfaceEntry* row);
 using Dn2CppPatchInterfaceMethodResolver = const Dn2CppInterfaceMethodTarget*(*)(
     const Dn2CppTypeInfo*, const Dn2CppInterfaceEntry*);
 void dn2cpp_set_patch_interface_method_resolver(Dn2CppPatchInterfaceMethodResolver resolver);
-const Dn2CppInterfaceMethodTarget* dn2cpp_interface_method_targets(
-    const Dn2CppTypeInfo* receiver, const Dn2CppInterfaceEntry* row);
+const Dn2CppInterfaceMethodTarget* dn2cpp_interface_method_target(
+    const Dn2CppTypeInfo* receiver, const Dn2CppInterfaceEntry* row, int32_t slot,
+    Dn2CppInterfaceMethodTarget& storage);
 // Installs an interface-dispatch map onto an INTRINSIC type's runtime-owned type-info.
 // An intrinsic type has no per-class emitted type-info to carry a map, so without this
 // every interface mouth — `using (…)`, an interface-typed local, an isinst/castclass —
