@@ -6,6 +6,18 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private bool TryThreadPoolIdentityRead(FieldInfo field)
+    {
+        if (!CoreIntrinsics.IsThreadPoolIdentityGetter(_method)) return false;
+        if (field.DeclaringClass != _method.DeclaringClass || field.Attributes != System.Reflection.FieldAttributes.Private
+            || field.IsThreadStatic || field.Name is not ("_isDead" or "_isThreadPool")
+            || field.Type is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean, IsCanonPlaceholder: false })
+            throw new NotSupportedException("Thread.IsThreadPoolThread requires its exact CoreLib storage");
+        string read = field.Name == "_isDead" ? "dn2cpp_thread_is_dead" : "dn2cpp_thread_pool_flag";
+        Push(StackKind.I4, "int32_t", $"{read}({Cast(Pop(), "Dn2CppThread*")})");
+        return true;
+    }
+
     // Only the storage is native: CoreLib still performs its volatile reads,
     // interlocked increment, zero skip and compare-exchange on these locations.
     private bool TryTaskSchedulerIdStorage(FieldInfo field, ILOpCode op)

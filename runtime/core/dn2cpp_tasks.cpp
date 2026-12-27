@@ -5209,16 +5209,20 @@ struct Dn2CppThreadSync
     bool done = false;
 };
 
+// Pool membership is a property of the target thread, independent of the
+// mutable IsBackground flag and of the thread observing it.
+enum class Dn2CppThreadLife : int32_t { Unstarted, Running, PoolWorker, Stopped };
+
 struct Dn2CppThread : Dn2CppObject
 {
     Dn2CppObject* start;   // ThreadStart (no-arg) / ParameterizedThreadStart (object) delegate
     Dn2CppObject* arg;     // Start(object) payload — held here so the GC keeps it alive
     void* handle;          // std::thread* (native heap; not a GC pointer)
-    void* sync;            // Dn2CppThreadSync*: null until Start; a materialized thread's never signals
+    void* sync;            // Dn2CppThreadSync*: null until Start or native attachment
     Dn2CppString* name;
     int32_t managedId;
-    int32_t isBackground;
-    int32_t alive;         // advisory (IsAlive); set 1 in the trampoline, 0 on exit
+    std::atomic<int32_t> isBackground{0};
+    std::atomic<Dn2CppThreadLife> life{Dn2CppThreadLife::Unstarted};
     int32_t parameterized; // built over a ParameterizedThreadStart
     int32_t priorityDelta; // zero-initialized Normal, protected by g_thread_start_mtx
     int32_t apartment;     // zero until an STA (1) or MTA (2) is requested
@@ -5227,6 +5231,7 @@ struct Dn2CppThread : Dn2CppObject
 // Mark the thread complete and wake any timed Join waiting on it.
 static void dn2cpp_thread_signal_done(Dn2CppThread* t)
 {
+    t->life.store(Dn2CppThreadLife::Stopped, std::memory_order_release);
     auto* s = static_cast<Dn2CppThreadSync*>(t->sync);
     if (s == nullptr)
         return;
@@ -5321,7 +5326,7 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
     Dn2CppGCThread guard;        // register this thread with the GC for its lifetime
     g_current_thread = t;        // Thread.CurrentThread inside the body
     t_on_user_thread = true;     // this thread is its own deadlock-test exemption
-    t->alive = 1;
+    t->life.store(Dn2CppThreadLife::Running, std::memory_order_release);
     try
     {
 #ifdef _WIN32
@@ -5352,11 +5357,9 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
     catch (const Dn2CppException& exception)
     {
         // An unhandled exception on a thread terminates the process in .NET.
-        t->alive = 0;
         dn2cpp_thread_signal_done(t); // release any timed Join before we bail out
         dn2cpp_abort_unhandled_exception(exception.obj);
     }
-    t->alive = 0;
     dn2cpp_thread_signal_done(t);
     // Publish the Join handoff before this thread leaves the settler set.
     dn2cpp_principal_left(g_live_user_threads);
@@ -5368,7 +5371,7 @@ Dn2CppThread* dn2cpp_thread_new(Dn2CppObject* start, int32_t parameterized, int3
         dn2cpp_throw_argument_null_param("start");
     if (maxStackSize < 0)
         dn2cpp_throw_argument_out_of_range_value(DN2CPP_SR_MUST_BE_NON_NEGATIVE, "maxStackSize", maxStackSize);
-    auto* t = static_cast<Dn2CppThread*>(dn2cpp_alloc(sizeof(Dn2CppThread)));
+    auto* t = new (dn2cpp_alloc(sizeof(Dn2CppThread))) Dn2CppThread();
     t->type = &dn2cpp_thread_type;
     dn2cpp_gc_store_ref(&t->start, start);
     t->arg = nullptr;
@@ -5376,8 +5379,6 @@ Dn2CppThread* dn2cpp_thread_new(Dn2CppObject* start, int32_t parameterized, int3
     t->sync = nullptr;
     t->name = nullptr;
     t->managedId = g_next_thread_id.fetch_add(1, std::memory_order_relaxed);
-    t->isBackground = 0;
-    t->alive = 0;
     t->parameterized = parameterized;
     return t;
 }
@@ -5555,8 +5556,8 @@ int32_t dn2cpp_thread_yield()
 // scanned; the g_pending_conts pattern). Not an uncollectable anchor cell: in
 // a dylib-hosted heap (the Godot .NET module) a cell allocated during
 // runtime_init was observed NOT to keep its referent alive across later
-// collections, while a static root does. Entries are never removed — these
-// threads (main, pool workers, engine threads) live for the process.
+// collections, while a static root does. Entries stay linked for the process
+// lifetime. A known thread exit is reflected in the retained Thread object.
 struct Dn2CppMaterializedThread
 {
     Dn2CppThread* t;
@@ -5565,13 +5566,20 @@ struct Dn2CppMaterializedThread
 static DN2CPP_GC_STATIC_ROOT Dn2CppMaterializedThread* g_materialized_threads = nullptr;
 static std::mutex& g_materialized_mtx = dn2cpp_never_destroyed<std::mutex>();
 
-static void dn2cpp_thread_materialize_current(int32_t managedId)
+static void dn2cpp_thread_materialize_current(int32_t managedId, bool background)
 {
-    auto* t = static_cast<Dn2CppThread*>(dn2cpp_alloc(sizeof(Dn2CppThread)));
+    auto* t = new (dn2cpp_alloc(sizeof(Dn2CppThread))) Dn2CppThread();
     t->type = &dn2cpp_thread_type;
     t->managedId = managedId;
-    t->alive = 1;
-    // Started and never finishing: Start refuses it, and a Join on it times out.
+    bool worker = false;
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
+    worker = t_sched_ptr != nullptr && t_sched_ptr->pool_worker;
+#endif
+    // Attached native threads start in the background even when they have
+    // no relationship to the managed thread pool.
+    t->isBackground.store(background ? 1 : 0, std::memory_order_relaxed);
+    t->life.store(worker ? Dn2CppThreadLife::PoolWorker : Dn2CppThreadLife::Running, std::memory_order_release);
+    // An attached thread has already started. Join can observe a known exit.
     t->sync = new Dn2CppThreadSync();
     auto* node = static_cast<Dn2CppMaterializedThread*>(dn2cpp_alloc(sizeof(Dn2CppMaterializedThread)));
     node->t = t;
@@ -5588,7 +5596,13 @@ void dn2cpp_thread_materialize_main()
     // Called once from dn2cpp_runtime_init, on the main thread by construction
     // (every backend's entry runs init before anything else), claiming id 1.
     if (g_current_thread == nullptr)
-        dn2cpp_thread_materialize_current(1);
+        dn2cpp_thread_materialize_current(1, false);
+}
+
+void dn2cpp_thread_materialized_exit()
+{
+    if (g_current_thread != nullptr && g_current_thread->start == nullptr)
+        dn2cpp_thread_signal_done(g_current_thread);
 }
 
 Dn2CppThread* dn2cpp_thread_current()
@@ -5597,14 +5611,36 @@ Dn2CppThread* dn2cpp_thread_current()
     // path is a pool worker or a host thread — give it a fresh id like any
     // trampoline-run thread, so ManagedThreadId distinguishes it from main.
     if (g_current_thread == nullptr)
-        dn2cpp_thread_materialize_current(g_next_thread_id.fetch_add(1, std::memory_order_relaxed));
+        dn2cpp_thread_materialize_current(g_next_thread_id.fetch_add(1, std::memory_order_relaxed), true);
     return g_current_thread;
 }
 
 int32_t dn2cpp_thread_managed_id(Dn2CppThread* t) { return t->managedId; }
-int32_t dn2cpp_thread_is_alive(Dn2CppThread* t) { return t->alive ? 1 : 0; }
-int32_t dn2cpp_thread_get_background(Dn2CppThread* t) { return t->isBackground; }
-void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v) { t->isBackground = v; }
+int32_t dn2cpp_thread_is_alive(Dn2CppThread* t)
+{
+    auto life = t->life.load(std::memory_order_acquire);
+    return life == Dn2CppThreadLife::Running || life == Dn2CppThreadLife::PoolWorker;
+}
+int32_t dn2cpp_thread_is_dead(Dn2CppThread* t)
+{
+    return dn2cpp_null_check(t)->life.load(std::memory_order_acquire) == Dn2CppThreadLife::Stopped;
+}
+int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t)
+{
+    return dn2cpp_null_check(t)->life.load(std::memory_order_acquire) == Dn2CppThreadLife::PoolWorker;
+}
+int32_t dn2cpp_thread_get_background(Dn2CppThread* t)
+{
+    if (dn2cpp_thread_is_dead(t))
+        dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, DN2CPP_SR_THREAD_DEAD_STATE);
+    return t->isBackground.load(std::memory_order_acquire);
+}
+void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v)
+{
+    if (dn2cpp_thread_is_dead(t))
+        dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, DN2CPP_SR_THREAD_DEAD_STATE);
+    t->isBackground.store(v != 0, std::memory_order_release);
+}
 Dn2CppString* dn2cpp_thread_get_name(Dn2CppThread* t) { return t->name; }
 void dn2cpp_thread_set_name(Dn2CppThread* t, Dn2CppString* n)
 {
@@ -5870,6 +5906,9 @@ static void dn2cpp_pool_worker()
         // A continuation claimed from another queue must not inherit the
         // preceding delegate's SynchronizationContext on this worker.
         dn2cpp_sync_ctx_set(nullptr);
+        if (g_current_thread != nullptr && !g_current_thread->isBackground.load(std::memory_order_relaxed)
+            && dn2cpp_thread_pool_flag(g_current_thread))
+            g_current_thread->isBackground.store(1, std::memory_order_release);
         Dn2CppWorkItem it;
         bool runLocal = false;
         Dn2CppScheduler* successor = nullptr;
@@ -6027,6 +6066,7 @@ static void dn2cpp_pool_worker()
         dn2cpp_principal_left(g_inflight_async_tasks);
     }
     dn2cpp_sched_abandon_pool_local(scheduler);
+    dn2cpp_thread_materialized_exit();
     {
         std::lock_guard<std::mutex> lk(g_pool_mtx);
         g_pool_live--;

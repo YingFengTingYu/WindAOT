@@ -3575,6 +3575,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (TryEmitVectorHalfField(insn.Token, wantAddress: false))
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
+                if (TryThreadPoolIdentityRead(fld)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 // A field declared on System.Exception (an intrinsic type with no emitted
                 // struct) maps onto the Dn2CppExceptionObject prefix — a get_Message

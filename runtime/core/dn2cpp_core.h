@@ -2811,6 +2811,7 @@ constexpr const char* DN2CPP_SR_TASK_SYNC_ALREADY = "Task_RunSynchronously_Alrea
 constexpr const char* DN2CPP_SR_TASK_INLINE_NOT_INVOKED = "TaskScheduler_InconsistentStateAfterTryExecuteTaskInline";
 constexpr const char* DN2CPP_SR_THREAD_NOT_STARTED = "ThreadState_NotStarted";
 constexpr const char* DN2CPP_SR_THREAD_ALREADY_STARTED = "ThreadState_AlreadyStarted";
+constexpr const char* DN2CPP_SR_THREAD_DEAD_STATE = "ThreadState_Dead_State";
 constexpr const char* DN2CPP_SR_THREAD_WRONG_THREAD_START = "InvalidOperation_ThreadWrongThreadStart";
 constexpr const char* DN2CPP_SR_START_INDEX_LARGER_THAN_LENGTH = "ArgumentOutOfRange_StartIndexLargerThanLength";
 constexpr const char* DN2CPP_SR_INDEX_LENGTH = "ArgumentOutOfRange_IndexLength";
@@ -6747,6 +6748,8 @@ int32_t dn2cpp_thread_yield();                                    // Thread.Yiel
 Dn2CppThread* dn2cpp_thread_current();                            // Thread.CurrentThread
 int32_t dn2cpp_thread_managed_id(Dn2CppThread* t);               // ManagedThreadId
 int32_t dn2cpp_thread_is_alive(Dn2CppThread* t);                 // IsAlive
+int32_t dn2cpp_thread_is_dead(Dn2CppThread* t);                  // Thread._isDead
+int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t);                // Thread._isThreadPool
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);

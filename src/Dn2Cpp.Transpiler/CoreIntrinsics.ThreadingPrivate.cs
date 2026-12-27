@@ -5,6 +5,24 @@ namespace Dn2Cpp;
 
 internal static partial class CoreIntrinsics
 {
+    // Keep CoreLib's dead-thread check and exception body. Only the two
+    // Thread fields it reads belong to the native thread representation.
+    internal static bool IsThreadPoolIdentityGetter(MethodInfo method)
+    {
+        if (method.Name != "get_IsThreadPoolThread" || method.DeclaringClass.FullName != "System.Threading.Thread"
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.Module != method.DeclaringClass.Module
+            || method.Handle.IsNil || method.Rva == 0 || method.PInvoke is not null || method.IsSynthetic
+            || method.Attributes != (MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName)
+            || method.ImplAttributes != MethodImplAttributes.IL)
+            return false;
+        var reader = method.Module.Reader;
+        var declaration = reader.GetMethodDefinition(method.Handle);
+        var signature = reader.GetBlobReader(declaration.Signature);
+        return declaration.GetDeclaringType() == method.DeclaringClass.Handle
+            && signature.RemainingBytes == 3 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
+            && signature.ReadByte() == (byte)SignatureTypeCode.Boolean;
+    }
+
     internal static bool IsThreadingPrivateName(string? owner, string name) =>
         IsSemaphoreWaiterName(owner, name)
         || owner == "System.Threading.Thread" && name == "ThreadNameChanged"

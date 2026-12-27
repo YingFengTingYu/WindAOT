@@ -33,6 +33,8 @@
 // (dn2cpp_tasks.cpp) Materialize the main thread's Thread object — called once
 // from dn2cpp_runtime_init (dn2cpp_gc.cpp).
 void dn2cpp_thread_materialize_main();
+// Called only by a thread or attachment whose exit the runtime observes.
+void dn2cpp_thread_materialized_exit();
 
 // (dn2cpp_tasks.cpp) Drain the worker pool — called from dn2cpp_runtime_quiesce
 // (dn2cpp_gc.cpp).

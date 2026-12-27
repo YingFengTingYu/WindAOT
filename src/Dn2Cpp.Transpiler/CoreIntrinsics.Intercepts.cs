@@ -3917,6 +3917,8 @@ internal static partial class CoreIntrinsics
             extra: IsReflectionManagedBody),
 
         // Other members of intrinsic-mapped types whose own IL is the body.
+        new(CallableBody.RealBody, nameGate: "get_IsThreadPoolThread", opaque: OpaqueRow.Listed,
+            extra: IsThreadPoolIdentityGetter),
         new(CallableBody.RealBody, extra: IsWaitHandleTimeoutConversion),
         new(CallableBody.RealBody, nameGate: "GetConsumingEnumerable",
             extra: static m => IsConsumingEnumerable(m.DeclaringClass, m.Name)),

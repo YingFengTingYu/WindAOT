@@ -345,6 +345,7 @@ void dn2cpp_gc_ensure_thread_registered()
                     dn2cpp_threadstatic_release();
                     dn2cpp_sync_ctx_release();
                     dn2cpp_isb_pool_release();
+                    dn2cpp_thread_materialized_exit();
                     GC_unregister_my_thread();
                 }
             };

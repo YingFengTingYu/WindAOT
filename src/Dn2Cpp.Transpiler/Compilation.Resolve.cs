@@ -131,6 +131,7 @@ internal sealed partial class Compilation
                 CoreIntrinsics.ValidateDelegateCallableBody(mi);
                 if (CoreIntrinsics.BrDelegateCallable.Matches(mi)) return mi;
                 if (CoreIntrinsics.IsWaitHandleTimeoutConversion(mi)
+                    || CoreIntrinsics.IsThreadPoolIdentityGetter(mi)
                     || CoreIntrinsics.IsDateTimeCultureManagedBody(mi)
                     || CoreIntrinsics.IsTextInfoTitleCaseBody(mi)
                     || CoreIntrinsics.IsTextInfoCasing(mi)
@@ -547,6 +548,11 @@ internal sealed partial class Compilation
                 string? mrParent = MemberRefParentTypeName(module, (MemberReferenceHandle)handle);
                 if (CoreIntrinsics.IsThreadingPrivateName(mrParent, mrName))
                     return ResolveMemberRefMethod(module, (MemberReferenceHandle)handle, ctx);
+                if (mrParent == "System.Threading.Thread" && mrName == "get_IsThreadPoolThread")
+                {
+                    var getter = ResolveMemberRefMethod(module, (MemberReferenceHandle)handle, ctx);
+                    if (CoreIntrinsics.IsThreadPoolIdentityGetter(getter)) return getter;
+                }
                 if (mrParent == "System.Threading.WaitHandle" && mrName == "ToTimeoutMilliseconds")
                 {
                     var helper = ResolveMemberRefMethod(module, (MemberReferenceHandle)handle, ctx);
@@ -2386,6 +2392,11 @@ internal sealed partial class Compilation
         }
         if (CoreIntrinsics.IsThreadingPrivateName(full, reader.GetString(mr.Name)))
             return ResolveMemberRefMethod(module, handle, callerCtx);
+        if (full == "System.Threading.Thread" && reader.StringComparer.Equals(mr.Name, "get_IsThreadPoolThread"))
+        {
+            var getter = ResolveMemberRefMethod(module, handle, callerCtx);
+            if (CoreIntrinsics.IsThreadPoolIdentityGetter(getter)) return getter;
+        }
         if (reader.StringComparer.Equals(mr.Name, "IsKnownConstant")
             && full == "System.Runtime.CompilerServices.RuntimeHelpers")
             return CoreIntrinsics.ValidateKnownConstantCallable(ResolveMemberRefMethod(module, handle, callerCtx));
