@@ -2611,13 +2611,21 @@ static Dn2CppObject* dn2cpp_invoke_box_result(const Dn2CppTypeInfo* returnType, 
 // declaring type) has null thunks -> InvalidOperationException.
 static bool dn2cpp_type_is_a(const Dn2CppTypeInfo* sub, const Dn2CppTypeInfo* super);
 
+static Dn2CppObject* dn2cpp_read_field_storage(const Dn2CppFieldInfo* row, Dn2CppObject* obj)
+{
+    if (row->staticAccess == nullptr)
+        return row->getter(obj);
+    dn2cpp_run_initializer(row->declaringType->reflection().ensureInitializer);
+    return row->staticAccess->load(row->staticSlot);
+}
+
 Dn2CppObject* dn2cpp_fieldref_get_value(Dn2CppFieldRef* f, Dn2CppObject* obj)
 {
     const auto row = dn2cpp_fieldref_require(f).operator->();
     if ((row->attrs & DN2CPP_FLDA_LITERAL) == 0 && dn2cpp_type_contains_generic_parameters(
         dn2cpp_invoke_declaring(row->declaringType, f->reflectedType)))
         dn2cpp_throw_invalid_operation();
-    if (row->getter == nullptr)
+    if (row->getter == nullptr && row->staticAccess == nullptr)
     {
         if ((row->attrs & DN2CPP_FLDA_LITERAL) != 0)
             return dn2cpp_field_literal(row.operator->());
@@ -2627,7 +2635,7 @@ Dn2CppObject* dn2cpp_fieldref_get_value(Dn2CppFieldRef* f, Dn2CppObject* obj)
     Dn2CppObject* result;
     try
     {
-        result = row->getter(obj);
+        result = dn2cpp_read_field_storage(row.operator->(), obj);
     }
     catch (Dn2CppException& exception)
     {
@@ -2651,7 +2659,7 @@ void dn2cpp_fieldref_set_value(Dn2CppFieldRef* f, Dn2CppObject* obj, Dn2CppObjec
         dn2cpp_throw_invalid_operation();
     const int32_t staticInitOnly = DN2CPP_FLDA_STATIC | DN2CPP_FLDA_INITONLY;
     bool initOnly = (row->attrs & staticInitOnly) == staticInitOnly;
-    if (row->setter == nullptr && !initOnly)
+    if (row->setter == nullptr && row->staticAccess == nullptr && !initOnly)
         dn2cpp_throw_invalid_operation();
     dn2cpp_field_check_target(f, row.operator->(), obj);
     if (initOnly && f->initOnlyAccessed.load(std::memory_order_acquire))
@@ -2662,7 +2670,13 @@ void dn2cpp_fieldref_set_value(Dn2CppFieldRef* f, Dn2CppObject* obj, Dn2CppObjec
         dn2cpp_field_refuse_initonly(f, row.operator->());
     try
     {
-        row->setter(obj, stored);
+        if (row->staticAccess != nullptr)
+        {
+            dn2cpp_run_initializer(row->declaringType->reflection().ensureInitializer);
+            row->staticAccess->store(row->staticSlot, stored);
+        }
+        else
+            row->setter(obj, stored);
     }
     catch (Dn2CppException& exception)
     {
@@ -6449,11 +6463,11 @@ static Dn2CppObject* dn2cpp_field_literal(const Dn2CppFieldInfo* row)
 [[noreturn]] static void dn2cpp_field_refuse_initonly(const Dn2CppFieldRef* f,
     const Dn2CppFieldInfo* row)
 {
-    if (row->getter != nullptr)
+    if (row->getter != nullptr || row->staticAccess != nullptr)
     {
         try
         {
-            row->getter(nullptr);
+            dn2cpp_read_field_storage(row, nullptr);
         }
         catch (Dn2CppInvokerMissing& refusal)
         {

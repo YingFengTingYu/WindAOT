@@ -55,7 +55,7 @@ constexpr Dn2CppMetadataHandle<Dn2CppTypeReflection> dn2cpp_sequential_valuetype
     dn2cpp_sequential_valuetype_reflection_rows };
 
 namespace dn2cpp_native_metadata {
-constexpr std::size_t field_count(const Dn2CppFieldInfo&) { return 13; }
+constexpr std::size_t field_count(const Dn2CppFieldInfo&) { return 15; }
 constexpr std::size_t field_count(const Dn2CppTypeReflection&) { return 28; }
 constexpr std::size_t field_count(const Dn2CppEventInfo&) { return 14; }
 }
@@ -158,6 +158,8 @@ constexpr Value value(const Dn2CppFieldInfo& row, std::size_t field)
         case 10: return scalar(row.literalValue);
         case 11: return Value(Source(row.valueCheck));
         case 12: return pointer(row.reflectionSignature);
+        case 13: return pointer(row.staticSlot);
+        case 14: return pointer(row.staticAccess);
     }
     return {};
 }

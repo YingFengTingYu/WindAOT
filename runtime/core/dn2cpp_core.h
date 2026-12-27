@@ -1275,10 +1275,16 @@ const char* dn2cpp_asm_isinst(Dn2CppObject* o, int32_t kind,
 // Reflection field metadata. One entry per declared field in a type's
 // Dn2CppTypeInfo::fields table; a DN2CPP_TF_METADATA_STRIPPED type keeps only
 // the fields declared under names a backend named. getter/setter are
-// CppEmitter-generated thunks that do the typed access + box/unbox; null when
-// the field has no reflectable storage (a literal/const, or an opaque declaring
-// type), in which case GetValue/SetValue raise InvalidOperationException.
+// CppEmitter-generated thunks that do the typed access + box/unbox.
+// A packed static reference can share its operations across ordinary
+// process-wide slots with the same C++ storage type.
 struct Dn2CppBindingSignature;
+
+struct Dn2CppStaticReferenceAccess
+{
+    Dn2CppObject* (*load)(const void*);
+    void (*store)(void*, Dn2CppObject*);
+};
 
 struct Dn2CppFieldInfo
 {
@@ -1309,6 +1315,10 @@ struct Dn2CppFieldInfo
     // Signature arrays retain their full element identity independently of the
     // reference ABI used by getter/setter thunks.
     const Dn2CppBindingSignature* reflectionSignature;
+    // Both pointers are present together. The ordinary entry points above,
+    // literals, thread statics and runtime-owned rows leave them null.
+    void* staticSlot;
+    const Dn2CppStaticReferenceAccess* staticAccess;
 };
 
 // Dn2CppFieldInfo::attrs bits. PUBLIC/PRIVATE mirror the CLR field
@@ -5489,6 +5499,28 @@ inline void dn2cpp_store_release(T* slot, typename std::remove_cv<T>::type value
     using Atomic = std::integral_constant<bool, std::is_pointer<T>::value || std::is_same<T, intptr_t>::value>;
     dn2cpp_publish<T>(slot, value, Atomic{});
 }
+
+// The slot has exactly the type emitted by EmitStaticFields. Keep typed
+// loads and the existing release store even for erased generic layouts.
+template<typename Reference>
+struct Dn2CppStaticReference
+{
+    static_assert(std::is_pointer<Reference>::value, "expected a reference field");
+    static Dn2CppObject* load(const void* slot)
+    {
+        return reinterpret_cast<Dn2CppObject*>(*static_cast<Reference const*>(slot));
+    }
+    static void store(void* slot, Dn2CppObject* value)
+    {
+        dn2cpp_store_release(static_cast<Reference*>(slot), reinterpret_cast<Reference>(value));
+    }
+    static const Dn2CppStaticReferenceAccess access;
+};
+
+template<typename Reference>
+const Dn2CppStaticReferenceAccess Dn2CppStaticReference<Reference>::access = {
+    &Dn2CppStaticReference<Reference>::load, &Dn2CppStaticReference<Reference>::store
+};
 
 template <typename T>
 inline void dn2cpp_gc_store_ref(T** slot, T* value)

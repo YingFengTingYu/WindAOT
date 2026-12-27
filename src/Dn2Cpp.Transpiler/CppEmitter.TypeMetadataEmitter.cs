@@ -4225,6 +4225,28 @@ internal sealed partial class CppEmitter
             return rows;
         }
 
+        private string? ReflectionInitializer(ClassInfo cls) =>
+            !cls.IsBeforeFieldInit || _c.ReflectionInvokeUsed || _c.NeedsRuntimeClassConstructor
+                || (cls.MembersReady && cls.InvalidStaticCctor is not null)
+                ? _e.InitializerEnsure(cls) : null;
+
+        // Static fields have their own storage even for a shared layout.
+        // Use the owner guard only if it is exactly the guard that the
+        // ordinary thunk would call. Missing-initializer diagnostics stay
+        // with the original thunk, as do TLS, pointer and boxed accesses.
+        private bool UseStaticReferenceSlot(ClassInfo cls, FieldInfo field, string storage, string ensure)
+        {
+            if (!field.IsStatic || field.IsThreadStatic || _e._metadataNativeRows
+                || _e._backend is not ConsoleBackend || _c.IsHotUpdate || _e.IsRuntimeTemplateLevel(cls)
+                || CoreIntrinsics.RuntimeTypeInfoSymbol(cls) is not null || CoreIntrinsics.HoldsWeakSlot(field)
+                || !field.Type.ContainsGcReferences() || CppTypes.KindOf(field.Type) != StackKind.Ref
+                || !storage.EndsWith('*') || storage.Contains(' ') || storage.EndsWith("**", StringComparison.Ordinal)
+                || storage != CppTypes.FieldOf(field))
+                return false;
+            string? retained = ReflectionInitializer(cls);
+            return ensure == (retained is null ? "" : retained + "(); ");
+        }
+
         // Per-type reflection field tables: one Dn2CppFieldInfo[] per type that
         // declares fields, referenced by the type-info's fields/fieldCount below. Emitted
         // before the type-info definition so the initializer can name it. Each entry
@@ -4272,6 +4294,7 @@ internal sealed partial class CppEmitter
                 // (f_name[N]), which is neither copyable nor assignable — skip its thunks.
                 (string get, string set) = ("nullptr", "nullptr");
                 string valueCheck = "nullptr";
+                string? staticSlot = null, staticAccess = null;
                 long literalBits = 0;
                 bool readable = false;
                 if (f.IsLiteral)
@@ -4387,7 +4410,12 @@ internal sealed partial class CppEmitter
                     // own row. Refusals refer to their own thunk address.
                     bool pool = _unit.Number != 0 && !_e.HotUpdateBase && !f.IsStatic && !isPointer
                         && cls.Context.TypeArgs.Length != 0 && unboxed is null && uninitialized is null;
-                    if (pool && _unit.FieldAccessors.TryGetValue((getBody, setBody), out var accessors))
+                    if (isRef && !isPointer && uninitialized is null && UseStaticReferenceSlot(cls, f, memberT, ensure))
+                    {
+                        staticSlot = "&" + f.CppStaticName;
+                        staticAccess = $"&Dn2CppStaticReference<{memberT}>::access";
+                    }
+                    else if (pool && _unit.FieldAccessors.TryGetValue((getBody, setBody), out var accessors))
                         (getName, setName) = accessors;
                     else
                     {
@@ -4408,7 +4436,8 @@ internal sealed partial class CppEmitter
                         _sb.AppendLine($"static Dn2CppObject* {checkName}(Dn2CppObject* val) {{ {nullCheck}return dn2cpp_field_pointer_value(val, {pointerPass.Kind}, {pointerPass.Type}, {signature}); }}");
                         valueCheck = $"&{checkName}";
                     }
-                    (get, set) = ($"&{getName}", $"&{setName}");
+                    if (staticSlot is null)
+                        (get, set) = ($"&{getName}", $"&{setName}");
                     readable = unboxed is null && uninitialized is null;
                 }
                 if (namedOnly && !f.IsLiteral && !readable)
@@ -4429,6 +4458,7 @@ internal sealed partial class CppEmitter
                     MetadataValue.ExplicitSigned(attrs), MetadataValue.Ref(get), MetadataValue.Ref(set), MetadataValue.Ref(ca.Expr), MetadataValue.Signed(ca.Count),
                     MetadataValue.Signed((int)f.Attributes), MetadataValue.Signed(fldToken), MetadataValue.Signed(literalBits),
                     MetadataValue.Ref(valueCheck), MetadataValue.Ref(querySignature),
+                    MetadataValue.Ref(staticSlot), MetadataValue.Ref(staticAccess),
                 }));
             }
             _e.EmitMetadataTable(_sb, "Dn2CppFieldInfo", $"fldtab_{cls.CppName}", rows, rawReferencesOnly: true);
@@ -5564,9 +5594,7 @@ internal sealed partial class CppEmitter
             string rgctxExpr = _rgctxTableSyms.Contains(cls) ? $"rgctx_{cls.CppName}" : "nullptr";
             var (tIlAttrs, tToken) = TypeIlMeta(cls);
             int activation = ActivationBits(cls);
-            string? ensure = !cls.IsBeforeFieldInit || _c.ReflectionInvokeUsed || _c.NeedsRuntimeClassConstructor
-                    || (cls.MembersReady && cls.InvalidStaticCctor is not null)
-                ? _e.InitializerEnsure(cls) : null;
+            string? ensure = ReflectionInitializer(cls);
             // A runtime handle refuses only a declared initializer this image needed but
             // did not retain; an elided one counts as run.
             if (ensure is null && _c.NeedsRuntimeClassConstructor && !_c.ElidesInitializer(cls)

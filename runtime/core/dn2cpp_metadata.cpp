@@ -3,7 +3,7 @@
 #include <iterator>
 #include <limits>
 
-const uint8_t dn2cpp_metadata_row_layout_v14 = 1;
+const uint8_t dn2cpp_metadata_row_layout_v15 = 1;
 
 namespace {
 enum class Encoding : unsigned char { Pointer, Name, Signed32, Unsigned32, Signed64 };
@@ -53,6 +53,8 @@ constexpr Field Dn2CppFieldInfo_fields[] = {
     { offsetof(Dn2CppFieldInfo, literalValue), Encoding::Signed64 },
     { offsetof(Dn2CppFieldInfo, valueCheck), Encoding::Pointer },
     { offsetof(Dn2CppFieldInfo, reflectionSignature), Encoding::Pointer },
+    { offsetof(Dn2CppFieldInfo, staticSlot), Encoding::Pointer },
+    { offsetof(Dn2CppFieldInfo, staticAccess), Encoding::Pointer },
 };
 constexpr Field Dn2CppMethodInfo_fields[] = {
     { offsetof(Dn2CppMethodInfo, name), Encoding::Name },
@@ -513,6 +515,14 @@ void dn2cpp_metadata_decode(void* destination, Dn2CppMetadataKind kind, const vo
         field->attrs = access_flags(field->ilAttrs)
             | ((field->ilAttrs & 0x20) != 0 ? DN2CPP_FLDA_INITONLY : 0)
             | ((field->ilAttrs & 0x40) != 0 ? DN2CPP_FLDA_LITERAL : 0);
+    }
+    if (kind == Dn2CppMetadataKind::Field)
+    {
+        const auto* field = static_cast<const Dn2CppFieldInfo*>(destination);
+        if ((field->staticSlot == nullptr) != (field->staticAccess == nullptr) ||
+            (field->staticSlot != nullptr && ((field->attrs & (DN2CPP_FLDA_STATIC | DN2CPP_FLDA_LITERAL)) != DN2CPP_FLDA_STATIC
+                || field->declaringType == nullptr || field->getter != nullptr || field->setter != nullptr || field->valueCheck != nullptr)))
+            dn2cpp_throw_invalid_operation();
     }
     if (kind == Dn2CppMetadataKind::Method && (presence & (uint64_t(1) << methodAttrsColumn)) == 0)
     {

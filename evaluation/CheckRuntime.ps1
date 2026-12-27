@@ -72,6 +72,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $references = 0
         $instances = 0
         $statics = 0
+        $staticSlots = 0
+        $tls = 0
+        $access = 0
         $checkedStore = $false
         $checkedBlock = $false
         foreach ($unit in Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp') {
@@ -79,6 +82,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $code = [IO.File]::ReadAllText($unit.FullName)
             $instances += [regex]::Matches($code, '(?m)^static (?:Dn2CppObject\*|void) fld(?:get|set)_SharedFields_Slots_\w+_f_(?:Item|Count|Other)\(').Count
             $statics += [regex]::Matches($code, '(?m)^static (?:Dn2CppObject\*|void) fld(?:get|set)_SharedFields_Slots_\w+_f_Root\(').Count
+            $staticSlots += [regex]::Matches($code, '\(const void\*\)\(&sf_SharedFields_Slots_\w+_Root\)').Count
+            $tls += [regex]::Matches($code, '(?m)^static (?:Dn2CppObject\*|void) fld(?:get|set)_StaticStorage_State_\w+_f_Local\(').Count
+            $access += [regex]::Matches($code, '&Dn2CppStaticReference<\w+\*>::access').Count
             $checkedStore = $checkedStore -or $code.Contains('Dn2CppSlotAccess<sizeof(Dn2CppObject*), sizeof(t_BindingSignatures_SlotWidths_Payload)>::copy(')
             $checkedBlock = $checkedBlock -or $code.Contains('dn2cpp_checked_slot_bytes(')
             foreach ($m in [regex]::Matches($code, 'static const Dn2CppBindingSignature (bindsig_\d+) =|&(bindsig_\d+)\b')) {
@@ -92,11 +98,14 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
         }
         if (!$definitions -or $references -le $definitions) { throw 'Expected shared binding signatures.' }
-        if ($instances -ne 6 -or $statics -ne 4 -or !$checkedStore -or !$checkedBlock) {
+        if ($instances -ne 6 -or $statics + 2*$staticSlots -ne 4 -or $tls -ne 4 -or !$checkedStore -or !$checkedBlock) {
             throw 'Expected shared instance fields, independent static fields and checked slot writes.'
         }
+        if ($CompactTypeof -and ($staticSlots -ne 2 -or !$access)) { throw 'No shared static operations in the packed image.' }
         $counts.instanceFieldAccessors = $instances
         $counts.staticFieldAccessors = $statics
+        $counts.staticReferenceSlots = $staticSlots
+        $counts.threadStaticAccessors = $tls
         $counts.signatures = $definitions
         $counts.signatureUses = $references
     } elseif ($Name -eq 'MethodSpecArrays') {
