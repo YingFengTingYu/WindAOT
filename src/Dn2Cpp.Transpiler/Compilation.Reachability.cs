@@ -26,7 +26,7 @@ internal sealed partial class Compilation
         if (_reflectedTemplateBodies.Count > 0 && !_reachingReflectedTemplateBody)
             _reflectedTemplateBodies.Remove(m);
         if (NotePreserveReach(m) && _scanned.Remove(m))
-            _toScan.Enqueue(m);
+            _dependencyGraph.RequestScan(m, revisit: true);
         NoteObfuscationMethod(m);
         CoreIntrinsics.ValidateDelegateCallableBody(m);
         CoreIntrinsics.ValidateVectorMathDeclarations(m);
@@ -137,7 +137,7 @@ internal sealed partial class Compilation
                 m.EnsureSignature();
                 ReachHttpShimEdges(m); // reach DnHttpBackend.Send/SendAsync the shim body names
             }
-            return; // no _toScan.Enqueue -> the replaced IL is never scanned
+            return; // The replacement has no IL dependencies.
         }
         // System.Enum's instance ToString/GetTypeCode + the value trio Equals/GetHashCode/
         // CompareTo + the private GetValue: body replaced with a synthesized one
@@ -167,7 +167,7 @@ internal sealed partial class Compilation
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
             }
-            return; // no _toScan.Enqueue -> the replaced IL is never scanned
+            return; // The replacement has no IL dependencies.
         }
         if (CoreIntrinsics.BrDelegateCallable.Matches(m))
         {
@@ -373,7 +373,7 @@ internal sealed partial class Compilation
                 foreach (var p in m.Signature.ParameterTypes)
                     TrimNoteNamedType(p);
             }
-            _toScan.Enqueue(m);
+            _dependencyGraph.RequestScan(m);
             // The body runs its initializer guard at entry, whatever route enters it. A
             // canonical owner's initializer belongs to each instantiation, whose own reach
             // pulls it in.
@@ -454,7 +454,7 @@ internal sealed partial class Compilation
                 // A cached closure may inherit c through another type's base chain.
                 // Invalidate both membership and DFS order for every dependent root.
                 _interfaceClosureVersion++;
-                _dispatchGraph.AddInterface(eqItf);
+                _dependencyGraph.AddInterface(eqItf);
             }
             // Record that this element type's IEqualityComparer<T> type-info is now emitted
             // (RenderItfTables lays it down as c's interface). The concrete form AND its
@@ -2284,7 +2284,7 @@ internal sealed partial class Compilation
             NoteReferencedType(runtimeOverride.DeclaringClass);
             Reach(runtimeOverride);
         }
-        bool hasReceivers = _dispatchGraph.UseSlot(decl);
+        bool hasReceivers = _dependencyGraph.UseSlot(decl);
         NoteRuntimeRaisedHeirs(decl.DeclaringClass);
         // Slot resolution can allocate types; their allocation path visits the used slots.
         if (hasReceivers)
@@ -2496,7 +2496,7 @@ internal sealed partial class Compilation
         disp.BindingSite = bindingSite;
         SetOptionalGvmOverrides(disp);
         _usedGvms.Add(gvm.CppName, disp);
-        if (_dispatchGraph.UseSlot(gvm, disp))
+        if (_dependencyGraph.UseSlot(gvm, disp))
             foreach (var c in DispatchReceivers(disp.Decl))
                 ReachGvmImpl(disp, c);
     }
@@ -6815,6 +6815,10 @@ internal sealed partial class Compilation
     private void ScanBodyForGenerics(MethodInfo m)
     {
         _currentScan = m;
+        bool canShareScan = CanShareScan(m);
+        if (canShareScan && _dependencyGraph.TryReuseScan(m))
+            return;
+        _dependencyGraph.BeginImport();
         if (!FieldNullabilityDataUsed && ReadsFieldNullability(m))
             FieldNullabilityDataUsed = true;
         // --trim-godot-classes: whether this body is a USER naming site — anything
@@ -7701,7 +7705,13 @@ internal sealed partial class Compilation
             // After the edges, so the instantiations this body names exist when its
             // reflection sites probe for them.
             if (module.ReflectionSummaries.TryGetValue(m.Handle, out var reflectionSummary))
+            {
                 ApplyReflectionSummary(m, reflectionSummary, liveness);
+                if (canShareScan && folds == null && reflectionSummary.Sites.Length == 0
+                    && reflectionSummary.TypeArgumentSites.Length == 0 && reflectionSummary.TypeWrites.Length == 0
+                    && reflectionSummary.ArraySearchSites.Length == 0)
+                    _dependencyGraph.RecordScan(m, body, insns);
+            }
         }
         // Filtered, like every other broad catch (see Compilation.IsMustEscape): this arm
         // does not swallow, but it RE-WRAPS — and a re-wrap is a downgrade. An

@@ -5,18 +5,23 @@ namespace Dn2Cpp;
 
 internal sealed partial class Compilation
 {
-    private readonly DispatchGraph _dispatchGraph = new();
+    private readonly ReachabilityGraph _dependencyGraph = new();
 
     internal IEnumerable<(string Name, long Count)> DependencyCounts()
     {
         yield return ("modelTypes", Classes.Count);
         yield return ("reachableIlMethods", Reachable.Count(m => m.Rva != 0));
         yield return ("scannedMethods", _scanned.Count);
+        yield return ("scanRoots", _dependencyGraph.ScanRoots);
+        yield return ("scanDependencies", _dependencyGraph.ScanDependencies);
+        yield return ("importedBodies", _dependencyGraph.ImportedBodies);
+        yield return ("sharedScans", _dependencyGraph.SharedScans);
+        yield return ("preservationRevisits", _dependencyGraph.PreservationRevisits);
         yield return ("constructedTypes", _allocatedTypeOrder.Count);
         yield return ("reflectionOwners", _reflectionMetadataOwnersSeen.Count);
-        yield return ("dispatchIdentities", _dispatchGraph.Identities);
-        yield return ("activeSlots", _dispatchGraph.ActiveUses);
-        yield return ("waitingSlots", _dispatchGraph.PendingUses);
+        yield return ("dispatchIdentities", _dependencyGraph.Identities);
+        yield return ("activeSlots", _dependencyGraph.ActiveUses);
+        yield return ("waitingSlots", _dependencyGraph.PendingUses);
         yield return ("virtualCandidates", _virtualCandidatePairs);
         yield return ("genericVirtualSlots", _usedGvms.Count);
         yield return ("genericVirtualDensePairs", (long)_usedGvms.Count * _allocatedTypeOrder.Count);
@@ -31,16 +36,16 @@ internal sealed partial class Compilation
     // The graph is monotone even when generic planning replaces a body.
     // Facts describe the CLR receiver and slot. Selection of an emittable
     // body stays with the exact class/interface/GVM resolvers.
-    private sealed class DispatchGraph
+    private sealed partial class ReachabilityGraph
     {
-        private readonly DependencyAnalyzer<NoLogStrategy<DispatchGraph>, DispatchGraph> _graph;
+        private readonly DependencyAnalyzer<NoLogStrategy<ReachabilityGraph>, ReachabilityGraph> _graph;
         private readonly Dictionary<ClassInfo, Identity> _identities = new();
         private readonly Dictionary<Definition, Family> _families = new();
         private readonly List<Use> _uses = new();
         private readonly Family _incomplete = new(default);
         private int _activated;
 
-        internal DispatchGraph()
+        internal ReachabilityGraph()
         {
             _graph = new(this, null);
             _graph.AddRoot(new ReceiverIndex(), "Runtime dispatch");
@@ -50,18 +55,18 @@ internal sealed partial class Compilation
         internal int PendingUses => _uses.Count - _activated;
         internal int ActiveUses => _activated;
 
-        private abstract class Fact : DependencyNodeCore<DispatchGraph>
+        private abstract class Fact : DependencyNodeCore<ReachabilityGraph>
         {
             public sealed override bool StaticDependenciesAreComputed => true;
             public override bool HasConditionalStaticDependencies => false;
             public override bool HasDynamicDependencies => false;
             public override bool InterestingForDynamicDependencyAnalysis => false;
-            public override void AddStaticDependencies(DependencySink sink, DispatchGraph context) { }
+            public override void AddStaticDependencies(DependencySink sink, ReachabilityGraph context) { }
         }
 
         private sealed class Identity(ClassInfo type) : Fact
         {
-            protected override string GetName(DispatchGraph context) => "Type identity: " + type.FullName;
+            protected override string GetName(ReachabilityGraph context) => "Type identity: " + type.FullName;
         }
 
         private Identity IdentityOf(ClassInfo cls)
@@ -75,7 +80,7 @@ internal sealed partial class Compilation
         {
             var identity = IdentityOf(cls);
             if (!identity.Marked)
-                _graph.AddRoot(identity, "Reflection metadata");
+                Require(identity, "Reflection metadata");
         }
 
         // This node becomes live only from a real receiver. Using definition
@@ -84,7 +89,7 @@ internal sealed partial class Compilation
         private sealed class Family(Definition key) : Fact
         {
             internal readonly List<Use> Active = new();
-            protected override string GetName(DispatchGraph context) =>
+            protected override string GetName(ReachabilityGraph context) =>
                 this == context._incomplete ? "Incomplete receiver shape" : $"Receiver family: {key}";
         }
 
@@ -98,11 +103,11 @@ internal sealed partial class Compilation
         private sealed class Constructed(ClassInfo type, List<Definition> definitions, bool complete) : Fact
         {
             public override bool InterestingForDynamicDependencyAnalysis => true;
-            protected override string GetName(DispatchGraph context) => "Constructed: " + type.FullName;
-            public override void AddStaticDependencies(DependencySink sink, DispatchGraph context) =>
+            protected override string GetName(ReachabilityGraph context) => "Constructed: " + type.FullName;
+            public override void AddStaticDependencies(DependencySink sink, ReachabilityGraph context) =>
                 sink.Add(context.IdentityOf(type), "Constructed type identity");
 
-            internal void Publish(DependencySink sink, DispatchGraph context)
+            internal void Publish(DependencySink sink, ReachabilityGraph context)
             {
                 if (!complete) sink.Add(context._incomplete, "Provisional interface closure");
                 foreach (var key in definitions)
@@ -118,9 +123,9 @@ internal sealed partial class Compilation
         private sealed class ReceiverIndex : Fact
         {
             public override bool HasDynamicDependencies => true;
-            protected override string GetName(DispatchGraph context) => "Constructed receiver index";
-            public override void SearchDynamicDependencies(List<DependencyNodeCore<DispatchGraph>> nodes,
-                int firstNode, DependencySink sink, DispatchGraph context)
+            protected override string GetName(ReachabilityGraph context) => "Constructed receiver index";
+            public override void SearchDynamicDependencies(List<DependencyNodeCore<ReachabilityGraph>> nodes,
+                int firstNode, DependencySink sink, ReachabilityGraph context)
             {
                 for (int i = firstNode; i < nodes.Count; i++)
                     ((Constructed)nodes[i]).Publish(sink, context);
@@ -131,8 +136,8 @@ internal sealed partial class Compilation
 
         private sealed class Enabled(Family owner, Use use) : Fact
         {
-            protected override string GetName(DispatchGraph context) => "Dispatch: " + use.Method.CppName;
-            protected override void OnMarked(DispatchGraph context)
+            protected override string GetName(ReachabilityGraph context) => "Dispatch: " + use.Method.CppName;
+            protected override void OnMarked(ReachabilityGraph context)
             {
                 owner.Active.Add(use);
                 context._activated++;
@@ -143,11 +148,11 @@ internal sealed partial class Compilation
         {
             internal readonly Enabled Target = new(owner, use);
             public override bool HasConditionalStaticDependencies => true;
-            protected override string GetName(DispatchGraph context) => "Virtual use: " + use.Method.CppName;
-            public override void AddStaticDependencies(DependencySink sink, DispatchGraph context) =>
+            protected override string GetName(ReachabilityGraph context) => "Virtual use: " + use.Method.CppName;
+            public override void AddStaticDependencies(DependencySink sink, ReachabilityGraph context) =>
                 sink.Add(context.IdentityOf(use.Method.DeclaringClass), "Slot type identity");
 
-            public override void AddConditionalDependencies(DependencySink sink, DispatchGraph context)
+            public override void AddConditionalDependencies(DependencySink sink, ReachabilityGraph context)
             {
                 sink.AddConditional(Target, owner, "A compatible receiver was constructed");
                 if (!owner.Marked)
@@ -162,20 +167,20 @@ internal sealed partial class Compilation
             var use = new Use(method, generic, _uses.Count);
             _uses.Add(use);
             var slot = new Slot(FamilyOf(DispatchDefinition(method.DeclaringClass)), use);
-            _graph.AddRoot(slot, generic == null ? "Virtual or interface call" : "Generic virtual call");
+            Require(slot, generic == null ? "Virtual or interface call" : "Generic virtual call");
             _graph.ProcessPendingNodes();
             return slot.Target.Marked;
         }
 
         internal void AddInterface(ClassInfo itf)
         {
-            _graph.AddRoot(FamilyOf(DispatchDefinition(itf)), "Runtime-provided interface");
+            Require(FamilyOf(DispatchDefinition(itf)), "Runtime-provided interface");
             _graph.ProcessPendingNodes();
         }
 
         internal List<Use> Construct(ClassInfo receiver, List<Definition> definitions, bool complete)
         {
-            _graph.AddRoot(new Constructed(receiver, definitions, complete), "Allocated or boxed");
+            Require(new Constructed(receiver, definitions, complete), "Allocated or boxed");
             _graph.ProcessPendingNodes();
             var demands = new List<Use>();
             if (!complete)

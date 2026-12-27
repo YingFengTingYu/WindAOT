@@ -10,6 +10,17 @@ namespace Dn2Cpp;
 /// signature its return and parameter types'.</summary>
 internal static class ClassTypeParameters
 {
+    internal static bool UsesOwnerInSignature(MetadataReader reader, MethodDefinitionHandle handle,
+        StandaloneSignatureHandle locals)
+    {
+        var signature = reader.GetMethodDefinition(handle).DecodeSignature(Mask.Instance, null);
+        if (Mask.Instance.GetFunctionPointerType(signature) != 0) return true;
+        if (!locals.IsNil)
+            foreach (ulong mask in reader.GetStandaloneSignature(locals).DecodeLocalSignature(Mask.Instance, null))
+                if (mask != 0) return true;
+        return false;
+    }
+
     internal static ulong Of(MetadataReader reader, EntityHandle token)
     {
         switch (token.Kind)

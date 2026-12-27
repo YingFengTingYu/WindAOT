@@ -24,6 +24,8 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 3. 槽位已被使用且对应类型族出现时，条件边激活。无论先发现调用还是先发现实例，都要检查匹配的另一方。
 4. [具体实现解析](../src/Dn2Cpp.Transpiler/Compilation.Reachability.cs) 负责覆盖关系、显式接口实现、数组适配、歧义和未保留方法的异常行为。接口形状尚未确定时扩大候选范围，以免漏掉合法调用。
 
+[方法扫描节点](../src/Dn2Cpp.Transpiler/Compilation.ScanGraph.cs) 在入口、初始化器或运行时提出需求时进入图。扫描过程中发现的后继通过静态依赖边进入队列。针对封闭方法实参相同的用户泛型方法，扫描器会检查签名、局部变量、控制流、反射摘要和指令操作数。只有能证明依赖集合与外层类型无关的简单方法才会引用已有扫描结果。每个封闭方法仍单独处理声明类型、初始化器和反射身份。包含调用点特有状态、异常处理、外层泛型依赖或无法判定的代码继续逐个扫描。
+
 该流程参考 [EEType 的条件依赖](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/EETypeNode.cs#L335-L565) 和 [GVMDependenciesNode](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)。微软的[运行时查找](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Runtime/TypeLoader/TypeLoaderEnvironment.ConstructedGenericMethodsLookup.cs#L289-L339)可以同时返回代码和字典。WindAOT 通过现有的泛型上下文表和转发函数提供所需信息。虚调用缺少传递上下文的安全途径时保留独立实现。该版本的 [ILC 类型系统](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.cs#L293-L322) 也明确区分引用类型共享与通用规范化。不同值类型的大小、对齐和返回值约定仍需分别处理。
 
 ## 读报告
@@ -33,6 +35,8 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | 字段 | 含义 |
 | --- | --- |
 | `modelTypes`、`constructedTypes` | 模型中的类型和实际登记的接收者，后者包括装箱和运行时提供的接收者 |
+| `scanRoots`、`scanDependencies` | 在扫描栈外提出的扫描需求和在扫描其他方法时发现的后继需求。根包括规划和运行时入口 |
+| `importedBodies`、`sharedScans` | 实际执行 IL 分析和复用已有结果的次数。保留策略升级时可能重新分析同一方法 |
 | `reachableIlMethods`、`scannedMethods` | 有 IL 的可达方法与扫描过的方法。泛型规划会尝试候选实现，最终可能只保留其中一部分 |
 | `activeSlots`、`waitingSlots` | 已有候选接收者的槽位与仍在等待的槽位 |
 | `genericVirtualDensePairs` | 已登记泛型虚调用数乘以接收者总数，仅作为全量遍历的比较基准 |

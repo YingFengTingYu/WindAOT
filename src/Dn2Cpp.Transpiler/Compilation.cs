@@ -620,8 +620,8 @@ internal sealed partial class Compilation
             + $" array-search-unknown {(_unknownArraySearchReceiver ? 1 : 0)}"
             + $" shared-class-visits {_sharedClassDemandVisits} shared-method-visits {_sharedMethodDemandVisits}"
             + $" virtual-index-fallbacks {_virtualIndexFallbacks}"
-            + $" dispatch-identities {_dispatchGraph.Identities} active-slots {_dispatchGraph.ActiveUses}"
-            + $" waiting-slots {_dispatchGraph.PendingUses} gvm-candidates {_genericVirtualCandidatePairs}";
+            + $" dispatch-identities {_dependencyGraph.Identities} active-slots {_dependencyGraph.ActiveUses}"
+            + $" waiting-slots {_dependencyGraph.PendingUses} gvm-candidates {_genericVirtualCandidatePairs}";
         var loadSet = options.ResolvedLoadSet ?? AssemblyLoadSet.Resolve(assemblyPaths, options);
         OriginalAssemblyPaths = loadSet.Paths.ToArray();
         foreach (var status in loadSet.DefaultRefStatus)
@@ -5632,7 +5632,7 @@ internal sealed partial class Compilation
 
     private void CompleteAndDiscover()
     {
-        _toScan = new Queue<MethodInfo>();
+        _dependencyGraph.ResetPendingScans();
 
         SeedPreservedMembers();
         SeedLowInputTypes();
@@ -6378,12 +6378,15 @@ internal sealed partial class Compilation
                 progress = true;
             }
 
-            while (_toScan.Count > 0)
+            while (_dependencyGraph.HasWork)
             {
                 MemoryGuard.Check("reach");  // outside the try, as above
-                var m = _toScan.Dequeue();
+                var m = _dependencyGraph.BeginScan();
                 if (!_scanned.Add(m))
+                {
+                    _dependencyGraph.EndScan();
                     continue;
+                }
                 _scanningBody = true;
                 _scanningPreserveOnlyBody = _preserveOnlyBodies.Contains(m);
                 try
@@ -6397,12 +6400,14 @@ internal sealed partial class Compilation
                 }
                 finally
                 {
+                    _dependencyGraph.EndScan();
                     _scanningBody = _scanningPreserveOnlyBody = false;
                 }
                 if (_preserveRestored.Count > 0)
                     ApplyRestoredPreservation();
                 progress = true;
             }
+            _dependencyGraph.DrainFacts();
             if (ReachReachedStrippedGvmCases())
                 progress = true;
             if (ReachPendingRuntimeRaisedHeirs())
@@ -6420,7 +6425,6 @@ internal sealed partial class Compilation
         }
     }
 
-    private Queue<MethodInfo> _toScan = new();
     private MethodInfo? _currentScan;
     private readonly Dictionary<MethodInfo, MethodInfo?> _predTrace = new();
 

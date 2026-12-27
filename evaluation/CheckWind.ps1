@@ -22,7 +22,7 @@ function Invoke-WindCheck([string] $Name, [string[]] $Arguments, [int] $Code = 0
     if (Select-String -LiteralPath $log -SimpleMatch '.windaot-') { throw "$Name printed a private staging path." }
 }
 
-foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability') {
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','GenericOwners') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -73,6 +73,14 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS receiver and slot reachability, module initializer and native callback roots'
+
+Invoke-WindCheck 'owners' @("$Out/GenericOwners/GenericOwners.dll",'--check','--report',"$Out/owners")
+$ownerGraph = (Get-Content -LiteralPath "$Out/owners/summary.json" -Raw | ConvertFrom-Json).dependencies
+if ($ownerGraph.scanRoots -le 0 -or $ownerGraph.scanDependencies -le 0 -or $ownerGraph.sharedScans -lt 1 -or
+    ($ownerGraph.importedBodies + $ownerGraph.sharedScans) -lt $ownerGraph.scannedMethods) {
+    throw 'Missing IL roots, static edges or context-independent scans.'
+}
+Write-Output 'PASS static IL dependencies and shared scans'
 
 $projectDir = [IO.Path]::GetFullPath("$Out/export")
 $asset = "$Out/input data"

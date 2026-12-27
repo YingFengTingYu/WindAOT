@@ -91,7 +91,7 @@ internal sealed partial class Compilation
     {
         var definitions = ReceiverDefinitions(cls, out bool complete);
         if (!complete) _virtualIndexFallbacks++;
-        foreach (var use in _dispatchGraph.Construct(cls, definitions, complete))
+        foreach (var use in _dependencyGraph.Construct(cls, definitions, complete))
         {
             if (use.Generic is { } gvm)
                 ReachGvmImpl(gvm, cls);

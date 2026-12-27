@@ -500,7 +500,7 @@ internal sealed partial class Compilation
             _reflectionMemberMetadataOwners.Add(cls);
         if (_reflectionMetadataOwnersSeen.Add(cls))
         {
-            _dispatchGraph.NoteMetadata(cls);
+            _dependencyGraph.NoteMetadata(cls);
             _reflectionMetadataOwners.Add(cls);
         }
     }
