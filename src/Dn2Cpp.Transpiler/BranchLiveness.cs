@@ -18,9 +18,9 @@ internal readonly record struct FoldedBranch(bool Taken, bool PopCondition);
 /// Reachability, shared-body validation and emission consume the same per-method
 /// result. An entry in the middle of a producer sequence invalidates its verdict.
 /// A stored result must still be computed because other code can read the local.
-/// The protected region graph keeps the original try, handler and filter boundaries.
-/// A completely dead try or changes to a handler still require EH-aware rewriting
-/// and conservatively keep the full method.</summary>
+/// Live protected regions keep their original boundaries. A synchronous body
+/// can omit all regions when no live instruction is protected or handles an
+/// exception. Partial region removal still requires EH-aware rewriting.</summary>
 internal sealed partial class BranchLiveness
 {
     private readonly HashSet<int> _liveOffsets;
@@ -56,6 +56,8 @@ internal sealed partial class BranchLiveness
     }
 
     public bool LiveAt(int offset) => _liveOffsets.Contains(offset);
+
+    internal bool OmitExceptionRegions { get; private init; }
 
     public FoldedBranch? VerdictAt(int offset) => _verdicts.TryGetValue(offset, out var fold) ? fold : null;
 
@@ -188,7 +190,36 @@ internal sealed partial class BranchLiveness
         if (live.Count == insns.Count)
             return null; // every arm reachable — nothing to prune
 
-        // 3. MethodCompiler opens a try after the live-instruction check,
+        // 3. Inspect whole intervals. A live branch, switch or leave targeting
+        // an interior instruction would be missed by checking only the starts.
+        // No live source in these ranges means no dispatch, unwind or cleanup
+        // edge can enter them. Do not change async resume state or mixed EH.
+        if (!regions.IsEmpty && !live.Contains(regions[0].TryOffset))
+        {
+            if (method.IsRuntimeAsync) return null;
+            int size = insns[^1].NextOffset;
+            bool Dead(int start, int length)
+            {
+                if (length <= 0 || start > size - length || !byOffset.TryGetValue(start, out int first))
+                    return false;
+                int end = start + length;
+                if (end != size && !byOffset.ContainsKey(end)) return false;
+                for (int i = first; i < insns.Count && insns[i].Offset < end; i++)
+                    if (live.Contains(insns[i].Offset)) return false;
+                return true;
+            }
+            foreach (var region in regions)
+                if (region.Kind is not (ExceptionRegionKind.Catch or ExceptionRegionKind.Filter
+                    or ExceptionRegionKind.Finally or ExceptionRegionKind.Fault)
+                    || !Dead(region.TryOffset, region.TryLength)
+                    || !Dead(region.HandlerOffset, region.HandlerLength)
+                    || region.Kind == ExceptionRegionKind.Filter
+                        && !Dead(region.FilterOffset, region.HandlerOffset - region.FilterOffset))
+                    return null;
+            return new BranchLiveness(live, verdicts, elided) { OmitExceptionRegions = true };
+        }
+
+        // MethodCompiler opens a try after the live-instruction check,
         // but closes it before that check. Never remove its opening. Keep all
         // filter/finally/catch instructions and async resume bookkeeping.
         foreach (var region in regions)

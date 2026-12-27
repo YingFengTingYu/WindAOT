@@ -17,7 +17,7 @@ param(
         'MethodAttributes','AssemblyAttributes','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
-        'TypeGuards','ReflectionBaseMethods','JsonCollections',
+        'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
 )
 $ErrorActionPreference = 'Stop'

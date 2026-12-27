@@ -69,6 +69,8 @@ ILDiet 和转译器从同一份 [WindAOT.IL 反射分析程序集](../src/WindAO
 
 [FactoryArguments](../evaluation/FactoryArguments/Program.cs) 从六组具体输入生成封闭工厂，验证类型身份、虚调用和缓存复用。[CheckWind.ps1](../evaluation/CheckWind.ps1) 在启用和关闭 ILDiet 时检查实际选择的无参构造器，并排除无关重载和用户自定义的同名缓存 API。
 
+对于同步方法，常量分支分析会检查所有受保护区间、处理器和筛选器。只有全部异常区域都没有可达指令时，生成器才可以省略整套异常处理结构。若任一区域可达，处理器与跳转仍按原有边界校验。[DeadExceptionRegions](../evaluation/DeadExceptionRegions/Program.cs) 覆盖嵌套处理、筛选器、跨区域退出和迭代器异常清理。
+
 对一维零起点数组的接口调用，编译器按签名、规范化包装类型、构造器和实际调用表达式判断是否能复用转发函数。共享函数从数组的类型记录读取精确的包装类型。对象数组的通用回退、取过地址的槽和热更新基表保留独立入口。见 [ArrayThunks](../evaluation/ArrayThunks/Program.cs) 和 [PointerArrays](../evaluation/PointerArrays/Program.cs)。
 
 ## 生成数据与二进制

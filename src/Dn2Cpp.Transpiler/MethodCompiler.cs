@@ -819,7 +819,11 @@ internal sealed partial class MethodCompiler : IEvalStack
 
         var numberResults = _module.NumberBigInteger is { } number && number.Number == _method.DeclaringClass
             ? number.NarrowResults(_method, insns) : null;
-        BuildExceptionRegions(bodyBlock);
+        // Registering a handler also registers its transitions and catch types.
+        // A skipped instruction cannot suppress those transitions afterwards.
+        _liveness = _c.GetBranchLiveness(_method, insns, bodyBlock);
+        if (_liveness?.OmitExceptionRegions != true)
+            BuildExceptionRegions(bodyBlock);
         BuildArgsAndLocals(bodyBlock);
         if (CoreIntrinsics.IsTextInfoTitleCaseEntry(_method))
         {
@@ -836,8 +840,6 @@ internal sealed partial class MethodCompiler : IEvalStack
                 Emit($"{argument.Name} = {CoerceToSlot(new StackEntry(argument.Name, argument.Kind, argument.CppType), argument.Type, argument.CppType)};");
         SetupNoAliasSpanLocals(insns);
         SetupReceiverFacts(insns);
-
-        _liveness = _c.GetBranchLiveness(_method, insns, bodyBlock);
 
         foreach (var insn in insns)
         {

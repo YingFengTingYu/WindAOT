@@ -31,7 +31,7 @@ Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
-    'TypeGuards','TaskContracts','ValueTaskContexts','AppContextStore') {
+    'TypeGuards','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -100,6 +100,22 @@ foreach ($mode in 'trimmed','untrimmed') {
     if ($bodies -match '^Never\.') { throw "An unreachable type guard acquired a body in $mode" }
 }
 Write-Output 'PASS type guards, local spills, control-flow merges and exception regions'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/exception-regions-$mode"
+    $flags = @("$Out/DeadExceptionRegions/DeadExceptionRegions.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "exception-regions-$mode" $flags
+    $methods = @(Import-Csv "$report/s0-bodies.tsv" -Delimiter ([char]9) |
+        Where-Object assembly -eq 'DeadExceptionRegions' | ForEach-Object method)
+    foreach ($dead in 'DeadBody','DeadFilter','DeadFinally') {
+        if ($dead -in $methods) { throw "$mode unexpectedly compiled $dead in a dead exception region." }
+    }
+    foreach ($kept in 'MixedBody','LiveFilter','MoveNext') {
+        if ($kept -notin $methods) { throw "$mode lost $kept in the live exception controls." }
+    }
+}
+Write-Output 'PASS dead exception regions and live cleanup paths'
 
 Invoke-WindCheck 'scheduling' @("$Out/ValueTaskContexts/ValueTaskContexts.dll",'--check','--report',"$Out/scheduling")
 $owner = 'System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared'
