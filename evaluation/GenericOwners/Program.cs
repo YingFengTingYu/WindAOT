@@ -52,6 +52,12 @@ IExchange boxed = new ValueExchange();
 int counter = 9;
 Console.WriteLine(boxed.Exchange(ref counter, 17));
 Console.WriteLine(counter);
+Targets.Verify(new Inherited(), typeof(Targets), 11, 21);
+Targets.Verify(new Replaced(), typeof(Replaced), 12, 22);
+var nested = typeof(Family<>).GetNestedType("Inner`1")!;
+Console.WriteLine(nested == typeof(Family<>.Inner<>));
+Console.WriteLine(nested.GetGenericArguments().Length);
+Console.WriteLine(new Family<int>.Inner<string>().GetType().GetGenericTypeDefinition() == nested);
 
 [MethodImpl(MethodImplOptions.NoInlining)]
 static void Check<T>(Parent<T> receiver, T value) where T : class
@@ -100,6 +106,43 @@ static class Scope<TOwner>
 }
 
 sealed class Product<T, U>;
+
+// A reflected method can enter a concrete override or inherit the original
+// implementation. Interface defaults also serve receivers without overrides.
+interface ITarget
+{
+    int Add<T>(int x) => x + 20;
+}
+class Targets : ITarget
+{
+    public virtual int Read<T>(int x) => x + 10;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void Verify(Targets item, Type expectedOwner, int read, int add)
+    {
+        Func<int, int> bound = item.Read<string>;
+        Func<int, int> fallback = ((ITarget)item).Add<object>;
+        var method = typeof(Targets).GetMethod(nameof(Read))!.MakeGenericMethod(typeof(string));
+        var slot = typeof(ITarget).GetMethod(nameof(ITarget.Add))!.MakeGenericMethod(typeof(object));
+        if (bound.Method.DeclaringType != expectedOwner || bound(1) != read || fallback(1) != add ||
+            (int)method.Invoke(item, [1])! != read || (int)slot.Invoke(item, [1])! != add)
+            throw new Exception("An inherited or default generic method selected the wrong receiver.");
+        Console.WriteLine(bound.Method.DeclaringType.Name);
+        Console.WriteLine(fallback.Method.DeclaringType!.Name);
+    }
+}
+sealed class Inherited : Targets;
+sealed class Replaced : Targets, ITarget
+{
+    public override int Read<T>(int x) => x + 11;
+    int ITarget.Add<T>(int x) => x + 21;
+}
+class Family<T>
+{
+    public sealed class Inner<U>;
+    private sealed class Unused<U>;
+}
+
 abstract class Parent<T> { public abstract T Pass<U>(T value); }
 sealed class Child<T> : Parent<T> { public override T Pass<U>(T value) => value; }
 interface IExchange { T Exchange<T>(ref T value, T next); }

@@ -2026,9 +2026,20 @@ internal sealed partial class CppEmitter
             // MakeGenericType has something to key the closed instantiations on. Self-
             // referencing genericDef (a const's own address is known in its initializer);
             // carries DN2CPP_TF_GENERICDEF. Emitted before the closed type-infos that name it.
-            foreach (var cls in _e.TopoOrder().Where(c => !c.IsEnum && !_e.IsCanonicalWorld(c)))
+            // A nested definition can appear later in this same traversal.
+            // Capture all retained identities first. Resolving an absent
+            // nested type must never rebuild the complete layout order.
+            var definitions = new List<(ClassInfo Type, (string DefName, int Arity) Info)>();
+            foreach (var cls in _e.TopoOrder())
             {
-                if (_e.GenericDefInfo(cls) is not { } gi || _e._genericDefSyms.ContainsKey(gi.DefName))
+                if (cls.IsEnum || _e.IsCanonicalWorld(cls) || _e.GenericDefInfo(cls) is not { } info)
+                    continue;
+                if (_emittedGenericDefinitions.Add((cls.Module, cls.Handle)))
+                    definitions.Add((cls, info));
+            }
+            foreach (var (cls, gi) in definitions)
+            {
+                if (_e._genericDefSyms.ContainsKey(gi.DefName))
                     continue;
                 string symBase = CppNaming.GenericDefinitionStem(gi.DefName);
                 string sym = "gendef_" + symBase;
@@ -2956,15 +2967,32 @@ internal sealed partial class CppEmitter
 
         private readonly Dictionary<GvmTarget[], string> _gvmTargets = new(new GvmTargetComparer());
 
+        private Dictionary<ClassInfo, List<ClassInfo>>? _gvmMetadataReceivers;
+        private bool _triedGvmIndex;
+
+        private IEnumerable<ClassInfo> MetadataReceivers(ClassInfo owner)
+        {
+            if (!_triedGvmIndex)
+            {
+                _gvmMetadataReceivers = _c.IndexGvmMetadataReceivers();
+                _triedGvmIndex = true;
+            }
+            if (_gvmMetadataReceivers != null)
+                return _gvmMetadataReceivers[owner];
+            // An incomplete hierarchy cannot be cached. Use the resolver's
+            // current view until emission completes.
+            return _c.DelegateCloneReceiverTypes.ToList().Where(receiver => !receiver.IsInterface &&
+                (owner.IsInterface ? _c.ImplementsInterface(receiver, owner) : Compilation.DerivesFromOrIs(receiver, owner)));
+        }
+
         private (int Count, string Symbol) EmitGvmTargets(Compilation.GvmDispatch disp, string symbol)
         {
             var targets = new Dictionary<ClassInfo, MethodInfo>(disp.Cases);
-            foreach (var receiver in _c.DelegateCloneReceiverTypes.ToList())
-                if (!receiver.IsInterface && !targets.ContainsKey(receiver)
-                    && (disp.Gvm.DeclaringClass.IsInterface
-                        ? _c.ImplementsInterface(receiver, disp.Gvm.DeclaringClass)
-                        : Compilation.DerivesFromOrIs(receiver, disp.Gvm.DeclaringClass)))
-                    targets[receiver] = disp.Gvm;
+            // The base implementation can only survive the filter below if
+            // it is reachable. Already selected overrides always win.
+            if (_c.Reachable.Contains(disp.Gvm))
+                foreach (var receiver in MetadataReceivers(disp.Gvm.DeclaringClass))
+                    targets.TryAdd(receiver, disp.Gvm);
             var emitted = targets
                 .Where(kv => _c.Reachable.Contains(kv.Value)
                     && !_e.SkipsCanonicalMetadata(kv.Key)

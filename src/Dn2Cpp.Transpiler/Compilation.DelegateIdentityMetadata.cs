@@ -8,6 +8,44 @@ internal sealed partial class Compilation
     internal IEnumerable<MethodInfo> GetDelegateIdentityDeclarations() =>
         _delegateIdentities.Values.Select(entry => entry.Method);
 
+    // Called by the metadata writer after discovery and layout are frozen.
+    // The lookup mirrors DerivesFromOrIs and ImplementsInterface exactly.
+    // Variant and template-specific selections already belong to disp.Cases.
+    internal Dictionary<ClassInfo, List<ClassInfo>>? IndexGvmMetadataReceivers()
+    {
+        var owners = new Dictionary<ClassInfo, List<ClassInfo>>();
+        bool classes = false, interfaces = false;
+        foreach (var dispatch in _usedGvms.Values)
+        {
+            if (!Reachable.Contains(dispatch.Gvm)) continue;
+            var owner = dispatch.Gvm.DeclaringClass;
+            if (owners.ContainsKey(owner)) continue;
+            owners.Add(owner, new());
+            if (owner.IsInterface) interfaces = true;
+            else classes = true;
+        }
+        foreach (var receiver in DelegateCloneReceiverTypes)
+        {
+            if (receiver.IsInterface) continue;
+            if (classes)
+                for (var level = receiver; level != null; level = level.BaseClass)
+                {
+                    if (!level.ShapeReady) return null;
+                    if (owners.TryGetValue(level, out var derived))
+                        derived.Add(receiver);
+                }
+            if (interfaces)
+            {
+                var closure = GetInterfaceClosure(receiver);
+                if (!ReferenceEquals(receiver.InterfaceClosureCache, closure)) return null;
+                foreach (var itf in closure.Ordered)
+                    if (owners.TryGetValue(itf, out var implementations))
+                        implementations.Add(receiver);
+            }
+        }
+        return owners;
+    }
+
     // Keep the declaration selected by a known dispatch, rather than every
     // receiver level: an inherited slot does not require its receiver's rows.
     internal IEnumerable<MethodInfo> GetDelegateSelectedMethods()

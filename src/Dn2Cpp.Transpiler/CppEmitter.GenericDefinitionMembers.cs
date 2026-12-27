@@ -6,6 +6,11 @@ internal sealed partial class CppEmitter
 {
     private sealed partial class TypeMetadataEmitter
     {
+        // Filled before the first open-definition row is rendered. Type
+        // emission includes pulled-in bases and shared layout owners, while
+        // reference-only intrinsic handles are a separate population.
+        private readonly HashSet<(Module, TypeDefinitionHandle)> _emittedGenericDefinitions = new();
+
         private void NoteGenericDefinitionMemberTypes()
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -53,8 +58,7 @@ internal sealed partial class CppEmitter
                 {
                     string name = _c.GenericDefinitionKey(module, nestedHandle);
                     if (_c.TypeofOpenGenericDefs.ContainsKey(name) || _e._genericDefSyms.ContainsKey(name)
-                        || _e.TopoOrder().Any(c => c.Module == module && c.Handle == nestedHandle
-                            && !c.IsEnum && !_e.IsCanonicalWorld(c) && _e.GenericDefInfo(c) is not null))
+                        || _emittedGenericDefinitions.Contains((module, nestedHandle)))
                         entries.Add("&gendef_" + CppNaming.GenericDefinitionStem(name));
                 }
                 else if (module.ClassMap.TryGetValue(nestedHandle, out var nested)
