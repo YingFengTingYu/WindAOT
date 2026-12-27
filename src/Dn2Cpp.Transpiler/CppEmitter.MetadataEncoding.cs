@@ -278,7 +278,8 @@ internal sealed partial class CppEmitter
 
     private void EmitMetadataTable(StringBuilder sb, string rowType, string symbol,
         IReadOnlyList<MetadataRow> rows, bool external = false, bool? native = null,
-        bool shareMethodShape = false, bool useRootBlock = false, MetadataExtent extent = MetadataExtent.None)
+        bool shareMethodShape = false, bool useRootBlock = false, MetadataExtent extent = MetadataExtent.None,
+        bool rawReferencesOnly = false)
     {
         if (rows.Count == 0)
             throw new InvalidOperationException("An empty metadata table has no address.");
@@ -389,7 +390,11 @@ internal sealed partial class CppEmitter
             sb.Append(bytes[i]);
         }
         sb.AppendLine(" };");
-        (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({recordSymbol});");
+        // A packed parent stores an address from MetadataPointer. It needs
+        // the byte array, but no C++ table alias in every translation unit.
+        // Keep names that other backends and patch imports can address.
+        if (!rawReferencesOnly || _hotUpdateBase || _backend is not ConsoleBackend)
+            (external ? _metadataHeader : sb).AppendLine($"DN2CPP_MAYBE_UNUSED static constexpr auto {symbol} = Dn2CppMetadataTable<{rowType}>::from_static({recordSymbol});");
     }
 
     private void EmitNativeMetadataTable(StringBuilder sb, string rowType, string symbol,

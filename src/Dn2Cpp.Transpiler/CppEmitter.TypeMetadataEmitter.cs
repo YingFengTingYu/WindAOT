@@ -4507,7 +4507,10 @@ internal sealed partial class CppEmitter
                     else
                     {
                         string ptName = $"parmpool_{_parmPoolSeq++}";
-                        _e.EmitMetadataTable(_sb, "Dn2CppParamInfo", ptName, prows, true);
+                        // The pool key includes the storage format. A native
+                        // member never consumes a packed parameter table.
+                        _e.EmitMetadataTable(_sb, "Dn2CppParamInfo", ptName, prows,
+                            external: true, rawReferencesOnly: true);
                         _parmPools[init] = ptName;
                         paramsExpr = ptName;
                     }
@@ -4752,9 +4755,11 @@ internal sealed partial class CppEmitter
             bool shareMethodShape = table.Role is MemberTableRole.Methods or MemberTableRole.Constructors
                 && !_e._hotUpdateBase && cls.Context.TypeArgs.Length != 0
                 && !Compilation.ContainsGenericVar(cls) && !Compilation.ContainsCanonPlaceholder(cls);
-            // Selected-method catalogs can name ordinary method rows from another unit.
+            // Catalogs reference ordinary rows by raw address. Runtime object
+            // definitions and auxiliary tables can also use the typed alias.
             _e.EmitMetadataTable(_sb, "Dn2CppMethodInfo", tab, rows, external: table.Role == MemberTableRole.Methods,
-                shareMethodShape: shareMethodShape, extent: extent);
+                shareMethodShape: shareMethodShape, extent: extent,
+                rawReferencesOnly: table.Role == MemberTableRole.Methods && !nativeImplementation);
             if (adapters is not null)
                 foreach (var (index, entry) in adapters)
                     _hotUpdateDelegateAdapters.Add($"{{ {_e.MetadataRowAddress(tab, index)}, (void*)&{entry} }}");

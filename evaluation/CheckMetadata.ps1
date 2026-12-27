@@ -7,6 +7,9 @@ param([Parameter(Mandatory)][string]$Generated)
 $ErrorActionPreference = 'Stop'
 $files = Get-ChildItem -LiteralPath $Generated -File -Filter 'generated*.cpp'
 $code = ($files | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+if (Select-String -LiteralPath "$Generated/generated.h" -Pattern 'constexpr auto parmpool_\d+ = .*::from_static\(' -Quiet) {
+    throw 'Packed parameters should only publish their raw array declarations.'
+}
 
 function Read-VirtualArray([string]$Name) {
     $match = [regex]::Matches($code, "(?s)\bdn2cpp_virtual_method_$Name\[\] = \{\r?\n(.*?)\r?\n\};")
