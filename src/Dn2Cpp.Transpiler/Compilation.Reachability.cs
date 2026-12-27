@@ -2442,6 +2442,29 @@ internal sealed partial class Compilation
     internal static bool IsGvmCall(MethodInfo m) =>
         m.IsVirtual && !m.IsStatic && m.VtableSlot < 0 && m.NameSuffix.Length > 0;
 
+    // A tiny virtual override can become a whole translation unit's worth
+    // of code when instantiated for many receivers and method arguments.
+    // Freeze the decision before emission so definitions and declarations
+    // agree, including methods discovered by a later emission round.
+    private readonly HashSet<(Module, MethodDefinitionHandle)> _largeGvmFamilies = new();
+
+    internal void PlanGvmInlining()
+    {
+        const int largeFamily = 1024;
+        var counts = new Dictionary<(Module, MethodDefinitionHandle), int>();
+        foreach (var method in Reachable.Order)
+        {
+            if (method.Rva == 0 || method.Handle.IsNil || !IsGvmCall(method)) continue;
+            var key = (method.Module, method.Handle);
+            int count = counts.GetValueOrDefault(key) + 1;
+            counts[key] = count;
+            if (count == largeFamily) _largeGvmFamilies.Add(key);
+        }
+    }
+
+    internal bool IsLargeGvmFamily(MethodInfo m) =>
+        _largeGvmFamilies.Count != 0 && _largeGvmFamilies.Contains((m.Module, m.Handle));
+
     /// <summary>The C++ name of the type-switch dispatcher for a GVM instantiation.
     /// Derived from the instantiation's own (unique) method name so the call site,
     /// the registration, and the emitter all agree without threading state.</summary>

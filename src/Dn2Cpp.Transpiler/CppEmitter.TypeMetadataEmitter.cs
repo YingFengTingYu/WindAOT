@@ -2778,9 +2778,7 @@ internal sealed partial class CppEmitter
                 int targetCount = 0;
                 if (isVirtual && gvms.TryGetValue(m.CppName, out var disp))
                 {
-                    targetCount = EmitGvmTargets(disp, sym + "_gvm_targets");
-                    if (targetCount > 0)
-                        targetsExpr = sym + "_gvm_targets";
+                    (targetCount, targetsExpr) = EmitGvmTargets(disp, sym + "_gvm_targets");
                 }
                 else if (isVirtual && owner.IsInterface)
                 {
@@ -2928,7 +2926,34 @@ internal sealed partial class CppEmitter
         /// <summary>Emits a dispatcher's branches as the delegate method targets
         /// <paramref name="symbol"/> names, template levels included: the runtime looks a
         /// clone up by its template level. Returns how many; none emits no array.</summary>
-        private int EmitGvmTargets(Compilation.GvmDispatch disp, string symbol)
+        // Method arguments and the dispatcher belong to the referring row.
+        // Delegate.Method reads the ordered receiver/owner/token triples only.
+        // Both users of this pool emit into the primary translation unit.
+        private readonly record struct GvmTarget(ClassInfo Receiver, ClassInfo Owner, int Token);
+        private sealed class GvmTargetComparer : IEqualityComparer<GvmTarget[]>
+        {
+            public bool Equals(GvmTarget[]? x, GvmTarget[]? y) =>
+                ReferenceEquals(x, y) || x != null && y != null && x.AsSpan().SequenceEqual(y);
+
+            public int GetHashCode(GvmTarget[] entries)
+            {
+                unchecked
+                {
+                    int hash = 17;
+                    foreach (var entry in entries)
+                    {
+                        hash = hash * 31 + entry.Receiver.CppName.GetHashCode();
+                        hash = hash * 31 + entry.Owner.CppName.GetHashCode();
+                        hash = hash * 31 + entry.Token;
+                    }
+                    return hash;
+                }
+            }
+        }
+
+        private readonly Dictionary<GvmTarget[], string> _gvmTargets = new(new GvmTargetComparer());
+
+        private (int Count, string Symbol) EmitGvmTargets(Compilation.GvmDispatch disp, string symbol)
         {
             var targets = new Dictionary<ClassInfo, MethodInfo>(disp.Cases);
             foreach (var receiver in _c.DelegateCloneReceiverTypes.ToList())
@@ -2943,19 +2968,23 @@ internal sealed partial class CppEmitter
                     && _e.TypeInfoSymbolDefined(kv.Key.CppTypeInfoName)
                     && _e.TypeInfoSymbolDefined(kv.Value.DeclaringClass.CppTypeInfoName))
                 .OrderBy(kv => kv.Key.CppName, System.StringComparer.Ordinal)
-                .ToList();
-            if (emitted.Count == 0)
-                return 0;
+                .Select(kv => new GvmTarget(kv.Key, kv.Value.DeclaringClass,
+                    System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(kv.Value.Handle)))
+                .ToArray();
+            if (emitted.Length == 0)
+                return (0, "nullptr");
+            if (_gvmTargets.TryGetValue(emitted, out string? pooled))
+                return (emitted.Length, pooled);
+            _gvmTargets.Add(emitted, symbol);
             _sb.AppendLine($"static const Dn2CppDelegateMethodTarget {symbol}[] = {{");
-            foreach (var (receiver, target) in emitted)
+            foreach (var (receiver, owner, targetToken) in emitted)
             {
                 string receiverExpr = _e.TypeInfoRef(receiver, "delegate GVM receiver");
-                string targetExpr = _e.TypeInfoRef(target.DeclaringClass, "delegate GVM target");
-                int targetToken = System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(target.Handle);
+                string targetExpr = _e.TypeInfoRef(owner, "delegate GVM target");
                 _sb.AppendLine($"    {{ {receiverExpr}, {targetExpr}, {targetToken} }},");
             }
             _sb.AppendLine("};");
-            return emitted.Count;
+            return (emitted.Length, symbol);
         }
 
         private int EmitDelegateTargets(List<(ClassInfo? Receiver, MethodInfo Target, bool Family)> targets, string symbol)
@@ -3010,8 +3039,7 @@ internal sealed partial class CppEmitter
             {
                 var gvm = disp.Gvm;
                 string name = Compilation.GvmDispatchName(gvm);
-                string targetsExpr = "gvmrow_targets_" + entries.Count;
-                int targetCount = EmitGvmTargets(disp, targetsExpr);
+                var (targetCount, targetsExpr) = EmitGvmTargets(disp, "gvmrow_targets_" + entries.Count);
                 string strippedExpr = "gvmrow_stripped_" + entries.Count;
                 var stripped = disp.StrippedTargets
                     .Where(kv => disp.Stripped.Contains(kv.Key)

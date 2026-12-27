@@ -652,7 +652,10 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (m.IsUnmanagedCallersOnly || m.IsRuntimeAsync
             || m.HotPathSpeed || m.FastMath || IsArrayCollectionAdapter(m.DeclaringClass))
             return MethodInlining.Default;
-        return m.RequestedInlining;
+        var requested = m.RequestedInlining;
+        if (requested == MethodInlining.Inline && Compilation.IsGvmCall(m) && m.Module.Owner.IsLargeGvmFamily(m))
+            return MethodInlining.Default;
+        return requested;
     }
 
     public static bool EmitsInline(MethodInfo m) =>

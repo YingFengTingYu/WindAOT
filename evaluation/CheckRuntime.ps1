@@ -9,7 +9,7 @@ param(
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','DynamicResources',
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ConsoleWriters','FloatBoundaries',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','SpanCovariance',
-        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection',
+        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'WindowsRuntime','WindowsInterop','WindowsPipes')
 )
 $ErrorActionPreference = 'Stop'

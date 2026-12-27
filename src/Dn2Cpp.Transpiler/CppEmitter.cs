@@ -965,6 +965,8 @@ internal sealed partial class CppEmitter
         // rounds grew reachability to its fixpoint; without one the real pass's rounds can
         // still reach the only target, and BuildObfuscationTargets refuses an empty set.
         ValidateObfuscationTargets(requireTarget: _c.SharedGenericsEnabled);
+        if (splitBytes > 0)
+            _c.PlanGvmInlining();
         // The real pass, and only it, fills the emitter's literal pool and the output —
         // and so it is the only one whose named symbols the linker will ever be handed,
         // which is why the audit is armed here and nowhere else.
@@ -7824,7 +7826,7 @@ internal sealed partial class CppEmitter
         if (dispatchers.Count == 0)
             return;
         o.Header.AppendLine("// ---- generic virtual method dispatchers ----");
-        o.Data.AppendLine("// ---- generic virtual method dispatchers ----");
+        StringBuilder? previousBlock = null;
         foreach (var disp in dispatchers)
         {
             var gvm = disp.Gvm;
@@ -7882,14 +7884,24 @@ internal sealed partial class CppEmitter
                 return guard + (ret == "void" ? $"{ForwardCall(target)}; return;" : $"return ({ret}){ForwardCall(target)};");
             }
 
-            o.Data.AppendLine(sig);
-            o.Data.AppendLine("{");
-            o.Data.AppendLine("    const Dn2CppTypeInfo* __t = ((Dn2CppObject*)a0)->type;");
+            // A large receiver set times many closed virtual calls can dwarf
+            // all other functions in the primary file. The header declares the
+            // targets, so a dispatcher and its optional binder can travel as
+            // one unit in the existing bounded stream.
+            var output = o.BeginDataBlock();
+            if (previousBlock != output)
+            {
+                previousBlock = output;
+                output.AppendLine("// ---- generic virtual method dispatchers ----");
+            }
+            output.AppendLine(sig);
+            output.AppendLine("{");
+            output.AppendLine("    const Dn2CppTypeInfo* __t = ((Dn2CppObject*)a0)->type;");
             // A hot-update patch type overrides no generic virtual method, so it takes
             // its nearest AOT ancestor's case; dn2cpp_recorded_receiver steps alike for
             // Delegate.Method and delegate equality.
             if (_hotUpdateBase)
-                o.Data.AppendLine("    while ((__t->flags & DN2CPP_TF_PATCH) != 0) __t = __t->base;");
+                output.AppendLine("    while ((__t->flags & DN2CPP_TF_PATCH) != 0) __t = __t->base;");
             // The dispatcher's identity and reach chain — the half of a TypeInfoRef diagnosis
             // the case type cannot carry. A thunk, built once per dispatcher and evaluated
             // only if a case ever names an undefined handle.
@@ -7947,50 +7959,50 @@ internal sealed partial class CppEmitter
             // A runtime-synthesized clone takes its template level's case. The
             // verdict keeps that case independent of the clone's arguments.
             if (templateCase)
-                o.Data.AppendLine("    if ((__t->flags & DN2CPP_TF_RUNTIME_SYNTH) != 0) __t = dn2cpp_runtime_template_of(__t);");
+                output.AppendLine("    if ((__t->flags & DN2CPP_TF_RUNTIME_SYNTH) != 0) __t = dn2cpp_runtime_template_of(__t);");
             foreach (var branch in branches)
-                o.Data.AppendLine(branch);
+                output.AppendLine(branch);
             // Base default: the GVM's own (declaring-type) implementation. When it has no
             // body (an abstract generic virtual), every concrete type must have overridden
             // it, so the fallback is unreachable — trap rather than link a missing symbol.
             if (gvm.Rva != 0 && _c.Reachable.Contains(gvm))
-                o.Data.AppendLine($"    {Stmt(gvm)}");
+                output.AppendLine($"    {Stmt(gvm)}");
             else
             {
                 // Entered through its row, a receiver without a case is a body the
                 // image stripped, which reflection reports as catchable.
                 if (_reflectedGvmDispatchers.Contains(name))
-                    o.Data.AppendLine($"    dn2cpp_reflective_slot_check((const void*)&{name}, ((Dn2CppObject*)a0)->type);");
-                o.Data.AppendLine("    __builtin_trap();");
+                    output.AppendLine($"    dn2cpp_reflective_slot_check((const void*)&{name}, ((Dn2CppObject*)a0)->type);");
+                output.AppendLine("    __builtin_trap();");
                 if (ret != "void")
                     // A by-value struct return cannot take a C-style cast from 0
                     // ((t_Foo)0 has no matching conversion); value-init it via the
                     // shared helper. Pointer/scalar returns keep the (T)0 form
                     // byte-for-byte (ZeroInit yields "{}" only for the aggregate
                     // case — Of never renders a sub-word scalar as a return type).
-                    o.Data.AppendLine(CppTypes.ZeroInit(ret) == "{}"
+                    output.AppendLine(CppTypes.ZeroInit(ret) == "{}"
                         ? $"    return {CppTypes.ZeroInitExpr(ret)};"
                         : $"    return ({ret})0;");
             }
-            o.Data.AppendLine("}");
+            output.AppendLine("}");
             if (!disp.BindingSite)
                 continue;
             string binding = Compilation.GvmBindingName(gvm);
             o.Header.AppendLine($"void* {binding}(void* a0);");
-            o.Data.AppendLine($"void* {binding}(void* a0)");
-            o.Data.AppendLine("{");
-            o.Data.AppendLine("    const Dn2CppTypeInfo* __t = ((Dn2CppObject*)dn2cpp_null_check(a0))->type;");
+            output.AppendLine($"void* {binding}(void* a0)");
+            output.AppendLine("{");
+            output.AppendLine("    const Dn2CppTypeInfo* __t = ((Dn2CppObject*)dn2cpp_null_check(a0))->type;");
             if (_hotUpdateBase)
-                o.Data.AppendLine("    while ((__t->flags & DN2CPP_TF_PATCH) != 0) __t = __t->base;");
+                output.AppendLine("    while ((__t->flags & DN2CPP_TF_PATCH) != 0) __t = __t->base;");
             if (templateCase)
-                o.Data.AppendLine("    if ((__t->flags & DN2CPP_TF_RUNTIME_SYNTH) != 0) __t = dn2cpp_runtime_template_of(__t);");
+                output.AppendLine("    if ((__t->flags & DN2CPP_TF_RUNTIME_SYNTH) != 0) __t = dn2cpp_runtime_template_of(__t);");
             foreach (string branch in bindingBranches)
-                o.Data.AppendLine(branch);
-            o.Data.AppendLine($"    return (void*)&{name};");
-            o.Data.AppendLine("}");
+                output.AppendLine(branch);
+            output.AppendLine($"    return (void*)&{name};");
+            output.AppendLine("}");
         }
         o.Header.AppendLine();
-        o.Data.AppendLine();
+        previousBlock?.AppendLine();
     }
 
     /// <summary>The dispatchers the reflection row table names, which a row's invoker
