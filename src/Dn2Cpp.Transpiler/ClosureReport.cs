@@ -37,6 +37,7 @@ internal sealed class ClosureReport : IDisposable
     private readonly Dictionary<ClassInfo, int> _typeIds = new(ReferenceEqualityComparer.Instance);
     private readonly List<ClassInfo> _types = new();
     private readonly List<StreamWriter> _streams = new();
+    private readonly Dictionary<MethodInfo, MethodInfo> _sharingDependencies = new(ReferenceEqualityComparer.Instance);
     private readonly StreamWriter _admissions, _scans, _reuse, _targets, _sites, _allocations, _slots;
     private readonly StreamWriter? _members;
     private long _rows, _dispatches, _calls;
@@ -79,6 +80,51 @@ internal sealed class ClosureReport : IDisposable
         .Replace("\r", "\\r").Replace("\n", "\\n");
     private static int Bit(bool state) => state ? 1 : 0;
     private static string Token(EntityHandle h) => h.IsNil ? "" : Tokens.GetToken(h).ToString("x8");
+
+    // Capture the first failing edge at the actual sharing decision. A later
+    // walk of the final graph may choose a different callee, even a cycle.
+    internal void SharingDependency(MethodInfo caller, MethodInfo callee) =>
+        _sharingDependencies.TryAdd(caller, callee);
+
+    // Planning candidates can disappear from the emitted method set. Their
+    // IDs are local to this report and must not allocate ordinary closure IDs.
+    internal void SharingDecisions(Compilation compilation, IEnumerable<MethodInfo> eligible)
+    {
+        var counts = new Dictionary<MethodInfo, (int Users, int Bound, int Hidden)>(ReferenceEqualityComparer.Instance);
+        foreach (var user in eligible)
+        {
+            MethodInfo? donor = user.SharedImpl ?? user.SharedOwner;
+            if (donor is null && user.DeclaringClass.SharedOwner is { MembersReady: true } owner)
+                owner.MethodByTemplate.TryGetValue(user.Handle, out donor);
+            if (donor is null)
+                continue;
+            var totals = counts.GetValueOrDefault(donor);
+            totals.Users++;
+            if (user.SharedImpl is not null)
+            {
+                totals.Bound++;
+                if (user.SharedImpl.RgctxParam) totals.Hidden++;
+            }
+            counts[donor] = totals;
+        }
+        var ids = new Dictionary<MethodInfo, int>(ReferenceEqualityComparer.Instance);
+        foreach (var method in counts.Keys.Concat(compilation.SharedTaint.Keys).Concat(_sharingDependencies.Values))
+            ids.TryAdd(method, ids.Count + 1);
+        var names = new ClosureNames();
+        var table = Open("sharing", "id\tmodule\ttoken\towner\tname\targuments\tusers\tbound\thidden\treason\tdependency");
+        foreach (var (candidate, id) in ids)
+        {
+            var totals = counts.GetValueOrDefault(candidate);
+            string reason = compilation.SharedTaint.TryGetValue(candidate, out var failure)
+                ? failure : totals.Bound != 0 ? "shared" : "unavailable";
+            int next = _sharingDependencies.TryGetValue(candidate, out var callee) ? ids[callee] : 0;
+            string owner = names.Owner(candidate.DeclaringClass, false);
+            string args = names.Arguments(candidate.Context.MethodArgs, false);
+            table.WriteLine($"{id}\t{candidate.Module?.Index ?? -1}\t{Token(candidate.Handle)}\t{Text(owner)}\t" +
+                $"{Text(candidate.Name)}\t{Text(args)}\t{totals.Users}\t{totals.Bound}\t{totals.Hidden}\t{Text(reason)}\t{next}");
+        }
+        _sharingDependencies.Clear();
+    }
 
     private int Method(MethodInfo? m)
     {

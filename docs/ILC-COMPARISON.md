@@ -8,6 +8,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | --- | --- |
 | 哪些 IL 方法被保留，谁引入了它们 | `methods.tsv` 的最终标志、`admissions.tsv`、`requests.tsv`、扫描图 |
 | 多个泛型实例是否使用了同一份分析或代码 | `reuse.tsv`、`sharedImpl`、`entry`、`bodies.tsv`、ILC 的规范体与具体实例节点 |
+| 一个共享候选为何回退、影响了多少个封闭实例 | `sharing.tsv` 中的 `users`、`reason` 和 `dependency` |
 | 哪些类型可作为分派接收者 | `allocations.tsv`、`dispatch.tsv`、`sites.tsv`、ILC 的构造类型与虚槽位 |
 | 元数据里是否有这个成员，能否调用 | 完整导出的 `members.tsv`、ILC 元数据日志、反射映射及独立调用用例 |
 | 最终分配了多少原生代码 | MSTAT、链接映射、目标文件和实际发布的 PE |
@@ -28,6 +29,8 @@ dotnet $tool $app -o $project --closure
 - `modules.tsv` 给出实际加载的映像，包括 MVID 和 SHA-256。`definitions.tsv` 只通过元数据读取器解码声明，包含未执行的方法。签名标记指出未解析类型、修饰符等需要复核的情况。
 - 启用 ILDiet 时，`tokens.tsv` 依据实际写出并重读的结果关联输入和输出 MVID、令牌与保留状态。类型、方法、字段、属性、事件分别记录。存根仍可有 RVA。排查时要同时看 `action`。可用 `--no-ildiet` 复核。
 - `methods.tsv` 覆盖扫描候选、分派槽位和共享目标。只有 `reachable=1` 且 `hasIL=1` 的行计入逻辑可达 IL。`body` 标识这一轮成功编译的体。`entry` 为调用入口，`sharedImpl` 指向共享实现。转发函数仍可有自己的入口。ID 0 表示未提供对象，模块编号从 0 开始。
+- `sharing.tsv` 按泛型共享候选统计。`users` 是参与选择的封闭方法数，`bound` 是采用该实现的数量，`hidden` 是其中需传入隐藏字典参数的数量。该表的 `id` 和 `dependency` 只在本表内关联。`reason=cascade` 时，沿 `dependency` 查找最先阻止共享的调用边，直到编号为 0。可能有多条原因链，修复第一条后仍需复测。
+- 对带 `--closure` 的导出工程运行 `python evaluation/measure-generated.py <工程目录>`，可在 `sharing.largestBlockers` 里看到按受影响实例数排序的原因。每个未共享用户只计一次。该数量不能直接换算成文件字节数或生成的函数数。单独检查转发入口及最终可执行文件时应使用完整导出结果。
 - `admissions.tsv` 记录每次成功进入可达集合时的当前扫描方法、请求来源、编译器源代码行和阶段。来源行号属于所测版本。扫描栈外的请求有规划、反射、后端等多种来源。重复入图和扫描复用都不会产生新的方法身份。
 - `slot-roots.tsv` 记录泛型虚槽位首次登记时的状态。`dispatch.tsv` 给出成功解析的静态目标和一个保留见证，`sites.tsv` 按槽位保存调用位置。接收者和槽位可以先后由不同调用方引入。普通接口变体和数组适配等存在多个候选的回退路径尚未逐条归因。静态目标不代表实测调用次数。
 - `types.tsv` 把模型、构造候选和可用类型句柄分开。运行库自有的类型句柄也可以用。`members.tsv` 按实际成员记录输出，保留重用同一令牌的多条物理行。开放定义使用 `owner=0` 和 `ownerToken`。方法的 `direct` 和 `invoke` 分别表示目标和调用器列非空。接口上下文与诊断桩另有标志，不能据此保证某个调用成功。

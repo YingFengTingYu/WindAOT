@@ -71,6 +71,27 @@ class GeneratedReport(unittest.TestCase):
             stream.write("0\t12\t0\tgenerated_b1.cpp.o\t1\n")
         self.assertEqual(ops["measure_ninja"](self.project, self.build)[1], 2)
 
+    def test_sharing_dependency_and_weight(self):
+        table = self.root / "sharing.tsv"
+        header = "id\towner\tname\targuments\tusers\tbound\thidden\treason\tdependency\n"
+        rows = ("1\tA\tUse\tT\t19\t0\t0\tcascade\t2\n"
+                "2\tB\tSet\tT\t4\t0\t0\tcascade\t3\n"
+                "3\tC\tAllocate\tT\t2\t0\t0\tnewarr\t0\n"
+                "4\tD\tGet\tT\t7\t7\t5\tshared\t0\n"
+                "5\tA\tClear\tT\t3\t0\t0\tcascade\t2\n")
+        table.write_text(header + rows, encoding="utf8")
+        result = ops["measure_sharing"](table, 7)
+        self.assertEqual(result["users"], 35)
+        self.assertEqual(result["hiddenArgumentUsers"], 5)
+        self.assertEqual(result["fallbackReasons"], {"newarr": 28})
+        self.assertEqual(result["largestBlockers"][0]["id"], 3)
+        with self.assertRaisesRegex(ValueError, "total differs"):
+            ops["measure_sharing"](table, 8)
+        for case in ("cascade\t1", "cascade\t6", "cascade\t4", "newarr\t1", "cascade\t0"):
+            table.write_text(header + rows.replace("cascade\t3", case), encoding="utf8")
+            with self.assertRaises(ValueError):
+                ops["measure_sharing"](table, 7)
+
 
 if __name__ == "__main__":
     unittest.main()

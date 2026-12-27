@@ -1047,6 +1047,8 @@ internal sealed partial class Compilation
                     if (taint.ContainsKey(callee) || !SharedTrialCompiled.Contains(callee))
                     {
                         taint[m] = "cascade";
+                        if (ReferenceEquals(taint, SharedTaint))
+                            ClosureReport?.SharingDependency(m, callee);
                         changed = true;
                         break;
                     }
@@ -1314,6 +1316,7 @@ internal sealed partial class Compilation
         CloseNullReceivers();
 
         SharedStats = (instantiations, groups.Count, shared.Count, eligible.Count);
+        ClosureReport?.SharingDecisions(this, eligible);
     }
 
     /// <summary>The eligible runtime-instantiation templates, in trigger order:

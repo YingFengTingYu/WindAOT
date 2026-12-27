@@ -119,6 +119,59 @@ def measure_bodies(report, manifest):
                                      for key, count in counts.most_common(10) if count > 1])
 
 
+def measure_sharing(table, expected_shared):
+    """Count assignments once at their candidate, then follow the recorded blocking edge."""
+    nodes = {}
+    users = bound = hidden = 0
+    with table.open(encoding="utf-8-sig", newline="") as stream:
+        for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+            number, total, assigned, extra, parent = (int(row[k]) for k in
+                                                      ("id", "users", "bound", "hidden", "dependency"))
+            reason = row["reason"]
+            if number <= 0 or number in nodes or not 0 <= extra <= assigned <= total:
+                raise ValueError("Invalid generic sharing counts")
+            if not reason or parent < 0 or (reason == "cascade") != bool(parent):
+                raise ValueError("Invalid generic sharing dependency")
+            if (assigned != 0) != (reason == "shared") or assigned and assigned != total:
+                raise ValueError("Inconsistent generic sharing decision")
+            nodes[number] = (parent, reason, total, row["owner"], row["name"], row["arguments"])
+            users += total
+            bound += assigned
+            hidden += extra
+    if bound != expected_shared:
+        raise ValueError("Generic sharing total differs from the closure")
+    roots = {}
+    affected = Counter()
+    reasons = Counter()
+    for number, (_, reason, count, *_) in nodes.items():
+        if reason == "shared":
+            continue
+        path = set()
+        current = number
+        while current not in roots:
+            if current in path or current not in nodes:
+                raise ValueError("Cyclic or missing generic sharing dependency")
+            path.add(current)
+            parent, cause = nodes[current][:2]
+            if cause == "shared":
+                raise ValueError("A successful candidate cannot block a caller")
+            if not parent:
+                roots[current] = current
+                break
+            current = parent
+        root = roots[current]
+        for step in path:
+            roots[step] = root
+        if count:
+            affected[root] += count
+            reasons[nodes[root][1]] += count
+    top = [dict(id=number, owner=nodes[number][3], name=nodes[number][4],
+                arguments=nodes[number][5], reason=nodes[number][1], affectedUsers=count)
+           for number, count in affected.most_common(10)]
+    return dict(candidates=len(nodes), users=users, sharedUsers=bound, hiddenArgumentUsers=hidden,
+                fallbackUsers=users-bound, fallbackReasons=dict(reasons.most_common()), largestBlockers=top)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project", type=Path, help="Directory containing windaot.json")
@@ -138,6 +191,10 @@ def main():
         result["allUnitsInLog"] = result["compiledUnits"] == manifest["translationUnits"]
     if args.report:
         result["inspection"] = measure_bodies(args.report, manifest)
+    sharing = args.project / "generated" / "closure" / "sharing.tsv"
+    if sharing.is_file():
+        closure = json.loads(sharing.with_name("summary.json").read_bytes())
+        result["sharing"] = measure_sharing(sharing, closure["dependencies"]["sharedBodies"])
     print(json.dumps(result, indent=2))
 
 
