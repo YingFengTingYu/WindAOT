@@ -169,8 +169,13 @@ internal readonly struct RValue
     public readonly int[]? Alternatives;
     private readonly int _unknownPlusOne;
 
-    public RValue(int[]? alternatives, int unknown)
+    // Identity flow is independent of the diagnostic reason. GetType() or a derived
+    // member type can have the same unknown origin without denoting this argument.
+    public readonly int[]? TypeParameters;
+
+    public RValue(int[]? alternatives, int unknown, int[]? typeParameters = null)
     {
+        TypeParameters = typeParameters;
         Alternatives = alternatives;
         _unknownPlusOne = unknown < 0 ? 0 : unknown + 1;
     }
@@ -207,7 +212,7 @@ internal readonly struct RSite
 
 internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValue Value);
 
-internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument);
+internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument, bool Callvirt);
 
 internal sealed class RTerm
 {
@@ -263,7 +268,7 @@ internal sealed class ReflectionSummary
     public RSite[] Sites = Array.Empty<RSite>();
     /// <summary>Runtime array types at non-generic searches, in ascending IL offset.</summary>
     public (int Offset, RValue Types)[] ArraySearchSites = Array.Empty<(int, RValue)>();
-    /// <summary>Known values passed to explicit Type parameters, in IL order.</summary>
+    /// <summary>Known values and forwarded Type parameters at calls, in IL order.</summary>
     public RTypeArgumentSite[] TypeArgumentSites = Array.Empty<RTypeArgumentSite>();
     // A zero token denotes a return, not a store.
     public RTypeWriteSite[] TypeWrites = Array.Empty<RTypeWriteSite>();
@@ -927,6 +932,10 @@ internal sealed class ReflectionSummarizer
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
     }
+
+    internal bool IsCoreCall(int token, string type) =>
+        Call(token) is { DeclaringType: not 0 } call
+        && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type) == true;
 
     internal CallInfo? Call(int token)
     {
@@ -2095,7 +2104,7 @@ internal sealed class SummaryInterpreter
             args[i] = _hasThis && i == 0
                 ? _thisClosure != 0 ? Known(Term(TermKind.Closure, _thisClosure))
                     : _thisExact != 0 ? Known(Term(TermKind.ExactObject, _thisExact)) : Unknown(UnknownReason.ThisType)
-                : Unknown(UnknownReason.Parameter, 0, i - (_hasThis ? 1 : 0));
+                : InitialArgument(i - (_hasThis ? 1 : 0));
         var locals = new RValue[_locals.Length];
         for (int i = 0; i < locals.Length; i++)
             locals[i] = (_initLocals && i < _localDefaults.Length ? _localDefaults[i] : CliDefault.Unknown) switch
@@ -2592,6 +2601,10 @@ internal sealed class SummaryInterpreter
             return true;
         return (_r.GetTypeDefinition(method.GetDeclaringType()).Attributes & System.Reflection.TypeAttributes.Sealed) != 0;
     }
+
+    private RValue InitialArgument(int position) =>
+        new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
+            _sink is null && _parameterTypes[position] == "System.Type" ? [position] : null);
 
     private RValue LoadArg(int arg)
     {
@@ -3138,7 +3151,7 @@ internal sealed class SummaryInterpreter
             return;
         RValue[]? types = null;
         for (int k = 0; k < args.Length; k++)
-            if (call.Parameters[k] == "System.Type" && args[k].Count > 0)
+            if (call.Parameters[k] == "System.Type" && (args[k].Count > 0 || args[k].TypeParameters is not null))
                 (types ??= new RValue[args.Length])[k] = Snapshot(args[k]);
         if (types is not null)
             (_typeArguments ??= new Dictionary<int, RValue[]>())[i] = types;
@@ -3148,7 +3161,7 @@ internal sealed class SummaryInterpreter
 
     private void RecordTypeWrite(int i, RValue value)
     {
-        if (value.Count > 0)
+        if (value.Count > 0 || value.TypeParameters is not null)
             (_typeWrites ??= new Dictionary<int, RValue>())[i] = Snapshot(value);
         else
             _typeWrites?.Remove(i);
@@ -3174,9 +3187,10 @@ internal sealed class SummaryInterpreter
             var call = _s.Call(insn.Token)!;
             if (!_budget && !_stackShape && _typeArguments is not null && _typeArguments.TryGetValue(i, out var typesAtCall))
                 for (int parameter = 0; parameter < typesAtCall.Length; parameter++)
-                    if (typesAtCall[parameter].Count > 0)
+                    if (!typesAtCall[parameter].IsEmpty)
                         (typeArgumentSites ??= new List<RTypeArgumentSite>())
-                            .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter]));
+                            .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter],
+                                insn.OpCode == ILOpCode.Callvirt));
             if (call.ArraySearch)
             {
                 RValue types = _budget ? Unknown(UnknownReason.Budget)
@@ -4392,7 +4406,9 @@ internal sealed class SummaryInterpreter
             var representative = _unknowns[unknown];
             unknown = UnknownIndex(representative.Reason, representative.Token, representative.Index, multipleOrigins: true);
         }
-        return new RValue(alternatives, unknown);
+        var sources = a.TypeParameters is null ? b.TypeParameters
+            : b.TypeParameters is null ? a.TypeParameters : MergeSorted(a.TypeParameters, b.TypeParameters);
+        return new RValue(alternatives, unknown, sources);
     }
 
     private bool IsBudget(RValue value) =>
@@ -4416,7 +4432,8 @@ internal sealed class SummaryInterpreter
 
     private static bool Same(RValue a, RValue b)
     {
-        if (a.Unknown != b.Unknown || a.Count != b.Count)
+        if (a.Unknown != b.Unknown || a.Count != b.Count
+            || !a.TypeParameters.AsSpan().SequenceEqual(b.TypeParameters))
             return false;
         for (int k = 0; k < a.Count; k++)
             if (a.Alternatives![k] != b.Alternatives![k])

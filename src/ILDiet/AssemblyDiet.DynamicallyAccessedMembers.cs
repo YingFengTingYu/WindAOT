@@ -72,6 +72,33 @@ internal sealed partial class AssemblyDiet
             if (!owner.HasGenericParameters) NoteTypeContractUse(owner);
     }
 
+    private readonly TypeParameterFlow<MethodDefinition> _typeParameterFlow = new();
+
+    private MethodDefinition? ForwardingTarget(MethodReference reference, bool callvirt)
+    {
+        if (ResolveMember(reference) is not MethodDefinition method || !_byModule.ContainsKey(method.Module)
+            || method.RVA == 0 || callvirt && method.IsVirtual && !method.IsFinal && !method.DeclaringType.IsSealed)
+            return null;
+        return method;
+    }
+
+    private static AccessedMembers AccessedMask(Demand demand) => (AccessedMembers)((ulong)demand >> AccessedMembersShift);
+
+    private void ReplayTypeParameters()
+    {
+        while (_typeParameterFlow.TryRead(out var request))
+        {
+            Spend();
+            // The term cache belongs to one summary. A replay can resolve another
+            // method's TypeSpec, including that method's generic parameter owners.
+            _summaryValues.Clear();
+            var demand = (Demand)((ulong)(uint)request.Members << AccessedMembersShift);
+            foreach (var type in SummaryValueOf(request.Caller, request.Summary, request.Argument).Types)
+                QueueDemand(type, demand);
+            _summaryValues.Clear();
+        }
+    }
+
     private Demand AccessedMemberDemand(MethodReference reference, int parameter)
     {
         if (ResolveMember(reference) is not MethodDefinition method || !_byModule.ContainsKey(method.Module))

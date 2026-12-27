@@ -796,6 +796,7 @@ internal sealed partial class Compilation
                 continue;
             try
             {
+                _typeParameterFlow.NoteIntrinsic(m, GetReflectionSummarizer(m.Module), site);
                 ApplySite(app, i);
             }
             catch (NotSupportedException e) when (!IsMustEscape(e))
@@ -806,9 +807,11 @@ internal sealed partial class Compilation
         ApplyTypeContracts(m, summary, liveness);
     }
 
+    private readonly TypeParameterFlow<MethodInfo> _typeParameterFlow = new();
+
     private void ApplyTypeContracts(MethodInfo method, ReflectionSummary summary, BranchLiveness? liveness)
     {
-        if (summary.TypeArgumentSites.Length == 0 && summary.TypeWrites.Length == 0) return;
+        if (summary.TypeArgumentSites.Length == 0 && summary.TypeWrites.Length == 0 && !_typeParameterFlow.HasPending) return;
         var app = new ReflectionApplication
         {
             Method = method, Summary = summary, Canonical = ContextIsCanonical(method.Context),
@@ -835,11 +838,28 @@ internal sealed partial class Compilation
                 var members = site.FieldToken == 0
                     ? GetReflectionSummarizer(method.Module).ReturnMembers(method.Handle)
                     : FieldWriteMembers(method, site.FieldToken);
+                _typeParameterFlow.Require(method, site.Value, members);
                 ApplyAccessedValue(app, site.Value, members);
             }
             catch (NotSupportedException e) when (!IsMustEscape(e))
             {
                 // An unresolved declaration supplies no storage contract.
+            }
+        }
+        while (_typeParameterFlow.TryRead(out var request))
+        {
+            var original = request.Caller == method ? app : new ReflectionApplication
+            {
+                Method = request.Caller, Summary = request.Summary,
+                Canonical = ContextIsCanonical(request.Caller.Context),
+            };
+            try
+            {
+                ApplyAccessedValue(original, request.Argument, request.Members);
+            }
+            catch (NotSupportedException e) when (!IsMustEscape(e))
+            {
+                // Apply the same resolution policy as the original call site.
             }
         }
     }
@@ -858,6 +878,9 @@ internal sealed partial class Compilation
         if (callee is null || callee.Handle.IsNil)
             return;
         var members = GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter);
+        bool direct = callee.Rva != 0 && (!argument.Callvirt || !callee.IsVirtual
+            || (callee.Attributes & MethodAttributes.Final) != 0 || callee.DeclaringClass.IsSealed);
+        _typeParameterFlow.Observe(caller, app.Summary, argument, direct ? callee : null, members);
         ApplyAccessedValue(app, argument.Argument, members);
     }
 
@@ -1668,7 +1691,7 @@ internal sealed partial class Compilation
         }
         if (types.Unknown is not null)
             RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.Execution,
-                "Type comes from " + types.Unknown + " — no constructor retained", null, null, ".ctor");
+                "Type comes from " + types.Unknown + " — no constructor retained by this site for the unknown alternative", null, null, ".ctor");
     }
 
     private ActivationMatch ActivationArguments(MethodInfo ctor, int arguments, int flags, out TypeDesc? paramsElement,
@@ -6277,7 +6300,7 @@ internal sealed partial class Compilation
         owners.UnknownFromAnnotatedField && !owners.Items.Any(e => e.Kind == REntityKind.Object);
 
     private static string UnknownBodySuffix(RResolved value) => value.UnknownFromAnnotatedField
-        ? AnnotatedFieldRetention : " — no method body retained";
+        ? AnnotatedFieldRetention : " — no method body retained by this site for the unknown alternative";
 
     private const string AnnotatedFieldRetention = " — method body retention depends on the member mask applied to the stored type";
     private const string AnnotatedFieldFix =
@@ -6287,6 +6310,14 @@ internal sealed partial class Compilation
     {
         var reader = app.Method.Module.Reader;
         string Member() => new SummaryRenderer(app.Summary, reader).Member(u.Token);
+        if (u is { Reason: UnknownReason.Parameter, Token: 0, MultipleOrigins: false }
+            && !app.Method.Handle.IsNil && (uint)u.Index < (uint)app.Method.Signature.ParameterTypes.Length
+            && AttrProvider.IsSystemType(app.Method.Signature.ParameterTypes[u.Index]))
+        {
+            var members = GetReflectionSummarizer(app.Method.Module).GetDynamicallyAccessedMemberTypes(app.Method.Handle, u.Index);
+            if (members != AccessedMembers.None)
+                return $"parameter {u.Index + 1} declaring DynamicallyAccessedMembers({members})";
+        }
         return u.Reason switch
         {
             UnknownReason.Parameter => "parameter " + (u.Index + 1) + (u.Token != 0 ? " of " + Member() : ""),

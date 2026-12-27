@@ -10,7 +10,7 @@ param(
     [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'StringSearch','NumberFormats','UserInterfaceCulture','TaskContracts','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
-        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','SpanCovariance',
+        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','SpanCovariance',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch',
         'GenericOwners','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','ReflectionBaseMethods','JsonCollections',
@@ -253,7 +253,7 @@ $results = foreach ($name in $Cases) {
     }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
-    if ($name -eq 'ReflectionCaches') { $modes += 'alternate' }
+    if ($name -in 'ReflectionCaches','ReflectionFlows') { $modes += 'alternate' }
     foreach ($mode in $modes) {
         $options = @()
         $status = 0

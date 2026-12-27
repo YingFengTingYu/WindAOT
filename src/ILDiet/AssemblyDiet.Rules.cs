@@ -1645,8 +1645,11 @@ internal sealed partial class AssemblyDiet
         // Register provider metadata before lookup work can visit its attributes.
         // Instance factories still wait for the settled binding pass in Drain.
         foreach (var site in summary.Sites)
+        {
+            _typeParameterFlow.NoteIntrinsic(caller, GetReflectionSummarizer(caller.Module), site);
             if (site.Api.Recognized && ReflectionRoutes.ReadsReflectedAttributes(site.Api.Kind))
                 RegisterSelectedAttributeSite(caller, summary, site);
+        }
         ApplySelectedAttributeSites(metadataOnly: true);
         _summaryValues.Clear();
         foreach (var site in summary.TypeWrites)
@@ -1655,6 +1658,7 @@ internal sealed partial class AssemblyDiet
             var demand = site.FieldToken == 0 ? ReturnMemberDemand(caller)
                 : SummaryToken(caller, site.FieldToken) is FieldReference field ? FieldMemberDemand(field) : Demand.None;
             if (demand == Demand.None) continue;
+            _typeParameterFlow.Require(caller, site.Value, AccessedMask(demand));
             foreach (var type in SummaryValueOf(caller, summary, site.Value).Types)
                 QueueDemand(type, demand);
         }
@@ -1663,10 +1667,12 @@ internal sealed partial class AssemblyDiet
             Spend();
             if (SummaryToken(caller, site.Token) is not MethodReference target) continue;
             var demand = AccessedMemberDemand(target, site.Parameter);
+            _typeParameterFlow.Observe(caller, summary, site, ForwardingTarget(target, site.Callvirt), AccessedMask(demand));
             if (demand == Demand.None) continue;
             foreach (var type in SummaryValueOf(caller, summary, site.Argument).Types)
                 QueueDemand(type, demand);
         }
+        ReplayTypeParameters();
         foreach (var site in summary.Sites)
         {
             Spend();

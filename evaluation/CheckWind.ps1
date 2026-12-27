@@ -30,7 +30,7 @@ if ($LASTEXITCODE) {
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
-    'ReflectionCaches','TypeGuards','ValueTaskContexts','AppContextStore') {
+    'ReflectionCaches','ReflectionFlows','TypeGuards','ValueTaskContexts','AppContextStore') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -142,6 +142,30 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS static reflection caches, recursive initialization and unknown stores'
+
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/flows-$mode"
+    $flags = @("$Out/ReflectionFlows/ReflectionFlows.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "flows-$mode" $flags
+    $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
+        Where-Object { $_.assembly -eq 'ReflectionFlows' -and $_.hasIL -eq '1' } |
+        ForEach-Object { "$($_.type).$($_.method)" })
+    foreach ($required in 'Recursive','Left','Right','Known','Replacement','Returned','Stored','Live','Independent') {
+        if ("$required.Read" -notin $bodies) { throw "Missing forwarded $required.Read in $mode" }
+    }
+    if (@($bodies -eq 'Constructed..ctor').Count -ne 1 -or !($bodies -match '^Cell.*\.Read$') -or
+        $bodies -match '^(Overwritten|Escaped|Opaque|Dead|VirtualOnly)\.Read$' -or 'Recursive.Unused' -in $bodies) {
+        throw "Incorrect reflection parameter flow in $mode"
+    }
+    $warnings = @(Get-Content -LiteralPath "$report/reflection-unrecognized.tsv" |
+        Where-Object { $_ -match '^Execution\tReflectionFlows\t' })
+    if (!($warnings -match 'Program::Read\(System\.Type\).*DynamicallyAccessedMembers\(PublicMethods\)') -or
+        !($warnings -match 'Program::Make\(System\.Type\).*parameter 1')) {
+        throw "Unknown reflection callers lost their diagnostics in $mode"
+    }
+}
+Write-Output 'PASS reflection parameter contracts, cycles and unresolved calls'
 
 Invoke-WindCheck 'families' @("$Out/DispatchFamilies/DispatchFamilies.dll",'--check','--report',"$Out/families")
 $families = Import-Csv -LiteralPath "$Out/families/s0-dispatch.tsv" -Delimiter "`t"
