@@ -7513,7 +7513,10 @@ Dn2CppObject* dn2cpp_taskscheduler_from_sync_ctx()
 //   * Until something needs a completion signal, the source answers directly: status
 //     reads call GetStatus and a synchronous read calls GetResult, so a pending source
 //     refuses with its own exception.
-//   * The first await suspension, task continuation, blocking wait or AsTask arms the
+//   * A ValueTask awaiter registers directly on the source, including manual registration
+//     after completion. Its flags tell the source how to schedule the supplied callback.
+//     Only GetResult consumes the source, never registration or callback dispatch.
+//   * A task continuation, blocking task wait or AsTask arms the
 //     bridge the way ValueTask.AsTask does: a completed source is read on the spot, a
 //     pending one gets OnCompleted. From then on the task is the only completion signal
 //     and only the registered continuation calls the source. A producer may still read
@@ -7534,17 +7537,16 @@ Dn2CppObject* dn2cpp_taskscheduler_from_sync_ctx()
 // still goes to the source.
 // The continuation is a runtime-built delegate stamped with the real Action<object>
 // type-info so both invoke paths work (the source's own compiled continuation-invoke IL
-// and the pool's fire-and-forget requeue). OnCompleted is called with flags None, so no
-// ExecutionContext or scheduling context is captured.
+// and the pool's fire-and-forget requeue). Only the AsTask bridge always uses flags None.
 // Rooting: the task holds the bridge and the bridge holds the source and the task; once
 // registered, the source stores delegate+state in its own scanned fields. The task counts
 // in g_inflight_async_tasks from registration until the continuation runs, so an awaiting
 // task_block sleeps instead of deadlock-failing.
 enum : int32_t
 {
-    DN2CPP_VTS_DIRECT = 0, // nothing registered: consumers call the source themselves
+    DN2CPP_VTS_DIRECT = 0, // no AsTask bridge armed: consumers call the source themselves
     DN2CPP_VTS_HELD = 1,   // one consumer is inside a direct source call
-    DN2CPP_VTS_TASK = 2,   // registered: the task is the only signal
+    DN2CPP_VTS_TASK = 2,   // AsTask registered: the task is the only signal
     DN2CPP_VTS_RAN = 3,    // the registered continuation has run
     DN2CPP_VTS_CONSUMED = 4, // read with nothing registered: the task has the outcome
 };
@@ -7562,6 +7564,7 @@ struct Dn2CppVtsBridge
     int32_t resultKind;     // 0=void 1=int32 2=int64 3=reference 4=struct
     uint64_t (*getStructResult)(const void*, Dn2CppObject*, int16_t);
     std::atomic<int32_t> state; // DN2CPP_VTS_*
+    std::atomic<bool> terminalObserved{false};
 };
 
 extern const Dn2CppType dn2cpp_vts_bridge_type_obj;
@@ -7592,6 +7595,111 @@ static bool dn2cpp_vts_hold(Dn2CppVtsBridge* b)
             return false;
         std::this_thread::yield();
     }
+}
+
+// A manual registration passes its original Action as the opaque source state.
+// For a builder, keep the raw boxed machine/frame in a GC-scanned object, never
+// expose that native frame as a managed object. The source owns dispatch, so it
+// may invoke us inline, post us itself, or invoke us before registration returns.
+struct Dn2CppVtsAwait : Dn2CppObject
+{
+    Dn2CppVtsBridge* source;
+    void (*resume)(void*);
+    void* state;
+    Dn2CppResumeMode mode;
+    std::atomic<bool> outstanding{true};
+};
+
+static void dn2cpp_vts_resume(Dn2CppObject* target, Dn2CppObject* state)
+{
+    auto* work = static_cast<Dn2CppVtsAwait*>(target);
+    // Claim the count before entering managed code. An inline callback that
+    // throws, or a source which calls back and then throws, releases it once.
+    struct Leave
+    {
+        bool counted;
+        ~Leave() { if (counted) dn2cpp_principal_left(g_inflight_async_tasks); }
+    } leave{work->outstanding.exchange(false, std::memory_order_acq_rel)};
+    Dn2CppResumeScope scope(work->mode);
+    // An awaiter is entitled to call GetResult directly in the callback. Do
+    // not query GetStatus again on a pooled or single-use source.
+    work->source->terminalObserved.store(true, std::memory_order_release);
+    if (work->resume == &dn2cpp_action_continuation)
+    {
+        auto* action = static_cast<Dn2CppObject*>(work->state);
+        if (state == nullptr || action == nullptr || state->type != action->type)
+            dn2cpp_throw_argument_out_of_range_actual(
+                "Unexpected state passed to a ValueTask continuation.", "state", state, nullptr);
+        dn2cpp_action_invoke(state);
+        return;
+    }
+    if (state != work)
+        dn2cpp_throw_argument_out_of_range_actual(
+            "Unexpected state passed to a ValueTask continuation.", "state", state, nullptr);
+    work->resume(work->state);
+}
+
+static bool dn2cpp_vts_subscribe(Dn2CppTask* task, void (*resume)(void*), void* state,
+    bool captureContext, bool flowExecutionContext)
+{
+    auto* b = reinterpret_cast<Dn2CppVtsBridge*>(task->vtsBridge);
+    if (b == nullptr || !dn2cpp_vts_hold(b))
+        return false;
+    // Do not hold the bridge while calling arbitrary source code. An inline
+    // continuation can immediately call GetResult and recycle the source.
+    b->state.store(DN2CPP_VTS_DIRECT, std::memory_order_release);
+    auto* work = new (dn2cpp_alloc(sizeof(Dn2CppVtsAwait))) Dn2CppVtsAwait();
+    work->type = &dn2cpp_object_type;
+    dn2cpp_gc_store_ref(&work->source, b);
+    work->resume = resume;
+    dn2cpp_gc_store_ref(&work->state, state);
+    work->mode = Dn2CppResumeScope::current();
+    auto* del = static_cast<Dn2CppDelegate*>(dn2cpp_alloc(sizeof(Dn2CppDelegate)));
+    del->type = b->actionTi;
+    dn2cpp_gc_store_ref(&del->target, static_cast<Dn2CppObject*>(work));
+    del->method = reinterpret_cast<void*>(&dn2cpp_vts_resume);
+    del->prev = nullptr;
+    Dn2CppObject* payload = resume == &dn2cpp_action_continuation ? static_cast<Dn2CppObject*>(state) : work;
+    // ValueTaskSourceOnCompletedFlags.UseSchedulingContext / FlowExecutionContext.
+    const int32_t flags = (captureContext ? 1 : 0) | (flowExecutionContext ? 2 : 0);
+    g_inflight_async_tasks.fetch_add(1, std::memory_order_acq_rel);
+    try
+    {
+        reinterpret_cast<void (*)(Dn2CppObject*, Dn2CppObject*, Dn2CppObject*, int32_t, int32_t)>(
+            const_cast<void*>(b->onCompletedFn))(b->vts, del, payload, b->version, flags);
+    }
+    catch (...)
+    {
+        if (work->outstanding.exchange(false, std::memory_order_acq_rel))
+            dn2cpp_principal_left(g_inflight_async_tasks);
+        throw;
+    }
+    return true;
+}
+
+void dn2cpp_vtask_on_completed_action(Dn2CppTask* t, Dn2CppObject* action,
+    bool captureContext, bool flowExecutionContext)
+{
+    if (!dn2cpp_vts_subscribe(t, &dn2cpp_action_continuation, action, captureContext, flowExecutionContext))
+        dn2cpp_task_on_completed_action(t, action, captureContext, true);
+}
+
+void dn2cpp_vtask_await_on_completed(Dn2CppTask* t, void (*fn)(void*), void* state,
+    bool captureContext, bool flowExecutionContext, bool reraise)
+{
+    t = dn2cpp_vtask(t);
+    try
+    {
+        if (dn2cpp_vts_subscribe(t, fn, state, captureContext, flowExecutionContext))
+            return;
+    }
+    catch (const Dn2CppException& e)
+    {
+        if (!reraise) throw;
+        dn2cpp_async_await_rejected(e.obj);
+        return;
+    }
+    dn2cpp_task_on_completed(t, fn, state, captureContext, true);
 }
 
 // The source's GetResult, packed into the task's 8-byte slot by kind.
@@ -7722,6 +7830,8 @@ int32_t dn2cpp_vtask_status(Dn2CppTask* t)
     try
     {
         status = dn2cpp_vts_get_status(b);
+        if (status != DN2CPP_TASK_PENDING)
+            b->terminalObserved.store(true, std::memory_order_release);
     }
     catch (...)
     {
@@ -7737,12 +7847,14 @@ Dn2CppTask* dn2cpp_vts_block_slow(Dn2CppTask* t)
     auto* b = reinterpret_cast<Dn2CppVtsBridge*>(t->vtsBridge);
     if (b == nullptr || !dn2cpp_vts_hold(b))
         return dn2cpp_task_block(t); // a builder, a Task, or the armed continuation settles it
-    int32_t sourceStatus;
+    bool completed;
     try
     {
-        // Read before GetResult: a terminal GetResult may Reset() a pooled source,
-        // making this operation's token invalid before it throws or returns.
-        sourceStatus = dn2cpp_vts_get_status(b);
+        // Only a direct read without a completion signal needs a preflight:
+        // GetResult can Reset() a pooled source even when it throws. A terminal
+        // observation distinguishes that from an early read refusing to block.
+        completed = b->terminalObserved.load(std::memory_order_acquire)
+            || dn2cpp_vts_get_status(b) != DN2CPP_TASK_PENDING;
     }
     catch (...)
     {
@@ -7759,7 +7871,7 @@ Dn2CppTask* dn2cpp_vts_block_slow(Dn2CppTask* t)
         // A pending source refused the read; as on .NET, the next read also goes to
         // the source. A terminal one is consumed, so the task keeps the fault for
         // every later read.
-        if (sourceStatus == DN2CPP_TASK_PENDING)
+        if (!completed)
             b->state.store(DN2CPP_VTS_DIRECT, std::memory_order_release);
         else
         {
@@ -7785,7 +7897,7 @@ Dn2CppTask* dn2cpp_vts_task(Dn2CppObject* vts, int16_t version,
                             const Dn2CppTypeInfo* actionTi, int32_t resultKind,
                             uint64_t (*getStructResult)(const void*, Dn2CppObject*, int16_t))
 {
-    auto* b = static_cast<Dn2CppVtsBridge*>(dn2cpp_alloc(sizeof(Dn2CppVtsBridge)));
+    auto* b = new (dn2cpp_alloc(sizeof(Dn2CppVtsBridge))) Dn2CppVtsBridge();
     b->header.type = &dn2cpp_vts_bridge_type;
     dn2cpp_gc_store_ref(&b->vts, vts);
     Dn2CppTask* t = dn2cpp_task_alloc();

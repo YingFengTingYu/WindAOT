@@ -8,6 +8,7 @@ static class Program
         var initial = SynchronizationContext.Current;
         try
         {
+            SourceAwaitTests.Run();
             Run(false, false, false);
             Run(true, false, false);
             Run(false, true, true);

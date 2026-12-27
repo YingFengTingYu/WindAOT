@@ -228,8 +228,8 @@ internal sealed partial class MethodCompiler
                 var cont = Pop(); // Action continuation
                 var a = Pop();
                 string awaiter = $"((Dn2CppConfiguredTaskAwaiter*)({a.Expr}))";
-                Emit($"dn2cpp_task_on_completed_action(dn2cpp_vtask({awaiter}->task), {Cast(cont, "Dn2CppObject*")}, " +
-                    $"{awaiter}->captures_context());");
+                Emit($"dn2cpp_vtask_on_completed_action(dn2cpp_vtask({awaiter}->task), {Cast(cont, "Dn2CppObject*")}, " +
+                    $"{awaiter}->captures_context(), {(name == "OnCompleted" ? "true" : "false")});");
                 return true;
             }
 
@@ -478,8 +478,8 @@ internal sealed partial class MethodCompiler
             {
                 var cont = Pop(); // Action continuation
                 var a = Pop();    // this (ref Dn2CppTaskAwaiter)
-                Emit($"dn2cpp_task_on_completed_action(dn2cpp_vtask(((Dn2CppTaskAwaiter*)({a.Expr}))->task), " +
-                     $"{Cast(cont, "Dn2CppObject*")});");
+                Emit($"dn2cpp_vtask_on_completed_action(dn2cpp_vtask(((Dn2CppTaskAwaiter*)({a.Expr}))->task), " +
+                     $"{Cast(cont, "Dn2CppObject*")}, true, {(name == "OnCompleted" ? "true" : "false")});");
                 return true;
             }
 

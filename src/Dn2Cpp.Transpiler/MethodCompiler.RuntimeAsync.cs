@@ -511,8 +511,9 @@ internal sealed partial class MethodCompiler
             case ("Await", "System.Threading.Tasks.ValueTask"):
             case ("Await", "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable"):
                 Emit($"__aw = dn2cpp_vtask(({awaitable.Expr}).task);");
-                if (awaitedDef == "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable")
-                    registration = $"{register}, ({awaitable.Expr}).captures_context());";
+                string capture = awaitedDef == "System.Runtime.CompilerServices.ConfiguredValueTaskAwaitable"
+                    ? $"({awaitable.Expr}).captures_context()" : "true";
+                registration = $"dn2cpp_vtask_await_on_completed(__aw, &{resume}, __af, {capture}, false, true);";
                 pending = "dn2cpp_vtask_status(__aw) == DN2CPP_TASK_PENDING";
                 valueTask = true;
                 break;

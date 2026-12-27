@@ -742,12 +742,22 @@ internal sealed partial class MethodCompiler
                 bool reraise = _c.AdoptedAsyncKey(builderField.Type.Class!) is null;
                 string subscribe = reraise ? "dn2cpp_async_await_on_completed" : "dn2cpp_task_on_completed";
                 var awaiter = methodArgs[0].Class;
-                // Task and ValueTask share native layouts, not context policy.
-                bool postToContext = awaiter is { Module.AssemblyName: "System.Private.CoreLib" }
-                    && _c.GenericDefFullName(awaiter) is "System.Runtime.CompilerServices.TaskAwaiter" or "ConfiguredTaskAwaiter";
+                // Task and ValueTask share native layouts. Only the latter may need to
+                // register directly with an IValueTaskSource, which owns dispatch.
+                string? definition = awaiter is { Module.AssemblyName: "System.Private.CoreLib" }
+                    ? _c.GenericDefFullName(awaiter) : null;
+                bool postToContext = definition is "System.Runtime.CompilerServices.TaskAwaiter" or "ConfiguredTaskAwaiter";
+                bool valueTask = definition is "System.Runtime.CompilerServices.ValueTaskAwaiter" or "ConfiguredValueTaskAwaiter";
                 string configured = $"((Dn2CppConfiguredTaskAwaiter*)({awaiterRef.Expr}))";
+                string valueTaskOptions = $"{(name == "AwaitOnCompleted" ? "true" : "false")}, {(reraise ? "true" : "false")}";
                 string resume = awaiter?.IntrinsicCppName switch
                 {
+                    "Dn2CppTaskAwaiter" when valueTask =>
+                        $"dn2cpp_vtask_await_on_completed(((Dn2CppTaskAwaiter*)({awaiterRef.Expr}))->task, " +
+                        $"(void (*)(void*))&{mn.Emittable.CppName}, __sm, true, {valueTaskOptions});",
+                    "Dn2CppConfiguredTaskAwaiter" when valueTask =>
+                        $"dn2cpp_vtask_await_on_completed({configured}->task, (void (*)(void*))&{mn.Emittable.CppName}, " +
+                        $"__sm, {configured}->captures_context(), {valueTaskOptions});",
                     "Dn2CppTaskAwaiter" =>
                         $"{subscribe}(((Dn2CppTaskAwaiter*)({awaiterRef.Expr}))->task, " +
                         $"(void (*)(void*))&{mn.Emittable.CppName}, __sm{(postToContext ? ", true, true" : "")});",

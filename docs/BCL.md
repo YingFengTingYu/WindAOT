@@ -16,7 +16,15 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 [`ManualResetValueTaskSourceCore<T>`](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Sources/ManualResetValueTaskSourceCore.cs#L150-L166) 可以单独捕获同步上下文或任务调度器。转换器保留微软的 [ScheduleCapturedContext](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Sources/ManualResetValueTaskSourceCore.cs#L294-L330)，由它向目标上下文投递回调。
 
-[ValueTaskContexts](../evaluation/ValueTaskContexts/Program.cs) 和 [SchedulerContexts](../evaluation/SchedulerContexts/Program.cs) 覆盖先注册、先完成、自定义调度器、异常以及回调次数。执行上下文是另一项契约。依赖 `AsyncLocal<T>`、`ExecutionContext.Capture` 或流动抑制的应用仍须单独验证。
+对于由 `IValueTaskSource` 或 `IValueTaskSource<T>` 支撑的等待，运行库按照微软的 [ValueTaskAwaiter](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/ValueTaskAwaiter.cs) 和 [ConfiguredValueTaskAwaitable](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Runtime/CompilerServices/ConfiguredValueTaskAwaitable.cs) 直接把调度标志和回调交给源。回调允许在注册返回前运行。调用方通过 `GetResult` 取值，源可以随即回收或重置。显式转换为 `AsTask()` 时才由任务桥接收结果。
+
+| 注册路径 | 默认或 `ConfigureAwait(true)` | `ConfigureAwait(false)` |
+| --- | --- | --- |
+| 手动调用 `OnCompleted` | 调度上下文及执行上下文 | 执行上下文 |
+| 手动调用 `UnsafeOnCompleted` | 调度上下文 | 无 |
+| 编译器生成的常规 `await` 挂起 | 调度上下文 | 无 |
+
+[ValueTaskContexts](../evaluation/ValueTaskContexts/Program.cs)、[源注册用例](../evaluation/ValueTaskContexts/SourceAwaitTests.cs) 和 [SchedulerContexts](../evaluation/SchedulerContexts/Program.cs) 覆盖先注册、先完成、自定义调度器、异常、回调次数与取值次数。表中记录的是传递给源的请求。依赖 `AsyncLocal<T>`、`ExecutionContext.Capture` 或流动抑制的应用仍须单独验证。普通 `Task` 和基于它构造的 `ValueTask` 在部分调度路径中需要等待方驱动队列，仅轮询 `IsCompleted` 可能无法推进。
 
 ### Windows 文件句柄
 

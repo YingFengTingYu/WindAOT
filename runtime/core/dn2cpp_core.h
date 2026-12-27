@@ -9175,6 +9175,12 @@ void dn2cpp_paramthread_invoke(Dn2CppObject* action, Dn2CppObject* state);
 // TaskAwaiter.OnCompleted(Action) and the custom-awaitable await continuation.
 void dn2cpp_task_on_completed_action(Dn2CppTask* t, Dn2CppObject* action, bool captureContext = true,
     bool postToContext = false);
+// Source-backed ValueTasks give scheduling flags directly to the source. A
+// Task-backed ValueTask follows the corresponding ordinary Task await path.
+void dn2cpp_vtask_on_completed_action(Dn2CppTask* t, Dn2CppObject* action,
+    bool captureContext, bool flowExecutionContext);
+void dn2cpp_vtask_await_on_completed(Dn2CppTask* t, void (*fn)(void*), void* state,
+    bool captureContext, bool flowExecutionContext, bool reraise);
 // Task.Delay(ms) records a steady-clock deadline at registration. Threadless
 // Web can advance cooperative delays in logical time during blocking waits.
 // Zero returns a completed task; -1 arms no timer and remains pending until canceled.

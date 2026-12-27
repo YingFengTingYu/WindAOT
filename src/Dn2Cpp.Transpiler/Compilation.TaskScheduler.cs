@@ -10,9 +10,12 @@ internal sealed partial class Compilation
     internal ClassInfo? TaskAwaitActionType { get; private set; }
     private ClassInfo? _explicitScheduler;
     private bool _needsSchedulerInline;
-    private bool _configuresTaskCapture;
-    private bool _awaitsConfiguredTask;
-    private bool _configuredAwaitNeedsAction;
+    // A configured Task cannot feed a configured ValueTask awaiter or vice versa.
+    [Flags]
+    private enum AwaitFamily { Task = 1, ValueTask = 2 }
+    private AwaitFamily _configuresTaskCapture;
+    private AwaitFamily _awaitsConfiguredTask;
+    private AwaitFamily _configuredAwaitNeedsAction;
     private bool _needsAwaitAction;
 
     // A call the scheduler notes classify: a token in a scanned body, whose site they
@@ -187,15 +190,21 @@ internal sealed partial class Compilation
                 NoteCapturingTaskAwait(awaited);
             return;
         }
-        if (_configuresTaskCapture || type is not ("System.Threading.Tasks.Task" or "System.Threading.Tasks.Task`1")) return;
+        AwaitFamily family = type switch
+        {
+            "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task`1" => AwaitFamily.Task,
+            "System.Threading.Tasks.ValueTask" or "System.Threading.Tasks.ValueTask`1" => AwaitFamily.ValueTask,
+            _ => 0,
+        };
+        if (family == 0 || (_configuresTaskCapture & family) != 0) return;
         if (call.TracesSite)
         {
             entries ??= BranchLiveness.NonFallthroughEntries(call.Instructions!, call.Body!);
             int source = SchedulerArgumentProducer(call.Instructions!, call.Index, call.Body!.LocalVariablesInitialized, entries);
             if (source >= 0 && (SchedulerOptionBits(call.Instructions![source]) & 1) == 0) return;
         }
-        _configuresTaskCapture = true;
-        if (_awaitsConfiguredTask) RequireAwaitCallbacks(_configuredAwaitNeedsAction);
+        _configuresTaskCapture |= family;
+        if ((_awaitsConfiguredTask & family) != 0) RequireAwaitCallbacks((_configuredAwaitNeedsAction & family) != 0);
     }
 
     private void NoteCapturingTaskAwait(TypeDesc awaiter)
@@ -207,23 +216,31 @@ internal sealed partial class Compilation
     private void NoteCapturingTaskAwait(string type, bool needsAction)
     {
         const string compiler = "System.Runtime.CompilerServices.";
+        AwaitFamily family;
         switch (type)
         {
             case "System.Threading.Tasks.Task" or "System.Threading.Tasks.Task`1":
             case compiler + "TaskAwaiter" or compiler + "TaskAwaiter`1":
-                break;
+            case "System.Threading.Tasks.ValueTask" or "System.Threading.Tasks.ValueTask`1":
+            case compiler + "ValueTaskAwaiter" or compiler + "ValueTaskAwaiter`1":
+                RequireAwaitCallbacks(needsAction);
+                return;
             case compiler + "ConfiguredTaskAwaitable" or compiler + "ConfiguredTaskAwaitable`1":
             case compiler + "ConfiguredTaskAwaitable+ConfiguredTaskAwaiter" or compiler + "ConfiguredTaskAwaitable`1+ConfiguredTaskAwaiter":
-                // A configured await can arrive through another method. Pair its registration
-                // with a reachable ConfigureAwait that can set ContinueOnCapturedContext.
-                _awaitsConfiguredTask = true;
-                _configuredAwaitNeedsAction |= needsAction;
-                if (!_configuresTaskCapture) return;
+                family = AwaitFamily.Task;
+                break;
+            case compiler + "ConfiguredValueTaskAwaitable" or compiler + "ConfiguredValueTaskAwaitable`1":
+            case compiler + "ConfiguredValueTaskAwaitable+ConfiguredValueTaskAwaiter" or compiler + "ConfiguredValueTaskAwaitable`1+ConfiguredValueTaskAwaiter":
+                family = AwaitFamily.ValueTask;
                 break;
             default:
                 return;
         }
-        RequireAwaitCallbacks(needsAction);
+        // A configured await can arrive through another method. Pair its registration
+        // with a reachable ConfigureAwait that can set ContinueOnCapturedContext.
+        _awaitsConfiguredTask |= family;
+        if (needsAction) _configuredAwaitNeedsAction |= family;
+        if ((_configuresTaskCapture & family) != 0) RequireAwaitCallbacks(needsAction);
     }
 
     private void RequireAwaitCallbacks(bool needsAction)
