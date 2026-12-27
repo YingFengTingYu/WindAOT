@@ -8,8 +8,17 @@ from pathlib import Path
 from statistics import median
 
 
+def assembly_id(entry):
+    value = entry.get("Sha256", entry.get("sha256"))
+    if not isinstance(value, str) or len(value) != 64 or len(bytes.fromhex(value)) != 32:
+        raise ValueError("Invalid assembly SHA-256")
+    return value.lower()
+
+
 def input_id(entries):
-    hashes = sorted(item.get("Sha256", item.get("sha256")).lower() for item in entries)
+    hashes = sorted(assembly_id(item) for item in entries)
+    if not hashes:
+        raise ValueError("No application input")
     return hashlib.sha256("\n".join(hashes).encode("ascii")).hexdigest()
 
 
@@ -47,6 +56,7 @@ def measure_ninja(project, build):
     # Incremental builds can record an output more than once. Count the last
     # successful compile of each object. Parallel task durations overlap.
     latest = {}
+    compiled = set()
     with (build / ".ninja_log").open(encoding="utf-8-sig", errors="replace") as log:
         if not log.readline().startswith("# ninja log v"):
             raise ValueError("Not a Ninja build log")
@@ -60,31 +70,48 @@ def measure_ninja(project, build):
                 # MSVC emits a .pch and an object from one action.
                 output, group = output.rsplit(".", 1)[0], "pch"
             elif name.endswith((".cpp.obj", ".cpp.o")) and name.rsplit(".", 1)[0] in sources:
-                group = category(name.rsplit(".", 1)[0])
+                source = name.rsplit(".", 1)[0]
+                compiled.add(source)
+                group = category(source)
             else:
                 continue
             latest[output] = group, int(columns[1]) - int(columns[0])
     groups = defaultdict(list)
     for key, elapsed in latest.values():
         groups[key].append(elapsed)
-    return {key: dict(tasks=len(v), sumTaskMs=sum(v), medianTaskMs=median(v), maxTaskMs=max(v))
-            for key, v in sorted(groups.items())}
+    return ({key: dict(tasks=len(v), sumTaskMs=sum(v), medianTaskMs=median(v), maxTaskMs=max(v))
+             for key, v in sorted(groups.items())}, len(compiled))
 
 
-def measure_bodies(report, digest):
+def measure_bodies(report, manifest):
     info = json.loads((report / "summary.json").read_bytes())
-    if input_id(info["inputs"]) != digest:
+    if input_id(info["inputs"]) != input_id(manifest["assemblies"]):
         raise ValueError("Inspection uses different input assemblies")
+    # Both writers put the entry point first. Sorting makes the set digest
+    # independent of reference order, but it cannot detect a different entry.
+    if assembly_id(info["inputs"][0]) != assembly_id(manifest["assemblies"][0]):
+        raise ValueError("Inspection uses a different entry assembly")
+    settings = ("framework", "platform", "target", "ilDiet", "reflectionTrimLevel",
+                "reflectionRoots", "compactConsole")
+    differences = [key for key in settings if info.get(key) != manifest.get(key)]
+    if info["tool"] != manifest["version"]:
+        differences.append("tool")
     counts = Counter()
     total = 0
+    with_il = 0
     with (report / "s0-bodies.tsv").open(encoding="utf-8-sig", newline="") as table:
         for row in csv.DictReader(table, delimiter="\t", quoting=csv.QUOTE_NONE):
             total += 1
+            if row["hasIL"] not in ("0", "1"):
+                raise ValueError("Invalid body kind")
+            if row["hasIL"] == "1":
+                with_il += 1
             if row["hasIL"] == "1" and row["token"] != "06000000":
                 counts[row["assembly"], row["token"], row["method"]] += 1
     if total != int(info["measurement"]["successfulBodyCount"]):
         raise ValueError("Incomplete body report")
     return dict(tool=info["tool"], ilDiet=info["ilDiet"], target=info["target"],
+                differentSettings=differences, bodiesWithIl=with_il, bodiesWithoutIl=total - with_il,
                 passed=info["passedStaticAnalysis"], reportedBodies=total,
                 repeatedDefinitions=[dict(assembly=key[0], token=key[1], method=key[2], bodies=count)
                                      for key, count in counts.most_common(10) if count > 1])
@@ -99,13 +126,16 @@ def main():
     manifest = json.loads((args.project / "windaot.json").read_bytes())
     digest = input_id(manifest["assemblies"])
     groups = measure_sources(args.project, manifest)
-    result = dict(tool=manifest["version"], platform=manifest["platform"], target=manifest["target"],
+    result = dict(tool=manifest["version"], framework=manifest.get("framework"),
+                  platform=manifest["platform"], target=manifest["target"],
                   ilDiet=manifest["ilDiet"], reflectionTrimLevel=manifest["reflectionTrimLevel"],
+                  entrySha256=assembly_id(manifest["assemblies"][0]), cppUnitKiB=manifest.get("cppUnitKiB"),
                   inputs=digest, sourceBytes=sum(v["bytes"] for v in groups.values()), sources=groups)
     if args.build:
-        result["compile"] = measure_ninja(args.project, args.build)
+        result["compile"], result["compiledUnits"] = measure_ninja(args.project, args.build)
+        result["allUnitsInLog"] = result["compiledUnits"] == manifest["translationUnits"]
     if args.report:
-        result["inspection"] = measure_bodies(args.report, digest)
+        result["inspection"] = measure_bodies(args.report, manifest)
     print(json.dumps(result, indent=2))
 
 
