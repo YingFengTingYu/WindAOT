@@ -120,6 +120,18 @@ WindAOT 保留每个封闭类型和方法的反射信息。对于密封引用类
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases GenericDispatch,GenericOwners -Jobs 2
 ```
 
+## 与 NativeAOT 对照
+
+在 Windows x64 的 Visual Studio 开发者 PowerShell 里运行以下命令。需要 .NET 11 SDK、NativeAOT 工具链、CMake 和 Ninja。测试使用仓库中的 [NativeWorkload](../evaluation/NativeWorkload/Program.cs)，包含整数运算、字典、按引用传递结构体、泛型虚调用和对象分配。
+
+```powershell
+./evaluation/CompareNative.ps1 -Tool $cli -Out artifacts/native-comparison -Jobs 2 -Rounds 4
+```
+
+脚本保存 ILC 响应文件，核对其实际应用 DLL 与 WindAOT 输入的 SHA-256，并用同一 DLL 的 .NET 输出检查每次原生运行。两套工具使用相同版本的 .NET 框架与 Release 配置，各自的基础库、裁剪和运行时实现仍有差异。
+
+`comparison.json` 记录 PE 各节、构建各步用时、两边的每次实测与中位数。第 0 轮预热，其余轮次交换执行顺序。耗时包含从进程启动到退出的全过程，内存是每 10 毫秒读取的进程峰值工作集，末次采样后还可能增长。应在机器空闲时测量。NativeAOT 的 `publish` 包含编译托管输入的时间，WindAOT 从已有 DLL 开始。传入 `-RuntimeExport` 会复用已编译的运行库，报告会注明这项差别。
+
 ## 与 0.2 系列的关系
 
 这个入口优先覆盖可执行程序集，原生工程包含独立的 C++ 运行库和第三方依赖。旧系列的指定方法入口、导出库、WASI 等用法保留在 [legacy 分支](https://github.com/YingFengTingYu/WindAOT/tree/legacy)。
