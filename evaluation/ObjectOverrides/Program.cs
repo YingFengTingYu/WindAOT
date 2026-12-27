@@ -14,6 +14,10 @@ static class Program
         Console.WriteLine(items[3].Equals(items[6]));
         Console.WriteLine(items[2].Equals(items[1]));
         CheckFallbacks(null);
+        object textOnly = new TextOnly();
+        object plain = new object();
+        object[] sparse = [textOnly, new TextOnly(), plain, new object(), 17, 17, textOnly, plain];
+        Console.WriteLine(Sparse(sparse, args.Length == 1 && args[0] == "--sparse" ? 1 << 24 : 1 << 10));
         GC.Collect();
 
         int count = args.Length == 1 && args[0] == "--stress" ? 1 << 25 : 1 << 14;
@@ -60,6 +64,15 @@ static class Program
         catch (NullReferenceException) { Console.WriteLine("null equality"); }
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Sparse(object[] values, int count)
+    {
+        int hits = 0;
+        for (int i = 0; i < count; ++i)
+            if (values[i & 7].Equals(values[(i >> 3) & 7])) hits++;
+        return hits;
+    }
+
     // All three virtual calls have an observable effect on subsequent lookups.
     [MethodImpl(MethodImplOptions.NoInlining)]
     static uint Run(object[] items, int count)
@@ -85,6 +98,10 @@ class Number(int value)
     public override string ToString() => "base";
 }
 sealed class Child(int id) : Number(id);
+sealed class TextOnly
+{
+    public override string ToString() => "text";
+}
 sealed class Contrary
 {
     public override bool Equals(object? other) => other is null;

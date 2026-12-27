@@ -490,6 +490,12 @@ int32_t dn2cpp_object_equals(Dn2CppObject* a, Dn2CppObject* b)
     const Dn2CppTypeInfo* t = a->type;
     if (auto fn = t != nullptr ? t->equals_override() : nullptr)
         return fn(a, b); // overridden Equals(object) (value equality)
+    return dn2cpp_object_equals_distinct(a, b);
+}
+
+int32_t dn2cpp_object_equals_distinct(Dn2CppObject* a, Dn2CppObject* b)
+{
+    const Dn2CppTypeInfo* t = a->type;
     // A delegate compares by type + invocation chain (never wires the equals
     // slot — the BCL override is not transpiled), matching Delegate.Equals.
     if (t != nullptr && (t->flags & DN2CPP_TF_DELEGATE) != 0)

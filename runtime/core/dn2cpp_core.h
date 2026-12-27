@@ -7406,6 +7406,8 @@ inline int32_t dn2cpp_object_gethashcode(Dn2CppObject* obj)
 // Clone paths never call it.
 Dn2CppObject* dn2cpp_object_memberwise_clone(Dn2CppObject* obj);
 int32_t dn2cpp_object_equals(Dn2CppObject* a, Dn2CppObject* b);
+// Both callers have already handled identity, nulls and the wired override.
+int32_t dn2cpp_object_equals_distinct(Dn2CppObject* a, Dn2CppObject* b);
 // Object.Equals(object) as a callvirt runs it: NullReferenceException for a null
 // receiver, and a wired override answers every argument, the receiver itself and
 // null included, where dn2cpp_object_equals (static Object.Equals) answers those
@@ -8168,7 +8170,9 @@ inline int32_t dn2cpp_object_equals_virtual(Dn2CppObject* self, Dn2CppObject* ot
     const auto* t = dn2cpp_null_check(self)->type;
     if (auto fn = t != nullptr ? t->equals_override() : nullptr)
         return fn(self, other);
-    return dn2cpp_object_equals(self, other);
+    if (self == other || other == nullptr)
+        return self == other ? 1 : 0;
+    return dn2cpp_object_equals_distinct(self, other);
 }
 
 // The integer div/rem guards. Real .NET: `1/0`, `1%0` and `1u/0u` all raise
