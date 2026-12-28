@@ -1173,6 +1173,9 @@ internal sealed partial class Compilation
                     NoteListedSiteRows(app, site, owner);
                 if (api.Op == ReflectionOp.GetMethod)
                     ObserveReceiverMethodLookup(app, site);
+                if (api.Op == ReflectionOp.GetProperties && m.Module.AssemblyName == ReflectionApis.ComponentModelAssembly
+                    && GetReflectionSummarizer(m.Module).IsCoreCall(site.Token, "Type"))
+                    _enumeratesDescriptorProperties = true;
                 if (api.Op == ReflectionOp.AssemblyGetTypes)
                     NoteListedGenericDefinitions(owner);
                 if (api.Kind == ReflectionOpKind.AttributeData)
@@ -2110,6 +2113,13 @@ internal sealed partial class Compilation
         string? ownerUnknown = OwnerUnknown(owners);
         if (ownerUnknown is null)
             return;
+        // ComponentModel caches a MemberInfo before it reads Attribute[] from it.
+        // The cache hides the original property from the local reflection summary.
+        if (construct && !inherit && app.Method.Module.AssemblyName == ReflectionApis.ComponentModelAssembly
+            && known is [{ Closed: { FullName: "System.Attribute", Module.AssemblyName: "System.Private.CoreLib" } attribute }]
+            && app.Method.Signature.ParameterTypes is [{ Class.FullName: "System.Reflection.MemberInfo" }]
+            && DeclaringDefinitionOf(app.Method.Module, SRME.EntityHandle(site.Token)) == (attribute.Module, attribute.Handle))
+            _readsDescriptorAttributes = true;
         if (classes.Count != 0 && !ReflectionApis.ForwardsAttributeRead(app.Method.Module.AssemblyName,
                 app.Method.DeclaringClass.FullName, app.Method.Name))
         {
@@ -2128,6 +2138,55 @@ internal sealed partial class Compilation
         RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.AttributeInstances,
             "attribute owner comes from " + ownerUnknown,
             null, null, null);
+    }
+
+    private bool _enumeratesDescriptorProperties, _readsDescriptorAttributes;
+    private int _descriptorAllocationCursor;
+    private readonly HashSet<(Module, TypeDefinitionHandle)> _descriptorDeclarations = new();
+
+    // The type-level PublicProperties contract survives GetType() and the
+    // descriptor cache. Join it with real receivers and the instance read.
+    // A metadata-only read cannot turn property annotations into factories.
+    private bool ReplayDescriptorAttributeReads()
+    {
+        if (!_enumeratesDescriptorProperties || !_readsDescriptorAttributes) return false;
+        bool changed = false;
+        int end = _allocatedTypeOrder.Count;
+        while (_descriptorAllocationCursor < end)
+        {
+            var type = _allocatedTypeOrder[_descriptorAllocationCursor++];
+            if (type.Handle.IsNil || !IsUserModule(type.Module)
+                || (TypeMemberContract(type.Module, type.Handle) & AccessedMembers.PublicProperties) == 0
+                || ContainsGenericVar(type) || ContainsCanonPlaceholder(type))
+                continue;
+            for (var owner = type; owner is { Handle.IsNil: false } && IsUserModule(owner.Module);
+                owner = EnsureShape(owner).BaseClass)
+            {
+                var module = owner.Module;
+                // Attribute blobs belong to the declaration, independent of closed type arguments.
+                if (!_descriptorDeclarations.Add((module, owner.Handle))) break;
+                var reader = module.Reader;
+                foreach (var handle in reader.GetTypeDefinition(owner.Handle).GetProperties())
+                {
+                    var property = reader.GetPropertyDefinition(handle);
+                    var getter = property.GetAccessors().Getter;
+                    // ReflectGetPropertiesImpl requires a public instance getter
+                    // with no index parameters, even for a public setter.
+                    if (getter.IsNil || (reader.GetMethodDefinition(getter).Attributes
+                        & (MethodAttributes.MemberAccessMask | MethodAttributes.Static)) != MethodAttributes.Public
+                        || !IsParameterlessSignature(reader.GetBlobReader(property.Signature)))
+                        continue;
+                    var attributes = property.GetCustomAttributes();
+                    if (attributes.Count == 0) continue;
+                    // System.Attribute admits framework rows on this property
+                    // even if no user token names the concrete attribute type.
+                    foreach (var row in attributes) _filteredFrameworkRows.Add((module, row));
+                    ReachAttributeRows(module, attributes, null, construct: true);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     private readonly HashSet<AttributeFilter> _assemblyAttributeFilters = new();

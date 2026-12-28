@@ -132,6 +132,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 用开放泛型定义查询特性时，编译器保留匹配的封闭特性及实际调用的构造函数。匹配沿特性基类检查，不改变一般的 `Type.IsAssignableFrom`。`OpenAttributes` 检查 `IsDefined` 不执行构造、继承与歧义，以及通过 COM 描述特性调用静态接口实现。Windows x64 上 .NET 11.0.1 的 CoreCLR 返回 `Attribute[]`，NativeAOT 返回 `object[]`。两者返回相同的特性内容。`--typed` 另行验证 WindAOT 的数组类型与 CoreCLR 相同。
 
+### 属性描述与校验
+
+`TypeDescriptor` 会先缓存属性，再读取特性，单次反射调用未必能说明属性的来源。WindAOT 在确认框架既枚举属性又读取特性实例后，检查已实例化且带有 `DynamicallyAccessedMembers(PublicProperties)` 标注的应用类型，保留公开、可读、无索引的实例属性及继承属性所需的特性构造函数和命名参数。多个模型都满足这些条件时，可能保留实际未进入缓存的模型特性。
+
+`PropertyAttributes` 验证必填校验、命名参数、继承属性和只读取特性元数据的情况，并检查未选中的构造函数没有生成方法体。用 .NET 11.0.1 NativeAOT 运行该测试时，需在裁剪描述文件中显式保留 `Item.Name` 和 `Validated.Inherited`。
+
 ### GC 句柄与线程数据槽
 
 `HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。
