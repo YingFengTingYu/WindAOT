@@ -2237,9 +2237,12 @@ internal sealed partial class MethodCompiler
                 // NOT loud here: it falls through to the later stages in order — the
                 // member's own default interface body (Rva != 0), the bodyless
                 // intrinsics, then the precise no-intrinsic-mapping diagnostic.
-                if (CoreIntrinsics.IsIntrinsicType(simpl.DeclaringClass.FullName)
-                    || simpl.DeclaringClass.IntrinsicCppName is not null
-                    || CoreIntrinsics.IsInlineLoweredPrimitiveMember(simpl.DeclaringClass.FullName, simpl.Name))
+                // ReachStaticVirtualImpl retains the CoreLib DateTime parser for
+                // IParsable<DateTime> and ISpanParsable<DateTime> calls as well.
+                if (!CoreIntrinsics.IsDateTimeManagedBody(simpl)
+                    && (CoreIntrinsics.IsIntrinsicType(simpl.DeclaringClass.FullName)
+                        || simpl.DeclaringClass.IntrinsicCppName is not null
+                        || CoreIntrinsics.IsInlineLoweredPrimitiveMember(simpl.DeclaringClass.FullName, simpl.Name)))
                 {
                     if (TryEmitIntrinsic(IntrinsicDispatchName(simpl.DeclaringClass), simpl.Name, simpl.Signature))
                         return;

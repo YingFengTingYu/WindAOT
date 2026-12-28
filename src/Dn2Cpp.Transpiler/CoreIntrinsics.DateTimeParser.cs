@@ -46,7 +46,7 @@ internal static partial class CoreIntrinsics
     {
         if (left.Kind != right.Kind || left.IsCanonPlaceholder || right.IsCanonPlaceholder) return false;
         if (left.Kind == TypeKind.Primitive) return left.Primitive == right.Primitive;
-        if (left.Kind == TypeKind.ByRef)
+        if (left.Kind is TypeKind.ByRef or TypeKind.SZArray)
             return left.Element is { } le && right.Element is { } re && SameDateTimeManagedType(le, re);
         if (left.Class is not { } lc || right.Class is not { } rc || lc.Module != rc.Module || lc.Handle != rc.Handle
             || lc.Context.TypeArgs.Length != rc.Context.TypeArgs.Length) return false;
@@ -60,7 +60,7 @@ internal static partial class CoreIntrinsics
         if (definition.RemainingBytes == 0) return false;
         byte code = definition.ReadByte();
         if (!DateTimeParserByte(ref reference, code)) return false;
-        if (code == 0x10) return SameDateTimeManagedBlobType(ref definition, ref reference);
+        if (code is 0x10 or 0x1D) return SameDateTimeManagedBlobType(ref definition, ref reference);
         if (code is 0x11 or 0x12)
             return definition.TryReadCompressedInteger(out _)
                 && reference.TryReadCompressedInteger(out int token) && (token >> 2) != 0 && (token & 3) != 3;

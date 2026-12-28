@@ -12,7 +12,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars','DateFormatProviders',
+        'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars','DateFormatProviders','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
@@ -884,7 +884,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','DateFormatProviders','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','DateFormatProviders','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -916,7 +916,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','DateFormatProviders','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','DateFormatProviders','DateParsing','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -951,6 +951,16 @@ $results = foreach ($name in $Cases) {
             foreach ($entry in 'System.DateTime::ToString','System.DateTime::TryFormat') {
                 if (@($actual | Where-Object { $_ -eq $entry }).Count -lt 2) {
                     throw "Missing managed format-provider overloads of $entry"
+                }
+            }
+        } elseif ($name -eq 'DateParsing') {
+            $expected = @('System.DateTimeParse::DoStrictParse', 'System.DateTimeParse::MatchMonthName',
+                'System.Globalization.DateTimeFormatInfo::GetInstance', 'System.Globalization.DateTimeFormatInfo::Tokenize',
+                'System.Globalization.DateTimeFormatInfo::get_CompareInfo', 'System.Globalization.CompareInfo::GetCompareInfo')
+            $overloads = @{ Parse = 5; TryParse = 6; ParseExact = 5; TryParseExact = 4 }
+            foreach ($entry in $overloads.Keys) {
+                if (@($actual | Where-Object { $_ -eq "System.DateTime::$entry" }).Count -ne $overloads[$entry]) {
+                    throw "Missing managed overloads of DateTime.$entry"
                 }
             }
         } elseif ($name -eq 'CultureCalendars') {

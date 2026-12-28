@@ -79,24 +79,21 @@ internal static partial class CoreIntrinsics
     internal static bool IsInvariantCompareInfoGetter(MethodInfo method)
     {
         var cls = method.DeclaringClass;
-        if (method.Name != "get_CompareInfo" || cls.FullName is not
-                ("System.Globalization.CultureInfo" or "System.Globalization.DateTimeFormatInfo")
+        // DateTimeFormatInfo owns managed fields. Its IL selects the culture by sort name.
+        if (method.Name != "get_CompareInfo" || cls.FullName != "System.Globalization.CultureInfo"
             || method.Module.AssemblyName != "System.Private.CoreLib" || cls.Module != method.Module
             || cls.Handle.IsNil || method.Handle.IsNil || cls.IsValueType || cls.IsInterface
             || cls.GenericArity != 0 || cls.Context.TypeArgs.Length != 0
             || method.ImplAttributes != MethodImplAttributes.IL || method.Rva == 0 || method.PInvoke is not null)
             return false;
-        var expected = cls.FullName == "System.Globalization.CultureInfo"
-            ? MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.NewSlot
-                | MethodAttributes.HideBySig | MethodAttributes.SpecialName
-            : MethodAttributes.Assembly | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+        var expected = MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.NewSlot
+            | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
         var reader = method.Module.Reader;
         var owner = reader.GetTypeDefinition(cls.Handle);
         return method.Attributes == expected && owner.GetDeclaringType().IsNil
             && owner.GetGenericParameters().Count == 0
             && reader.StringComparer.Equals(owner.Namespace, "System.Globalization")
-            && reader.StringComparer.Equals(owner.Name, cls.FullName == "System.Globalization.CultureInfo"
-                ? "CultureInfo" : "DateTimeFormatInfo")
+            && reader.StringComparer.Equals(owner.Name, "CultureInfo")
             && IsInvariantCompareInfoGetterSignature(reader.GetBlobReader(reader.GetMethodDefinition(method.Handle).Signature))
             && IsInvariantCompareInfoGetterDecodedSignature(method.Signature, method.Module)
             && TryGetInvariantCompareInfoFields(method.Signature.ReturnType.Class!, out _, out _);

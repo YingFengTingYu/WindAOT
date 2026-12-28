@@ -140,6 +140,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `DateTime.ToString` 带 `IFormatProvider` 的两个重载，以及向 `Span<char>` 和 `Span<byte>` 写入的两个 `TryFormat` 重载复用 CoreLib 格式化方法。`DateFormatProviders` 覆盖直接调用、受泛型约束的接口调用、委托、多字节文本、缓冲区不足和非法格式。装箱后的接口调用和 `Convert` 还需单独验证。
 
+`DateParsing` 校验 .NET 11 的 `DateTime.Parse`、`TryParse`、`ParseExact` 和 `TryParseExact` 共 20 个重载的托管方法体。用例覆盖字符串、字符切片、多个候选格式、泛型静态接口、自定义月份名称、UTC 往返和异常参数。`DateTimeOffset` 仍使用运行库的解析路径。
+
 ### Windows 控制台
 
 默认导出使用 Windows 框架自带的 `System.Console`。这使 `SetOut`、`SetError`、写入重载、重定向检测和 `CancelKeyPress` 共享同一组托管状态。Windows 上的 `--compact-console` 仍使用功能较少的 UTF-8 路径。Linux 继续走可移植控制台路径。

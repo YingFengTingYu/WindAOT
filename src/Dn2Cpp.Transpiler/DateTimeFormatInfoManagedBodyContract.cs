@@ -46,7 +46,7 @@ internal static class DateTimeFormatInfoManagedBodyContract
 
     private static bool Int32Ref(ref BlobReader blob) => Byte(ref blob, 0x10) && Byte(ref blob, 0x08);
 
-    private static bool NamedEnum(ref BlobReader blob, MetadataReader reader, string ns, string name)
+    internal static bool NamedEnum(ref BlobReader blob, MetadataReader reader, string ns, string name)
     {
         if (!Byte(ref blob, 0x11) || !blob.TryReadCompressedInteger(out int token)
             || (token & 3) != 0 || (token >> 2) == 0 || (token >> 2) > reader.TypeDefinitions.Count)

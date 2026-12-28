@@ -1709,6 +1709,31 @@ internal sealed partial class MethodCompiler
         }
         if (NewobjTypeName(handle) == "System.Globalization.NumberFormatInfo")
         {
+            var nfiSignature = handle.Kind switch
+            {
+                HandleKind.MemberReference => _reader.GetMemberReference((MemberReferenceHandle)handle)
+                    .DecodeMethodSignature(_c.SigProvider, _method.Context),
+                HandleKind.MethodDefinition => ResolveMethodDef((MethodDefinitionHandle)handle).Signature,
+                _ => throw new NotSupportedException("Unknown NumberFormatInfo constructor token")
+            };
+            if (nfiSignature.Header.RawValue != 0x20 || !nfiSignature.ReturnType.IsVoid)
+                throw new NotSupportedException("Invalid NumberFormatInfo constructor");
+            if (nfiSignature.ParameterTypes.Length != 0)
+            {
+                // DateTimeFormatInfo requests numeric data without user overrides.
+                // The managed date data is invariant, so its numeric data is
+                // exactly the fresh invariant payload. Never drop the operand or
+                // silently substitute it for a different culture.
+                if (handle.Kind != HandleKind.MethodDefinition || _method.Module.AssemblyName != "System.Private.CoreLib"
+                    || nfiSignature.ParameterTypes is not [{ Class: { FullName: "System.Globalization.CultureData" } data }]
+                    || data.Module != _method.Module
+                    || Comp.ReachManagedMethod(data, "get_IsInvariantCulture", static ps => ps.Length == 0)
+                        is not { Signature.ReturnType.Primitive: PrimitiveTypeCode.Boolean } invariant)
+                    throw new NotSupportedException("Unsupported NumberFormatInfo constructor");
+                string value = Cast(Pop(), CppTypes.Of(nfiSignature.ParameterTypes[0]));
+                string check = DirectCall(invariant, new List<string> { value });
+                Emit($"if ({value} != nullptr && !{check}) dn2cpp_throw_platform_not_supported(\"Non-invariant CultureData for NumberFormatInfo\");");
+            }
             Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_nfi_new()");
             return;
         }

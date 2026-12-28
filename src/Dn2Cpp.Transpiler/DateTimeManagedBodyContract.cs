@@ -13,7 +13,7 @@ internal static class DateTimeManagedBodyContract
         "System.DateTimeOffset" => name is "Equals" or ".ctor",
         "System.DateTime" => name is "TryAddTicks" or "TryCreate" or ".ctor" or "GetDate"
             or "CreateUnchecked" or "get_InternalKind" or "get_UTicks" or "get_DaysToMonth365" or "get_DaysToMonth366"
-            or "ToString" or "TryFormat"
+            or "ToString" or "TryFormat" or "Parse" or "TryParse" or "ParseExact" or "TryParseExact"
             or "DaysToYear" or "TimeToTicks" or "ThrowTicksOutOfRange" or "ThrowMicrosecondOutOfRange",
         _ => false,
     };
@@ -69,6 +69,38 @@ internal static class DateTimeManagedBodyContract
             || !Byte(ref blob, 1) || blob.RemainingBytes == 0) return false;
         var element = (PrimitiveTypeCode)blob.ReadByte();
         return element == PrimitiveTypeCode.Char || destination && element == PrimitiveTypeCode.Byte;
+    }
+
+    // DateTime has one parser for strings and spans. The exact overloads take
+    // a matching format argument or a string array, followed by provider/styles.
+    private static bool ParseSignature(MetadataReader reader, string name, BlobReader blob)
+    {
+        bool exact = name is "ParseExact" or "TryParseExact";
+        bool tryParse = name is "TryParse" or "TryParseExact";
+        if (!Byte(ref blob, 0) || !blob.TryReadCompressedInteger(out int count)
+            || !(tryParse ? Primitive(ref blob, PrimitiveTypeCode.Boolean) : NamedValue(ref blob, reader, "DateTime")))
+            return false;
+
+        var input = blob;
+        bool span = FormatSpan(ref input, reader, destination: false);
+        if (span) blob = input;
+        else if (!Primitive(ref blob, PrimitiveTypeCode.String)) return false;
+
+        int options = count - 1 - (tryParse ? 1 : 0);
+        if (exact)
+        {
+            options--;
+            var formats = blob;
+            bool multiple = Byte(ref formats, 0x1D) && Primitive(ref formats, PrimitiveTypeCode.String);
+            if (multiple) blob = formats;
+            else if (!(span ? FormatSpan(ref blob, reader, destination: false) : Primitive(ref blob, PrimitiveTypeCode.String)))
+                return false;
+            if (options != 2 && !(options == 1 && !tryParse && !span && !multiple)) return false;
+        }
+        else if (options is < 0 or > 2 || (options == 0 && span && !tryParse)) return false;
+        return (options == 0 || FormatProvider(ref blob, reader))
+            && (options < 2 || DateTimeFormatInfoManagedBodyContract.NamedEnum(ref blob, reader, "System.Globalization", "DateTimeStyles"))
+            && (!tryParse || DateTimeRef(ref blob, reader)) && blob.RemainingBytes == 0;
     }
 
     private static bool Int32Ref(ref BlobReader blob) =>
@@ -142,6 +174,9 @@ internal static class DateTimeManagedBodyContract
                 matched = matched && FormatProvider(ref blob, reader);
                 break;
             }
+            case "Parse" or "TryParse" or "ParseExact" or "TryParseExact":
+                attributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
+                return ParseSignature(reader, name, blob);
             case "TryAddTicks":
                 matched = Header(ref blob, true, 2) && Primitive(ref blob, PrimitiveTypeCode.Boolean)
                     && Primitive(ref blob, PrimitiveTypeCode.Int64) && DateTimeRef(ref blob, reader);

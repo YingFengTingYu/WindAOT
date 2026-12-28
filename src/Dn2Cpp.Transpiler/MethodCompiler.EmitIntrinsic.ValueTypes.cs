@@ -1225,8 +1225,7 @@ internal sealed partial class MethodCompiler
         return false;
     }
 
-    // Keep the invariant provider subset while forwarding styles for the native
-    // parser to apply the supported flags.
+    // DateTimeOffset still uses the native parser with invariant provider and styles.
     private string PopDateTimeParseStyles(ImmutableArray<TypeDesc> ps, int first, int last)
     {
         string styles = "0";
@@ -1247,7 +1246,7 @@ internal sealed partial class MethodCompiler
         return $"dn2cpp_string_from_charspan((const char16_t*){sp}->f__reference, {sp}->f__length)";
     }
 
-    private bool TryEmitDateTimeFormatArrayParse(string name, MethodSignature<TypeDesc> sig, bool offset)
+    private bool TryEmitDateTimeOffsetFormatArrayParse(string name, MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
         bool isTry = name == "TryParseExact";
@@ -1259,7 +1258,7 @@ internal sealed partial class MethodCompiler
             || ps[3] is not ({ Kind: TypeKind.Class, Class.FullName: "System.Globalization.DateTimeStyles" }
                 or { Kind: TypeKind.External, ExternalName: "System.Globalization.DateTimeStyles" })
             || (isTry && (ps[4] is not { Kind: TypeKind.ByRef, Element: { } result }
-                || !(offset ? IsDateTimeOffset(result) : IsDateTime(result)))))
+                || !IsDateTimeOffset(result))))
             return false;
         var outAddr = isTry ? Pop() : default;
         string styles = PopDateTimeParseStyles(ps, 2, 3);
@@ -1267,8 +1266,8 @@ internal sealed partial class MethodCompiler
         string value = DateTimeParseText(Pop(), ps[0]);
 
         string formatsPtr = Cast(formats, "Dn2CppArrayRef*");
-        string nativeType = offset ? "Dn2CppDateTimeOffset" : "Dn2CppDateTime";
-        string helper = offset ? "dn2cpp_datetimeoffset" : "dn2cpp_datetime";
+        const string nativeType = "Dn2CppDateTimeOffset";
+        const string helper = "dn2cpp_datetimeoffset";
         if (isTry)
         {
             string destination = Cast(outAddr!, nativeType + "*");
@@ -1336,68 +1335,6 @@ internal sealed partial class MethodCompiler
             { var a = Pop(); Push(StackKind.Struct, "Dn2CppDateTime", $"dn2cpp_datetime_from_file_time_utc((int64_t)({a.Expr}))"); return true; }
             case "FromFileTime" when ps.Length == 1:
             { var a = Pop(); Push(StackKind.Struct, "Dn2CppDateTime", $"dn2cpp_datetime_to_local(dn2cpp_datetime_from_file_time_utc((int64_t)({a.Expr})))"); return true; }
-        }
-
-        if (TryEmitDateTimeFormatArrayParse(name, sig, offset: false))
-            return true;
-        // Parse / TryParse / ParseExact share string and character-span parsers.
-        // Provider is ignored (invariant); the out result is the last param (a ByRef).
-        if (name == "Parse" && ps.Length >= 1 && (ps[0].IsString || IsReadOnlySpanChar(ps[0])))
-        {
-            string styles = PopDateTimeParseStyles(ps, 1, ps.Length - 1);
-            var s = Pop();
-            string value;
-            if (ps[0].IsString)
-                value = Cast(s, "Dn2CppString*");
-            else
-            {
-                string sp = SpanPtr(s, CppTypes.Of(ps[0]));
-                value = $"dn2cpp_string_from_chars((const char16_t*){sp}->f__reference, {sp}->f__length)";
-            }
-            Push(StackKind.Struct, "Dn2CppDateTime", $"dn2cpp_datetime_parse({value}, {styles})");
-            return true;
-        }
-        if (name == "TryParse" && ps.Length >= 2 && (ps[0].IsString || IsReadOnlySpanChar(ps[0])))
-        {
-            var outAddr = Pop();
-            string styles = PopDateTimeParseStyles(ps, 1, ps.Length - 2);
-            var s = Pop();
-            string value;
-            if (ps[0].IsString)
-                value = Cast(s, "Dn2CppString*");
-            else
-            {
-                string sp = SpanPtr(s, CppTypes.Of(ps[0]));
-                value = $"dn2cpp_string_from_chars((const char16_t*){sp}->f__reference, {sp}->f__length)";
-            }
-            Push(StackKind.I4, "int32_t", $"dn2cpp_datetime_try_parse({value}, {Cast(outAddr, "Dn2CppDateTime*")}, {styles})");
-            return true;
-        }
-        if (name is "ParseExact" or "TryParseExact" && ps.Length >= 2
-            && (ps[0].IsString || IsReadOnlySpanChar(ps[0]))
-            && (ps[1].IsString || IsReadOnlySpanChar(ps[1])))
-        {
-            bool isTry = name == "TryParseExact";
-            var outAddr = isTry ? Pop() : default;
-            string styles = PopDateTimeParseStyles(ps, 2, ps.Length - (isTry ? 2 : 1));
-            string[] values = new string[2];
-            for (int x = 1; x >= 0; x--)
-            {
-                var value = Pop();
-                if (ps[x].IsString)
-                    values[x] = Cast(value, "Dn2CppString*");
-                else
-                {
-                    string sp = SpanPtr(value, CppTypes.Of(ps[x]));
-                    values[x] = NewTemp("Dn2CppString*");
-                    Emit($"{values[x]} = dn2cpp_string_from_chars((const char16_t*){sp}->f__reference, {sp}->f__length);");
-                }
-            }
-            if (isTry)
-                Push(StackKind.I4, "int32_t", $"dn2cpp_datetime_try_parse_exact({values[0]}, {values[1]}, {Cast(outAddr!, "Dn2CppDateTime*")}, {styles})");
-            else
-                Push(StackKind.Struct, "Dn2CppDateTime", $"dn2cpp_datetime_parse_exact({values[0]}, {values[1]}, {styles})");
-            return true;
         }
 
         // Property getters.
@@ -2025,7 +1962,7 @@ internal sealed partial class MethodCompiler
             { var a = Pop(); Push(StackKind.Struct, "Dn2CppDateTimeOffset", $"dn2cpp_datetimeoffset_from_datetime({DTVal(a)})"); return true; }
         }
 
-        if (TryEmitDateTimeFormatArrayParse(name, sig, offset: true))
+        if (TryEmitDateTimeOffsetFormatArrayParse(name, sig))
             return true;
         // Parsing uses invariant formats; TryParseExact accepts string/span inputs and
         // single/array formats. Providers are ignored; the exact parser rejects NoCurrentDateDefault.

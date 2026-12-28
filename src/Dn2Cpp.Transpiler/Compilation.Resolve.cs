@@ -2517,8 +2517,7 @@ internal sealed partial class Compilation
             if (CoreIntrinsics.IsInterpolationStaticHelper(helper))
                 return helper;
         }
-        if (full is "System.Globalization.DateTimeFormatInfo" or "System.Globalization.CultureInfo"
-            && reader.StringComparer.Equals(mr.Name, "get_CompareInfo"))
+        if (full == "System.Globalization.CultureInfo" && reader.StringComparer.Equals(mr.Name, "get_CompareInfo"))
         {
             var compare = ResolveMemberRefMethod(module, handle, callerCtx);
             if (CoreIntrinsics.IsInvariantCompareInfoGetter(compare)) return compare;
