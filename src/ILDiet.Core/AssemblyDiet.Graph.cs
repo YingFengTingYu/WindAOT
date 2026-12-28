@@ -503,7 +503,7 @@ internal sealed partial class AssemblyDiet
                     && data.Methods.FirstOrDefault(m => m.Name == factory && !m.HasParameters
                         && (m.IsStatic ? m.ReturnType == data : m.ReturnType.MetadataType == MetadataType.Boolean)) is { } getter)
                     MarkMethod(getter);
-                if (!_request.InvariantGlobalization)
+                if (!_request.IsInvariant)
                 {
                     bool fromId = method.DeclaringType.FullName == "System.Globalization.CultureInfo"
                         && method.Name is ".ctor" or "GetCultureInfo" && method.Parameters.Count > 0
@@ -519,7 +519,7 @@ internal sealed partial class AssemblyDiet
                                     && m.ReturnType.MetadataType == MetadataType.String))
                                 MarkMethod(m);
                 }
-                if (!_request.InvariantGlobalization && _request.TargetOS is ("windows" or "win")
+                if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win")
                     && method.DeclaringType.FullName == "System.Globalization.CultureInfo"
                     && method.Name == "get_DateTimeFormat"
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData

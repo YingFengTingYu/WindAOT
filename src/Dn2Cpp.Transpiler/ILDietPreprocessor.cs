@@ -19,252 +19,143 @@ internal static class ILDietPreprocessor
         if (IsWithin(cppDirectory, output))
             throw new NotSupportedException("--ildiet-output must not contain the C++ output directory");
         Directory.CreateDirectory(cppDirectory);
-        string invocation = Guid.NewGuid().ToString("N");
-        string requestPath = Path.Combine(cppDirectory, ".ildiet-request-" + invocation + ".xml");
-        string resultPath = Path.Combine(cppDirectory, ".ildiet-result-" + invocation + ".xml");
-        if (File.Exists(requestPath) || Directory.Exists(requestPath)
-            || File.Exists(resultPath) || Directory.Exists(resultPath))
-            throw new NotSupportedException("ILDiet protocol filename collision; retry the transpilation");
-        var text = new StringBuilder();
-        text.Append("<ildiet version=\"2\" input=\"").Append(Escape(Path.GetFullPath(paths[0])))
-            .Append("\" output=\"").Append(Escape(output))
-            .Append("\" copyAll=\"").Append(options.HotupdateBase ? "true" : "false").Append('"');
-        // Optional platform-specific backend edges must follow the output
-        // target even if the compiler host uses a different operating system.
-        if (!string.IsNullOrEmpty(options.TargetOS))
-            text.Append(" targetOS=\"").Append(Escape(options.TargetOS)).Append('"');
-        if (options.InvariantGlobalization is bool invariant)
-            text.Append(" invariantGlobalization=\"").Append(invariant ? "true" : "false").Append('"');
-        if (options.PredefinedCulturesOnly is bool predefined)
-            text.Append(" predefinedCulturesOnly=\"").Append(predefined ? "true" : "false").Append('"');
-        // High and Medium use the same member-level ILDiet policy. Only Low needs
-        // the type-wide request and its verified framework membership.
+        var request = new DietRequest
+        {
+            Input = Path.GetFullPath(paths[0]),
+            Output = output,
+            CopyAll = options.HotupdateBase,
+            StrippingLevel = options.StrippingLevel,
+            TargetOS = string.IsNullOrEmpty(options.TargetOS) ? null : options.TargetOS,
+            InvariantGlobalization = options.InvariantGlobalization,
+            PredefinedCulturesOnly = options.PredefinedCulturesOnly,
+            TokenMap = options.ILDietTokenMap,
+            WorkBudget = options.ILDietWorkBudget,
+            ShowOutputPath = options.ShowILDietOutputPath,
+        };
         if (options.StrippingLevel.UsesTypeWideRetention())
-            text.Append(" strippingLevel=\"").Append(options.StrippingLevel.OptionName()).Append("\" frameworkAssets=\"")
-                .Append(ILDietProtocol.FrameworkAssetsDigest(paths.Count, loadSet.TargetFrameworkIndexes)).Append('"');
-        text.Append(">\n");
+            request.FrameworkAssets = ILDietProtocol.FrameworkAssetsDigest(paths.Count, loadSet.TargetFrameworkIndexes);
         for (int i = 1; i < paths.Count; i++)
-            Element(text, "reference", "path", Path.GetFullPath(paths[i]));
-        foreach (string assembly in options.ILDietSkipAssemblies)
-            Element(text, "skipAssembly", "name", assembly);
+            request.References.Add(Path.GetFullPath(paths[i]));
+        request.SkipAssemblies.AddRange(options.ILDietSkipAssemblies);
         foreach (string path in options.LinkXmlFiles)
-            Element(text, "linkXml", "path", Path.GetFullPath(path));
+            request.LinkXml.Add(Path.GetFullPath(path));
         foreach (string path in options.ProjectRoots)
-            Element(text, "projectRoot", "path", Path.GetFullPath(path));
-        foreach (string feature in options.LinkFeatures)
-            Element(text, "feature", "name", feature);
-        foreach (string type in options.ReflectionRoots ?? Array.Empty<string>())
-            Element(text, "reflectionRoot", "type", type);
-        foreach (string method in options.CutMethods ?? Array.Empty<string>())
-            Element(text, "cut", "method", method);
+            request.ProjectRoots.Add(Path.GetFullPath(path));
+        request.Features.AddRange(options.LinkFeatures);
+        if (options.ReflectionRoots is { } roots) request.ReflectionRoots.AddRange(roots);
+        if (options.CutMethods is { } cuts) request.Cuts.AddRange(cuts);
         var policy = new ILDietRootPolicy();
         backend.ConfigureILDiet(policy, paths, options);
-        foreach (string assembly in policy.RewriteAssemblies)
-            Element(text, "rewriteAssembly", "name", assembly);
-        foreach (var root in policy.TypeRoots)
-            PolicyElement(text, "typeRoot", root.Assembly, root.Type);
-        foreach (var root in policy.FullTypeRoots)
-            PolicyElement(text, "root", root.Assembly, root.Type);
-        foreach (var root in policy.MethodRoots)
-            PolicyElement(text, "methodRoot", root.Assembly, root.Type, "method", root.Method);
-        foreach (var members in policy.ConditionalMembers)
-            text.Append("  <conditionalMembers assembly=\"").Append(Escape(members.Assembly))
-                .Append("\" baseType=\"").Append(Escape(members.BaseType)).Append("\" />\n");
-        foreach (var method in policy.ConditionalNestedMethods)
-            text.Append("  <conditionalNestedMethod type=\"").Append(Escape(method.NestedType))
-                .Append("\" method=\"").Append(Escape(method.Method)).Append("\" />\n");
-        foreach (var type in policy.SuppressedSeedTypes)
-            PolicyElement(text, "suppressDefaultSeeds", type.Assembly, type.Type);
-        foreach (var attribute in policy.RegistrationAttributes)
-            PolicyElement(text, "registrationAttribute", attribute.Assembly, attribute.Type);
-        foreach (var registry in policy.ConstructorRegistries)
-            PolicyElement(text, "constructorRegistry", registry.Assembly, registry.Type, "method", registry.Method);
-        foreach (var root in policy.Resolve(paths))
-            text.Append("  <root assembly=\"").Append(Escape(root.Assembly))
-                .Append("\" type=\"").Append(Escape(root.Type)).Append("\" />\n");
-        text.Append("</ildiet>\n");
-        bool ownsRequest = false;
-        bool ownsResult = false;
+        request.RewriteAssemblies.AddRange(policy.RewriteAssemblies);
+        request.TypeRoots.AddRange(policy.TypeRoots);
+        request.Roots.AddRange(policy.FullTypeRoots);
+        request.MethodRoots.AddRange(policy.MethodRoots);
+        request.ConditionalMembers.AddRange(policy.ConditionalMembers);
+        request.ConditionalNestedMethods.AddRange(policy.ConditionalNestedMethods);
+        request.SuppressedSeedTypes.AddRange(policy.SuppressedSeedTypes);
+        request.RegistrationAttributes.AddRange(policy.RegistrationAttributes);
+        request.ConstructorRegistries.AddRange(policy.ConstructorRegistries);
+        request.Roots.AddRange(policy.Resolve(paths));
+
+        DietResult result;
         try
         {
-            File.WriteAllText(requestPath, text.ToString());
-            ownsRequest = true;
-            string contract = ILDietProtocol.ContractDigest(LinkXml.Parse(requestPath));
-            string directory = Path.Combine(AppContext.BaseDirectory, "ildiet");
-            string host = Path.Combine(directory, Path.DirectorySeparatorChar == '\\' ? "ILDiet.exe" : "ILDiet");
-            int exitCode;
-            try
-            {
-                var arguments = new List<string>();
-                if (!File.Exists(host))
-                {
-                    string dll = Path.Combine(directory, "ILDiet.dll");
-                    if (!File.Exists(dll))
-                        throw new NotSupportedException(
-                            $"ILDiet companion not found: {dll}; restore the CLI installation or use --no-ildiet");
-                    host = "dotnet";
-                    arguments.Add("exec");
-                    arguments.Add(dll);
-                }
-                arguments.Add("--request");
-                arguments.Add(requestPath);
-                arguments.Add("--result");
-                arguments.Add(resultPath);
-                arguments.AddRange(options.ILDietArguments);
-                ownsResult = true;
-                exitCode = ToolProcess.Run(host, arguments.ToArray());
-            }
-            catch (InvalidOperationException ex)
-            {
-                throw new NotSupportedException("ILDiet could not start: " + ex.Message, ex);
-            }
-            if (exitCode != 0)
-                throw new NotSupportedException($"ILDiet failed with exit code {exitCode}");
-            if (!File.Exists(resultPath))
-                throw new NotSupportedException("ILDiet succeeded without writing its result manifest");
-            var result = LinkXml.Parse(resultPath);
-            Check(result, "ildietResult", "version", "input", "preservation", "generation", "contract",
-                "cutsValidated", "constructorRegistriesRewritten", "fallback");
-            if (RequiredAttribute(result, "version") != "2")
-                throw new NotSupportedException("ILDiet returned an unsupported result version");
-            if (RequiredAttribute(result, "contract") != contract)
-                throw new NotSupportedException("ILDiet returned a different retention contract");
-            string generation = RequiredAttribute(result, "generation");
-            if (!generation.StartsWith("g-", StringComparison.Ordinal) || !StableHash.IsHex(generation.Substring(2)))
-                throw new NotSupportedException("ILDiet returned an invalid generation");
-            string generationDirectory = Path.Combine(output, generation);
-            RequireDirectory(generationDirectory);
-            RequireDirectory(output);
-            cutsValidated = Boolean(result, "cutsValidated");
-            bool registries = Boolean(result, "constructorRegistriesRewritten");
-            string fallback = RequiredAttribute(result, "fallback");
-            if (fallback is not ("none" or "hot-update" or "generic-cut" or "budget"))
-                throw new NotSupportedException("ILDiet returned an invalid fallback state");
-            var stripped = new List<string> { RequiredAttribute(result, "input") };
-            preservation = RequiredAttribute(result, "preservation");
-            if (options.HotupdateBase && fallback != "hot-update"
-                || !options.HotupdateBase && fallback == "hot-update"
-                || fallback == "generic-cut" && cutsValidated
-                || !cutsValidated && fallback is not ("hot-update" or "generic-cut"))
-                throw new NotSupportedException("ILDiet returned an inconsistent fallback reason");
-            var assemblies = new List<LinkNode>();
-            LinkNode? counters = null;
-            bool countersSeen = false;
-            int phase = 0;
-            foreach (var child in result.Children)
-            {
-                if (child.Children.Count != 0)
-                    throw new NotSupportedException("ILDiet result entries cannot have children");
-                switch (child.Name)
-                {
-                    case "reference":
-                        if (phase != 0) throw new NotSupportedException("ILDiet returned unordered references");
-                        Check(child, "reference", "path");
-                        stripped.Add(RequiredAttribute(child, "path"));
-                        break;
-                    case "assembly":
-                        if (phase > 1) throw new NotSupportedException("ILDiet returned unordered assemblies");
-                        phase = 1;
-                        Check(child, "assembly", "name", "mode", "hash", "registryRewritten");
-                        assemblies.Add(child);
-                        break;
-                    case "counters":
-                        if (countersSeen || phase > 2) throw new NotSupportedException("ILDiet returned duplicate or unordered counters");
-                        phase = 2;
-                        countersSeen = true;
-                        counters = child;
-                        if (!child.Attributes.Keys.SequenceEqual(ILDietProtocol.CounterNames))
-                            throw new NotSupportedException("ILDiet returned invalid counter names or order");
-                        foreach (var counter in child.Attributes)
-                            if (!long.TryParse(counter.Value, System.Globalization.NumberStyles.None,
-                                System.Globalization.CultureInfo.InvariantCulture, out long value) || value < 0)
-                                throw new NotSupportedException("ILDiet returned an invalid counter: " + counter.Key);
-                        break;
-                    case "diagnostic":
-                        phase = 3;
-                        Check(child, "diagnostic", "kind", "scope", "reason");
-                        _ = RequiredAttribute(child, "kind");
-                        _ = RequiredAttribute(child, "scope");
-                        _ = RequiredAttribute(child, "reason");
-                        break;
-                    default: throw new NotSupportedException("ILDiet returned an unknown result element: " + child.Name);
-                }
-            }
-            if (!countersSeen || stripped.Count != paths.Count || assemblies.Count != paths.Count)
-                throw new NotSupportedException("ILDiet changed the number of assemblies or omitted counters");
-            RequireOutput(preservation, generationDirectory);
-            if (Path.GetFileName(preservation) != "preservation.xml")
-                throw new NotSupportedException("ILDiet returned an invalid preservation descriptor path");
-            var modes = new List<ILDietAssemblyMode>();
-            var generationHash = new StableHash();
-            bool anyRegistry = false;
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            for (int i = 0; i < stripped.Count; i++)
-            {
-                RequireOutput(stripped[i], generationDirectory);
-                string identity = AssemblyIdentity(paths[i]);
-                if (identity != AssemblyIdentity(stripped[i]))
-                    throw new NotSupportedException("ILDiet changed assembly identity or load order: " + paths[i]);
-                var assembly = assemblies[i];
-                string name = RequiredAttribute(assembly, "name");
-                string filename = name + ".dll";
-                if (name != identity.Substring(0, identity.IndexOf(',')) || !names.Add(name)
-                    || Path.GetFileName(stripped[i]) != filename)
-                    throw new NotSupportedException("ILDiet returned an invalid assembly name or load order");
-                string mode = RequiredAttribute(assembly, "mode");
-                if (mode is not ("copied" or "rewritten"))
-                    throw new NotSupportedException("ILDiet returned an invalid assembly mode");
-                bool rewritten = Boolean(assembly, "registryRewritten");
-                if (rewritten && mode != "rewritten" || fallback != "none" && (mode != "copied" || rewritten)
-                    || options.ILDietSkipAssemblies.Contains(name) && mode != "copied")
-                    throw new NotSupportedException("ILDiet returned an inconsistent assembly rewrite state");
-                string hash = RequiredAttribute(assembly, "hash");
-                byte[] bytes = File.ReadAllBytes(stripped[i]);
-                var actual = new StableHash();
-                actual.AddBytes(bytes);
-                if (!StableHash.IsHex(hash) || hash != actual.Hex())
-                    throw new NotSupportedException("ILDiet returned an invalid assembly hash: " + name);
-                if (mode == "copied" && !bytes.SequenceEqual(File.ReadAllBytes(paths[i])))
-                    throw new NotSupportedException("ILDiet changed an assembly marked copied: " + name);
-                generationHash.AddText(filename);
-                generationHash.AddFrame(bytes);
-                modes.Add(new ILDietAssemblyMode(name, mode, rewritten));
-                anyRegistry |= rewritten;
-            }
-            generationHash.AddText("preservation.xml");
-            generationHash.AddFrame(File.ReadAllBytes(preservation));
-            if (generation != "g-" + generationHash.Hex() || anyRegistry != registries)
-                throw new NotSupportedException("ILDiet returned an inconsistent generation or registry state");
-            if (Directory.EnumerateFileSystemEntries(generationDirectory).Count() != stripped.Count + 1)
-                throw new NotSupportedException("ILDiet returned an incomplete or modified generation");
-            string pointer = Path.Combine(output, "ildiet-result.xml");
-            if (!File.Exists(pointer) || File.ReadAllText(pointer) != File.ReadAllText(resultPath))
-                throw new NotSupportedException("ILDiet result does not match its published generation pointer");
-            if (counters!.Attr("fallback") != (fallback == "none" ? "0" : "1")
-                || counters.Attr("fallback.assemblies") != (fallback == "none" ? "0" : paths.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-                throw new NotSupportedException("ILDiet returned inconsistent fallback counters");
-            state = new ILDietResultState(registries, modes, fallback);
-            if (fallback != "none")
-                Console.Error.WriteLine("[dn2cpp] ILDiet used copy-all fallback; original assembly bytes were preserved.");
-            return stripped;
+            if (options.ILDietArguments.Count != 0)
+                request.ApplyArguments(options.ILDietArguments);
+            result = DietRunner.Run(request, log: Console.Out, error: Console.Error);
         }
-        finally
+        catch (Exception ex) when (ex is not (OutOfMemoryException or OperationCanceledException))
         {
-            if (ownsRequest && File.Exists(requestPath))
-                File.Delete(requestPath);
-            if (ownsResult && File.Exists(resultPath))
-                File.Delete(resultPath);
+            throw new NotSupportedException("ILDiet: " + ex.Message, ex);
         }
-    }
+        if (result.Contract != request.GetContractDigest())
+            throw new NotSupportedException("ILDiet returned a different retention contract");
+        if (!result.Counters.Keys.SequenceEqual(ILDietProtocol.CounterNames)
+            || result.Counters.Values.Any(value => value < 0))
+            throw new NotSupportedException("ILDiet returned invalid counters");
+        foreach (var diagnostic in result.Diagnostics)
+            if (string.IsNullOrEmpty(diagnostic.Kind) || string.IsNullOrEmpty(diagnostic.Scope)
+                || string.IsNullOrEmpty(diagnostic.Reason))
+                throw new NotSupportedException("ILDiet returned an incomplete diagnostic");
 
-    private static void PolicyElement(StringBuilder text, string element, string assembly, string type,
-        string? attribute = null, string? value = null)
-    {
-        text.Append("  <").Append(element).Append(" assembly=\"").Append(Escape(assembly))
-            .Append("\" type=\"").Append(Escape(type)).Append('"');
-        if (attribute is not null)
-            text.Append(' ').Append(attribute).Append("=\"").Append(Escape(value!)).Append('"');
-        text.Append(" />\n");
+        // The result object carries metadata only. Check the actual files that
+        // the compiler will open, including order, copied bytes and the pointer.
+        var assemblies = result.Assemblies;
+        if (assemblies.Count != paths.Count)
+            throw new NotSupportedException("ILDiet changed the number of assemblies");
+        var stripped = assemblies.Select(assembly => assembly.Path).ToList();
+        string generation = result.Generation;
+        if (!generation.StartsWith("g-", StringComparison.Ordinal) || !StableHash.IsHex(generation.Substring(2)))
+            throw new NotSupportedException("ILDiet returned an invalid generation");
+        string generationDirectory = Path.Combine(output, generation);
+        RequireDirectory(generationDirectory);
+        RequireDirectory(output);
+        cutsValidated = result.CutsValidated;
+        bool registries = result.ConstructorRegistriesRewritten;
+        string fallback = result.Fallback;
+        if (fallback is not ("none" or "hot-update" or "generic-cut" or "budget"))
+            throw new NotSupportedException("ILDiet returned an invalid fallback state");
+        preservation = result.Preservation;
+        if (options.HotupdateBase && fallback != "hot-update"
+            || !options.HotupdateBase && fallback == "hot-update"
+            || fallback == "generic-cut" && cutsValidated
+            || !cutsValidated && fallback is not ("hot-update" or "generic-cut"))
+            throw new NotSupportedException("ILDiet returned an inconsistent fallback reason");
+        RequireOutput(preservation, generationDirectory);
+        if (Path.GetFileName(preservation) != "preservation.xml")
+            throw new NotSupportedException("ILDiet returned an invalid preservation descriptor path");
+        var modes = new List<ILDietAssemblyMode>();
+        var generationHash = new StableHash();
+        bool anyRegistry = false;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < stripped.Count; i++)
+        {
+            RequireOutput(stripped[i], generationDirectory);
+            string identity = AssemblyIdentity(paths[i]);
+            if (identity != AssemblyIdentity(stripped[i]))
+                throw new NotSupportedException("ILDiet changed assembly identity or load order: " + paths[i]);
+            var assembly = assemblies[i];
+            string name = assembly.Name;
+            string filename = name + ".dll";
+            if (name != identity.Substring(0, identity.IndexOf(',')) || !names.Add(name)
+                || Path.GetFileName(stripped[i]) != filename)
+                throw new NotSupportedException("ILDiet returned an invalid assembly name or load order");
+            string mode = assembly.Mode;
+            if (mode is not ("copied" or "rewritten"))
+                throw new NotSupportedException("ILDiet returned an invalid assembly mode");
+            bool rewritten = assembly.RegistryRewritten;
+            if (rewritten && mode != "rewritten" || fallback != "none" && (mode != "copied" || rewritten)
+                || options.ILDietSkipAssemblies.Contains(name) && mode != "copied")
+                throw new NotSupportedException("ILDiet returned an inconsistent assembly rewrite state");
+            string hash = assembly.Hash;
+            byte[] bytes = File.ReadAllBytes(stripped[i]);
+            var actual = new StableHash();
+            actual.AddBytes(bytes);
+            if (!StableHash.IsHex(hash) || hash != actual.Hex())
+                throw new NotSupportedException("ILDiet returned an invalid assembly hash: " + name);
+            if (mode == "copied" && !bytes.SequenceEqual(File.ReadAllBytes(paths[i])))
+                throw new NotSupportedException("ILDiet changed an assembly marked copied: " + name);
+            generationHash.AddText(filename);
+            generationHash.AddFrame(bytes);
+            modes.Add(new ILDietAssemblyMode(name, mode, rewritten));
+            anyRegistry |= rewritten;
+        }
+        generationHash.AddText("preservation.xml");
+        generationHash.AddFrame(File.ReadAllBytes(preservation));
+        if (generation != "g-" + generationHash.Hex() || anyRegistry != registries)
+            throw new NotSupportedException("ILDiet returned an inconsistent generation or registry state");
+        if (Directory.EnumerateFileSystemEntries(generationDirectory).Count() != stripped.Count + 1)
+            throw new NotSupportedException("ILDiet returned an incomplete or modified generation");
+        string pointer = Path.Combine(output, "ildiet-result.xml");
+        if (!File.Exists(pointer) || File.ReadAllText(pointer) != result.ManifestText)
+            throw new NotSupportedException("ILDiet result does not match its published generation pointer");
+        if (result.Counters["fallback"] != (fallback == "none" ? 0 : 1)
+            || result.Counters["fallback.assemblies"] != (fallback == "none" ? 0 : paths.Count))
+            throw new NotSupportedException("ILDiet returned inconsistent fallback counters");
+        state = new ILDietResultState(registries, modes, fallback);
+        if (fallback != "none")
+            Console.Error.WriteLine("[dn2cpp] ILDiet used copy-all fallback; original assembly bytes were preserved.");
+        return stripped;
     }
 
     private static string AssemblyIdentity(string path)
@@ -298,21 +189,6 @@ internal static class ILDietPreprocessor
             throw new NotSupportedException("ILDiet generation is missing or a symbolic link");
     }
 
-    private static bool Boolean(LinkNode node, string name) => RequiredAttribute(node, name) switch
-    {
-        "true" => true,
-        "false" => false,
-        _ => throw new NotSupportedException("ILDiet returned an invalid boolean: " + name),
-    };
-
-    private static void Check(LinkNode node, string name, params string[] attributes)
-    {
-        if (node.Name != name) throw new NotSupportedException("ILDiet returned an invalid result element");
-        foreach (string attribute in node.Attributes.Keys)
-            if (!attributes.Contains(attribute))
-                throw new NotSupportedException("ILDiet returned an unknown result attribute: " + attribute);
-    }
-
     private static bool IsWithin(string path, string directory)
     {
         string root = directory.TrimEnd(new[] { '/', '\\' });
@@ -321,24 +197,6 @@ internal static class ILDietPreprocessor
         return string.Equals(path, root, comparison)
             || path.StartsWith(root + Path.DirectorySeparatorChar, comparison);
     }
-
-    private static string RequiredAttribute(LinkNode node, string name)
-    {
-        string? value = node.Attr(name);
-        if (string.IsNullOrEmpty(value))
-            throw new NotSupportedException("ILDiet result is missing '" + name + "'");
-        return value;
-    }
-
-    private static void Element(StringBuilder text, string element, string attribute, string value)
-    {
-        text.Append("  <").Append(element).Append(' ').Append(attribute)
-            .Append("=\"").Append(Escape(value)).Append("\" />\n");
-    }
-
-    private static string Escape(string value) => value.Replace("&", "&amp;")
-        .Replace("<", "&lt;").Replace(">", "&gt;").Replace("\"", "&quot;")
-        .Replace("\r", "&#13;").Replace("\n", "&#10;").Replace("\t", "&#9;");
 }
 
 internal sealed record ILDietAssemblyMode(string Name, string Mode, bool RegistryRewritten);

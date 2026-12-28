@@ -94,7 +94,11 @@ Register-ClosureInput 'tool/windaot.dll' $cli
 $hostDirs = [ordered]@{ observer=$observerBin; runtime="$(Split-Path $dotnet)/shared/Microsoft.NETCore.App/$version" }
 if (!$IlcOnly) {
     $hostDirs['tool'] = Split-Path $cli
-    if (!$NoDiet) { $hostDirs['tool/ildiet'] = "$(Split-Path $cli)/ildiet" }
+    # Old releases can still be compared against an in-process build.
+    $legacyDiet = Join-Path (Split-Path $cli) 'ildiet'
+    if (!$NoDiet -and (Test-Path -LiteralPath $legacyDiet -PathType Container)) {
+        $hostDirs['tool/ildiet'] = $legacyDiet
+    }
 }
 foreach ($prefix in $hostDirs.Keys) {
     $items = Get-ChildItem -LiteralPath $hostDirs[$prefix] -File | Sort-Object Name

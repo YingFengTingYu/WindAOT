@@ -29,6 +29,8 @@ if ($IncludeSource) {
 }
 $bundle = (New-Item -ItemType Directory -Path "$Out/bundle").FullName
 foreach ($item in Get-ChildItem -LiteralPath $homeDir) {
+    # A publish folder reused from an older release can still contain the CLI.
+    if ($item.Name -in 'ildiet','ILDiet.exe','ILDiet.dll','ILDiet.runtimeconfig.json','ILDiet.deps.json') { continue }
     if ($item.Extension -ne '.pdb') { Copy-Item -LiteralPath $item.FullName -Destination $bundle -Recurse }
 }
 Copy-Item -LiteralPath "$root/LICENSE","$PSScriptRoot/TOOL.md" -Destination $bundle

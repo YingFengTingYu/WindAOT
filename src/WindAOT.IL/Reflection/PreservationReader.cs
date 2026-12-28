@@ -814,6 +814,7 @@ internal sealed partial class PreservationReader
     private static string LinkOrigin(string path) =>
         path.EndsWith(":" + DescriptorResource, StringComparison.Ordinal) ? path : path + ": link.xml";
 
+    internal TextWriter? WarningWriter { get; init; }
     private bool _warnings = true;
     private List<string>? _embeddedWarnings;
     private void Warn(string path, string message) => EmitWarning($"{LinkOrigin(path)}: {message}");
@@ -822,7 +823,7 @@ internal sealed partial class PreservationReader
     {
         if (!_warnings) return;
         if (_embeddedWarnings is null)
-            Console.Error.WriteLine("warning: " + message);
+            (WarningWriter ?? Console.Error).WriteLine("warning: " + message);
         else
             _embeddedWarnings.Add(message);
     }

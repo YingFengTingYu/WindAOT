@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Dn2Cpp.Transpiler/Dn2Cpp.Transpiler.csproj" />
+    <ProjectReference Include="../ILDiet.Core/ILDiet.Core.csproj" />
     <ProjectReference Include="../Dn2Cpp.Runtime/Dn2Cpp.Runtime.csproj;../../internal/DnZlib/src/DnZlib/DnZlib.csproj;../../internal/DnBrotli/src/DnBrotli/DnBrotli.csproj;../../internal/DnZstd/src/DnZstd/DnZstd.csproj;../../internal/DnHttp/src/DnHttp/DnHttp.csproj"
                       ReferenceOutputAssembly="false" OutputItemType="Content"
                       CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -28,7 +29,6 @@
     <Content Update="../../runtime/**/*;../../third_party/**/*;../../LICENSE;notices/*.txt"
              CopyToPublishDirectory="Never" />
   </ItemGroup>
-  <Import Project="../ILDiet.Companion.targets" />
   <Target Name="PackageNativeSources" AfterTargets="Publish">
     <ZipDirectory SourceDirectory="$(TargetDir)native" DestinationFile="$(PublishDir)windaot-runtime.zip" Overwrite="true" />
   </Target>

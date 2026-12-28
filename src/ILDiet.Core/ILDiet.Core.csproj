@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <RootNamespace>Dn2Cpp</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Managed assembly trimming for WindAOT and the standalone ILDiet command.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../WindAOT.IL/WindAOT.IL.csproj" />
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+    <None Update="Mono.Cecil.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="ILDiet" />
+  </ItemGroup>
+</Project>

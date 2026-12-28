@@ -24,6 +24,8 @@ namespace Dn2Cpp;
 internal sealed partial class AssemblyDiet : IDisposable
 {
     private readonly DietRequest _request;
+    private readonly TextWriter _log;
+    private readonly TextWriter _error;
     private readonly List<DietAssembly> _assemblies = new();
     private readonly ClosedResolver _resolver = new();
     private readonly ClosedMetadataResolver _metadataResolver;
@@ -60,13 +62,15 @@ internal sealed partial class AssemblyDiet : IDisposable
     private string _fallback = "none";
     private string? _originalPreservationText;
 
-    internal AssemblyDiet(DietRequest request)
+    internal AssemblyDiet(DietRequest request, TextWriter log, TextWriter error)
     {
         _request = request;
+        _log = log;
+        _error = error;
         _metadataResolver = new ClosedMetadataResolver(_resolver, PreserveMemberArrayKinds);
     }
 
-    internal void Run(string? resultPath, bool showOutputPath = true)
+    internal DietResult Run(string? resultPath)
     {
         Load();
         var mixedMode = ReadPolicies();
@@ -116,13 +120,13 @@ internal sealed partial class AssemblyDiet : IDisposable
         ValidatePlan(plan);
         ApplyPlan(plan);
         FailPoint("apply");
-        WriteOutputs(resultPath);
-        foreach (var diagnostic in _registryDiagnostics.OrderBy(d => d.Scope, StringComparer.Ordinal)
-                     .ThenBy(d => d.Reason, StringComparer.Ordinal))
-            Console.WriteLine("ILDiet: constructor registry " + diagnostic.Scope + " " + diagnostic.Reason);
-        string location = showOutputPath ? $" -> {Path.GetFullPath(_request.Output)}" : "";
-        Console.WriteLine($"ILDiet: removed {plan.RemovedTypes} types and {plan.RemovedMethods} methods{location}");
-        Console.WriteLine("ILDiet: counters " + string.Join(" ", GraphCounters().Select(p => p.Key + "=" + p.Value)));
+        var result = PublishOutputs(resultPath);
+        foreach (var diagnostic in result.Diagnostics)
+            _log.WriteLine("ILDiet: constructor registry " + diagnostic.Scope + " " + diagnostic.Reason);
+        string location = _request.ShowOutputPath ? $" -> {Path.GetFullPath(_request.Output)}" : "";
+        _log.WriteLine($"ILDiet: removed {plan.RemovedTypes} types and {plan.RemovedMethods} methods{location}");
+        _log.WriteLine("ILDiet: counters " + string.Join(" ", result.Counters.Select(p => p.Key + "=" + p.Value)));
+        return result;
     }
 
     private static void FailPoint(string point)
@@ -145,37 +149,10 @@ internal sealed partial class AssemblyDiet : IDisposable
         {
             string path = Path.GetFullPath(value);
             if (!File.Exists(path)) throw new NotSupportedException("assembly not found: " + path);
-            var pe = new PEReader(File.OpenRead(path));
-            if (!pe.HasMetadata || !pe.GetMetadataReader().IsAssembly)
-            {
-                pe.Dispose();
-                throw new NotSupportedException("not a managed assembly: " + path);
-            }
-            var reader = pe.GetMetadataReader();
-            string name = reader.GetString(reader.GetAssemblyDefinition().Name);
-            if (!names.Add(name))
-            {
-                pe.Dispose();
-                throw new NotSupportedException("duplicate assembly identity: " + name);
-            }
-            var definition = AssemblyDefinition.ReadAssembly(path, new ReaderParameters
-            {
-                AssemblyResolver = _resolver, MetadataResolver = _metadataResolver,
-                InMemory = true, ReadingMode = ReadingMode.Deferred,
-                ReadSymbols = false,
-            });
-            if (definition.Modules.Count != 1)
-                throw new NotSupportedException("multi-module assemblies are not supported: " + path);
-            bool copy = _request.CopyAll || IsProtected(name) && !_request.RewriteAssemblies.Contains(name);
-            var item = new DietAssembly
-            {
-                Index = _assemblies.Count, Path = path, Assembly = definition, PE = pe,
-                Copy = copy,
-                IsTargetFramework = targetFramework?.Contains(_assemblies.Count) ?? false,
-            };
-            _assemblies.Add(item);
+            var item = LoadAssembly(path, names, targetFramework?.Contains(_assemblies.Count) ?? false);
+            var definition = item.Assembly;
             _byModule.Add(definition.MainModule, item);
-            foreach (var getter in FeatureGuardMetadata.DynamicCodeGetters(reader))
+            foreach (var getter in FeatureGuardMetadata.DynamicCodeGetters(item.PE.GetMetadataReader()))
                 _dynamicCodeGuards.Add((MethodDefinition)definition.MainModule.LookupToken(MetadataTokens.GetToken(getter)));
             _resolver.Add(definition);
         }
@@ -186,6 +163,56 @@ internal sealed partial class AssemblyDiet : IDisposable
             assembly.Copy = true;
         }
         _resolver.Complete();
+    }
+
+    private DietAssembly LoadAssembly(string path, HashSet<string> names, bool targetFramework)
+    {
+        // Dispose() owns only entries registered in _assemblies. Reading the
+        // PE headers, metadata or Cecil definition can fail before that point.
+        var stream = File.OpenRead(path);
+        PEReader? pe = null;
+        AssemblyDefinition? definition = null;
+        try
+        {
+            pe = new PEReader(stream);
+            if (!pe.HasMetadata || !pe.GetMetadataReader().IsAssembly)
+                throw new NotSupportedException("not a managed assembly: " + path);
+            var reader = pe.GetMetadataReader();
+            string name = reader.GetString(reader.GetAssemblyDefinition().Name);
+            if (!names.Add(name))
+                throw new NotSupportedException("duplicate assembly identity: " + name);
+
+            // Inspect the manifest before Cecil opens any secondary modules.
+            // An external resource without metadata is still a single module.
+            foreach (var file in reader.AssemblyFiles)
+                if (reader.GetAssemblyFile(file).ContainsMetadata)
+                    throw new NotSupportedException("multi-module assemblies are not supported: " + path);
+
+            definition = AssemblyDefinition.ReadAssembly(path, new ReaderParameters
+            {
+                AssemblyResolver = _resolver, MetadataResolver = _metadataResolver,
+                InMemory = true, ReadingMode = ReadingMode.Deferred,
+                ReadSymbols = false,
+            });
+            var item = new DietAssembly
+            {
+                Index = _assemblies.Count, Path = path, Assembly = definition, PE = pe,
+                Copy = _request.CopyAll || IsProtected(name) && !_request.RewriteAssemblies.Contains(name),
+                IsTargetFramework = targetFramework,
+            };
+            _assemblies.Add(item);
+            return item;
+        }
+        catch
+        {
+            try { definition?.Dispose(); }
+            finally
+            {
+                if (pe is null) stream.Dispose();
+                else pe.Dispose();
+            }
+            throw;
+        }
     }
 
     private static bool IsProtected(string name) =>
@@ -201,7 +228,10 @@ internal sealed partial class AssemblyDiet : IDisposable
             Index = a.Index, AssemblyName = a.Assembly.Name.Name, Reader = a.PE.GetMetadataReader(), PE = a.PE,
             OriginalPath = a.Path, IsTargetFramework = a.IsTargetFramework,
         }).ToList();
-        _preservationReader = new PreservationReader(modules, _request.ProjectRoots, _request.LinkXml, _request.Features);
+        _preservationReader = new PreservationReader(modules, _request.ProjectRoots, _request.LinkXml, _request.Features)
+        {
+            WarningWriter = _error,
+        };
         foreach (var (key, policy) in _preservationReader.Read())
         {
             var type = (TypeDefinition)_assemblies[key.Module].Assembly.MainModule.LookupToken(MetadataTokens.GetToken(key.Type));
@@ -332,7 +362,7 @@ internal sealed partial class AssemblyDiet : IDisposable
             // Closed names depend on the original model's base/interface discovery and
             // argument mangling. Preserve that input so Compilation can validate them.
             foreach (var assembly in _assemblies) assembly.Copy = true;
-            Console.WriteLine("ILDiet: copying all assemblies for post-model validation of generic --cut selectors");
+            _log.WriteLine("ILDiet: copying all assemblies for post-model validation of generic --cut selectors");
         }
     }
 
@@ -397,7 +427,7 @@ internal sealed partial class AssemblyDiet : IDisposable
             foreach (var type in AllTypes(app.Types).OrderBy(t => t.MetadataToken.ToInt32()))
                 if (type.Name != "<Module>") NoteMediumType(type);
         if (app.EntryPoint is not null) MarkMethod(app.EntryPoint);
-        if (_request.InvariantGlobalization && !_request.PredefinedCulturesOnly)
+        if (_request.IsInvariant && !_request.RestrictCultures)
         {
             // Native culture construction calls the two original CoreLib
             // overloads through a generated callback in named invariant mode.

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 
 namespace Dn2Cpp;
 
@@ -18,70 +17,8 @@ internal static class Program
                 Console.WriteLine("       Either mode accepts --token-map <new.tsv> outside the managed output directory.");
                 return args.Length == 0 ? 1 : 0;
             }
-            var request = new DietRequest();
-            bool showOutputPath = true;
-            string? requestPath = null;
-            string? resultPath = null;
-            string? tokenMap = null;
-            string? directInputOption = null;
-            for (int i = 0; i < args.Length; i++)
-            {
-                string Value()
-                {
-                    if (++i == args.Length) throw new NotSupportedException("missing value for " + args[i - 1]);
-                    return args[i];
-                }
-                string argument = args[i];
-                switch (argument)
-                {
-                    case "--request":
-                        if (requestPath is not null)
-                            throw new NotSupportedException("--request may only be specified once");
-                        requestPath = Value();
-                        break;
-                    case "--result":
-                        if (resultPath is not null)
-                            throw new NotSupportedException("--result may only be specified once");
-                        resultPath = Value();
-                        break;
-                    case "--token-map":
-                        if (tokenMap is not null)
-                            throw new NotSupportedException("--token-map may only be specified once");
-                        tokenMap = Path.GetFullPath(Value());
-                        break;
-                    case "-o": request.Output = Value(); break;
-                    case "-r": request.References.Add(Value()); break;
-                    case "--link-xml": request.LinkXml.Add(Value()); break;
-                    case "--project-root": request.ProjectRoots.Add(Value()); break;
-                    case "--link-feature": request.Features.Add(Value()); break;
-                    case "--ildiet-skip-assembly": request.SkipAssemblies.Add(Value()); break;
-                    case "--work-budget": request.WorkBudget = DietRequest.ParseWorkBudget(Value()); break;
-                    case "--no-output-path": showOutputPath = false; break;
-                    case "--stripping-level": request.StrippingLevel = DietRequest.ParseStrippingLevel(Value()); break;
-                    default:
-                        if (args[i].StartsWith('-') || request.Input.Length != 0)
-                            throw new NotSupportedException("unknown argument: " + args[i]);
-                        request.Input = args[i];
-                        break;
-                }
-                if (argument is not ("--request" or "--result" or "--work-budget" or "--no-output-path" or "--token-map"))
-                    directInputOption ??= argument;
-            }
-            if (requestPath is not null)
-            {
-                if (directInputOption is not null)
-                    throw new NotSupportedException("--request cannot be combined with direct input option '"
-                        + directInputOption + "'; pass input, output and retention options to dn2cpp instead");
-                long? workBudget = request.WorkBudget;
-                request = DietRequest.Read(requestPath);
-                if (workBudget is not null)
-                    request.WorkBudget = workBudget;
-                request.RequestFile = Path.GetFullPath(requestPath);
-            }
-            if (request.Input.Length == 0) throw new NotSupportedException("an input assembly is required");
-            request.TokenMap = tokenMap;
-            using var diet = new AssemblyDiet(request);
-            diet.Run(resultPath, showOutputPath);
+            var request = ParseCommandLine(args, out string? resultPath);
+            DietRunner.Run(request, resultPath, Console.Out, Console.Error);
             return 0;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -90,159 +27,62 @@ internal static class Program
             return 1;
         }
     }
-}
 
-internal sealed class DietRequest
-{
-    internal string? RequestFile;
-    internal string? TokenMap;
-    internal string Input = "";
-    internal string Output = "ildiet-output";
-    internal bool CopyAll;
-    internal StrippingLevel StrippingLevel = StrippingLevel.High;
-    internal long? WorkBudget;
-    internal string Contract = "";
-    internal string? FrameworkAssets;
-    internal string? TargetOS;
-    internal bool HasGlobalizationProperties;
-    internal bool InvariantGlobalization;
-    internal bool PredefinedCulturesOnly;
-    internal readonly List<string> ReflectionRoots = new();
-    internal readonly List<string> References = new();
-    internal readonly List<string> LinkXml = new();
-    internal readonly List<string> ProjectRoots = new();
-    internal readonly List<string> Features = new();
-    internal readonly List<(string Assembly, string Type)> Roots = new();
-    internal readonly List<string> RewriteAssemblies = new();
-    internal readonly List<string> SkipAssemblies = new();
-    internal readonly List<(string Assembly, string Type)> TypeRoots = new();
-    internal readonly List<(string Assembly, string Type, string Method)> MethodRoots = new();
-    internal readonly List<(string Assembly, string BaseType)> ConditionalMembers = new();
-    internal readonly List<(string NestedType, string Method)> ConditionalNestedMethods = new();
-    internal readonly List<(string Assembly, string Type)> SuppressedSeedTypes = new();
-    internal readonly List<(string Assembly, string Type)> RegistrationAttributes = new();
-    internal readonly List<(string Assembly, string Type, string Method)> ConstructorRegistries = new();
-    internal readonly List<string> Cuts = new();
-
-    internal static DietRequest Read(string path)
+    private static DietRequest ParseCommandLine(string[] args, out string? resultPath)
     {
-        var root = Dn2Cpp.LinkXml.Parse(path);
-        Check(root, "ildiet", "version", "input", "output", "copyAll", "workBudget", "strippingLevel",
-            "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly");
-        if (Required(root, "version") != "2")
-            throw new NotSupportedException("unsupported ILDiet request version");
-        bool Flag(string name, bool fallback) => root.Attr(name) switch
+        var request = new DietRequest { IsDirectCommandLine = true };
+        string? requestPath = null;
+        resultPath = null;
+        string? directInputOption = null;
+        for (int i = 0; i < args.Length; i++)
         {
-            null => fallback,
-            "false" => false,
-            "true" => true,
-            _ => throw new NotSupportedException($"{name} must be true or false"),
-        };
-        bool invariant = Flag("invariantGlobalization", false);
-        var request = new DietRequest
-        {
-            Input = Required(root, "input"),
-            Output = Required(root, "output"),
-            WorkBudget = root.Attr("workBudget") is { } budget ? ParseWorkBudget(budget) : null,
-            StrippingLevel = ParseStrippingLevel(root.Attr("strippingLevel") ?? "high"),
-            Contract = ILDietProtocol.ContractDigest(root),
-            FrameworkAssets = root.Attr("frameworkAssets"),
-            TargetOS = root.Attr("targetOS")?.ToLowerInvariant(),
-            HasGlobalizationProperties = root.Attr("invariantGlobalization") != null || root.Attr("predefinedCulturesOnly") != null,
-            InvariantGlobalization = invariant,
-            PredefinedCulturesOnly = Flag("predefinedCulturesOnly", invariant),
-            CopyAll = root.Attr("copyAll") switch
+            string Value()
             {
-                null or "false" => false,
-                "true" => true,
-                _ => throw new NotSupportedException("copyAll must be true or false"),
-            },
-        };
-        if (request.FrameworkAssets is { } assets
-            && (!request.StrippingLevel.UsesTypeWideRetention() || !StableHash.IsHex(assets)))
-            throw new NotSupportedException("frameworkAssets must be a Low framework membership digest");
-        foreach (var child in root.Children)
-        {
-            switch (child.Name)
-            {
-                case "reference": Check(child, "reference", "path"); request.References.Add(Required(child, "path")); break;
-                case "linkXml": Check(child, "linkXml", "path"); request.LinkXml.Add(Required(child, "path")); break;
-                case "projectRoot": Check(child, "projectRoot", "path"); request.ProjectRoots.Add(Required(child, "path")); break;
-                case "feature": Check(child, "feature", "name"); request.Features.Add(Required(child, "name")); break;
-                case "root":
-                    Check(child, "root", "assembly", "type");
-                    request.Roots.Add((Required(child, "assembly"), Required(child, "type")));
-                    break;
-                case "reflectionRoot":
-                    Check(child, "reflectionRoot", "type");
-                    request.ReflectionRoots.Add(Required(child, "type"));
-                    break;
-                case "skipAssembly":
-                    Check(child, "skipAssembly", "name");
-                    request.SkipAssemblies.Add(Required(child, "name"));
-                    break;
-                case "rewriteAssembly":
-                    Check(child, "rewriteAssembly", "name");
-                    request.RewriteAssemblies.Add(Required(child, "name"));
-                    break;
-                case "typeRoot":
-                case "suppressDefaultSeeds":
-                case "registrationAttribute":
-                    Check(child, child.Name, "assembly", "type");
-                    var selected = (Required(child, "assembly"), Required(child, "type"));
-                    if (child.Name == "typeRoot") request.TypeRoots.Add(selected);
-                    else if (child.Name == "suppressDefaultSeeds") request.SuppressedSeedTypes.Add(selected);
-                    else request.RegistrationAttributes.Add(selected);
-                    break;
-                case "methodRoot":
-                case "constructorRegistry":
-                    Check(child, child.Name, "assembly", "type", "method");
-                    var method = (Required(child, "assembly"), Required(child, "type"), Required(child, "method"));
-                    if (child.Name == "methodRoot") request.MethodRoots.Add(method);
-                    else request.ConstructorRegistries.Add(method);
-                    break;
-                case "conditionalMembers":
-                    Check(child, "conditionalMembers", "assembly", "baseType");
-                    request.ConditionalMembers.Add((Required(child, "assembly"), Required(child, "baseType")));
-                    break;
-                case "conditionalNestedMethod":
-                    Check(child, "conditionalNestedMethod", "type", "method");
-                    request.ConditionalNestedMethods.Add((Required(child, "type"), Required(child, "method")));
-                    break;
-                case "cut": Check(child, "cut", "method"); request.Cuts.Add(Required(child, "method")); break;
-                default: throw new NotSupportedException("unknown request element: " + child.Name);
+                if (++i == args.Length) throw new NotSupportedException("missing value for " + args[i - 1]);
+                return args[i];
             }
-            if (child.Children.Count != 0) throw new NotSupportedException("request entries cannot have children");
+            if (request.TryApplyArgument(args, ref i))
+                continue;
+            string argument = args[i];
+            switch (argument)
+            {
+                case "--request":
+                    if (requestPath is not null)
+                        throw new NotSupportedException("--request may only be specified once");
+                    requestPath = Value();
+                    break;
+                case "--result":
+                    if (resultPath is not null)
+                        throw new NotSupportedException("--result may only be specified once");
+                    resultPath = Value();
+                    break;
+                case "-o": request.Output = Value(); break;
+                case "-r": request.References.Add(Value()); break;
+                case "--link-xml": request.LinkXml.Add(Value()); break;
+                case "--project-root": request.ProjectRoots.Add(Value()); break;
+                case "--link-feature": request.Features.Add(Value()); break;
+                case "--ildiet-skip-assembly": request.SkipAssemblies.Add(Value()); break;
+                case "--stripping-level": request.StrippingLevel = DietRequest.ParseStrippingLevel(Value()); break;
+                default:
+                    if (args[i].StartsWith('-') || request.Input.Length != 0)
+                        throw new NotSupportedException("unknown argument: " + args[i]);
+                    request.Input = args[i];
+                    break;
+            }
+            if (argument is not ("--request" or "--result"))
+                directInputOption ??= argument;
         }
+        if (requestPath is not null)
+        {
+            if (directInputOption is not null)
+                throw DietRequest.DirectInputError(directInputOption);
+            var fromFile = DietRequest.Read(requestPath);
+            fromFile.WorkBudget = request.WorkBudget ?? fromFile.WorkBudget;
+            fromFile.TokenMap = request.TokenMap;
+            fromFile.ShowOutputPath = request.ShowOutputPath;
+            return fromFile;
+        }
+        if (request.Input.Length == 0) throw new NotSupportedException("an input assembly is required");
         return request;
     }
-
-    internal static StrippingLevel ParseStrippingLevel(string value) => value switch
-    {
-        "high" => StrippingLevel.High,
-        "medium" => StrippingLevel.Medium,
-        "low" => StrippingLevel.Low,
-        _ => throw new NotSupportedException("stripping level must be high, medium or low: " + value),
-    };
-
-    internal static long ParseWorkBudget(string value)
-    {
-        if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long budget) || budget <= 0)
-            throw new NotSupportedException("work budget must be a positive integer");
-        return budget;
-    }
-
-    private static string Required(LinkNode node, string name) => node.Attr(name) is { Length: > 0 } value
-        ? value : throw new NotSupportedException("<" + node.Name + "> requires " + name);
-
-    private static void Check(LinkNode node, string name, params string[] attributes)
-    {
-        if (node.Name != name) throw new NotSupportedException("expected <" + name + ">");
-        foreach (string attribute in node.Attributes.Keys)
-            if (!attributes.Contains(attribute)) throw new NotSupportedException("unknown request attribute: " + attribute);
-    }
-
-    internal static string Escape(string value) => value.Replace("&", "&amp;", StringComparison.Ordinal)
-        .Replace("\"", "&quot;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal)
-        .Replace(">", "&gt;", StringComparison.Ordinal).Replace("'", "&apos;", StringComparison.Ordinal);
 }

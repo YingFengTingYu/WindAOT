@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="../../internal/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj" />
     <ProjectReference Include="../WindAOT.IL/WindAOT.IL.csproj" />
+    <ProjectReference Include="../ILDiet.Core/ILDiet.Core.csproj" />
     <!-- The target backends and the CLI composition root drive the core's
          internal model directly. -->
     <InternalsVisibleTo Include="Dn2Cpp.Godot" />

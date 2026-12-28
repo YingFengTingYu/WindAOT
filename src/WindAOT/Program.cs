@@ -54,11 +54,11 @@ internal static class Program
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
             Console.WriteLine($"InvariantGlobalization={options.InvariantGlobalization} ({options.InvariantGlobalizationSource}), " +
                 $"PredefinedCulturesOnly={options.PredefinedCulturesOnly} ({options.PredefinedCulturesOnlySource})");
-            string[] diet = ["--no-output-path"];
+            string? tokenMap = null;
             if (options.Closure && options.Trim)
             {
                 string closure = Directory.CreateDirectory(Path.Combine(work, "closure")).FullName;
-                diet = [.. diet, "--token-map", Path.Combine(closure, "tokens.tsv")];
+                tokenMap = Path.Combine(closure, "tokens.tsv");
             }
             int status = Transpile(new TranspileOptions
             {
@@ -68,7 +68,8 @@ internal static class Program
                 AutoRef = true,
                 UseILDiet = options.Trim,
                 TargetOS = options.Platform,
-                ILDietArguments = diet,
+                ShowILDietOutputPath = false,
+                ILDietTokenMap = tokenMap,
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
                 ReflectionRoots = options.ReflectionRoots,

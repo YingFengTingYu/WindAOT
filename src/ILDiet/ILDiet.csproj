@@ -14,31 +14,7 @@
     <Description>Managed assembly stripping for dn2cpp.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
-    <None Update="Mono.Cecil.LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Compile Include="../Dn2Cpp.Transpiler/DefaultPrincipalContract.cs" Link="DefaultPrincipalContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/TextInfoCasingContract.cs" Link="TextInfoCasingContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/UnsafeAccessorBinding.cs" Link="UnsafeAccessorBinding.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/UnsafeAccessorBinding.Typed.cs" Link="UnsafeAccessorBinding.Typed.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/RawAsyncAdoption.cs" Link="RawAsyncAdoption.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/EnvKnobs.cs" Link="EnvKnobs.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/StableHash.cs" Link="StableHash.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/ILDietProtocol.cs" Link="ILDietProtocol.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/StrippingLevel.cs" Link="StrippingLevel.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/TypeNameSnapshot.cs" Link="TypeNameSnapshot.cs" />
-    <ProjectReference Include="../WindAOT.IL/WindAOT.IL.csproj" />
-    <Compile Include="../Dn2Cpp.Transpiler/ScalarNumericLeafContract.cs" Link="ScalarNumericLeafContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/BinaryIntegerEndianContract.cs" Link="BinaryIntegerEndianContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/PrimitiveParseContract.cs" Link="PrimitiveParseContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/DecimalBinaryContract.cs" Link="DecimalBinaryContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/PrimitiveWideConversionContract.cs" Link="PrimitiveWideConversionContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/DelegateCallableBodyContract.cs" Link="DelegateCallableBodyContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/DateTimeManagedBodyContract.cs" Link="DateTimeManagedBodyContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/DateTimeFormatInfoManagedBodyContract.cs" Link="DateTimeFormatInfoManagedBodyContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/NumberFormatInfoContract.cs" Link="NumberFormatInfoContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/ReflectionManagedBodyContract.cs" Link="ReflectionManagedBodyContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/RangeThrowManagedBodyContract.cs" Link="RangeThrowManagedBodyContract.cs" />
-    <Compile Include="../Dn2Cpp.Transpiler/CoreIntrinsics.TypeMaps.cs" Link="CoreIntrinsics.TypeMaps.cs" />
+    <ProjectReference Include="../ILDiet.Core/ILDiet.Core.csproj" />
   </ItemGroup>
   <Target Name="CollectILDietRuntimeLicenses" BeforeTargets="ComputeFilesToPublish"
           DependsOnTargets="ResolveRuntimePackAssets" Condition="'$(SelfContained)' == 'true'">

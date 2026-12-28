@@ -47,4 +47,11 @@ foreach ($file in Get-ChildItem -LiteralPath "$Source/src/WindAOT/templates" -Fi
 }
 if ((Get-FileHash -LiteralPath "$Source/src/WindAOT/WindAOT.targets").Hash -ne
     (Get-FileHash -LiteralPath "$folder/WindAOT.targets").Hash) { throw 'WindAOT.targets missing or stale.' }
-Write-Host "PASS $checked native files, project templates and MSBuild target"
+foreach ($dependency in 'ILDiet.Core.dll','WindAOT.IL.dll','Mono.Cecil.dll','Mono.Cecil.LICENSE.txt') {
+    if (!(Test-Path -LiteralPath "$folder/$dependency" -PathType Leaf)) {
+        throw "Missing managed compiler dependency $dependency."
+    }
+}
+if ((Get-FileHash -LiteralPath "$Source/src/ILDiet.Core/Mono.Cecil.LICENSE.txt").Hash -ne
+    (Get-FileHash -LiteralPath "$folder/Mono.Cecil.LICENSE.txt").Hash) { throw 'Mono.Cecil license mismatch.' }
+Write-Host "PASS $checked native files, project templates, in-process trimmer and MSBuild target"

@@ -11,7 +11,7 @@ internal sealed partial class AssemblyDiet
     private const string OutputMarker = ".ildiet-output";
     private const string OutputOwnership = "ILDiet managed assembly output\n";
 
-    private void WriteOutputs(string? resultPath)
+    private DietResult WriteOutputs(string? resultPath)
     {
         string output = Path.GetFullPath(_request.Output);
         string physicalOutput = PhysicalPath(output);
@@ -129,16 +129,20 @@ internal sealed partial class AssemblyDiet
                 CleanupDirectory(stage);
             }
             else Directory.Move(stage, generationDirectory);
-            string manifest = ResultManifest(files.Select(name => Path.Combine(generationDirectory, name)).ToList(),
-                Path.Combine(generationDirectory, "preservation.xml"), generation, hashes);
+            var assemblies = _assemblies.Select((assembly, i) => new DietAssemblyResult(
+                assembly.Assembly.Name.Name, Path.Combine(generationDirectory, files[i]),
+                assembly.Copy ? "copied" : "rewritten", hashes[i], assembly.RegistryRewritten));
+            var published = new DietResult(assemblies, Path.Combine(generationDirectory, "preservation.xml"),
+                generation, _request.Contract, _fallback, _cutsValidated, _constructorRegistriesRewritten,
+                GraphCounters(), _registryDiagnostics.Select(item => new DietDiagnostic("registry", item.Scope, item.Reason)));
             pointerTemporary = pointer + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            WriteText(pointerTemporary, manifest);
+            WriteText(pointerTemporary, published.ManifestText);
             // Different spellings may name distinct files on a case-sensitive volume.
             if (result is not null && !StringComparer.Ordinal.Equals(PhysicalPath(result), PhysicalPath(pointer)))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(result)!);
                 resultTemporary = result + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                WriteText(resultTemporary, manifest);
+                WriteText(resultTemporary, published.ManifestText);
             }
             FailPublication("commit");
             File.Move(pointerTemporary, pointer, overwrite: true);
@@ -154,6 +158,7 @@ internal sealed partial class AssemblyDiet
                 mapTemporary = null;
             }
             CleanupOutputs(output, generation, result);
+            return published;
         }
         finally
         {
@@ -208,7 +213,7 @@ internal sealed partial class AssemblyDiet
         catch (UnauthorizedAccessException) { }
     }
 
-    private static void CleanupOutputs(string output, string generation, string? result)
+    private void CleanupOutputs(string output, string generation, string? result)
     {
         try
         {
@@ -366,55 +371,6 @@ internal sealed partial class AssemblyDiet
         text.Append(" />\n");
     }
 
-    private string ResultManifest(IReadOnlyList<string> assemblies, string preservation,
-        string generation, IReadOnlyList<string> hashes)
-    {
-        string contract = _request.Contract;
-        if (contract.Length == 0)
-        {
-            var request = new LinkNode { Name = "ildiet" };
-            request.Attributes.Add("copyAll", _request.CopyAll ? "true" : "false");
-            request.Attributes.Add("strippingLevel", _request.StrippingLevel.OptionName());
-            foreach (string feature in _request.Features)
-            {
-                var child = new LinkNode { Name = "feature" };
-                child.Attributes.Add("name", feature);
-                request.Children.Add(child);
-            }
-            foreach (string name in _request.SkipAssemblies)
-            {
-                var child = new LinkNode { Name = "skipAssembly" };
-                child.Attributes.Add("name", name);
-                request.Children.Add(child);
-            }
-            contract = ILDietProtocol.ContractDigest(request);
-        }
-        var text = new StringBuilder("<ildietResult version=\"2\" input=\"").Append(Xml(assemblies[0]))
-            .Append("\" preservation=\"").Append(Xml(preservation))
-            .Append("\" generation=\"").Append(generation)
-            .Append("\" contract=\"").Append(contract)
-            .Append("\" fallback=\"").Append(_fallback)
-            .Append("\" cutsValidated=\"").Append(_cutsValidated ? "true" : "false")
-            .Append("\" constructorRegistriesRewritten=\"").Append(_constructorRegistriesRewritten ? "true" : "false")
-            .Append("\">\n");
-        for (int i = 1; i < assemblies.Count; i++)
-            text.Append("  <reference path=\"").Append(Xml(assemblies[i])).Append("\" />\n");
-        for (int i = 0; i < assemblies.Count; i++)
-            text.Append("  <assembly name=\"").Append(Xml(_assemblies[i].Assembly.Name.Name))
-                .Append("\" mode=\"").Append(_assemblies[i].Copy ? "copied" : "rewritten")
-                .Append("\" hash=\"").Append(hashes[i]).Append("\" registryRewritten=\"")
-                .Append(_assemblies[i].RegistryRewritten ? "true" : "false").Append("\" />\n");
-        text.Append("  <counters");
-        foreach (var counter in GraphCounters())
-            text.Append(' ').Append(counter.Key).Append("=\"").Append(counter.Value).Append('"');
-        text.Append(" />\n");
-        foreach (var diagnostic in _registryDiagnostics.OrderBy(item => item.Scope, StringComparer.Ordinal)
-            .ThenBy(item => item.Reason, StringComparer.Ordinal))
-            text.Append("  <diagnostic kind=\"registry\" scope=\"").Append(Xml(diagnostic.Scope))
-                .Append("\" reason=\"").Append(Xml(diagnostic.Reason)).Append("\" />\n");
-        return text.Append("</ildietResult>\n").ToString();
-    }
-
     // Any host can mount a case-insensitive volume. Reject case-only overlaps
     // conservatively so replacing outputs cannot overwrite aliased inputs.
     private static StringComparer PathComparer => StringComparer.OrdinalIgnoreCase;
@@ -437,15 +393,14 @@ internal sealed partial class AssemblyDiet
         return current;
     }
 
-    private static string Xml(string value) => DietRequest.Escape(value)
-        .Replace("\r", "&#13;").Replace("\n", "&#10;").Replace("\t", "&#9;");
+    private static string Xml(string value) => DietResult.Xml(value);
 
     private static void WriteText(string path, string text) => File.WriteAllText(path, text, new UTF8Encoding(false));
 
-    private static void CleanupDirectory(string path)
+    private void CleanupDirectory(string path)
     {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
-        catch (IOException ex) { Console.Error.WriteLine("ILDiet: could not remove staging directory: " + ex.Message); }
-        catch (UnauthorizedAccessException ex) { Console.Error.WriteLine("ILDiet: could not remove staging directory: " + ex.Message); }
+        catch (IOException ex) { _error.WriteLine("ILDiet: could not remove staging directory: " + ex.Message); }
+        catch (UnauthorizedAccessException ex) { _error.WriteLine("ILDiet: could not remove staging directory: " + ex.Message); }
     }
 }

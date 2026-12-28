@@ -45,6 +45,32 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 `--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
 
+### 进程内裁剪
+
+WindAOT 默认直接调用 [ILDiet.Core](../src/ILDiet.Core/DietRunner.cs)。转换阶段在同一进程里完成引用解析、IL 裁剪和 C++ 生成。独立的 `ILDiet` 命令保留给单独的裁剪任务和对照测试。安装 WindAOT 时无需再准备 `ildiet/` 子目录。托管版仍需要相应的 .NET 运行时及发布目录中的依赖文件。
+
+直接引用 `src/ILDiet.Core/ILDiet.Core.csproj` 时，调用方提供入口和完整的引用集合。下面的 `input`、`output` 为路径，`references` 为解析好的 DLL 列表。
+
+```csharp
+using Dn2Cpp;
+
+var request = new DietRequest { Input = input, Output = output };
+request.References.AddRange(references);
+var result = DietRunner.Run(request, log: Console.Out, error: Console.Error);
+Console.WriteLine(result.Input);
+Console.WriteLine(result.Preservation);
+Console.WriteLine(result.Counters["methods.body"]);
+```
+
+`DietRunner.Run` 会为每次调用建立独立的请求快照和程序集图。返回值只保留发布结果。DLL、保留描述、`ildiet-result.xml` 和可选的令牌表仍可单独核验。同一份库实例对同一输出目录的发布会串行执行，后一次成功发布会清除过期的代次。若多个消费者还在读取不同代次，请分开指定输出目录。独立进程和其他加载上下文不共享这个锁。
+
+[独立 CLI](../src/ILDiet/README.md) 接受原有直接参数和 v2 XML 协议。在仓库根目录下执行以下命令可核对旧 CLI、新 CLI 和库调用。将 `$oldCli` 指向保留的旧版 `ILDiet.dll`。
+
+```powershell
+dotnet publish src/ILDiet -c Release -o artifacts/diet-cli
+./evaluation/CheckDietIntegration.ps1 -OldCli $oldCli -NewCli artifacts/diet-cli/ILDiet.dll -Out artifacts/diet-comparison
+```
+
 ### 全球化模式
 
 WindAOT 接受 [.NET 标准全球化配置](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/globalization)。两个开关分别解析，先用命令行的显式值，其次读取入口 DLL 同目录的 `<应用名>.runtimeconfig.json` 中 `runtimeOptions.configProperties`。未配置时，`InvariantGlobalization` 默认为 `false`，`PredefinedCulturesOnly` 跟随最终的 `InvariantGlobalization` 值。转换工具自己的全球化设置不会成为目标应用的默认值。

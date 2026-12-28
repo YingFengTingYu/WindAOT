@@ -80,8 +80,17 @@ public sealed record TranspileOptions
     /// <summary>Loaded assembly names to copy unchanged through ILDiet without adding executable roots.</summary>
     public IReadOnlyList<string> ILDietSkipAssemblies { get; init; } = Array.Empty<string>();
 
-    /// <summary>Additional literal CLI arguments for the ILDiet companion.
-    /// Ignored when ILDiet is disabled; protocol paths remain owned by the driver.</summary>
+    /// <summary>Optional original-to-output token map outside the managed output directory.</summary>
+    public string? ILDietTokenMap { get; init; }
+
+    /// <summary>Optional positive graph work budget. Exhaustion preserves all assemblies.</summary>
+    public long? ILDietWorkBudget { get; init; }
+
+    /// <summary>Show the managed output directory in the trimmer log.</summary>
+    public bool ShowILDietOutputPath { get; init; } = true;
+
+    /// <summary>Additional legacy options interpreted by the same parser as the standalone CLI.
+    /// Ignored when ILDiet is disabled. Request and result paths are reserved.</summary>
     public IReadOnlyList<string> ILDietArguments { get; init; } = Array.Empty<string>();
 
     /// <summary>Explicit linker descriptor files, in addition to project discovery.</summary>

@@ -14,7 +14,7 @@ internal static class ILDietProtocol
         "registry.factories.unknown", "registry.scripts.kept", "registry.scripts.filtered",
     };
 
-    // The compiler and companion must agree on the policy for every original
+    // The compiler and trimmer must agree on the policy for every original
     // assembly ordinal, including when none has verified pack provenance.
     internal static string FrameworkAssetsDigest(int count, IReadOnlySet<int> indexes)
     {

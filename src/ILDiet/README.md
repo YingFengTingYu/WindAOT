@@ -2,11 +2,27 @@
 
 > The `gates/` commands below refer to the [upstream dn2cpp test suite](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d/gates). Use the scripts in `evaluation/` for this port.
 
-ILDiet removes unreachable managed definitions before dn2cpp constructs its
-transpiler model. Mono.Cecil writes the retained load set; input files remain
-unchanged. Pass the complete reference set with repeatable `-r` options. ILDiet
-never resolves references from installed frameworks or a NuGet cache. dn2cpp
-resolves that set before invoking the companion.
+WindAOT references [ILDiet.Core](../ILDiet.Core/ILDiet.Core.csproj) directly.
+The CLI is a standalone adapter for the same trimming engine. Both use the
+contracts and IL reader in [WindAOT.IL](../WindAOT.IL/). Mono.Cecil writes
+the selected managed assemblies. Original files stay unchanged. Provide
+the complete reference set with repeated `-r` options for the CLI or add the
+same paths to `DietRequest.References` when calling the library. WindAOT
+resolves its own reference set before entering the trimmer.
+
+```csharp
+using Dn2Cpp;
+
+var request = new DietRequest { Input = input, Output = output };
+request.References.AddRange(references);
+DietResult result = DietRunner.Run(request, log: Console.Out, error: Console.Error);
+```
+
+The runner takes a snapshot of the request, restores the caller's cultures on
+success and failure, and disposes the graph before returning. Writers are
+optional and remain owned by the caller. Independent output directories allow
+concurrent consumers. Publication to the same output is serialized within one
+loaded instance of ILDiet.Core. Successive publications can retire previous generations.
 
 ```sh
 dotnet run --project src/ILDiet -c Release -- \
@@ -31,8 +47,7 @@ roots declared types of a non-framework primary assembly and retains all
 declared members of statically used non-framework types, including non-public
 constructors and accessors. Verified BCL assemblies keep member-level
 retention; GodotSharp is an ordinary non-framework reference. The compiler
-and companion classify the original inputs together, not by names or whether
-their files are copied. Rewriting and retention are independent options.
+and library classify original inputs by framework provenance. Rewriting and retention are independent options.
 
 Low's static use comes from executable method owners and signatures, body type and
 member operands, local and catch types, explicit preservation, and runtime type
@@ -425,9 +440,9 @@ inputs rather than signed distribution assemblies.
 </ildiet>
 ```
 
-Input, output and retention options cannot accompany `--request`; dn2cpp callers
-set those through the transpiler's own options. `--request` and `--result` each
-accept a single occurrence, and dn2cpp owns both paths when invoking ILDiet.
+Input, output and retention options belong in the XML when using `--request`.
+The CLI accepts one `--request` and one `--result`. The compiler passes typed
+options directly and uses no temporary protocol files.
 
 Full roots require an assembly. Reflection roots have their own element. Unknown
 attributes, elements, versions and invalid budgets fail. The result's
@@ -455,22 +470,11 @@ scopes, work and budget, fallback, and factory and registration decisions.
 `decode.max-per-method` exposes repeated-body-scan violations. Counters contain
 no elapsed timings.
 
-## Native companion probe
+## Protocol and library regression
 
-The companion uses BCL operations supported by dn2cpp's self-hosted path. Its
-Cecil dependency is confined to the companion, so the native dn2cpp executable
-does not load Cecil.
-
-```sh
-bash gates/ildiet-native.sh emit
-bash gates/ildiet-native.sh build
-bash gates/ildiet-native.sh verify
-```
-
-The probe retains build, emission and execution logs under `artifacts/`. It cuts
-Cecil's signing-only `CryptoService.GetPublicKey` and `CryptoService.StrongName`
-branches; deterministic MVID hashing remains enabled. The build stage uses the
-shared CMake/Ninja wrapper and compares managed and native help. Verification
-checks direct and protocol requests, generated DLL bytes, preservation,
-normalized manifest paths, hashes and repeated-run determinism. A signed fixture
-checks identity and public-key retention with the signing flag cleared.
+The [integration check](../../evaluation/CheckDietIntegration.ps1) builds the
+fixtures once and compares a previous CLI, the current CLI and the typed API.
+It checks managed outputs, the token map, the preservation descriptor, v2
+manifests, diagnostics and execution. Failure paths exercise culture restoration,
+file lifetime and reuse of the same process. The [token map check](Test-TokenMap.ps1)
+can also be run against a separately published CLI.

@@ -95,6 +95,7 @@ internal sealed partial class PreservationReader
         {
             EffectiveLinkXmlPath = EffectiveLinkXmlPath,
             _embeddedWarnings = diagnostics?.Warnings,
+            WarningWriter = WarningWriter,
             _warnings = _warnings,
         };
         if (_effectiveEmbedded.TryGetValue(owner, out var effective))
