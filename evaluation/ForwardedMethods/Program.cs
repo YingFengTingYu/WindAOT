@@ -30,6 +30,46 @@ sealed class Reflected
 
 static class Program
 {
+    // No closed Cache<T> occurs in the IL. Each closed type needs its own
+    // static storage and only the rows that callers actually use.
+    static class Cache<T>
+    {
+        static int value;
+        internal static int AddClosed(int delta) => value += delta;
+        internal static int ReadClosed() => value;
+        public static int ScaleClosed(int factor) => value * factor;
+        internal static int MetadataOnly() => throw new Exception("Read the name only");
+        internal static int Unused() => throw new Exception("Unrelated method");
+    }
+
+    const BindingFlags StaticHidden = BindingFlags.Static | BindingFlags.NonPublic;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int AddClosedValue(Type key, int delta)
+    {
+        if (key.IsValueType) key = Nullable.GetUnderlyingType(key) ?? key;
+        var method = typeof(Cache<>).MakeGenericType(key).GetMethod("AddClosed", StaticHidden)!;
+        return (int)method.Invoke(null, new object[] { delta })!;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int AddFor(Type key, int value) => AddClosedValue(key, value);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int ReadFor(Type key) => (int)Forward(
+        typeof(Cache<>).MakeGenericType(key).GetMethod("ReadClosed", StaticHidden)!, null, true);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int ScaleFor(Type key, int factor)
+    {
+        var method = typeof(Cache<>).MakeGenericType(key).GetMethod("ScaleClosed")!;
+        return ((Func<int, int>)method.CreateDelegate(typeof(Func<int, int>)))(factor);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string NameFor(Type key) =>
+        typeof(Cache<>).MakeGenericType(key).GetMethod("MetadataOnly", StaticHidden)!.Name;
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static object Execute(MethodBase operation, object? owner) =>
         operation.Invoke(owner, null) ?? throw new Exception("Null result");
@@ -66,5 +106,10 @@ static class Program
         Console.WriteLine(Initialize(typeof(Counter).GetConstructor(Type.EmptyTypes)!, counter) is null);
         Console.WriteLine(counter.Value);
         Console.WriteLine(Closed<Reflected>());
+        if (AddFor(typeof(string), 4) != 4 || AddFor(typeof(Counter), 9) != 9
+            || AddFor(typeof(string), 2) != 6 || ReadFor(typeof(string)) != 6
+            || ScaleFor(typeof(Counter), 3) != 27 || NameFor(typeof(Reflected)) != "MetadataOnly")
+            throw new Exception("Wrong reflected generic owner or static storage");
+        Console.WriteLine("Closed methods OK");
     }
 }

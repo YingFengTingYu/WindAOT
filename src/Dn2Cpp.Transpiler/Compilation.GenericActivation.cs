@@ -28,7 +28,24 @@ internal sealed partial class Compilation
                 || StaticReflectionType(module, handle, [argument]) is not { } cls)
                 continue;
             NoteTypeIdentityClosure(TypeDesc.MakeClass(cls));
-            ConstructActivation(cls, [ReflectionApis.PublicInstance], 0, flagsKnown: true, directDefault: true);
+            if (request.Method is not { } use)
+            {
+                ConstructActivation(cls, [ReflectionApis.PublicInstance], 0, flagsKnown: true, directDefault: true);
+                continue;
+            }
+
+            NoteReflectionMetadataOwner(cls);
+            var lookup = new TemplateLookup(LookupMemberKind.Method, use.Name, use.Flags, null, -1, MostDerived: true);
+            var members = NoteListedRows(SelectLookupMembers(cls, lookup));
+            if (use.Kind == ReflectionOpKind.Lookup) continue;
+            bool previous = _selectingBindTargets;
+            try
+            {
+                _selectingBindTargets = use.Kind == ReflectionOpKind.Bind;
+                foreach (var member in members)
+                    if (member.Method is { } target) InvokeTarget(target);
+            }
+            finally { _selectingBindTargets = previous; }
         }
     }
 

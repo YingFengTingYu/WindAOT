@@ -48,15 +48,36 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
             var position = site.Api.Target;
             var target = position == ReflectionApi.Receiver ? site.Receiver
                 : (uint)position < (uint)site.Operands.Length ? site.Operands[position] : default;
-            if (target.MethodParameters is { } positions &&
-                (module.IsCoreCall(site.Token, "MethodBase", "System.Reflection")
+            if (!(module.IsCoreCall(site.Token, "MethodBase", "System.Reflection")
                  || module.IsCoreCall(site.Token, "MethodInfo", "System.Reflection")
                  || module.IsCoreCall(site.Token, "MethodInvoker", "System.Reflection")
                  || module.IsCoreCall(site.Token, "Delegate")))
+                return;
+            NoteGenericMethods(caller, summary, target, site.Api.Kind);
+            if (target.MethodParameters is { } positions)
                 foreach (var source in positions)
                     if ((_methodObservers ??= new()).Add((caller, source, site.Api)))
-                        Watch(caller, source, input => (_methodInputs ??= new()).Enqueue((site.Api, input)));
+                        Watch(caller, source, input =>
+                        {
+                            NoteGenericMethods(input.Caller, input.Summary, input.Argument, site.Api.Kind);
+                            (_methodInputs ??= new()).Enqueue((site.Api, input));
+                        });
             return;
+        }
+        if (site.Api.Op == ReflectionOp.GetMethod && site.Api.Target == ReflectionApi.Receiver
+            && site.Api.Types < 0 && site.Api.Arity < 0 && site.Api.Name >= 0
+            && site.Operands[site.Api.Name] is { IsKnown: true, Alternatives: [var name] }
+            && summary.Terms[name] is { Kind: TermKind.Str, Text: { } text }
+            && module.IsCoreCall(site.Token, "Type"))
+        {
+            int flags = site.Api.DefaultFlags;
+            if (site.Api.Flags >= 0)
+            {
+                if (site.Operands[site.Api.Flags] is not { IsKnown: true, Alternatives: [var id] }
+                    || summary.Terms[id] is not { Kind: TermKind.Int } flag) return;
+                flags = (int)flag.Number;
+            }
+            NoteGenericOwner(caller, summary, site.Receiver, new(text, flags, ReflectionOpKind.Lookup));
         }
         if (site.Api.Op == ReflectionOp.GetInterfaces && site.Receiver.TypeParameters is not null
             && module.IsCoreCall(site.Token, "Type"))
@@ -65,10 +86,31 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
             && module.IsCoreCall(site.Token, "Activator"))
         {
             Require(caller, type, AccessedMembers.PublicParameterlessConstructor);
-            foreach (var factory in GenericActivation.For(summary, type))
-                if ((_watchedFactories ??= new()).Add((caller, factory)))
-                    Watch(caller, factory.Parameter,
-                        input => (_factoryInputs ??= new()).Enqueue((caller, factory, input)));
+            NoteGenericOwner(caller, summary, type, null);
+        }
+    }
+
+    // Follow only GetMethod(string[, BindingFlags]). A typed overload must
+    // keep its own signature constraints and cannot be widened to this form.
+    private void NoteGenericMethods(TMethod caller, ReflectionSummary summary, RValue value, ReflectionOpKind kind)
+    {
+        var terms = summary.Terms;
+        foreach (int id in value.Alternatives ?? [])
+            if (terms[id] is { Kind: TermKind.Lookup, Number: (long)ReflectionOp.GetMethod,
+                    Children: [var owner, var name, var flags, < 0, < 0, ..] }
+                && owner >= 0 && name >= 0 && flags >= 0
+                && terms[name] is { Kind: TermKind.Str, Text: { } text }
+                && terms[flags] is { Kind: TermKind.Int } flag)
+                NoteGenericOwner(caller, summary, summary.ValueOf(owner), new(text, (int)flag.Number, kind));
+    }
+
+    private void NoteGenericOwner(TMethod caller, ReflectionSummary summary, RValue type, GenericMethodUse? method)
+    {
+        foreach (var owner in GenericActivation.For(summary, type))
+        {
+            var factory = owner with { Method = method };
+            if ((_watchedFactories ??= new()).Add((caller, factory)))
+                Watch(caller, factory.Parameter, input => (_factoryInputs ??= new()).Enqueue((caller, factory, input)));
         }
     }
 

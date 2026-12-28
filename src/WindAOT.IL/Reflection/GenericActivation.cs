@@ -2,9 +2,14 @@ namespace Dn2Cpp;
 
 internal enum TypeProjection { Identity, Element, GenericArgument, InterfaceArgument }
 
+// A literal lookup can be replayed on the exact owner without transferring a
+// metadata token between modules. Reading a row and running it are separate uses.
+internal readonly record struct GenericMethodUse(string Name, int Flags, ReflectionOpKind Kind);
+
 // Match only the explicit single-argument form. The argument and its
 // projection come from the same call edge, never a cross-product of sites.
-internal readonly record struct GenericActivation(int Definition, int Parameter, TypeProjection Projection, int Index)
+internal readonly record struct GenericActivation(int Definition, int Parameter, TypeProjection Projection, int Index,
+    GenericMethodUse? Method = null)
 {
     internal static IEnumerable<GenericActivation> For(ReflectionSummary summary, RValue type)
     {

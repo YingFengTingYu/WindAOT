@@ -28,7 +28,18 @@ internal sealed partial class AssemblyDiet
             Bind(def.GenericParameters[0], argument);
             var closed = new GenericInstanceType(def);
             closed.GenericArguments.Add(argument);
-            ApplyActivationOwner(closed, ReflectionApis.PublicInstance, 0, directDefault: true, constructed: true);
+            if (request.Method is not { } use)
+            {
+                ApplyActivationOwner(closed, ReflectionApis.PublicInstance, 0, directDefault: true, constructed: true);
+                continue;
+            }
+
+            MarkSignatureType(closed);
+            var selected = new SummaryValue();
+            SelectMembers(selected, new SummaryValue { Types = { closed } }, new SummaryValue { Strings = { use.Name } },
+                ReflectionOp.GetMethod, new SummaryValue { Integers = { use.Flags } }, new(), new(), hasName: true);
+            foreach (var member in selected.Members)
+                ApplyReflectedMember(member, use.Kind != ReflectionOpKind.Lookup, new(ReflectionOp.GetMethod, use.Kind));
         }
     }
 

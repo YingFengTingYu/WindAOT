@@ -137,16 +137,30 @@ Write-Output 'PASS named metadata and constrained receiver precision'
 
 foreach ($mode in 'trimmed','untrimmed') {
     $report = "$Out/forwarded-$mode"
-    $flags = @("$Out/ForwardedMethods/ForwardedMethods.dll",'--check','--report',$report)
+    $flags = @("$Out/ForwardedMethods/ForwardedMethods.dll",'--check','--report',$report,'--closure')
     if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
     Invoke-WindCheck "forwarded-$mode" $flags
     $bodies = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter "`t" |
         Where-Object assembly -eq 'ForwardedMethods' | ForEach-Object method)
-    foreach ($called in 'ViaInvoke','ViaDelegate','Optional','Read','CalledThroughType') {
+    foreach ($called in 'ViaInvoke','ViaDelegate','Optional','Read','CalledThroughType','AddClosed','ReadClosed','ScaleClosed') {
         if ($called -notin $bodies) { throw "Missing forwarded method $called in $mode." }
     }
     if ('MetadataOnly' -in $bodies -or 'Unused' -in $bodies) {
         throw "Reading a name or a declaring type alone retained a method body in $mode."
+    }
+    $owners = @{}
+    foreach ($row in (Import-Csv "$report/closure/types.tsv" -Delimiter ([char]9))) {
+        if ($row.module -eq '0' -and $row.definition -eq 'Program+Cache`1') { $owners[$row.id] = $row.owner }
+    }
+    $calls = @(Import-Csv "$report/closure/methods.tsv" -Delimiter ([char]9) |
+        Where-Object { $_.reachable -eq '1' -and $_.canonical -eq '0' -and $owners.ContainsKey($_.owner) } |
+        ForEach-Object { "$($owners[$_.owner]).$($_.name)" })
+    $expected = @('[ForwardedMethods]Program+Cache`1[[System.Private.CoreLib]System.String].AddClosed',
+                  '[ForwardedMethods]Program+Cache`1[[System.Private.CoreLib]System.String].ReadClosed',
+                  '[ForwardedMethods]Program+Cache`1[[ForwardedMethods]Counter].AddClosed',
+                  '[ForwardedMethods]Program+Cache`1[[ForwardedMethods]Counter].ScaleClosed')
+    if ($calls.Count -ne $expected.Count -or (Compare-Object $expected $calls -CaseSensitive)) {
+        throw "Forwarding a reflected generic method selected the wrong owner in $mode."
     }
 }
 Write-Output 'PASS forwarded MethodInfo execution and metadata-only reads'
