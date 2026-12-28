@@ -660,6 +660,7 @@ internal sealed partial class Compilation
     {
         // Objects, arrays, boxes.
         "dn2cpp_alloc(",            // objects, delegates, boxed state machines
+        "dn2cpp_async_box_state(",  // first suspension of a struct state machine
         "dn2cpp_alloc_atomic(",     // pointer-free buffers (a span's transcoded bytes)
         "dn2cpp_alloc_raw_md(",     // raw reference MD storage with recoverable ownership
         "dn2cpp_alloc_type_associated(", // RuntimeHelpers.AllocateTypeAssociatedMemory
@@ -1085,6 +1086,25 @@ internal sealed partial class Compilation
     /// instantiation, else its class's.</summary>
     internal static RgctxSlotKind ForwardSlotKind(MethodInfo callee) =>
         callee.NameSuffix != "" ? RgctxSlotKind.MethodRgctxTable : RgctxSlotKind.RgctxTable;
+
+    // Start<TState> is lowered to a synchronous call to TState.MoveNext.
+    // Use the same dependency edge for the trial and every real dictionary.
+    // The builder method itself has no dictionary for the state machine.
+    internal MethodInfo? ResolveRgctxCallee(Module module, EntityHandle handle, GenericContext context, ClassInfo scope)
+    {
+        if (handle.Kind != HandleKind.MethodSpecification
+            || !IsStateMachineDriverSpec(module, (MethodSpecificationHandle)handle, context))
+            return ResolveMethodHandle(module, handle, context, scope);
+        var step = ResolveCallTarget(module, handle, context);
+        if (step is not { Name: "MoveNext", DeclaringClass.IsValueType: true } || step.NameSuffix != "")
+            return null;
+        if (IsCanonicalMethod(step))
+            return CanUseAsyncResume(SharedDonor(step)) ? step : null;
+        var state = step.DeclaringClass;
+        return Reachable.Contains(step) && state.SharedOwner is { MembersReady: true } owner
+            && owner.MethodByTemplate.TryGetValue(step.Handle, out var donor) && CanUseAsyncResume(donor)
+            && owner.CppStructName == state.CppStructName ? step : null;
+    }
 
     /// <summary>Whether the forwarding slot <paramref name="caller"/> would pass
     /// <paramref name="callee"/>'s table through failed its planning fill. Keyed
@@ -2335,6 +2355,46 @@ internal sealed partial class Compilation
         && !method.Context.MethodArgs.Any(ContainsCanonAny)
         && !method.Context.MethodArgs.Any(ContainsGenericVar);
 
+    internal bool HasAsyncResumeSlots { get; private set; }
+
+    // A release-mode async method resumes its own mutable state. A callback
+    // receives only the boxed state pointer, so it must enter through the
+    // original one-argument function, never the hidden-argument donor.
+    internal bool CanUseAsyncResume(MethodInfo method) =>
+        _backend is ConsoleBackend && !_hotUpdateBase && !IsHotUpdate && !ObfuscationEnabled
+        && method.Name == "MoveNext" && method.NameSuffix == "" && !method.Handle.IsNil
+        && method.Rva != 0 && !method.IsStatic && !method.IsRuntimeAsync && !method.IsSynthetic
+        && method.UnmanagedEntryPoint is null && method.Signature.ReturnType.IsVoid
+        && method.Signature.ParameterTypes.Length == 0
+        && method.DeclaringClass is { IsValueType: true, IsByRefLike: false, IsExplicitLayout: false,
+            IntrinsicCppName: null } state
+        && state.GenericArity > 0 && ContainsCanonPlaceholder(state) && !ContainsGenericVar(state)
+        && !state.Context.TypeArgs.Any(ContainsCanonAny);
+
+    private string ResolveAsyncResume(ClassInfo owner, ClassInfo state, EntityHandle handle)
+    {
+        if (handle.Kind != HandleKind.MethodDefinition || state.SharedOwner != owner
+            || !state.MembersReady || !owner.MembersReady || !state.IsValueType
+            || state.Module != owner.Module || state.Handle != owner.Handle
+            || ContainsCanonPlaceholder(state) || ContainsGenericVar(state)
+            || state.CppStructName != owner.CppStructName
+            || !owner.MethodByTemplate.TryGetValue((MethodDefinitionHandle)handle, out var donor)
+            || !CanUseAsyncResume(donor)
+            || !state.MethodByTemplate.TryGetValue((MethodDefinitionHandle)handle, out var entry)
+            || entry.DeclaringClass != state || !Reachable.Contains(entry) || entry.Rva == 0
+            || entry.IsStatic || entry.NameSuffix != "" || !entry.Signature.ReturnType.IsVoid
+            || entry.Signature.ParameterTypes.Length != 0)
+            throw new NotSupportedException("rgctx: no matching reached async state-machine callback");
+        if (Phase == EmitPhase.Emission)
+        {
+            if (entry.Emittable != entry || entry.RgctxParam)
+                throw new InvalidOperationException("Async callback lost its original entry ABI: " + entry.CppName);
+            HasAsyncResumeSlots = true;
+            NoteNamedBodySymbol(donor, entry, ReceiverFact.NonNull);
+        }
+        return $"&dn2cpp_resume_state<{state.CppStructName}, &{entry.CppName}>";
+    }
+
     /// <summary>One slot's table entry for one group member: re-resolve the raw
     /// token under the member's real generic context (<paramref name="ctx"/> —
     /// class arguments only for a class-registry slot, the full class+method
@@ -2411,6 +2471,8 @@ internal sealed partial class Compilation
             }
             case RgctxSlotKind.ClosedDelegateEntry:
                 return ClosedDelegateEntry(sharedScope, scope, slot.Token);
+            case RgctxSlotKind.AsyncResume:
+                return ResolveAsyncResume(sharedScope, scope, handle);
             case RgctxSlotKind.GvmDispatcher:
             {
                 if (handle.Kind != HandleKind.MethodSpecification)
@@ -2520,7 +2582,7 @@ internal sealed partial class Compilation
             }
             case RgctxSlotKind.RgctxTable:
             {
-                var callee = ResolveMethodHandle(module, handle, ctx, scope)
+                var callee = ResolveRgctxCallee(module, handle, ctx, scope)
                     ?? throw new NotSupportedException("rgctx: unresolved cross-class callee token");
                 var rc = callee.DeclaringClass;
                 LinkMintedForwardingTarget(rc);

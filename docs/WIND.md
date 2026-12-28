@@ -155,13 +155,15 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 共享方法调用泛型虚方法时，如果调用目标与外层实参无关，就直接调用已经可达的封闭分派函数。若声明类型固定而方法实参随实例变化，编译器会在各自的泛型上下文中重新解析 `MethodSpec`，核对声明、封闭目标和完整的 C++ 函数指针类型。核对通过后，字典保存该实例的分派地址，运行时仍按接收者选择重写。缺少可达目标、只保留了部分接收者或签名不匹配时，调用者保留独立实现。
 
+对于可共享的泛型结构体异步状态机，启动方法把该封闭状态机的字典传给 `MoveNext`。挂起时，任务调度器保存状态对象和一个类型匹配的恢复入口。同一状态机的多个内置等待点可以使用同一字典槽，恢复时通过封闭入口重新取得正确的字典。首次挂起才复制状态，复制后执行 GC 写屏障。自定义等待器可能观察到委托身份，仍保留独立实现。`SharedAsync` 用例检查并发恢复、跨 GC 保留的引用、泛型静态字段、异常和取消。
+
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
 以下命令将相关用例作为一批运行，复用上文构建的运行库。部分用例还在 `generic-output.json` 中记录共享方法、元数据表和字典的检查结果。`NullContext` 在测试输出目录内生成独立的 IL 副本，让 CoreCLR 和转译器执行同样的普通 `call` 指令，核对空接收者分支上的副作用和异常时机。
 
 ```powershell
 $cases = 'GenericDispatch','GenericOwners','GvmFactories','GvmCalls','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries',
-         'SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','SpanCovariance','NullContext',
+         'SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction','SpanCovariance','NullContext',
          'BindingSignatures','DefinitionTokens','TypeHandleTables'
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases $cases -Jobs 2
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures,DefinitionTokens -Jobs 2

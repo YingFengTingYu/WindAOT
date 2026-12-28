@@ -315,7 +315,9 @@ internal sealed partial class MethodCompiler : IEvalStack
             // to a partially-canonical satellite whose donor is the target —
             // the same mapping the call binding applied. GVM dispatchers
             // instead belong to the original MethodSpec before redirection.
-            var resolved = _c.ResolveMethodHandle(_module, handle, _method.Context, _method.DeclaringClass);
+            var resolved = target.Name == "MoveNext" && !exact
+                ? _c.ResolveRgctxCallee(_module, handle, _method.Context, _method.DeclaringClass)
+                : _c.ResolveMethodHandle(_module, handle, _method.Context, _method.DeclaringClass);
             if (exact)
                 return ReferenceEquals(resolved, target);
             return resolved is not null && ReferenceEquals(_c.SharedDonor(resolved), target);

@@ -18,7 +18,7 @@ param(
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','TypeHandleTables',
         'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
-        'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction',
+        'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
@@ -498,6 +498,47 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($counts.assignmentLoops -ne 2 -or $counts.assignmentMembers -ne 63) {
             throw 'Expected two ordered initialization loops and a leading direct store for each.'
         }
+    } elseif ($Name -eq 'SharedAsync') {
+        $sharing = @(Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9) | Where-Object module -EQ '0')
+        $steps = @($sharing | Where-Object { $_.name -ceq 'MoveNext' -and $_.reason -ceq 'shared' })
+        $starts = @($sharing | Where-Object { $_.name -cin 'Read','ReadValue','Method','Echo' })
+        $fallback = @($sharing | Where-Object { $_.owner.Contains('<Custom>') -and $_.name -ceq 'MoveNext' })
+        if ($steps.Count -ne 4 -or $starts.Count -ne 4 -or $fallback.Count -ne 1 -or
+            $fallback[0].bound -ne 0 -or $fallback[0].reason -cne 'async' -or
+            (($starts + $steps) | Where-Object { $_.users -ne 4 -or $_.bound -ne 4 -or $_.hidden -ne 4 })) {
+            throw 'The generic async drivers and continuations did not share as expected.'
+        }
+        # Sharing decisions and method descriptors have separate ID spaces.
+        $methods = @(Import-Csv "$generated/closure/methods.tsv" -Delimiter ([char]9) |
+            Where-Object { $_.module -eq '0' -and $_.name -ceq 'MoveNext' -and $_.token -in $steps.token })
+        $donors = @($methods | Where-Object { $_.canonical -eq 1 -and $_.body -eq 1 -and $_.rgctx -eq 1 })
+        $closed = @($methods | Where-Object { $_.sharedImpl -in $donors.id })
+        if ($donors.Count -ne 4 -or $closed.Count -ne 16 -or ($closed | Where-Object {
+            $_.body -ne 1 -or $_.entry -ne $_.id -or $_.canonical -ne 0 -or $_.rgctx -ne 0 })) {
+            throw 'A closed state machine lost its one-argument entry point.'
+        }
+        $expected = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($body in Import-Csv "$generated/closure/bodies.tsv" -Delimiter ([char]9)) {
+            if ($body.method -in $closed.id) { $null = $expected.Add($body.symbol) }
+        }
+        $contexts = Read-ContextEntries
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($slots in $contexts.Values) {
+            foreach ($slot in $slots) {
+                if ($slot -cmatch '^&dn2cpp_resume_state<t_\w+, &(\w+)>$' -and $expected.Contains($Matches[1])) {
+                    if (!$seen.Add($Matches[1])) { throw 'A resume entry is duplicated across dictionary slots.' }
+                }
+            }
+        }
+        if ($seen.Count -ne 16) { throw 'Missing typed resume entry in a closed state-machine dictionary.' }
+        $boxing = @(Select-String -Path "$generated/generated*.cpp" -SimpleMatch '__sm = dn2cpp_async_box_state(')
+        if ($boxing.Count -lt 6 -or !(Select-String -LiteralPath $header -SimpleMatch 'State* dn2cpp_async_box_state(' -Quiet)) {
+            throw 'The state-machine layouts did not use the shared boxing helper.'
+        }
+        $counts.boxingSites = $boxing.Count
+        $counts.sharedSteps = $steps.Count
+        $counts.sharedDrivers = $starts.Count
+        $counts.closedEntries = $seen.Count
     } elseif ($Name -eq 'GvmCalls') {
         $decisions = @(Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9) | Where-Object module -EQ '0')
         foreach ($method in 'FixedInterface','FixedClass','ByInterface','ByClass','ByMethod','Echo') {
@@ -840,7 +881,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','ReceiverLookups','GvmFactories','GvmCalls','GenericOwners','ReflectedVariants',
+    if ($name -in 'BindingSignatures','ReceiverLookups','GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
         $conversion += '--closure'

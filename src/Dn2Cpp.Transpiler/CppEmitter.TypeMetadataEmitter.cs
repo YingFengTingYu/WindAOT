@@ -2191,6 +2191,13 @@ internal sealed partial class CppEmitter
             // member below, and passed directly by the hidden-parameter forwarders).
             if (_c.SharedGenericsEnabled)
             {
+                if (_c.HasAsyncResumeSlots)
+                {
+                    // The task scheduler invokes void(void*). Adapt to the
+                    // exact C++ function type before calling the closed entry.
+                    _o.Header.AppendLine("template<class State, void (*Step)(State*)>");
+                    _o.Header.AppendLine("inline void dn2cpp_resume_state(void* state) { Step(static_cast<State*>(state)); }");
+                }
                 foreach (var (user, entries) in _c.RgctxTables())
                 {
                     foreach (var e in entries)

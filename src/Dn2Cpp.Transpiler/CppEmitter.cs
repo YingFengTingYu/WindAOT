@@ -868,6 +868,7 @@ internal sealed partial class CppEmitter
             && !_hotUpdateBase && !_c.ObfuscationEnabled && !_c.ShadowStackEnabled && !_c.EmitWebGcLiveness
             ? new GvmFactoryPool(this) : null;
 
+        bool usesAsyncBox = false;
         void EmitBody(MethodInfo m, string body)
         {
             // Scan for [HotPath(NoAlloc)] closure verification BEFORE the inline/hot routing,
@@ -875,6 +876,8 @@ internal sealed partial class CppEmitter
             // is off. The body text as-emitted is the ground truth for what it
             // allocates or dispatches.
             _c.RecordHotBodyFacts(m, body);
+            if (!usesAsyncBox && body.Contains("dn2cpp_async_box_state(", StringComparison.Ordinal))
+                usesAsyncBox = true;
             if (teeCanonical && Compilation.IsCanonicalMethod(m))
                 canonicalBodies.Add((m, body));
             if (factories?.Defer(m, body) != true)
@@ -1179,6 +1182,22 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
+        if (usesAsyncBox)
+        {
+            // Keep one copy of the boxing sequence per C++ state layout.
+            // A member pointer works for both native widths without baking
+            // an offset or guessing the layout of any of the other fields.
+            o.Header.AppendLine("template<class State>");
+            o.Header.AppendLine("DN2CPP_NOINLINE State* dn2cpp_async_box_state(State* state, Dn2CppAsyncBuilder State::*builder)");
+            o.Header.AppendLine("{");
+            o.Header.AppendLine("    if ((state->*builder).boxed != nullptr) return state;");
+            o.Header.AppendLine("    State* copy = static_cast<State*>(dn2cpp_alloc(sizeof(State)));");
+            o.Header.AppendLine("    *copy = *state;");
+            o.Header.AppendLine("    (copy->*builder).boxed = copy;");
+            o.Header.AppendLine("    dn2cpp_gc_write_barrier(copy);");
+            o.Header.AppendLine("    return copy;");
+            o.Header.AppendLine("}");
+        }
         // The portable-SIMD vector surface is included explicitly rather than ridden
         // in through the runtime header: generated code is the only consumer of
         // dn2cpp_vec_*, and keeping dn2cpp.h vector-free spares every runtime TU

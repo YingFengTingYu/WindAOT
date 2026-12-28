@@ -95,6 +95,9 @@ internal enum RgctxSlotKind
     /// <summary>Exact closed GVM dispatcher reached for this call's MethodSpec.
     /// All instantiations using this slot must agree on the dispatcher ABI.</summary>
     GvmDispatcher,
+    /// <summary>Callback for a closed struct state machine. The MoveNext
+    /// MethodDef keys all of that machine's built-in suspension sites.</summary>
+    AsyncResume,
 }
 
 /// <summary>One runtime-generic-context slot of a canonical owner class: the
