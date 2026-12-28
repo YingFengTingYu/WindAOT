@@ -2737,6 +2737,9 @@ internal sealed partial class Compilation
                 };
                 cls.Methods.Add(mi);
                 module.MethodMap.Add(mdh, mi);
+                if (isUco)
+                    _callbackConventions.Add(mi, ReadImportAttributes(module, md, MethodImportAttributes.CallingConventionWinApi,
+                        "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"));
                 if (nativeImpl is { } ni)
                     RegisterNativeImpl(ni, mi);
             }
@@ -7010,10 +7013,25 @@ internal sealed partial class Compilation
             searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0);
     }
 
+    // A callback stored in a vtable must use the ABI of its unmanaged
+    // calli site. On Win32 an unqualified C++ function defaults to cdecl,
+    // while platform-default managed function pointers are stdcall. Keep
+    // this sparse rather than growing every MethodInfo.
+    private readonly Dictionary<MethodInfo, MethodImportAttributes> _callbackConventions = new();
+
+    internal string CallbackConvention(MethodInfo method) => _callbackConventions.GetValueOrDefault(method) switch
+    {
+        MethodImportAttributes.CallingConventionCDecl => "DN2CPP_WIN32_CDECL ",
+        MethodImportAttributes.CallingConventionFastCall => "DN2CPP_WIN32_FASTCALL ",
+        MethodImportAttributes.CallingConventionThisCall => "DN2CPP_WIN32_THISCALL ",
+        _ => "DN2CPP_WIN32_STDCALL ",
+    };
+
     // LibraryImport can leave ImplMap at Winapi and put the ABI in CallConvs.
     // Decode it before alias hashing so direct and lazy calls agree on x86 stack cleanup.
     private static MethodImportAttributes ReadImportAttributes(
-        Module module, MethodDefinition method, MethodImportAttributes flags)
+        Module module, MethodDefinition method, MethodImportAttributes flags,
+        string attributeName = "System.Runtime.InteropServices.UnmanagedCallConvAttribute")
     {
         const MethodImportAttributes mask = MethodImportAttributes.CallingConventionMask;
         if ((flags & mask) != MethodImportAttributes.CallingConventionWinApi)
@@ -7023,7 +7041,7 @@ internal sealed partial class Compilation
         foreach (var handle in method.GetCustomAttributes())
         {
             var attribute = module.Reader.GetCustomAttribute(handle);
-            if (AttributeTypeName(module.Reader, attribute) != "System.Runtime.InteropServices.UnmanagedCallConvAttribute")
+            if (AttributeTypeName(module.Reader, attribute) != attributeName)
                 continue;
             foreach (var argument in attribute.DecodeValue(module.Owner.AttrProvider).NamedArguments)
             {

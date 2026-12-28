@@ -716,7 +716,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             MethodInlining.ForceInline => inForceInlineCycle ? "inline " : ForceInlineQualifier,
             _ => "",
         };
-        return $"{qual}{ret} {m.CppName}({string.Join(", ", ps)})";
+        string convention = m.IsUnmanagedCallersOnly ? m.Module.Owner.CallbackConvention(m) : "";
+        return $"{qual}{ret} {convention}{m.CppName}({string.Join(", ", ps)})";
     }
 
     /// <summary><c>[HotPath(NoAlias = true)]</c>: whether this parameter carries
@@ -1306,6 +1307,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         sb.AppendLine(signature);
         sb.AppendLine("{");
         // Native code can call the method address directly, bypassing any named export.
+        EmitCcwGuard(sb);
         if (_method.IsUnmanagedCallersOnly)
             sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
         if (entryGuard is not null)
@@ -4027,7 +4029,9 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Ldind_i4: LoadIndirect("int32_t", StackKind.I4, "int32_t"); break;
             case ILOpCode.Ldind_u4: LoadIndirect("uint32_t", StackKind.I4, "int32_t"); break;
             case ILOpCode.Ldind_i8: LoadIndirect("int64_t", StackKind.I8, "int64_t"); break;
-            case ILOpCode.Ldind_i: LoadIndirect("intptr_t", StackKind.I8, "intptr_t"); break;
+            case ILOpCode.Ldind_i:
+                if (!TryLoadOptionalCcwSlot(insn)) LoadIndirect("intptr_t", StackKind.I8, "intptr_t");
+                break;
             case ILOpCode.Ldind_r4: LoadIndirect("float", StackKind.R8, "float"); break;
             case ILOpCode.Ldind_r8: LoadIndirect("double", StackKind.R8, "double"); break;
             case ILOpCode.Ldind_ref: LoadIndirectRef(); break;

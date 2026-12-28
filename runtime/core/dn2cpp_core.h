@@ -10311,6 +10311,26 @@ void dn2cpp_gchandle_free_value(Dn2CppGCHandle h);        // rvalue receiver: cl
 intptr_t dn2cpp_gchandle_to_intptr(Dn2CppGCHandle h);     // the cell address (stable); 0 for a zeroed handle
 Dn2CppGCHandle dn2cpp_gchandle_from_intptr(intptr_t v);   // 0 -> InvalidOperationException
 
+// CoreLib creates, owns and frees the wrapper. The adapter in the generated
+// image supplies the actual field offsets, the two IID lookups and the optional
+// managed QueryInterface hook. No copy of the private managed layout is used.
+struct Dn2CppCcwContract
+{
+    intptr_t (*handle)(void*);
+    uint64_t* (*count)(void*);
+    void (*setObject)(Dn2CppObject*, Dn2CppObject*);
+    intptr_t (*runtimeInterface)(void*, const void*);
+    intptr_t (*userInterface)(void*, const void*);
+    int32_t (*customInterface)(Dn2CppObject*, const void*, intptr_t*);
+};
+
+void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release);
+intptr_t dn2cpp_ccw_tagged_version();
+void* dn2cpp_ccw_untracked_ref();
+void dn2cpp_ccw_register(const Dn2CppCcwContract* contract);
+intptr_t dn2cpp_ccw_allocate_handle(Dn2CppObject* key, void* releaserSlot);
+uint32_t dn2cpp_ccw_acquire(void* wrapper, Dn2CppObject* holder, Dn2CppObject* instance);
+
 // Raw handle tokens used by WeakReference, WeakGCHandle<T> and PinnedGCHandle<T>.
 // Weak slots use Boehm short/long disappearing links. A token names an uncollectable
 // slot until InternalFree, so it can be kept as a plain integer.

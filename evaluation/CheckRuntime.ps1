@@ -24,7 +24,7 @@ param(
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -833,7 +833,8 @@ $results = foreach ($name in $Cases) {
         # is compiled separately below, as it is for a fresh managed build.
         foreach ($file in Get-ChildItem -LiteralPath $source -File) {
             if ($file.Name -notmatch '\.(dll|deps\.json|runtimeconfig\.json)$' -or
-                ($name -eq 'ThreadCallbacks' -and $file.Name -eq 'ThreadProbe.dll')) { continue }
+                ($name -eq 'ThreadCallbacks' -and $file.Name -eq 'ThreadProbe.dll') -or
+                ($name -eq 'ComWrapperCalls' -and $file.Name -eq 'ComThreadProbe.dll')) { continue }
             if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link $file." }
             $digest = (Get-FileHash -LiteralPath $file.FullName).Hash
             Copy-Item -LiteralPath $file.FullName -Destination "$dir/managed"
@@ -884,6 +885,7 @@ $results = foreach ($name in $Cases) {
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+        'ComWrapperCalls','GeneratedComCalls',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
@@ -914,7 +916,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -926,6 +928,20 @@ $results = foreach ($name in $Cases) {
         if ($name -eq 'ExecutionFlow') {
             $expected = @('Capture','RestoreInternal','RunInternal','GetLocalValue','SetLocalValue','OnValuesChanged','SuppressFlow') |
                 ForEach-Object { "System.Threading.ExecutionContext::$_" }
+        } elseif ($name -in 'ComWrapperCalls','GeneratedComCalls') {
+            $expected = @('System.Runtime.InteropServices.ComWrappers::GetOrCreateComInterfaceForObject',
+                'System.Runtime.InteropServices.ComWrappers::CreateManagedObjectWrapper',
+                'System.Runtime.InteropServices.ComWrappers::CallICustomQueryInterface',
+                'System.Runtime.InteropServices.ComWrappers+ComInterfaceDispatch::GetInstance',
+                'System.Runtime.InteropServices.ComWrappers+ManagedObjectWrapper::AsRuntimeDefined',
+                'System.Runtime.InteropServices.ComWrappers+ManagedObjectWrapper::AsUserDefined',
+                'System.Runtime.InteropServices.ComWrappers+ManagedObjectWrapperReleaser::Finalize')
+            if ($name -eq 'GeneratedComCalls') {
+                $expected += 'System.Runtime.InteropServices.Marshalling.ComExposedClassAttribute`1::GetComInterfaceEntries',
+                    'System.Runtime.InteropServices.Marshalling.IUnknownDerivedAttribute`2::get_Iid',
+                    'System.Runtime.InteropServices.Marshalling.ComInterfaceMarshaller`1::ConvertToUnmanaged',
+                    'System.Runtime.InteropServices.Marshalling.ComInterfaceMarshaller`1::ConvertToManaged'
+            }
         } elseif ($name -eq 'WindowsStringOwnership') {
             $expected = @('GetSystemMaxDBCSCharSize','AllocCoTaskMem','ReAllocCoTaskMem','FreeCoTaskMem',
                 'AllocHGlobal','ReAllocHGlobal','FreeHGlobal','StringToHGlobalUni','StringToCoTaskMemUTF8',
@@ -1021,13 +1037,14 @@ $results = foreach ($name in $Cases) {
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
     Invoke-Build "$dir/build.log" cmake @('--build',"$dir/native",'--target','app','--parallel',"$Jobs")
-    if ($name -eq 'ThreadCallbacks') {
-        # Both processes enter the same native code. The second path creates
-        # and joins a foreign thread before the managed observer reads it.
-        $helper = "$dir/managed/ThreadProbe.dll"
+    if ($name -in 'ThreadCallbacks','ComWrapperCalls') {
+        # Both processes enter the same native code. The helper joins the
+        # foreign thread before the managed observer reads the result.
+        $probe = if ($name -eq 'ComWrapperCalls') { 'ComThreadProbe' } else { 'ThreadProbe' }
+        $helper = "$dir/managed/$probe.dll"
         Invoke-Build "$dir/helper.log" cl.exe @('/nologo','/EHsc','/O2','/LD',"/Fe$helper",
-            "/Fo$dir/native/CMakeFiles/ThreadProbe.obj","$PSScriptRoot/$name/ThreadProbe.cpp",
-            '/link','/INCREMENTAL:NO',"/IMPLIB:$dir/native/CMakeFiles/ThreadProbe.lib")
+            "/Fo$dir/native/CMakeFiles/$probe.obj","$PSScriptRoot/$name/$probe.cpp",
+            '/link','/INCREMENTAL:NO',"/IMPLIB:$dir/native/CMakeFiles/$probe.lib")
         Copy-Item -LiteralPath $helper -Destination "$dir/native/bin"
     }
     $modes = @('default')
@@ -1037,6 +1054,7 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'WindowsOverlappedFiles') {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
     }
+    if ($name -eq 'ComWrapperCalls') { $modes += 'foreign' }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
     if ($name -eq 'OpenAttributes') { $modes += 'typed' }
@@ -1049,6 +1067,7 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'sparse') { $options += '--sparse' }
         if ($mode -eq 'typed') { $options += '--typed' }
         if ($mode -eq 'strict') { $options += '--strict' }
+        if ($mode -eq 'foreign') { $options += '--foreign' }
         if ($mode -eq 'alternate') { $options += $mode }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options

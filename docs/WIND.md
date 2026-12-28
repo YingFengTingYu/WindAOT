@@ -104,6 +104,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 命名互斥量沿用 Windows CoreLib 的创建和错误处理逻辑。封送器通过 `SafeHandle.SetHandle` 写入实际的 `SafeWaitHandle` 存储，所有者在最后一个危险引用释放后关闭句柄。`NamedMutexHandles` 检查重复打开、跨线程互斥、释放和与同名事件的冲突。
 
+### COM 可调用包装
+
+在 Windows 上，`ComWrappers.GetOrCreateComInterfaceForObject` 沿用 .NET 11 CoreLib 的接口表、对象身份缓存和释放逻辑。运行库提供 `IUnknown` 的查询和引用计数回调。首次导出或重新取得引用时，运行库为托管对象建立强引用。最后一个原生引用释放时解除强引用，存活的托管对象仍可再次导出。
+
+`ComWrapperCalls` 检查八个接口、重复查询、原生线程回调、重入和托管对象的回收。`GeneratedComCalls` 使用 .NET 的源生成器，验证接口身份、方法调用与异常返回值。生成代码保留 `UnmanagedCallersOnly` 声明的调用约定。导出包装时，CoreLib 的指针位宽必须与目标一致。请求 `TrackerSupport` 会抛出 `PlatformNotSupportedException`。这里的支持范围不包括内建的 COM 运行时可调用包装和 `IDispatch`。
+
 ### 方法句柄
 
 `ldtoken` 的方法操作数会保留对应的反射记录和可调用方法体。构造函数还会保留类型的分配路径。即使多个实例共用一份代码，`MethodBase.GetMethodFromHandle` 仍使用元数据声明和实际泛型参数解析目标。泛型类型上的成员应传入声明类型句柄。句柄的 `Value` 仅表示当前进程内的身份，不能作为调用地址。

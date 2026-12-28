@@ -29,6 +29,7 @@ internal sealed partial class Compilation
         CoreIntrinsics.ValidateTaskLifecycle(m);
         CoreIntrinsics.ValidateThreadingPrivate(m);
         NoteExecutionContextUse(m);
+        NoteCcwLifecycle(m);
         CoreIntrinsics.ValidateUnsupportedAlignedDefault(m);
         NoteMediumMethod(m);
         if (_reflectedTemplateBodies.Count > 0 && !_reachingReflectedTemplateBody)

@@ -1990,6 +1990,8 @@ internal sealed partial class MethodCompiler
         // The base Stream async funnels: bounded, but rewritten rather than
         // neutralized. Ahead of the bounded check because the default it would
         // otherwise push is a NULL Task.
+        if (TryEmitCcwAcquire(callee))
+            return;
         if (TryEmitStreamSyncOverAsyncFunnel(callee))
             return;
 

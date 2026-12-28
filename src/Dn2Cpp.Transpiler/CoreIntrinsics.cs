@@ -176,9 +176,9 @@ internal static partial class CoreIntrinsics
         [("System.IO.Strategies.AsyncWindowsFileStreamStrategy", "CopyToAsync")]
             = BoundedVerdict.Silent,
         // win-x64 CoreLib's COM-interop-aware weak reference path (absent from Unix CoreLib
-        // entirely). dn2cpp never creates a COM RCW or registers a ComWrappers object — COM
-        // interop is a permanent non-goal (docs/STATUS.md) — so PossiblyComObject is always
-        // false, ComAwareBit is never set on any handle, and WeakReference's
+        // entirely). The runtime has no built-in COM RCWs. Managed objects
+        // exposed through a CCW still use normal managed weak references.
+        // ComAwareBit is not set for them, and WeakReference's
         // `(taggedHandle & ComAwareBit) != 0` arms never execute. They are still statically
         // reachable from every WeakReference construction and Target access, and their
         // leaves are bodyless QCall externs. Non-COM WeakReference behavior (the real Boehm
@@ -201,19 +201,6 @@ internal static partial class CoreIntrinsics
         // and GetData returns null, as it does when a host declines the name. Bound at
         // the LibraryImport wrapper for the same reason as LogInternal.
         [("System.AppContext", "TryGetHostPropertyValue")] = BoundedVerdict.Silent,
-        // ComWrappers' COM-vftbl builders — three bodyless QCall externs reached only
-        // through ComWrappers..cctor, which TypeDescriptor.GetConverter drags in. With no
-        // COM RCW ever created, TryGetComInstance answers false (a true answer: no COM
-        // instance exists) and the zero-filled vftbls are never dispatched through.
-        //
-        // Silent despite being bodyless QCalls, because of that .cctor: a throwing verdict
-        // would fail ComWrappers' type initialization at its first use, in every program
-        // that touches it at all — for a vftbl nothing dispatches through.
-        [("System.Runtime.InteropServices.ComWrappers", "GetTaggedImpl")] = BoundedVerdict.Silent,
-        [("System.Runtime.InteropServices.ComWrappers", "GetDefaultIReferenceTrackerTargetVftbl")]
-            = BoundedVerdict.Silent,
-        [("System.Runtime.InteropServices.ComWrappers", "<GetIUnknownImplInternal>g____PInvoke|1_0")]
-            = BoundedVerdict.Silent,
         // NativeLibrary.Load's fallback dlopen P/Invoke thunks. Supported public
         // NativeLibrary overloads are intercepted before reaching these bodies; keep an
         // unexpected CoreLib path loud because neither `Load` nor `LoadFromPath` contains
