@@ -5537,7 +5537,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512i32_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateLeft");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_rol_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(32, a1, dn2cpp_isa_vec<64>(_mm512_rol_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512i32_u8(const Dn2CppVector512&, uint8_t)
@@ -5550,7 +5550,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512i64_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateLeft");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_rol_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(64, a1, dn2cpp_isa_vec<64>(_mm512_rol_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512i64_u8(const Dn2CppVector512&, uint8_t)
@@ -5563,7 +5563,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512u32_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateLeft");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_rol_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(32, a1, dn2cpp_isa_vec<64>(_mm512_rol_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512u32_u8(const Dn2CppVector512&, uint8_t)
@@ -5576,7 +5576,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512u64_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateLeft");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_rol_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(64, a1, dn2cpp_isa_vec<64>(_mm512_rol_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateleft_v512u64_u8(const Dn2CppVector512&, uint8_t)
@@ -5641,7 +5641,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512i32_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateRight");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_ror_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(32, a1, dn2cpp_isa_vec<64>(_mm512_ror_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512i32_u8(const Dn2CppVector512&, uint8_t)
@@ -5654,7 +5654,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512i64_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateRight");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_ror_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(64, a1, dn2cpp_isa_vec<64>(_mm512_ror_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512i64_u8(const Dn2CppVector512&, uint8_t)
@@ -5667,7 +5667,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512u32_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateRight");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_ror_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(32, a1, dn2cpp_isa_vec<64>(_mm512_ror_epi32(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512u32_u8(const Dn2CppVector512&, uint8_t)
@@ -5680,7 +5680,7 @@ DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2Cpp
 DN2CPP_ISA_TARGET("avx512f,avx512bw,avx512dq,avx512vl") DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512u64_u8(const Dn2CppVector512& a0, uint8_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx512F, "System.Runtime.Intrinsics.X86.Avx512F.RotateRight");
-    DN2CPP_ISA_IMM8_SWITCH(a1, dn2cpp_isa_vec<64>(_mm512_ror_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
+    DN2CPP_ISA_IMM_WRAP_SWITCH(64, a1, dn2cpp_isa_vec<64>(_mm512_ror_epi64(dn2cpp_isa_bits<__m512i>(a0), DN2CPP_IMM)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector512 dn2cpp_isa_x86_avx512f_rotateright_v512u64_u8(const Dn2CppVector512&, uint8_t)
