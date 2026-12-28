@@ -930,10 +930,10 @@ internal sealed partial class MethodCompiler
         if (_c.CanceledExceptionTypeInfoName is { } n
             && _c.CanceledExceptionTokenField is { } token)
             Emit($"dn2cpp_set_canceled_exception_type(&{n}, "
-                + $"offsetof({token.DeclaringClass.CppStructName}, {token.CppName}));");
+                + $"dn2cpp_exception_field_offset(&{token.DeclaringClass.CppStructName}::{token.CppName}));");
         if (_c.TaskCanceledExceptionTaskField is { } task)
             Emit($"dn2cpp_set_task_canceled_exception_type(&{task.DeclaringClass.CppTypeInfoName}, "
-                + $"offsetof({task.DeclaringClass.CppStructName}, {task.CppName}));");
+                + $"dn2cpp_exception_field_offset(&{task.DeclaringClass.CppStructName}::{task.CppName}));");
     }
 
     /// <summary>When a <see cref="PopTaskArrayOperand"/> sequence source rejects a null

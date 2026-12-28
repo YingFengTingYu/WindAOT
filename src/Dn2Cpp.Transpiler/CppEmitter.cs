@@ -3507,10 +3507,10 @@ internal sealed partial class CppEmitter
         if (_c.CanceledExceptionTypeInfoName is { } canceledType
             && _c.CanceledExceptionTokenField is { } cancellationToken)
             sb.AppendLine($"    dn2cpp_set_canceled_exception_type(&{canceledType}, "
-                + $"offsetof({cancellationToken.DeclaringClass.CppStructName}, {cancellationToken.CppName}));");
+                + $"dn2cpp_exception_field_offset(&{cancellationToken.DeclaringClass.CppStructName}::{cancellationToken.CppName}));");
         if (_c.TaskCanceledExceptionTaskField is { } canceledTask)
             sb.AppendLine($"    dn2cpp_set_task_canceled_exception_type(&{canceledTask.DeclaringClass.CppTypeInfoName}, "
-                + $"offsetof({canceledTask.DeclaringClass.CppStructName}, {canceledTask.CppName}));");
+                + $"dn2cpp_exception_field_offset(&{canceledTask.DeclaringClass.CppStructName}::{canceledTask.CppName}));");
         sb.AppendLine("    dn2cpp_set_culture_exception_store(&dn2cpp_image_culture_exception_store);");
         sb.AppendLine("    dn2cpp_set_type_initialization_exception_store(&dn2cpp_image_type_initialization_exception_store);");
         if (BoundInstanceField("System.TypeLoadException", "_className") is var (loadException, className))
@@ -9778,7 +9778,7 @@ internal sealed partial class CppEmitter
     /// <c>uint8_t __explicit_pad[total]</c> arm (fixing the total size and guaranteeing
     /// <c>{}</c> zero-initialization of the whole layout), then one arm per field — the
     /// field itself for offset 0, or a named padded arm
-    /// <c>struct { uint8_t padding[offset]; T field; } member_field</c> placing it at its exact
+    /// <c>arm_field member_field</c> with padding placing the field at its exact
     /// byte offset. For a reference type the union follows the Dn2CppObject base
     /// subobject, so the offsets are relative to the field region exactly as the CLR
     /// places them after the method-table pointer. Fields use their real storage width
@@ -9809,26 +9809,34 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"    uint8_t __explicit_pad[{size.Text}];");
             return size;
         }
+        // Standard C++ anonymous unions can contain data members but cannot
+        // define types. Declare the padded arm types in the enclosing class.
+        foreach (var f in fields)
+        {
+            if (f.ExplicitOffset == 0)
+                continue;
+            bool packed = CanPackWideArm(cls, f);
+            string type = packed ? CppTypes.FieldOf(f) : FieldStorage(cls, f);
+            if (packed)
+                sb.AppendLine("#pragma pack(push, 4)");
+            sb.AppendLine($"    struct arm_{f.CppName} {{ uint8_t padding[{f.ExplicitOffset}]; {type} {f.CppName}; }};");
+            if (packed)
+                sb.AppendLine("#pragma pack(pop)");
+        }
         sb.AppendLine("    union");
         sb.AppendLine("    {");
         sb.AppendLine($"        uint8_t __explicit_pad[{size.Text}];");
         foreach (var f in fields)
         {
-            string t = FieldStorage(cls, f);
-            bool packed = CanPackWideArm(cls, f);
-            if (packed)
+            if (f.ExplicitOffset == 0)
+                sb.AppendLine($"        {FieldStorage(cls, f)} {f.CppName};");
+            else
             {
-                // Keep the declared field's contribution to the alignment of
-                // the union. Only its padded arm has four-byte alignment.
-                sb.AppendLine($"        {t} alignment_{f.CppName};");
-                sb.AppendLine("#pragma pack(push, 4)");
-                t = CppTypes.FieldOf(f);
+                // Retain the declared field's alignment even for a packed arm.
+                if (CanPackWideArm(cls, f))
+                    sb.AppendLine($"        {FieldStorage(cls, f)} alignment_{f.CppName};");
+                sb.AppendLine($"        arm_{f.CppName} member_{f.CppName};");
             }
-            sb.AppendLine(f.ExplicitOffset == 0
-                ? $"        {t} {f.CppName};"
-                : $"        struct {{ uint8_t padding[{f.ExplicitOffset}]; {t} {f.CppName}; }} member_{f.CppName};");
-            if (packed)
-                sb.AppendLine("#pragma pack(pop)");
         }
         sb.AppendLine("    };");
         return size;

@@ -9775,6 +9775,17 @@ Dn2CppCancelToken dn2cpp_ctr_token(Dn2CppCancelReg* reg);
 // A Task.Delay(ms) bound to a token source: if the source cancels before the timer
 // fires, the delay task transitions to CANCELED instead of completing.
 Dn2CppTask* dn2cpp_task_delay_ct(int64_t ms, Dn2CppCancelSource* src);
+// The exception classes have fields in both the base and the derived class.
+// C++11 offsetof requires a standard-layout type. Measure the target compiler's
+// actual field address on a live, unmanaged layout object instead.
+template<class T, class Field>
+inline size_t dn2cpp_exception_field_offset(Field T::*field)
+{
+    T layout{};
+    return static_cast<size_t>(reinterpret_cast<uintptr_t>(&(layout.*field))
+                               - reinterpret_cast<uintptr_t>(&layout));
+}
+
 // Register the real OperationCanceledException type-info (emitted in generated code)
 // so a CANCELED task / ThrowIfCancellationRequested throws an object catchable by a
 // typed `catch (OperationCanceledException)` — not just catch (Exception).
