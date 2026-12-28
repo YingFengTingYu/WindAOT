@@ -986,18 +986,25 @@ Dn2CppType* dn2cpp_type_get_interface(Dn2CppType* t, Dn2CppString* name, int32_t
 // initializer) and so a real type-info and registry entry, but GetTypes() does not
 // report it. Type.GetType("<Module>") still resolves it — .NET's does too — so the
 // exclusion belongs here, on the enumerating surface, and not in the registry.
-Dn2CppArrayRef* dn2cpp_assembly_get_types(const char* asmName)
+static Dn2CppArrayRef* dn2cpp_assembly_types(const char* asmName, bool exportedOnly)
 {
     if (asmName == nullptr)
         asmName = "System.Private.CoreLib";
-    auto owned = [asmName](int32_t k) {
+    auto owned = [asmName, exportedOnly](int32_t k) {
         if (k < dn2cpp_type_registry_info.count
             && std::strcmp(dn2cpp_type_registry[k].plain_name(), "<Module>") == 0)
             return false;
-        const char* owner = dn2cpp_type_registry_handle(k)->reflection().assemblyName;
+        const auto* type = dn2cpp_type_registry_handle(k);
+        const char* owner = type->reflection().assemblyName;
         if (owner == nullptr)
             owner = "System.Private.CoreLib";
-        return std::strcmp(owner, asmName) == 0;
+        if (std::strcmp(owner, asmName) != 0) return false;
+        // Exported types are definitions. A closed instantiation can have
+        // a runtime identity in this registry but is not another export.
+        if (!exportedOnly) return true;
+        return (type->flags & (DN2CPP_TF_ARRAY | DN2CPP_TF_GENERICPARAM)) == 0
+            && (type->genericDef == nullptr || (type->flags & DN2CPP_TF_GENERICDEF) != 0)
+            && dn2cpp_type_is_visible(type) != 0;
     };
     const int32_t count = dn2cpp_type_registry_handle_count();
     int32_t n = 0;
@@ -1011,6 +1018,16 @@ Dn2CppArrayRef* dn2cpp_assembly_get_types(const char* asmName)
             dn2cpp_gc_store_ref(&arr->data[i++], reinterpret_cast<Dn2CppObject*>(
                 dn2cpp_get_type_from_handle(dn2cpp_type_registry_handle(k))));
     return arr;
+}
+
+Dn2CppArrayRef* dn2cpp_assembly_get_types(const char* asmName)
+{
+    return dn2cpp_assembly_types(asmName, false);
+}
+
+Dn2CppArrayRef* dn2cpp_assembly_get_exported_types(const char* asmName)
+{
+    return dn2cpp_assembly_types(asmName, true);
 }
 
 // RuntimeHelpers.Box(ref byte, RuntimeTypeHandle): box the value at `value` under the

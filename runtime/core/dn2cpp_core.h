@@ -2341,6 +2341,7 @@ int32_t dn2cpp_assembly_equals(const char* a, const char* b);
 // Assembly.GetTypes(): the static type handles defined in the named assembly
 // as a Type[] (the AOT-preserved subset, like IL2CPP metadata).
 Dn2CppArrayRef* dn2cpp_assembly_get_types(const char* asmName);
+Dn2CppArrayRef* dn2cpp_assembly_get_exported_types(const char* asmName);
 // RuntimeHelpers.GetUninitializedObject(Type): a zeroed, finalizer-registered
 // instance with the type header planted and no constructor run.
 Dn2CppObject* dn2cpp_get_uninitialized_object(Dn2CppType* t);

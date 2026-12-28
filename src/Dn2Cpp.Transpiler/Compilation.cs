@@ -5687,6 +5687,10 @@ internal sealed partial class Compilation
     /// <see cref="ManifestResourcesUsed"/>.</summary>
     internal void NoteManifestResourceUse() => ManifestResourcesUsed = true;
 
+    // Like resource reads, the receiver can be any registered assembly.
+    internal bool AssemblyReferencesUsed { get; private set; }
+    internal void NoteAssemblyReferenceUse() => AssemblyReferencesUsed = true;
+
     // A patch may take either address even when no compiled ldftn rooted it.
     internal MethodInfo? HotUpdateGetType { get; private set; }
     internal MethodInfo? HotUpdateToString { get; private set; }

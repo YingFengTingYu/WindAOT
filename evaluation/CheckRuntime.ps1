@@ -17,7 +17,7 @@ param(
         'SchedulerContexts','FactoryDefaults','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
-        'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','TypeHandleTables',
+        'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables',
         'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',

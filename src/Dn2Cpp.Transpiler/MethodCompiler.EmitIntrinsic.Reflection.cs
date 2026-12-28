@@ -625,13 +625,17 @@ internal sealed partial class MethodCompiler
             // Assembly.GetTypes(): the type-registry entries the assembly defines
             // (the AOT-preserved subset). Retagged to the declared Type[] identity —
             // reflection scans routinely LINQ over it.
-            case ("System.Reflection.Assembly", "GetTypes") when sig.ParameterTypes.Length == 0:
+            case ("System.Reflection.Assembly", "GetTypes" or "GetExportedTypes") when sig.ParameterTypes.Length == 0:
             {
                 var a = Pop();
-                PushReflectionMemberArray(
-                    $"dn2cpp_assembly_get_types({AssemblyNameOf(a)})", sig.ReturnType);
+                string read = name == "GetTypes" ? "dn2cpp_assembly_get_types" : "dn2cpp_assembly_get_exported_types";
+                PushReflectionMemberArray($"{read}({AssemblyNameOf(a)})", sig.ReturnType);
                 return true;
             }
+            case ("System.Reflection.Assembly", "GetReferencedAssemblies") when sig.Header.IsInstance
+                && sig.ParameterTypes.Length == 0 && sig.ReturnType is { Kind: TypeKind.SZArray,
+                    Element.Class.FullName: "System.Reflection.AssemblyName" }:
+                return EmitAssemblyReferenceList(sig.ReturnType);
             case ("System.Reflection.Assembly", "GetEntryAssembly")
                 when sig.ParameterTypes.Length == 0:
                 PushAssemblyReference(sig.ReturnType,

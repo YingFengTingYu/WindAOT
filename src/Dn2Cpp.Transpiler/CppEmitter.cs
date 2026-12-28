@@ -5082,6 +5082,13 @@ internal sealed partial class CppEmitter
         return !cls.Module.Reader.GetTypeDefinition(cls.Handle).GetDeclaringType().IsNil;
     }
 
+    private static string NestedTypeFlags(ClassInfo cls)
+    {
+        var reader = cls.Module.Reader;
+        return Compilation.HasHiddenEnclosingType(reader, reader.GetTypeDefinition(cls.Handle))
+            ? "DN2CPP_TF_NESTED | DN2CPP_TF_HIDDEN_ENCLOSING" : "DN2CPP_TF_NESTED";
+    }
+
     /// <summary>Whether an enum carries [FlagsAttribute] — the DN2CPP_TF_FLAGS bit
     /// backing dn2cpp_enum_format's "G" specifier (a flags enum decomposes into flag
     /// names, a plain enum reports a single member name / decimal). [Flags] is a
@@ -7309,6 +7316,7 @@ internal sealed partial class CppEmitter
     /// reflects attributes gets name-only rows.</summary>
     private void EmitAssemblyRegistry(CppOutput output)
     {
+        if (_c.AssemblyReferencesUsed) EmitAssemblyReferences(output);
         var sb = output.Data;
         sb.AppendLine("// ---- assembly registry (Assembly identity + assembly-level custom attributes) ----");
         var rows = new List<string>();

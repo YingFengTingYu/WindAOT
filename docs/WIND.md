@@ -145,6 +145,10 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 `sources` 按公共头、主文件、方法体、元数据和数据文件统计字节数。`compile` 从 Ninja 日志取每个目标文件最近一次成功编译的耗时。并行任务会重叠，`sumTaskMs` 不能当作实际等待时间。预编译头单独统计。
 
+调用 `Assembly.GetExportedTypes()` 会枚举镜像中可见的公开类型定义。嵌套类型的外层必须全部公开，封闭泛型实例不作为重复的定义列出。裁剪后的结果可能比未裁剪的完整程序集少。
+
+当应用调用 `Assembly.GetReferencedAssemblies()` 时，生成器从裁剪前的程序集读取 `AssemblyRef` 记录，按原顺序保留显示名称。每次调用都会用托管的 `AssemblyName` 构造函数创建独立对象。因此可以查询原引用的版本，即使实际装入了另一个版本。这个接口选择与 CoreCLR 对齐。在 Windows x64 的 .NET 11.0.1 NativeAOT 对照中，同一份 `AssemblySurface` 输入在此处抛出了 `PlatformNotSupportedException`。测试也会单独检查公开类型集合。
+
 当外部库按旧接口编译，发布时加载的接口只剩同名、同参数个数但签名不同的重载时，按参数个数绑定会导致调用约定错误。WindAOT 会检查两个应用程序集中的原始签名。已确认缺失的非泛型接口实例方法会使引用它的调用者在入口抛出 `MissingMethodException`。这个行为参考 [ILC 的导入错误处理](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs#L126-L134)。其他重载仍可执行。程序集缺失、泛型接口和未证实的解析失败不使用这条规则。
 
 用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖直接调用、委托绑定、方法内部的异常处理和仍兼容的重载。

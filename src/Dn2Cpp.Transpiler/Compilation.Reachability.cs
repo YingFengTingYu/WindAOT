@@ -5355,15 +5355,22 @@ internal sealed partial class Compilation
             kind |= GenericDefKind.ByRefLike;
         if (!td.GetDeclaringType().IsNil)
             kind |= GenericDefKind.Nested;
+        if (HasHiddenEnclosingType(reader, td))
+            kind |= GenericDefKind.HiddenEnclosing;
+        return kind;
+    }
+
+    internal static bool HasHiddenEnclosingType(MetadataReader reader, TypeDefinition td)
+    {
         for (var enclosing = td.GetDeclaringType(); !enclosing.IsNil;)
         {
             var outer = reader.GetTypeDefinition(enclosing);
             var visibility = outer.Attributes & TypeAttributes.VisibilityMask;
             if (visibility is not (TypeAttributes.Public or TypeAttributes.NestedPublic))
-                kind |= GenericDefKind.HiddenEnclosing;
+                return true;
             enclosing = outer.GetDeclaringType();
         }
-        return kind;
+        return false;
     }
 
     /// <summary>The declared type-parameter names of the generic definition at
