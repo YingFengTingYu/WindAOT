@@ -3903,6 +3903,7 @@ internal static partial class CoreIntrinsics
         // Other members of intrinsic-mapped types whose own IL is the body.
         new(CallableBody.RealBody, nameGate: "get_IsThreadPoolThread", opaque: OpaqueRow.Listed,
             extra: IsThreadPoolIdentityGetter),
+        new(CallableBody.RealBody, extra: IsThreadWaitManagedBody),
         new(CallableBody.RealBody, extra: IsWaitHandleTimeoutConversion),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsManagedPlatformBody),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, typeGate: "System.Threading.Tasks.Parallel",

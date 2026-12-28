@@ -574,6 +574,7 @@ internal sealed partial class MethodCompiler
                 }
                 if (CoreIntrinsics.IsWaitHandleTimeoutConversion(callee)
                     || CoreIntrinsics.IsThreadPoolIdentityGetter(callee)
+                    || CoreIntrinsics.IsThreadWaitManagedBody(callee)
                     || CoreIntrinsics.IsDateTimeCultureManagedBody(callee)
                     || CoreIntrinsics.IsTextInfoTitleCaseBody(callee)
                     || CoreIntrinsics.IsTextInfoCasing(callee)

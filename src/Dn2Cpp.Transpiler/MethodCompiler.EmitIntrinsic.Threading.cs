@@ -347,6 +347,19 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_thread_managed_id({Cast(th, "Dn2CppThread*")})");
                 return true;
             }
+            case ("System.Threading.Thread", "SetWaitSleepJoinState" or "ClearWaitSleepJoinState")
+                when sig.Header.RawValue == 0x20 && sig.ParameterTypes.Length == 0 && sig.ReturnType.IsVoid
+                    && CoreIntrinsics.IsThreadWaitInfo(Method.DeclaringClass):
+            {
+                string thread = Cast(Pop(), "Dn2CppThread*");
+                Emit($"dn2cpp_thread_set_waiting({thread}, {(name == "SetWaitSleepJoinState" ? "true" : "false")});");
+                return true;
+            }
+            case ("System.Threading.Thread", "get_ThreadState")
+                when sig.Header.RawValue == 0x20 && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType.Class is { FullName: "System.Threading.ThreadState", IsEnum: true, Module.AssemblyName: "System.Private.CoreLib" }:
+                Push(StackKind.I4, "int32_t", $"dn2cpp_thread_state({Cast(Pop(), "Dn2CppThread*")})");
+                return true;
             case ("System.Threading.Thread", "get_IsAlive"):
             {
                 var th = Pop();
@@ -498,6 +511,7 @@ internal sealed partial class MethodCompiler
             // ---- SafeWaitHandle: runtime event alias or an attached OS handle ----
             case ("System.Threading.WaitHandle", "get_SafeWaitHandle"):
             {
+                _c.NoteUnixInvalidWait();
                 _c.NoteIntrinsicInterfaces("Microsoft.Win32.SafeHandles.SafeWaitHandle");
                 var o = Pop(); // this
                 Push(StackKind.Ref, "Dn2CppObject*",
@@ -506,6 +520,7 @@ internal sealed partial class MethodCompiler
             }
             case ("System.Threading.WaitHandle", "set_SafeWaitHandle"):
             {
+                _c.NoteUnixInvalidWait();
                 var handle = Pop();
                 var o = Pop(); // this
                 Emit($"dn2cpp_waithandle_set_safe((Dn2CppObject*)({o.Expr}), "

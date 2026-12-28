@@ -36,6 +36,18 @@ void dn2cpp_thread_materialize_main();
 // Called only by a thread or attachment whose exit the runtime observes.
 void dn2cpp_thread_materialized_exit();
 
+// Native sleeps, joins and event waits bypass CoreLib ThreadWaitInfo.Wait.
+// Preserve the outer state across nested waits in callbacks.
+struct Dn2CppThreadWaitScope
+{
+    Dn2CppThread* thread;
+    bool previous;
+    explicit Dn2CppThreadWaitScope(bool blocking);
+    ~Dn2CppThreadWaitScope();
+    Dn2CppThreadWaitScope(const Dn2CppThreadWaitScope&) = delete;
+    Dn2CppThreadWaitScope& operator=(const Dn2CppThreadWaitScope&) = delete;
+};
+
 // (dn2cpp_tasks.cpp) Drain the worker pool — called from dn2cpp_runtime_quiesce
 // (dn2cpp_gc.cpp).
 int32_t dn2cpp_pool_quiesce(std::chrono::steady_clock::time_point deadline, bool infinite);
@@ -114,6 +126,8 @@ struct Dn2CppGCThread
     }
     ~Dn2CppGCThread()
     {
+        // Managed abandonment can still require thread statics and the GC.
+        dn2cpp_thread_finish_waits();
         // The thread is exiting: drop its thread-static block and its
         // SynchronizationContext slot first, while the thread is still
         // registered with the collector.

@@ -767,6 +767,7 @@ internal sealed partial class MethodCompiler
                 || CoreIntrinsics.IsTaskSchedulerMember(callee) || CoreIntrinsics.IsTaskLifecycle(callee)
                 || CoreIntrinsics.IsDateTimeCultureManagedBody(callee)
                 || CoreIntrinsics.IsThreadPoolIdentityGetter(callee)
+                || CoreIntrinsics.IsThreadWaitManagedBody(callee)
                 || CoreIntrinsics.IsTextInfoMappedBody(callee)
                 || CoreIntrinsics.IsReflectionManagedBody(callee)
                 || CoreIntrinsics.BrRuntimeTypeHandleConstructName.Matches(callee)
@@ -1327,7 +1328,8 @@ internal sealed partial class MethodCompiler
             _c.NoteIntrinsicInterfaces("Microsoft.Win32.SafeHandles.SafeWaitHandle");
             if (DecodeCtorSignature(handle).ParameterTypes.Length == 0)
             {
-                Push(StackKind.Ref, "Dn2CppObject*", "dn2cpp_safewaithandle_new(0, 1)");
+                Push(StackKind.Ref, "Dn2CppObject*", _c.UnixWaits?.Factory == _method
+                    ? "dn2cpp_unix_safewaithandle_new()" : "dn2cpp_safewaithandle_new(0, 1)");
                 return;
             }
             var owns = Pop();

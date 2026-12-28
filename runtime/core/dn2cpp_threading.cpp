@@ -39,6 +39,9 @@
 #include <io.h>     // _setmode / _fileno — put stdout/stderr in binary mode at init
 #include <fcntl.h>  // _O_BINARY
 #endif
+#if defined(__linux__)
+#include <unordered_map>
+#endif
 #include <thread>              // real OS threads (Thread, worker pool)
 #include <mutex>               // scheduler run-queue + task-completion + console locks
 #include <condition_variable> // task_block sleeps until a cross-thread completion
@@ -1028,6 +1031,9 @@ struct Dn2CppEvent
     bool manualReset;
     bool closed;
     bool pumpsTaskScheduler;
+#if defined(__linux__)
+    bool published; // raw handle exposed through DangerousGetHandle
+#endif
 };
 
 struct Dn2CppSafeWaitHandle : Dn2CppObject
@@ -1038,8 +1044,12 @@ struct Dn2CppSafeWaitHandle : Dn2CppObject
     intptr_t hiddenHandle;
     bool ownsHandle;
     bool managedEvent;
+    bool disposed; // Dispose has dropped the initial SafeHandle reference.
     bool closed;
     uint32_t dangerousRefs;
+#if defined(__linux__)
+    uint64_t unixGeneration;
+#endif
 
     intptr_t handle() const { return ~hiddenHandle; }
 };
@@ -1052,6 +1062,97 @@ struct Dn2CppTaskEventHandle : Dn2CppWaitHandle
 };
 
 static std::mutex& g_wait_handle_mutex = dn2cpp_never_destroyed<std::mutex>();
+
+#if defined(__linux__)
+// Unix CoreLib stores a normal GCHandle in the wrapper. A raw handle supplied
+// by the application may instead be unrelated native data. Never dereference
+// an unregistered address. Borrowers share wait leases with the owner, but
+// cannot keep using a numeric handle after its GCHandle cell is recycled.
+struct UnixWaitRegistration
+{
+    uint64_t generation = 0;
+    uint32_t leases = 0;
+    bool retiring = false;
+    intptr_t weakEvent = 0;
+};
+using UnixWaitTable = std::unordered_map<intptr_t, UnixWaitRegistration>;
+static UnixWaitTable& dn2cpp_unix_waits()
+{
+    static UnixWaitTable& handles = dn2cpp_never_destroyed<UnixWaitTable>();
+    return handles;
+}
+
+// A runtime event has no OS descriptor. Register only handles actually
+// exposed to managed code and keep their state weak until a wrapper adopts
+// it. Never turn an unregistered application integer into an event pointer.
+static void dn2cpp_unix_forget_event_locked(Dn2CppEvent* event)
+{
+    if (!event->published) return;
+    auto& table = dn2cpp_unix_waits();
+    auto cell = table.find(~reinterpret_cast<intptr_t>(event));
+    if (cell != table.end() && cell->second.weakEvent)
+    {
+        dn2cpp_gchandle_internal_free(cell->second.weakEvent);
+        table.erase(cell);
+    }
+    event->published = false;
+}
+
+static const Dn2CppUnixWaitCallbacks* g_unix_waits = nullptr;
+static const uint64_t UnixWaitFactory = UINT64_MAX;
+static uint64_t s_unix_generation = 0; // under g_wait_handle_mutex
+
+void dn2cpp_set_unix_wait_callbacks(const Dn2CppUnixWaitCallbacks* callbacks)
+{
+    g_unix_waits = callbacks;
+}
+
+// Kept separate so earlier generated callback tables retain their ABI.
+static Dn2CppUnixWaitIdentity g_unix_wait_identity = nullptr;
+void dn2cpp_set_unix_wait_identity(Dn2CppUnixWaitIdentity identity)
+{
+    g_unix_wait_identity = identity;
+}
+
+static void (*g_unix_invalid_wait)() = nullptr;
+void dn2cpp_set_unix_invalid_wait(void (*throwInvalid)())
+{
+    g_unix_invalid_wait = throwInvalid;
+}
+
+[[noreturn]] static void dn2cpp_unix_throw_invalid_wait()
+{
+    // CoreLib selects the localized message and HRESULT_FROM_WIN32(6).
+    if (g_unix_invalid_wait) g_unix_invalid_wait();
+    dn2cpp_throw_invalid_operation();
+}
+
+static void dn2cpp_unix_acquire_locked(Dn2CppSafeWaitHandle* safe)
+{
+    if (safe->unixGeneration == 0) return;
+    auto& table = dn2cpp_unix_waits();
+    auto cell = table.find(safe->hiddenHandle);
+    if (cell == table.end() || cell->second.generation != safe->unixGeneration || cell->second.retiring)
+        dn2cpp_throw_object_disposed();
+    ++cell->second.leases;
+}
+
+// Never enter managed code under the association lock. Return the last raw
+// handle to the caller for CoreLib.DeleteHandle after releasing the lock.
+static intptr_t dn2cpp_unix_release_locked(Dn2CppSafeWaitHandle* safe, bool dropLease)
+{
+    if (safe->unixGeneration == 0 || safe->unixGeneration == UnixWaitFactory) return 0;
+    auto& table = dn2cpp_unix_waits();
+    auto cell = table.find(safe->hiddenHandle);
+    if (cell == table.end() || cell->second.generation != safe->unixGeneration) return 0;
+    auto& state = cell->second;
+    if (dropLease) --state.leases;
+    if (safe->closed && safe->ownsHandle) state.retiring = true;
+    if (!state.retiring || state.leases != 0) return 0;
+    table.erase(cell);
+    return safe->handle();
+}
+#endif
 
 #ifdef _WIN32
 static std::atomic<Dn2CppIoCompletion> dn2cpp_io_completion{nullptr};
@@ -1409,7 +1510,14 @@ Dn2CppTask* dn2cpp_semaphore_wait_async(Dn2CppObject* o, bool cancelable)
 #ifdef DN2CPP_USE_BOEHM_GC
 static void GC_CALLBACK dn2cpp_destroy_event(void* storage, void*)
 {
-    static_cast<Dn2CppEvent*>(storage)->~Dn2CppEvent();
+    auto* event = static_cast<Dn2CppEvent*>(storage);
+#if defined(__linux__)
+    {
+        std::lock_guard<std::mutex> lock(g_wait_handle_mutex);
+        dn2cpp_unix_forget_event_locked(event);
+    }
+#endif
+    event->~Dn2CppEvent();
 }
 #ifdef _WIN32
 static void GC_CALLBACK dn2cpp_destroy_kernel_event(void* storage, void*)
@@ -1488,12 +1596,42 @@ static Dn2CppSafeWaitHandle* dn2cpp_as_safe_handle(Dn2CppObject* o)
     return static_cast<Dn2CppSafeWaitHandle*>(o);
 }
 
+#if defined(__linux__) && defined(DN2CPP_USE_BOEHM_GC)
+static void GC_CALLBACK dn2cpp_finalize_unix_wait(void* storage, void*)
+{
+    dn2cpp_safewaithandle_close(static_cast<Dn2CppSafeWaitHandle*>(storage));
+}
+#endif
+
 Dn2CppObject* dn2cpp_safewaithandle_new(intptr_t handle, int32_t ownsHandle)
 {
     auto* safe = static_cast<Dn2CppSafeWaitHandle*>(dn2cpp_alloc(sizeof(Dn2CppSafeWaitHandle)));
     safe->type = &dn2cpp_safewaithandle_type;
     safe->hiddenHandle = ~handle;
     safe->ownsHandle = ownsHandle != 0;
+#if defined(__linux__)
+    if (handle != 0 && handle != -1)
+    {
+        std::lock_guard<std::mutex> lock(g_wait_handle_mutex);
+        auto& table = dn2cpp_unix_waits();
+        auto cell = table.find(safe->hiddenHandle);
+        if (cell != table.end())
+        {
+            if (cell->second.weakEvent)
+            {
+                auto* event = reinterpret_cast<Dn2CppEvent*>(dn2cpp_gchandle_internal_get(cell->second.weakEvent));
+                dn2cpp_gc_store_ref(&safe->event, event);
+                safe->managedEvent = event && safe->ownsHandle;
+            }
+            else
+                safe->unixGeneration = cell->second.generation;
+        }
+    }
+#ifdef DN2CPP_USE_BOEHM_GC
+    if (safe->unixGeneration && safe->ownsHandle)
+        GC_register_finalizer_unreachable(safe, dn2cpp_finalize_unix_wait, nullptr, nullptr, nullptr);
+#endif
+#endif
 #if defined(_WIN32) && defined(DN2CPP_USE_BOEHM_GC)
     // An owned wrapper can be allocated before the native handle exists.
     if (safe->ownsHandle)
@@ -1501,6 +1639,18 @@ Dn2CppObject* dn2cpp_safewaithandle_new(intptr_t handle, int32_t ownsHandle)
 #endif
     return safe;
 }
+
+#if defined(__linux__)
+Dn2CppObject* dn2cpp_unix_safewaithandle_new()
+{
+    auto* safe = static_cast<Dn2CppSafeWaitHandle*>(dn2cpp_safewaithandle_new(0, 1));
+    safe->unixGeneration = UnixWaitFactory;
+#ifdef DN2CPP_USE_BOEHM_GC
+    GC_register_finalizer_unreachable(safe, dn2cpp_finalize_unix_wait, nullptr, nullptr, nullptr);
+#endif
+    return safe;
+}
+#endif
 
 static bool dn2cpp_is_runtime_event(Dn2CppObject* waitHandle)
 {
@@ -1534,8 +1684,8 @@ static Dn2CppSafeWaitHandle* dn2cpp_waithandle_safe_locked(Dn2CppObject* waitHan
     if (wh->association == nullptr)
     {
         if (forWait)
-            dn2cpp_throw_object_disposed();
-        dn2cpp_gc_store_ref(&wh->association, dn2cpp_safewaithandle_new(0, 0));
+            dn2cpp_throw_object_disposed_named(dn2cpp_type_fullname(waitHandle->type));
+        dn2cpp_gc_store_ref(&wh->association, dn2cpp_safewaithandle_new(-1, 0));
     }
     return static_cast<Dn2CppSafeWaitHandle*>(wh->association);
 }
@@ -1554,15 +1704,25 @@ void dn2cpp_waithandle_set_safe(Dn2CppObject* waitHandle, Dn2CppObject* safeHand
         dn2cpp_throw_null_reference();
     std::lock_guard<std::mutex> lk(g_wait_handle_mutex);
     auto* wh = dn2cpp_waithandle_storage(waitHandle);
-    // SafeWaitHandle's nullable setter clears the OS handle. The next getter returns
-    // a stable invalid wrapper rather than null.
-    dn2cpp_gc_store_ref(&wh->association, safeHandle != nullptr
-        ? safeHandle : dn2cpp_safewaithandle_new(0, 0));
+    // Keep a cleared association null until the getter materializes the
+    // invalid wrapper. WaitOne before that getter observes disposal.
+    dn2cpp_gc_store_ref(&wh->association, safeHandle);
 }
 
 intptr_t dn2cpp_safewaithandle_get(Dn2CppObject* safeHandle)
 {
     auto* safe = dn2cpp_as_safe_handle(safeHandle);
+#if defined(__linux__)
+    std::lock_guard<std::mutex> lock(g_wait_handle_mutex);
+    auto* event = safe->event;
+    if (event && !event->published && !event->closed)
+    {
+        auto& cell = dn2cpp_unix_waits()[safe->hiddenHandle];
+        if (cell.generation) dn2cpp_throw_invalid_operation();
+        cell.weakEvent = dn2cpp_gchandle_internal_alloc(reinterpret_cast<Dn2CppObject*>(event), 0);
+        event->published = true;
+    }
+#endif
     return safe->handle();
 }
 
@@ -1570,7 +1730,18 @@ intptr_t dn2cpp_safewaithandle_get(Dn2CppObject* safeHandle)
 // The first payload word is an event reference, not SafeHandle.handle.
 void dn2cpp_safewaithandle_set(Dn2CppObject* safeHandle, intptr_t handle)
 {
-    dn2cpp_as_safe_handle(safeHandle)->hiddenHandle = ~handle;
+    auto* safe = dn2cpp_as_safe_handle(safeHandle);
+    safe->hiddenHandle = ~handle;
+#if defined(__linux__)
+    if (safe->unixGeneration == UnixWaitFactory && handle != 0 && handle != -1)
+    {
+        std::lock_guard<std::mutex> lock(g_wait_handle_mutex);
+        auto& state = dn2cpp_unix_waits()[safe->hiddenHandle];
+        if (state.generation != 0 || state.weakEvent) dn2cpp_throw_invalid_operation();
+        do { ++s_unix_generation; } while (!s_unix_generation || s_unix_generation == UnixWaitFactory);
+        safe->unixGeneration = state.generation = s_unix_generation;
+    }
+#endif
 }
 
 int32_t dn2cpp_safewaithandle_is_invalid(Dn2CppObject* safeHandle)
@@ -1594,6 +1765,9 @@ static void dn2cpp_safewaithandle_release_locked(Dn2CppSafeWaitHandle* safe)
     dn2cpp_gc_store_ref(&safe->event, static_cast<Dn2CppEvent*>(nullptr));
     if (e != nullptr && safe->managedEvent)
     {
+#if defined(__linux__)
+        dn2cpp_unix_forget_event_locked(e);
+#endif
         {
             std::lock_guard<std::mutex> lk(e->m);
             e->closed = true;
@@ -1609,14 +1783,26 @@ static void dn2cpp_safewaithandle_release_locked(Dn2CppSafeWaitHandle* safe)
 void dn2cpp_safewaithandle_close(Dn2CppObject* safeHandle)
 {
     auto* safe = dn2cpp_as_safe_handle(safeHandle);
-    std::lock_guard<std::mutex> lk(g_wait_handle_mutex);
-    if (safe->closed)
+    std::unique_lock<std::mutex> lk(g_wait_handle_mutex);
+    if (safe->closed || safe->disposed)
+        return;
+    safe->disposed = true;
+    // SafeHandle.Dispose drops only the initial reference. While a wait or
+    // DangerousAddRef holds the wrapper, IsClosed stays false and subsequent
+    // AddRef calls are legal. The last DangerousRelease closes the handle.
+    if (safe->dangerousRefs != 0)
         return;
     safe->closed = true;
-    // Close becomes visible immediately, but an OS handle protected by
-    // DangerousAddRef stays live until the matching DangerousRelease.
-    if (safe->dangerousRefs == 0)
-        dn2cpp_safewaithandle_release_locked(safe);
+#if defined(__linux__)
+    if (safe->unixGeneration)
+    {
+        intptr_t handle = dn2cpp_unix_release_locked(safe, false);
+        lk.unlock();
+        if (handle) g_unix_waits->destroy(handle);
+        return;
+    }
+#endif
+    dn2cpp_safewaithandle_release_locked(safe);
 }
 
 void dn2cpp_safewaithandle_set_invalid(Dn2CppObject* safeHandle)
@@ -1638,7 +1824,10 @@ int32_t dn2cpp_safewaithandle_addref(Dn2CppObject* safeHandle)
     auto* safe = dn2cpp_as_safe_handle(safeHandle);
     std::lock_guard<std::mutex> lk(g_wait_handle_mutex);
     if (safe->closed)
-        dn2cpp_throw_object_disposed();
+        dn2cpp_throw_object_disposed_named(dn2cpp_type_fullname(safe->type));
+#if defined(__linux__)
+    dn2cpp_unix_acquire_locked(safe);
+#endif
     safe->dangerousRefs++;
     return 1;
 }
@@ -1646,10 +1835,21 @@ int32_t dn2cpp_safewaithandle_addref(Dn2CppObject* safeHandle)
 void dn2cpp_safewaithandle_release(Dn2CppObject* safeHandle)
 {
     auto* safe = dn2cpp_as_safe_handle(safeHandle);
-    std::lock_guard<std::mutex> lk(g_wait_handle_mutex);
+    std::unique_lock<std::mutex> lk(g_wait_handle_mutex);
     if (safe->dangerousRefs == 0)
         dn2cpp_throw_invalid_operation();
     safe->dangerousRefs--;
+    if (safe->dangerousRefs == 0 && safe->disposed)
+        safe->closed = true;
+#if defined(__linux__)
+    if (safe->unixGeneration)
+    {
+        intptr_t handle = dn2cpp_unix_release_locked(safe, true);
+        lk.unlock();
+        if (handle) g_unix_waits->destroy(handle);
+        return;
+    }
+#endif
     if (safe->closed && safe->dangerousRefs == 0)
         dn2cpp_safewaithandle_release_locked(safe);
 }
@@ -1675,23 +1875,44 @@ void dn2cpp_waithandle_close(Dn2CppObject* waitHandle)
         dn2cpp_safewaithandle_close(safe);
 }
 
+// Acquire the wrapper while resolving a runtime event. A concurrent Dispose
+// cannot close its state until the wait has released the event lock.
+struct Dn2CppEventWaitLease
+{
+    Dn2CppSafeWaitHandle* safe = nullptr;
+    ~Dn2CppEventWaitLease()
+    {
+        if (safe) dn2cpp_safewaithandle_release(safe);
+    }
+};
+
 static Dn2CppEvent* dn2cpp_event_from_operand(Dn2CppObject* o,
-    Dn2CppSafeWaitHandle** external)
+    Dn2CppSafeWaitHandle** external, Dn2CppEventWaitLease* lease = nullptr)
 {
     if (o == nullptr)
         dn2cpp_throw_null_reference();
-    std::lock_guard<std::mutex> lk(g_wait_handle_mutex);
-    if (o->type != &dn2cpp_safewaithandle_type)
-    {
-        o = dn2cpp_waithandle_storage(o)->association;
-        if (o == nullptr)
-            dn2cpp_throw_invalid_operation();
-    }
-    auto* safe = static_cast<Dn2CppSafeWaitHandle*>(o);
+    std::unique_lock<std::mutex> lk(g_wait_handle_mutex);
+    auto* safe = o->type == &dn2cpp_safewaithandle_type
+        ? static_cast<Dn2CppSafeWaitHandle*>(o)
+        : dn2cpp_waithandle_safe_locked(o, lease != nullptr);
     if (safe->closed)
-        dn2cpp_throw_object_disposed();
+        dn2cpp_throw_object_disposed_named(dn2cpp_type_fullname(safe->type));
+#if defined(__linux__)
+    if (dn2cpp_safewaithandle_is_invalid(safe))
+    {
+        lk.unlock();
+        dn2cpp_unix_throw_invalid_wait();
+    }
+#endif
     if (safe->event != nullptr)
+    {
+        if (lease)
+        {
+            ++safe->dangerousRefs;
+            lease->safe = safe;
+        }
         return safe->event;
+    }
     *external = safe;
     return nullptr;
 }
@@ -1747,6 +1968,23 @@ static int32_t dn2cpp_external_wait(Dn2CppSafeWaitHandle* safe, int32_t ms)
     if (result == WAIT_TIMEOUT)
         return 0;
     dn2cpp_throw_invalid_operation();
+#elif defined(__linux__)
+    if (!safe->unixGeneration || !g_unix_waits)
+        dn2cpp_throw_platform_not_supported("The handle was not created by CoreLib's Unix wait subsystem.");
+    dn2cpp_safewaithandle_addref(safe);
+    int32_t result;
+    try
+    {
+        result = g_unix_waits->single(safe->handle(), ms, 1);
+    }
+    catch (...)
+    {
+        dn2cpp_safewaithandle_release(safe);
+        throw;
+    }
+    dn2cpp_safewaithandle_release(safe);
+    if (result == 128) g_unix_waits->abandoned(-1, nullptr);
+    return result != 258;
 #else
     (void)safe;
     (void)ms;
@@ -1840,22 +2078,29 @@ static bool dn2cpp_task_event_wait(Dn2CppEvent* event, std::unique_lock<std::mut
             entry.park_if_unchanged(sample);
         lock.lock();
         if (!event->signaled && !event->closed)
+        {
+            Dn2CppThreadWaitScope waiting(true);
             event->cv.wait_for(lock, std::chrono::milliseconds(1));
+        }
     }
     return true;
 }
 
 int32_t dn2cpp_event_wait(Dn2CppObject* o)
 {
+    Dn2CppEventWaitLease lease;
     Dn2CppSafeWaitHandle* external = nullptr;
-    auto* e = dn2cpp_event_from_operand(o, &external);
+    auto* e = dn2cpp_event_from_operand(o, &external, &lease);
     if (external != nullptr)
         return dn2cpp_external_wait(external, -1);
     std::unique_lock<std::mutex> lk(e->m);
     if (e->pumpsTaskScheduler)
         dn2cpp_task_event_wait(e, lk, -1);
-    else
+    else if (!e->signaled && !e->closed)
+    {
+        Dn2CppThreadWaitScope waiting(true);
         e->cv.wait(lk, [e] { return e->signaled || e->closed; });
+    }
     if (e->closed)
         dn2cpp_throw_object_disposed();
     if (!e->manualReset)
@@ -1873,13 +2118,23 @@ int32_t dn2cpp_event_wait_timeout(Dn2CppObject* o, int32_t ms)
     dn2cpp_null_check(o);
     if (ms < 0)
         return dn2cpp_event_wait(o);
+    Dn2CppEventWaitLease lease;
     Dn2CppSafeWaitHandle* external = nullptr;
-    auto* e = dn2cpp_event_from_operand(o, &external);
+    auto* e = dn2cpp_event_from_operand(o, &external, &lease);
     if (external != nullptr)
         return dn2cpp_external_wait(external, ms);
     std::unique_lock<std::mutex> lk(e->m);
-    bool ready = e->pumpsTaskScheduler ? dn2cpp_task_event_wait(e, lk, ms)
-        : e->cv.wait_for(lk, std::chrono::milliseconds(ms), [e] { return e->signaled || e->closed; });
+    bool ready = e->signaled || e->closed;
+    if (!ready && ms != 0)
+    {
+        if (e->pumpsTaskScheduler)
+            ready = dn2cpp_task_event_wait(e, lk, ms);
+        else
+        {
+            Dn2CppThreadWaitScope waiting(true);
+            ready = e->cv.wait_for(lk, std::chrono::milliseconds(ms), [e] { return e->signaled || e->closed; });
+        }
+    }
     if (!ready)
         return 0;
     if (e->closed)
@@ -1930,6 +2185,9 @@ struct MultiWait
     int32_t externalIndex[MaxWaitHandles];
 #ifdef _WIN32
     HANDLE external[MaxWaitHandles];
+#elif defined(__linux__)
+    intptr_t external[MaxWaitHandles];
+    Dn2CppObject* original[MaxWaitHandles];
 #endif
     int32_t count = 0, eventCount = 0, externalCount = 0;
     bool pumps = false;
@@ -1953,7 +2211,11 @@ struct MultiWait
             std::lock_guard<std::mutex> lock(g_wait_handle_mutex);
             auto* safe = dn2cpp_waithandle_safe_locked(handle, true);
             if (safe->closed)
-                dn2cpp_throw_object_disposed();
+                dn2cpp_throw_object_disposed_named(dn2cpp_type_fullname(safe->type));
+#if defined(__linux__)
+            dn2cpp_unix_acquire_locked(safe);
+            original[i] = handle;
+#endif
             ++safe->dangerousRefs;
             held[count++] = safe;
             auto* event = safe->event;
@@ -1977,23 +2239,68 @@ struct MultiWait
                     continue; // WaitAny uses the first index and passes each HANDLE only once
                 }
                 external[externalCount] = raw;
+#elif defined(__linux__)
+                if ((!safe->unixGeneration || !g_unix_waits) && !dn2cpp_safewaithandle_is_invalid(safe))
+                    dn2cpp_throw_platform_not_supported("The handle was not created by CoreLib's Unix wait subsystem.");
+                external[externalCount] = safe->handle();
 #endif
                 externalIndex[externalCount++] = i;
             }
         }
+#if defined(__linux__)
+        // A mixed poll sends only a subset to CoreLib. Check all original
+        // positions before polling, including those after a ready event.
+        // Resolve only registered handles under lease, outside both locks.
+        if (externalCount && (eventCount || !g_unix_waits))
+        {
+            Dn2CppObject* identities[MaxWaitHandles];
+            for (int32_t i = 0; i < externalCount; ++i)
+            {
+                if (duplicate >= 0 && duplicate < externalIndex[i]) break;
+                if (external[i] == 0 || external[i] == -1)
+                    dn2cpp_unix_throw_invalid_wait();
+                if (!g_unix_wait_identity) continue;
+                auto* object = g_unix_wait_identity(external[i]);
+                if (!object)
+                    dn2cpp_throw_sr0(&dn2cpp_platform_not_supported_exception_type, DN2CPP_SR_NAMED_SYNC_MULTIPLE);
+                if (all && std::find(identities, identities + i, object) != identities + i)
+                {
+                    duplicate = externalIndex[i];
+                    break;
+                }
+                identities[i] = object;
+            }
+        }
+#endif
         // Complete element validation and retention before reporting a duplicate.
         if (duplicate >= 0)
             dn2cpp_throw_wait_handle_argument(&dn2cpp_duplicate_wait_object_exception_type,
                 DN2CPP_SR_DUPLICATE_WAIT_OBJECT, duplicate);
         std::sort(ordered, ordered + eventCount, std::less<Dn2CppEvent*>{});
         eventCount = static_cast<int32_t>(std::unique(ordered, ordered + eventCount) - ordered);
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__linux__)
         if (all && externalCount != 0)
             dn2cpp_throw_platform_not_supported("OS-backed WaitHandle is only available on Windows");
 #endif
     }
 
-    int32_t poll(bool all) const
+#if defined(__linux__)
+    int32_t waitUnix(int32_t n, bool all, int32_t ms)
+    {
+        int32_t result = g_unix_waits->multiple(external, n, all, ms);
+        if (result >= 128 && result < 128 + n)
+        {
+            if (all) return 128; // report only after consuming managed events
+            int32_t index = externalIndex[result - 128];
+            g_unix_waits->abandoned(index, original[index]);
+        }
+        if (result == WaitTimeout) return WaitTimeout;
+        if (result < 0 || result >= n) dn2cpp_throw_invalid_operation();
+        return all ? 0 : externalIndex[result];
+    }
+#endif
+
+    int32_t poll(bool all)
     {
         // Lock each distinct event in the same order for overlapping wait sets.
         // A zero-duration kernel wait can then commit the external subset while
@@ -2022,7 +2329,7 @@ struct MultiWait
         // For WaitAny, a later native auto-reset signal must not be consumed
         // when an earlier managed event would win.
         auto n = std::lower_bound(externalIndex, externalIndex + externalCount, ready) - externalIndex;
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__linux__)
         bool abandoned = false;
 #endif
         if (n != 0)
@@ -2043,6 +2350,16 @@ struct MultiWait
                 abandoned = true;
             else
                 dn2cpp_throw_invalid_operation();
+#elif defined(__linux__)
+            int32_t result = waitUnix(static_cast<int32_t>(n), all, 0);
+            if (result == WaitTimeout)
+            {
+                if (all) return WaitTimeout;
+            }
+            else if (!all)
+                return result;
+            else
+                abandoned = result == 128;
 #else
             dn2cpp_throw_platform_not_supported("OS-backed WaitHandle is only available on Windows");
 #endif
@@ -2056,6 +2373,8 @@ struct MultiWait
             // Win32 acquired the entire set even when a mutex was abandoned.
             if (abandoned)
                 dn2cpp_throw_invalid_operation();
+#elif defined(__linux__)
+            if (abandoned) g_unix_waits->abandoned(-1, nullptr);
 #endif
             return 0;
         }
@@ -2081,6 +2400,14 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
 
     MultiWait wait;
     wait.prepare(handles, all);
+#if defined(__linux__)
+    if (!wait.eventCount && wait.externalCount)
+    {
+        int32_t result = wait.waitUnix(wait.externalCount, all, ms);
+        if (all && result == 128) g_unix_waits->abandoned(-1, nullptr);
+        return result;
+    }
+#endif
 #if defined(_WIN32) && !defined(_WIN32_WCE)
     if (dn2cpp_windows_is_sta())
     {
@@ -2121,6 +2448,7 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
         else
             entry.park_if_unchanged(sample);
         auto next = Clock::now() + std::chrono::milliseconds(1);
+        Dn2CppThreadWaitScope waiting(true);
         std::this_thread::sleep_until(ms < 0 ? next : std::min(next, deadline));
     }
 }

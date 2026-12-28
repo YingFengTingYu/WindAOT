@@ -631,7 +631,7 @@ internal sealed partial class Compilation
         ShadowStackEnabled = options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         // Otherwise select the console path lazily from the loaded reference pack.
-        if (options.CompactConsole) _windowsConsoleWriters = false;
+        _compactConsole = options.CompactConsole;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.
         _fastLinq = options.FastLinq;
         // Grouped specializations name their canonical owner's struct layout
@@ -2491,10 +2491,9 @@ internal sealed partial class Compilation
                 cls.IntrinsicCppName = CoreIntrinsics.IntrinsicGenericCppType(cls.FullName)
                     ?? (td.GetDeclaringType().IsNil && module.AssemblyName is "System.Private.CoreLib" or "mscorlib"
                         ? CoreIntrinsicTypeMaps.RuntimeImplementationCppType(cls.FullName) : null);
-                // --compact-console is local to this compilation. Keep the static
-                // class opaque without changing the default for another image.
-                if (_windowsConsoleWriters == false && module.AssemblyName == "System.Console" && cls.FullName == "System.Console")
-                    cls.IntrinsicCppName = "Dn2CppObject*";
+                if (module.AssemblyName == "System.Console" && cls.FullName == "System.Console"
+                    && td.GetDeclaringType().IsNil && cls.IsAbstract && cls.IsSealed && cls.IsPublic)
+                    SelectConsoleImplementation(cls);
                 // An intrinsic *nested* value type (e.g. System.Threading.Lock.Scope)
                 // decodes to a bare simple name, so it is matched only together with its
                 // enclosing type — keying the intrinsic map on (enclosing, name).
@@ -7210,6 +7209,12 @@ internal sealed partial class Compilation
         // third-party assembly importing the same module still gets resolver-first
         // lazy binding, which is observable (notably a user "libc" resolver on Windows).
         string assembly = method.DeclaringClass.Module.AssemblyName;
+        // Platform-specific declarations can remain reachable in portable
+        // assemblies. An implicit Windows import library cannot be a required
+        // Unix link input. Keep the ordinary resolver and its call-time errors.
+        if (_targetOS is "linux" or "osx" or "freebsd"
+            && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            return false;
         // Match WindowsDateData's feature probe. An explicit direct binding
         // above still wins, as it does for any other platform import.
         if (UseWindowsDateData && assembly == "System.Private.CoreLib" && pinv.ModuleName == "kernel32.dll"

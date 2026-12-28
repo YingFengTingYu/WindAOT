@@ -5617,6 +5617,10 @@ enum class Dn2CppThreadLife : int32_t { Unstarted, Running, PoolWorker, Stopped 
 
 struct Dn2CppThread : Dn2CppObject
 {
+    // A scanned GC_MALLOC slot. CoreLib publishes it through its own
+    // Volatile.Read and Interlocked.CompareExchange reference barrier.
+    Dn2CppObject* waitInfo = nullptr;
+    std::atomic<bool> waitSleepJoin{false};
     Dn2CppObject* executionContext = nullptr;
     const Dn2CppNumberFormatInfo* cultures[2] = {};
     const Dn2CppNumberFormatInfo* startCultures[2] = {};
@@ -5634,10 +5638,60 @@ struct Dn2CppThread : Dn2CppObject
     int32_t apartment;     // zero until an STA (1) or MTA (2) is requested
 };
 
+static thread_local Dn2CppThread* g_current_thread = nullptr;
+static std::atomic<Dn2CppThreadWaitExit> g_thread_wait_exit{nullptr};
+
+void dn2cpp_set_thread_wait_exit(Dn2CppThreadWaitExit callback)
+{
+    g_thread_wait_exit.store(callback, std::memory_order_release);
+}
+
+Dn2CppObject** dn2cpp_thread_wait_info_slot(Dn2CppThread* thread)
+{
+    if (!g_thread_wait_exit.load(std::memory_order_acquire))
+        dn2cpp_fail("Thread.WaitInfo requires the CoreLib exit callback");
+    return &dn2cpp_null_check(thread)->waitInfo;
+}
+
+void dn2cpp_thread_set_waiting(Dn2CppThread* thread, bool value)
+{
+    dn2cpp_null_check(thread)->waitSleepJoin.store(value, std::memory_order_release);
+}
+
+int32_t dn2cpp_thread_state(Dn2CppThread* thread)
+{
+    auto life = dn2cpp_null_check(thread)->life.load(std::memory_order_acquire);
+    if (life == Dn2CppThreadLife::Stopped) return 16;
+    const int32_t background = thread->isBackground.load(std::memory_order_acquire) ? 4 : 0;
+    if (life == Dn2CppThreadLife::Unstarted) return background | 8;
+    return background | (thread->waitSleepJoin.load(std::memory_order_acquire) ? 32 : 0);
+}
+
+Dn2CppThreadWaitScope::Dn2CppThreadWaitScope(bool blocking)
+    : thread(blocking ? g_current_thread : nullptr),
+      previous(thread && thread->waitSleepJoin.exchange(true, std::memory_order_acq_rel)) {}
+
+Dn2CppThreadWaitScope::~Dn2CppThreadWaitScope()
+{
+    if (thread) thread->waitSleepJoin.store(previous, std::memory_order_release);
+}
+
 // Mark the thread complete and wake any timed Join waiting on it.
 static void dn2cpp_thread_signal_done(Dn2CppThread* t)
 {
-    t->life.store(Dn2CppThreadLife::Stopped, std::memory_order_release);
+    if (t->life.exchange(Dn2CppThreadLife::Stopped, std::memory_order_acq_rel) == Dn2CppThreadLife::Stopped)
+        return;
+    // CoreLib marks the thread dead before abandoning owned mutexes. Join
+    // must observe completion only after the managed ownership lists drain.
+    if (t == g_current_thread)
+    {
+        auto* info = __atomic_load_n(&t->waitInfo, __ATOMIC_SEQ_CST);
+        if (info)
+        {
+            try { g_thread_wait_exit.load(std::memory_order_acquire)(info); }
+            catch (const Dn2CppException& failure) { dn2cpp_abort_unhandled_exception(failure.obj); }
+        }
+    }
     auto* s = static_cast<Dn2CppThreadSync*>(t->sync);
     if (s == nullptr)
         return;
@@ -5649,7 +5703,6 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t)
 }
 
 static std::atomic<int> g_next_thread_id{2}; // main thread is id 1
-static thread_local Dn2CppThread* g_current_thread = nullptr;
 static std::mutex& g_thread_start_mtx = dn2cpp_never_destroyed<std::mutex>();
 
 static Dn2CppObject* dn2cpp_execution_current()
@@ -6029,6 +6082,7 @@ static void dn2cpp_thread_reap(Dn2CppThread* t, Dn2CppThreadSync* s)
 void dn2cpp_thread_join(Dn2CppThread* t)
 {
     auto* s = dn2cpp_thread_started_sync(t);
+    Dn2CppThreadWaitScope waiting(true);
     {
         std::unique_lock<std::mutex> lk(s->m);
         s->cv.wait(lk, [s] { return s->done; });
@@ -6051,6 +6105,7 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
         dn2cpp_thread_join(t);
         return 1;
     }
+    Dn2CppThreadWaitScope waiting(ms != 0);
     bool done;
     {
         std::unique_lock<std::mutex> lk(s->m);
@@ -6065,6 +6120,7 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
 void dn2cpp_thread_sleep(int32_t ms)
 {
     dn2cpp_timeout_require_ms(ms);
+    Dn2CppThreadWaitScope waiting(ms != 0);
     if (ms == -1)
     {
         std::mutex mutex;
@@ -6107,8 +6163,8 @@ int32_t dn2cpp_thread_yield()
 // scanned; the g_pending_conts pattern). Not an uncollectable anchor cell: in
 // a dylib-hosted heap (the Godot .NET module) a cell allocated during
 // runtime_init was observed NOT to keep its referent alive across later
-// collections, while a static root does. Entries stay linked for the process
-// lifetime. A known thread exit is reflected in the retained Thread object.
+// collections, while a static root does. A known exit with managed wait state
+// removes its root after abandonment so the wait monitor can be finalized.
 struct Dn2CppMaterializedThread
 {
     Dn2CppThread* t;
@@ -6133,7 +6189,7 @@ static void dn2cpp_thread_materialize_current(int32_t managedId, bool background
     // An attached thread has already started. Join can observe a known exit.
     t->sync = new Dn2CppThreadSync();
     auto* node = static_cast<Dn2CppMaterializedThread*>(dn2cpp_alloc(sizeof(Dn2CppMaterializedThread)));
-    node->t = t;
+    dn2cpp_gc_store_ref(&node->t, t);
     {
         std::lock_guard<std::mutex> lk(g_materialized_mtx);
         dn2cpp_gc_store_ref(&node->next, g_materialized_threads);
@@ -6157,8 +6213,33 @@ void dn2cpp_thread_materialized_exit()
         dn2cpp_thread_set_execution_context(g_current_thread, nullptr);
         dn2cpp_thread_install_culture(nullptr, false);
         dn2cpp_thread_install_culture(nullptr, true);
-        dn2cpp_thread_signal_done(g_current_thread);
+        auto* thread = g_current_thread;
+        dn2cpp_thread_signal_done(thread);
+        if (__atomic_load_n(&thread->waitInfo, __ATOMIC_SEQ_CST))
+        {
+            // Keep the Thread <-> ThreadWaitInfo identity intact if either
+            // object is still reachable outside the native attachment.
+            std::lock_guard<std::mutex> lk(g_materialized_mtx);
+            Dn2CppMaterializedThread* prev = nullptr;
+            for (auto* n = g_materialized_threads; n; prev = n, n = n->next)
+            {
+                if (n->t != thread) continue;
+                if (prev) dn2cpp_gc_store_ref(&prev->next, n->next);
+                else g_materialized_threads = n->next;
+                break;
+            }
+            g_current_thread = nullptr;
+        }
     }
+}
+
+void dn2cpp_thread_finish_waits()
+{
+    // A user thread has already run this callback in its trampoline.
+    if (g_thread_wait_exit.load(std::memory_order_acquire) && !t_on_user_thread
+        && g_current_thread && !g_current_thread->start
+        && __atomic_load_n(&g_current_thread->waitInfo, __ATOMIC_SEQ_CST))
+        dn2cpp_thread_materialized_exit();
 }
 
 Dn2CppThread* dn2cpp_thread_current()

@@ -722,11 +722,11 @@ internal static class CoreIntrinsicTypeMaps
         ["System.Threading.Tasks.ParallelLoopResult"] = "Dn2CppParallelLoopResult",
     };
 
-    // The Windows ConsolePal binds to the same standard handles as the target.
-    // Keep the portable UTF-8 path on hosts without that framework implementation.
+    // System.Console is selected per compilation from its target implementation.
+    // A name-only cut here would also hide its managed bodies from ILDiet.
     public static bool IsIntrinsicType(string fullTypeName) =>
         s_intrinsicTypes.Contains(fullTypeName) || !OperatingSystem.IsWindows()
-            && (fullTypeName == "System.Console" || PortableMapType(fullTypeName) is not null);
+            && PortableMapType(fullTypeName) is not null;
 
     // Win32 framework assemblies already implement named mappings, SafeHandle
     // lifetimes and stream views. POSIX keeps the portable mmap implementation.

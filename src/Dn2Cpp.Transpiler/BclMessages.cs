@@ -255,6 +255,7 @@ internal static class BclMessages
         "ArgumentOutOfRange_Generic_MustBeNonZero",
         "Argument_EmptyWaithandleArray",
         "Arg_DuplicateWaitObjectException",
+        "PlatformNotSupported_NamedSyncObjectWaitAnyWaitAll",
         "NotSupported_MaxWaitHandles",
         "NotSupported_MaxWaitHandles_STA",
         "NotSupported_WaitAllSTAThread",

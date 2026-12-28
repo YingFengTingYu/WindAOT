@@ -2750,6 +2750,7 @@ constexpr const char* DN2CPP_SR_TASK_GENERIC_AWAIT_OPTIONS = "TaskT_ConfigureAwa
 constexpr const char* DN2CPP_SR_CANCELLATION_SOURCE_DISPOSED = "CancellationTokenSource_Disposed";
 constexpr const char* DN2CPP_SR_MUST_BE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonZero";
 constexpr const char* DN2CPP_SR_DUPLICATE_WAIT_OBJECT = "Arg_DuplicateWaitObjectException";
+constexpr const char* DN2CPP_SR_NAMED_SYNC_MULTIPLE = "PlatformNotSupported_NamedSyncObjectWaitAnyWaitAll";
 constexpr const char* DN2CPP_SR_MAX_WAITHANDLES = "NotSupported_MaxWaitHandles";
 constexpr const char* DN2CPP_SR_MAX_WAITHANDLES_STA = "NotSupported_MaxWaitHandles_STA";
 constexpr const char* DN2CPP_SR_WAIT_ALL_STA = "NotSupported_WaitAllSTAThread";
@@ -4082,6 +4083,7 @@ extern "C" DN2CPP_RT_EXPORT int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms);
 // DN2CPP_EXIT_VIA_STDEXIT to fall back to std::exit for sanitizer runs (which
 // report from an atexit handler).
 [[noreturn]] void dn2cpp_environment_exit(int32_t code);
+void dn2cpp_thread_finish_waits();
 
 // One slot shared by all translation units. An explicit int Main result
 // takes precedence when the entry point returns.
@@ -4101,6 +4103,7 @@ inline void dn2cpp_main_exit(int32_t code)
 #ifdef DN2CPP_SHARED
     (void)code;
 #else
+    dn2cpp_thread_finish_waits();
     dn2cpp_environment_exit(code);
 #endif
 }
@@ -6907,6 +6910,11 @@ int32_t dn2cpp_thread_yield();                                    // Thread.Yiel
 Dn2CppThread* dn2cpp_thread_current();                            // Thread.CurrentThread
 int32_t dn2cpp_thread_managed_id(Dn2CppThread* t);               // ManagedThreadId
 int32_t dn2cpp_thread_is_alive(Dn2CppThread* t);                 // IsAlive
+using Dn2CppThreadWaitExit = void (*)(Dn2CppObject*);
+void dn2cpp_set_thread_wait_exit(Dn2CppThreadWaitExit callback);
+Dn2CppObject** dn2cpp_thread_wait_info_slot(Dn2CppThread* thread);
+void dn2cpp_thread_set_waiting(Dn2CppThread* thread, bool value);
+int32_t dn2cpp_thread_state(Dn2CppThread* thread);
 int32_t dn2cpp_thread_is_dead(Dn2CppThread* t);                  // Thread._isDead
 int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t);                // Thread._isThreadPool
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
@@ -7259,6 +7267,23 @@ int32_t dn2cpp_semaphore_remove_async_waiter(Dn2CppObject* semaphore, Dn2CppTask
     size_t previousOffset, size_t nextOffset);
 Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2CppTypeInfo* ti);
 void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset);
+#if defined(__linux__)
+// These callbacks enter the same CoreLib that allocated the Unix wait handle.
+// Only the managed factory can register a new raw handle with the runtime.
+struct Dn2CppUnixWaitCallbacks
+{
+    int32_t (*single)(intptr_t handle, int32_t timeout, int32_t interruptible);
+    int32_t (*multiple)(intptr_t* handles, int32_t count, int32_t all, int32_t timeout);
+    void (*destroy)(intptr_t handle);
+    void (*abandoned)(int32_t index, Dn2CppObject* waitHandle);
+};
+void dn2cpp_set_unix_wait_callbacks(const Dn2CppUnixWaitCallbacks* callbacks);
+using Dn2CppUnixWaitIdentity = Dn2CppObject* (*)(intptr_t handle);
+void dn2cpp_set_unix_wait_identity(Dn2CppUnixWaitIdentity identity);
+void dn2cpp_set_unix_invalid_wait(void (*throwInvalid)());
+Dn2CppObject* dn2cpp_unix_safewaithandle_new();
+#endif
+
 Dn2CppObject* dn2cpp_safewaithandle_new(intptr_t handle, int32_t ownsHandle);
 Dn2CppObject* dn2cpp_waithandle_get_safe(Dn2CppObject* waitHandle);
 void dn2cpp_waithandle_set_safe(Dn2CppObject* waitHandle, Dn2CppObject* safeHandle);

@@ -56,6 +56,7 @@ internal sealed partial class MethodCompiler
 
     private bool TryThreadContextField(FieldInfo field, ILOpCode op)
     {
+        if (TryThreadWaitStorage(field, op)) return true;
         if (field.Name is not ("_executionContext" or "_synchronizationContext")
             || field.DeclaringClass is not { FullName: "System.Threading.Thread", Module.AssemblyName: "System.Private.CoreLib" })
             return false;

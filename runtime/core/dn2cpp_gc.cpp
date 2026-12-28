@@ -342,10 +342,10 @@ void dn2cpp_gc_ensure_thread_registered()
             {
                 ~ForeignThreadGuard()
                 {
+                    dn2cpp_thread_materialized_exit();
                     dn2cpp_threadstatic_release();
                     dn2cpp_sync_ctx_release();
                     dn2cpp_isb_pool_release();
-                    dn2cpp_thread_materialized_exit();
                     GC_unregister_my_thread();
                 }
             };
@@ -613,6 +613,12 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     dn2cpp_thread_materialize_main();
 }
 
+#if defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
+// Only images using the Unix console need terminal cleanup. A hidden weak
+// reference neither pulls it out of a static archive nor binds a host's PAL.
+extern "C" void SystemNative_UninitializeTerminal() __attribute__((weak, visibility("hidden")));
+#endif
+
 // The single exit path of a generated console `main` (and of Environment.Exit).
 //
 // The background threads this runtime spawns — the finalizer thread and the
@@ -626,7 +632,7 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
 // unwinding any of it. Real .NET exits the same way — background threads are
 // not joined and static state is not torn down.
 //
-// Only the C stdio buffers must be committed by hand, since _Exit does not.
+// Commit buffered output and restore any active console before skipping atexit.
 [[noreturn]] void dn2cpp_environment_exit(int32_t code)
 {
 #ifdef DN2CPP_USE_BOEHM_GC
@@ -637,6 +643,10 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
         dn2cpp_gc_suppress_stats_dump_once();
 #endif
     dn2cpp_pal_console_flush();
+#if defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
+    if (SystemNative_UninitializeTerminal)
+        SystemNative_UninitializeTerminal();
+#endif
 #ifdef DN2CPP_EXIT_VIA_STDEXIT
     // Sanitizer builds: LeakSanitizer reports from an atexit handler, which
     // _Exit would skip. Such a build reintroduces the teardown race by design.
@@ -2188,6 +2198,17 @@ int32_t dn2cpp_finalizer_quiesce(std::chrono::steady_clock::time_point deadline,
 } // namespace
 #endif
 
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+// Keep the optional Unix console PAL out of applications that do not use it.
+using Dn2CppSignalQuiescer = int32_t (*)(std::chrono::steady_clock::time_point, bool);
+static std::atomic<Dn2CppSignalQuiescer> g_signal_quiescer{nullptr};
+
+void dn2cpp_set_signal_quiescer(Dn2CppSignalQuiescer stop)
+{
+    g_signal_quiescer.store(stop);
+}
+#endif
+
 int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms)
 {
     // Serialize whole quiesces: two callers joining the same handles is UB.
@@ -2196,6 +2217,16 @@ int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms)
     bool infinite = timeout_ms < 0;
     auto deadline = std::chrono::steady_clock::now()
         + std::chrono::milliseconds(infinite ? 0 : timeout_ms);
+    int32_t signals = 0;
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+    // Stop dispatch before it can enqueue more managed work.
+    if (auto stop = g_signal_quiescer.load())
+    {
+        signals = stop(deadline, infinite);
+        if (signals < 0)
+            return -1;
+    }
+#endif
     // A running pool item (or finalizer) may already be waiting on a timed
     // semaphore, or may arm its next wait during shutdown. Keep deadlines live
     // until those callers finish. Conversely a timer may enqueue continuations:
@@ -2217,7 +2248,7 @@ int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms)
     g_finalizer_stop.store(0, std::memory_order_release);
 #endif
     dn2cpp_pool_resume();
-    return timers + pool + parallel + fin;
+    return timers + pool + parallel + fin + signals;
 }
 
 void dn2cpp_register_finalizer(Dn2CppObject* obj)

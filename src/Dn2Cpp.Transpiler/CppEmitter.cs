@@ -3477,8 +3477,31 @@ internal sealed partial class CppEmitter
         sb.AppendLine(_c.UsesPlatformIsa
             ? "    dn2cpp_runtime_init(&dn2cpp_cpu_features_resolve);"
             : "    dn2cpp_runtime_init();");
+        if (_c.ThreadWaitExit is { } onExit)
+            sb.AppendLine($"    dn2cpp_set_thread_wait_exit([](Dn2CppObject* info) {{ {onExit.Emittable.CppName}(({onExit.DeclaringClass.CppStructName}*)info); }});");
         if (_c.ExecutionContextCallbacks is not null)
             sb.AppendLine("    dn2cpp_set_execution_context_callbacks(&dn2cpp_image_execution_context);");
+        if (_c.UnixInvalidWait is { } invalidWait)
+            sb.AppendLine($"    dn2cpp_set_unix_invalid_wait(&{invalidWait.Emittable.CppName});");
+        if (_c.UnixWaits is { } waits)
+        {
+            // CoreLib owns the Unix handle table, mutex state and exceptions.
+            string span = CppTypes.Of(waits.WaitMultiple.Signature.ParameterTypes[0]);
+            sb.AppendLine("    static const Dn2CppUnixWaitCallbacks unixWaits = {");
+            sb.AppendLine($"        &{waits.Wait.Emittable.CppName},");
+            sb.AppendLine("        [](intptr_t* raw, int32_t count, int32_t all, int32_t timeout) -> int32_t {");
+            sb.AppendLine($"            {span} handles{{}};");
+            sb.AppendLine("            handles.f__reference = raw; handles.f__length = count;");
+            sb.AppendLine($"            return {waits.WaitMultiple.Emittable.CppName}(handles, all, timeout);");
+            sb.AppendLine("        },");
+            sb.AppendLine($"        &{waits.Delete.Emittable.CppName}, &{waits.Abandoned.Emittable.CppName}");
+            sb.AppendLine("    };");
+            sb.AppendLine("    dn2cpp_set_unix_wait_callbacks(&unixWaits);");
+            sb.AppendLine("    dn2cpp_set_unix_wait_identity([](intptr_t raw) -> Dn2CppObject* {");
+            sb.AppendLine($"        auto* obj = (Dn2CppObject*){waits.FromHandle.Emittable.CppName}(raw);");
+            sb.AppendLine($"        return obj && obj->type == &{waits.LocalWaitable.CppTypeInfoName} ? obj : nullptr;");
+            sb.AppendLine("    });");
+        }
         // Install the reached cancellation layout before any managed entry point.
         // A linked token or an exported callback need not run a CTS constructor.
         if (_c.CanceledExceptionTypeInfoName is { } canceledType

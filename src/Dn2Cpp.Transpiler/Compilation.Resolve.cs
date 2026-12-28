@@ -132,6 +132,7 @@ internal sealed partial class Compilation
                 if (CoreIntrinsics.BrDelegateCallable.Matches(mi)) return mi;
                 if (CoreIntrinsics.IsWaitHandleTimeoutConversion(mi)
                     || CoreIntrinsics.IsThreadPoolIdentityGetter(mi)
+                    || CoreIntrinsics.IsThreadWaitManagedBody(mi)
                     || CoreIntrinsics.IsDateTimeCultureManagedBody(mi)
                     || CoreIntrinsics.IsTextInfoTitleCaseBody(mi)
                     || CoreIntrinsics.IsTextInfoCasing(mi)

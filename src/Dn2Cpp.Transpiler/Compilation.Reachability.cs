@@ -22,6 +22,8 @@ internal sealed partial class Compilation
                 $"{m.DeclaringClass.FullName}.{m.Name}: [ConstEval] methods cannot be used at runtime");
         if (m.Name == "GetData")
             NoteAppContextReader(m);
+        if (m.Name == "NewHandle")
+            NoteUnixWaitFactory(m);
         if (CoreIntrinsics.IsManagedTaskEvent(m))
             NoteUnobservedTaskEventStorage(m);
         if (m.Name == ".ctor" && CoreIntrinsics.IsTaskFactoryManagedBody(m)
@@ -31,6 +33,7 @@ internal sealed partial class Compilation
         CoreIntrinsics.ValidateTaskLifecycle(m);
         CoreIntrinsics.ValidateThreadingPrivate(m);
         NoteExecutionContextUse(m);
+        NoteThreadWaitUse(m);
         NoteCcwLifecycle(m);
         CoreIntrinsics.ValidateUnsupportedAlignedDefault(m);
         NoteMediumMethod(m);
@@ -4230,11 +4233,46 @@ internal sealed partial class Compilation
     internal bool NeedsStandardErrorWriter { get; private set; }
     internal MethodInfo? ConsoleEncodingGetter { get; private set; }
 
-    // A Windows ConsolePal uses the console code page. Other reference packs
-    // retain their platform-independent UTF-8 path without Win32 imports.
-    private bool? _windowsConsoleWriters;
-    internal bool WindowsConsoleWriters => _windowsConsoleWriters ??= OperatingSystem.IsWindows()
-        && FindClassByFullName("System.Text.OSEncoding")?.Module.AssemblyName == "System.Console";
+    private readonly bool _compactConsole;
+    internal bool WindowsConsoleWriters { get; private set; }
+
+    // Only the target's console implementation determines which standard streams
+    // exist. A user type with the same name remains ordinary managed code.
+    private void SelectConsoleImplementation(ClassInfo console)
+    {
+        var module = console.Module;
+        var reader = module.Reader;
+        var identity = reader.GetAssemblyDefinition();
+        if (module.Index == 0 || !identity.Culture.IsNil
+            || (identity.Flags & AssemblyFlags.PublicKey) == 0
+            || (module.PE.PEHeaders.CorHeader!.Flags & CorFlags.StrongNameSigned) == 0
+            || TargetFrameworkAssets.PublicKeyToken(reader, identity) != 0xb03f5f7f11d50a3aUL)
+            return;
+
+        if (!_compactConsole)
+        {
+            foreach (var handle in reader.TypeDefinitions)
+            {
+                var type = reader.GetTypeDefinition(handle);
+                if (!type.GetDeclaringType().IsNil) continue;
+                if (_targetOS is null or "windows" && reader.StringComparer.Equals(type.Namespace, "System.Text")
+                    && reader.StringComparer.Equals(type.Name, "OSEncoding"))
+                {
+                    WindowsConsoleWriters = true;
+                    return;
+                }
+                if (_targetOS == "linux" && identity.Version.Major == 11
+                    && reader.StringComparer.Equals(type.Namespace, "System")
+                    && reader.StringComparer.Equals(type.Name, "ConsolePal"))
+                    foreach (var nested in type.GetNestedTypes())
+                        if (reader.StringComparer.Equals(reader.GetTypeDefinition(nested).Name, "UnixConsoleStream"))
+                            return;
+            }
+        }
+
+        // Compact mode and unrecognized platform packs use the portable UTF-8 shims.
+        console.IntrinsicCppName = "Dn2CppObject*";
+    }
 
     internal void ReachConsoleEncoding() =>
         ConsoleEncodingGetter ??= ReachIntrinsicStaticMethod("System.ConsolePal", "get_OutputEncoding", static m =>
