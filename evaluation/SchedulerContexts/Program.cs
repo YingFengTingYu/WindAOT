@@ -6,6 +6,7 @@ class Program
     {
         Run(false);
         Run(true);
+        PostedContext.Verify();
     }
 
     static void Run(bool first)

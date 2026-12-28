@@ -477,8 +477,8 @@ void dn2cpp_task_init_promise(Dn2CppTask* task, Dn2CppObject* state, int32_t opt
         dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, "creationOptions");
     if (dn2cpp_task_attaching_parent(options) != nullptr)
         dn2cpp_throw_platform_not_supported("Task promise attachment requires parent-task tracking");
-    // Keep the allocating subtype's header and fields. Ordinary continuations
-    // already queue to their owner scheduler, including the asynchronous option.
+    // Keep the allocating subtype's header and fields. The completion drain
+    // checks the promise's asynchronous option before offering inline work.
     dn2cpp_task_init(task, options, nullptr);
     dn2cpp_gc_store_ref(&task->asyncState, state);
 }
@@ -1786,7 +1786,7 @@ static void dn2cpp_fire_conts(Dn2CppTask* task, Dn2CppCont* conts, bool alreadyR
     if (task != nullptr && task->workerDispatch)
         dn2cpp_mark_worker_dispatch(conts, alreadyReady ? DN2CPP_WORKER_UNBOUND : task->workerDispatch);
 #endif
-    Dn2CppJoinDrain::Queue inlineAwaits;
+    Dn2CppJoinDrain::Queue inlineCallbacks;
     // The list is built by prepending, so reverse it to preserve await order.
     Dn2CppCont* prev = nullptr;
     for (Dn2CppCont* c = conts; c != nullptr;)
@@ -1806,20 +1806,23 @@ static void dn2cpp_fire_conts(Dn2CppTask* task, Dn2CppCont* conts, bool alreadyR
             auto* work = static_cast<Dn2CppCapturedAwait*>(c->state);
             work->offerInline = work->offerInline && !(work->antecedent->creationOptions & DN2CPP_TASK_ASYNC_CONTINUATIONS);
             dn2cpp_gc_store_ref(&work->antecedent, static_cast<Dn2CppTask*>(nullptr));
-            if (work->offerInline) inlineAwaits.append(c);
+            if (work->offerInline) inlineCallbacks.append(c);
             else Dn2CppJoinDrain::active->post(c);
         }
         else if (c->fn != &dn2cpp_cont_with_run || dn2cpp_cont_with_prepare(c, alreadyReady))
         {
-            if (c->owner == nullptr && c->fn != &dn2cpp_cont_with_submit)
+            if (c->owner == nullptr && c->fn == &dn2cpp_cont_with_run)
+                inlineCallbacks.append(c);
+            else if (c->owner == nullptr && c->fn != &dn2cpp_cont_with_submit)
                 Dn2CppJoinDrain::active->joins.append(c);
             else
                 Dn2CppJoinDrain::active->post(c);
         }
         c = next;
     }
-    // Queue the other awaits before the first one can run arbitrary inline code.
-    while (auto* c = inlineAwaits.pop())
+    // Publish queued siblings and release the native join drain before an
+    // inline callback can block on another task or complete one recursively.
+    while (auto* c = inlineCallbacks.pop())
         Dn2CppJoinDrain::active->post(c);
     drain.run();
 }
@@ -2106,7 +2109,8 @@ static Dn2CppCont* dn2cpp_task_register_cont(Dn2CppTask* t, void (*fn)(void*), v
     c->capturedContext = needsOwner;
     // Decide affinity on the registering thread, including when completion
     // already won. Captured hooks and blocking-wait wakeups stay on their routes.
-    c->shareTaskAwait = taskAwait && c->owner != nullptr && dn2cpp_sched_unbound(c)
+    c->shareTaskAwait = (taskAwait || fn == &dn2cpp_cont_with_run)
+        && c->owner != nullptr && dn2cpp_sched_unbound(c)
         && !c->owner->pool_worker && !dn2cpp_is_deadline_callback_owner(c->owner)
         && dn2cpp_sched_can_dispatch_pool();
     c->resumeMode = Dn2CppResumeScope::current();
@@ -2189,7 +2193,7 @@ void dn2cpp_async_await_on_completed(Dn2CppTask* t, void (*fn)(void*), void* sta
 
 // Internal join notifications run outside g_task_mtx, both for settled inputs and
 // when a pending input settles. The completion drain bounds nested callback depth.
-// Ordinary await and ContinueWith registrations retain their queued contract.
+// User callbacks follow their scheduler's policy outside the join drain.
 static void dn2cpp_task_on_completed_sync(Dn2CppTask* t, void (*fn)(void*), void* state)
 {
     if (dn2cpp_task_register_cont(t, fn, state, true, false) != nullptr)
@@ -7595,8 +7599,8 @@ void dn2cpp_taskscheduler_internal_queue(Dn2CppObject* scheduler, Dn2CppTask* ta
 
 // The continuation node handed to dn2cpp_task_on_completed: run the delegate
 // with the settled antecedent (+ the optional state argument) and settle the
-// continuation task with its result. Runs on the registering thread's scheduler
-// like an await resumption; a thrown managed exception settles the continuation
+// continuation task with its result. Runs on the selected scheduler;
+// a thrown managed exception settles the continuation
 // task FAULTED (observed at its own Wait/Result/await). The node is reachable
 // through the antecedent's continuation list (then g_pending_conts once posted),
 // and it in turn roots the continuation task, delegate and state.
@@ -7609,7 +7613,7 @@ struct Dn2CppContWith : Dn2CppObject
     Dn2CppObject* del;
     Dn2CppObject* state;   // DN2CPP_CONTWITH_VOID_STATE only
     int32_t kind;          // DN2CPP_CONTWITH_*
-    int32_t options;       // TaskContinuationOptions bits; only the NotOn* trio is read
+    int32_t options;       // TaskContinuationOptions filters and scheduling flags
     // DN2CPP_CONTWITH_STRUCT only: a transpiler-emitted trampoline over (del, antecedent)
     // that boxes the struct result; null for every other kind.
     uint64_t (*invokeStruct)(Dn2CppObject*, Dn2CppObject*);
@@ -7692,6 +7696,10 @@ static void dn2cpp_cont_with_cancel(void* p)
     dn2cpp_fire_conts(c->task, conts);
 }
 
+// Bound recursive chains of inline continuations on small native stacks.
+// Once the budget is exhausted, let queued work resume the chain.
+static thread_local unsigned t_cont_with_depth = 0;
+
 // The antecedent is settled. Claim eligible work before it can be observed on
 // the queue. Filtered tasks take no start claim and settle in the bounded drain.
 static bool dn2cpp_cont_with_prepare(Dn2CppCont* node, bool alreadyReady)
@@ -7711,15 +7719,24 @@ static bool dn2cpp_cont_with_prepare(Dn2CppCont* node, bool alreadyReady)
     if (c->task->status == DN2CPP_TASK_CANCELED
         || (c->task->finishProvenance.load(std::memory_order_relaxed) & DN2CPP_TASK_EXPLICIT_FINISH))
         return false;
+    // RunContinuationsAsynchronously restricts callbacks already registered
+    // at completion. A later registration can still run on its caller.
+    if (!alreadyReady && (c->antecedent->creationOptions & DN2CPP_TASK_ASYNC_CONTINUATIONS))
+        c->options &= ~DN2CPP_TCO_EXECUTE_SYNCHRONOUSLY;
     if (c->queue != nullptr)
     {
         if (c->task->cold == nullptr) return false; // cancellation already removed the delegate
         c->task->cold->customQueue = c->queue;
         dn2cpp_gc_store_ref(&c->task->workerKeepAlive, static_cast<void*>(nullptr));
-        if (!alreadyReady && (c->antecedent->creationOptions & DN2CPP_TASK_ASYNC_CONTINUATIONS))
-            c->options &= ~DN2CPP_TCO_EXECUTE_SYNCHRONOUSLY;
         node->owner = nullptr;
         node->fn = &dn2cpp_cont_with_submit;
+    }
+    else if ((c->options & DN2CPP_TCO_EXECUTE_SYNCHRONOUSLY) && t_cont_with_depth < 32
+        && (!node->owner || node->owner == t_sched_ptr || dn2cpp_sched_can_leave_owner(node->owner->runtime_thread)))
+    {
+        // The default scheduler can run this work on the completing thread.
+        // A registering thread in a native event loop may never pump our queue.
+        node->owner = nullptr;
     }
     dn2cpp_gc_store_ref(&c->task->scheduler, scheduler);
     c->task->startKind = DN2CPP_TASK_ORIGIN_ACTIVE_CONTINUATION;
@@ -7776,6 +7793,11 @@ static uint64_t dn2cpp_cont_with_invoke(Dn2CppObject* state)
 
 static void dn2cpp_cont_with_run(void* state)
 {
+    struct DepthScope
+    {
+        DepthScope() { ++t_cont_with_depth; }
+        ~DepthScope() { --t_cont_with_depth; }
+    } depth;
     auto* c = static_cast<Dn2CppContWith*>(state);
     c->task->execution.fetch_or(DN2CPP_TASK_INVOKED);
     auto* source = c->task->cancellationSource.load(std::memory_order_acquire);
@@ -8124,17 +8146,6 @@ void dn2cpp_task_throw_async(Dn2CppObject* exc, Dn2CppObject* /*syncCtx*/)
     del->method = reinterpret_cast<void*>(&dn2cpp_rethrow_thunk);
     del->prev = nullptr;
     dn2cpp_threadpool_queue(del, nullptr);
-}
-
-// A context-backed scheduler must dispatch through the installed context's Post.
-Dn2CppObject* dn2cpp_taskscheduler_from_sync_ctx()
-{
-    if (dn2cpp_sync_ctx_get() == nullptr)
-        dn2cpp_throw_invalid_operation_msg(
-            "The current SynchronizationContext may not be used as a TaskScheduler.");
-    dn2cpp_throw_not_supported_msg(
-        "TaskScheduler.FromCurrentSynchronizationContext: dn2cpp treats a TaskScheduler as "
-        "a scheduling hint only and cannot wrap the installed SynchronizationContext.");
 }
 
 // ===== IValueTaskSource-backed ValueTask bridge ==============================

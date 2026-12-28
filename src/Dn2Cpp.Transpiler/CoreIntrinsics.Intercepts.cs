@@ -3980,7 +3980,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Reflection.RuntimeCustomAttributeData",
             extra: IsAttributeArgumentsGetter),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Threading.Tasks.TaskScheduler",
-            extra: static m => IsTaskSchedulerPoolSlot(m) || IsTaskSchedulerExecute(m)),
+            extra: static m => IsTaskSchedulerPoolSlot(m) || IsTaskSchedulerExecute(m) || IsTaskSchedulerContextFactory(m)),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Retained, typeGate: "System.Threading.Tasks.TaskFactory",
             nameGate: "FromAsync", extra: static m => m.DeclaringClass.GenericArity == 0 && IsTaskFactoryApmBody(m)
                 && m.Module.Reader.GetMethodDefinition(m.Handle).GetGenericParameters().Count == 0),

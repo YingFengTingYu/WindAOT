@@ -242,7 +242,7 @@ internal static partial class CoreIntrinsics
 
     internal static bool IsTaskManagedForwarder(MethodInfo method) =>
         IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
-        || IsTaskSchedulerPoolSlot(method) || IsTaskSchedulerExecute(method)
+        || IsTaskSchedulerPoolSlot(method) || IsTaskSchedulerExecute(method) || IsTaskSchedulerContextFactory(method)
         || ClassifyTaskLifecycle(method).IsManagedForwarder;
 
     internal static bool IsNativeTaskOperation(MethodInfo method) =>

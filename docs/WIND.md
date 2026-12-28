@@ -154,6 +154,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `FactoryDefaults` 检查自定义调度器、嵌套任务、`HideScheduler`、取消和派生类字段。该用例还会向 `UnobservedTaskException` 重复注册处理程序，逐次移除并显式发布测试事件。它没有测试终结器触发事件的时机。
 
+### 同步上下文与任务延续
+
+`TaskScheduler.FromCurrentSynchronizationContext()` 通过 CoreLib 创建绑定当前同步上下文的调度器。没有可用上下文时抛出 `InvalidOperationException`。跨线程提交的任务调用目标上下文的 `Post`，同一上下文内可按调度器规则直接执行。`SchedulerContexts` 验证实际执行线程、调度器身份和对应的 CoreLib 方法体。
+
+使用默认调度器的 `ContinueWith` 可以在完成前序任务的线程上执行请求了 `ExecuteSynchronously` 的延续。已注册的延续遵守前序任务的 `RunContinuationsAsynchronously` 选项。运行库限制同步嵌套深度，普通线程上超出限制的工作交给队列处理。`TaskContracts` 验证注册线程不主动取任务时的交付、嵌套等待和深层延续。
+
 ### 执行上下文
 
 `ExecutionContext.Capture`、`Run`、`Restore`、流动抑制和 `AsyncLocal<T>` 的映射与通知使用 CoreLib 的 IL。运行时在创建委托任务、注册延续、启动线程和提交工作项时记录相应的上下文。`ConfigureAwait(false)` 可以改变恢复任务的位置，`AsyncLocal<T>` 的值仍然随异步方法恢复。线程池和取消注册的 `Unsafe` 入口不主动捕获调用方的执行上下文。

@@ -1127,12 +1127,6 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.Tasks.TaskScheduler", "get_Current"):
                 Push(StackKind.Ref, "Dn2CppObject*", "dn2cpp_taskscheduler_current()");
                 return true;
-            // TaskScheduler.FromCurrentSynchronizationContext — always throws: .NET's
-            // own InvalidOperationException with no installed context, NotSupported
-            // with one (the hint-only sentinel cannot honor a context scheduler).
-            case ("System.Threading.Tasks.TaskScheduler", "FromCurrentSynchronizationContext"):
-                Push(StackKind.Ref, "Dn2CppObject*", "dn2cpp_taskscheduler_from_sync_ctx()");
-                return true;
             // TaskFactory<TResult>'s own StartNew(Func<TResult>[, ...]) and
             // StartNew(Func<object?, TResult>, object?[, ...]) share the Action forms' key
             // and produce their result as StartNew<TResult> does.
@@ -1488,8 +1482,12 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.Tasks.Task", "get_ExecutingTaskScheduler") when CoreIntrinsics.IsTaskSchedulerExecute(Method):
                 Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_task_executing_scheduler((Dn2CppTask*)({Pop().Expr}))");
                 return true;
-            case ("System.Threading.Tasks.Task", "ExecuteEntry") when CoreIntrinsics.IsTaskSchedulerExecute(Method):
-                Push(StackKind.I4, "int32_t", $"dn2cpp_task_execute_entry((Dn2CppTask*)({Pop().Expr}))");
+            // Both TryExecuteTask and SynchronizationContextTaskScheduler's posted
+            // callback enter the same task. ExecuteEntry claims its delegate once.
+            case ("System.Threading.Tasks.Task", "ExecuteEntry") when Method.Module.AssemblyName == "System.Private.CoreLib"
+                && sig.Header.RawValue == 0x20 && sig.ParameterTypes.Length == 0
+                && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }:
+                Push(StackKind.I4, "int32_t", $"dn2cpp_task_execute_entry(dn2cpp_null_check((Dn2CppTask*)({Pop().Expr})))");
                 return true;
             case ("System.Threading.Tasks.Task", "get_CurrentId") when sig.Header.RawValue == 0
                 && sig.ParameterTypes.Length == 0

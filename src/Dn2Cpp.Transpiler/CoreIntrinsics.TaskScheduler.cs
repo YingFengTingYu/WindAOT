@@ -6,7 +6,11 @@ namespace Dn2Cpp;
 internal static partial class CoreIntrinsics
 {
     internal static bool IsTaskSchedulerMemberName(string? owner, string name) =>
-        owner == "System.Threading.Tasks.TaskScheduler" && name is "TryRunInline" or "InternalQueueTask" or "get_Id" or "get_MaximumConcurrencyLevel" or "TryDequeue" or "TryExecuteTask";
+        owner == "System.Threading.Tasks.TaskScheduler" && name is "TryRunInline" or "InternalQueueTask" or "get_Id"
+            or "get_MaximumConcurrencyLevel" or "TryDequeue" or "TryExecuteTask" or "FromCurrentSynchronizationContext";
+
+    internal static bool IsTaskSchedulerContextFactory(MethodInfo method) =>
+        method.Name == "FromCurrentSynchronizationContext" && IsTaskSchedulerMember(method);
 
     internal static bool IsTaskSchedulerId(MethodInfo method) =>
         method.Name == "get_Id" && IsTaskSchedulerOperation(method);
@@ -30,7 +34,7 @@ internal static partial class CoreIntrinsics
         method.Name == "TryExecuteTask" && IsTaskSchedulerMember(method);
 
     internal static bool IsTaskSchedulerOperation(MethodInfo method) =>
-        method.Name is not ("TryDequeue" or "TryExecuteTask" or "get_MaximumConcurrencyLevel") && IsTaskSchedulerMember(method);
+        method.Name is "TryRunInline" or "InternalQueueTask" or "get_Id" && IsTaskSchedulerMember(method);
 
     internal static bool IsTaskSchedulerMember(MethodInfo method)
     {
@@ -43,6 +47,7 @@ internal static partial class CoreIntrinsics
             || method.Context.TypeArgs.Length != 0 || method.Context.MethodArgs.Length != 0
             || method.Attributes != (method.Name switch
             {
+                "FromCurrentSynchronizationContext" => MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig,
                 "get_MaximumConcurrencyLevel" => MethodAttributes.Public | MethodAttributes.HideBySig
                     | MethodAttributes.SpecialName | MethodAttributes.Virtual | MethodAttributes.NewSlot,
                 "get_Id" => MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName,
@@ -68,6 +73,10 @@ internal static partial class CoreIntrinsics
 
     internal static bool IsTaskSchedulerOperationSignature(string name, BlobReader blob)
     {
+        if (name == "FromCurrentSynchronizationContext")
+            return blob.RemainingBytes >= 4 && blob.ReadByte() == 0 && blob.ReadByte() == 0 && blob.ReadByte() == 0x12
+                && blob.TryReadCompressedInteger(out int result) && (result >> 2) != 0 && (result & 3) <= 1
+                && blob.RemainingBytes == 0;
         if (name is "get_Id" or "get_MaximumConcurrencyLevel")
             return blob.RemainingBytes == 3 && blob.ReadByte() == 0x20 && blob.ReadByte() == 0
                 && blob.ReadByte() == (byte)SignatureTypeCode.Int32;
@@ -84,6 +93,11 @@ internal static partial class CoreIntrinsics
 
     internal static bool IsTaskSchedulerOperationDecodedSignature(MethodInfo method, MethodSignature<TypeDesc> signature)
     {
+        if (method.Name == "FromCurrentSynchronizationContext")
+            return signature.Header.RawValue == 0 && signature.GenericParameterCount == 0
+                && signature.RequiredParameterCount == 0 && signature.ParameterTypes.Length == 0
+                && signature.ReturnType is { Kind: TypeKind.Class, IsCanonPlaceholder: false, Class: { } result }
+                && result == method.DeclaringClass;
         if (method.Name is "get_Id" or "get_MaximumConcurrencyLevel")
             return signature.Header.RawValue == 0x20 && signature.GenericParameterCount == 0
                 && signature.RequiredParameterCount == 0 && signature.ParameterTypes.Length == 0

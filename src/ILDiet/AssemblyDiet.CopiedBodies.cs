@@ -599,7 +599,7 @@ internal sealed partial class AssemblyDiet
             traverse = true;
         else if (owner == "System.Threading.Tasks.TaskScheduler" && method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
             && method.Name is "add_UnobservedTaskException" or "remove_UnobservedTaskException" or "PublishUnobservedTaskException"
-                or "get_MaximumConcurrencyLevel")
+                or "get_MaximumConcurrencyLevel" or "FromCurrentSynchronizationContext")
             traverse = true;
         else if (CoreIntrinsicTypeMaps.IsStringSequenceJoin(owner, method.Name) && method.GenericParameters.Count == 1)
             traverse = true;

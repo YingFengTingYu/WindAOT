@@ -884,7 +884,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -916,7 +916,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -946,6 +946,13 @@ $results = foreach ($name in $Cases) {
             $expected = @('GetSystemMaxDBCSCharSize','AllocCoTaskMem','ReAllocCoTaskMem','FreeCoTaskMem',
                 'AllocHGlobal','ReAllocHGlobal','FreeHGlobal','StringToHGlobalUni','StringToCoTaskMemUTF8',
                 'ZeroFreeCoTaskMemUnicode') | ForEach-Object { "System.Runtime.InteropServices.Marshal::$_" }
+        } elseif ($name -eq 'SchedulerContexts') {
+            $expected = @(
+                'System.Threading.Tasks.TaskScheduler::FromCurrentSynchronizationContext',
+                'System.Threading.Tasks.SynchronizationContextTaskScheduler::.ctor',
+                'System.Threading.Tasks.SynchronizationContextTaskScheduler::QueueTask',
+                'System.Threading.Tasks.SynchronizationContextTaskScheduler::TryExecuteTaskInline',
+                'System.Threading.Tasks.SynchronizationContextTaskScheduler::get_MaximumConcurrencyLevel')
         } elseif ($name -eq 'BoxedDates') {
             $expected = @('System.DateTime::ToString','System.Globalization.DateTimeFormatInfo::GetInstance')
             if (@($actual | Where-Object { $_ -eq 'System.DateTime::TryFormat' }).Count -lt 2) {

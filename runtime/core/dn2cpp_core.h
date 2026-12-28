@@ -7021,8 +7021,8 @@ void dn2cpp_task_run_synchronously(Dn2CppTask* t, Dn2CppObject* scheduler, const
 // ---- Task.ContinueWith --------------------------------------------------------
 // Register a continuation on `t` and return the continuation task: once `t`
 // settles, the delegate runs with the settled antecedent as its argument (plus
-// `state` for the Action<Task, object?> form) on the registering thread's
-// scheduler, and its result settles the returned task (a thrown managed
+// `state` for the Action<Task, object?> form) on the selected scheduler,
+// and its result settles the returned task (a thrown managed
 // exception settles it FAULTED). `kind` picks how the delegate is invoked and
 // how its return value packs into the 8-byte result slot, fixed at the call
 // site exactly like dn2cpp_task_run_*'s result kinds.
@@ -7037,10 +7037,9 @@ enum
     DN2CPP_CONTWITH_REF = 6,
     DN2CPP_CONTWITH_STRUCT = 7,     // Func<Task, TStruct> (uses `invokeStruct`)
 };
-// `options` carries the caller's TaskContinuationOptions verbatim; only its three FILTER
-// bits (NotOnRanToCompletion / NotOnFaulted / NotOnCanceled — the OnlyOn* names are pairs
-// of those) are read, and a continuation they exclude settles CANCELED rather than running,
-// which is what .NET does. Pass 0 for the overloads that take no options.
+// `options` carries the caller's TaskContinuationOptions verbatim. A filter
+// mismatch cancels the continuation. ExecuteSynchronously requests inline
+// execution if the scheduler and antecedent permit it.
 Dn2CppTask* dn2cpp_task_continue_with(Dn2CppTask* t, Dn2CppObject* del, Dn2CppObject* state,
                                      int32_t kind, int32_t options, Dn2CppCancelSource* source = nullptr,
                                      Dn2CppTaskDispatch dispatch = {});
@@ -9018,7 +9017,7 @@ struct Dn2CppCont
     bool capturedContext;
     Dn2CppResumeMode resumeMode;
     uint8_t workerDispatch; // per notification, since Release can complete different kinds of waits
-    bool shareTaskAwait; // an ordinary owner's context-free Task await may also run on the pool
+    bool shareTaskAwait; // unbound Task awaits and default continuations can also run on the pool
 };
 
 // The not-yet-started work of a cold task (`new Task(...)`): the delegate, its
@@ -9388,10 +9387,6 @@ inline void dn2cpp_task_throw_if_faulted(Dn2CppTask* t)
 // unhandled exception on the worker pool (crashing the process, as .NET does). The
 // SynchronizationContext is not honored.
 void dn2cpp_task_throw_async(Dn2CppObject* exc, Dn2CppObject* syncCtx);
-// TaskScheduler.FromCurrentSynchronizationContext: always throws — .NET's own
-// InvalidOperationException with no installed context, NotSupportedException with
-// one (a hint-only TaskScheduler cannot honor a context-wrapping scheduler).
-[[noreturn]] Dn2CppObject* dn2cpp_taskscheduler_from_sync_ctx();
 // Task.get_Exception: non-null for FAULTED only — the fault wrapped in an
 // AggregateException, minted on first access and cached (identity-stable across
 // reads). CANCELED answers null, matching real .NET. The bare `->exception` is
