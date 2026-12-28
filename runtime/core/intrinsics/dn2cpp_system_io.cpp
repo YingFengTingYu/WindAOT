@@ -23,6 +23,10 @@
 #include <cstring>    // std::memcpy / std::strlen
 #include <memory>     // Close the stream if encoding or writing throws.
 #include <cstdio>     // File read/write (fopen/fread/fwrite/fclose)
+#if defined(__linux__)
+#include <mutex>
+#include <unistd.h> // environ
+#endif
 #include <cerrno>     // errno / ENOENT / EACCES / EISDIR (preserved across the PAL fs calls)
 #if defined(_WIN32)
 #include <windows.h>  // GetFullPathNameW/GetLongPathNameW — Windows Path.GetFullPath (drive/UNC-aware, 8.3 expansion); winreg.h — Environment's User/Machine registry read
@@ -781,6 +785,106 @@ int32_t dn2cpp_env_is_64_bit_os()
 #endif
 }
 
+#if defined(__linux__)
+
+// The Unix CoreLib QCalls expose nul-terminated UTF-16 data, including
+// Win32-style error numbers for the library-generated last-error stub.
+static std::mutex& dn2cpp_environment_lock()
+{
+    static auto& lock = dn2cpp_never_destroyed<std::mutex>();
+    return lock;
+}
+
+static std::string dn2cpp_environment_utf8(const char16_t* text)
+{
+    size_t length = std::char_traits<char16_t>::length(text);
+    if (length > INT32_MAX) throw std::bad_alloc();
+    int32_t n = static_cast<int32_t>(length);
+    int32_t bytes = dn2cpp_utf16_to_utf8(text, n, nullptr, 0);
+    if (bytes < 0) throw std::bad_alloc();
+    std::string result(static_cast<size_t>(bytes), '\0');
+    if (bytes) dn2cpp_utf16_to_utf8(text, n, &result[0], bytes);
+    return result;
+}
+
+char16_t* dn2cpp_env_block()
+{
+    try
+    {
+        std::vector<char> bytes;
+        {
+            std::lock_guard<std::mutex> lock(dn2cpp_environment_lock());
+            for (char** p = ::environ; p && *p; ++p)
+            {
+                size_t n = std::strlen(*p) + 1;
+                if (n > INT32_MAX - bytes.size()) return nullptr;
+                bytes.insert(bytes.end(), *p, *p + n);
+            }
+        }
+        // Include one extra empty entry. CoreLib owns enumeration and
+        // separator parsing, and calls FreeEnvironmentStringsW in finally.
+        if (bytes.size() > SIZE_MAX / sizeof(char16_t) - 2) return nullptr;
+        auto* data = static_cast<char16_t*>(std::malloc((bytes.size() + 2) * sizeof(char16_t)));
+        if (!data) return nullptr;
+        int32_t n = dn2cpp_utf8_to_utf16(bytes.data(), static_cast<int32_t>(bytes.size()), data);
+        data[n] = data[n + 1] = 0;
+        return data;
+    }
+    catch (const std::bad_alloc&) { return nullptr; }
+}
+
+int32_t dn2cpp_env_free_block(void* data)
+{
+    std::free(data);
+    return 1;
+}
+
+int32_t dn2cpp_env_set_wide(const char16_t* name, const char16_t* value)
+{
+    if (!name) { errno = 87; return 0; }
+    try
+    {
+        std::string key = dn2cpp_environment_utf8(name);
+        std::string data = value ? dn2cpp_environment_utf8(value) : std::string();
+        std::lock_guard<std::mutex> lock(dn2cpp_environment_lock());
+        int rc = value ? ::setenv(key.c_str(), data.c_str(), 1) : ::unsetenv(key.c_str());
+        if (rc == 0) { errno = 0; return 1; }
+        errno = errno == ENOMEM ? 8 : 87;
+    }
+    catch (const std::bad_alloc&) { errno = 8; }
+    return 0;
+}
+
+uint32_t dn2cpp_env_get_wide(const char16_t* name, char16_t* output, uint32_t capacity)
+{
+    if (!name) { errno = 87; return 0; }
+    try
+    {
+        std::string key = dn2cpp_environment_utf8(name);
+        std::lock_guard<std::mutex> lock(dn2cpp_environment_lock());
+        const char* data = std::getenv(key.c_str());
+        if (!data) { errno = 203; return 0; }
+        size_t length = std::strlen(data);
+        if (length > INT32_MAX) { errno = 8; return 0; }
+        int32_t n = static_cast<int32_t>(length);
+        uint32_t size = static_cast<uint32_t>(dn2cpp_utf8_to_utf16(data, n, nullptr));
+        if (!output || capacity <= size) return size + 1;
+        if (length < capacity)
+            dn2cpp_utf8_to_utf16(data, n, output);
+        else
+        {
+            std::vector<char16_t> scratch(length + 1);
+            dn2cpp_utf8_to_utf16(data, n, scratch.data());
+            std::memcpy(output, scratch.data(), size * sizeof(char16_t));
+        }
+        output[size] = 0;
+        errno = 0;
+        return size;
+    }
+    catch (const std::bad_alloc&) { errno = 8; return 0; }
+}
+#endif
+
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name)
 {
 #if defined(_WIN32)
@@ -799,9 +903,20 @@ Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name)
     }
 #else
     std::string n = dn2cpp_path_to_utf8(name, "variable");
+#if defined(__linux__)
+    std::string value;
+    {
+        std::lock_guard<std::mutex> lock(dn2cpp_environment_lock());
+        const char* data = dn2cpp_pal_getenv(n.c_str());
+        if (!data) return nullptr;
+        value = data;
+    }
+    return dn2cpp_string_from_utf8(value.c_str(), static_cast<int32_t>(value.size()));
+#else
     const char* v = dn2cpp_pal_getenv(n.c_str());
-    if (v == nullptr) return nullptr; // .NET: null when the variable is unset
+    if (v == nullptr) return nullptr;
     return dn2cpp_string_from_utf8(v, static_cast<int32_t>(std::strlen(v)));
+#endif
 #endif
 }
 

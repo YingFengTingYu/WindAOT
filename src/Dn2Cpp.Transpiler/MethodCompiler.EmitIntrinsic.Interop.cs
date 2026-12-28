@@ -1766,7 +1766,7 @@ internal sealed partial class MethodCompiler
     /// in Compilation.ResolveCallTarget.
     /// <list type="bullet">
     /// <item><c>Environment.GetEnvironmentVariableCore_NoArrayPool(string)</c> →
-    /// dn2cpp_env_get_variable (the same helper as GetEnvironmentVariable);</item>
+    /// the original bounded CoreLib read on Linux, dn2cpp_env_get_variable elsewhere.</item>
     /// <item><c>Environment.get_TickCount64</c> → dn2cpp_tickcount64 (monotonic
     /// milliseconds). The int TickCount getter is plain IL over this and transpiles;</item>
     /// <item><c>Utilities.GetMemoryPressure</c> → Low (0). The real body reads
@@ -1786,6 +1786,7 @@ internal sealed partial class MethodCompiler
             case ("System.Environment", "GetEnvironmentVariableCore_NoArrayPool")
                 when callee.IsStatic && callee.Signature.ParameterTypes is [{ IsString: true }]:
             {
+                if (Comp.TargetsLinux) return EmitLinuxEnvironmentGetter(callee.Name);
                 var nm = Pop();
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_env_get_variable({Cast(nm, "Dn2CppString*")})");
                 return true;
@@ -2535,13 +2536,8 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
-    /// <summary>System.Environment — GetEnvironmentVariable (null when unset), the
-    /// CurrentDirectory get/set accessors and ProcessPath lower to the dn2cpp_env_* /
-    /// dn2cpp_process_path helpers (getenv / getcwd / chdir / the PAL's executable-path
-    /// query; the real ProcessPath body is an Interop.Sys QCall). CommandLine /
-    /// GetCommandLineArgs / GetEnvironmentVariables cannot match a native build's command
-    /// line / full env against real .NET, so they return false → a hard
-    /// NotSupportedException (no silent carve-out).</summary>
+    /// <summary>Keep the Linux CoreLib environment reader and lower its QCalls.
+    /// The current directory and process image path use the native PAL.</summary>
     private bool TryEmitEnvironmentIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
@@ -2549,6 +2545,7 @@ internal sealed partial class MethodCompiler
         {
             case "GetEnvironmentVariable" when ps is [{ } p] && p.IsString:
             {
+                if (Comp.TargetsLinux) return EmitLinuxEnvironmentGetter(name);
                 var nm = Pop();
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_env_get_variable({Cast(nm, "Dn2CppString*")})");
                 return true;

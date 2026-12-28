@@ -109,6 +109,7 @@ internal sealed partial class MethodCompiler
         if (absentQCall && !callee.IsSynthetic && callee.Module == callee.DeclaringClass.Module
             && pinv.ReturnMarshalAs is null && pinv.ParamMarshalAs.Count == 0)
         {
+            if (TryEmitUnixEnvironment(callee, pinv)) return;
             if (TryEmitCcwImport(callee, pinv)) return;
             if (pinv.RawEntryPoint == "memset"
                 && CoreIntrinsics.IsCoreClrSpanMemset(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))

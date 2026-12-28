@@ -7973,6 +7973,12 @@ void        dn2cpp_http2_call_free(Dn2CppHttp2Call* c);
 // null when unset (matching .NET). CurrentDirectory get/set map to getcwd/chdir;
 // Directory.Exists is true only for a directory (false for missing/file/null).
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name);
+#if defined(__linux__)
+char16_t* dn2cpp_env_block();
+int32_t dn2cpp_env_free_block(void* data);
+int32_t dn2cpp_env_set_wide(const char16_t* name, const char16_t* value);
+uint32_t dn2cpp_env_get_wide(const char16_t* name, char16_t* output, uint32_t capacity);
+#endif
 Dn2CppString* dn2cpp_env_get_current_directory();
 // The CurrentDirectory setter, whose checks name `value`, and
 // Directory.SetCurrentDirectory, which refuses a null or empty `path` before handing
