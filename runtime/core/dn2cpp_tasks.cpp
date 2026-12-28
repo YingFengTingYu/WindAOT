@@ -3953,6 +3953,14 @@ void dn2cpp_tcs_set_from_task(Dn2CppTaskCompletionSource* source, Dn2CppTask* co
         dn2cpp_tcs_throw_settled();
 }
 
+// Each pending DisposeAsync owns an independent promise. The executing
+// registration keeps the whole list reachable through GC-scanned storage.
+struct Dn2CppCancelWaiter
+{
+    Dn2CppTask* task;
+    Dn2CppCancelWaiter* next;
+};
+
 // One registration node on a source's LIFO list. A node is exactly one kind: a bound
 // Task.Delay (task != null), a no-arg Action callback (callback != null), a state-carrying
 // Action<object> callback (stateCallback != null, invoked with `state`), a state-AND-token
@@ -3975,6 +3983,7 @@ struct Dn2CppCancelReg
     Dn2CppObject* state;         // the object threaded to state/tokenCallback; may be null
     Dn2CppCancelSource* child;   // non-null: a LINKED source to cancel on Cancel()
     Dn2CppCancelReg* next;
+    Dn2CppCancelWaiter* waiters; // protected by g_cts_mtx
 };
 
 // Serializes transitions of the event, registrations, cancellation and timer on each
@@ -4115,6 +4124,29 @@ struct Dn2CppCancelSend : Dn2CppObject
 
 static std::condition_variable& g_cts_send_done = dn2cpp_never_destroyed<std::condition_variable>();
 
+// Both callback guards release on normal return and on exception. Dispose
+// observes the invocation ending, irrespective of the outcome of Cancel.
+static void dn2cpp_ctr_end_invocation(Dn2CppCancelReg* reg)
+{
+    Dn2CppCancelWaiter* waiters;
+    {
+        std::lock_guard<std::mutex> lock(g_cts_mtx);
+        if (reg->send)
+            dn2cpp_gc_store_ref(&reg->state, static_cast<Dn2CppObject*>(nullptr));
+        else
+            reg->invoking = 0;
+        waiters = reg->waiters;
+        dn2cpp_gc_store_ref(&reg->waiters, static_cast<Dn2CppCancelWaiter*>(nullptr));
+    }
+    g_cts_send_done.notify_all();
+    // A continuation can wait on another disposal or reenter the source.
+    // Publish every status before running any continuation, outside g_cts_mtx.
+    Dn2CppCont* ready = nullptr;
+    for (auto* w = waiters; w != nullptr; w = w->next)
+        dn2cpp_task_try_set_result_deferred(w->task, 0, &ready);
+    dn2cpp_task_dispatch_deferred(ready);
+}
+
 static void dn2cpp_cts_sent(Dn2CppObject* target, Dn2CppObject* state)
 {
     // A custom context receives both arguments and can pass a different
@@ -4150,14 +4182,7 @@ static void dn2cpp_cts_dispatch_send(Dn2CppCancelReg* reg)
     struct Release
     {
         Dn2CppCancelReg* reg;
-        ~Release()
-        {
-            {
-                std::lock_guard<std::mutex> lk(g_cts_mtx);
-                dn2cpp_gc_store_ref(&reg->state, static_cast<Dn2CppObject*>(nullptr));
-            }
-            g_cts_send_done.notify_all();
-        }
+        ~Release() { dn2cpp_ctr_end_invocation(reg); }
     } release{reg};
     auto* context = send->context;
     if (send->slot < 0 || send->delegateType == nullptr || context->type->vtable == nullptr ||
@@ -4252,12 +4277,7 @@ struct Dn2CppCancellationInvocation
     Dn2CppCancelReg* registration;
     ~Dn2CppCancellationInvocation()
     {
-        if (registration == nullptr) return;
-        {
-            std::lock_guard<std::mutex> lock(g_cts_mtx);
-            registration->invoking = 0;
-        }
-        g_cts_send_done.notify_all();
+        if (registration != nullptr) dn2cpp_ctr_end_invocation(registration);
     }
 };
 
@@ -4605,25 +4625,49 @@ int32_t dn2cpp_ctr_unregister(Dn2CppCancelReg* reg)
     return 0;
 }
 
+static bool dn2cpp_ctr_wait_required_locked(Dn2CppCancelReg* reg, bool asynchronous)
+{
+    if (!reg->send)
+        return reg->invoking != 0 && reg->invoking != reinterpret_cast<uintptr_t>(&t_dn2cpp_cts_owner);
+    auto* send = static_cast<Dn2CppCancelSend*>(reg->state);
+    auto self = std::this_thread::get_id();
+    if (send == nullptr || self == send->executor) return false;
+    // The BCL's executing thread changes when Send invokes the callback.
+    // After a thread hop, the sender's DisposeAsync stays pending until Send returns.
+    // Blocking the sender in synchronous Dispose would prevent Send returning.
+    return self != send->sender || (asynchronous && send->executor != std::thread::id{});
+}
+
 void dn2cpp_cts_unregister(Dn2CppCancelReg* reg)
 {
     if (dn2cpp_ctr_unregister(reg) || reg == nullptr) return;
-    if (!reg->send)
+    std::unique_lock<std::mutex> lock(g_cts_mtx);
+    while (dn2cpp_ctr_wait_required_locked(reg, false))
+        g_cts_send_done.wait(lock);
+}
+
+Dn2CppTaskAwaiter dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg)
+{
+    if (reg == nullptr || dn2cpp_ctr_unregister(reg)) return {nullptr};
     {
-        std::unique_lock<std::mutex> lock(g_cts_mtx);
-        while (reg->invoking != 0 && reg->invoking != reinterpret_cast<uintptr_t>(&t_dn2cpp_cts_owner))
-            g_cts_send_done.wait(lock);
-        return;
+        std::lock_guard<std::mutex> lock(g_cts_mtx);
+        if (!dn2cpp_ctr_wait_required_locked(reg, true)) return {nullptr};
     }
-    // Dispose waits for an already claimed callback. Reentrant disposal by
-    // the Send override or by its marshaled callback cannot wait for itself.
-    std::unique_lock<std::mutex> lk(g_cts_mtx);
-    while (auto* send = static_cast<Dn2CppCancelSend*>(reg->state))
+    auto* waiter = static_cast<Dn2CppCancelWaiter*>(dn2cpp_alloc(sizeof(Dn2CppCancelWaiter)));
+    auto* task = dn2cpp_task_alloc();
+    // Only continuations need a worker. The callback exit itself completes
+    // the promise, even when every pool thread is occupied by cancellation.
+    task->workerDispatch = DN2CPP_WORKER_UNBOUND | DN2CPP_WORKER_CAPTURED;
+    dn2cpp_gc_store_ref(&waiter->task, task);
     {
-        auto self = std::this_thread::get_id();
-        if (self == send->sender || self == send->executor) return;
-        g_cts_send_done.wait(lk);
+        // Allocation was outside the lock. Recheck before linking so an
+        // intervening callback exit cannot strand this waiter.
+        std::lock_guard<std::mutex> lock(g_cts_mtx);
+        if (!dn2cpp_ctr_wait_required_locked(reg, true)) return {nullptr};
+        dn2cpp_gc_store_ref(&waiter->next, reg->waiters);
+        dn2cpp_gc_store_ref(&reg->waiters, waiter);
     }
+    return {task};
 }
 
 Dn2CppCancelToken dn2cpp_ctr_token(Dn2CppCancelReg* reg)

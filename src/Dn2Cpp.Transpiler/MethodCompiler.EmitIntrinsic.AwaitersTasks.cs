@@ -762,6 +762,15 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            case ("System.Threading.CancellationTokenRegistration", "DisposeAsync")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType.Class?.FullName == "System.Threading.Tasks.ValueTask":
+            {
+                var t = Pop();
+                Push(StackKind.Struct, "Dn2CppTaskAwaiter",
+                    $"dn2cpp_ctr_dispose_async(*((Dn2CppCancelReg**)({t.Expr})))");
+                return true;
+            }
             case ("System.Threading.CancellationTokenRegistration", "get_Token"):
             {
                 var t = Pop(); // ref this (Dn2CppCancelReg* value)

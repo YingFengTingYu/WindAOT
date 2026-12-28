@@ -9709,9 +9709,10 @@ Dn2CppCancelReg* dn2cpp_cts_register_state_token(Dn2CppCancelSource* src, Dn2Cpp
                                                 Dn2CppObject* state, bool flow = true);
 // Invoke an Action<object, CancellationToken> delegate chain with (state, token).
 void dn2cpp_tokenthread_invoke(Dn2CppObject* del, Dn2CppObject* arg, Dn2CppCancelToken tok);
-// Detach a still-pending callback registration (CancellationTokenRegistration
-// .Dispose). A no-op if the registration already fired or was detached.
+// Dispose and DisposeAsync detach a pending registration, or wait for an
+// executing callback on another thread. Unregister only attempts detachment.
 void dn2cpp_cts_unregister(Dn2CppCancelReg* reg);
+Dn2CppTaskAwaiter dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg);
 int32_t dn2cpp_ctr_unregister(Dn2CppCancelReg* reg);
 // The token associated with a registration remains observable after the callback fires
 // or Dispose detaches it. A default registration returns CancellationToken.None.

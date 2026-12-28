@@ -28,7 +28,7 @@ internal sealed partial class Compilation
 
     private bool RegistrationInterface(ClassInfo receiver, ClassInfo itf) =>
         IsCancellationRegistration(receiver) && itf.Module == receiver.Module
-        && (itf.FullName == "System.IDisposable"
+        && (itf.FullName is "System.IDisposable" or "System.IAsyncDisposable"
             || GenericDefFullName(itf) == "System.IEquatable"
                 && itf.Context.TypeArgs is [{ Class: { } argument }] && argument == receiver);
 
