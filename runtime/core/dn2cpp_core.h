@@ -9987,6 +9987,10 @@ struct Dn2CppIntegerFormats
     Dn2CppString* (*FormatUInt64)(uint64_t, Dn2CppString*, Dn2CppObject*);
 };
 extern Dn2CppIntegerFormats dn2cpp_integer_formats;
+using Dn2CppFormatR4 = Dn2CppString* (*)(float, Dn2CppString*, const Dn2CppNumberFormatInfo*);
+using Dn2CppFormatR8 = Dn2CppString* (*)(double, Dn2CppString*, const Dn2CppNumberFormatInfo*);
+extern Dn2CppFormatR4 dn2cpp_number_format_r4;
+extern Dn2CppFormatR8 dn2cpp_number_format_r8;
 
 // Returns nullptr for a nonnumeric box; numeric default and explicit formats
 // use the same provider consumption rules as direct numeric calls.

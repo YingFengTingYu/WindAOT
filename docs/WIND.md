@@ -200,6 +200,10 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 带格式字符串的 8、16、32 和 64 位整数转换使用 CoreLib 的 `System.Number` 方法。`TryFormat` 分别实例化 UTF-16 和 UTF-8 入口。窄整数按原始宽度读取，有符号数在二进制和十六进制输出时使用对应的位掩码。`IntegerFormats` 验证直接调用、泛型约束、装箱、进制、区域设置和精度边界。`NumericFactories` 还检查 `BigInteger` 与 `Int32` 使用各自程序集内的异常辅助方法。无格式的默认整数输出仍走原有快速路径。
 
+`Single` 和 `Double` 的显式格式字符串交给 CoreLib 的 `Number.FormatFloat`。直接或受约束的 `TryFormat` 调用使用 `Number.TryFormatFloat` 将结果写入 UTF-16 或 UTF-8 缓冲区。先读接收者，再调用格式提供器，避免用户回调改变原值。装箱和复合格式的桥接路径仍可能创建临时字符串。
+
+`FloatingFormats` 检查标准与自定义格式、无效格式、负零、极值、非正规数、NaN 和无穷大。传入 `--sweep` 可扩展位型样本。`FloatingSpanFormats` 另测多字节符号、切片边界、短缓冲区和回调重入。传入 `--alloc` 可查看预热后当前线程的分配计数，结果仅适用于该循环。
+
 ### 执行上下文
 
 `ExecutionContext.Capture`、`Run`、`Restore`、流动抑制和 `AsyncLocal<T>` 的映射与通知使用 CoreLib 的 IL。运行时在创建委托任务、注册延续、启动线程和提交工作项时记录相应的上下文。`ConfigureAwait(false)` 可以改变恢复任务的位置，`AsyncLocal<T>` 的值仍然随异步方法恢复。线程池和取消注册的 `Unsafe` 入口不主动捕获调用方的执行上下文。

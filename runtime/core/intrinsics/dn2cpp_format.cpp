@@ -1196,9 +1196,14 @@ Dn2CppString* dn2cpp_format_decimal_standard_c(const char* digits, int32_t count
     return neg ? dn2cpp_string_concat2(nfi->negativeSign, result) : result;
 }
 
+Dn2CppFormatR4 dn2cpp_number_format_r4 = nullptr;
+Dn2CppFormatR8 dn2cpp_number_format_r8 = nullptr;
+
 Dn2CppString* dn2cpp_format_r8_c(double v, Dn2CppString* fmt, const Dn2CppNumberFormatInfo* nfi)
 {
     nfi = dn2cpp_nfi_or_current(nfi);
+    if (fmt != nullptr && fmt->length > 0 && dn2cpp_number_format_r8 != nullptr)
+        return dn2cpp_number_format_r8(v, fmt, nfi);
     if (!dn2cpp_is_standard_fmt(fmt))
         return dn2cpp_format_custom_real(v, 15, fmt, nfi);
     char letter;
@@ -1297,6 +1302,8 @@ Dn2CppString* dn2cpp_format_r8(double v, Dn2CppString* fmt)
 // so they delegate to the double path.
 Dn2CppString* dn2cpp_format_r4_c(float v, Dn2CppString* fmt, const Dn2CppNumberFormatInfo* n)
 {
+    if (fmt != nullptr && fmt->length > 0 && dn2cpp_number_format_r4 != nullptr)
+        return dn2cpp_number_format_r4(v, fmt, dn2cpp_nfi_or_current(n));
     if (!dn2cpp_is_standard_fmt(fmt))
         return dn2cpp_format_custom_real(v, 7, fmt, n);
     char letter; int prec;

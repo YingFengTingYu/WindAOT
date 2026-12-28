@@ -3556,6 +3556,11 @@ internal sealed partial class CppEmitter
         }
         foreach (var formatter in _c.BoxedIntegerFormats)
             sb.AppendLine($"    dn2cpp_integer_formats.{formatter.Name} = &{formatter.Emittable.CppName};");
+        foreach (var (type, format) in _c.FloatFormats.OrderBy(p => p.Key))
+        {
+            string width = type == PrimitiveTypeCode.Single ? "r4" : "r8";
+            sb.AppendLine($"    dn2cpp_number_format_{width} = &{format.Emittable.CppName};");
+        }
         if (_c.DateToString is { } text)
             sb.AppendLine($"    dn2cpp_date_to_string = [](Dn2CppDateTime value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
         if (_c.DateToChars is { } chars)

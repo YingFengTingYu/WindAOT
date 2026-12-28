@@ -2244,7 +2244,7 @@ internal sealed partial class Compilation
         if (!_usedVirtualDecls.Add(decl))
             return;
         NoteDateTimeFormatSlot(decl);
-        NoteBoxedIntegerFormatting(decl);
+        NoteBoxedNumericFormatting(decl);
         // Casts and type tests need only the array relation, not the structural bodies.
         if (decl.DeclaringClass.IsInterface && IsArrayStructuralInterface(decl.DeclaringClass))
         {

@@ -530,83 +530,31 @@ internal sealed partial class MethodCompiler
                 return true;
             case ("System.Byte" or "System.SByte" or "System.Int16" or "System.UInt16"
                 or "System.Int32" or "System.UInt32" or "System.Int64" or "System.UInt64", "ToString")
-                when sig.Header.RawValue == 0x20 && sig.ReturnType.IsString
-                    && (sig.ParameterTypes is [{ IsString: true }] || IsFormatThenProvider(sig)
-                        && sig.ParameterTypes[1].Class?.Module.AssemblyName == "System.Private.CoreLib"):
+                when IsNumericStringFormat(sig):
                 EmitIntegerFormat(declType, sig, PrimitiveTypeCode.Void);
                 return true;
             case ("System.Byte" or "System.SByte" or "System.Int16" or "System.UInt16"
                 or "System.Int32" or "System.UInt32" or "System.Int64" or "System.UInt64", "TryFormat")
-                when sig.Header.RawValue == 0x20
-                    && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }
-                    && sig.ParameterTypes is [var dest, { Kind: TypeKind.ByRef,
-                        Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 } }, var format, var provider]
-                    && IsFormatProvider(provider) && provider.Class?.Module.AssemblyName == "System.Private.CoreLib"
-                    && IsReadOnlySpanChar(format) && format.Class?.Module == provider.Class.Module
-                    && dest.Class?.Module == provider.Class.Module
-                    && (IsSpanOfPrimitive(dest, PrimitiveTypeCode.Char) || IsSpanOfPrimitive(dest, PrimitiveTypeCode.Byte)):
-                EmitIntegerFormat(declType, sig, dest.Class!.Context.TypeArgs[0].Primitive);
+                when IsNumericTryFormat(sig):
+                EmitIntegerFormat(declType, sig, sig.ParameterTypes[0].Class!.Context.TypeArgs[0].Primitive);
                 return true;
-            case ("System.Double", "ToString") when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_format_r8({DerefReceiver("double")}, {fmt})");
+            case ("System.Double" or "System.Single", "ToString") when IsNumericStringFormat(sig):
+                EmitFloatFormat(declType, sig, PrimitiveTypeCode.Void);
                 return true;
-            }
-            case ("System.Single", "ToString") when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_format_r4({DerefReceiver("float")}, {fmt})");
+            case ("System.Double" or "System.Single", "TryFormat") when IsNumericTryFormat(sig):
+                EmitFloatFormat(declType, sig, sig.ParameterTypes[0].Class!.Context.TypeArgs[0].Primitive);
                 return true;
-            }
-            // Double/Single.TryFormat(Span<char> dest, out int charsWritten,
-            // ReadOnlySpan<char> format, IFormatProvider): render into the destination span
-            // (fits -> copy + count + true; too short -> false). An empty/default format
-            // takes the round-trip ToString (dn2cpp_float_to_string_c keeps float precision);
-            // a standard format string routes through the format helper, which throws loudly
-            // on one it does not cover. The provider routes to the *_c formatters like the
-            // ToString(provider) arms; null keeps .NET's null-provider rule (current culture).
-            case ("System.Double" or "System.Single", "TryFormat")
-                when sig.ParameterTypes is [var f0, { Kind: TypeKind.ByRef }, var f2, _]
-                    && (IsSpanOfPrimitive(f0, PrimitiveTypeCode.Char) || IsSpanOfPrimitive(f0, PrimitiveTypeCode.Byte))
-                    && IsReadOnlyCharSpan(f2):
-            {
-                bool isByte = IsSpanOfPrimitive(f0, PrimitiveTypeCode.Byte);
-                bool f32 = declType == "System.Single";
-                string prov = CastNumberFormatProvider(Pop());
-                string fmtSpan = SpanValue(Pop(), CppTypes.Of(sig.ParameterTypes[2]));
-                string wrote = Cast(Pop(), "int32_t*");
-                string dPtr = SpanPtr(Pop(), CppTypes.Of(sig.ParameterTypes[0]));
-                string vt = NewTemp(f32 ? "float" : "double");
-                Emit($"{vt} = {DerefReceiver(f32 ? "float" : "double")};");
-                string defExpr = f32 ? $"dn2cpp_float_to_string_c({vt}, {prov})" : $"dn2cpp_double_to_string_c({vt}, {prov})";
-                string fmtCall = f32 ? "dn2cpp_format_r4_c" : "dn2cpp_format_r8_c";
-                string sv = NewTemp("Dn2CppString*");
-                Emit($"{sv} = {fmtSpan}.f__length == 0 ? {defExpr} " +
-                     $": {fmtCall}({vt}, dn2cpp_string_from_chars((const char16_t*){fmtSpan}.f__reference, {fmtSpan}.f__length), {prov});");
-                if (isByte)
-                    Push(StackKind.I4, "int32_t",
-                        $"dn2cpp_string_try_copy_to_utf8_span({sv}, (uint8_t*){dPtr}->f__reference, {dPtr}->f__length, {wrote})");
-                else
-                    Push(StackKind.I4, "int32_t",
-                        $"dn2cpp_string_try_copy_to_span({sv}, (char16_t*){dPtr}->f__reference, {dPtr}->f__length, {wrote})");
-                return true;
-            }
             // ---- Culture-aware numeric ToString (IFormatProvider) overloads ----
             // A CultureInfo / NumberFormatInfo provider lowers to a
             // const Dn2CppNumberFormatInfo*; the *_c formatters take it. The
             // value-then-provider (ToString(provider)) and value-format-provider
             // (ToString(format, provider)) shapes both land here.
-            case ("System.Double", "ToString") when IsProviderOnly(sig):
+            case ("System.Double" or "System.Single", "ToString") when IsProviderOnly(sig):
             {
-                string prov = CastNumberFormatProvider(Pop());
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_double_to_string_c({DerefReceiver("double")}, {prov})");
-                return true;
-            }
-            case ("System.Single", "ToString") when IsProviderOnly(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_float_to_string_c({DerefReceiver("float")}, {prov})");
+                var provider = Pop();
+                string value = CaptureFloatReceiver(declType == "System.Single");
+                string function = declType == "System.Single" ? "dn2cpp_float_to_string_c" : "dn2cpp_double_to_string_c";
+                Push(StackKind.Ref, "Dn2CppString*", $"{function}({value}, {CastNumberFormatProvider(provider)})");
                 return true;
             }
             case ("System.Int32", "ToString") or ("System.UInt32", "ToString")
@@ -634,20 +582,6 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppString*",
                     signed ? $"dn2cpp_format_int_c({value}, {(declType == "System.SByte" ? 1 : 2)}, nullptr, ({value}) < 0 ? {prov} : nullptr)"
                         : $"dn2cpp_int_to_string((int32_t)({value}))");
-                return true;
-            }
-            case ("System.Double", "ToString") when IsFormatThenProvider(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_format_r8_c({DerefReceiver("double")}, {fmt}, {prov})");
-                return true;
-            }
-            case ("System.Single", "ToString") when IsFormatThenProvider(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_format_r4_c({DerefReceiver("float")}, {fmt}, {prov})");
                 return true;
             }
 
@@ -1663,6 +1597,56 @@ internal sealed partial class MethodCompiler
         && Comp.GenericDefFullName(cls) == "System.Span"
         && cls.Context.TypeArgs is [{ Kind: TypeKind.Primitive, Primitive: var p }]
         && p == elem;
+
+    private static bool IsNumericStringFormat(MethodSignature<TypeDesc> sig) =>
+        sig.Header.RawValue == 0x20 && sig.ReturnType.IsString
+        && (sig.ParameterTypes is [{ IsString: true }] || IsFormatThenProvider(sig)
+            && sig.ParameterTypes[1].Class?.Module.AssemblyName == "System.Private.CoreLib");
+
+    private bool IsNumericTryFormat(MethodSignature<TypeDesc> sig) =>
+        sig.Header.RawValue == 0x20
+        && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }
+        && sig.ParameterTypes is [var dest, { Kind: TypeKind.ByRef,
+            Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 } }, var format, var provider]
+        && IsFormatProvider(provider) && provider.Class?.Module.AssemblyName == "System.Private.CoreLib"
+        && IsReadOnlySpanChar(format) && format.Class?.Module == provider.Class.Module
+        && dest.Class?.Module == provider.Class.Module
+        && (IsSpanOfPrimitive(dest, PrimitiveTypeCode.Char) || IsSpanOfPrimitive(dest, PrimitiveTypeCode.Byte));
+
+    // Copy the receiver before GetInstance invokes a user provider. The
+    // provider can change the original field and C++11 arguments are unordered.
+    private string CaptureFloatReceiver(bool single)
+    {
+        string storage = single ? "float" : "double";
+        string value = NewTemp(storage);
+        Emit($"{value} = {DerefReceiver(storage)};");
+        return value;
+    }
+
+    private void EmitFloatFormat(string owner, MethodSignature<TypeDesc> sig, PrimitiveTypeCode dest)
+    {
+        bool single = owner == "System.Single";
+        var code = single ? PrimitiveTypeCode.Single : PrimitiveTypeCode.Double;
+        var ps = sig.ParameterTypes;
+        var provider = ps.Length == 1 ? null : Pop();
+        string format = Cast(Pop(), dest == PrimitiveTypeCode.Void ? "Dn2CppString*" : CppTypes.Of(ps[2]));
+        string info = provider is null ? "dn2cpp_nfi_or_current(nullptr)"
+            : $"dn2cpp_nfi_or_current({CastNumberFormatProvider(provider)})";
+        if (dest == PrimitiveTypeCode.Void)
+        {
+            var body = Comp.ReachFloatFormat(code);
+            string value = CaptureFloatReceiver(single);
+            EmitCallResult(body, DirectCall(body, [value, format, info]));
+        }
+        else
+        {
+            var body = Comp.ReachFloatSpanFormat(code, dest);
+            string written = Cast(Pop(), "int32_t*");
+            string destination = Cast(Pop(), CppTypes.Of(ps[0]));
+            string value = CaptureFloatReceiver(single);
+            EmitCallResult(body, DirectCall(body, [value, format, info, destination, written]));
+        }
+    }
 
     private void EmitIntegerFormat(string owner, MethodSignature<TypeDesc> sig, PrimitiveTypeCode dest)
     {

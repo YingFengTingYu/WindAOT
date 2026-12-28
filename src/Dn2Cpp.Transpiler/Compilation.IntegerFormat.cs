@@ -11,20 +11,22 @@ internal sealed partial class Compilation
     // Boxed primitives dispatch through a native interface thunk. Its provider and
     // format still belong to CoreLib. Interface calls can receive boxes
     // created dynamically (for instance by reflection or Array.GetValue).
-    // Register all four widened entry points once formatting is reachable.
+    // Provide all widened integer and floating-point entry points together.
     internal List<MethodInfo> BoxedIntegerFormats { get; } = [];
 
-    private bool _boxedIntegerFormatting;
+    private bool _boxedNumericFormatting;
 
-    private void NoteBoxedIntegerFormatting(MethodInfo method)
+    private void NoteBoxedNumericFormatting(MethodInfo method)
     {
-        if (_boxedIntegerFormatting || method.Module.AssemblyName != "System.Private.CoreLib"
+        if (_boxedNumericFormatting || method.Module.AssemblyName != "System.Private.CoreLib"
             || (method.DeclaringClass.FullName, method.Name) is not
                (("System.IFormattable", "ToString") or
                 ("System.ISpanFormattable" or "System.IUtf8SpanFormattable", "TryFormat"))) return;
-        _boxedIntegerFormatting = true;
+        _boxedNumericFormatting = true;
         foreach (var code in new[] { PrimitiveTypeCode.Int32, PrimitiveTypeCode.UInt32, PrimitiveTypeCode.Int64, PrimitiveTypeCode.UInt64 })
             BoxedIntegerFormats.Add(ReachIntegerFormat(code, PrimitiveTypeCode.Void));
+        ReachFloatFormat(PrimitiveTypeCode.Single);
+        ReachFloatFormat(PrimitiveTypeCode.Double);
     }
 
     // System.Runtime.Numerics defines its own internal System.Number. Resolve

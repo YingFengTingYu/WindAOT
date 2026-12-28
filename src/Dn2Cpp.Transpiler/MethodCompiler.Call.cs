@@ -2901,6 +2901,19 @@ internal sealed partial class MethodCompiler
         if (ps.Length != 0)
             return false;
 
+        // Use the explicit CoreLib implementation of the formatting limits.
+        if (callee.Name is "get_MaxRoundTripDigits" or "get_MaxPrecisionCustomFormat"
+            && callee.Module.AssemblyName == "System.Private.CoreLib"
+            && rt is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
+        {
+            string owner = isDouble ? "System.Double" : "System.Single";
+            string name = $"System.IBinaryFloatParseAndFormatInfo<{owner}>.{callee.Name}";
+            var body = _c.ReachIntrinsicStaticMethod(owner, name, m =>
+                m.Module == callee.Module && m.Signature.Header.RawValue == 0 &&
+                m.Signature.ParameterTypes.Length == 0 && Compilation.SameTypeArg(rt, m.Signature.ReturnType));
+            EmitCallResult(body, DirectCall(body, []));
+            return true;
+        }
         string? konst = callee.Name switch
         {
             "get_NumberBufferLength" => isDouble ? "769" : "114",
