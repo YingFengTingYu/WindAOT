@@ -184,3 +184,13 @@ Console.WriteLine((int)unit);
 try { _ = Utf<char>([0xC0, 0x80]); } catch (FormatException) { Console.WriteLine("malformed utf8"); }
 try { _ = Utf<nint>("9223372036854775808"u8); } catch (OverflowException) { Console.WriteLine("signed utf8 overflow"); }
 try { _ = Utf<nint>("123x"u8); } catch (FormatException) { Console.WriteLine("invalid number"); }
+
+// System.Runtime.Numerics and CoreLib both declare internal Number and
+// ThrowHelper types. Keep the two helpers and their resource owners distinct.
+var wide = (BigInteger.One << 88) + 37;
+Console.WriteLine(wide.ToString("D", CultureInfo.InvariantCulture));
+Console.WriteLine($"{wide:X}");
+try { Console.WriteLine(wide.ToString("Q", CultureInfo.InvariantCulture)); }
+catch (FormatException) { Console.WriteLine("invalid BigInteger format"); }
+try { Console.WriteLine(42.ToString("Q", CultureInfo.InvariantCulture)); }
+catch (FormatException) { Console.WriteLine("invalid Int32 format"); }

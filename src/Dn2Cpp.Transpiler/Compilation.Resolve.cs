@@ -200,26 +200,10 @@ internal sealed partial class Compilation
                 // self-recursive call the JIT would have replaced — is never an edge.
                 if (CoreIntrinsics.MdPlatformIsa.Matches(mi))
                     return null;
-                // The sub-word integers' ToString/Parse/TryParse/TryFormat are lowered inline
-                // at every call site (the MemberRef branch, the MethodDefinition arm of
-                // MethodCompiler.TranslateCall, and the constrained static-virtual dispatch),
-                // so their real bodies must NOT be a reachability edge: they reach
-                // System.Number.Format*/ParseBinaryInteger and with it the whole numeric
-                // formatting/parsing subtree — the biggest remaining console self-host
-                // cascade, also reached from SRM's SignatureDecoder.CheckHeader via
-                // Byte.TryFormat.
-                //
-                // ONE predicate names the member set here and at the emit route, so the two
-                // askers cannot disagree about which overloads are lowered. A hand-kept
-                // second list drifts, and the drift is silent: a list here shorter than the
-                // MemberRef arm's keeps an intra-CoreLib TryParse's real body — and the
-                // whole ParseBinaryInteger cascade behind it — in the tree, while the
-                // identical cross-assembly call is cut.
-                //
-                // (No wide Int32/UInt32/Int64/UInt64 arm belongs here: those four ARE
-                // intrinsic types, so the IsIntrinsicType test above has already returned
-                // null for every member of them. The sub-word four are not intrinsic
-                // types, which is the whole reason this predicate exists.)
+                // Sub-word primitives have ordinary type definitions. Resolve their
+                // entry points consistently with MemberRef and constrained calls.
+                // EmitIntegerFormat reaches the exact System.Number helper for
+                // formatted calls. Parameterless ToString retains its fast path.
                 if (CoreIntrinsics.MdInlinePrimitive.Matches(mi))
                     return null;
                 // System.Collections.Comparer.Compare(object,object) is body-intercepted: its
@@ -697,20 +681,8 @@ internal sealed partial class Compilation
                 // real body transpiles, matching the intra-CoreLib MethodDef path.)
                 if (CoreIntrinsics.MrDirectory.Matches(mrParent, mrName, Sig))
                     return null;
-                // Byte/SByte/Int16/UInt16 ToString/Parse/TryParse/TryFormat are lowered inline
-                // to dn2cpp_int_to_string / dn2cpp_format_int|uint / dn2cpp_try_format_int|uint_c
-                // and the width-parameterized NumberStyles engine (mirroring Int32/Int64, which
-                // are intrinsic types). The sub-word primitives are NOT intrinsic types, so
-                // without this their real System.Number.Format*/ParseBinaryInteger bodies are a
-                // reachability edge dragging in the whole numeric-formatting/parsing subtree
-                // (NumberFormatInfo / Math.DivRem / IUtfChar.CastFrom / Buffer.BulkMove /
-                // FastAllocateString) — the biggest remaining console-self-host cascade.
-                //
-                // The SAME predicate names the member set at the emit route, and at the
-                // constrained static-virtual dispatch and its reach twin. Unlike Path/File
-                // these deliberately do NOT fall through — the fall-through IS the cascade the
-                // cut exists to avoid — so the emit table covers CoreLib's whole surface and
-                // an overload beyond it fails loudly, naming the shape.
+                // Match the MethodDef cut above. The emitter selects the widened
+                // CoreLib number helper and supplies the original receiver width.
                 if (CoreIntrinsics.MrInlinePrimitive.Matches(mrParent, mrName, Sig))
                     return null;
                 // Non-floating primitive Equals(object), shape-keyed so Equals(T) is not cut.

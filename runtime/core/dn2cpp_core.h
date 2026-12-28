@@ -9977,6 +9977,17 @@ inline Dn2CppString* dn2cpp_try_format_boxed_datetime(Dn2CppObject* box, Dn2CppS
     return kind != 0 ? dn2cpp_format_boxed_datetime(box, fmt, kind, provider) : nullptr;
 }
 
+// Registered only for images with formatted interface calls. The signatures
+// are the corresponding CoreLib System.Number entry points.
+struct Dn2CppIntegerFormats
+{
+    Dn2CppString* (*FormatInt32)(int32_t, int32_t, Dn2CppString*, Dn2CppObject*);
+    Dn2CppString* (*FormatUInt32)(uint32_t, Dn2CppString*, Dn2CppObject*);
+    Dn2CppString* (*FormatInt64)(int64_t, Dn2CppString*, Dn2CppObject*);
+    Dn2CppString* (*FormatUInt64)(uint64_t, Dn2CppString*, Dn2CppObject*);
+};
+extern Dn2CppIntegerFormats dn2cpp_integer_formats;
+
 // Returns nullptr for a nonnumeric box; numeric default and explicit formats
 // use the same provider consumption rules as direct numeric calls.
 Dn2CppString* dn2cpp_format_boxed_numeric(Dn2CppObject* box, Dn2CppString* fmt,

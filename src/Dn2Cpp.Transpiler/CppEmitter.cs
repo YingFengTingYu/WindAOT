@@ -3554,6 +3554,8 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type, int32_t cast) {{ return {dyn.Test.Emittable.CppName}({receiver}, {type}, cast); }},");
             sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type) {{ return (Dn2CppType*){dyn.Get.Emittable.CppName}({receiver}, {type}); }});");
         }
+        foreach (var formatter in _c.BoxedIntegerFormats)
+            sb.AppendLine($"    dn2cpp_integer_formats.{formatter.Name} = &{formatter.Emittable.CppName};");
         if (_c.DateToString is { } text)
             sb.AppendLine($"    dn2cpp_date_to_string = [](Dn2CppDateTime value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
         if (_c.DateToChars is { } chars)

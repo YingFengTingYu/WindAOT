@@ -66,7 +66,7 @@ internal static partial class CoreIntrinsics
     }
 
     private static bool IsPrimitiveParseBodyCandidate(MethodInfo method) =>
-        PrimitiveParseContract.IsBodyCandidate(method.DeclaringClass.FullName, method.Name, method.Attributes,
+        PrimitiveParseContract.IsBodyCandidate(method.Module.AssemblyName, method.DeclaringClass.FullName, method.Name, method.Attributes,
             PrimitiveParseContract.IsFormatHelper(method.DeclaringClass.FullName, method.Name)
                 ? method.Signature.ParameterTypes.Length : -1);
 
@@ -74,7 +74,7 @@ internal static partial class CoreIntrinsics
     {
         var owner = method.DeclaringClass;
         if (!IsPrimitiveParseBodyCandidate(method)
-            || owner.Module.AssemblyName != "System.Private.CoreLib" || !ParseDefinitionMatchesModel(method)
+            || !ParseDefinitionMatchesModel(method)
             || !PrimitiveParseContract.IsBodyDefinition(method.Module.Reader, method.Module.PE, method.Handle, owner.FullName, method.Name))
             return false;
         if (PrimitiveParseContract.IsFormatHelper(owner.FullName, method.Name))

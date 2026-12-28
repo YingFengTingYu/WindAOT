@@ -27,7 +27,7 @@ internal static class PrimitiveParseContract
     internal static bool IsNativeOwner(string owner) => owner is "System.IntPtr" or "System.UIntPtr";
     internal static bool IsSlot(string name) => name is "Parse" or "TryParse";
     internal static bool IsFormatHelper(string owner, string name) => owner == "System.ThrowHelper"
-        && name is "ThrowFormatException_NeedSingleChar" or "ThrowFormatInvalidString";
+        && name is "ThrowFormatException_NeedSingleChar" or "ThrowFormatInvalidString" or "ThrowFormatException_BadFormatSpecifier";
     internal static string CharName(bool styles, string name, Input input = Input.Chars) =>
         (styles ? "System.Numerics.INumberBase<System.Char>."
             : input == Input.Bytes ? "System.IUtf8SpanParsable<System.Char>."
@@ -35,13 +35,19 @@ internal static class PrimitiveParseContract
     internal static bool IsCharNumber(string owner, string name) => owner == "System.Char"
         && (name == CharName(true, "Parse") || name == CharName(true, "TryParse"));
 
-    internal static bool IsBodyCandidate(string owner, string name, MethodAttributes attributes, int parameterCount) =>
-        IsFormatHelper(owner, name) && parameterCount == 0 || owner == "System.Char"
+    // The copies of Number in CoreLib and System.Runtime.Numerics each use a
+    // module-local ThrowHelper. Only the former defines FormatException.
+    private static bool HasParseBody(string? assembly, string name) =>
+        assembly == "System.Private.CoreLib"
+        || assembly == "System.Runtime.Numerics" && name == "ThrowFormatException_BadFormatSpecifier";
+
+    internal static bool IsBodyCandidate(string? assembly, string owner, string name, MethodAttributes attributes, int parameterCount) =>
+        HasParseBody(assembly, name) && (IsFormatHelper(owner, name) && parameterCount == 0 || owner == "System.Char"
         && (IsCharNumber(owner, name)
             || name == CharName(false, "Parse", Input.Bytes) || name == CharName(false, "TryParse", Input.Bytes)
             || name == CharName(false, "Parse", Input.String) || name == CharName(false, "TryParse", Input.String)
             || name == CharName(false, "Parse") || name == CharName(false, "TryParse")
-            || IsSlot(name) && (attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Assembly);
+            || IsSlot(name) && (attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Assembly));
 
     private static bool Named(MetadataReader reader, TypeDefinitionHandle handle, string ns, string name) =>
         BinaryIntegerEndianContract.IsNamedType(reader, handle, ns, name);
@@ -154,8 +160,9 @@ internal static class PrimitiveParseContract
 
     private static bool IsFormatDefinition(MetadataReader reader, PEReader pe, MethodDefinitionHandle handle, string name)
     {
-        if (handle.IsNil || !reader.IsAssembly
-            || !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Private.CoreLib")) return false;
+        if (handle.IsNil || !reader.IsAssembly) return false;
+        string assembly = reader.GetString(reader.GetAssemblyDefinition().Name);
+        if (!HasParseBody(assembly, name)) return false;
         var method = reader.GetMethodDefinition(handle);
         var signature = reader.GetBlobReader(method.Signature);
         if (!Named(reader, method.GetDeclaringType(), "System", "ThrowHelper")
@@ -172,16 +179,24 @@ internal static class PrimitiveParseContract
         int getterToken = il.ReadInt32();
         if (il.ReadByte() != 0x73) return false;
         int ctorToken = il.ReadInt32();
-        if (il.ReadByte() != 0x7a || !MethodToken(reader, getterToken) || !MethodToken(reader, ctorToken)) return false;
+        if (il.ReadByte() != 0x7a || !MethodToken(reader, getterToken)) return false;
         var getter = reader.GetMethodDefinition(SRME.MethodDefinitionHandle(getterToken & 0xffffff));
         var gs = reader.GetBlobReader(getter.Signature);
-        string key = name == "ThrowFormatInvalidString" ? "Format_InvalidString" : "Format_NeedSingleChar";
+        string key = name switch
+        {
+            "ThrowFormatInvalidString" => "Format_InvalidString",
+            "ThrowFormatException_BadFormatSpecifier" => "Argument_BadFormatSpecifier",
+            _ => "Format_NeedSingleChar",
+        };
         if (!Named(reader, getter.GetDeclaringType(), "System", "SR")
             || reader.GetTypeDefinition(getter.GetDeclaringType()).GetGenericParameters().Count != 0
             || !reader.StringComparer.Equals(getter.Name, "get_" + key) || getter.GetGenericParameters().Count != 0
             || getter.Attributes != (MethodAttributes.Assembly | MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName)
             || getter.ImplAttributes != MethodImplAttributes.IL || getter.RelativeVirtualAddress == 0
             || gs.RemainingBytes != 3 || gs.ReadByte() != 0 || gs.ReadByte() != 0 || gs.ReadByte() != 0x0e) return false;
+        if (assembly == "System.Runtime.Numerics")
+            return IsFormatExceptionReference(reader, ctorToken);
+        if (!MethodToken(reader, ctorToken)) return false;
         var ctor = reader.GetMethodDefinition(SRME.MethodDefinitionHandle(ctorToken & 0xffffff));
         var cs = reader.GetBlobReader(ctor.Signature);
         return Named(reader, ctor.GetDeclaringType(), "System", "FormatException")
@@ -190,6 +205,22 @@ internal static class PrimitiveParseContract
             && ctor.Attributes == (MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.RTSpecialName)
             && ctor.ImplAttributes == MethodImplAttributes.IL && ctor.RelativeVirtualAddress != 0
             && cs.RemainingBytes == 4 && cs.ReadByte() == 0x20 && cs.ReadByte() == 1 && cs.ReadByte() == 1 && cs.ReadByte() == 0x0e;
+    }
+
+    private static bool IsFormatExceptionReference(MetadataReader reader, int token)
+    {
+        if ((uint)token >> 24 != 0x0a || (token & 0xffffff) == 0 || (token & 0xffffff) > reader.MemberReferences.Count)
+            return false;
+        var ctor = reader.GetMemberReference(SRME.MemberReferenceHandle(token & 0xffffff));
+        if (ctor.Parent.Kind != HandleKind.TypeReference || ctor.Parent.IsNil
+            || !reader.StringComparer.Equals(ctor.Name, ".ctor")) return false;
+        var type = reader.GetTypeReference((TypeReferenceHandle)ctor.Parent);
+        var signature = reader.GetBlobReader(ctor.Signature);
+        return type.ResolutionScope.Kind == HandleKind.AssemblyReference && !type.ResolutionScope.IsNil
+            && reader.StringComparer.Equals(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name, "System.Runtime")
+            && reader.StringComparer.Equals(type.Namespace, "System") && reader.StringComparer.Equals(type.Name, "FormatException")
+            && signature.RemainingBytes == 4 && signature.ReadByte() == 0x20 && signature.ReadByte() == 1
+            && signature.ReadByte() == (byte)SignatureTypeCode.Void && signature.ReadByte() == (byte)SignatureTypeCode.String;
     }
 
     private static bool MethodToken(MetadataReader reader, int token) => (uint)token >> 24 == 6

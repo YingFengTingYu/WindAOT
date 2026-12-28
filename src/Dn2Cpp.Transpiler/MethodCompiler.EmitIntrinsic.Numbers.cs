@@ -528,93 +528,25 @@ internal sealed partial class MethodCompiler
             case ("System.Single", "ToString") when sig.ParameterTypes.Length == 0:
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_float_to_string({DerefReceiver("float")})");
                 return true;
-            // ToString(string format) — the explicit format-specifier / custom-pattern
-            // overload, routed through the same runtime formatters as a `{0:fmt}` hole
-            // (standard letters F/N/E/G/P/C/D/X and custom 0/#/./,/;/%/escapes),.
-            case ("System.Int32", "ToString") or ("System.UInt32", "ToString")
-                    when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                bool uns = declType == "System.UInt32";
-                Push(StackKind.Ref, "Dn2CppString*",
-                    uns ? $"dn2cpp_format_uint((uint32_t)({DerefReceiver("int32_t")}), 4, {fmt})"
-                        : $"dn2cpp_format_int({DerefReceiver("int32_t")}, 4, {fmt})");
+            case ("System.Byte" or "System.SByte" or "System.Int16" or "System.UInt16"
+                or "System.Int32" or "System.UInt32" or "System.Int64" or "System.UInt64", "ToString")
+                when sig.Header.RawValue == 0x20 && sig.ReturnType.IsString
+                    && (sig.ParameterTypes is [{ IsString: true }] || IsFormatThenProvider(sig)
+                        && sig.ParameterTypes[1].Class?.Module.AssemblyName == "System.Private.CoreLib"):
+                EmitIntegerFormat(declType, sig, PrimitiveTypeCode.Void);
                 return true;
-            }
-            // Sub-word ToString(format) — the same runtime formatters as Int32, with the
-            // type width in bytes (Byte/SByte=1, Int16/UInt16=2) so hex masks the two's-
-            // complement pattern correctly: short(-1).ToString("x2") is "ffff", not
-            // "ffffffff". Unsigned (Byte/UInt16) cast positive first.
-            case ("System.Byte", "ToString") or ("System.UInt16", "ToString")
-                    when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                bool b1 = declType == "System.Byte";
-                int width = b1 ? 1 : 2;
-                string cast = b1 ? "uint8_t" : "uint16_t";
-                // Deref at the real sub-word width (see the parameterless case above) so
-                // a byte*/ushort* receiver into packed storage reads exactly one element.
-                Push(StackKind.Ref, "Dn2CppString*",
-                    $"dn2cpp_format_uint(({cast})({DerefReceiver(SubWordCppType(declType))}), {width}, {fmt})");
+            case ("System.Byte" or "System.SByte" or "System.Int16" or "System.UInt16"
+                or "System.Int32" or "System.UInt32" or "System.Int64" or "System.UInt64", "TryFormat")
+                when sig.Header.RawValue == 0x20
+                    && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }
+                    && sig.ParameterTypes is [var dest, { Kind: TypeKind.ByRef,
+                        Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 } }, var format, var provider]
+                    && IsFormatProvider(provider) && provider.Class?.Module.AssemblyName == "System.Private.CoreLib"
+                    && IsReadOnlySpanChar(format) && format.Class?.Module == provider.Class.Module
+                    && dest.Class?.Module == provider.Class.Module
+                    && (IsSpanOfPrimitive(dest, PrimitiveTypeCode.Char) || IsSpanOfPrimitive(dest, PrimitiveTypeCode.Byte)):
+                EmitIntegerFormat(declType, sig, dest.Class!.Context.TypeArgs[0].Primitive);
                 return true;
-            }
-            case ("System.SByte", "ToString") or ("System.Int16", "ToString")
-                    when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                int width = declType == "System.SByte" ? 1 : 2;
-                // Deref at the real sub-word width (see the parameterless case above); the
-                // value is already sign-extended so format_int prints/masks correctly.
-                Push(StackKind.Ref, "Dn2CppString*",
-                    $"dn2cpp_format_int({DerefReceiver(SubWordCppType(declType))}, {width}, {fmt})");
-                return true;
-            }
-            case ("System.Int64", "ToString") or ("System.UInt64", "ToString")
-                    when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                bool uns = declType == "System.UInt64";
-                Push(StackKind.Ref, "Dn2CppString*",
-                    uns ? $"dn2cpp_format_uint((uint64_t)({DerefReceiver("int64_t")}), 8, {fmt})"
-                        : $"dn2cpp_format_int({DerefReceiver("int64_t")}, 8, {fmt})");
-                return true;
-            }
-            // the integer-primitive span-write formatter
-            // bool TryFormat(Span<char> dest, out int charsWritten,
-            // ReadOnlySpan<char> format = default, IFormatProvider provider = null)
-            // (ISpanFormattable). Lower to dn2cpp_try_format_int|uint_c, which reuse the
-            // same byteWidth-aware formatters as ToString(format) and copy into the
-            // Span<char>'s buffer with .NET semantics (fits ⇒ write + true, else
-            // untouched + charsWritten=0 + false). format span -> Dn2CppString*
-            // (empty = "G"); provider routed (null = current culture, .NET's rule).
-            // These types are NOT added to s_intrinsicTypes — this is a targeted cut.
-            // The destination span's element type discriminates the two shape-identical
-            // interface methods: Span<char> is ISpanFormattable's char16 writer,
-            // Span<byte> IUtf8SpanFormattable's UTF-8 one (without the check the char16
-            // writer would silently corrupt a byte buffer).
-            case ("System.Byte", "TryFormat") or ("System.SByte", "TryFormat")
-                    or ("System.Int16", "TryFormat") or ("System.UInt16", "TryFormat")
-                    or ("System.Int32", "TryFormat") or ("System.UInt32", "TryFormat")
-                    or ("System.Int64", "TryFormat") or ("System.UInt64", "TryFormat")
-                    when sig.ParameterTypes is [{ } dest, { Kind: TypeKind.ByRef }, _, _]
-                        && IsSpanOfPrimitive(dest, PrimitiveTypeCode.Char):
-            {
-                EmitIntegerTryFormat(declType, sig, utf8: false);
-                return true;
-            }
-            // bool TryFormat(Span<byte> utf8Destination, out int bytesWritten,
-            // ReadOnlySpan<char> format = default, IFormatProvider provider = null)
-            // (IUtf8SpanFormattable) — the same formatter cores narrowed to UTF-8.
-            case ("System.Byte", "TryFormat") or ("System.SByte", "TryFormat")
-                    or ("System.Int16", "TryFormat") or ("System.UInt16", "TryFormat")
-                    or ("System.Int32", "TryFormat") or ("System.UInt32", "TryFormat")
-                    or ("System.Int64", "TryFormat") or ("System.UInt64", "TryFormat")
-                    when sig.ParameterTypes is [{ } dest, { Kind: TypeKind.ByRef }, _, _]
-                        && IsSpanOfPrimitive(dest, PrimitiveTypeCode.Byte):
-            {
-                EmitIntegerTryFormat(declType, sig, utf8: true);
-                return true;
-            }
             case ("System.Double", "ToString") when sig.ParameterTypes is [{ IsString: true }]:
             {
                 string fmt = Cast(Pop(), "Dn2CppString*");
@@ -783,63 +715,6 @@ internal sealed partial class MethodCompiler
                     _ => $"(dn2cpp_math_ispow2{(f32 ? "_f" : "")}({t}) ? 1 : 0)",
                 };
                 Push(StackKind.I4, "int32_t", expr);
-                return true;
-            }
-            case ("System.Int32", "ToString") or ("System.UInt32", "ToString") when IsFormatThenProvider(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                bool uns = declType == "System.UInt32";
-                string value = DerefReceiver("int32_t");
-                prov = IntegerFormatProviderExpr(prov, fmt, uns ? "0" : $"({value}) < 0");
-                Push(StackKind.Ref, "Dn2CppString*",
-                    uns ? $"dn2cpp_format_uint_c((uint32_t)({value}), 4, {fmt}, {prov})"
-                        : $"dn2cpp_format_int_c({value}, 4, {fmt}, {prov})");
-                return true;
-            }
-            case ("System.Int64", "ToString") or ("System.UInt64", "ToString") when IsFormatThenProvider(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                bool uns = declType == "System.UInt64";
-                string value = DerefReceiver("int64_t");
-                prov = IntegerFormatProviderExpr(prov, fmt, uns ? "0" : $"({value}) < 0");
-                Push(StackKind.Ref, "Dn2CppString*",
-                    uns ? $"dn2cpp_format_uint_c((uint64_t)({value}), 8, {fmt}, {prov})"
-                        : $"dn2cpp_format_int_c({value}, 8, {fmt}, {prov})");
-                return true;
-            }
-            // Sub-word ToString(format, provider) — the culture-aware twin of the
-            // ToString(format) arms above, and the last of the four ToString overloads
-            // .NET declares on these types. Same runtime formatters as the wide integers,
-            // carrying the type's byte width so a hex mask covers exactly its two's-
-            // complement pattern (short(-1).ToString("x2", inv) is "ffff", not "ffffffff").
-            // Deref at the real sub-word width so a byte*/ushort* receiver into packed
-            // storage reads exactly one element (see the parameterless case above).
-            case ("System.Byte", "ToString") or ("System.UInt16", "ToString")
-                    when IsFormatThenProvider(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                bool b1 = declType == "System.Byte";
-                prov = IntegerFormatProviderExpr(prov, fmt, "0");
-                Push(StackKind.Ref, "Dn2CppString*",
-                    $"dn2cpp_format_uint_c(({(b1 ? "uint8_t" : "uint16_t")})({DerefReceiver(SubWordCppType(declType))}), "
-                    + $"{(b1 ? 1 : 2)}, {fmt}, {prov})");
-                return true;
-            }
-            case ("System.SByte", "ToString") or ("System.Int16", "ToString")
-                    when IsFormatThenProvider(sig):
-            {
-                string prov = CastNumberFormatProvider(Pop());
-                string fmt = Cast(Pop(), "Dn2CppString*");
-                string value = DerefReceiver(SubWordCppType(declType));
-                prov = IntegerFormatProviderExpr(prov, fmt, $"({value}) < 0");
-                // Already sign-extended in its int32 slot, so format_int prints and masks it
-                // correctly at the declared width.
-                Push(StackKind.Ref, "Dn2CppString*",
-                    $"dn2cpp_format_int_c({value}, "
-                    + $"{(declType == "System.SByte" ? 1 : 2)}, {fmt}, {prov})");
                 return true;
             }
             // ---- CultureInfo / NumberFormatInfo ----
@@ -1789,60 +1664,34 @@ internal sealed partial class MethodCompiler
         && cls.Context.TypeArgs is [{ Kind: TypeKind.Primitive, Primitive: var p }]
         && p == elem;
 
-    /// <summary>The integer-primitive span-write formatter body, shared by the
-    /// ISpanFormattable (Span&lt;char&gt;) and IUtf8SpanFormattable (Span&lt;byte&gt;,
-    /// <paramref name="utf8"/>) arms: lower to dn2cpp_try_format_int|uint[_utf8]_c, the same
-    /// byteWidth-aware formatter cores as ToString(format), writing into the span's buffer
-    /// with .NET semantics (fits ⇒ write + count + true; too short ⇒ buffer untouched +
-    /// 0 + false). format span -> Dn2CppString* (empty = "G" = null); provider routed
-    /// (null = current culture, .NET's rule).</summary>
-    private void EmitIntegerTryFormat(string declType, MethodSignature<TypeDesc> sig, bool utf8)
+    private void EmitIntegerFormat(string owner, MethodSignature<TypeDesc> sig, PrimitiveTypeCode dest)
     {
-        // Stack (top → bottom): provider, format(span), charsWritten(ByRef),
-        // destination(span), receiver. Pop in that order; receiver last.
-        string prov = CastNumberFormatProvider(Pop());
-        string fmtSpanCt = CppTypes.Of(sig.ParameterTypes[2]);  // ReadOnlySpan<char>
-        string fmtPtr = SpanPtr(Pop(), fmtSpanCt);
-        string fmt = NewTemp("Dn2CppString*");
-        Emit($"{fmt} = {fmtPtr}->f__length == 0 ? nullptr : dn2cpp_string_from_chars((const char16_t*){fmtPtr}->f__reference, {fmtPtr}->f__length);");
-        string wrote = Cast(Pop(), "int32_t*");                  // out int chars/bytesWritten
-        string destSpanCt = CppTypes.Of(sig.ParameterTypes[0]); // Span<char> / Span<byte>
-        string destPtr = SpanPtr(Pop(), destSpanCt);
-        // recvCt is the receiver's REAL width so a managed-pointer receiver into
-        // packed sub-word storage reads exactly one element (see SubWordCppType).
-        // The masked widening below normalizes it to int/long.
-        (bool uns, int width, string recvCt) = declType switch
+        // Signed sub-word formats need the same two's-complement mask as the
+        // original primitive wrapper. Read only the receiver's actual width.
+        var (code, storage, mask) = owner switch
         {
-            "System.Byte" => (true, 1, "uint8_t"),
-            "System.SByte" => (false, 1, "int8_t"),
-            "System.Int16" => (false, 2, "int16_t"),
-            "System.UInt16" => (true, 2, "uint16_t"),
-            "System.Int32" => (false, 4, "int32_t"),
-            "System.UInt32" => (true, 4, "int32_t"),
-            "System.Int64" => (false, 8, "int64_t"),
-            _ => (true, 8, "int64_t"), // System.UInt64
+            "System.SByte" => (PrimitiveTypeCode.Int32, "int8_t", ", 255"),
+            "System.Int16" => (PrimitiveTypeCode.Int32, "int16_t", ", 65535"),
+            "System.Int32" => (PrimitiveTypeCode.Int32, "int32_t", ", -1"),
+            "System.Byte" => (PrimitiveTypeCode.UInt32, "uint8_t", ""),
+            "System.UInt16" => (PrimitiveTypeCode.UInt32, "uint16_t", ""),
+            "System.UInt32" => (PrimitiveTypeCode.UInt32, "uint32_t", ""),
+            "System.Int64" => (PrimitiveTypeCode.Int64, "int64_t", ""),
+            "System.UInt64" => (PrimitiveTypeCode.UInt64, "uint64_t", ""),
+            _ => throw new NotSupportedException(owner)
         };
-        // Mask sub-word/unsigned receivers to their value range before widening
-        // (a sign-extended int32 slot holding a Byte/UInt16 must stay positive,
-        // and width-correct hex needs the unsigned helper's masking input).
-        string recv = DerefReceiver(recvCt);
-        string helper = (uns ? "dn2cpp_try_format_uint" : "dn2cpp_try_format_int")
-            + (utf8 ? "_utf8" : "") + "_c";
-        string destCast = utf8 ? "char*" : "char16_t*";
-        string valExpr = uns
-            ? (width switch
-            {
-                1 => $"(uint64_t)(uint8_t)({recv})",
-                2 => $"(uint64_t)(uint16_t)({recv})",
-                4 => $"(uint64_t)(uint32_t)({recv})",
-                _ => $"(uint64_t)({recv})",
-            })
-            : $"(int64_t)({recv})";
-        prov = IntegerFormatProviderExpr(prov, fmt, uns ? "0" : $"({valExpr}) < 0");
-        Push(StackKind.I4, "int32_t",
-            $"({helper}({valExpr}, {width}, {fmt}, ({destCast}){destPtr}->f__reference, {destPtr}->f__length, {wrote}, {prov}) ? 1 : 0)");
+        var target = Comp.ReachIntegerFormat(code, dest);
+        bool span = dest != PrimitiveTypeCode.Void;
+        var ps = sig.ParameterTypes;
+        string provider = ps.Length == 1 ? "nullptr" : Cast(Pop(), "Dn2CppObject*");
+        string fmt = Cast(Pop(), span ? CppTypes.Of(ps[2]) : "Dn2CppString*");
+        string rest = "";
+        if (span)
+        {
+            string written = Cast(Pop(), "int32_t*");
+            rest = $", {Cast(Pop(), CppTypes.Of(ps[0]))}, {written}";
+        }
+        string args = $"{DerefReceiver(storage)}{mask}, {fmt}, {provider}{rest}";
+        EmitCallResult(target, $"{DirectCallSym(target)}({ArgsWithRgctx(args, target)})");
     }
-
-    private static string IntegerFormatProviderExpr(string provider, string format, string negative) =>
-        $"(dn2cpp_integral_format_uses_provider({format}, {negative}) ? {provider} : nullptr)";
 }

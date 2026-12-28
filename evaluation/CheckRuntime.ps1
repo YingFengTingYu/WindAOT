@@ -12,7 +12,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
+        'StringSearch','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies','SpanCopyLengths',
@@ -910,7 +910,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','IntegerFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -964,7 +964,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','IntegerFormats','NumericFactories','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -1004,6 +1004,27 @@ $results = foreach ($name in $Cases) {
                 'System.Threading.Tasks.SynchronizationContextTaskScheduler::QueueTask',
                 'System.Threading.Tasks.SynchronizationContextTaskScheduler::TryExecuteTaskInline',
                 'System.Threading.Tasks.SynchronizationContextTaskScheduler::get_MaximumConcurrencyLevel')
+        } elseif ($name -eq 'NumericFactories') {
+            $modules = @{}
+            Import-Csv -LiteralPath "$closure/modules.tsv" -Delimiter ([char]9) |
+                ForEach-Object { $modules[$_.id] = $_.assembly }
+            $helper = 'ThrowFormatException_BadFormatSpecifier'
+            $expected = @("System.ThrowHelper::$helper")
+            $origins = Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter ([char]9) |
+                Where-Object { $_.body -eq '1' -and $_.hasIL -eq '1' -and $_.name -eq $helper -and
+                    $owners[$_.owner] -eq 'System.ThrowHelper' } |
+                ForEach-Object { $modules[$_.module] }
+            foreach ($assembly in 'System.Private.CoreLib','System.Runtime.Numerics') {
+                if ($assembly -notin $origins) { throw "Missing numeric format exception helper in $assembly." }
+            }
+        } elseif ($name -eq 'IntegerFormats') {
+            $expected = @('System.ThrowHelper::ThrowFormatException_BadFormatSpecifier')
+            foreach ($type in 'Int32','UInt32','Int64','UInt64') {
+                $expected += "System.Number::Format$type"
+                if (@($actual | Where-Object { $_ -eq "System.Number::TryFormat$type" }).Count -lt 2) {
+                    throw "Missing CoreLib UTF-16 or UTF-8 formatter for $type."
+                }
+            }
         } elseif ($name -eq 'BoxedDates') {
             $expected = @('System.DateTime::ToString','System.Globalization.DateTimeFormatInfo::GetInstance')
             if (@($actual | Where-Object { $_ -eq 'System.DateTime::TryFormat' }).Count -lt 2) {

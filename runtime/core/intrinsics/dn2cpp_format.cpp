@@ -1320,6 +1320,8 @@ Dn2CppString* dn2cpp_format_r4(float v, Dn2CppString* fmt)
     return dn2cpp_format_r4_c(v, fmt, nullptr);
 }
 
+Dn2CppIntegerFormats dn2cpp_integer_formats{};
+
 Dn2CppString* dn2cpp_format_boxed_numeric(Dn2CppObject* box, Dn2CppString* fmt,
     Dn2CppObject* provider)
 {
@@ -1329,12 +1331,27 @@ Dn2CppString* dn2cpp_format_boxed_numeric(Dn2CppObject* box, Dn2CppString* fmt,
     const void* payload = box + 1;
     auto signedFormat = [&](int64_t value, int32_t width)
     {
+        if (fmt != nullptr && fmt->length != 0)
+        {
+            if (width == 8 && dn2cpp_integer_formats.FormatInt64 != nullptr)
+                return dn2cpp_integer_formats.FormatInt64(value, fmt, provider);
+            if (width <= 4 && dn2cpp_integer_formats.FormatInt32 != nullptr)
+                return dn2cpp_integer_formats.FormatInt32(static_cast<int32_t>(value),
+                    width == 1 ? 255 : width == 2 ? 65535 : -1, fmt, provider);
+        }
         const Dn2CppNumberFormatInfo* nfi = dn2cpp_integral_format_uses_provider(fmt, value < 0)
             ? dn2cpp_format_provider_nfi(provider) : nullptr;
         return dn2cpp_format_int_c(value, width, fmt, nfi);
     };
     auto unsignedFormat = [&](uint64_t value, int32_t width)
     {
+        if (fmt != nullptr && fmt->length != 0)
+        {
+            if (width == 8 && dn2cpp_integer_formats.FormatUInt64 != nullptr)
+                return dn2cpp_integer_formats.FormatUInt64(value, fmt, provider);
+            if (width <= 4 && dn2cpp_integer_formats.FormatUInt32 != nullptr)
+                return dn2cpp_integer_formats.FormatUInt32(static_cast<uint32_t>(value), fmt, provider);
+        }
         const Dn2CppNumberFormatInfo* nfi = dn2cpp_integral_format_uses_provider(fmt, 0)
             ? dn2cpp_format_provider_nfi(provider) : nullptr;
         return dn2cpp_format_uint_c(value, width, fmt, nfi);
