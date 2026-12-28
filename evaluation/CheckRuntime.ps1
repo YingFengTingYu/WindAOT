@@ -27,7 +27,7 @@ param(
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','WindowsImagePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -810,12 +810,19 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
     $counts | ConvertTo-Json | Set-Content -LiteralPath "$Dir/generic-output.json" -Encoding utf8NoBOM
 }
 
-function Invoke-Probe([string]$Label, [string]$Image, [string[]]$Options, [int]$Expected) {
+function Invoke-Probe([string]$Label, [string]$Image, [string[]]$Options, [int]$Expected,
+                      [string]$ImageTestRoot = '') {
     $proc = [Diagnostics.Process]::new()
     try {
         $start = $proc.StartInfo
         $start.FileName = $Image
         $start.WorkingDirectory = (Split-Path $PSScriptRoot)
+        if ($ImageTestRoot) {
+            $start.Environment['WIND_TEST_PATH'] = $ImageTestRoot
+            $start.Environment['WIND_TEST_路径'] = $ImageTestRoot + ('α' * 256)
+            $start.Environment['WIND_TEST_EMPTY'] = ''
+            $null = $start.Environment.Remove('WIND_TEST_ABSENT')
+        }
         $start.UseShellExecute = $false
         $start.CreateNoWindow = $true
         $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
@@ -1269,6 +1276,14 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'WindowsOverlappedFiles') {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
     }
+    $imageRoot = ''
+    if ($name -eq 'WindowsImagePaths') {
+        $imageRoot = (New-Item -ItemType Directory -Path "$dir/路径 & Ω 🌿").FullName
+        $copy = Join-Path $imageRoot '示例 程序.exe'
+        Copy-Item -LiteralPath $exe -Destination $copy
+        $exe = $copy
+        [IO.File]::WriteAllBytes("$imageRoot/数据.bin", [byte[]](42, 37, 193, 255))
+    }
     if ($name -eq 'ComWrapperCalls') { $modes += 'foreign' }
     if ($name -eq 'GeneratedComCalls') { $modes += 'instances' }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
@@ -1294,9 +1309,15 @@ $results = foreach ($name in $Cases) {
             $managedOptions += [IO.Path]::GetDirectoryName($dll) + [IO.Path]::DirectorySeparatorChar
             $options += [IO.Path]::GetDirectoryName($exe) + [IO.Path]::DirectorySeparatorChar
         }
-        $expected = Invoke-Probe "$dir/$mode-managed" dotnet $managedOptions $status
+        if ($name -eq 'WindowsImagePaths') {
+            $managedOptions += (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+            $managedOptions += [IO.Path]::GetDirectoryName($dll)
+            $managedOptions += $imageRoot
+            $options += $exe, $imageRoot, $imageRoot
+        }
+        $expected = Invoke-Probe "$dir/$mode-managed" dotnet $managedOptions $status $imageRoot
         for ($i=1; $i -le $Repeat; ++$i) {
-            $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status
+            $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status $imageRoot
             if ($expected.stdout -ne $observed.stdout -or $expected.stderr -ne $observed.stderr) {
                 throw "Output mismatch in $name ($mode, run $i). See $dir"
             }

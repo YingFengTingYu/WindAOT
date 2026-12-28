@@ -756,10 +756,26 @@ void dn2cpp_file_write_all_bytes(Dn2CppString* path, Dn2CppArrayN* bytes)
 
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name)
 {
+#if defined(_WIN32)
+    if (!name) dn2cpp_throw_argument_null_param("variable");
+    std::vector<wchar_t> key = dn2cpp_path_to_wide(name);
+    std::vector<wchar_t> value(128);
+    for (;;)
+    {
+        // A zero length can be an empty value or a missing variable.
+        ::SetLastError(ERROR_SUCCESS);
+        DWORD n = ::GetEnvironmentVariableW(key.data(), value.data(), static_cast<DWORD>(value.size()));
+        if (!n && ::GetLastError() != ERROR_SUCCESS) return nullptr;
+        if (n < value.size())
+            return dn2cpp_string_from_chars(reinterpret_cast<const char16_t*>(value.data()), static_cast<int32_t>(n));
+        value.resize(n); // Required size includes the terminator. Retry if the variable grows.
+    }
+#else
     std::string n = dn2cpp_path_to_utf8(name, "variable");
     const char* v = dn2cpp_pal_getenv(n.c_str());
     if (v == nullptr) return nullptr; // .NET: null when the variable is unset
     return dn2cpp_string_from_utf8(v, static_cast<int32_t>(std::strlen(v)));
+#endif
 }
 
 Dn2CppString* dn2cpp_env_get_current_directory()

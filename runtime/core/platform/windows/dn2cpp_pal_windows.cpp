@@ -4,9 +4,9 @@
 // Mirrors platform/posix/dn2cpp_pal_posix.cpp's contract exactly (see
 // dn2cpp_pal.h) using native Win32 + Microsoft CRT calls: no libc `unistd.h`
 // surface exists on this target. Where the CRT already offers a POSIX-shaped
-// wrapper (`_getcwd`, `_unlink`, `_chdir`, `getenv`) this file uses
+// wrapper (`_wgetcwd`, `_unlink`, `_chdir`, `getenv`) this file uses
 // it directly — same contract, different name — and only reaches for raw
-// Win32 (`GetFileAttributesA`, `GetModuleFileNameA`) where no CRT equivalent
+// Win32 (`GetFileAttributesA`, `GetModuleFileNameW`) where no CRT equivalent
 // exists or the CRT one is not precise enough. Two contract-shape gotchas
 // called out where they occur: `localtime_s` takes its arguments in the
 // opposite order from POSIX `localtime_r`, and `_msize` (not
@@ -25,19 +25,42 @@
 
 #include <windows.h>
 
+#include <cerrno>
+#include <climits>
 #include <string>
 #include <vector>
 #include <cstdio>   // fwrite / fflush (console sink)
 #include <cstdlib>  // getenv
 #include <cstring>  // strlen / memcpy
 #include <ctime>    // localtime_s / mktime / std::tm / std::time_t
-#include <direct.h> // _getcwd / _chdir
+#include <direct.h> // _wgetcwd / _chdir
 #include <io.h>     // _unlink
 #include <malloc.h> // _msize
 
+// Both path queries feed the runtime UTF-8 decoder. A narrow CRT or Win32
+// path would instead use the process code page and can lose characters.
+static bool dn2cpp_pal_path_utf8(const wchar_t* path, char* buf, size_t size)
+{
+    int capacity = size > INT_MAX ? INT_MAX : static_cast<int>(size);
+    if (::WideCharToMultiByte(CP_UTF8, 0, path, -1, buf, capacity, nullptr, nullptr) > 0)
+        return true;
+    DWORD error = ::GetLastError();
+    errno = error == ERROR_INSUFFICIENT_BUFFER ? ERANGE : EINVAL;
+    buf[0] = '\0';
+    return false;
+}
+
 char* dn2cpp_pal_getcwd(char* buf, size_t size)
 {
-    return ::_getcwd(buf, static_cast<int>(size));
+    if (!buf || size < 2)
+    {
+        errno = buf ? ERANGE : EINVAL;
+        return nullptr;
+    }
+    std::vector<wchar_t> path(size < 32768 ? size : 32768);
+    if (!::_wgetcwd(path.data(), static_cast<int>(path.size())))
+        return nullptr;
+    return dn2cpp_pal_path_utf8(path.data(), buf, size) ? buf : nullptr;
 }
 
 int dn2cpp_pal_unlink(const char* path)
@@ -225,19 +248,12 @@ int dn2cpp_pal_executable_path(char* buf, size_t size)
     if (buf == nullptr || size == 0)
         return -1;
 
-    // GetModuleFileNameA(NULL, ...) reports the current process's own image
-    // path, already absolute and resolved (no argv[0]/relative-invocation/
-    // symlink pitfalls) — the Win32 equivalent of Linux's /proc/self/exe.
-    DWORD written = ::GetModuleFileNameA(nullptr, buf, static_cast<DWORD>(size));
-    if (written == 0)
+    std::vector<wchar_t> path(size < 32768 ? size : 32768);
+    DWORD written = ::GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    // On older Windows a truncated image name may lack a terminator.
+    if (!written || written >= path.size())
         return -1;
-    // A truncated result (buffer too small) is not NUL-terminated on some
-    // Windows versions and always signals ERROR_INSUFFICIENT_BUFFER; treat
-    // both "exactly filled" and "overflowed" as failure so the caller never
-    // reads a possibly-unterminated buffer.
-    if (written >= static_cast<DWORD>(size))
-        return -1;
-    return 0;
+    return dn2cpp_pal_path_utf8(path.data(), buf, size) ? 0 : -1;
 }
 
 void dn2cpp_pal_membarrier_processwide(void)
