@@ -573,6 +573,12 @@ internal sealed partial class Compilation
 
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
+        _targetOS = options.TargetOS?.ToLowerInvariant() switch
+        {
+            "macos" or "darwin" => "osx",
+            "win" => "windows",
+            var value => value,
+        };
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
         _strippingLevel = options.StrippingLevel;
@@ -931,6 +937,7 @@ internal sealed partial class Compilation
         };
         Modules.Add(module);
         _byReader[reader] = module;
+        RegisterTargetPredicates(module);
         foreach (var getter in FeatureGuardMetadata.DynamicCodeGetters(reader))
         {
             var definition = reader.GetMethodDefinition(getter);

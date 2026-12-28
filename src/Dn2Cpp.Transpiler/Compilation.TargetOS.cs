@@ -1,0 +1,50 @@
+using System.Reflection;
+
+namespace Dn2Cpp;
+
+internal sealed partial class Compilation
+{
+    private readonly string? _targetOS;
+
+    // Register actual MethodDefs in the same table consulted by branch
+    // liveness, the reachability cut and lowering. Unknown targets keep the IL.
+    private void RegisterTargetPredicates(Module module)
+    {
+        if (_targetOS is not ("windows" or "linux" or "osx" or "freebsd")
+            || module.AssemblyName != "System.Private.CoreLib" || module.Index == 0)
+            return;
+        var reader = module.Reader;
+        foreach (var owner in reader.TypeDefinitions)
+        {
+            var type = reader.GetTypeDefinition(owner);
+            if (!type.GetDeclaringType().IsNil || !reader.StringComparer.Equals(type.Name, "OperatingSystem")
+                || !reader.StringComparer.Equals(type.Namespace, "System") || type.GetGenericParameters().Count != 0)
+                continue;
+            foreach (var handle in type.GetMethods())
+            {
+                var method = reader.GetMethodDefinition(handle);
+                const MethodAttributes mask = MethodAttributes.MemberAccessMask | MethodAttributes.Static | MethodAttributes.PinvokeImpl;
+                if ((method.Attributes & mask) != (MethodAttributes.Public | MethodAttributes.Static)
+                    || method.RelativeVirtualAddress == 0 || !FeatureGuardMetadata.IsStaticBooleanSignature(reader, method.Signature))
+                    continue;
+                string name = reader.GetString(method.Name);
+                bool? value = name switch
+                {
+                    "IsWindows" => _targetOS == "windows",
+                    "IsLinux" => _targetOS == "linux",
+                    "IsMacOS" => _targetOS == "osx",
+                    "IsFreeBSD" => _targetOS == "freebsd",
+                    "IsAndroid" or "IsBrowser" or "IsIOS" or "IsMacCatalyst"
+                        or "IsTvOS" or "IsWatchOS" or "IsWasi" => false,
+                    _ => null,
+                };
+                if (value is not { } answer)
+                    continue;
+                module.FeatureGuardValues.Add(handle, answer);
+                module.FeatureGuardGetters.Add((owner, name), handle);
+                _featureGuardGetterNames.Add(name);
+            }
+            break;
+        }
+    }
+}

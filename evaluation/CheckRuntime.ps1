@@ -23,7 +23,7 @@ param(
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
-        'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
+        'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
         'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
@@ -884,7 +884,7 @@ $results = foreach ($name in $Cases) {
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
-        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh',
+        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
@@ -902,6 +902,18 @@ $results = foreach ($name in $Cases) {
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     Test-GenericOutput $name $dir
+    if ($name -eq 'PlatformRoots') {
+        $modules = @{}
+        Import-Csv -LiteralPath "$dir/project/generated/closure/modules.tsv" -Delimiter "`t" |
+            ForEach-Object { $modules[$_.id] = $_.assembly }
+        $live = @(Import-Csv -LiteralPath "$dir/project/generated/closure/methods.tsv" -Delimiter "`t" |
+            Where-Object { $_.reachable -eq '1' } | ForEach-Object { "$($modules[$_.module])::$($_.name)" })
+        if ('PlatformRoots::LoadWindows' -notin $live -or
+            @($live | Where-Object { $_ -in 'PlatformRoots::LoadApple','PlatformRoots::LoadLinux','PlatformRoots::LoadBsd' }).Count -or
+            'ShadowPlatform::IsWindows' -notin $live -or 'ShadowPlatform::IsLinux' -notin $live) {
+            throw 'Expected only the Windows loader and both namesake methods in the application library.'
+        }
+    }
     if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}

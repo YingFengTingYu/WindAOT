@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="ShadowPlatform/**/*.cs" />
+    <ProjectReference Include="ShadowPlatform/ShadowPlatform.csproj" Aliases="shadow" />
+  </ItemGroup>
+</Project>

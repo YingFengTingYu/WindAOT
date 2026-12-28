@@ -65,6 +65,7 @@ internal static class Program
                 OutDir = work,
                 AutoRef = true,
                 UseILDiet = options.Trim,
+                TargetOS = options.Platform,
                 ILDietArguments = diet,
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
