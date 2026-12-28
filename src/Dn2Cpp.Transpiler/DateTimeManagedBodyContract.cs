@@ -4,7 +4,7 @@ using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
-// Shared with ILDiet: these arithmetic bodies use the runtime-mapped value fields.
+// Shared with ILDiet: these managed bodies use the runtime-mapped value fields.
 internal static class DateTimeManagedBodyContract
 {
     internal static bool IsName(string owner, string name) => owner switch
@@ -13,6 +13,7 @@ internal static class DateTimeManagedBodyContract
         "System.DateTimeOffset" => name is "Equals" or ".ctor",
         "System.DateTime" => name is "TryAddTicks" or "TryCreate" or ".ctor" or "GetDate"
             or "CreateUnchecked" or "get_InternalKind" or "get_UTicks" or "get_DaysToMonth365" or "get_DaysToMonth366"
+            or "ToString" or "TryFormat"
             or "DaysToYear" or "TimeToTicks" or "ThrowTicksOutOfRange" or "ThrowMicrosecondOutOfRange",
         _ => false,
     };
@@ -49,6 +50,25 @@ internal static class DateTimeManagedBodyContract
         var parent = reader.GetTypeDefinition((TypeDefinitionHandle)type.BaseType);
         return parent.GetDeclaringType().IsNil && reader.StringComparer.Equals(parent.Namespace, "System")
             && reader.StringComparer.Equals(parent.Name, value ? "ValueType" : "Object");
+    }
+
+    private static bool FormatProvider(ref BlobReader blob, MetadataReader reader)
+    {
+        if (!Byte(ref blob, (byte)SignatureTypeKind.Class) || !blob.TryReadCompressedInteger(out int token)
+            || (token & 3) != 0 || (token >> 2) == 0 || (token >> 2) > reader.TypeDefinitions.Count) return false;
+        var type = reader.GetTypeDefinition(SRME.TypeDefinitionHandle(token >> 2));
+        return type.GetDeclaringType().IsNil && type.GetGenericParameters().Count == 0
+            && (type.Attributes & TypeAttributes.Interface) != 0
+            && reader.StringComparer.Equals(type.Namespace, "System")
+            && reader.StringComparer.Equals(type.Name, "IFormatProvider");
+    }
+
+    private static bool FormatSpan(ref BlobReader blob, MetadataReader reader, bool destination)
+    {
+        if (!Byte(ref blob, 0x15) || !NamedValue(ref blob, reader, destination ? "Span`1" : "ReadOnlySpan`1", 1)
+            || !Byte(ref blob, 1) || blob.RemainingBytes == 0) return false;
+        var element = (PrimitiveTypeCode)blob.ReadByte();
+        return element == PrimitiveTypeCode.Char || destination && element == PrimitiveTypeCode.Byte;
     }
 
     private static bool Int32Ref(ref BlobReader blob) =>
@@ -97,6 +117,31 @@ internal static class DateTimeManagedBodyContract
         }
         switch (name)
         {
+            case "ToString" or "TryFormat":
+            {
+                // CoreLib implements the provider-taking IConvertible, IFormattable,
+                // ISpanFormattable and IUtf8SpanFormattable slots on the native value.
+                attributes = MethodAttributes.Public | MethodAttributes.Final | MethodAttributes.Virtual
+                    | MethodAttributes.NewSlot | MethodAttributes.HideBySig;
+                if (name == "TryFormat")
+                    matched = Header(ref blob, true, 4) && Primitive(ref blob, PrimitiveTypeCode.Boolean)
+                        && FormatSpan(ref blob, reader, destination: true) && Int32Ref(ref blob)
+                        && FormatSpan(ref blob, reader, destination: false);
+                else
+                {
+                    var single = blob;
+                    if (Header(ref single, true, 1))
+                    {
+                        blob = single;
+                        matched = Primitive(ref blob, PrimitiveTypeCode.String);
+                    }
+                    else
+                        matched = Header(ref blob, true, 2) && Primitive(ref blob, PrimitiveTypeCode.String)
+                            && Primitive(ref blob, PrimitiveTypeCode.String);
+                }
+                matched = matched && FormatProvider(ref blob, reader);
+                break;
+            }
             case "TryAddTicks":
                 matched = Header(ref blob, true, 2) && Primitive(ref blob, PrimitiveTypeCode.Boolean)
                     && Primitive(ref blob, PrimitiveTypeCode.Int64) && DateTimeRef(ref blob, reader);

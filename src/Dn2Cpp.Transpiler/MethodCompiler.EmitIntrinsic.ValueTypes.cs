@@ -1536,32 +1536,6 @@ internal sealed partial class MethodCompiler
             { var a = Pop(); Push(StackKind.I8, "int64_t", $"dn2cpp_datetime_to_file_time_utc({DTVal(a)})"); return true; }
             case "ToFileTime" when ps.Length == 0:
             { var a = Pop(); Push(StackKind.I8, "int64_t", $"dn2cpp_datetime_to_file_time_utc(dn2cpp_datetime_to_universal({DTVal(a)}))"); return true; }
-            // ISpanFormattable.TryFormat(Span<char>, out charsWritten, ROS<char> format,
-            // IFormatProvider): render into the destination span (fits -> copy + count +
-            // true; too short -> false). An empty/default format takes the invariant
-            // default representation; a standard format string routes through
-            // dn2cpp_datetime_format (which throws loudly on one it does not cover).
-            case "TryFormat" when ps is [var d0, { Kind: TypeKind.ByRef }, var d2, _]
-                && (IsSpanOfPrimitive(d0, PrimitiveTypeCode.Char) || IsSpanOfPrimitive(d0, PrimitiveTypeCode.Byte))
-                && IsReadOnlySpanChar(d2):
-            {
-                bool isByte = IsSpanOfPrimitive(d0, PrimitiveTypeCode.Byte);
-                Pop();                     // IFormatProvider — dropped: the datetime formatter takes no culture
-                string fmtSpan = SpanValue(Pop(), CppTypes.Of(ps[2]));
-                string wrote = Cast(Pop(), "int32_t*");
-                string dPtr = SpanPtr(Pop(), CppTypes.Of(ps[0]));
-                var recv = Pop();
-                string sv = NewTemp("Dn2CppString*");
-                Emit($"{sv} = {fmtSpan}.f__length == 0 ? dn2cpp_datetime_to_string({DTVal(recv)}) " +
-                     $": dn2cpp_datetime_format({DTVal(recv)}, dn2cpp_string_from_chars((const char16_t*){fmtSpan}.f__reference, {fmtSpan}.f__length));");
-                if (isByte)
-                    Push(StackKind.I4, "int32_t",
-                        $"dn2cpp_string_try_copy_to_utf8_span({sv}, (uint8_t*){dPtr}->f__reference, {dPtr}->f__length, {wrote})");
-                else
-                    Push(StackKind.I4, "int32_t",
-                        $"dn2cpp_string_try_copy_to_span({sv}, (char16_t*){dPtr}->f__reference, {dPtr}->f__length, {wrote})");
-                return true;
-            }
             case "GetDateTimeFormats" when ps.Length == 0
                 || (ps.Length == 1 && (ps[0].Primitive == PrimitiveTypeCode.Char || IsFormatProvider(ps[0])))
                 || (ps.Length == 2 && ps[0].Primitive == PrimitiveTypeCode.Char && IsFormatProvider(ps[1])):
@@ -1584,15 +1558,11 @@ internal sealed partial class MethodCompiler
             }
             case "ToString":
             {
-                // default + provider (invariant) adds the format string.
+                // Provider overloads and TryFormat use the CoreLib DateTimeFormat pipeline.
                 if (ps.Length == 0)
                 { var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_to_string({DTVal(a)})"); return true; }
                 if (ps is [{ IsString: true }]) // ToString(string format) -> invariant
                 { var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_format({DTVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: true }, _]) // ToString(string format, IFormatProvider)
-                { Pop(); var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_format({DTVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: false }]) // ToString(IFormatProvider) -> invariant default
-                { Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_to_string({DTVal(a)})"); return true; }
                 return false;
             }
         }

@@ -1690,7 +1690,7 @@ internal sealed partial class Compilation
             throw new NotSupportedException($"{cls.Name}.{name} requires its exact CoreLib reference and declaration");
         if (CoreIntrinsics.IsDateTimeManagedBody(resolved)
             && !CoreIntrinsics.IsDateTimeManagedBodyReference(resolved, sig, reader.GetBlobReader(mr.Signature)))
-            throw new NotSupportedException("DateTime arithmetic member requires its exact CoreLib reference and declaration");
+            throw new NotSupportedException("DateTime managed member requires its exact CoreLib reference and declaration");
         if (CoreIntrinsics.IsDateTimeLeapSecondSupport(resolved)
             && !CoreIntrinsics.IsDateTimeLeapSecondSupportReference(resolved, sig, reader.GetBlobReader(mr.Signature)))
             throw new NotSupportedException("DateTime leap-second capability requires its exact CoreLib reference and declaration");

@@ -73,7 +73,7 @@ internal static partial class CoreIntrinsics
                 if (!SameDateTimeManagedBlobType(ref definition, ref reference)) return false;
             return true;
         }
-        return code is >= 1 and <= 0x0D;
+        return code is >= 1 and <= 0x0E;
     }
 
     // These entries attach reflection rows to the runtime-owned DateTime identity.

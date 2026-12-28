@@ -4760,6 +4760,18 @@ internal sealed partial class MethodCompiler
         if (c is { Kind: TypeKind.Class, Class: { IntrinsicCppName: not null, IsValueType: true } ivc })
         {
             var csig = ConstrainedCalleeSig(handle);
+            // Provider-taking DateTime slots are CoreLib bodies on the runtime value.
+            // Use the same closed implementation as ReachConstrainedImpl, with the
+            // unboxed byref receiver already on the stack.
+            if (IsDateTime(c) && name is "ToString" or "TryFormat"
+                && csig.ParameterTypes.Length > 0 && IsFormatProvider(csig.ParameterTypes[^1])
+                && _c.ResolveMethodHandle(_module, handle, _method.Context) is { } slot
+                && _c.ConstrainedImplOf(ivc, slot) is { } impl && CoreIntrinsics.IsDateTimeManagedBody(impl))
+            {
+                _constrained = null;
+                EmitManagedCall(impl, isCallvirt: false);
+                return true;
+            }
             // ValueType.ToString on an intrinsic with no override is still observable:
             // it returns the exact CLR type name. These values may be ref structs or
             // pointer-represented handles, so boxing is neither legal nor necessary.
