@@ -5,26 +5,44 @@
            Text="Set WindAOTOutput to a new C++ project directory." />
     <Error Condition="'$(TargetPath)' == '' or !Exists('$(TargetPath)')"
            Text="WindAOT requires a built executable. Select one target framework." />
-    <Error Condition="!Exists('$(MSBuildThisFileDirectory)windaot.dll')"
-           Text="Import WindAOT.targets from the directory containing windaot.dll." />
+    <Error Condition="'$(WindAOTTarget)' != '' and
+                      !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTarget)', '\A(auto|x64|x86|arm64)\z')) and
+                      !($([MSBuild]::IsOSPlatform('Linux')) and $([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTarget)', '\A(arm32|ppc64|ppc64le)\z')))"
+           Text="Set WindAOTTarget to auto, x64, x86 or arm64. Linux also supports arm32, ppc64 and ppc64le." />
     <Error Condition="'$(InvariantGlobalization)' != '' and '$(InvariantGlobalization)' != 'true' and '$(InvariantGlobalization)' != 'false'"
            Text="Set InvariantGlobalization to true or false." />
     <Error Condition="'$(PredefinedCulturesOnly)' != '' and '$(PredefinedCulturesOnly)' != 'true' and '$(PredefinedCulturesOnly)' != 'false'"
            Text="Set PredefinedCulturesOnly to true or false." />
     <PropertyGroup>
+      <_WindAOTWindows>$([MSBuild]::IsOSPlatform('Windows'))</_WindAOTWindows>
+      <_WindAOTManaged>$([System.IO.File]::Exists('$(MSBuildThisFileDirectory)windaot.dll'))</_WindAOTManaged>
+      <_WindAOTTool Condition="$(_WindAOTManaged)">$(MSBuildThisFileDirectory)windaot.dll</_WindAOTTool>
+      <_WindAOTTool Condition="!$(_WindAOTManaged) and $(_WindAOTWindows)">$(MSBuildThisFileDirectory)windaot.exe</_WindAOTTool>
+      <_WindAOTTool Condition="!$(_WindAOTManaged) and $([MSBuild]::IsOSPlatform('Linux'))">$(MSBuildThisFileDirectory)windaot</_WindAOTTool>
       <_WindAOTHost>$(DOTNET_HOST_PATH)</_WindAOTHost>
+      <_WindAOTMuxer Condition="$(_WindAOTWindows)">dotnet.exe</_WindAOTMuxer>
+      <_WindAOTMuxer Condition="!$(_WindAOTWindows)">dotnet</_WindAOTMuxer>
+      <_WindAOTHost Condition="'$(_WindAOTHost)' == '' and '$(NetCoreRoot)' != '' and Exists('$(NetCoreRoot)$(_WindAOTMuxer)')">$(NetCoreRoot)$(_WindAOTMuxer)</_WindAOTHost>
       <_WindAOTHost Condition="'$(_WindAOTHost)' == ''">dotnet</_WindAOTHost>
       <_WindAOTDestination>$(WindAOTOutput)</_WindAOTDestination>
       <_WindAOTDestination Condition="HasTrailingSlash('$(WindAOTOutput)')">$(WindAOTOutput).</_WindAOTDestination>
       <_WindAOTOptions Condition="'$(InvariantGlobalization)' != ''">--invariant-globalization $(InvariantGlobalization)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(PredefinedCulturesOnly)' != ''">$(_WindAOTOptions) --predefined-cultures-only $(PredefinedCulturesOnly)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTTarget)' != ''">$(_WindAOTOptions) --target $(WindAOTTarget)</_WindAOTOptions>
+      <!-- Use the managed tool when both it and an executable are present. -->
+      <_WindAOTPrefix Condition="$(_WindAOTManaged) and $(_WindAOTWindows)">&quot;%_WIND_HOST%&quot;</_WindAOTPrefix>
+      <_WindAOTPrefix Condition="$(_WindAOTManaged) and !$(_WindAOTWindows)">&quot;$_WIND_HOST&quot;</_WindAOTPrefix>
       <!-- Keep file names out of the shell's command text. -->
-      <_WindAOTCommand Condition="'$(OS)' == 'Windows_NT'">&quot;%_WIND_HOST%&quot; &quot;%_WIND_TOOL%&quot; &quot;%_WIND_ENTRY%&quot; -o &quot;%_WIND_OUTPUT%&quot;</_WindAOTCommand>
-      <_WindAOTCommand Condition="'$(OS)' != 'Windows_NT'">&quot;$_WIND_HOST&quot; &quot;$_WIND_TOOL&quot; &quot;$_WIND_ENTRY&quot; -o &quot;$_WIND_OUTPUT&quot;</_WindAOTCommand>
+      <_WindAOTCommand Condition="$(_WindAOTWindows)">$(_WindAOTPrefix) &quot;%_WIND_TOOL%&quot; &quot;%_WIND_ENTRY%&quot; -o &quot;%_WIND_OUTPUT%&quot;</_WindAOTCommand>
+      <_WindAOTCommand Condition="!$(_WindAOTWindows)">$(_WindAOTPrefix) &quot;$_WIND_TOOL&quot; &quot;$_WIND_ENTRY&quot; -o &quot;$_WIND_OUTPUT&quot;</_WindAOTCommand>
     </PropertyGroup>
+    <Error Condition="!$([System.IO.File]::Exists('$(_WindAOTTool)'))"
+           Text="Import WindAOT.targets from the directory containing windaot.dll, windaot.exe on Windows or windaot on Linux." />
+    <Error Condition="$(_WindAOTWindows) and $([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTOutput)', '[&quot;\r\n]'))"
+           Text="WindAOTOutput must be a valid Windows directory path." />
     <Message Importance="high" Text="WindAOT $(TargetPath) InvariantGlobalization=$(InvariantGlobalization) PredefinedCulturesOnly=$(PredefinedCulturesOnly)" />
     <Exec Command="$(_WindAOTCommand) $(_WindAOTOptions)"
-          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(MSBuildThisFileDirectory)windaot.dll;_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination)"
+          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(_WindAOTTool);_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 </Project>

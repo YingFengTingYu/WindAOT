@@ -1,9 +1,18 @@
 ## Windows
 
-安装 Visual Studio 的 C++ 桌面开发组件、CMake 和 Windows SDK。在新的 PowerShell 进程运行下列命令。
+安装 Visual Studio 的 C++ 桌面开发组件、Windows SDK 和适用于 Windows 的 C++ CMake 工具。使用 x64 主机交叉编译 ARM64 时，还需安装对应版本的 MSVC ARM64/ARM64EC 生成工具。
+
+在新的 PowerShell 进程运行下列命令。脚本从 `windaot.json` 读取目标，`auto` 默认使用 x64。也可以用 `-Arch x64`、`-Arch x86` 或 `-Arch arm64` 选择匹配的工具链。
 
 ```powershell
-pwsh -NoProfile -File .\Build.ps1 -Arch x64 -Jobs 2
+pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 ```
 
-复制整个 `build-x64/bin` 目录即可运行。工具链默认使用静态 CRT。x86 需要相应的 x86 工具和独立的构建目录。CMake 请求 C++11，MSVC 使用其可用的最低方言。
+脚本使用 Ninja。将 `build-<架构>/bin` 整个目录复制到目标设备上运行。每种架构应使用独立的构建目录。工具链默认使用静态 CRT。CMake 请求 C++11，MSVC 使用其可用的最低方言。
+
+使用 Visual Studio 2026 生成器构建 ARM64 工程时，在支持该生成器的 CMake 中运行以下命令。
+
+```powershell
+cmake -S . -B vs-arm64 -G "Visual Studio 18 2026" -A ARM64 -T host=x64
+cmake --build vs-arm64 --config Release --target app --parallel 2
+```

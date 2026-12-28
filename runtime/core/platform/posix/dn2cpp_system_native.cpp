@@ -1535,6 +1535,26 @@ int64_t SystemNative_GetBootTimeTicks(void)
 #endif
 }
 
+// RuntimeInformation.OSArchitecture uses the kernel machine name, which
+// can differ from the ISA of a 32-bit process. These values follow the
+// System.Runtime.InteropServices.Architecture enum. CoreLib handles -1.
+int32_t SystemNative_GetOSArchitecture(void)
+{
+    struct utsname host;
+    if (::uname(&host) != 0) return -1;
+    const char* m = host.machine;
+    if (std::strcmp(m, "x86_64") == 0 || std::strcmp(m, "amd64") == 0) return DN2CPP_ARCH_X64;
+    if (std::strlen(m) == 4 && m[0] == 'i' && m[2] == '8' && m[3] == '6') return DN2CPP_ARCH_X86;
+    if (std::strcmp(m, "aarch64") == 0 || std::strcmp(m, "arm64") == 0) return DN2CPP_ARCH_ARM64;
+    if (std::strncmp(m, "armv6", 5) == 0) return DN2CPP_ARCH_ARMV6;
+    if (std::strncmp(m, "arm", 3) == 0) return DN2CPP_ARCH_ARM;
+    if (std::strcmp(m, "s390x") == 0) return DN2CPP_ARCH_S390X;
+    if (std::strcmp(m, "loongarch64") == 0) return DN2CPP_ARCH_LOONGARCH64;
+    if (std::strcmp(m, "ppc64le") == 0) return DN2CPP_ARCH_PPC64LE;
+    if (std::strcmp(m, "riscv64") == 0) return DN2CPP_ARCH_RISCV64;
+    return -1;
+}
+
 // pal_runtimeinformation.h SystemNative_GetUnixRelease: uname(2)'s `release`
 // field, or null on failure. Ownership passes to the caller — the managed
 // declaration marshals it with Utf8StringMarshaller, whose Free reaches

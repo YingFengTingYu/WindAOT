@@ -3735,15 +3735,24 @@ internal sealed partial class CppEmitter
         {
             // Seed the real CoreLib data store before any module initializer.
             // GetData returns strings. SetSwitch maintains an independent override.
-            void SetProperty(string name, string? text)
+            void SetProperty(string name, string? text, bool appendArchitecture = false)
             {
                 if (text is null) return;
+                string literal = CppUtf8Literal(text) + (appendArchitecture ? " DN2CPP_PROCESS_ARCHITECTURE_NAME" : "");
                 sb.AppendLine("    {");
                 sb.AppendLine($"        auto* key = dn2cpp_string_from_utf8(\"{name}\", {name.Length});");
-                sb.AppendLine($"        auto* value = dn2cpp_string_from_utf8({CppUtf8Literal(text)}, {Encoding.UTF8.GetByteCount(text)});");
-                sb.AppendLine("        DN2CPP_WEB_GC_LIVENESS(key);");
+                sb.AppendLine($"        static const char data[] = {literal};");
+                sb.AppendLine("        auto* value = dn2cpp_string_from_utf8(data, sizeof(data) - 1);");
+                if (_c.EmitWebGcLiveness)
+                    sb.AppendLine("        DN2CPP_WEB_GC_LIVENESS(key);");
                 sb.AppendLine($"        {setter.Emittable.CppName}(key, value);");
                 sb.AppendLine("    }");
+            }
+            if (_c.RuntimeIdentifierPrefix is { } prefix)
+            {
+                sb.AppendLine("#ifdef DN2CPP_PROCESS_ARCHITECTURE_NAME");
+                SetProperty("RUNTIME_IDENTIFIER", prefix, appendArchitecture: true);
+                sb.AppendLine("#endif");
             }
             SetProperty("System.Globalization.Invariant", _c.AppContextGlobalization.Invariant);
             SetProperty("System.Globalization.PredefinedCulturesOnly", _c.AppContextGlobalization.Predefined);

@@ -593,7 +593,7 @@ internal sealed partial class Compilation
     // A program with no reachable reader needs neither a startup call nor a setter.
     private void NoteAppContextReader(MethodInfo reader)
     {
-        if (AppContextDataSetter != null || AppContextGlobalization is (null, null)
+        if (AppContextDataSetter != null || (RuntimeIdentifierPrefix is null && AppContextGlobalization is (null, null))
             || !reader.IsStatic || reader.Signature.Header.RawValue != 0 || reader.DeclaringClass.FullName != "System.AppContext"
             || reader.Module.AssemblyName != "System.Private.CoreLib"
             || reader.Signature.ParameterTypes is not [{ IsString: true }] || !reader.Signature.ReturnType.IsObject)
@@ -601,7 +601,7 @@ internal sealed partial class Compilation
         AppContextDataSetter = reader.DeclaringClass.EnsureMembers().Methods.FirstOrDefault(m =>
             m.Name == "SetData" && m.IsStatic && m.Rva != 0 && m.Signature.Header.RawValue == 0
             && m.Signature.ParameterTypes is [{ IsString: true }, { IsObject: true }] && m.Signature.ReturnType.IsVoid)
-            ?? throw new NotSupportedException("AppContext globalization properties require System.AppContext.SetData(string, object)");
+            ?? throw new NotSupportedException("AppContext properties require System.AppContext.SetData(string, object)");
         ReachEntered(AppContextDataSetter);
     }
 

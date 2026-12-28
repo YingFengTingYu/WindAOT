@@ -34,7 +34,7 @@ internal sealed class Arguments
         windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
-        --target <architecture>           Require a matching native compiler at build time.
+        --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
         --platform <windows|linux>        Match the host framework used for conversion.
         --invariant-globalization <bool>  Override System.Globalization.Invariant (true or false).
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
@@ -128,8 +128,8 @@ internal sealed class Arguments
             throw new ArgumentException("The target OS must match the .NET framework on the conversion host.");
         if (result.CompactConsole && result.Platform != "windows")
             throw new ArgumentException("--compact-console is only applicable to Windows.");
-        if (result.Target is not ("auto" or "x64" or "x86") &&
-            !(result.Platform == "linux" && result.Target is "arm32" or "arm64" or "ppc64" or "ppc64le"))
+        if (result.Target is not ("auto" or "x64" or "x86" or "arm64") &&
+            !(result.Platform == "linux" && result.Target is "arm32" or "ppc64" or "ppc64le"))
             throw new ArgumentException($"Unsupported {result.Platform} target '{result.Target}'.");
         if (result.Check && (result.Content.Count > 0 || result.Output != null))
             throw new ArgumentException("For --check use --report instead of a project output or --content.");

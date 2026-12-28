@@ -1814,13 +1814,18 @@ if(DN2CPP_APP_DIR)
                                 "dn2cpp: pinvoke-symbols.txt contains no exports for ${_dn2cpp_pinvoke_lib}")
                         endif()
                         file(WRITE "${_dn2cpp_delay_def}" "${_dn2cpp_delay_def_text}")
+                        # Ninja can report the x64 host in CMAKE_SYSTEM_PROCESSOR for an ARM64 cl.exe.
+                        set(_dn2cpp_windows_arch "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
+                        if(NOT _dn2cpp_windows_arch)
+                            set(_dn2cpp_windows_arch "${CMAKE_GENERATOR_PLATFORM}")
+                        endif()
+                        if(NOT _dn2cpp_windows_arch)
+                            set(_dn2cpp_windows_arch "${CMAKE_SYSTEM_PROCESSOR}")
+                        endif()
                         set(_dn2cpp_windows_lib_machine x64)
-                        if(CMAKE_GENERATOR_PLATFORM MATCHES "^[Aa][Rr][Mm]64$"
-                                OR CMAKE_SYSTEM_PROCESSOR MATCHES "^[Aa][Rr][Mm]64$")
+                        if(_dn2cpp_windows_arch MATCHES "^[Aa][Rr][Mm]64$")
                             set(_dn2cpp_windows_lib_machine arm64)
-                        elseif(CMAKE_GENERATOR_PLATFORM MATCHES "^([Ww]in32|[Xx]86)$"
-                                OR CMAKE_SYSTEM_PROCESSOR MATCHES "^([Xx]86|i.86)$"
-                                OR CMAKE_SIZEOF_VOID_P EQUAL 4)
+                        elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
                             set(_dn2cpp_windows_lib_machine x86)
                         endif()
                         execute_process(COMMAND "${CMAKE_AR}" /nologo

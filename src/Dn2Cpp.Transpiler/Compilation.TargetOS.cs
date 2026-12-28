@@ -5,7 +5,16 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private readonly string? _targetOS;
-    // Only explicitly supplied properties are visible through AppContext.
+    // The architecture suffix is selected by the target C++ compiler. Only
+    // the OS part of the portable RID is known at export time.
+    internal string? RuntimeIdentifierPrefix => _targetOS switch
+    {
+        "windows" => "win-",
+        "linux" => "linux-",
+        _ => null,
+    };
+
+    // Globalization properties are visible through AppContext only when supplied.
     // Effective mode defaults still govern lowering when a property is absent.
     internal (string? Invariant, string? Predefined) AppContextGlobalization { get; }
     internal bool InvariantGlobalization { get; }

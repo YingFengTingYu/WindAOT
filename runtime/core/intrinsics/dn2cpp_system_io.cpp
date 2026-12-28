@@ -754,6 +754,33 @@ void dn2cpp_file_write_all_bytes(Dn2CppString* path, Dn2CppArrayN* bytes)
 
 // ─── System.Environment + System.IO.Directory ──────────────────────────────
 
+#if defined(__linux__)
+extern "C" int32_t SystemNative_GetOSArchitecture(void);
+#endif
+
+int32_t dn2cpp_env_is_64_bit_os()
+{
+    if (sizeof(void*) == 8) return 1;
+#if defined(_WIN32)
+    // Use the 32-bit CoreLib policy even when only a 64-bit CoreLib was available.
+    typedef BOOL (WINAPI *IsWow64)(HANDLE, PBOOL);
+    IsWow64 check = reinterpret_cast<IsWow64>(::GetProcAddress(
+        ::GetModuleHandleW(L"kernel32.dll"), "IsWow64Process"));
+    BOOL wow = FALSE;
+    return check && check(::GetCurrentProcess(), &wow) && wow;
+#elif defined(__linux__)
+    switch (SystemNative_GetOSArchitecture())
+    {
+        case DN2CPP_ARCH_X64: case DN2CPP_ARCH_ARM64: case DN2CPP_ARCH_S390X:
+        case DN2CPP_ARCH_LOONGARCH64: case DN2CPP_ARCH_PPC64LE: case DN2CPP_ARCH_RISCV64:
+            return 1;
+        default: return 0;
+    }
+#else
+    return 0;
+#endif
+}
+
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name)
 {
 #if defined(_WIN32)

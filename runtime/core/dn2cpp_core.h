@@ -21,6 +21,7 @@
 #include <limits>
 #include <string>
 #include "dn2cpp_metadata.h"
+#include "dn2cpp_process_architecture.h"
 
 template<class T, size_t N>
 constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
@@ -7989,6 +7990,9 @@ int32_t dn2cpp_directory_exists(Dn2CppString* path);
 // null for a missing key/value or a non-string type. Always null on POSIX (no
 // registry — the Unix CoreLib body returns null too).
 Dn2CppString* dn2cpp_env_get_variable_from_registry(Dn2CppString* name, int32_t fromMachine);
+
+// A 32-bit application may run on a 64-bit system.
+int32_t dn2cpp_env_is_64_bit_os();
 
 // The running process image, asked of the kernel (never derived from argv[0]).
 // Environment.ProcessPath is the executable's absolute path, or null on a host

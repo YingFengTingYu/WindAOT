@@ -106,14 +106,14 @@ WindAOT 接受 [.NET 标准全球化配置](https://learn.microsoft.com/en-us/do
 </PropertyGroup>
 ```
 
-发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。下例从源码根目录运行，使用前面发布的工具。
+发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。目录中存在 `windaot.dll` 时通过 .NET 启动工具，否则直接运行独立原生程序。`WindAOTTarget` 可指定与 `--target` 相同的 CPU，省略时使用 `auto`。下例从源码根目录运行，使用前面发布的工具。
 
 ```powershell
 $targets = (Resolve-Path artifacts/tool/WindAOT.targets).Path
 $dest = [IO.Path]::GetFullPath('artifacts/invariant-project')
 dotnet msbuild evaluation/InvariantCultures/InvariantCultures.csproj -restore -t:WindAOT -p:Configuration=Release `
     "-p:CustomAfterMicrosoftCommonTargets=$targets" "-p:WindAOTOutput=$dest" `
-    -p:InvariantGlobalization=true -p:PredefinedCulturesOnly=false
+    -p:InvariantGlobalization=true -p:PredefinedCulturesOnly=false -p:WindAOTTarget=x64
 ```
 
 直接转换 DLL 时，也可以同时覆盖两个开关。SDK 可能已在配置文件中写入两项，单独覆盖一项会保留另一项。导出时的 `windaot.json` 和检查时的 `summary.json` 记录生效值及来源。无法解析的开关或重复值会在转换前报错。
@@ -159,8 +159,23 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 
 | 目标 | 转换主机 | 原生构建 |
 | --- | --- | --- |
-| Windows x64、x86 | Windows | `--target x64` 或 `x86`，与 `Build.ps1 -Arch` 一致 |
+| Windows x64、x86、ARM64 | Windows | `--target x64`、`x86` 或 `arm64`，可由 `Build.ps1` 直接读取目标 |
 | Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 在 Linux 运行 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
+
+在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 项目可由同一套 C++ 源码分别生成多个架构的程序。
+
+```powershell
+& $tool $il --target arm64 -o artifacts/arm-project
+pwsh -NoProfile -File artifacts/arm-project/Build.ps1 -Jobs 2
+```
+
+[架构回归](../evaluation/CheckWindowsTargets.ps1) 只导出一次 `RuntimePlatform`，然后分别构建各架构并核对 PE 头。在 Windows x64 上会实际执行 x64、x86 程序，ARM64 只报告链接结果。可用 `-NoILDiet` 对照原始程序集。
+
+```powershell
+./evaluation/CheckWindowsTargets.ps1 -Tool $tool -Out artifacts/windows-targets -Jobs 2
+```
+
+进程的 CPU 和指针宽度由目标 C++ 编译器决定。系统架构取自操作系统。Windows x64 上运行的 x86 程序会得到 `ProcessArchitecture=X86`、`OSArchitecture=X64` 和 `RuntimeIdentifier=win-x86`。大端 PPC64 在 .NET 11 的 `Architecture` 中没有对应成员。WindAOT 对该进程返回未映射值 `-1`，运行时标识使用 `linux-ppc64`。小端 PPC64LE 使用标准枚举成员 `Ppc64le`。
 
 上表是 CLI 可选择的架构。没有运行证据的目标仍需验证。不要把 Windows 主机的框架实现直接用于 Linux。
 显式指定目标时 CMake 会检查指针宽度、CPU 和字节序。Windows MSVC 以其可用的最低标准模式编译。严格 C++11 验收采用 GCC 的 `-std=c++11 -pedantic-errors`。

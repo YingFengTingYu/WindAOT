@@ -11,7 +11,7 @@ param(
     [switch]$NoILDiet,
     [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff','Text')]
     [string]$Globalization,
-    [string[]]$Cases = @('ExceptionSource','NumericFactories','NativeBitWidths','SpanWordWidths','VectorMasks','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
+    [string[]]$Cases = @('ExceptionSource','NumericFactories','NativeBitWidths','RuntimePlatform','SpanWordWidths','VectorMasks','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',

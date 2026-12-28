@@ -819,6 +819,11 @@ internal sealed partial class MethodCompiler : IEvalStack
             return CompileCultureCollation();
         if (CoreIntrinsics.BrStringRawByteReference.Matches(_method))
             return CompileStringRawByteReferenceBody();
+        if (ProcessPropertyExpression(_method) is { } propertyValue)
+        {
+            Emit($"return {propertyValue};");
+            return RenderWrapperBody("target process");
+        }
         if (_method.DeclaringClass.FullName == "System.Numerics.BitOperations"
             && _module.AssemblyName == "System.Private.CoreLib" && CompileNativeBitOperation() is { } nativeBitOp)
             return nativeBitOp;

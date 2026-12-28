@@ -1946,22 +1946,10 @@ internal sealed partial class MethodCompiler
             return;
         }
 
-        // IntPtr.Size / UIntPtr.Size / Environment.Is64BitProcess: the 64-bit
-        // CoreLib IL constant-folds these getters (ldc.i4.8 / `8 == 8`), which
-        // would bake the build machine's pointer width into the generated C++.
-        // The output must stay target-neutral (a wasm32 build compiles the same
-        // C++), so emit the target's own sizeof instead of calling the folded
-        // bodies.
-        if (callee.IsStatic && callee.Name == "get_Size"
-            && callee.DeclaringClass.FullName is "System.IntPtr" or "System.UIntPtr")
+        // Intercept before trivial getter folding can reintroduce the host value.
+        if (ProcessPropertyExpression(callee) is { } processValue)
         {
-            Push(StackKind.I4, "int32_t", "(int32_t)sizeof(intptr_t)");
-            return;
-        }
-        if (callee.IsStatic && callee.Name == "get_Is64BitProcess"
-            && callee.DeclaringClass.FullName == "System.Environment")
-        {
-            Push(StackKind.I4, "int32_t", "((int32_t)(sizeof(void*) == 8))");
+            Push(StackKind.I4, "int32_t", processValue);
             return;
         }
 
