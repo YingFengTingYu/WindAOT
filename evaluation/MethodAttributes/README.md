@@ -8,4 +8,6 @@ WindAOT 分开处理元数据和实例化。仅声明 `DynamicallyAccessedMember
 
 [依赖分析](../../src/Dn2Cpp.Transpiler/Compilation.ReflectionTargets.cs) 处理从带有充分成员声明的 `Type` 形参经 `GetMethod` 得到的提供者。它通过[参数流](../../src/WindAOT.IL/Reflection/TypeParameterFlow.cs) 找到静态可确定的实参，在各自原始泛型上下文里解析类型，沿用查找的名称、签名、可见性、特性过滤与继承规则。无法确认的其他调用路径继续报告诊断。
 
+直接读取 `Type` 形参或其 `GetGenericTypeDefinition()` 的特性时，ILDiet 和后端也沿用这条参数流。样例把 `typeof(T)` 经辅助方法传给读取点，验证普通类型和泛型定义的构造参数及命名属性。`CheckWind.ps1` 同时检查不匹配的特性、未使用的构造重载以及只由 `IsDefined` 查询的特性，确保这些读取没有引入多余的构造函数。
+
 [回归样例](Program.cs) 覆盖递归转发、两种封闭泛型、继承的特性及其命名属性、不同的构造重载、隐藏成员、不可继承的行和仅查询元数据的特性。默认运行的输出应与 .NET 一致。带参数的入口用于静态分析无法确定的提供者。

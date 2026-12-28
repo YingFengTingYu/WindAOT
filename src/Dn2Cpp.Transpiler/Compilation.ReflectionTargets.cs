@@ -2220,24 +2220,30 @@ internal sealed partial class Compilation
         }
     }
 
-    // DAM keeps the provider methods. An instance read also needs the factories
-    // of matching attributes, including those inherited from overridden methods.
+    // A Type parameter can supply the provider itself or a lookup's owner.
+    // Only the latter needs the method retention contract.
     private readonly record struct MethodAttributeRead(MethodInfo Method, ReflectionSummary Summary,
-        RTerm Lookup, bool Inherit, List<AttributeFilter>? Filter);
+        RTerm? Lookup, bool Inherit, List<AttributeFilter>? Filter, bool Definition = false);
 
-    private readonly HashSet<(MethodInfo, int, int)> _methodAttributeReads = new();
+    private readonly HashSet<(MethodInfo, int)> _methodAttributeReads = new();
     private readonly Queue<(MethodAttributeRead Read, TypeParameterFlow<MethodInfo>.Input Input)> _methodAttributeInputs = new();
 
     private void ObserveMethodAttributeRead(ReflectionApplication app, RSite site, bool inherit, List<AttributeFilter>? filter)
     {
+        if (!_methodAttributeReads.Add((app.Method, site.Offset))) return;
         var target = site.Api.Target;
         var value = target == ReflectionApi.Receiver ? site.Receiver
             : target >= 0 && target < site.Operands.Length ? site.Operands[target] : default;
+        foreach (var (parameter, definition) in app.Summary.AttributeOwnerParameters(value))
+        {
+            var read = new MethodAttributeRead(app.Method, app.Summary, null, inherit, filter, definition);
+            _typeParameterFlow.Watch(app.Method, parameter, input => _methodAttributeInputs.Enqueue((read, input)));
+        }
         foreach (int id in value.Alternatives ?? Array.Empty<int>())
         {
             var lookup = app.Summary.Terms[id];
             if (lookup.Kind != TermKind.Lookup || (ReflectionOp)lookup.Number != ReflectionOp.GetMethod
-                || lookup.OwnerParameters is not { } parameters || !_methodAttributeReads.Add((app.Method, site.Offset, id)))
+                || lookup.OwnerParameters is not { } parameters)
                 continue;
             var flags = FlagAlternatives(Child(app, lookup, ReflectionSummary.LookupFlags), ReflectionApis.DefaultLookup,
                 out bool known);
@@ -2271,8 +2277,18 @@ internal sealed partial class Compilation
                 {
                     Method = input.Caller, Summary = input.Summary, Canonical = ContextIsCanonical(input.Caller.Context),
                 };
+                var resolved = Resolve(origin, input.Argument);
+                if (read.Lookup is null)
+                {
+                    var types = read.Definition ? GenericDefinitionOwners(resolved) : resolved;
+                    NoteReflectionDefinitionOwners(types, members: true);
+                    foreach (var type in types.Items)
+                        if (!type.Inherited && type.Kind is REntityKind.Type or REntityKind.Definition or REntityKind.Template)
+                            ReachOwnerAttributes(type, read.Inherit, read.Filter, construct: true);
+                    continue;
+                }
                 var owners = new RResolved();
-                foreach (var e in Resolve(origin, input.Argument).Items)
+                foreach (var e in resolved.Items)
                     if (e is { Kind: REntityKind.Type, Inherited: false, Type.Class: { } cls }
                         && !ContainsGenericVar(cls) && !ContainsCanonPlaceholder(cls))
                         owners.Add(e);
@@ -4910,20 +4926,7 @@ internal sealed partial class Compilation
                 break;
             }
             case TermKind.GenericDefOf:
-            {
-                var of = Child(app, t, 0);
-                foreach (var e in of.Items)
-                    if (e.Inherited)
-                        continue;
-                    else if (e.Kind == REntityKind.Type && e.Type is { Kind: TypeKind.Class, Class: { GenericArity: > 0 } cls })
-                        result.Add(DefinitionEntity(cls.Module, cls.Handle));
-                    else if (e.Kind == REntityKind.Definition)
-                        result.Add(e);
-                    else if (e.Kind == REntityKind.Template && e.Assembly is { } definitionModule)
-                        result.Add(DefinitionEntity(definitionModule, e.Definition));
-                result.Unknown = of.Unknown;
-                break;
-            }
+                return GenericDefinitionOwners(Child(app, t, 0));
             case TermKind.GenericArgOf:
             {
                 var of = Child(app, t, 0);
@@ -5220,6 +5223,21 @@ internal sealed partial class Compilation
                 ResolveAssembly(app, t, result);
                 break;
         }
+        return result;
+    }
+
+    private RResolved GenericDefinitionOwners(RResolved source)
+    {
+        var result = new RResolved { Unknown = source.Unknown };
+        foreach (var e in source.Items)
+            if (e.Inherited)
+                continue;
+            else if (e.Kind == REntityKind.Type && e.Type is { Kind: TypeKind.Class, Class: { GenericArity: > 0 } cls })
+                result.Add(DefinitionEntity(cls.Module, cls.Handle));
+            else if (e.Kind == REntityKind.Definition)
+                result.Add(e);
+            else if (e.Kind == REntityKind.Template && e.Assembly is { } definitionModule)
+                result.Add(DefinitionEntity(definitionModule, e.Definition));
         return result;
     }
 

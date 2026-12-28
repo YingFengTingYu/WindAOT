@@ -327,6 +327,20 @@ internal sealed class ReflectionSummary
         return new RValue(new[] { term }, -1);
     }
 
+    // Only a Type argument itself, or its generic definition, identifies the
+    // attribute provider here. An unknown reason can also survive unrelated
+    // transforms such as GetElementType and is not proof of identity.
+    internal IEnumerable<(int Parameter, bool Definition)> AttributeOwnerParameters(RValue owner)
+    {
+        foreach (int parameter in owner.TypeParameters ?? [])
+            yield return (parameter, false);
+        foreach (int id in owner.Alternatives ?? [])
+            if (Terms[id] is { Kind: TermKind.GenericDefOf, Children: [var source] } && source >= 0
+                && Terms[source] is { Kind: TermKind.Set, OwnerParameters: { } parameters })
+                foreach (int parameter in parameters)
+                    yield return (parameter, true);
+    }
+
     internal static string FormatWrittenArraySlots(List<(long Index, bool Definite)> slots)
     {
         if (slots.Count == 0)

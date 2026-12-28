@@ -4,7 +4,10 @@ namespace Dn2Cpp;
 
 internal sealed partial class AssemblyDiet
 {
-    private sealed record SelectedAttributeSite(MethodDefinition Caller, ReflectionSummary Summary, RSite Site);
+    private sealed record SelectedAttributeSite(MethodDefinition Caller, ReflectionSummary Summary, RSite Site)
+    {
+        internal List<(TypeParameterFlow<MethodDefinition>.Input Source, bool Definition)>? Inputs;
+    }
 
     private sealed class SelectedAttributeRow
     {
@@ -28,8 +31,16 @@ internal sealed partial class AssemblyDiet
         NoteAttributeRead();
         if (!_selectedAttributeSiteKeys.Add((caller, site.Offset))) return;
         Spend();
-        _selectedAttributeSites.Add(new SelectedAttributeSite(caller, summary, site));
+        var read = new SelectedAttributeSite(caller, summary, site);
+        _selectedAttributeSites.Add(read);
         _selectedAttributeSitesDirty = true;
+        if (site.Api.Op != ReflectionOp.GetCustomAttributes) return;
+        foreach (var (parameter, definition) in summary.AttributeOwnerParameters(SiteOperand(site, site.Api.Target)))
+            _typeParameterFlow.Watch(caller, parameter, input =>
+            {
+                (read.Inputs ??= new()).Add((input, definition));
+                _selectedAttributeSitesDirty = true;
+            });
     }
 
     private void AttributeBindingsChanged()
@@ -143,17 +154,31 @@ internal sealed partial class AssemblyDiet
                     continue;
                 }
                 bool construct = api.Kind == ReflectionOpKind.AttributeInstances;
-                foreach (var reference in owners.AttributeTypes)
-                    foreach (var source in SelectedAttributeSources(reference))
+                SelectTypes(owners, definition: false);
+                if (read.Inputs is not null)
+                    foreach (var (input, definition) in read.Inputs)
                     {
-                        if (source is TypeSpecification && source is not GenericInstanceType
-                            || Resolve(source) is not { } type) continue;
-                        foreach (var level in Ancestors(type))
-                        {
-                            SelectAttributeProvider(level, classes, open, construct);
-                            if (!inherit) break;
-                        }
+                        // Each TypeSpec and the term cache belong to the method
+                        // supplying the argument, including its symbolic bindings.
+                        Spend();
+                        _summaryValues.Clear();
+                        SelectTypes(SummaryValueOf(input.Caller, input.Summary, input.Argument), definition);
                     }
+                void SelectTypes(SummaryValue values, bool definition)
+                {
+                    foreach (var reference in values.AttributeTypes)
+                        foreach (var source in SelectedAttributeSources(reference))
+                        {
+                            // An instantiation and its definition share attribute rows.
+                            if (source is TypeSpecification && source is not GenericInstanceType
+                                || Resolve(source) is not { } type || definition && !type.HasGenericParameters) continue;
+                            foreach (var level in Ancestors(type))
+                            {
+                                SelectAttributeProvider(level, classes, open, construct);
+                                if (!inherit) break;
+                            }
+                        }
+                }
                 foreach (var member in owners.Members)
                     if (member is ICustomAttributeProvider provider)
                         SelectAttributeProvider(provider, classes, open, construct);

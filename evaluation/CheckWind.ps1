@@ -249,6 +249,8 @@ foreach ($mode in 'trimmed','untrimmed') {
         ForEach-Object { "$($_.type).$($_.method)" })
     if (@($bodies -eq 'SelectedAttribute..ctor').Count -ne 1 -or
         'SelectedAttribute.set_Extra' -notin $bodies -or 'GroupAttribute..ctor' -notin $bodies -or
+        @($bodies -eq 'ProviderAttribute..ctor').Count -ne 1 -or 'ProviderAttribute.set_Extra' -notin $bodies -or
+        'DefinitionAttribute..ctor' -notin $bodies -or 'DefinitionAttribute.set_Extra' -notin $bodies -or
         $bodies -match '^(Local|Declared|Other|Hidden|Dynamic|Data)Attribute\.\.ctor$') {
         throw "Wrong custom attribute factories in $mode"
     }
