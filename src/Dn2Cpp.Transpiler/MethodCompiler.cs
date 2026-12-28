@@ -984,6 +984,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         // Do not elide an allocation at a region boundary or inside a handler
         // that could observe its failure. Leave async bookkeeping unchanged.
         bool simplifyBoxUses = bodyBlock.ExceptionRegions.IsEmpty && _async is null && nativeWidthResults is null;
+        int architectureFallback = OSArchitectureFallbackIndex(insns);
+        bool utf8Words = HasFoldedUtf8Words(insns);
         bool unicodeTables = _method.DeclaringClass.FullName == "System.Globalization.CharUnicodeInfo"
             && _module.AssemblyName == "System.Private.CoreLib";
         for (int index = 0; index < insns.Count; index++)
@@ -1161,6 +1163,12 @@ internal sealed partial class MethodCompiler : IEvalStack
             else if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Call
                 && TryLocaleQuery(insns, index, out int localeConsumed))
                 index += localeConsumed;
+            else if (index == architectureFallback)
+                Push(StackKind.I4, "int32_t", "DN2CPP_PROCESS_ARCHITECTURE_ID");
+            else if (utf8Words && TryEmitFoldedUtf8Word(insn))
+            {
+                // Normalize the packed words of a pre-folded CoreLib UTF-8 loop.
+            }
             else if (unicodeTables && TryEmitUnicodeTableRead(insns, index))
             {
                 // Restore little-endian loads of the framework's Unicode data.

@@ -19,4 +19,8 @@ if (!Environment.Is64BitProcess.Equals(typeof(Environment).GetProperty(nameof(En
 if (!Environment.Is64BitOperatingSystem.Equals(typeof(Environment).GetProperty(nameof(Environment.Is64BitOperatingSystem))!.GetValue(null))) return 13;
 if (!IntPtr.Size.Equals(typeof(IntPtr).GetProperty(nameof(IntPtr.Size))!.GetValue(null))) return 14;
 if (!UIntPtr.Size.Equals(typeof(UIntPtr).GetProperty(nameof(UIntPtr.Size))!.GetValue(null))) return 15;
+if (!system.Equals(typeof(RuntimeInformation).GetProperty(nameof(RuntimeInformation.OSArchitecture))!.GetValue(null))) return 16;
+// Optional Linux link fixture in os-query.cpp exercises both edges of the OS query.
+if (args is ["unknown"] && system != process) return 17;
+if (args is ["aarch64"] && (system != Architecture.Arm64 || !Environment.Is64BitOperatingSystem)) return 18;
 return 0;

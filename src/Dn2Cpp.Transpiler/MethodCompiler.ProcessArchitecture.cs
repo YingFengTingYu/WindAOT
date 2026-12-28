@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Reflection.Metadata;
+using Token = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
@@ -45,5 +46,38 @@ internal sealed partial class MethodCompiler
             default:
                 return null;
         }
+    }
+
+    // Unix CoreLib folds ProcessArchitecture into the negative-result arm
+    // of OSArchitecture. Keep its PAL query and s_osArchPlusOne cache: an
+    // actual OS value may legitimately differ from this process (e.g. Arm64
+    // running Arm). Only replace the fallback literal in the .NET 11 shape.
+    private int OSArchitectureFallbackIndex(List<Instruction> il)
+    {
+        if (_method.Name != "get_OSArchitecture" || _module.AssemblyName != "System.Private.CoreLib"
+            || _method.DeclaringClass.Module != _module || !_method.IsStatic
+            || !BinaryIntegerEndianContract.IsNamedType(_reader, _method.DeclaringClass.Handle,
+                "System.Runtime.InteropServices", "RuntimeInformation")
+            || il is not [
+                { OpCode: ILOpCode.Ldsfld } read, { OpCode: ILOpCode.Ldc_i4_1 }, { OpCode: ILOpCode.Sub },
+                { OpCode: ILOpCode.Stloc_0 }, { OpCode: ILOpCode.Ldloc_0 }, { OpCode: ILOpCode.Ldc_i4_0 },
+                { OpCode: ILOpCode.Bge_s or ILOpCode.Bge } cached, { OpCode: ILOpCode.Call } probe,
+                { OpCode: ILOpCode.Stloc_0 }, { OpCode: ILOpCode.Ldloc_0 }, { OpCode: ILOpCode.Ldc_i4_0 },
+                { OpCode: ILOpCode.Bge_s or ILOpCode.Bge } known,
+                { OpCode: >= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4_8 or ILOpCode.Ldc_i4_s or ILOpCode.Ldc_i4 },
+                { OpCode: ILOpCode.Stloc_0 }, { OpCode: ILOpCode.Ldloc_0 } update, { OpCode: ILOpCode.Ldc_i4_1 },
+                { OpCode: ILOpCode.Add }, { OpCode: ILOpCode.Stsfld } write,
+                { OpCode: ILOpCode.Ldloc_0 } result, { OpCode: ILOpCode.Ret }]
+            || cached.Operand != result.Offset || known.Operand != update.Offset || read.Token != write.Token
+            || Token.EntityHandle(read.Token) is not { Kind: HandleKind.FieldDefinition } fieldToken
+            || Token.EntityHandle(probe.Token) is not { Kind: HandleKind.MethodDefinition } methodToken)
+            return -1;
+
+        var field = _reader.GetFieldDefinition((FieldDefinitionHandle)fieldToken);
+        var target = _reader.GetMethodDefinition((MethodDefinitionHandle)methodToken);
+        return field.GetDeclaringType() == _method.DeclaringClass.Handle
+            && _reader.StringComparer.Equals(field.Name, "s_osArchPlusOne")
+            && (target.Attributes & MethodAttributes.PinvokeImpl) != 0
+            && _reader.StringComparer.Equals(target.GetImport().Name, "SystemNative_GetOSArchitecture") ? 12 : -1;
     }
 }
