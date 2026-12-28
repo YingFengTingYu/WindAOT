@@ -399,10 +399,10 @@ internal sealed partial class AssemblyDiet
             demands &= ~Demand.ArrayLayout;
             if (demands == Demand.None) return;
         }
-        if ((demands & Demand.FrameworkAttributeNamed) != 0)
+        if ((demands & Demand.UserTypeToken) != 0)
         {
-            NameFrameworkAttribute(reference);
-            demands &= ~Demand.FrameworkAttributeNamed;
+            NoteUserTypeToken(reference);
+            demands &= ~Demand.UserTypeToken;
             if (demands == Demand.None) return;
         }
         if ((demands & Demand.Boxed) != 0)

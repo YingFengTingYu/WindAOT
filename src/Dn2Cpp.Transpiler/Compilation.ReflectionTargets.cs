@@ -1138,7 +1138,10 @@ internal sealed partial class Compilation
             if (method?.Module.AssemblyName == ReflectionApis.ComponentModelAssembly)
             {
                 NoteReflectionCapability(api, m.Module);
-                foreach (var owner in Operand(app, site, api.Target).Items)
+                var targets = Operand(app, site, api.Target);
+                if (targets.Unknown is not null && IsUserModule(m.Module))
+                    _converterLookups.NoteUnknownLookup(ReachTypeConverterAttribute);
+                foreach (var owner in targets.Items)
                     if (!owner.Inherited && owner is { Kind: REntityKind.Type, Type.Class: { } cls }
                         && !ContainsGenericVar(cls) && !ContainsCanonPlaceholder(cls))
                         ReachTypeConverterAttribute(cls);
@@ -2436,7 +2439,8 @@ internal sealed partial class Compilation
     }
 
     // TypeDescriptor reads converter attributes behind an opaque framework call.
-    // Admit only the row selected for this statically known type.
+    // Admit only the selected converter row on each candidate type.
+    private readonly TypeConverterLookups<ClassInfo> _converterLookups = new();
     private readonly HashSet<(Module, CustomAttributeHandle)> _selectedConverterAttributes = new();
 
     private void ReachTypeConverterAttribute(ClassInfo type)

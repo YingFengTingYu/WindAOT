@@ -54,13 +54,18 @@ internal sealed partial class AssemblyDiet
             foreach (var value in values) MarkAttributeMetadataArgument(value);
     }
 
-    private void NameFrameworkAttribute(TypeReference reference)
+    private void NoteUserTypeToken(TypeReference reference)
     {
         // typeof(T[]) names the array, not T. A constructed class names its original
         // definition; generic parameter demands are replayed over original bindings.
         if (reference is TypeSpecification && reference is not GenericInstanceType) return;
-        if (Resolve(reference) is not { } type
-            || !PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name)) return;
+        if (Resolve(reference) is not { } type) return;
+        if (!PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name))
+        {
+            if (!type.HasGenericParameters || reference is GenericInstanceType)
+                _converterLookups.NoteTypeToken(type);
+            return;
+        }
         var name = FrameworkAttributeNameOf(type);
         if (!_namedFrameworkAttributeNames.Add(name)) return;
         _frameworkAttributeNamesInOrder.Add(name);

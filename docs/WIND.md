@@ -134,6 +134,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 ### 属性描述与校验
 
+`TypeDescriptor.GetConverter(Type)` 优先按已知目标选择 `[TypeConverter(typeof(...))]`。应用把 `Type` 经虚属性或缓存传递后，如果分析不能确定查询目标，编译器还会检查可达应用 IL 中由 `ldtoken` 取得的封闭应用类型，包括泛型实例中的 `typeof(T)`。这种回退可能保留实际没有查询的转换器。单纯出现数组令牌不会给元素类型添加转换器依赖。`DynamicConverters` 比较已知类型和虚属性查询，并检查数组元素的转换器未被实例化。
+
 `TypeDescriptor` 会先缓存属性，再读取特性，单次反射调用未必能说明属性的来源。WindAOT 在确认框架既枚举属性又读取特性实例后，检查已实例化且带有 `DynamicallyAccessedMembers(PublicProperties)` 标注的应用类型，保留公开、可读、无索引的实例属性及继承属性所需的特性构造函数和命名参数。多个模型都满足这些条件时，可能保留实际未进入缓存的模型特性。
 
 `PropertyAttributes` 验证必填校验、命名参数、继承属性和只读取特性元数据的情况，并检查未选中的构造函数没有生成方法体。用 .NET 11.0.1 NativeAOT 运行该测试时，需在裁剪描述文件中显式保留 `Item.Name` 和 `Validated.Inherited`。

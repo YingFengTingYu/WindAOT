@@ -20,6 +20,7 @@ internal sealed partial class AssemblyDiet
     private readonly Dictionary<CustomAttribute, SelectedAttributeRow> _selectedAttributeRows = new();
     private readonly List<SelectedAttributeRow> _selectedAttributeRowsInOrder = new();
     private bool _selectedAttributeSitesDirty, _selectingAttributeOwners;
+    private readonly TypeConverterLookups<TypeDefinition> _converterLookups = new();
 
     private void RegisterSelectedAttributeSite(MethodDefinition caller, ReflectionSummary summary, RSite site)
     {
@@ -107,6 +108,9 @@ internal sealed partial class AssemblyDiet
                     if (!metadataOnly && SummaryToken(read.Caller, read.Site.Token) is MethodReference reference
                         && ResolveMember(reference) is MethodDefinition method
                         && method.Module.Assembly.Name.Name == ReflectionApis.ComponentModelAssembly)
+                    {
+                        if (owners.HasUnknownOwner && !PreservationReader.IsFrameworkAssemblyName(read.Caller.Module.Assembly.Name.Name))
+                            _converterLookups.NoteUnknownLookup(SelectTypeConverterAttribute);
                         foreach (var candidate in owners.AttributeTypes)
                             foreach (var source in SelectedAttributeSources(candidate))
                                 // The converter row belongs to the generic definition even if
@@ -114,6 +118,7 @@ internal sealed partial class AssemblyDiet
                                 if (source is not ArrayType && (source is GenericInstanceType || IsClosedAttributeType(source))
                                     && Resolve(source) is { } owner)
                                     SelectTypeConverterAttribute(owner);
+                    }
                     continue;
                 }
                 var filters = SummaryValueOf(read.Caller, read.Summary, SiteOperand(read.Site, api.AttributeType));

@@ -18,7 +18,7 @@ param(
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
-        'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace',
+        'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
@@ -885,7 +885,7 @@ $results = foreach ($name in $Cases) {
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
-        'ComWrapperCalls','GeneratedComCalls',
+        'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
@@ -915,6 +915,15 @@ $results = foreach ($name in $Cases) {
             ForEach-Object { "$($owners[$_.owner])::$($_.name)" } | Sort-Object)
         if (($bodies -join ',') -ne 'InspectAttribute::.ctor,InspectAttribute::set_Extra') {
             throw "Unexpected descriptor attribute factories: $bodies"
+        }
+    }
+    if ($name -eq 'DynamicConverters') {
+        $closure = "$dir/project/generated/closure"
+        $constructed = @(Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" |
+            Where-Object { $_.constructed -eq '1' } | ForEach-Object definition)
+        if ('InkConverter' -notin $constructed -or 'CountConverter' -notin $constructed -or
+            'UnrelatedConverter' -in $constructed) {
+            throw 'Expected only the requested type converters to be constructed.'
         }
     }
     if ($name -eq 'PlatformRoots') {

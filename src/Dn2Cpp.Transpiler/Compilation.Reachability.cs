@@ -6912,6 +6912,10 @@ internal sealed partial class Compilation
                             lastLdtokenType = ResolveTypeTokenForScan(module, handle, m.Context);
                             NoteTypeLoad(m, lastLdtokenType);
                             RetainFrameworkTokenConstructor(module, lastLdtokenType);
+                            if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } tokenOwner }
+                                && IsUserModule(module) && IsUserModule(tokenOwner.Module)
+                                && !ContainsGenericVar(tokenOwner) && !ContainsCanonPlaceholder(tokenOwner))
+                                _converterLookups.NoteTypeToken(tokenOwner);
                             // Framework-attribute keep-set record (consumed by
                             // DecodeCustomAttributes): a USER-module body's typeof over a
                             // FRAMEWORK-module class is the evidence that the program can
