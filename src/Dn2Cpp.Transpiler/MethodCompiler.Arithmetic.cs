@@ -1483,17 +1483,21 @@ internal sealed partial class MethodCompiler
                 string sp = SpanPtr(Pop(), spanCt);
                 string dt = NewTemp(destCt);
                 Emit($"{dt} = {(dest.Kind == StackKind.Ptr ? $"*({destCt}*)({dest.Expr})" : Cast(dest, destCt))};");
+                // CoreLib uses bgt.un for the capacity check and conv.u for the
+                // element count. Zero-extend the same 32-bit length on wide targets.
+                string length = $"(uint32_t){sp}->f__length";
+                string capacity = $"(uint32_t){dt}.f__length";
                 string guard = "";
                 if (name == "TryCopyTo")
                 {
                     string okT = NewTemp("int32_t");
-                    Emit($"{okT} = ({sp}->f__length <= {dt}.f__length) ? 1 : 0;");
+                    Emit($"{okT} = ({length} <= {capacity}) ? 1 : 0;");
                     guard = $"{okT} && ";
                     Push(StackKind.I4, "int32_t", okT);
                 }
                 else
-                    Emit($"if ({sp}->f__length > {dt}.f__length) dn2cpp_throw_argument_param(DN2CPP_SR_DESTINATION_TOO_SHORT, \"destination\");");
-                Emit($"if ({guard}{sp}->f__length != 0) {copy}({dt}.f__reference, {sp}->f__reference, (size_t){sp}->f__length * sizeof({elemSt}));");
+                    Emit($"if ({length} > {capacity}) dn2cpp_throw_argument_param(DN2CPP_SR_DESTINATION_TOO_SHORT, \"destination\");");
+                Emit($"if ({guard}{sp}->f__length != 0) {copy}({dt}.f__reference, {sp}->f__reference, (size_t){length} * sizeof({elemSt}));");
                 return true;
             }
             case "ToArray":

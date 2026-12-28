@@ -76,6 +76,8 @@ cmake --build App-build --target app --parallel 2
 交叉编译时改用 `--target arm32`、`ppc64` 等选项，CMake 配置时传入 `-DCMAKE_TOOLCHAIN_FILE=...`。
 配置、编译和实际运行是三项不同的验证。ARM32 和大端 PPC64 的 QEMU 覆盖不代表实际设备、GPU 和操作系统都已验证。
 
+`SpanCopyLengths` 覆盖 `Span<T>` 和 `ReadOnlySpan<T>` 的 `CopyTo`、`TryCopyTo`。容量比较和元素计数按 CoreLib IL 使用无符号语义。测试包含双向重叠、空区间、目标过短和含托管引用的元素，并在复制后触发 GC。
+
 ### Windows 桌面线程
 
 Windows 可执行程序在调用模块初始化器前设置入口线程的 COM 单元。入口标有 `[STAThread]` 时选择 STA，否则默认使用 MTA。共享库保留宿主的线程设置。此顺序参考 [NativeAOT 的入口生成代码](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs#L105-L125)。
