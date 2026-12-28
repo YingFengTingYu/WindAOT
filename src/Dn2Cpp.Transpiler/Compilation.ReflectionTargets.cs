@@ -1135,6 +1135,18 @@ internal sealed partial class Compilation
         var api = site.Api;
         var m = app.Method;
         app.Site = index;
+        if (api.Op == ReflectionOp.ExpressionCall)
+        {
+            // A factory can retain an exact method even though no invocation
+            // occurs here. The interpreter's actual Invoke site handles unknown
+            // targets and turns on the general invocation machinery.
+            foreach (var entity in Operand(app, site, api.Target).Items)
+                if (entity is { Kind: REntityKind.Method, Method: { } target })
+                    InvokeTarget(target);
+                else if (entity is { Kind: REntityKind.TemplateMember, Lookup.Kind: LookupMemberKind.Method })
+                    InvokeSelected(entity, app, ReflectionAccessor.None);
+            return;
+        }
         if (api.Op == ReflectionOp.TypeDescriptorGetConverter)
         {
             var method = ResolveMethodHandle(m.Module, SRME.EntityHandle(site.Token), m.Context, m.DeclaringClass);

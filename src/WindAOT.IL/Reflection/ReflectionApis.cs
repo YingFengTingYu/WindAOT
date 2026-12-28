@@ -55,7 +55,7 @@ internal enum ReflectionOp : byte
     CreateDelegate, CreateDelegateNamed, DynamicInvoke, DelegateMethod,
     GetCustomAttributes, IsDefined, GetCustomAttributesData,
     RunClassConstructor, TypeInfoView, SequenceElement, TypeHandle, GetUninitializedObject,
-    MarshalPtrToStructure, TypeDescriptorGetConverter, GetMemberWithSameMetadataDefinitionAs, MethodHandle,
+    MarshalPtrToStructure, TypeDescriptorGetConverter, GetMemberWithSameMetadataDefinitionAs, MethodHandle, ExpressionCall,
 }
 
 /// <summary>Which accessor an <see cref="ReflectionOp.Accessor"/> call selects.</summary>
@@ -173,6 +173,7 @@ internal static class ReflectionApis
     internal const string TypeConverterAttributeName = "System.ComponentModel.TypeConverterAttribute";
 
     private const string TMethodInfo = "System.Reflection.MethodInfo", TDelegate = "System.Delegate";
+    private const string TExpression = "System.Linq.Expressions.Expression";
 
     /// <summary>The lookup slot of one parameter type name, or None outside the vocabulary.</summary>
     internal static LookupSlot SlotOf(string typeName) => typeName switch
@@ -218,7 +219,7 @@ internal static class ReflectionApis
         or "CreateInstance" or "CreateInstanceDefaultCtor" or "CreateInstanceOfT" or "CallDefaultStructConstructor" or "CreateDelegate" or "DynamicInvoke" or "get_Method"
         or "GetCustomAttributes" or "GetCustomAttribute" or "IsDefined" or "GetCustomAttributesData"
         or "get_CustomAttributes" or "RunClassConstructor" or "GetUninitializedObject"
-        or "PtrToStructure" or "GetConverter" or "Create";
+        or "PtrToStructure" or "GetConverter" or "Create" or "Call";
 
     /// <summary>Classifies a call to <paramref name="parent"/>::<paramref name="name"/>, or
     /// null when it is no reflection API. A member of a known family whose parameter list
@@ -257,6 +258,14 @@ internal static class ReflectionApis
             "System.Reflection.Module" => AssemblyMember(name, ps, plain, module: true),
             TDelegate => DelegateMember(name, ps, hasThis, methodArity),
             TMethodInfo => MethodInfoMember(name, ps, hasThis, methodArity),
+            // A MethodCallExpression stores a MethodInfo for later invocation.
+            // The two name-based overloads do not identify a MethodInfo here.
+            TExpression when name == "Call" && onStatic => ps switch
+            {
+                [TMethodInfo, ..] => OnOperand(ReflectionOp.ExpressionCall, ReflectionOpKind.Execute, 0),
+                [TExpression, TMethodInfo, ..] => OnOperand(ReflectionOp.ExpressionCall, ReflectionOpKind.Execute, 1),
+                _ => null,
+            },
             // An invoker can be cached in a field before its first invocation.
             // Retain the executable target where the MethodBase is still visible.
             "System.Reflection.MethodInvoker" when name == "Create" =>

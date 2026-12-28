@@ -195,9 +195,11 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 ### 表达式树
 
-`Expression<T>.Compile()` 和 `LambdaExpression.Compile()` 运行框架提供的 `LightCompiler` 与 `LightLambda` 解释器。AOT 环境保持动态代码开关关闭。运行库使用已生成的委托调用入口在强类型签名和解释器的对象数组之间转换。此路径目前支持可装箱的按值参数，不支持指针、按引用参数或按引用返回值。
+`Expression<T>.Compile()` 和 `LambdaExpression.Compile()` 运行框架提供的 `LightCompiler` 与 `LightLambda` 解释器。AOT 环境保持动态代码开关关闭。运行库使用已生成的委托调用入口在强类型签名和解释器的对象数组之间转换。此路径支持可装箱的按值参数和按引用参数。对于 `ref` 和 `out`，运行库按实际元素类型装箱，并在返回或托管异常传播时写回。指针、无法装箱的元素和按引用返回值仍不受支持。
 
-`InterpreterDelegates` 覆盖值类型复制、可空值、无返回值和异常传播，`PropertyExpressions` 验证属性变化和泛型访问器。还可以在下文给出的 `CheckRuntime.ps1` 命令中指定 `-Cases ReactiveAutoRefresh`，该用例需要还原 DynamicData 9.5.0 与 System.Reactive 7.0.0，验证数据绑定的添加、筛选、排序、移除和取消订阅。
+当 `Expression.Call` 接受能静态确定的 `MethodInfo` 时，编译器保留该目标的可调用入口，包括经方法参数转发的情况。只查询成员名时仍可只保留元数据。动态产生的成员身份需要单独验证反射根。
+
+`InterpreterDelegates` 覆盖值类型复制、可空值、无返回值、引用写回、带 `out` 的字典查询、异常传播和纯查询的保留边界，`PropertyExpressions` 验证属性变化和泛型访问器。还可以在下文给出的 `CheckRuntime.ps1` 命令中指定 `-Cases ReactiveAutoRefresh`，该用例需要还原 DynamicData 9.5.0 与 System.Reactive 7.0.0，验证数据绑定的添加、筛选、排序、移除和取消订阅。
 
 ### 依赖注入
 

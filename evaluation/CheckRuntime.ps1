@@ -1190,6 +1190,19 @@ $results = foreach ($name in $Cases) {
         if (!(Import-Csv -LiteralPath "$folder/members.tsv" -Delimiter "`t" | Where-Object {
             $handlers.ContainsKey($_.owner) -and $_.name -eq 'Invoke' -and $_.direct -eq '1' -and $_.invoke -eq '1'
         })) { throw 'Missing the interpreter handler invocation row' }
+        if ($name -eq 'InterpreterDelegates') {
+            $expectedMethods = @{ Forwarded='1'; ListedOnly='0'; Unrelated='0' }
+            foreach ($row in Import-Csv -LiteralPath "$folder/members.tsv" -Delimiter ([char]9)) {
+                if ($owners[$row.owner] -cne 'CallTargets' -or $row.kind -ne 'method' -or
+                    $row.name -notin 'Forwarded','ListedOnly','Unrelated') { continue }
+                $expectedFlag = $expectedMethods[$row.name]
+                if ($null -eq $expectedFlag -or $row.direct -ne $expectedFlag -or $row.invoke -ne $expectedFlag) {
+                    throw "Unexpected expression target retention for $($row.name)."
+                }
+                $expectedMethods.Remove($row.name)
+            }
+            if ($expectedMethods.Count) { throw 'Missing expression test members.' }
+        }
     }
     if ($name -eq 'OpenAttributes') {
         $folder = "$dir/project/generated/closure"

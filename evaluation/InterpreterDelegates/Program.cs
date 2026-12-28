@@ -9,8 +9,78 @@ struct Mutable
     public object Target;
 }
 
+static class CallTargets
+{
+    public static int Forwarded(int value) => value + 5;
+    public static int ListedOnly(int value) => value + 6;
+    public static int Unrelated(int value) => value + 7;
+}
+
 static class Program
 {
+    delegate bool Lookup(object instance, object key, out object? value);
+    delegate int Change(ref int value);
+    delegate void Set<T>(ref T destination, T source);
+
+    static Set<T> Setter<T>()
+    {
+        var destination = Expression.Parameter(typeof(T).MakeByRefType());
+        var source = Expression.Parameter(typeof(T));
+        return Expression.Lambda<Set<T>>(Expression.Assign(destination, source), destination, source)
+            .Compile(preferInterpretation: true);
+    }
+
+    static void ByRefArguments()
+    {
+        var value = Expression.Parameter(typeof(int).MakeByRefType());
+        var add = Expression.Lambda<Change>(Expression.AddAssign(value, Expression.Constant(3)), value).Compile();
+        int number = 10;
+        Check(add(ref number) == 13 && number == 13, "ref value");
+        var body = Expression.Block(Expression.Assign(value, Expression.Constant(27)),
+            Expression.Divide(value, Expression.Constant(0)));
+        var fail = Expression.Lambda<Change>(body, value).Compile(preferInterpretation: true);
+        try { fail(ref number); throw new Exception("missing by-ref failure"); }
+        catch (DivideByZeroException) { Check(number == 27, "write-back on exception"); }
+
+        var bytes = new byte[] { 1, 2, 3, 4, 5 };
+        Setter<byte>()(ref bytes[1], 254);
+        Check(bytes[1] == 254 && bytes[2] == 3 && bytes[3] == 4 && bytes[4] == 5, "packed element");
+        int? nullable = null;
+        var set = Setter<int?>();
+        set(ref nullable, 23);
+        Check(nullable == 23, "nullable assignment");
+        set(ref nullable, null);
+        Check(nullable == null, "nullable clearing");
+        var marker = new object();
+        var rows = new Mutable[1];
+        Setter<Mutable>()(ref rows[0], new Mutable { Target = marker, Number = 32 });
+        GC.Collect();
+        Check(rows[0].Number == 32 && ReferenceEquals(rows[0].Target, marker), "struct with reference");
+    }
+
+    static int Invoke(System.Reflection.MethodInfo method) =>
+        Expression.Lambda<Func<int>>(Expression.Call(method, Expression.Constant(20))).Compile()();
+
+    static string Call(System.Reflection.MethodInfo method) => method.Name;
+
+    static void CallTargetsByName()
+    {
+        var instance = Expression.Parameter(typeof(object));
+        var key = Expression.Parameter(typeof(object));
+        var value = Expression.Parameter(typeof(object).MakeByRefType());
+        var map = typeof(Dictionary<object, object>);
+        var call = Expression.Call(Expression.Convert(instance, map), map.GetMethod("TryGetValue")!, key, value);
+        var lookup = Expression.Lambda<Lookup>(call, instance, key, value).Compile();
+        var marker = new object();
+        var data = new Dictionary<object, object> { ["key"] = marker };
+        Check(lookup(data, "key", out var found) && ReferenceEquals(found, marker), "out hit");
+        Check(!lookup(data, "missing", out found) && found == null, "out miss");
+
+        Check(Invoke(typeof(CallTargets).GetMethod(nameof(CallTargets.Forwarded))!) == 25, "forwarded call");
+        Check(typeof(CallTargets).GetMethod(nameof(CallTargets.ListedOnly))!.Name == "ListedOnly", "passive query");
+        Check(Call(typeof(CallTargets).GetMethod(nameof(CallTargets.Unrelated))!) == "Unrelated", "unrelated call");
+    }
+
     static void Check(bool valid, string detail)
     {
         if (!valid) throw new Exception(detail);
@@ -54,5 +124,10 @@ static class Program
         try { _ = divide(9, 0); throw new Exception("missing arithmetic failure"); }
         catch (DivideByZeroException) { }
         Console.WriteLine("Nullable, void and exception paths passed");
+
+        ByRefArguments();
+        Console.WriteLine("By-ref arguments passed");
+        CallTargetsByName();
+        Console.WriteLine("Expression call targets passed");
     }
 }

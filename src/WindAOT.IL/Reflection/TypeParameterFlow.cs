@@ -43,12 +43,13 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
     internal void NoteIntrinsic(TMethod caller, ReflectionSummarizer module, ReflectionSummary summary, RSite site)
     {
         if (!site.Api.Recognized) return;
-        if (site.Api.Op is ReflectionOp.MethodInvoke or ReflectionOp.CreateDelegate)
+        if (site.Api.Op is ReflectionOp.MethodInvoke or ReflectionOp.CreateDelegate or ReflectionOp.ExpressionCall)
         {
             var position = site.Api.Target;
             var target = position == ReflectionApi.Receiver ? site.Receiver
                 : (uint)position < (uint)site.Operands.Length ? site.Operands[position] : default;
-            if (!(module.IsCoreCall(site.Token, "MethodBase", "System.Reflection")
+            if (!(site.Api.Op == ReflectionOp.ExpressionCall
+                 || module.IsCoreCall(site.Token, "MethodBase", "System.Reflection")
                  || module.IsCoreCall(site.Token, "MethodInfo", "System.Reflection")
                  || module.IsCoreCall(site.Token, "MethodInvoker", "System.Reflection")
                  || module.IsCoreCall(site.Token, "Delegate")))

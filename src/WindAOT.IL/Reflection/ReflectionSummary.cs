@@ -1101,6 +1101,10 @@ internal sealed class ReflectionSummarizer
                 ? "System.Type" : info.Parent;
             info.Api = ReflectionApis.Classify(parent, info.Name, info.Parameters, info.HasThis,
                 signature.GenericParameterCount);
+            if (info.Api is { Op: ReflectionOp.ExpressionCall }
+                && (signature.ReturnType != "System.Linq.Expressions.MethodCallExpression"
+                    || _contracts?.IsExpressionFactory(Reader, SRME.EntityHandle(info.DeclaringType)) != true))
+                info.Api = null;
         }
         info.CoreTypeConstructorLookup = info.Api is { } api
             && ReflectionApis.TryGetMemberKind(api.Op, out var kind) && kind == LookupMemberKind.Constructor
@@ -4916,6 +4920,20 @@ internal sealed class ReflectionCoreContracts
             && (method.ImplAttributes & (System.Reflection.MethodImplAttributes.CodeTypeMask
                 | System.Reflection.MethodImplAttributes.ManagedMask | System.Reflection.MethodImplAttributes.InternalCall)) == 0
             && IsSignature(reader, method.Signature);
+    }
+
+    internal bool IsExpressionFactory(MetadataReader reader, EntityHandle owner)
+    {
+        const string library = "System.Linq.Expressions";
+        if (owner.Kind == HandleKind.TypeDefinition)
+            return reader.IsAssembly && reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, library);
+        if (owner.Kind != HandleKind.TypeReference)
+            return false;
+        var scope = reader.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope;
+        if (scope.Kind != HandleKind.AssemblyReference)
+            return false;
+        string assembly = reader.GetString(reader.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
+        return assembly == library || _resolver.ForwardsTo(assembly, library, "Expression", library);
     }
 
     internal bool IsCoreType(MetadataReader reader, EntityHandle handle, string name, string ns = "System")

@@ -7274,19 +7274,58 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_invoke_row(const D
     return nullptr;
 }
 
-// The precompiled typed trampoline has already boxed each input. Pack it
-// into the exact object[] the framework LightLambda.Run/RunVoid accepts,
-// preserve normal nullable boxing and propagate the original exception.
+// The typed trampoline boxes values but passes managed references as
+// addresses. LightLambda.Run/RunVoid uses normal object[] boxing for both.
 static Dn2CppObject* dn2cpp_invoke_object_array(Dn2CppReflBind* ctx, Dn2CppObject** argv)
 {
     const auto view = ctx->method.operator->();
     const Dn2CppMethodInfo& invoke = *view.operator->();
     const auto handler = dn2cpp_delegate_invoke_row(ctx->target->type);
     auto* values = dn2cpp_newarr_ref_t(invoke.paramCount, handler->parameters[0]->paramType);
+    int32_t firstByRef = invoke.paramCount;
     for (int32_t i = 0; i < invoke.paramCount; i++)
-        dn2cpp_gc_store_ref(&values->data[i], dn2cpp_rebox_from_nullable(argv[i]));
+    {
+        const auto p = invoke.parameters[i].operator->();
+        Dn2CppObject* value;
+        if (p->passKind == DN2CPP_PASS_BYREF)
+        {
+            if (argv[i] == nullptr)
+                dn2cpp_throw_null_reference();
+            const auto* t = p->passType;
+            value = dn2cpp_array_box_element(t, argv[i], dn2cpp_invoke_cell_size(t),
+                (t->flags & DN2CPP_TF_VALUETYPE) == 0, true);
+            firstByRef = std::min(firstByRef, i);
+        }
+        else
+            value = dn2cpp_rebox_from_nullable(argv[i]);
+        dn2cpp_gc_store_ref(&values->data[i], value);
+    }
+    // A delegate call exposes mutations even when the interpreted body
+    // throws, unlike MethodBase.Invoke's conditional copy-back.
+    auto writeBack = [&]() {
+        for (int32_t i = firstByRef; i < invoke.paramCount; i++)
+        {
+            const auto p = invoke.parameters[i].operator->();
+            if (p->passKind == DN2CPP_PASS_BYREF)
+            {
+                const auto* t = p->passType;
+                dn2cpp_array_store_boxed(values->data[i], t, argv[i], dn2cpp_invoke_cell_size(t),
+                    (t->flags & DN2CPP_TF_VALUETYPE) == 0, true);
+            }
+        }
+    };
     Dn2CppObject* packed = reinterpret_cast<Dn2CppObject*>(values);
-    auto* result = dn2cpp_invoke_mi(handler, ctx->target, &packed, 1, false, ctx->target->type, Dn2CppInvokeMode::Bound);
+    Dn2CppObject* result;
+    try
+    {
+        result = dn2cpp_invoke_mi(handler, ctx->target, &packed, 1, false, ctx->target->type, Dn2CppInvokeMode::Bound);
+    }
+    catch (Dn2CppException&)
+    {
+        writeBack();
+        throw;
+    }
+    writeBack();
     const auto* output = invoke.returnType;
     if (output == &dn2cpp_void_type)
         return nullptr;
@@ -7617,8 +7656,11 @@ Dn2CppObject* dn2cpp_delegate_create_object_array(Dn2CppType* dt, Dn2CppObject* 
     for (int32_t i = 0; i < row.paramCount; i++)
     {
         const auto p = row.parameters[i];
-        if (p->passKind != 0 || p->paramType == nullptr || p->paramType == &dn2cpp_unresolved_metadata_type)
-            dn2cpp_throw_platform_not_supported("Expression.Compile requires by-value boxable delegate parameters");
+        const auto* t = p->passKind == DN2CPP_PASS_BYREF ? p->passType : p->paramType;
+        if ((p->passKind != 0 && p->passKind != DN2CPP_PASS_BYREF)
+            || t == nullptr || t == &dn2cpp_unresolved_metadata_type
+            || (p->passKind == DN2CPP_PASS_BYREF && dn2cpp_unallocated_box(t) != nullptr))
+            dn2cpp_throw_platform_not_supported("Expression.Compile requires boxable delegate parameters");
     }
     void* tramp = dn2cpp_delegate_refl_trampoline(dti);
     auto* node = static_cast<Dn2CppReflBind*>(dn2cpp_alloc(sizeof(Dn2CppReflBind)));
