@@ -79,6 +79,9 @@ Register-ClosureInput 'captured/ilc.rsp' $captured $manifest.ilcResponseSha256
 foreach ($name in 'Enum.xml','NativeWorkload.csproj','Program.cs') {
     Register-ClosureInput "source/$name" "$base/source/$name"
 }
+if (Test-Path -LiteralPath "$base/source/CaptureInput.targets") {
+    Register-ClosureInput 'source/CaptureInput.targets' "$base/source/CaptureInput.targets"
+}
 Register-ClosureInput 'dotnet.exe' $dotnet
 Register-ClosureInput 'WindowsAPIs.txt' $bindings
 Register-ClosureInput 'sdk/ilc.exe' "$stock/ilc.exe" $build.compiler

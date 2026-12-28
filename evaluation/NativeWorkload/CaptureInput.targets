@@ -1,0 +1,16 @@
+<Project>
+  <ItemGroup>
+    <IlcArg Include="--parallelism:$(WindJobs)" Condition="'$(WindJobs)' != ''" />
+  </ItemGroup>
+
+  <!-- Feed the exact application selected by ILC to both other hosts. -->
+  <Target Name="CaptureInput" BeforeTargets="IlcCompile" DependsOnTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(WindCapture)' != ''">
+    <Error Condition="'@(IlcCompileInput->Count())' != '1' or '%(IlcCompileInput.Filename)' != '$(AssemblyName)'"
+           Text="Expected exactly one application image." />
+    <MakeDir Directories="$(WindCapture)" />
+    <Copy SourceFiles="@(IlcCompileInput)" DestinationFolder="$(WindCapture)" />
+    <WriteLinesToFile File="$(WindCapture)/input.txt" Lines="@(IlcCompileInput->'%(FullPath)')" Overwrite="true" />
+    <Copy SourceFiles="%(ManagedBinary.IlcRspFile)" DestinationFiles="$(WindCapture)/ilc.rsp" />
+  </Target>
+</Project>

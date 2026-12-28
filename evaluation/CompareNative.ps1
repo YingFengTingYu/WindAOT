@@ -20,7 +20,7 @@ if (Test-Path -LiteralPath $out) { throw "Choose a new directory: $out" }
 $linker = (Get-Command link.exe -CommandType Application).Source
 $null = Get-Command dotnet.exe,cl.exe,cmake.exe,ninja.exe -CommandType Application
 $src = (New-Item -ItemType Directory -Path "$out/source").FullName
-foreach ($f in 'Program.cs','NativeWorkload.csproj','Enum.xml') {
+foreach ($f in 'Program.cs','NativeWorkload.csproj','Enum.xml','CaptureInput.targets') {
     Copy-Item -LiteralPath "$PSScriptRoot/NativeWorkload/$f" -Destination $src
 }
 $build = [ordered]@{}

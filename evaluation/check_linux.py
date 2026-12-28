@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Compare Linux x64 CoreCLR, NativeAOT and WindAOT on one captured IL input per probe."""
+import argparse
+import hashlib
+import itertools
+import json
+from pathlib import Path
+import platform
+import re
+import subprocess
+import sys
+import time
+import uuid
+
+
+ROOT = Path(__file__).resolve().parent
+CASES = ("RuntimePlatform", "ProcessEnvironment", "MappedOpenExisting", "UnixWaitHandles", "UnixConsole",
+         "UnixLibrary", "UnixProcess", "UnixSockets")
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def run(directory, stage, command, timeout=600):
+    with (directory / (stage + ".log")).open("xb") as log:
+        result = subprocess.run(command, cwd=directory, stdout=log, stderr=subprocess.STDOUT,
+                                stdin=subprocess.DEVNULL, timeout=timeout)
+        require(result.returncode == 0, f"{stage} exited {result.returncode}, see {log.name}")
+
+
+def check_run(directory, name, command, expected=None):
+    result = subprocess.run(command, cwd=directory, capture_output=True, input=b"", timeout=30)
+    (directory / (name + ".out")).write_bytes(result.stdout)
+    (directory / (name + ".err")).write_bytes(result.stderr)
+    require(result.returncode == 0 and result.stdout and not result.stderr,
+            f"{name} exit {result.returncode}, inspect {directory}")
+    require(expected is None or result.stdout == expected, f"Output mismatch in {directory}/{name}.out")
+    return result.stdout
+
+
+def named_waits(directory, modes):
+    for (owner, host), (guest, client) in itertools.product(modes.items(), repeat=2):
+        pair = directory / (owner + "-" + guest)
+        pair.mkdir()
+        name = "WindAOT-" + uuid.uuid4().hex
+        with subprocess.Popen([*host, name, "marker"], cwd=pair, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+            try:
+                until = time.monotonic() + 8
+                while not (pair / "marker.ready").is_file():
+                    require(child.poll() is None and time.monotonic() < until, f"Owner not ready in {pair}")
+                    time.sleep(0.02)
+                check_run(pair, "contender", [*client, name, "contender"], b"contended\n")
+            finally:
+                (pair / "marker.release").touch()
+                try:
+                    out, err = child.communicate(timeout=8)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+                    raise
+                (pair / "owner.out").write_bytes(out)
+                (pair / "owner.err").write_bytes(err)
+            require((child.returncode, out, err) == (0, b"named mutex passed\n", b""), f"Owner failed in {pair}")
+        check_run(pair, "reuse", [*client, name], b"named mutex passed\n")
+
+
+def capture(directory, name, version, jobs):
+    target = ROOT / "NativeWorkload" / "CaptureInput.targets"
+    inputs = directory / "captured"
+    run(directory, "publish", [
+        "dotnet", "publish", ROOT / name / (name + ".csproj"), "-r", "linux-x64", "-c", "Release",
+        "--disable-build-servers", "-m:1", "-nr:false", "-p:PublishAot=true", "-p:UseSharedCompilation=false",
+        "-p:DebugType=None", "-p:DebugSymbols=false", "-p:NuGetAudit=false", f"-p:RuntimeFrameworkVersion={version}",
+        f"-p:CustomAfterMicrosoftCommonTargets={target}", f"-p:WindJobs={jobs}", f"-p:WindCapture={inputs}",
+        "--artifacts-path", directory / "build", "-o", directory / "official"])
+    dll = inputs / (name + ".dll")
+    original = Path((inputs / "input.txt").read_text(encoding="utf-8-sig").strip())
+    response = (inputs / "ilc.rsp").read_text(encoding="utf-8-sig")
+    require(original.resolve().is_relative_to(directory) and original.name == dll.name
+            and str(original) in [line.strip('"') for line in response.splitlines()]
+            and digest(original) == digest(dll), f"ILC input mismatch in {inputs}")
+    config = {"runtimeOptions": {"tfm": "net11.0", "framework": {"name": "Microsoft.NETCore.App", "version": version}}}
+    dll.with_suffix(".runtimeconfig.json").write_text(json.dumps(config), encoding="utf-8")
+    return dll
+
+
+def probe(options, name, version, runtime):
+    print("Checking", name, flush=True)
+    directory = options.out / name
+    directory.mkdir()
+    app = capture(directory, name, version, options.jobs)
+    before = digest(app)
+    official = directory / "official" / name
+    project = directory / "project"
+    tool = ["dotnet", options.tool] if options.tool.suffix == ".dll" else [options.tool]
+    run(directory, "export", [*tool, app, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs),
+                              "-o", project])
+    manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
+    require(manifest["app"] == name and manifest["platform"] == "linux" and manifest["target"] == "x64"
+            and manifest["standard"] == "c++11" and manifest["ilDiet"] and not manifest["interpreter"]
+            and manifest["framework"] == version and len(manifest["assemblies"]) == 1
+            and manifest["assemblies"][0]["Sha256"].lower() == before, f"Unexpected export at {project}")
+    build = directory / "native"
+    flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"]
+    if runtime:
+        flags.append(f"-DDN2CPP_RUNTIME_EXPORT={runtime}")
+    run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags])
+    run(directory, "compile", ["cmake", "--build", build, "--target", "app", "--parallel", str(options.jobs)])
+    image = build / "bin" / name
+    run(directory, "dynamic", ["readelf", "-d", image])
+    dependencies = (directory / "dynamic.log").read_text(encoding="utf-8")
+    require(not re.search(r"lib(?:coreclr|hostfxr|hostpolicy|System\.)", dependencies), "Unexpected .NET runtime import")
+    modes = {"CoreCLR": ["dotnet", app], "NativeAOT": [official], "WindAOT": [image]}
+    if name == "UnixConsole":
+        for i in range(options.repeat):
+            run(directory, f"term-{i}", [sys.executable, "-I", "-B", ROOT / name / "check.py",
+                                          app, project, image, official], timeout=120)
+    elif name == "UnixProcess":
+        for i in range(options.repeat):
+            run(directory, f"pipes-{i}", [sys.executable, "-I", "-B", ROOT / name / "check.py",
+                                           app, official, image], timeout=120)
+    else:
+        reference = check_run(directory, "CoreCLR", modes["CoreCLR"])
+        check_run(directory, "NativeAOT", modes["NativeAOT"], reference)
+        for i in range(options.repeat):
+            check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference)
+        if name == "UnixWaitHandles":
+            named_waits(directory, modes)
+    require(digest(app) == before, f"Input changed for {name}")
+    print("PASS", name, before, flush=True)
+    return runtime or build / "dn2cpp-targets.cmake", {
+        "name": name, "tool": manifest["version"], "input": before, "ilcResponse": digest(app.parent / "ilc.rsp"),
+        "official": digest(official), "image": digest(image), "manifest": digest(project / "SHA256SUMS")}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tool", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime from the same tool")
+    parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
+    parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
+    parser.add_argument("--cases", nargs="+", choices=CASES, default=CASES)
+    options = parser.parse_args()
+    require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
+    require(len(set(options.cases)) == len(options.cases), "Duplicate case")
+    versions = re.findall(r"^Microsoft\.NETCore\.App (11\.0\.\d+) ",
+                          subprocess.check_output(["dotnet", "--list-runtimes"], text=True), re.M)
+    require(versions, "Install the .NET 11 SDK and runtime")
+    version = max(versions, key=lambda v: int(v.split(".")[-1]))
+    options.tool = options.tool.resolve(strict=True)
+    options.out = options.out.resolve()
+    options.out.mkdir(parents=True)
+    runtime = options.runtime_export.resolve(strict=True) if options.runtime_export else None
+    results = []
+    for name in options.cases:
+        runtime, info = probe(options, name, version, runtime)
+        results.append(info)
+    report = {"framework": version, "target": "linux-x64", "repeat": options.repeat, "results": results}
+    (options.out / "contracts.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()
