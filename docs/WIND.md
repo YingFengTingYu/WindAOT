@@ -132,6 +132,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 运行库仍使用弱目标和受 GC 跟踪的关联对象。如果关联对象反向引用了目标，可能延长二者的生命周期。这项回归覆盖显式清空和释放，没有验证循环引用下的回收。
 
+### 日历和日期格式
+
+`CultureInfo.Calendar`、`CultureInfo.DateTimeFormat`、`Clone` 和 `ReadOnly` 执行 CoreLib 原有方法体。`DateTimeFormatInfo` 使用托管字段，运行库在每个文化对象上保留日历和日期格式引用。默认关联的日历与单独替换过的日历在复制时遵循各自的引用关系。
+
+`CultureCalendars` 检查这些方法保留的 IL、格式提供程序返回的对象、可写格式与只读副本、闰日和跨年周数。日期数据仍使用不变文化和公历。其他语言的日期格式、本地历法及 `DateTime` 各个格式化重载对自定义格式的支持仍有限。
+
 ### Windows 控制台
 
 默认导出使用 Windows 框架自带的 `System.Console`。这使 `SetOut`、`SetError`、写入重载、重定向检测和 `CancelKeyPress` 共享同一组托管状态。Windows 上的 `--compact-console` 仍使用功能较少的 UTF-8 路径。Linux 继续走可移植控制台路径。

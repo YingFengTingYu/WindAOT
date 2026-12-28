@@ -12,7 +12,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','NumberFormats','UserInterfaceCulture',
+        'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
@@ -884,7 +884,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -916,7 +916,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','CultureCalendars','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -946,6 +946,15 @@ $results = foreach ($name in $Cases) {
             $expected = @('GetSystemMaxDBCSCharSize','AllocCoTaskMem','ReAllocCoTaskMem','FreeCoTaskMem',
                 'AllocHGlobal','ReAllocHGlobal','FreeHGlobal','StringToHGlobalUni','StringToCoTaskMemUTF8',
                 'ZeroFreeCoTaskMemUnicode') | ForEach-Object { "System.Runtime.InteropServices.Marshal::$_" }
+        } elseif ($name -eq 'CultureCalendars') {
+            $expected = @(
+                'System.Globalization.CultureInfo::get_Calendar', 'System.Globalization.CultureInfo::get_DateTimeFormat',
+                'System.Globalization.CultureInfo::set_DateTimeFormat', 'System.Globalization.CultureInfo::Clone',
+                'System.Globalization.CultureInfo::ReadOnly', 'System.Globalization.CultureData::get_Invariant',
+                'System.Globalization.CultureData::get_DefaultCalendar', 'System.Globalization.Calendar::GetWeekOfYear',
+                'System.Globalization.GregorianCalendar::AddMonths', 'System.Globalization.DateTimeFormatInfo::Clone',
+                'System.Globalization.DateTimeFormatInfo::ReadOnly', 'System.Globalization.DateTimeFormatInfo::get_Calendar',
+                'System.Globalization.DateTimeFormatInfo::set_Calendar', 'System.Globalization.DateTimeFormatInfo::GetInstance')
         } elseif ($name -eq 'HandleSlots') {
             $expected = @('System.Runtime.DependentHandle::get_TargetAndDependent',
                 'System.Runtime.InteropServices.GCHandle::Equals', 'System.Threading.Thread::AllocateDataSlot',

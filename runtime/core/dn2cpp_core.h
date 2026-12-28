@@ -9880,6 +9880,10 @@ bool dn2cpp_culture_is_predefined(Dn2CppString* name);
 Dn2CppString* dn2cpp_culture_parent_name(const Dn2CppNumberFormatInfo* culture);
 Dn2CppString* dn2cpp_culture_english_name(const Dn2CppNumberFormatInfo* culture);
 Dn2CppObject** dn2cpp_culture_parent_slot(const Dn2CppNumberFormatInfo* culture);
+Dn2CppObject** dn2cpp_culture_calendar_slot(const Dn2CppNumberFormatInfo* culture);
+Dn2CppObject** dn2cpp_culture_date_format_slot(const Dn2CppNumberFormatInfo* culture);
+Dn2CppObject* dn2cpp_culture_memberwise_clone(const Dn2CppNumberFormatInfo* culture);
+void dn2cpp_set_culture_date_format_getter(Dn2CppObject* (*getter)(const Dn2CppNumberFormatInfo*));
 bool dn2cpp_culture_use_user_override(const Dn2CppNumberFormatInfo* culture);
 // TextInfo is a managed object, not an escaped numeric-format payload.
 struct Dn2CppTextInfo : Dn2CppObject
@@ -9891,6 +9895,8 @@ struct Dn2CppTextInfo : Dn2CppObject
     bool isReadOnly;
 };
 Dn2CppTextInfo* dn2cpp_culture_text_info(const Dn2CppNumberFormatInfo* culture);
+Dn2CppTextInfo* dn2cpp_culture_cached_text(const Dn2CppNumberFormatInfo* culture);
+void dn2cpp_culture_store_text(const Dn2CppNumberFormatInfo* culture, Dn2CppTextInfo* value);
 Dn2CppObject* dn2cpp_textinfo_clone(Dn2CppTextInfo* info);
 Dn2CppTextInfo* dn2cpp_textinfo_read_only(Dn2CppTextInfo* info);
 Dn2CppString* dn2cpp_textinfo_list_separator(Dn2CppTextInfo* info);

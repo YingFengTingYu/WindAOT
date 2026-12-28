@@ -1007,7 +1007,6 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.Cut, InterceptEmitArm.RuntimePrimitive,
         extra: static mi => LoweredRuntimePrimitive(mi.DeclaringClass.FullName, mi.Name)
             || IsInvariantCompareInfoGetter(mi)
-            || IsDateTimeFormatInfoBoundary(mi)
             || IsNativeTaskOperation(mi)
             || IsThreadingPrivate(mi)
             || IsDateTimeLeapSecondSupport(mi)
@@ -3795,7 +3794,6 @@ internal static partial class CoreIntrinsics
             typeGate: "System.Int128", extra: IsInteger128Checked),
         new(CallableBody.TokenFreeGenericWrapper, wrapperTag: "checked UInt128 integer widening",
             typeGate: "System.UInt128", extra: IsInteger128Checked),
-        new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsDateTimeFormatInfoBoundary),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, effect: CallableEffect.TextInfoCasing,
             extra: IsTextInfoCasing),
         new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, opaque: OpaqueRow.Listed,

@@ -1147,6 +1147,11 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (insn.OpCode == ILOpCode.Ldarg_0 && insns.Count - index >= MinimumAssignments * AssignmentWidth
                 && TryEmitAssignmentRun(insns, index, bodyBlock, out int assignmentConsumed))
                 index += assignmentConsumed;
+            else if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld
+                && TryCultureStorage(insn))
+            {
+                // The object header belongs to the native CultureInfo payload.
+            }
             else if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Call
                 && TryLocaleQuery(insns, index, out int localeConsumed))
                 index += localeConsumed;
@@ -3747,13 +3752,6 @@ internal sealed partial class MethodCompiler : IEvalStack
                     val = val with { TypeToken = null };
                 TaintPoisonedTypeEscape(val);
                 var obj = Pop();
-                if (fld.Name == "_isReadOnly" && cls == _method.DeclaringClass && _method.Name == "GetCultureInfo"
-                    && fld.Type.Primitive == PrimitiveTypeCode.Boolean && CoreIntrinsics.IsCultureIdentityBody(_method))
-                {
-                    string payload = Cast(obj, "const Dn2CppNumberFormatInfo*");
-                    Emit($"const_cast<Dn2CppNumberFormatInfo*>(dn2cpp_null_check({payload}))->isReadOnly = {Cast(val, "int32_t")};");
-                    break;
-                }
                 if (fld.Name == "_dateTime" && cls.FullName == "System.DateTimeOffset"
                     && cls == _method.DeclaringClass && _method.Name == ".ctor"
                     && !fld.IsStatic && IsDateTime(fld.Type) && fld.Type.Class?.Module == cls.Module

@@ -76,7 +76,7 @@ struct Dn2CppCultureNames
     Dn2CppString* english;
 };
 
-// Only CultureInfo owns the parent and TextInfo slots. The common numeric
+// Only CultureInfo owns the managed culture caches. The common numeric
 // payload, including the exposed NumberFormatInfo layout, stays unchanged.
 struct Dn2CppCulturePayload : Dn2CppNumberFormatInfo
 {
@@ -85,6 +85,8 @@ struct Dn2CppCulturePayload : Dn2CppNumberFormatInfo
         : Dn2CppNumberFormatInfo(value) {}
     mutable Dn2CppTextInfo* textInfo = nullptr;
     mutable Dn2CppObject* parent = nullptr;
+    mutable Dn2CppObject* calendar = nullptr;
+    mutable Dn2CppObject* dateTimeInfo = nullptr;
     mutable Dn2CppObject* compareInfo = nullptr;
     const Dn2CppNumberFormatInfo* compareCulture = nullptr;
     Dn2CppCultureNames* names = nullptr;
@@ -116,6 +118,16 @@ static const Dn2CppCulturePayload* dn2cpp_culture_payload(const Dn2CppNumberForm
 Dn2CppObject** dn2cpp_culture_parent_slot(const Dn2CppNumberFormatInfo* culture)
 {
     return &dn2cpp_culture_payload(culture)->parent;
+}
+
+Dn2CppObject** dn2cpp_culture_calendar_slot(const Dn2CppNumberFormatInfo* culture)
+{
+    return &dn2cpp_culture_payload(culture)->calendar;
+}
+
+Dn2CppObject** dn2cpp_culture_date_format_slot(const Dn2CppNumberFormatInfo* culture)
+{
+    return &dn2cpp_culture_payload(culture)->dateTimeInfo;
 }
 
 bool dn2cpp_culture_use_user_override(const Dn2CppNumberFormatInfo* culture)
@@ -2286,6 +2298,32 @@ static Dn2CppTextInfo*& dn2cpp_culture_text_info_slot(const Dn2CppNumberFormatIn
     return dn2cpp_culture_payload(culture)->textInfo;
 }
 
+Dn2CppTextInfo* dn2cpp_culture_cached_text(const Dn2CppNumberFormatInfo* culture)
+{
+    std::lock_guard<std::mutex> lock(dn2cpp_textinfo_mutex());
+    return dn2cpp_culture_text_info_slot(culture);
+}
+
+void dn2cpp_culture_store_text(const Dn2CppNumberFormatInfo* culture, Dn2CppTextInfo* value)
+{
+    std::lock_guard<std::mutex> lock(dn2cpp_textinfo_mutex());
+    dn2cpp_gc_store_ref(&dn2cpp_culture_text_info_slot(culture), value);
+}
+
+// The CoreLib Clone and ReadOnly bodies own the deep copies and preserve
+// distinct calendar identities. Expose only the native MemberwiseClone step.
+Dn2CppObject* dn2cpp_culture_memberwise_clone(const Dn2CppNumberFormatInfo* culture)
+{
+    const auto* source = dn2cpp_culture_payload(culture);
+    auto* copy = dn2cpp_culture_copy(source, source->isReadOnly, true);
+    copy->calendar = __atomic_load_n(&source->calendar, __ATOMIC_SEQ_CST);
+    copy->dateTimeInfo = __atomic_load_n(&source->dateTimeInfo, __ATOMIC_SEQ_CST);
+    copy->numberFormat = source->numberFormat;
+    copy->textInfo = dn2cpp_culture_cached_text(source);
+    dn2cpp_gc_write_barrier(copy);
+    return dn2cpp_nfi_wrap(copy, DN2CPP_NFI_KIND_CULTURE);
+}
+
 static Dn2CppTextInfo* dn2cpp_textinfo_new(Dn2CppString* name, Dn2CppString* displayName,
     int32_t lcid, bool readOnly, Dn2CppString* separator)
 {
@@ -2483,6 +2521,13 @@ void dn2cpp_set_format_provider_dispatch(const Dn2CppTypeInfo* interfaceType, in
     dn2cpp_format_provider_slot = slot;
 }
 
+static Dn2CppObject* (*dn2cpp_culture_date_format_getter)(const Dn2CppNumberFormatInfo*) = nullptr;
+
+void dn2cpp_set_culture_date_format_getter(Dn2CppObject* (*getter)(const Dn2CppNumberFormatInfo*))
+{
+    dn2cpp_culture_date_format_getter = getter;
+}
+
 Dn2CppObject* dn2cpp_format_provider_get_format(Dn2CppObject* provider, Dn2CppType* requested,
     const Dn2CppTypeInfo* interfaceType, int32_t slot)
 {
@@ -2499,11 +2544,9 @@ Dn2CppObject* dn2cpp_format_provider_get_format(Dn2CppObject* provider, Dn2CppTy
         if (held == &dn2cpp_cultureinfo_type && wanted != nullptr && wanted->name != nullptr
             && std::strcmp(wanted->name, "System.Globalization.DateTimeFormatInfo") == 0)
         {
-            auto* result = static_cast<Dn2CppObject*>(dn2cpp_alloc(
-                static_cast<size_t>(wanted->instanceSize > static_cast<int32_t>(sizeof(Dn2CppObject))
-                    ? wanted->instanceSize : sizeof(Dn2CppObject))));
-            result->type = wanted;
-            return result;
+            if (!dn2cpp_culture_date_format_getter)
+                dn2cpp_throw_invalid_operation_msg("CultureInfo.DateTimeFormat getter was not retained");
+            return dn2cpp_culture_date_format_getter(payload);
         }
         return nullptr;
     }

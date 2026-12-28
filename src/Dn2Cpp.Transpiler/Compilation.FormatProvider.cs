@@ -101,6 +101,16 @@ internal sealed partial class Compilation
         return getFormat;
     }
 
+    internal MethodInfo? CultureDateTimeFormat { get; private set; }
+
+    internal void ReachCultureDateTimeFormat()
+    {
+        // IFormatProvider.GetFormat on a boxed culture crosses the native
+        // receiver boundary and must return its cached managed format.
+        CultureDateTimeFormat ??= ReachIntrinsicMethod("System.Globalization.CultureInfo", "get_DateTimeFormat",
+            CoreIntrinsics.IsCultureIdentityBody);
+    }
+
     internal ClassInfo? ConvertDateTimeFormat { get; private set; }
 
     internal void ReachConvertDateTimeFormat()

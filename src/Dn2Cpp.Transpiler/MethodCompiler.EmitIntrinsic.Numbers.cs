@@ -843,14 +843,11 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // ---- CultureInfo / NumberFormatInfo ----
-            case ("System.Globalization.CultureInfo", "Clone")
-                or ("System.Globalization.NumberFormatInfo", "Clone")
+            case ("System.Globalization.NumberFormatInfo", "Clone")
                 when sig.ParameterTypes.Length == 0:
             {
                 string source = Cast(Pop(), "const Dn2CppNumberFormatInfo*");
-                string kind = declType == "System.Globalization.CultureInfo"
-                    ? "DN2CPP_NFI_KIND_CULTURE" : "DN2CPP_NFI_KIND_NFI";
-                Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_nfi_clone({source}, {kind})");
+                Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_nfi_clone({source}, DN2CPP_NFI_KIND_NFI)");
                 return true;
             }
             // Static culture accessors. Only get_InvariantCulture is a constant.
@@ -947,14 +944,11 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t",
                     $"dn2cpp_nfi_is_read_only({Cast(Pop(), "const Dn2CppNumberFormatInfo*")})");
                 return true;
-            case ("System.Globalization.CultureInfo", "ReadOnly")
-                or ("System.Globalization.NumberFormatInfo", "ReadOnly")
+            case ("System.Globalization.NumberFormatInfo", "ReadOnly")
                 when sig.ParameterTypes.Length == 1:
             {
                 string source = Cast(Pop(), "const Dn2CppNumberFormatInfo*");
-                string helper = declType == "System.Globalization.CultureInfo"
-                    ? "dn2cpp_culture_read_only" : "dn2cpp_nfi_read_only";
-                Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", $"{helper}({source})");
+                Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", $"dn2cpp_nfi_read_only({source})");
                 Top = Top with { StaticType = sig.ReturnType };
                 return true;
             }
@@ -975,9 +969,10 @@ internal sealed partial class MethodCompiler
             }
             case ("System.Globalization.CultureInfo", "GetFormat")
                 or ("System.Globalization.NumberFormatInfo", "GetFormat")
-                or ("System.Globalization.DateTimeFormatInfo", "GetFormat")
                 or ("System.IFormatProvider", "GetFormat"):
             {
+                if (declType is "System.Globalization.CultureInfo" or "System.IFormatProvider")
+                    Comp.ReachCultureDateTimeFormat();
                 string requested = Cast(Pop(), "Dn2CppType*");
                 var receiver = Pop();
                 string provider = Cast(receiver, "Dn2CppObject*");
@@ -1121,173 +1116,6 @@ internal sealed partial class MethodCompiler
             case ("System.Globalization.NumberFormatInfo", "ValidateParseStyleDecimal"):
                 Emit($"dn2cpp_parse_validate_decimal_styles((int32_t)({Pop().Expr}));");
                 return true;
-            // CultureInfo.DateTimeFormat — the real getter reads fields of the intrinsic-
-            // mapped CultureInfo (Dn2CppNumberFormatInfo) and cannot transpile; dn2cpp's
-            // culture is always invariant, so synthesize a bare invariant DateTimeFormatInfo.
-            // Its fields stay zero and nothing may read them raw: dn2cpp does not construct a
-            // DTFI's CultureData/Calendar, so every property whose real getter would lazily
-            // init off that machinery has its own intercept below (the abbreviated month/day
-            // name getters among them). dn2cpp formats dates through its own runtime tables,
-            // never this DTFI — here it is only a dropped IFormatProvider.
-            case ("System.Globalization.CultureInfo", "get_DateTimeFormat")
-                when sig.ReturnType is { Kind: TypeKind.Class, Class: { } dtfiCls }:
-            {
-                Pop(); // the CultureInfo receiver (always invariant in dn2cpp's culture model)
-                NoteReferenceClass(sig.ReturnType);
-                string o = NewTemp(dtfiCls.CppStructName + "*");
-                Emit($"{o} = ({dtfiCls.CppStructName}*)dn2cpp_alloc(sizeof({dtfiCls.CppStructName}));");
-                Emit($"((Dn2CppObject*){o})->type = &{dtfiCls.CppTypeInfoName};");
-                Emit($"{o}->dn2cpp_read_only = 1;");
-                Push(StackKind.Ref, dtfiCls.CppStructName + "*", o);
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_InvariantInfo")
-                or ("System.Globalization.DateTimeFormatInfo", "get_CurrentInfo")
-                or ("System.Globalization.DateTimeFormatInfo", "GetInstance")
-                when sig.ReturnType is { Kind: TypeKind.Class, Class: { } dtfiCls }:
-            {
-                if (sig.ParameterTypes.Length == 1) Pop(); // GetInstance(IFormatProvider)
-                NoteReferenceClass(sig.ReturnType);
-                string o = NewTemp(dtfiCls.CppStructName + "*");
-                Emit($"{o} = ({dtfiCls.CppStructName}*)dn2cpp_alloc(sizeof({dtfiCls.CppStructName}));");
-                Emit($"((Dn2CppObject*){o})->type = &{dtfiCls.CppTypeInfoName};");
-                Emit($"{o}->dn2cpp_read_only = 1;");
-                Push(StackKind.Ref, dtfiCls.CppStructName + "*", o);
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "ReadOnly"):
-            {
-                string source = DateTimeFormatReceiver();
-                string clone = NewTemp(DateTimeFormatCppType());
-                Emit($"{clone} = {source};");
-                Emit($"if (!{source}->dn2cpp_read_only) {{ {clone} = ({DateTimeFormatCppType()})dn2cpp_object_memberwise_clone((Dn2CppObject*){source}); {clone}->dn2cpp_read_only = 1; }}");
-                Push(StackKind.Ref, DateTimeFormatCppType(), clone);
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "Clone")
-                when sig.ParameterTypes.Length == 0:
-            {
-                string source = DateTimeFormatReceiver();
-                string clone = NewTemp(DateTimeFormatCppType());
-                Emit($"{clone} = ({DateTimeFormatCppType()})dn2cpp_object_memberwise_clone((Dn2CppObject*){source});");
-                Emit($"{clone}->dn2cpp_read_only = 0;");
-                Push(StackKind.Ref, "Dn2CppObject*", $"(Dn2CppObject*){clone}");
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_DecimalSeparator"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("."));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_DateSeparator"):
-            {
-                string separator = DateTimeFormatReceiver() + "->dn2cpp_date_separator";
-                Push(StackKind.Ref, "Dn2CppString*",
-                    $"({separator} != nullptr ? {separator} : {Literals.GetOrAdd("/")})");
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "set_DateSeparator"):
-            {
-                string separator = Cast(Pop(), "Dn2CppString*");
-                string receiver = DateTimeFormatReceiver();
-                Emit($"if ({receiver}->dn2cpp_read_only) dn2cpp_throw_invalid_operation_msg(\"Instance is read-only.\");");
-                Emit($"if ({separator} == nullptr) dn2cpp_throw_argument_null_param(\"value\");");
-                Emit($"dn2cpp_gc_store_ref(&{receiver}->dn2cpp_date_separator, {separator});");
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_TimeSeparator"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd(":"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_AMDesignator"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("AM"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_PMDesignator"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("PM"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_RFC1123Pattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("ddd, dd MMM yyyy HH':'mm':'ss 'GMT'"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_SortableDateTimePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("yyyy'-'MM'-'dd'T'HH':'mm':'ss"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_UniversalSortableDateTimePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("yyyy'-'MM'-'dd HH':'mm':'ss'Z'"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_ShortDatePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("MM/dd/yyyy"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_LongDatePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("dddd, dd MMMM yyyy"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_ShortTimePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("HH:mm"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_LongTimePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("HH:mm:ss"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_FullDateTimePattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("dddd, dd MMMM yyyy HH:mm:ss"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_MonthDayPattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("MMMM dd"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_YearMonthPattern"):
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("yyyy MMMM"));
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_FirstDayOfWeek")
-                or ("System.Globalization.DateTimeFormatInfo", "get_CalendarWeekRule"):
-            {
-                Pop();
-                Push(StackKind.I4, "int32_t", "0");
-                return true;
-            }
-            case ("System.Globalization.DateTimeFormatInfo", "get_AbbreviatedDayNames")
-                when sig.ReturnType is { Kind: TypeKind.SZArray, Element: { } de }:
-            {
-                Pop();
-                Push(StackKind.Ref, "Dn2CppArrayRef*", $"dn2cpp_dtfi_invariant_abbrev_day_names({PreciseArrayTypeInfoExpr(de)})");
-                return true;
-            }
             // CultureInfo.Name / ToString — read the culture's modeled name (the
             // invariant culture and plain NumberFormatInfo read as ""). BCL code keys
             // case-folding tiers and caches off it, so the name must survive the
@@ -1365,19 +1193,6 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppArrayRef*", arr, TypeDesc.MakeSZArray(cultElem));
                 return true;
             }
-            // CultureInfo.Calendar — the invariant culture's calendar is GregorianCalendar,
-            // but dn2cpp constructs no Calendar object: the real getter reads CultureInfo
-            // fields (intrinsic-mapped away), and a synthesized GregorianCalendar would pull
-            // the unmodeled CalendarData/globalization subtree its GetWeekOfYear/IsLeapYear
-            // members consume. So this traps loudly (catchable PlatformNotSupportedException)
-            // rather than returning a null Calendar a caller would dereference — the
-            // "a stripped type throws, never answers empty" discipline (AGENTS.md).
-            case ("System.Globalization.CultureInfo", "get_Calendar"):
-                Pop(); // the CultureInfo receiver
-                Emit("dn2cpp_throw_platform_not_supported(\"CultureInfo.Calendar: dn2cpp does not construct a Calendar "
-                     + "object (globalization is invariant-only); the GregorianCalendar members are unavailable\");");
-                Push(StackKind.Ref, "Dn2CppObject*", "((Dn2CppObject*)nullptr)"); // unreachable; stack typing only
-                return true;
             case ("System.Globalization.CultureInfo", "get_TextInfo")
                 when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
             {
@@ -1806,7 +1621,10 @@ internal sealed partial class MethodCompiler
             case ("System.Object", "MemberwiseClone") when sig.ParameterTypes.Length == 0:
             {
                 var o = Pop();
-                Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_object_memberwise_clone({Cast(o, "Dn2CppObject*")})");
+                if (Method.Name is "Clone" or "ReadOnly" && CoreIntrinsics.IsCultureIdentityBody(Method))
+                    Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_culture_memberwise_clone({Cast(o, "const Dn2CppNumberFormatInfo*")})");
+                else
+                    Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_object_memberwise_clone({Cast(o, "Dn2CppObject*")})");
                 return true;
             }
             // Object.Finalize(): the base call a C# ~T() destructor's compiler-generated
@@ -1950,22 +1768,6 @@ internal sealed partial class MethodCompiler
             default:
                 return false;
         }
-    }
-
-    private string DateTimeFormatCppType()
-    {
-        var owner = Comp.FindClassByFullName("System.Globalization.DateTimeFormatInfo")
-            ?? throw new InvalidOperationException("DateTimeFormatInfo is not loaded");
-        NoteReferenceClass(TypeDesc.MakeClass(owner));
-        return owner.CppStructName + "*";
-    }
-
-    private string DateTimeFormatReceiver()
-    {
-        string receiver = NewTemp(DateTimeFormatCppType());
-        Emit($"{receiver} = {Cast(Pop(), DateTimeFormatCppType())};");
-        Emit($"dn2cpp_null_check({receiver});");
-        return receiver;
     }
 
     /// <summary>Whether <paramref name="t"/> is <c>System.Span&lt;T&gt;</c> closed over the

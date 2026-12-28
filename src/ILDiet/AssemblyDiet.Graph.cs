@@ -477,6 +477,16 @@ internal sealed partial class AssemblyDiet
             Require(method.DeclaringType, TypeState.Runtime);
             ApplyExecutableAttributeDelta(method);
             MarkDynamicDependencies(method);
+            // Reads of CultureInfo._cultureData in the date/time path project a
+            // native culture onto the managed invariant data singleton.
+            if ((method.DeclaringType.FullName, method.Name) is
+                ("System.Globalization.CultureInfo", "get_Calendar" or "get_DateTimeFormat")
+                or ("System.Globalization.DateTimeFormatInfo", ".ctor")
+                && method.Module.Assembly.Name.Name == "System.Private.CoreLib"
+                && method.Module.GetType("System.Globalization.CultureData") is { } data
+                && data.Methods.FirstOrDefault(m => m.Name == "get_Invariant" && m.IsStatic
+                    && !m.HasParameters && m.ReturnType == data) is { } invariant)
+                MarkMethod(invariant);
             if (method.IsPInvokeImpl)
                 MarkReturnedSafeHandle(method.ReturnType);
             if (!method.HasBody) return;

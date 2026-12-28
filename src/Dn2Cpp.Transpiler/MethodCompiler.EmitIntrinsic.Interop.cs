@@ -548,8 +548,6 @@ internal sealed partial class MethodCompiler
             Push(StackKind.I4, "int32_t", "dn2cpp_thread_managed_id(dn2cpp_thread_current())");
             return;
         }
-        if (TryEmitDateTimeFormatInfoBoundary(callee))
-            return;
         if (CoreIntrinsics.IsDateTimeLeapSecondSupport(callee))
         {
             EmitDateTimeLeapSecondSupport();

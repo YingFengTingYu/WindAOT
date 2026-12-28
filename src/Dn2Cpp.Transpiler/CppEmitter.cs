@@ -3547,7 +3547,16 @@ internal sealed partial class CppEmitter
         if (_runtimeInterfaceMaps is { } runtimeMaps)
             sb.AppendLine($"    dn2cpp_set_runtime_interface_maps({runtimeMaps.Sym}, {runtimeMaps.Count});");
         if (_c.ConvertDateTimeFormat is { } dtfi)
-            sb.AppendLine($"    dn2cpp_set_convert_datetime_format({TypeInfoRef(dtfi, "date format provider")}, [](Dn2CppObject* obj) {{ return (({dtfi.CppStructName}*)obj)->dn2cpp_date_separator; }});");
+        {
+            // Only an allocated format can supply a separator. Metadata-only
+            // references have no instance layout and cannot reach this callback.
+            string separator = !IsOpaque(dtfi) && dtfi.Fields.FirstOrDefault(f =>
+                f.Name == "dateSeparator" && f.Type.IsString && !f.IsStatic) is { } field
+                ? $"(({dtfi.CppStructName}*)obj)->{field.CppName}" : "(Dn2CppString*)nullptr";
+            sb.AppendLine($"    dn2cpp_set_convert_datetime_format({TypeInfoRef(dtfi, "date format provider")}, [](Dn2CppObject* obj) {{ return {separator}; }});");
+        }
+        if (_c.CultureDateTimeFormat is { } cultureFormat)
+            sb.AppendLine($"    dn2cpp_set_culture_date_format_getter([](const Dn2CppNumberFormatInfo* culture) {{ return (Dn2CppObject*){cultureFormat.Emittable.CppName}(culture); }});");
         if (_c.FormatProviderGetFormat is { } getFormat)
             sb.AppendLine($"    dn2cpp_set_format_provider_dispatch({TypeInfoRef(getFormat.DeclaringClass, "numeric format provider")}, {getFormat.VtableSlot});");
         if (_c.FormattableDispatch is { } formattable)
@@ -9492,11 +9501,6 @@ internal sealed partial class CppEmitter
             }
             else if (!cls.IsEnum)
                 _layoutUnknown.Add(cls.CppStructName);
-        }
-        if (cls.FullName == "System.Globalization.DateTimeFormatInfo")
-        {
-            sb.AppendLine("    Dn2CppString* dn2cpp_date_separator;");
-            sb.AppendLine("    int32_t dn2cpp_read_only;");
         }
         // Opaque reference types (Object/Exception, dead-branch refs): members are
         // inlined and real fields never materialized.

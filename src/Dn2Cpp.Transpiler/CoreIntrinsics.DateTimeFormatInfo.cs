@@ -6,9 +6,11 @@ namespace Dn2Cpp;
 
 internal static partial class CoreIntrinsics
 {
-    // Keep the algorithms above the frozen DTFI storage boundary in CoreLib IL.
+    // Use managed layout and algorithms throughout. Keep exact validation for
+    // accessors formerly exposed through the native format boundary.
     internal static bool IsDateTimeFormatInfoManagedBody(MethodInfo method) =>
-        TryGetDateTimeFormatInfoManagedBody(method, out _);
+        method.DeclaringClass.FullName == DateTimeFormatInfoManagedBodyContract.Owner
+        && (TryGetDateTimeFormatInfoManagedBody(method, out _) || IsDateTimeFormatInfoAccessor(method, out _));
 
     private static bool TryGetDateTimeFormatInfoManagedBody(MethodInfo method, out ManagedMember member)
     {
@@ -48,10 +50,7 @@ internal static partial class CoreIntrinsics
         _ => false,
     };
 
-    internal static bool IsDateTimeFormatInfoBoundary(MethodInfo method) =>
-        IsDateTimeFormatInfoBoundary(method, out _);
-
-    private static bool IsDateTimeFormatInfoBoundary(MethodInfo method, out DateTimeFormatArray array) =>
+    private static bool IsDateTimeFormatInfoAccessor(MethodInfo method, out DateTimeFormatArray array) =>
         TryGetDateTimeFormatInfoArray(method, out array)
         || IsDateTimeFormatInfoEraName(method)
         || IsDateTimeFormatInfoFormatFlags(method)
@@ -72,13 +71,13 @@ internal static partial class CoreIntrinsics
         || IsDateTimeFormatInfoSpanName(name);
 
     // A reference must preserve the declaration's raw calling convention and
-    // decoded types before the intrinsic-mapped owner's normal fallback runs.
+    // decoded types before falling back to normal managed resolution.
     internal static bool IsDateTimeFormatInfoReference(MethodInfo method,
         MethodSignature<TypeDesc> signature, BlobReader blob)
     {
         bool managed = TryGetDateTimeFormatInfoManagedBody(method, out var member);
         DateTimeFormatArray array = default;
-        if ((!managed && !IsDateTimeFormatInfoBoundary(method, out array))
+        if ((!managed && !IsDateTimeFormatInfoAccessor(method, out array))
             || signature.Header.RawValue != method.Signature.Header.RawValue
             || signature.GenericParameterCount != method.Signature.GenericParameterCount
             || signature.ParameterTypes.Length != method.Signature.ParameterTypes.Length

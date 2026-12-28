@@ -185,7 +185,8 @@ internal static class CoreIntrinsicTypeMaps
     }
 
     internal static bool IsCultureIdentityName(string name) =>
-        name is "get_Parent" or "get_EnglishName" or "get_UseUserOverride" or "GetCultureInfo" or "get_CachedCulturesByName";
+        name is "get_Parent" or "get_EnglishName" or "get_UseUserOverride" or "GetCultureInfo" or "get_CachedCulturesByName"
+            or "get_Calendar" or "get_DateTimeFormat" or "set_DateTimeFormat" or "Clone" or "ReadOnly" or "VerifyWritable";
 
     internal static bool IsCultureIdentityMethod(MetadataReader reader, MethodDefinitionHandle handle, string name)
     {
@@ -199,7 +200,10 @@ internal static class CoreIntrinsicTypeMaps
         var attributes = MethodAttributes.Public | MethodAttributes.HideBySig |
             (lookup ? MethodAttributes.Static : MethodAttributes.SpecialName);
         if (cache) attributes = MethodAttributes.Private | MethodAttributes.HideBySig | MethodAttributes.Static | MethodAttributes.SpecialName;
-        if (name is "get_Parent" or "get_EnglishName")
+        if (name == "ReadOnly") attributes = MethodAttributes.Public | MethodAttributes.HideBySig | MethodAttributes.Static;
+        if (name == "Clone") attributes = MethodAttributes.Public | MethodAttributes.HideBySig;
+        if (name == "VerifyWritable") attributes = MethodAttributes.Private | MethodAttributes.HideBySig;
+        if (name is "get_Parent" or "get_EnglishName" or "get_Calendar" or "get_DateTimeFormat" or "set_DateTimeFormat" or "Clone")
             attributes |= MethodAttributes.Virtual | MethodAttributes.NewSlot;
         if (!type.GetDeclaringType().IsNil || type.GetGenericParameters().Count != 0
             || !reader.StringComparer.Equals(type.Name, "CultureInfo")
@@ -208,8 +212,22 @@ internal static class CoreIntrinsicTypeMaps
             || method.GetGenericParameters().Count != 0 || method.ImplAttributes != MethodImplAttributes.IL
             || method.RelativeVirtualAddress == 0) return false;
         var signature = reader.GetBlobReader(method.Signature);
-        if (signature.RemainingBytes < 3 || signature.ReadByte() != (lookup || cache ? 0 : 0x20)
-            || signature.ReadByte() != (lookup ? 2 : 0)) return false;
+        if (signature.RemainingBytes < 3 || signature.ReadByte() != (lookup || cache || name == "ReadOnly" ? 0 : 0x20)
+            || signature.ReadByte() != (lookup ? 2 : name is "ReadOnly" or "set_DateTimeFormat" ? 1 : 0)) return false;
+        if (name is "Clone" or "VerifyWritable")
+            return signature.RemainingBytes == 1 && signature.ReadByte() ==
+                (byte)(name == "Clone" ? SignatureTypeCode.Object : SignatureTypeCode.Void);
+        if (name is "get_Calendar" or "get_DateTimeFormat" or "set_DateTimeFormat")
+        {
+            if (name == "set_DateTimeFormat" && signature.ReadByte() != (byte)SignatureTypeCode.Void) return false;
+            if (signature.ReadByte() != (byte)SignatureTypeKind.Class
+                || signature.ReadTypeHandle() is not { Kind: HandleKind.TypeDefinition } handleType
+                || signature.RemainingBytes != 0) return false;
+            var memberType = reader.GetTypeDefinition((TypeDefinitionHandle)handleType);
+            return memberType.GetDeclaringType().IsNil && memberType.GetGenericParameters().Count == 0
+                && reader.StringComparer.Equals(memberType.Namespace, "System.Globalization")
+                && reader.StringComparer.Equals(memberType.Name, name == "get_Calendar" ? "Calendar" : "DateTimeFormatInfo");
+        }
         if (cache)
         {
             if (signature.ReadByte() != (byte)SignatureTypeCode.GenericTypeInstance ||
@@ -227,6 +245,9 @@ internal static class CoreIntrinsicTypeMaps
                 (byte)(name == "get_EnglishName" ? SignatureTypeCode.String : SignatureTypeCode.Boolean);
         if (signature.ReadByte() != (byte)SignatureTypeKind.Class || signature.ReadTypeHandle() != owner)
             return false;
+        if (name == "ReadOnly")
+            return signature.ReadByte() == (byte)SignatureTypeKind.Class && signature.ReadTypeHandle() == owner
+                && signature.RemainingBytes == 0;
         return lookup ? signature.RemainingBytes == 2 && signature.ReadByte() == (byte)SignatureTypeCode.String
             && (SignatureTypeCode)signature.ReadByte() is SignatureTypeCode.Boolean or SignatureTypeCode.String
             : signature.RemainingBytes == 0;
@@ -422,7 +443,6 @@ internal static class CoreIntrinsicTypeMaps
         // so each implementation preserves its type and object identity.
         "System.Globalization.CultureInfo",
         "System.Globalization.NumberFormatInfo",
-        "System.Globalization.DateTimeFormatInfo",
         "System.IFormatProvider",
         // TextInfo has its own managed identity and invariant casing backend.
         "System.Globalization.TextInfo",

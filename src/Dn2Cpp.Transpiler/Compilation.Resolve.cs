@@ -1696,7 +1696,7 @@ internal sealed partial class Compilation
             throw new NotSupportedException("DateTime leap-second capability requires its exact CoreLib reference and declaration");
         if (cls.FullName == "System.Globalization.DateTimeFormatInfo"
             && CoreIntrinsics.IsDateTimeFormatInfoSupportedName(name)
-            && candidates.Any(m => CoreIntrinsics.IsDateTimeFormatInfoManagedBody(m) || CoreIntrinsics.IsDateTimeFormatInfoBoundary(m))
+            && candidates.Any(CoreIntrinsics.IsDateTimeFormatInfoManagedBody)
             && !CoreIntrinsics.IsDateTimeFormatInfoReference(resolved, sig, reader.GetBlobReader(mr.Signature)))
             throw new NotSupportedException("DateTimeFormatInfo member requires its exact CoreLib reference and declaration");
         if (CoreIntrinsics.IsKnownConstantName(cls.FullName, name))
@@ -2391,7 +2391,7 @@ internal sealed partial class Compilation
                 || ResolveTypeRef(module, (TypeReferenceHandle)mr.Parent)?.Class is not null))
         {
             var method = ResolveMemberRefMethod(module, handle, callerCtx);
-            if (CoreIntrinsics.IsDateTimeCultureManagedBody(method) || CoreIntrinsics.IsDateTimeFormatInfoBoundary(method)
+            if (CoreIntrinsics.IsDateTimeCultureManagedBody(method)
                 || CoreIntrinsics.IsDateTimeLeapSecondSupport(method))
                 return method;
         }

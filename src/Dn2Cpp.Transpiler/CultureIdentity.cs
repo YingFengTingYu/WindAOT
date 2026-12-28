@@ -66,6 +66,92 @@ internal static partial class CoreIntrinsics
 
 internal sealed partial class MethodCompiler
 {
+    // CultureInfo is still a native numeric payload. Its Calendar and
+    // DateTimeFormatInfo are actual managed objects. Keep lazy publication,
+    // validation and the deep copy rules in the corresponding CoreLib bodies.
+    private bool TryCultureStorage(Instruction insn)
+    {
+        if (_method.DeclaringClass.FullName is not ("System.Globalization.CultureInfo" or "System.Globalization.DateTimeFormatInfo")
+            || _method.Module.AssemblyName != "System.Private.CoreLib"
+            || _method.DeclaringClass.Module != _method.Module) return false;
+        bool dateFormat = _method.DeclaringClass.FullName == "System.Globalization.DateTimeFormatInfo";
+        if (!dateFormat && !CoreIntrinsics.IsCultureIdentityBody(_method)) return false;
+        var (owner, field) = ResolveField(insn.Token, insn.OpCode);
+        if (owner.FullName != "System.Globalization.CultureInfo" || field.IsStatic || owner.Module != _method.Module)
+            return false;
+        bool write = insn.OpCode == ILOpCode.Stfld;
+        bool address = insn.OpCode == ILOpCode.Ldflda;
+        string Payload() => $"dn2cpp_null_check({Cast(Pop(), "const Dn2CppNumberFormatInfo*")})";
+        if (field.Name is "_calendar" or "_dateTimeInfo" && field.Type.Class?.Module == owner.Module)
+        {
+            string slot = (field.Name, field.Type.Class.FullName) switch
+            {
+                ("_calendar", "System.Globalization.Calendar") => "dn2cpp_culture_calendar_slot",
+                ("_dateTimeInfo", "System.Globalization.DateTimeFormatInfo") => "dn2cpp_culture_date_format_slot",
+                _ => throw new NotSupportedException("Invalid culture calendar slot")
+            };
+            var value = write ? Pop() : null;
+            Push(StackKind.Ptr, "Dn2CppObject**", $"{slot}({Payload()})");
+            if (value is not null)
+            {
+                EmitVolatileWrite(field.Type, Pop(), value);
+                return true;
+            }
+            if (!address) EmitVolatileRead(field.Type, Pop());
+            Top = Top with { StaticType = address ? TypeDesc.MakeByRef(field.Type) : field.Type };
+            return true;
+        }
+        if (address) return false;
+        switch (field.Name)
+        {
+            case "_cultureData" when !write && (dateFormat || _method.Name is "get_Calendar" or "get_DateTimeFormat")
+                && field.Type.Class?.FullName == "System.Globalization.CultureData" && field.Type.Class.Module == owner.Module:
+                // This backend uses invariant date data. Project the real managed
+                // CultureData singleton rather than exposing the numeric payload.
+                var data = Comp.ReachIntrinsicStaticMethod(field.Type.Class.FullName, "get_Invariant",
+                    m => m.Module == owner.Module && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.Class == field.Type.Class);
+                Emit($"(void){Payload()};");
+                Push(StackKind.Ref, CppTypes.Of(field.Type), DirectCall(data, new List<string>()));
+                Top = Top with { StaticType = field.Type };
+                return true;
+            case "_isReadOnly" when field.Type.Primitive == PrimitiveTypeCode.Boolean:
+                if (write)
+                {
+                    string flag = Cast(Pop(), "int32_t");
+                    Emit($"const_cast<Dn2CppNumberFormatInfo*>({Payload()})->isReadOnly = {flag} != 0;");
+                }
+                else Push(StackKind.I4, "int32_t", $"dn2cpp_nfi_is_read_only({Payload()})");
+                return true;
+            case "_isInherited" when !write && field.Type.Primitive == PrimitiveTypeCode.Boolean:
+                // Construction of derived cultures is rejected at the native
+                // base constructor. All valid payloads here are exact cultures.
+                Emit($"(void){Payload()};");
+                Push(StackKind.I4, "int32_t", "0");
+                return true;
+            case "_textInfo" when field.Type.Class?.FullName == "System.Globalization.TextInfo":
+                if (write)
+                {
+                    string text = Cast(Pop(), "Dn2CppTextInfo*");
+                    Emit($"dn2cpp_culture_store_text({Payload()}, {text});");
+                    return true;
+                }
+                Push(StackKind.Ref, "Dn2CppTextInfo*", $"dn2cpp_culture_cached_text({Payload()})");
+                Top = Top with { StaticType = field.Type };
+                return true;
+            case "_numInfo" when field.Type.Class?.FullName == "System.Globalization.NumberFormatInfo":
+                if (write)
+                {
+                    string number = Cast(Pop(), "const Dn2CppNumberFormatInfo*");
+                    Emit($"dn2cpp_gc_store_ref(&const_cast<Dn2CppNumberFormatInfo*>({Payload()})->numberFormat, {number});");
+                    return true;
+                }
+                Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", $"{Payload()}->numberFormat");
+                Top = Top with { StaticType = field.Type };
+                return true;
+        }
+        return false;
+    }
+
     private bool TryLocaleQuery(List<Instruction> instructions, int index, out int consumed)
     {
         consumed = 0;
