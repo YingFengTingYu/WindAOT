@@ -6217,21 +6217,15 @@ int32_t dn2cpp_enum_parse(Dn2CppString* s, const int32_t* values, Dn2CppString* 
 // The same worker at the 64-bit model width, for a long/ulong-underlying enum
 // whose members do not survive the int32 table.
 int32_t dn2cpp_enum_parse64(Dn2CppString* s, const int64_t* values, Dn2CppString* const* names, int32_t count, int32_t ignoreCase, int32_t uWidth, int32_t uUnsigned, int64_t* out, int32_t* overflow);
-// THE single StringComparison map (dn2cpp_system_string.cpp): folds every
-// culture-sensitive StringComparison value — CurrentCulture (0),
-// CurrentCultureIgnoreCase (1), InvariantCulture (2),
-// InvariantCultureIgnoreCase (3) — onto Ordinal (4) / OrdinalIgnoreCase (5),
-// preserving the IgnoreCase bit; an out-of-range value throws a catchable
-// ArgumentException (.NET's CheckStringComparison). Every runtime helper that
-// dispatches on a StringComparison operand routes through this, and so does
-// the emitted GetHashCode(ReadOnlySpan<char>, StringComparison) dispatch —
-// do not re-derive the mapping at a call site.
+// Search/replace currently use the ordinal fallback. This helper validates
+// the enum before returning that fallback, preserving the IgnoreCase bit.
 int32_t dn2cpp_str_comparison_fold(int32_t comparisonType);
-// String.Compare / CompareOrdinal: Ordinal compares UTF-16 units, while
-// OrdinalIgnoreCase orders valid surrogate pairs by scalar value. Null sorts
-// first (null,null -> 0). `comparisonType` is the StringComparison enum,
-// folded through dn2cpp_str_comparison_fold (culture-sensitive values compare
-// ordinally — the invariant-globalization posture).
+// CompareInfo passes a captured sort name and already validated spans.
+// A null sort name requests the invariant culture.
+int32_t dn2cpp_locale_compare(Dn2CppString* name, const char16_t* a, int32_t na,
+                              const char16_t* b, int32_t nb, int32_t options);
+int32_t dn2cpp_locale_hash(Dn2CppString* name, const char16_t* text, int32_t length, int32_t options);
+// StringComparison selects current, invariant or ordinal comparison.
 int32_t dn2cpp_str_compare(Dn2CppString* a, Dn2CppString* b, int32_t comparisonType);
 int32_t dn2cpp_str_compare_sub(Dn2CppString* a, int32_t indexA, Dn2CppString* b,
                                int32_t indexB, int32_t length, int32_t comparisonType,
@@ -7625,8 +7619,7 @@ int32_t dn2cpp_default_equality_comparer_equals_nongeneric(Dn2CppObject* compare
 // resolve System.IComparable). A value that is neither raises the ArgumentException .NET's
 // Comparer.Default raises, never a silent 0.
 // A user IComparable's result passes through unclamped, as Comparer.Default returns it.
-// String order is ORDINAL (dn2cpp_str_compare(…,4)) — the same deliberate divergence from
-// culture-sensitive Comparer<string>.Default the generic sort/search path already makes.
+// Strings use the calling thread's current culture for their default order.
 int32_t dn2cpp_object_compare(Dn2CppObject* a, Dn2CppObject* b, const Dn2CppTypeInfo* icomparable_ti);
 
 // System.Enum::CompareTo(object) for the synthesized enum value body (BrEnumInstanceFormat) and a

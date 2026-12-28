@@ -365,21 +365,6 @@ internal static partial class CoreIntrinsics
             && shape.ParameterTypes is [{ IsObject: true }];
     }
 
-    /// <summary>The non-generic <c>System.Collections.Comparer::Compare(object, object)</c> —
-    /// body-intercepted. Its real IL does <c>x as IComparable</c> (and a CompareInfo string
-    /// arm), so a BOXED primitive — which carries no interface map — makes <c>Comparer.Default</c>
-    /// throw <c>ArgumentException</c> instead of ordering. Both askers share this ONE name-gated
-    /// predicate: the reachability cut (<see cref="Compilation.ResolveCallTarget"/>) deletes the real
-    /// body's edge and the emit route (<c>MethodCompiler.TranslateCall</c>) lowers a direct call — and
-    /// <c>CppEmitter</c> synthesizes the METHOD BODY (<c>CompileCoreIntrinsicWrapper</c>) so the
-    /// <c>IComparer.Compare</c> interface slot (how <c>ArrayList.Sort()</c> / <c>SortedList</c> and the
-    /// boxed sort/search paths reach <c>Comparer.Default</c>) resolves to the same lowering:
-    /// <c>dn2cpp_object_compare</c>, which orders a boxed primitive/enum/string inline and a user
-    /// reference type through non-generic <c>IComparable</c>. Comparer declares exactly one
-    /// <c>Compare(object, object)</c>, so the name+type gate is exact.</summary>
-    public static bool LoweredComparerCompare(string? fullTypeName, string name) =>
-        fullTypeName == "System.Collections.Comparer" && name == "Compare";
-
     /// <summary>The System.IO.Path / System.IO.File statics that are lowered inline to a
     /// dn2cpp_path_* / dn2cpp_file_* runtime helper — keyed by the exact OVERLOAD SHAPE
     /// each helper models, not by the method name. Null for every other member and every

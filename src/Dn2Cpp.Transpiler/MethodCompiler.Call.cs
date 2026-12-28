@@ -100,9 +100,6 @@ internal sealed partial class MethodCompiler
             case InterceptEmitArm.InlinePrimitive:
                 EmitIntrinsic(callee.DeclaringClass.FullName, callee.Name, callee.Signature);
                 return true;
-            case InterceptEmitArm.ComparerCompare:
-                EmitIntrinsic(callee.DeclaringClass.FullName, callee.Name, callee.Signature);
-                return true;
             case InterceptEmitArm.ComparerDefault:
                 EmitComparerDefault(callee);
                 return true;
@@ -257,9 +254,6 @@ internal sealed partial class MethodCompiler
                 EmitIntrinsic("System.Environment", name, sig());
                 return true;
             case InterceptEmitArm.InlinePrimitive:
-                EmitIntrinsic(declType!, name, sig());
-                return true;
-            case InterceptEmitArm.ComparerCompare:
                 EmitIntrinsic(declType!, name, sig());
                 return true;
             case InterceptEmitArm.WideTryFormat:
@@ -718,12 +712,6 @@ internal sealed partial class MethodCompiler
                 // Non-floating primitive Equals(object), using the same shape predicate as
                 // the reachability cut. Equals(T) deliberately falls through.
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdPrimitiveEqualsObject, callee))
-                    return;
-                // System.Collections.Comparer.Compare — body-intercepted: a direct call lowers
-                // to dn2cpp_object_compare (the same lowering the synthesized body and the interface
-                // slot use). Same predicate as the reachability cut (ResolveCallTarget), so the two
-                // askers cannot disagree.
-                if (TryEmitMethodDefIntercept(CoreIntrinsics.MdComparerCompare, callee))
                     return;
                 // SynchronizationContext's thread-slot statics reached intra-corelib
                 // (MethodDef): Current reads / SetSynchronizationContext writes the
@@ -1240,10 +1228,6 @@ internal sealed partial class MethodCompiler
                 // Non-floating primitive Equals(object), using the reachability cut's row.
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrPrimitiveEqualsObject,
                     mr, mrParent, mrName, Sig))
-                    return;
-                // System.Collections.Comparer.Compare — body-intercepted, lowered inline to
-                // dn2cpp_object_compare. Same predicate as the reachability cut (ResolveCallTarget).
-                if (TryEmitMemberRefIntercept(CoreIntrinsics.MrComparerCompare, mr, mrParent, mrName, Sig))
                     return;
                 // The WIDE integer primitives' TryFormat (the span-write formatter). They are
                 // intrinsic types, so their members already route inline; this is the belt to
@@ -4397,7 +4381,7 @@ internal sealed partial class MethodCompiler
     }
 
     /// <summary>The devirtualized Comparer&lt;T&gt;.Default.Compare /
-    /// IComparable&lt;T&gt;.CompareTo for a closed key type — ordinal string
+    /// IComparable&lt;T&gt;.CompareTo for a closed key type — current-culture string
     /// compare, the numeric CompareTo, or the enum's underlying CompareTo. The intrinsic
     /// primitive/string types have no generated interface map, so real dispatch can't
     /// resolve a comparer; this is the type-specialized op the JIT would devirtualize to.
@@ -4416,7 +4400,7 @@ internal sealed partial class MethodCompiler
     private string? TryCompareLValue(TypeDesc keyType, StackEntry a, StackEntry b)
     {
         if (keyType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.String })
-            return $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, 4)";
+            return $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, 0)";
         // System.Object — the ObjectComparer<object> order real .NET's
         // Comparer<object>.Default uses: null-handling + non-generic System.IComparable
         // dispatch (dn2cpp_object_compare), which orders boxed primitives inline and
@@ -5060,7 +5044,7 @@ internal sealed partial class MethodCompiler
             }
             // IComparable<T>.CompareTo(T) on a primitive, string or enum key (the LINQ
             // OrderBy / generic sort path): the typed three-way compare of
-            // TryCompareLValue, whose string order is ordinal.
+            // TryCompareLValue, which uses current culture for strings.
             case "CompareTo" when c.Kind == TypeKind.Primitive || c is { Kind: TypeKind.Class, Class.IsEnum: true }:
             {
                 var arg = Pop();      // the other value (y)

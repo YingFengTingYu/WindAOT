@@ -156,13 +156,6 @@ internal enum InterceptEmitArm
     /// <see cref="CoreIntrinsics.LoweredPrimitiveEqualsObject"/> —
     /// <c>EmitIntrinsic</c> under the declaring type.</summary>
     InlinePrimitive,
-    /// <summary>System.Collections.Comparer.Compare — <c>EmitIntrinsic</c> (lowers
-    /// to dn2cpp_object_compare). TWO mouths share this arm: the call site (the
-    /// MethodDef/MemberRef funnels) and the BODY, which <c>CppEmitter</c>
-    /// synthesizes from the same intrinsic lowering (<c>CompileCoreIntrinsicWrapper</c>)
-    /// so the IComparer.Compare interface slot points at the boxed-object order.
-    /// One arm because it is one lowering, reached twice.</summary>
-    ComparerCompare,
     /// <summary>Comparer&lt;T&gt;.Default — <c>MethodCompiler.EmitComparerDefault</c>
     /// names T's one comparer object; a body the getter's own symbol needs returns the
     /// same one.</summary>
@@ -315,7 +308,7 @@ internal enum InterceptEmitArm
     NativeIntegerEndianBody,
     NativeIntegerParseBody,
     InvariantCompareInfoInitializerBody,
-    OrdinalStringComparerGetterBody,
+    CultureCollationBody,
     StringRawByteReferenceBody,
     UnsupportedAlignedDefaultBody,
     /// <summary>A synthesized System.Enum instance ToString/GetTypeCode body —
@@ -3534,13 +3527,6 @@ internal static partial class CoreIntrinsics
         extra: static mi => LoweredPrimitiveEqualsObject(
             mi.DeclaringClass.FullName, mi.Name, () => mi.Signature));
 
-    /// <summary>System.Collections.Comparer.Compare(object, object)
-    /// (<see cref="LoweredComparerCompare"/>) — body-intercepted to
-    /// dn2cpp_object_compare.</summary>
-    public static readonly MethodDefIntercept MdComparerCompare = new(
-        InterceptCutKind.Cut, InterceptEmitArm.ComparerCompare,
-        extra: static mi => LoweredComparerCompare(mi.DeclaringClass.FullName, mi.Name));
-
     /// <summary>Comparer&lt;T&gt;.Default (<see cref="IsComparerDefaultGetter"/>). The real
     /// getter creates its comparer through reflection, so a call returns the image's object
     /// of the class it would create (<c>Compilation.DefaultComparerObject</c>) instead.</summary>
@@ -3659,7 +3645,6 @@ internal static partial class CoreIntrinsics
         MdAbsentWinZipAes,
         MdInlinePrimitive,
         MdPrimitiveEqualsObject,
-        MdComparerCompare,
         MdComparerDefault,
         MdSyncContextSlot,
         MdMemoryMarshalArrayData,
@@ -4263,13 +4248,6 @@ internal static partial class CoreIntrinsics
         nameGate: "Equals",
         extra: static (dt, n, sig) => LoweredPrimitiveEqualsObject(dt, n, sig));
 
-    /// <summary>System.Collections.Comparer.Compare(object, object)
-    /// (<see cref="LoweredComparerCompare"/>) — the MemberRef twin of
-    /// <see cref="MdComparerCompare"/>.</summary>
-    public static readonly MemberRefIntercept MrComparerCompare = new(
-        InterceptCutKind.Cut, InterceptEmitArm.ComparerCompare,
-        extra: static (dt, n, _) => LoweredComparerCompare(dt, n));
-
     /// <summary>The WIDE integer primitives' TryFormat (the span-write formatter) — the
     /// belt to the intrinsic-type braces, keeping the System.Number.TryFormat* cascade out
     /// of the tree.
@@ -4462,7 +4440,6 @@ internal static partial class CoreIntrinsics
         MrToolProcess,
         MrInlinePrimitive,
         MrPrimitiveEqualsObject,
-        MrComparerCompare,
         MrWideIntTryFormat,
         MrConstFoldedGetter,
         MrEnumStatics,
@@ -5037,21 +5014,11 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.BodyReplace, InterceptEmitArm.InvariantCompareInfoInitializerBody,
         typeGate: "System.Globalization.CompareInfo", extra: static m => IsInvariantCompareInfoInitializer(m));
 
-    // CoreLib's ordinal singleton supplies the StringComparer vtable and interface
-    // implementations without reaching a culture-aware comparer or ICU.
-    public static readonly MethodDefIntercept BrStringComparerCultureGetter = new(
-        InterceptCutKind.BodyReplace, InterceptEmitArm.OrdinalStringComparerGetterBody,
-        typeGate: "System.StringComparer", extra: static m =>
-            (m.Name is "get_CurrentCulture" or "get_InvariantCulture") && IsStringComparerGetter(m));
-
-    private static bool IsStringComparerGetter(MethodInfo m) =>
-        m.IsStatic && m.Module.AssemblyName == "System.Private.CoreLib"
-        && m.Rva != 0 && m.Signature.GenericParameterCount == 0
-        && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.Class == m.DeclaringClass;
-
-    internal static MethodInfo OrdinalStringComparerGetter(ClassInfo owner) =>
-        owner.MethodsNamed("get_Ordinal")?.FirstOrDefault(IsStringComparerGetter)
-        ?? throw new NotSupportedException("The selected CoreLib must provide StringComparer.Ordinal.");
+    // Keep StringComparer and CompareInfo's public validation in the BCL.
+    // Replace only the private operations that need a native sort handle.
+    public static readonly MethodDefIntercept BrCultureCollation = new(
+        InterceptCutKind.BodyReplace, InterceptEmitArm.CultureCollationBody,
+        typeGate: "System.Globalization.CompareInfo", extra: static m => IsCollationSpanMethod(m, core: true));
 
     /// <summary>CompareInfo instances use the synthetic invariant representation from
     /// CultureInfo.CompareInfo; deserialization preserves it without creating ICU state.</summary>
@@ -5063,7 +5030,7 @@ internal static partial class CoreIntrinsics
     // Delegate and lifetime checks stay with each caller because their order differs.
     internal static bool IsCommonBodyReplacement(MethodInfo m) =>
         BrInvariantCompareInfoInitializer.Matches(m)
-        || BrStringComparerCultureGetter.Matches(m)
+        || BrCultureCollation.Matches(m)
         || BrPrimitiveBigMul.Matches(m)
         || BrNativeIntegerEndian.Matches(m)
         || BrNativeIntegerParse.Matches(m)
@@ -5297,10 +5264,10 @@ internal static partial class CoreIntrinsics
         if (BrInvariantCompareInfoInitializer.CutKind != InterceptCutKind.BodyReplace)
             throw new InvalidOperationException("Invariant CompareInfo initialization must retain a callable body");
 
-        CheckRow(nameof(BrStringComparerCultureGetter), 0, BrStringComparerCultureGetter.EmitArm,
-            BrStringComparerCultureGetter.TypeGate, BrStringComparerCultureGetter.NameGate);
-        if (BrStringComparerCultureGetter.CutKind != InterceptCutKind.BodyReplace)
-            throw new InvalidOperationException("StringComparer culture getters must retain callable bodies");
+        CheckRow(nameof(BrCultureCollation), 0, BrCultureCollation.EmitArm,
+            BrCultureCollation.TypeGate, BrCultureCollation.NameGate);
+        if (BrCultureCollation.CutKind != InterceptCutKind.BodyReplace)
+            throw new InvalidOperationException("CompareInfo collation must retain callable bodies");
 
         CheckRow(nameof(BrPrimitiveBigMul), 0, BrPrimitiveBigMul.EmitArm,
             BrPrimitiveBigMul.TypeGate, BrPrimitiveBigMul.NameGate);

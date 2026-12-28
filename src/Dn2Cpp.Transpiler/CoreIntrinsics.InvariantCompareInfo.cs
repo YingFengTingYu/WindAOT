@@ -110,6 +110,33 @@ internal static partial class CoreIntrinsics
             && signature.ReturnType is { Kind: TypeKind.Class, Class: { } cls }
             && cls.Module == module && IsInvariantCompareInfoType(cls);
 
+    // Only these two span entry points switch from the invariant branch to
+    // their matching native helpers. Search and casing have separate contracts.
+    internal static bool IsCollationSpanMethod(MethodInfo method, bool core)
+    {
+        bool compare = method.Name == (core ? "CompareStringCore" : "Compare");
+        if (!compare && method.Name != (core ? "GetHashCodeOfStringCore" : "GetHashCode"))
+            return false;
+        var cls = method.DeclaringClass;
+        if (method.Module != cls.Module || method.Rva == 0 || method.IsStatic || method.IsSynthetic
+            || method.Handle.IsNil || !IsInvariantCompareInfoType(cls)
+            || (method.Attributes & MethodAttributes.MemberAccessMask) != (core ? MethodAttributes.Private : MethodAttributes.Public)
+            || method.Signature.Header.RawValue != 0x20 || method.Signature.GenericParameterCount != 0
+            || method.Signature.ReturnType is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
+            return false;
+        var args = method.Signature.ParameterTypes;
+        if (args.Length != (compare ? 3 : 2)
+            || args[^1].Class is not { FullName: "System.Globalization.CompareOptions" } options
+            || options.Module != cls.Module || !IsCharSpan(args[0]) || compare && !IsCharSpan(args[1]))
+            return false;
+        return TryGetInvariantCompareInfoFields(cls, out _, out _);
+
+        bool IsCharSpan(TypeDesc t) =>
+            t is { Kind: TypeKind.Class, Class: { } span } && span.Module == cls.Module
+            && cls.Module.Owner.GenericDefFullName(span) == "System.ReadOnlySpan"
+            && span.Context.TypeArgs is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char }];
+    }
+
     private static bool IsInvariantCompareInfoType(ClassInfo cls)
     {
         if (cls.FullName != "System.Globalization.CompareInfo" || cls.Module.AssemblyName != "System.Private.CoreLib"

@@ -2,6 +2,23 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private string CompileCultureCollation()
+    {
+        var cls = _method.DeclaringClass;
+        if (!CoreIntrinsics.IsCollationSpanMethod(_method, core: true)
+            || !CoreIntrinsics.TryGetInvariantCompareInfoFields(cls, out _, out var sort))
+            throw new NotSupportedException("CompareInfo requires its CoreLib sort name and span signatures");
+        NoteFieldOwnerLayout(cls);
+        var receiver = new StackEntry("a0", StackKind.Ref, CppTypes.Of(TypeDesc.MakeClass(cls)));
+        string name = FieldAccess(cls, sort, receiver);
+        const string left = "(const char16_t*)a1.f__reference, a1.f__length";
+        if (_method.Name == "CompareStringCore")
+            Emit($"return dn2cpp_locale_compare({name}, {left}, (const char16_t*)a2.f__reference, a2.f__length, a3);");
+        else
+            Emit($"return dn2cpp_locale_hash({name}, {left}, a2);");
+        return RenderWrapperBody("CompareInfo native collation");
+    }
+
     private string CompileInvariantCompareInfoInitializer()
     {
         var cls = _method.DeclaringClass;

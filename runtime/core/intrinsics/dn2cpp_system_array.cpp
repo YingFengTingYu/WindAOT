@@ -41,7 +41,7 @@ struct Dn2CppRefMoveScope
 static inline bool dn2cpp_string_less(Dn2CppObject* x, Dn2CppObject* y)
 {
     return dn2cpp_str_compare(reinterpret_cast<Dn2CppString*>(x),
-                              reinterpret_cast<Dn2CppString*>(y), 4 /* Ordinal */) < 0;
+                              reinterpret_cast<Dn2CppString*>(y), 0 /* CurrentCulture */) < 0;
 }
 
 void dn2cpp_array_reverse_i4(Dn2CppArrayI4* a, int32_t start, int32_t count)

@@ -196,6 +196,14 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 使用默认调度器的 `ContinueWith` 可以在完成前序任务的线程上执行请求了 `ExecuteSynchronously` 的延续。已注册的延续遵守前序任务的 `RunContinuationsAsynchronously` 选项。运行库限制同步嵌套深度，普通线程上超出限制的工作交给队列处理。`TaskContracts` 验证注册线程不主动取任务时的交付、嵌套等待和深层延续。
 
+### 字符串排序与相等性
+
+`String.Compare` 和 `String.CompareTo` 复用 CoreLib 的重载选择、参数检查与区域设置逻辑。`StringComparer.CurrentCulture` 和 `System.Collections.Comparer` 在创建时保留对应的 `CompareInfo`。默认泛型字符串比较与数组排序使用当前线程的区域。`Ordinal` 和 `OrdinalIgnoreCase` 继续走原有路径。普通字符串的相等性和默认字典键仍按序号判定。
+
+`CompareInfo` 的底层比较和哈希使用同一套区域排序规则。运行库按需加载 Windows 或 Linux 的系统 ICU。忽略大小写时保留假名和宽度差异的规则改编自 [.NET 11 的排序实现](https://github.com/dotnet/runtime/blob/v11.0.1/src/native/libs/System.Globalization.Native/pal_collation.c)，适用 [.NET Foundation 的 MIT 许可证](../src/WindAOT/notices/DOTNET-FOUNDATION-LICENSE.txt)。Windows 缺少 ICU 时可以使用 NLS。没有可用的区域排序实现时沿用序号比较。较早的 Windows 版本缺少按区域名查询的接口时，只处理不变区域与能核对的用户默认区域。
+
+当前区域排序支持 `CompareOptions.None` 和 `IgnoreCase`。其他语言学选项以及部分查找、替换操作仍按序号和忽略大小写位处理。`CultureOrdering` 检查区域切换、固定的比较器、组合字符、字符串中的空字符、数组排序和字典相等性。仅在具有对应语言数据的系统上比较区域结果。
+
 ### 插值字符串和字段引用
 
 `DefaultInterpolatedStringHandler` 使用 CoreLib 的字段布局和方法体。`string.Create` 的两个处理器重载也使用原始 IL。传入的栈缓冲区、扩容时租借的数组和当前写入位置由同一份处理器状态管理。`UnsafeAccessor` 对结构体实例字段要求按引用传入接收者，并校验字段类型。`Accessors` 覆盖字段别名、缓冲区扩容、数组归还、自定义格式化和普通插值混用。

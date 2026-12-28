@@ -15,6 +15,9 @@ internal static partial class CoreIntrinsics
     // comparisons and the set of supported calendars keep their existing folds.
     internal static bool FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback, bool windowsDateData)
     {
+        if (owner == "System.Globalization.GlobalizationMode" && name == "get_Invariant"
+            && IsCollationSpanMethod(caller, core: false))
+            return false;
         if (windowsDateData && owner == "System.Globalization.GlobalizationMode"
             && caller.Module.AssemblyName == "System.Private.CoreLib" && caller.Module == caller.DeclaringClass.Module)
         {

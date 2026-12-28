@@ -815,12 +815,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         CoreIntrinsics.ValidateVectorWrapperDeclarations(_method);
         if (CoreIntrinsics.BrInvariantCompareInfoInitializer.Matches(_method))
             return CompileInvariantCompareInfoInitializer();
-        if (CoreIntrinsics.BrStringComparerCultureGetter.Matches(_method))
-        {
-            var ordinal = CoreIntrinsics.OrdinalStringComparerGetter(_method.DeclaringClass);
-            Emit($"return {DirectCallSym(ordinal)}();");
-            return RenderWrapperBody("StringComparer.Ordinal");
-        }
+        if (CoreIntrinsics.BrCultureCollation.Matches(_method))
+            return CompileCultureCollation();
         if (CoreIntrinsics.BrStringRawByteReference.Matches(_method))
             return CompileStringRawByteReferenceBody();
         if (_method.DeclaringClass.FullName == "System.Buffers.Binary.BinaryPrimitives"
@@ -1557,7 +1553,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         CoreIntrinsics.ValidateThreadingPrivate(_method);
         CoreIntrinsics.ValidateUnsupportedAlignedDefault(_method);
         if (CoreIntrinsics.BrUnsupportedAlignedDefault.Matches(_method)) return Compile();
-        if (CoreIntrinsics.BrStringComparerCultureGetter.Matches(_method)) return Compile();
+        if (CoreIntrinsics.BrCultureCollation.Matches(_method)) return CompileCultureCollation();
         if (CoreIntrinsics.BrDelegateCallable.Matches(_method)) return CompileDelegateCallableBody();
         if (CoreIntrinsics.BrArrayNativeLength.Matches(_method))
             return CompileArrayNativeLengthBody();

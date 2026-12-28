@@ -3233,23 +3233,64 @@ int32_t dn2cpp_enum_parse64(Dn2CppString* s, const int64_t* values,
     return dn2cpp_enum_parse_t(s, values, names, count, ignoreCase, uWidth, uUnsigned, out, overflow);
 }
 
-// String.Compare / CompareOrdinal. Null sorts first (null,null -> 0).
-// The comparisonType folds through
-// dn2cpp_str_comparison_fold (dn2cpp_system_string.cpp): culture-sensitive
-// values compare ordinally — the invariant-globalization posture, with the
-// non-ASCII/ordering divergence documented at the fold.
+// CompareInfo has already handled ordinal options and validated the operands.
+// Cache the collation in the PAL by culture name, never by a managed pointer.
+// Targets without a linguistic backend keep the ordinal implementation.
+int32_t dn2cpp_locale_compare(Dn2CppString* name, const char16_t* a, int32_t na,
+                              const char16_t* b, int32_t nb, int32_t options)
+{
+    int32_t result;
+    if (dn2cpp_icu_locale::compare(name ? name->chars : nullptr, name ? name->length : 0,
+                                    a, na, b, nb, options, result) == dn2cpp_icu_locale::Status::ok)
+        return result;
+    return (options & 1)
+        ? dn2cpp_chars_compare_ignorecase_ordinal(a, na, b, nb)
+        : dn2cpp_chars_compare_ordinal(a, na, b, nb);
+}
+
+int32_t dn2cpp_locale_hash(Dn2CppString* name, const char16_t* text, int32_t length, int32_t options)
+{
+    // Equal linguistic strings need not have the same code units or length.
+    // Use the same byte hash for all callers of a given sort key.
+    std::vector<uint8_t> key;
+    if (dn2cpp_icu_locale::sortKey(name ? name->chars : nullptr, name ? name->length : 0,
+                                   text, length, options, key) == dn2cpp_icu_locale::Status::ok)
+    {
+        uint32_t hash = 2166136261u;
+        for (uint8_t b : key)
+            hash = (hash ^ b) * 16777619u;
+        return static_cast<int32_t>(hash);
+    }
+    return (options & 1) ? dn2cpp_chars_hashcode_oic(text, length) : dn2cpp_chars_hashcode(text, length);
+}
+
+static int32_t compare_chars(const char16_t* a, int32_t na, const char16_t* b, int32_t nb, int32_t mode)
+{
+    if (mode == 4)
+        return dn2cpp_chars_compare_ordinal(a, na, b, nb);
+    if (mode == 5)
+        return dn2cpp_chars_compare_ignorecase_ordinal(a, na, b, nb);
+    Dn2CppString* name = nullptr;
+    if (mode < 2)
+    {
+        const auto* culture = dn2cpp_culture_current();
+        dn2cpp_compare_info_require_native_culture(culture);
+        name = dn2cpp_culture_sort_name(culture);
+    }
+    return dn2cpp_locale_compare(name, a, na, b, nb, mode & 1);
+}
+
 int32_t dn2cpp_str_compare(Dn2CppString* a, Dn2CppString* b, int32_t comparisonType)
 {
-    comparisonType = dn2cpp_str_comparison_fold(comparisonType);
+    if (static_cast<uint32_t>(comparisonType) > 5u)
+        dn2cpp_str_comparison_fold(comparisonType); // throws with the public parameter name
     if (a == b)
         return 0;
     if (a == nullptr)
         return -1;
     if (b == nullptr)
         return 1;
-    return comparisonType == 5
-        ? dn2cpp_chars_compare_ignorecase_ordinal(a->chars, a->length, b->chars, b->length)
-        : dn2cpp_chars_compare_ordinal(a->chars, a->length, b->chars, b->length);
+    return compare_chars(a->chars, a->length, b->chars, b->length, comparisonType);
 }
 
 static int32_t dn2cpp_compare_info_length(Dn2CppString* s, int32_t index, int32_t length)
@@ -3307,7 +3348,8 @@ int32_t dn2cpp_str_compare_sub(Dn2CppString* a, int32_t indexA, Dn2CppString* b,
                                int32_t indexB, int32_t length, int32_t comparisonType,
                                int32_t viaCompareInfo)
 {
-    comparisonType = dn2cpp_str_comparison_fold(comparisonType);
+    if (static_cast<uint32_t>(comparisonType) > 5u)
+        dn2cpp_str_comparison_fold(comparisonType);
     // CompareInfo.Compare checks both windows before it orders a null; the ordinal
     // overloads order a null first and check the arguments of two present operands.
     if (viaCompareInfo != 0)
@@ -3336,9 +3378,7 @@ int32_t dn2cpp_str_compare_sub(Dn2CppString* a, int32_t indexA, Dn2CppString* b,
     int32_t lb = b->length - indexB;
     if (lb > length)
         lb = length;
-    return comparisonType == 5
-        ? dn2cpp_chars_compare_ignorecase_ordinal(a->chars + indexA, la, b->chars + indexB, lb)
-        : dn2cpp_chars_compare_ordinal(a->chars + indexA, la, b->chars + indexB, lb);
+    return compare_chars(a->chars + indexA, la, b->chars + indexB, lb, comparisonType);
 }
 
 int32_t dn2cpp_str_compare_sub_options(Dn2CppString* a, int32_t indexA, Dn2CppString* b,

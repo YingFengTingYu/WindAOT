@@ -223,32 +223,9 @@ int32_t dn2cpp_str_endswith(Dn2CppString* s, Dn2CppString* suffix)
 // The char / (string, StringComparison) / last-index overloads. char overloads
 // compare the single edge code unit; the comparison overloads support Ordinal and
 // OrdinalIgnoreCase (the exact BMP fold in dn2cpp_ordinal_casing.cpp), and the
-// culture-sensitive values fold onto those two via dn2cpp_str_comparison_fold.
-
-// THE single StringComparison map: every helper that dispatches on a
-// StringComparison operand folds it through here (this file's *_cmp
-// family, dn2cpp_str_compare/_sub in dn2cpp_system_globalization.cpp, and
-// the emitted GetHashCode(ReadOnlySpan<char>, StringComparison) dispatch).
-// Do not re-derive the mapping at a call site.
-//
-// CurrentCulture (0) / CurrentCultureIgnoreCase (1) / InvariantCulture (2) /
-// InvariantCultureIgnoreCase (3) map onto Ordinal (4) / OrdinalIgnoreCase (5),
-// preserving the IgnoreCase bit (all four are odd exactly when their target is).
-// That is the invariant-globalization posture, matching real .NET under
-// InvariantGlobalization=true — which dn2cpp already bakes in by folding
-// GlobalizationMode.get_Invariant to true, so the transpiled BCL span overloads
-// answer 0..3 ordinally and this mapping keeps the intrinsics in agreement.
-// CurrentCulture folds for the same reason: dn2cpp's current culture IS the
-// invariant culture (name ""), so both families denote the same collation.
-//
-// INTENTIONAL DIVERGENCE from ICU-backed .NET, whose invariant collation is
-// linguistic: for non-ASCII input it can disagree with Ordinal ("ä" sorts before
-// "b" culturally but after "z" ordinally; "Straße" == "STRASSE" under
-// InvariantCultureIgnoreCase, not under OrdinalIgnoreCase). ASCII input agrees
-// except for ordering (linguistic orders "a" < "B"; ordinal compares code units).
-//
-// Invalid values name comparisonType. Search entry points validate their
-// receiver and value first; Compare and Replace retain their own ordering.
+// search operations that lack a native culture implementation use this
+// same fallback. Comparison and comparison hashes use the collation service.
+// Check invalid values before any fast path that might otherwise skip them.
 int32_t dn2cpp_str_comparison_fold(int32_t comparisonType)
 {
     if ((uint32_t)comparisonType > 5u)

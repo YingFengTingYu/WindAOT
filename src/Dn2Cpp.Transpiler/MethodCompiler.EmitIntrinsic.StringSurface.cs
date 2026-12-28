@@ -41,13 +41,21 @@ internal sealed partial class MethodCompiler
         var ps = sig.ParameterTypes;
         switch (name)
         {
-            case "Compare" when !sig.Header.IsInstance && ps is [{ IsString: true }, { IsString: true }]:
-            {
-                var b = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, 4)");
+            // These overloads select a culture, validate options/window bounds,
+            // or use the original ordinal helpers. Keep that policy in the IL.
+            case "Compare" when !sig.Header.IsInstance && sig.ReturnType.Primitive == PrimitiveTypeCode.Int32:
+            case "GetHashCode" when !sig.Header.IsInstance && ps is [var chars, var mode]
+                    && IsReadOnlySpanChar(chars) && IsStringComparison(mode):
+                if (sig.Header.RawValue != 0 || sig.GenericParameterCount != 0
+                    || Comp.ReachStringStaticMethod(name, args => args.Length == ps.Length
+                        && args.Zip(ps).All(pair => Compilation.SameTypeArg(pair.First, pair.Second))) is not { } body
+                    || !Compilation.SameTypeArg(body.Signature.ReturnType, sig.ReturnType))
+                    return false;
+                EmitManagedCall(body, isCallvirt: false);
                 return true;
-            }
+            case "CompareTo" when sig.Header.IsInstance && ps is [{ IsString: true }]:
+            case "GetHashCode" when sig.Header.IsInstance && ps is [var requestedComparison] && IsStringComparison(requestedComparison):
+                return TryEmitStringManagedBody(name, sig);
             case "Copy" when !sig.Header.IsInstance && ps is [{ IsString: true }]:
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_str_copy({Cast(Pop(), "Dn2CppString*")})");
                 return true;

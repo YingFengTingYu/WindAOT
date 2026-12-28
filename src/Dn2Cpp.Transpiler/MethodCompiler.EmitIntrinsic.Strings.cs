@@ -619,20 +619,7 @@ internal sealed partial class MethodCompiler
                     $"{ge.Emittable.CppName}({VirtualReceiver(str)})");
                 return true;
             }
-            // string.CompareTo(string) — ordinal three-way compare, matching every other
-            // string ordering in dn2cpp (Comparer<string>.Default, sorts — see CompareExpr;
-            // the real body's CurrentCulture compare is out of scope).
-            case ("System.String", "CompareTo") when sig.ParameterTypes is [{ IsString: true }]:
-            {
-                var arg = Pop();
-                var self = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare({VirtualReceiver(self)}, {Cast(arg, "Dn2CppString*")}, 4)");
-                return true;
-            }
-            // string.CompareTo(object) — delegate to the real transpiled body (its
-            // null/type checks are plain IL; its inner CompareTo(string) call lands
-            // on the ordinal case above).
+            // Keep CoreLib's object conversion, argument checks and string overload.
             case ("System.String", "CompareTo") when sig.ParameterTypes is [{ IsObject: true }]:
             {
                 if (Comp.ReachStringMethod("CompareTo",
@@ -839,41 +826,6 @@ internal sealed partial class MethodCompiler
                 string sp = SpanPtr(Pop(), spanCt);
                 Push(StackKind.I4, "int32_t",
                     $"dn2cpp_chars_hashcode((const char16_t*){sp}->f__reference, {sp}->f__length)");
-                return true;
-            }
-            // Static string.GetHashCode(ReadOnlySpan<char>, StringComparison): the ordinal
-            // (4) / OrdinalIgnoreCase (5) span hashes reuse the same helpers as the
-            // comparisonless span form, so a span and the equal string hash identically.
-            // The comparison value routes through dn2cpp_str_comparison_fold — THE single
-            // StringComparison map (dn2cpp_system_string.cpp) — so the culture-sensitive
-            // values (0..3) hash with the same ordinal fold the comparison helpers answer
-            // them with (equal-under-the-fold inputs must hash alike). Matched on
-            // (charspan, enum) so the comparisonless form above keeps its own arm.
-            case ("System.String", "GetHashCode")
-                    when sig.ParameterTypes is [{ } gp0, { Kind: TypeKind.Class, Class.IsEnum: true }] && IsCharSpan(gp0):
-            {
-                string cmp = NewTemp("int32_t");
-                Emit($"{cmp} = dn2cpp_str_comparison_fold((int32_t)({Pop().Expr}));");
-                string spanCt = CppTypes.Of(sig.ParameterTypes[0]);
-                string sp = SpanPtr(Pop(), spanCt);
-                Push(StackKind.I4, "int32_t",
-                    $"(({cmp}) == 5 ? dn2cpp_chars_hashcode_oic((const char16_t*){sp}->f__reference, {sp}->f__length)"
-                    + $" : dn2cpp_chars_hashcode((const char16_t*){sp}->f__reference, {sp}->f__length))");
-                return true;
-            }
-            // Instance and span comparison hashes share the comparison fold and
-            // ordinal hash helpers, including validation of every enum value.
-            case ("System.String", "GetHashCode")
-                    when sig.ParameterTypes is [{ Kind: TypeKind.Class, Class.FullName: "System.StringComparison" }]:
-            {
-                var comparison = Pop();
-                var receiver = Pop();
-                string value = NewTemp("Dn2CppString*");
-                Emit($"{value} = {VirtualReceiver(receiver)};");
-                string folded = NewTemp("int32_t");
-                Emit($"{folded} = dn2cpp_str_comparison_fold((int32_t)({comparison.Expr}));");
-                Push(StackKind.I4, "int32_t",
-                    $"(({folded}) == 5 ? dn2cpp_string_hashcode_oic({value}) : dn2cpp_string_hashcode({value}))");
                 return true;
             }
             // GetHashCodeOrdinalIgnoreCase: the real body folds via Marvin + TextInfo/ICU
@@ -1816,148 +1768,30 @@ internal sealed partial class MethodCompiler
                     + $"{Cast(b, "Dn2CppString*")}, {ib.Expr}, {len.Expr}, 4, 0)");
                 return true;
             }
-            // Compare(a, b, StringComparison): Ordinal/OrdinalIgnoreCase honored at
-            // runtime; culture-sensitive values fold onto them in the helper
-            // (dn2cpp_str_comparison_fold — the invariant-globalization posture).
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true }, { IsString: true }, { Kind: TypeKind.Class, Class.IsEnum: true }]:
+            // String.Compare's internal helpers access the inline CoreCLR buffer.
+            // The caller has already checked null and validated both windows.
+            case ("System.String", "CompareOrdinalHelper") when sig.ParameterTypes is
+                [{ IsString: true }, { IsString: true }]:
             {
-                var ct = Pop();
                 var b = Pop();
                 var a = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, {ct.Expr})");
+                    $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, 4)");
                 return true;
             }
-            // The (strA, indexA, strB, indexB, length, StringComparison) substring form —
-            // same ordinal-only posture as the 3-arg form.
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true }, _, { IsString: true }, _, _, { Kind: TypeKind.Class, Class.IsEnum: true }]:
+            case ("System.String", "CompareOrdinalHelper") when sig.ParameterTypes is
+                [{ IsString: true }, { Primitive: PrimitiveTypeCode.Int32 }, { Primitive: PrimitiveTypeCode.Int32 },
+                 { IsString: true }, { Primitive: PrimitiveTypeCode.Int32 }, { Primitive: PrimitiveTypeCode.Int32 }]:
             {
-                var ct = Pop();
-                var len = Pop();
-                var ib = Pop();
+                var lenB = Pop();
+                var indexB = Pop();
                 var b = Pop();
-                var ia = Pop();
+                var lenA = Pop();
+                var indexA = Pop();
                 var a = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare_sub({Cast(a, "Dn2CppString*")}, {ia.Expr}, {Cast(b, "Dn2CppString*")}, {ib.Expr}, {len.Expr}, {ct.Expr}, 0)");
-                return true;
-            }
-            // The indexed culture overloads validate both CompareInfo windows before
-            // ordering null strings. The bool forms choose IgnoreCase; the options form
-            // also validates the flags after the windows, including for null strings.
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }, { IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]:
-            {
-                var ign = Pop();
-                var len = Pop();
-                var ib = Pop();
-                var b = Pop();
-                var ia = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare_sub({Cast(a, "Dn2CppString*")}, {ia.Expr}, "
-                    + $"{Cast(b, "Dn2CppString*")}, {ib.Expr}, {len.Expr}, ({ign.Expr}) != 0 ? 5 : 4, 1)");
-                return true;
-            }
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }, { IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean },
-                    { Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" }]:
-            {
-                Pop(); // null culture uses CurrentCulture; comparison is invariant here
-                var ign = Pop();
-                var len = Pop();
-                var ib = Pop();
-                var b = Pop();
-                var ia = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare_sub({Cast(a, "Dn2CppString*")}, {ia.Expr}, "
-                    + $"{Cast(b, "Dn2CppString*")}, {ib.Expr}, {len.Expr}, ({ign.Expr}) != 0 ? 5 : 4, 1)");
-                return true;
-            }
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }, { IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" },
-                    { Kind: TypeKind.Class, Class.FullName: "System.Globalization.CompareOptions" }]:
-            {
-                var options = Pop();
-                Pop(); // null culture uses CurrentCulture; comparison is invariant here
-                var len = Pop();
-                var ib = Pop();
-                var b = Pop();
-                var ia = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare_sub_options({Cast(a, "Dn2CppString*")}, {ia.Expr}, "
-                    + $"{Cast(b, "Dn2CppString*")}, {ib.Expr}, {len.Expr}, {options.Expr})");
-                return true;
-            }
-            // Compare(a, b, CultureInfo, CompareOptions) — the culture operand is dropped
-            // (no ICU model): the IgnoreCase (0x1) and OrdinalIgnoreCase (0x10000000) bits
-            // select the OrdinalIgnoreCase fold (5), anything else compares Ordinal (4).
-            // The options value is a runtime operand, so an emitted test picks the fold.
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true }, { IsString: true },
-                    { Kind: TypeKind.Class, Class.IsEnum: false }, { Kind: TypeKind.Class, Class.IsEnum: true }]:
-            {
-                var opts = Pop();
-                Pop(); // culture — ignored
-                var b = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, "
-                    + $"(({opts.Expr}) & 0x10000001) != 0 ? 5 : 4)");
-                return true;
-            }
-            // Compare(strA, indexA, strB, indexB, length) — no StringComparison, so
-            // real .NET defaults to the current culture; here it is the ordinal
-            // approximation (comparisonType 4), sharing the substring helper with
-            // the indexed culture forms (same per-side clamp and window validation).
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }, { IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
-            {
-                var len = Pop();
-                var ib = Pop();
-                var b = Pop();
-                var ia = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare_sub({Cast(a, "Dn2CppString*")}, {ia.Expr}, {Cast(b, "Dn2CppString*")}, {ib.Expr}, {len.Expr}, 4, 1)");
-                return true;
-            }
-            // Compare(a, b, bool ignoreCase, CultureInfo) — the culture operand is
-            // dropped: ignoreCase=false compares Ordinal, true the
-            // OrdinalIgnoreCase fold, mirroring the Replace sibling.
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true }, { IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]:
-            case ("System.String", "Compare")
-                when sig.ParameterTypes is [{ IsString: true }, { IsString: true },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }, _]:
-            {
-                if (sig.ParameterTypes.Length == 4) Pop(); // culture — ignored
-                var ign = Pop();
-                var b = Pop();
-                var a = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_str_compare({Cast(a, "Dn2CppString*")}, {Cast(b, "Dn2CppString*")}, "
-                    + $"({ign.Expr}) != 0 ? 5 : 4)");
+                    $"dn2cpp_chars_compare_ordinal(({Cast(a, "Dn2CppString*")})->chars + {indexA.Expr}, {lenA.Expr}, "
+                    + $"({Cast(b, "Dn2CppString*")})->chars + {indexB.Expr}, {lenB.Expr})");
                 return true;
             }
             // Equals — ordinal forms: instance Equals(value) and static Equals(a, b). The
@@ -1973,7 +1807,7 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // Equals with StringComparison — instance Equals(value, cmp) and static
-            // Equals(a, b, cmp); equality is compare == 0 (ordinal / ASCII ignore-case).
+            // Equals(a, b, cmp) use the same collation as the corresponding ordering.
             case ("System.String", "Equals") when sig.ParameterTypes is [{ IsString: true }, { Kind: TypeKind.Class, Class.IsEnum: true }]:
             case ("System.String", "Equals") when sig.ParameterTypes is [{ IsString: true }, { IsString: true }, { Kind: TypeKind.Class, Class.IsEnum: true }]:
             {

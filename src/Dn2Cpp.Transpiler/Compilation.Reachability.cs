@@ -200,8 +200,6 @@ internal sealed partial class Compilation
             {
                 _predTrace.TryAdd(m, _currentScan);
                 m.EnsureSignature();
-                if (CoreIntrinsics.BrStringComparerCultureGetter.Matches(m))
-                    Reach(CoreIntrinsics.OrdinalStringComparerGetter(m.DeclaringClass));
                 if (CoreIntrinsics.BrAttributeArguments.Matches(m))
                     ReachAttributeArgumentMethods(m);
                 if (CoreIntrinsics.BrUnsupportedAlignedDefault.Matches(m)

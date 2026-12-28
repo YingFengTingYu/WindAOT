@@ -206,13 +206,6 @@ internal sealed partial class Compilation
                 // formatted calls. Parameterless ToString retains its fast path.
                 if (CoreIntrinsics.MdInlinePrimitive.Matches(mi))
                     return null;
-                // System.Collections.Comparer.Compare(object,object) is body-intercepted: its
-                // real IL (`x as IComparable` -> ArgumentException / CompareInfo, which a boxed
-                // primitive cannot satisfy) is NOT a reachability edge. The emit route
-                // (MethodCompiler.TranslateCall) and the synthesized body both lower it to
-                // dn2cpp_object_compare — the SAME predicate names the member at both askers.
-                if (CoreIntrinsics.MdComparerCompare.Matches(mi))
-                    return null;
                 // The intra-CoreLib runtime primitives lowered inline at every MethodDefinition
                 // call site (GC's finalizer/collect/KeepAlive entry points, SpanHelpers.Memmove,
                 // Marshal's errno slot + UTF-8 decoder, NativeLibrary.GetSymbol,
@@ -687,12 +680,6 @@ internal sealed partial class Compilation
                     return null;
                 // Non-floating primitive Equals(object), shape-keyed so Equals(T) is not cut.
                 if (CoreIntrinsics.MrPrimitiveEqualsObject.Matches(mrParent, mrName, Sig))
-                    return null;
-                // System.Collections.Comparer.Compare — body-intercepted, cut here so the real
-                // IL's `x as IComparable`/CompareInfo/throw subtree is not a reachability edge; the
-                // emit route lowers it to dn2cpp_object_compare. Same predicate as the MethodDef arm
-                // and MethodCompiler.TranslateCall.
-                if (CoreIntrinsics.MrComparerCompare.Matches(mrParent, mrName, Sig))
                     return null;
                 // The WIDE integer primitives' TryFormat (span-write formatter). They are
                 // intrinsic types, so their members are already cut; this is the belt to that

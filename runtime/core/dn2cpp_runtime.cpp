@@ -705,11 +705,9 @@ int32_t dn2cpp_object_compare(Dn2CppObject* a, Dn2CppObject* b, const Dn2CppType
     if (b == nullptr)
         return 1;
     const Dn2CppTypeInfo* t = a->type;
-    // String — ordinal (see the header note): matches TryCompareLValue's dn2cpp_str_compare(…,4).
-    // dn2cpp_str_compare returns the unclamped signed gap; take its sign.
     if (t == &dn2cpp_string_type && b->type == &dn2cpp_string_type)
-        return dn2cpp_cmp3<int32_t>(dn2cpp_str_compare(reinterpret_cast<Dn2CppString*>(a),
-                                                       reinterpret_cast<Dn2CppString*>(b), 4), 0);
+        return dn2cpp_str_compare(reinterpret_cast<Dn2CppString*>(a),
+                                   reinterpret_cast<Dn2CppString*>(b), 0);
     // Boxed enum: Enum.CompareTo is the underlying type's CompareTo, read at the backing width +
     // signedness (as dn2cpp_pinned_data_addr reads them). A 64-bit-backed
     // enum orders on all 64 bits and a sub-word one answers the raw difference, matching

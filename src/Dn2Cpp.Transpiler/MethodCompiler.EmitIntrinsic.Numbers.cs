@@ -84,7 +84,7 @@ internal sealed partial class MethodCompiler
         if (prim.IsString)
         {
             Emit($"    {otherObj} = (Dn2CppString*)({boxed});");
-            Emit($"    {result} = dn2cpp_str_compare({selfObj}, {otherObj}, 4);");
+            Emit($"    {result} = dn2cpp_str_compare({selfObj}, {otherObj}, 0);");
         }
         else
         {

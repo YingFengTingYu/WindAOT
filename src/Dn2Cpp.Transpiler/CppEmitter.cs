@@ -2476,7 +2476,7 @@ internal sealed partial class CppEmitter
         || CoreIntrinsics.IsCommonBodyReplacement(m)
         || CoreIntrinsics.BrInlineCpp.Matches(m)
         || _c.PInvokeFtnTargets.Contains(m) || _c.IntrinsicFtnTargets.Contains(m)
-        || _c.InterceptFtnTargets.Contains(m) || CoreIntrinsics.MdComparerCompare.Matches(m)
+        || _c.InterceptFtnTargets.Contains(m)
         || _c.IsUnorderableComparerCompareBody(m)
         || CoreIntrinsics.IsIntrinsicType(cls.FullName) && !CoreIntrinsics.CompilesOwnIl(m);
 
@@ -3075,31 +3075,9 @@ internal sealed partial class CppEmitter
                                 compiledMethods.Add(m);
                                 continue;
                             }
-                            // System.Collections.Comparer.Compare is body-intercepted — the THIRD mouth
-                            // of the row whose call-site mouths are CoreIntrinsics.MdComparerCompare /
-                            // MrComparerCompare: synthesize from the intrinsic lowering
-                            // (-> dn2cpp_object_compare) instead of transpiling the real IL, so the
-                            // IComparer.Compare slot — how ArrayList.Sort()/SortedList and the
-                            // non-generic boxed sort/search reach Comparer.Default — points at the
-                            // boxed-object order, which handles a boxed primitive (the real body's
-                            // `x as IComparable` cannot). The synthesized body carries Comparer.Compare's
-                            // own symbol, so the slot, any ldftn and a direct call all resolve to it.
-                            if (CoreIntrinsics.MdComparerCompare.Matches(m))
-                            {
-                                var wrapper = new MethodCompiler(_c, m, literals, _backend)
-                                        .CompileCoreIntrinsicWrapper()
-                                    ?? throw new NotSupportedException(
-                                        $"{m.DeclaringClass.FullName}::{m.Name}: non-generic boxed-ordering body intercept has no intrinsic lowering to synthesize from");
-                                emitBody?.Invoke(m, wrapper);
-                                compiledMethods.Add(m);
-                                continue;
-                            }
                             // An address-taken member whose CALLS an intercept row cut (ldftn /
                             // delegate method group over an intercepted method): reachability
-                            // deleted the edge to the real body, so replay that row's own emit arm
-                            // at the body position — cut ⟹ route holds through the body too. Behind
-                            // the Comparer.Compare arm above: that row already owns its own body, and
-                            // an address taken of it must keep getting that one.
+                            // deleted the edge to the real body, so replay its emit arm here.
                             if (_c.InterceptFtnTargets.Contains(m))
                             {
                                 var wrapper = new MethodCompiler(_c, m, literals, _backend)

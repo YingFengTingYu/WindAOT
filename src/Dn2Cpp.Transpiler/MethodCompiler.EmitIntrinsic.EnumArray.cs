@@ -628,25 +628,6 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
-            // System.Collections.Comparer.Compare(object, object) — body-intercepted
-            // (CoreIntrinsics.LoweredComparerCompare). Lowered to dn2cpp_object_compare, which orders a
-            // boxed primitive/enum/string inline and a user reference type through non-generic
-            // IComparable — the real body's `x as IComparable` cannot satisfy a boxed primitive, which
-            // carries no interface map. This ONE case serves BOTH a direct call (the TranslateCall
-            // route) and the synthesized IComparer.Compare interface-slot body (CppEmitter ->
-            // CompileCoreIntrinsicWrapper), so ArrayList.Sort() / SortedList over boxed primitives sort
-            // and search instead of throwing. The stateless receiver is discarded; culture-specific
-            // Comparer maps to the same ordinal order, consistent with the global ordinal stance.
-            case ("System.Collections.Comparer", "Compare") when sig.ParameterTypes.Length == 2:
-            {
-                var b = Pop();
-                var a = Pop();
-                Pop(); // the Comparer receiver — the default comparer holds no state we consult
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_object_compare({Cast(a, "Dn2CppObject*")}, {Cast(b, "Dn2CppObject*")}, &{NonGenericIComparableTiName()})");
-                return true;
-            }
-
             // Array.MaxLength: the BCL's growable-collection guard ceiling
             // (0x7FFFFFC7), used by Stack/List/etc. Grow. A plain constant.
             case ("System.Array", "get_MaxLength"):
