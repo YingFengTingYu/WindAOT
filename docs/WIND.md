@@ -90,6 +90,8 @@ P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过
 
 `SafeHandleCalls` 在 Windows 原生等待中途释放包装对象，检查句柄何时关闭。它还会令第二个参数的获取失败，检查第一个参数能否正常释放。传入空句柄对象的用例在 Windows x64 的 .NET 11.0.1 上有一个差异。WindAOT 和 CoreCLR 抛出 `ArgumentNullException`，NativeAOT 抛出 `NullReferenceException`。`ConnectionStrings` 检查连接字符串解析和框架诊断提供程序的对象身份。没有启用跟踪侦听器时，提供程序仍执行自己的托管初始化和方法。底层事件传输没有启用。
 
+Windows 上的 `MemoryMappedFile`、视图流和访问器使用框架程序集中的原始 IL。请保留对 `System.IO.MemoryMappedFiles` 的引用。`MappedFiles` 创建一个独立的命名映射，测试再次打开、只读视图、非对齐偏移和文件流所有权。POSIX 目标保留已有的文件映射实现。
+
 ### GC 句柄与线程数据槽
 
 `HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。

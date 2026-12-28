@@ -901,9 +901,6 @@ internal static partial class CoreIntrinsics
         ["System.Globalization.NumberFormatInfo"] = "&dn2cpp_numberformatinfo_type",
         ["System.Globalization.TextInfo"] = "&dn2cpp_textinfo_type",
         ["System.Resources.ResourceManager"] = "&dn2cpp_resourcemanager_type",
-        ["System.IO.MemoryMappedFiles.MemoryMappedFile"] = "&dn2cpp_mappedfile_type",
-        ["System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"] = "&dn2cpp_mappedview_type",
-        ["System.IO.UnmanagedMemoryAccessor"] = "&dn2cpp_unmanaged_memory_accessor_type",
         ["System.Text.StringBuilder"] = "&dn2cpp_stringbuilder_type",
         // The threading objects the runtime allocates and drives: an instance carries the
         // handle, so an emitted ti_ beside it is a second identity for one type. Keys are
@@ -1054,6 +1051,17 @@ internal static partial class CoreIntrinsics
 
     static CoreIntrinsics()
     {
+        if (!OperatingSystem.IsWindows())
+        {
+            void AddMap(string name, string handle)
+            {
+                s_runtimeOwnedTypeInfo.Add(name, handle);
+                s_specialTypeCpp.Add(name, SpecialTypeMirror(name));
+            }
+            AddMap("System.IO.MemoryMappedFiles.MemoryMappedFile", "&dn2cpp_mappedfile_type");
+            AddMap("System.IO.MemoryMappedFiles.MemoryMappedViewAccessor", "&dn2cpp_mappedview_type");
+            AddMap("System.IO.UnmanagedMemoryAccessor", "&dn2cpp_unmanaged_memory_accessor_type");
+        }
         foreach (var name in s_runtimeOwnedNestedTypeInfo.Keys)
             s_runtimeOwnedNestedLeafNames.Add(name[(name.LastIndexOf('+') + 1)..]);
         // The three tables partition the runtime-handle set: a type either owns its
@@ -1607,9 +1615,6 @@ internal static partial class CoreIntrinsics
     /// <c>t_*</c> shape instead, and a table entry would change it).</summary>
     private static readonly Dictionary<string, string> s_specialTypeCpp = new()
     {
-        ["System.IO.MemoryMappedFiles.MemoryMappedFile"] = SpecialTypeMirror("System.IO.MemoryMappedFiles.MemoryMappedFile"),
-        ["System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"] = SpecialTypeMirror("System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"),
-        ["System.IO.UnmanagedMemoryAccessor"] = SpecialTypeMirror("System.IO.UnmanagedMemoryAccessor"),
         // The runtime string, both as CoreLib's own String TypeDef reached as a
         // Class-kind TypeDesc (the `this` of a transpiled String interface impl)
         // and as an unresolved TypeRef — never the opaque t_System_String shell.

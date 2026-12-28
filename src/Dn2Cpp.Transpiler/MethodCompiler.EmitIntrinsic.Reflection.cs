@@ -614,8 +614,11 @@ internal sealed partial class MethodCompiler
                 var t = Pop();
                 // The mapped-file wrapper supports zero-initialized allocation even
                 // when no factory call exists to register its interface dispatch.
-                _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedFile");
-                _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedViewAccessor");
+                if (!OperatingSystem.IsWindows())
+                {
+                    _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedFile");
+                    _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedViewAccessor");
+                }
                 if (_resultCast == 0 || !_c.CastRefusesLists(ResolveCastTarget(_resultCast)))
                     _c.NoteUninitializedList();
                 Push(StackKind.Ref, "Dn2CppObject*",

@@ -1194,9 +1194,9 @@ internal sealed partial class MethodCompiler
                 // real resolution (the types are intrinsic-mapped, so ResolveCallTarget
                 // already cuts the edge). The generic Read/Write/ReadArray/WriteArray<T>
                 // forms are MethodSpecs, routed through TranslateGenericIntrinsic.
-                if (mrParent is "System.IO.MemoryMappedFiles.MemoryMappedFile"
+                if (!OperatingSystem.IsWindows() && mrParent is ("System.IO.MemoryMappedFiles.MemoryMappedFile"
                         or "System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"
-                        or "System.IO.UnmanagedMemoryAccessor")
+                        or "System.IO.UnmanagedMemoryAccessor"))
                 {
                     EmitIntrinsic(mrParent, mrName, Sig());
                     return;

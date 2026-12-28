@@ -636,15 +636,6 @@ internal static class CoreIntrinsicTypeMaps
         // independent of their keys is exact. This is what lets ConditionalWeakTable
         // transpile from real BCL IL.
         "System.Runtime.DependentHandle",
-        // The file-backed map subset (POSIX mmap). The real bodies are the SafeHandle /
-        // UnmanagedMemoryAccessor + OS-mapping P/Invoke cascade; members lower at the call
-        // site (TryEmitMemoryMappedFileIntrinsic, plus the generic accessor forms in
-        // TranslateGenericIntrinsic). The view inherits its typed accessors from
-        // UnmanagedMemoryAccessor, so that base is intrinsic too. SafeMemoryMappedViewHandle
-        // and its SafeBuffer/SafeHandle bases retain their real managed layout and refcounts.
-        "System.IO.MemoryMappedFiles.MemoryMappedFile",
-        "System.IO.MemoryMappedFiles.MemoryMappedViewAccessor",
-        "System.IO.UnmanagedMemoryAccessor",
         // Portable SIMD vector STATIC helper classes (arity 0: Vector64/128/256/512,
         // System.Numerics.Vector). Their generic Create/Add/Equals/… land as
         // MethodSpecs (routed to TranslateGenericIntrinsic); the non-generic forms
@@ -718,7 +709,17 @@ internal static class CoreIntrinsicTypeMaps
     // The Windows ConsolePal binds to the same standard handles as the target.
     // Keep the portable UTF-8 path on hosts without that framework implementation.
     public static bool IsIntrinsicType(string fullTypeName) =>
-        s_intrinsicTypes.Contains(fullTypeName) || fullTypeName == "System.Console" && !OperatingSystem.IsWindows();
+        s_intrinsicTypes.Contains(fullTypeName) || !OperatingSystem.IsWindows()
+            && (fullTypeName == "System.Console" || PortableMapType(fullTypeName) is not null);
+
+    // Win32 framework assemblies already implement named mappings, SafeHandle
+    // lifetimes and stream views. POSIX keeps the portable mmap implementation.
+    private static string? PortableMapType(string name) => name switch
+    {
+        "System.IO.MemoryMappedFiles.MemoryMappedFile" => "Dn2CppMappedFile*",
+        "System.IO.MemoryMappedFiles.MemoryMappedViewAccessor" or "System.IO.UnmanagedMemoryAccessor" => "Dn2CppMappedViewObject*",
+        _ => null,
+    };
 
     // These members only use the mapped handle word, regular managed helpers
     // or platform leaves. The managed implementation owns validation and
@@ -909,9 +910,6 @@ internal static class CoreIntrinsicTypeMaps
         // weak-target/strong-dependent cell (no trailing '*' -> passed by value).
         ["System.Runtime.DependentHandle"] = "Dn2CppDependentHandle",
         // Files and views keep reference identity across object/interface conversions.
-        ["System.IO.MemoryMappedFiles.MemoryMappedFile"] = "Dn2CppMappedFile*",
-        ["System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"] = "Dn2CppMappedViewObject*",
-        ["System.IO.UnmanagedMemoryAccessor"] = "Dn2CppMappedViewObject*",
         // .NET 9+ System.Threading.Lock — a minimal allocated reference object on the
         // single-threaded model (its real body is the lock-free slow-path machinery
         // routing to EventSource -> Calli).
@@ -952,7 +950,7 @@ internal static class CoreIntrinsicTypeMaps
     public static string? IntrinsicGenericCppType(string strippedFullName) =>
         s_taskFamilyCpp.TryGetValue(strippedFullName, out var v) ? v
         : s_intrinsicGenericCpp.TryGetValue(strippedFullName, out var w) ? w
-        : null;
+        : OperatingSystem.IsWindows() ? null : PortableMapType(strippedFullName);
 
     /// <summary>Intrinsic *nested* value types, keyed on (enclosing type full name,
     /// simple nested name). A nested type's TypeRef/TypeDef decodes to its bare simple
