@@ -33,6 +33,9 @@
 // are project-wide compile definitions (runtime/CMakeLists.txt's MSVC arm), not
 // repeated here — see platform/windows/dn2cpp_pal_windows.cpp's header comment.
 #include <windows.h>
+#ifndef _WIN32_WCE
+#include <objbase.h>
+#endif
 #include <io.h>     // _setmode / _fileno — put stdout/stderr in binary mode at init
 #include <fcntl.h>  // _O_BINARY
 #endif
@@ -1680,13 +1683,51 @@ static Dn2CppEvent* dn2cpp_event_from_operand(Dn2CppObject* o,
     return nullptr;
 }
 
+#if defined(_WIN32) && !defined(_WIN32_WCE)
+// COM can call back into managed code while the STA is waiting. The caller
+// holds each SafeWaitHandle alive but must hold no event or association lock.
+static DWORD dn2cpp_sta_wait(HANDLE* handles, DWORD count, DWORD timeout)
+{
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    DWORD remaining = timeout;
+    for (;;)
+    {
+        DWORD index = 0;
+        ::SetLastError(ERROR_SUCCESS);
+        HRESULT hr = ::CoWaitForMultipleHandles(COWAIT_ALERTABLE, remaining, count, handles, &index);
+        if (hr == RPC_S_CALLPENDING)
+            return WAIT_TIMEOUT;
+        if (hr != S_OK)
+            return WAIT_FAILED;
+        if (index != WAIT_IO_COMPLETION)
+            return index;
+        // An APC can finish before the event does. Retrying must not restart
+        // the original timeout or turn a zero-duration poll into a wait.
+        if (timeout != INFINITE)
+        {
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count();
+            if (elapsed >= timeout)
+                return WAIT_TIMEOUT;
+            remaining = timeout - static_cast<DWORD>(elapsed);
+        }
+    }
+}
+#endif
+
 static int32_t dn2cpp_external_wait(Dn2CppSafeWaitHandle* safe, int32_t ms)
 {
 #ifdef _WIN32
     dn2cpp_safewaithandle_addref(safe);
     intptr_t raw = dn2cpp_safewaithandle_get(safe);
     DWORD timeout = ms < 0 ? INFINITE : static_cast<DWORD>(ms);
-    DWORD result = ::WaitForSingleObject(reinterpret_cast<HANDLE>(raw), timeout);
+    HANDLE handle = reinterpret_cast<HANDLE>(raw);
+#ifndef _WIN32_WCE
+    DWORD result = dn2cpp_windows_is_sta() ? dn2cpp_sta_wait(&handle, 1, timeout)
+                                          : ::WaitForSingleObject(handle, timeout);
+#else
+    DWORD result = ::WaitForSingleObject(handle, timeout);
+#endif
     dn2cpp_safewaithandle_release(safe);
     if (result == WAIT_OBJECT_0)
         return 1;
@@ -2027,6 +2068,26 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
 
     MultiWait wait;
     wait.prepare(handles, all);
+#if defined(_WIN32) && !defined(_WIN32_WCE)
+    if (dn2cpp_windows_is_sta())
+    {
+        // A single-object WaitAll has the same semantics as WaitOne.
+        if (all && wait.count > 1)
+            dn2cpp_throw_sr0(&dn2cpp_not_supported_exception_type, DN2CPP_SR_WAIT_ALL_STA);
+        if (wait.count > 63)
+            dn2cpp_throw_sr0(&dn2cpp_not_supported_exception_type, DN2CPP_SR_MAX_WAITHANDLES_STA);
+        if (wait.eventCount == 0)
+        {
+            DWORD result = dn2cpp_sta_wait(wait.external, static_cast<DWORD>(wait.externalCount),
+                ms < 0 ? INFINITE : static_cast<DWORD>(ms));
+            if (result == WAIT_TIMEOUT)
+                return WaitTimeout;
+            if (result >= static_cast<DWORD>(wait.externalCount))
+                dn2cpp_throw_invalid_operation();
+            return wait.externalIndex[result];
+        }
+    }
+#endif
     Dn2CppEntryPollingWait entry(ms < 0);
     using Clock = std::chrono::steady_clock;
     auto deadline = Clock::now() + std::chrono::milliseconds(ms);

@@ -24,6 +24,12 @@ internal static partial class Program
 
     private static void Main(string[] args)
     {
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.MTA)
+            throw new Exception("The default entry apartment must be MTA.");
+        using (var first = new ManualResetEvent(true))
+        using (var second = new AutoResetEvent(true))
+            if (!WaitHandle.WaitAll([first, second], 0))
+                throw new Exception("A normal MTA wait failed.");
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         if (args is ["exit"])

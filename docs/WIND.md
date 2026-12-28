@@ -76,6 +76,14 @@ cmake --build App-build --target app --parallel 2
 交叉编译时改用 `--target arm32`、`ppc64` 等选项，CMake 配置时传入 `-DCMAKE_TOOLCHAIN_FILE=...`。
 配置、编译和实际运行是三项不同的验证。ARM32 和大端 PPC64 的 QEMU 覆盖不代表实际设备、GPU 和操作系统都已验证。
 
+### Windows 桌面线程
+
+Windows 可执行程序在调用模块初始化器前设置入口线程的 COM 单元。入口标有 `[STAThread]` 时选择 STA，否则默认使用 MTA。共享库保留宿主的线程设置。此顺序参考 [NativeAOT 的入口生成代码](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/IL/Stubs/StartupCode/StartupCodeMainMethod.cs#L105-L125)。
+
+STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的 `WaitAny` 允许 COM 分派调用。回调可能在等待结束前进入应用代码。STA 上不能用 `WaitAll` 同时等待多个对象，`WaitAny` 最多接受 63 个句柄。涉及运行库内部任务事件的混合等待仍走原来的调度路径。相关行为见 [.NET 的 Windows 等待实现](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/libraries/System.Private.CoreLib/src/System/Threading/WaitHandle.Windows.cs)和 [CoWaitForMultipleHandles](https://learn.microsoft.com/en-us/windows/win32/api/combaseapi/nf-combaseapi-cowaitformultiplehandles)。
+
+可用 `WindowsApartments`、`WindowsRuntime`、`WindowsInterop` 三个用例检查入口线程、消息分派和句柄生命周期。`WindowsApartments` 会创建一个仅接收消息的本地窗口，验证工作线程发出的同步请求能在等待期间完成。
+
 ## 开发时的回归
 
 [基础类库与运行库的分工](BCL.md) 说明应用目录、异步调度等操作如何在原始 IL 与平台实现之间划分，以及怎样检查默认返回边界。

@@ -17,6 +17,9 @@ internal sealed class ConsoleBackend : IEmitBackend
         var ep = emitter.EntryPoint
             ?? throw new NotSupportedException("Input assembly has no managed entry point (must be an exe)");
         bool returnsInt = !ep.Signature.ReturnType.IsVoid;
+        var reader = ep.Module.Reader;
+        bool sta = !ep.Handle.IsNil && reader.GetMethodDefinition(ep.Handle).GetCustomAttributes().Any(h =>
+            Compilation.AttributeTypeName(reader, reader.GetCustomAttribute(h)) == "System.STAThreadAttribute");
 
         // The managed args array excludes argv[0] and keeps the precise string[]
         // identity noted by CppEmitter.Emit before EmitTypeInfos.
@@ -54,20 +57,29 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("{");
         sb.AppendLine("    Dn2CppTaskEntryScope __entryScope;");
         emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
+        sb.AppendLine("    int32_t __rc;");
         sb.AppendLine("    try {");
+        // NativeAOT initializes COM before module constructors. A shared
+        // library inherits its caller's apartment. Release our own reference
+        // when leaving this scope, before main_exit skips native destructors.
+        sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
+        sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
+        sb.AppendLine("#endif");
         emitter.EmitModuleInitializerCalls(sb, cctors, propagateFailure: true);
         // The entry point runs with no IL caller, so main triggers its type's initializer;
         // inside the handler, a throwing one is unhandled as in .NET.
         if (emitter.EntryInitializer is { } entryInitializer)
             sb.AppendLine($"        {entryInitializer}();");
         sb.AppendLine(returnsInt
-            ? $"        int32_t __rc = {ep.CppName}({callArgs});\n        dn2cpp_main_exit(__rc);\n        return __rc;"
-            : $"        {ep.CppName}({callArgs});\n        int32_t __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);\n        dn2cpp_main_exit(__rc);\n        return __rc;");
+            ? $"        __rc = {ep.CppName}({callArgs});"
+            : $"        {ep.CppName}({callArgs});\n        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
         sb.AppendLine("    } catch (Dn2CppException& __ex) {");
         sb.AppendLine("        dn2cpp_report_unhandled_exception(__ex.obj);");
         sb.AppendLine("        dn2cpp_main_abort();");
         sb.AppendLine("        return 1;");
         sb.AppendLine("    }");
+        sb.AppendLine("    dn2cpp_main_exit(__rc);");
+        sb.AppendLine("    return __rc;");
         sb.AppendLine("}");
     }
 }

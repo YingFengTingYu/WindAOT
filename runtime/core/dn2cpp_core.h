@@ -2744,6 +2744,8 @@ constexpr const char* DN2CPP_SR_CANCELLATION_SOURCE_DISPOSED = "CancellationToke
 constexpr const char* DN2CPP_SR_MUST_BE_NON_ZERO = "ArgumentOutOfRange_Generic_MustBeNonZero";
 constexpr const char* DN2CPP_SR_DUPLICATE_WAIT_OBJECT = "Arg_DuplicateWaitObjectException";
 constexpr const char* DN2CPP_SR_MAX_WAITHANDLES = "NotSupported_MaxWaitHandles";
+constexpr const char* DN2CPP_SR_MAX_WAITHANDLES_STA = "NotSupported_MaxWaitHandles_STA";
+constexpr const char* DN2CPP_SR_WAIT_ALL_STA = "NotSupported_WaitAllSTAThread";
 constexpr const char* DN2CPP_SR_EMPTY_WAITHANDLE_ARRAY = "Argument_EmptyWaithandleArray";
 constexpr const char* DN2CPP_SR_ARGUMENT_NULL_ARRAY_ELEMENT = "ArgumentNull_ArrayElement";
 constexpr const char* DN2CPP_SR_ARGUMENT_NULL = "ArgumentNull_Generic";
@@ -6884,6 +6886,21 @@ int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
 int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state);
+#if defined(_WIN32) && !defined(_WIN32_WCE)
+// Windows types stay out of the shared header. An executable owns one COM
+// reference for the duration of its managed entry and module initializers.
+class Dn2CppWindowsApartment
+{
+    bool entered_;
+    int32_t previous_;
+public:
+    explicit Dn2CppWindowsApartment(bool sta);
+    ~Dn2CppWindowsApartment();
+    Dn2CppWindowsApartment(const Dn2CppWindowsApartment&) = delete;
+    Dn2CppWindowsApartment& operator=(const Dn2CppWindowsApartment&) = delete;
+};
+bool dn2cpp_windows_is_sta();
+#endif
 Dn2CppString* dn2cpp_thread_get_name(Dn2CppThread* t);          // Name (get)
 void dn2cpp_thread_set_name(Dn2CppThread* t, Dn2CppString* n);  // Name (set)
 

@@ -5412,6 +5412,59 @@ int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
 #endif
 }
 
+#if defined(_WIN32) && !defined(_WIN32_WCE)
+// ApartmentState values are STA=0, MTA=1 and Unknown=2. Only cache
+// apartments owned by this runtime. A native caller can change its own
+// apartment between entries into a shared library.
+static thread_local int32_t t_owned_apartment = 2;
+
+static int32_t dn2cpp_current_apartment()
+{
+    if (t_owned_apartment != 2)
+        return t_owned_apartment;
+#if defined(NTDDI_WIN7) && defined(NTDDI_VERSION) && NTDDI_VERSION >= NTDDI_WIN7
+    // CoGetApartmentType is unavailable on older desktops. Keep the legacy
+    // loader independent of it even when built with a recent SDK.
+    using Query = HRESULT (WINAPI *)(APTTYPE*, APTTYPEQUALIFIER*);
+    static const auto query = reinterpret_cast<Query>(
+        ::GetProcAddress(::GetModuleHandleW(L"ole32.dll"), "CoGetApartmentType"));
+    APTTYPE type;
+    APTTYPEQUALIFIER qualifier;
+    if (query != nullptr && SUCCEEDED(query(&type, &qualifier)))
+        return type == APTTYPE_STA || type == APTTYPE_MAINSTA ? 0 : 1;
+#endif
+    return 2;
+}
+
+bool dn2cpp_windows_is_sta()
+{
+    return dn2cpp_current_apartment() == 0;
+}
+
+Dn2CppWindowsApartment::Dn2CppWindowsApartment(bool sta)
+    : entered_(false), previous_(t_owned_apartment)
+{
+    const HRESULT hr = ::CoInitializeEx(nullptr, sta ? COINIT_APARTMENTTHREADED : COINIT_MULTITHREADED);
+    if (hr == RPC_E_CHANGED_MODE)
+        return; // The native initializer retains ownership of its apartment.
+    if (hr == E_OUTOFMEMORY)
+        dn2cpp_throw_out_of_memory();
+    if (FAILED(hr))
+        dn2cpp_throw_platform_not_supported("Could not initialize the entry thread's COM apartment.");
+    entered_ = true; // S_FALSE also requires a balancing CoUninitialize.
+    t_owned_apartment = sta ? 0 : 1;
+}
+
+Dn2CppWindowsApartment::~Dn2CppWindowsApartment()
+{
+    if (entered_)
+    {
+        ::CoUninitialize();
+        t_owned_apartment = previous_;
+    }
+}
+#endif
+
 int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state)
 {
     dn2cpp_null_check(t);
@@ -5427,13 +5480,14 @@ int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state)
             dn2cpp_throw_sr0(&dn2cpp_invalid_operation_exception_type, DN2CPP_SR_THREAD_ALREADY_STARTED);
         if (state != 2) t->apartment = state + 1;
     }
+#ifndef _WIN32_WCE
     if (t == g_current_thread)
     {
-        APTTYPE type;
-        APTTYPEQUALIFIER qualifier;
-        if (SUCCEEDED(CoGetApartmentType(&type, &qualifier)))
-            return type == APTTYPE_STA || type == APTTYPE_MAINSTA ? 0 : 1;
+        int32_t current = dn2cpp_current_apartment();
+        if (current != 2)
+            return current;
     }
+#endif
     return t->apartment ? t->apartment - 1 : t->sync ? 1 : 2;
 #else
     if (set) dn2cpp_throw_platform_not_supported("COM apartments require Windows.");
@@ -5472,13 +5526,25 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
         struct ApartmentScope
         {
             bool entered;
-            ~ApartmentScope() { if (entered) CoUninitialize(); }
+            ~ApartmentScope()
+            {
+                if (entered)
+                {
+                    CoUninitialize();
+#ifndef _WIN32_WCE
+                    t_owned_apartment = 2;
+#endif
+                }
+            }
         } scope{false};
         if (apartment)
         {
             if (FAILED(CoInitializeEx(nullptr, apartment == 1 ? COINIT_APARTMENTTHREADED : COINIT_MULTITHREADED)))
                 dn2cpp_throw_platform_not_supported("Could not enter the requested COM apartment.");
             scope.entered = true;
+#ifndef _WIN32_WCE
+            t_owned_apartment = apartment - 1;
+#endif
         }
 #endif
         if (t->parameterized)
