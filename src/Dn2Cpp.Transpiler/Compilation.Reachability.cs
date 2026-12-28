@@ -533,9 +533,8 @@ internal sealed partial class Compilation
         // value type's payload sits at a different offset and eagerly reaching a
         // struct's overrides drags heavy BCL IL in, so those stay use-site gated
         // (same rationale as the ToString reach above). **Delegates are
-        // excluded:** every allocated delegate would otherwise reach the inherited
-        // MulticastDelegate.GetHashCode/Equals, which pull System.HashCode.Combine ->
-        // Interop.GetRandomBytes (an unsupported InternalCall). Delegates instead
+        // excluded:** the inherited MulticastDelegate.GetHashCode/Equals
+        // methods do not know the native delegate layout. Delegates instead
         // hash/compare through the DN2CPP_TF_DELEGATE branch of
         // dn2cpp_object_gethashcode/_equals (chain-aware value semantics).
         if (!c.IsValueType && !c.IsDelegate && EffectiveGetHashCode(c) is { } gh)

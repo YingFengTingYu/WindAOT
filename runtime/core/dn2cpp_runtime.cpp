@@ -1,3 +1,7 @@
+// Standalone builds may compile this TU without the runtime target's definitions.
+#if defined(_WIN32) && !defined(_CRT_RAND_S)
+#define _CRT_RAND_S
+#endif
 #include "dn2cpp_core.h"
 
 const char Dn2CppNumberFormatInfo::nativeTag = 0;
@@ -41,23 +45,39 @@ const char Dn2CppNumberFormatInfo::nativeTag = 0;
 // (malloc_size on macOS, malloc_usable_size on glibc/musl/BSD).
 #include "platform/dn2cpp_pal.h"
 
-// Deterministic fixed-seed fill for Interop.GetRandomBytes (the
-// non-cryptographic random source). See the header for why a fixed seed keeps
-// Dictionary/HashSet behaviour exact. A constant golden-ratio seed (non-zero, as
-// xorshift32 requires) gives a well-mixed but fully deterministic byte stream.
+#ifndef _WIN32
+extern "C" int32_t SystemNative_GetCryptographicallySecureRandomBytes(uint8_t* buffer, int32_t length);
+#endif
+
 void dn2cpp_fill_nonsecure_random(void* buffer, int32_t length)
 {
-    if (buffer == nullptr || length <= 0)
+    if (length == 0)
         return;
-    uint8_t* p = static_cast<uint8_t*>(buffer);
-    uint32_t state = 0x9E3779B9u; // fixed, non-zero seed
-    for (int32_t i = 0; i < length; i++)
+    if (length < 0 || buffer == nullptr)
+        dn2cpp_throw_invalid_operation();
+    auto* out = static_cast<uint8_t*>(buffer);
+#ifdef _WIN32
+    // The CRT obtains each word from Windows without a new bcrypt.dll import.
+    // Copy from a local so neither alignment nor GC-protected pages reach the OS.
+    size_t remaining = static_cast<size_t>(length);
+    while (remaining != 0)
     {
-        state ^= state << 13;
-        state ^= state >> 17;
-        state ^= state << 5;
-        p[i] = static_cast<uint8_t>(state & 0xFFu);
+        unsigned int word;
+        int error = ::rand_s(&word);
+        if (error == ENOMEM)
+            dn2cpp_throw_out_of_memory();
+        if (error != 0)
+            dn2cpp_throw_invalid_operation();
+        size_t n = remaining < sizeof(word) ? remaining : sizeof(word);
+        std::memcpy(out, &word, n);
+        out += n;
+        remaining -= n;
     }
+#else
+    // The Unix and WASM PALs handle provider size limits and GC write protection.
+    if (SystemNative_GetCryptographicallySecureRandomBytes(out, length) != 0)
+        dn2cpp_throw_invalid_operation();
+#endif
 }
 
 Dn2CppString* dn2cpp_int_to_string(int32_t v)

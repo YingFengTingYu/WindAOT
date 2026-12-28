@@ -1703,14 +1703,9 @@ internal sealed partial class MethodCompiler
     /// Returns false (→ normal managed call) for any other member on these types, so an
     /// unmodeled overload is a loud failure, not a silent carve-out.
     /// <list type="bullet">
-    /// <item><c>Interop::GetRandomBytes(byte* buffer, int length)</c> → a deterministic
-    /// fixed-seed fill (<c>dn2cpp_fill_nonsecure_random</c>). This is the IL forwarder to the
-    /// bodyless InternalCall
-    /// <c>Interop+Sys::GetNonCryptographicallySecureRandomBytes</c>; intercepting and cutting
-    /// the forwarder makes that InternalCall unreachable. Its consumer,
-    /// <c>System.HashCode.GenerateGlobalSeed</c>, needs only one stable process-global seed —
-    /// Dictionary/HashSet lookups and insertion-order enumeration are
-    /// hash-value-independent.</item>
+    /// <item>CoreLib's <c>Interop.GetRandomBytes(byte*, int)</c> fills the seeds
+    /// for HashCode and collection comparers through the target OS provider.
+    /// The BCL owns seed lifetime and hashing.</item>
     /// <item><c>System.Reflection.Assembly::GetEntryAssemblyNative(ObjectHandleOnStack)</c>
     /// → no-op (a null stub). The bodyless InternalCall's only job is to write the entry
     /// RuntimeAssembly into the handle's target slot; doing nothing leaves
@@ -1724,8 +1719,7 @@ internal sealed partial class MethodCompiler
     {
         switch (callee.DeclaringClass.FullName, callee.Name)
         {
-            case ("Interop", "GetRandomBytes")
-                when callee.Signature.ParameterTypes.Length == 2 && callee.IsStatic:
+            case ("Interop", "GetRandomBytes") when CoreIntrinsics.IsCoreLibRandomBytes(callee):
             {
                 var len = Pop();
                 var buf = Pop();

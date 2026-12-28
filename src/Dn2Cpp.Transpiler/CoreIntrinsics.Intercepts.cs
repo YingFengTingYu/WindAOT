@@ -984,6 +984,15 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.Cut, InterceptEmitArm.TypeAttributeFlags,
         extra: static method => IsTypeAttributeFlags(method));
 
+    // Application assemblies can also define a top-level Interop.GetRandomBytes.
+    internal static bool IsCoreLibRandomBytes(MethodInfo method) =>
+        method.Name == "GetRandomBytes" && method.DeclaringClass.FullName == "Interop"
+        && method.Module.AssemblyName == "System.Private.CoreLib" && method.IsStatic
+        && method.Signature.GenericParameterCount == 0 && method.Signature.ReturnType.IsVoid
+        && method.Signature.ParameterTypes is
+            [{ Kind: TypeKind.Pointer, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte } },
+             { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }];
+
     /// <summary>The intra-CoreLib runtime primitives
     /// (<see cref="LoweredRuntimePrimitive"/>) — cut by NAME over whole overload
     /// families; the arm is total over the predicate, so an unmodeled shape
@@ -993,6 +1002,7 @@ internal static partial class CoreIntrinsics
     public static readonly MethodDefIntercept MdRuntimePrimitive = new(
         InterceptCutKind.Cut, InterceptEmitArm.RuntimePrimitive,
         extra: static mi => LoweredRuntimePrimitive(mi.DeclaringClass.FullName, mi.Name)
+            || IsCoreLibRandomBytes(mi)
             // Generated COM stubs use the (int, in Guid, IntPtr) overload,
             // whose managed IL queries ISupportErrorInfo before this leaf.
             || IsMarshalExceptionForHResult(mi)

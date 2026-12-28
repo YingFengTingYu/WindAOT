@@ -1249,10 +1249,7 @@ int64_t SystemNative_GetLowResolutionTimestamp(void)
 // source behind Guid.NewGuid / RandomNumberGenerator on Unix. Returns 0 on
 // success, -1 on failure — the managed forwarder
 // (Interop.GetCryptographicallySecureRandomBytes) throws CryptographicException
-// on nonzero. Real randomness is required here: unlike Interop.GetRandomBytes
-// (the *non*-secure hash-seed source, deterministically filled by
-// dn2cpp_fill_nonsecure_random), two NewGuid() results must differ across
-// calls and across runs.
+// on nonzero. The non-cryptographic seed fill also reuses this provider.
 int32_t SystemNative_GetCryptographicallySecureRandomBytes(uint8_t* buffer, int32_t bufferLength)
 {
     if (buffer == nullptr || bufferLength < 0)

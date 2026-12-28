@@ -1090,6 +1090,8 @@ else()
             "-framework CoreFoundation" "-framework Foundation" objc)
     endif()
     if(WIN32)
+        # Expose rand_s before the first CRT include, including in precompiled headers.
+        target_compile_definitions(dn2cpp_runtime PRIVATE _CRT_RAND_S)
         # The win-x64 System.Net.NameResolution's Interop.Winsock P/Invokes
         # ws2_32.dll directly (gethostname / WSAStartup / WSACleanup —
         # Dns.GetHostName's primitive, the Windows counterpart of the POSIX PAL's

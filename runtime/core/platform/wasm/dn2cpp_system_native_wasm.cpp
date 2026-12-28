@@ -610,10 +610,7 @@ uint32_t SystemNative_InterfaceNameToIndex(char* interfaceName)
 //
 // Real randomness is required, and Emscripten supplies it: its musl getentropy
 // is backed by the host CSPRNG (crypto.getRandomValues in a browser,
-// crypto.randomBytes under node), not by a seeded PRNG. Two NewGuid() results
-// must differ across calls AND across runs, which a deterministic fill would
-// quietly break — that is the failure the non-secure hash-seed source
-// (dn2cpp_fill_nonsecure_random) is allowed and this one is not.
+// crypto.randomBytes under node). The non-cryptographic seed fill reuses it.
 //
 // No GC bounce buffer here, unlike the POSIX twin. That bounce exists because
 // Boehm's incremental mode mprotects heap pages, so a kernel write through to

@@ -6161,15 +6161,8 @@ void dn2cpp_native_library_free(void* handle);
 [[noreturn]] void dn2cpp_throw_entry_point_not_found(const char* entryPoint);
 [[noreturn]] void dn2cpp_throw_entry_point_not_found(Dn2CppString* entryPoint);
 
-// The non-cryptographic random source behind Interop.GetRandomBytes
-// (-> Sys::GetNonCryptographicallySecureRandomBytes on Unix), an InternalCall with
-// no IL body. dn2cpp models it as a DETERMINISTIC fixed-seed byte fill: its only
-// console-self-host consumer is System.HashCode.GenerateGlobalSeed, which needs one
-// stable process-global seed. A fixed (non-random) seed keeps every hash function
-// deterministic, so Dictionary/HashSet behaviour stays exact — lookups and
-// insertion-order enumeration are hash-value-independent (a different seed only
-// changes internal bucketing, never an observed result). Fills `length` bytes at
-// `buffer` with a well-mixed xorshift32 stream from a fixed non-zero seed.
+// CoreLib's Interop.GetRandomBytes for non-cryptographic seeds. The BCL
+// caches its process-global seed and requests each per-comparer seed separately.
 void dn2cpp_fill_nonsecure_random(void* buffer, int32_t length);
 // Write the decimal digits of `v`, at most 20 characters, so that they end just before
 // `end`; return the first one.

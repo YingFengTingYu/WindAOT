@@ -145,6 +145,8 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 `StringComparers` 验证默认字符串比较器的类型与单例身份、接口调用以及字典和集合的 `ReadOnlySpan<char>` 查找。大端目标需要特别检查奇数长度的 UTF-16 键。部分小端 CoreLib 会在发布时折叠末尾单字符的字节序分支，转换器在对应的拼接位置恢复目标端的字符顺序。
 
+[`HashSeeds`](../evaluation/HashSeeds/Program.cs) 检查 `HashCode` 在同一进程内的稳定性，以及应用自定义的同名 `Interop.GetRandomBytes` 能否直接调用和通过委托调用。CoreLib 从平台获取种子并管理其生命周期。跨进程比较请使用字典查找等可观察行为，哈希值本身可能变化。
+
 ### 进程内裁剪
 
 WindAOT 默认直接调用 [ILDiet.Core](../src/ILDiet.Core/DietRunner.cs)。转换阶段在同一进程里完成引用解析、IL 裁剪和 C++ 生成。独立的 `ILDiet` 命令保留给单独的裁剪任务和对照测试。安装 WindAOT 时无需再准备 `ildiet/` 子目录。托管版仍需要相应的 .NET 运行时及发布目录中的依赖文件。

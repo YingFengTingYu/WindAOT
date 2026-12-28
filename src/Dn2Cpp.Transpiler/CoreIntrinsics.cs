@@ -537,10 +537,6 @@ internal static partial class CoreIntrinsics
         "System.Runtime.InteropServices.NativeLibrary" => name is "GetSymbol"
             or "Load" or "TryLoad" or "Free" or "GetExport"
             or "TryGetExport" or "SetDllImportResolver",
-        // Interop.GetRandomBytes -> a deterministic fixed-seed fill. It is the IL forwarder to
-        // the bodyless InternalCall Interop+Sys::GetNonCryptographicallySecureRandomBytes;
-        // cutting the forwarder is what makes that InternalCall unreachable.
-        "Interop" => name == "GetRandomBytes",
         // Assembly.GetEntryAssemblyNative -> a no-op null stub (a self-hosted native binary has
         // no managed entry assembly). The CUT here is redundant — System.Reflection.Assembly is
         // an s_intrinsicTypes member, so IsIntrinsicType has already answered — but the ROUTE
