@@ -90,6 +90,12 @@ P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过
 
 `SafeHandleCalls` 在 Windows 原生等待中途释放包装对象，检查句柄何时关闭。它还会令第二个参数的获取失败，检查第一个参数能否正常释放。传入空句柄对象的用例在 Windows x64 的 .NET 11.0.1 上有一个差异。WindAOT 和 CoreCLR 抛出 `ArgumentNullException`，NativeAOT 抛出 `NullReferenceException`。`ConnectionStrings` 检查连接字符串解析和框架诊断提供程序的对象身份。没有启用跟踪侦听器时，提供程序仍执行自己的托管初始化和方法。底层事件传输没有启用。
 
+### GC 句柄与线程数据槽
+
+`HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。
+
+运行库仍使用弱目标和受 GC 跟踪的关联对象。如果关联对象反向引用了目标，可能延长二者的生命周期。这项回归覆盖显式清空和释放，没有验证循环引用下的回收。
+
 ### Windows 控制台
 
 默认导出使用 Windows 框架自带的 `System.Console`。这使 `SetOut`、`SetError`、写入重载、重定向检测和 `CancelKeyPress` 共享同一组托管状态。Windows 上的 `--compact-console` 仍使用功能较少的 UTF-8 路径。Linux 继续走可移植控制台路径。

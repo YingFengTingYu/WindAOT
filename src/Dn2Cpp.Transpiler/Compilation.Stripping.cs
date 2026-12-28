@@ -769,7 +769,8 @@ internal sealed partial class Compilation
                     method.DecodeSignature(RawSignatureProvider.Instance, null).ParameterTypes.ToArray());
         if (CoreIntrinsics.IsIntrinsicType(fullName)
             || CoreIntrinsicTypeMaps.IntrinsicGenericCppType(fullName, primitiveElement: false) is not null)
-            return CoreIntrinsicTypeMaps.IsRealBodyGeneric(fullName, name)
+            return module.AssemblyName == "System.Private.CoreLib" && CoreIntrinsicTypeMaps.UsesManagedPlatformBody(fullName, name)
+                || CoreIntrinsicTypeMaps.IsRealBodyGeneric(fullName, name)
                 || CoreIntrinsicTypeMaps.IsStringSequenceJoin(fullName, name) && method.GetGenericParameters().Count == 1;
         return true;
     }

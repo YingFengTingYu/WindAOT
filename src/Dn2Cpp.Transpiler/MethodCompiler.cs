@@ -3643,6 +3643,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
                 if (TryThreadPoolIdentityRead(fld)) break;
+                if (TryHandleWordRead(fld)) break;
                 if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 // A field declared on System.Exception (an intrinsic type with no emitted

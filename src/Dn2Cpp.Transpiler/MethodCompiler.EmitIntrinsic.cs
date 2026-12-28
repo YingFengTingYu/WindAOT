@@ -299,6 +299,17 @@ internal sealed partial class MethodCompiler
     /// on.</para></summary>
     private bool TryEmitIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
+        if (CoreIntrinsicTypeMaps.UsesManagedPlatformBody(declType, name))
+        {
+            var body = Comp.ReachIntrinsicMethod(declType, name, m => CoreIntrinsics.IsManagedPlatformBody(m)
+                && m.Signature.Header.RawValue == sig.Header.RawValue
+                && Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType)
+                && Compilation.SameParameterTypes(m.Signature, sig));
+            if (CallIsVirtual && sig.Header.IsInstance && !body.DeclaringClass.IsValueType)
+                NullCheckReceiverUnder(sig.ParameterTypes.Length);
+            EmitManagedCall(body, isCallvirt: false);
+            return true;
+        }
         if (!TryRouteIntrinsic(declType, name, sig)) return false;
         if (Comp.RecordingBoundaries)
             Comp.NoteBoundary(Method, "intrinsic", declType, name + SigArgs(sig));

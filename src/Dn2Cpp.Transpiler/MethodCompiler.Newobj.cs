@@ -712,6 +712,7 @@ internal sealed partial class MethodCompiler
                 || callee.DeclaringClass.FullName == "System.Text.StringBuilder"
                 || CoreIntrinsics.IsConsumingEnumerable(callee.DeclaringClass, callee.Name)
                 || CoreIntrinsics.IsTaskFactoryManagedBody(callee)
+                || CoreIntrinsics.IsManagedPlatformBody(callee)
                 || CoreIntrinsics.IsTaskSchedulerMember(callee) || CoreIntrinsics.IsTaskLifecycle(callee)
                 || CoreIntrinsics.IsDateTimeCultureManagedBody(callee)
                 || CoreIntrinsics.IsThreadPoolIdentityGetter(callee)

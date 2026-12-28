@@ -3879,6 +3879,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.RealBody, nameGate: "get_IsThreadPoolThread", opaque: OpaqueRow.Listed,
             extra: IsThreadPoolIdentityGetter),
         new(CallableBody.RealBody, extra: IsWaitHandleTimeoutConversion),
+        new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsManagedPlatformBody),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, typeGate: "System.Threading.Tasks.Parallel",
             nameGate: "get_DefaultDegreeOfParallelism", extra: static m => m.Module.AssemblyName == "System.Threading.Tasks.Parallel"
                 && m.IsStatic && m.Signature.ParameterTypes.Length == 0

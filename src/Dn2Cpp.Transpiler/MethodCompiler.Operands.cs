@@ -6,6 +6,20 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private bool TryHandleWordRead(FieldInfo field)
+    {
+        if (field.Name != "_handle" || field.IsStatic || field.DeclaringClass != Method.DeclaringClass
+            || field.Type is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }
+            || !CoreIntrinsics.IsManagedPlatformBody(Method))
+            return false;
+        if (field.DeclaringClass.FullName == "System.Runtime.DependentHandle")
+            Push(StackKind.I8, "intptr_t", $"(intptr_t)({DHVal(Pop())}).cell");
+        else if (field.DeclaringClass.FullName == "System.Runtime.InteropServices.GCHandle")
+            Push(StackKind.I8, "intptr_t", $"dn2cpp_gchandle_to_intptr({GCHVal(Pop())})");
+        else return false;
+        return true;
+    }
+
     private bool TryThreadPoolIdentityRead(FieldInfo field)
     {
         if (!CoreIntrinsics.IsThreadPoolIdentityGetter(_method)) return false;

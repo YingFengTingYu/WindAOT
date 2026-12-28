@@ -2655,6 +2655,41 @@ internal sealed partial class MethodCompiler
     private bool TryEmitDependentHandleIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
+        if (!sig.Header.IsInstance && ps is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }, ..]
+            && CoreIntrinsics.IsManagedPlatformBody(Method)
+            && Method.DeclaringClass.FullName == "System.Runtime.DependentHandle")
+        {
+            string Handle() => $"Dn2CppDependentHandle{{ (Dn2CppDependentCell*)({Pop().Expr}) }}";
+            switch (name)
+            {
+                case "InternalGetTarget" when ps.Length == 1:
+                    Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_dependenthandle_target({Handle()})");
+                    return true;
+                case "InternalGetDependent" when ps.Length == 1:
+                {
+                    string dep = NewTemp("Dn2CppObject*");
+                    Emit($"(void)dn2cpp_dependenthandle_target_and_dependent({Handle()}, &{dep});");
+                    Push(StackKind.Ref, "Dn2CppObject*", dep);
+                    return true;
+                }
+                case "InternalGetTargetAndDependent" when ps is [_, { Kind: TypeKind.ByRef, Element.IsObject: true }]:
+                {
+                    var dep = Pop();
+                    Push(StackKind.Ref, "Dn2CppObject*",
+                        $"dn2cpp_dependenthandle_target_and_dependent({Handle()}, (Dn2CppObject**)({dep.Expr}))");
+                    return true;
+                }
+                case "InternalSetTargetToNull" when ps.Length == 1:
+                    Emit($"dn2cpp_dependenthandle_set_target_null({Handle()});");
+                    return true;
+                case "InternalSetDependent" when ps is [_, { IsObject: true }]:
+                {
+                    var value = Pop();
+                    Emit($"dn2cpp_dependenthandle_set_dependent({Handle()}, {Cast(value, "Dn2CppObject*")});");
+                    return true;
+                }
+            }
+        }
         switch (name)
         {
             case "get_IsAllocated" when ps.Length == 0:

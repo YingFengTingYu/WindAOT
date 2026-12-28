@@ -603,6 +603,9 @@ internal sealed partial class AssemblyDiet
             traverse = true;
         else if (CoreIntrinsicTypeMaps.IsStringSequenceJoin(owner, method.Name) && method.GenericParameters.Count == 1)
             traverse = true;
+        else if (CoreIntrinsicTypeMaps.UsesManagedPlatformBody(owner, method.Name)
+            && method.Module.Assembly?.Name.Name == "System.Private.CoreLib" && method.HasBody)
+            traverse = true;
         else if (owner == "System.Threading.Tasks.Parallel" && method.Module.Assembly?.Name.Name == owner)
             traverse = CoreIntrinsicTypeMaps.IsRealBodyGeneric(owner, method.Name) || method.Name == "get_DefaultDegreeOfParallelism";
         else if (owner is "System.Array" or "System.Delegate")

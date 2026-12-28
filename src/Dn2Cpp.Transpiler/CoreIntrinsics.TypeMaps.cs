@@ -720,6 +720,20 @@ internal static class CoreIntrinsicTypeMaps
     public static bool IsIntrinsicType(string fullTypeName) =>
         s_intrinsicTypes.Contains(fullTypeName) || fullTypeName == "System.Console" && !OperatingSystem.IsWindows();
 
+    // These members only use the mapped handle word, regular managed helpers
+    // or platform leaves. The managed implementation owns validation and
+    // exception behavior. ILDiet and the body compiler must agree on this list.
+    internal static bool UsesManagedPlatformBody(string owner, string name) => owner switch
+    {
+        "System.Runtime.DependentHandle" => name is "get_Target" or "set_Target" or "get_Dependent"
+            or "set_Dependent" or "get_TargetAndDependent",
+        "System.Runtime.InteropServices.GCHandle" => name is "Equals" or "op_Equality" or "op_Inequality",
+        "System.Threading.Thread" => name is "AllocateDataSlot" or "AllocateNamedDataSlot"
+            or "GetNamedDataSlot" or "FreeNamedDataSlot" or "GetData" or "SetData",
+        "System.Globalization.CultureInfo" => name == "get_OptionalCalendars",
+        _ => false,
+    };
+
     /// <summary>The generic members of intrinsic-mapped types whose real CoreLib bodies are
     /// plain managed code. System.Array's: ThrowHelper argument checks, element reads, a
     /// delegate invoke, a List&lt;T&gt; or ReadOnlyCollection&lt;T&gt;, and calls to each

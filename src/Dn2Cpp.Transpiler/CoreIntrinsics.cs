@@ -37,6 +37,11 @@ internal static partial class CoreIntrinsics
     public static bool IsIntrinsicType(string fullTypeName) =>
         CoreIntrinsicTypeMaps.IsIntrinsicType(fullTypeName);
 
+    internal static bool IsManagedPlatformBody(MethodInfo method) =>
+        CoreIntrinsicTypeMaps.UsesManagedPlatformBody(method.DeclaringClass.FullName, method.Name)
+        && method.Module.AssemblyName == "System.Private.CoreLib" && !method.Handle.IsNil && method.Rva != 0
+        && !method.IsSynthetic && method.PInvoke is null;
+
     public static bool IsRealBodyGeneric(string declType, string name) =>
         CoreIntrinsicTypeMaps.IsRealBodyGeneric(declType, name);
 
