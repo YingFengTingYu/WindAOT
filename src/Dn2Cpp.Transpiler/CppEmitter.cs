@@ -2517,6 +2517,7 @@ internal sealed partial class CppEmitter
                 if (error is SharedBodyTaintException taint)
                 {
                     _c.SharedTaint[m] = taint.Kind;
+                    _c.ClosureReport?.SharingSite(m, taint);
                     return;
                 }
                 if (error is NotSupportedException unsupported
@@ -2575,6 +2576,7 @@ internal sealed partial class CppEmitter
         catch (SharedBodyTaintException ex)
         {
             _c.SharedTaint[m] = ex.Kind;
+            _c.ClosureReport?.SharingSite(m, ex);
         }
         // Must-escape (Compilation.IsMustEscape): never a taint, never a
         // fallback — the same filter the measure-mode arm below carries.

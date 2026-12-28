@@ -12,10 +12,14 @@ namespace Dn2Cpp;
 internal sealed class SharedBodyTaintException : Exception
 {
     public string Kind { get; }
+    public int IlOffset { get; }
+    public string? Site { get; }
 
-    public SharedBodyTaintException(string kind, string message) : base(message)
+    public SharedBodyTaintException(string kind, string message, int ilOffset = -1, string? site = null) : base(message)
     {
         Kind = kind;
+        IlOffset = ilOffset;
+        Site = site;
     }
 }
 

@@ -242,9 +242,15 @@ internal sealed partial class MethodCompiler : IEvalStack
 
     public bool CallIsVirtual => _callIsVirtual;
 
-    private void ThrowSharedTaint(string kind, object? site) =>
+    private int _sharingOffset = -1;
+
+    private void ThrowSharedTaint(string kind, object? site)
+    {
+        string? text = site?.ToString();
         throw new SharedBodyTaintException(kind,
-            $"{_method.DeclaringClass.FullName}.{_method.Name}: instantiation-dependent {kind} site ({site})");
+            $"{_method.DeclaringClass.FullName}.{_method.Name}: instantiation-dependent {kind} site ({text})",
+            _sharingOffset, text);
+    }
 
     private void TaintIfCanonical(TypeDesc t, string kind)
     {
@@ -951,6 +957,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         for (int index = 0; index < insns.Count; index++)
         {
             var insn = insns[index];
+            _sharingOffset = insn.Offset;
             if (_staticDelegatePointerTail?.Contains(insn.Offset) == true)
                 continue;
             // 1. Close catch blocks ending here (innermost first).
@@ -1141,6 +1148,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             insnBodyEnd = _body.Length;
         }
 
+        _sharingOffset = -1;
         // A handler can end at the IL length, with no instruction at that boundary.
         EmitCatchGroupClosuresAt(bodyBlock.GetILReader().Length);
 
@@ -3380,6 +3388,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                     // CoerceTo notes a raw T[] returned as a collection interface so the
                     // array's own SZArray map serves the caller's dispatch.
                     var value = Pop();
+                    if (IsExactRgctxTypeFor(value, rt))
+                        value = value with { TypeToken = null };
                     Emit($"return {CoerceTo(value, rt, CppTypes.Of(rt))};");
                 }
                 _unreachable = true;

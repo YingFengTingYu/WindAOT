@@ -434,8 +434,9 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
         } else {
             @{
-                'Probe`1' = @{ Primitive=8; NotBoolean=8; IsInt=8; Enum=0; Same=0 }
-                'Program' = @{ UseRaw=8 }
+                'Probe`1' = @{ Primitive=13; NotBoolean=13; IsInt=13; Enum=13; Same=5; Different=5;
+                    Name=13; Namespace=13; FullName=13; Qualified=13; Identity=13; Flags=13 }
+                'Program' = @{ UseRaw=13; Check=13 }
                 'System.Buffers.SharedArrayPool`1' = @{ Rent=6 }
             }
         }

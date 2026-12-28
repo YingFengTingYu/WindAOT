@@ -169,6 +169,20 @@ def measure_sharing(table, expected_shared):
     top = [dict(id=number, owner=nodes[number][3], name=nodes[number][4],
                 arguments=nodes[number][5], reason=nodes[number][1], affectedUsers=count)
            for number, count in affected.most_common(10)]
+    sites = table.with_name("sharing-sites.tsv")
+    if sites.is_file():
+        by_id = {entry["id"]: entry for entry in top}
+        seen = set()
+        with sites.open(encoding="utf-8-sig", newline="") as stream:
+            for row in csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE):
+                number = int(row["id"])
+                offset = int(row["ilOffset"])
+                if (number in seen or number not in nodes or offset < 0 or nodes[number][0] != 0
+                        or nodes[number][1] != row["reason"] or row["reason"] == "shared"):
+                    raise ValueError("Invalid generic sharing site")
+                seen.add(number)
+                if number in by_id:
+                    by_id[number].update(ilOffset=offset, site=row["site"])
     return dict(candidates=len(nodes), users=users, sharedUsers=bound, hiddenArgumentUsers=hidden,
                 fallbackUsers=users-bound, fallbackReasons=dict(reasons.most_common()), largestBlockers=top)
 

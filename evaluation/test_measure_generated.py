@@ -92,6 +92,24 @@ class GeneratedReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ops["measure_sharing"](table, 7)
 
+    def test_sharing_site_belongs_to_the_blocking_candidate(self):
+        table = self.root / "sharing.tsv"
+        table.write_text("id\towner\tname\targuments\tusers\tbound\thidden\treason\tdependency\n"
+                         "1\tA\tUse\tT\t4\t0\t0\tcascade\t2\n"
+                         "2\tB\tRead\tT\t2\t0\t0\ttype-identity\t0\n"
+                         "3\tC\tSave\tT\t2\t2\t2\tshared\t0\n", encoding="utf8")
+        sites = table.with_name("sharing-sites.tsv")
+        header = "id\treason\tilOffset\tsite\n"
+        row = "2\ttype-identity\t17\tType query\n"
+        sites.write_text(header + row, encoding="utf8")
+        top = ops["measure_sharing"](table, 2)["largestBlockers"][0]
+        self.assertEqual((top["id"], top["affectedUsers"], top["ilOffset"], top["site"]), (2, 6, 17, "Type query"))
+        for bad in (row + row, "1\tcascade\t1\tX\n", "3\tshared\t1\tX\n", "2\tgvm\t1\tX\n",
+                    "2\ttype-identity\t-1\tX\n", "4\ttype-identity\t0\tX\n"):
+            sites.write_text(header + bad, encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "sharing site"):
+                ops["measure_sharing"](table, 2)
+
     def test_delegate_roots_and_independent_constructors(self):
         table = self.root / "reflection-roots.tsv"
         header = ("type\tmembers\tconstructors\troot\tdelegateType\tselectedOwner\t"

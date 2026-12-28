@@ -123,6 +123,8 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 `sources` 按公共头、主文件、方法体、元数据和数据文件统计字节数。`compile` 从 Ninja 日志取每个目标文件最近一次成功编译的耗时。并行任务会重叠，`sumTaskMs` 不能当作实际等待时间。预编译头单独统计。
 
+使用 `--closure` 导出时，`sharing.tsv` 给出共享决策。沿 `dependency` 找到阻止共享的候选，再用同一张表中的 `id` 查询 `sharing-sites.tsv`。`ilOffset` 是方法体内的十进制 IL 字节偏移，`site` 提供相关操作或类型。这个编号与 `methods.tsv` 的方法编号相互独立。整组布局检查、字典填充等未定位到某条指令的决策可能没有对应位置。`measure-generated.py` 会在 `largestBlockers` 中附上已有的定位信息，也能读取旧版报告。
+
 生成方法体时，编译器会直接读取紧接着被消费的部分整数和引用，省去一次临时赋值。跨分支、取过地址的存储、需要窄整数转换或浮点舍入的值仍按原方式求值。声明中的 `DN2CPP_MAYBE_UNUSED` 用来抑制未使用变量警告，省去已知有读取的声明上的标记不会改变机器码语义。`StackCopies` 同时核对生成形式、求值顺序、参数改写和丢弃返回值时的副作用。
 
 `inspection` 只接受入口和输入程序集摘要一致的分析报告，按程序集和方法令牌列出展开次数较多的方法。检查 `differentSettings` 中的工具版本、目标和裁剪差异，并确认 `passed`。方法体数分为含 IL 和不含 IL 两类，后者包括编译器合成的方法。可达方法、分析阶段记录的方法体、共享后实际输出的函数数量含义不同。只有 Ninja 日志覆盖了清单中的全部 C++ 单元，`allUnitsInLog` 才为真。该字段不验证链接和执行结果。
@@ -135,7 +137,7 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 当函数需要读取 `typeof(T)` 或访问封闭类型的静态字段时，原始签名的入口可以把对应字典传给共享函数。委托与反射仍使用实际封闭方法。共享分析无法证明签名、布局或字典有效时，转换器保留独立方法体。
 
-字典中的类型句柄可以用于部分 `System.Type` 参数、构造函数中的字段赋值和类型比较。可写 `Span<T>` 仍会比较数组对象的实际类型和 `typeof(T[])`。例如把 `string[]` 作为 `object[]` 传入时，创建可写的 `Span<object>` 必须抛出 `ArrayTypeMismatchException`。
+字典中的类型句柄可以用于部分 `System.Type` 参数、直接返回值、构造函数中的字段赋值和类型比较。共享方法比较 `typeof(T) == typeof(U)` 时会分别读取两个类型句柄。查询 `Name`、`FullName`、`Namespace` 和 `IsGenericTypeDefinition` 等属性时也会使用实际的类型对象。可写 `Span<T>` 仍会比较数组对象的实际类型和 `typeof(T[])`。例如把 `string[]` 作为 `object[]` 传入时，创建可写的 `Span<object>` 必须抛出 `ArrayTypeMismatchException`。
 
 对紧邻委托构造的非虚实例方法取址，编译器逐个检查封闭实例原本选择的目标和签名。共享代码可以从字典读取一对值，分别是调用地址和封闭方法身份。这样两个指向同一实现的委托仍可以通过 `Delegate.Method` 区分。缺少实际绑定、需要适配器或使用虚分派时，保留原有路径。
 

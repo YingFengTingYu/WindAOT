@@ -38,6 +38,8 @@ internal sealed class ClosureReport : IDisposable
     private readonly List<ClassInfo> _types = new();
     private readonly List<StreamWriter> _streams = new();
     private readonly Dictionary<MethodInfo, MethodInfo> _sharingDependencies = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<MethodInfo, (string Kind, int Offset, string Site)> _sharingSites =
+        new(ReferenceEqualityComparer.Instance);
     private ReflectionSets? _reflection;
     private readonly StreamWriter _admissions, _scans, _reuse, _targets, _sites, _allocations, _slots;
     private readonly StreamWriter? _members;
@@ -148,6 +150,14 @@ internal sealed class ClosureReport : IDisposable
     internal void SharingDependency(MethodInfo caller, MethodInfo callee) =>
         _sharingDependencies.TryAdd(caller, callee);
 
+    // Preserve only the cause of the rejected trial. Do not retain exceptions
+    // (and their stacks) until the sharing fixed point.
+    internal void SharingSite(MethodInfo candidate, SharedBodyTaintException failure)
+    {
+        if (failure.IlOffset >= 0 && failure.Site is { } site)
+            _sharingSites[candidate] = (failure.Kind, failure.IlOffset, site);
+    }
+
     // Planning candidates can disappear from the emitted method set. Their
     // IDs are local to this report and must not allocate ordinary closure IDs.
     internal void SharingDecisions(Compilation compilation, IEnumerable<MethodInfo> eligible)
@@ -174,18 +184,22 @@ internal sealed class ClosureReport : IDisposable
             ids.TryAdd(method, ids.Count + 1);
         var names = new ClosureNames();
         var table = Open("sharing", "id\tmodule\ttoken\towner\tname\targuments\tusers\tbound\thidden\treason\tdependency");
+        var sites = Open("sharing-sites", "id\treason\tilOffset\tsite");
         foreach (var (candidate, id) in ids)
         {
             var totals = counts.GetValueOrDefault(candidate);
             string reason = compilation.SharedTaint.TryGetValue(candidate, out var failure)
                 ? failure : totals.Bound != 0 ? "shared" : "unavailable";
             int next = _sharingDependencies.TryGetValue(candidate, out var callee) ? ids[callee] : 0;
+            if (_sharingSites.TryGetValue(candidate, out var site) && site.Kind == reason)
+                sites.WriteLine($"{id}\t{Text(site.Kind)}\t{site.Offset}\t{Text(site.Site)}");
             string owner = names.Owner(candidate.DeclaringClass, false);
             string args = names.Arguments(candidate.Context.MethodArgs, false);
             table.WriteLine($"{id}\t{candidate.Module?.Index ?? -1}\t{Token(candidate.Handle)}\t{Text(owner)}\t" +
                 $"{Text(candidate.Name)}\t{Text(args)}\t{totals.Users}\t{totals.Bound}\t{totals.Hidden}\t{Text(reason)}\t{next}");
         }
         _sharingDependencies.Clear();
+        _sharingSites.Clear();
     }
 
     private int Method(MethodInfo? m)

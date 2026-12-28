@@ -18,6 +18,13 @@ internal sealed partial class MethodCompiler
 
     private string NullableTypeQueryReceiver(StackEntry receiver)
     {
+        // IsGenericTypeDefinition can arrive through the virtual Type
+        // helper instead of the reflection intrinsic. Only a verified
+        // GetTypeFromHandle result is known to be a real RuntimeType.
+        if (SharedTrial && _constrained is null && ReferenceEquals(receiver, _exactRgctxType)
+            && receiver is { Kind: StackKind.Ref, CppType: "Dn2CppType*",
+                TypeToken: { IsCanonPlaceholder: true, CanonAnyIndex: < 0 } })
+            return Cast(receiver, "Dn2CppObject*");
         // CanonAny loads a real runtime handle except for unsupported compound shapes.
         if (SharedTrial && receiver.TypeToken is { } token && Compilation.ContainsCanonPlaceholder(token)
             && (!Compilation.ContainsCanonAny(token) || token.Kind is TypeKind.MDArray or TypeKind.ByRef or TypeKind.Pointer))

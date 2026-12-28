@@ -139,21 +139,28 @@ internal sealed partial class MethodCompiler
     // placeholder operand or a different consumer keeps the original guard.
     private (StackEntry Entry, int NextOffset)? _exactRgctxHandle;
     private StackEntry? _exactRgctxType;
+    private StackEntry? _otherExactRgctxType;
     private StackEntry? _runtimeArrayType;
+
+    private bool IsRuntimeTypeComparison(string name, MethodSignature<TypeDesc> sig) =>
+        name is "op_Equality" or "op_Inequality" && _callSiteToken != 0 && !_callIsVirtual && _constrained is null
+        && sig.Header.RawValue == 0 && sig.GenericParameterCount == 0
+        && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }
+        && sig.ParameterTypes is [var left, var right]
+        && Comp.AttrProvider.IsSystemType(left) && Comp.AttrProvider.IsSystemType(right)
+        && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true)
+            == (name == "op_Equality" ? TypeIdentityCall.OpEquality : TypeIdentityCall.OpInequality);
 
     private bool ConsumesExactRgctxType(string name, MethodSignature<TypeDesc> sig, int depth, TypeDesc tokenType)
     {
-        if (_callSiteToken == 0 || _constrained is not null || sig.GenericParameterCount != 0
-            || sig.ReturnType is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
+        if (_callSiteToken == 0 || _constrained is not null || sig.GenericParameterCount != 0)
             return false;
         if (name is "op_Equality" or "op_Inequality")
         {
-            if (_callIsVirtual || sig.Header.RawValue != 0 || sig.ParameterTypes is not [var left, var right]
-                || !Comp.AttrProvider.IsSystemType(left) || !Comp.AttrProvider.IsSystemType(right)
-                || depth > 2 || StackDepth < 2
-                || Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true)
-                    != (name == "op_Equality" ? TypeIdentityCall.OpEquality : TypeIdentityCall.OpInequality))
+            if (depth > 2 || StackDepth < 2 || !IsRuntimeTypeComparison(name, sig))
                 return false;
+            var left = sig.ParameterTypes[0];
+            var right = sig.ParameterTypes[1];
             var otherEntry = Peek(3 - depth);
             // Writable spans test exact array identity. A derived array can
             // flow through a base array reference, so compare the two runtime
@@ -173,8 +180,23 @@ internal sealed partial class MethodCompiler
                 && !Compilation.ContainsCanonPlaceholder(other) && !Compilation.ContainsGenericVar(other)
                 && Compilation.OpenGenericDefBacktickNameOf(other) is null;
         }
-        if (!tokenType.IsCanonPlaceholder || name != "get_IsPrimitive" || depth != 1 || sig.ParameterTypes.Length != 0
+        if (!tokenType.IsCanonPlaceholder || depth != 1 || sig.ParameterTypes.Length != 0
+            || IsPlaceholderAgnosticFold(name, Compilation.ContainsRefPlaceholder(tokenType))
             || sig.Header.RawValue != (byte)SignatureAttributes.Instance)
+            return false;
+        // These members all have an existing runtime-handle path. Never
+        // derive a name or an enum flag from the canonical layout type.
+        bool scalar = name switch
+        {
+            "get_IsPrimitive" or "get_IsEnum" or "get_IsClass" or "get_IsSealed" or "get_IsArray"
+                or "get_IsSZArray" or "get_IsNested" or "get_IsInterface" or "get_IsAbstract"
+                or "get_IsGenericType" or "get_IsConstructedGenericType" or "get_IsGenericTypeDefinition"
+                or "get_ContainsGenericParameters" =>
+                sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean },
+            "get_Name" or "get_FullName" or "get_Namespace" or "get_AssemblyQualifiedName" => sig.ReturnType.IsString,
+            _ => false,
+        };
+        if (!scalar)
             return false;
         var token = SRME.EntityHandle(_callSiteToken);
         EntityHandle owner = token.Kind switch
@@ -195,6 +217,18 @@ internal sealed partial class MethodCompiler
         // per-instantiation body.
         if (SharedTrial)
         {
+            // For typeof(T) == typeof(U), the two dictionary entries may
+            // denote different types even when both operands spell __Canon.
+            // Consume both proven stack values together before any folds.
+            if (declType == "System.Type" && StackDepth >= 2
+                && ReferenceEquals(Peek(1), _exactRgctxType) && ReferenceEquals(Peek(2), _otherExactRgctxType)
+                && Peek(1).TypeToken is { IsCanonPlaceholder: true, CanonAnyIndex: < 0 }
+                && Peek(2).TypeToken is { IsCanonPlaceholder: true, CanonAnyIndex: < 0 }
+                && IsRuntimeTypeComparison(name, sig))
+            {
+                _stack[^1] = Peek(1) with { TypeToken = null };
+                _stack[^2] = Peek(2) with { TypeToken = null };
+            }
             int probe = System.Math.Min(sig.ParameterTypes.Length + 1, StackDepth);
             for (int i = 1; i <= probe; i++)
             {
@@ -217,7 +251,8 @@ internal sealed partial class MethodCompiler
                     _stack[^i] = _stack[^i] with { TypeToken = null };
                     continue;
                 }
-                if (declType == "System.Type" && ReferenceEquals(Peek(i), _exactRgctxType)
+                if ((declType == "System.Type" || declType == "System.Reflection.MemberInfo" && name == "get_Name")
+                    && ReferenceEquals(Peek(i), _exactRgctxType)
                     && ConsumesExactRgctxType(name, sig, i, tk))
                 {
                     // Keep the real runtime Type and select the existing
@@ -301,7 +336,11 @@ internal sealed partial class MethodCompiler
                         or { Kind: TypeKind.Class, Class.FullName: "System.RuntimeTypeHandle" })
                     && Comp.AttrProvider.IsSystemType(sig.ReturnType)
                     && Comp.ClassifyTypeIdentityCall(Module, _callSiteToken, verifyScope: true) == TypeIdentityCall.GetTypeFromHandle)
+                {
+                    _otherExactRgctxType = StackDepth >= 2 && ReferenceEquals(Peek(2), _exactRgctxType)
+                        ? _exactRgctxType : null;
                     _exactRgctxType = Top;
+                }
                 _c.AddConservativeArraySearchType(arg.TypeToken);
                 return true;
             }
