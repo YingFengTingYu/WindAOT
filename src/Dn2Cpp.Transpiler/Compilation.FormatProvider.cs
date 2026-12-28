@@ -111,15 +111,75 @@ internal sealed partial class Compilation
             CoreIntrinsics.IsCultureIdentityBody);
     }
 
-    internal ClassInfo? ConvertDateTimeFormat { get; private set; }
+    // A DateTime box by itself needs no formatters. Conversely an interface
+    // used only on other types needs no DateTime implementation. Record both
+    // sides so that either discovery order can close the edge.
+    [Flags]
+    private enum DateFormatUse { Text = 1, CharSpan = 2, ByteSpan = 4 }
+    private DateFormatUse _dateFormatUses;
+    private ClassInfo? _boxedDateTime;
+    internal MethodInfo? DateToString { get; private set; }
+    internal MethodInfo? DateToChars { get; private set; }
+    internal MethodInfo? DateToBytes { get; private set; }
+
+    private void NoteDateTimeFormatUse(DateFormatUse use)
+    {
+        _dateFormatUses |= use;
+        if (_boxedDateTime is { } date)
+            BindDateTimeFormatters(date, use);
+    }
+
+    private void BindDateTimeFormatters(ClassInfo date, DateFormatUse uses)
+    {
+        if ((uses & DateFormatUse.Text) != 0 && DateToString is null)
+            ReachIntrinsicTypeMethod(DateToString = Resolve(DateFormatUse.Text));
+        if ((uses & DateFormatUse.CharSpan) != 0 && DateToChars is null)
+            ReachIntrinsicTypeMethod(DateToChars = Resolve(DateFormatUse.CharSpan));
+        if ((uses & DateFormatUse.ByteSpan) != 0 && DateToBytes is null)
+            ReachIntrinsicTypeMethod(DateToBytes = Resolve(DateFormatUse.ByteSpan));
+
+        MethodInfo Resolve(DateFormatUse use)
+        {
+            var element = use == DateFormatUse.ByteSpan
+                ? System.Reflection.Metadata.PrimitiveTypeCode.Byte : System.Reflection.Metadata.PrimitiveTypeCode.Char;
+            return date.EnsureMembers().Methods.FirstOrDefault(m =>
+                (use == DateFormatUse.Text
+                    ? m.Name == "ToString" && m.Signature.ParameterTypes.Length == 2
+                    : m.Name == "TryFormat" && m.Signature.ParameterTypes.Length == 4
+                      && m.Signature.ParameterTypes[0].Class?.Context.TypeArgs is [{ Primitive: var p }] && p == element)
+                && CoreIntrinsics.IsDateTimeManagedBody(m))
+                ?? throw new NotSupportedException($"Missing CoreLib DateTime formatter for {use}");
+        }
+    }
+
+    private void NoteDateTimeFormatSlot(MethodInfo method)
+    {
+        if (method.Module.AssemblyName != "System.Private.CoreLib") return;
+        switch (method.DeclaringClass.FullName, method.Name)
+        {
+            case ("System.IFormattable" or "System.IConvertible", "ToString"):
+                NoteDateTimeFormatUse(DateFormatUse.Text);
+                break;
+            case ("System.ISpanFormattable", "TryFormat"):
+                NoteDateTimeFormatUse(DateFormatUse.CharSpan);
+                break;
+            case ("System.IUtf8SpanFormattable", "TryFormat"):
+                NoteDateTimeFormatUse(DateFormatUse.ByteSpan);
+                break;
+        }
+    }
+
+    internal MethodInfo ReachDateTimeText(ClassInfo date)
+    {
+        BindDateTimeFormatters(date, DateFormatUse.Text);
+        DrainReachability();
+        return DateToString!;
+    }
 
     internal void ReachConvertDateTimeFormat()
     {
-        if (ConvertDateTimeFormat is not null)
-            return;
-        ConvertDateTimeFormat = FindClassByFullName("System.Globalization.DateTimeFormatInfo")
-            ?? throw new NotSupportedException("DateTime provider dispatch requires DateTimeFormatInfo");
-        NoteReferencedType(ConvertDateTimeFormat);
+        NoteDateTimeFormatUse(DateFormatUse.Text);
+        DrainIfIdle();
     }
 
     internal static bool RuntimeDateTimeProviderConsumer(MethodInfo method) =>

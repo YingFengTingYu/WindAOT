@@ -348,7 +348,7 @@ static Dn2CppString* dn2cpp_bbi_format(Dn2CppObject* box, Dn2CppString* fmt,
     const Dn2CppTypeInfo* t = box->type;
     if (Dn2CppString* formatted = dn2cpp_format_boxed_numeric(box, fmt, provider))
         return formatted;
-    if (Dn2CppString* formatted = dn2cpp_try_format_boxed_datetime(box, fmt))
+    if (Dn2CppString* formatted = dn2cpp_try_format_boxed_datetime(box, fmt, provider))
         return formatted;
     // No spec asked for (IConvertible.ToString routes here that way), or Char, whose
     // real ToString(format, provider) ignores the spec: the default text.
@@ -381,20 +381,20 @@ static int32_t dn2cpp_bbi_compareto(Dn2CppObject* box, Dn2CppObject* other)
 static int32_t dn2cpp_bbi_try_format(Dn2CppObject* box, Dn2CppItfCharSpan dest, int32_t* written,
                                      Dn2CppItfCharSpan fmt, Dn2CppObject* provider)
 {
+    if (box->type == &dn2cpp_datetime_type && dn2cpp_date_to_chars != nullptr)
+        return dn2cpp_date_to_chars(*dn2cpp_boxed<Dn2CppDateTime>(box), dest, written, fmt, provider);
     Dn2CppString* spec = fmt.length > 0 ? dn2cpp_string_from_chars(fmt.ptr, fmt.length) : nullptr;
     return dn2cpp_string_try_copy_to_span(dn2cpp_bbi_format(box, spec, provider),
         dest.ptr, dest.length, written);
 }
-
-// The Span<byte> an emitted IUtf8SpanFormattable.TryFormat call site passes BY VALUE:
-// the layout of its t_System_Span__CnByte, as Dn2CppItfCharSpan is its char spans'.
-struct Dn2CppItfByteSpan { uint8_t* ptr; int32_t length; };
 
 // IUtf8SpanFormattable.TryFormat(Span<byte>, out int, ReadOnlySpan<char>, IFormatProvider):
 // the text of the UTF-16 twin above, under the same fits / does-not-fit contract.
 static int32_t dn2cpp_bbi_try_format_utf8(Dn2CppObject* box, Dn2CppItfByteSpan dest, int32_t* written,
                                           Dn2CppItfCharSpan fmt, Dn2CppObject* provider)
 {
+    if (box->type == &dn2cpp_datetime_type && dn2cpp_date_to_bytes != nullptr)
+        return dn2cpp_date_to_bytes(*dn2cpp_boxed<Dn2CppDateTime>(box), dest, written, fmt, provider);
     Dn2CppString* spec = fmt.length > 0 ? dn2cpp_string_from_chars(fmt.ptr, fmt.length) : nullptr;
     return dn2cpp_string_try_copy_to_utf8_span(dn2cpp_bbi_format(box, spec, provider),
         dest.ptr, dest.length, written);

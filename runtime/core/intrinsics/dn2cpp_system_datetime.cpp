@@ -3118,11 +3118,19 @@ static int32_t dn2cpp_timeonly_box_equals(Dn2CppObject* a, Dn2CppObject* b)
             && dn2cpp_boxed<Dn2CppTimeOnly>(a)->ticks == dn2cpp_boxed<Dn2CppTimeOnly>(b)->ticks) ? 1 : 0;
 }
 
-Dn2CppString* dn2cpp_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt, int32_t kind)
+Dn2CppDateToString dn2cpp_date_to_string = nullptr;
+Dn2CppDateToChars dn2cpp_date_to_chars = nullptr;
+Dn2CppDateToBytes dn2cpp_date_to_bytes = nullptr;
+
+Dn2CppString* dn2cpp_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt, int32_t kind, Dn2CppObject* provider)
 {
     switch (kind)
     {
         case DN2CPP_DATE_FORMAT_DATETIME:
+            if (dn2cpp_date_to_string != nullptr)
+                return dn2cpp_date_to_string(*dn2cpp_boxed<Dn2CppDateTime>(box), fmt, provider);
+            if (provider != nullptr)
+                dn2cpp_throw_invalid_operation_msg("Boxed date formatter is missing from this image");
             return dn2cpp_datetime_format(*dn2cpp_boxed<Dn2CppDateTime>(box), fmt);
         case DN2CPP_DATE_FORMAT_TIMESPAN:
             return dn2cpp_timespan_format(*dn2cpp_boxed<Dn2CppTimeSpan>(box), fmt);

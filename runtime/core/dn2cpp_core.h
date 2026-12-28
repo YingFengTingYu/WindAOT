@@ -2481,6 +2481,7 @@ Dn2CppString* dn2cpp_enum_format_raw_integer(Dn2CppType* type, const void* rawDa
 // The Span<char> / ReadOnlySpan<char> an emitted interface-dispatch site passes BY
 // VALUE, i.e. the shape an ISpanFormattable.TryFormat slot is called with.
 struct Dn2CppItfCharSpan { char16_t* ptr; int32_t length; };
+struct Dn2CppItfByteSpan { uint8_t* ptr; int32_t length; };
 // System.Enum's ISpanFormattable.TryFormat, as the boxed-enum interface map's slot
 // for it (CppEmitter.EmitEnumInterfaceMap). The real body is reach-cut by
 // CoreIntrinsics.CvEnumTryFormat — it reaches an InternalCall — so this is that
@@ -9963,12 +9964,14 @@ Dn2CppString* dn2cpp_format_decimal_standard_c(const char* digits, int32_t count
                                                int32_t negative, Dn2CppString* fmt,
                                                const Dn2CppNumberFormatInfo* n);
 int32_t dn2cpp_integral_format_uses_provider(Dn2CppString* fmt, int32_t negative);
-Dn2CppString* dn2cpp_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt, int32_t kind);
+Dn2CppString* dn2cpp_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt, int32_t kind,
+                                            Dn2CppObject* provider = nullptr);
 
-inline Dn2CppString* dn2cpp_try_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt)
+inline Dn2CppString* dn2cpp_try_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt,
+                                                       Dn2CppObject* provider = nullptr)
 {
     const int32_t kind = box != nullptr && box->type != nullptr ? box->type->varianceOrDateFormat : 0;
-    return kind != 0 ? dn2cpp_format_boxed_datetime(box, fmt, kind) : nullptr;
+    return kind != 0 ? dn2cpp_format_boxed_datetime(box, fmt, kind, provider) : nullptr;
 }
 
 // Returns nullptr for a nonnumeric box; numeric default and explicit formats
@@ -10492,7 +10495,14 @@ int32_t dn2cpp_datetime_days_in_month(int32_t y, int32_t mo);
 // Default ToString: the InvariantCulture "G" pattern MM/dd/yyyy HH:mm:ss.
 Dn2CppString* dn2cpp_datetime_to_string(Dn2CppDateTime a);
 // Convert.ToString and IConvertible.ToString consume the supplied date provider.
-void dn2cpp_set_convert_datetime_format(const Dn2CppTypeInfo* type, Dn2CppString* (*separator)(Dn2CppObject*));
+// The image registers only the closed CoreLib methods demanded by its calls.
+// Bridge span fields explicitly to keep generated struct types out of the PAL.
+using Dn2CppDateToString = Dn2CppString* (*)(Dn2CppDateTime, Dn2CppString*, Dn2CppObject*);
+using Dn2CppDateToChars = int32_t (*)(Dn2CppDateTime, Dn2CppItfCharSpan, int32_t*, Dn2CppItfCharSpan, Dn2CppObject*);
+using Dn2CppDateToBytes = int32_t (*)(Dn2CppDateTime, Dn2CppItfByteSpan, int32_t*, Dn2CppItfCharSpan, Dn2CppObject*);
+extern Dn2CppDateToString dn2cpp_date_to_string;
+extern Dn2CppDateToChars dn2cpp_date_to_chars;
+extern Dn2CppDateToBytes dn2cpp_date_to_bytes;
 Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObject* provider);
 int32_t dn2cpp_datetime_hash(Dn2CppDateTime a);
 // ToString(format) — InvariantCulture. A single-char standard specifier

@@ -427,6 +427,11 @@ internal sealed partial class Compilation
         if (!_allocatedRefTypes.Add(c))
             return;
         _allocatedTypeOrder.Add(c);
+        if (c.FullName == "System.DateTime" && c.Module.AssemblyName == "System.Private.CoreLib")
+        {
+            _boxedDateTime = c;
+            BindDateTimeFormatters(c, _dateFormatUses);
+        }
         ClosureReport?.Allocation(c, _dependencyGraph.ActiveImporter, origin, line, Phase);
         NoteTypeContracts(c);
         NoteConditionalPreservationUse(c);
@@ -2237,6 +2242,7 @@ internal sealed partial class Compilation
     {
         if (!_usedVirtualDecls.Add(decl))
             return;
+        NoteDateTimeFormatSlot(decl);
         // Casts and type tests need only the array relation, not the structural bodies.
         if (decl.DeclaringClass.IsInterface && IsArrayStructuralInterface(decl.DeclaringClass))
         {

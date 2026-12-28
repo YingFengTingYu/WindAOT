@@ -2620,16 +2620,6 @@ const Dn2CppNumberFormatInfo* dn2cpp_format_provider_nfi(Dn2CppObject* provider)
         dn2cpp_format_provider_interface, dn2cpp_format_provider_slot);
 }
 
-// DateTimeFormatInfo's managed layout belongs to the generated image.
-static const Dn2CppTypeInfo* dn2cpp_convert_dtfi = nullptr;
-static Dn2CppString* (*dn2cpp_convert_date_separator)(Dn2CppObject*) = nullptr;
-
-void dn2cpp_set_convert_datetime_format(const Dn2CppTypeInfo* type, Dn2CppString* (*separator)(Dn2CppObject*))
-{
-    dn2cpp_convert_dtfi = type;
-    dn2cpp_convert_date_separator = separator;
-}
-
 static const char16_t* dn2cpp_convert_date_pattern(Dn2CppString* name, bool afternoon)
 {
     // Names sharing both patterns form a double-NUL-terminated list.
@@ -2650,31 +2640,21 @@ static const char16_t* dn2cpp_convert_date_pattern(Dn2CppString* name, bool afte
 
 Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObject* provider)
 {
-    const Dn2CppNumberFormatInfo* culture = nullptr;
-    if (provider != nullptr)
+    // Preserve the locale-specific conversion table for named cultures.
+    // Providers with managed state must consume the original object exactly
+    // once, including when GetFormat returns null or throws.
+    const auto* held = provider == nullptr ? nullptr : dn2cpp_nfi_box_ti(provider);
+    const auto* culture = held == &dn2cpp_cultureinfo_type
+        ? dn2cpp_nfi_unwrap(provider) : dn2cpp_culture_current();
+    auto* name = dn2cpp_culture_name(culture);
+    if (name->length == 0 || (provider != nullptr && held == nullptr))
     {
-        auto* held = dn2cpp_nfi_box_ti(provider);
-        if (held == &dn2cpp_cultureinfo_type)
-            culture = dn2cpp_nfi_unwrap(provider);
-        else if (held == nullptr)
-        {
-            if (dn2cpp_convert_dtfi == nullptr)
-                dn2cpp_throw_invalid_operation_msg("Date conversion requires DateTimeFormatInfo metadata");
-            auto* result = dn2cpp_format_provider_get_format(provider, dn2cpp_get_type_from_handle(dn2cpp_convert_dtfi),
-                dn2cpp_format_provider_interface, dn2cpp_format_provider_slot);
-            if (result != nullptr && result->type == dn2cpp_convert_dtfi)
-            {
-                // A detached DateTimeFormatInfo has invariant fields except for
-                // DateSeparator. Substitute it as text, never as a format string.
-                auto* text = dn2cpp_datetime_to_string(value);
-                auto* separator = dn2cpp_convert_date_separator(result);
-                return separator != nullptr ? dn2cpp_str_replace_str(text, dn2cpp_lit16(u"/"), separator) : text;
-            }
-        }
-    }
-    auto* name = dn2cpp_culture_name(culture != nullptr ? culture : dn2cpp_culture_current());
-    if (name->length == 0)
+        if (dn2cpp_date_to_string != nullptr)
+            return dn2cpp_date_to_string(value, nullptr, provider);
+        if (provider != nullptr && held == nullptr)
+            dn2cpp_throw_invalid_operation_msg("Date conversion requires a managed format provider");
         return dn2cpp_datetime_to_string(value);
+    }
     bool afternoon = dn2cpp_datetime_hour(value) >= 12;
     const char16_t* pattern = dn2cpp_convert_date_pattern(name, afternoon);
     if (pattern == nullptr)

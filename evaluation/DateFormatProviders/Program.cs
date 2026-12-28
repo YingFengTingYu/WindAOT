@@ -48,6 +48,11 @@ Console.WriteLine(ConstrainedSpan(date, chars, provider));
 Console.WriteLine(ConstrainedUtf8(date, bytes, provider));
 Func<string?, IFormatProvider?, string> formatDate = date.ToString;
 Console.WriteLine(formatDate("G", provider));
+var general = date.ToString("G", provider);
+if (string.Create(provider, $"{date:G}") != general || Convert.ToString(date, info) != general ||
+    Convert.ToString((object)date, provider) != general)
+    throw new InvalidOperationException("date conversion and interpolation");
+Console.WriteLine("Provider conversion and interpolation passed");
 var previous = CultureInfo.CurrentCulture;
 try
 {

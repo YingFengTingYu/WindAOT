@@ -928,7 +928,12 @@ internal sealed partial class MethodCompiler
             return $"dn2cpp_timespan_format({Cast(val, "Dn2CppTimeSpan")}, {formatExpr})";
         }
         if (IsDateTime(t))
-            return $"dn2cpp_datetime_format({Cast(val, "Dn2CppDateTime")}, {formatExpr})";
+        {
+            var body = Comp.ReachDateTimeText(t.Class!);
+            string date = NewTemp("Dn2CppDateTime");
+            Emit($"{date} = {Cast(val, "Dn2CppDateTime")};");
+            return DirectCall(body, new List<string> { $"&{date}", formatExpr, provider });
+        }
         // The rest of the date family, which must precede the value-type arm below:
         // that arm would direct-call their real ToString(string) body, which
         // reachability cuts for an intrinsic type, so the named-symbol backstop fails

@@ -1752,7 +1752,7 @@ Dn2CppString* dn2cpp_format_hole_value(Dn2CppObject* obj, Dn2CppString* spec, Dn
         return dn2cpp_object_tostring(obj);
     if (Dn2CppString* formatted = dn2cpp_format_boxed_numeric(obj, spec, provider))
         return formatted;
-    if (Dn2CppString* formatted = dn2cpp_try_format_boxed_datetime(obj, spec))
+    if (Dn2CppString* formatted = dn2cpp_try_format_boxed_datetime(obj, spec, provider))
         return formatted;
     if ((obj->type->flags & DN2CPP_TF_ENUM) != 0)
     {

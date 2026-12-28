@@ -3546,15 +3546,25 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"    dn2cpp_intrinsic_set_interfaces(&{tiSym}, {sym}, {count});");
         if (_runtimeInterfaceMaps is { } runtimeMaps)
             sb.AppendLine($"    dn2cpp_set_runtime_interface_maps({runtimeMaps.Sym}, {runtimeMaps.Count});");
-        if (_c.ConvertDateTimeFormat is { } dtfi)
+        if (_c.DateToString is { } text)
+            sb.AppendLine($"    dn2cpp_date_to_string = [](Dn2CppDateTime value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
+        if (_c.DateToChars is { } chars)
+            EmitDateSpanFormatter(chars, "chars", "Dn2CppItfCharSpan");
+        if (_c.DateToBytes is { } bytes)
+            EmitDateSpanFormatter(bytes, "bytes", "Dn2CppItfByteSpan");
+
+        void EmitDateSpanFormatter(MethodInfo body, string target, string span)
         {
-            // Only an allocated format can supply a separator. Metadata-only
-            // references have no instance layout and cannot reach this callback.
-            string separator = !IsOpaque(dtfi) && dtfi.Fields.FirstOrDefault(f =>
-                f.Name == "dateSeparator" && f.Type.IsString && !f.IsStatic) is { } field
-                ? $"(({dtfi.CppStructName}*)obj)->{field.CppName}" : "(Dn2CppString*)nullptr";
-            sb.AppendLine($"    dn2cpp_set_convert_datetime_format({TypeInfoRef(dtfi, "date format provider")}, [](Dn2CppObject* obj) {{ return {separator}; }});");
+            var parameters = body.Signature.ParameterTypes;
+            sb.AppendLine($"    dn2cpp_date_to_{target} = [](Dn2CppDateTime value, {span} dst, int32_t* count, Dn2CppItfCharSpan fmt, Dn2CppObject* provider) {{");
+            sb.AppendLine($"        {CppTypes.Of(parameters[0])} buffer{{}};");
+            sb.AppendLine("        buffer.f__reference = dst.ptr; buffer.f__length = dst.length;");
+            sb.AppendLine($"        {CppTypes.Of(parameters[2])} format{{}};");
+            sb.AppendLine("        format.f__reference = fmt.ptr; format.f__length = fmt.length;");
+            sb.AppendLine($"        return {body.Emittable.CppName}(&value, buffer, count, format, provider);");
+            sb.AppendLine("    };");
         }
+
         if (_c.CultureDateTimeFormat is { } cultureFormat)
             sb.AppendLine($"    dn2cpp_set_culture_date_format_getter([](const Dn2CppNumberFormatInfo* culture) {{ return (Dn2CppObject*){cultureFormat.Emittable.CppName}(culture); }});");
         if (_c.FormatProviderGetFormat is { } getFormat)

@@ -721,6 +721,7 @@ internal sealed partial class MethodCompiler
         }
         if (IsDateTime(source))
         {
+            Comp.ReachDateTimeText(source.Class!);
             if (provider is not null)
                 _ = FormatProviderDispatchArgs(provider, dateTime: true);
             string arg = provider is null ? "nullptr" : Cast(provider, "Dn2CppObject*");
