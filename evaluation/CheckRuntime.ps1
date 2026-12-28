@@ -733,6 +733,24 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             throw 'Expected six Stamp<T> rows and shared inherited overrides within a unit.'
         }
         $counts.overrideOwners = $bindings.Count
+    } elseif ($Name -eq 'ServiceActivation') {
+        $owners = @{}
+        $constructed = foreach ($row in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
+            if ($row.definition -notin 'Log`1','Writer`1','Pair`2') { continue }
+            $owners[$row.id] = $row.owner.Replace('[ServiceActivation]', '')
+            if ($row.constructed -eq '1') { $owners[$row.id] }
+        }
+        $invoked = foreach ($row in Import-Csv "$generated/closure/members.tsv" -Delimiter ([char]9)) {
+            if ($owners.ContainsKey($row.owner) -and $row.kind -eq 'constructor' -and $row.invoke -eq '1') {
+                $owners[$row.owner]
+            }
+        }
+        $expected = @('Log`1[Blue]', 'Log`1[Green]', 'Writer`1[Blue]', 'Pair`2[Red,Blue]')
+        if (!$constructed -or !$invoked -or (Compare-Object $expected @($constructed) -CaseSensitive) -or
+            (Compare-Object $expected @($invoked) -CaseSensitive)) {
+            throw "Unexpected DI constructors. Constructed $constructed. Invokable $invoked."
+        }
+        $counts.services = $invoked
     } elseif ($Name -eq 'GenericOwners') {
         $contexts = Read-ContextEntries
         $expected = @{ Outer=12; Next=18; Argument=18; Second=18 }
@@ -886,7 +904,7 @@ $results = foreach ($name in $Cases) {
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
-        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
+        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {

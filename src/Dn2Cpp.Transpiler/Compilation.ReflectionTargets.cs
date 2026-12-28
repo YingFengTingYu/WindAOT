@@ -816,13 +816,14 @@ internal sealed partial class Compilation
         {
             Method = method, Summary = summary, Canonical = ContextIsCanonical(method.Context),
         };
-        foreach (var argument in summary.TypeArgumentSites)
+        for (int i = 0; i < summary.TypeArgumentSites.Length; i++)
         {
+            var argument = summary.TypeArgumentSites[i];
             if (liveness is not null && !liveness.LiveAt(argument.Offset))
                 continue;
             try
             {
-                ApplyAnnotatedTypeArgument(app, argument);
+                ApplyAnnotatedTypeArgument(app, i);
             }
             catch (NotSupportedException e) when (!IsMustEscape(e))
             {
@@ -908,8 +909,9 @@ internal sealed partial class Compilation
             : GetReflectionSummarizer(owner.Module).FieldMembers(field.Handle);
     }
 
-    private void ApplyAnnotatedTypeArgument(ReflectionApplication app, RTypeArgumentSite argument)
+    private void ApplyAnnotatedTypeArgument(ReflectionApplication app, int index)
     {
+        var argument = app.Summary.TypeArgumentSites[index];
         var caller = app.Method;
         var callee = ResolveMethodHandle(caller.Module, SRME.EntityHandle(argument.Token), caller.Context, caller.DeclaringClass);
         if (callee is null || callee.Handle.IsNil)
@@ -920,6 +922,7 @@ internal sealed partial class Compilation
             || (callee.Attributes & MethodAttributes.Final) != 0 || callee.DeclaringClass.IsSealed);
         _typeParameterFlow.Observe(caller, app.Summary, argument, direct ? callee : null, members);
         ApplyAccessedValue(app, argument.Argument, members);
+        NoteServiceTypeArgument(app, callee, index);
     }
 
     private void ApplyAccessedValue(ReflectionApplication app, RValue value, AccessedMembers members)
