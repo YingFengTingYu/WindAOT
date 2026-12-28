@@ -84,6 +84,12 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 可用 `WindowsApartments`、`WindowsRuntime`、`WindowsInterop` 三个用例检查入口线程、消息分派和句柄生命周期。`WindowsApartments` 会创建一个仅接收消息的本地窗口，验证工作线程发出的同步请求能在等待期间完成。
 
+### 任务工厂
+
+`TaskFactory` 和 `TaskFactory<TResult>` 的构造函数、选项检查和属性读取使用 [CoreLib 的 IL](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskFactory.cs)。没有指定调度器时，`Scheduler` 可以返回 `null`。`StartNew` 使用调用者明确传入的参数，省略的参数沿用工厂默认值。两处都未指定调度器时，任务按调用时的 `TaskScheduler.Current` 调度。
+
+`FactoryDefaults` 检查自定义调度器、嵌套任务、`HideScheduler`、取消和派生类字段。该用例还会向 `UnobservedTaskException` 重复注册处理程序，逐次移除并显式发布测试事件。它没有测试终结器触发事件的时机。
+
 ## 开发时的回归
 
 [基础类库与运行库的分工](BCL.md) 说明应用目录、异步调度等操作如何在原始 IL 与平台实现之间划分，以及怎样检查默认返回边界。

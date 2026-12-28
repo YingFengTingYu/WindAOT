@@ -291,8 +291,9 @@ internal sealed partial class MethodCompiler
             && NumberFormatInfoContract.Slot(_method.Name) is { } slot && fld.Name == slot.Managed
             && !fld.IsStatic && fld.Type.Kind == TypeKind.Primitive && fld.Type.Primitive == slot.Type)
             return $"((Dn2CppNumberFormatInfo*)({NullCheckReceiver(obj)}))->{slot.Native}";
-        if (fld.Name == "m_defaultCreationOptions" && CoreIntrinsics.IsTaskFactoryOwner(cls))
-            return $"((Dn2CppTaskFactory*)({NullCheckReceiver(obj)}))->defaultCreationOptions";
+        if (CoreIntrinsics.IsTaskFactoryOwner(cls) && !fld.IsStatic && fld.Name is
+            "m_defaultCreationOptions" or "m_defaultContinuationOptions" or "m_defaultScheduler" or "m_defaultCancellationToken")
+            return $"((Dn2CppTaskFactory*)({NullCheckReceiver(obj)}))->{fld.Name[2..]}";
         if (cls.FullName == "System.DateTimeOffset" && fld.Name is "_dateTime" or "_offsetMinutes")
             throw new NotSupportedException($"{cls.FullName}.{fld.Name} has no writable runtime field");
         if (cls.FullName == "System.AggregateException" && fld.Name == "_innerExceptions")

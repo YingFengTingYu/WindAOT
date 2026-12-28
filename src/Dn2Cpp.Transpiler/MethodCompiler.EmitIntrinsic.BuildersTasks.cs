@@ -1138,38 +1138,12 @@ internal sealed partial class MethodCompiler
                 // form; plain Action (non-generic, TypeDef or TypeRef) the stateless.
                 bool hasState = sig.ParameterTypes[0] is { Kind: TypeKind.Class, Class: { } dcl }
                     && dcl.Context.TypeArgs.Length == 1;
-                int kept = hasState ? 2 : 1; // delegate [+ state]
-                StackEntry? schedulerHint = null;
-                string options = "0";
-                string source = "nullptr";
-                for (int i = sig.ParameterTypes.Length - 1; i >= kept; i--)
-                {
-                    var hint = Pop();
-                    if (sig.ParameterTypes[i] is { Kind: TypeKind.Class, Class.FullName: "System.Threading.Tasks.TaskScheduler" })
-                        schedulerHint = hint;
-                    else if (sig.ParameterTypes[i] is { Kind: TypeKind.Class, Class.FullName: "System.Threading.Tasks.TaskCreationOptions" })
-                        options = Cast(hint, "int32_t");
-                    else if (CppTypes.Of(sig.ParameterTypes[i]) == "Dn2CppCancelToken")
-                        source = $"({hint.Expr}).source";
-                }
-                if (schedulerHint is { } sh)
-                    EmitArgumentRequired(sh, "scheduler");
-                string scheduler = TaskDispatchArgument(schedulerHint, sig.ParameterTypes, sig.ReturnType);
-                EmitCanceledExcRegistration();
-                if (hasState)
-                {
-                    var state = Pop(); // object? state (passed to the delegate)
-                    var del = Pop();   // Action<object?>
-                    Pop();             // factory receiver
+                var (del, state, options, source, scheduler) = PopFactoryStartNew(sig, hasState, "action");
+                if (state is not null)
                     Push(StackKind.Ref, "Dn2CppTask*",
                         $"dn2cpp_task_run_void_state((Dn2CppObject*)({del.Expr}), {Cast(state, "Dn2CppObject*")}, {options}, {source}, {scheduler})");
-                }
                 else
-                {
-                    var del = Pop(); // Action
-                    Pop();           // factory receiver
                     Push(StackKind.Ref, "Dn2CppTask*", $"dn2cpp_task_run_void((Dn2CppObject*)({del.Expr}), {options}, {source}, {scheduler})");
-                }
                 return true;
             }
             case ("System.Threading.Tasks.Task", "TrySetCanceled") when CoreIntrinsics.IsTaskFactoryApmBody(Method)
@@ -1356,17 +1330,23 @@ internal sealed partial class MethodCompiler
             // packs into the task's 8-byte slot exactly like an async Task<T>'s
             // (EmitTaskResultStore: floats bit-cast, structs heap-boxed).
             case ("System.Threading.Tasks.TaskCompletionSource", ".ctor")
-                when sig.ParameterTypes is [{ Class.FullName: "System.Threading.Tasks.TaskCreationOptions" }]
-                && Method.DeclaringClass.BaseClass?.FullName == "System.Threading.Tasks.TaskCompletionSource":
+                when Method.DeclaringClass.BaseClass is { } baseType && CoreIntrinsics.IsTaskCompletionSourceOwner(baseType)
+                && sig.ParameterTypes is [] or [{ IsObject: true }] or [{ Class.FullName: "System.Threading.Tasks.TaskCreationOptions" }]
+                    or [{ IsObject: true }, { Class.FullName: "System.Threading.Tasks.TaskCreationOptions" }]:
             {
                 // A derived waiter already has storage. Initialize its native
                 // prefix without replacing its runtime type or derived fields.
-                string options = Cast(Pop(), "int32_t");
+                string state = PopTaskSourceState(sig.ParameterTypes, out string options);
                 string self = Cast(Pop(), "Dn2CppTaskCompletionSource*");
-                var cls = Comp.FindClassByFullName("System.Threading.Tasks.Task")
-                    ?? throw new InvalidOperationException("Missing System.Threading.Tasks.Task");
-                string info = TaskTypeInfo(TypeDesc.MakeClass(cls));
-                Emit($"dn2cpp_gc_store_ref(&({self})->task, dn2cpp_task_stamp(dn2cpp_task_alloc({options}), {info}));");
+                TypeDesc taskType = baseType.Context.TypeArgs is [var result]
+                    ? TaskTypeForResult(result)
+                    : TypeDesc.MakeClass(Comp.FindClassByFullName("System.Threading.Tasks.Task")
+                        ?? throw new InvalidOperationException("Missing System.Threading.Tasks.Task"));
+                string task = NewTemp("Dn2CppTask*");
+                Emit($"{task} = (Dn2CppTask*)dn2cpp_alloc(sizeof(Dn2CppTask));");
+                Emit($"{task}->type = {TaskTypeInfo(taskType)};");
+                Emit($"dn2cpp_task_init_promise({task}, {state}, {options});");
+                Emit($"dn2cpp_gc_store_ref(&({self})->task, {task});");
                 return true;
             }
             case ("System.Threading.Tasks.TaskCompletionSource", "get_Task"):
@@ -1748,6 +1728,42 @@ internal sealed partial class MethodCompiler
         Comp.TaskSchedulerQueue is { } callbacks && (parameters.Length == 0
             || parameters[^1].Class is not { FullName: "System.Threading.Tasks.TaskScheduler" } owner
             || owner == callbacks.Queue.DeclaringClass) ? "&dn2cpp_image_task_scheduler_queue" : "nullptr";
+
+    // Only omitted StartNew arguments inherit the corresponding factory field.
+    // A null factory scheduler means Current at the time of dispatch. The public
+    // Scheduler getter reads the nullable field through its original CoreLib IL.
+    private (StackEntry Delegate, StackEntry? State, string Options, string Source, string Dispatch)
+        PopFactoryStartNew(MethodSignature<TypeDesc> sig, bool hasState, string parameter)
+    {
+        StackEntry? scheduler = null;
+        string? options = null, source = null;
+        for (int i = sig.ParameterTypes.Length - 1; i >= (hasState ? 2 : 1); i--)
+        {
+            var hint = Pop();
+            var type = sig.ParameterTypes[i];
+            if (type.Class?.FullName == "System.Threading.Tasks.TaskScheduler")
+                scheduler = hint;
+            else if (type.Class?.FullName == "System.Threading.Tasks.TaskCreationOptions")
+                options = Cast(hint, "int32_t");
+            else if (CppTypes.Of(type) == "Dn2CppCancelToken")
+                source = $"({hint.Expr}).source";
+            else
+                throw new NotSupportedException($"TaskFactory.StartNew parameter {type} is not supported");
+        }
+        StackEntry? state = hasState ? Pop() : null;
+        var del = Pop();
+        string factory = $"({Cast(Pop(), "Dn2CppTaskFactory*")})";
+        if (CallIsVirtual) Emit($"dn2cpp_null_check({factory});");
+        EmitArgumentRequired(del, parameter);
+        if (scheduler is { } explicitScheduler) EmitArgumentRequired(explicitScheduler, "scheduler");
+        options ??= $"{factory}->defaultCreationOptions";
+        source ??= $"{factory}->defaultCancellationToken.source";
+        string selected = scheduler is { } arg ? Cast(arg, "Dn2CppObject*")
+            : $"({factory}->defaultScheduler ? {factory}->defaultScheduler : dn2cpp_taskscheduler_current())";
+        string dispatch = $"{{ {selected}, {TaskSchedulerQueueArgument(sig.ParameterTypes)}, {TaskTypeInfo(sig.ReturnType)} }}";
+        EmitCanceledExcRegistration();
+        return (del, state, options, source, dispatch);
+    }
 
     private string TaskDispatchArgument(StackEntry? scheduler, System.Collections.Immutable.ImmutableArray<TypeDesc> parameters, TypeDesc taskType)
     {

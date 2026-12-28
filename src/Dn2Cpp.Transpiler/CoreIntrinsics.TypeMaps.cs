@@ -786,6 +786,32 @@ internal static class CoreIntrinsicTypeMaps
         };
     }
 
+    public static bool IsTaskFactoryConfigName(string name) =>
+        name is ".ctor" or "get_CancellationToken" or "get_CreationOptions" or "get_ContinuationOptions"
+            or "get_Scheduler" or "CheckCreationOptions" or "CheckMultiTaskContinuationOptions";
+
+    // The two CoreLib factories use identical configuration fields and overloads.
+    // Keep validation in the actual IL, including the order of the two option checks.
+    public static bool IsTaskFactoryConfigBody(string name, bool instance, string result, IReadOnlyList<string> args)
+    {
+        const string token = "System.Threading.CancellationToken";
+        const string scheduler = "System.Threading.Tasks.TaskScheduler";
+        const string creation = "System.Threading.Tasks.TaskCreationOptions";
+        const string continuation = "System.Threading.Tasks.TaskContinuationOptions";
+        return name switch
+        {
+            ".ctor" => instance && result == "System.Void"
+                && args is [] or [token] or [scheduler] or [creation, continuation] or [token, creation, continuation, scheduler],
+            "get_CancellationToken" => instance && result == token && args.Count == 0,
+            "get_CreationOptions" => instance && result == creation && args.Count == 0,
+            "get_ContinuationOptions" => instance && result == continuation && args.Count == 0,
+            "get_Scheduler" => instance && result == scheduler && args.Count == 0,
+            "CheckCreationOptions" => !instance && result == "System.Void" && args is [creation],
+            "CheckMultiTaskContinuationOptions" => !instance && result == "System.Void" && args is [continuation],
+            _ => false,
+        };
+    }
+
     public static bool IsTaskFactoryApmName(string name) =>
         name is "FromAsync" or "FromAsyncImpl" or "FromAsyncCoreLogic" or "CheckFromAsyncOptions";
 

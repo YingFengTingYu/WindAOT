@@ -9410,6 +9410,8 @@ internal sealed partial class CppEmitter
                 baseName = "Dn2CppTask";
             else if (!IsOpaque(cls) && cls.BaseClass?.IntrinsicCppName == "Dn2CppTaskCompletionSource*")
                 baseName = "Dn2CppTaskCompletionSource";
+            else if (!IsOpaque(cls) && cls.BaseClass is { } factory && CoreIntrinsics.IsTaskFactoryOwner(factory))
+                baseName = "Dn2CppTaskFactory";
             else if (InheritsFromTaskScheduler(cls))
                 baseName = "Dn2CppTaskScheduler";
             else if (!IsOpaque(cls) && InheritsFromWaitHandle(cls))

@@ -14,7 +14,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans','StackCopies',
+        'SchedulerContexts','FactoryDefaults','ConsoleWriters','FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','TypeHandleTables',
         'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',

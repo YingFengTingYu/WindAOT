@@ -3946,7 +3946,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsMemberNotFoundExceptionFactory),
         // TaskFactory's helper table lists FromAsync, not the APM steps behind it.
         new(CallableBody.ForwardedRealBody, opaque: OpaqueRow.Listed,
-            extra: static m => m.Name != "FromAsync" && IsTaskFactoryApmBody(m)),
+            extra: static m => m.Name != "FromAsync" && IsTaskFactoryManagedBody(m)),
         new(CallableBody.ForwardedRealBody, opaque: OpaqueRow.IntrinsicHelper, extra: IsTaskManagedForwarder),
         new(CallableBody.AddressedRealBody,
             extra: static m => IsArrayRealBodyMember(m.DeclaringClass.FullName, m.Name, m.Signature)),

@@ -590,9 +590,15 @@ internal sealed partial class AssemblyDiet
             traverse = true;
         else if (owner is ("System.Threading.Tasks.TaskFactory" or "System.Threading.Tasks.TaskFactory`1")
             && method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
-            && CoreIntrinsicTypeMaps.IsTaskFactoryApmName(method.Name)
-            && CoreIntrinsicTypeMaps.IsTaskFactoryApmBody(method.Name, method.Parameters.Count,
-                method.Parameters.Count == 0 ? null : method.Parameters[0].ParameterType.FullName))
+            && (CoreIntrinsicTypeMaps.IsTaskFactoryApmName(method.Name)
+                && CoreIntrinsicTypeMaps.IsTaskFactoryApmBody(method.Name, method.Parameters.Count,
+                    method.Parameters.Count == 0 ? null : method.Parameters[0].ParameterType.FullName)
+                || CoreIntrinsicTypeMaps.IsTaskFactoryConfigName(method.Name) && !method.HasGenericParameters
+                && CoreIntrinsicTypeMaps.IsTaskFactoryConfigBody(method.Name, method.HasThis, method.ReturnType.FullName,
+                    method.Parameters.Select(p => p.ParameterType.FullName).ToArray())))
+            traverse = true;
+        else if (owner == "System.Threading.Tasks.TaskScheduler" && method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
+            && method.Name is "add_UnobservedTaskException" or "remove_UnobservedTaskException" or "PublishUnobservedTaskException")
             traverse = true;
         else if (CoreIntrinsicTypeMaps.IsStringSequenceJoin(owner, method.Name) && method.GenericParameters.Count == 1)
             traverse = true;

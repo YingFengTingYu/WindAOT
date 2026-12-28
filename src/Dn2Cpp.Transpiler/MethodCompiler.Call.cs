@@ -467,9 +467,9 @@ internal sealed partial class MethodCompiler
         TaintCanonicalVectorOperation(handle, includeFixed: true);
         if (_constrained?.Class is { } vectorReceiver) TaintCanonicalVectorOwner(vectorReceiver);
         PrepareCallOwner(handle);
-        if (Comp.TryResolveTaskFactoryApm(Module, handle, Method.Context) is { } apm)
+        if (Comp.TryResolveTaskFactoryBody(Module, handle, Method.Context) is { } factory)
         {
-            EmitManagedCall(apm, isCallvirt);
+            EmitManagedCall(factory, isCallvirt);
             return;
         }
         // Enum.HasFlag(flag) is non-virtual (HasFlag is sealed on Enum). Lower it here

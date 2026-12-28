@@ -37,6 +37,18 @@ internal static partial class CoreIntrinsics
     internal static bool IsTaskFactoryOwner(ClassInfo owner) =>
         owner.IntrinsicCppName == "Dn2CppTaskFactory*" && owner.Module.AssemblyName == "System.Private.CoreLib";
 
+    internal static bool IsTaskFactoryManagedBody(MethodInfo method) =>
+        IsTaskFactoryApmBody(method)
+        || CoreIntrinsicTypeMaps.IsTaskFactoryConfigName(method.Name) && IsTaskFactoryOwner(method.DeclaringClass)
+        && !method.Handle.IsNil && method.Rva != 0 && method.ImplAttributes == MethodImplAttributes.IL
+        && IsTaskFactoryManagedSignature(method.Name, method.Module.Reader.GetMethodDefinition(method.Handle)
+            .DecodeSignature(RawSignatureProvider.Instance, null));
+
+    internal static bool IsTaskFactoryManagedSignature(string name, MethodSignature<string> sig) =>
+        IsTaskFactoryApmSignature(name, sig)
+        || sig.Header.RawValue is 0 or 0x20 && sig.GenericParameterCount == 0
+            && CoreIntrinsicTypeMaps.IsTaskFactoryConfigBody(name, sig.Header.IsInstance, sig.ReturnType, sig.ParameterTypes);
+
     internal static bool IsTaskFactoryApmBody(MethodInfo method) =>
         CoreIntrinsicTypeMaps.IsTaskFactoryApmName(method.Name)
         && IsTaskFactoryOwner(method.DeclaringClass)
@@ -195,7 +207,7 @@ internal static partial class CoreIntrinsics
     }
 
     internal static bool IsManagedTaskEventName(string name) =>
-        name == "PublishUnobservedTaskException";
+        name is "PublishUnobservedTaskException" or "add_UnobservedTaskException" or "remove_UnobservedTaskException";
 
     private static bool IsUnobservedTaskEventArgs(TypeDesc t) =>
         t is { Kind: TypeKind.Class, Class: { FullName: "System.Threading.Tasks.UnobservedTaskExceptionEventArgs" } c }
@@ -213,10 +225,12 @@ internal static partial class CoreIntrinsics
         if (!IsManagedTaskEventName(m.Name) || m.DeclaringClass.FullName != "System.Threading.Tasks.TaskScheduler"
             || m.Module.AssemblyName != "System.Private.CoreLib" || m.Handle.IsNil || m.Rva == 0
             || m.ImplAttributes != MethodImplAttributes.IL) return false;
-        if (m.Attributes != (MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.Assembly)) return false;
         var s = m.Signature;
-        return s.Header.RawValue == 0
-            && s.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Void }
+        if (s.Header.RawValue != 0 || !s.ReturnType.IsVoid) return false;
+        if (m.Name != "PublishUnobservedTaskException")
+            return m.Attributes == (MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.SpecialName | MethodAttributes.Public)
+                && s.ParameterTypes is [{ } handler] && IsUnobservedTaskEventHandler(handler);
+        return m.Attributes == (MethodAttributes.Static | MethodAttributes.HideBySig | MethodAttributes.Assembly)
             && s.ParameterTypes is [{ } sender, { } args] && sender.IsObject && IsUnobservedTaskEventArgs(args);
     }
 
@@ -227,7 +241,7 @@ internal static partial class CoreIntrinsics
         method.Name == "AddException" && ClassifyTaskLifecycle(method).IsAddException;
 
     internal static bool IsTaskManagedForwarder(MethodInfo method) =>
-        IsTaskFactoryApmBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
+        IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
         || IsTaskSchedulerDequeue(method) || IsTaskSchedulerExecute(method)
         || ClassifyTaskLifecycle(method).IsManagedForwarder;
 

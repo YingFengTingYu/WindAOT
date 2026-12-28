@@ -711,7 +711,7 @@ internal sealed partial class MethodCompiler
             string receiverType = CoreIntrinsics.IsScalarNumericLeaf(callee)
                 || callee.DeclaringClass.FullName == "System.Text.StringBuilder"
                 || CoreIntrinsics.IsConsumingEnumerable(callee.DeclaringClass, callee.Name)
-                || CoreIntrinsics.IsTaskFactoryApmBody(callee)
+                || CoreIntrinsics.IsTaskFactoryManagedBody(callee)
                 || CoreIntrinsics.IsTaskSchedulerOperation(callee) || CoreIntrinsics.IsTaskLifecycle(callee)
                 || CoreIntrinsics.IsDateTimeCultureManagedBody(callee)
                 || CoreIntrinsics.IsThreadPoolIdentityGetter(callee)
@@ -890,6 +890,23 @@ internal sealed partial class MethodCompiler
         _callSiteToken = insn.Token;
         var handle = SRME.EntityHandle(insn.Token);
         TaintCanonicalVectorOperation(handle, includeFixed: false);
+        if (_c.TryResolveTaskFactoryBody(_module, handle, _method.Context) is { Name: ".ctor" } factoryCtor)
+        {
+            var arguments = PopArgs(factoryCtor, hasThis: false);
+            TypeDesc factoryType = TypeDesc.MakeClass(factoryCtor.DeclaringClass);
+            string type = SharedTrial && Compilation.ContainsCanonPlaceholder(factoryType)
+                ? "(const Dn2CppTypeInfo*)" + RgctxSlotAccess(RgctxSlotKind.TaskTypeInfo,
+                    insn.Token, "task factory typeinfo", factoryType)
+                : TypeInfoExpr(factoryType)
+                    ?? throw new InvalidOperationException("TaskFactory constructor requires its runtime type");
+            string instance = NewTemp("Dn2CppTaskFactory*");
+            Emit($"{instance} = (Dn2CppTaskFactory*)dn2cpp_alloc(sizeof(Dn2CppTaskFactory));");
+            Emit($"{instance}->type = {type};");
+            arguments.Insert(0, instance);
+            Emit($"{DirectCall(factoryCtor, arguments, ReceiverFact.NonNull)};");
+            _stack.Add(new StackEntry(instance, StackKind.Ref, "Dn2CppTaskFactory*", StaticType: factoryType));
+            return;
+        }
         var promiseCtor = handle.Kind == HandleKind.MemberReference
             ? _c.TryResolveTaskLifecycleReference(_module, (MemberReferenceHandle)handle, _method.Context)
             : handle.Kind == HandleKind.MethodDefinition

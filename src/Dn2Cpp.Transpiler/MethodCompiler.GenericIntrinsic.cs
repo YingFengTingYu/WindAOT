@@ -2420,30 +2420,7 @@ internal sealed partial class MethodCompiler
                 $"{Method.DeclaringClass.FullName}.{Method.Name}: TaskFactory.StartNew<{tres}> " +
                 $"delegate {fsig.ParameterTypes[0]} is not Func<TResult> or Func<object?, TResult>");
         bool hasState = dcl.Context.TypeArgs.Length == 2;
-        int kept = hasState ? 2 : 1; // delegate [+ state]
-        StackEntry? schedulerHint = null;
-        string options = "0";
-        string source = "nullptr";
-        for (int i = fsig.ParameterTypes.Length - 1; i >= kept; i--)
-        {
-            var hint = Pop();
-            if (fsig.ParameterTypes[i] is { Kind: TypeKind.Class, Class.FullName: "System.Threading.Tasks.TaskScheduler" })
-                schedulerHint = hint;
-            else if (fsig.ParameterTypes[i] is { Kind: TypeKind.Class, Class.FullName: "System.Threading.Tasks.TaskCreationOptions" })
-                options = Cast(hint, "int32_t");
-            else if (CppTypes.Of(fsig.ParameterTypes[i]) == "Dn2CppCancelToken")
-                source = $"({hint.Expr}).source";
-        }
-        StackEntry? state = null;
-        if (hasState)
-            state = Pop();
-        var fdel = Pop(); // Func<TResult> or Func<object?, TResult>
-        Pop();            // factory receiver
-        EmitArgumentRequired(fdel, "function");
-        if (schedulerHint is { } sh)
-            EmitArgumentRequired(sh, "scheduler");
-        string scheduler = TaskDispatchArgument(schedulerHint, fsig.ParameterTypes, fsig.ReturnType);
-        EmitCanceledExcRegistration();
+        var (fdel, state, options, source, scheduler) = PopFactoryStartNew(fsig, hasState, "function");
         if (DelegateReturnsTask(fsig.ParameterTypes[0]))
         {
             if (hasState)

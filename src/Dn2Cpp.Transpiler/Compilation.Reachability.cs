@@ -22,6 +22,10 @@ internal sealed partial class Compilation
                 $"{m.DeclaringClass.FullName}.{m.Name}: [ConstEval] methods cannot be used at runtime");
         if (CoreIntrinsics.IsManagedTaskEvent(m))
             NoteUnobservedTaskEventStorage(m);
+        if (m.Name == ".ctor" && CoreIntrinsics.IsTaskFactoryManagedBody(m)
+            && m.Signature.ParameterTypes is [.., { Class: { FullName: "System.Threading.Tasks.TaskScheduler" } scheduler }]
+            && scheduler.Module == m.Module)
+            NoteTaskSchedulerRequirement(scheduler, inline: false);
         CoreIntrinsics.ValidateTaskLifecycle(m);
         CoreIntrinsics.ValidateThreadingPrivate(m);
         CoreIntrinsics.ValidateUnsupportedAlignedDefault(m);

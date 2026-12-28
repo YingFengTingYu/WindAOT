@@ -103,8 +103,10 @@ internal sealed partial class Compilation
             foreach (var handle in reader.GetTypeDefinition(owner.Handle).GetFields())
             {
                 var field = reader.GetFieldDefinition(handle);
-                if (reader.StringComparer.Equals(field.Name, "m_defaultCreationOptions"))
-                    owner.Fields.Add(new FieldInfo { DeclaringClass = owner, Name = "m_defaultCreationOptions",
+                string fieldName = reader.GetString(field.Name);
+                if (fieldName is "m_defaultCreationOptions" or "m_defaultContinuationOptions"
+                    or "m_defaultScheduler" or "m_defaultCancellationToken")
+                    owner.Fields.Add(new FieldInfo { DeclaringClass = owner, Name = fieldName,
                         Handle = handle, Attributes = field.Attributes });
             }
         }
@@ -113,7 +115,8 @@ internal sealed partial class Compilation
             var definition = reader.GetMethodDefinition(handle);
             string name = reader.GetString(definition.Name);
             if (owner.IntrinsicCppName == "Dn2CppTaskFactory*"
-                ? !(CoreIntrinsicTypeMaps.IsTaskFactoryApmName(name) && CoreIntrinsics.IsTaskFactoryApmSignature(name,
+                ? !((CoreIntrinsicTypeMaps.IsTaskFactoryApmName(name) || CoreIntrinsicTypeMaps.IsTaskFactoryConfigName(name))
+                    && CoreIntrinsics.IsTaskFactoryManagedSignature(name,
                     definition.DecodeSignature(RawSignatureProvider.Instance, null)))
                 : CoreIntrinsics.IsTaskCompletionSourceOwner(owner)
                 ? name is not ("SetFromTask" or "TrySetFromTask")
@@ -169,14 +172,14 @@ internal sealed partial class Compilation
         owner.MethodByTemplate.Add(method.Handle, method);
     }
 
-    internal MethodInfo? TryResolveTaskFactoryApm(Module module, EntityHandle token, GenericContext context)
+    internal MethodInfo? TryResolveTaskFactoryBody(Module module, EntityHandle token, GenericContext context)
     {
         var reader = module.Reader;
         var member = token.Kind == HandleKind.MethodSpecification
             ? reader.GetMethodSpecification((MethodSpecificationHandle)token).Method : token;
         if (member.Kind != HandleKind.MemberReference && member.Kind != HandleKind.MethodDefinition) return null;
         var name = CallTargetMethodName(module, member);
-        if (name is null || !CoreIntrinsicTypeMaps.IsTaskFactoryApmName(name)
+        if (name is null || !(CoreIntrinsicTypeMaps.IsTaskFactoryApmName(name) || CoreIntrinsicTypeMaps.IsTaskFactoryConfigName(name))
             || DeclaringDefinitionOf(module, member) is not { } owner || owner.Module.AssemblyName != "System.Private.CoreLib") return null;
         var definition = owner.Module.Reader.GetTypeDefinition(owner.Handle);
         var names = owner.Module.Reader.StringComparer;
@@ -185,9 +188,27 @@ internal sealed partial class Compilation
         var signature = member.Kind == HandleKind.MethodDefinition
             ? reader.GetMethodDefinition((MethodDefinitionHandle)member).DecodeSignature(RawSignatureProvider.Instance, null)
             : reader.GetMemberReference((MemberReferenceHandle)member).DecodeMethodSignature(RawSignatureProvider.Instance, null);
-        if (!CoreIntrinsics.IsTaskFactoryApmSignature(name, signature)) return null;
+        if (!CoreIntrinsics.IsTaskFactoryManagedSignature(name, signature)) return null;
         var target = ResolveMethodHandle(module, token, context);
-        return target is not null && CoreIntrinsics.IsTaskFactoryApmBody(target) ? target : null;
+        return target is not null && CoreIntrinsics.IsTaskFactoryManagedBody(target) ? target : null;
+    }
+
+    private static bool IsTaskEventReference(string name, BlobReader raw)
+    {
+        bool publisher = name == "PublishUnobservedTaskException";
+        if (raw.RemainingBytes < 5 || raw.ReadByte() != 0 || !raw.TryReadCompressedInteger(out int count)
+            || count != (publisher ? 2 : 1) || raw.ReadByte() != (byte)SignatureTypeCode.Void)
+            return false;
+        if (publisher)
+            return raw.RemainingBytes >= 3 && raw.ReadByte() == (byte)SignatureTypeCode.Object
+                && raw.ReadByte() == 0x12 && raw.TryReadCompressedInteger(out _) && raw.RemainingBytes == 0;
+        // EventHandler<UnobservedTaskExceptionEventArgs>. Reject signature modifiers
+        // here, then compare the resolved types with the CoreLib declaration.
+        return raw.RemainingBytes >= 6 && raw.ReadByte() == (byte)SignatureTypeCode.GenericTypeInstance
+            && raw.ReadByte() == 0x12 && raw.TryReadCompressedInteger(out _)
+            && raw.TryReadCompressedInteger(out int arity) && arity == 1
+            && raw.RemainingBytes >= 2 && raw.ReadByte() == 0x12
+            && raw.TryReadCompressedInteger(out _) && raw.RemainingBytes == 0;
     }
 
     private void NoteUnobservedTaskEventStorage(MethodInfo method)
@@ -217,16 +238,10 @@ internal sealed partial class Compilation
                     throw new NotSupportedException("UnobservedTaskException requires its exact CoreLib owner");
                 var target = ResolveMemberRefMethod(module, handle, context);
                 var signature = reference.DecodeMethodSignature(SigProvider, context);
-                var raw = reader.GetBlobReader(reference.Signature);
                 if (!CoreIntrinsics.IsManagedTaskEvent(target)
-                    || raw.RemainingBytes < 5 || raw.ReadByte() != 0
-                    || !raw.TryReadCompressedInteger(out int count) || count != 2
-                    || raw.ReadByte() != (byte)SignatureTypeCode.Void
-                    || raw.ReadByte() != (byte)SignatureTypeCode.Object
-                    || raw.ReadByte() != 0x12
-                    || !raw.TryReadCompressedInteger(out _) || raw.RemainingBytes != 0
+                    || !IsTaskEventReference(name, reader.GetBlobReader(reference.Signature))
                     || signature.Header.RawValue != 0 || signature.GenericParameterCount != 0
-                    || signature.RequiredParameterCount != 2
+                    || signature.RequiredParameterCount != target.Signature.RequiredParameterCount
                     || signature.ReturnType != target.Signature.ReturnType
                     || !signature.ParameterTypes.SequenceEqual(target.Signature.ParameterTypes))
                     throw new NotSupportedException("UnobservedTaskException requires its exact CoreLib reference and declaration");
