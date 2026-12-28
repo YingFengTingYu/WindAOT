@@ -1,0 +1,306 @@
+--- a/src/WindAOT/IlcScanner.cs
++++ b/src/WindAOT/IlcScanner.cs
+@@ -16,7 +16,6 @@
+ {
+     private const string Revision = "ee358105ac01d75539f3b08a5afd8230664af4ff";
+     private const string Version = "11.0.1";
+-    private const string Rid = "win-x64";
+     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+ 
+     internal static string Run(Inputs inputs, string scannerPath, string? responseFile, string workDirectory,
+@@ -116,9 +115,17 @@
+             || Path.IsPathRooted(value) && !Path.IsPathFullyQualified(value))
+             throw new InvalidDataException("Expected one local path per ILC argument.");
+         string path = relativeTo is null ? Path.GetFullPath(value) : Path.GetFullPath(value, relativeTo);
+-        if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\'
+-            || path.AsSpan(2).Contains(':'))
+-            throw new InvalidDataException("ILC requires local drive paths.");
++        // These are paths on the conversion host. A Windows target can be
++        // scanned on Unix, where paths are rooted at / and case can differ.
++        if (OperatingSystem.IsWindows())
++        {
++            if (path.Length < 3 || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] != '\\'
++                || path.AsSpan(2).Contains(':'))
++                throw new InvalidDataException("ILC requires a local drive path.");
++        }
++        else if (value.StartsWith("//", StringComparison.Ordinal) || value.Contains('\\')
++            || value.Contains(':') || path[0] != '/')
++            throw new InvalidDataException("ILC requires a local Unix path on this host.");
+         return path;
+     }
+ 
+@@ -162,10 +169,15 @@
+             throw new InvalidDataException("Incomplete ILC installation: " + string.Join(", ", required));
+     }
+ 
+-    internal static string Prepare(Inputs inputs, string? responseFile, string run, int jobs, IReadOnlyList<string> reflectionRoots)
+-    {
++    internal static string Prepare(Inputs inputs, string? responseFile, string run, int jobs, IReadOnlyList<string> reflectionRoots) =>
++        Prepare(inputs, responseFile, run, jobs, reflectionRoots, "windows", "x64");
++
++    internal static string Prepare(Inputs inputs, string? responseFile, string run, int jobs, IReadOnlyList<string> reflectionRoots,
++        string platform, string target)
++    {
++        var spec = TargetSpec(platform, target);
+         inputs.Verify();
+-        var framework = RuntimePack(out var bindings);
++        var framework = RuntimePack(out var bindings, platform, target);
+         var images = inputs.Libraries.Prepend(inputs.Main).ToArray();
+         var expected = new Dictionary<string, string>(framework, Names);
+         foreach (var app in images)
+@@ -181,14 +193,14 @@
+             args.Add(Local(inputs.Main.File));
+             foreach (var path in expected.Values.OrderBy(Path.GetFileName, Names))
+                 args.Add("-r:" + path);
+-            args.AddRange(DefaultProfile(inputs.Main.Name, bindings));
++            args.AddRange(DefaultProfile(inputs.Main.Name, bindings, spec));
+         }
+         else
+         {
+             string source = Local(responseFile);
+             string folder = Path.GetDirectoryName(source)!;
+             var seen = new HashSet<string>(Names);
+-            bool entry = false, win = false, x64 = false;
++            bool entry = false, os = false, architecture = false;
+             int descriptor = 0;
+             foreach (string raw in File.ReadLines(source))
+             {
+@@ -209,8 +221,14 @@
+                         or "--mstat" or "--sourcelink" or "--map" or "--ildump" or "--make-repro-path" or "--parallelism":
+                         continue;
+                     case "" when value == "--fulllog": continue;
+-                    case "--targetos" when value == "win" && !win: win = true; break;
+-                    case "--targetarch" when value == "x64" && !x64: x64 = true; break;
++                    case "--targetos" when !os && (value == spec.OS || spec.OS == "win" && value == "windows"):
++                        os = true;
++                        break;
++                    case "--targetarch" when !architecture && value == spec.Arch:
++                        architecture = true;
++                        break;
++                    case "--targetos" or "--targetarch":
++                        throw new InvalidDataException($"Duplicate or incompatible ILC target {key}:{value}. Expected {spec.Rid}.");
+                     case "-r" or "--reference":
+                         string name = Path.GetFileName(value);
+                         if (!expected.TryGetValue(name, out string? reference) || !seen.Add(name))
+@@ -218,7 +236,7 @@
+                         CheckInput(value, reference, folder);
+                         args.Add("-r:" + reference);
+                         continue;
+-                    case "--directpinvokelist":
++                    case "--directpinvokelist" when bindings is not null:
+                         CheckInput(value, bindings, folder);
+                         value = bindings;
+                         break;
+@@ -240,15 +258,16 @@
+                             || !Names.Equals(ImageInfo.Read(value).Name + ".dll", leaf))
+                             throw new InvalidDataException($"Invalid ILC satellite: {leaf}");
+                         break;
+-                    case "--feature" or "--runtimeknob":
++                    case "--feature" or "--runtimeknob" or "--runtimeopt":
+                         int equal = value.IndexOf('=');
+                         if (equal <= 0 || !value[..equal].All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '_' or '.' or '-')
+                             || key == "--feature" && !bool.TryParse(value[(equal + 1)..], out _)
+-                            || value[..equal] == "RUNTIME_IDENTIFIER" && value[(equal + 1)..] != Rid)
++                            || value[..equal] == "RUNTIME_IDENTIFIER" && value[(equal + 1)..] != spec.Rid)
+                             throw new InvalidDataException($"Invalid ILC switch: {key}:{value}");
+                         break;
++                    case "--win32resourcemodule" when spec.OS == "win":
+                     case "--initassembly" or "--root" or "--conditionalroot" or "--trim" or "--typemap-entry-assembly"
+-                        or "--generateunmanagedentrypoints" or "--win32resourcemodule" or "--directpinvoke"
++                        or "--generateunmanagedentrypoints" or "--directpinvoke"
+                         or "--export-dynamic-symbol" or "--nosinglewarnassembly" or "--singlewarnassembly"
+                         or "--nowarn" or "--warnaserr" or "--nowarnaserr" or "--stacktracedata" or "--reflectiondata"
+                         or "--methodbodyfolding" or "--instruction-set" or "--max-vectort-bitwidth" or "--guard":
+@@ -258,7 +277,7 @@
+                     case "" when value is "-O" or "--optimize" or "--Os" or "--Ot" or "-g" or "--debug" or "--scan"
+                         or "--scanreflection" or "--scanfulllog" or "--singlewarn" or "--resilient" or "--warnaserror" or "--notrimwarn"
+                         or "--noaotwarn" or "--defaultrooting" or "--completetypemetadata" or "--noinlinetls"
+-                        or "--preinitstatics" or "--nopreinitstatics" or "--export-unmanaged-entrypoints":
++                        or "--preinitstatics" or "--nopreinitstatics" or "--dehydrate" or "--export-unmanaged-entrypoints":
+                         args.Add(value);
+                         continue;
+                     case "" when !entry && !value.StartsWith('-'):
+@@ -271,8 +290,8 @@
+                 }
+                 args.Add(key + ":" + value);
+             }
+-            if (!entry || !win || !x64 || seen.Count != expected.Count)
+-                throw new InvalidDataException("The ILC response must include this application, win-x64 and all matching references. Missing: "
++            if (!entry || !os || !architecture || seen.Count != expected.Count)
++                throw new InvalidDataException($"The ILC response must include this application, {spec.Rid} and all matching references. Missing: "
+                     + string.Join(", ", expected.Keys.Except(seen, Names).Take(8)));
+         }
+         if (reflectionRoots.Count != 0)
+@@ -300,7 +319,7 @@
+     private static void CheckInput(string supplied, string actual, string folder)
+     {
+         string source = ResolveInput(supplied, folder);
+-        if (!Names.Equals(source, actual) && !Names.Equals(Hash(source), Hash(actual)))
++        if (!string.Equals(source, actual, StringComparison.Ordinal) && !Names.Equals(Hash(source), Hash(actual)))
+             throw new InvalidDataException($"ILC input differs from the selected image: {source}");
+     }
+ 
+@@ -311,33 +330,76 @@
+         return XDocument.Load(reader);
+     }
+ 
++    // Supported combinations are the desktop RIDs in Microsoft.DotNet.ILCompiler
++    // 11.0.1/runtime.json. The official ILC calls ARM hard-float "arm"; "armel"
++    // selects a different ABI. Never satisfy a missing pack using the host RID.
++    private static (string OS, string Arch, string Rid) TargetSpec(string platform, string target)
++    {
++        string os = platform switch
++        {
++            "windows" when target is "x64" or "x86" or "arm64" => "win",
++            "linux" when target is "x64" or "arm32" or "arm64" => "linux",
++            "osx" when target is "x64" or "arm64" => "osx",
++            _ => throw new NotSupportedException($"No supported .NET {Version} NativeAOT scan for {platform}/{target}.")
++        };
++        string arch = target == "arm32" ? "arm" : target;
++        return (os, arch, os + "-" + arch);
++    }
++
++    private static IEnumerable<string> PackageRoots()
++    {
++        string? profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
++        foreach (var root in new[] { Environment.GetEnvironmentVariable("WINDAOT_PACKAGES"),
++            Environment.GetEnvironmentVariable("NUGET_PACKAGES"),
++            string.IsNullOrWhiteSpace(profile) ? null : Path.Combine(profile, ".nuget", "packages") })
++            if (!string.IsNullOrWhiteSpace(root))
++                yield return Local(root);
++    }
++
+     internal static Dictionary<string, string> RuntimePack(out string bindings)
+     {
+-        string standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+-        foreach (var cache in new[] { Environment.GetEnvironmentVariable("NUGET_PACKAGES"), standard })
+-        {
+-            if (string.IsNullOrWhiteSpace(cache)) continue;
+-            string package = Local(Path.Combine(cache, "microsoft.netcore.app.runtime.nativeaot." + Rid, Version));
+-            string list = Path.Combine(package, "data", "RuntimeList.xml");
+-            bindings = Local(Path.Combine(cache, "microsoft.dotnet.ilcompiler", Version, "build", "WindowsAPIs.txt"));
+-            if (!File.Exists(list) || !File.Exists(bindings)) continue;
+-            var result = new Dictionary<string, string>(Names);
+-            var entries = ReadXml(list).Root ?? throw new InvalidDataException("Empty ILC runtime pack manifest.");
+-            foreach (var item in entries.Elements("File"))
+-            {
+-                string? path = item.Attribute("Path")?.Value;
+-                if (path is null || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+-                string name = Path.GetFileName(path);
+-                if (path != $"runtimes/{Rid}/lib/net11.0/{name}" && path != $"runtimes/{Rid}/native/{name}") continue;
+-                string file = Local(path, package);
+-                if (!File.Exists(file) || !result.TryAdd(name, file))
+-                    throw new InvalidDataException($"Incomplete or conflicting {Rid} runtime pack: {name}");
+-            }
+-            if (result.Count != 186 || !result.ContainsKey("System.Private.CoreLib.dll"))
+-                throw new InvalidDataException($"Unexpected .NET {Version} {Rid} runtime file list.");
+-            return result;
+-        }
+-        throw new FileNotFoundException($"Install the {Version} Microsoft.NETCore.App.Runtime.NativeAOT.{Rid} and Microsoft.DotNet.ILCompiler packages.");
++        var result = RuntimePack(out string? list, "windows", "x64");
++        bindings = list!;
++        return result;
++    }
++
++    internal static Dictionary<string, string> RuntimePack(out string? bindings, string platform, string target)
++    {
++        var spec = TargetSpec(platform, target);
++        bool windows = spec.OS == "win";
++        var caches = PackageRoots().Distinct(StringComparer.Ordinal).ToArray();
++        string rid = spec.Rid;
++        string packName = "microsoft.netcore.app.runtime.nativeaot." + rid;
++        var package = caches.Select(cache => Path.Combine(cache, packName, Version))
++            .FirstOrDefault(folder => File.Exists(Path.Combine(folder, "data", "RuntimeList.xml")))
++            ?? throw new FileNotFoundException($"Missing {packName}/{Version}. Set WINDAOT_PACKAGES or NUGET_PACKAGES to the package cache.");
++        // A separately staged runtime pack need not duplicate the host tools.
++        bindings = null;
++        if (windows)
++            bindings = caches.Select(cache => Path.Combine(cache, "microsoft.dotnet.ilcompiler", Version, "build", "WindowsAPIs.txt"))
++                .FirstOrDefault(File.Exists)
++                ?? throw new FileNotFoundException($"Missing Microsoft.DotNet.ILCompiler/{Version}/build/WindowsAPIs.txt.");
++
++        var result = new Dictionary<string, string>(Names);
++        var entries = ReadXml(Path.Combine(package, "data", "RuntimeList.xml")).Root;
++        if (entries?.Name != "FileList" || (string?)entries.Attribute("FrameworkName") != "Microsoft.NETCore.App"
++            || (string?)entries.Attribute("TargetFrameworkVersion") != "11.0")
++            throw new InvalidDataException($"Invalid .NET {Version} {rid} runtime pack manifest.");
++        foreach (var item in entries.Elements("File"))
++        {
++            string? path = item.Attribute("Path")?.Value;
++            if (path is null || !path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
++            string name = Path.GetFileName(path);
++            if (path != $"runtimes/{rid}/lib/net11.0/{name}" && path != $"runtimes/{rid}/native/{name}") continue;
++            string file = Local(path, package);
++            if (!File.Exists(file) || !result.TryAdd(name, file))
++                throw new InvalidDataException($"Incomplete or conflicting {rid} runtime pack: {name}");
++        }
++        // The Windows SDK response also lists msquic and compression DLLs.
++        if (result.Count != (windows ? 186 : 184)
++            || Initializers.Any(name => !result.ContainsKey(name + ".dll")))
++            throw new InvalidDataException($"Unexpected .NET {Version} {rid} runtime file list.");
++        return result;
+     }
+ 
+     // ILLink descriptors name metadata definitions. Validate before launching
+@@ -390,11 +452,16 @@
+         }
+     }
+ 
+-    // .NET SDK 11.0.101, Release PublishAot, Windows x64. Each setting
++    private static readonly string[] Initializers = ["System.Private.CoreLib", "System.Private.StackTraceMetadata",
++        "System.Private.TypeLoader", "System.Private.Reflection.Execution"];
++
++    // .NET SDK 11.0.101, Release PublishAot. Each setting
+     // below uses the same compiler feature and runtime knob as the SDK.
+     // A project-specific response supplies its own switches instead.
+-    private static IEnumerable<string> DefaultProfile(string main, string bindings)
+-    {
++    private static IEnumerable<string> DefaultProfile(string main, string? bindings,
++        (string OS, string Arch, string Rid) spec)
++    {
++        bool windows = spec.OS == "win";
+         string[] switches =
+         [
+             "Microsoft.Extensions.DependencyInjection.VerifyOpenGenericServiceTrimmability=true",
+@@ -419,20 +486,28 @@
+             "System.Text.Encoding.EnableUnsafeUTF7Encoding=false",
+             "System.Text.Json.JsonSerializer.IsReflectionEnabledByDefault=false",
+             "System.Threading.Thread.EnableAutoreleasePool=false",
+-            "System.Threading.ThreadPool.UseWindowsThreadPool=true",
++            .. windows ? new[] { "System.Threading.ThreadPool.UseWindowsThreadPool=true" } : Array.Empty<string>(),
+             "System.Linq.Expressions.CanEmitObjectArrayDelegate=false",
+         ];
+-        return [
+-            "--targetos:win", "--targetarch:x64", "-O", "-g",
+-            "--export-dynamic-symbol:DotNetRuntimeContractDescriptor,DATA", "--initassembly:System.Private.CoreLib",
+-            "--initassembly:System.Private.StackTraceMetadata", "--initassembly:System.Private.TypeLoader",
+-            "--initassembly:System.Private.Reflection.Execution", "--directpinvoke:System.Globalization.Native",
+-            "--directpinvoke:System.IO.Compression.Native", "--directpinvokelist:" + bindings,
+-            .. switches.Select(s => "--feature:" + s), .. switches.Select(s => "--runtimeknob:" + s),
+-            "--runtimeknob:RUNTIME_IDENTIFIER=" + Rid, "--stacktracedata:frames", "--scanreflection",
+-            "--methodbodyfolding:generic", "--win32resourcemodule:" + main, "--singlewarn", "--nosinglewarnassembly:" + main,
+-            "--resilient", "--generateunmanagedentrypoints:System.Private.CoreLib,HIDDEN",
+-            "--feature:System.Diagnostics.Debugger.IsSupported=false"
+-        ];
++        // Microsoft.NETCore.Native.{Windows,Unix}.targets set the target's
++        // direct imports before the scanner constructs interop dependencies.
++        string[] imports = windows
++            ? ["System.Globalization.Native", "System.IO.Compression.Native"]
++            : ["System.Native", "System.Globalization.Native", "System.IO.Compression.Native", "System.Net.Security.Native",
++                spec.OS == "osx" ? "System.Security.Cryptography.Native.Apple" : "System.Security.Cryptography.Native.OpenSsl"];
++        var args = new List<string> { "--targetos:" + spec.OS, "--targetarch:" + spec.Arch, "-O", "-g" };
++        if (!windows) args.Add("--dehydrate");
++        args.Add("--export-dynamic-symbol:DotNetRuntimeContractDescriptor" + (windows ? ",DATA" : ""));
++        args.AddRange(Initializers.Select(name => "--initassembly:" + name));
++        args.AddRange(imports.Select(module => "--directpinvoke:" + module));
++        if (bindings != null) args.Add("--directpinvokelist:" + bindings);
++        args.AddRange(switches.Select(s => "--feature:" + s));
++        args.AddRange(switches.Select(s => "--runtimeknob:" + s));
++        args.Add("--runtimeknob:RUNTIME_IDENTIFIER=" + spec.Rid);
++        args.AddRange(["--stacktracedata:frames", "--scanreflection", "--methodbodyfolding:generic"]);
++        if (windows) args.Add("--win32resourcemodule:" + main);
++        args.AddRange(["--singlewarn", "--nosinglewarnassembly:" + main, "--resilient",
++            "--generateunmanagedentrypoints:System.Private.CoreLib,HIDDEN", "--feature:System.Diagnostics.Debugger.IsSupported=false"]);
++        return args;
+     }
+ }

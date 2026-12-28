@@ -1,0 +1,411 @@
+diff --git a/evaluation/ilc_admissions.py b/evaluation/ilc_admissions.py
+new file mode 100644
+--- /dev/null
++++ b/evaluation/ilc_admissions.py
+@@ -0,0 +1,263 @@
++#!/usr/bin/env python3
++"""Attribute C++ backend admissions absent from a matching ILC scan.
++
++Only the first importer is recorded. A chain's size is not a prediction of
++what can be removed. No category in this report authorizes deleting IL.
++"""
++
++import argparse
++from collections import Counter, defaultdict
++import hashlib
++import json
++from pathlib import Path
++import sys
++
++
++def check(condition, error):
++    if not condition:
++        raise ValueError(error)
++
++
++def read(path, columns, expected=None):
++    # Validate row counts and hashes while streaming the scan. Empty fields
++    # and the escaped metadata names must survive byte-for-byte.
++    digest = hashlib.sha256()
++    with path.open("rb") as stream:
++        header = stream.readline()
++        digest.update(header)
++        names = header.decode("utf-8-sig").rstrip("\r\n").split("\t")
++        check(len(set(names)) == len(names) and set(columns.split()) <= set(names), f"Invalid header in {path.name}")
++        indexes = [names.index(c) for c in columns.split()]
++        count = 0
++        for count, line in enumerate(stream, 1):
++            digest.update(line)
++            row = line.decode("utf8").rstrip("\r\n").split("\t")
++            if len(row) != len(names):
++                raise ValueError(f"Invalid row {count} in {path.name}")
++            yield tuple(row[i] for i in indexes)
++        if expected is not None:
++            check(expected["rows"] == count and expected["sha256"].lower() == digest.hexdigest(),
++                  f"Scan table changed: {path.name}")
++
++
++def write(path, header, rows):
++    with path.open("x", encoding="utf8", newline="\n") as dest:
++        print(*header.split(), sep="\t", file=dest)
++        for row in rows:
++            print(*row, sep="\t", file=dest)
++
++
++def wind(closure, scan, inputs):
++    report = json.loads((closure / "ilc.json").read_bytes())
++    check(report["schema"] == scan["schema"] == 1 and report["frontend"] == "ilc"
++          and report["originalTokens"] and not report["ilDiet"] and scan["stage"] == "scan",
++          "Expected an original-token ILC export")
++    for key in ("runtime", "TargetOS", "TargetArchitecture", "Tracking", "Features", "BackendRootsSha256"):
++        check(report.get(key) == scan.get(key[0].lower() + key[1:]), "Different scan options: " + key)
++    for name, key in (("ids", "NodeCount"), ("roots", "RootCount"), ("edges", "EdgeCount")):
++        check(report[key] == scan["files"][f"scan.{name}.tsv"]["rows"], "Wrong scan size")
++    modules = {}
++    for idx, name, mvid, digest, diet in read(closure / "modules.tsv", "id assembly mvid sha256 diet"):
++        check(diet == "0" and idx not in modules, "Rewritten or duplicate module")
++        modules[idx] = (name, mvid, digest.lower())
++
++    ledger = list(read(closure / "ilc-methods.tsv", "module mvid token method role node origin importer"))
++    roles = Counter(r[4] for r in ledger)
++    check(sum(report[k] for k in ("exact", "canonical", "backend")) == len(ledger)
++          and all(roles[k] == report[k] for k in ("exact", "canonical", "backend")),
++          "Incomplete ILC ledger")
++    active = {r[0] for r in ledger}
++    for idx in active:
++        name, mvid, digest = modules[idx]
++        check(inputs.get(mvid) == (name, digest), f"Wrong assembly identity: {name}")
++
++    # Both writers run in AddReachable. Verify their ordering by original
++    # definition, caller and admission origin. Do not guess by mangled name.
++    methods = {}
++    for mid, owner, idx, tok, name, args, projected, il, canonical, synthetic in read(
++            closure / "methods.tsv", "id owner module token name arguments projectedArguments hasIL canonical synthetic"):
++        if idx in active and tok.startswith("06") and (il, canonical, synthetic) == ("1", "0", "0"):
++            methods[mid] = (idx, tok, owner, name, args, projected)
++    sites = [r for r in read(closure / "admissions.tsv", "method importer origin line phase") if r[0] in methods]
++    check(len(sites) == len(ledger), "Cannot align the admission ledgers")
++    symbols = {site[0]: record[3] for site, record in zip(sites, ledger)}
++    check(len(symbols) == len(ledger) == len(set(symbols.values())), "Ambiguous method identities")
++    wanted = {methods[site[0]][2] for site, record in zip(sites, ledger) if record[4] == "backend"}
++    types = {ident: (idx, owner, projected, allocated) for ident, idx, owner, projected, allocated in
++             read(closure / "types.tsv", "id module owner projectedOwner constructed") if ident in wanted}
++    admissions = {}
++    evidence = {}
++    extra = {}
++    for site, record in zip(sites, ledger):
++        mid, parent, origin, line, phase = site
++        idx, mvid, token, symbol, role, node, source, importer = record
++        module, tok, owner_id, name, args, projected_args = methods[mid]
++        check((idx, token, source) == (module, tok, origin) and modules[idx][1] == mvid,
++              f"Cannot align method {mid} ({symbol})")
++        if parent in symbols or parent == "0":
++            check(importer == symbols.get(parent, ""), f"Importer mismatch on {symbol}")
++        admissions[symbol] = (modules[idx][0], token, role, node)
++        if role != "backend":
++            check(evidence.setdefault(node, (mvid, token)) == (mvid, token), "Conflicting authority")
++            continue
++        owner_module, owner, projected_owner, allocated = types[owner_id]
++        check(owner_module == idx and node == "-1", "Invalid backend row")
++        extra[symbol] = dict(assembly=modules[idx][0], mvid=mvid, token=token, name=name, owner=owner,
++                             arguments=args, projected=(projected_owner, projected_args), method=mid, constructed=allocated,
++                             importer=importer, origin=origin, line=line, phase=phase)
++    return admissions, evidence, extra, {modules[i][1] for i in active}
++
++
++def inspect_scan(graph, meta, evidence, extra, active):
++    relevant = {(r["mvid"], r["token"]) for r in extra.values()}
++    targets = {(r["mvid"], r["owner"]) for r in extra.values() if r["name"] == ".cctor"}
++    observed_types = {(r["mvid"], owner) for r in extra.values()
++                      for owner in (r["owner"], r["projected"][0])}
++    instantiated = set()
++    tentative = {}
++    static_nodes = {}
++    preinit_nodes = set()
++    static_roles = defaultdict(set)
++    method_roles = defaultdict(set)
++    bodies = defaultdict(set)
++    modules = Counter()
++    for ident, kind, role, mvid, token, owner, args, flags in read(
++            graph / "scan.ids.tsv", "id kind role mvid token owner arguments flags", meta["files"]["scan.ids.tsv"]):
++        if kind == "GCStaticsPreInitDataNode":
++            preinit_nodes.add(ident)
++        if mvid not in active or not token:
++            continue
++        modules[mvid] += 1
++        if role == "constructed" and (mvid, owner) in observed_types:
++            instantiated.add((mvid, owner))
++        definition = (mvid, token)
++        executable = role in ("body", "gvm-implementation") or role == "shadow" and "concrete" in flags.split(",")
++        if ident in evidence:
++            check(evidence.pop(ident) == definition and executable, "Invalid ILC body authorization")
++        if definition in relevant:
++            method_roles[definition].add(role)
++            if executable:
++                bodies[definition].add((owner, args))
++            if kind in ("TentativeInstanceMethodNode", "TentativeMethodNode"):
++                tentative[definition, (owner, args)] = (kind, ident)
++        key = (mvid, owner)
++        if key in targets and role in ("gc-statics", "non-gc-statics", "thread-statics"):
++            static_roles[key].add(role)
++            if role == "gc-statics":
++                static_nodes[ident] = key
++    check(not evidence, "Missing ILC authorization nodes")
++
++    # GCStaticsNode creates this dependency only for a preinitialized owner.
++    # The target's native layout cannot be inferred from the presence of the edge.
++    preinitialized = {}
++    for source, other, target in read(graph / "scan.edges.tsv", "source source2 target", meta["files"]["scan.edges.tsv"]):
++        if not other and source in static_nodes and target in preinit_nodes:
++            preinitialized[static_nodes[source]] = (source, target)
++    for row in extra.values():
++        key = row["mvid"], row["token"]
++        owner = row["mvid"], row["owner"]
++        row["moduleNodes"] = modules[row["mvid"]]
++        row["staticNode"], row["dataNode"] = preinitialized.get(owner, ("", ""))
++        row["roles"] = ",".join(sorted(method_roles[key]))
++        row["staticRoles"] = ",".join(sorted(static_roles[owner]))
++        row["ilcConstructed"] = int(owner in instantiated or (owner[0], row["projected"][0]) in instantiated)
++        row["projectedOwner"], row["projectedArguments"] = row["projected"]
++        exact = (row["owner"], row["arguments"])
++        stub = tentative.get((key, exact), tentative.get((key, row["projected"])))
++        row["tentativeKind"], row["tentativeNode"] = stub or ("", "")
++        if row["name"] == ".cctor":
++            if row["owner"] == f"[{row['assembly']}]<Module>":
++                case = "module-initializer"
++            elif row["dataNode"]:
++                case = "gc-preinit"
++            elif row["staticRoles"]:
++                case = "static-data"
++            else:
++                case = "other-initializer"
++        elif exact in bodies[key] or row["projected"] in bodies[key]:
++            case = "same-projection"
++        elif stub:
++            case = "tentative-instance" if stub[0] == "TentativeInstanceMethodNode" else "tentative-method"
++        elif bodies[key]:
++            case = "different-instantiation"
++        elif not row["moduleNodes"]:
++            case = "unmarked-module"
++        elif row["roles"]:
++            case = "non-body-node"
++        else:
++            case = "no-method-node"
++        row["evidence"] = case
++
++
++def attribute(admissions, extra):
++    counts = Counter()
++    for symbol, row in extra.items():
++        seen = set()
++        head = symbol
++        while head in extra:
++            check(head not in seen, "Admission cycle")
++            seen.add(head)
++            first = head
++            head = extra[head]["importer"]
++        counts[first] += 1
++        row["root"] = first
++        row["depth"] = len(seen) - 1
++        row["callerAssembly"], row["callerToken"], row["callerRole"], row["callerNode"] = admissions.get(
++            head, ("", "", "external" if head else "none", ""))
++        row["caller"] = head
++    return counts
++
++
++def audit(closure, graph, out):
++    check(not out.exists(), "Use a new report directory")
++    meta = json.loads((graph / "scan.json").read_bytes())
++    inputs = {}
++    for name, mvid, digest in read(graph / "scan.inputs.tsv", "assembly mvid sha256", meta["files"]["scan.inputs.tsv"]):
++        check(mvid not in inputs, "Duplicate scan input")
++        inputs[mvid] = name, digest.lower()
++    for _ in read(graph / "scan.roots.tsv", "id reason", meta["files"]["scan.roots.tsv"]):
++        pass
++    admissions, evidence, extra, active = wind(closure, meta, inputs)
++    inspect_scan(graph, meta, evidence, extra, active)
++    roots = attribute(admissions, extra)
++    def count(column, initial=False):
++        return dict(Counter(extra[s][column] for s in (roots if initial else extra)).most_common())
++    def lineage(column):
++        total = Counter()
++        for key, n in roots.items():
++            total[extra[key][column]] += n
++        return dict(total.most_common())
++    summary = dict(schema=1, stage="first-admission", graphSha256=hashlib.sha256((graph / "scan.json").read_bytes()).hexdigest(),
++                   runtime=meta["runtime"], targetOS=meta["targetOS"], targetArchitecture=meta["targetArchitecture"],
++                   admitted=len(admissions), backend=len(extra), backendDefinitions=len({(v["mvid"],v["token"]) for v in extra.values()}),
++                   firstImports=len(roots), byOrigin=count("origin"), byPhase=count("phase"), byEvidence=count("evidence"),
++                   byAssembly=count("assembly"), firstByOrigin=count("origin", True), firstByEvidence=count("evidence", True),
++                   lineageByOrigin=lineage("origin"), lineageByEvidence=lineage("evidence"))
++    out.mkdir(parents=True, exist_ok=False)
++    columns = ("assembly mvid token owner name arguments projectedOwner projectedArguments origin line phase "
++               "evidence roles staticRoles staticNode dataNode "
++               "moduleNodes constructed ilcConstructed tentativeKind tentativeNode "
++               "method importer root depth callerAssembly callerToken callerRole callerNode caller")
++    def fields(key):
++        return tuple(extra[key][field] for field in columns.split())
++    write(out / "methods.tsv", "symbol " + columns, ((s, *fields(s)) for s in extra))
++    write(out / "roots.tsv", "count symbol " + columns, ((n, s, *fields(s)) for s, n in roots.most_common()))
++    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
++    return summary
++
++
++def main():
++    p = argparse.ArgumentParser(description=__doc__)
++    p.add_argument("--closure", type=Path, required=True, help="WindAOT --closure directory containing ilc.json")
++    p.add_argument("--graph", type=Path, required=True, help="Matching --save-ilc-graph directory")
++    p.add_argument("--out", type=Path, required=True, help="New directory for summary.json, methods.tsv and roots.tsv")
++    a = p.parse_args()
++    try:
++        result = audit(a.closure, a.graph, a.out)
++        print(f"{result['backend']} backend admissions, {result['firstImports']} first imports")
++    except (OSError, KeyError, ValueError, TypeError) as err:
++        p.error(str(err))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/evaluation/test_ilc_admissions.py b/evaluation/test_ilc_admissions.py
+new file mode 100644
+--- /dev/null
++++ b/evaluation/test_ilc_admissions.py
+@@ -0,0 +1,107 @@
++"""Run with python -B evaluation/test_ilc_admissions.py."""
++import hashlib
++import json
++from pathlib import Path
++import sys
++import tempfile
++import unittest
++
++sys.path.insert(0, str(Path(__file__).resolve().parent))
++import ilc_admissions as audit
++
++
++def put(folder, filename, header, *rows):
++    file = folder / filename
++    file.write_text("\n".join([header.replace(" ", "\t"), *("\t".join(r) for r in rows)]) + "\n", encoding="utf8")
++    return {"rows": len(rows), "sha256": hashlib.sha256(file.read_bytes()).hexdigest()}
++
++
++class Admissions(unittest.TestCase):
++    def setUp(self):
++        work = tempfile.TemporaryDirectory()
++        self.addCleanup(work.cleanup)
++        self.folder = Path(work.name)
++        src = self.closure = self.folder / "wind"
++        scan = self.graph = self.folder / "scan"
++        self.out = self.folder / "out"
++        src.mkdir()
++        scan.mkdir()
++        mvid = "843c6d0c-d5ba-4589-a54e-0ab01953141e"
++        image = hashlib.sha256(b"example").hexdigest()
++        put(src, "modules.tsv", "id assembly mvid sha256 diet", ["0", "Demo", mvid, image, "0"])
++        put(src, "types.tsv", "id module owner projectedOwner constructed",
++            ["1", "0", "Demo.Entry", "Demo.Entry", "0"],
++            ["2", "0", "Cache[String]", "Cache[__Canon]", "0"],
++            ["3", "0", "Cache[Int32]", "Cache[Int32]", "0"])
++        targets = [
++            ("entry", "1", "Main", "06000001", "ILC", ""),
++            ("init", "2", ".cctor", "06000002", "ReachCctor", "entry"),
++            ("child", "2", ".ctor", "06000003", "DirectCall", "init"),
++            ("initOther", "3", ".cctor", "06000002", "ReachCctor", "entry"),
++            ("stub", "1", "Missing", "06000004", "ScanBodyForGenerics", "entry"),
++        ]
++        put(src, "methods.tsv", "id owner module token name arguments projectedArguments hasIL canonical synthetic",
++            *[[k, o, "0", t, n, "", "", "1", "0", "0"] for k,o,n,t,_,_ in targets])
++        put(src, "admissions.tsv", "method importer origin line phase",
++            *[[k, parent or "0", origin, "1", "Discovery"] for k,_,_,_,origin,parent in targets])
++        put(src, "ilc-methods.tsv", "module mvid token method role node origin importer",
++            *[["0", mvid, t, k, "backend" if parent else "exact", "-1" if parent else "1", origin, parent]
++              for k,_,_,t,origin,parent in targets])
++        options = dict(schema=1, runtime="fixture", targetOS="Windows", targetArchitecture="X64", tracking="first")
++        files = {
++            "scan.inputs.tsv": put(scan, "scan.inputs.tsv", "assembly mvid sha256", ["Demo", mvid, image]),
++            "scan.ids.tsv": put(scan, "scan.ids.tsv", "id kind role mvid token owner arguments flags",
++                ["0", "root", "", "", "", "", "", ""],
++                ["1", "ScannedMethodNode", "body", mvid, "06000001", "Demo.Entry", "", ""],
++                ["2", "GCStaticsNode", "gc-statics", mvid, "02000002", "Cache[String]", "", ""],
++                ["3", "GCStaticsPreInitDataNode", "", "", "", "", "", ""],
++                ["4", "TentativeInstanceMethodNode", "method-symbol", mvid, "06000004", "Demo.Entry", "", ""]),
++            "scan.roots.tsv": put(scan, "scan.roots.tsv", "id reason", ["0", "entry"]),
++            "scan.edges.tsv": put(scan, "scan.edges.tsv", "source source2 target",
++                ["0", "", "1"], ["1", "", "2"], ["2", "", "3"], ["1", "", "4"])
++        }
++        (scan / "scan.json").write_text(json.dumps(dict(options, stage="scan", files=files)), encoding="utf8")
++        (src / "ilc.json").write_text(json.dumps(dict(schema=1, runtime=options["runtime"], frontend="ilc",
++            TargetOS=options["targetOS"], TargetArchitecture=options["targetArchitecture"], Tracking=options["tracking"],
++            NodeCount=5, EdgeCount=4, RootCount=1, originalTokens=True, ilDiet=False,
++            exact=1, canonical=0, backend=4)), encoding="utf8")
++
++    def test_owner_specific_and_first_import(self):
++        result = audit.audit(self.closure, self.graph, self.out)
++        self.assertEqual((result["backend"], result["backendDefinitions"], result["firstImports"]), (4, 3, 3))
++        self.assertEqual(result["lineageByEvidence"]["gc-preinit"], 2)
++        self.assertEqual(result["byEvidence"]["gc-preinit"], 1)
++        rows = dict(audit.read(self.out / "methods.tsv", "symbol evidence"))
++        self.assertEqual(rows["initOther"], "other-initializer")
++        self.assertEqual(rows["stub"], "tentative-instance")
++        with self.assertRaisesRegex(ValueError, "new report"):
++            audit.audit(self.closure, self.graph, self.out)
++
++    def test_reject_wrong_bytes_and_stale_graph(self):
++        file = self.closure / "modules.tsv"
++        expected = file.read_text(encoding="utf8")
++        file.write_text(expected.replace(hashlib.sha256(b"example").hexdigest(), "0"*64), encoding="utf8")
++        with self.assertRaisesRegex(ValueError, "Wrong assembly"):
++            audit.audit(self.closure, self.graph, self.out)
++        file.write_text(expected, encoding="utf8")
++        with (self.graph / "scan.edges.tsv").open("ab") as stream:
++            stream.write(b"2\t\t3\n")
++        with self.assertRaisesRegex(ValueError, "Scan table changed"):
++            audit.audit(self.closure, self.graph, self.out)
++        self.assertFalse(self.out.exists())
++
++    def test_reject_inconsistent_order(self):
++        file = self.closure / "admissions.tsv"
++        rows = file.read_text(encoding="utf8").splitlines()
++        rows[2], rows[3] = rows[3], rows[2]
++        file.write_text("\n".join(rows)+"\n", encoding="utf8")
++        with self.assertRaisesRegex(ValueError, "Cannot align"):
++            audit.audit(self.closure, self.graph, self.out)
++
++    def test_reject_cycles(self):
++        with self.assertRaisesRegex(ValueError, "cycle"):
++            audit.attribute({}, {"one": {"importer": "two"}, "two": {"importer": "one"}})
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/evaluation/ILC-ADMISSIONS.md b/evaluation/ILC-ADMISSIONS.md
+new file mode 100644
+--- /dev/null
++++ b/evaluation/ILC-ADMISSIONS.md
+@@ -0,0 +1,26 @@
++# 核对 ILC 扫描与 C++ 后端的额外依赖
++
++WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。
++
++`ilc_admissions.py` 读取同一轮的 ILC 扫描结果和 WindAOT `--closure` 输出。它不执行应用，不改变依赖图。例中的 `project/generated/closure` 也可以换成 `--check` 报告的 `closure` 子目录。若扫描器做了多轮反馈，应让每轮闭包与该轮图单独配对。
++
++```sh
++python -B evaluation/test_ilc_admissions.py
++python -B evaluation/ilc_admissions.py --closure project/generated/closure --graph scan --out audit
++```
++
++输入应包含 `ilc.json`、`ilc-methods.tsv`、`methods.tsv`、`types.tsv`、`admissions.tsv`、`modules.tsv` 及扫描目录的 `scan.json` 和四个表。工具核对原始应用程序集的名称、MVID、SHA-256、目标平台、功能开关、图摘要与节点授权。程序集名称相同而内容不同的框架映像不能共用 MethodDef 编号。
++
++输出目录必须是新目录。三个结果文件的用途如下。
++
++- `summary.json` 分开统计首次引入的位置、阶段、对应证据和沿首条引入边汇总的条数。已通过反馈补齐的最终结果可能为零。
++- `methods.tsv` 每行代表一个后端额外需要的具体方法。保留原始模块、token、类型和方法实参，以及 `projectedOwner` 和 `projectedArguments`。共享体和宽度占位不会重复计入。
++- `roots.tsv` 按首次引入链的第一条额外方法分组，`count` 包括该方法自身。若 `callerRole` 为 `external` 或 `none`，表示不能继续沿当前应用记录追溯。首因不能证明唯一路径，不能把 `count` 当成可删除数量。
++
++## 判断边界
++
++- `gc-preinit` 必须有同一程序集、同一封闭类型的 GC 静态存储节点及其直接指向 `GCStaticsPreInitDataNode` 的边。可在 `staticNode` 和 `dataNode` 核对节点 ID。官方编译器可以在编译时执行部分初始化。如果后端没有构造等价的对象图和静态字段值，就必须继续执行初始化器。[ILC 的 GC 静态存储实现](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GCStaticsNode.cs#L19-L30)
++- `static-data` 仅说明扫描图保留了静态存储，无法从这些表证明非 GC 数据已预置。`module-initializer` 单独记录。检查实际方法、静态存储和后端独有的激活需求。[模块使用规则](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ModuleUseBasedDependencyAlgorithm.cs)
++- `tentative-instance` 和 `tentative-method` 表示图中能找到相同身份的候选符号。只有强制分配、反射与虚分派条件均得到验证后，才可考虑省略方法体。检查 `constructed` 与 `ilcConstructed`，后者仅表示扫描器构造了对应的类型描述符。[ILC 的条件实例方法规则](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/TentativeInstanceMethodNode.cs#L33-L62)
++- `different-instantiation` 表示同一 MethodDef 的其他实例在图中可执行。`same-projection` 则提示检查身份解析。二者都不授权按名称合并。
++- `unmarked-module` 表示输入模块未出现带 token 的图节点。有些由目标平台死分支引入，另一些是后端真实需求。应核对调用点和目标常量，不能按名称排除整个程序集。

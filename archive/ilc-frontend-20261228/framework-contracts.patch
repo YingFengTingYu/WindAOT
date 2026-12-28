@@ -1,0 +1,781 @@
+--- a/src/Dn2Cpp.Transpiler/IlcScanGraph.cs
++++ b/src/Dn2Cpp.Transpiler/IlcScanGraph.cs
+@@ -56,7 +56,17 @@
+     internal bool HasRole(Guid mvid, int token, string role) =>
+         _apps.TryGetValue(mvid, out var app) && app.Roles.Contains((token, role));
+ 
+-    internal static IlcScanGraph Load(string directory, IEnumerable<string> applicationPaths)
++    // A separate framework consumer can request a subset of references. These
++    // nodes never enter the verified application index or acquire its privileges.
++    internal interface IReferenceSink
++    {
++        void Register(string assembly, Guid mvid, string sha256);
++        bool Includes(string assembly);
++        void Visit(Node node);
++    }
++
++    internal static IlcScanGraph Load(string directory, IEnumerable<string> applicationPaths,
++        IReferenceSink? references = null)
+     {
+         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+         ArgumentNullException.ThrowIfNull(applicationPaths);
+@@ -67,7 +77,7 @@
+         try
+         {
+             using var json = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowDuplicateProperties = false });
+-            return new IlcScanGraph(directory, json.RootElement, applicationPaths);
++            return new IlcScanGraph(directory, json.RootElement, applicationPaths, references);
+         }
+         catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException
+             or InvalidOperationException or BadImageFormatException or DecoderFallbackException)
+@@ -76,7 +86,7 @@
+         }
+     }
+ 
+-    private IlcScanGraph(string directory, JsonElement manifest, IEnumerable<string> applicationPaths)
++    private IlcScanGraph(string directory, JsonElement manifest, IEnumerable<string> applicationPaths, IReferenceSink? references)
+     {
+         string Required(string name) => manifest.GetProperty(name).GetString() is { Length: > 0 } value
+             ? value : throw new InvalidDataException($"Missing ILC scan value '{name}'.");
+@@ -148,6 +158,10 @@
+             foreach (var mvid in modules.Keys)
+                 _apps.Add(mvid, new Index());
+ 
++            if (references is not null)
++                foreach (var (mvid, input) in inputs)
++                    if (!input.Satellite && !modules.ContainsKey(mvid))
++                        references.Register(input.Name, mvid, input.Hash);
+             var roots = new Dictionary<int, string>();
+             var pool = new Strings();
+             // Keep only bits for the non-application nodes. Conditional edges
+@@ -188,13 +202,19 @@
+                     CultureInfo.InvariantCulture, out int token) || (token & 0xffffff) == 0
+                     || !MatchesTable(row[3], token >> 24))
+                     throw new InvalidDataException($"Invalid token or role at ILC node {id}.");
+-                if (!modules.TryGetValue(mvid, out var module))
++                if (!modules.TryGetValue(mvid, out var module)
++                    && (input.Satellite || references?.Includes(input.Name) != true))
+                     return;
+-                var app = _apps[mvid];
+                 var node = new Node(id, pool.Get(row[3]), pool.Get(row[2]), input.Name, mvid, token, pool.Get(row[7]),
+                     pool.Get(row[8]), pool.Get(row[9]), pool.Get(row[11]), pool.Get(row[12]), pool.Get(row[14]),
+                     pool.Get(row[13]), row[10].IsEmpty ? 0 : Number(row[10]));
++                if (module is null)
++                {
++                    references!.Visit(node);
++                    return;
++                }
+                 module.Validate(node);
++                var app = _apps[mvid];
+                 app.Nodes.Add(node);
+                 app.Roles.Add((token, node.Role));
+                 IndexedCount++;
+@@ -341,7 +361,7 @@
+         _ => false
+     };
+ 
+-    private sealed class ModuleImage(PEReader image, MetadataReader reader)
++    internal sealed class ModuleImage(PEReader image, MetadataReader reader)
+     {
+         internal PEReader Pe { get; } = image;
+         private readonly Dictionary<TypeDefinitionHandle, string> _names = new();
+--- /dev/null
++++ b/src/Dn2Cpp.Transpiler/IlcFrameworkContracts.cs
+@@ -0,0 +1,550 @@
++using System.Collections.Immutable;
++using System.Reflection;
++using System.Reflection.Metadata;
++using System.Reflection.PortableExecutable;
++using System.Security.Cryptography;
++using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
++
++namespace Dn2Cpp;
++
++// A positive contract identifies the declaration in a separately loaded BCL.
++// Only byte-identical images can carry ECMA tokens across unchanged. Even
++// byte-identical IL streams in different images may use different token tables.
++internal sealed partial class IlcFrameworkContracts
++{
++    internal enum Status
++    {
++        ExactImage, PublicContract, UnloadedAssembly, NativeOnlyAssembly, MissingSource,
++        AssemblyIdentityMismatch, MissingType, TypeMismatch, NonPublic, MissingMember,
++        SignatureMismatch, Ambiguous, UnresolvedType, AssetSpecificMetadata, SyntheticOwner
++    }
++
++    internal enum BodyKind
++    {
++        Unmapped, NotMethod, SameImage, SameBytes, DifferentBytes, NoIL, NoSourceIL, NoTargetIL, MetadataOnly
++    }
++
++    internal sealed record Binding(IlcScanGraph.Node Node, Status Status, BodyKind Body,
++        string TargetAssembly, Guid TargetMvid, int TargetToken, string TargetOwner)
++    {
++        internal bool Matched => Status is Status.ExactImage or Status.PublicContract;
++        internal bool HasBodyEvidence => Matched && Node.Role == "body" && Node.Kind == "ScannedMethodNode"
++            && Body is BodyKind.SameImage or BodyKind.SameBytes or BodyKind.DifferentBytes
++            && !Node.HasFlag("no-il") && !Node.Flags.Contains("scan-exception=", StringComparison.Ordinal);
++    }
++
++    internal sealed record SkippedImage(string Assembly, Status Status, int NodeCount);
++    internal IlcScanGraph Graph { get; }
++    internal IReadOnlyList<Binding> Bindings => _bindings;
++    internal IReadOnlyList<SkippedImage> Skipped { get; }
++    internal IReadOnlyDictionary<Guid, string> TargetSha256 { get; }
++    private readonly List<Binding> _bindings = new();
++    private readonly Dictionary<(Guid, int), List<Binding>> _reverse = new();
++    private readonly HashSet<(Guid, int, string)> _roles = new();
++    internal IReadOnlyList<Binding> ForTarget(Guid mvid, int token) =>
++        _reverse.TryGetValue((mvid, token), out var matches) ? matches : Array.Empty<Binding>();
++    internal bool HasRole(Guid mvid, int token, string role) => _roles.Contains((mvid, token, role));
++
++    // Paths come from the caller's framework resolution, never from a scan
++    // label. Pass the original application DLLs and the active pre-diet BCL.
++    internal static IlcFrameworkContracts Load(string directory, IEnumerable<string> applicationPaths,
++        IEnumerable<string> nativeAotReferencePaths, IEnumerable<string> sharedFrameworkPaths) =>
++        new(directory, applicationPaths, nativeAotReferencePaths, sharedFrameworkPaths);
++
++    private IlcFrameworkContracts(string directory, IEnumerable<string> applications,
++        IEnumerable<string> nativeAot, IEnumerable<string> shared)
++    {
++        using var matcher = new Matcher(this, nativeAot, shared);
++        Graph = IlcScanGraph.Load(directory, applications, matcher);
++        Skipped = matcher.Skipped();
++        TargetSha256 = matcher.TargetDigests();
++    }
++
++    private void Add(Binding binding)
++    {
++        _bindings.Add(binding);
++        if (!binding.Matched) return;
++        var key = (binding.TargetMvid, binding.TargetToken);
++        if (!_reverse.TryGetValue(key, out var rows))
++            _reverse.Add(key, rows = new());
++        rows.Add(binding);
++        _roles.Add((binding.TargetMvid, binding.TargetToken, binding.Node.Role));
++    }
++
++    private readonly record struct Target(Status Status, Image? Image = null, int Token = 0,
++        BodyKind Body = BodyKind.Unmapped);
++
++    private sealed class Matcher : IlcScanGraph.IReferenceSink, IDisposable
++    {
++        private readonly IlcFrameworkContracts _result;
++        private readonly Images _source, _target;
++        private readonly Dictionary<string, (Status Reason, int Nodes)> _skipped = new(StringComparer.Ordinal);
++        private readonly Dictionary<Guid, (Image? Source, Image Target, bool Exact)> _pairs = new();
++        private readonly Dictionary<(Guid, int), Target> _definitions = new();
++
++        internal Matcher(IlcFrameworkContracts result, IEnumerable<string> native, IEnumerable<string> shared)
++        {
++            _result = result;
++            _source = new Images(native, source: true);
++            _target = new Images(shared, source: false);
++            _source.Counterpart = _target;
++            _target.Counterpart = _source;
++        }
++
++        public void Register(string assembly, Guid mvid, string sha256) => _source.Register(assembly, mvid, sha256);
++
++        public bool Includes(string assembly)
++        {
++            if (_target.HasPath(assembly)) return true;
++            var reason = MissingTarget(assembly);
++            _skipped[assembly] = (reason, _skipped.GetValueOrDefault(assembly).Nodes + 1);
++            return false;
++        }
++
++        public void Visit(IlcScanGraph.Node node)
++        {
++            if (!_pairs.TryGetValue(node.Mvid, out var pair))
++            {
++                var current = _target.Open(node.Assembly)!;
++                bool exact = _source.IsVerifiedImage(current);
++                var native = exact ? current : _source.Open(node.Assembly);
++                _pairs.Add(node.Mvid, pair = (native, current, exact));
++            }
++            if (pair.Source is not { } source)
++            {
++                _result.Add(new Binding(node, Status.MissingSource, BodyKind.Unmapped, "", default, 0, ""));
++                return;
++            }
++            source.Validation.Validate(node);
++            if (node.Owner.StartsWith("[<synthetic>]", StringComparison.Ordinal))
++            {
++                _result.Add(new Binding(node, Status.SyntheticOwner, BodyKind.Unmapped, "", default, 0, ""));
++                return;
++            }
++            var key = (node.Mvid, node.Token);
++            if (!_definitions.TryGetValue(key, out var target))
++            {
++                if (pair.Exact)
++                    target = new Target(Status.ExactImage, source, node.Token, ExactBody(source, node.Token));
++                else if (source.Identity != pair.Target.Identity)
++                    target = new Target(Status.AssemblyIdentityMismatch);
++                else
++                    target = Match(_target, source, SRME.EntityHandle(node.Token), node.Definition, node.Name);
++                _definitions.Add(key, target);
++            }
++            var image = target.Image;
++            string owner = image is null ? "" : image.Name == node.Assembly ? node.Owner
++                : "[" + image.Name + "]" + node.Owner[(node.Assembly.Length + 2)..];
++            _result.Add(new Binding(node, target.Status, target.Body,
++                image?.Name ?? "", image?.Mvid ?? default, target.Token, owner));
++        }
++
++        internal static BodyKind ExactBody(Image image, int token)
++        {
++            if ((token >> 24) != 0x06) return BodyKind.NotMethod;
++            return image.Reader.GetMethodDefinition((MethodDefinitionHandle)SRME.EntityHandle(token))
++                .RelativeVirtualAddress == 0 ? BodyKind.NoIL : BodyKind.SameImage;
++        }
++
++        internal static Target Match(Images targets, Image source, EntityHandle member, string definition, string name)
++        {
++            if (member.Kind is HandleKind.Parameter or HandleKind.CustomAttribute)
++                return new(Status.AssetSpecificMetadata);
++            if (!source.TryType(definition, out var original))
++                return new(Status.Ambiguous);
++            var destination = targets.Resolve(source.Name, definition);
++            if (destination is not { } resolved)
++                return new(Status.MissingType);
++            var (target, handle) = resolved;
++            if (!source.IsPublic(original) || !target.IsPublic(handle))
++                return new(Status.NonPublic);
++            var from = source.Reader.GetTypeDefinition(original);
++            var into = target.Reader.GetTypeDefinition(handle);
++            if (from.GetGenericParameters().Count != into.GetGenericParameters().Count
++                || source.TypeKind(from) != target.TypeKind(into))
++                return new(Status.TypeMismatch);
++            if (member.Kind == HandleKind.TypeDefinition)
++                return new(Status.PublicContract, target, SRME.GetToken(handle), BodyKind.NotMethod);
++            if (!source.IsPublic(member))
++                return new(Status.NonPublic);
++
++            var expected = source.Signature(member);
++            if (expected is null) return new(Status.UnresolvedType);
++            EntityHandle hit = default;
++            bool named = false, unresolved = false;
++            foreach (var candidate in Candidates(into, member.Kind))
++            {
++                if (!target.Named(candidate, name) || !target.IsPublic(candidate))
++                    continue;
++                named = true;
++                if (candidate.Kind == HandleKind.MethodDefinition
++                    && !SameCallingShape(source.Reader, member, target.Reader, candidate))
++                    continue;
++                string? actual = target.Signature(candidate);
++                if (actual is null) unresolved = true;
++                if (actual != expected) continue;
++                if (!hit.IsNil) return new(Status.Ambiguous);
++                hit = candidate;
++            }
++            if (hit.IsNil)
++                return new(!named ? Status.MissingMember : unresolved ? Status.UnresolvedType : Status.SignatureMismatch);
++            BodyKind body = member.Kind == HandleKind.MethodDefinition
++                ? Body(source, (MethodDefinitionHandle)member, target, (MethodDefinitionHandle)hit) : BodyKind.NotMethod;
++            return new(Status.PublicContract, target, SRME.GetToken(hit), body);
++        }
++
++        private static bool SameCallingShape(MetadataReader source, EntityHandle member, MetadataReader target, EntityHandle candidate)
++        {
++            static (byte, int, int) Header(MetadataReader reader, EntityHandle handle)
++            {
++                var method = reader.GetMethodDefinition((MethodDefinitionHandle)handle);
++                var blob = reader.GetBlobReader(method.Signature);
++                var header = blob.ReadSignatureHeader();
++                int arity = header.IsGeneric ? blob.ReadCompressedInteger() : 0;
++                return (header.RawValue, arity, blob.ReadCompressedInteger());
++            }
++            return Header(source, member) == Header(target, candidate);
++        }
++
++        private static IEnumerable<EntityHandle> Candidates(TypeDefinition owner, HandleKind kind)
++        {
++            switch (kind)
++            {
++                case HandleKind.MethodDefinition:
++                    foreach (var h in owner.GetMethods()) yield return h;
++                    break;
++                case HandleKind.FieldDefinition:
++                    foreach (var h in owner.GetFields()) yield return h;
++                    break;
++                case HandleKind.PropertyDefinition:
++                    foreach (var h in owner.GetProperties()) yield return h;
++                    break;
++                case HandleKind.EventDefinition:
++                    foreach (var h in owner.GetEvents()) yield return h;
++                    break;
++            }
++        }
++
++        private static BodyKind Body(Image source, MethodDefinitionHandle a, Image target, MethodDefinitionHandle b)
++        {
++            int left = source.Reader.GetMethodDefinition(a).RelativeVirtualAddress;
++            int right = target.Reader.GetMethodDefinition(b).RelativeVirtualAddress;
++            if (left == 0) return right == 0 ? BodyKind.NoIL : BodyKind.NoSourceIL;
++            if (right == 0) return BodyKind.NoTargetIL;
++            if (!source.Pe.IsEntireImageAvailable || !target.Pe.IsEntireImageAvailable) return BodyKind.MetadataOnly;
++            int size = source.Pe.GetMethodBody(left).Size;
++            return size == target.Pe.GetMethodBody(right).Size
++                && source.Pe.GetSectionData(left).GetContent(0, size).AsSpan()
++                    .SequenceEqual(target.Pe.GetSectionData(right).GetContent(0, size).AsSpan())
++                ? BodyKind.SameBytes : BodyKind.DifferentBytes;
++        }
++
++        internal IReadOnlyList<SkippedImage> Skipped() => _skipped.OrderBy(x => x.Key, StringComparer.Ordinal)
++            .Select(x => new SkippedImage(x.Key, x.Value.Reason, x.Value.Nodes)).ToArray();
++        internal IReadOnlyDictionary<Guid, string> TargetDigests() =>
++            _target.Loaded.ToDictionary(x => x.Mvid, x => x.Hash);
++
++        public void Dispose()
++        {
++            _target.Dispose();
++            _source.Dispose();
++        }
++    }
++
++    private sealed partial class Images : IDisposable
++    {
++        private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
++        private readonly Dictionary<string, Image> _loaded = new(StringComparer.Ordinal);
++        private readonly Dictionary<string, (Guid Mvid, string Hash)>? _expected;
++        internal IEnumerable<Image> Loaded => _loaded.Values;
++        internal Images? Counterpart { private get; set; }
++
++        // A public declaration can move to a different implementation
++        // assembly. A signature that mentions that type must follow the very
++        // same ExportedType, including a reference to the declaring type itself.
++        internal Image? SignatureScope(Image image, string name)
++        {
++            var other = Counterpart?.Open(image.Name);
++            if (other is null || other.Identity != image.Identity || !other.TryForward(name, out _))
++                return image;
++            return Counterpart!.Resolve(image.Name, name, image.Identity)?.Image;
++        }
++
++        internal Images(IEnumerable<string> paths, bool source)
++        {
++            if (source) _expected = new(StringComparer.Ordinal);
++            foreach (string path in paths)
++            {
++                string full = Path.GetFullPath(path);
++                string name = Path.GetFileNameWithoutExtension(full);
++                if (!_paths.TryAdd(name, full) && _paths[name] != full)
++                    throw new InvalidDataException($"Duplicate framework candidate '{name}'.");
++            }
++        }
++
++        internal void Register(string name, Guid mvid, string hash) => _expected!.Add(name, (mvid, hash));
++        internal bool HasPath(string name) => _paths.ContainsKey(name);
++        internal bool IsVerifiedImage(Image image) => _expected is not null
++            && _expected.TryGetValue(image.Name, out var expected) && image.Mvid == expected.Mvid
++            && image.Hash.Equals(expected.Hash, StringComparison.OrdinalIgnoreCase);
++
++        internal Image? Open(string name)
++        {
++            if (_loaded.TryGetValue(name, out var image)) return image;
++            if (_resolver is not null) return Borrow(name);
++            if (!_paths.TryGetValue(name, out string? path) || (_expected is not null && !_expected.ContainsKey(name)))
++                return null;
++            var file = File.OpenRead(path);
++            PEReader? pe = null;
++            try
++            {
++                string hash = Convert.ToHexString(SHA256.HashData(file));
++                file.Position = 0;
++                pe = new PEReader(file);
++                image = new Image(this, pe, hash);
++                if (image.Name != name || (_expected is not null && !IsVerifiedImage(image)))
++                    throw new InvalidDataException($"Incorrect ILC framework asset '{name}'.");
++                _loaded.Add(name, image);
++                return image;
++            }
++            catch
++            {
++                pe?.Dispose();
++                file.Dispose();
++                throw;
++            }
++        }
++
++        // Follow only ExportedType forwarders in explicitly supplied assemblies.
++        // No name-only probing across the loaded module set is permissible.
++        internal (Image Image, TypeDefinitionHandle Type)? Resolve(string assembly, string name,
++            string? expectedIdentity = null)
++        {
++            // The live resolver has no path list. Track only visited
++            // forwarders so direct resolutions need no auxiliary storage.
++            HashSet<string>? forwarded = null;
++            while (true)
++            {
++                var image = Open(assembly);
++                if (image == null || expectedIdentity is not null && image.Identity != expectedIdentity)
++                    return null;
++                if (image.TryType(name, out var type)) return (image, type);
++                if (!image.TryForward(name, out var forward)
++                    || !(forwarded ??= new(StringComparer.Ordinal)).Add(assembly)) return null;
++                assembly = forward.Name!;
++                expectedIdentity = forward.FullName;
++            }
++        }
++
++        public void Dispose()
++        {
++            if (_resolver is null)
++                foreach (var image in _loaded.Values) image.Pe.Dispose();
++        }
++    }
++
++    private sealed class Image
++    {
++        internal readonly PEReader Pe;
++        internal readonly MetadataReader Reader;
++        internal readonly string Name, Identity;
++        private string? _hash;
++        internal string Hash => _hash ??= ImageDigest(Pe);
++        internal readonly Guid Mvid;
++        private IlcScanGraph.ModuleImage? _validation;
++        internal IlcScanGraph.ModuleImage Validation => _validation ??= new(Pe, Reader);
++        private readonly Dictionary<string, TypeDefinitionHandle> _types = new(StringComparer.Ordinal);
++        private readonly Dictionary<string, AssemblyName?> _forwarders = new(StringComparer.Ordinal);
++        private readonly Dictionary<EntityHandle, string?> _signatures = new();
++        private readonly ContractSignature _provider;
++
++        internal Image(Images universe, PEReader pe, string? hash)
++        {
++            Pe = pe;
++            _hash = hash;
++            Reader = pe.GetMetadataReader();
++            var assembly = Reader.GetAssemblyDefinition();
++            Name = Reader.GetString(assembly.Name);
++            Identity = assembly.GetAssemblyName().FullName;
++            Mvid = Reader.GetGuid(Reader.GetModuleDefinition().Mvid);
++            _provider = new ContractSignature(universe, this);
++            foreach (var type in Reader.TypeDefinitions)
++            {
++                string name = RawSignatureProvider.TypeDefinitionName(Reader, type);
++                if (!_types.TryAdd(name, type)) _types[name] = default;
++            }
++            foreach (var handle in Reader.ExportedTypes)
++            {
++                var root = Reader.GetExportedType(handle);
++                while (root.Implementation.Kind == HandleKind.ExportedType)
++                    root = Reader.GetExportedType((ExportedTypeHandle)root.Implementation);
++                if (!root.IsForwarder || root.Implementation.Kind != HandleKind.AssemblyReference) continue;
++                var reference = Reader.GetAssemblyReference((AssemblyReferenceHandle)root.Implementation);
++                string name = RawTypeIdentity.FromExport(Reader, handle, Name).Name;
++                if (!_forwarders.TryAdd(name, reference.GetAssemblyName())) _forwarders[name] = null;
++            }
++        }
++
++        internal bool TryType(string name, out TypeDefinitionHandle type) =>
++            _types.TryGetValue(name, out type) && !type.IsNil;
++
++        internal bool TryForward(string name, out AssemblyName forward)
++        {
++            forward = null!;
++            if (_types.ContainsKey(name)) return false;
++            int nested = name.IndexOf('+');
++            if (!_forwarders.TryGetValue(name, out var target) && nested > 0)
++                _forwarders.TryGetValue(name[..nested], out target);
++            if (target == null) return false;
++            forward = target;
++            return true;
++        }
++
++        internal string TypeKind(TypeDefinition definition)
++        {
++            if ((definition.Attributes & TypeAttributes.Interface) != 0) return "interface";
++            var parent = RawTypeIdentity.FromType(Reader, definition.BaseType, Name);
++            return parent.Name is "System.Enum" or "System.ValueType" or "System.MulticastDelegate" ? parent.Name : "class";
++        }
++
++        internal bool IsPublic(TypeDefinitionHandle type)
++        {
++            while (!type.IsNil)
++            {
++                var row = Reader.GetTypeDefinition(type);
++                var visibility = row.Attributes & TypeAttributes.VisibilityMask;
++                type = row.GetDeclaringType();
++                if (visibility != (type.IsNil ? TypeAttributes.Public : TypeAttributes.NestedPublic))
++                    return false;
++            }
++            return true;
++        }
++
++        private bool PublicMethod(MethodDefinitionHandle method) => !method.IsNil
++            && (Reader.GetMethodDefinition(method).Attributes & MethodAttributes.MemberAccessMask) == MethodAttributes.Public;
++
++        internal bool IsPublic(EntityHandle member)
++        {
++            switch (member.Kind)
++            {
++                case HandleKind.MethodDefinition:
++                    return PublicMethod((MethodDefinitionHandle)member);
++                case HandleKind.FieldDefinition:
++                    return (Reader.GetFieldDefinition((FieldDefinitionHandle)member).Attributes & FieldAttributes.FieldAccessMask)
++                        == FieldAttributes.Public;
++                case HandleKind.PropertyDefinition:
++                    var p = Reader.GetPropertyDefinition((PropertyDefinitionHandle)member).GetAccessors();
++                    return PublicMethod(p.Getter) || PublicMethod(p.Setter);
++                case HandleKind.EventDefinition:
++                    var e = Reader.GetEventDefinition((EventDefinitionHandle)member).GetAccessors();
++                    return PublicMethod(e.Adder) || PublicMethod(e.Remover);
++                default:
++                    return false;
++            }
++        }
++
++        internal bool Named(EntityHandle member, string name) => Reader.StringComparer.Equals(member.Kind switch
++        {
++            HandleKind.MethodDefinition => Reader.GetMethodDefinition((MethodDefinitionHandle)member).Name,
++            HandleKind.FieldDefinition => Reader.GetFieldDefinition((FieldDefinitionHandle)member).Name,
++            HandleKind.PropertyDefinition => Reader.GetPropertyDefinition((PropertyDefinitionHandle)member).Name,
++            HandleKind.EventDefinition => Reader.GetEventDefinition((EventDefinitionHandle)member).Name,
++            _ => throw new BadImageFormatException("Invalid contract member.")
++        }, name);
++
++        internal string? Signature(EntityHandle member)
++        {
++            if (_signatures.TryGetValue(member, out string? signature)) return signature;
++            _provider.Unresolved = false;
++            switch (member.Kind)
++            {
++                case HandleKind.MethodDefinition:
++                    var method = Reader.GetMethodDefinition((MethodDefinitionHandle)member);
++                    signature = RawSignatureProvider.DefinitionSignature(method.DecodeSignature(_provider, null));
++                    break;
++                case HandleKind.FieldDefinition:
++                    var field = Reader.GetFieldDefinition((FieldDefinitionHandle)member);
++                    signature = (field.Attributes & (FieldAttributes.Static | FieldAttributes.Literal))
++                        + ":" + field.DecodeSignature(_provider, null);
++                    break;
++                case HandleKind.PropertyDefinition:
++                    var property = Reader.GetPropertyDefinition((PropertyDefinitionHandle)member);
++                    var accessors = property.GetAccessors();
++                    signature = (PublicMethod(accessors.Getter) ? "get:" : "") + (PublicMethod(accessors.Setter) ? "set:" : "")
++                        + RawSignatureProvider.DefinitionSignature(property.DecodeSignature(_provider, null));
++                    break;
++                case HandleKind.EventDefinition:
++                    var evt = Reader.GetEventDefinition((EventDefinitionHandle)member);
++                    var methods = evt.GetAccessors();
++                    signature = (PublicMethod(methods.Adder) ? "add:" : "") + (PublicMethod(methods.Remover) ? "remove:" : "")
++                        + _provider.Type(evt.Type);
++                    break;
++                default:
++                    return null;
++            }
++            if (_provider.Unresolved) signature = null;
++            _signatures.Add(member, signature);
++            return signature;
++        }
++    }
++
++    // Use WindAOT's definition grammar for arity, header, sentinel, function
++    // pointers, array bounds and custom modifiers. Replace a TypeRef scope
++    // only when its forwarding chain resolves to a verified definition.
++    private sealed class ContractSignature(Images universe, Image owner) : ISignatureTypeProvider<string, object?>
++    {
++        private static RawSignatureProvider Raw => RawSignatureProvider.Definition;
++        internal bool Unresolved;
++        internal string Type(EntityHandle handle) => handle.Kind switch
++        {
++            HandleKind.TypeDefinition => GetTypeFromDefinition(owner.Reader, (TypeDefinitionHandle)handle, 0),
++            HandleKind.TypeReference => GetTypeFromReference(owner.Reader, (TypeReferenceHandle)handle, 0),
++            HandleKind.TypeSpecification => GetTypeFromSpecification(owner.Reader, null, (TypeSpecificationHandle)handle, 0),
++            _ => Missing()
++        };
++
++        private string Missing()
++        {
++            Unresolved = true;
++            return "";
++        }
++
++        private string Qualified(byte kind, Image image, string name) =>
++            universe.SignatureScope(image, name) is { } scope
++                ? kind + "[" + scope.Identity + "]" + name : Missing();
++
++        public string GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle type, byte kind) =>
++            Qualified(kind, owner, RawSignatureProvider.TypeDefinitionName(reader, type));
++
++        public string GetTypeFromReference(MetadataReader reader, TypeReferenceHandle type, byte kind)
++        {
++            var (assembly, name) = RawTypeIdentity.FromType(reader, type, owner.Name);
++            var scope = reader.GetTypeReference(type).ResolutionScope;
++            while (scope.Kind == HandleKind.TypeReference)
++                scope = reader.GetTypeReference((TypeReferenceHandle)scope).ResolutionScope;
++            string expected;
++            if (scope.Kind == HandleKind.AssemblyReference)
++                expected = reader.GetAssemblyReference((AssemblyReferenceHandle)scope).GetAssemblyName().FullName;
++            else if (scope.Kind == HandleKind.ModuleDefinition)
++                expected = owner.Identity;
++            else return Missing();
++            var definition = universe.Resolve(assembly, name, expected);
++            return definition is { } resolved ? Qualified(kind, resolved.Image, name) : Missing();
++        }
++
++        public string GetTypeFromSpecification(MetadataReader reader, object? context, TypeSpecificationHandle type, byte kind) =>
++            reader.GetTypeSpecification(type).DecodeSignature(this, context);
++        public string GetPrimitiveType(PrimitiveTypeCode code) => Raw.GetPrimitiveType(code);
++        public string GetGenericMethodParameter(object? context, int index) => Raw.GetGenericMethodParameter(context, index);
++        public string GetGenericTypeParameter(object? context, int index) => Raw.GetGenericTypeParameter(context, index);
++        public string GetArrayType(string element, ArrayShape shape) => Raw.GetArrayType(element, shape);
++        public string GetGenericInstantiation(string generic, ImmutableArray<string> arguments) =>
++            Raw.GetGenericInstantiation(generic, arguments);
++        public string GetFunctionPointerType(MethodSignature<string> signature) => Raw.GetFunctionPointerType(signature);
++        public string GetSZArrayType(string element) => Raw.GetSZArrayType(element);
++        public string GetPointerType(string element) => Raw.GetPointerType(element);
++        public string GetByReferenceType(string element) => Raw.GetByReferenceType(element);
++        public string GetPinnedType(string element) => Raw.GetPinnedType(element);
++        public string GetModifiedType(string modifier, string type, bool required) => Raw.GetModifiedType(modifier, type, required);
++    }
++}
+--- /dev/null
++++ b/src/Dn2Cpp.Transpiler/IlcFrameworkContracts.Live.cs
+@@ -0,0 +1,144 @@
++using System.Reflection.Metadata;
++using System.Reflection.PortableExecutable;
++using System.Security.Cryptography;
++using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
++
++namespace Dn2Cpp;
++
++internal sealed partial class IlcFrameworkContracts
++{
++    // A declaration match never proves a particular instantiation or a live body.
++    // The ILC consumer keeps the marked MethodDesc, node kind and import status.
++    internal readonly record struct MethodMatch(Guid TargetMvid, MethodDefinitionHandle Target,
++        Status Status, BodyKind Body, string TargetAssembly)
++    {
++        internal int TargetToken => Target.IsNil ? 0 : SRME.GetToken(Target);
++        internal bool Matched => !Target.IsNil && Status is Status.ExactImage or Status.PublicContract;
++        internal bool HasManagedBody => Matched && Body is BodyKind.SameImage or BodyKind.SameBytes or BodyKind.DifferentBytes;
++    }
++
++    /// <summary>
++    /// One binder per pair of fixed ILC and backend module sets. Both callbacks
++    /// return borrowed framework readers by assembly simple name, or null for
++    /// an absent module. They must not resolve by scanning unrelated assemblies.
++    /// Dispose the readers in their owners after the last call to Resolve.
++    /// </summary>
++    internal sealed class LiveBinder
++    {
++        private readonly Images _source, _target;
++        private readonly Dictionary<PEReader, Pair> _pairs = new(ReferenceEqualityComparer.Instance);
++        private readonly Dictionary<(PEReader, MethodDefinitionHandle), MethodMatch> _methods = new();
++        private readonly object _gate = new();
++
++        private readonly record struct Pair(Image? Native, Image? Backend, Status Status);
++
++        internal LiveBinder(Func<string, PEReader?> nativeAot, Func<string, PEReader?> backend)
++        {
++            ArgumentNullException.ThrowIfNull(nativeAot);
++            ArgumentNullException.ThrowIfNull(backend);
++            _source = new Images(nativeAot);
++            _target = new Images(backend);
++            _source.Counterpart = _target;
++            _target.Counterpart = _source;
++        }
++
++        internal MethodMatch Resolve(PEReader scannedImage, MethodDefinitionHandle token)
++        {
++            ArgumentNullException.ThrowIfNull(scannedImage);
++            lock (_gate)
++            {
++                var key = (scannedImage, token);
++                if (_methods.TryGetValue(key, out var cached)) return cached;
++                var reader = scannedImage.GetMetadataReader();
++                if (token.IsNil || SRME.GetRowNumber(token) > reader.MethodDefinitions.Count)
++                    throw new InvalidDataException("Invalid ILC MethodDef handle.");
++                if (!_pairs.TryGetValue(scannedImage, out var pair))
++                    _pairs.Add(scannedImage, pair = Bind(scannedImage, reader));
++                MethodMatch value;
++                if (pair.Status == Status.ExactImage)
++                {
++                    var target = pair.Backend!;
++                    value = new(target.Mvid, token, pair.Status, Matcher.ExactBody(target, SRME.GetToken(token)), target.Name);
++                }
++                else if (pair.Status == Status.PublicContract)
++                {
++                    var method = reader.GetMethodDefinition(token);
++                    var mapped = Matcher.Match(_target, pair.Native!, token,
++                        RawSignatureProvider.TypeDefinitionName(reader, method.GetDeclaringType()), reader.GetString(method.Name));
++                    value = mapped.Image is { } image
++                        ? new(image.Mvid, (MethodDefinitionHandle)SRME.EntityHandle(mapped.Token), mapped.Status, mapped.Body, image.Name)
++                        : Missing(mapped.Status);
++                }
++                else value = Missing(pair.Status);
++                _methods.Add(key, value);
++                return value;
++            }
++
++            static MethodMatch Missing(Status reason) => new(default, default, reason, BodyKind.Unmapped, "");
++        }
++
++        private Pair Bind(PEReader scannedImage, MetadataReader reader)
++        {
++            if (!reader.IsAssembly) return new(null, null, Status.MissingSource);
++            string name = reader.GetString(reader.GetAssemblyDefinition().Name);
++            var target = _target.Open(name);
++            if (target is null) return new(null, null, MissingTarget(name));
++            var native = _source.Open(name);
++            if (native is null) return new(null, null, Status.MissingSource);
++
++            // A second handle over the same bytes is valid. A different
++            // scope with the same name or a recycled MVID must not be trusted.
++            if (!ReferenceEquals(native.Pe, scannedImage)
++                && (reader.GetGuid(reader.GetModuleDefinition().Mvid) != native.Mvid
++                    || native.Hash.Length == 0 || native.Hash != ImageDigest(scannedImage)))
++                throw new InvalidDataException($"The ILC image does not match the registered framework '{name}'.");
++            if (native.Identity != target.Identity)
++                return new(null, null, Status.AssemblyIdentityMismatch);
++            bool exact = native.Mvid == target.Mvid && native.Hash.Length != 0 && native.Hash == target.Hash;
++            return new(native, target, exact ? Status.ExactImage : Status.PublicContract);
++        }
++    }
++
++    private sealed partial class Images
++    {
++        private readonly Func<string, PEReader?>? _resolver;
++        private readonly HashSet<string> _missing = new(StringComparer.Ordinal);
++        internal Images(Func<string, PEReader?> resolver) => _resolver = resolver;
++
++        private Image? Borrow(string name)
++        {
++            if (_missing.Contains(name)) return null;
++            if (_resolver!(name) is not { } pe)
++            {
++                _missing.Add(name);
++                return null;
++            }
++            var image = new Image(this, pe, null);
++            if (image.Name != name)
++                throw new InvalidDataException($"Framework resolver returned '{image.Name}' for '{name}'.");
++            _loaded.Add(name, image);
++            return image;
++        }
++    }
++
++    private static Status MissingTarget(string name) => name is "System.Private.Reflection.Execution"
++        or "System.Private.TypeLoader" or "System.Private.StackTraceMetadata"
++            ? Status.NativeOnlyAssembly : Status.UnloadedAssembly;
++
++    // Only matching MVIDs need a digest for token reuse. Do not allocate
++    // a second copy of the image or interpret a mapped image as file bytes.
++    private static string ImageDigest(PEReader pe)
++    {
++        if (!pe.IsEntireImageAvailable || pe.IsLoadedImage) return "";
++        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
++        var reader = pe.GetEntireImage().GetReader();
++        var block = new byte[65536];
++        while (reader.RemainingBytes > 0)
++        {
++            int size = Math.Min(reader.RemainingBytes, block.Length);
++            reader.ReadBytes(size, block, 0);
++            hash.AppendData(block, 0, size);
++        }
++        return Convert.ToHexString(hash.GetHashAndReset());
++    }
++}

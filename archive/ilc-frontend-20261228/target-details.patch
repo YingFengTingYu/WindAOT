@@ -1,0 +1,245 @@
+--- a/evaluation/IlcObserver/Build-Observer.ps1
++++ b/evaluation/IlcObserver/Build-Observer.ps1
+@@ -114,6 +114,8 @@
+     'string outputFilePath = Get(_command.OutputFilePath);' = @'
+ string scanOnly = Get(_command.WindScanDirectory);
+             string backendRoots = Get(_command.WindScanRoots);
++            if (scanOnly != null && Get(_command.TargetArchitecture)?.StartsWith("ppc64", StringComparison.OrdinalIgnoreCase) == true)
++                throw new CommandLineException("The pinned .NET 11 ILC has no PowerPC64 target, endian or ELF ABI model. Use the portable frontend for this target.");
+             if (backendRoots != null && scanOnly == null)
+                 throw new CommandLineException("--wind-scan-roots requires --wind-scan-only.");
+             if (scanOnly != null && (Get(_command.MultiFile) || Get(_command.NoScanner)
+@@ -134,9 +136,8 @@
+                 if (scanOnly != null)
+                 {
+                     bool all = Get(_command.GenerateFullScanDgmlLog);
+-                    export = new WindScan(scanOnly, targetOS.ToString(), targetArchitecture.ToString(), all,
+-                        featureSwitches, typeSystemContext.InputFilePaths, typeSystemContext.ReferenceFilePaths,
+-                        Get(_command.SatelliteFilePaths));
++                    export = new WindScan(scanOnly, typeSystemContext, all, featureSwitches,
++                        Get(_command.SatelliteFilePaths), Get(_command.RuntimeKnobs));
+                     if (backendRoots != null)
+                         compilationRoots.Add(export.AdditionalRoots(typeSystemContext, backendRoots, supportsReflection));
+                     scannerBuilder.UseDependencyTracking(LiveReceiver != null && !SaveScanGraph
+@@ -154,7 +155,7 @@
+                 }
+ '@
+ }
+-Copy-Item -LiteralPath "$PSScriptRoot/NodeIdentities.cs","$PSScriptRoot/SharedStrings.cs","$PSScriptRoot/WindScan.cs","$PSScriptRoot/WindScan.Roots.cs",
++Copy-Item -LiteralPath "$PSScriptRoot/NodeIdentities.cs","$PSScriptRoot/SharedStrings.cs","$PSScriptRoot/WindScan.cs","$PSScriptRoot/WindScan.Roots.cs","$PSScriptRoot/WindScan.Target.cs",
+     "$PSScriptRoot/WindScan.Live.cs","$PSScriptRoot/WindScan.Frontend.cs" -Destination $dest
+ $contract = (Resolve-Path -LiteralPath "$PSScriptRoot/../../src/WindAOT.IlcContracts").ProviderPath
+ $null = New-Item -ItemType Directory -Path "$dest/contract"
+@@ -193,6 +194,7 @@
+     <Compile Include="$(MSBuildThisFileDirectory)SharedStrings.cs" />
+     <Compile Include="$(MSBuildThisFileDirectory)WindScan.cs" />
+     <Compile Include="$(MSBuildThisFileDirectory)WindScan.Roots.cs" />
++    <Compile Include="$(MSBuildThisFileDirectory)WindScan.Target.cs" />
+     <Compile Include="$(MSBuildThisFileDirectory)WindScan.Live.cs" />
+   </ItemGroup>
+   <ItemGroup Condition="'$(MSBuildProjectName)' == 'ILCompiler'">
+@@ -230,6 +232,7 @@
+     analysis = (Get-FileHash "$dest/out/ilc/ILCompiler.Compiler.dll").Hash
+     scan = (Get-FileHash "$dest/WindScan.cs").Hash
+     roots = (Get-FileHash "$dest/WindScan.Roots.cs").Hash
++    target = (Get-FileHash "$dest/WindScan.Target.cs").Hash
+     frontend = (Get-FileHash "$dest/WindScan.Frontend.cs").Hash
+     live = (Get-FileHash "$dest/WindScan.Live.cs").Hash
+     liveSchema = 1
+@@ -254,6 +257,7 @@
+     $hash.scanSchema = 1
+     $hash.backendRootSchema = 2
+     $hash.satelliteInputs = $true
++    $hash.targetSchema = 1
+     $hash.files = $files
+     $hash | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$Directory/build.json" -Encoding utf8NoBOM
+ }
+--- a/evaluation/IlcObserver/WindScan.cs
++++ b/evaluation/IlcObserver/WindScan.cs
+@@ -21,29 +21,32 @@
+ {
+     private readonly string _directory;
+     private readonly string _os, _architecture;
++    private readonly VerifiedTarget _target;
+     private readonly bool _all;
+     private readonly SortedDictionary<string, bool> _paths = new(StringComparer.OrdinalIgnoreCase);
+     private readonly string[] _inputs;
+     private readonly Dictionary<string, Satellite> _satellites = new(StringComparer.OrdinalIgnoreCase);
+     private readonly SortedDictionary<string, bool> _features;
+ 
+-    public WindScan(string directory, string os, string architecture, bool all, Dictionary<string, bool> features,
+-        IReadOnlyDictionary<string, string> inputs, IReadOnlyDictionary<string, string> references,
+-        IEnumerable<string> satellites)
++    public WindScan(string directory, CompilerTypeSystemContext context, bool all, Dictionary<string, bool> features,
++        IEnumerable<string> satellites, string[] runtimeKnobs)
+     {
+         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
+         _directory = Path.GetFullPath(directory);
+         if (Path.Exists(_directory))
+             throw new IOException($"Choose a new scan directory: {_directory}");
+-        _os = os;
+-        _architecture = architecture;
++        _target = VerifyTarget(context, runtimeKnobs);
++        _os = _target.OS;
++        _architecture = _target.Arch;
+         _all = all;
+         _features = new(features, StringComparer.Ordinal);
+-        foreach (string path in references.Values)
++        foreach (string path in context.ReferenceFilePaths.Values)
+             _paths[Path.GetFullPath(path)] = false;
+-        foreach (string path in inputs.Values)
++        foreach (string path in context.InputFilePaths.Values)
+             _paths[Path.GetFullPath(path)] = true;
+         _inputs = DescribeInputs();
++        if (!_inputs.Any(row => row.StartsWith($"System.Private.CoreLib\t{_target.CoreLibMvid:D}\t", StringComparison.Ordinal)))
++            throw new InvalidDataException("The bound CoreLib is not in the scanner input set.");
+         foreach (string satellite in satellites)
+         {
+             string path = Path.GetFullPath(satellite);
+@@ -259,6 +262,7 @@
+         {
+             schema = 1, stage = "scan", runtime = "ee358105ac01d75539f3b08a5afd8230664af4ff",
+             tracking = _all ? "all" : "first", targetOS = _os, targetArchitecture = _architecture,
++            targetDetails = _target.Receipt,
+             features = _features, backendRootsSha256 = _rootFileHash, files
+         }, new JsonSerializerOptions { WriteIndented = true }));
+     }
+--- /dev/null
++++ b/evaluation/IlcObserver/WindScan.Target.cs
+@@ -0,0 +1,136 @@
++// Verify the target selected by NativeAOT against the actual target CoreLib.
++// Do not infer ISA, ABI or byte order from the host process or PE Machine:
++// the IL-only .NET 11 NativeAOT packs use I386 even for ARM and x64.
++using System;
++using System.Buffers.Binary;
++using System.IO;
++using System.Reflection;
++using System.Reflection.Metadata;
++using System.Reflection.Metadata.Ecma335;
++using System.Reflection.PortableExecutable;
++using Internal.TypeSystem;
++using Internal.TypeSystem.Ecma;
++using Architecture = System.Runtime.InteropServices.Architecture;
++
++namespace ILCompiler;
++
++public sealed partial class WindScan
++{
++    public sealed record VerifiedTarget(string OS, string Arch, TargetAbi Abi, int PointerSize,
++        bool IsLittleEndian, int MaximumAlignment, int DefaultPackingSize, bool SupportsAlign8,
++        bool SupportsRelativePointers, int MinimumCodeAlignment, int CodeDelta,
++        Architecture ProcessArchitecture, Guid CoreLibMvid)
++    {
++        internal object Receipt => new
++        {
++            schema = 1, abi = Abi.ToString(), pointerSize = PointerSize, isLittleEndian = IsLittleEndian,
++            maximumAlignment = MaximumAlignment, defaultPackingSize = DefaultPackingSize,
++            supportsAlign8 = SupportsAlign8, supportsRelativePointers = SupportsRelativePointers,
++            minimumCodeAlignment = MinimumCodeAlignment, codeDelta = CodeDelta,
++            processArchitecture = (int)ProcessArchitecture, coreLibMvid = CoreLibMvid.ToString("D")
++        };
++    }
++
++    public static VerifiedTarget VerifyTarget(CompilerTypeSystemContext context, string[] runtimeKnobs = null)
++    {
++        var target = context.Target;
++        var arch = target.Architecture;
++        var os = target.OperatingSystem;
++        Architecture expected = (os, arch) switch
++        {
++            (TargetOS.Windows, TargetArchitecture.X86) => Architecture.X86,
++            (TargetOS.Linux, TargetArchitecture.ARM) => Architecture.Arm,
++            (TargetOS.Windows or TargetOS.Linux or TargetOS.OSX, TargetArchitecture.X64) => Architecture.X64,
++            (TargetOS.Windows or TargetOS.Linux or TargetOS.OSX, TargetArchitecture.ARM64) => Architecture.Arm64,
++            _ => throw new NotSupportedException($"Unverified ILC scan target {os}/{arch}.")
++        };
++        if (target.Abi != TargetAbi.NativeAot)
++            throw new NotSupportedException($"Unverified ILC scan ABI {target.Abi} for {os}/{arch}.");
++        if (runtimeKnobs != null)
++        {
++            const string key = "RUNTIME_IDENTIFIER=";
++            string platform = os == TargetOS.Windows ? "win" : os == TargetOS.OSX ? "osx" : "linux";
++            string cpu = arch.ToString().ToLowerInvariant();
++            foreach (string knob in runtimeKnobs)
++                if (knob.StartsWith(key, StringComparison.OrdinalIgnoreCase)
++                    && knob != key + platform + "-" + cpu
++                    && !(os == TargetOS.Linux && knob == key + "linux-musl-" + cpu))
++                    throw new InvalidDataException($"The runtime identifier does not match {os}/{arch}.");
++        }
++        if (context.SystemModule is not EcmaModule core
++            || core.PEReader.PEHeaders.CorHeader is not { } header || (header.Flags & CorFlags.ILOnly) == 0)
++            throw new InvalidDataException("A target-specific IL-only NativeAOT CoreLib is required.");
++        var reader = core.MetadataReader;
++        var assembly = reader.GetAssemblyDefinition();
++        if (!reader.StringComparer.Equals(assembly.Name, "System.Private.CoreLib") || assembly.Version.Major != 11)
++            throw new InvalidDataException("Expected .NET 11 System.Private.CoreLib.");
++
++        // Only the audited targets above have matching little-endian layouts.
++        // BitConverter's initializer is the target pack's statement of byte
++        // order. TargetDetails itself does not have an endianness property.
++        var constants = new SystemConstants(core);
++        int size = constants.Read("System", "IntPtr", "get_Size");
++        int process = constants.Read("System.Runtime.InteropServices", "RuntimeInformation", "get_ProcessArchitecture");
++        bool little = constants.IsLittleEndian();
++        if (size != target.PointerSize || process != (int)expected || !little
++            || constants.Read("System", "OperatingSystem", "IsWindows") != (os == TargetOS.Windows ? 1 : 0)
++            || constants.Read("System", "OperatingSystem", "IsLinux") != (os == TargetOS.Linux ? 1 : 0)
++            || constants.Read("System", "OperatingSystem", "IsMacOS") != (os == TargetOS.OSX ? 1 : 0))
++            throw new InvalidDataException($"NativeAOT CoreLib does not match {os}/{arch}/{target.Abi} " +
++                $"(pointer size {size}, process architecture {process}, little endian {little}).");
++        return new VerifiedTarget(os.ToString(), arch.ToString(), target.Abi, target.PointerSize, little,
++            target.MaximumAlignment, target.DefaultPackingSize, target.SupportsAlign8, target.SupportsRelativePointers,
++            target.MinimumCodeAlignment, target.CodeDelta, expected, reader.GetGuid(reader.GetModuleDefinition().Mvid));
++    }
++
++    private sealed class SystemConstants(EcmaModule core)
++    {
++        private readonly MetadataReader _reader = core.MetadataReader;
++
++        private (TypeDefinitionHandle, byte[]) Body(string ns, string owner, string name)
++        {
++            foreach (var h in _reader.TypeDefinitions)
++            {
++                var type = _reader.GetTypeDefinition(h);
++                if (!_reader.StringComparer.Equals(type.Name, owner)
++                    || !_reader.StringComparer.Equals(type.Namespace, ns) || !type.GetDeclaringType().IsNil)
++                    continue;
++                foreach (var m in type.GetMethods())
++                {
++                    var method = _reader.GetMethodDefinition(m);
++                    if (_reader.StringComparer.Equals(method.Name, name) && (method.Attributes & MethodAttributes.Static) != 0
++                        && method.RelativeVirtualAddress != 0 && method.GetGenericParameters().Count == 0)
++                        return (h, core.PEReader.GetMethodBody(method.RelativeVirtualAddress).GetILBytes());
++                }
++                break;
++            }
++            throw new InvalidDataException($"Missing target CoreLib member {ns}.{owner}.{name}.");
++        }
++
++        public int Read(string ns, string owner, string name)
++        {
++            var (_, il) = Body(ns, owner, name);
++            if (il is [>= 0x16 and <= 0x1e, 0x2a]) return il[0] - 0x16; // ldc.i4.0 ... ldc.i4.8, ret
++            if (il is [0x1f, var b, 0x2a]) return (sbyte)b;
++            if (il is [0x20, _, _, _, _, 0x2a]) return BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(1));
++            throw new InvalidDataException($"Expected a target constant in {ns}.{owner}.{name}.");
++        }
++
++        public bool IsLittleEndian()
++        {
++            var (owner, il) = Body("System", "BitConverter", ".cctor");
++            if (il is [0x16 or 0x17, 0x80, _, _, _, _, 0x2a])
++            {
++                int token = BinaryPrimitives.ReadInt32LittleEndian(il.AsSpan(2));
++                if (MetadataTokens.EntityHandle(token).Kind == HandleKind.FieldDefinition)
++                {
++                    var field = _reader.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(token));
++                    if (field.GetDeclaringType() == owner && _reader.StringComparer.Equals(field.Name, "IsLittleEndian")
++                        && (field.Attributes & FieldAttributes.Static) != 0 && _reader.GetBlobBytes(field.Signature) is [6, 2])
++                        return il[0] == 0x17;
++                }
++            }
++            throw new InvalidDataException("Cannot verify target CoreLib BitConverter.IsLittleEndian.");
++        }
++    }
++}
