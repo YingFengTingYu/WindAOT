@@ -7,6 +7,12 @@ internal class Model
     private int Offset(int number) => words.Count + number;
 }
 
+internal struct Value
+{
+    public int Number;
+    public Value(int n) => Number = n;
+}
+
 internal static class Program
 {
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "Offset")]
@@ -22,6 +28,16 @@ internal static class Program
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "words")]
     private static extern ref List<string> WrongOwner([UnsafeAccessorType("Model, OtherModule")] object target);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "Number")]
+    private static extern ref int CopyReceiver(Value target);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "Number")]
+    private static extern ref uint WrongValueField(ref Value target);
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "words")]
+    private static extern ref List<string> ByRefClass(ref Model target);
+
+    private static void Copy() => Console.WriteLine(CopyReceiver(new Value(1)));
+    private static void TypeMismatch() { Value v = new(2); Console.WriteLine(WrongValueField(ref v)); }
+    private static void Reference() { Model m = null!; Console.WriteLine(ByRefClass(ref m).Count); }
     private static void Result() => Console.WriteLine(WrongResult(null!, 1));
     private static void Argument() => Console.WriteLine(WrongArgument(null!, 1));
     private static void Static() => Console.WriteLine(WrongStatic(null!, 1));
@@ -37,5 +53,8 @@ internal static class Program
         Constructor();
         Field();
         Owner();
+        Copy();
+        TypeMismatch();
+        Reference();
     }
 }

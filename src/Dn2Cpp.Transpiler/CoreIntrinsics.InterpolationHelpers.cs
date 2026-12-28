@@ -41,7 +41,7 @@ internal static partial class CoreIntrinsics
     internal static bool IsInterpolationStaticHelperName(string name) =>
         name is "HasCustomFormatter" or "GetDefaultLength";
 
-    // These field-free static bodies do not use the intrinsic handler's layout.
+    // Check the exact CoreLib helpers referenced from other formatting types.
     internal static bool IsInterpolationStaticHelper(MethodInfo method)
     {
         var cls = method.DeclaringClass;

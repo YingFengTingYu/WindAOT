@@ -73,6 +73,14 @@ internal static partial class UnsafeAccessorBinding
         if (result == null) return null;
         if (!constructor) ownerSig = sig;
         var code = (SignatureTypeCode)ownerSig.ReadByte();
+        // A struct instance field requires an addressable receiver. Do not
+        // accept a copy of the value, a byref to a class, or a named marker.
+        bool valueReceiver = field && marker == null && code == SignatureTypeCode.ByReference;
+        if (valueReceiver)
+        {
+            code = (SignatureTypeCode)ownerSig.ReadByte();
+            if ((byte)code != (byte)SignatureTypeKind.ValueType) return null;
+        }
         (TModule Module, TypeDefinitionHandle Type)? type;
         if (marker != null)
         {
@@ -84,7 +92,7 @@ internal static partial class UnsafeAccessorBinding
         else if (code == SignatureTypeCode.Object && !constructor)
             type = findOwner("System.Private.CoreLib", "System.Object");
         else if ((byte)code == (byte)SignatureTypeKind.Class ||
-            (constructor && (byte)code == (byte)SignatureTypeKind.ValueType))
+            ((constructor || valueReceiver) && (byte)code == (byte)SignatureTypeKind.ValueType))
             type = resolve(source, ownerSig.ReadTypeHandle(), true);
         else return null;
         var expected = (byte)code == (byte)SignatureTypeKind.ValueType ? TypeShape.Value : TypeShape.Reference;

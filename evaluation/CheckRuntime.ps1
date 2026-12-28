@@ -89,7 +89,15 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($blocks.Count -or !$result.Count) { throw 'Incomplete context layout.' }
         return $result
     }
-    if ($Name -eq 'ReceiverLookups') {
+    if ($Name -eq 'Accessors') {
+        # Field aliases, ordinary interpolation and both string.Create overloads
+        # must agree on a single handler representation across all units.
+        if (!(Select-String -LiteralPath $header -SimpleMatch 'struct t_System_Runtime_CompilerServices_DefaultInterpolatedStringHandler' -Quiet) -or
+            (Select-String -Path "$generated/generated.h","$generated/generated*.cpp" -Pattern '\bDn2CppISB\b|\bdn2cpp_isb_' -Quiet)) {
+            throw 'Expected only the CoreLib interpolation handler layout.'
+        }
+        $counts.managedInterpolation = $true
+    } elseif ($Name -eq 'ReceiverLookups') {
         $owners = @{}
         foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
             if ($type.definition -like 'Receivers.*') { $owners[$type.id] = $type.definition }

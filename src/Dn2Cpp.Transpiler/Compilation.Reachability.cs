@@ -7452,23 +7452,6 @@ internal sealed partial class Compilation
                             string specName = MethodSpecMethodName(module, fms);
                             if (IsMinMaxThrow(specOwner, specName))
                                 ReachMinMaxBoundFormatting(fms.DecodeSignature(SigProvider, m.Context).ToArray());
-                            if (specOwner == "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler"
-                                && specName == "AppendFormatted"
-                                && fms.DecodeSignature(SigProvider, m.Context).ToArray() is [{ Kind: TypeKind.Class, Class: { } fc }, ..]
-                                && EnsureShape(fc).IsValueType)
-                            {
-                                // AppendFormatted<T> invokes a struct's IFormattable
-                                // implementation directly even without a format string.
-                                if (InterpolationFormatter(fc) is { } formatter)
-                                    ReachEntered(formatter);
-                                else
-                                {
-                                    if (EffectiveToString(fc) is { } fts)
-                                        ReachEntered(fts);
-                                    if (EffectiveToStringFormat(fc) is { } ftsf)
-                                        ReachEntered(ftsf);
-                                }
-                            }
                             // string.Join<T>(sep, IEnumerable<T>) / Concat<T>(IEnumerable<T>)
                             // and StringBuilder.AppendJoin<T> over an operand not statically
                             // an array or a List<T> emit an interface-enumeration loop, not an

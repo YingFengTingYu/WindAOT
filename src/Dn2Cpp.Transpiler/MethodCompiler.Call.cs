@@ -5147,7 +5147,7 @@ internal sealed partial class MethodCompiler
             // object::ToString`. The receiver is a managed pointer to the struct;
             // call the struct's own override on it (ReachConstrainedImpl already
             // pulled the impl into the tree). A struct with no override falls
-            // through (rare; its default name-formatting is not modelled).
+            // through to the boxed ValueType.ToString path below.
             case "ToString" when c is { Kind: TypeKind.Class, Class: { IsValueType: true } vc }
                 && Compilation.EffectiveToString(vc) is { } tsImpl
                 && IsObjectShapedConstrained(handle, name):
@@ -5202,9 +5202,15 @@ internal sealed partial class MethodCompiler
             // overload lowers to a constrained. callvirt too but carries extra args, and
             // popping just the receiver would corrupt the stack (same guard as the enum
             // arm).
-            case "ToString" when c is { Kind: TypeKind.Class, Class: { IsValueType: true, IsByRefLike: false } }
+            case "ToString" when c is { Kind: TypeKind.Class, Class: { IsValueType: true, IsByRefLike: false } valueType }
                 && IsObjectShapedConstrained(handle, name):
             {
+                // A bodyless override still occupies the virtual slot. Boxing it
+                // here would silently use ValueType.ToString and print its name.
+                if (valueType.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(valueType.FullName)
+                    && Comp.ObjectVirtualMetadataTarget(valueType, "ToString") is { Rva: 0 } declared
+                    && declared.DeclaringClass == valueType)
+                    throw new NotSupportedException($"Constrained call to {valueType.FullName}.ToString() has no managed body");
                 var receiver = Pop(); // managed pointer to the constrained struct
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_object_tostring_virtual({BoxedConstrainedReceiver(c, receiver)})");
                 return true;

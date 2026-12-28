@@ -25,7 +25,7 @@ foreach ($name in 'Interpolation','MissingOverride') {
     dotnet $tool "$out/$name/$name.dll" @flags --check --report "$out/report-$name"
     if ($LASTEXITCODE -ne [int]($name -eq 'MissingOverride')) { throw "Wrong check result for $name" }
 }
-if (!(Select-String "$out/report-MissingOverride/s0-gaps.tsv" -SimpleMatch "hole of type 'ExternalValue'")) {
+if (!(Select-String "$out/report-MissingOverride/s0-gaps.tsv" -SimpleMatch "ExternalValue.ToString() has no managed body")) {
     throw 'Expected a missing override diagnostic'
 }
 $dll = "$out/Interpolation/Interpolation.dll"

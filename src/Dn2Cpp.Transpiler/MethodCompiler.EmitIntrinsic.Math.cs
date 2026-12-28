@@ -779,26 +779,6 @@ internal sealed partial class MethodCompiler
         return $"(uint64_t)({uc})({val.Expr})";
     }
 
-    /// <summary>Appends an unaligned hole without a format straight to the handler's
-    /// buffer, or returns false when the type only formats into a string.</summary>
-    private bool TryEmitDirectHoleAppend(StackEntry self, TypeDesc t, StackEntry val)
-    {
-        if (t.Kind != TypeKind.Primitive)
-            return false;
-        string call;
-        if (t.Primitive == PrimitiveTypeCode.Char)
-            call = $"char((Dn2CppISB*)({self.Expr}), (char16_t)({val.Expr}))";
-        else if (IntegralHoleInfo(t.Primitive) is (int byteWidth, bool isSigned))
-        {
-            TaintIfCanonical(t, "enum-interpolation");
-            call = $"{(isSigned ? "int" : "uint")}((Dn2CppISB*)({self.Expr}), {WidenIntegralHole(val, byteWidth, isSigned)})";
-        }
-        else
-            return false;
-        Emit($"dn2cpp_isb_append_{call};");
-        return true;
-    }
-
     /// <summary>Precedes the body of StringBuilder's <c>AppendFormatted&lt;T&gt;(T)</c>, whose interface
     /// tests box a char or integer only to format it into a string. A handler with a provider
     /// keeps the body: user code can see when the provider is asked, even for a positive value.</summary>

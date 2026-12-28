@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 
 internal sealed class Model
@@ -28,6 +30,20 @@ internal sealed class Storage
 {
     private Model[] entries = [];
     internal Model First() => entries[0];
+}
+
+internal struct Counter
+{
+    private int value;
+    public Counter(int n) => value = n;
+    public readonly int Value => value;
+}
+
+internal ref struct Window
+{
+    private Span<char> chars;
+    public Window(Span<char> data) => chars = data;
+    public readonly char First => chars[0];
 }
 
 internal static class Program
@@ -62,8 +78,85 @@ internal static class Program
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "MemberwiseClone")]
     private static extern object Clone(object value);
 
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "value")]
+    private static extern ref int Count(ref Counter value);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "chars")]
+    private static extern ref Span<char> Chars(ref Window value);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_pos")]
+    private static extern ref int Position(ref DefaultInterpolatedStringHandler handler);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_arrayToReturnToPool")]
+    private static extern ref char[]? Owner(ref DefaultInterpolatedStringHandler handler);
+
+    private sealed class Formatter : IFormatProvider, ICustomFormatter
+    {
+        public object? GetFormat(Type? type) => type == typeof(ICustomFormatter) ? this : null;
+        public string Format(string? format, object? arg, IFormatProvider? provider) =>
+            ReferenceEquals(provider, this) ? format + "/" + arg : throw new InvalidOperationException();
+    }
+
+    private static void ValueFields()
+    {
+        var counter = new Counter(5);
+        var copy = counter;
+        ref int value = ref Count(ref counter);
+        value += 3;
+        Console.WriteLine(counter.Value == 8 && copy.Value == 5);
+
+        Span<char> storage = stackalloc char[3];
+        var window = new Window(storage);
+        Chars(ref window)[0] = 'A';
+        Console.WriteLine(window.First == 'A' && storage[0] == 'A');
+
+        var stack = new DefaultInterpolatedStringHandler(0, 1, null, storage);
+        stack.AppendLiteral("AB");
+        Console.WriteLine(Owner(ref stack) == null && storage[1] == 'B');
+        Position(ref stack) = 1;
+        stack.AppendFormatted(9);
+        Console.WriteLine(stack.ToStringAndClear());
+        Console.WriteLine(Owner(ref stack) == null && Position(ref stack) == 0);
+
+        // Detach the rented array, let the handler grow it, then transfer
+        // ownership of the *replacement* through the original field reference.
+        char[] first = ArrayPool<char>.Shared.Rent(16);
+        var h = new DefaultInterpolatedStringHandler(0, 1, CultureInfo.InvariantCulture, first);
+        ref char[]? owner = ref Owner(ref h);
+        ref int position = ref Position(ref h);
+        owner = first;
+        h.AppendLiteral("xy");
+        Console.WriteLine(position == 2 && first[0] == 'x' && first[1] == 'y');
+        int length = first.Length;
+        h.AppendLiteral(new string('z', length));
+        GC.Collect();
+        Console.WriteLine(!ReferenceEquals(first, owner) && position == length + 2);
+        position = 2;
+        h.AppendFormatted(7, "D4");
+        char[] last = owner!;
+        owner = null;
+        Console.WriteLine(new string(last, 0, position));
+        Console.WriteLine(h.ToStringAndClear());
+        Console.WriteLine(owner == null && position == 0);
+        ArrayPool<char>.Shared.Return(last);
+
+        var ordinary = new DefaultInterpolatedStringHandler(2, 0);
+        Console.WriteLine(Owner(ref ordinary) is not null);
+        ordinary.AppendLiteral("OK");
+        Console.WriteLine(ordinary.ToStringAndClear());
+        Console.WriteLine(Owner(ref ordinary) == null && Position(ref ordinary) == 0);
+        Console.WriteLine($"plain={counter.Value:D2}");
+        Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"value={counter.Value:D2}"));
+        Console.WriteLine(string.Create(new Formatter(), storage, $"custom={counter.Value:X2}"));
+        Console.WriteLine(storage.TryWrite($"{counter.Value:X2}", out int written));
+        Console.WriteLine(new string(storage[..written]));
+        Console.WriteLine(storage.TryWrite($"too long {counter.Value}", out written));
+        Console.WriteLine(written);
+    }
+
     private static void Main()
     {
+        ValueFields();
         var model = Make(41);
         Console.WriteLine(MakeItem(1234567890123).Value);
         var storage = new Storage();

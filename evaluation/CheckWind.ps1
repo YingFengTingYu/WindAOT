@@ -56,8 +56,16 @@ if (!(Test-Path "$Out/check/s0-bodies.tsv") -or
     !(Select-String -Path "$Out/rejected/s0-gaps.tsv" -SimpleMatch 'GetObject')) { throw 'Missing report evidence.' }
 Invoke-WindCheck 'no-output' @($bad,'--check') 1
 Invoke-WindCheck 'signature' @("$Out/AccessorMismatch/AccessorMismatch.dll",'--check','--report',"$Out/signature") 1
-foreach ($part in 'WrongResult','WrongArgument','WrongStatic','WrongConstructor','WrongField','WrongOwner') {
+foreach ($part in 'WrongResult','WrongArgument','WrongStatic','WrongConstructor','WrongField','WrongOwner',
+        'CopyReceiver','WrongValueField','ByRefClass') {
     if (!(Select-String -LiteralPath "$Out/signature/s0-gaps.tsv" -SimpleMatch -Pattern $part)) { throw "Missed $part" }
+}
+$missingOverride = "$Out/MissingOverride"
+& dotnet build "$PSScriptRoot/ILStack/MissingOverride" -c Release -m:1 -p:NuGetAudit=false -o $missingOverride *> "$Out/missing-override.log"
+if ($LASTEXITCODE) { throw 'Cannot build the external override probe.' }
+Invoke-WindCheck 'missing-body' @("$missingOverride/MissingOverride.dll",'--check','--report',"$Out/missing-body") 1
+if (!(Select-String -LiteralPath "$Out/missing-body/s0-gaps.tsv" -SimpleMatch 'ExternalValue.ToString() has no managed body' -Quiet)) {
+    throw 'Constrained calls must diagnose a missing ToString override.'
 }
 Invoke-WindCheck 'invalid' @($dll,'--jobs','0') 2
 Invoke-WindCheck 'trim-invalid' @($dll,'--reflection-trim-level','automatic') 2

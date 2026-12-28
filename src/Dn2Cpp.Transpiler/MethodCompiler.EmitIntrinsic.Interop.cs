@@ -2364,6 +2364,25 @@ internal sealed partial class MethodCompiler
             $"{fn}({string.Join(", ", args.Select(a => Cast(a, "Dn2CppString*")))})");
     }
 
+    // The non-generic Unsafe block operations have the cpblk/initblk stack shape.
+    // Both unaligned variants use the same byte-wise operations.
+    private bool TryEmitUnsafeBlock(string name)
+    {
+        switch (name)
+        {
+            case "CopyBlock":
+            case "CopyBlockUnaligned":
+                EmitCopyBlock();
+                return true;
+            case "InitBlock":
+            case "InitBlockUnaligned":
+                EmitInitBlock(barrier: true);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>System.Buffer.BlockCopy(Array src, int srcOffset, Array dst, int dstOffset,
     /// int count) — a byte-granular block move — Buffer.ByteLength(Array), the extent it
     /// bounds itself by, and Buffer.Get/SetByte, one byte of it. Their real bodies reach the

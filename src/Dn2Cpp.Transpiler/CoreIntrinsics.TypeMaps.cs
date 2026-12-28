@@ -477,10 +477,6 @@ internal static class CoreIntrinsicTypeMaps
         // (Try)SetResult/SetException/SetCanceled are exactly-once transitions on
         // it. Its real body is the TPL promise plumbing we don't model.
         "System.Threading.Tasks.TaskCompletionSource",
-        // The interpolated string handler the compiler lowers $"..." to. Its
-        // real body reaches Buffer.Memmove (InternalCall), so it is modeled by
-        // a hand-written runtime struct and intrinsics instead.
-        "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler",
         // Task.Yield()'s awaitable + its nested awaiter (an empty value type with
         // a bare "YieldAwaiter" full name). Modeled as the stateless
         // Dn2CppYieldAwaiter; awaiting it always suspends and reschedules on the
@@ -874,10 +870,6 @@ internal static class CoreIntrinsicTypeMaps
         // reference; get_Default yields a non-null per-T synthetic singleton and
         // Equals/GetHashCode lower to type-specialized ops at the call site.
         ["System.Collections.Generic.EqualityComparer"] = "Dn2CppObject*",
-        // DefaultInterpolatedStringHandler: the compiler lowers $"..." to this
-        // value type. Its real body reaches Buffer.Memmove (InternalCall), so
-        // we model it as a runtime growable UTF-16 buffer.
-        ["System.Runtime.CompilerServices.DefaultInterpolatedStringHandler"] = "Dn2CppISB",
         // Task.Yield()'s awaitable and its nested awaiter both lower to the same
         // stateless value type. "YieldAwaiter" is the bare (namespace-less) name
         // of the nested awaiter, matching how nested TypeRefs decode here.

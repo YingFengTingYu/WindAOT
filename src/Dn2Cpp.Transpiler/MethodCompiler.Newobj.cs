@@ -1858,15 +1858,6 @@ internal sealed partial class MethodCompiler
                 $"dn2cpp_dependenthandle_alloc((Dn2CppObject*)({target.Expr}), (Dn2CppObject*)({dependent.Expr}))");
             return;
         }
-        // In a try block Roslyn may construct the handler via newobj instead
-        // of calling its constructor on the address of a local.
-        if (NewobjTypeName(handle) == "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler"
-            && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
-        {
-            var dsig = DecodeCtorSignature(handle);
-            Push(StackKind.Struct, "Dn2CppISB", PopInterpolationHandlerCtor(dsig.ParameterTypes.Length, out _));
-            return;
-        }
         if (NewobjTypeName(handle) is { } headerType && headerType is "System.Object" or "System.Threading.Lock")
         {
             EmitHeaderOnlyObject(headerType);

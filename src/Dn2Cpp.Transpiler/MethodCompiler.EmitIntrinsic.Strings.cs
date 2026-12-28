@@ -255,6 +255,23 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            // The CoreLib overload materializes and clears the caller's handler,
+            // including any array rented after the initial span filled up.
+            case ("System.String", "Create") when !sig.Header.IsInstance && sig.ReturnType.IsString
+                && sig.GenericParameterCount == 0 && sig.ParameterTypes.Length is 2 or 3
+                && sig.ParameterTypes[^1] is { Kind: TypeKind.ByRef, Element.Class: {
+                    Module.AssemblyName: "System.Private.CoreLib",
+                    FullName: "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler" } }:
+            {
+                var target = Comp.ReachStringStaticMethod(name, args =>
+                    args.Length == sig.ParameterTypes.Length
+                    && args.Zip(sig.ParameterTypes).All(pair => Compilation.SameTypeArg(pair.First, pair.Second)));
+                if (target is null)
+                    throw new NotSupportedException("String.Create requires the matching CoreLib handler overload");
+                EmitManagedCall(target, isCallvirt: false);
+                return true;
+            }
+
             case ("System.String", "Concat") when sig.ParameterTypes.Length is >= 2 and <= 4
                                                   && sig.ParameterTypes.All(t => t.IsString):
             {

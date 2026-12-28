@@ -1881,40 +1881,6 @@ internal sealed partial class MethodCompiler
             return;
         }
 
-        // DefaultInterpolatedStringHandler.AppendFormatted<T>(T, [int alignment],
-        // [string format]) — the generic overload for value-type holes. Format
-        // the value (honoring the `:fmt` specifier) by closed type argument, then
-        // append it padded to the `,N` alignment ( inc1 holes; inc2 adds the
-        // alignment/format components).
-        if (declType == "System.Runtime.CompilerServices.DefaultInterpolatedStringHandler"
-            && name == "AppendFormatted")
-        {
-            var msig = MethodSpecSig(msh, methodArgs);
-
-            // The optional args follow T as either (int alignment), (string
-            // format), or (int alignment, string format). Pop them in reverse.
-            var pts = msig.ParameterTypes;
-            string formatExpr = "nullptr";
-            string? alignExpr = null;
-            if (pts.Length == 3)
-            {
-                formatExpr = Cast(Pop(), "Dn2CppString*"); // format (string)
-                alignExpr = Pop().Expr;                    // alignment (int)
-            }
-            else if (pts.Length == 2)
-            {
-                if (pts[1].IsString)
-                    formatExpr = Cast(Pop(), "Dn2CppString*");
-                else
-                    alignExpr = Pop().Expr;
-            }
-            var val = Pop();
-            var self = Pop(); // managed pointer to the handler
-
-            EmitFormattedInterpolationHole(self, methodArgs[0], val, formatExpr, alignExpr);
-            return;
-        }
-
         // Task.WhenAll<TResult>(Task<TResult>[]) -> Task<TResult[]> that completes
         // once every input task completes (or faults with the first input fault).
         // The cooperative scheduler joins them; the result element kind selects how

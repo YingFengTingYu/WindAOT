@@ -59,8 +59,9 @@ internal static class AbiContract
     /// 18 = exception Source and throwing assembly references.
     /// 19 = metadata root version in assembly registry entries.
     /// 20 = DateTimeFormatInfo uses its managed CoreLib instance layout.
+    /// 21 = DefaultInterpolatedStringHandler uses the CoreLib ref struct.
     /// Bump on any future layout-mapping change.</summary>
-    public const int LayoutPolicyVersion = 20;
+    public const int LayoutPolicyVersion = 21;
 
     /// <summary>Serializes canonical contract v1 over the emitted classes. The
     /// serialization is symbolic — type names and base chains, layout

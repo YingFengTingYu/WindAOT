@@ -192,6 +192,12 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 使用默认调度器的 `ContinueWith` 可以在完成前序任务的线程上执行请求了 `ExecuteSynchronously` 的延续。已注册的延续遵守前序任务的 `RunContinuationsAsynchronously` 选项。运行库限制同步嵌套深度，普通线程上超出限制的工作交给队列处理。`TaskContracts` 验证注册线程不主动取任务时的交付、嵌套等待和深层延续。
 
+### 插值字符串和字段引用
+
+`DefaultInterpolatedStringHandler` 使用 CoreLib 的字段布局和方法体。`string.Create` 的两个处理器重载也使用原始 IL。传入的栈缓冲区、扩容时租借的数组和当前写入位置由同一份处理器状态管理。`UnsafeAccessor` 对结构体实例字段要求按引用传入接收者，并校验字段类型。`Accessors` 覆盖字段别名、缓冲区扩容、数组归还、自定义格式化和普通插值混用。
+
+热更新布局策略版本已升至 21。请同时重新生成宿主和更新包，以保持处理器布局一致。
+
 ### 执行上下文
 
 `ExecutionContext.Capture`、`Run`、`Restore`、流动抑制和 `AsyncLocal<T>` 的映射与通知使用 CoreLib 的 IL。运行时在创建委托任务、注册延续、启动线程和提交工作项时记录相应的上下文。`ConfigureAwait(false)` 可以改变恢复任务的位置，`AsyncLocal<T>` 的值仍然随异步方法恢复。线程池和取消注册的 `Unsafe` 入口不主动捕获调用方的执行上下文。

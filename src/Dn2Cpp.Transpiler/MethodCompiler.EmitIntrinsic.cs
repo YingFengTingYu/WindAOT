@@ -191,6 +191,7 @@ internal sealed partial class MethodCompiler
         // System.Buffer's byte-granular surface (BlockCopy / ByteLength / Get/SetByte)
         // lowers to the dn2cpp_buffer_* helpers over one byte extent.
         (["System.Buffer"], static (mc, _, n, sig) => mc.TryEmitBufferIntrinsic(n, sig)),
+        (["System.Runtime.CompilerServices.Unsafe"], static (mc, _, n, _) => mc.TryEmitUnsafeBlock(n)),
         // The mmap subset: factory / view-accessor / SafeMemoryMappedViewHandle
         // non-generic members (the generic Read/Write<T> forms route through
         // TranslateGenericIntrinsic).
@@ -257,7 +258,6 @@ internal sealed partial class MethodCompiler
         static (mc, dt, n, sig) => mc.TryEmitConvertIntrinsic(dt, n, sig),
         static (mc, dt, n, sig) => mc.TryEmitBuildersTasksIntrinsic(dt, n, sig),
         static (mc, dt, n, sig) => mc.TryEmitAwaitersTasksIntrinsic(dt, n, sig),
-        static (mc, dt, n, sig) => mc.TryEmitInterpStringIntrinsic(dt, n, sig),
     ];
 
     /// <summary><see cref="s_intrinsicProbeChain"/> grouped by key, each group in chain
