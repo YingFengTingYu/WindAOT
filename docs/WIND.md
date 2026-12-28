@@ -92,6 +92,8 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 ### 取消、等待和并行枚举
 
+`CancellationToken.WaitHandle` 按需创建手动重置事件。首次请求取消时，`CancelAsync` 先更新令牌并发出信号，再把待执行的回调交给线程池。没有回调或已经请求过取消时返回缓存的已完成任务。尚未领取的回调仍然可以注销。对执行中的回调，其他线程上的 `Dispose` 会等待回调结束。回调中的异常由返回的任务报告。可用 `CancellationEvents`、`CancellationSend` 和 `CancellationSendRace` 核对时序、异常和同步上下文。
+
 `SemaphoreSlim`、`ManualResetEventSlim` 和 `CountdownEvent` 使用目标框架提供的托管类型和方法。异步等待者、信号量许可、超时与取消的顺序由原始 IL 决定。底层的 `Lock` 与 `Monitor` 即使作用在同一个对象上，也分别维护所有权和等待队列。等待后会重新取得锁并恢复递归深度。运行时的争用计数记录首次获取失败后进入等待路径的次数。
 
 `Parallel.ForEachAsync` 从 `System.Threading.Tasks.Parallel` 加载，包括同步源和异步源对应的枚举循环。自定义调度器的 `MaximumConcurrencyLevel` 通过虚调用取得。转换时需要对应的框架程序集。请保留自动引用，或显式传入依赖。

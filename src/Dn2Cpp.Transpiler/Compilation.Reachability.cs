@@ -7524,7 +7524,8 @@ internal sealed partial class Compilation
                         if (insn.OpCode == ILOpCode.Call
                             && TaskCombinatorEnumerableElement(module, handle, m.Context) is { } tc)
                             ReachTaskCombinatorEnumeration(tc);
-                        if (insn.OpCode is ILOpCode.Call or ILOpCode.Ldftn)
+                        if (insn.OpCode is ILOpCode.Call or ILOpCode.Ldftn
+                            || insn.OpCode == ILOpCode.Callvirt && CallTargetMethodName(module, handle) == "CancelAsync")
                             NoteCompletedTaskRuntimeType(module, handle);
                         // A program touching CancellationTokenSource / CancellationToken
                         // can produce a CANCELED task / ThrowIfCancellationRequested,

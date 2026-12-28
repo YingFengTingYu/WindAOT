@@ -503,10 +503,20 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_cts_cancel((Dn2CppCancelSource*)({s.Expr}), {throwOnFirstException});");
                 return true;
             }
+            case ("System.Threading.CancellationTokenSource", "CancelAsync") when sig.Header.IsInstance
+                && sig.ParameterTypes.Length == 0 && sig.ReturnType.Class?.FullName == "System.Threading.Tasks.Task":
+            {
+                var site = _callSiteToken == 0 ? Method.Handle : SRME.EntityHandle(_callSiteToken);
+                Comp.RequireCompletedTaskAccessor(Module, site);
+                var source = Pop();
+                Push(StackKind.Ref, "Dn2CppTask*", $"dn2cpp_cts_cancel_async((Dn2CppCancelSource*)({source.Expr}), "
+                    + $"{TaskTypeInfo(sig.ReturnType)}, {Compilation.CompletedTaskAccessor}())");
+                return true;
+            }
             case ("System.Threading.CancellationTokenSource", "get_Token"):
             {
                 var s = Pop();
-                Push(StackKind.Struct, "Dn2CppCancelToken", $"Dn2CppCancelToken{{ (Dn2CppCancelSource*)({s.Expr}) }}");
+                Push(StackKind.Struct, "Dn2CppCancelToken", $"dn2cpp_cts_token((Dn2CppCancelSource*)({s.Expr}))");
                 return true;
             }
             case ("System.Threading.CancellationTokenSource", "get_IsCancellationRequested"):
@@ -587,6 +597,14 @@ internal sealed partial class MethodCompiler
             case ("System.Threading.CancellationToken", "get_None"):
                 Push(StackKind.Struct, "Dn2CppCancelToken", "Dn2CppCancelToken{ nullptr }");
                 return true;
+            case ("System.Threading.CancellationToken", "get_WaitHandle") when sig.Header.IsInstance
+                && sig.ParameterTypes.Length == 0 && sig.ReturnType.Class?.FullName == "System.Threading.WaitHandle":
+            {
+                _c.NoteIntrinsicInterfaces("System.Threading.WaitHandle");
+                var token = Pop();
+                Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_cts_wait_handle(((Dn2CppCancelToken*)({token.Expr}))->source)");
+                return true;
+            }
             case ("System.Threading.CancellationToken", "get_IsCancellationRequested"):
             {
                 var t = Pop();

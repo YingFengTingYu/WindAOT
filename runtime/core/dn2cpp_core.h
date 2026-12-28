@@ -9582,10 +9582,11 @@ struct Dn2CppCancelReg;
 struct Dn2CppCancelSource : Dn2CppObject
 {
     std::atomic<int32_t> canceled; // set once, under that mutex; polls read it without
-    int32_t disposed;          // Dispose() ran: any pending CancelAfter timer is dead
+    std::atomic<int32_t> disposed; // read by Token and checked under the registration lock
     int32_t timerLive;         // a CancelAfter timer thread is running for this source
     int64_t timerDueNs;        // its deadline (steady_clock ns since epoch); 0 = disarmed
     Dn2CppCancelReg* regs;     // LIFO list of delay-task + callback registrations
+    Dn2CppObject* waitHandle;  // lazy ManualResetEvent, protected by the registration lock
 };
 // A CancellationToken value: just a (possibly null) pointer to its source.
 struct Dn2CppCancelToken
@@ -9617,6 +9618,9 @@ Dn2CppCancelSource* dn2cpp_cts_canceled();  // a pre-canceled source (new Cancel
 Dn2CppCancelSource* dn2cpp_cts_link2(Dn2CppCancelSource* a, Dn2CppCancelSource* b);
 Dn2CppCancelSource* dn2cpp_cts_link_array(Dn2CppArrayN* tokens);
 void dn2cpp_cts_cancel(Dn2CppCancelSource* src, bool throwOnFirstException = false);
+Dn2CppCancelToken dn2cpp_cts_token(Dn2CppCancelSource* src);
+Dn2CppObject* dn2cpp_cts_wait_handle(Dn2CppCancelSource* src);
+Dn2CppTask* dn2cpp_cts_cancel_async(Dn2CppCancelSource* src, const Dn2CppTypeInfo* taskType, Dn2CppTask* completed);
 // CancellationTokenSource.CancelAfter(delay): cancel `src` after `ms` milliseconds on the
 // source's timer thread — at most one exists per source, so a second CancelAfter
 // RESCHEDULES rather than arming a second cancel (real .NET's `_timer.Change`). ms == 0

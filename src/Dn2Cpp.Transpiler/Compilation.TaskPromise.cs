@@ -22,20 +22,25 @@ internal sealed partial class Compilation
             HandleKind.MemberReference => reader.GetMemberReference((MemberReferenceHandle)handle).Name,
             _ => default,
         };
-        if (name.IsNil || !reader.StringComparer.Equals(name, "get_CompletedTask")
+        bool cancellation = !name.IsNil && reader.StringComparer.Equals(name, "CancelAsync");
+        if (name.IsNil || !(cancellation || reader.StringComparer.Equals(name, "get_CompletedTask"))
             || DeclaringDefinitionOf(caller, handle) is not ({ AssemblyName: "System.Private.CoreLib" } corelib, var owner))
             return null;
         var definition = corelib.Reader.GetTypeDefinition(owner);
         var names = corelib.Reader.StringComparer;
-        if (!names.Equals(definition.Namespace, "System.Threading.Tasks")
-            || !(names.Equals(definition.Name, "Task") || names.Equals(definition.Name, "Task`1")))
+        if (cancellation
+            ? !names.Equals(definition.Namespace, "System.Threading") || !names.Equals(definition.Name, "CancellationTokenSource")
+            : !names.Equals(definition.Namespace, "System.Threading.Tasks")
+              || !(names.Equals(definition.Name, "Task") || names.Equals(definition.Name, "Task`1")))
             return null;
         var sig = handle.Kind == HandleKind.MethodDefinition
             ? reader.GetMethodDefinition((MethodDefinitionHandle)handle).DecodeSignature(RawSignatureProvider.Instance, null)
             : reader.GetMemberReference((MemberReferenceHandle)handle).DecodeMethodSignature(RawSignatureProvider.Instance, null);
-        if (sig.Header.RawValue != 0 || sig.GenericParameterCount != 0 || sig.ParameterTypes.Length != 0
+        if (sig.Header.RawValue != (cancellation ? 0x20 : 0) || sig.GenericParameterCount != 0 || sig.ParameterTypes.Length != 0
             || sig.ReturnType != "System.Threading.Tasks.Task")
-            throw new CompletedTaskContractException("CoreLib Task.CompletedTask requires its static parameterless Task getter.");
+            throw new CompletedTaskContractException(cancellation
+                ? "CoreLib CancellationTokenSource.CancelAsync requires its parameterless Task signature."
+                : "CoreLib Task.CompletedTask requires its static parameterless Task getter.");
         return corelib;
     }
 
