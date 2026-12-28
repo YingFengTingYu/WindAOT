@@ -14,7 +14,8 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parent
-CASES = ("RuntimePlatform", "UnalignedVariants", "Utf8Words", "ProcessEnvironment", "MappedOpenExisting", "UnixWaitHandles", "UnixConsole",
+CASES = ("RuntimePlatform", "UnalignedVariants", "Utf8Words", "LoadMessages", "ProcessEnvironment",
+         "MappedOpenExisting", "UnixWaitHandles", "UnixConsole",
          "UnixLibrary", "UnixProcess", "UnixSockets")
 
 
@@ -135,6 +136,11 @@ def probe(options, name, version, runtime):
             check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference)
         if name == "UnixWaitHandles":
             named_waits(directory, modes)
+        elif name == "LoadMessages":
+            # The CoreCLR loader uses platform-specific HRESULT descriptions.
+            # Require the native toolchains to agree on the full message text.
+            native = check_run(directory, "NativeAOT-messages", [*modes["NativeAOT"], "--messages"])
+            check_run(directory, "WindAOT-messages", [*modes["WindAOT"], "--messages"], native)
     require(digest(app) == before, f"Input changed for {name}")
     print("PASS", name, before, flush=True)
     return runtime or build / "dn2cpp-targets.cmake", {

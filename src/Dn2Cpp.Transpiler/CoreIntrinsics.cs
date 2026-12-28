@@ -147,12 +147,6 @@ internal static partial class CoreIntrinsics
         [("System.IO.Stream", "BeginWriteInternal")] = BoundedVerdict.Silent,
         [("System.IO.Stream", "BeginEndReadAsync")] = BoundedVerdict.Silent,
         [("System.IO.Stream", "BeginEndWriteAsync")] = BoundedVerdict.Silent,
-        // The lazy message builder FileNotFoundException/FileLoadException.SetMessageField
-        // falls to in its `else` arm. Its body reaches the GetFileLoadExceptionMessage /
-        // GetMessageForHR VM QCalls. Runtime-dead for any FileNotFoundException constructed
-        // WITH a message (the `_message == null` guard short-circuits SetMessageField), so
-        // the trap at the call site is unreachable in practice.
-        [("System.IO.FileLoadException", "FormatFileLoadExceptionMessage")] = BoundedVerdict.Silent,
         // TypeLoadException's public constructors likewise initialize Exception._message
         // before its override calls SetMessageField. Only the VM-only private constructor
         // can reach this QCall, and dn2cpp raises the type through dn2cpp_exception_new.

@@ -309,6 +309,7 @@ internal enum InterceptEmitArm
     NativeIntegerParseBody,
     InvariantCompareInfoInitializerBody,
     CultureCollationBody,
+    FileLoadMessageBody,
     StringRawByteReferenceBody,
     UnsupportedAlignedDefaultBody,
     /// <summary>A synthesized System.Enum instance ToString/GetTypeCode body —
@@ -5021,6 +5022,17 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.BodyReplace, InterceptEmitArm.CultureCollationBody,
         typeGate: "System.Globalization.CompareInfo", extra: static m => IsCollationSpanMethod(m, core: true));
 
+    // Preserve the constructors and lazy message logic in CoreLib. Only the
+    // formatter that needs CoreCLR's private loader and HRESULT QCalls changes.
+    public static readonly MethodDefIntercept BrFileLoadMessage = new(
+        InterceptCutKind.BodyReplace, InterceptEmitArm.FileLoadMessageBody,
+        typeGate: "System.IO.FileLoadException", nameGate: "FormatFileLoadExceptionMessage",
+        extra: static m => m.Module.AssemblyName == "System.Private.CoreLib" && m.DeclaringClass.Module == m.Module
+            && !m.Handle.IsNil && !m.IsSynthetic && m.IsStatic && m.Rva != 0 && m.PInvoke is null
+            && m.Signature.Header.RawValue == 0 && m.Signature.GenericParameterCount == 0
+            && m.Signature.ReturnType.IsString && m.Signature.ParameterTypes is
+                [{ IsString: true }, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]);
+
     /// <summary>CompareInfo instances use the synthetic invariant representation from
     /// CultureInfo.CompareInfo; deserialization preserves it without creating ICU state.</summary>
     public static readonly NameKeyedIntercept BrInvariantCompareInfoCallback = new(
@@ -5032,6 +5044,7 @@ internal static partial class CoreIntrinsics
     internal static bool IsCommonBodyReplacement(MethodInfo m) =>
         BrInvariantCompareInfoInitializer.Matches(m)
         || BrCultureCollation.Matches(m)
+        || BrFileLoadMessage.Matches(m)
         || BrPrimitiveBigMul.Matches(m)
         || BrNativeIntegerEndian.Matches(m)
         || BrNativeIntegerParse.Matches(m)
@@ -5269,6 +5282,11 @@ internal static partial class CoreIntrinsics
             BrCultureCollation.TypeGate, BrCultureCollation.NameGate);
         if (BrCultureCollation.CutKind != InterceptCutKind.BodyReplace)
             throw new InvalidOperationException("CompareInfo collation must retain callable bodies");
+
+        CheckRow(nameof(BrFileLoadMessage), 0, BrFileLoadMessage.EmitArm,
+            BrFileLoadMessage.TypeGate, BrFileLoadMessage.NameGate);
+        if (BrFileLoadMessage.CutKind != InterceptCutKind.BodyReplace)
+            throw new InvalidOperationException("File load message formatting must retain a callable body");
 
         CheckRow(nameof(BrPrimitiveBigMul), 0, BrPrimitiveBigMul.EmitArm,
             BrPrimitiveBigMul.TypeGate, BrPrimitiveBigMul.NameGate);

@@ -4,6 +4,18 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private string CompileFileLoadMessage()
+    {
+        // NativeAOT's FileLoadException.NativeAot.cs selects the resource
+        // solely by whether the filename is null. An empty filename is valid.
+        string Resource(string key) => _literals.GetOrAdd(Comp.SrResourceText(_module, key)
+            ?? throw new NotSupportedException($"Missing CoreLib file load resource '{key}'"));
+        string unnamed = Resource("IO_FileLoad");
+        string named = Resource("IO_FileLoad_FileName");
+        Emit($"return a0 == nullptr ? {unnamed} : dn2cpp_string_format1({named}, (Dn2CppObject*)a0);");
+        return RenderWrapperBody("file load message");
+    }
+
     /// <summary>System.Resources.ResourceManager — the lookup half, served from
     /// the assembly's already-carried <c>&lt;BaseName&gt;.resources</c> blob.
     ///
