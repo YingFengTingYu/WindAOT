@@ -98,6 +98,10 @@ Windows 上的 `MemoryMappedFile`、视图流和访问器使用框架程序集�
 
 `WindowsMarshalling` 通过系统 API 检查 `ref/out bool`、指向 GUID 的 `LPStruct`、可直接传递的结构体数组、回调和定长字符缓冲区。传入按顺序布局、直接继承 `object` 的类时，会创建只包含字段的原生副本。默认复制输入，标有 `Out` 时写回。字符缓冲区的宽度取决于声明类型的 `CharSet`，在 Windows 上 `Auto` 采用 UTF-16。
 
+`Marshal.StructureToPtr<T>` 对顺序布局值类型按字段转换，支持 `LPWStr`、`LPStr`、`LPUTF8Str`、固定 Unicode 字符串和元素可直接复制的定长数组。指针字段在 Windows 上使用 COM 任务分配器。`PtrToStructure<T>` 保留调用者对原生内存的所有权。复制结构体的原生字节时，指针仍指向同一批字符串。最后一次使用完后，对这批字段调用一次 `DestroyStructure<T>`，另行释放外层内存。
+
+`NativeTextFields` 检查复制后触发 GC、重复读取、替换旧值、非对齐地址以及独立的 BOOL 和 ANSI 字符。Windows x64 上，定长数组为 `null` 或长度不足时，WindAOT 遵循 .NET 11.0.1 CoreCLR 的表现，分别将对应区间清零或抛出 `ArgumentException`。同一份输入在 NativeAOT 下分别保留旧内容或接受短数组。`NativeTextMismatch` 检查含引用的嵌套结构、显式布局、特殊分配器等不受支持的组合，诊断会指出相关类型和字段。
+
 `Marshal.GetDelegateForFunctionPointer<T>` 允许托管代码把数值数组和显式指定编码的字符串传给原生函数。反方向回调仍需要可直接传递的签名，不能从裸指针推断数组长度。`UnalignedVariants` 检查显式布局中偏移 4 的双精度值和不含 GC 引用的嵌套结构体，生成的 C++ 会在编译时检查偏移和总大小。
 
 Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带后缀的入口点查找。声明了 `ExactSpelling` 时按原名查找。`WindowsStringOwnership` 验证 CoreLib 中的 `Marshal` 初始化、系统代码页、HGlobal 和 CoTaskMem 分配与释放。Windows 上由原生函数返回且要求托管端释放的字符串使用 `CoTaskMemFree`，由托管端传入且未被替换的缓冲区仍归 GC 管理。

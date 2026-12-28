@@ -494,7 +494,7 @@ internal static class CppTypes
                 continue;
             // Win32 DECIMAL has the flags, high word and low 64 bits at the
             // same offsets as Dn2CppDecimal, including when overlaid in a union.
-            if (OperatingSystem.IsWindows() && f.MarshalAs == default
+            if (cls.Module.Owner.UseWindowsMarshalling && f.MarshalAs == default
                 && f.Type.Class is { FullName: "System.Decimal", Module.AssemblyName: "System.Private.CoreLib" }
                 && Of(f.Type) == "Dn2CppDecimal")
                 continue;
@@ -546,23 +546,25 @@ internal static class CppTypes
         : null;
 
     /// <summary>True when a struct field is a <c>[MarshalAs(UnmanagedType.ByValArray,
-    /// SizeConst = N)]</c> inline fixed-length array over a blittable scalar/enum element
+    /// SizeConst = N)]</c> inline fixed-length array over a blittable scalar, enum or value struct
     /// — so the native struct embeds the elements directly as <c>&lt;elem&gt;[N]</c> while the
     /// managed struct holds a managed array reference. A blittable element has the same
     /// packed stride managed and native, so the marshal in/out is a bounded memcpy. A
-    /// ByValArray of a non-blittable element (a <c>string[]</c> or struct array — an inline
-    /// array of pointers / nested structs), or a plain array field with no SizeConst, is
-    /// excluded — the containing struct is then a precise carve-out.</summary>
+    /// fixed array with non-blittable elements or no positive SizeConst cannot
+    /// use this conversion.</summary>
     public static bool IsByValArrayField(FieldInfo f) =>
-        f.ByValArraySize >= 0
-        && f.Type.Kind == TypeKind.SZArray
-        && NativeAbiType(f.Type.Element!) is not null;
+        f.ByValArraySize > 0 && f.Type.Kind == TypeKind.SZArray
+        && ByValArrayElement(f.Type.Element!) is not null;
+
+    private static string? ByValArrayElement(TypeDesc element) =>
+        NativeAbiType(element) ?? (element.Class is { GenericArity: 0, IsAutoLayout: false }
+            && IsBlittableStruct(element) ? element.Class.CppStructName : null);
 
     /// <summary>The native-ABI element type of a ByValArray struct field — its blittable
-    /// scalar/enum element at its precise native width; the native layout is
+    /// primitive, enum or struct element at its precise native width. The native layout is
     /// <c>&lt;this&gt;[f.ByValArraySize]</c>. Caller has confirmed
     /// <see cref="IsByValArrayField"/>.</summary>
-    public static string ByValArrayElemNative(FieldInfo f) => NativeAbiType(f.Type.Element!)!;
+    public static string ByValArrayElemNative(FieldInfo f) => ByValArrayElement(f.Type.Element!)!;
 
     /// <summary>Whether a ByValArray field's managed array uses the dedicated 4-byte i4
     /// representation (<c>Dn2CppArrayI4</c>, for int/uint/4-byte-enum elements) rather than
@@ -615,30 +617,12 @@ internal static class CppTypes
         return anyField;
     }
 
-    /// <summary>Whether a struct field's <c>[MarshalAs]</c> descriptor is one the P/Invoke
-    /// struct marshaller (<c>CppEmitter.EmitPInvokeMarshalStructs</c>) actually implements —
-    /// the field-descriptor half of <see cref="IsMarshalableNonBlittableStruct"/>. The
-    /// emitter handles <c>ByValArray</c> and fixed Unicode strings separately.
-    /// For other fields the descriptor must be an exact
-    /// no-op — one naming the form the untouched lowering already emits: <c>Bool</c> on a
-    /// <c>bool</c> (the 4-byte default), <c>Struct</c> on a field whose marshalled form is an
-    /// inline struct, <c>FunctionPtr</c> on a function-pointer field, or a width-naming
-    /// descriptor equal to the field's natural native width (<c>[MarshalAs(U4)] uint</c>).
-    /// Which field KINDS may carry a descriptor at all is not decided here — that is
-    /// <see cref="Compilation.MarshalDescriptorKindAllows"/>, the one row the marshalled-layout
-    /// model asks too, because a disagreement between the two is silent: one would size a
-    /// struct .NET refuses to load. Everything
-    /// else — <c>I1</c>/<c>U1</c> on a bool (a 1-byte width the emitter would pass as 4),
-    /// a string encoding override against the struct CharSet, a ByValArray of non-blittable
-    /// elements — takes the struct out of the marshalable set so the P/Invoke lowering
-    /// refuses loudly, naming the field (<see cref="StructFieldDescriptorReject"/>), instead
-    /// of emitting a layout the descriptor contradicts.
-    ///
-    /// <para>TWO askers, one predicate: <see cref="IsBlittableStruct"/> asks it too, so a
-    /// width-MISMATCHED descriptor on a blittable-typed field (<c>[MarshalAs(I2)] int</c>)
-    /// demotes the struct out of the blittable fast path into the same loud refusal — which
-    /// is right, because real .NET raises <c>TypeLoadException</c> for such a struct at the
-    /// P/Invoke in every position.</para></summary>
+    /// <summary>Checks that the field descriptor names a supported conversion
+    /// or has the same representation as the unannotated field. The layout
+    /// model and P/Invoke lowering must agree on the width. An inline array,
+    /// fixed Unicode string or an explicit LPStr, LPWStr or LPUTF8Str pointer
+    /// has an explicit conversion. Unsupported descriptors, such as I1 on
+    /// a four-byte BOOL, cannot use the raw copy path.</summary>
     public static bool StructFieldDescriptorSupported(FieldInfo f)
     {
         var u = f.MarshalAs;
@@ -656,8 +640,7 @@ internal static class CppTypes
             return IsByValArrayField(f);
         var t = f.Type;
         if (t.IsString)
-            return IsInlineString(f) || (f.DeclaringClass.LayoutCharSetUnicode &&
-                u == System.Runtime.InteropServices.UnmanagedType.LPWStr);
+            return IsInlineString(f) || u is UnmanagedType.LPWStr or UnmanagedType.LPStr or UnmanagedType.LPUTF8Str;
         if (IsCallbackField(t))
             return u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr;
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)

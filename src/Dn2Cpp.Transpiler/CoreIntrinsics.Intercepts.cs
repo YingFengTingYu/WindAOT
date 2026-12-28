@@ -4551,15 +4551,15 @@ internal static partial class CoreIntrinsics
         extra: static (_, n) => n is "GetValues" or "GetNames" or "GetName"
             or "Parse" or "TryParse" or "IsDefined");
 
-    /// <summary>Marshal's generic blittable-marshalling statics: SizeOf/PtrToStructure/
-    /// StructureToPtr/OffsetOf lower to sizeof / a value copy / offsetof, and the
+    /// <summary>Marshal's generic structure helpers use the target ABI layout,
+    /// field conversion or a blittable copy as appropriate. Lower the
     /// delegate/function-pointer pair to the generated per-delegate-type thunk-pool
     /// helpers. Their real bodies reflect or QCall into the native marshaller.</summary>
     public static readonly NameKeyedIntercept MsMarshalGenerics = new(
         InterceptCutKind.Cut, InterceptEmitArm.GenericIntrinsic,
         typeGate: "System.Runtime.InteropServices.Marshal",
         extra: static (_, n) => n is "SizeOf" or "PtrToStructure"
-            or "StructureToPtr" or "OffsetOf"
+            or "StructureToPtr" or "DestroyStructure" or "OffsetOf"
             or "GetFunctionPointerForDelegate" or "GetDelegateForFunctionPointer");
 
     /// <summary>Activator.CreateInstance&lt;T&gt;() → <c>new T()</c>; its real body

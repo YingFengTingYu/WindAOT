@@ -9021,7 +9021,7 @@ internal sealed partial class CppEmitter
         + $"{CppUnevaluatedStringLiteral(what + " disagrees with Compilation.MarshalLayout")});";
 
     /// <summary>The marshal-in statement for one struct field (managed src -> native dst).</summary>
-    private static string MarshalInField(FieldInfo f, bool unicode)
+    internal static string MarshalInField(FieldInfo f, bool unicode)
     {
         string fn = f.CppName;
         var ft = f.Type;
@@ -9044,11 +9044,17 @@ internal sealed partial class CppEmitter
                 + $"src->{f.CppAccess} == nullptr ? nullptr : (const void*)src->{f.CppAccess}->data, "
                 + $"src->{f.CppAccess} == nullptr ? 0 : src->{f.CppAccess}->length);";
         if (ft.IsString)
-            // The encoder allocates a GC buffer; it stays rooted across the [In] call via
-            // the native struct local on the conservatively scanned stack. A struct's
-            // CharSet is binary (Unicode = UTF-16, else the default Ansi = the host code
-            // page on Windows / UTF-8 on Unix); struct fields have no LPUTF8Str form.
-            return $"dst->{fn} = (void*)({(unicode ? "dn2cpp_pinvoke_str_to_utf16" : "dn2cpp_pinvoke_str_to_ansi")}(src->{f.CppAccess}));";
+        {
+            // Temporary P/Invoke buffers are rooted by the native local. A
+            // per-field encoding takes precedence over the structure's CharSet.
+            string encoder = CppTypes.StringMarshalEncoding(f.MarshalAs, unicode) switch
+            {
+                CppTypes.PInvokeStrEnc.Unicode => "dn2cpp_pinvoke_str_to_utf16",
+                CppTypes.PInvokeStrEnc.Utf8 => "dn2cpp_pinvoke_str_to_utf8",
+                _ => "dn2cpp_pinvoke_str_to_ansi"
+            };
+            return $"dst->{fn} = (void*){encoder}(src->{f.CppAccess});";
+        }
         if (ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean)
             return $"dst->{fn} = (src->{f.CppAccess} != 0) ? 1 : 0;";
         if (CppTypes.IsBlittableStruct(ft))
@@ -9088,7 +9094,7 @@ internal sealed partial class CppEmitter
         if (ft.IsString)
             // Decode the current native pointer; free it only when the native replaced our
             // [In] buffer (result != insnap) — our buffer is GC memory, never free()d.
-            return $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byref_str_result(src->{fn}, insnap->{fn}, {(unicode ? 1 : 0)}));";
+            return $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byref_str_result(src->{fn}, insnap->{fn}, {(int)CppTypes.StringMarshalEncoding(f.MarshalAs, unicode)}));";
         if (ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean)
             return $"dst->{f.CppAccess} = (src->{fn} != 0) ? 1 : 0;";
         if (CppTypes.IsBlittableStruct(ft))

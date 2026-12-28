@@ -6288,7 +6288,7 @@ internal sealed partial class Compilation
         cls.LayoutSize = typeLayout.Size;
         var characterSet = td.Attributes & TypeAttributes.StringFormatMask;
         cls.LayoutCharSetUnicode = characterSet == TypeAttributes.UnicodeClass
-            || characterSet == TypeAttributes.AutoClass && OperatingSystem.IsWindows();
+            || characterSet == TypeAttributes.AutoClass && cls.Module.Owner.UseWindowsMarshalling;
     }
 
     // FieldInfo.Type uses the declaring class's context on first read. Decoding

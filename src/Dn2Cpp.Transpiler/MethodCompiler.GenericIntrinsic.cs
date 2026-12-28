@@ -300,54 +300,23 @@ internal sealed partial class MethodCompiler
                 $"{name}<TState> overload shape is not modeled");
         }
 
-        // Marshal.{SizeOf,PtrToStructure,StructureToPtr}<T> — blittable struct <-> native
-        // memory marshalling. dn2cpp lays a value-type struct out as a plain
-        // standard-layout C++ struct, so for a blittable sequential type its C++ `sizeof`
-        // and a raw value copy match the.NET marshalled layout exactly.
+        // The field marshaller handles sequential structures with native-owned
+        // data before the raw copy fast path for blittable values.
         if (declType == "System.Runtime.InteropServices.Marshal")
         {
             var t = methodArgs[0];
             switch (name)
             {
+                case "StructureToPtr":
+                case "PtrToStructure":
+                case "DestroyStructure":
+                    EmitStructureCopy(t, name, MethodSpecSig(msh, methodArgs));
+                    return;
                 case "SizeOf": // SizeOf<T>() / SizeOf<T>(T structure) -> int (the marshalled size of T)
                     if (MethodSpecSig(msh, methodArgs).ParameterTypes.Length == 1)
                         Pop(); // structure — sized by T, as the parameterless overload
                     EmitMarshalSizeOfGeneric(t);
                     return;
-                case "PtrToStructure": // PtrToStructure<T>(IntPtr ptr) -> T (read a struct from native memory)
-                {
-                    if (MethodSpecSig(msh, methodArgs).ParameterTypes.Length != 1)
-                        throw new NotSupportedException(
-                            $"{Method.DeclaringClass.FullName}.{Method.Name}: only the returning "
-                            + "PtrToStructure<T>(IntPtr) overload is supported (the fill form is carved out)");
-                    var ptr = Pop();
-                    // Native memory holds T at its REAL storage width (a sub-word
-                    // primitive/enum T is 1/2 bytes there, not the int32 stack model)
-                    // — deref at StorageOf and promote, the ldobj dual pattern.
-                    string ct = CppTypes.Of(t);
-                    string st = CppTypes.StorageOf(t);
-                    Push(CppTypes.KindOf(t), ct,
-                        st == ct ? $"(*({ct}*)({ptr.Expr}))" : $"({ct})(*({st}*)({ptr.Expr}))");
-                    return;
-                }
-                case "StructureToPtr": // StructureToPtr<T>(T structure, IntPtr ptr, bool fDeleteOld) -> void
-                {
-                    if (MethodSpecSig(msh, methodArgs).ParameterTypes.Length != 3)
-                        throw new NotSupportedException(
-                            $"{Method.DeclaringClass.FullName}.{Method.Name}: only StructureToPtr<T>"
-                            + "(T, IntPtr, bool) is supported");
-                    Pop();              // fDeleteOld — a blittable struct owns no unmanaged sub-resources
-                    var ptr = Pop();
-                    var val = Pop();
-                    // Store into native memory at T's real storage width (dual of
-                    // the PtrToStructure read above).
-                    string ct = CppTypes.Of(t);
-                    string st = CppTypes.StorageOf(t);
-                    Emit(st == ct
-                        ? $"*(({ct}*)({ptr.Expr})) = {Cast(val, ct)};"
-                        : $"*(({st}*)({ptr.Expr})) = ({st})({Cast(val, ct)});");
-                    return;
-                }
                 case "OffsetOf": // OffsetOf<T>(string fieldName) -> IntPtr
                 {
                     var sig = MethodSpecSig(msh, methodArgs);

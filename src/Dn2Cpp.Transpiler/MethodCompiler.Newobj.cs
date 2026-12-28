@@ -2942,6 +2942,10 @@ internal sealed partial class MethodCompiler
             }
             if (f.IsStatic || f.IsLiteral || !CppTypes.IsByValArrayField(f))
                 continue;
+            // A fixed array can be the only use of its element's full C++
+            // definition. The native mirror embeds values, not element pointers.
+            if (f.Type.Element is { Class: { IsEnum: false } element })
+                _c.NoteForceEmit(element);
             // The enumerable form, not the plain one: a precise handle without the SZArray
             // map is worse than the shared handle (see PrimArrayTypeInfoExpr).
             if (CppEmitter.IsSignatureArray(f.Type))

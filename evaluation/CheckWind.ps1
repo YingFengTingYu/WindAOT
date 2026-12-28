@@ -29,7 +29,7 @@ if ($LASTEXITCODE) {
 }
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
-foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','NativeTextMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
     'TypeGuards','ObjectTypeHandles','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
     'NamedAttributes','ReadOnlyDispatch','ForwardedMethods') {
@@ -67,6 +67,17 @@ Invoke-WindCheck 'missing-body' @("$missingOverride/MissingOverride.dll",'--chec
 if (!(Select-String -LiteralPath "$Out/missing-body/s0-gaps.tsv" -SimpleMatch 'ExternalValue.ToString() has no managed body' -Quiet)) {
     throw 'Constrained calls must diagnose a missing ToString override.'
 }
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/native-fields-$mode"
+    $flags = @("$Out/NativeTextMismatch/NativeTextMismatch.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "native-fields-$mode" $flags 1
+    $errors = @(Select-String -LiteralPath "$report/s0-gaps.tsv" -SimpleMatch 'Unsupported native field layout')
+    foreach ($method in 'WriteNested','ReadNested','DestroyNested','ArrayField','Explicit','DifferentAllocator','Generic') {
+        if (!($errors | Where-Object { $_.Line.Contains("Program.$method") })) { throw "Missing layout diagnostic for $method." }
+    }
+}
+Write-Output 'PASS incompatible native structure diagnostics'
 Invoke-WindCheck 'invalid' @($dll,'--jobs','0') 2
 Invoke-WindCheck 'trim-invalid' @($dll,'--reflection-trim-level','automatic') 2
 Invoke-WindCheck 'overwrite' @($dll,'-o',$dll) 2
