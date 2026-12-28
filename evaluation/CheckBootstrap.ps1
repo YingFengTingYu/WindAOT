@@ -15,19 +15,33 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/BootstrapHost.ps1"
+$platform = Get-BootstrapPlatform
 $Managed = (Resolve-Path -LiteralPath $Managed).ProviderPath
 $Candidate = (Resolve-Path -LiteralPath $Candidate).ProviderPath
 $dll = (Resolve-Path -LiteralPath "$Managed/windaot.dll").ProviderPath
 $launcher = if ($IsWindows) { 'windaot.exe' } else { 'windaot' }
 $exe = (Resolve-Path -LiteralPath "$Candidate/$launcher").ProviderPath
-if (!$AllowManagedAppHost -and (Test-Path -LiteralPath "$Candidate/windaot.dll")) {
+$hasManagedDll = [IO.File]::Exists("$Candidate/windaot.dll")
+if (!$AllowManagedAppHost -and $hasManagedDll) {
     throw 'Use a standalone native compiler directory. For managed apphost comparisons pass -AllowManagedAppHost.'
 }
-$Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
-if (Test-Path -LiteralPath $Out) { throw 'Choose an unused output directory.' }
-foreach ($path in $Managed, $Candidate) {
-    $prefix = [IO.Path]::TrimEndingDirectorySeparator($path) + [IO.Path]::DirectorySeparatorChar
-    if ($Out.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { throw 'Keep output outside both tool directories.' }
+Assert-BootstrapLauncher $exe
+$Out = Get-BootstrapOutput $Out @($Managed, $Candidate)
+$expectedVersion = Get-BootstrapVersion $dll
+# The default run must exercise the candidate's own framework discovery.
+# Only an explicit -CoreLib may override it on both sides.
+$reference = $null
+if ($CoreLib) {
+    $CoreLib = (Resolve-Path -LiteralPath $CoreLib).ProviderPath
+    $reference = $CoreLib
+} elseif (!$hasManagedDll) {
+    $reference = "$Candidate/framework/System.Private.CoreLib.dll"
+}
+$coreHash = $null
+if ($reference) {
+    Assert-BootstrapCoreLib $reference
+    $coreHash = Get-Digest $reference
 }
 $null = [IO.Directory]::CreateDirectory($Out)
 
@@ -59,20 +73,9 @@ static class Program
     $InputAssembly = (Resolve-Path -LiteralPath "$probe/bin/Probe.dll").ProviderPath
 }
 
-function Get-Digest([string] $Path) {
-    $stream = [IO.File]::OpenRead($Path)
-    try { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant() }
-    finally { $stream.Dispose() }
-}
-
-$common = @($InputAssembly, '--jobs', '1', '--closure')
+$common = @($InputAssembly, '--platform', $platform, '--target', 'x64', '--jobs', '1', '--closure')
 $inputHash = Get-Digest $InputAssembly
-$coreHash = $null
-if ($CoreLib) {
-    $CoreLib = (Resolve-Path -LiteralPath $CoreLib).ProviderPath
-    $common += '-r', $CoreLib
-    $coreHash = Get-Digest $CoreLib
-}
+if ($CoreLib) { $common += '-r', $CoreLib }
 
 $runs = [Collections.Generic.List[object]]::new()
 $errors = [Collections.Generic.List[string]]::new()
@@ -101,7 +104,8 @@ function Get-TreeHashes([string] $Root, [switch] $Payload) {
         $hashes.Add([IO.Path]::GetRelativePath($Root, $file).Replace('\', '/'), (Get-Digest $file))
     }
     if ($Payload) {
-        foreach ($file in 'windaot-runtime.zip','Dn2Cpp.Runtime.dll','DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll') {
+        foreach ($file in 'windaot-runtime.zip','Dn2Cpp.Runtime.dll','DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll',
+            'DnZstd.NOTICES.txt','Mono.Cecil.LICENSE.txt','WindAOT.targets') {
             if (![IO.File]::Exists("$Root/$file")) { $errors.Add("Missing payload $Root/$file"); continue }
             $hashes.Add($file, (Get-Digest "$Root/$file"))
         }
@@ -147,6 +151,9 @@ function Test-Output([string] $Name, [bool] $Check, [bool] $Trim, $Hashes) {
         foreach ($key in 'generated/generated.cpp','generated/generated.h','native/runtime/CMakeLists.txt','CMakeLists.txt','BUILD.md') {
             if (!$Hashes.ContainsKey($key) -or !(Get-Item -LiteralPath "$folder/$key").Length) { throw "Missing or empty $key" }
         }
+        if ($Hashes.ContainsKey('Build.ps1') -ne $IsWindows -or ($IsLinux -and $info.win32Resources -ne 0)) {
+            throw "Project files do not match the $platform target."
+        }
         # Verify the files on disk, including entries omitted from a faulty SHA256SUMS.
         $manifest = [Text.StringBuilder]::new()
         foreach ($key in $Hashes.Keys) {
@@ -155,6 +162,8 @@ function Test-Output([string] $Name, [bool] $Check, [bool] $Trim, $Hashes) {
         if ([IO.File]::ReadAllText("$folder/SHA256SUMS") -cne $manifest.ToString()) { throw 'Invalid SHA256SUMS.' }
     }
 
+    if ($info.platform -cne $platform -or $info.target -cne 'x64' -or $info.framework -notmatch '^11[.]' -or
+        $version -cne $expectedVersion) { throw "Unexpected compiler or target in $Name." }
     foreach ($table in 'types','methods','definitions','modules') {
         if (!(Get-Item -LiteralPath "$folder/$closure/$table.tsv").Length) { throw "Empty closure table $table" }
     }
@@ -172,10 +181,11 @@ function Test-Output([string] $Name, [bool] $Check, [bool] $Trim, $Hashes) {
     })
 }
 
+$other = if ($IsWindows) { 'linux' } else { 'windows' }
 foreach ($side in 'managed','candidate') {
     if ((Invoke-HostCheck $side 'version' @('--version')) -and
-        [string]::IsNullOrWhiteSpace([IO.File]::ReadAllText("$Out/$side-version.out"))) {
-        $errors.Add("Missing $side version.")
+        [IO.File]::ReadAllText("$Out/$side-version.out").Trim() -cne $expectedVersion) {
+        $errors.Add("Unexpected $side version. Expected $expectedVersion.")
     }
     if ((Invoke-HostCheck $side 'help' @('--help')) -and
         !(Select-String -LiteralPath "$Out/$side-help.out" -SimpleMatch -Quiet '--closure')) {
@@ -185,8 +195,12 @@ foreach ($side in 'managed','candidate') {
         !(Select-String -LiteralPath "$Out/$side-invalid.err" -SimpleMatch -Quiet 'positive job count')) {
         $errors.Add("Incorrect $side argument diagnostic.")
     }
+    if ((Invoke-HostCheck $side 'wrong-platform' @($InputAssembly,'--platform',$other,'--check') 2) -and
+        !(Select-String -LiteralPath "$Out/$side-wrong-platform.err" -SimpleMatch -Quiet 'target OS must match')) {
+        $errors.Add("Incorrect $side platform diagnostic.")
+    }
 }
-foreach ($file in 'version.out','version.err','help.out','help.err','invalid.out','invalid.err') {
+foreach ($file in 'version.out','version.err','help.out','help.err','invalid.out','invalid.err','wrong-platform.out','wrong-platform.err') {
     if ((Get-Digest "$Out/managed-$file") -cne (Get-Digest "$Out/candidate-$file")) {
         $errors.Add("CLI responses differ for $file.")
     }
@@ -217,14 +231,14 @@ foreach ($mode in $modes) {
     }
 }
 
-if ((Get-Digest $InputAssembly) -ne $inputHash -or ($CoreLib -and (Get-Digest $CoreLib) -ne $coreHash)) {
+if ((Get-Digest $InputAssembly) -ne $inputHash -or ($reference -and (Get-Digest $reference) -ne $coreHash)) {
     $errors.Add('A compiler input changed during comparison.')
 }
 # Record host versions and every differing byte hash, including framework-only JSON changes.
 [ordered]@{
     managed = $dll; managedSha256 = Get-Digest $dll
     candidate = $exe; candidateSha256 = Get-Digest $exe
-    candidateHasManagedDll = [IO.File]::Exists("$Candidate/windaot.dll")
+    candidateHasManagedDll = $hasManagedDll; platform = $platform; target = 'x64'; frameworkReference = $reference
     input = $InputAssembly; inputSha256 = $inputHash; coreLib = $CoreLib; coreLibSha256 = $coreHash
     payload = $payload; runs = $runs; checks = $checks; differences = $diff; errors = $errors
 } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$Out/comparison.json" -Encoding utf8NoBOM
@@ -234,4 +248,5 @@ if ($errors.Count -or $diff.Count) {
     $diff | Select-Object -First 20 | ForEach-Object { Write-Warning "$($_.step) differs at $($_.path)" }
     throw "Bootstrap comparison failed. See $Out/comparison.json"
 }
-Write-Output "PASS bootstrap comparison. See $Out/comparison.json"
+if ($hasManagedDll) { Write-Output "PASS managed apphost comparison only. See $Out/comparison.json" }
+else { Write-Output "PASS bootstrap comparison. See $Out/comparison.json" }

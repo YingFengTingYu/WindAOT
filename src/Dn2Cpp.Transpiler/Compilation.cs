@@ -7165,11 +7165,9 @@ internal sealed partial class Compilation
             "" or "c" or "system" or "__internal" or "system.native" or "proc"
                 or "system.io.compression.native" or "dn2cpp_http"
                 or "system.security.cryptography.native.apple"
-                // The Linux RID's crypto native module: dn2cpp provides the
-                // CryptoNative_* digest/HMAC/RNG symbols itself
-                // (runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp) over
-                // the same portable cores, so — like the Apple flavor — it links
-                // nothing and stays self-contained (no real OpenSSL dependency).
+                // CMake selects a single CryptoNative_* provider for Linux.
+                // The portable digest subset is the default. An explicit
+                // DN2CPP_OPENSSL_PAL supplies the target's full SDK archive.
                 or "system.security.cryptography.native.openssl" => null,
             // CoreFoundation (Interop.AppleCrypto's cctor P/Invokes
             // CFStringCreateWithCString by absolute framework path): resolved by
@@ -7346,11 +7344,10 @@ internal sealed partial class Compilation
     /// reused on Web with the wasm entropy backend despite its source-tree location;
     /// the CoreFoundation framework path (Interop.AppleCrypto's cctor) resolves to the
     /// real framework via <c>-framework CoreFoundation</c> on Apple hosts.
-    /// <c>libSystem.Security.Cryptography.Native.OpenSsl</c> is the same surface for the
-    /// Linux RID of the assembly — the <c>CryptoNative_*</c> digest/HMAC/RNG entry points
-    /// implemented over the identical portable cores in
-    /// <c>runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp</c>, so no real OpenSSL
-    /// is linked either.</summary>
+    /// For Linux, <c>libSystem.Security.Cryptography.Native.OpenSsl</c> calls bind to the
+    /// portable digest/HMAC/RNG subset in <c>dn2cpp_openssl_crypto_digest.cpp</c> by
+    /// default. The build can replace that subset with the target SDK's full OpenSSL
+    /// PAL through <c>DN2CPP_OPENSSL_PAL</c>.</summary>
     /// <para>On Windows the real BCL's Interop layer P/Invokes the OS import
     /// libraries directly with already-marshalled blittable shapes (raw UTF-16
     /// <c>char*</c>/<c>IntPtr</c>/scalar args — it does its own <c>fixed</c>-pointer

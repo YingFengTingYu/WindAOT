@@ -109,6 +109,8 @@ def probe(options, name, version, runtime):
             and manifest["assemblies"][0]["Sha256"].lower() == before, f"Unexpected export at {project}")
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"]
+    if options.openssl_pal:
+        flags.append(f"-DDN2CPP_OPENSSL_PAL:FILEPATH={options.openssl_pal}")
     if runtime:
         flags.append(f"-DDN2CPP_RUNTIME_EXPORT={runtime}")
     run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags])
@@ -145,12 +147,19 @@ def main():
     parser.add_argument("--tool", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime from the same tool")
+    parser.add_argument("--openssl-pal", type=Path, help="SDK OpenSSL PAL archive for the target (required by UnixCrypto)")
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
-    parser.add_argument("--cases", nargs="+", choices=CASES, default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=(*CASES, "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")
+    if "UnixCrypto" in options.cases and not options.openssl_pal:
+        parser.error("UnixCrypto requires --openssl-pal from the matching Linux x64 NativeAOT pack")
+    if options.openssl_pal:
+        options.openssl_pal = options.openssl_pal.resolve(strict=True)
+        require(options.openssl_pal.is_file(), "Expected a static archive for --openssl-pal")
+        pal_digest = digest(options.openssl_pal)
     versions = re.findall(r"^Microsoft\.NETCore\.App (11\.0\.\d+) ",
                           subprocess.check_output(["dotnet", "--list-runtimes"], text=True), re.M)
     require(versions, "Install the .NET 11 SDK and runtime")
@@ -164,6 +173,9 @@ def main():
         runtime, info = probe(options, name, version, runtime)
         results.append(info)
     report = {"framework": version, "target": "linux-x64", "repeat": options.repeat, "results": results}
+    if options.openssl_pal:
+        require(digest(options.openssl_pal) == pal_digest, "OpenSSL PAL changed during the test")
+        report["openSslPalSha256"] = pal_digest
     (options.out / "contracts.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 

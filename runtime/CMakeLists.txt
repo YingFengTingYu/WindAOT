@@ -129,6 +129,18 @@ set(DN2CPP_APP_DIR        ""    CACHE PATH     "Transpiler output dir to build i
 set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of the output file in every lane but DN2CPP_GDEXTENSION)")
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
 set(DN2CPP_RUNTIME_EXPORT ""    CACHE FILEPATH "Prebuilt dn2cpp-targets.cmake to import the runtime from")
+set(DN2CPP_OPENSSL_PAL    ""    CACHE FILEPATH "Optional Linux target System.Security.Cryptography.Native.OpenSsl static archive")
+if(DN2CPP_OPENSSL_PAL)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT IS_ABSOLUTE "${DN2CPP_OPENSSL_PAL}"
+       OR NOT EXISTS "${DN2CPP_OPENSSL_PAL}" OR IS_DIRECTORY "${DN2CPP_OPENSSL_PAL}")
+        message(FATAL_ERROR "DN2CPP_OPENSSL_PAL requires an absolute path to a Linux target archive.")
+    endif()
+    file(READ "${DN2CPP_OPENSSL_PAL}" _pal_magic LIMIT 8 HEX)
+    if(NOT _pal_magic STREQUAL "213c617263683e0a")
+        message(FATAL_ERROR "Expected a static archive at DN2CPP_OPENSSL_PAL.")
+    endif()
+    file(REAL_PATH "${DN2CPP_OPENSSL_PAL}" DN2CPP_OPENSSL_PAL)
+endif()
 option(DN2CPP_INVARIANT_GLOBALIZATION "Build without native culture services" OFF)
 if(NOT DEFINED DN2CPP_PREDEFINED_CULTURES_ONLY)
     set(DN2CPP_PREDEFINED_CULTURES_ONLY ${DN2CPP_INVARIANT_GLOBALIZATION})
@@ -467,13 +479,17 @@ endfunction()
 # An explicit -DDN2CPP_RUNTIME_EXPORT (every gate build) wins; otherwise a
 # toolchain bundle carrying prebuilt/ supplies one (runtime/cmake/).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_prebuilt.cmake")
-if(NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY)
+if(NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
     # Per-app configure: pull in dn2cpp::dn2cpp_runtime / _godot (with their
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
+    get_property(_runtime_pal TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_OPENSSL_PAL)
+    if(NOT "${_runtime_pal}" STREQUAL "${DN2CPP_OPENSSL_PAL}")
+        message(FATAL_ERROR "Imported runtime has a different DN2CPP_OPENSSL_PAL. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
+    endif()
     get_target_property(_runtime_defs dn2cpp::dn2cpp_runtime INTERFACE_COMPILE_DEFINITIONS)
     foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY)
         if((${_flag} AND NOT "${_flag}" IN_LIST _runtime_defs)
@@ -932,6 +948,11 @@ else()
     # PLATFORM_UNITS auto-discovery: a new file under intrinsics/ or platform/posix/
     # is picked up with no edit here (re-run cmake to re-glob).
     file(GLOB DN2CPP_INTRINSIC_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/runtime/core/intrinsics/*.cpp")
+    # The two implementations use different opaque handles. Select exactly
+    # one provider for all CryptoNative_* calls, independent of link order.
+    if(DN2CPP_OPENSSL_PAL)
+        list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp")
+    endif()
     if(DN2CPP_INVARIANT_GLOBALIZATION)
         list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_icu_locale.cpp")
     endif()
@@ -1047,6 +1068,11 @@ else()
         "${DN2CPP_ROOT}/runtime/core"
         "${DN2CPP_ROOT}/third_party")
     target_link_libraries(dn2cpp_runtime PUBLIC ${_dn2cpp_threads} ${DN2CPP_ATOMIC_LIBS})
+    if(DN2CPP_OPENSSL_PAL)
+        target_link_libraries(dn2cpp_runtime PUBLIC "${DN2CPP_OPENSSL_PAL}" ${CMAKE_DL_LIBS})
+        set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_OPENSSL_PAL "${DN2CPP_OPENSSL_PAL}")
+        set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_OPENSSL_PAL)
+    endif()
     if(APPLE)
         # Interop.AppleCrypto's cctor P/Invokes CFStringCreateWithCString by the
         # framework's absolute path (the real System.Security.Cryptography.dll);

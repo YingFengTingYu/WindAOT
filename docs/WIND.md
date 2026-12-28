@@ -47,7 +47,7 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 ### 原生编译器与托管版对照
 
-在 Windows x64 上可以用 .NET 11 SDK 的 NativeAOT 发布编译器。使用不同的空目录保存两种发布结果。示例假定已安装 Visual Studio C++ 组件。
+在 Windows 或 Linux x64 上可以用 .NET 11 SDK 的 NativeAOT 发布编译器。使用不同的空目录保存两种发布结果。以下 Windows 示例需要 Visual Studio C++ 组件。
 
 ```powershell
 dotnet publish src/WindAOT -c Release -p:DebugType=None -p:DebugSymbols=false -o artifacts/managed
@@ -62,7 +62,7 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 
 [CheckBootstrap.ps1](../evaluation/CheckBootstrap.ps1) 对比版本、帮助、错误退出、检查报告及完整 C++ 导出，包括逐项重算项目校验和。默认构建一次小型输入，也可用 `-InputAssembly` 指向现有 DLL。若宿主、框架补丁版本或编译输入不一致，先看 `comparison.json` 中的版本和差异路径。比较时要给两种宿主提供相同的辅助 DLL 和模板。此脚本只检查转换结果，原生程序仍需编译和运行验证。
 
-### 自举和 Windows 工具包
+### 自举和工具包
 
 使用同一份源码和相同的 .NET 11 SDK 发布上述两个目录。配套生成的 `Dn*.dll`、运行库压缩包和模板需要逐字节一致。使用自定义中间目录时请保持路径一致，或在两次发布中都加上 `-p:DebugType=None -p:DebugSymbols=false`，避免符号路径造成差异。
 
@@ -81,6 +81,44 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 ./evaluation/PackWind.ps1 -Tool artifacts/managed/windaot.dll -Out artifacts/dist-managed -IncludeSource
 ./evaluation/PackWind.ps1 -Tool artifacts/self/native/windaot.exe -Out artifacts/dist-native
 ```
+
+### Linux x64 发布和验证
+
+在 Linux 或 WSL 中安装 .NET 11 SDK、NativeAOT 所需的本机链接工具和 zlib 开发文件、CMake、Ninja、C++11 编译器和 PowerShell 7.2 以上版本。以下命令从 Git 检出目录运行。打包时会编译随包的 `net10.0` 示例，离线构建还需准备对应的引用包。
+
+```sh
+dotnet publish src/WindAOT -c Release -p:DebugType=None -p:DebugSymbols=false -o artifacts/managed
+dotnet publish src/WindAOT -c Release -r linux-x64 -p:PublishAot=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/native-host
+pwsh -NoProfile -File evaluation/CheckBootstrap.ps1 -Managed artifacts/managed -Candidate artifacts/native-host -Out artifacts/comparison -IncludeNoILDiet
+pwsh -NoProfile -File evaluation/BootstrapWind.ps1 -Managed artifacts/managed -Seed artifacts/native-host -Out artifacts/self -Jobs 2
+pwsh -NoProfile -File evaluation/PackWind.ps1 -Tool artifacts/managed/windaot.dll -Out artifacts/dist-managed
+pwsh -NoProfile -File evaluation/PackWind.ps1 -Tool artifacts/native-host/windaot -Out artifacts/dist-native
+```
+
+两个归档分别以 `-linux-x64.tar.gz` 和 `-linux-x64-native.tar.gz` 结尾。托管包内也有可执行启动器，打包时传入 `windaot.dll` 可明确选择托管版。自举版本使用 `artifacts/self/native/windaot` 和单独的输出目录。每个目录的 `TOOL.md` 说明如何运行。使用自定义 Linux 工具链时，可给自举脚本传入 `-Sysroot` 或 `-ToolchainFile`。
+
+Linux 自举中，Mono.Cecil 的签名路径需要完整的 OpenSSL 接口。脚本按种子工具的框架版本和 x64 运行时标识，从还原的 NativeAOT 包中选用单个静态库 `libSystem.Security.Cryptography.Native.OpenSsl.a`。它会比对种子与运行时包的 CoreLib，将静态库的 SHA256 记录在 `bootstrap.json`。使用自定义缓存可设置 `NUGET_PACKAGES`，也可以用 `-OpenSslPal` 显式提供经自行核对的目标静态库。运行时仍需兼容的系统 OpenSSL 库。
+
+一般应用默认沿用内置的可移植摘要实现。需要上述接口的 Linux 工程可在 CMake 配置时指定 `-DDN2CPP_OPENSSL_PAL:FILEPATH=/absolute/path/to/libSystem.Security.Cryptography.Native.OpenSsl.a`。这样会排除内置实现，避免两种实现交换不兼容的句柄。使用 `DN2CPP_RUNTIME_EXPORT` 时，预编译运行时也必须选择同一实现和路径。
+
+在同一台 Linux x64 主机上使用 Python 3.12 或更新版本运行以下回归。
+
+```sh
+python3 evaluation/check_linux_package.py --out artifacts/installed --jobs 2 \
+  artifacts/dist-native/*.tar.gz artifacts/dist-managed/*.tar.gz
+python3 evaluation/check_linux.py --tool artifacts/native-host/windaot --out artifacts/contracts --jobs 2
+```
+
+第一个脚本将可信的本地工具包分别解压到新目录，校验清单、命令行导出和 MSBuild 目标，随后编译一份相同的工程并将三次原生输出与 CoreCLR 对照。第二个脚本从官方 NativeAOT 编译响应文件核对应用 DLL，使用原始 IL 验证 CoreCLR、NativeAOT 和 WindAOT。可用 `--cases UnixSockets UnixProcess` 选择用例。
+
+默认回归保留内置摘要实现。以下附加用例使用与种子相同的 OpenSSL 静态库，验证增量摘要、签名、公钥导入和验签。将 `OPENSSL_PAL` 设为前述静态库的绝对路径。
+
+```sh
+python3 evaluation/check_linux.py --tool artifacts/self/native/windaot --out artifacts/crypto \
+  --cases UnixCrypto --openssl-pal "$OPENSSL_PAL"
+```
+
+Linux 的套接字、DNS 和命名管道沿用托管框架逻辑，底层使用系统套接字、名称解析和 epoll。测试使用本机回环、Unix 域套接字、临时管道和独立进程。HTTP 传输仍走独立的 DnHttp 路径。桌面应用运行时还需要应用自身的共享库和显示服务。
 
 ### 进程内裁剪
 
@@ -180,7 +218,7 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 | 目标 | 转换主机 | 原生构建 |
 | --- | --- | --- |
 | Windows x64、x86、ARM64 | Windows | `--target x64`、`x86` 或 `arm64`，可由 `Build.ps1` 直接读取目标 |
-| Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 在 Linux 运行 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
+| Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 运行 `./windaot` 或 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
 
 在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 项目可由同一套 C++ 源码分别生成多个架构的程序。
 
