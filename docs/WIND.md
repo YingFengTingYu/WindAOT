@@ -141,7 +141,7 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 `--sysroot` 指向 QEMU 查找目标动态加载器与共享库的目录。编译器和链接器的搜索路径由工具链文件配置。CPU 必须同时满足应用及系统库的指令集要求。i386 和 ARM EABI 的文件接口要求 64 位偏移与时间戳。大端 PPC64 在 .NET 11 中没有对应的 `Architecture` 枚举名，测试分别检查枚举数值、字节序和运行时标识。
 
-每个目标使用新的 `--out` 目录。默认检查结构体布局、进程架构、UTF-8、字符串比较器、文件加载异常和回环套接字，每个程序运行三次。除平台信息按目标修正外，输出均与主机 CoreCLR 对照。脚本在同一目标内复用首次编译的运行库，记录输入哈希、ELF 头、动态依赖和输出摘要到 `targets.json`。QEMU 用户模式共用宿主内核，硬件和特定版本内核的行为还需实机验证。
+每个目标使用新的 `--out` 目录。默认检查结构体布局、进程架构、UTF-8、字符串比较器、文件加载异常、流的异步读写和回环套接字，每个程序运行三次。除平台信息按目标修正外，输出均与主机 CoreCLR 对照。脚本在同一目标内复用首次编译的运行库，记录输入哈希、ELF 头、动态依赖和输出摘要到 `targets.json`。QEMU 用户模式共用宿主内核，硬件和特定版本内核的行为还需实机验证。
 
 `StringComparers` 验证默认字符串比较器的类型与单例身份、接口调用以及字典和集合的 `ReadOnlySpan<char>` 查找。大端目标需要特别检查奇数长度的 UTF-16 键。部分小端 CoreLib 会在发布时折叠末尾单字符的字节序分支，转换器在对应的拼接位置恢复目标端的字符顺序。
 
@@ -393,6 +393,12 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 `TaskFactory` 和 `TaskFactory<TResult>` 的构造函数、选项检查和属性读取使用 [CoreLib 的 IL](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskFactory.cs)。没有指定调度器时，`Scheduler` 可以返回 `null`。`StartNew` 使用调用者明确传入的参数，省略的参数沿用工厂默认值。两处都未指定调度器时，任务按调用时的 `TaskScheduler.Current` 调度。
 
 `FactoryDefaults` 检查自定义调度器、嵌套任务、`HideScheduler`、取消和派生类字段。该用例还会向 `UnobservedTaskException` 重复注册处理程序，逐次移除并显式发布测试事件。它没有测试终结器触发事件的时机。
+
+### 流的异步读写
+
+`Stream` 基类沿用 CoreLib 的任务排队、回调、异常与取消逻辑。调用 `ReadAsync` 或 `WriteAsync` 时，编译器按 [NativeAOT 的做法](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/Stubs/StreamIntrinsics.cs) 检查对应的 `Begin` 和 `End` 两个虚方法。派生类只重写其中一个，或从中间基类继承重写，也会走相应的异步编程模型（APM）路径。
+
+[`StreamApm`](../evaluation/StreamApm/Program.cs) 验证回调中的再次读写、执行上下文流动与抑制、读写顺序、内存切片、取消和异常传播。具体流类型可以自行重写异步方法，底层 I/O 是否异步取决于该类型和目标平台。
 
 ### 同步上下文与任务延续
 

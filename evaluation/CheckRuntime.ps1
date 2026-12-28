@@ -23,7 +23,7 @@ param(
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
-        'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
+        'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','StreamApm','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',

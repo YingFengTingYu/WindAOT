@@ -32,6 +32,8 @@ internal sealed partial class Compilation
             NoteTaskSchedulerRequirement(scheduler, inline: false);
         CoreIntrinsics.ValidateTaskLifecycle(m);
         CoreIntrinsics.ValidateThreadingPrivate(m);
+        if (CoreIntrinsics.IsStreamTaskConstructor(m))
+            ReachEntered(CoreIntrinsics.StreamCompletionMethod(m.DeclaringClass));
         NoteExecutionContextUse(m);
         NoteThreadWaitUse(m);
         NoteCcwLifecycle(m);
@@ -207,6 +209,14 @@ internal sealed partial class Compilation
                 m.EnsureSignature();
                 if (CoreIntrinsics.BrAttributeArguments.Matches(m))
                     ReachAttributeArgumentMethods(m);
+                if (CoreIntrinsics.BrStreamRuntime.Matches(m) && !m.IsStatic)
+                {
+                    var (begin, end) = CoreIntrinsics.StreamApmSlots(m);
+                    Reach(begin, addressed: true);
+                    Reach(end, addressed: true);
+                    ReachUsedVirtual(begin);
+                    ReachUsedVirtual(end);
+                }
                 if (CoreIntrinsics.BrUnsupportedAlignedDefault.Matches(m)
                     && ResolveUnsupportedAlignedEdges(m) is { } edges)
                 {
@@ -315,19 +325,7 @@ internal sealed partial class Compilation
         // which asks the core row (CoreIntrinsics.BdCoreBounded) and unions the
         // backend's and the CLI's sets — see Compilation.IsBoundedMethod.
         if (IsBoundedMethod(m.DeclaringClass.FullName, m.Name))
-        {
-            // Except the two base-Stream async funnels, whose call site is REWRITTEN to a
-            // synchronous dispatch through the sync Read/Write slot rather than neutralized
-            // (MethodCompiler.TryEmitStreamSyncOverAsyncFunnel). The body stays cut — that
-            // is the point of the bound — but the slot the rewrite dispatches through has
-            // to be REACHED, and in a program that only ever awaits its stream nothing else
-            // names it. Unreached, the override is never emitted and the abstract slot
-            // stays a null vtable entry: the same crash by a different road.
-            if (CoreIntrinsics.BdStreamSyncFunnel.Matches(m.DeclaringClass.FullName, m.Name)
-                && StreamSyncSlot(m.DeclaringClass, read: m.Name == "BeginEndReadAsync") is { } slot)
-                ReachUsedVirtual(slot);
             return;
-        }
         // Reflection.Emit and DLR call sites require dynamic code. Expression
         // compilation instead reaches the framework LightCompiler interpreter.
         if (IsDynamicCodegenMember(m.DeclaringClass, m.Name))
@@ -1095,22 +1093,6 @@ internal sealed partial class Compilation
         c.EnsureMembers().Methods.FirstOrDefault(m => !m.IsStatic && m.Name == "ToString" && m.Rva != 0
             && m.Signature.ReturnType.IsString
             && m.Signature.ParameterTypes is [{ IsString: true }]);
-
-    /// <summary><c>System.IO.Stream</c>'s abstract <c>Read(byte[], int, int)</c> /
-    /// <c>Write(byte[], int, int)</c> — the SYNCHRONOUS slot, the one member every concrete
-    /// Stream must override because it is abstract, and the one the base async funnels are
-    /// rewritten to dispatch through (see
-    /// <see cref="CoreIntrinsics.IsStreamSyncOverAsyncFunnel"/>).
-    ///
-    /// <para>Told apart from the span overloads (<c>Read(Span&lt;byte&gt;)</c>,
-    /// <c>Write(ReadOnlySpan&lt;byte&gt;)</c>) by the parameter COUNT, which is unambiguous
-    /// on this one class: those take one. The name test comes first, so the signature —
-    /// whose read is a decode — is only pulled for the two candidates that could match.</para>
-    /// </summary>
-    internal static MethodInfo? StreamSyncSlot(ClassInfo stream, bool read) =>
-        stream.EnsureMembers().Methods.FirstOrDefault(
-            m => m.Name == (read ? "Read" : "Write") && !m.IsStatic && m.IsVirtual
-                && m.Signature.ParameterTypes.Length == 3);
 
     /// <summary>The typed <c>Equals(T)</c> of a value type — the
     /// <c>IEquatable&lt;T&gt;.Equals</c> at T = the type itself that a struct key's

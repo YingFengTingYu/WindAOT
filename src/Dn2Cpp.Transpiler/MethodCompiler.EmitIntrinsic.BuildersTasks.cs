@@ -1157,7 +1157,14 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.Ref, "Dn2CppTask*", $"dn2cpp_task_run_void((Dn2CppObject*)({del.Expr}), {options}, {source}, {scheduler})");
                 return true;
             }
-            case ("System.Threading.Tasks.Task", "TrySetCanceled") when CoreIntrinsics.IsTaskFactoryApmBody(Method)
+            case ("System.Threading.Tasks.Task", "get_InternalCurrent") when CoreIntrinsics.IsStreamTaskWorker(Method)
+                && sig.ParameterTypes.Length == 0:
+                Push(StackKind.Ref, "Dn2CppTask*", "dn2cpp_task_current()");
+                return true;
+            case ("System.Threading.Tasks.Task", ".ctor" or "AddCompletionAction")
+                when CoreIntrinsics.IsStreamTaskConstructor(Method):
+                return TryEmitStreamTaskSetup(name, sig);
+            case ("System.Threading.Tasks.Task", "TrySetCanceled") when CoreIntrinsics.IsApmCompletion(Method)
                 && sig.ParameterTypes.Length == 2:
             {
                 // FromAsync passes the caught OCE itself, alongside its token.
@@ -1168,7 +1175,7 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_task_finish_canceled_promise((Dn2CppTask*)({task.Expr}), 0, ({token.Expr}).source, (Dn2CppObject*)({exception.Expr}))");
                 return true;
             }
-            case ("System.Threading.Tasks.Task", "TrySetException") when CoreIntrinsics.IsTaskFactoryApmBody(Method)
+            case ("System.Threading.Tasks.Task", "TrySetException") when CoreIntrinsics.IsApmCompletion(Method)
                 && sig.ParameterTypes.Length == 1:
             {
                 var exception = Pop();
@@ -1176,7 +1183,7 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_task_try_set_exception((Dn2CppTask*)({task.Expr}), (Dn2CppObject*)({exception.Expr}))");
                 return true;
             }
-            case ("System.Threading.Tasks.Task", "DangerousSetResult") when CoreIntrinsics.IsTaskFactoryApmBody(Method)
+            case ("System.Threading.Tasks.Task", "DangerousSetResult") when CoreIntrinsics.IsApmCompletion(Method)
                 && sig.ParameterTypes.Length == 1:
             {
                 string result = EmitTaskResultStore(Pop());

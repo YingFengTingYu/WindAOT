@@ -819,6 +819,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             return CompileCultureCollation();
         if (CoreIntrinsics.BrFileLoadMessage.Matches(_method))
             return CompileFileLoadMessage();
+        if (CoreIntrinsics.BrStreamRuntime.Matches(_method))
+            return CompileStreamRuntimeBody();
         if (CoreIntrinsics.BrStringRawByteReference.Matches(_method))
             return CompileStringRawByteReferenceBody();
         if (ProcessPropertyExpression(_method) is { } propertyValue)
@@ -1586,6 +1588,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (CoreIntrinsics.BrUnsupportedAlignedDefault.Matches(_method)) return Compile();
         if (CoreIntrinsics.BrCultureCollation.Matches(_method)) return CompileCultureCollation();
         if (CoreIntrinsics.BrFileLoadMessage.Matches(_method)) return CompileFileLoadMessage();
+        if (CoreIntrinsics.BrStreamRuntime.Matches(_method)) return CompileStreamRuntimeBody();
         if (CoreIntrinsics.BrDelegateCallable.Matches(_method)) return CompileDelegateCallableBody();
         if (CoreIntrinsics.BrArrayNativeLength.Matches(_method))
             return CompileArrayNativeLengthBody();

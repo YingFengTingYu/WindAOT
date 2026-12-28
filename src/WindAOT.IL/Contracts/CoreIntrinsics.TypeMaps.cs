@@ -834,13 +834,14 @@ internal static class CoreIntrinsicTypeMaps
     }
 
     public static bool IsTaskFactoryApmName(string name) =>
-        name is "FromAsync" or "FromAsyncImpl" or "FromAsyncCoreLogic" or "CheckFromAsyncOptions";
+        name is "FromAsync" or "FromAsyncImpl" or "FromAsyncCoreLogic" or "FromAsyncTrim" or "CheckFromAsyncOptions";
 
     public static bool IsTaskFactoryApmBody(string name, int count, string? first) => name switch
     {
         "FromAsync" => count is 3 or 4 && first == "System.Func`3<System.AsyncCallback,System.Object,System.IAsyncResult>",
         "FromAsyncImpl" => count == 5 && first == "System.Func`3<System.AsyncCallback,System.Object,System.IAsyncResult>",
         "FromAsyncCoreLogic" => count == 5 && first == "System.IAsyncResult",
+        "FromAsyncTrim" => count == 4,
         "CheckFromAsyncOptions" => count == 2 && first == "System.Threading.Tasks.TaskCreationOptions",
         _ => false,
     };

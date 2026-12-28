@@ -292,6 +292,12 @@ struct Dn2CppTaskDelegateScope
 
 thread_local Dn2CppTaskDelegateScope* Dn2CppTaskDelegateScope::active = nullptr;
 
+Dn2CppTask* dn2cpp_task_current()
+{
+    const auto* scope = Dn2CppTaskDelegateScope::active;
+    return scope != nullptr ? scope->task : nullptr;
+}
+
 int32_t dn2cpp_task_current_id()
 {
     auto* scope = Dn2CppTaskDelegateScope::active;
@@ -381,8 +387,7 @@ static Dn2CppTask* dn2cpp_task_attaching_parent(int32_t options)
 {
     if ((options & DN2CPP_TASK_ATTACHED_TO_PARENT) == 0)
         return nullptr;
-    const auto* scope = Dn2CppTaskDelegateScope::active;
-    auto* parent = scope != nullptr ? scope->task : nullptr;
+    auto* parent = dn2cpp_task_current();
     return parent != nullptr && (parent->creationOptions.load(std::memory_order_relaxed) & DN2CPP_TASK_DENY_CHILD_ATTACH) == 0
         ? parent : nullptr;
 }
@@ -1774,6 +1779,19 @@ static void dn2cpp_mark_worker_dispatch(Dn2CppCont* conts, uint8_t dispatch)
         c->workerDispatch = dispatch;
 }
 
+struct Dn2CppTaskCompletionAction
+{
+    Dn2CppTask* task;
+    Dn2CppObject* action;
+    void (*invoke)(Dn2CppObject*, Dn2CppTask*);
+};
+
+static void dn2cpp_invoke_completion_action(void* state)
+{
+    auto* work = static_cast<Dn2CppTaskCompletionAction*>(state);
+    work->invoke(work->action, work->task);
+}
+
 // A deferred batch already carries each input's policy on its own nodes.
 static void dn2cpp_fire_conts(Dn2CppTask* task, Dn2CppCont* conts, bool alreadyReady = false)
 {
@@ -1811,7 +1829,7 @@ static void dn2cpp_fire_conts(Dn2CppTask* task, Dn2CppCont* conts, bool alreadyR
         }
         else if (c->fn != &dn2cpp_cont_with_run || dn2cpp_cont_with_prepare(c, alreadyReady))
         {
-            if (c->owner == nullptr && c->fn == &dn2cpp_cont_with_run)
+            if (c->owner == nullptr && (c->fn == &dn2cpp_cont_with_run || c->fn == &dn2cpp_invoke_completion_action))
                 inlineCallbacks.append(c);
             else if (c->owner == nullptr && c->fn != &dn2cpp_cont_with_submit)
                 Dn2CppJoinDrain::active->joins.append(c);
@@ -2128,6 +2146,19 @@ static Dn2CppCont* dn2cpp_task_register_cont(Dn2CppTask* t, void (*fn)(void*), v
     dn2cpp_gc_store_ref(&c->next, t->continuations);
     dn2cpp_gc_store_ref(&t->continuations, c);
     return nullptr;
+}
+
+void dn2cpp_task_add_completion_action(Dn2CppTask* task, Dn2CppObject* action,
+    void (*invoke)(Dn2CppObject*, Dn2CppTask*))
+{
+    // ReadWriteTask registers before start. Dispatch after the native joins
+    // have drained since a user callback may block or complete another task.
+    auto* work = static_cast<Dn2CppTaskCompletionAction*>(dn2cpp_alloc(sizeof(Dn2CppTaskCompletionAction)));
+    dn2cpp_gc_store_ref(&work->task, task);
+    dn2cpp_gc_store_ref(&work->action, action);
+    work->invoke = invoke;
+    if (auto* ready = dn2cpp_task_register_cont(task, &dn2cpp_invoke_completion_action, work, true, false))
+        dn2cpp_fire_conts(task, ready, true);
 }
 
 static void dn2cpp_task_queue_cont(Dn2CppTask* t, void (*fn)(void*), void* state,
@@ -7221,10 +7252,14 @@ static void dn2cpp_register_delegate_cancellation(Dn2CppTask* task, Dn2CppCancel
 
 static Dn2CppTask* dn2cpp_task_cold(Dn2CppObject* del, Dn2CppObject* state,
                                     uint64_t (*invoke)(Dn2CppObject*),
-                                    uint64_t (*invoke2)(Dn2CppObject*, Dn2CppObject*), int32_t options, Dn2CppCancelSource* source)
+                                    uint64_t (*invoke2)(Dn2CppObject*, Dn2CppObject*), int32_t options,
+                                    Dn2CppCancelSource* source, Dn2CppTask* t = nullptr)
 {
     dn2cpp_task_require_delegate(del, "action");
-    Dn2CppTask* t = dn2cpp_task_alloc(options, source);
+    if (t == nullptr)
+        t = dn2cpp_task_alloc(options, source);
+    else
+        dn2cpp_task_init(t, options, source); // Preserve the subtype header and fields beyond the Task base.
     t->startKind = DN2CPP_TASK_ORIGIN_COLD;
     dn2cpp_gc_store_ref(&t->executionContext, dn2cpp_execution_capture());
     dn2cpp_gc_store_ref(&t->asyncState, state);
@@ -7237,6 +7272,13 @@ static Dn2CppTask* dn2cpp_task_cold(Dn2CppObject* del, Dn2CppObject* state,
     if (source != nullptr)
         dn2cpp_register_delegate_cancellation(t, source);
     return t;
+}
+
+void dn2cpp_task_init_cold_i4_state(Dn2CppTask* task, Dn2CppObject* del, Dn2CppObject* state,
+    int32_t options, Dn2CppCancelSource* source)
+{
+    dn2cpp_null_check(task);
+    dn2cpp_task_cold(del, state, nullptr, &dn2cpp_run_i4_state, options, source, task);
 }
 
 Dn2CppTask* dn2cpp_task_cold_void(Dn2CppObject* del, int32_t options, Dn2CppCancelSource* source) { return dn2cpp_task_cold(del, nullptr, &dn2cpp_run_void, nullptr, options, source); }

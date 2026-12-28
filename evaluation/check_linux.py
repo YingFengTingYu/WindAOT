@@ -15,7 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parent
 CASES = ("RuntimePlatform", "UnalignedVariants", "Utf8Words", "LoadMessages", "StringComparers", "ProcessEnvironment",
-         "MappedOpenExisting", "UnixWaitHandles", "UnixConsole",
+         "MappedOpenExisting", "StreamApm", "UnixWaitHandles", "UnixConsole",
          "UnixLibrary", "UnixProcess", "UnixSockets")
 
 

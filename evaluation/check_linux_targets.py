@@ -20,7 +20,7 @@ import sys
 from check_linux import ROOT, check_run, digest, require, run
 
 
-CASES = ("UnalignedVariants", "RuntimePlatform", "Utf8Words", "StringComparers", "LoadMessages", "UnixSockets")
+CASES = ("UnalignedVariants", "RuntimePlatform", "Utf8Words", "StringComparers", "LoadMessages", "StreamApm", "UnixSockets")
 
 
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.

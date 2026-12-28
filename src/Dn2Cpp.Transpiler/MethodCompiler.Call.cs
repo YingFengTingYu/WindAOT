@@ -1667,56 +1667,6 @@ internal sealed partial class MethodCompiler
         }
     }
 
-    /// <summary>The BASE <c>Stream.ReadAsync</c>/<c>WriteAsync</c> bodies funnel through two
-    /// private methods — <c>BeginEndReadAsync</c> / <c>BeginEndWriteAsync</c> — whose real
-    /// implementations reach the APM / ReadWriteTask scheduler machinery dn2cpp does not
-    /// model, and which are therefore bounded. Rewrite the funnel instead of letting the
-    /// bounded default stand: dispatch synchronously through the <c>Read</c>/<c>Write</c>
-    /// slot the subclass overrides and hand back an already-completed Task. Sync-over-async
-    /// is exactly what the machinery being replaced amounts to once its scheduler is taken
-    /// out — the ReadWriteTask it builds calls this same virtual <c>Read</c>.
-    ///
-    /// <para>Why the funnel and not the two public virtuals: the funnel is where the
-    /// untranspilable subtree begins, so rewriting it leaves the real IL of
-    /// <c>ReadAsync</c>/<c>WriteAsync</c> in place — argument validation and the
-    /// pre-canceled-token early-out (<c>Task.FromCanceled</c>) keep .NET's semantics for
-    /// free instead of being re-implemented here. And it is <c>private</c>, so no override
-    /// can call it: the rewrite reaches the base slot's body and nothing else, which is what
-    /// keeps FileStream / MemoryStream / DeflateStream — all of which override the whole
-    /// async surface — dispatching to their own overrides.</para>
-    ///
-    /// <para>The bounded default it replaces was a <b>null Task</b>, and awaiting one is a
-    /// nullptr dereference. Any Stream subclass overriding only the abstract sync
-    /// <c>Read</c>/<c>Write</c> — the shape of every wrapper and decorator stream — inherits
-    /// the base slot, so this was reachable from ordinary user code.</para></summary>
-    private bool TryEmitStreamSyncOverAsyncFunnel(MethodInfo callee)
-    {
-        if (!CoreIntrinsics.BdStreamSyncFunnel.Matches(callee.DeclaringClass.FullName, callee.Name))
-            return false;
-        bool read = callee.Name == "BeginEndReadAsync";
-        var slot = Compilation.StreamSyncSlot(callee.DeclaringClass, read)
-            ?? throw new NotSupportedException(
-                $"System.IO.Stream::{callee.Name}: the synchronous "
-                + $"{(read ? "Read" : "Write")}(byte[], int, int) slot that the base async "
-                + "surface is rewritten onto is not present in this CoreLib");
-        // The funnel's parameter list IS the sync slot's — (this, buffer, offset, count) —
-        // so the operands already on the stack are the dispatch's arguments unchanged, and
-        // the ordinary virtual-call emission below takes them as they stand.
-        EmitManagedCall(slot, isCallvirt: true);
-        if (read)
-        {
-            // Task<int>: the byte count the sync Read returned, in a completed task.
-            var n = Pop();
-            PushStampedTask($"dn2cpp_task_from_result({EmitTaskResultStore(n)})", callee.Signature.ReturnType);
-        }
-        else
-        {
-            // Task: Write returns void, so the completed task carries no result.
-            PushStampedTask("dn2cpp_task_completed()", callee.Signature.ReturnType);
-        }
-        return true;
-    }
-
     private string TaskSchedulerPoolAddress(string receiver, MethodInfo method)
     {
         string fallback = CoreIntrinsics.IsTaskSchedulerDequeue(method)
@@ -1952,12 +1902,7 @@ internal sealed partial class MethodCompiler
             return;
         }
 
-        // The base Stream async funnels: bounded, but rewritten rather than
-        // neutralized. Ahead of the bounded check because the default it would
-        // otherwise push is a NULL Task.
         if (TryEmitCcwAcquire(callee))
-            return;
-        if (TryEmitStreamSyncOverAsyncFunnel(callee))
             return;
 
         if (TryEmitBoundedCall(callee))

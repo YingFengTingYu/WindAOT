@@ -115,28 +115,7 @@ internal static partial class CoreIntrinsics
         // the empty registry. ConditionalWeakTable.Add itself uses the framework IL.
         [("System.Text.Json.JsonSerializerOptions", "TrackOptionsInstance")]
             = BoundedVerdict.Silent,
-        // Base System.IO.Stream APM internals: the BeginRead/EndRead-bridging path behind
-        // the base virtual ReadAsync/WriteAsync slots. The bodies reach vtable
-        // introspection (GetMethodTable + the HasOverriddenSlow QCall) and the
-        // ReadWriteTask / FromAsyncTrimPromise scheduler machinery, on every branch, so the
-        // subtree is cut at these roots.
-        //
-        // BeginEndReadAsync / BeginEndWriteAsync are the private funnels the BASE
-        // ReadAsync/WriteAsync bodies call, and they are NOT neutralized to a default: they
-        // are REWRITTEN (MethodCompiler.TryEmitStreamSyncOverAsyncFunnel) to a synchronous
-        // dispatch through the Read/Write slot plus a completed Task, which is what the
-        // machinery they replace computes anyway once the scheduler is taken out. The
-        // neutralized default would be a NULL Task, and a user Stream subclass overriding
-        // only sync Read/Write — every wrapper/decorator stream — inherits the base slot, so
-        // `await myStream.ReadAsync(...)` would await a nullptr. See
-        // IsStreamSyncOverAsyncFunnel. The other four are dead: nothing calls them.
-        [("System.IO.Stream", "HasOverriddenBeginEndRead")] = BoundedVerdict.Silent,
-        [("System.IO.Stream", "HasOverriddenBeginEndWrite")] = BoundedVerdict.Silent,
-        [("System.IO.Stream", "BeginReadInternal")] = BoundedVerdict.Silent,
-        [("System.IO.Stream", "BeginWriteInternal")] = BoundedVerdict.Silent,
-        [("System.IO.Stream", "BeginEndReadAsync")] = BoundedVerdict.Silent,
-        [("System.IO.Stream", "BeginEndWriteAsync")] = BoundedVerdict.Silent,
-        // TypeLoadException's public constructors likewise initialize Exception._message
+        // TypeLoadException's public constructors initialize Exception._message
         // before its override calls SetMessageField. Only the VM-only private constructor
         // can reach this QCall, and dn2cpp raises the type through dn2cpp_exception_new.
         [("System.TypeLoadException", "GetTypeLoadExceptionMessage")] = BoundedVerdict.Silent,
@@ -1178,30 +1157,6 @@ internal static partial class CoreIntrinsics
     public static bool IsAssemblyLoadContextRuntimeLoad(string declType, string name) =>
         declType == "System.Runtime.Loader.AssemblyLoadContext"
         && name == "<LoadFromPath>g____PInvoke|5_0";
-
-    /// <summary>The two private funnels the BASE <c>Stream.ReadAsync</c>/<c>WriteAsync</c>
-    /// bodies call. Bounded — their real bodies are cut, see <see cref="s_boundedMethods"/> —
-    /// but NOT neutralized to a default at the call site: they are rewritten to a synchronous
-    /// dispatch through the <c>Read</c>/<c>Write</c> slot the subclass does override
-    /// (<c>MethodCompiler.TryEmitStreamSyncOverAsyncFunnel</c>), which is what the scheduler
-    /// machinery they replace computes anyway.
-    ///
-    /// <para>The rewrite lands on the BASE body only, structurally rather than by a name
-    /// test: a type overriding the async surface has its own vtable slot, and these funnels
-    /// are <c>private</c>, so an override cannot reach them.</para>
-    ///
-    /// <para>The synchronous call runs on the calling thread, so an exception out of
-    /// <c>Read</c>/<c>Write</c> propagates from the <c>ReadAsync</c> CALL rather than
-    /// surfacing as a faulted Task. Inside an <c>async</c> method the state machine faults
-    /// its own task either way; the two part only for a caller that holds the Task before
-    /// awaiting it, and .NET's own <c>ValidateBufferArguments</c> already throws
-    /// synchronously off this same method.</para>
-    ///
-    /// <para>Both askers — the rewrite and the reach of the slot it dispatches through —
-    /// reach this predicate through <see cref="BdStreamSyncFunnel"/>.</para>
-    /// </summary>
-    public static bool IsStreamSyncOverAsyncFunnel(string declType, string name) =>
-        declType == "System.IO.Stream" && name is "BeginEndReadAsync" or "BeginEndWriteAsync";
 
     /// <summary>The dynamic-code-generation surface: BCL machinery that mints code
     /// at run time and therefore cannot exist in a transpiled image

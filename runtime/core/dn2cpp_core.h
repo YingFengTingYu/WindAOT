@@ -9291,6 +9291,7 @@ struct Dn2CppTaskScheduler : Dn2CppObject
 void dn2cpp_threadpooltaskscheduler_ctor(Dn2CppTaskScheduler* scheduler);
 Dn2CppObject* dn2cpp_taskscheduler_default();
 Dn2CppObject* dn2cpp_taskscheduler_current();
+Dn2CppTask* dn2cpp_task_current();
 int32_t dn2cpp_task_current_id();
 Dn2CppObject* dn2cpp_task_executing_scheduler(Dn2CppTask* task);
 int32_t dn2cpp_task_execute_entry(Dn2CppTask* task);
@@ -9309,6 +9310,9 @@ int32_t dn2cpp_taskscheduler_try_run_inline(Dn2CppObject* scheduler, Dn2CppTask*
 void dn2cpp_taskscheduler_internal_queue(Dn2CppObject* scheduler, Dn2CppTask* task);
 int32_t dn2cpp_task_public_status(Dn2CppTask* task);
 void dn2cpp_task_init_promise(Dn2CppTask* task, Dn2CppObject* state, int32_t options);
+// Base constructor for a freshly allocated Task<int> subtype using Func<object, int>.
+void dn2cpp_task_init_cold_i4_state(Dn2CppTask* task, Dn2CppObject* del, Dn2CppObject* state,
+    int32_t options, Dn2CppCancelSource* source);
 void dn2cpp_task_dispose(Dn2CppTask* task);
 Dn2CppObject* dn2cpp_task_async_wait_handle(Dn2CppTask* task);
 // Allocate a fresh, non-disposable completed task; the CoreLib getter caches it per image.
@@ -9462,6 +9466,10 @@ void dn2cpp_task_set_exception_or_canceled(Dn2CppTask* t, Dn2CppObject* exceptio
 // await can request the pool instead of the owner queue when it has no context.
 void dn2cpp_task_on_completed(Dn2CppTask* t, void (*fn)(void*), void* state,
     bool captureContext = true, bool postToContext = false, bool poolIfReady = false);
+// CoreLib completion actions restore their own ExecutionContext. Their caller
+// may be blocked on an APM wait handle and cannot be required to pump work.
+void dn2cpp_task_add_completion_action(Dn2CppTask* task, Dn2CppObject* action,
+    void (*invoke)(Dn2CppObject*, Dn2CppTask*));
 // A BCL builder's suspension: dn2cpp_task_on_completed, except that a throw from the
 // registration goes to dn2cpp_async_await_rejected, which re-raises it through
 // Task.ThrowAsync instead of into the suspended method. An explicit awaiter.OnCompleted

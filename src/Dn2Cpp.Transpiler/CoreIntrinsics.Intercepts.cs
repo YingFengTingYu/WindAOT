@@ -310,6 +310,7 @@ internal enum InterceptEmitArm
     InvariantCompareInfoInitializerBody,
     CultureCollationBody,
     FileLoadMessageBody,
+    StreamRuntimeBody,
     StringRawByteReferenceBody,
     UnsupportedAlignedDefaultBody,
     /// <summary>A synthesized System.Enum instance ToString/GetTypeCode body —
@@ -365,14 +366,6 @@ internal enum InterceptEmitArm
     /// shape-preserving no-op stub, because a cut body has no symbol to
     /// address.</summary>
     BoundedNeutralize,
-    /// <summary>The base Stream async funnels: bounded body, but the call site is
-    /// REWRITTEN rather than neutralized —
-    /// <c>MethodCompiler.TryEmitStreamSyncOverAsyncFunnel</c> dispatches
-    /// synchronously through the <c>Read</c>/<c>Write</c> slot and hands back a
-    /// completed Task. Its reach half is a second edge, not a cut: the slot the
-    /// rewrite dispatches through has to be REACHED, and in a program that only ever
-    /// awaits its stream nothing else names it.</summary>
-    StreamSyncOverAsyncRewrite,
     /// <summary>The dynamic-code-generation surface: the call site emits
     /// <c>dn2cpp_throw_platform_not_supported</c> naming the member (the NativeAOT
     /// posture), and the ldftn mouth a stub that throws the same. Unlike
@@ -5037,6 +5030,10 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.BodyReplace, InterceptEmitArm.CultureCollationBody,
         typeGate: "System.Globalization.CompareInfo", extra: static m => IsCollationSpanMethod(m, core: true));
 
+    public static readonly MethodDefIntercept BrStreamRuntime = new(
+        InterceptCutKind.BodyReplace, InterceptEmitArm.StreamRuntimeBody,
+        typeGate: "System.IO.Stream", extra: IsStreamRuntimeBody);
+
     // Preserve the constructors and lazy message logic in CoreLib. Only the
     // formatter that needs CoreCLR's private loader and HRESULT QCalls changes.
     public static readonly MethodDefIntercept BrFileLoadMessage = new(
@@ -5060,6 +5057,7 @@ internal static partial class CoreIntrinsics
         BrInvariantCompareInfoInitializer.Matches(m)
         || BrCultureCollation.Matches(m)
         || BrFileLoadMessage.Matches(m)
+        || BrStreamRuntime.Matches(m)
         || BrPrimitiveBigMul.Matches(m)
         || BrNativeIntegerEndian.Matches(m)
         || BrNativeIntegerParse.Matches(m)
@@ -5104,18 +5102,6 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.Bounded, InterceptEmitArm.BoundedNeutralize,
         extra: static (dt, n) => dt is not null && IsBoundedMethod(dt, n));
 
-    /// <summary>The base Stream async funnels
-    /// (<see cref="IsStreamSyncOverAsyncFunnel"/>): bounded — their bodies are in the
-    /// core set and stay cut — but rewritten at the call site instead of neutralized,
-    /// because the default they would otherwise get is a NULL Task and awaiting one is a
-    /// nullptr dereference. This is a carve-out on
-    /// <see cref="BdCoreBounded"/>, and BOTH askers need it: the emitter to rewrite, and
-    /// <c>Compilation.Reach</c> to reach the sync slot the rewrite dispatches
-    /// through.</summary>
-    public static readonly NameKeyedIntercept BdStreamSyncFunnel = new(
-        InterceptCutKind.Bounded, InterceptEmitArm.StreamSyncOverAsyncRewrite,
-        extra: static (dt, n) => dt is not null && IsStreamSyncOverAsyncFunnel(dt, n));
-
     /// <summary>The dynamic-code-generation surface
     /// (<see cref="IsDynamicCodegenMember"/>): body cut at reachability, every call /
     /// ldftn / newobj site lowered to a catchable PlatformNotSupportedException naming
@@ -5155,8 +5141,7 @@ internal static partial class CoreIntrinsics
         extra: static (dt, n) => dt is not null && IsAbsentNetworkPalMember(dt, n));
 
     /// <summary>Every BodyReplace/Bounded row. A REGISTRY, not a chain, like the four
-    /// tables above. <see cref="BdStreamSyncFunnel"/> overlaps
-    /// <see cref="BdCoreBounded"/> because it is a carve-out on that row.</summary>
+    /// tables above.</summary>
     public static readonly NameKeyedIntercept[] BoundedIntercepts =
     [
         BrHttpShim,
@@ -5164,7 +5149,6 @@ internal static partial class CoreIntrinsics
         BrDelegateClone,
         BrInvariantCompareInfoCallback,
         BdCoreBounded,
-        BdStreamSyncFunnel,
         BdDynamicCodegen,
         BdAbsentNetworkPal,
     ];
@@ -5302,6 +5286,11 @@ internal static partial class CoreIntrinsics
             BrFileLoadMessage.TypeGate, BrFileLoadMessage.NameGate);
         if (BrFileLoadMessage.CutKind != InterceptCutKind.BodyReplace)
             throw new InvalidOperationException("File load message formatting must retain a callable body");
+
+        CheckRow(nameof(BrStreamRuntime), 0, BrStreamRuntime.EmitArm,
+            BrStreamRuntime.TypeGate, BrStreamRuntime.NameGate);
+        if (BrStreamRuntime.CutKind != InterceptCutKind.BodyReplace)
+            throw new InvalidOperationException("Stream runtime operations must retain callable bodies");
 
         CheckRow(nameof(BrPrimitiveBigMul), 0, BrPrimitiveBigMul.EmitArm,
             BrPrimitiveBigMul.TypeGate, BrPrimitiveBigMul.NameGate);
