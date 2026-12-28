@@ -102,6 +102,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 声明 `[DllImport(..., PreserveSig = false)]` 时，原生函数返回 32 位 HRESULT。非 void 的托管返回值通过最后一个输出指针传递。直接导入和运行时加载共用这份签名。负值触发异常，正数状态也属于成功。`WindowsHResults` 使用系统 GUID、COM 初始化和 WinRT 字符串例程验证这条路径。异常映射只覆盖运行库已识别的 HRESULT，其他负值保留错误码并使用 `COMException`。此处没有实现 COM `IErrorInfo` 的传递。
 
+命名互斥量沿用 Windows CoreLib 的创建和错误处理逻辑。封送器通过 `SafeHandle.SetHandle` 写入实际的 `SafeWaitHandle` 存储，所有者在最后一个危险引用释放后关闭句柄。`NamedMutexHandles` 检查重复打开、跨线程互斥、释放和与同名事件的冲突。
+
+### 泛型特性
+
+用开放泛型定义查询特性时，编译器保留匹配的封闭特性及实际调用的构造函数。匹配沿特性基类检查，不改变一般的 `Type.IsAssignableFrom`。`OpenAttributes` 检查 `IsDefined` 不执行构造、继承与歧义，以及通过 COM 描述特性调用静态接口实现。Windows x64 上 .NET 11.0.1 的 CoreCLR 返回 `Attribute[]`，NativeAOT 返回 `object[]`。两者返回相同的特性内容。`--typed` 另行验证 WindAOT 的数组类型与 CoreCLR 相同。
+
 ### GC 句柄与线程数据槽
 
 `HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。

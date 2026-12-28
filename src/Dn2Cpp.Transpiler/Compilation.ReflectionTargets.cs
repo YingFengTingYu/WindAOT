@@ -2090,7 +2090,7 @@ internal sealed partial class Compilation
         var filters = api.AttributeType >= 0 ? Operand(app, site, api.AttributeType)
             : !site.TypeArgument.IsEmpty ? Resolve(app, site.TypeArgument) : null;
         bool open = true;
-        var classes = filters is null ? new List<ClassInfo>() : AttributeFilterClasses(filters, out open);
+        var classes = filters is null ? new List<AttributeFilter>() : AttributeFilterClasses(filters, out open);
         var known = open ? null : classes;
         bool inherit = api.Inherit >= 0 ? MayBeTrue(Operand(app, site, api.Inherit)) : api.DefaultInherit;
         // A clone's closed base is an owner for lookups only; the clone's rows are its
@@ -2101,10 +2101,19 @@ internal sealed partial class Compilation
         string? ownerUnknown = OwnerUnknown(owners);
         if (ownerUnknown is null)
             return;
-        if (construct && api.AssemblyAttributeOwner && classes.Count != 0
-            && !ReflectionApis.ForwardsAttributeRead(app.Method.Module.AssemblyName,
+        if (classes.Count != 0 && !ReflectionApis.ForwardsAttributeRead(app.Method.Module.AssemblyName,
                 app.Method.DeclaringClass.FullName, app.Method.Name))
-            ReachMatchingAssemblyAttributes(classes);
+        {
+            if (construct && api.AssemblyAttributeOwner)
+                ReachMatchingAssemblyAttributes(classes);
+            else if (!api.AssemblyAttributeOwner)
+                // A RuntimeTypeHandle parameter can hide the provider even
+                // when typeof(Marker<>) bounds the requested rows exactly.
+                // Replay just those definitions on already carried providers.
+                foreach (var filter in classes)
+                    if (filter.Closed is null)
+                        NoteBoundAttributeFilter(filter with { MetadataOnly = !construct });
+        }
         if (construct && (filters is null || !open))
             ObserveMethodAttributeRead(app, site, inherit, known);
         RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.AttributeInstances,
@@ -2112,10 +2121,10 @@ internal sealed partial class Compilation
             null, null, null);
     }
 
-    private readonly HashSet<ClassInfo> _assemblyAttributeFilters = new();
+    private readonly HashSet<AttributeFilter> _assemblyAttributeFilters = new();
     private readonly HashSet<(int, CustomAttributeHandle)> _selectedAssemblyAttributes = new();
 
-    private void ReachMatchingAssemblyAttributes(List<ClassInfo> filters)
+    private void ReachMatchingAssemblyAttributes(List<AttributeFilter> filters)
     {
         // Assembly enumeration need not expose the exact input module. Only
         // matching attributes on loaded application assemblies can be selected
@@ -2140,12 +2149,12 @@ internal sealed partial class Compilation
     // DAM keeps the provider methods. An instance read also needs the factories
     // of matching attributes, including those inherited from overridden methods.
     private readonly record struct MethodAttributeRead(MethodInfo Method, ReflectionSummary Summary,
-        RTerm Lookup, bool Inherit, List<ClassInfo>? Filter);
+        RTerm Lookup, bool Inherit, List<AttributeFilter>? Filter);
 
     private readonly HashSet<(MethodInfo, int, int)> _methodAttributeReads = new();
     private readonly Queue<(MethodAttributeRead Read, TypeParameterFlow<MethodInfo>.Input Input)> _methodAttributeInputs = new();
 
-    private void ObserveMethodAttributeRead(ReflectionApplication app, RSite site, bool inherit, List<ClassInfo>? filter)
+    private void ObserveMethodAttributeRead(ReflectionApplication app, RSite site, bool inherit, List<AttributeFilter>? filter)
     {
         var target = site.Api.Target;
         var value = target == ReflectionApi.Receiver ? site.Receiver
@@ -2215,18 +2224,26 @@ internal sealed partial class Compilation
     /// <summary>The attribute classes a filter's known alternatives admit rows of, by
     /// derivation. <paramref name="open"/> is true when some alternative may be any type
     /// or is an interface, which admits every row.</summary>
-    private static List<ClassInfo> AttributeFilterClasses(RResolved filters, out bool open)
+    private static List<AttributeFilter> AttributeFilterClasses(RResolved filters, out bool open)
     {
         open = filters.Unknown is not null;
-        var classes = new List<ClassInfo>();
+        var classes = new List<AttributeFilter>();
         foreach (var e in filters.Items)
         {
             if (e.Kind == REntityKind.Null)
                 continue;
-            if (e.Kind != REntityKind.Type || e.Type is not { Kind: TypeKind.Class, Class: { IsInterface: false } cls })
+            AttributeFilter filter;
+            if (e.Kind == REntityKind.Definition && e.Assembly is { } module && !e.Definition.IsNil)
+                filter = new AttributeFilter(module, e.Definition);
+            else if (e.Kind == REntityKind.Type && e.Type is { Kind: TypeKind.Class, Class: { IsInterface: false } cls })
+                filter = new AttributeFilter(cls);
+            else
+            {
                 open = true;
-            else if (!classes.Contains(cls))
-                classes.Add(cls);
+                continue;
+            }
+            if (!classes.Contains(filter))
+                classes.Add(filter);
         }
         return classes;
     }
@@ -2234,7 +2251,7 @@ internal sealed partial class Compilation
     /// <summary>The rows of one owner: a type's or a generic definition's own and, with
     /// <paramref name="inherit"/>, its bases'; a virtual method's override chain;
     /// other members, parameters and assemblies serve only their declared rows.</summary>
-    private void ReachOwnerAttributes(REntity e, bool inherit, List<ClassInfo>? admitted, bool construct)
+    private void ReachOwnerAttributes(REntity e, bool inherit, List<AttributeFilter>? admitted, bool construct)
     {
         if (e.Kind == REntityKind.DefinitionMember && e.Metadata is { } metadata)
         {
@@ -2321,7 +2338,7 @@ internal sealed partial class Compilation
     /// (<paramref name="admitted"/> null admits all) when <paramref name="construct"/>. Only
     /// an instance read runs named-argument setters: a row whose constructor another route
     /// reached keeps a factory-less row for a data read, which answers from metadata.</summary>
-    private void ReachAttributeRows(Module module, CustomAttributeHandleCollection handles, List<ClassInfo>? admitted,
+    private void ReachAttributeRows(Module module, CustomAttributeHandleCollection handles, List<AttributeFilter>? admitted,
         bool construct, bool declared = true, HashSet<ClassInfo>? seen = null)
     {
         if (handles.Count == 0)
@@ -2383,12 +2400,12 @@ internal sealed partial class Compilation
         }
     }
 
-    private static bool Admits(List<ClassInfo>? admitted, ClassInfo attribute)
+    private static bool Admits(List<AttributeFilter>? admitted, ClassInfo attribute, bool construct = false)
     {
         if (admitted is null)
             return true;
         foreach (var filter in admitted)
-            if (DerivesFromOrIs(attribute, filter))
+            if ((!construct || !filter.MetadataOnly) && filter.Matches(attribute))
                 return true;
         return false;
     }

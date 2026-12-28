@@ -1415,7 +1415,8 @@ static void GC_CALLBACK dn2cpp_destroy_event(void* storage, void*)
 static void GC_CALLBACK dn2cpp_destroy_kernel_event(void* storage, void*)
 {
     auto* safe = static_cast<Dn2CppSafeWaitHandle*>(storage);
-    if (safe->ownsHandle && !safe->closed && !safe->dangerousRefs)
+    if (safe->ownsHandle && !safe->closed && !safe->dangerousRefs
+        && !dn2cpp_safewaithandle_is_invalid(safe))
         ::CloseHandle(reinterpret_cast<HANDLE>(safe->handle()));
 }
 #endif
@@ -1493,6 +1494,11 @@ Dn2CppObject* dn2cpp_safewaithandle_new(intptr_t handle, int32_t ownsHandle)
     safe->type = &dn2cpp_safewaithandle_type;
     safe->hiddenHandle = ~handle;
     safe->ownsHandle = ownsHandle != 0;
+#if defined(_WIN32) && defined(DN2CPP_USE_BOEHM_GC)
+    // An owned wrapper can be allocated before the native handle exists.
+    if (safe->ownsHandle)
+        GC_register_finalizer_unreachable(safe, dn2cpp_destroy_kernel_event, nullptr, nullptr, nullptr);
+#endif
     return safe;
 }
 
@@ -1558,6 +1564,13 @@ intptr_t dn2cpp_safewaithandle_get(Dn2CppObject* safeHandle)
 {
     auto* safe = dn2cpp_as_safe_handle(safeHandle);
     return safe->handle();
+}
+
+// Marshal.InitHandle calls SafeHandle.SetHandle on an unpublished wrapper.
+// The first payload word is an event reference, not SafeHandle.handle.
+void dn2cpp_safewaithandle_set(Dn2CppObject* safeHandle, intptr_t handle)
+{
+    dn2cpp_as_safe_handle(safeHandle)->hiddenHandle = ~handle;
 }
 
 int32_t dn2cpp_safewaithandle_is_invalid(Dn2CppObject* safeHandle)

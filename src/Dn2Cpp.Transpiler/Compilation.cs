@@ -6322,7 +6322,7 @@ internal sealed partial class Compilation
         {
             if (!da.Named.IsEmpty)
                 NoteNamedDescriptions(da);
-            if (rows == AttributeRows.Bound)
+            if (rows == AttributeRows.Bound && Admits(_boundAttributeFilters, da.AttrClass, construct: true))
             {
                 ConstructAttributeRow(da);
                 continue;

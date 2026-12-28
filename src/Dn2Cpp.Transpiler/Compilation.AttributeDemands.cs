@@ -97,30 +97,70 @@ internal sealed partial class Compilation
                 GenericParamNames(owner.Module, owner.Handle));
     }
 
-    private readonly List<ClassInfo> _boundAttributeFilters = new();
+    // A generic definition does not have a ClassInfo. Keep its defining
+    // module and TypeDef instead of creating a placeholder instantiation.
+    private readonly record struct AttributeFilter(Module Module, TypeDefinitionHandle Definition,
+        ClassInfo? Closed = null, bool MetadataOnly = false)
+    {
+        public AttributeFilter(ClassInfo type) : this(type.Module, type.Handle, type) { }
+
+        public bool Matches(ClassInfo attribute)
+        {
+            if (Closed is not null) return DerivesFromOrIs(attribute, Closed);
+            for (ClassInfo? level = attribute; level is not null; level = level.BaseClass)
+                if (level.Module == Module && level.Handle == Definition)
+                    return true;
+            return false;
+        }
+    }
+
+    private readonly List<AttributeFilter> _boundAttributeFilters = new();
     private readonly HashSet<(Module, CustomAttributeHandle)> _filteredFrameworkRows = new();
 
     // GetCustomAttribute<T> encodes T in a MethodSpec. There need not be a
     // corresponding ldtoken in user IL. Admit the matching row on the selected
     // provider without turning T into a global root for unrelated assemblies.
-    private void NoteFrameworkAttributeFilter(Module provider, CustomAttributeHandle handle, List<ClassInfo> filters)
+    private void NoteFrameworkAttributeFilter(Module provider, CustomAttributeHandle handle, List<AttributeFilter> filters)
     {
         if (_filteredFrameworkRows.Contains((provider, handle))) return;
         var attribute = provider.Reader.GetCustomAttribute(handle);
         MethodInfo? constructor = null;
         foreach (var filter in filters)
         {
-            if (!IsFrameworkAssemblyName(filter.Module.AssemblyName)
-                || filter.FullName is "System.Attribute" or "System.Object"
-                || filter.IsInterface || ContainsGenericVar(filter) || ContainsCanonPlaceholder(filter))
+            if (!IsFrameworkAssemblyName(filter.Module.AssemblyName))
                 continue;
-            // The name only rules out impossible sealed matches. Check the
-            // actual class after resolving the constructor through its facade.
-            if (filter.IsSealed && AttributeTypeName(provider.Reader, attribute) is { } name
-                && name != filter.FullName) continue;
+            if (filter.Closed is { } type)
+            {
+                if (type.FullName is "System.Attribute" or "System.Object"
+                    || type.IsInterface || ContainsGenericVar(type) || ContainsCanonPlaceholder(type))
+                    continue;
+                // A name only rules out impossible sealed matches. Resolve
+                // positive matches through the actual implementation module.
+                if (type.IsSealed && AttributeTypeName(provider.Reader, attribute) is { } name
+                    && name != type.FullName) continue;
+            }
+            else
+            {
+                // Walk definitions, including TypeSpec parents, before decoding
+                // a framework constructor. Unrelated rows need no specialization.
+                var owner = DeclaringDefinitionOf(provider, attribute.Constructor);
+                if (owner is not { } first || !IsFrameworkAssemblyName(first.Module.AssemblyName))
+                    continue;
+                while (owner is ({ } module, var handleType))
+                {
+                    if (module == filter.Module && handleType == filter.Definition)
+                    {
+                        _filteredFrameworkRows.Add((provider, handle));
+                        return;
+                    }
+                    var parent = module.Reader.GetTypeDefinition(handleType).BaseType;
+                    owner = parent.IsNil ? null : TypeDefinitionOf(module, parent);
+                }
+                continue;
+            }
             constructor ??= ResolveAttributeConstructor(provider, attribute.Constructor, scopedFrameworkRow: true);
             if (constructor is null || !IsFrameworkAssemblyName(constructor.Module.AssemblyName)) return;
-            if (DerivesFromOrIs(EnsureShape(constructor.DeclaringClass), filter))
+            if (filter.Matches(EnsureShape(constructor.DeclaringClass)))
             {
                 _filteredFrameworkRows.Add((provider, handle));
                 return;
@@ -140,10 +180,15 @@ internal sealed partial class Compilation
             || target.Context.MethodArgs is not [{ Kind: TypeKind.Class, Class: { } filter }]
             || ContainsGenericVar(filter) || ContainsCanonPlaceholder(filter)
             // The catch-all admits every retained attribute and has no bounded filter.
-            || filter.FullName == "System.Attribute" && IsFrameworkAssemblyName(filter.Module.AssemblyName)
-            || _boundAttributeFilters.Contains(filter))
+            || filter.FullName == "System.Attribute" && IsFrameworkAssemblyName(filter.Module.AssemblyName))
             return;
-        _boundAttributeFilters.Add(filter);
+        NoteBoundAttributeFilter(new AttributeFilter(filter));
+    }
+
+    private void NoteBoundAttributeFilter(AttributeFilter filter)
+    {
+        if (!_boundAttributeFilters.Contains(filter))
+            _boundAttributeFilters.Add(filter);
     }
 
     private bool ReachBoundAttributeRows()

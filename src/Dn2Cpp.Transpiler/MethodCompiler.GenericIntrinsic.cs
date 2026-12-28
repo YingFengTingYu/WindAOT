@@ -749,11 +749,11 @@ internal sealed partial class MethodCompiler
                         Push(StackKind.Ref, "Dn2CppStringBuilder*", "dn2cpp_sb_new()");
                         return;
                     }
-                    if (cls.FullName == "Microsoft.Win32.SafeHandles.SafeWaitHandle")
+                    if (cls.FullName == "Microsoft.Win32.SafeHandles.SafeWaitHandle" && cls.Module.AssemblyName == "System.Private.CoreLib")
                     {
                         _c.NoteIntrinsicInterfaces("Microsoft.Win32.SafeHandles.SafeWaitHandle");
-                        Push(StackKind.Ref, "Dn2CppObject*",
-                            "dn2cpp_safewaithandle_new((intptr_t)0, 0)");
+                        // SafeWaitHandle() owns the handle that the marshaller later assigns.
+                        Push(StackKind.Ref, "Dn2CppObject*", "dn2cpp_safewaithandle_new(0, 1)");
                         return;
                     }
                     if (cls.FullName == "System.Threading.Lock" && cls.Module.AssemblyName == "System.Private.CoreLib")

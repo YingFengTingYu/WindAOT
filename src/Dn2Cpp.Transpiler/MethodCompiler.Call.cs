@@ -1390,6 +1390,10 @@ internal sealed partial class MethodCompiler
                     "DangerousGetHandle" or "DangerousRelease" or "get_IsInvalid"
                         or "get_IsClosed" or "SetHandleAsInvalid" => parameterCount != 0,
                     "DangerousAddRef" or "Dispose" => parameterCount != 1,
+                    "SetHandle" => callee.IsStatic || callee.Module.AssemblyName != "System.Private.CoreLib"
+                        || !callee.Signature.ReturnType.IsVoid
+                        || callee.Signature.ParameterTypes is not
+                            [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }],
                     _ => true,
                 }))
             return false;
@@ -1409,6 +1413,7 @@ internal sealed partial class MethodCompiler
             "DangerousRelease" => $"dn2cpp_safewaithandle_release({receiver})",
             "get_IsInvalid" => $"dn2cpp_safewaithandle_is_invalid({receiver})",
             "get_IsClosed" => $"dn2cpp_safewaithandle_is_closed({receiver})",
+            "SetHandle" => $"dn2cpp_safewaithandle_set({receiver}, (intptr_t)({args[1]}))",
             "SetHandleAsInvalid" => $"dn2cpp_safewaithandle_set_invalid({receiver})",
             "Dispose" or "Close" => $"dn2cpp_safewaithandle_close({receiver})",
             _ => throw new InvalidOperationException("unreachable SafeHandle lowering"),

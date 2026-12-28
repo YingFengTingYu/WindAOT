@@ -1320,9 +1320,14 @@ internal sealed partial class MethodCompiler
         // to a WaitHandle. Its ownsHandle argument controls release on close.
         if (NewobjTypeName(handle) == "Microsoft.Win32.SafeHandles.SafeWaitHandle"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition
-            && DecodeCtorSignature(handle).ParameterTypes.Length == 2)
+            && DecodeCtorSignature(handle).ParameterTypes.Length is 0 or 2)
         {
             _c.NoteIntrinsicInterfaces("Microsoft.Win32.SafeHandles.SafeWaitHandle");
+            if (DecodeCtorSignature(handle).ParameterTypes.Length == 0)
+            {
+                Push(StackKind.Ref, "Dn2CppObject*", "dn2cpp_safewaithandle_new(0, 1)");
+                return;
+            }
             var owns = Pop();
             var raw = Pop();
             Push(StackKind.Ref, "Dn2CppObject*",

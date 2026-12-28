@@ -7246,6 +7246,7 @@ Dn2CppObject* dn2cpp_waithandle_get_safe(Dn2CppObject* waitHandle);
 void dn2cpp_waithandle_set_safe(Dn2CppObject* waitHandle, Dn2CppObject* safeHandle);
 void dn2cpp_waithandle_close(Dn2CppObject* waitHandle);
 intptr_t dn2cpp_safewaithandle_get(Dn2CppObject* safeHandle);
+void dn2cpp_safewaithandle_set(Dn2CppObject* safeHandle, intptr_t handle);
 int32_t dn2cpp_safewaithandle_is_invalid(Dn2CppObject* safeHandle);
 int32_t dn2cpp_safewaithandle_is_closed(Dn2CppObject* safeHandle);
 void dn2cpp_safewaithandle_close(Dn2CppObject* safeHandle);

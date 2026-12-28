@@ -11299,6 +11299,21 @@ static std::string dn2cpp_attr_owner_text(Dn2CppObject* member, const char* asse
     return "?";
 }
 
+// An open attribute filter selects closed instantiations of its definition,
+// including a matching base class. This rule is specific to attribute reads,
+// not an assignability relation between open and closed System.Type objects.
+static bool dn2cpp_attribute_matches(const Dn2CppTypeInfo* attribute, const Dn2CppTypeInfo* filter)
+{
+    if (filter == nullptr)
+        return true;
+    if ((filter->flags & DN2CPP_TF_GENERICDEF) == 0)
+        return dn2cpp_type_is_a(attribute, filter);
+    for (const auto* level = attribute; level != nullptr; level = level->base)
+        if (level->genericDef == filter)
+            return true;
+    return false;
+}
+
 // Materializes an attribute table as an object[] (each entry a fresh instance via
 // its create factory), filtered to `filter` when non-null. Shared by the member
 // element forms and the assembly forms below; `member` and `assembly` name the
@@ -11311,7 +11326,7 @@ static Dn2CppArrayRef* dn2cpp_attr_table_to_array(Dn2CppMetadataTable<Dn2CppAttr
 {
     int32_t n = 0;
     for (int32_t i = 0; i < count; i++)
-        if (filter == nullptr || dn2cpp_type_is_a(tab[i]->attrType, filter))
+        if (dn2cpp_attribute_matches(tab[i]->attrType, filter))
         {
             if (tab[i]->create == nullptr)
             {
@@ -11337,12 +11352,20 @@ static Dn2CppArrayRef* dn2cpp_attr_table_to_array(Dn2CppMetadataTable<Dn2CppAttr
     // element's ti_arr_ handle; a miss keeps the shared object[] handle, whose emitted
     // call-site retag then applies the static element. Independent of n: an EMPTY typed
     // result is attrType[]-typed in .NET too.
-    if (filter != nullptr)
-        if (const Dn2CppTypeInfo* arrTi = dn2cpp_find_array_ti(filter))
+    const auto* element = filter;
+    if (filter != nullptr && (filter->flags & DN2CPP_TF_GENERICDEF) != 0)
+    {
+        // Open definitions cannot be array elements. Even an empty result
+        // for Marker<> has System.Attribute[] as its actual array type.
+        static const auto* const attribute = dn2cpp_type_registry_find("System.Attribute", 16);
+        element = attribute != nullptr && dn2cpp_type_is_a(filter, attribute) ? attribute : nullptr;
+    }
+    if (element != nullptr)
+        if (const Dn2CppTypeInfo* arrTi = dn2cpp_find_array_ti(element))
             reinterpret_cast<Dn2CppObject*>(arr)->type = arrTi;
     int32_t k = 0;
     for (int32_t i = 0; i < count; i++)
-        if (filter == nullptr || dn2cpp_type_is_a(tab[i]->attrType, filter))
+        if (dn2cpp_attribute_matches(tab[i]->attrType, filter))
             dn2cpp_gc_store_ref(&arr->data[k++], tab[i]->create());
     return arr;
 }
@@ -11412,7 +11435,7 @@ static std::vector<Dn2CppAttrInfo> dn2cpp_inherited_attributes(Dn2CppObject* mem
         for (int32_t i = 0; i < count; i++)
         {
             const auto row = *table[i];
-            if (filter != nullptr && !dn2cpp_type_is_a(row.attrType, filter))
+            if (!dn2cpp_attribute_matches(row.attrType, filter))
                 continue;
             if (!declared && (row.usageFlags & 1) != 0)
                 continue;
@@ -11495,7 +11518,7 @@ int32_t dn2cpp_is_defined(Dn2CppObject* member, Dn2CppType* attrType, int32_t in
     int32_t count;
     Dn2CppMetadataTable<Dn2CppAttrInfo> tab = dn2cpp_member_custom_attrs(member, &count);
     for (int32_t i = 0; i < count; i++)
-        if (dn2cpp_type_is_a(tab[i]->attrType, filter))
+        if (dn2cpp_attribute_matches(tab[i]->attrType, filter))
             return 1;
     return 0;
 }
@@ -11554,7 +11577,7 @@ int32_t dn2cpp_assembly_is_defined(const char* name, Dn2CppType* attrType)
     int32_t count;
     Dn2CppMetadataTable<Dn2CppAttrInfo> tab = dn2cpp_assembly_custom_attrs(name, &count);
     for (int32_t i = 0; i < count; i++)
-        if (dn2cpp_type_is_a(tab[i]->attrType, filter))
+        if (dn2cpp_attribute_matches(tab[i]->attrType, filter))
             return 1;
     return 0;
 }

@@ -18,13 +18,13 @@ param(
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables',
-        'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
+        'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','MappedFiles','WindowsMarshalling','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','WindowsStringOwnership','WindowsHResults','UnalignedVariants','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -883,7 +883,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
@@ -929,6 +929,18 @@ $results = foreach ($name in $Cases) {
         }
         foreach ($method in $expected) {
             if ($method -notin $actual) { throw "Missing managed implementation of $method" }
+        }
+    }
+    if ($name -eq 'OpenAttributes') {
+        $folder = "$dir/project/generated/closure"
+        $owners = @{}
+        Import-Csv -LiteralPath "$folder/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
+        $live = @(Import-Csv -LiteralPath "$folder/methods.tsv" -Delimiter "`t" |
+            Where-Object { $_.reachable -eq '1' } |
+            ForEach-Object { "$($owners[$_.owner])::$($_.name)" })
+        if ('Entries::GetComInterfaceEntries' -notin $live -or 'InterfaceInfo::get_Iid' -notin $live -or
+            @($live | Where-Object { $_ -match '^(MetadataOnlyAttribute|UnrelatedAttribute).*::\.ctor$' }).Count) {
+            throw 'Unexpected generic attribute constructor or missing static interface implementation'
         }
     }
     if ($name -eq 'NullablePromises') {
@@ -985,12 +997,14 @@ $results = foreach ($name in $Cases) {
     }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
+    if ($name -eq 'OpenAttributes') { $modes += 'typed' }
     if ($name -in 'ReflectionCaches','ReflectionFlows') { $modes += 'alternate' }
     foreach ($mode in $modes) {
         $options = @()
         $status = 0
         if ($mode -eq 'exit') { $options += $mode; $status = 23 }
         if ($mode -eq 'sparse') { $options += '--sparse' }
+        if ($mode -eq 'typed') { $options += '--typed' }
         if ($mode -eq 'alternate') { $options += $mode }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options
