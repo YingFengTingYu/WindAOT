@@ -1733,24 +1733,19 @@ template <class T, int N>
 static inline uint64_t dn2cpp_vec_extract_msb(const Dn2CppVec<N>& v) {
 #if defined(DN2CPP_USE_HIGHWAY)
     return dn2cpp_hwy::vec_extract_msb<T, N>(v);
-#endif
+#else
+    // The sign bit is data, including for -0 and NaNs. Read the same-width
+    // unsigned representation so C++11 never instantiates a floating shift.
+    using Bits = Dn2CppLaneBits<T>;
+    static_assert(sizeof(Bits) == sizeof(T), "vector lane width");
     const int lanes = N / (int)sizeof(T);
     uint64_t mask = 0;
     for (int i = 0; i < lanes; ++i) {
-        T x = dn2cpp_vec_get<T>(v, i);
-        bool msb;
-        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value) {
-            msb = std::signbit(x);
-        } else DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) {
-            msb = x < 0;
-        } else {
-            msb = ((x >> (sizeof(T) * 8 - 1)) & 1) != 0;
-        }
-        if (msb) {
-            mask |= (uint64_t)1 << i;
-        }
+        const Bits raw = dn2cpp_vec_get<Bits>(v, i);
+        mask |= (static_cast<uint64_t>(raw) >> (sizeof(T) * 8 - 1)) << i;
     }
     return mask;
+#endif
 }
 
 // Reductions over a comparison mask: a lane matches when its sign bit is set.
@@ -1825,19 +1820,9 @@ static inline Dn2CppVec<N> dn2cpp_vec_convert(const Dn2CppVec<N>& v) {
 
 // Narrow: two TSrc vectors -> one vector of half-width TDst lanes.
 // lower fills the low half of the result lanes, upper the high half.
-template <class TSrc, class TDst, int N, bool Saturate = false>
-static inline Dn2CppVec<N> dn2cpp_vec_narrow(const Dn2CppVec<N>& lower, const Dn2CppVec<N>& upper) {
-    static_assert(sizeof(TSrc) == 2 * sizeof(TDst), "Vector narrowing halves each lane");
-#if defined(DN2CPP_USE_HIGHWAY) && HWY_TARGET != HWY_SCALAR
-    DN2CPP_IF_CONSTEXPR (Saturate && std::is_integral<TSrc>::value)
-        return dn2cpp_hwy::vec_narrow_saturate<TSrc, TDst, N>(lower, upper);
-#endif
-    auto narrow = [](TSrc x) {
-        DN2CPP_IF_CONSTEXPR (Saturate && std::is_integral<TSrc>::value)
-            return dn2cpp_create_saturating<TDst>(x);
-        // Single.CreateSaturating(double) keeps IEEE narrowing, including infinity.
-        return static_cast<TDst>(x);
-    };
+template <class TSrc, class TDst, int N, class Convert>
+static inline Dn2CppVec<N> dn2cpp_vec_narrow_lanes(
+    const Dn2CppVec<N>& lower, const Dn2CppVec<N>& upper, Convert narrow) {
     Dn2CppVec<N> r;
     const int srcLanes = N / (int)sizeof(TSrc);
     for (int i = 0; i < srcLanes; ++i) {
@@ -1845,6 +1830,33 @@ static inline Dn2CppVec<N> dn2cpp_vec_narrow(const Dn2CppVec<N>& lower, const Dn
         dn2cpp_vec_set<TDst>(r, srcLanes + i, narrow(dn2cpp_vec_get<TSrc>(upper, i)));
     }
     return r;
+}
+
+// C++11 must select the overload before instantiating integer-only
+// saturation. Single.CreateSaturating(double) keeps IEEE narrowing.
+template <class TSrc, class TDst, int N>
+static inline Dn2CppVec<N> dn2cpp_vec_narrow_impl(
+    const Dn2CppVec<N>& lower, const Dn2CppVec<N>& upper, std::false_type) {
+    return dn2cpp_vec_narrow_lanes<TSrc, TDst>(lower, upper,
+        [](TSrc x) { return static_cast<TDst>(x); });
+}
+
+template <class TSrc, class TDst, int N>
+static inline Dn2CppVec<N> dn2cpp_vec_narrow_impl(
+    const Dn2CppVec<N>& lower, const Dn2CppVec<N>& upper, std::true_type) {
+#if defined(DN2CPP_USE_HIGHWAY) && HWY_TARGET != HWY_SCALAR
+    return dn2cpp_hwy::vec_narrow_saturate<TSrc, TDst, N>(lower, upper);
+#else
+    return dn2cpp_vec_narrow_lanes<TSrc, TDst>(lower, upper,
+        [](TSrc x) { return dn2cpp_create_saturating<TDst>(x); });
+#endif
+}
+
+template <class TSrc, class TDst, int N, bool Saturate = false>
+static inline Dn2CppVec<N> dn2cpp_vec_narrow(const Dn2CppVec<N>& lower, const Dn2CppVec<N>& upper) {
+    static_assert(sizeof(TSrc) == 2 * sizeof(TDst), "Vector narrowing halves each lane");
+    using Clamp = std::integral_constant<bool, Saturate && std::is_integral<TSrc>::value>;
+    return dn2cpp_vec_narrow_impl<TSrc, TDst>(lower, upper, Clamp());
 }
 
 // Widen lower: low-half TSrc lanes -> TDst (double-width) lanes.

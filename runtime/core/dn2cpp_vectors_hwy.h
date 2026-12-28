@@ -503,12 +503,15 @@ static inline bool vec_any(const Dn2CppVec<N>& v, T value) {
 // bit is broadcast over the lane first: every target then sees a real mask.
 template <class T, int N>
 static inline uint64_t vec_extract_msb(const Dn2CppVec<N>& v) {
-    const hn::CappedTag<lane_t<T>, (size_t)(N / (int)sizeof(T))> d;
+    // Loading the bits as an integer also works on ARMv7 NEON, which
+    // supports 64-bit integer lanes but cannot load a double vector.
+    using U = lane_t<Dn2CppLaneBits<T>>;
+    const hn::CappedTag<U, (size_t)(N / (int)sizeof(T))> d;
     const hn::RebindToSigned<decltype(d)> di;
     const size_t total = (size_t)N / sizeof(T), step = hn::Lanes(d);
     uint64_t mask = 0;
     for (size_t i = 0; i < total; i += step) {
-        auto vv = hn::LoadU(d, reinterpret_cast<const lane_t<T>*>(v.b) + i);
+        auto vv = hn::LoadU(d, reinterpret_cast<const U*>(v.b) + i);
         auto sign = hn::BroadcastSignBit(hn::BitCast(di, vv));
         mask |= (uint64_t)hn::BitsFromMask(di, hn::MaskFromVec(sign)) << i;
     }

@@ -131,6 +131,8 @@ cmake --build App-build --target app --parallel 2
 ```
 
 交叉编译时改用 `--target arm32`、`ppc64` 等选项，CMake 配置时传入 `-DCMAKE_TOOLCHAIN_FILE=...`。
+向量的最高位掩码直接按各通道的位模式提取，浮点正负零及不同符号的 NaN 也保留符号位。C++11 通过不同的重载选择普通窄化和整数饱和窄化。浮点窄化遵循托管转换规则。`VectorMasks` 可与 CoreCLR 对照。单独编译 `evaluation/VectorMasks/native.cpp` 时，将 `runtime/core` 和 `third_party/highway` 加入头文件搜索路径，分别启用和禁用 `DN2CPP_USE_HIGHWAY` 可覆盖两套实现。
+
 配置、编译和实际运行是三项不同的验证。ARM32 和大端 PPC64 的 QEMU 覆盖不代表实际设备、GPU 和操作系统都已验证。
 
 部分 .NET 11 框架程序集在构建时已经折叠了指针宽度或字节序判断。对于识别出的 CoreLib 方法，WindAOT 按目标指针宽度处理原生整数位运算和 `SpanHelpers` 的字节、字符比较步长。读取 Unicode 表时复原小端索引和数值，普通 `Unsafe.ReadUnaligned` 仍然遵循目标字节序。更换框架版本时可用 `NativeBitWidths`、`SpanWordWidths`、`OrdinalBlocks` 和 `UnicodeTables` 复核这些路径。
