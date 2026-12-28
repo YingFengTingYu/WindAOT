@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-r"""Cross-build and run Linux ABI, UTF-8 and socket probes on x64 Linux.
+r"""Cross-build and run Linux ABI, text, collection and socket probes on x64 Linux.
 
 The CMake toolchain selects the cross compiler. Pass the guest root containing
 lib/ and the dynamic loader to QEMU. For Ubuntu cross packages, run
@@ -20,7 +20,7 @@ import sys
 from check_linux import ROOT, check_run, digest, require, run
 
 
-CASES = ("UnalignedVariants", "RuntimePlatform", "Utf8Words", "UnixSockets")
+CASES = ("UnalignedVariants", "RuntimePlatform", "Utf8Words", "StringComparers", "LoadMessages", "UnixSockets")
 
 
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.

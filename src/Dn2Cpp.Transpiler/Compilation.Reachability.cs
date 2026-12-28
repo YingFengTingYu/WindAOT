@@ -446,6 +446,17 @@ internal sealed partial class Compilation
         // message), so an allocated exception dispatches that slot.
         if (!_runtimeExceptionMessageReached && InheritsFromException(c))
             ReachRuntimeExceptionMessage(c);
+        // EqualityComparer<string> is a mapped shell. Decode its explicit IEqualityComparer
+        // bridges only once CoreLib's MethodDef map exists, before matching used interfaces.
+        var comparerBase = c.IsValueType ? null : EqualityComparerBaseClass(c);
+        if (comparerBase is not null && CoreIntrinsics.IsDefaultStringComparerBase(comparerBase)
+            && comparerBase.ExplicitInterfaceImpls.Count == 0)
+        {
+            MaterializeShellMethods(comparerBase, "System.Collections.IEqualityComparer.GetHashCode");
+            MaterializeShellMethods(comparerBase, "System.Collections.IEqualityComparer.Equals");
+            PopulateMethodImpls(comparerBase, comparerBase.Module.Reader.GetTypeDefinition(comparerBase.Handle),
+                comparerBase.Module, comparerBase.Context);
+        }
         DispatchConstructedReceiver(c);
         NoteDynamicInterfaceReceiver(c);
         // A user comparer `class MyCmp : EqualityComparer<T>` inherits IEqualityComparer<T>
@@ -458,7 +469,7 @@ internal sealed partial class Compilation
         // interface's Equals/GetHashCode as used virtuals so this — and every allocated
         // sibling's — overrides land in the slots RenderItfTables builds. The dispatch itself
         // is emitted in MethodCompiler (TryEmitComparerDispatch / the EqualityComparer arms).
-        if (!c.IsValueType && EqualityComparerElement(c) is { } eqElem
+        if (comparerBase?.Context.TypeArgs[0] is { } eqElem
             && IEqualityComparerInterfaceFor(eqElem) is { } eqItf)
         {
             if (!c.Interfaces.Contains(eqItf))
@@ -3547,6 +3558,8 @@ internal sealed partial class Compilation
         NoteTaskSchedulerDispatch(new SchedulerCall(target), ref entries);
         if (cls.GenericArity > 0)
             ReachComparerKeyEquality(cls);
+        if (name == "get_Default")
+            ReachStringEqualityComparer(cls);
         if (IsTaskCombinator(owner, name) && TaskCombinatorEnumerableElement(name, target.Signature) is { } tc)
             ReachTaskCombinatorEnumeration(tc);
         if (CoreIntrinsics.IsTaskExceptionSetterName(name) && CoreIntrinsics.IsTaskCompletionSourceOwner(cls))
@@ -3594,6 +3607,29 @@ internal sealed partial class Compilation
         if (sig.ParameterTypes.Any(p => p is { Kind: TypeKind.Class, Class.GenericArity: > 0 })
             && EnumerationDispatch(TypeDesc.MakePrimitive(PrimitiveTypeCode.String)) is { } sed)
             ReachForEach(sed);
+    }
+
+    // The BCL tests the concrete type in StringComparer.IsWellKnownOrdinalComparer.
+    // Reuse the fieldless Comparer<T> singleton machinery and the real interface map,
+    // including IAlternateEqualityComparer<ReadOnlySpan<char>, string>.
+    internal ClassInfo? DefaultStringEqualityComparer { get; private set; }
+
+    private void ReachStringEqualityComparer(ClassInfo owner)
+    {
+        if (DefaultStringEqualityComparer is not null || !CoreIntrinsics.IsDefaultStringComparerBase(owner)
+            || !TypeIndex().TryGetValue(("System.Collections.Generic", "StringEqualityComparer"), out var types))
+            return;
+        foreach (var (module, handle) in types)
+        {
+            if (module != owner.Module || !module.ClassMap.TryGetValue(handle, out var comparer))
+                continue;
+            EnsureCompleted(comparer);
+            if (comparer.BaseClass != owner || !comparer.IsSealed || comparer.Fields.Any(f => !f.IsStatic))
+                continue;
+            DefaultStringEqualityComparer = comparer;
+            ReachDefaultComparerClass(comparer);
+            break;
+        }
     }
 
     // A dispatch through (I)EqualityComparer<T> devirtualizes to the key's own equality.
@@ -3808,21 +3844,16 @@ internal sealed partial class Compilation
         return cls;
     }
 
-    /// <summary>If <paramref name="c"/>'s base chain reaches the intrinsic-opaque
-    /// <c>EqualityComparer&lt;T&gt;</c> (the shape a user comparer subclass takes), the
-    /// element type <c>T</c> it was closed at; otherwise null. Walks the base chain because
-    /// the derivation may be indirect. The base's shape decode (<see cref="CompleteShape"/>)
-    /// short-circuits on the intrinsic map before populating its interfaces, so the inherited
-    /// <c>IEqualityComparer&lt;T&gt;</c> is invisible to the emitter's base-chain interface
-    /// walk — <see cref="ReachAllocatedType"/> uses this to hand the concrete subclass the
-    /// interface directly.</summary>
-    internal TypeDesc? EqualityComparerElement(ClassInfo c)
+    /// <summary>The mapped <c>EqualityComparer&lt;T&gt;</c> base, possibly inherited
+    /// indirectly. <see cref="ReachAllocatedType"/> attaches the generic interface
+    /// to the concrete subclass and binds any inherited non-generic bridges.</summary>
+    private ClassInfo? EqualityComparerBaseClass(ClassInfo c)
     {
         for (var b = c.BaseClass; b is not null; b = b.BaseClass)
             if (b.IntrinsicCppName is not null
                 && GenericDefFullName(b) == "System.Collections.Generic.EqualityComparer"
                 && b.Context.TypeArgs.Length == 1)
-                return b.Context.TypeArgs[0];
+                return b;
         return null;
     }
 
@@ -6244,6 +6275,8 @@ internal sealed partial class Compilation
             spec.IsValueType = !spec.IntrinsicCppName.EndsWith('*');
             if (IsTypedGCHandle(spec))
                 CompleteTypedGCHandleInterfaces(spec);
+            if (CoreIntrinsics.IsDefaultStringComparerBase(spec) && NonGenericEqualityComparerInterface() is { } legacy)
+                spec.Interfaces.Add(legacy);
             if (CoreIntrinsics.IsTaskLifecycleOwner(spec) || spec.FullName == "System.Threading.Tasks.TaskScheduler"
                 || CoreIntrinsics.IsTaskCompletionSourceOwner(spec) || CoreIntrinsics.IsTaskFactoryOwner(spec))
                 CompleteTaskLifecycleMembers(spec);
@@ -7482,13 +7515,17 @@ internal sealed partial class Compilation
                         // — gated on the comparer dispatch, the genuine key-use site, so a
                         // struct merely boxed elsewhere doesn't drag its equality in.
                         if (handle.Kind == HandleKind.MemberReference
-                            && module.Reader.GetMemberReference((MemberReferenceHandle)handle).Parent.Kind == HandleKind.TypeSpecification)
+                            && module.Reader.GetMemberReference((MemberReferenceHandle)handle)
+                                is { Parent.Kind: HandleKind.TypeSpecification } cmpRef)
                         {
-                            var cmpParent = module.Reader.GetTypeSpecification(
-                                (TypeSpecificationHandle)module.Reader.GetMemberReference((MemberReferenceHandle)handle).Parent)
+                            var cmpParent = module.Reader.GetTypeSpecification((TypeSpecificationHandle)cmpRef.Parent)
                                 .DecodeSignature(SigProvider, m.Context);
                             if (cmpParent is { Kind: TypeKind.Class, Class: { } cmpCls })
+                            {
                                 ReachComparerKeyEquality(cmpCls);
+                                if (module.Reader.StringComparer.Equals(cmpRef.Name, "get_Default"))
+                                    ReachStringEqualityComparer(cmpCls);
+                            }
                         }
                         // A framework struct boxed by the immediately-preceding
                         // instruction and passed straight to a formatting call

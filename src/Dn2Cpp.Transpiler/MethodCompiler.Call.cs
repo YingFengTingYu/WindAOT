@@ -589,6 +589,7 @@ internal sealed partial class MethodCompiler
                     || CoreIntrinsics.IsResourceManagerDefaultType(callee)
                     || CoreIntrinsics.IsPrimitiveElementHelper(callee)
                     || CoreIntrinsics.IsStringNullTerminatedLength(callee)
+                    || CoreIntrinsics.IsStringOrdinalHashBody(callee)
                     || CoreIntrinsics.IsSearchValuesShuffle(callee)
                     || CoreIntrinsics.IsWaitHandleRawWaitWrapper(callee)
                     || CoreIntrinsics.IsCancellationInvoke(callee)
@@ -1065,11 +1066,8 @@ internal sealed partial class MethodCompiler
                         EmitClosedIntrinsicMember(pc, mrName, pcSig);
                         return;
                     }
-                    // A callvirt through IEqualityComparer<T> on a Dictionary's
-                    // _comparer. A null / default-wrapper comparer devirtualizes to
-                    // the type-specialized op; a real user comparer (e.g. a
-                    // case-insensitive or by-length one) is dispatched through the
-                    // object at runtime.
+                    // A callvirt through IEqualityComparer<T> checks its receiver
+                    // before selecting a BCL or user comparer slot at runtime.
                     if (_constrained is null
                         && parent is { Kind: TypeKind.Class, Class: { } ic }
                         && _c.GenericDefFullName(ic) == "System.Collections.Generic.IEqualityComparer"
@@ -4507,13 +4505,9 @@ internal sealed partial class MethodCompiler
         Push(StackKind.I4, "int32_t", $"({recv}->type == {ti} ? {CompareExpr(t, x, y)} : {dispatch})");
     }
 
-    /// <summary>An <c>IEqualityComparer&lt;T&gt;</c> interface call (GetHashCode/Equals)
-    /// on a Dictionary's <c>_comparer</c>. The receiver may be null, the opaque
-    /// default-string wrapper (NonRandomizedStringEqualityComparer), or a real user
-    /// comparer. A runtime probe (<c>dn2cpp_try_resolve_interface</c>) discriminates: a
-    /// type that actually implements <c>IEqualityComparer&lt;T&gt;</c> dispatches through
-    /// the object; otherwise fall back to the type-specialized default op
-    ///. Returns false for any other member so normal dispatch applies.</summary>
+    /// <summary>An <c>IEqualityComparer&lt;T&gt;</c> callvirt checks for null even when the
+    /// receiver probe can devirtualize to the type-specialized default operation.
+    /// BCL string comparers and user implementations dispatch through their slots.</summary>
     private bool TryEmitComparerDispatch(MethodInfo callee, TypeDesc keyType)
     {
         switch (callee.Name)
@@ -4521,7 +4515,7 @@ internal sealed partial class MethodCompiler
             case "GetHashCode":
             {
                 var key = Pop();
-                var comparer = Pop();
+                var comparer = ComparerReceiverNullChecked(Pop());
                 EmitComparerObjectDispatch(callee, keyType, comparer, key, null);
                 return true;
             }
@@ -4529,7 +4523,7 @@ internal sealed partial class MethodCompiler
             {
                 var b = Pop();
                 var a = Pop();
-                var comparer = Pop();
+                var comparer = ComparerReceiverNullChecked(Pop());
                 EmitComparerObjectDispatch(callee, keyType, comparer, a, b);
                 return true;
             }

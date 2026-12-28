@@ -108,17 +108,6 @@ internal static partial class CoreIntrinsics
     /// off a <c>--measure</c> run's <c>s0-bounded-imports.tsv</c> sidecar.</para></summary>
     private static readonly Dictionary<(string Type, string Method), BoundedVerdict> s_boundedMethods = new()
     {
-        // String-comparer factories the Dictionary ctor / Resize use to pick a
-        // non-randomized or DoS-mitigation randomized comparer. Their bodies
-        // allocate the OrdinalComparer / RandomizedStringEqualityComparer family
-        // (+ Interop.GetRandomBytes / Marvin hashing). Returning null means "use
-        // the default comparer", which is exactly what our intrinsic
-        // EqualityComparer<string> / interface-comparer devirtualization provides
-        // — so string keys hash by content and value-type keys never reach here.
-        [("System.Collections.Generic.NonRandomizedStringEqualityComparer", "GetRandomizedEqualityComparer")]
-            = BoundedVerdict.Silent,
-        [("System.Collections.Generic.NonRandomizedStringEqualityComparer", "GetStringComparer")]
-            = BoundedVerdict.Silent,
         // .NET 11 stores each instance as a weak key with a null value. The
         // metadata update handler enumerates these keys to clear reflection caches.
         // This image cannot apply CoreCLR updates. Skip registration on construction

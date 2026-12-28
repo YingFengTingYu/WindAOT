@@ -1180,6 +1180,19 @@ internal static partial class CoreIntrinsics
         !method.IsStatic && method.Name is ("Equals" or "GetHashCode") && method.DeclaringClass.IsInterface
         && IsCoreLibCollectionOfOne(method.DeclaringClass, "IEqualityComparer`1");
 
+    internal static bool IsDefaultStringComparerBase(ClassInfo owner) =>
+        owner.Context.TypeArgs is [{ IsString: true }] && IsCoreLibCollectionOfOne(owner, "EqualityComparer`1");
+
+    internal static bool IsStringComparerBridge(MethodInfo method) =>
+        method.Name is "System.Collections.IEqualityComparer.Equals" or "System.Collections.IEqualityComparer.GetHashCode"
+        && !method.IsStatic && method.Rva != 0 && IsDefaultStringComparerBase(method.DeclaringClass);
+
+    internal static bool IsStringOrdinalHashBody(MethodInfo method) =>
+        method.Name is "GetNonRandomizedHashCode" or "GetNonRandomizedHashCodeOrdinalIgnoreCase"
+            or "GetNonRandomizedHashCodeOrdinalIgnoreCaseSlow"
+        && method.Module.AssemblyName == "System.Private.CoreLib" && method.DeclaringClass.FullName == "System.String"
+        && method.Rva != 0 && method.PInvoke is null;
+
     internal static bool IsComparerDefaultGetter(MethodInfo method) =>
         method.IsStatic && method.Name == "get_Default" && !method.DeclaringClass.IsInterface
         && IsComparerClass(method.DeclaringClass);
@@ -3928,6 +3941,8 @@ internal static partial class CoreIntrinsics
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsResourceManagerDefaultType),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsPrimitiveElementHelper),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsStringNullTerminatedLength),
+        new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsStringOrdinalHashBody),
+        new(CallableBody.RealBody, extra: IsStringComparerBridge),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsSearchValuesShuffle),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsWaitHandleRawWaitWrapper),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsCancellationInvoke),

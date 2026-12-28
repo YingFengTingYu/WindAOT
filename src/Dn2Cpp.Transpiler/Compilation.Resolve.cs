@@ -152,6 +152,7 @@ internal sealed partial class Compilation
                     || CoreIntrinsics.IsResourceManagerDefaultType(mi)
                     || CoreIntrinsics.IsPrimitiveElementHelper(mi)
                     || CoreIntrinsics.IsStringNullTerminatedLength(mi)
+                    || CoreIntrinsics.IsStringOrdinalHashBody(mi)
                     || CoreIntrinsics.IsSearchValuesShuffle(mi)
                     || CoreIntrinsics.IsWaitHandleRawWaitWrapper(mi)
                     || CoreIntrinsics.IsCancellationInvoke(mi)

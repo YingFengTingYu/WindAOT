@@ -530,11 +530,9 @@ internal sealed partial class MethodCompiler
 
             // EqualityComparer<T> is intrinsic. The JIT devirtualizes
             // Default.Equals/GetHashCode to type-specialized ops; do the same, without the
-            // object where nothing else reads it (TryKeepDefaultComparer). The runtime
-            // singleton carries a synthetic concrete subtype and both comparer interface
-            // relations. Their relation-only rows deliberately have no slots because the
-            // generic calls lower through TryEmitComparerDispatch, while non-generic calls
-            // use the same default-object lowering as Tuple structural equality.
+            // object where nothing else reads it (TryKeepDefaultComparer). For string,
+            // use CoreLib's concrete singleton and its actual interface slots. Other
+            // elements keep the runtime singleton with relation-only interface rows.
             case ("System.Collections.Generic.EqualityComparer", "get_Default"):
             {
                 if (sig.ReturnType is not { Kind: TypeKind.Class, Class: { } comparerClass }
@@ -552,7 +550,8 @@ internal sealed partial class MethodCompiler
                     NoteReferencedType(comparerInterface);
                 NoteReferencedType(nongenericInterface);
                 string comparerType, interfaceType;
-                if (SharedTrial && Compilation.ContainsCanonPlaceholder(elem))
+                bool sharedElement = SharedTrial && Compilation.ContainsCanonPlaceholder(elem);
+                if (sharedElement)
                 {
                     // Both identities are per instantiation, so a shared body reads them
                     // out of rgctx slots keyed on this get_Default call — the same trade
@@ -581,8 +580,20 @@ internal sealed partial class MethodCompiler
                 string nongenericInterfaceType = TypeInfoExpr(TypeDesc.MakeClass(nongenericInterface))
                     ?? throw new InvalidOperationException(
                         "EqualityComparer<T>.Default has no non-generic IEqualityComparer type-info");
-                Push(StackKind.Ref, "Dn2CppObject*",
-                    $"dn2cpp_default_equality_comparer({comparerType}, {interfaceType}, {nongenericInterfaceType})");
+                string result = $"dn2cpp_default_equality_comparer({comparerType}, {interfaceType}, {nongenericInterfaceType})";
+                if (Comp.DefaultStringEqualityComparer is { } concrete)
+                {
+                    if (elem.IsString)
+                        result = $"(Dn2CppObject*){Comp.DefaultComparerObject(concrete)}";
+                    else if (sharedElement)
+                    {
+                        // Test the closed handle from this call's rgctx, never the canonical placeholder.
+                        string stringBase = TypeInfoExpr(TypeDesc.MakeClass(concrete.BaseClass!))
+                            ?? throw new InvalidOperationException("Missing EqualityComparer<string> type handle");
+                        result = $"({comparerType} == {stringBase} ? (Dn2CppObject*){Comp.DefaultComparerObject(concrete)} : {result})";
+                    }
+                }
+                Push(StackKind.Ref, "Dn2CppObject*", result);
                 Top = Top with { NonNull = true };
                 return true;
             }
@@ -592,8 +603,8 @@ internal sealed partial class MethodCompiler
             //  * The Default singleton (get_Default above), known by its place on the stack
             //    or by its flag: T's default equality.
             //
-            //  * A real `class MyCmp : EqualityComparer<T>` receiver (constructible — its
-            //    base .ctor is mapped above). Discarding it and answering default equality
+            //  * A real subclass (the BCL string comparer or a user comparer). Its
+            //    base .ctor is mapped above. Discarding it and answering default equality
             //    would be SILENTLY WRONG, so dispatch through the object's
             //    IEqualityComparer<T> interface map — the same slot probe the
             //    Dictionary._comparer path uses — with default equality as the

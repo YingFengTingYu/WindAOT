@@ -23,7 +23,7 @@ internal sealed partial class MethodCompiler
             for (int i = 2; i < code.Count; ++i)
                 if (code[i].OpCode == ILOpCode.Ldc_i4 && code[i].Operand == unchecked((int)0xdc00d800)
                     && code[i - 1].OpCode is ILOpCode.Brtrue_s or ILOpCode.Brtrue
-                    && code[i - 1].Operand == code[i].Offset && IsUtf8EndianFlag(code[i - 2]))
+                    && code[i - 1].Operand == code[i].Offset && IsCoreLibLittleEndianFlag(code[i - 2]))
                     return true;
             return false;
         }
@@ -33,7 +33,7 @@ internal sealed partial class MethodCompiler
             // zero counter as the UInt32 loop. Both expect first byte in low bits.
             for (int i = 2; i + 2 < code.Count; ++i)
                 if (code[i].OpCode == ILOpCode.Ldarg_0 && code[i + 1].OpCode == ILOpCode.Ldc_i4_2
-                    && code[i + 2].OpCode == ILOpCode.Add && IsUtf8EndianFlag(code[i - 2])
+                    && code[i + 2].OpCode == ILOpCode.Add && IsCoreLibLittleEndianFlag(code[i - 2])
                     && code[i - 1].OpCode is ILOpCode.Brtrue_s or ILOpCode.Brtrue
                     && code[i - 1].Operand > code[i].Offset)
                     return true;
@@ -45,7 +45,7 @@ internal sealed partial class MethodCompiler
         for (int i = 3; i < code.Count; i++)
         {
             if (code[i].OpCode != ILOpCode.Call || code[i - 2].OpCode != ILOpCode.Pop
-                || !IsUtf8EndianFlag(code[i - 3])
+                || !IsCoreLibLittleEndianFlag(code[i - 3])
                 || Token.EntityHandle(code[i].Token) is not { Kind: HandleKind.MethodDefinition } handle)
                 continue;
             var mask = _reader.GetMethodDefinition((MethodDefinitionHandle)handle);
@@ -56,7 +56,7 @@ internal sealed partial class MethodCompiler
         return false;
     }
 
-    private bool IsUtf8EndianFlag(Instruction instruction)
+    private bool IsCoreLibLittleEndianFlag(Instruction instruction)
     {
         if (instruction.OpCode != ILOpCode.Ldsfld
             || Token.EntityHandle(instruction.Token) is not { Kind: HandleKind.FieldDefinition } handle)
@@ -71,7 +71,7 @@ internal sealed partial class MethodCompiler
     // is stored in native byte order, including both halves of a surrogate.
     private bool TryEmitFoldedUtf8Word(Instruction instruction)
     {
-        if (IsUtf8EndianFlag(instruction))
+        if (IsCoreLibLittleEndianFlag(instruction))
         {
             Push(StackKind.I4, "int32_t", "1");
             return true;

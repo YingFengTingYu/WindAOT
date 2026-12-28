@@ -6,6 +6,35 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    // String reads a final UTF-16 code unit and its NUL as a native UInt32.
+    // Span reads only the code unit. Some little-endian CoreLibs retain the
+    // endian test but discard the shift that puts it in the high half on BE.
+    // Restore that shift only at the packed use, after any scalar ASCII check.
+    private bool IsFoldedStringTail(List<Instruction> code, int i)
+    {
+        if (i < 4 || i + 1 >= code.Count || code[i - 1].OpCode != ILOpCode.Add
+            || code[i].OpCode is ILOpCode.Ldloca or ILOpCode.Ldloca_s || ILDecoder.IsStoreLocal(code[i].OpCode)
+            || ILDecoder.LocalIndex(code[i]) is not int slot || _locals[slot].Type is not { Primitive: PrimitiveTypeCode.UInt32 })
+            return false;
+        int use = i + 1;
+        if (use + 2 < code.Count && code[use] is { OpCode: ILOpCode.Ldc_i4, Operand: 0x00200020 }
+            && code[use + 1].OpCode == ILOpCode.Or)
+            use += 2;
+        if (code[use].OpCode != ILOpCode.Xor)
+            return false;
+
+        for (int j = i - 1; j > 0; j--)
+        {
+            if (!ILDecoder.IsStoreLocal(code[j].OpCode) || ILDecoder.LocalIndex(code[j]) != slot)
+                continue;
+            return j + 2 < i && code[j - 1].OpCode == ILOpCode.Ldind_u2
+                && IsCoreLibLittleEndianFlag(code[j + 1])
+                && ILDecoder.CanonicalBranch(code[j + 2].OpCode) == ILOpCode.Brtrue
+                && code[j + 2].Operand == code[j + 2].NextOffset;
+        }
+        return false;
+    }
+
     // Older C# targets add RuntimeHelpers.OffsetToStringData to a pinned string
     // on the non-null path. Literals can store their chars separately, so only
     // the guarded getter + add has a direct equivalent, not the offset alone.

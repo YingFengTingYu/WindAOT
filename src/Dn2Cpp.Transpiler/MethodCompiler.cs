@@ -988,6 +988,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         bool simplifyBoxUses = bodyBlock.ExceptionRegions.IsEmpty && _async is null && nativeWidthResults is null;
         int architectureFallback = OSArchitectureFallbackIndex(insns);
         bool utf8Words = HasFoldedUtf8Words(insns);
+        bool spanHash = _method.IsStatic && CoreIntrinsics.IsStringOrdinalHashBody(_method)
+            && _method.Signature.ParameterTypes is [{ } hashInput] && IsCharSpan(hashInput);
         bool unicodeTables = _method.DeclaringClass.FullName == "System.Globalization.CharUnicodeInfo"
             && _module.AssemblyName == "System.Private.CoreLib";
         for (int index = 0; index < insns.Count; index++)
@@ -1167,6 +1169,11 @@ internal sealed partial class MethodCompiler : IEvalStack
                 index += localeConsumed;
             else if (index == architectureFallback)
                 Push(StackKind.I4, "int32_t", "DN2CPP_PROCESS_ARCHITECTURE_ID");
+            else if (spanHash && IsFoldedStringTail(insns, index))
+            {
+                TranslateWithPendingReferenceBarriers(insn);
+                Top = Top with { Expr = $"((uint32_t)({Top.Expr}) << (DN2CPP_BIG_ENDIAN ? 16 : 0))" };
+            }
             else if (utf8Words && TryEmitFoldedUtf8Word(insn))
             {
                 // Normalize the packed words of a pre-folded CoreLib UTF-8 loop.
