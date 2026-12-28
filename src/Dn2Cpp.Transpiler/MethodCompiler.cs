@@ -742,6 +742,19 @@ internal sealed partial class MethodCompiler : IEvalStack
 
     public string Compile()
     {
+        if (_c.HasMissingInterfaceMethods)
+        {
+            if (SharedTrial && _method.SharedUsers.Any(user => _c.MissingInterfaceMethod(user) is not null))
+                ThrowSharedTaint("missing-method", _method.Name);
+            if (_c.MissingInterfaceMethod(_method) is { } missing)
+            {
+                // A failed import throws before side effects or the caller's own
+                // catch blocks. It cannot be lowered to a throw at the call site.
+                string text = CppEmitter.CppUtf8Literal($"Method not found: '{missing.Signature}'.").Replace("?", "\\?");
+                return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n"
+                    + $"    dn2cpp_throw_missing_method({text});\n}}\n";
+            }
+        }
         if (_c.HasMethodTypeLoadErrors)
         {
             if (SharedTrial && _method.SharedUsers.Any(user => _c.InvalidTypeLoad(user) is not null))

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>OriginalClient</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- An explicit -o on the runner must never replace the selected implementation. -->
+    <ProjectReference Include="../Old/Old.csproj" PrivateAssets="all" Private="false"
+                      GlobalPropertiesToRemove="OutputPath;OutDir" />
+  </ItemGroup>
+</Project>

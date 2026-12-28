@@ -7149,6 +7149,8 @@ internal sealed partial class Compilation
                             continue;
                         }
                         var t = ResolveCallTarget(module, handle, m.Context);
+                        if (t is { DeclaringClass.IsInterface: true } && NoteMissingInterfaceMethod(m, handle, t, insn.Offset))
+                            return;
                         if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode")
                             NoteJsonMetadata(m, t, insns, index, liveness);
                         if (t is { ConstantMode: not ConstantMode.None }

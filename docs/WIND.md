@@ -129,6 +129,10 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 `sources` 按公共头、主文件、方法体、元数据和数据文件统计字节数。`compile` 从 Ninja 日志取每个目标文件最近一次成功编译的耗时。并行任务会重叠，`sumTaskMs` 不能当作实际等待时间。预编译头单独统计。
 
+当外部库按旧接口编译，发布时加载的接口只剩同名、同参数个数但签名不同的重载时，按参数个数绑定会导致调用约定错误。WindAOT 会检查两个应用程序集中的原始签名。已确认缺失的非泛型接口实例方法会使引用它的调用者在入口抛出 `MissingMethodException`。这个行为参考 [ILC 的导入错误处理](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs#L126-L134)。其他重载仍可执行。程序集缺失、泛型接口和未证实的解析失败不使用这条规则。
+
+用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖直接调用、委托绑定、方法内部的异常处理和仍兼容的重载。
+
 使用 `--closure` 导出时，`sharing.tsv` 给出共享决策。沿 `dependency` 找到阻止共享的候选，再用同一张表中的 `id` 查询 `sharing-sites.tsv`。`ilOffset` 是方法体内的十进制 IL 字节偏移，`site` 提供相关操作或类型。这个编号与 `methods.tsv` 的方法编号相互独立。整组布局检查、字典填充等未定位到某条指令的决策可能没有对应位置。`measure-generated.py` 会在 `largestBlockers` 中附上已有的定位信息，也能读取旧版报告。
 
 生成方法体时，编译器会直接读取紧接着被消费的部分整数和引用，省去一次临时赋值。跨分支、取过地址的存储、需要窄整数转换或浮点舍入的值仍按原方式求值。声明中的 `DN2CPP_MAYBE_UNUSED` 用来抑制未使用变量警告，省去已知有读取的声明上的标记不会改变机器码语义。`StackCopies` 同时核对生成形式、求值顺序、参数改写和丢弃返回值时的副作用。

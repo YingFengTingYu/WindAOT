@@ -291,11 +291,17 @@ internal sealed class ClosureReport : IDisposable
             c.Modules, names);
         var methods = Open("methods", "id\towner\tmodule\ttoken\tname\targuments\tprojectedArguments\thasIL\treachable\tscanned\tbody\tcanonical\tsharedOwner\tsharedImpl\tentry\trgctx\tsynthetic");
         int reachableIL = 0;
+        StreamWriter? missing = null;
         // Some generic body representatives and template methods are never
         // admitted as ordinary IL. Append them until every ID is defined.
         for (int i = 0; i < _methods.Count; i++)
         {
             var m = _methods[i];
+            if (c.MissingInterfaceMethod(m) is { } error)
+            {
+                missing ??= Open("missing-methods", "id\tilOffset\tsignature");
+                missing.WriteLine($"{i + 1}\t{error.Offset}\t{Text(error.Signature)}");
+            }
             bool reachable = c.Reachable.Contains(m);
             if (reachable && m.Rva != 0) reachableIL++;
             string args = names.Arguments(m.Context.MethodArgs, false);

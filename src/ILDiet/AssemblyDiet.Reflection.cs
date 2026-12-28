@@ -179,11 +179,35 @@ internal sealed partial class AssemblyDiet
         }
         if (method is null)
         {
-            if (Resolve(reference.DeclaringType) is { } owner && IsStripped(owner))
+            if (Resolve(reference.DeclaringType) is { } owner && IsStripped(owner)
+                && !KeepDisplacedInterfaceOverloads(reference, owner))
                 throw new NotSupportedException("cannot resolve managed method: " + reference.FullName);
             return;
         }
         Require(method, MethodState.Body);
+    }
+
+    // Preserve evidence of an ABI mismatch for the importer. Do not invent a
+    // call edge to a same-arity method with a different parameter layout.
+    private bool KeepDisplacedInterfaceOverloads(MethodReference reference, TypeDefinition owner)
+    {
+        if (!owner.IsInterface || reference.MetadataToken.TokenType != TokenType.MemberRef
+            || reference.MetadataToken.RID == 0 || reference.Module == owner.Module
+            || !_byModule.TryGetValue(reference.Module, out var caller)
+            || !_byModule.TryGetValue(owner.Module, out var provider)
+            || PreservationReader.IsFrameworkAssemblyName(caller.Assembly.Name.Name)
+            || PreservationReader.IsFrameworkAssemblyName(provider.Assembly.Name.Name))
+            return false;
+        if (InterfaceMethodBinding.MissingOverload(
+            System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(caller.PE),
+            System.Reflection.Metadata.Ecma335.MetadataTokens.MemberReferenceHandle((int)reference.MetadataToken.RID),
+            System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(provider.PE),
+            System.Reflection.Metadata.Ecma335.MetadataTokens.TypeDefinitionHandle((int)owner.MetadataToken.RID)) is null)
+            return false;
+        foreach (var method in owner.Methods)
+            if (method.Name == reference.Name && method.Parameters.Count == reference.Parameters.Count)
+                KeepMethodSignature(method);
+        return true;
     }
 
     private void KeepAll(TypeDefinition type)

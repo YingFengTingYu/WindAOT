@@ -12,6 +12,35 @@ internal sealed partial class Compilation
     private Dictionary<(Module, TypeDefinitionHandle), TypeLoadError?>? _declarationLoadErrors;
     internal bool HasMethodTypeLoadErrors => _methodTypeLoadErrors is not null;
 
+    private Dictionary<MethodInfo, (int Offset, string Signature)>? _missingInterfaceMethods;
+    internal bool HasMissingInterfaceMethods => _missingInterfaceMethods is not null;
+    internal (int Offset, string Signature)? MissingInterfaceMethod(MethodInfo method) =>
+        _missingInterfaceMethods is not null && _missingInterfaceMethods.TryGetValue(method, out var error) ? error : null;
+
+    private bool NoteMissingInterfaceMethod(MethodInfo caller, EntityHandle handle, MethodInfo target, int offset)
+    {
+        var owner = target.DeclaringClass;
+        if (handle.Kind != HandleKind.MemberReference || owner.GenericArity != 0
+            || owner.Module == caller.Module || !IsUserModule(owner.Module) || !IsUserModule(caller.Module)
+            || owner.Handle.IsNil || target.IsStatic || target.Handle.IsNil)
+            return false;
+        var reference = (MemberReferenceHandle)handle;
+        var member = caller.Module.Reader.GetMemberReference(reference);
+        if (member.Parent.Kind != HandleKind.TypeReference
+            || ResolveTypeRef(caller.Module, (TypeReferenceHandle)member.Parent)?.Class != owner)
+            return false;
+        var actual = target.Signature;
+        var expected = member.DecodeMethodSignature(SigProvider, caller.Context);
+        if (SameTypeArg(actual.ReturnType, expected.ReturnType) && SameParameterTypes(actual, expected))
+            return false;
+        var signature = InterfaceMethodBinding.MissingOverload(caller.Module.Reader, reference, owner.Module.Reader, owner.Handle);
+        if (signature is null) return false;
+        if ((_missingInterfaceMethods ??= new()).TryAdd(caller, (offset, signature)))
+            Console.Error.WriteLine($"dn2cpp: warning: {caller.DeclaringClass.FullName}.{caller.Name} will throw " +
+                $"MissingMethodException on entry (IL_{offset:x4}, missing '{signature}')");
+        return true;
+    }
+
     internal TypeNameSnapshot OriginalTypeNames()
     {
         if (_originalTypeNames is not null)

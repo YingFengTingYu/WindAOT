@@ -14,7 +14,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','FactoryDefaults','ConsoleWriters','FloatBoundaries','ConstantSpans','StackCopies',
+        'SchedulerContexts','FactoryDefaults','InterfaceVersions','ConsoleWriters','FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','TypeHandleTables',
         'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
@@ -882,7 +882,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','ReceiverLookups','GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
+    if ($name -in 'BindingSignatures','InterfaceVersions','ReceiverLookups','GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
         $conversion += '--closure'
@@ -893,6 +893,16 @@ $results = foreach ($name in $Cases) {
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     Test-GenericOutput $name $dir
+    if ($name -eq 'InterfaceVersions') {
+        $closure = "$dir/project/generated/closure"
+        $missing = @(Import-Csv -LiteralPath "$closure/missing-methods.tsv" -Delimiter "`t")
+        $records = @(Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter "`t" |
+            Where-Object { $_.id -in $missing.id })
+        if ($missing.Count -ne 2 -or ($records.name | Sort-Object) -join ',' -ne 'Bind,Incompatible' -or
+            @($missing | Where-Object { [int]$_.ilOffset -le 0 -or $_.signature -notlike '*ITransfer.Send(*Nullable*' }).Count) {
+            throw 'Expected two displaced interface references with their original IL offsets.'
+        }
+    }
     $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
