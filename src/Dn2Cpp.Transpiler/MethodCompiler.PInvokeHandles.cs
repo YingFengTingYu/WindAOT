@@ -69,12 +69,12 @@ internal sealed partial class MethodCompiler
         return (instance, DirectCall(setter, new List<string> { cast, raw }) + ";");
     }
 
-    private string EmitHandleCall(TypeDesc ret, string call, List<HandleBorrow>? handles, bool lastError,
-        bool unicode, UnmanagedType? marshalAs)
+    private string EmitProtectedNativeCall(TypeDesc ret, string call, List<HandleBorrow>? handles, bool lastError,
+        bool unicode, UnmanagedType? marshalAs, string? swappedResult)
     {
         // Allocate the finalizable wrapper before the call can transfer a
         // handle. Acquire arguments only after all other marshalling succeeds.
-        string raw = ret.IsVoid ? "" : NewTemp(CppTypes.PInvokeNativeType(ret, true, unicode, marshalAs)!);
+        string raw = swappedResult ?? (ret.IsVoid ? "" : NewTemp(CppTypes.PInvokeNativeType(ret, true, unicode, marshalAs)!));
         bool owns = CppTypes.IsOwnedHandle(ret);
         var result = owns ? PrepareHandleResult(ret, raw) : (Instance: raw, Store: "");
         if (handles is not null)
@@ -84,7 +84,16 @@ internal sealed partial class MethodCompiler
                 Emit("try {");
                 Emit(handles[i].Get);
             }
-        Emit((ret.IsVoid ? "" : raw + " = ") + call + ";");
+        if (swappedResult is not null)
+        {
+            // A negative HRESULT aborts marshalling before any out values are
+            // consumed. Keep the test inside every SafeHandle cleanup scope.
+            string hr = NewTemp("int32_t");
+            Emit($"{hr} = {call};");
+            Emit($"if ({hr} < 0) dn2cpp_throw(dn2cpp_exception_for_hresult({hr}));");
+        }
+        else
+            Emit((ret.IsVoid ? "" : raw + " = ") + call + ";");
         if (lastError)
             Emit("dn2cpp_pinvoke_capture_last_error();");
         if (owns)

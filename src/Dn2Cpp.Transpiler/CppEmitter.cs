@@ -9128,22 +9128,9 @@ internal sealed partial class CppEmitter
         foreach (var m in _c.PInvokeCalls)
         {
             var pinv = m.PInvoke!;
-            // A char's native width follows the importing method's CharSet (1-byte Ansi /
-            // 2-byte Unicode); EmitPInvokeCall reads the same flag so the extern decl and
-            // the call agree.
-            bool charUnicode = pinv.UsesUnicode;
-            // A per-parameter / return [MarshalAs(UnmanagedType.*)] override can
-            // change the native width / encoding; the decl reads the same overrides as the
-            // call site (EmitPInvokeCall) so the extern type and the call agree.
-            string ret = CppTypes.PInvokeNativeType(
-                m.Signature.ReturnType, isReturn: true, charUnicode, pinv.ReturnMarshalAs)!;
-            var ps = m.Signature.ParameterTypes.Select((p, i) => CppTypes.PInvokeNativeType(
-                p, charUnicode: charUnicode,
-                marshalAs: pinv.ParamMarshalAs.TryGetValue(i, out var u)
-                    ? u
-                    : (System.Runtime.InteropServices.UnmanagedType?)null)!);
+            var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
-            decls[alias] = EmitPInvokeDecl(pinv, alias, ret, ps.ToArray());
+            decls[alias] = EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))

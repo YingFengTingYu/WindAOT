@@ -963,7 +963,8 @@ internal sealed record PInvokeInfo(
     string ModuleName, string RawEntryPoint, string EntryPoint,
     MethodImportAttributes ImportAttributes, int? DefaultDllImportSearchPath,
     UnmanagedType? ReturnMarshalAs,
-    IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs)
+    IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs,
+    bool PreserveSig)
 {
     // WindAOT binds to the same OS as the conversion framework. Use the
     // same effective CharSet for the signature, string marshaller and A/W lookup.
@@ -973,6 +974,22 @@ internal sealed record PInvokeInfo(
         MethodImportAttributes.CharSetAuto => OperatingSystem.IsWindows(),
         _ => false,
     };
+
+    // A non-preserved managed result is a final native out parameter.
+    // Both direct declarations (including x86 decoration) and lazy function
+    // pointers must use the same signature after the HRESULT transformation.
+    internal (string Return, string[] Parameters) NativeSignature(MethodSignature<TypeDesc> sig)
+    {
+        bool swap = !PreserveSig && !sig.ReturnType.IsVoid;
+        string result = CppTypes.PInvokeNativeType(sig.ReturnType, true, UsesUnicode, ReturnMarshalAs)!;
+        var parameters = new string[sig.ParameterTypes.Length + (swap ? 1 : 0)];
+        for (int i = 0; i < sig.ParameterTypes.Length; i++)
+            parameters[i] = CppTypes.PInvokeNativeType(sig.ParameterTypes[i], charUnicode: UsesUnicode,
+                marshalAs: ParamMarshalAs.TryGetValue(i, out var u) ? u : null)!;
+        if (swap)
+            parameters[^1] = result + "*";
+        return (PreserveSig ? result : "int32_t", parameters);
+    }
 
     /// <summary>The C++-side alias the generated code calls for a P/Invoke method with
     /// the given native signature. The native symbol is bound to the alias via an
@@ -993,16 +1010,13 @@ internal sealed record PInvokeInfo(
     /// signature, so they always agree without any global cross-method knowledge.</summary>
     public string CppAlias(MethodSignature<TypeDesc> sig)
     {
-        bool uni = UsesUnicode;
-        string shape = CppTypes.PInvokeNativeType(sig.ReturnType, isReturn: true, uni, ReturnMarshalAs) ?? "?";
+        var (shape, parameters) = NativeSignature(sig);
         // Equal parameter types can still require different Win32 stack cleanup.
         var convention = ImportAttributes & MethodImportAttributes.CallingConventionMask;
         if (convention is not (MethodImportAttributes.CallingConventionWinApi or MethodImportAttributes.CallingConventionStdCall))
             shape += "|" + (int)convention;
-        for (int i = 0; i < sig.ParameterTypes.Length; i++)
-            shape += "|" + (CppTypes.PInvokeNativeType(
-                sig.ParameterTypes[i], charUnicode: uni,
-                marshalAs: ParamMarshalAs.TryGetValue(i, out var u) ? u : (UnmanagedType?)null) ?? "?");
+        foreach (var parameter in parameters)
+            shape += "|" + parameter;
         return "dn2cpp_pinvoke_" + CppNaming.Sanitize(EntryPoint) + "_" + CppNaming.ShapeHash(shape);
     }
 }

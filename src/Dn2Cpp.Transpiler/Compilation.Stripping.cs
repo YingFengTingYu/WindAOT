@@ -519,19 +519,29 @@ internal sealed partial class Compilation
 
     // Only the managed two-argument HRESULT worker has a numeric lowering. Its
     // CoreCLR out-handle import needs no callable body from the type-wide sweep.
-    internal static bool IsCoreLibMarshalHResultQCall(MethodInfo method)
+    internal static bool IsCoreLibMarshalHResultQCall(MethodInfo method) =>
+        IsMarshalHResultImport(method, toHResult: false);
+
+    // Keep CoreLib's managed GetHRForException wrapper, including its stack
+    // handle. Only the private, bodyless VM import reads the exception payload.
+    internal static bool IsCoreLibExceptionHResultQCall(MethodInfo method) =>
+        IsMarshalHResultImport(method, toHResult: true);
+
+    private static bool IsMarshalHResultImport(MethodInfo method, bool toHResult)
     {
+        string name = toHResult ? "GetHRForException" : "GetExceptionForHRInternal";
+        string entry = toHResult ? "MarshalNative_GetHRForException" : "MarshalNative_GetExceptionForHR";
         const MethodAttributes expected = MethodAttributes.Private | MethodAttributes.Static
             | MethodAttributes.HideBySig | MethodAttributes.PinvokeImpl;
         const MethodImportAttributes binding = MethodImportAttributes.ExactSpelling
             | MethodImportAttributes.CallingConventionWinApi;
         var owner = method.DeclaringClass;
-        if (method.Name != "GetExceptionForHRInternal" || owner.FullName != "System.Runtime.InteropServices.Marshal"
+        if (method.Name != name || owner.FullName != "System.Runtime.InteropServices.Marshal"
             || method.Module != owner.Module || method.Handle.IsNil || method.IsSynthetic
             || method.Attributes != expected || method.ImplAttributes != MethodImplAttributes.PreserveSig
             || method.Rva != 0 || method.Context.TypeArgs.Length != 0 || method.Context.MethodArgs.Length != 0
-            || method.PInvoke is not { ModuleName: "QCall", RawEntryPoint: "MarshalNative_GetExceptionForHR",
-                ImportAttributes: binding }
+            || method.PInvoke is not { ModuleName: "QCall", RawEntryPoint: var importName,
+                ImportAttributes: binding } || importName != entry
             || !IsCoreLibMarshalDefinition(method.Module, owner.Handle))
             return false;
 
@@ -539,17 +549,25 @@ internal sealed partial class Compilation
         var definition = reader.GetMethodDefinition(method.Handle);
         var import = definition.GetImport();
         if (definition.GetDeclaringType() != owner.Handle || definition.GetGenericParameters().Count != 0
-            || !reader.StringComparer.Equals(definition.Name, "GetExceptionForHRInternal")
+            || !reader.StringComparer.Equals(definition.Name, name)
             || definition.Attributes != expected || definition.ImplAttributes != MethodImplAttributes.PreserveSig
             || definition.RelativeVirtualAddress != 0 || import.Attributes != binding || import.Module.IsNil
             || !reader.StringComparer.Equals(reader.GetModuleReference(import.Module).Name, "QCall")
-            || !reader.StringComparer.Equals(import.Name, "MarshalNative_GetExceptionForHR"))
+            || !reader.StringComparer.Equals(import.Name, entry))
             return false;
 
         var raw = reader.GetBlobReader(definition.Signature);
-        if (raw.RemainingBytes < 7 || raw.ReadByte() != 0 || raw.ReadByte() != 3
-            || raw.ReadByte() != (byte)SignatureTypeCode.Void || raw.ReadByte() != (byte)SignatureTypeCode.Int32
-            || raw.ReadByte() != (byte)SignatureTypeCode.IntPtr || raw.ReadByte() != 0x11
+        if (raw.RemainingBytes < (toHResult ? 5 : 7) || raw.ReadByte() != 0)
+            return false;
+        if (toHResult)
+        {
+            if (raw.ReadByte() != 1 || raw.ReadByte() != (byte)SignatureTypeCode.Int32)
+                return false;
+        }
+        else if (raw.ReadByte() != 3 || raw.ReadByte() != (byte)SignatureTypeCode.Void
+            || raw.ReadByte() != (byte)SignatureTypeCode.Int32 || raw.ReadByte() != (byte)SignatureTypeCode.IntPtr)
+            return false;
+        if (raw.ReadByte() != 0x11
             || !raw.TryReadCompressedInteger(out int token) || raw.RemainingBytes != 0
             || (token & 3) != 0 || (token >> 2) == 0 || (token >> 2) > reader.TypeDefinitions.Count)
             return false;

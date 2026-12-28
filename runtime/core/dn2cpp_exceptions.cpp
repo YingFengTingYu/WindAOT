@@ -1214,6 +1214,8 @@ Dn2CppObject* dn2cpp_exception_for_hresult(int32_t hresult)
     const Dn2CppTypeInfo* ti = &dn2cpp_com_exception_type;
     switch (static_cast<uint32_t>(hresult))
     {
+        case 0x80004002u: ti = &dn2cpp_invalid_cast_exception_type; break;
+        case 0x80004003u: ti = &dn2cpp_null_reference_exception_type; break;
         case 0x80070057u: ti = &dn2cpp_argument_exception_type; break;
         case 0x8007000Eu: ti = &dn2cpp_out_of_memory_exception_type; break;
         case 0x80070005u: ti = &dn2cpp_unauthorized_access_exception_type; break;

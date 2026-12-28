@@ -6993,7 +6993,7 @@ internal sealed partial class Compilation
 
         return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint,
             ReadImportAttributes(module, md, import.Attributes),
-            searchPath, retMarshal, paramMarshal);
+            searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0);
     }
 
     // LibraryImport can leave ImplMap at Winapi and put the ABI in CallConvs.

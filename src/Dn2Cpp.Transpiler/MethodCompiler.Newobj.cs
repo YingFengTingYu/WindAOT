@@ -121,6 +121,20 @@ internal sealed partial class MethodCompiler
                     $"({length} ? std::memset({destination}, (int)({value.Expr}), {length}) : {destination})");
                 return;
             }
+            if (pinv.RawEntryPoint == "MarshalNative_GetHRForException"
+                && Compilation.IsCoreLibExceptionHResultQCall(callee))
+            {
+                var handle = callee.Signature.ParameterTypes[0].Class!;
+                if (_c.EnsureShape(handle).Fields.Where(f => !f.IsStatic).ToArray() is not
+                    [{ Name: "_ptr", Type.Kind: TypeKind.Pointer } pointer])
+                    throw new NotSupportedException(Where("unexpected ObjectHandleOnStack layout"));
+                _c.NoteBoundary(Method, "intrinsic", pinv.ModuleName, pinv.EntryPoint);
+                string slot = Pop().Expr;
+                string ex = NewTemp("Dn2CppObject*");
+                Emit($"std::memcpy(&{ex}, ({slot}).{pointer.CppAccess}, sizeof({ex}));");
+                Push(StackKind.I4, "int32_t", $"({ex} ? dn2cpp_exception_hresult({ex}) : 0)");
+                return;
+            }
             if (pinv.RawEntryPoint == "MarshalNative_IsBuiltInComSupported"
                 && CoreIntrinsics.IsCoreClrBuiltInComQuery(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))
             {
@@ -240,7 +254,7 @@ internal sealed partial class MethodCompiler
         var structMarshalWritebacks = new List<(string name, string nloc, string mptr, string insnap)>();
         var booleanWritebacks = new List<(string Slot, string Value)>();
         List<HandleBorrow>? handles = null;
-        var args = new string[pts.Length];
+        var args = new string[pts.Length + (!pinv.PreserveSig && !ret.IsVoid ? 1 : 0)];
         for (int i = pts.Length - 1; i >= 0; i--)
         {
             var e = Pop();
@@ -507,6 +521,17 @@ internal sealed partial class MethodCompiler
                 args[i] = Cast(e, CppTypes.NativeAbiType(pts[i])!);
         }
 
+        string? swappedResult = null;
+        if (!pinv.PreserveSig)
+        {
+            // A void method still checks HRESULT but has no trailing out slot.
+            swappedResult = ret.IsVoid ? "" : NewTemp(CppTypes.PInvokeNativeType(ret, true, charUnicode, retMa)!);
+            if (!ret.IsVoid)
+            {
+                Emit($"{swappedResult} = {{}};");
+                args[^1] = "&" + swappedResult;
+            }
+        }
         string call;
         if (direct)
         {
@@ -516,10 +541,8 @@ internal sealed partial class MethodCompiler
         {
             string fp = NewTemp("void*");
             string cache = _c.NoteLazyPInvokeCall(callee);
-            string nativeRet = CppTypes.PInvokeNativeType(
-                ret, isReturn: true, charUnicode, retMa)!;
-            string nativeParams = string.Join(", ", pts.Select((p, i) =>
-                CppTypes.PInvokeNativeType(p, charUnicode: charUnicode, marshalAs: Ma(i))!));
+            var (nativeRet, parameters) = pinv.NativeSignature(callee.Signature);
+            string nativeParams = string.Join(", ", parameters);
             if (nativeParams.Length == 0)
                 nativeParams = "void";
             Emit($"{fp} = {cache}.load(std::memory_order_acquire);");
@@ -582,9 +605,9 @@ internal sealed partial class MethodCompiler
                 Emit($"if ({mptr}) dn2cpp_marshalout_{name}(&{nloc}, {mptr}, &{insnap});");
         }
 
-        if (handles is not null || CppTypes.IsOwnedHandle(ret))
+        if (handles is not null || CppTypes.IsOwnedHandle(ret) || swappedResult is not null)
         {
-            call = EmitHandleCall(ret, call, handles, setLastError, charUnicode, retMa);
+            call = EmitProtectedNativeCall(ret, call, handles, setLastError, charUnicode, retMa, swappedResult);
             EmitPostCallWritebacks();
             if (ret.IsVoid)
                 return;
