@@ -1386,6 +1386,15 @@ internal sealed partial class Compilation
                         null, new List<string> { ".cctor" }, "method");
                 }
                 break;
+            case ReflectionOp.MethodHandle:
+                foreach (var entry in target.Items)
+                {
+                    if (entry is { Kind: REntityKind.Method, Method: { } method })
+                        ReachHandleTarget(method);
+                    else
+                        InvokeSelected(entry, app, ReflectionAccessor.None);
+                }
+                break;
             case ReflectionOp.InvokeMember:
             {
                 var owners = target;

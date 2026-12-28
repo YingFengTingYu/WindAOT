@@ -2941,7 +2941,7 @@ internal sealed class SummaryInterpreter
                 return TypeOfObject(target, token, ReceiverTypeToken(at));
             }
             case ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle or ReflectionOp.TypeInfoView
-                or ReflectionOp.TypeHandle:
+                or ReflectionOp.TypeHandle or ReflectionOp.MethodHandle:
                 return target;
             case ReflectionOp.SequenceElement:
                 // A sequence view reads its source: an array it wraps is not escaped. A copy is

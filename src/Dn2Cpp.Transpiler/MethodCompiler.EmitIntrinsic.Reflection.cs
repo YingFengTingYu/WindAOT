@@ -302,14 +302,9 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_reflection_handle_tostring({Cast(member, "Dn2CppObject*")})");
                 return true;
             }
-            case ("System.Reflection.MethodBase", "GetMethodFromHandle"):
-            {
-                for (int i = 0; i < sig.ParameterTypes.Length; i++)
-                    Pop();
-                Emit("dn2cpp_throw_platform_not_supported(\"MethodBase.GetMethodFromHandle is not available in AOT-compiled code\");");
-                Push(StackKind.Ref, "Dn2CppObject*", "nullptr"); // unreachable; stack typing only
+            case ("System.Reflection.MethodBase", "GetMethodFromHandle") when sig.ParameterTypes.Length is 1 or 2:
+                MethodFromHandle(sig.ParameterTypes.Length == 2);
                 return true;
-            }
             case ("System.Reflection.FieldInfo", "GetFieldFromHandle"):
             {
                 for (int i = 0; i < sig.ParameterTypes.Length; i++)
@@ -2533,20 +2528,10 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Struct, ct, $"{ct}{{ ({est}*)(void*)({arrT}->data), {arrT}->length }}");
                 return true;
             }
-            // MethodBase.MethodHandle: a RuntimeMethodHandle is CoreCLR's raw
-            // function-description handle; the reachable BCL callers (CustomAttribute
-            // filtering, RuntimeTypeCache) consume it through metadata machinery that
-            // does not exist in an AOT image — a catchable runtime
-            // PlatformNotSupportedException (loud, never wrong data).
             case ("System.Reflection.MethodBase" or "System.Reflection.MethodInfo"
                     or "System.Reflection.ConstructorInfo", "get_MethodHandle"):
-            {
-                Pop();
-                Emit("dn2cpp_throw_platform_not_supported(\"MethodBase.MethodHandle is not available in AOT-compiled code\");");
-                string ct = CppTypes.Of(sig.ReturnType);
-                Push(CppTypes.KindOf(sig.ReturnType), ct, $"{ct}{{}}"); // unreachable; stack typing only
+                PushMethodHandle($"dn2cpp_methodref_handle((Dn2CppMethodRef*)({Pop().Expr}))");
                 return true;
-            }
             // FieldInfo raw-word long-tail.
             case ("System.Reflection.FieldInfo", "get_Attributes"):
             {

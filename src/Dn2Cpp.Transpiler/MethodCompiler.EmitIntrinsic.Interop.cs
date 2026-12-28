@@ -1209,6 +1209,26 @@ internal sealed partial class MethodCompiler
             Push(StackKind.I8, "int64_t", "0LL");
             return;
         }
+        if (CoreIntrinsics.IsMethodHandleAccess(callee))
+        {
+            var argument = Pop();
+            if (callee.Name == "FromIntPtr")
+                PushMethodHandle($"dn2cpp_methodref_from_intptr((intptr_t)({argument.Expr}))");
+            else
+            {
+                // IRuntimeMethodInfo.GetValue normally reads a CoreCLR stub.
+                // Our interned, pinned declaration is itself the opaque identity.
+                var result = callee.Signature.ReturnType.Class!;
+                Comp.EnsureCompleted(result);
+                var member = result.Fields.Single(f => !f.IsStatic && f.Name == "m_handle"
+                    && f.Type.Primitive == PrimitiveTypeCode.IntPtr);
+                Comp.NoteForceEmit(result);
+                string temp = NewTemp(result.CppStructName);
+                Emit($"{temp}.{member.CppAccess} = (intptr_t)({argument.Expr});");
+                PushEntry(new StackEntry(temp, StackKind.Struct, result.CppStructName) { StaticType = callee.Signature.ReturnType });
+            }
+            return;
+        }
         if (CoreIntrinsics.IsCoreClrMethodDescQuery(callee))
         {
             for (int i = 0; i < callee.Signature.ParameterTypes.Length; i++) Pop();

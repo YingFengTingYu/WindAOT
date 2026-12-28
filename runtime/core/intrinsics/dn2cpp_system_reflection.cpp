@@ -8466,6 +8466,98 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_find_method(
     return {};
 }
 
+Dn2CppMethodRef* dn2cpp_methodref_for_token(Dn2CppMetadataHandle<Dn2CppMethodInfo> method, int32_t definition)
+{
+    if (!method)
+        dn2cpp_throw_argument();
+    return definition ? dn2cpp_make_methodref_defview(method, nullptr) : dn2cpp_make_methodref(method, nullptr);
+}
+
+Dn2CppMethodRef* dn2cpp_methodref_handle(Dn2CppMethodRef* member)
+{
+    if (!member)
+        dn2cpp_throw_null_reference();
+    if (member->type != &dn2cpp_methodinfo_type && member->type != &dn2cpp_runtimeconstructorinfo_type)
+        dn2cpp_throw_not_supported_msg("A method handle requires a runtime reflection member.");
+    // A handle identifies the declaring method, independently of the type
+    // used to enumerate an inherited member.
+    return dn2cpp_methodref_for_token(member->method, member->isGenericDefView);
+}
+
+Dn2CppMethodRef* dn2cpp_methodref_from_intptr(intptr_t value)
+{
+    if (value == 0)
+        dn2cpp_throw_argument_null();
+    // A native integer need not be a valid object. Only accept identities
+    // from this image without dereferencing any unverified pointer.
+    {
+        std::lock_guard<std::mutex> lk(g_memberref_intern_mtx);
+        for (const auto& item : g_methodref_intern)
+            if (reinterpret_cast<intptr_t>(item.second) == value)
+                return item.second;
+        for (const auto& item : g_methodref_defview_intern)
+            if (reinterpret_cast<intptr_t>(item.second) == value)
+                return item.second;
+    }
+    dn2cpp_throw_argument_msg("The method handle is invalid.");
+}
+
+static const Dn2CppTypeInfo* dn2cpp_declaring_definition(const Dn2CppTypeInfo* type)
+{
+    return type->genericDef ? type->genericDef : type;
+}
+
+Dn2CppMethodRef* dn2cpp_methodref_from_handle(Dn2CppMethodRef* member, const Dn2CppTypeInfo* owner, int32_t scoped)
+{
+    if (!member)
+        dn2cpp_throw_argument_msg("The method handle is invalid.");
+    const Dn2CppMethodInfo method = *member->method;
+    const auto* declaration = method.declaringType;
+    if (!scoped && (declaration->genericDef || declaration->genericArgCount
+        || (declaration->flags & DN2CPP_TF_GENERICDEF)))
+        dn2cpp_throw_argument_msg("A method declared on a generic type requires the declaring type handle.");
+    if (!owner || owner == declaration)
+        return member;
+
+    const auto* level = owner;
+    while (level && dn2cpp_declaring_definition(level) != dn2cpp_declaring_definition(declaration))
+        level = level->base;
+    if (!level)
+        dn2cpp_throw_argument_msg("The method handle and type handle are incompatible.");
+
+    auto row = member->method;
+    if (level != declaration)
+    {
+        // A different constructed owner needs its own row and invoker even
+        // when the native code is shared. Match by MethodDef and method args.
+        dn2cpp_require_metadata(level);
+        const auto reflection = level->reflection();
+        const bool ctor = member->type == &dn2cpp_runtimeconstructorinfo_type;
+        const auto table = ctor ? reflection.ctors : reflection.methods;
+        const int32_t count = ctor ? reflection.ctorCount : reflection.methodCount;
+        row = {};
+        for (auto rows = table.scan(count); rows; ++rows)
+        {
+            const auto candidate = *rows;
+            const Dn2CppMethodInfo current = *candidate;
+            if (method.metadataToken == 0 || current.metadataToken != method.metadataToken)
+                continue;
+            if (member->isGenericDefView || ((method.genericParamCount == 0 || method.genericArgs)
+                && dn2cpp_row_args_equal(current, method.genericParamCount, [&method](int32_t i) {
+                    return method.genericArgs[i];
+                })))
+            {
+                row = candidate;
+                break;
+            }
+        }
+        if (!row)
+            dn2cpp_throw_not_supported_msg("No metadata for the requested method instantiation.");
+    }
+    return member->isGenericDefView ? dn2cpp_make_methodref_defview(row, owner) : dn2cpp_make_methodref(row, owner);
+}
+
+
 static bool dn2cpp_row_params_equal(const Dn2CppMethodInfo& a, const Dn2CppMethodInfo& b)
 {
     if (a.paramCount != b.paramCount)

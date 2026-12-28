@@ -142,8 +142,10 @@ internal sealed partial class AssemblyDiet
                 throw new NotSupportedException("cannot resolve managed method: " + reference.FullName);
             return;
         }
-        // An explicit initializer token may later enter the original method.
-        if (IsStripped(method.DeclaringType) && IsRuntimeStaticCtor(method)) MarkMethod(method);
+        // The token can be consumed by GetMethodFromHandle and then Invoke,
+        // including through compiler-generated expression trees. Retain this
+        // exact operand and its generic arguments, not every overload by name.
+        if (IsStripped(method.DeclaringType)) MarkMethod(reference);
         else KeepMethodSignature(method);
     }
 

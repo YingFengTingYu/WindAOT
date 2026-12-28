@@ -55,7 +55,7 @@ internal enum ReflectionOp : byte
     CreateDelegate, CreateDelegateNamed, DynamicInvoke, DelegateMethod,
     GetCustomAttributes, IsDefined, GetCustomAttributesData,
     RunClassConstructor, TypeInfoView, SequenceElement, TypeHandle, GetUninitializedObject,
-    MarshalPtrToStructure, TypeDescriptorGetConverter, GetMemberWithSameMetadataDefinitionAs,
+    MarshalPtrToStructure, TypeDescriptorGetConverter, GetMemberWithSameMetadataDefinitionAs, MethodHandle,
 }
 
 /// <summary>Which accessor an <see cref="ReflectionOp.Accessor"/> call selects.</summary>
@@ -196,7 +196,7 @@ internal static class ReflectionApis
     /// a kind other than <see cref="ReflectionOpKind.Transfer"/>. A body whose call
     /// tokens all fail it holds no reflection site.</summary>
     internal static bool IsCandidateName(string name) => name is
-        "GetType" or "GetTypeFromHandle" or "GetMethodFromHandle" or "GetFieldFromHandle"
+        "GetType" or "GetTypeFromHandle" or "GetMethodFromHandle" or "GetFieldFromHandle" or "get_MethodHandle"
         or "GetMethod" or "GetConstructor" or "GetProperty" or "GetField" or "GetEvent" or "GetMember"
         or "GetNestedType" or "GetInterface" or "get_TypeInitializer" or "GetMemberWithSameMetadataDefinitionAs"
         or "GetMethods" or "GetConstructors" or "GetProperties" or "GetFields" or "GetEvents" or "GetMembers"
@@ -645,6 +645,10 @@ internal static class ReflectionApis
                 return MethodInvoke(ps, hasThis && arity == 0);
             case "GetParameters":
                 return OnReceiver(ReflectionOp.GetParameters, ReflectionOpKind.Enumerate, ps, hasThis && arity == 0);
+            case "get_MethodHandle":
+                // A handle can escape through an array or native-sized value
+                // and still be used to invoke the selected member.
+                return OnReceiver(ReflectionOp.MethodHandle, ReflectionOpKind.Execute, ps, hasThis && arity == 0);
             case "GetMethodFromHandle":
                 return Shape(OnOperand(ReflectionOp.MemberFromHandle, ReflectionOpKind.TypeIdentity, 0),
                     !hasThis && arity == 0 && (Sig(ps, "System.RuntimeMethodHandle")

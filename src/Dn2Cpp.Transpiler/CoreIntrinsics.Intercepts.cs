@@ -1018,6 +1018,7 @@ internal static partial class CoreIntrinsics
             || IsCoreClrGcSettingsLeaf(mi)
             || IsCoreClrIntroducedMethodEnumeration(mi)
             || IsCoreClrMethodDescQuery(mi)
+            || IsMethodHandleAccess(mi)
             || IsCoreClrJitCounter(mi)
             || IsCachedReflectionInvoker(mi)
             || IsRuntimeConstructorInvokerMember(mi)
@@ -1860,6 +1861,23 @@ internal static partial class CoreIntrinsics
         extra: static m => m.Rva != 0 && IsCoreClrTypeMaterialization(m));
 
     // CoreCLR MethodDesc queries do not consume dn2cpp's reflection member rows.
+    internal static bool IsMethodHandleAccess(MethodInfo method)
+    {
+        if (method.Name is not ("GetValue" or "FromIntPtr") || !method.IsStatic || method.Rva == 0
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.DeclaringClass.Module != method.Module
+            || method.Signature.GenericParameterCount != 0 || method.Signature.ParameterTypes.Length != 1)
+            return false;
+        var parameter = method.Signature.ParameterTypes[0];
+        var result = method.Signature.ReturnType.Class;
+        if (result is null || result.Module != method.Module)
+            return false;
+        return method.Name == "GetValue"
+            ? method.DeclaringClass.FullName == "System.IRuntimeMethodInfo"
+                && parameter.Class == method.DeclaringClass && result.FullName == "System.RuntimeMethodHandleInternal"
+            : method.DeclaringClass.FullName == "System.RuntimeMethodHandle" && result == method.DeclaringClass
+                && parameter is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr };
+    }
+
     internal static bool IsCoreClrMethodDescQuery(MethodInfo method)
     {
         if (method.DeclaringClass.FullName != "System.RuntimeMethodHandle"

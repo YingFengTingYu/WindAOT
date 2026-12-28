@@ -6935,6 +6935,10 @@ internal sealed partial class Compilation
                                 && _typeofOpenGenericDefSeen.Add(odn))
                                 _typeofOpenGenericDefNames.Add(odn);
                         }
+                        else if (handle.Kind is HandleKind.MethodDefinition or HandleKind.MethodSpecification
+                            || handle.Kind == HandleKind.MemberReference
+                            && reader.GetMemberReference((MemberReferenceHandle)handle).GetKind() == MemberReferenceKind.Method)
+                            ReachMethodHandle(m, handle);
                         else if ((handle.Kind == HandleKind.FieldDefinition
                                 || handle.Kind == HandleKind.MemberReference
                                 && reader.GetMemberReference((MemberReferenceHandle)handle).GetKind() == MemberReferenceKind.Field)

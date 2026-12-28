@@ -17,7 +17,7 @@ param(
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
-        'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables',
+        'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables','ExpressionMembers','MethodHandleIdentity',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
@@ -998,6 +998,7 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
     if ($name -eq 'OpenAttributes') { $modes += 'typed' }
+    if ($name -eq 'MethodHandleIdentity') { $modes += 'strict' }
     if ($name -in 'ReflectionCaches','ReflectionFlows') { $modes += 'alternate' }
     foreach ($mode in $modes) {
         $options = @()
@@ -1005,6 +1006,7 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'exit') { $options += $mode; $status = 23 }
         if ($mode -eq 'sparse') { $options += '--sparse' }
         if ($mode -eq 'typed') { $options += '--typed' }
+        if ($mode -eq 'strict') { $options += '--strict' }
         if ($mode -eq 'alternate') { $options += $mode }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options

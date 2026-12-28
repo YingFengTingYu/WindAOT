@@ -104,6 +104,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 命名互斥量沿用 Windows CoreLib 的创建和错误处理逻辑。封送器通过 `SafeHandle.SetHandle` 写入实际的 `SafeWaitHandle` 存储，所有者在最后一个危险引用释放后关闭句柄。`NamedMutexHandles` 检查重复打开、跨线程互斥、释放和与同名事件的冲突。
 
+### 方法句柄
+
+`ldtoken` 的方法操作数会保留对应的反射记录和可调用方法体。构造函数还会保留类型的分配路径。即使多个实例共用一份代码，`MethodBase.GetMethodFromHandle` 仍使用元数据声明和实际泛型参数解析目标。泛型类型上的成员应传入声明类型句柄。句柄的 `Value` 仅表示当前进程内的身份，不能作为调用地址。
+
+`ExpressionMembers` 用编译器生成的表达式树检查属性、重载、构造和封闭泛型调用。`MethodHandleIdentity` 检查句柄往返、继承成员和泛型声明。`--strict` 额外按 CoreCLR 行为验证同一反射对象和无效句柄抛出的异常。Windows x64 的 .NET 11.0.1 NativeAOT 在这两项上有所不同，返回的访问器可以是等价的新对象，传入空句柄时观察到 `NullReferenceException`。
+
 ### 泛型特性
 
 用开放泛型定义查询特性时，编译器保留匹配的封闭特性及实际调用的构造函数。匹配沿特性基类检查，不改变一般的 `Type.IsAssignableFrom`。`OpenAttributes` 检查 `IsDefined` 不执行构造、继承与歧义，以及通过 COM 描述特性调用静态接口实现。Windows x64 上 .NET 11.0.1 的 CoreCLR 返回 `Attribute[]`，NativeAOT 返回 `object[]`。两者返回相同的特性内容。`--typed` 另行验证 WindAOT 的数组类型与 CoreCLR 相同。

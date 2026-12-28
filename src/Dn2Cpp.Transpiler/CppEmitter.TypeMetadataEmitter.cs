@@ -2300,6 +2300,7 @@ internal sealed partial class CppEmitter
             if (_e.HotUpdateBase)
                 EmitHotUpdateDelegateBindings();
             EmitDelegateMethodCatalog();
+            CompleteMethodHandles();
             EmitNamedRuntimeMethodRows();
             EmitDateOnlyDeconstructRow();
             EmitResourceManagerDefaultTypeRow();
@@ -4966,7 +4967,10 @@ internal sealed partial class CppEmitter
                     _hotUpdateDelegateAdapters.Add($"{{ {_e.MetadataRowAddress(tab, index)}, (void*)&{entry} }}");
             foreach (var m in members)
                 if (_memberAddr.TryGetValue(m, out var index) && int.TryParse(index, out int rowIndex))
+                {
                     _memberAddr[m] = _e.MetadataRowAddress(tab, rowIndex);
+                    EmitMethodHandle(m, _memberAddr[m]);
+                }
             return (tab, rows.Count);
         }
 

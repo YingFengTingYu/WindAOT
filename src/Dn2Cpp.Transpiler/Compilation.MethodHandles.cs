@@ -1,0 +1,130 @@
+using System.Reflection.Metadata;
+
+namespace Dn2Cpp;
+
+internal sealed partial class Compilation
+{
+    // An InlineTok method operand refers to the metadata declaration and
+    // its complete instantiation. It is independent of the selected body.
+    private readonly HashSet<MethodInfo> _methodHandleRows = new();
+    internal readonly Dictionary<string, MethodInfo> MethodHandleTargets = new(StringComparer.Ordinal);
+
+    private void ReachMethodHandle(MethodInfo caller, EntityHandle handle)
+    {
+        var target = ResolveMethodHandle(caller.Module, handle, caller.Context, caller.DeclaringClass);
+        if (target is null || IsCanonicalMethod(target) || !_methodHandleRows.Add(target))
+            return;
+
+        var owner = target.DeclaringClass;
+        NoteReflectionMetadataOwner(owner);
+        ListReflectionRow(target);
+        _reflectionNamedSelections.Add(target);
+        NoteTypeIdentityClosure(TypeDesc.MakeClass(owner));
+        foreach (var arg in target.Context.MethodArgs)
+            NoteTypeIdentityClosure(arg);
+        ReachHandleTarget(target);
+    }
+
+    private void ReachHandleTarget(MethodInfo target)
+    {
+        if (target.Name == ".ctor" && !target.IsStatic
+            && (target.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0)
+            ConstructSelected(target);
+        else
+            InvokeTarget(target);
+    }
+
+    internal string NoteMethodHandle(MethodInfo method)
+    {
+        string symbol = "methodhandle_" + method.CppName;
+        if (Phase == EmitPhase.Emission)
+        {
+            lock (MethodHandleTargets)
+                MethodHandleTargets.TryAdd(symbol, method);
+        }
+        return symbol;
+    }
+}
+
+internal sealed partial class CppEmitter
+{
+    private sealed partial class TypeMetadataEmitter
+    {
+        private readonly HashSet<string> _emittedHandles = new(StringComparer.Ordinal);
+
+        // Write the factory beside the actual row. Constructor data in
+        // particular can have internal linkage in a different metadata TU.
+        private void EmitMethodHandle(MethodInfo target, string address)
+        {
+            if (_c.MethodHandleTargets.Count == 0)
+                return;
+            string symbol = "methodhandle_" + target.CppName;
+            if (!_c.MethodHandleTargets.ContainsKey(symbol) || !_emittedHandles.Add(symbol))
+                return;
+            string signature = $"Dn2CppMethodRef* {symbol}()";
+            bool definition = target.Context.MethodArgs.Length == 0 && target.Signature.GenericParameterCount != 0;
+            _o.Header.AppendLine(signature + ";");
+            _sb.AppendLine(signature);
+            _sb.AppendLine("{");
+            _sb.AppendLine($"    return dn2cpp_methodref_for_token(Dn2CppMetadataHandle<Dn2CppMethodInfo>::from_raw({address}), {(definition ? 1 : 0)});");
+            _sb.AppendLine("}");
+        }
+
+        private void CompleteMethodHandles()
+        {
+            foreach (var (symbol, target) in _c.MethodHandleTargets.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                if (_emittedHandles.Contains(symbol))
+                    continue;
+                string address = RetainedRuntimeRow(target.DeclaringClass, target, "tokenrow_" + target.CppName);
+                EmitMethodHandle(target, address);
+            }
+        }
+    }
+}
+
+internal sealed partial class MethodCompiler
+{
+    private (ClassInfo Type, FieldInfo Field) MethodHandleLayout()
+    {
+        var type = Comp.CoreLibSystemType("RuntimeMethodHandle")
+            ?? throw new NotSupportedException("Missing System.RuntimeMethodHandle");
+        Comp.EnsureCompleted(type);
+        var field = type.Fields.SingleOrDefault(f => !f.IsStatic && f.Name == "m_value"
+            && f.Type.Class?.FullName == "System.IRuntimeMethodInfo")
+            ?? throw new NotSupportedException("Unexpected RuntimeMethodHandle layout");
+        Comp.NoteForceEmit(type);
+        return (type, field);
+    }
+
+    // Use CoreLib's one-reference value type so copies, local variables,
+    // boxing and GC scanning preserve the interned reflection member.
+    private void PushMethodHandle(string member)
+    {
+        var (type, field) = MethodHandleLayout();
+        string temp = NewTemp(type.CppStructName);
+        Emit($"{temp}.{field.CppAccess} = ({CppTypes.FieldOf(field)})({member});");
+        PushEntry(new StackEntry(temp, StackKind.Struct, type.CppStructName) { StaticType = TypeDesc.MakeClass(type) });
+    }
+
+    private void LoadMethodToken(EntityHandle handle)
+    {
+        var target = Comp.ResolveMethodHandle(_module, handle, _method.Context, _method.DeclaringClass)
+            ?? throw new NotSupportedException($"Cannot resolve method token in {_method.DeclaringClass.FullName}.{_method.Name}");
+        if (SharedTrial && Compilation.IsCanonicalMethod(target))
+            ThrowSharedTaint("type-identity", "instantiated method handle");
+        PushMethodHandle(Comp.NoteMethodHandle(target) + "()");
+    }
+
+    private void MethodFromHandle(bool scoped)
+    {
+        string scope = scoped ? Cast(Pop(), "const Dn2CppTypeInfo*") : "nullptr";
+        var value = Pop();
+        var (type, field) = MethodHandleLayout();
+        if (value.Kind != StackKind.Struct || value.CppType != type.CppStructName)
+            throw new NotSupportedException($"GetMethodFromHandle requires a RuntimeMethodHandle, got {value.CppType}");
+        string member = $"(Dn2CppMethodRef*)({StructLValue(value)}.{field.CppAccess})";
+        Push(StackKind.Ref, "Dn2CppObject*",
+            $"(Dn2CppObject*)dn2cpp_methodref_from_handle({member}, {scope}, {(scoped ? 1 : 0)})");
+    }
+}

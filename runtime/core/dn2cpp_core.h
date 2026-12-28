@@ -3085,6 +3085,12 @@ Dn2CppMethodRef* dn2cpp_type_get_method_full(Dn2CppType* t, Dn2CppString* name,
                                              int32_t genericParamCount, Dn2CppArrayRef* paramTypes,
                                              int32_t bindingFlags, int32_t callConv,
                                              Dn2CppObject* binder, int32_t declared);
+// RuntimeMethodHandle stores the pinned declaration view. Metadata row
+// identity, including the actual type and method arguments, survives body sharing.
+Dn2CppMethodRef* dn2cpp_methodref_for_token(Dn2CppMetadataHandle<Dn2CppMethodInfo> method, int32_t definition);
+Dn2CppMethodRef* dn2cpp_methodref_handle(Dn2CppMethodRef* member);
+Dn2CppMethodRef* dn2cpp_methodref_from_intptr(intptr_t value);
+Dn2CppMethodRef* dn2cpp_methodref_from_handle(Dn2CppMethodRef* member, const Dn2CppTypeInfo* owner, int32_t scoped);
 Dn2CppType* dn2cpp_methodref_return_type(Dn2CppMethodRef* m);
 int32_t dn2cpp_methodref_is_static(Dn2CppMethodRef* m);
 int32_t dn2cpp_methodref_is_public(Dn2CppMethodRef* m);

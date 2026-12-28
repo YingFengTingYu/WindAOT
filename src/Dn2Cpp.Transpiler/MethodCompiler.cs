@@ -4148,15 +4148,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                     PushEntry(new StackEntry(_literals.AddBlob(blob), StackKind.Ptr, "const uint8_t*", BlobLen: blob.Length));
                     break;
                 }
-                // InlineTok can legally name a method or a cross-module field as well as
-                // a type. Their RuntimeMethodHandle/RuntimeFieldHandle payload is opaque in
-                // an AOT image; carry a dummy raw handle to the Get*FromHandle intrinsic,
-                // which raises the same catchable unsupported boundary as MethodHandle.
                 if (tokenHandle.Kind is HandleKind.MethodDefinition or HandleKind.MethodSpecification)
                 {
-                    Push(StackKind.Ptr, "void*", "nullptr");
+                    LoadMethodToken(tokenHandle);
                     break;
                 }
+                // A non-RVA field has a separate RuntimeFieldHandle contract.
                 if (tokenHandle.Kind is HandleKind.FieldDefinition)
                 {
                     Push(StackKind.Ptr, "void*", "nullptr");
@@ -4167,7 +4164,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                     var memberKind = _reader.GetBlobReader(_reader.GetMemberReference(
                             (MemberReferenceHandle)tokenHandle).Signature)
                         .ReadSignatureHeader().Kind;
-                    if (memberKind is not (SignatureKind.Method or SignatureKind.Field))
+                    if (memberKind == SignatureKind.Method)
+                    {
+                        LoadMethodToken(tokenHandle);
+                        break;
+                    }
+                    if (memberKind != SignatureKind.Field)
                         throw new NotSupportedException(
                             $"ldtoken MemberReference signature kind {memberKind} is not supported");
                     Push(StackKind.Ptr, "void*", "nullptr");
