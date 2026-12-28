@@ -16,7 +16,14 @@ Used only when the runtime is built with `-DDN2CPP_USE_HIGHWAY=ON`
 `-DDN2CPP_USE_HIGHWAY=OFF`.
 
 To re-vendor: `git clone --depth 1 --branch <tag> https://github.com/google/highway`
-then copy the header subsets above + `LICENSE` and reapply the backport below.
+then copy the header subsets above + `LICENSE` and reapply the local changes below.
+
+## WindAOT C++11 compatibility
+
+In `hwy/base.h`, `HWY_WARN` and `HWY_ABORT` pass the format string as the
+first element of `__VA_ARGS__`. This keeps format-only calls valid under
+Clang's `-std=c++11 -pedantic-errors` and removes the need for the GNU
+`, ##__VA_ARGS__` extension. File and line reporting stay at the call site.
 
 ## Local backport
 

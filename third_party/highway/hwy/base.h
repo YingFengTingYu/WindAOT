@@ -352,11 +352,13 @@ HWY_DLLEXPORT HWY_NORETURN void HWY_FORMAT(3, 4)
 
 #endif  // HWY_HEADER_ONLY
 
-#define HWY_WARN(format, ...) \
-  ::hwy::Warn(__FILE__, __LINE__, format, ##__VA_ARGS__)
+// WindAOT: include the required format string in the variadic arguments so a
+// format-only call works in C++11 without the GNU comma-pasting extension.
+#define HWY_WARN(...) \
+  ::hwy::Warn(__FILE__, __LINE__, __VA_ARGS__)
 
-#define HWY_ABORT(format, ...) \
-  ::hwy::Abort(__FILE__, __LINE__, format, ##__VA_ARGS__)
+#define HWY_ABORT(...) \
+  ::hwy::Abort(__FILE__, __LINE__, __VA_ARGS__)
 
 // Always enabled.
 #define HWY_ASSERT_M(condition, msg)               \
