@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Dn2Cpp;
@@ -7,8 +8,31 @@ internal sealed partial class MethodCompiler
     // All scratch variables are hoisted before the body's first label. Keep their
     // assignments in place, including floating-point spills and GC-visible stores.
     // A bounded window avoids allocating a grouping table for each compiled method.
-    private static void AppendTemporaryDeclarations(StringBuilder sb, List<(string Type, string Name)> declarations)
+    private void AppendTemporaryDeclarations(StringBuilder sb, List<(string Type, string Name)> declarations)
     {
+        if (declarations.Count == 0)
+            return;
+        // Attribute only declarators which can actually be unused. This does
+        // not discard evaluation, change storage or move a GC-visible store.
+        Span<byte> read = _tempCounter <= 512 ? stackalloc byte[_tempCounter] : new byte[_tempCounter];
+        read.Clear();
+        if (_c.Phase == EmitPhase.Emission && !_method.IsRuntimeAsync && _method.InlineCppBody is null)
+        {
+            // Do not depend on StringBuilder's internal chunk boundaries.
+            char[]? buffer = null;
+            Span<char> text = _body.Length <= 1024 ? stackalloc char[_body.Length]
+                : (buffer = ArrayPool<char>.Shared.Rent(_body.Length)).AsSpan(0, _body.Length);
+            try
+            {
+                _body.CopyTo(0, text, text.Length);
+                FindTemporaryReads(text, read);
+            }
+            finally
+            {
+                if (buffer is not null)
+                    ArrayPool<char>.Shared.Return(buffer);
+            }
+        }
         const int window = 64; // One bit per input. Keep output lines bounded separately.
         const int maxDeclarators = 32;
         for (int start = 0; start < declarations.Count;)
@@ -27,25 +51,69 @@ internal sealed partial class MethodCompiler
                 if ((emitted & (1UL << (i - start))) != 0)
                     continue;
                 var (type, name) = declarations[i];
-                sb.Append("    DN2CPP_MAYBE_UNUSED ").Append(type).Append(' ').Append(name);
                 int star = type.IndexOf('*');
                 int count = 1;
+                bool unused = !Read(name, read);
+                ulong group = 0;
                 for (int j = i + 1; j < end && count < maxDeclarators; j++)
                 {
                     if (declarations[j].Type != type)
                         continue;
+                    group |= 1UL << (j - start);
+                    unused |= !Read(declarations[j].Name, read);
+                    count++;
+                }
+                sb.Append(unused ? "    DN2CPP_MAYBE_UNUSED " : "    ").Append(type).Append(' ').Append(name);
+                emitted |= group;
+                while (group != 0)
+                {
+                    int j = start + System.Numerics.BitOperations.TrailingZeroCount(group);
+                    group &= group - 1;
                     // In C++ each declarator owns its stars: T** a, **b.
                     sb.Append(", ");
                     if (star >= 0)
                         sb.Append('*', type.Length - star);
                     sb.Append(declarations[j].Name);
-                    emitted |= 1UL << (j - start);
-                    count++;
                 }
                 sb.AppendLine(";");
             }
             start = end;
         }
+
+        static bool Read(string name, ReadOnlySpan<byte> flags) =>
+            name.Length > 1 && name[0] == 't' && int.TryParse(name.AsSpan(1), out int id)
+            && (uint)id < (uint)flags.Length && flags[id] != 0;
+    }
+
+    // Inspect complete emitted statements only. Skip conditional bodies and
+    // uncertain syntax. A missed read merely keeps the diagnostic attribute.
+    private static void FindTemporaryReads(ReadOnlySpan<char> body, Span<byte> read)
+    {
+        if (body.Contains('#') || body.Contains("/*", StringComparison.Ordinal))
+            return;
+        foreach (var part in body.EnumerateLines())
+        {
+            var line = part.Trim();
+            if (line.IsEmpty || line.IndexOfAny('"', '\'') >= 0 || line.Contains("//", StringComparison.Ordinal)
+                || line.StartsWith("DN2CPP_", StringComparison.Ordinal))
+                continue;
+            for (int i = 0; i + 1 < line.Length; i++)
+            {
+                if (line[i] != 't' || !char.IsAsciiDigit(line[i + 1]) || i != 0 && Identifier(line[i - 1]))
+                    continue;
+                int end = i + 2;
+                while (end < line.Length && char.IsAsciiDigit(line[end])) end++;
+                if (end == line.Length || Identifier(line[end])
+                    || !int.TryParse(line[(i + 1)..end], out int id) || (uint)id >= (uint)read.Length)
+                    continue;
+                var rest = line[end..].TrimStart();
+                if (!rest.StartsWith("=", StringComparison.Ordinal) || rest.StartsWith("==", StringComparison.Ordinal))
+                    read[id] = 1;
+                i = end - 1;
+            }
+        }
+
+        static bool Identifier(char c) => c == '_' || char.IsAsciiLetterOrDigit(c);
     }
 
     private static bool IsPlainTemporary((string Type, string Name) declaration)

@@ -49,7 +49,7 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
-    private void PushVar((string Name, string CppType, StackKind Kind, TypeDesc? Type) v)
+    private void PushVar((string Name, string CppType, StackKind Kind, TypeDesc? Type) v, int offset)
     {
         // A typed reference can write a promoted slot without retaining SlotAddr.
         // Reload the declared width rather than stale sign-extension bytes.
@@ -58,6 +58,8 @@ internal sealed partial class MethodCompiler
             : v.Name;
         if (v.CppType == "Dn2CppObject*" && v.Type?.Class?.IntrinsicCppName is { } raw && IsNfiCppType(raw))
             Push(v.Kind, raw, NfiUnwrapExpr(value, raw));
+        else if (_directSlotLoads?.Contains(offset) == true && value == v.Name)
+            PushEntry(new StackEntry(value, v.Kind, v.CppType));
         else
             Push(v.Kind, v.CppType, value);
         if (v.Type is not null)

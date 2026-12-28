@@ -882,7 +882,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
         }
 
-        FindDirectArgumentLoads(insns, bodyBlock.ExceptionRegions);
+        FindDirectSlotLoads(insns, bodyBlock.ExceptionRegions);
         _testedLoads = TestedLoads(insns, bodyBlock.ExceptionRegions);
 
         // Classify each ldftn as a delegate creation (its result feeds a delegate
@@ -2410,10 +2410,10 @@ internal sealed partial class MethodCompiler : IEvalStack
             WholeSlotStorage = storage };
     }
 
-    private void PushLocal(int index)
+    private void PushLocal(int index, int offset)
     {
         var local = _locals[index];
-        PushVar(local);
+        PushVar(local, offset);
         if (_ftnOrigins.Count > 0 && CanHoldMethodAddress(local.Kind))
         {
             string tag = UntrackedDelegateTag;
@@ -2442,9 +2442,15 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// is an operand, and Push has already spilled it into a temp by the time the intercept
     /// pops it). A four-slot ring, not a map: these operands sit immediately before their
     /// call, and a per-method map would cost an entry per ldc in every body compiled.</summary>
-    private void PushI4Const(int v)
+    private void PushI4Const(int v, int offset = -1)
     {
-        Push(StackKind.I4, "int32_t", v.ToString());
+        string literal = v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (offset >= 0 && v >= 0 && _directSlotLoads?.Contains(offset) == true)
+        {
+            PushEntry(new StackEntry(literal, StackKind.I4, "int32_t"));
+            return;
+        }
+        Push(StackKind.I4, "int32_t", literal);
         _constTemps[_constTempCursor] = (Top.Expr, v);
         _constTempCursor = (_constTempCursor + 1) % _constTemps.Length;
     }
@@ -2501,7 +2507,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         return name;
     }
 
-    public void Emit(string line) => _body.AppendLine("    " + line);
+    public void Emit(string line) => _body.Append("    ").AppendLine(line);
 
     /// <summary>Run <paramref name="cls"/>'s static constructor before a trigger: a use of
     /// one of its static fields, or a call the type's initialization rules name. .NET
@@ -3106,11 +3112,11 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Ldc_i4_2: case ILOpCode.Ldc_i4_3: case ILOpCode.Ldc_i4_4:
             case ILOpCode.Ldc_i4_5: case ILOpCode.Ldc_i4_6: case ILOpCode.Ldc_i4_7:
             case ILOpCode.Ldc_i4_8:
-                PushI4Const((int)op - (int)ILOpCode.Ldc_i4_0);
+                PushI4Const((int)op - (int)ILOpCode.Ldc_i4_0, insn.Offset);
                 break;
             case ILOpCode.Ldc_i4_s:
             case ILOpCode.Ldc_i4:
-                PushI4Const((int)insn.Operand);
+                PushI4Const((int)insn.Operand, insn.Offset);
                 break;
             case ILOpCode.Ldc_i8:
                 Push(StackKind.I8, "int64_t", EnumMemberLit(insn.Operand, wide: true));
@@ -3172,10 +3178,10 @@ internal sealed partial class MethodCompiler : IEvalStack
                 break;
             }
             case ILOpCode.Ldloc_0: case ILOpCode.Ldloc_1: case ILOpCode.Ldloc_2: case ILOpCode.Ldloc_3:
-                PushLocal((int)op - (int)ILOpCode.Ldloc_0);
+                PushLocal((int)op - (int)ILOpCode.Ldloc_0, insn.Offset);
                 break;
             case ILOpCode.Ldloc_s: case ILOpCode.Ldloc:
-                PushLocal((int)insn.Operand);
+                PushLocal((int)insn.Operand, insn.Offset);
                 break;
             case ILOpCode.Ldloca_s: case ILOpCode.Ldloca:
             {

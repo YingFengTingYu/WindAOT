@@ -14,7 +14,7 @@ internal sealed partial class MethodCompiler
     private StackEntry? _lastThisLoad;
     private int _entryFieldRead = -1;
     private HashSet<int>? _testedLoads;
-    private HashSet<int>? _directArgumentLoads;
+    private HashSet<int>? _directSlotLoads;
 
     private void SetupReceiverFacts(List<Instruction> insns, ImmutableArray<ExceptionRegion> handlers)
     {
@@ -45,10 +45,7 @@ internal sealed partial class MethodCompiler
     private void PushArg(int index, int offset)
     {
         var arg = _args[index];
-        if (_directArgumentLoads?.Contains(offset) == true)
-            PushEntry(new StackEntry(arg.Name, arg.Kind, arg.CppType, StaticType: arg.Type));
-        else
-            PushVar(arg);
+        PushVar(arg, offset);
         if (index == 0 && _keepsReceiver)
         {
             Top = Top with { Receiver = _receiverNeverNull ? ReceiverFact.NonNull : ReceiverFact.Own };
@@ -68,11 +65,11 @@ internal sealed partial class MethodCompiler
         _receiverNeverNull = true;
     }
 
-    // Only an ordinary managed reference with its exact declared spelling
-    // can be read directly. Each ldarg still produces a fresh stack entry.
-    private void FindDirectArgumentLoads(List<Instruction> insns, ImmutableArray<ExceptionRegion> handlers)
+    // A direct load still has its own evaluation-stack entry. Use the source
+    // slot only when a known reader consumes it before any effect or join.
+    private void FindDirectSlotLoads(List<Instruction> insns, ImmutableArray<ExceptionRegion> handlers)
     {
-        if (_args.Count == 0 || handlers.Length != 0 || _method.IsRuntimeAsync || _method.IsSynchronized
+        if (handlers.Length != 0 || _method.IsRuntimeAsync || _method.IsSynchronized
             || _c.EmitWebGcLiveness || _c.ShadowStackEnabled || SharedTrial || _method.RgctxParam
             || _method.NoAlias || _method.IsObfuscationTarget || _method.InlineCppBody is not null)
             return;
@@ -83,20 +80,46 @@ internal sealed partial class MethodCompiler
             if (insn.OpCode == ILOpCode.Tail)
                 return;
             if (insn.OpCode is ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+                (mutable ??= new()).Add(~(int)insn.Operand);
+            if (insn.OpCode is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
                 (mutable ??= new()).Add((int)insn.Operand);
         }
 
         for (int i = 0; i + 1 < insns.Count; i++)
         {
-            if (LoadedSlot(insns[i]) is not int encoded || encoded >= 0)
+            var next = insns[i + 1];
+            if (!StraightLine(next))
                 continue;
-            int index = ~encoded;
-            if ((uint)index >= (uint)_args.Count || mutable?.Contains(index) == true)
+            // Decimal literals can change overload resolution or be null
+            // pointer constants. Restrict them to typed stores and returns.
+            if (insns[i].OpCode is >= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4)
+            {
+                if (CopiesTo(next, "int32_t", -1))
+                    Note(i);
                 continue;
-            var arg = _args[index];
+            }
+            if (LoadedSlot(insns[i]) is not int encoded || mutable?.Contains(encoded) == true)
+                continue;
+            int index = encoded < 0 ? ~encoded : encoded;
+            var slots = encoded < 0 ? _args : _locals;
+            if ((uint)index >= (uint)slots.Count)
+                continue;
+            var arg = slots[index];
+            if (arg.Kind is StackKind.I4 or StackKind.I8
+                && arg.CppType is "int32_t" or "uint32_t" or "int64_t" or "uint64_t")
+            {
+                // PushVar still performs any narrow-slot normalization. Do
+                // not substitute a load when its address or conversion matters.
+                if (CopiesTo(next, arg.CppType, encoded) || UnaryTest(next) || BinaryRead(next.OpCode))
+                    Note(i);
+                else if (i + 2 < insns.Count && StraightLine(insns[i + 2]) && BinaryRead(insns[i + 2].OpCode)
+                    && (LoadedSlot(next) is not null || next.OpCode is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4))
+                    Note(i);
+                continue;
+            }
             if (arg.Kind != StackKind.Ref || !arg.CppType.StartsWith("t_", StringComparison.Ordinal))
                 continue;
-            var owner = index == 0 && _keepsReceiver ? _method.DeclaringClass
+            var owner = encoded == ~0 && _keepsReceiver ? _method.DeclaringClass
                 : arg.Type is { Kind: TypeKind.Class, IsCanonPlaceholder: false } ? arg.Type.Class : null;
             if (owner is not { IsValueType: false, IntrinsicCppName: null }
                 || arg.CppType != owner.CppStructPtrName || Compilation.ContainsCanonPlaceholder(owner))
@@ -105,18 +128,11 @@ internal sealed partial class MethodCompiler
             // An immediate reader must consume the entry on this path. In
             // particular, it cannot duplicate it, expose its address, suspend,
             // pass it to a call lowering, or carry it through a stack join.
-            var next = insns[i + 1];
-            if (!StraightLine(next))
-                continue;
             bool read = next.OpCode switch
             {
                 ILOpCode.Ldfld or ILOpCode.Stfld => true,
                 ILOpCode.Ret => _method.Signature.ReturnType.Class == owner,
-                ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s =>
-                    _liveness?.VerdictAt(next.Offset) is null,
-                _ => ILDecoder.IsStoreLocal(next.OpCode) && ILDecoder.LocalIndex(next) is int local
-                    && (uint)local < (uint)_locals.Count && _locals[local].CppType == arg.CppType
-                    && _locals[local].Kind == StackKind.Ref,
+                _ => UnaryTest(next) || CopiesTo(next, arg.CppType, encoded),
             };
             // A simple setter can load the receiver and the value back to
             // back. The second load cannot write through the first entry.
@@ -129,8 +145,23 @@ internal sealed partial class MethodCompiler
                     || value.Kind == StackKind.Ref && value.CppType.StartsWith("t_", StringComparison.Ordinal);
             }
             if (read)
-                (_directArgumentLoads ??= new()).Add(insns[i].Offset);
+                Note(i);
         }
+
+        void Note(int i) => (_directSlotLoads ??= new()).Add(insns[i].Offset);
+        bool CopiesTo(Instruction reader, string type, int source)
+        {
+            if (reader.OpCode == ILOpCode.Ret)
+                return !_method.Signature.ReturnType.IsVoid && CppTypes.Of(_method.Signature.ReturnType) == type;
+            return ILDecoder.IsStoreLocal(reader.OpCode) && ILDecoder.LocalIndex(reader) is int destination
+                && (uint)destination < (uint)_locals.Count && destination != source
+                && _locals[destination].CppType == type;
+        }
+        bool UnaryTest(Instruction test) =>
+            test.OpCode is ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s
+            && _liveness?.VerdictAt(test.Offset) is null;
+        static bool BinaryRead(ILOpCode op) => op is ILOpCode.Add or ILOpCode.Sub or ILOpCode.Mul
+            or ILOpCode.And or ILOpCode.Or or ILOpCode.Xor or >= ILOpCode.Ceq and <= ILOpCode.Clt_un;
 
         bool StraightLine(Instruction step) => !_labels.Contains(step.Offset)
             && _liveness?.LiveAt(step.Offset) != false && _liveness?.ElidedAt(step.Offset) != true;

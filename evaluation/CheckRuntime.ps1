@@ -14,7 +14,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans',
+        'SchedulerContexts','ConsoleWriters','FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','BindingSignatures','DefinitionTokens','TypeHandleTables',
         'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
@@ -537,6 +537,27 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $counts.selectors -le 0 -or $counts.selectors -ge $counts.switches) {
             throw 'Generic receiver code or the receiver selector was not shared.'
         }
+    } elseif ($Name -eq 'StackCopies') {
+        $methods = @{}
+        $pattern = '(?ms)^[^/\s][^;({\n]* CopyProbe_(\w+)_m\d+\([^;{}\n]*\)\r?\n\{\r?\n(.*?)^\}'
+        $files = @($header) + (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
+        foreach ($file in $files) {
+            foreach ($match in [regex]::Matches([IO.File]::ReadAllText($file), $pattern)) {
+                $methods.Add($match.Groups[1].Value, $match.Groups[2].Value.Trim())
+            }
+        }
+        foreach ($name in 'Add','Mask') {
+            if (!$methods.ContainsKey($name) -or $methods[$name] -match 't\d+ = a\d+;|DN2CPP_MAYBE_UNUSED' -or
+                $methods[$name] -notmatch '\ba0\b' -or $methods[$name] -notmatch '\ba1\b') {
+                throw "Unexpected spill of an immediately consumed integer in $name."
+            }
+        }
+        if ($methods.Fixed -cne 'return 42;' -or $methods.Discard -cnotmatch 'CopyProbe_Next_' -or
+            $methods.Discard -cnotmatch 'DN2CPP_MAYBE_UNUSED' -or $methods.BeforeChange -cnotmatch 't\d+ = a0;' -or
+            $methods.LocalChange -cnotmatch 't\d+ = loc\d+;' -or $methods.Reassign -cnotmatch 't\d+ = a0;') {
+            throw 'A mutable slot lost its snapshot or a discarded call lost its evaluation.'
+        }
+        $counts.checkedCopies = 7
     } elseif ($Name -eq 'ConstantSpans') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         $spans = @(Select-String -LiteralPath $sources -Pattern '= (t_\w+)\{ .*dn2cpp_rva_span<' |
