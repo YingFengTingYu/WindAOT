@@ -35,6 +35,11 @@ internal sealed partial class Compilation
             return false;
         var signature = InterfaceMethodBinding.MissingOverload(caller.Module.Reader, reference, owner.Module.Reader, owner.Handle);
         if (signature is null) return false;
+        return RecordMissingInterfaceMethod(caller, offset, signature);
+    }
+
+    private bool RecordMissingInterfaceMethod(MethodInfo caller, int offset, string signature)
+    {
         if ((_missingInterfaceMethods ??= new()).TryAdd(caller, (offset, signature)))
             Console.Error.WriteLine($"dn2cpp: warning: {caller.DeclaringClass.FullName}.{caller.Name} will throw " +
                 $"MissingMethodException on entry (IL_{offset:x4}, missing '{signature}')");

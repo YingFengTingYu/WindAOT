@@ -33,13 +33,17 @@ internal sealed class IlcScanGraph
         }
     }
 
-    private sealed class Index
+    private sealed class Index(string hash)
     {
+        internal readonly string Hash = hash;
         internal readonly List<Node> Nodes = new();
         internal readonly HashSet<(int Token, string Role)> Roles = new();
     }
 
     private readonly Dictionary<Guid, Index> _apps = new();
+    private readonly HashSet<string> _managedInputs = new(StringComparer.OrdinalIgnoreCase);
+    internal bool HasManagedInput(string name) => _managedInputs.Contains(name);
+    internal string ApplicationHash(Guid mvid) => _apps[mvid].Hash;
     internal IEnumerable<Guid> ApplicationMvids => _apps.Keys;
     internal string? BackendRootsSha256 { get; }
     internal string Tracking { get; }
@@ -107,13 +111,12 @@ internal sealed class IlcScanGraph
         // Never open a path from the manifest. The caller selects all input
         // paths and the four names below are part of the observer contract.
         var inputs = new Dictionary<Guid, Input>();
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Read("scan.inputs.tsv", "assembly\tmvid\tsha256\trole", 4, row =>
         {
             var name = Unescape(row[0]);
             bool satellite = row[3].SequenceEqual("satellite");
             if (name.Length == 0 || !IsHash(row[2]) || row[3] is not ("input" or "reference" or "satellite")
-                || (satellite ? !name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase) : !names.Add(name))
+                || (satellite ? !name.EndsWith(".resources", StringComparison.OrdinalIgnoreCase) : !_managedInputs.Add(name))
                 || !inputs.TryAdd(Mvid(row[1]), new Input(name, row[2].ToString(), row[3].SequenceEqual("input"), satellite)))
                 throw new InvalidDataException("Invalid or duplicate ILC assembly identity.");
         });
@@ -146,7 +149,7 @@ internal sealed class IlcScanGraph
             if (!inputs.Values.Any(i => i.Primary) || inputs.Any(i => i.Value.Primary && !modules.ContainsKey(i.Key)))
                 throw new InvalidDataException("The original ILC input assemblies must be supplied.");
             foreach (var mvid in modules.Keys)
-                _apps.Add(mvid, new Index());
+                _apps.Add(mvid, new Index(inputs[mvid].Hash));
 
             var roots = new Dictionary<int, string>();
             var pool = new Strings();

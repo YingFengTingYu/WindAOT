@@ -1133,6 +1133,8 @@ internal sealed partial class Compilation
     /// runs in the startup pass.</summary>
     private void ReachCctor(ClassInfo c)
     {
+        if (_ilcGraph != null)
+            ActivateIlcModule(c.Module);
         EnsureCompleted(c);   // its .cctor is a member
         // An elided initializer is never compiled (ElidesInitializer).
         if (ElidesInitializer(c))
@@ -6819,6 +6821,10 @@ internal sealed partial class Compilation
     private void ScanBodyForGenerics(MethodInfo m)
     {
         _currentScan = m;
+        // ILC replaced the entire body. No original operand, branch, or
+        // exception handler contributes a dependency to the replacement.
+        if (_ilcImportErrors?.ContainsKey(m) == true)
+            return;
         bool canShareScan = CanShareScan(m);
         if (canShareScan && _dependencyGraph.TryReuseScan(m))
             return;
@@ -6859,7 +6865,10 @@ internal sealed partial class Compilation
             ReachArraySortFactory(m);
             var insns = ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat());
             NoteMediumBodyTypes(m, body);
-            SummarizeReflection(m, body, insns);
+            bool ilc = UsesIlc(module);
+            List<ReflectionApi>? capabilities = null;
+            if (!ilc)
+                SummarizeReflection(m, body, insns);
             // Dead arms contribute no edges. Live, elided operands still participate in the scan.
             var liveness = GetBranchLiveness(m, insns, body);
             NoteStaticTypeofMetadata(m, insns, body, liveness);
@@ -6874,6 +6883,19 @@ internal sealed partial class Compilation
                 if (insn.Token == 0 || (uint)insn.Token >> 24 == 0x70)
                     continue;
                 var handle = SRME.EntityHandle(insn.Token);
+                if (ilc && IlcCall(module, insn) is { } call)
+                {
+                    if (call.ArraySearch)
+                    {
+                        NoteIlcArrayOperands(m, body, insns, index, call, ref entries);
+                        canShareScan = false;
+                    }
+                    else if (call.Api is { Kind: not ReflectionOpKind.Transfer } api)
+                    {
+                        (capabilities ??= new()).Add(api);
+                        canShareScan = false;
+                    }
+                }
                 NoteMediumOperand(module, handle, m.Context);
                 if (_dormantEmbeddedOwners.Count != 0
                     && handle.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification
@@ -7743,14 +7765,21 @@ internal sealed partial class Compilation
                 (_constantFolds ??= new())[m] = folds;
             // After the edges, so the instantiations this body names exist when its
             // reflection sites probe for them.
-            if (module.ReflectionSummaries.TryGetValue(m.Handle, out var reflectionSummary))
+            if (ilc)
+            {
+                if (capabilities is not null)
+                    foreach (var api in capabilities)
+                        NoteReflectionCapability(api, module);
+            }
+            else if (module.ReflectionSummaries.TryGetValue(m.Handle, out var reflectionSummary))
             {
                 ApplyReflectionSummary(m, reflectionSummary, liveness);
-                if (canShareScan && folds == null && reflectionSummary.Sites.Length == 0
+                canShareScan = canShareScan && reflectionSummary.Sites.Length == 0
                     && reflectionSummary.TypeArgumentSites.Length == 0 && reflectionSummary.TypeWrites.Length == 0
-                    && reflectionSummary.ArraySearchSites.Length == 0)
-                    _dependencyGraph.RecordScan(m, body, insns);
+                    && reflectionSummary.ArraySearchSites.Length == 0;
             }
+            if (canShareScan && folds == null)
+                _dependencyGraph.RecordScan(m, body, insns);
         }
         // Filtered, like every other broad catch (see Compilation.IsMustEscape): this arm
         // does not swallow, but it RE-WRAPS — and a re-wrap is a downgrade. An

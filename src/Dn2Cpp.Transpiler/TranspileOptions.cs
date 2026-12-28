@@ -30,6 +30,10 @@ public sealed record TranspileOptions
     /// model. <c>--no-ildiet</c> selects the original DLLs.</summary>
     public bool UseILDiet { get; init; } = true;
 
+    /// <summary>Target operating system used for constant capability checks.
+    /// If absent, an ILC scan may supply it. Never infer it from the conversion host.</summary>
+    public string? TargetOS { get; init; }
+
     /// <summary>Use the original input modules and the pinned ILC scan, without a second IL trim.</summary>
     public string? IlcScanDirectory { get; init; }
     internal IlcScanGraph? IlcGraph { get; init; }

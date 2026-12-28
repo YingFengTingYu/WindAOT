@@ -71,6 +71,7 @@ internal static class Program
                 Input = inputs.Main.File,
                 References = inputs.Libraries.Select(i => i.File).ToArray(),
                 OutDir = work,
+                TargetOS = options.Platform,
                 AutoRef = true,
                 UseILDiet = options.Trim,
                 IlcDemands = pending,

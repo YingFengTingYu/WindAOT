@@ -444,6 +444,8 @@ internal sealed partial class Compilation
         NoteConditionalPreservationUse(method.DeclaringClass);
         NoteMethodContracts(method);
         NoteSharedMethodReach(method);
+        if (_ilcGraph != null && !method.IsAbstract)
+            ActivateIlcModule(method.Module);
         return true;
     }
 

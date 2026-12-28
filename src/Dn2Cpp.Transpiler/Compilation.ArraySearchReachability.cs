@@ -137,37 +137,47 @@ internal sealed partial class Compilation
         return type.IsInterface || type.FullName is "System.Object" or "System.ValueType" or "System.Enum";
     }
 
+    private int[]? ArrayOperandTokens(MethodInfo method, int offset, bool destination)
+    {
+        if (UsesIlc(method.Module))
+        {
+            if (_ilcArrayOperands?.TryGetValue((method.Module, method.Handle, offset), out var operands) != true)
+                return null;
+            return destination ? operands.Destination : operands.Source;
+        }
+        if (method.Module.ReflectionSummaries.TryGetValue(method.Handle, out var summary))
+            foreach (var site in summary.ArraySearchSites)
+                if (site.Offset == offset)
+                    return summary.ArrayElementTokens(destination ? site.Destination : site.Types);
+        return null;
+    }
+
     private List<TypeDesc>? KnownArrayElements(MethodInfo? method, int offset, bool forSearch, bool destination = false)
     {
-        if (method is not null && method.Module.ReflectionSummaries.TryGetValue(method.Handle, out var summary))
-            foreach (var site in summary.ArraySearchSites)
-                if (site.Offset == offset
-                    && summary.ArrayElementTokens(destination ? site.Destination : site.Types) is { } tokens)
-                {
-                    var elements = new List<TypeDesc>();
-                    foreach (int token in tokens)
-                    {
-                        var element = ResolveTypeTokenForScan(method.Module,
-                            SRME.EntityHandle(token), method.Context);
-                        if (element is null) break;
-                        if ((ContainsGenericVar(element) || ContainsCanonPlaceholder(element) || ContainsCanonAny(element))
-                            && (forSearch || (NullableUnderlying(element) ?? element) is not
-                                { Kind: TypeKind.Class, Class: { Handle.IsNil: false } }))
-                            break;
-                        // Reference arrays may contain boxes whose runtime types the
-                        // local array identity does not constrain.
-                        bool value = element.Kind == TypeKind.Primitive
-                            ? element.Primitive is not (PrimitiveTypeCode.Object or PrimitiveTypeCode.String
-                                or PrimitiveTypeCode.Void)
-                            : element.Kind == TypeKind.Class && EnsureShape(element.Class!).IsValueType;
-                        if (forSearch && !value)
-                            break;
-                        elements.Add(element);
-                    }
-                    if (elements.Count == tokens.Length && elements.Count > 0)
-                        return elements;
-                    break;
-                }
+        if (method is null || ArrayOperandTokens(method, offset, destination) is not { } tokens)
+            return null;
+        var elements = new List<TypeDesc>();
+        foreach (int token in tokens)
+        {
+            var element = ResolveTypeTokenForScan(method.Module,
+                SRME.EntityHandle(token), method.Context);
+            if (element is null) break;
+            if ((ContainsGenericVar(element) || ContainsCanonPlaceholder(element) || ContainsCanonAny(element))
+                && (forSearch || (NullableUnderlying(element) ?? element) is not
+                    { Kind: TypeKind.Class, Class: { Handle.IsNil: false } }))
+                break;
+            // Reference arrays may contain boxes whose runtime types the
+            // local array identity does not constrain.
+            bool value = element.Kind == TypeKind.Primitive
+                ? element.Primitive is not (PrimitiveTypeCode.Object or PrimitiveTypeCode.String
+                    or PrimitiveTypeCode.Void)
+                : element.Kind == TypeKind.Class && EnsureShape(element.Class!).IsValueType;
+            if (forSearch && !value)
+                break;
+            elements.Add(element);
+        }
+        if (elements.Count == tokens.Length && elements.Count > 0)
+            return elements;
         return null;
     }
 

@@ -742,6 +742,17 @@ internal sealed partial class MethodCompiler : IEvalStack
 
     public string Compile()
     {
+        if (_c.HasIlcImportErrors)
+        {
+            if (SharedTrial && _method.SharedUsers.Any(user => _c.MissingIlcAssembly(user) is not null))
+                ThrowSharedTaint("missing-assembly", _method.Name);
+            if (_c.MissingIlcAssembly(_method) is { } assembly)
+            {
+                string text = CppEmitter.CppUtf8Literal($"Could not load file or assembly '{assembly}'.").Replace("?", "\\?");
+                return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n"
+                    + $"    dn2cpp_throw_of_msg(&dn2cpp_file_not_found_exception_type, {text});\n}}\n";
+            }
+        }
         if (_c.HasMissingInterfaceMethods)
         {
             if (SharedTrial && _method.SharedUsers.Any(user => _c.MissingInterfaceMethod(user) is not null))

@@ -780,15 +780,6 @@ internal sealed partial class Compilation
     /// Only sites live in that context select, so a folded-away arm admits nothing.</summary>
     private void ApplyReflectionSummary(MethodInfo m, ReflectionSummary summary, BranchLiveness? liveness)
     {
-        if (UsesIlc(m.Module))
-        {
-            // Lower the runtime capabilities used at live sites. The ILC
-            // graph has already selected the members and instantiations.
-            foreach (var site in summary.Sites)
-                if (liveness is null || liveness.LiveAt(site.Offset))
-                    NoteReflectionCapability(site.Api, m.Module);
-            return;
-        }
         if (summary.Sites.Length == 0)
         {
             ApplyTypeContracts(m, summary, liveness);
@@ -3344,7 +3335,8 @@ internal sealed partial class Compilation
             return false;
         if (!visiting.Add((m, h)))
             return true;
-        if (ReflectsThroughContext(m, h, md))
+        bool ilc = UsesIlc(m);
+        if (!ilc && ReflectsThroughContext(m, h, md))
             return false;
         var signature = md.DecodeSignature(TemplateAbiProbe.Instance, null);
         int mentions = signature.ReturnType;
@@ -3354,6 +3346,11 @@ internal sealed partial class Compilation
             return false;
         foreach (var insn in ILDecoder.Decode(m.PE.GetMethodBody(md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
         {
+            // ILC supplied the exact context. Do not clone a template
+            // through a context-sensitive reflection operation unless
+            // the compatibility frontend has independently proved it safe.
+            if (ilc && IlcCall(m, insn)?.Api is { } api && NeedsReflectionContext(api))
+                return false;
             if ((mentions & TemplateAbiProbe.ReferenceToBare) != 0 && insn.OpCode is ILOpCode.Ldind_ref or ILOpCode.Stind_ref)
                 return false;
             if (insn.Token == 0 || insn.OpCode is ILOpCode.Ldstr or ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Ldflda)
@@ -3422,8 +3419,7 @@ internal sealed partial class Compilation
         foreach (var site in summary.Sites)
         {
             var api = site.Api;
-            if (api.Kind is not (ReflectionOpKind.Execute or ReflectionOpKind.Bind or ReflectionOpKind.Construct
-                    or ReflectionOpKind.Instantiate or ReflectionOpKind.AttributeInstances))
+            if (!NeedsReflectionContext(api))
                 continue;
             if (!api.Recognized || Depends(site.TypeArgument))
                 return true;

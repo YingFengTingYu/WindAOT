@@ -256,6 +256,7 @@ public static class TranspileDriver
                 var result = new CppEmitter(compilation, backend).MeasureGaps(outDir);
                 MeasureReport.Write(result, outDir);
                 compilation.WriteIlcReport(options.TraceClosure ? Path.Combine(outDir, "closure") : outDir, options.TraceClosure);
+                compilation.WriteIlcImportErrors(options.TraceClosure ? Path.Combine(outDir, "closure") : outDir, options.TraceClosure);
                 File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
                     string.Concat(compilation.DependencyCounts().Select(row =>
                         $"{row.Name}\t{row.Count}{Environment.NewLine}").ToArray()));
@@ -336,6 +337,7 @@ public static class TranspileDriver
             var sources = new CppEmitter(compilation, backend, options.HotupdateBase).Emit(
                 WriteUnit, options.SplitBytes, tables);
             compilation.WriteIlcReport(options.TraceClosure ? Path.Combine(outDir, "closure") : outDir, options.TraceClosure);
+            compilation.WriteIlcImportErrors(options.TraceClosure ? Path.Combine(outDir, "closure") : outDir, options.TraceClosure);
 
             // Only revisit our own streamed chunks, one at a time. A body can
             // precede the metadata TU that owns its type by hundreds of files.

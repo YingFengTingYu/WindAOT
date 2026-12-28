@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Dn2Cpp.Transpiler"><HintPath>$(ToolFolder)/Dn2Cpp.Transpiler.dll</HintPath></Reference>
+    <None Include="$(ToolFolder)/Dn2Cpp.Runtime.dll;$(ToolFolder)/DnZlib.dll;$(ToolFolder)/DnBrotli.dll;$(ToolFolder)/DnZstd.dll;$(ToolFolder)/DnHttp.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

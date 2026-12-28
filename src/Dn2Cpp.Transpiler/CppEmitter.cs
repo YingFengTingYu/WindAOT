@@ -1469,7 +1469,7 @@ internal sealed partial class CppEmitter
         var cctorSet = new HashSet<MethodInfo>(allCctors);
         foreach (var cls in _c.Classes
             .Where(c => c.Name == "<Module>" && c.MembersReady
-                && !Compilation.IsFrameworkAssemblyName(c.Module.AssemblyName)
+                && _c.UsesModuleInitializer(c.Module)
                 && (c.InvalidStaticCctor ?? c.BodilessStaticCctor) is not null)
             .OrderBy(c => (c.InvalidStaticCctor ?? c.BodilessStaticCctor)!.CppName, StringComparer.Ordinal))
         {
@@ -1480,7 +1480,7 @@ internal sealed partial class CppEmitter
         var modDepth = ModuleInitDepths();
         var startupCctors = allCctors
             .Where(m => m.DeclaringClass.Name == "<Module>"
-                && !Compilation.IsFrameworkAssemblyName(m.DeclaringClass.Module.AssemblyName))
+                && _c.UsesModuleInitializer(m.DeclaringClass.Module))
             .OrderBy(m => modDepth.GetValueOrDefault(m.DeclaringClass.Module, 0))
             .ThenBy(m => m.CppName, StringComparer.Ordinal)
             .ToList();

@@ -574,6 +574,7 @@ internal sealed partial class Compilation
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
         ClosureReport = options.ClosureReport;
+        _targetOS = ResolveTargetOS(options);
         _ilcGraph = options.IlcGraph;
         _ilcDemands = options.IlcDemands;
         _backend = options.Backend;
@@ -934,6 +935,7 @@ internal sealed partial class Compilation
         };
         Modules.Add(module);
         _byReader[reader] = module;
+        RegisterTargetPredicates(module);
         foreach (var getter in FeatureGuardMetadata.DynamicCodeGetters(reader))
         {
             var definition = reader.GetMethodDefinition(getter);
@@ -5741,7 +5743,10 @@ internal sealed partial class Compilation
             SeedLowInputTypes();
         }
         else
+        {
+            BindIlcImportErrors();
             SeedIlcGraph();
+        }
 
         // The roots: the entry point, the members preservation keeps, a hot-update base's
         // export contract, module initializers, native entry points and what the backend
@@ -5773,29 +5778,12 @@ internal sealed partial class Compilation
             }
         }
 
-        // A module initializer is a side effect with NO call edge — that is the entire
-        // point of the feature — so a call-graph tree-shaker can never discover it. The
-        // `<Module>` .cctor the C# compiler emits to call it is therefore a root, in every
-        // loaded NON-framework module: the app module and every user library pulled in
-        // with -r. No other .cctor is a root (ReachCctor pulls one in on a use of its type,
-        // and `<Module>` is never used, so an initializer would silently never run).
-        //
-        // .NET runs a module initializer lazily, before the first access to anything in
-        // that module; no dn2cpp use site names `<Module>`, so module initializers run in
-        // the startup pass, and a referenced library's runs even when the program ends up
-        // touching nothing else in it. That over-approximates .NET, and deliberately: the
-        // alternative is to under-run it, and a registration hook that does not run is
-        // exactly the silent wrong answer this exists to prevent. It matches what the AOT
-        // peers do (IL2CPP runs module initializers for the assemblies it links).
-        //
-        // Framework assemblies are exempt, on the same bound as the [UnmanagedCallersOnly]
-        // roots below: BCL module-level plumbing is the runtime's job, not transpiled IL's.
-        // The carve-out is free today — every framework assembly's `<Module>` row is empty,
-        // so Pass 1 does not even model it — and it is what keeps a future BCL initializer
-        // from dragging a native-startup subtree into every program.
+        // The entry point and explicit module initialization roots remain active.
+        // For ILC inputs later C++ calls can still bring a module into the graph.
+        // Other builds keep the original non-framework startup policy.
         foreach (var cls in Classes.ToList())
         {
-            if (cls.Name != "<Module>" || IsFrameworkAssemblyName(cls.Module.AssemblyName)
+            if (cls.Name != "<Module>" || !UsesModuleInitializer(cls.Module)
                 || !cls.MembersReady)
                 continue;
             if (cls.StaticCctor is { } cc)
