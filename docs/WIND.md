@@ -402,9 +402,11 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 [`StreamApm`](../evaluation/StreamApm/Program.cs) 验证回调中的再次读写、执行上下文流动与抑制、读写顺序、内存切片、取消和异常传播。具体流类型可以自行重写异步方法，底层 I/O 是否异步取决于该类型和目标平台。
 
-Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重叠句柄复制文件时，CoreLib 负责读写、文件位置和取消，运行库在等待 I/O 完成端口通知期间跟踪未完成的操作。更新编译器时需同时更新预编译运行库。此路径不保证正在进行的阻塞式同步 I/O 能被取消。
+Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重叠句柄复制文件时，CoreLib 负责读写、文件位置和取消，运行库在等待 I/O 完成端口通知期间跟踪未完成的操作。更新编译器时需同时更新预编译运行库。
 
 [`WindowsOverlappedFiles`](../evaluation/WindowsOverlappedFiles/Program.cs) 覆盖托管和原生方式打开的句柄、尾部短读、文件末尾、复制前和复制中的取消，以及重复异步释放。[`AsyncFiles`](../evaluation/AsyncFiles/Program.cs) 在 Windows 和 Linux 上分别对照同平台的 `IsAsync`、缓冲读写、随机访问和数据内容。Linux 的普通文件即使请求了异步选项，实际句柄的 `IsAsync` 也可能返回 `false`。
+
+在同步句柄上调用 `ReadAsync` 和 `WriteAsync` 时，Windows CoreLib 可以在工作线程上执行同步 I/O。令牌取消后，原有的取消回调会尝试调用 `CancelSynchronousIo`。[`SyncFileCancellation`](../evaluation/SyncFileCancellation/Program.cs) 用匿名管道阻塞读写，确认工作线程有未完成的 I/O 后再取消，检查任务状态和原取消令牌。实际能否取消取决于设备驱动和操作是否已经完成。
 
 ### 自定义等待器
 
