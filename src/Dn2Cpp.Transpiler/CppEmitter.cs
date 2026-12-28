@@ -3711,6 +3711,24 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
+        if (_c.AppContextDataSetter is { } setter)
+        {
+            // Seed the real CoreLib data store before any module initializer.
+            // GetData returns strings. SetSwitch maintains an independent override.
+            void SetProperty(string name, bool? value)
+            {
+                if (value is null) return;
+                string text = value.Value ? "true" : "false";
+                sb.AppendLine("    {");
+                sb.AppendLine($"        auto* key = dn2cpp_string_from_utf8(\"{name}\", {name.Length});");
+                sb.AppendLine($"        auto* value = dn2cpp_string_from_utf8(\"{text}\", {text.Length});");
+                sb.AppendLine("        DN2CPP_WEB_GC_LIVENESS(key);");
+                sb.AppendLine($"        {setter.Emittable.CppName}(key, value);");
+                sb.AppendLine("    }");
+            }
+            SetProperty("System.Globalization.Invariant", _c.AppContextGlobalization.Invariant);
+            SetProperty("System.Globalization.PredefinedCulturesOnly", _c.AppContextGlobalization.Predefined);
+        }
         EmitModuleInitializerCalls(sb, cctors);
     }
 

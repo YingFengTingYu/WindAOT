@@ -477,10 +477,21 @@ internal sealed partial class AssemblyDiet
             Require(method.DeclaringType, TypeState.Runtime);
             ApplyExecutableAttributeDelta(method);
             MarkDynamicDependencies(method);
-            // Mirror the native culture payload edges used by the date/time
-            // field projection and NumberFormatInfo(CultureData) construction.
             if (method.Module.Assembly.Name.Name == "System.Private.CoreLib")
             {
+                // Mirror the startup call only when a reader can observe these properties.
+                if (_request.HasGlobalizationProperties && method.Name == "GetData" && method.IsStatic
+                    && method.DeclaringType.FullName == "System.AppContext" && method.Parameters.Count == 1
+                    && method.Parameters[0].ParameterType.MetadataType == MetadataType.String
+                    && method.ReturnType.MetadataType == MetadataType.Object)
+                    foreach (var m in method.DeclaringType.Methods)
+                        if (m.IsStatic && m.Name == "SetData" && !m.HasGenericParameters && m.Parameters.Count == 2
+                            && m.Parameters[0].ParameterType.MetadataType == MetadataType.String
+                            && m.Parameters[1].ParameterType.MetadataType == MetadataType.Object
+                            && m.ReturnType.MetadataType == MetadataType.Void)
+                            MarkMethod(m);
+                // Mirror the native culture payload edges used by the date/time
+                // field projection and NumberFormatInfo(CultureData) construction.
                 string? factory = (method.DeclaringType.FullName, method.Name) switch
                 {
                     ("System.Globalization.CultureInfo", "get_Calendar" or "get_DateTimeFormat")

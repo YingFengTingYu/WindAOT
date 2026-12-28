@@ -35,12 +35,13 @@ public sealed record TranspileOptions
     public string? TargetOS { get; init; }
 
     /// <summary>Build the target application without culture-specific data or native collation.</summary>
-    public bool InvariantGlobalization { get; init; }
+    public bool? InvariantGlobalization { get; init; }
 
     /// <summary>Follow the target's invariant setting when no explicit value is supplied.</summary>
     public bool? PredefinedCulturesOnly { get; init; }
 
-    internal bool RestrictCultures => PredefinedCulturesOnly ?? InvariantGlobalization;
+    internal bool IsInvariant => InvariantGlobalization == true;
+    internal bool RestrictCultures => PredefinedCulturesOnly ?? IsInvariant;
 
     /// <summary>High and Medium use member-level reachability. Low also retains declared
     /// primary input types and the members of statically used non-framework types.</summary>

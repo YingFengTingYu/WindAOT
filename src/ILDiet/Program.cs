@@ -104,6 +104,7 @@ internal sealed class DietRequest
     internal string Contract = "";
     internal string? FrameworkAssets;
     internal string? TargetOS;
+    internal bool HasGlobalizationProperties;
     internal bool InvariantGlobalization;
     internal bool PredefinedCulturesOnly;
     internal readonly List<string> ReflectionRoots = new();
@@ -147,6 +148,7 @@ internal sealed class DietRequest
             Contract = ILDietProtocol.ContractDigest(root),
             FrameworkAssets = root.Attr("frameworkAssets"),
             TargetOS = root.Attr("targetOS")?.ToLowerInvariant(),
+            HasGlobalizationProperties = root.Attr("invariantGlobalization") != null || root.Attr("predefinedCulturesOnly") != null,
             InvariantGlobalization = invariant,
             PredefinedCulturesOnly = Flag("predefinedCulturesOnly", invariant),
             CopyAll = root.Attr("copyAll") switch

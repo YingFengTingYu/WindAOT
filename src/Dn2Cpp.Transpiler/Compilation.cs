@@ -573,7 +573,8 @@ internal sealed partial class Compilation
 
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
-        InvariantGlobalization = options.InvariantGlobalization;
+        AppContextGlobalization = (options.InvariantGlobalization, options.PredefinedCulturesOnly);
+        InvariantGlobalization = options.IsInvariant;
         PredefinedCulturesOnly = options.RestrictCultures;
         _targetOS = options.TargetOS?.ToLowerInvariant() switch
         {

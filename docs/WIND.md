@@ -79,6 +79,8 @@ dotnet msbuild evaluation/InvariantCultures/InvariantCultures.csproj -restore -t
 & $tool $il --invariant-globalization true --predefined-cultures-only true -o artifacts/strict
 ```
 
+显式配置的键会在应用模块初始化前写入 CoreLib 的 `AppContext`，`GetData` 可读到字符串 `true` 或 `false`。未配置的键仍然缺省。`SetSwitch` 可以覆盖 `TryGetSwitch` 的读取结果。已经在导出时折叠的全球化分支和已经省去的数据不会随运行时调用改变。
+
 - 开启不变模式会在转换时裁剪区域服务路径。导出工程省去 ICU 适配器及按区域的数字、名称与日期数据。Unicode 分类和大小写数据仍然需要。默认限制命名文化，普通地区名会触发 `CultureNotFoundException`。
 - 同时设置 `PredefinedCulturesOnly=false` 后，名称验证与规范化复用 CoreLib 原始 IL。命名文化的数字、日期和大小写仍使用不变规则。比较、相等性和散列遵循对应的比较选项。
 - 关闭不变模式会保留现有系统区域服务。此时单独开启 `PredefinedCulturesOnly` 也会限制可用的区域名称。各平台的数据版本与可用接口会影响结果，支持范围见下文。

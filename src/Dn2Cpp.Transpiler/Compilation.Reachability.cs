@@ -20,6 +20,8 @@ internal sealed partial class Compilation
         if (m.ConstantMode == ConstantMode.ConstEval)
             throw new MethodOptimizationException(
                 $"{m.DeclaringClass.FullName}.{m.Name}: [ConstEval] methods cannot be used at runtime");
+        if (m.Name == "GetData")
+            NoteAppContextReader(m);
         if (CoreIntrinsics.IsManagedTaskEvent(m))
             NoteUnobservedTaskEventStorage(m);
         if (m.Name == ".ctor" && CoreIntrinsics.IsTaskFactoryManagedBody(m)
@@ -583,6 +585,24 @@ internal sealed partial class Compilation
         ReachRootInitializer(m);
         if (Reachable.Count != before)
             DrainReachability();
+    }
+
+    internal MethodInfo? AppContextDataSetter { get; private set; }
+
+    // Both GetData and TryGetSwitch read the CoreLib data store via GetData.
+    // A program with no reachable reader needs neither a startup call nor a setter.
+    private void NoteAppContextReader(MethodInfo reader)
+    {
+        if (AppContextDataSetter != null || AppContextGlobalization is (null, null)
+            || !reader.IsStatic || reader.Signature.Header.RawValue != 0 || reader.DeclaringClass.FullName != "System.AppContext"
+            || reader.Module.AssemblyName != "System.Private.CoreLib"
+            || reader.Signature.ParameterTypes is not [{ IsString: true }] || !reader.Signature.ReturnType.IsObject)
+            return;
+        AppContextDataSetter = reader.DeclaringClass.EnsureMembers().Methods.FirstOrDefault(m =>
+            m.Name == "SetData" && m.IsStatic && m.Rva != 0 && m.Signature.Header.RawValue == 0
+            && m.Signature.ParameterTypes is [{ IsString: true }, { IsObject: true }] && m.Signature.ReturnType.IsVoid)
+            ?? throw new NotSupportedException("AppContext globalization properties require System.AppContext.SetData(string, object)");
+        ReachEntered(AppContextDataSetter);
     }
 
     /// <summary>Reaches a member a lowered call or a runtime slot enters with no IL call
