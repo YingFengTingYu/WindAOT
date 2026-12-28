@@ -1701,6 +1701,19 @@ internal sealed partial class Compilation
             throw new NotSupportedException("DateTimeFormatInfo member requires its exact CoreLib reference and declaration");
         if (CoreIntrinsics.IsKnownConstantName(cls.FullName, name))
             ValidateKnownConstantReference(module, mr, resolved, callerCtx);
+        if (name == "GetTypeHandle" && cls.FullName == "System.Type" && CoreIntrinsics.IsReflectionManagedBody(resolved))
+        {
+            // A single candidate need only match the arity. Reject a mismatched
+            // signature before emitting the CoreLib value-type return ABI.
+            var blob = reader.GetBlobReader(mr.Signature);
+            if (mr.Parent.Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference)
+                || blob.RemainingBytes < 5 || blob.ReadByte() != 0 || blob.ReadByte() != 1 || blob.ReadByte() != 0x11
+                || blob.ReadTypeHandle() is not { IsNil: false, Kind: HandleKind.TypeDefinition or HandleKind.TypeReference } result
+                || TypeDefinitionOf(module, result) is not { } identity
+                || identity.Module != resolved.Module || identity.Handle != resolved.Signature.ReturnType.Class?.Handle
+                || blob.RemainingBytes != 1 || blob.ReadByte() != (byte)SignatureTypeCode.Object)
+                throw new NotSupportedException("Type.GetTypeHandle requires its exact CoreLib reference");
+        }
         if (CoreIntrinsics.IsRuntimeTypeHandleGetAttributes(resolved)
             || CoreIntrinsics.IsRuntimeTypeAttributeFlagsOverride(resolved)
             || CoreIntrinsics.MdTypeAttributeFlags.Matches(resolved))

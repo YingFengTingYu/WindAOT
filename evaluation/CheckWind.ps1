@@ -31,7 +31,7 @@ Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
-    'TypeGuards','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
+    'TypeGuards','ObjectTypeHandles','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
     'NamedAttributes','ReadOnlyDispatch','ForwardedMethods') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
@@ -109,6 +109,27 @@ foreach ($mode in 'trimmed','untrimmed') {
     if ($bodies -match '^Never\.') { throw "An unreachable type guard acquired a body in $mode" }
 }
 Write-Output 'PASS type guards, local spills, control-flow merges and exception regions'
+
+$handleInput = "$Out/ObjectTypeHandles/ObjectTypeHandles.dll"
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/object-handles-$mode"
+    $flags = @($handleInput,'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "object-handles-$mode" $flags
+    $handles = @(Import-Csv -LiteralPath "$report/s0-bodies.tsv" -Delimiter ([char]9) |
+        Where-Object { $_.assembly -eq 'System.Private.CoreLib' -and $_.type -eq 'System.Type' -and
+            $_.method -eq 'GetTypeHandle' -and $_.hasIL -eq '1' })
+    if ($handles.Count -ne 1) { throw "Missing Type.GetTypeHandle CoreLib body in $mode." }
+}
+& "$PSScriptRoot/ObjectTypeHandles/New-Mismatches.ps1" -Original $handleInput -Destination "$Out/object-references"
+foreach ($kind in 'Parameter','Return') {
+    $report = "$Out/object-handles-$kind"
+    Invoke-WindCheck "object-handles-$kind" @("$Out/object-references/$kind.dll",'--no-ildiet','--check','--report',$report) 1
+    if (!(Select-String -LiteralPath "$report/s0-gaps.tsv" -Quiet -SimpleMatch 'Type.GetTypeHandle requires its exact CoreLib reference')) {
+        throw "Accepted a mismatched Type.GetTypeHandle reference ($kind)."
+    }
+}
+Write-Output 'PASS Type.GetTypeHandle managed body and exact signature'
 
 foreach ($mode in 'trimmed','untrimmed') {
     $report = "$Out/exception-regions-$mode"
