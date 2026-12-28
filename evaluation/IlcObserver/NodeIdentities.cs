@@ -25,8 +25,10 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
     private readonly Dictionary<EcmaModule, (string Name, string Mvid)> _modules = new();
     private readonly Dictionary<EcmaType, string> _definitions = new();
     private int _next;
+    internal int Next => _next;
+    internal IEnumerable<EcmaModule> Modules => _modules.Keys;
 
-    private NodeIdentities(NodeFactory factory, TextWriter output, bool final)
+    internal NodeIdentities(NodeFactory factory, TextWriter output, bool final)
     {
         _factory = factory;
         _final = final;
@@ -46,7 +48,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
         }
     }
 
-    private static StreamWriter Create(string file) =>
+    internal static StreamWriter Create(string file) =>
         new(new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.None), new UTF8Encoding(false), 65536);
 
     private (string Name, string Mvid) Module(EcmaModule module)
@@ -76,7 +78,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
         return definition;
     }
 
-    private static string Escape(string value) => (value ?? "").Replace("\\", "\\\\").Replace("\t", "\\t")
+    internal static string Escape(string value) => (value ?? "").Replace("\\", "\\\\").Replace("\t", "\\t")
         .Replace("\r", "\\r").Replace("\n", "\\n");
 
     private string Args(Instantiation args)

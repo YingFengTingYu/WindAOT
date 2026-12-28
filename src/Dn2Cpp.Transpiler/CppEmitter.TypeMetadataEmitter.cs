@@ -725,6 +725,8 @@ internal sealed partial class CppEmitter
         HashSet<MethodDefinitionHandle> propertyAccessors)
     {
         bool ctor = IsRuntimeConstructor(method) || IsRuntimeInitializer(method);
+        if (!ctor && !_c.IlcKeepsMember(method))
+            return false;
         if (ctor ? !_c.KeepsConstructorRows(cls)
             : !_c.KeepsReflectionMetadata(cls) || !HasReflectableMethodArguments(method))
             return false;

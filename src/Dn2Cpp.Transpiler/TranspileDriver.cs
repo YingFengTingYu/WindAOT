@@ -209,6 +209,15 @@ public static class TranspileDriver
                 ResolvedLoadSet = loadSet,
                 BclResourceDirectory = BclResourceDirectory(paths),
             };
+            if (options.IlcScanDirectory != null)
+            {
+                var graph = IlcScanGraph.Load(options.IlcScanDirectory, options.References.Prepend(input));
+                if (graph.TargetOS != "Windows" || graph.TargetArchitecture != "X64" || !OperatingSystem.IsWindows())
+                    throw new InvalidDataException("Expected a Windows x64 ILC scan on a Windows conversion host.");
+                options = options with { IlcGraph = graph, UseILDiet = false, ILDietOutput = null };
+                Console.WriteLine($"ILC: {graph.NodeCount} graph rows, {graph.IndexedCount} application rows, "
+                    + $"{graph.RootCount} roots. Original assembly identities retained.");
+            }
             if (options.UseILDiet && options.IsaSurfaceDump is null)
             {
                 paths = ILDietPreprocessor.Run(loadSet, options, backend,
@@ -246,6 +255,7 @@ public static class TranspileDriver
                 Directory.CreateDirectory(outDir);
                 var result = new CppEmitter(compilation, backend).MeasureGaps(outDir);
                 MeasureReport.Write(result, outDir);
+                compilation.WriteIlcReport(options.TraceClosure ? Path.Combine(outDir, "closure") : outDir, options.TraceClosure);
                 File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
                     string.Concat(compilation.DependencyCounts().Select(row =>
                         $"{row.Name}\t{row.Count}{Environment.NewLine}").ToArray()));
@@ -325,6 +335,7 @@ public static class TranspileDriver
             }
             var sources = new CppEmitter(compilation, backend, options.HotupdateBase).Emit(
                 WriteUnit, options.SplitBytes, tables);
+            compilation.WriteIlcReport(options.TraceClosure ? Path.Combine(outDir, "closure") : outDir, options.TraceClosure);
 
             // Only revisit our own streamed chunks, one at a time. A body can
             // precede the metadata TU that owns its type by hundreds of files.

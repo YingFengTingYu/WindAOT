@@ -261,6 +261,26 @@ $cases = 'GenericDispatch','GenericOwners','GvmFactories','GvmCalls','MethodSpec
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm-packed -RuntimeExport $rt -ManagedFrom artifacts/gvm -CompactTypeof -Cases BindingSignatures,DefinitionTokens -Jobs 2
 ```
 
+## 使用官方 ILC 扫描
+
+Windows x64 的宿主可运行固定在 [.NET 11.0.1](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot) 的官方 `ILScanner`。构建脚本使用原版项目和依赖分析器，在单独的副本中增加导出入口，扫描完成后退出。扫描工具只在转换机上运行，生成的程序继续使用 C++11 和 WindAOT 运行库。
+
+先准备对应提交的干净 runtime 源码、.NET 11 SDK、NativeAOT win-x64 引用包及构建依赖的 NuGet 缓存。下例中 `$runtimeSource` 指向 runtime 源码目录，`$cli` 指向已经发布的 `windaot.dll`，`$app` 是原始应用 DLL。每条命令使用新的输出目录。
+
+```powershell
+./evaluation/IlcObserver/Build-Observer.ps1 -RuntimeSource $runtimeSource -Out artifacts/ilc -StageScanner
+$scanner = (Resolve-Path artifacts/ilc/scan/ilc.dll).Path
+dotnet $cli $app --ilc-scanner $scanner --save-ilc-graph artifacts/scan --closure -o artifacts/native
+dotnet $cli $app --ilc-graph artifacts/scan --closure -o artifacts/replay
+./evaluation/CheckIlcFrontend.ps1 -Tool $cli -IlcScanner $scanner -Out artifacts/front-end
+```
+
+若 `windaot.dll` 同级的 `ilc/` 中有这套完整的扫描器，Windows x64 会自动选择它。也可用 `--ilc-rsp` 提供同应用官方发布的响应文件，保留项目特有的开关和描述符。导入原始应用、本地依赖和框架引用时核对映像，拒绝与输入程序集不符的响应文件。扫描仅写入本次临时目录，不复用原响应文件中的输出位置。已有图的回放不再运行 ILC，也不能另行附加根。没有附带扫描器且未指定图的构建仍可运行原有前端。x86、ARM32 和大端目标暂时沿用原有前端，不能重用 x64 扫描结果。
+
+ILC 路径不再通过 ILDiet 重写原始应用，直接使用 MVID、SHA-256、元数据标记和封闭实参。扫描体、反射方法、元数据和类型身份分别处理。规范泛型行只用于匹配已有的封闭实例。扫描中的 `constructed` 节点本身不足以证明创建了对象。C++ 后端负责运行库调用、结构体布局、函数签名、分派和共享体的实际实现。NativeAOT 和 CoreCLR 的框架映像可能不同，不能把前者的元数据标记直接用于后者。
+
+`--closure` 的 `ilc.json` 和 `ilc-methods.tsv` 记录应用方法的来源。当前迁移阶段分别统计精确匹配、规范泛型匹配和额外后端请求。后端确实需要的附加依赖可通过 `--ilc-backend-roots` 交给官方根提供程序，格式见 [WindScan.cs](../evaluation/IlcObserver/WindScan.cs) 和 [验收脚本](../evaluation/CheckIlcFrontend.ps1)。扫描阶段的保留集合与机器码生成后的调用映射分开核对。
+
 ## 与 NativeAOT 对照
 
 在 Windows x64 的 Visual Studio 开发者 PowerShell 里运行以下命令。需要 .NET 11 SDK、NativeAOT 工具链、CMake 和 Ninja。测试使用仓库中的 [NativeWorkload](../evaluation/NativeWorkload/Program.cs)，包含整数运算、字典、按引用传递结构体、泛型虚调用和对象分配。

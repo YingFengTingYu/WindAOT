@@ -434,6 +434,7 @@ internal sealed partial class Compilation
     {
         if (!Reachable.Add(method))
             return false;
+        if (_ilcGraph != null) NoteIlcAdmission(method, origin);
         ClosureReport?.Admit(method, _dependencyGraph.ActiveImporter, origin, line, Phase);
         // Validate explicit options and register NoAlloc roots even for synthesized wrappers
         // and --measure, before a backend can skip their IL or start parallel workers.

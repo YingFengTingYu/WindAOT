@@ -35,6 +35,10 @@ internal static class Program
         string? output = options.Check ? options.Report : options.Output;
         if (output != null && (File.Exists(output) || Directory.Exists(output)))
             throw new IOException($"Output already exists. Choose a new location: {output}");
+        if (output != null && options.SaveIlcGraph is { } graphFolder &&
+            (string.Equals(output, graphFolder, StringComparison.OrdinalIgnoreCase)
+                || IsInside(output, graphFolder) || IsInside(graphFolder, output)))
+            throw new ArgumentException("Use separate output and ILC scan directories.");
         foreach (string item in options.Content)
         {
             if (!Directory.Exists(item) && !File.Exists(item))
@@ -52,6 +56,11 @@ internal static class Program
         try
         {
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
+            // The built-in Enum root is part of the C++ runtime contract, not
+            // a user request to retain the whole NativeAOT Enum implementation.
+            string? scan = options.IlcTool == null ? options.IlcGraph : IlcScanner.Run(inputs,
+                options.IlcTool, options.IlcResponse, temp, options.Target, options.Jobs, options.Verbose,
+                options.ReflectionRoots.Skip(1).ToArray(), options.IlcRoots);
             string[] diet = ["--no-output-path"];
             if (options.Closure && options.Trim)
             {
@@ -65,6 +74,7 @@ internal static class Program
                 OutDir = work,
                 AutoRef = true,
                 UseILDiet = options.Trim,
+                IlcScanDirectory = scan,
                 ILDietArguments = diet,
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
@@ -82,6 +92,8 @@ internal static class Program
             }, temp, options);
             if (status != 0) return status;
             inputs.Verify();
+            if (options.SaveIlcGraph is { } saved)
+                SaveScan(scan!, saved);
             if (options.Check)
             {
                 var report = File.ReadLines(Path.Combine(work, "s0-measure.tsv"))
@@ -115,6 +127,23 @@ internal static class Program
         finally
         {
             Staging.Clean(temp);
+        }
+    }
+
+    private static void SaveScan(string source, string destination)
+    {
+        var parent = Path.GetDirectoryName(destination)!;
+        string stage = Path.Combine(parent, ".windaot-scan-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try
+        {
+            foreach (string file in new[] { "scan.inputs.tsv", "scan.ids.tsv", "scan.edges.tsv", "scan.roots.tsv", "scan.json" })
+                File.Copy(Path.Combine(source, file), Path.Combine(stage, file));
+            Staging.Publish(stage, destination);
+        }
+        finally
+        {
+            Staging.Clean(stage);
         }
     }
 

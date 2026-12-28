@@ -574,6 +574,7 @@ internal sealed partial class Compilation
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
         ClosureReport = options.ClosureReport;
+        _ilcGraph = options.IlcGraph;
         _backend = options.Backend;
         _strippingLevel = options.StrippingLevel;
         if (!_strippingLevel.IsValid())
@@ -668,6 +669,7 @@ internal sealed partial class Compilation
         // injected default refs): a --no-manifest-resources naming an injected shim
         // or a closure-loaded BCL assembly is legitimate, so the name set to
         // validate against does not exist any earlier.
+        BindIlcModules();
         ValidateManifestResourceFlags();
         Timing.Mark("load-modules");
         SigProvider = new SignatureProvider(this);
@@ -5732,8 +5734,13 @@ internal sealed partial class Compilation
     {
         _dependencyGraph.ResetPendingScans();
 
-        SeedPreservedMembers();
-        SeedLowInputTypes();
+        if (_ilcGraph is null)
+        {
+            SeedPreservedMembers();
+            SeedLowInputTypes();
+        }
+        else
+            SeedIlcGraph();
 
         // The roots: the entry point, the members preservation keeps, a hot-update base's
         // export contract, module initializers, native entry points and what the backend
@@ -5814,6 +5821,7 @@ internal sealed partial class Compilation
             // rooting it would compile the skipped body and collide on the symbol.
             foreach (var m in cls.Methods)
                 if (m.IsUnmanagedCallersOnly && m.Rva != 0
+                    && (!UsesIlc(m.Module) || _ilcMethods.ContainsKey((m.Module, SRME.GetToken(m.Handle))))
                     && _backend?.ShouldSkipMethodBody(cls, m) is not true)
                 {
                     Reach(m);

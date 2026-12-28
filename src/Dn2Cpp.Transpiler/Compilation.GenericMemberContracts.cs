@@ -14,6 +14,7 @@ internal sealed partial class Compilation
 
     private void NoteMethodContracts(MethodInfo method)
     {
+        if (UsesIlc(method.Module)) return;
         NoteTypeContracts(method.DeclaringClass);
         if (method.Handle.IsNil)
             return;
@@ -29,7 +30,7 @@ internal sealed partial class Compilation
 
     private void NoteTypeContracts(ClassInfo type)
     {
-        if (!type.Handle.IsNil && _contractTypes.Add(type))
+        if (!UsesIlc(type.Module) && !type.Handle.IsNil && _contractTypes.Add(type))
         {
             NoteEmbeddedOwnerUse(type.Module.Index);
             _pendingContractTypes.Enqueue(type);

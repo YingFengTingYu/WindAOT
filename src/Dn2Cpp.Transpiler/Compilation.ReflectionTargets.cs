@@ -780,6 +780,15 @@ internal sealed partial class Compilation
     /// Only sites live in that context select, so a folded-away arm admits nothing.</summary>
     private void ApplyReflectionSummary(MethodInfo m, ReflectionSummary summary, BranchLiveness? liveness)
     {
+        if (UsesIlc(m.Module))
+        {
+            // Lower the runtime capabilities used at live sites. The ILC
+            // graph has already selected the members and instantiations.
+            foreach (var site in summary.Sites)
+                if (liveness is null || liveness.LiveAt(site.Offset))
+                    NoteReflectionCapability(site.Api, m.Module);
+            return;
+        }
         if (summary.Sites.Length == 0)
         {
             ApplyTypeContracts(m, summary, liveness);

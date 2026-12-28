@@ -11,7 +11,7 @@ internal sealed partial class Compilation
 
     private void NoteDynamicDependencySource(ClassInfo owner, EntityHandle source)
     {
-        if (source.IsNil || !IsUserModule(owner.Module)
+        if (source.IsNil || UsesIlc(owner.Module) || !IsUserModule(owner.Module)
             || ContainsCanonPlaceholder(owner) && !_runtimeTemplateLevels.Contains(owner)
             || ContainsGenericVar(owner) || !_dynamicDependencySources.Add((owner, source)))
             return;

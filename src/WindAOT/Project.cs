@@ -56,7 +56,8 @@ internal static class Project
             platform = options.Platform, target = options.Target, standard = "c++11", interpreter = false,
             app, gui = inputs.Main.Gui, win32Resources = resources?.Count ?? 0, ilDiet = options.Trim,
             reflectionRoots = options.ReflectionRoots,
-            reflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
+            frontend = options.UsesIlc ? "ilc" : "dn2cpp",
+            reflectionTrimLevel = options.UsesIlc ? "ilc" : options.ReflectionPolicy.ToString().ToLowerInvariant(),
             compactConsole = options.CompactConsole, compactTypeof = options.CompactTypeof, content,
             cppUnitKiB = options.CppUnitKiB, translationUnits = Directory.GetFiles(generated, "generated*.cpp").Length,
             assemblies = inputs.Libraries.Prepend(inputs.Main).Select(x => new { x.Name, x.Mvid, x.Sha256 })
