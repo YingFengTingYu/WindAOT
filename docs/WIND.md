@@ -120,6 +120,29 @@ python3 evaluation/check_linux.py --tool artifacts/self/native/windaot --out art
 
 Linux 的套接字、DNS 和命名管道沿用托管框架逻辑，底层使用系统套接字、名称解析和 epoll。测试使用本机回环、Unix 域套接字、临时管道和独立进程。HTTP 传输仍走独立的 DnHttp 路径。桌面应用运行时还需要应用自身的共享库和显示服务。
 
+### Linux 交叉编译与运行
+
+在 Linux x64 主机准备 .NET 11 SDK、Python、CMake、Ninja、GNU 交叉编译器、目标库、`readelf` 和 QEMU 用户模式程序。[交叉测试脚本](../evaluation/check_linux_targets.py) 使用主机上的 WindAOT 生成指定目标的 C++11 工程，再用对应的编译器生成 ELF 并在 QEMU 中运行。下例使用 Debian 或 Ubuntu 交叉工具链常见的目录结构。
+
+```sh
+python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
+  --out ./artifacts/check-arm32 --target arm32 --jobs 2 \
+  --toolchain-file evaluation/linux-gnu.cmake \
+  --emulator qemu-arm --sysroot /usr/arm-linux-gnueabihf --cpu cortex-a9
+```
+
+| 目标 | GNU 工具链前缀 | QEMU | CPU 示例 |
+| --- | --- | --- | --- |
+| x86 | i686-linux-gnu | qemu-i386 | 默认 |
+| arm32 | arm-linux-gnueabihf | qemu-arm | cortex-a9 |
+| arm64 | aarch64-linux-gnu | qemu-aarch64 | 默认 |
+| ppc64 | powerpc64-linux-gnu | qemu-ppc64 | power8 |
+| ppc64le | powerpc64le-linux-gnu | qemu-ppc64le | power9 |
+
+`--sysroot` 指向 QEMU 查找目标动态加载器与共享库的目录。编译器和链接器的搜索路径由工具链文件配置。CPU 必须同时满足应用及系统库的指令集要求。i386 和 ARM EABI 的文件接口要求 64 位偏移与时间戳。大端 PPC64 在 .NET 11 中没有对应的 `Architecture` 枚举名，测试分别检查枚举数值、字节序和运行时标识。
+
+每个目标使用新的 `--out` 目录。默认检查结构体布局、进程架构、UTF-8 和回环套接字，每个程序运行三次。除平台信息按目标修正外，输出均与主机 CoreCLR 对照。脚本在同一目标内复用首次编译的运行库，记录输入哈希、ELF 头、动态依赖和输出摘要到 `targets.json`。QEMU 用户模式共用宿主内核，硬件和特定版本内核的行为还需实机验证。
+
 ### 进程内裁剪
 
 WindAOT 默认直接调用 [ILDiet.Core](../src/ILDiet.Core/DietRunner.cs)。转换阶段在同一进程里完成引用解析、IL 裁剪和 C++ 生成。独立的 `ILDiet` 命令保留给单独的裁剪任务和对照测试。安装 WindAOT 时无需再准备 `ildiet/` 子目录。托管版仍需要相应的 .NET 运行时及发布目录中的依赖文件。

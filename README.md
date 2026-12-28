@@ -44,5 +44,6 @@ cmake --build artifacts/build --target app --parallel 2
 - [原生编译器发布、自举与打包](docs/WIND.md#原生编译器与托管版对照)
 - [Windows 多架构验证](evaluation/CheckWindowsTargets.ps1) 与 [运行时回归](evaluation/CheckRuntime.ps1)
 - [Linux 同一份 IL 的三方对照](evaluation/check_linux.py) 与 [Linux 工具包验收](evaluation/check_linux_package.py)
+- [Linux 交叉编译和 QEMU 运行验证](docs/WIND.md#linux-交叉编译与运行)
 - [上游 dn2cpp 项目](https://github.com/takuma-komatsu/dn2cpp)
 - [旧版 WindAOT 0.2 系列](https://github.com/YingFengTingYu/WindAOT/tree/legacy)
