@@ -1716,28 +1716,7 @@ internal sealed partial class MethodCompiler
         return false;
     }
 
-    /// <summary>The framework EventSource tracing guards — the bounded no-op diagnostics
-    /// surface (the IL2CPP/NativeAOT posture: no EventPipe/ETW/EventListener delivery, no
-    /// manifest generation). Framework providers wrap their tracing in
-    /// <c>if (Log.IsEnabled()) Log.SomeEvent(…)</c>. The <c>Log</c> singleton is folded to
-    /// null (its .cctor is skipped in ReachCctor, so EventSource is never allocated and its
-    /// finalizer -> Dispose -> SendManifest cascade — the
-    /// Guid/HexConverter/reflection/ResourceManager/ICU subtree — never enters the tree).
-    /// The only calls on that null Log are the guards, lowered here:
-    /// <list type="bullet">
-    /// <item><c>EventSource.IsEnabled()</c> (any bool-returning overload) ->
-    /// <c>false</c>;</item>
-    /// <item>the provider's <c>void</c> event methods -> a no-op (discard receiver +
-    /// args);</item>
-    /// <item>a non-void provider member — the scope-id / activity-handle returns -> its
-    /// return type's default, which is exactly the value .NET returns when no listener is
-    /// attached, and which its paired stop method already accepts;</item>
-    /// <item>a byref / pointer / generic-parameter return, or a member that computes a
-    /// real value even with no listener, has no safe default and still fails loudly.</item>
-    /// </list>
-    /// Reached both intra-assembly (MethodDef) and cross-assembly (MemberRef), and the
-    /// guards do execute at runtime, so the lowering must fold safely rather than assume
-    /// dead code. The reachability edges are cut in Compilation.ResolveCallTarget.</summary>
+    // No listener can attach, but providers and argument expressions are real.
     private bool TryEmitEventSourceNoOp(MethodInfo callee)
     {
         string dt = callee.DeclaringClass.FullName;
@@ -1747,52 +1726,11 @@ internal sealed partial class MethodCompiler
             for (int i = 0; i < callee.Signature.ParameterTypes.Length; i++)
                 Pop(); // IsEnabled(level, keywords) overload args — discarded
             if (!callee.IsStatic)
-                Pop(); // the null Log receiver
+            {
+                var receiver = Pop();
+                if (CallIsVirtual) Emit($"(void)dn2cpp_null_check({Cast(receiver, "Dn2CppObject*")});");
+            }
             Push(StackKind.I4, "int32_t", "0");
-            return true;
-        }
-        if (Compilation.IsFrameworkEventSourceProvider(callee.DeclaringClass))
-        {
-            if (callee.Name == "IsEnabled"
-                && callee.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
-            {
-                for (int i = 0; i < callee.Signature.ParameterTypes.Length; i++)
-                    Pop();
-                if (!callee.IsStatic)
-                    Pop(); // the null Log receiver
-                Push(StackKind.I4, "int32_t", "0");
-                return true;
-            }
-            if (callee.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Void })
-            {
-                for (int i = 0; i < callee.Signature.ParameterTypes.Length; i++)
-                    Pop(); // event payload — discarded
-                if (!callee.IsStatic)
-                    Pop(); // the null Log receiver
-                return true;
-            }
-            // A non-void provider member with no listener attached. .NET's own
-            // listener-absent path returns the method's default — 0 for the scope-id
-            // longs, a null Activity, a zeroed activity struct — and every paired stop
-            // method accepts that sentinel, so folding to the return type's default is
-            // observably equal to real .NET's no-listener path. Two shapes have no safe
-            // default and still fail loudly: a byref / pointer / generic-parameter return
-            // (a forward guard — no modeled zero), and the members that compute a real
-            // value even with no listener attached.
-            TypeDesc rt = callee.Signature.ReturnType;
-            if (!CoreIntrinsics.CanReplayFrameworkEventSourceNoOp(callee))
-                throw new NotSupportedException(
-                    $"{Method.DeclaringClass.FullName}.{Method.Name}: call to "
-                    + $"{dt}.{callee.Name} — a non-void member on a no-op EventSource "
-                    + "provider is an unmodeled provider shape");
-            NoteReferenceClass(rt);
-            for (int i = 0; i < callee.Signature.ParameterTypes.Length; i++)
-                Pop(); // event payload — discarded
-            if (!callee.IsStatic)
-                Pop(); // the null Log receiver
-            string ct = CppTypes.Of(rt);
-            Push(CppTypes.KindOf(rt), ct,
-                CppTypes.ZeroInitExpr(ct));
             return true;
         }
         return false;

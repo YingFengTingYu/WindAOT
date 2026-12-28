@@ -14,7 +14,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','ExecutionFlow','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','FactoryDefaults','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters',
+        'SchedulerContexts','FactoryDefaults','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables',
@@ -24,7 +24,7 @@ param(
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }

@@ -241,7 +241,7 @@ internal sealed partial class MethodCompiler
             var ma = Ma(i);
             if (CppTypes.IsBorrowedHandle(pts[i]))
             {
-                var borrow = PrepareBorrow(e, CppTypes.IsWaitHandle(pts[i]));
+                var borrow = PrepareBorrow(e, pts[i]);
                 (handles ??= new()).Add(borrow);
                 args[i] = borrow.Raw;
             }
@@ -556,7 +556,7 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_marshalout_{name}(&{nloc}, {mptr}, &{insnap});");
         }
 
-        if (handles is not null || CppTypes.IsFileHandle(ret))
+        if (handles is not null || CppTypes.IsOwnedHandle(ret))
         {
             call = EmitHandleCall(ret, call, handles, setLastError, charUnicode, retMa);
             EmitPostCallWritebacks();

@@ -125,9 +125,7 @@ internal enum InterceptEmitArm
     /// <see cref="CoreIntrinsics.LoweredRuntimePrimitive"/>: an unmodeled shape
     /// leaves through its throw, never through <c>EmitManagedCall</c>.</summary>
     RuntimePrimitive,
-    /// <summary><c>MethodCompiler.TryEmitEventSourceNoOp</c> — EventSource.IsEnabled
-    /// folds to false (the provider-member fold behind the same method stays a
-    /// separate, non-pure route: it needs the ClassInfo).</summary>
+    /// <summary>EventSource.IsEnabled returns false with no tracing listener.</summary>
     EventSourceNoOp,
     /// <summary><c>MethodCompiler.TryEmitRegexCompileFold</c> — a dead null
     /// RegexRunnerFactory.</summary>
@@ -3405,25 +3403,6 @@ internal static partial class CoreIntrinsics
         extra: static mi => mi.Signature.ReturnType is
             { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean });
 
-    /// <summary>Framework tracing bodies always stay cut. A direct call either
-    /// uses the no-listener lowering or refuses an unsupported member.</summary>
-    public static readonly MethodDefIntercept MdFrameworkEventSourceProvider = new(
-        InterceptCutKind.Cut, InterceptEmitArm.EventSourceNoOp,
-        extra: static mi => Compilation.IsFrameworkEventSourceProvider(mi.DeclaringClass));
-
-    /// <summary>For a member matched by the no-listener arm, whether that arm
-    /// can supply a callable body. The correlation GUID and PLINQ query ID compute
-    /// real values even without a listener and have no valid zero substitute.</summary>
-    internal static bool CanReplayFrameworkEventSourceNoOp(MethodInfo method)
-    {
-        var result = method.Signature.ReturnType;
-        return result.IsVoid
-            || result.Kind is not (TypeKind.ByRef or TypeKind.Pointer or TypeKind.GenericVar)
-            && (method.DeclaringClass.FullName, method.Name) is not
-                (("System.Linq.Parallel.PlinqEtwProvider", "NextQueryId")
-                or ("System.Threading.Tasks.TplEventSource", "CreateGuidForTaskID"));
-    }
-
     /// <summary>Regex.Compile folds to a dead null RegexRunnerFactory (its
     /// dynamic-code guard is const-folded false — the IL2CPP/NativeAOT posture),
     /// keeping RegexCompiler and the Reflection.Emit closure out of the tree.</summary>
@@ -3630,7 +3609,6 @@ internal static partial class CoreIntrinsics
         MdTypeAttributeFlags,
         MdRuntimePrimitive,
         MdEventSourceIsEnabled,
-        MdFrameworkEventSourceProvider,
         MdRegexCompileFold,
         MdConstFoldedGetter,
         MdConstFoldedStringCall,

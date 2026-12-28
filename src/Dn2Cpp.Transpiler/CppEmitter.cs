@@ -3760,7 +3760,7 @@ internal sealed partial class CppEmitter
             _c.NoteCctorEnsure(cc);
             return cc.CppName + "__ensure";
         }
-        if (cls.BodilessStaticCctor is { } bcc && !Compilation.IsFrameworkEventSourceProvider(cls))
+        if (cls.BodilessStaticCctor is { } bcc)
         {
             _c.NoteCctorEnsure(bcc);
             return bcc.CppName + "__ensure";
@@ -3783,7 +3783,7 @@ internal sealed partial class CppEmitter
         if (InitializerEnsure(cls) is { } ensure)
             return ensure;
         if (entered && cls.StaticCctor is not null && !Compilation.ContainsCanonPlaceholder(cls)
-            && !Compilation.ContainsGenericVar(cls) && !Compilation.IsFrameworkEventSourceProvider(cls))
+            && !Compilation.ContainsGenericVar(cls))
             throw new InvalidOperationException(
                 $"{cls.FullName}::{m.Name}: an emitted entry triggers an initializer reachability did not reach");
         return null;

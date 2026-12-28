@@ -7,14 +7,14 @@ internal sealed partial class MethodCompiler
 {
     private sealed record HandleBorrow(string Raw, string Acquire, string Get, string Release);
 
-    // The managed file handle owns a CoreLib refcount. SafeWaitHandle has a
+    // A managed handle owns a CoreLib refcount. SafeWaitHandle has a
     // different representation owned by the native wait subsystem.
-    private HandleBorrow PrepareBorrow(StackEntry value, bool wait)
+    private HandleBorrow PrepareBorrow(StackEntry value, TypeDesc parameter)
     {
         const string owner = "System.Runtime.InteropServices.SafeHandle";
         string raw = NewTemp("intptr_t");
         string added = NewTemp("uint8_t");
-        if (wait)
+        if (CppTypes.IsWaitHandle(parameter))
         {
             string item = NewTemp("Dn2CppObject*");
             Emit($"{item} = {Cast(value, "Dn2CppObject*")};");
@@ -32,18 +32,30 @@ internal sealed partial class MethodCompiler
         string type = retain.DeclaringClass.CppStructName + "*";
         string safe = NewTemp(type);
         Emit($"{safe} = {Cast(value, type)};");
+        string acquire = DirectCall(retain, new List<string> { safe, "&" + added }) + ";";
+        string read = DirectCall(get, new List<string> { safe });
+        string drop = DirectCall(release, new List<string> { safe }) + ";";
+        if (parameter.Class is { Module.AssemblyName: "System.Private.CoreLib",
+            FullName: owner or "Microsoft.Win32.SafeHandles.SafeHandleZeroOrMinusOneIsInvalid" })
+        {
+            // An upcast wait handle still uses the wait subsystem's native prefix.
+            string obj = $"(Dn2CppObject*){safe}";
+            string isWait = NewTemp("bool");
+            Emit($"{isWait} = dn2cpp_isinst({obj}, &dn2cpp_safewaithandle_type) != nullptr;");
+            acquire = $"if ({isWait}) {added} = (uint8_t)dn2cpp_safewaithandle_addref({obj}); else {acquire}";
+            read = $"({isWait} ? dn2cpp_safewaithandle_get({obj}) : {read})";
+            drop = $"if ({isWait}) dn2cpp_safewaithandle_release({obj}); else {drop}";
+        }
         return new HandleBorrow(raw,
-            $"if (!{safe}) dn2cpp_throw_argument_null_param(\"handle\"); {added} = 0; "
-                + DirectCall(retain, new List<string> { safe, "&" + added }) + ";",
-            $"{raw} = (intptr_t){DirectCall(get, new List<string> { safe })};",
-            $"if ({added}) {DirectCall(release, new List<string> { safe })};");
+            $"if (!{safe}) dn2cpp_throw_argument_null_param(\"handle\"); {added} = 0; {acquire}",
+            $"{raw} = (intptr_t){read};", $"if ({added}) {{ {drop} }}");
     }
 
-    private (string Instance, string Store) PrepareFileResult(TypeDesc ret, string raw)
+    private (string Instance, string Store) PrepareHandleResult(TypeDesc ret, string raw)
     {
         var cls = ret.Class!;
         var ctor = Comp.ReachManagedMethod(cls, ".ctor", static ps => ps.Length == 0, allocates: true)
-            ?? throw new NotSupportedException("Missing SafeFileHandle default constructor.");
+            ?? throw new NotSupportedException($"P/Invoke requires a parameterless constructor for {cls.FullName}.");
         var setter = Comp.ReachManagedMethod("System.Runtime.InteropServices.SafeHandle", "SetHandle",
             static ps => ps is [{ Primitive: PrimitiveTypeCode.IntPtr }])
             ?? throw new NotSupportedException("Missing SafeHandle.SetHandle.");
@@ -63,8 +75,8 @@ internal sealed partial class MethodCompiler
         // Allocate the finalizable wrapper before the call can transfer a
         // handle. Acquire arguments only after all other marshalling succeeds.
         string raw = ret.IsVoid ? "" : NewTemp(CppTypes.PInvokeNativeType(ret, true, unicode, marshalAs)!);
-        bool owns = CppTypes.IsFileHandle(ret);
-        var result = owns ? PrepareFileResult(ret, raw) : (Instance: raw, Store: "");
+        bool owns = CppTypes.IsOwnedHandle(ret);
+        var result = owns ? PrepareHandleResult(ret, raw) : (Instance: raw, Store: "");
         if (handles is not null)
             for (int i = handles.Count - 1; i >= 0; i--)
             {

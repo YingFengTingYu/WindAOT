@@ -316,11 +316,8 @@ internal static class CoreIntrinsicTypeMaps
         // The base of every tracing provider. Its real machinery (manifest generation,
         // EventPipe/ETW writes, the EventListener registry, reflection over [Event]
         // methods) has no native counterpart, so treat it as an opaque intrinsic base: a
-        // provider's own [Event] methods and fields transpile as ordinary C#, and
-        // `base..ctor()` / WriteEvent / IsEnabled become no-ops
-        // (TryEmitEventSourceIntrinsic). The framework's OWN providers are additionally
-        // folded to no-ops at their call sites (IsFrameworkEventSourceProvider) — a
-        // separate, narrower mechanism this does not disturb.
+        // provider fields and method bodies run as ordinary managed code, including
+        // framework singletons. Only the underlying tracing layer is intrinsic.
         "System.Diagnostics.Tracing.EventSource",
         // Array element access is via IL opcodes (newarr/ldelem/ldlen/...); the remaining
         // static helpers (Copy/Empty/Clear) reach MethodTable/covariance internals we do

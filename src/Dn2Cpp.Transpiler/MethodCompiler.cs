@@ -1248,13 +1248,9 @@ internal sealed partial class MethodCompiler : IEvalStack
         TaintIfCanonical(owner, "type initializer");
         if (cc != owner.InvalidStaticCctor && cc.Rva != 0 && !_c.Reachable.Contains(cc))
         {
-            if (Compilation.IsFrameworkEventSourceProvider(owner))
-                return null;
             throw new InvalidOperationException(
                 $"{owner.FullName}::{method.Name}: a compiled trigger's initializer was not reached");
         }
-        if (cc.Rva == 0 && Compilation.IsFrameworkEventSourceProvider(owner))
-            return null;
         NoteCctorEnsure(cc);
         return cc.CppName + "__ensure";
     }
@@ -2552,7 +2548,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             && (_method.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0)
             return; // the initializing cctor's own statics: currently initializing
         var cc = cls.DeclaredStaticCctor;
-        if (cc is null || cc.Rva == 0 && Compilation.IsFrameworkEventSourceProvider(cls))
+        if (cc is null)
             return; // no static constructor — nothing to order
         NoteCctorEnsure(cc);
         EmitCctorGuard($"{cc.CppName}__ensure();");
@@ -3861,25 +3857,6 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (IntrinsicStaticStringConstant(fld) is { } sLit)
                 {
                     Push(StackKind.Ref, "Dn2CppString*", sLit);
-                    break;
-                }
-                // A framework EventSource-derived provider's static singleton
-                // (ArrayPoolEventSource.Log, CDSCollectionETWBCLProvider.Log, ...). Never
-                // instantiated (its .cctor is skipped in ReachCctor so EventSource's
-                // manifest/finalizer cascade stays out of the tree), so its storage is
-                // null — and the provider type itself is never emitted. Push a null
-                // dummy: the only uses are the `if (Log.IsEnabled()) Log.Event(…)`
-                // tracing guards, both lowered inline (see TryEmitEventSourceNoOp). A
-                // non-reference static on a provider would be silently mis-folded, so it
-                // fails loudly instead.
-                if (Compilation.IsFrameworkEventSourceProvider(fld.DeclaringClass))
-                {
-                    if (CppTypes.KindOf(fld.Type) != StackKind.Ref)
-                        throw new NotSupportedException(
-                            $"{_method.DeclaringClass.FullName}.{_method.Name}: static field "
-                            + $"{fld.DeclaringClass.FullName}.{fld.Name} on a no-op EventSource "
-                            + "provider is not a reference type (unsupported provider shape)");
-                    Push(StackKind.Ref, "Dn2CppObject*", "(Dn2CppObject*)nullptr");
                     break;
                 }
                 // A static-field access on a class that enters the emit set through

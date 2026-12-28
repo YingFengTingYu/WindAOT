@@ -52,33 +52,9 @@ internal sealed partial class AssemblyDiet
         }
     }
 
-    private bool MediumNativeSignatureOwner(TypeReference reference)
-    {
-        if (Resolve(reference) is not { } type)
-            return false;
-        string assembly = type.Module.Assembly.Name.Name;
-        if (assembly == "System.Private.CoreLib" && type.DeclaringType is null
-            && type.FullName == "System.Threading.ThreadPool")
-            return true;
-        return IsFrameworkEventSourceProvider(type);
-    }
-
-    private bool IsFrameworkEventSourceProvider(TypeDefinition type)
-    {
-        string assembly = type.Module.Assembly.Name.Name;
-        if (assembly != "System.Private.CoreLib" && !assembly.StartsWith("System.", StringComparison.Ordinal))
-            return false;
-        var seen = new HashSet<TypeDefinition>();
-        for (var current = type; seen.Add(current) && current.BaseType is { } parent;)
-        {
-            if (parent.FullName == "System.Diagnostics.Tracing.EventSource")
-                return true;
-            if (Resolve(parent) is not { } next)
-                break;
-            current = next;
-        }
-        return false;
-    }
+    private bool MediumNativeSignatureOwner(TypeReference reference) =>
+        Resolve(reference) is { DeclaringType: null, FullName: "System.Threading.ThreadPool",
+            Module.Assembly.Name.Name: "System.Private.CoreLib" };
 
     private void NoteMediumMethod(MethodReference method)
     {
@@ -88,8 +64,7 @@ internal sealed partial class AssemblyDiet
         try
         {
             NoteMediumType(method.DeclaringType);
-            // Match Compilation's native ThreadPool and no-op framework-provider
-            // boundaries without dropping signature identities from metadata.
+            // Keep signature identities for the native ThreadPool surface.
             if (MediumNativeSignatureOwner(method.DeclaringType))
             {
                 MarkSignatureType(method.ReturnType);

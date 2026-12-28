@@ -4382,20 +4382,7 @@ internal sealed partial class CppEmitter
                     string? uninitialized = null;
                     if (f.IsStatic && cls.DeclaredStaticCctor is { } fldCc)
                     {
-                        if (fldCc == cls.InvalidStaticCctor)
-                        {
-                            _c.NoteCctorEnsure(fldCc);
-                            ensure = $"{fldCc.CppName}__ensure(); ";
-                        }
-                        else if (fldCc.Rva == 0)
-                        {
-                            if (!Compilation.IsFrameworkEventSourceProvider(cls))
-                            {
-                                _c.NoteCctorEnsure(fldCc);
-                                ensure = $"{fldCc.CppName}__ensure(); ";
-                            }
-                        }
-                        else if (_c.Reachable.Contains(fldCc) || Compilation.IsFrameworkEventSourceProvider(cls))
+                        if (fldCc == cls.InvalidStaticCctor || fldCc.Rva == 0 || _c.Reachable.Contains(fldCc))
                         {
                             _c.NoteCctorEnsure(fldCc);
                             ensure = $"{fldCc.CppName}__ensure(); ";

@@ -250,22 +250,9 @@ internal sealed partial class Compilation
                 // fall-through, is the right remedy for THIS arm's families.
                 if (CoreIntrinsics.MdRuntimePrimitive.Matches(mi))
                     return null;
-                // Framework EventSource tracing guards (`if (Log.IsEnabled()) Log.Event(…)`
-                // in ConcurrentDictionary's lock path, ArrayPool's Rent/Return, ...):
-                // EventSource.IsEnabled() is folded to false and the provider's event
-                // methods to no-ops (TryEmitEventSourceNoOp); the provider singleton is
-                // never instantiated (its .cctor is skipped in ReachCctor). So neither is
-                // a reachability edge — cutting them keeps the EventSource
-                // manifest/finalizer cascade (Guid/HexConverter/reflection/
-                // ResourceManager/ICU) out of the tree.
-                //
-                // DEAD in this chain: EventSource is an s_intrinsicTypes member, so the
-                // MdIntrinsicType row above has already answered null for every member of
-                // it. Kept at its position because the row is real — the emit chain asks
-                // it AHEAD of its own intrinsic-type route, where it does fire.
+                // Only listener availability is fixed. Provider methods, static
+                // fields and initialization use ordinary reachability.
                 if (CoreIntrinsics.MdEventSourceIsEnabled.Matches(mi))
-                    return null;
-                if (CoreIntrinsics.MdFrameworkEventSourceProvider.Matches(mi))
                     return null;
                 // Const-folded getters (see CoreIntrinsics.ConstFoldedGetter) are
                 // emitted as constants, never as calls. The edge must not exist:

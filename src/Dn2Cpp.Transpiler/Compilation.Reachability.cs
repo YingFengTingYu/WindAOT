@@ -278,10 +278,6 @@ internal sealed partial class Compilation
             ReachUnsafeAccessor(m);
             return;
         }
-        // Type-wide retention, reflection and virtual dispatch can retain a provider member
-        // without a call token. Keep its callable replacement, never its managed IL.
-        if (CoreIntrinsics.MdFrameworkEventSourceProvider.Matches(m) && TryNoteCutCallable(m))
-            return;
         // Methods of an intrinsic-mapped type are emitted inline, never
         // transpiled. Call edges already skip them (ResolveCallTarget), but an
         // allocated subtype's vtable can still surface an inherited intrinsic
@@ -1143,17 +1139,6 @@ internal sealed partial class Compilation
     {
         EnsureCompleted(c);   // its .cctor is a member
         // An elided initializer is never compiled (ElidesInitializer).
-        // A framework EventSource-derived tracing provider (ArrayPoolEventSource,
-        // CDSCollectionETWBCLProvider, ...): its .cctor does `Log = new TheProvider()`,
-        // allocating an EventSource whose finalizer -> Dispose -> SendManifest ->
-        // CreateManifestAndDescriptors pulls the entire manifest-generation subtree
-        // (Guid/HexConverter formatting, Type reflection, ResourceManager ->
-        // GlobalizationMode -> the ICU InitICUFunctions InternalCall). EventSource is
-        // never functional in a native dn2cpp build (the IL2CPP/NativeAOT-style no-op
-        // diagnostics posture), so skip the cctor entirely — the singleton stays null
-        // (folded inline in the Ldsfld handler) and the only reads are the
-        // `if (Log.IsEnabled()) Log.Event(...)` tracing guards, lowered in
-        // TryEmitEventSourceNoOp.
         if (ElidesInitializer(c))
             return;
         if (c.StaticCctor is { } cctor)
@@ -1161,45 +1146,18 @@ internal sealed partial class Compilation
     }
 
     /// <summary>Whether the image deliberately compiles no initializer for <paramref name="c"/>
-    /// however it is reached: the runtime owns an intrinsic type's statics, a framework
-    /// tracing provider's singleton stays null, and <see cref="Reach"/> cuts every member of
-    /// a platform-ISA facade, a bounded <c>.cctor</c> and the dynamic-code-generation and
+    /// however it is reached. The runtime owns intrinsic statics. Other
+    /// cases include platform-ISA facades, bounded initializers, dynamic code and
     /// absent network surfaces. RunClassConstructor treats such an initializer as run; only
     /// a declared initializer outside this set and left unreached is unretained.</summary>
     internal bool ElidesInitializer(ClassInfo c) =>
         c.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(c.FullName) || c.PlatformIsa is not null
-        || IsFrameworkEventSourceProvider(c) || IsBoundedMethod(c.FullName, ".cctor")
+        || IsBoundedMethod(c.FullName, ".cctor")
         || IsDynamicCodegenMember(c, ".cctor") || IsAbsentNetworkPalMember(c, ".cctor");
 
-    /// <summary>Whether a class is a framework diagnostics provider: defined in a
-    /// framework assembly (CoreLib / System.*) and derived from
-    /// <c>System.Diagnostics.Tracing.EventSource</c>. dn2cpp models EventSource
-    /// diagnostics as a bounded no-op surface (the IL2CPP/NativeAOT posture — no
-    /// EventPipe/ETW/EventListener delivery, no manifest generation): a provider's
-    /// singleton is folded to null (its .cctor is skipped in ReachCctor), its
-    /// <c>IsEnabled()</c> guards fold to false and its event methods to no-ops
-    /// (TryEmitEventSourceNoOp), and none of its members is a reachability edge
-    /// (ResolveCallTarget). Scoped to framework assemblies on purpose: a user-defined
-    /// or <c>Microsoft.*</c> provider is NOT folded here — it transpiles as ordinary C#
-    /// over the opaque intrinsic EventSource base (s_intrinsicTypes; its construct/write
-    /// surface no-op'd in TryEmitEventSourceIntrinsic, its unmodeled OBSERVATION side loud),
-    /// so its singleton and .cctor stay live and its own [Event] bodies run.
-    /// <para>The assembly test is the whole of the narrowing: the base-chain half is
-    /// <see cref="InheritsFromEventSource"/>, shared with the emitter's identity stamp so
-    /// the two cannot answer differently about what a provider IS.</para></summary>
-    internal static bool IsFrameworkEventSourceProvider(ClassInfo c)
-    {
-        if (c.Module.AssemblyName != "System.Private.CoreLib"
-            && !c.Module.AssemblyName.StartsWith("System.", StringComparison.Ordinal))
-            return false;
-        return InheritsFromEventSource(c);
-    }
 
     /// <summary>Whether <paramref name="c"/> is an EventSource PROVIDER — its base chain
     /// reaches <c>System.Diagnostics.Tracing.EventSource</c>, whoever declared it.
-    /// The framework predicate above narrows this by assembly; the emitter's provider
-    /// identity stamp (<c>CppEmitter.EventSourceIdentity</c>) does not, because a user or
-    /// <c>Microsoft.*</c> provider is exactly the kind whose Name and Guid a program reads.
     /// <para>Like <see cref="InheritsFromException"/>, the walk also recognizes the base by
     /// NAME at a cut chain end: without the corelib on the reference list a provider's
     /// BaseClass is null and only <see cref="ClassInfo.ExternalBaseName"/> knows what the

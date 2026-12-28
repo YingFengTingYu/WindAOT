@@ -136,7 +136,7 @@ internal sealed partial class MethodCompiler
                 var callback = Comp.ReachIntrinsicStaticMethod("System.Threading.IOCompletionCallbackHelper",
                     "PerformSingleIOCompletionCallback", static m => m.Signature.ParameterTypes is [
                         { Primitive: PrimitiveTypeCode.UInt32 }, { Primitive: PrimitiveTypeCode.UInt32 }, { Kind: TypeKind.Pointer }]);
-                var lease = PrepareBorrow(Pop(), false);
+                var lease = PrepareBorrow(Pop(), sig.ParameterTypes[0]);
                 string result = NewTemp("int32_t");
                 string invoke = GuardEnteredCall(callback, DirectCall(callback, new List<string> { "error", "bytes", "p" }));
                 Emit(lease.Acquire);

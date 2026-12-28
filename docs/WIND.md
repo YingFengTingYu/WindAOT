@@ -84,6 +84,12 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 可用 `WindowsApartments`、`WindowsRuntime`、`WindowsInterop` 三个用例检查入口线程、消息分派和句柄生命周期。`WindowsApartments` 会创建一个仅接收消息的本地窗口，验证工作线程发出的同步请求能在等待期间完成。
 
+### 原生句柄和连接字符串
+
+P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过 CoreLib 的 `DangerousAddRef` 借用句柄，正常返回或异常退出时按逆序释放。即使参数声明为基类，`SafeWaitHandle` 仍使用平台等待对象的引用计数。返回具体托管句柄类型时，包装对象需要无参构造函数。这里的支持范围是按值传入的参数和直接返回的句柄。
+
+`SafeHandleCalls` 在 Windows 原生等待中途释放包装对象，检查句柄何时关闭。它还会令第二个参数的获取失败，检查第一个参数能否正常释放。传入空句柄对象的用例在 Windows x64 的 .NET 11.0.1 上有一个差异。WindAOT 和 CoreCLR 抛出 `ArgumentNullException`，NativeAOT 抛出 `NullReferenceException`。`ConnectionStrings` 检查连接字符串解析和框架诊断提供程序的对象身份。没有启用跟踪侦听器时，提供程序仍执行自己的托管初始化和方法。底层事件传输没有启用。
+
 ### Windows 控制台
 
 默认导出使用 Windows 框架自带的 `System.Console`。这使 `SetOut`、`SetError`、写入重载、重定向检测和 `CancelKeyPress` 共享同一组托管状态。Windows 上的 `--compact-console` 仍使用功能较少的 UTF-8 路径。Linux 继续走可移植控制台路径。

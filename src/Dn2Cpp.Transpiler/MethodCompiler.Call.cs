@@ -384,13 +384,9 @@ internal sealed partial class MethodCompiler
         TaintIfCanonical(owner, "type initializer");
         if (cc != owner.InvalidStaticCctor && cc.Rva != 0 && !_c.Reachable.Contains(cc))
         {
-            if (Compilation.IsFrameworkEventSourceProvider(owner))
-                return call;
             throw new InvalidOperationException(
                 $"{owner.FullName}::{target.Name}: a lowered call enters a trigger whose initializer reachability did not reach");
         }
-        if (cc.Rva == 0 && Compilation.IsFrameworkEventSourceProvider(owner))
-            return call;
         NoteCctorEnsure(cc);
         return $"({cc.CppName}__ensure(), {call})";
     }
@@ -654,16 +650,7 @@ internal sealed partial class MethodCompiler
                 }
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdRuntimePrimitive, callee))
                     return;
-                // Framework EventSource tracing guards: EventSource.IsEnabled() ->
-                // false and a provider's event methods -> no-op (its Log singleton is
-                // folded to null; see the Ldsfld handler + the ReachCctor skip).
-                // This keeps the whole EventSource subtree — its finalizer -> Dispose ->
-                // SendManifest -> manifest-generation cascade (Guid/HexConverter/reflection/
-                // ResourceManager/ICU) — out of the tree.
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdEventSourceIsEnabled, callee))
-                    return;
-                // The provider row also supplies retained callable wrappers.
-                if (TryEmitMethodDefIntercept(CoreIntrinsics.MdFrameworkEventSourceProvider, callee))
                     return;
                 // Regex.Compile -> a dead null factory (its dynamic-code guard is
                 // const-folded false, so RegexOptions.Compiled degrades to the
@@ -1347,20 +1334,7 @@ internal sealed partial class MethodCompiler
                     }
                     if (TryEmitMethodDefIntercept(CoreIntrinsics.MdRuntimePrimitive, real))
                         return;
-                    // The framework EventSource tracing guards, reached as a
-                    // MemberReference too: ConcurrentDictionary lives in
-                    // System.Collections.Concurrent.dll (pulled in via --auto-ref),
-                    // so its AcquireAllLocks/GrowTable guards reference
-                    // EventSource.IsEnabled cross-assembly — the MethodDefinition-
-                    // branch lowering above never sees them. Same folding: the null
-                    // Log singleton must never be dereferenced (GetKeys does execute
-                    // at runtime, so the fold must be safe, not merely a dead-code
-                    // assumption).
-                    // Both folds use the same descriptor rows as retained callables,
-                    // exactly as in the MethodDefinition arm.
                     if (TryEmitMethodDefIntercept(CoreIntrinsics.MdEventSourceIsEnabled, real))
-                        return;
-                    if (TryEmitMethodDefIntercept(CoreIntrinsics.MdFrameworkEventSourceProvider, real))
                         return;
                     // Regex.Compile referenced cross-assembly — same null-factory
                     // folding as the MethodDefinition branch above (same row).

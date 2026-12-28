@@ -24,11 +24,21 @@ internal static class CppTypes
         f.MarshalAs == System.Runtime.InteropServices.UnmanagedType.ByValTStr &&
         f.MarshalSizeConst is > 0 and <= int.MaxValue / 2;
 
-    internal static bool IsFileHandle(TypeDesc t) => t.Kind == TypeKind.Class &&
-        t.Class is { Module.AssemblyName: "System.Private.CoreLib", FullName: "Microsoft.Win32.SafeHandles.SafeFileHandle" };
-    internal static bool IsBorrowedHandle(TypeDesc t) => IsFileHandle(t) || IsWaitHandle(t) ||
-        t is { Kind: TypeKind.Class, Class: { Module.AssemblyName: "System.IO.Pipes",
-            FullName: "Microsoft.Win32.SafeHandles.SafePipeHandle" } };
+    internal static bool IsBorrowedHandle(TypeDesc t) => IsWaitHandle(t) || IsManagedHandle(t);
+    internal static bool IsOwnedHandle(TypeDesc t) => IsManagedHandle(t) && !t.Class!.IsAbstract;
+
+    private static bool IsManagedHandle(TypeDesc type)
+    {
+        if (type is not { Kind: TypeKind.Class, Class: { IsInterface: false, IsValueType: false } owner })
+            return false;
+        // Resolve the actual CoreLib base. Assembly names or a handle-shaped
+        // field in an unrelated class do not establish its lifetime contract.
+        for (ClassInfo? c = owner; c is { IntrinsicCppName: null } && !c.Handle.IsNil;
+            c = c.Module.Owner.EnsureShape(c).BaseClass)
+            if (c.Module.AssemblyName == "System.Private.CoreLib" && c.FullName == "System.Runtime.InteropServices.SafeHandle")
+                return true;
+        return false;
+    }
     internal static bool IsWaitHandle(TypeDesc t) => t.Kind == TypeKind.Class &&
         t.Class is { Module.AssemblyName: "System.Private.CoreLib", FullName: "Microsoft.Win32.SafeHandles.SafeWaitHandle" };
 
@@ -249,7 +259,7 @@ internal static class CppTypes
         if (marshalAs is { } u)
             return MarshalAsNativeType(t, isReturn, u);
 
-        if (isReturn ? IsFileHandle(t) : IsBorrowedHandle(t))
+        if (isReturn ? IsOwnedHandle(t) : IsBorrowedHandle(t))
             return "intptr_t";
 
         return t.IsString ? "void*"

@@ -185,13 +185,6 @@ internal sealed partial class AssemblyDiet
             ReachDefaultPrincipalTarget(method);
             ReachTextInfoCasing(method);
         }
-        // Framework tracing calls and retained callables use the primary's
-        // no-listener lowering, so their copied or stripped IL is metadata only.
-        if ((state & MethodState.Body) != 0 && IsFrameworkEventSourceProvider(method.DeclaringType))
-        {
-            KeepCutMethod(method);
-            state = (state & ~MethodState.Body) | MethodState.Metadata;
-        }
         if ((state & MethodState.Body) != 0 && _cutMethods.Contains(method))
         {
             KeepCutMethod(method);
@@ -484,6 +477,8 @@ internal sealed partial class AssemblyDiet
             Require(method.DeclaringType, TypeState.Runtime);
             ApplyExecutableAttributeDelta(method);
             MarkDynamicDependencies(method);
+            if (method.IsPInvokeImpl)
+                MarkReturnedSafeHandle(method.ReturnType);
             if (!method.HasBody) return;
             if (_dynamicCodeGuards.Contains(method))
             {
@@ -494,6 +489,27 @@ internal sealed partial class AssemblyDiet
             var body = OriginalBodyDeps(method);
             PrepareExecutableBody(method, body);
             ApplyBodyDeps(method, body);
+        }
+    }
+
+    private void MarkReturnedSafeHandle(TypeReference result)
+    {
+        if (result is TypeSpecification and not GenericInstanceType
+            || Resolve(result) is not { IsValueType: false, IsAbstract: false } owner || !IsStripped(owner))
+            return;
+        for (TypeDefinition? type = owner; type is not null; type = type.BaseType is null ? null : Resolve(type.BaseType))
+        {
+            Spend();
+            if (type.FullName != "System.Runtime.InteropServices.SafeHandle"
+                || type.Module.Assembly.Name.Name != "System.Private.CoreLib")
+                continue;
+            // The marshaler constructs the wrapper before entering the native call.
+            // There need not be any explicit newobj at a managed call site.
+            Require(owner, TypeState.Runtime);
+            foreach (var method in owner.Methods)
+                if (method.IsConstructor && !method.IsStatic && !method.HasParameters)
+                    MarkMethod(method);
+            break;
         }
     }
 

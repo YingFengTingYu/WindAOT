@@ -142,44 +142,8 @@ internal sealed partial class Compilation
         _mediumPending.Enqueue(type);
     }
 
-    private bool MediumNativeSignatureOwner(TypeDesc? owner)
-    {
-        if (owner?.Class is { } cls)
-        {
-            if (cls.Module.AssemblyName != "System.Private.CoreLib"
-                && !cls.Module.AssemblyName.StartsWith("System.", StringComparison.Ordinal))
-                return false;
-            return cls.Module.AssemblyName == "System.Private.CoreLib" && cls.FullName == "System.Threading.ThreadPool"
-                || IsFrameworkEventSourceProvider(EnsureShape(cls));
-        }
-        if (owner is not { Kind: TypeKind.Template, TemplateModule: { } module })
-            return false;
-        if (module.AssemblyName != "System.Private.CoreLib"
-            && !module.AssemblyName.StartsWith("System.", StringComparison.Ordinal))
-            return false;
-        // An open provider has no ClassInfo of its own. Follow raw definitions,
-        // including open generic bases, with the same ancestry test as the closed helper.
-        var handle = owner.TemplateHandle;
-        var context = GenericContext.Empty;
-        var seen = new HashSet<(int, TypeDefinitionHandle)>();
-        while (seen.Add((module.Index, handle)))
-        {
-            var definition = module.Reader.GetTypeDefinition(handle);
-            if (definition.BaseType.IsNil)
-                break;
-            var parent = ResolveTypeTokenForScan(module, definition.BaseType, context);
-            if (parent?.Class?.FullName == "System.Diagnostics.Tracing.EventSource"
-                || parent?.ExternalName == "System.Diagnostics.Tracing.EventSource")
-                return true;
-            var (parentModule, parentHandle) = TemplateOrClassDef(parent);
-            if (parentModule is null)
-                break;
-            module = parentModule;
-            handle = parentHandle;
-            context = parent?.Class?.Context ?? GenericContext.Empty;
-        }
-        return false;
-    }
+    private static bool MediumNativeSignatureOwner(TypeDesc? owner) =>
+        owner?.Class is { FullName: "System.Threading.ThreadPool", Module.AssemblyName: "System.Private.CoreLib" };
 
     private void NoteMediumSignatureIdentity(TypeDesc type)
     {
@@ -402,12 +366,6 @@ internal sealed partial class Compilation
                 && cls.PlatformIsa is null && !IsBoundedMethod(cls.FullName, method.Name)
                 && !LowersToPInvoke(method)
                 && (method.PInvoke is not { } import || NativeImplFor(import) is null);
-            // A sweep is not a call to an internal diagnostic or an unsupported provider member.
-            if (bindsBody && CoreIntrinsics.TryFindCutRow(method, out var row)
-                && row.EmitArm == InterceptEmitArm.EventSourceNoOp
-                && (IsInternalCoreLibEventSourceProvider(cls)
-                    || !CoreIntrinsics.CanReplayFrameworkEventSourceNoOp(method)))
-                continue;
             if (!bindsBody || !NoteCallableBody(method, address: false))
                 Reach(method);
             ReachRootInitializer(method);
@@ -418,26 +376,6 @@ internal sealed partial class Compilation
             NoteReflectionBoxed(field.Type);
         if (constructs && !cls.IsValueType && !cls.IsAbstract && !cls.IsInterface && !cls.IsDelegate)
             ReachAllocatedType(cls);
-    }
-
-    private bool IsInternalCoreLibEventSourceProvider(ClassInfo cls)
-    {
-        var module = cls.Module;
-        if (module.Index == 0 || module.AssemblyName != "System.Private.CoreLib" || cls.Handle.IsNil
-            || cls.BaseClass is not { FullName: "System.Diagnostics.Tracing.EventSource", Handle.IsNil: false } baseType
-            || baseType.Module != module
-            || FindClassByFullName("System.Object") is not { Handle.IsNil: false } objectType || objectType.Module != module)
-            return false;
-        var type = module.Reader.GetTypeDefinition(cls.Handle);
-        const TypeAttributes shape = TypeAttributes.VisibilityMask | TypeAttributes.Sealed;
-        if ((type.Attributes & shape) != (TypeAttributes.NotPublic | TypeAttributes.Sealed)
-            || !type.GetDeclaringType().IsNil || type.BaseType != (EntityHandle)baseType.Handle)
-            return false;
-        var eventSource = module.Reader.GetTypeDefinition(baseType.Handle);
-        var root = module.Reader.GetTypeDefinition(objectType.Handle);
-        return eventSource.GetDeclaringType().IsNil && eventSource.GetGenericParameters().Count == 0
-            && eventSource.BaseType == (EntityHandle)objectType.Handle
-            && root.GetDeclaringType().IsNil && root.BaseType.IsNil;
     }
 
     // A type sweep alone keeps the UTF-7 and UTF-32 range signatures.
