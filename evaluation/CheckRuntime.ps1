@@ -78,6 +78,11 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $tls = 0
         $access = 0
         $nativeMethods = 0
+        $returnTypes = [Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+        $handles = @{}
+        foreach ($row in Import-Csv "$generated/closure/type-layout.tsv" -Delimiter ([char]9)) {
+            $handles.Add("$($row.table)[$($row.row)]", $row.symbol)
+        }
         $pairSlots = 0
         $offsets = 0
         $checkedStore = $false
@@ -92,7 +97,14 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             $access += [regex]::Matches($code, '&Dn2CppStaticReference<\w+\*>::access').Count
             $pairSlots += [regex]::Matches($code, '\(const void\*\)\(&sf_BindingSignatures_StaticStorage_Pair_(First|Second)\)').Count
             $offsets += [regex]::Matches($code, 'const size_t t\d+ = offsetof\(t_FieldOffsetCases_(First|Second), ').Count
-            $nativeMethods += [regex]::Matches($code, '(?m)^    \{ md_name_pool \+ md_offset_\d+, &ti_BindingSignatures_MethodTableCases_Directory, &ti_MethodTableCases_Tag_\w+, \{ md_native_\d+ \+ \d+ \}').Count
+            $pattern = '(?m)^    \{ md_name_pool \+ md_offset_\d+, &ti_BindingSignatures_MethodTableCases_Directory, &([^,]+), \{ md_native_\d+ \+ \d+ \}'
+            foreach ($m in [regex]::Matches($code, $pattern)) {
+                $symbol = $m.Groups[1].Value
+                if ($handles.ContainsKey($symbol)) { $symbol = $handles[$symbol] }
+                if ($symbol -cnotmatch '^ti_MethodTableCases_Tag_\w+$') { throw "Unknown return type $symbol." }
+                $returnTypes[$symbol] = 1 + $returnTypes[$symbol]
+                $nativeMethods++
+            }
             $checkedStore = $checkedStore -or $code.Contains('Dn2CppSlotAccess<sizeof(Dn2CppObject*), sizeof(t_BindingSignatures_SlotWidths_Payload)>::copy(')
             $checkedBlock = $checkedBlock -or $code.Contains('dn2cpp_checked_slot_bytes(')
             foreach ($m in [regex]::Matches($code, 'static const Dn2CppBindingSignature (bindsig_\d+) =|&(bindsig_\d+)\b')) {
@@ -113,7 +125,8 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($pairSlots -ne 2 -or !$access -or $offsets -lt 2) { throw 'Missing static slots or distinct member offsets.' }
         $counts.pairSlots = $pairSlots
         $counts.explicitLayoutOffsets = $offsets
-        if ($nativeMethods -ne $(if ($CompactTypeof) { 0 } else { 196 })) {
+        if ($nativeMethods -ne $(if ($CompactTypeof) { 0 } else { 196 }) -or
+            (!$CompactTypeof -and ($returnTypes.Count -ne 14 -or ($returnTypes.Values | Where-Object { $_ -ne 14 })))) {
             throw 'Unexpected representation for the closed method array.'
         }
         $counts.nativeMethods = $nativeMethods
@@ -172,6 +185,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             }
         }
         if (@($map | Where-Object symbol -CLike 'ti_Cell_Ginst*').Count -ne 6 -or
+            @($map | Where-Object symbol -CEQ 'ti_Cell_UnnestedReferenceArgumentWithLongName').Count -ne 1 -or
             ($tables.Values | ForEach-Object { $_.Count } | Measure-Object -Sum).Sum -ne $map.Count) {
             throw 'Missing closed class records.'
         }
@@ -311,6 +325,42 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
                     $_.selectedOnlyMembers -eq '1' -and $_.selectedOnlyCtors -eq '1' -and $_.root -eq '0' })
             if ($kept.Count -ne 2) { throw 'Missing delegate-selected declaring types.' }
             $counts.delegateOwners = $kept.Count
+            $layout = @(Import-Csv "$generated/closure/delegate-layout.tsv" -Delimiter ([char]9))
+            $code = [IO.File]::ReadAllText("$generated/generated.cpp")
+            $declarations = [IO.File]::ReadAllText($header)
+            $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            $rows = @{}
+            $pattern = '(?ms)^const Dn2CppDelegateMethodIdentity (dn2cpp_delegate_rows_\d+)\[(\d+)\] = \{\r?\n(.*?)^\};'
+            foreach ($table in [regex]::Matches($code, $pattern)) {
+                $symbol = $table.Groups[1].Value
+                $size = [int]$table.Groups[2].Value
+                $body = @($table.Groups[3].Value.TrimEnd() -split '\r?\n')
+                if ($size -lt 1 -or $size -gt 512 -or $body.Count -ne $size -or
+                    !$declarations.Contains("extern const Dn2CppDelegateMethodIdentity $symbol[$size];")) {
+                    throw "Incorrect delegate table bounds for $symbol."
+                }
+                for ($index = 0; $index -lt $size; $index++) { $rows.Add("$symbol[$index]", $body[$index]) }
+            }
+            $extended = 0
+            foreach ($item in $layout) {
+                $key = "$($item.table)[$($item.row)]"
+                if (!$names.Add($item.symbol) -or !$rows.ContainsKey($key)) { throw "Duplicate or missing delegate $key." }
+                if ($rows[$key] -cmatch ', (dgdetail_\d+) \},$') {
+                    if (!$code.Contains("static const Dn2CppDelegateMethodDetails $($Matches[1]) = ")) {
+                        throw "Missing delegate binding at $key."
+                    }
+                    $extended++
+                } elseif ($item.symbol.StartsWith('dgidv_') -or $rows[$key] -cnotmatch ', -?\d+ \},$') {
+                    throw "Unexpected direct delegate binding at $key."
+                }
+                $rows.Remove($key)
+            }
+            if ($rows.Count -or $extended -lt 3 -or $extended -ge $layout.Count -or
+                $declarations.Contains('extern const Dn2CppDelegateMethodIdentity dgid')) {
+                throw 'Incomplete or uncompressed delegate tables.'
+            }
+            $counts.delegateRows = $layout.Count
+            $counts.delegateDetails = $extended
         }
     } elseif ($Name -eq 'NullContext') {
         $decisions = @{}
@@ -698,7 +748,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
+    if ($name -in 'BindingSignatures','ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
         $conversion += '--closure'
     }

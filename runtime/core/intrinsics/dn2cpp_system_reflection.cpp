@@ -8629,22 +8629,23 @@ bool dn2cpp_delegate_selected_key(const Dn2CppDelegateMethodIdentity* identity,
     const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo*& owner, int32_t& token,
     int32_t* selectedArgCount, const Dn2CppTypeInfo* const** selectedArgs)
 {
+    const auto& binding = identity->binding();
     if (selectedArgCount != nullptr)
-        *selectedArgCount = identity->genericArgCount;
+        *selectedArgCount = binding.genericArgCount;
     if (selectedArgs != nullptr)
-        *selectedArgs = identity->genericArgs;
-    owner = identity->declaringType;
-    token = identity->metadataToken;
-    if (!identity->virtualBinding || receiver == nullptr)
+        *selectedArgs = binding.genericArgs;
+    owner = identity->declaringType();
+    token = identity->metadataToken();
+    if (!binding.virtualBinding || receiver == nullptr)
     {
         if (owner != nullptr && receiver != nullptr)
             owner = dn2cpp_invoke_declaring(owner, receiver);
         return owner != nullptr;
     }
-    if (owner != nullptr && (owner->flags & DN2CPP_TF_INTERFACE) != 0 && identity->interfaceSlot >= 0)
+    if (owner != nullptr && (owner->flags & DN2CPP_TF_INTERFACE) != 0 && binding.interfaceSlot >= 0)
     {
         Dn2CppInterfaceMethodTarget storage{};
-        if (const auto* selected = dn2cpp_delegate_interface_identity(receiver, owner, identity->interfaceSlot, storage))
+        if (const auto* selected = dn2cpp_delegate_interface_identity(receiver, owner, binding.interfaceSlot, storage))
         {
             owner = dn2cpp_invoke_declaring(selected->declaringType, receiver);
             token = selected->metadataToken;
@@ -8660,10 +8661,10 @@ bool dn2cpp_delegate_selected_key(const Dn2CppDelegateMethodIdentity* identity,
         if ((receiver->flags & DN2CPP_TF_PATCH) != 0)
             return false;
     }
-    const auto* recorded = dn2cpp_recorded_receiver(receiver, identity->genericArgCount != 0);
-    for (int32_t i = 0; i < identity->selectedTargetCount; ++i)
+    const auto* recorded = dn2cpp_recorded_receiver(receiver, binding.genericArgCount != 0);
+    for (int32_t i = 0; i < binding.selectedTargetCount; ++i)
     {
-        const auto& target = identity->selectedTargets[i];
+        const auto& target = binding.selectedTargets[i];
         if (target.receiverType != nullptr && target.receiverType == recorded)
         {
             owner = dn2cpp_invoke_declaring(target.declaringType, receiver);
@@ -8672,9 +8673,9 @@ bool dn2cpp_delegate_selected_key(const Dn2CppDelegateMethodIdentity* identity,
         }
     }
     if ((receiver->flags & DN2CPP_TF_PATCH) == 0)
-        for (int32_t i = 0; i < identity->selectedTargetCount; ++i)
+        for (int32_t i = 0; i < binding.selectedTargetCount; ++i)
         {
-            const auto& target = identity->selectedTargets[i];
+            const auto& target = binding.selectedTargets[i];
             if (!target.receiverFamily)
                 continue;
             bool matches = target.receiverType == nullptr && (receiver->flags & DN2CPP_TF_ARRAY) != 0;
@@ -8743,9 +8744,9 @@ static void dn2cpp_require_unrecorded_levels(const Dn2CppTypeInfo* receiver, con
 // The recorded case, else {} once dn2cpp_require_unrecorded_levels passes.
 static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_recorded_target(
     const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* owner,
-    const Dn2CppDelegateMethodIdentity* identity)
+    const Dn2CppDelegateMethodBinding* binding)
 {
-    if (const auto hit = dn2cpp_delegate_recorded_case(receiver, identity))
+    if (const auto hit = dn2cpp_delegate_recorded_case(receiver, binding))
         return hit;
     dn2cpp_require_unrecorded_levels(receiver, owner);
     return {};
@@ -8889,13 +8890,13 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_interface_provenan
 // interface row through the receiver's table).
 static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_interface_target(
     const Dn2CppTypeInfo* receiver, const Dn2CppTypeInfo* owner,
-    const Dn2CppMethodInfo& decl, const Dn2CppDelegateMethodIdentity* identity, void* bound)
+    const Dn2CppMethodInfo& decl, const Dn2CppDelegateMethodBinding* binding, void* bound)
 {
-    const auto argAt = [identity](int32_t i) { return identity->genericArgs[i]; };
+    const auto argAt = [binding](int32_t i) { return binding->genericArgs[i]; };
     const bool gvm = decl.genericParamCount != 0;
     if (!gvm)
         if (const auto exact = dn2cpp_delegate_interface_provenance(receiver, owner, decl.vtableSlot,
-                identity->genericArgCount, identity->genericArgs))
+                binding->genericArgCount, binding->genericArgs))
             return exact;
     // A variant instantiation's slot runs the row of the instantiation serving it.
     if (!gvm)
@@ -8938,7 +8939,7 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_interface_target(
     const auto kindOf = [&](const Dn2CppMethodInfo& row) -> int {
         if ((row.attrs & DN2CPP_MTHA_STATIC) != 0
             || !dn2cpp_names_member(row.name, decl.name, nameLength, &qualifierLength)
-            || !dn2cpp_row_args_equal(row, identity->genericArgCount, argAt)
+            || !dn2cpp_row_args_equal(row, binding->genericArgCount, argAt)
             || !dn2cpp_row_params_equal(row, decl))
             return 0;
         if (qualifierLength == 0)
@@ -9176,8 +9177,8 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_reflbind_method(const Dn2Cp
         const void** slots = dn2cpp_try_resolve_interface(receiver, owner);
         if (slots == nullptr || (decl.ilAttrs & DN2CPP_MA_VIRTUAL) == 0)
             return mi;
-        const Dn2CppDelegateMethodIdentity identity{ owner, decl.metadataToken, 0, nullptr, true, 0, nullptr };
-        hit = dn2cpp_delegate_interface_target(receiver, owner, decl, &identity,
+        const Dn2CppDelegateMethodBinding binding{ 0, nullptr, true, 0, nullptr, 0, nullptr, -1 };
+        hit = dn2cpp_delegate_interface_target(receiver, owner, decl, &binding,
             const_cast<void*>(slots[decl.vtableSlot]));
     }
     else if ((owner->flags & DN2CPP_TF_VALUETYPE) == 0)
@@ -9327,11 +9328,9 @@ bool dn2cpp_reflbind_selected_key(const Dn2CppReflBind* bind,
         }
         if (bind->slotKind == DN2CPP_DGBIND_SLOT_INTERFACE && bind->slot >= 0)
         {
-            Dn2CppDelegateMethodIdentity identity{};
-            identity.declaringType = row.declaringType;
-            identity.metadataToken = row.metadataToken;
-            identity.virtualBinding = true;
-            identity.interfaceSlot = bind->slot;
+            const Dn2CppDelegateMethodDetails details{ row.declaringType,
+                { 0, nullptr, true, 0, nullptr, 0, nullptr, bind->slot } };
+            const Dn2CppDelegateMethodIdentity identity{ row.metadataToken, details };
             return dn2cpp_delegate_selected_key(&identity, receiver, owner, token, &genericArgCount, &genericArgs);
         }
         if (dn2cpp_is_gvm_row(row))
@@ -9461,37 +9460,38 @@ Dn2CppObject* dn2cpp_delegate_get_method(Dn2CppObject* d)
     auto* dg = reinterpret_cast<Dn2CppDelegate*>(d);
     // Runtime-created delegates and patch methods need not carry an identity.
     const auto* identity = dg->identity;
-    if (identity == nullptr || identity->declaringType == nullptr)
+    if (identity == nullptr || identity->declaringType() == nullptr)
         return nullptr;
-    const Dn2CppTypeInfo* owner = identity->declaringType;
-    if (t != nullptr && identity->virtualBinding && (owner->flags & DN2CPP_TF_INTERFACE) != 0
-        && identity->genericArgCount == 0 && identity->interfaceSlot >= 0)
-        if (const auto exact = dn2cpp_delegate_interface_provenance(t->type, owner, identity->interfaceSlot, 0, nullptr))
+    const Dn2CppTypeInfo* owner = identity->declaringType();
+    const auto* binding = &identity->binding();
+    if (t != nullptr && binding->virtualBinding && (owner->flags & DN2CPP_TF_INTERFACE) != 0
+        && binding->genericArgCount == 0 && binding->interfaceSlot >= 0)
+        if (const auto exact = dn2cpp_delegate_interface_provenance(t->type, owner, binding->interfaceSlot, 0, nullptr))
             return reinterpret_cast<Dn2CppObject*>(dn2cpp_make_methodref(exact, nullptr));
-    if (t != nullptr && identity->virtualBinding && (t->type->flags & DN2CPP_TF_PATCH) == 0)
+    if (t != nullptr && binding->virtualBinding && (t->type->flags & DN2CPP_TF_PATCH) == 0)
     {
         const Dn2CppTypeInfo* selectedOwner;
         int32_t selectedToken;
         if (dn2cpp_delegate_selected_key(identity, t->type, selectedOwner, selectedToken))
             if (const auto selected = dn2cpp_delegate_find_method(selectedOwner, selectedToken,
-                    identity->genericArgCount, [identity](int32_t i) { return identity->genericArgs[i]; }))
+                    binding->genericArgCount, [binding](int32_t i) { return binding->genericArgs[i]; }))
                 return reinterpret_cast<Dn2CppObject*>(dn2cpp_make_methodref(selected, nullptr));
     }
     dn2cpp_require_metadata(owner);
     const auto declared = dn2cpp_delegate_find_method(owner,
-        identity->metadataToken, identity->genericArgCount,
-        [identity](int32_t i) { return identity->genericArgs[i]; });
+        identity->metadataToken(), binding->genericArgCount,
+        [binding](int32_t i) { return binding->genericArgs[i]; });
     // Object dispatch also has runtime descriptors in images without a private row.
     if (!declared)
     {
-        const Dn2CppMetaMember* d = owner == &dn2cpp_object_type && (!identity->virtualBinding || t != nullptr)
-            ? dn2cpp_object_dispatch_member(dg->method, identity->virtualBinding) : nullptr;
+        const Dn2CppMetaMember* d = owner == &dn2cpp_object_type && (!binding->virtualBinding || t != nullptr)
+            ? dn2cpp_object_dispatch_member(dg->method, binding->virtualBinding) : nullptr;
         const auto hit = d == nullptr ? Dn2CppMetadataHandle<Dn2CppMethodInfo>{}
-            : identity->virtualBinding ? dn2cpp_object_virtual_target(t->type, d)
+            : binding->virtualBinding ? dn2cpp_object_virtual_target(t->type, d)
             : dn2cpp_meta_row(d, &dn2cpp_object_type, nullptr, 0);
         return hit ? reinterpret_cast<Dn2CppObject*>(dn2cpp_make_methodref(hit, nullptr)) : nullptr;
     }
-    if (identity->virtualBinding && t != nullptr && (declared->attrs & DN2CPP_MTHA_METAANSWER) != 0)
+    if (binding->virtualBinding && t != nullptr && (declared->attrs & DN2CPP_MTHA_METAANSWER) != 0)
     {
         const auto* descriptor = dn2cpp_meta_desc_of(declared);
         if (descriptor != nullptr && (descriptor->ilAttrs & DN2CPP_MA_VIRTUAL) != 0)
@@ -9500,10 +9500,10 @@ Dn2CppObject* dn2cpp_delegate_get_method(Dn2CppObject* d)
             return selected ? reinterpret_cast<Dn2CppObject*>(dn2cpp_make_methodref(selected, nullptr)) : nullptr;
         }
     }
-    if (!identity->virtualBinding || t == nullptr)
+    if (!binding->virtualBinding || t == nullptr)
     {
         auto selected = declared;
-        if (t != nullptr && !identity->virtualBinding
+        if (t != nullptr && !binding->virtualBinding
             && (owner->flags & DN2CPP_TF_RUNTIME_TEMPLATE) != 0)
         {
             const Dn2CppMethodInfo row = *declared;
@@ -9517,12 +9517,12 @@ Dn2CppObject* dn2cpp_delegate_get_method(Dn2CppObject* d)
     const Dn2CppMethodInfo decl = *declared;
     Dn2CppMetadataHandle<Dn2CppMethodInfo> hit{};
     if (decl.genericParamCount != 0 && decl.vtableSlot < 0)
-        hit = dn2cpp_delegate_recorded_target(t->type, owner, identity);
+        hit = dn2cpp_delegate_recorded_target(t->type, owner, binding);
     else if ((owner->flags & DN2CPP_TF_INTERFACE) != 0)
     {
-        hit = dn2cpp_delegate_recorded_target(t->type, owner, identity);
+        hit = dn2cpp_delegate_recorded_target(t->type, owner, binding);
         if (!hit)
-            hit = dn2cpp_delegate_interface_target(t->type, owner, decl, identity, dg->method);
+            hit = dn2cpp_delegate_interface_target(t->type, owner, decl, binding, dg->method);
     }
     else if (decl.vtableSlot >= 0)
         hit = dn2cpp_delegate_class_virtual_target(t->type, owner, decl.vtableSlot);

@@ -2840,6 +2840,8 @@ internal sealed partial class CppEmitter
                         break;
                     }
             _sb.AppendLine("// ---- delegate method identities ----");
+            var rows = _e._typeInfoTables is null ? null : new List<(string, string)>(identities.Count);
+            int detailIndex = 0;
             foreach (var (sym, m, isVirtual) in identities)
             {
                 var owner = m.DeclaringClass;
@@ -2992,16 +2994,33 @@ internal sealed partial class CppEmitter
                     if (selectedTargetCount > 0)
                         selectedTargetsExpr = sym + "_selected_targets";
                 }
-                _o.Header.AppendLine($"extern const Dn2CppDelegateMethodIdentity {sym};");
-                _sb.AppendLine($"extern const Dn2CppDelegateMethodIdentity {sym} = "
-                    + $"{{ {ownerExpr}, {token}, {margs.Length}, {argsExpr}, {(isVirtual ? "true" : "false")}, "
-                    + $"{targetCount}, {targetsExpr}, {selectedTargetCount}, {selectedTargetsExpr}, {_c.EmittedClassSlot(m)} }};");
+                int slot = _c.EmittedClassSlot(m);
+                string initializer;
+                if (margs.Length == 0 && !isVirtual && slot == -1)
+                    initializer = $"{{ {ownerExpr}, {token} }}";
+                else
+                {
+                    string details = $"dgdetail_{detailIndex++}";
+                    _sb.AppendLine($"static const Dn2CppDelegateMethodDetails {details} = "
+                        + $"{{ {ownerExpr}, {{ {margs.Length}, {argsExpr}, {(isVirtual ? "true" : "false")}, "
+                        + $"{targetCount}, {targetsExpr}, {selectedTargetCount}, {selectedTargetsExpr}, {slot} }} }};");
+                    initializer = $"{{ {token}, {details} }}";
+                }
+                if (rows is null)
+                {
+                    _o.Header.AppendLine($"extern const Dn2CppDelegateMethodIdentity {sym};");
+                    _sb.AppendLine($"extern const Dn2CppDelegateMethodIdentity {sym} = {initializer};");
+                }
+                else
+                    rows.Add((sym, initializer));
                 if (!isVirtual && _c.RgctxDelegateEntries.TryGetValue(sym, out var entry))
                 {
                     _o.Header.AppendLine($"extern const Dn2CppInterpDelegateEntry dgent_{sym};");
                     _sb.AppendLine($"extern const Dn2CppInterpDelegateEntry dgent_{sym} = {{ (void*)&{entry.CppName}, &{sym} }};");
                 }
             }
+            if (rows is not null)
+                _e._typeInfoTables!.PlaceDelegates(rows, _sb, _o.Header);
             _sb.AppendLine();
         }
 

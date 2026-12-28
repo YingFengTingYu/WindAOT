@@ -1292,8 +1292,9 @@ internal sealed partial class CppEmitter
         _bindingSignatureOutput = o;
         if (splitBytes > 0 && _backend is ConsoleBackend && !_c.IsHotUpdate && !_hotUpdateBase
             && !_c.ObfuscationEnabled && inlineCppBodies.Count == 0
-            && !compiledMethods.Any(static m => m.UnmanagedEntryPoint?.StartsWith(
-                TypeInfoTables.SymbolPrefix, StringComparison.Ordinal) == true))
+            && !compiledMethods.Any(static m => m.UnmanagedEntryPoint is { } name
+                && (name.StartsWith(TypeInfoTables.SymbolPrefix, StringComparison.Ordinal)
+                    || name.StartsWith(TypeInfoTables.DelegatePrefix, StringComparison.Ordinal))))
             _typeInfoTables = typeInfoTables;
         EmitTypeInfos(o);
         if (_typeInfoTables is { Ready: true } layout)

@@ -59,10 +59,16 @@ class Fallback<T>
 sealed class Derived<T> : Fallback<T>
 {
     public override bool Test(object value) => value is T;
+
+    // ldftn of a virtual method has a real slot but must keep the base body.
+    public Func<object, bool> BindBase() => base.Test;
 }
 
 static class Program
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool Matches<T>(object value) => value is T;
+
     static void Main()
     {
         var left = new Left();
@@ -100,11 +106,25 @@ static class Program
         var sparse = new Sparse<Left>().Bind();
         var second = new Sparse<Right>().Bind();
         GC.KeepAlive(new Sparse<Unused>());
-        var v = new Derived<Left>().Virtual();
+        var derived = new Derived<Left>();
+        var v = derived.Virtual();
         var s = Fallback<Right>.Static();
         if (!sparse(left) || sparse(right) || second(left) || !second(right)
             || sparse.Method == second.Method || !v(left) || v(right) || s(left) || !s(right))
             throw new Exception("A fallback changed its binding.");
+
+        var direct = derived.BindBase();
+        Func<object, bool> generic = Matches<Left>;
+        Func<object, bool> other = Matches<Right>;
+        Func<object, bool> again = new(Matches<Left>);
+        GC.Collect();
+        if (direct == v || direct(left) || direct.Method.DeclaringType != typeof(Fallback<Left>)
+            || v.Method.DeclaringType != typeof(Derived<Left>) || direct.Method == v.Method
+            || generic == other || generic != again || generic.GetHashCode() != again.GetHashCode()
+            || generic.Method == other.Method || generic.Method.GetGenericArguments()[0] != typeof(Left)
+            || other.Method.GetGenericArguments()[0] != typeof(Right)
+            || !generic(left) || other(left) || !(bool)other.Method.Invoke(null, [right])!)
+            throw new Exception("A direct, virtual or constructed method lost its identity.");
 
         CheckPool(left);
         CheckPool(right);

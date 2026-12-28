@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 sealed class Leaf<T>;
 sealed class A;
 sealed class B;
+sealed class UnnestedReferenceArgumentWithLongName;
 
 class Releasable<T>
 {
@@ -71,6 +72,7 @@ static class Program
         var d = new Cell<Leaf<A>[]>([new()]);
         var e = new Cell<Cell<Leaf<A>>>(a);
         var f = new Cell<Dictionary<string, Leaf<B>>>(new());
+        var plain = new Cell<UnnestedReferenceArgumentWithLongName>(new());
         GC.Collect();
         Check(a, typeof(Cell<Leaf<A>>));
         Check(b, typeof(Cell<Leaf<B>>));
@@ -78,6 +80,7 @@ static class Program
         Check(d, typeof(Cell<Leaf<A>[]>));
         Check(e, typeof(Cell<Cell<Leaf<A>>>));
         Check(f, typeof(Cell<Dictionary<string, Leaf<B>>>));
+        Check(plain, typeof(Cell<UnnestedReferenceArgumentWithLongName>));
         if (a.GetType() == b.GetType() || a.GetType().TypeHandle.Equals(c.GetType().TypeHandle)
             || a.GetType().TypeHandle.Value == d.GetType().TypeHandle.Value)
             throw new Exception("Distinct generic classes acquired the same handle.");

@@ -85,7 +85,7 @@ internal sealed class ClosureReport : IDisposable
     private static string Token(EntityHandle h) => h.IsNil ? "" : Tokens.GetToken(h).ToString("x8");
 
     internal void TypeInfoLayout(TypeInfoTables layout) =>
-        layout.WriteLayout(Open("type-layout", "symbol\ttable\trow"));
+        layout.WriteLayout(Open("type-layout", "symbol\ttable\trow"), Open("delegate-layout", "symbol\ttable\trow"));
 
     internal void ContextLayout(Dictionary<string, (int Block, int Start, int Count)> slices)
     {

@@ -1867,17 +1867,8 @@ struct Dn2CppDelegateMethodTarget
     bool receiverFamily;
 };
 
-struct Dn2CppDelegateMethodIdentity
+struct Dn2CppDelegateMethodBinding
 {
-    constexpr Dn2CppDelegateMethodIdentity(const Dn2CppTypeInfo* owner = nullptr, int32_t token = 0,
-        int32_t argc = 0, const Dn2CppTypeInfo* const* args = nullptr, bool virt = false,
-        int32_t n = 0, const Dn2CppDelegateMethodTarget* targets_ = nullptr, int32_t selected = 0,
-        const Dn2CppDelegateMethodTarget* selected_ = nullptr, int32_t slot = -1)
-        : declaringType(owner), metadataToken(token), genericArgCount(argc), genericArgs(args),
-          virtualBinding(virt), targetCount(n), targets(targets_), selectedTargetCount(selected),
-          selectedTargets(selected_), interfaceSlot(slot) {}
-    const Dn2CppTypeInfo* declaringType;
-    int32_t metadataToken;
     int32_t genericArgCount;
     const Dn2CppTypeInfo* const* genericArgs;
     bool virtualBinding;
@@ -1887,8 +1878,49 @@ struct Dn2CppDelegateMethodIdentity
     // MethodInfo still requires the selected declaring owner's metadata.
     int32_t selectedTargetCount;
     const Dn2CppDelegateMethodTarget* selectedTargets;
-    int32_t interfaceSlot = -1;
+    int32_t interfaceSlot;
 };
+
+struct Dn2CppDelegateMethodDetails
+{
+    const Dn2CppTypeInfo* declaringType;
+    Dn2CppDelegateMethodBinding binding;
+};
+
+// Each binding keeps its own stable identity, including methods sharing an
+// entry point. Only a generic, virtual or slotted binding needs a second row.
+// The explicit discriminator leaves pointer bits and the entire token intact.
+class Dn2CppDelegateMethodIdentity
+{
+    union
+    {
+        const Dn2CppTypeInfo* owner_;
+        const Dn2CppDelegateMethodDetails* details_;
+    };
+    int32_t token_;
+    bool extended_;
+public:
+    constexpr Dn2CppDelegateMethodIdentity(const Dn2CppTypeInfo* owner, int32_t token)
+        : owner_(owner), token_(token), extended_(false) {}
+    constexpr Dn2CppDelegateMethodIdentity(int32_t token, const Dn2CppDelegateMethodDetails& details)
+        : details_(&details), token_(token), extended_(true) {}
+    Dn2CppDelegateMethodIdentity(int32_t, const Dn2CppDelegateMethodDetails&&) = delete;
+
+    int32_t metadataToken() const { return token_; }
+    const Dn2CppTypeInfo* declaringType() const
+    {
+        return extended_ ? details_->declaringType : owner_;
+    }
+    const Dn2CppDelegateMethodBinding& binding() const
+    {
+        static constexpr Dn2CppDelegateMethodBinding plain = { 0, nullptr, false, 0, nullptr, 0, nullptr, -1 };
+        return extended_ ? details_->binding : plain;
+    }
+};
+static_assert(std::is_standard_layout<Dn2CppDelegateMethodIdentity>::value
+    && std::is_trivially_copyable<Dn2CppDelegateMethodIdentity>::value
+    && sizeof(Dn2CppDelegateMethodIdentity) <= sizeof(void*) + 8,
+    "An image delegate identity must fit in a pointer and two 32-bit words.");
 
 // Resolves exact dispatch identity without trim refusals. False
 // leaves runtime-created/opaque bindings on their address-based compatibility path.

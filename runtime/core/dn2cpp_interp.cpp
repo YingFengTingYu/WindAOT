@@ -1005,7 +1005,16 @@ struct DgIdentityNode
 {
     const void* row;
     DgIdentityNode* next;
+    Dn2CppDelegateMethodDetails details;
     Dn2CppDelegateMethodIdentity identity;
+
+    DgIdentityNode(const void* key, const Dn2CppMethodInfo& method)
+        : row(key), next(nullptr),
+          details{ method.declaringType, { method.genericParamCount, method.genericArgs,
+              false, 0, nullptr, 0, nullptr, method.vtableSlot } },
+          identity(method.metadataToken, details) {}
+    DgIdentityNode(const DgIdentityNode&) = delete;
+    DgIdentityNode& operator=(const DgIdentityNode&) = delete;
 };
 std::atomic<DgIdentityNode*> g_dg_identity_buckets[64];
 
@@ -1020,9 +1029,7 @@ const Dn2CppDelegateMethodIdentity* dg_aot_identity(const Dn2CppInterpDgFtn* c)
         if (n->row == key)
             return &n->identity;
     const Dn2CppMethodInfo row = *c->aotMethod;
-    auto* node = new DgIdentityNode{ key, nullptr,
-        { row.declaringType, row.metadataToken, row.genericParamCount, row.genericArgs,
-          false, 0, nullptr, 0, nullptr, row.vtableSlot } };
+    auto* node = new DgIdentityNode(key, row);
     for (;;)
     {
         node->next = head;

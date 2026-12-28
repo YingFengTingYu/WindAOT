@@ -6,10 +6,15 @@ import tempfile
 import unittest
 
 
-measure = runpy.run_path(str(Path(__file__).with_name("measure-pe.py")))["measure"]
+ops = runpy.run_path(str(Path(__file__).with_name("measure-pe.py")))
+measure = ops["measure"]
 
 
 class ImageLayout(unittest.TestCase):
+    def test_delegate_tables_before_general_delegate_prefix(self):
+        for name in (b"dgid_", b"dgidv_", b"dgdetail_", b"dn2cpp_delegate_rows_", b"dn2cpp_delegate_"):
+            self.assertEqual(ops["family"](b"?" + name + b"123@@"), name.decode("ascii"))
+
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)

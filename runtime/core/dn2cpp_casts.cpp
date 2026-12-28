@@ -1675,8 +1675,8 @@ static bool dn2cpp_delegate_identity_equal(const Dn2CppDelegate* a, const Dn2Cpp
         return xo == yo && xt == yt;
     // Runtime-created and opaque bindings retain their prior address/declaration
     // compatibility path when no emitted selected-method key describes them.
-    return x->virtualBinding || y->virtualBinding
-        || (x->declaringType == y->declaringType && x->metadataToken == y->metadataToken);
+    return x->binding().virtualBinding || y->binding().virtualBinding
+        || (x->declaringType() == y->declaringType() && x->metadataToken() == y->metadataToken());
 }
 
 // Delegate.Combine and Delegate.Remove take two delegates of one exact type.
