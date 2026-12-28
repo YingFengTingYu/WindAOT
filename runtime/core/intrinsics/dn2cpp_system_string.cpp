@@ -8,6 +8,9 @@
 // .NET. The lower-level string primitives (alloc, from_*, to_utf8) live in
 // dn2cpp_string_core.cpp.
 #include "dn2cpp_core.h"
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
+#include "platform/dn2cpp_icu_locale.h"
+#endif
 
 #include <cstdint>
 #include <cstring>
@@ -751,6 +754,19 @@ int32_t dn2cpp_str_lastindexofany_all(Dn2CppString* s, const char16_t* set, int3
     return dn2cpp_str_lastindexofany(s, set, setLen, s->length - 1, s->length);
 }
 
+// OrdinalIgnoreCase remains tied to the CoreLib fold even on machines
+// whose desktop Unicode version has different supplementary case pairs.
+uint32_t dn2cpp_desktop_supplementary_case(uint32_t scalar, int32_t upper, uint32_t fallback)
+{
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    (void)scalar;
+    (void)upper;
+    return fallback;
+#else
+    return dn2cpp_icu_locale::supplementaryCase(scalar, upper != 0, fallback);
+#endif
+}
+
 // Desktop single-character casing uses the root simple mapping, with
 // distinct mappings for dotted and dotless I in named cultures. The compiler
 // routes invariant-globalization images through CoreLib InvariantModeCasing.
@@ -801,7 +817,8 @@ void caseChars(const char16_t* source, char16_t* destination, int32_t length,
         if ((c & 0xfc00) == 0xd800 && i + 1 < length && (source[i + 1] & 0xfc00) == 0xdc00)
         {
             uint32_t scalar = 0x10000u + ((c - 0xd800u) << 10) + (source[i + 1] - 0xdc00u);
-            uint32_t mapped = dn2cpp_supplementary_case(scalar, upper) - 0x10000u;
+            uint32_t mapped = dn2cpp_desktop_supplementary_case(
+                scalar, upper, dn2cpp_supplementary_case(scalar, upper)) - 0x10000u;
             destination[i] = static_cast<char16_t>(0xd800u + (mapped >> 10));
             destination[++i] = static_cast<char16_t>(0xdc00u + (mapped & 0x3ffu));
         }

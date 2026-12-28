@@ -2,11 +2,11 @@ namespace WindAOT;
 
 internal sealed class Arguments
 {
-    private GlobalizationSettings _globalization;
-    internal bool InvariantGlobalization => _globalization.Invariant;
-    internal bool PredefinedCulturesOnly => _globalization.PredefinedOnly;
-    internal string InvariantGlobalizationSource => _globalization.InvariantSource;
-    internal string PredefinedCulturesOnlySource => _globalization.PredefinedSource;
+    internal GlobalizationSettings Globalization { get; private set; }
+    internal bool InvariantGlobalization => Globalization.Invariant;
+    internal bool PredefinedCulturesOnly => Globalization.PredefinedOnly;
+    internal string InvariantGlobalizationSource => Globalization.InvariantSource;
+    internal string PredefinedCulturesOnlySource => Globalization.PredefinedSource;
 
     internal string Input { get; private set; } = "";
     internal string? Output { get; private set; }
@@ -139,7 +139,7 @@ internal sealed class Arguments
             throw new ArgumentException("--check --closure requires --report.");
         if (!result.Check && result.Output == null)
             result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
-        result._globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined);
+        result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined);
         return result;
     }
 }

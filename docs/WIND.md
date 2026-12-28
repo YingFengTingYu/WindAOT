@@ -79,7 +79,7 @@ dotnet msbuild evaluation/InvariantCultures/InvariantCultures.csproj -restore -t
 & $tool $il --invariant-globalization true --predefined-cultures-only true -o artifacts/strict
 ```
 
-显式配置的键会在应用模块初始化前写入 CoreLib 的 `AppContext`，`GetData` 可读到字符串 `true` 或 `false`。未配置的键仍然缺省。`SetSwitch` 可以覆盖 `TryGetSwitch` 的读取结果。已经在导出时折叠的全球化分支和已经省去的数据不会随运行时调用改变。
+显式配置的键会在应用模块初始化前写入 CoreLib 的 `AppContext`。对于布尔配置，`GetData` 可读到字符串 `true` 或 `false`。对于配置文件中有效的布尔文本，`GetData` 会保留原始拼写和空白。未配置的键仍然缺省。`SetSwitch` 可以覆盖 `TryGetSwitch` 的读取结果。已经在导出时折叠的全球化分支和已经省去的数据不会随运行时调用改变。
 
 - 开启不变模式会在转换时裁剪区域服务路径。导出工程省去 ICU 适配器及按区域的数字、名称与日期数据。Unicode 分类和大小写数据仍然需要。默认限制命名文化，普通地区名会触发 `CultureNotFoundException`。
 - 同时设置 `PredefinedCulturesOnly=false` 后，名称验证与规范化复用 CoreLib 原始 IL。命名文化的数字、日期和大小写仍使用不变规则。比较、相等性和散列遵循对应的比较选项。
@@ -91,14 +91,16 @@ dotnet msbuild evaluation/InvariantCultures/InvariantCultures.csproj -restore -t
 Windows x64 的原生对照可从 Visual Studio 开发者 PowerShell 启动。下例让桌面模式和两种不变模式共享相同的入口 DLL。每轮在独立目录设置测试配置，对照 CoreCLR 与原生程序的输出，并检查不变模式是否保留 CoreLib 的大小写与散列方法、是否去掉区域服务。传入 `-NoILDiet` 可以跳过预裁剪作对照。
 
 ```powershell
-$cases = 'InvariantCultures','ScalarCase','RuneCasing','ScalarConversions','AppContextGlobalization'
+$cases = 'InvariantCultures','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','InvariantErrors','AppContextGlobalization'
 $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 ./evaluation/CheckRuntime.ps1 @check -Out artifacts/g-desktop -Globalization Desktop
 ./evaluation/CheckRuntime.ps1 @check -Out artifacts/g-strict -Globalization Strict -ManagedFrom artifacts/g-desktop
 ./evaluation/CheckRuntime.ps1 @check -Out artifacts/g-names -Globalization Names -ManagedFrom artifacts/g-desktop
 ```
 
-上面每条命令都可用 `-RuntimeExport` 指向对应配置的 `dn2cpp-targets.cmake`，避免逐项重编运行库。也可用 `-Globalization Only` 测试桌面模式下的名称限制。测试用例 `AppContextGlobalization` 还会在模块初始化时读取开关并检查 `SetSwitch` 的效果。
+上面每条命令都可用 `-RuntimeExport` 指向对应配置的 `dn2cpp-targets.cmake`，避免逐项重编运行库。也可用 `-Globalization Only` 测试桌面模式下的名称限制。测试用例 `AppContextGlobalization` 还会在模块初始化时读取开关并检查 `SetSwitch` 的效果。单独运行 `-Cases UnicodeTables -Globalization Strict` 会核验全部 UTF-16 码元的大小写汇总、Unicode 数值的位表示和普通非对齐读取。
+
+桌面模式从目标 CoreLib 的区域编号表获取 LCID。Windows 通过动态探测使用系统的编号反查接口。旧系统缺少接口时依然支持内置的那部分区域编号。补充平面字符的桌面大小写随可用的系统 ICU 版本变化，缺少对应接口时使用内置映射。`OrdinalIgnoreCase` 的折叠规则独立于系统 ICU 版本。
 
 ### 诊断和复现
 

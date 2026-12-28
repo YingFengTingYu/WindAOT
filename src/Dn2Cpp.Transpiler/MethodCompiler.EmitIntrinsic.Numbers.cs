@@ -748,6 +748,7 @@ internal sealed partial class MethodCompiler
             case ("System.Globalization.CultureInfo", "GetCultureInfo")
                     when sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
             {
+                Comp.ReachCultureLcid(reverse: true);
                 var lcid = Pop();
                 string lc = NewTemp("int32_t");
                 string r = NewTemp("const Dn2CppNumberFormatInfo*");
@@ -974,12 +975,9 @@ internal sealed partial class MethodCompiler
                 Pop(); // the CultureInfo receiver (no display-name table modeled)
                 Push(StackKind.Ref, "Dn2CppString*", Literals.GetOrAdd("Invariant Language (Invariant Country)"));
                 return true;
-            // CultureInfo.LCID — read from the culture. Three answers, and the
-            // third is the point: 127 for the invariant culture, the real Windows LCID for
-            // a culture the runtime table carries, and 4096 (LOCALE_CUSTOM_UNSPECIFIED) for
-            // one it does not — which is not a stand-in but exactly what real .NET reports
-            // for a culture it has no LCID for. See Dn2CppNumberFormatInfo::lcid.
+            // Preserve the cached identity, including named locales without a numeric row.
             case ("System.Globalization.CultureInfo", "get_LCID"):
+                Comp.ReachCultureLcid(reverse: false);
                 Push(StackKind.I4, "int32_t",
                     $"dn2cpp_culture_lcid({Cast(Pop(), "const Dn2CppNumberFormatInfo*")})");
                 return true;

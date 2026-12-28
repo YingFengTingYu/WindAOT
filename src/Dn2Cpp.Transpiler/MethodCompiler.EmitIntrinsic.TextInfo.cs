@@ -74,8 +74,10 @@ internal sealed partial class MethodCompiler
         {
             string scalar = NewTemp("uint32_t");
             Emit($"{scalar} = {Cast(Pop(), "uint32_t")};");
-            string mapped = $"dn2cpp_char_case_culture((char16_t){scalar}, {(target.Name == "ToUpper" ? 1 : 0)}, nullptr)";
-            EmitCallResult(target, $"({scalar} <= 0xffffu ? (uint32_t){mapped} : {DirectCall(target, [scalar])})");
+            int upper = target.Name == "ToUpper" ? 1 : 0;
+            string bmp = $"dn2cpp_char_case_culture((char16_t){scalar}, {upper}, nullptr)";
+            string pair = $"dn2cpp_desktop_supplementary_case({scalar}, {upper}, {DirectCall(target, [scalar])})";
+            EmitCallResult(target, $"({scalar} <= 0xffffu ? (uint32_t){bmp} : {pair})");
             return true;
         }
         return false;
@@ -145,6 +147,7 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.I4, "int32_t", $"{TextInfoReceiver()}->isReadOnly ? 1 : 0");
                     return true;
                 case "get_LCID":
+                    Comp.ReachCultureLcid(reverse: false);
                     Push(StackKind.I4, "int32_t", $"{TextInfoReceiver()}->lcid");
                     return true;
             }

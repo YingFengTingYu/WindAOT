@@ -3,8 +3,11 @@ using System.Text.Json;
 namespace WindAOT;
 
 internal readonly record struct GlobalizationSettings(
-    bool Invariant, bool PredefinedOnly, string InvariantSource, string PredefinedSource)
+    string? InvariantText, string? PredefinedText, string InvariantSource, string PredefinedSource)
 {
+    internal bool Invariant => InvariantText is { } mode && bool.Parse(mode);
+    internal bool PredefinedOnly => PredefinedText is { } limit ? bool.Parse(limit) : Invariant;
+
     private const string InvariantKey = "System.Globalization.Invariant";
     private const string PredefinedKey = "System.Globalization.PredefinedCulturesOnly";
 
@@ -19,6 +22,8 @@ internal readonly record struct GlobalizationSettings(
     // config and the host environment must never become target defaults.
     internal static GlobalizationSettings Resolve(string assembly, bool? invariant, bool? predefined)
     {
+        static string? Canonical(bool? flag) => flag switch { true => "true", false => "false", null => null };
+        string? modeText = Canonical(invariant), limitText = Canonical(predefined);
         string modeSource = invariant.HasValue ? "cli" : "default";
         string limitSource = predefined.HasValue ? "cli" : "default";
         if (!invariant.HasValue || !predefined.HasValue)
@@ -37,12 +42,12 @@ internal readonly record struct GlobalizationSettings(
                 {
                     if (!invariant.HasValue && Property(properties, InvariantKey) is { } mode)
                     {
-                        invariant = BooleanValue(InvariantKey, mode);
+                        modeText = BooleanText(InvariantKey, mode);
                         modeSource = "runtimeconfig";
                     }
                     if (!predefined.HasValue && Property(properties, PredefinedKey) is { } limit)
                     {
-                        predefined = BooleanValue(PredefinedKey, limit);
+                        limitText = BooleanText(PredefinedKey, limit);
                         limitSource = "runtimeconfig";
                     }
                 }
@@ -54,8 +59,7 @@ internal readonly record struct GlobalizationSettings(
             }
         }
 
-        bool effective = invariant ?? false;
-        return new(effective, predefined ?? effective, modeSource, limitSource);
+        return new(modeText, limitText, modeSource, limitSource);
     }
 
     // A duplicate key on a path being read is ambiguous. Ignore unrelated
@@ -74,11 +78,12 @@ internal readonly record struct GlobalizationSettings(
         return result;
     }
 
-    private static bool BooleanValue(string name, JsonElement value) => value.ValueKind switch
+    // AppContext.GetData preserves a string property's spelling and whitespace.
+    private static string BooleanText(string name, JsonElement value) => value.ValueKind switch
     {
-        JsonValueKind.True => true,
-        JsonValueKind.False => false,
-        JsonValueKind.String when bool.TryParse(value.GetString(), out bool flag) => flag,
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        JsonValueKind.String when value.GetString() is { } text && bool.TryParse(text, out _) => text,
         _ => throw new JsonException($"Use true or false for '{name}'.")
     };
 }

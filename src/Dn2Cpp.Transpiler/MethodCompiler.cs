@@ -979,6 +979,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         // Do not elide an allocation at a region boundary or inside a handler
         // that could observe its failure. Leave async bookkeeping unchanged.
         bool simplifyBoxUses = bodyBlock.ExceptionRegions.IsEmpty && _async is null && numberResults is null;
+        bool unicodeTables = _method.DeclaringClass.FullName == "System.Globalization.CharUnicodeInfo"
+            && _module.AssemblyName == "System.Private.CoreLib";
         for (int index = 0; index < insns.Count; index++)
         {
             var insn = insns[index];
@@ -1154,6 +1156,10 @@ internal sealed partial class MethodCompiler : IEvalStack
             else if (insn.OpCode is ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Call
                 && TryLocaleQuery(insns, index, out int localeConsumed))
                 index += localeConsumed;
+            else if (unicodeTables && TryEmitUnicodeTableRead(insns, index))
+            {
+                // Restore little-endian loads of the framework's Unicode data.
+            }
             else if (simplifyBoxUses && insn.OpCode == ILOpCode.Box
                 && TryEmitNonescapingBox(insns, index, out int consumed))
                 index += consumed;

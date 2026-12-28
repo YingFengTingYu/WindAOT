@@ -68,8 +68,6 @@ internal static class Program
                 AutoRef = true,
                 UseILDiet = options.Trim,
                 TargetOS = options.Platform,
-                InvariantGlobalization = options.InvariantGlobalizationSource == "default" ? null : options.InvariantGlobalization,
-                PredefinedCulturesOnly = options.PredefinedCulturesOnlySource == "default" ? null : options.PredefinedCulturesOnly,
                 ILDietArguments = diet,
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
@@ -84,7 +82,8 @@ internal static class Program
                 EmitWebGcLiveness = false,
                 Verbose = options.Verbose,
                 Measure = options.Check
-            }, temp, options);
+            }.WithGlobalizationProperties(options.Globalization.InvariantText, options.Globalization.PredefinedText),
+                temp, options);
             if (status != 0) return status;
             inputs.Verify();
             if (options.Check)

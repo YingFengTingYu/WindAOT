@@ -40,6 +40,9 @@ struct Api
     using Display = int32_t (DN2CPP_ICU_CALL *)(const char*, const char*, char16_t*, int32_t, int32_t*);
     using Open = void* (DN2CPP_ICU_CALL *)(const char*, const char*, int32_t*);
     using Close = void (DN2CPP_ICU_CALL *)(void*);
+    using Case = int32_t (DN2CPP_ICU_CALL *)(int32_t);
+    Case upper = nullptr;
+    Case lower = nullptr;
     Module module = nullptr;
     int suffix = 0;
     Locale name = nullptr;
@@ -106,6 +109,10 @@ bool bind(Api& api, Module module, int major)
     api.display = load<Api::Display>(module, "uloc_getDisplayName", major);
     api.open = load<Api::Open>(module, "ures_open", major);
     api.close = load<Api::Close>(module, "ures_close", major);
+    // Optional exports from the already loaded ICU module. Locale queries
+    // remain available even when one of the two casing functions is absent.
+    api.upper = load<Api::Case>(module, "u_toupper", major);
+    api.lower = load<Api::Case>(module, "u_tolower", major);
     return api.language && api.canonicalize && api.getParent && api.display && api.open && api.close;
 }
 
@@ -194,6 +201,17 @@ Status locale(const Api& api, const char16_t* name, int32_t length, bool display
     }
     return convert(api, api.name, raw.c_str(), output) ? Status::ok : Status::invalid;
 }
+}
+
+uint32_t supplementaryCase(uint32_t scalar, bool upper, uint32_t fallback)
+{
+    if (scalar < 0x10000u || scalar > 0x10ffffu)
+        return fallback;
+    const Api& api = systemIcu();
+    if (api.upper == nullptr || api.lower == nullptr)
+        return fallback;
+    uint32_t mapped = static_cast<uint32_t>((upper ? api.upper : api.lower)(static_cast<int32_t>(scalar)));
+    return mapped >= 0x10000u && mapped <= 0x10ffffu ? mapped : fallback;
 }
 
 Status predefined(const char16_t* name, int32_t length, bool& result)

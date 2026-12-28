@@ -3532,6 +3532,26 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type, int32_t cast) {{ return {dyn.Test.Emittable.CppName}({receiver}, {type}, cast); }},");
             sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type) {{ return (Dn2CppType*){dyn.Get.Emittable.CppName}({receiver}, {type}); }});");
         }
+        if (_c.CultureNameToLcid is { } forward)
+            sb.AppendLine($"    dn2cpp_culture_lcid_from_name = &{forward.Emittable.CppName};");
+        if (_c.CultureLcidToName is { } reverse)
+        {
+            if (_c.UseWindowsDateData)
+            {
+                // Probe once outside the static import table. Old Windows
+                // retains the built-in locale identifiers if this API is absent.
+                sb.AppendLine("    {");
+                sb.AppendLine("        void* module = dn2cpp_native_library_load_name(\"kernel32.dll\", 0, 1, 0x800);");
+                sb.AppendLine("        if (module) {");
+                sb.AppendLine("            if (dn2cpp_native_library_get_symbol(module, dn2cpp_string_from_chars(u\"LCIDToLocaleName\", 16)))");
+                sb.AppendLine($"                dn2cpp_culture_name_from_lcid = &{reverse.Emittable.CppName};");
+                sb.AppendLine("            dn2cpp_native_library_free(module);");
+                sb.AppendLine("        }");
+                sb.AppendLine("    }");
+            }
+            else
+                sb.AppendLine($"    dn2cpp_culture_name_from_lcid = &{reverse.Emittable.CppName};");
+        }
         if (_c.InvariantCultureNames is { } names)
         {
             string storage = CppTypes.StorageOf(names.Normalize.Signature.ParameterTypes[1].Element!);
@@ -3715,13 +3735,12 @@ internal sealed partial class CppEmitter
         {
             // Seed the real CoreLib data store before any module initializer.
             // GetData returns strings. SetSwitch maintains an independent override.
-            void SetProperty(string name, bool? value)
+            void SetProperty(string name, string? text)
             {
-                if (value is null) return;
-                string text = value.Value ? "true" : "false";
+                if (text is null) return;
                 sb.AppendLine("    {");
                 sb.AppendLine($"        auto* key = dn2cpp_string_from_utf8(\"{name}\", {name.Length});");
-                sb.AppendLine($"        auto* value = dn2cpp_string_from_utf8(\"{text}\", {text.Length});");
+                sb.AppendLine($"        auto* value = dn2cpp_string_from_utf8({CppUtf8Literal(text)}, {Encoding.UTF8.GetByteCount(text)});");
                 sb.AppendLine("        DN2CPP_WEB_GC_LIVENESS(key);");
                 sb.AppendLine($"        {setter.Emittable.CppName}(key, value);");
                 sb.AppendLine("    }");

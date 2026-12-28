@@ -1702,6 +1702,8 @@ internal sealed partial class MethodCompiler
             var culture = Pop();
             bool integerCulture = ciParams[0].Kind == TypeKind.Primitive
                 && ciParams[0].Primitive == PrimitiveTypeCode.Int32;
+            if (integerCulture)
+                Comp.ReachCultureLcid(reverse: true);
             string value = Cast(culture, integerCulture ? "int32_t" : "Dn2CppString*");
             string helper = integerCulture ? "dn2cpp_culture_new_lcid" : "dn2cpp_culture_new_name";
             Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", $"{helper}({value}, {useUserOverride})");

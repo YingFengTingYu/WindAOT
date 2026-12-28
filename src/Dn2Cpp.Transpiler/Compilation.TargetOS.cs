@@ -7,7 +7,7 @@ internal sealed partial class Compilation
     private readonly string? _targetOS;
     // Only explicitly supplied properties are visible through AppContext.
     // Effective mode defaults still govern lowering when a property is absent.
-    internal (bool? Invariant, bool? Predefined) AppContextGlobalization { get; }
+    internal (string? Invariant, string? Predefined) AppContextGlobalization { get; }
     internal bool InvariantGlobalization { get; }
     internal bool PredefinedCulturesOnly { get; }
     internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";

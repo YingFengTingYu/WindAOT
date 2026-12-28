@@ -9,13 +9,13 @@ param(
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
     [switch]$NoILDiet,
-    [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff')]
+    [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff','Text')]
     [string]$Globalization,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','NativeBitWidths','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','CultureOrdering','InvariantCultures','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
+        'StringSearch','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
@@ -905,6 +905,10 @@ $results = foreach ($name in $Cases) {
         if ($Globalization -in 'Strict','Names','Only','LimitOff','BothOff') {
             $props[$preKey] = $Globalization -in 'Strict','Only'
         }
+        if ($Globalization -eq 'Text') {
+            $props[$invKey] = " `tTRUE`n"
+            $props[$preKey] = ' False '
+        }
         $settings | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
         $managedFiles[$file] = (Get-FileHash -LiteralPath $path).Hash
     }
@@ -956,7 +960,7 @@ $results = foreach ($name in $Cases) {
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     if ($manifest.ilDiet -ne !$NoILDiet) { throw 'Unexpected ILDiet mode.' }
-    if ($Globalization -and ($manifest.invariantGlobalization -ne ($Globalization -in 'Strict','Names') -or
+    if ($Globalization -and ($manifest.invariantGlobalization -ne ($Globalization -in 'Strict','Names','Text') -or
         $manifest.predefinedCulturesOnly -ne ($Globalization -in 'Strict','Only'))) {
         throw "Incorrect settings for $Globalization"
     }

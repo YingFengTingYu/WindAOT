@@ -503,6 +503,22 @@ internal sealed partial class AssemblyDiet
                     && data.Methods.FirstOrDefault(m => m.Name == factory && !m.HasParameters
                         && (m.IsStatic ? m.ReturnType == data : m.ReturnType.MetadataType == MetadataType.Boolean)) is { } getter)
                     MarkMethod(getter);
+                if (!_request.InvariantGlobalization)
+                {
+                    bool fromId = method.DeclaringType.FullName == "System.Globalization.CultureInfo"
+                        && method.Name is ".ctor" or "GetCultureInfo" && method.Parameters.Count > 0
+                        && method.Parameters[0].ParameterType.MetadataType == MetadataType.Int32;
+                    bool readsId = method.DeclaringType.FullName is "System.Globalization.CultureInfo" or "System.Globalization.TextInfo"
+                        && method.Name == "get_LCID" && !method.HasParameters;
+                    if ((fromId || readsId) && method.Module.GetType("System.Globalization.CultureData") is { } locale)
+                        foreach (var m in locale.Methods)
+                            if (m.IsStatic && !m.HasGenericParameters && m.Parameters.Count == 1
+                                && (m.Name == "IcuLocaleNameToLCID" && m.Parameters[0].ParameterType.MetadataType == MetadataType.String
+                                    && m.ReturnType.MetadataType == MetadataType.Int32
+                                || fromId && m.Name == "LCIDToLocaleName" && m.Parameters[0].ParameterType.MetadataType == MetadataType.Int32
+                                    && m.ReturnType.MetadataType == MetadataType.String))
+                                MarkMethod(m);
+                }
                 if (!_request.InvariantGlobalization && _request.TargetOS is ("windows" or "win")
                     && method.DeclaringType.FullName == "System.Globalization.CultureInfo"
                     && method.Name == "get_DateTimeFormat"

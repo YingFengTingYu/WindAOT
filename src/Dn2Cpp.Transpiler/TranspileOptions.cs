@@ -35,10 +35,37 @@ public sealed record TranspileOptions
     public string? TargetOS { get; init; }
 
     /// <summary>Build the target application without culture-specific data or native collation.</summary>
-    public bool? InvariantGlobalization { get; init; }
+    public bool? InvariantGlobalization
+    {
+        get => InvariantProperty is { } text ? bool.Parse(text) : null;
+        init => InvariantProperty = BooleanText(value);
+    }
 
     /// <summary>Follow the target's invariant setting when no explicit value is supplied.</summary>
-    public bool? PredefinedCulturesOnly { get; init; }
+    public bool? PredefinedCulturesOnly
+    {
+        get => PredefinedProperty is { } text ? bool.Parse(text) : null;
+        init => PredefinedProperty = BooleanText(value);
+    }
+
+    // Store each flag once. Updating an option via a record copy must also
+    // replace its AppContext representation, including a reset to null.
+    internal string? InvariantProperty { get; private init; }
+    internal string? PredefinedProperty { get; private init; }
+    private static string? BooleanText(bool? flag) => flag switch { true => "true", false => "false", null => null };
+
+    /// <summary>Read both target properties without losing the original AppContext strings.
+    /// A null argument leaves that property absent.</summary>
+    public TranspileOptions WithGlobalizationProperties(string? invariant, string? predefined)
+    {
+        static string? Checked(string? text, string parameter) =>
+            text is null || bool.TryParse(text, out _) ? text : throw new ArgumentException("Expected true or false.", parameter);
+        return this with
+        {
+            InvariantProperty = Checked(invariant, nameof(invariant)),
+            PredefinedProperty = Checked(predefined, nameof(predefined))
+        };
+    }
 
     internal bool IsInvariant => InvariantGlobalization == true;
     internal bool RestrictCultures => PredefinedCulturesOnly ?? IsInvariant;

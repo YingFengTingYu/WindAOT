@@ -24,7 +24,7 @@ static class Program
             _ => throw new InvalidOperationException("Expected a string property")
         };
         Console.WriteLine(name + "=" + value);
-        if (present != (before != null) || enabled != (value == "true"))
+        if (present != (before != null) || enabled != (before != null && bool.Parse(value)))
             throw new InvalidOperationException("Switch does not match its backing property");
         AppContext.SetSwitch(name, !enabled);
         if (!AppContext.TryGetSwitch(name, out bool changed) || changed == enabled ||

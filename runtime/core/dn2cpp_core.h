@@ -6339,6 +6339,7 @@ int32_t dn2cpp_str_lastindexofany(Dn2CppString* s, const char16_t* set, int32_t 
                                   int32_t start, int32_t count);
 Dn2CppString* dn2cpp_str_to_case(Dn2CppString* s, int32_t toUpper);
 uint32_t dn2cpp_supplementary_upper(uint32_t scalar);
+uint32_t dn2cpp_desktop_supplementary_case(uint32_t scalar, int32_t upper, uint32_t fallback);
 char16_t dn2cpp_char_case_culture(char16_t c, int32_t toUpper, Dn2CppString* name);
 Dn2CppString* dn2cpp_str_to_case_culture(Dn2CppString* s, int32_t toUpper, Dn2CppString* name);
 int32_t dn2cpp_span_case_culture(const char16_t* src, int32_t srcLen, char16_t* dst,
@@ -9854,6 +9855,10 @@ void dn2cpp_nfi_set_currency_group(Dn2CppNumberFormatInfo* n, Dn2CppString* valu
 // .NET reports (dn2cpp_nfi_invariant is the CultureInfo singleton). The two
 // format identically; only the recovered managed identity differs.
 const Dn2CppNumberFormatInfo* dn2cpp_nfi_invariant_info();
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
+extern int32_t (*dn2cpp_culture_lcid_from_name)(Dn2CppString*);
+extern Dn2CppString* (*dn2cpp_culture_name_from_lcid)(int32_t);
+#endif
 #if defined(DN2CPP_INVARIANT_GLOBALIZATION) && !defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
 // Supplied by the generated image using the CoreLib name validator and normalizer.
 extern Dn2CppString* (*dn2cpp_normalize_invariant_culture_name)(Dn2CppString*, bool*);

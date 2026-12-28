@@ -303,6 +303,11 @@ static Dn2CppString* dn2cpp_culture_lower_ascii(Dn2CppString* name)
 }
 
 #ifndef DN2CPP_INVARIANT_GLOBALIZATION
+// These CoreLib helpers are registered only when the program uses LCIDs.
+// They supply identifiers beyond the subset with local number formatting.
+int32_t (*dn2cpp_culture_lcid_from_name)(Dn2CppString*) = nullptr;
+Dn2CppString* (*dn2cpp_culture_name_from_lcid)(int32_t) = nullptr;
+
 // ===== The named-culture table ==============================================
 //
 // WHAT EARNS A ROW. A culture is here iff it can be a HOST locale on a platform
@@ -1878,6 +1883,8 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_resolve_name(
     }
     else if (const Dn2CppCultureRow* metadata = dn2cpp_culture_find_metadata_row(publicName))
         lcid = metadata->lcid;
+    if (lcid == 4096 && canonical->length != 0 && dn2cpp_culture_lcid_from_name != nullptr)
+        lcid = dn2cpp_culture_lcid_from_name(canonical);
     const Dn2CppCultureRow* row = dn2cpp_culture_find_format_row(canonical);
     const Dn2CppCultureFallbackEntry* fallback = row == nullptr
         ? dn2cpp_culture_fallback_entry(canonical, &request) : nullptr;
@@ -2027,6 +2034,15 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_by_lcid(int32_t lcid)
     if (lcid == 4 || lcid == 31748)
         data = dn2cpp_culture_by_name(dn2cpp_lit16(lcid == 4 ? u"zh-CHS" : u"zh-CHT"), false, false);
 #endif
+    // Resolve an unknown identifier before taking the publication lock.
+    // Reusing the name path preserves aliasing, display data and the
+    // effective predefined-only policy. Invalid names surface as bad LCIDs.
+    if (data == nullptr && dn2cpp_culture_name_from_lcid != nullptr)
+    {
+        auto* name = dn2cpp_culture_name_from_lcid(lcid);
+        if (name != nullptr && name->length > 0)
+            data = dn2cpp_culture_resolve_name(name, false, false, false);
+    }
     if (data == nullptr)
         return nullptr;
 #endif
