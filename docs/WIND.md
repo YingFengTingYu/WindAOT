@@ -50,8 +50,8 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 在 Windows x64 上可以用 .NET 11 SDK 的 NativeAOT 发布编译器。使用不同的空目录保存两种发布结果。示例假定已安装 Visual Studio C++ 组件。
 
 ```powershell
-dotnet publish src/WindAOT -c Release -o artifacts/managed
-dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -o artifacts/native-host
+dotnet publish src/WindAOT -c Release -p:DebugType=None -p:DebugSymbols=false -o artifacts/managed
+dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType=None -p:DebugSymbols=false -o artifacts/native-host
 ./artifacts/native-host/windaot.exe --version
 ./evaluation/CheckBootstrap.ps1 -Managed artifacts/managed -Candidate artifacts/native-host -Out artifacts/comparison -IncludeNoILDiet
 ```
@@ -61,6 +61,26 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -o artifacts
 原生宿主发布时将 Cecil 的外部调试符号读取开关固定为 ILDiet 实际使用的关闭状态。`NativeHost.Substitutions.xml` 只传给编译 WindAOT 自身的官方编译器。应用程序集仍按正常规则分析。清单、检查报告和闭包摘要使用显式 JSON 写入。
 
 [CheckBootstrap.ps1](../evaluation/CheckBootstrap.ps1) 对比版本、帮助、错误退出、检查报告及完整 C++ 导出，包括逐项重算项目校验和。默认构建一次小型输入，也可用 `-InputAssembly` 指向现有 DLL。若宿主、框架补丁版本或编译输入不一致，先看 `comparison.json` 中的版本和差异路径。比较时要给两种宿主提供相同的辅助 DLL 和模板。此脚本只检查转换结果，原生程序仍需编译和运行验证。
+
+### 自举和 Windows 工具包
+
+使用同一份源码和相同的 .NET 11 SDK 发布上述两个目录。配套生成的 `Dn*.dll`、运行库压缩包和模板需要逐字节一致。使用自定义中间目录时请保持路径一致，或在两次发布中都加上 `-p:DebugType=None -p:DebugSymbols=false`，避免符号路径造成差异。
+
+配置好 x64 的 C++ 工具链和 Ninja 后，在开发者 PowerShell 运行以下命令。请为两轮导出、构建和测试准备新目录。
+
+```powershell
+./evaluation/BootstrapWind.ps1 -Seed artifacts/native-host -Managed artifacts/managed -Out artifacts/self -Jobs 2
+./evaluation/CheckBootstrap.ps1 -Managed artifacts/managed -Candidate artifacts/self/native -Out artifacts/self-comparison -IncludeNoILDiet
+```
+
+[自举脚本](../evaluation/BootstrapWind.ps1) 先用官方 NativeAOT 编出的转换器导出 `windaot.dll`，用 CMake 构建新的转换器，再通过新程序导出同一份 IL。脚本比较两份项目的文件集合、实际文件哈希和完整清单。结果写入 `bootstrap.json`，可直接使用的自举工具位于 `native/`。默认从源码编译运行库。若传入 `-RuntimeExport`，请使用与工具及其 Invariant 配置匹配的运行库。
+
+[打包脚本](../evaluation/PackWind.ps1) 在 Windows x64 上接受托管入口 DLL 或独立原生 EXE。托管发布目录内也有 EXE 启动器，打包托管版时请传 DLL。独立原生版文件名以 `-win-x64-native.zip` 结尾。可从与工具版本对应的干净 Git 检出目录额外导出源码。
+
+```powershell
+./evaluation/PackWind.ps1 -Tool artifacts/managed/windaot.dll -Out artifacts/dist-managed -IncludeSource
+./evaluation/PackWind.ps1 -Tool artifacts/self/native/windaot.exe -Out artifacts/dist-native
+```
 
 ### 进程内裁剪
 

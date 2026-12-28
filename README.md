@@ -30,6 +30,7 @@ pwsh -NoProfile -File artifacts/cpp/Build.ps1 -Arch x64 -Jobs 2
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
 
 - [命令行、诊断和跨平台构建](docs/WIND.md)
-- [Windows 回归脚本](evaluation/CheckRuntime.ps1)
+- [原生编译器发布、自举与打包](docs/WIND.md#原生编译器与托管版对照)
+- [Windows 多架构验证](evaluation/CheckWindowsTargets.ps1) 与 [运行时回归](evaluation/CheckRuntime.ps1)
 - [上游 dn2cpp 项目](https://github.com/takuma-komatsu/dn2cpp)
 - [旧版 WindAOT 0.2 系列](https://github.com/YingFengTingYu/WindAOT/tree/legacy)
