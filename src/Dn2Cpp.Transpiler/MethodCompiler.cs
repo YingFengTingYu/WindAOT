@@ -3647,6 +3647,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
                 if (TryThreadPoolIdentityRead(fld)) break;
+                if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 // A field declared on System.Exception (an intrinsic type with no emitted
                 // struct) maps onto the Dn2CppExceptionObject prefix — a get_Message
@@ -3694,6 +3695,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Stfld:
             {
                 var (cls, fld) = ResolveField(insn.Token, op);
+                if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 if (IsExceptionBaseField(cls))
                 {
@@ -3769,6 +3771,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (TryEmitVectorHalfField(insn.Token, wantAddress: true))
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
+                if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 EmitLayoutFieldAddress(cls, fld);
                 break;

@@ -106,24 +106,6 @@ internal sealed partial class MethodCompiler
             case InterceptEmitArm.ComparerDefault:
                 EmitComparerDefault(callee);
                 return true;
-            case InterceptEmitArm.ExecutionContextCaptureNull:
-            {
-                for (int i = callee.Signature.ParameterTypes.Length - 1; i >= 0; i--)
-                    Pop();
-                if (callee.Signature.ReturnType is { Kind: TypeKind.Class, Class: { } ecCls })
-                    _c.NoteReferencedType(ecCls);
-                string ecT = CppTypes.Of(callee.Signature.ReturnType);
-                Push(StackKind.Ref, ecT, $"({ecT})nullptr");
-                return true;
-            }
-            case InterceptEmitArm.ExecutionContextRunDirect:
-            {
-                var state = Pop();
-                var callback = Pop();
-                Pop(); // ExecutionContext
-                Emit($"dn2cpp_paramthread_invoke({Cast(callback, "Dn2CppObject*")}, {Cast(state, "Dn2CppObject*")});");
-                return true;
-            }
             case InterceptEmitArm.TypeAttributeFlags:
                 EmitTypeAttributeFlags(callee);
                 return true;
@@ -200,25 +182,6 @@ internal sealed partial class MethodCompiler
                 // where it was).
                 EmitIntrinsic(declType!, name, mr?.DecodeMethodSignature(_c.SigProvider, null) ?? sig());
                 return true;
-            case InterceptEmitArm.ExecutionContextCaptureNull:
-            {
-                var callSig = sig();
-                for (int i = callSig.ParameterTypes.Length - 1; i >= 0; i--)
-                    Pop();
-                if (callSig.ReturnType is { Kind: TypeKind.Class, Class: { } ecCls })
-                    _c.NoteReferencedType(ecCls);
-                string ecT = CppTypes.Of(callSig.ReturnType);
-                Push(StackKind.Ref, ecT, $"({ecT})nullptr");
-                return true;
-            }
-            case InterceptEmitArm.ExecutionContextRunDirect:
-            {
-                var state = Pop();
-                var callback = Pop();
-                Pop(); // ExecutionContext
-                Emit($"dn2cpp_paramthread_invoke({Cast(callback, "Dn2CppObject*")}, {Cast(state, "Dn2CppObject*")});");
-                return true;
-            }
             case InterceptEmitArm.GcFamily:
                 switch (name)
                 {
@@ -722,13 +685,7 @@ internal sealed partial class MethodCompiler
                 // CoreIntrinsics.ConstFoldedStringCall.
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdConstFoldedStringCall, callee))
                     return;
-                // SerializationInfo.ThrowIfDeserializationInProgress guards state
-                // mutation during a BinaryFormatter deserialization; dn2cpp has no
-                // runtime deserialization, so both static overloads are a no-op. The
-                // real body pulls AsyncLocal<bool> -> ExecutionContext.GetLocalValue ->
-                // Thread internals (intrinsic-modeled, no transpiled struct). Reached
-                // from FileStreamHelpers.SerializationGuard on the real file-I/O path.
-                // The edge is cut in Compilation.ResolveCallTarget.
+                // The BinaryFormatter deserializer is unavailable in this runtime.
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdDeserializationGuard, callee))
                     return;
                 // The System.Environment OVERLOADS a dn2cpp_env_* / _process_path /
@@ -780,19 +737,6 @@ internal sealed partial class MethodCompiler
                 // slot use). Same predicate as the reachability cut (ResolveCallTarget), so the two
                 // askers cannot disagree.
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdComparerCompare, callee))
-                    return;
-                // ExecutionContext.Capture() reached intra-corelib (MethodDef) — the
-                // thread-pool work-item schedulers (ThreadPoolValueTaskSource.
-                // QueueToThreadPool) stash the captured context to flow it into
-                // Execute. dn2cpp models no ExecutionContext flow across a pool hop,
-                // so Capture lowers to the null "nothing to flow" encoding every
-                // consumer already handles (the null/IsDefault fast arms). Its real
-                // body reads Thread._executionContext on the intrinsic Thread model
-                // (no transpiled struct). The edge is cut in
-                // Compilation.ResolveCallTarget.
-                if (TryEmitMethodDefIntercept(CoreIntrinsics.MdExecutionContextCapture, callee))
-                    return;
-                if (TryEmitMethodDefIntercept(CoreIntrinsics.MdExecutionContextRun, callee))
                     return;
                 // SynchronizationContext's thread-slot statics reached intra-corelib
                 // (MethodDef): Current reads / SetSynchronizationContext writes the
@@ -1202,10 +1146,6 @@ internal sealed partial class MethodCompiler
                 // SynchronizationContext.get_Current / SetSynchronizationContext — the
                 // per-thread runtime slot, same as the MethodDef intercept above.
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrSyncContextSlot, mr, mrParent, mrName, Sig))
-                    return;
-                if (TryEmitMemberRefIntercept(CoreIntrinsics.MrExecutionContextCapture, mr, mrParent, mrName, Sig))
-                    return;
-                if (TryEmitMemberRefIntercept(CoreIntrinsics.MrExecutionContextRun, mr, mrParent, mrName, Sig))
                     return;
                 // NativeMemory's C-heap wrappers / memset / memmove; the real bodies are
                 // InternalCall / P-Invoke into the unmanaged allocator.

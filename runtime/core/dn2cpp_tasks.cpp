@@ -309,10 +309,71 @@ Dn2CppObject* dn2cpp_taskscheduler_current()
     return dn2cpp_taskscheduler_default();
 }
 
+// CoreLib owns the immutable AsyncLocal map. Each dispatch stores one
+// managed reference. Only CoreLib decides whether flow is suppressed.
+static const Dn2CppExecutionContextCallbacks* g_execution_callbacks = nullptr;
+static Dn2CppObject* dn2cpp_execution_current();
+
+void dn2cpp_set_execution_context_callbacks(const Dn2CppExecutionContextCallbacks* callbacks)
+{
+    g_execution_callbacks = callbacks;
+}
+
+Dn2CppObject* dn2cpp_execution_capture()
+{
+    return g_execution_callbacks ? g_execution_callbacks->capture() : nullptr;
+}
+
+static void dn2cpp_execution_restore(Dn2CppObject* context)
+{
+    if (g_execution_callbacks != nullptr && context != dn2cpp_execution_current())
+        g_execution_callbacks->restore(context);
+}
+
+Dn2CppExecutionScope::Dn2CppExecutionScope()
+    : previous(dn2cpp_execution_current()), synchronization(dn2cpp_sync_ctx_get()), post(dn2cpp_sync_ctx_get_post()) {}
+
+Dn2CppExecutionScope::Dn2CppExecutionScope(Dn2CppObject* context) : Dn2CppExecutionScope()
+{
+    dn2cpp_execution_restore(context);
+}
+
+Dn2CppExecutionScope::~Dn2CppExecutionScope()
+{
+    if (synchronization != dn2cpp_sync_ctx_get()) dn2cpp_sync_ctx_restore(synchronization, post);
+    dn2cpp_execution_restore(previous);
+}
+
+struct Dn2CppExecutionWork : Dn2CppObject
+{
+    Dn2CppObject* context;
+    Dn2CppExecutionContinuation target;
+};
+
+static void dn2cpp_execution_resume(void* state)
+{
+    auto* work = static_cast<Dn2CppExecutionWork*>(state);
+    Dn2CppExecutionScope scope(work->context);
+    work->target.invoke(work->target.state);
+}
+
+Dn2CppExecutionContinuation dn2cpp_execution_continuation(void (*invoke)(void*), void* state)
+{
+    if (g_execution_callbacks == nullptr) return {invoke, state};
+    auto* work = static_cast<Dn2CppExecutionWork*>(dn2cpp_alloc(sizeof(Dn2CppExecutionWork)));
+    work->type = &dn2cpp_object_type;
+    work->target.invoke = invoke;
+    dn2cpp_gc_store_ref(&work->target.state, state);
+    dn2cpp_gc_store_ref(&work->context, dn2cpp_execution_capture());
+    return {&dn2cpp_execution_resume, work};
+}
+
 template<class Fn>
 static auto dn2cpp_task_invoke_as(Dn2CppTask* task, Fn&& invoke) -> decltype(invoke())
 {
     Dn2CppTaskDelegateScope scope(task, task != nullptr ? task->scheduler.load(std::memory_order_acquire) : nullptr);
+    if (task == nullptr) return invoke();
+    Dn2CppExecutionScope context(task->executionContext);
     return invoke();
 }
 
@@ -1688,8 +1749,14 @@ static void dn2cpp_post_await(void* state)
     dn2cpp_invoke_captured_await(static_cast<Dn2CppCapturedAwait*>(state), true);
 }
 
-void dn2cpp_async_yield_on_completed(void (*fn)(void*), void* state, bool reraise, Dn2CppTask* asyncTask)
+void dn2cpp_async_yield_on_completed(void (*fn)(void*), void* state, bool reraise, Dn2CppTask* asyncTask, bool flow)
 {
+    if (flow)
+    {
+        auto resume = dn2cpp_execution_continuation(fn, state);
+        fn = resume.invoke;
+        state = resume.state;
+    }
     if (auto* work = dn2cpp_capture_await(fn, state))
         dn2cpp_invoke_captured_await(work, reraise, asyncTask);
     else
@@ -2116,7 +2183,8 @@ void dn2cpp_async_await_on_completed(Dn2CppTask* t, void (*fn)(void*), void* sta
             return;
         }
     }
-    dn2cpp_task_on_completed(t, fn, state, captureContext, postToContext, poolIfReady);
+    auto resume = dn2cpp_execution_continuation(fn, state);
+    dn2cpp_task_on_completed(t, resume.invoke, resume.state, captureContext, postToContext, poolIfReady);
 }
 
 // Internal join notifications run outside g_task_mtx, both for settled inputs and
@@ -2170,29 +2238,33 @@ static void dn2cpp_action_continuation(void* state)
 }
 
 void dn2cpp_configured_task_on_completed(const Dn2CppConfiguredTaskAwaiter* awaiter,
-    Dn2CppObject* continuation)
+    Dn2CppObject* continuation, bool flow)
 {
     if (continuation == nullptr)
         dn2cpp_throw_argument_null_param("continuation");
-    dn2cpp_task_on_completed(dn2cpp_null_check(awaiter->task), &dn2cpp_action_continuation,
-        continuation, awaiter->captures_context(), true, awaiter->forces_yield());
+    auto resume = flow ? dn2cpp_execution_continuation(&dn2cpp_action_continuation, continuation)
+        : Dn2CppExecutionContinuation{&dn2cpp_action_continuation, continuation};
+    dn2cpp_task_on_completed(dn2cpp_null_check(awaiter->task), resume.invoke,
+        resume.state, awaiter->captures_context(), true, awaiter->forces_yield());
 }
 
 // Register a System.Action to run when the task completes — the runtime side of a
 // user awaiter's TaskAwaiter.OnCompleted(Action) and of the Action-over-MoveNext
 // continuation a custom suspending awaitable's await synthesizes.
-void dn2cpp_task_on_completed_action(Dn2CppTask* t, Dn2CppObject* action, bool captureContext, bool postToContext)
+void dn2cpp_task_on_completed_action(Dn2CppTask* t, Dn2CppObject* action, bool captureContext, bool postToContext, bool flow)
 {
     if (postToContext && action == nullptr)
         dn2cpp_throw_argument_null_param("continuation");
-    dn2cpp_task_on_completed(t, &dn2cpp_action_continuation, action, captureContext, postToContext);
+    auto resume = flow ? dn2cpp_execution_continuation(&dn2cpp_action_continuation, action)
+        : Dn2CppExecutionContinuation{&dn2cpp_action_continuation, action};
+    dn2cpp_task_on_completed(t, resume.invoke, resume.state, captureContext, postToContext);
 }
 
-void dn2cpp_sched_post_action(Dn2CppObject* action)
+void dn2cpp_sched_post_action(Dn2CppObject* action, bool flow)
 {
     if (action == nullptr)
         dn2cpp_throw_argument_null_param("continuation");
-    dn2cpp_async_yield_on_completed(&dn2cpp_action_continuation, action, false);
+    dn2cpp_async_yield_on_completed(&dn2cpp_action_continuation, action, false, nullptr, flow);
 }
 
 // The immutable wall deadline counts time spent running other work before
@@ -3868,6 +3940,7 @@ void dn2cpp_tcs_set_from_task(Dn2CppTaskCompletionSource* source, Dn2CppTask* co
 // dn2cpp_cts_unregister detach the node without the caller re-supplying it.
 struct Dn2CppCancelReg
 {
+    Dn2CppObject* executionContext;
     Dn2CppCancelSource* source;  // owning source (for unregister)
     Dn2CppTask* task;            // non-null: a pending task to transition to CANCELED
     bool delay;                // only Delay cancellation adds RunContinuationsAsynchronously
@@ -4009,6 +4082,7 @@ Dn2CppCancelSource* dn2cpp_cts_canceled()
 // invoking frame keep it reachable during Send, including across a thread hop.
 struct Dn2CppCancelSend : Dn2CppObject
 {
+    Dn2CppObject* executionContext;
     Dn2CppObject* context;
     Dn2CppObject* callback;
     Dn2CppObject* state;
@@ -4031,8 +4105,16 @@ static void dn2cpp_cts_sent(Dn2CppObject* target, Dn2CppObject* state)
         std::lock_guard<std::mutex> lk(g_cts_mtx);
         send->executor = std::this_thread::get_id();
     }
-    if (send->stateful) dn2cpp_paramthread_invoke(send->callback, send->state);
-    else dn2cpp_action_invoke(send->callback);
+    auto invoke = [send] {
+        if (send->stateful) dn2cpp_paramthread_invoke(send->callback, send->state);
+        else dn2cpp_action_invoke(send->callback);
+    };
+    if (send->executionContext != nullptr)
+    {
+        Dn2CppExecutionScope context(send->executionContext);
+        invoke();
+    }
+    else invoke();
 }
 
 static void dn2cpp_cts_dispatch_send(Dn2CppCancelReg* reg)
@@ -4191,17 +4273,19 @@ static void dn2cpp_cts_dispatch(Dn2CppCancelSource* src, bool throwOnFirstExcept
             }
             else if (r->send)
                 dn2cpp_cts_dispatch_send(r);
-            else if (r->callback != nullptr)
+            else if (invocation.registration != nullptr)
             {
-                dn2cpp_action_invoke(r->callback);
-            }
-            else if (r->stateCallback != nullptr)
-            {
-                dn2cpp_paramthread_invoke(r->stateCallback, r->state);
-            }
-            else if (r->tokenCallback != nullptr)
-            {
-                dn2cpp_tokenthread_invoke(r->tokenCallback, r->state, Dn2CppCancelToken{ src });
+                auto invoke = [r, src] {
+                    if (r->callback != nullptr) dn2cpp_action_invoke(r->callback);
+                    else if (r->stateCallback != nullptr) dn2cpp_paramthread_invoke(r->stateCallback, r->state);
+                    else dn2cpp_tokenthread_invoke(r->tokenCallback, r->state, Dn2CppCancelToken{ src });
+                };
+                if (r->executionContext != nullptr)
+                {
+                    Dn2CppExecutionScope context(r->executionContext);
+                    invoke();
+                }
+                else invoke();
             }
             else if (r->child != nullptr)
             {
@@ -4336,6 +4420,7 @@ Dn2CppCancelReg* dn2cpp_cts_register(Dn2CppCancelSource* src, Dn2CppObject* call
         return nullptr;
     // Allocate the node before locking so the critical section is just a few stores.
     auto* r = static_cast<Dn2CppCancelReg*>(dn2cpp_alloc(sizeof(Dn2CppCancelReg)));
+    dn2cpp_gc_store_ref(&r->executionContext, dn2cpp_execution_capture());
     r->source = src;
     r->task = nullptr;
     r->delay = false;
@@ -4362,11 +4447,12 @@ Dn2CppCancelReg* dn2cpp_cts_register(Dn2CppCancelSource* src, Dn2CppObject* call
 // sibling of dn2cpp_cts_register. Same LIFO/already-canceled discipline; the only
 // difference is the node fires callback(state) — through the one-arg invoker — rather
 // than a no-arg Action.
-Dn2CppCancelReg* dn2cpp_cts_register_state(Dn2CppCancelSource* src, Dn2CppObject* callback, Dn2CppObject* state)
+Dn2CppCancelReg* dn2cpp_cts_register_state(Dn2CppCancelSource* src, Dn2CppObject* callback, Dn2CppObject* state, bool flow)
 {
     if (src == nullptr)
         return nullptr;
     auto* r = static_cast<Dn2CppCancelReg*>(dn2cpp_alloc(sizeof(Dn2CppCancelReg)));
+    dn2cpp_gc_store_ref(&r->executionContext, flow ? dn2cpp_execution_capture() : nullptr);
     r->source = src;
     r->task = nullptr;
     r->delay = false;
@@ -4397,6 +4483,7 @@ Dn2CppCancelReg* dn2cpp_cts_register_sync_v1(Dn2CppCancelSource* src, Dn2CppObje
     auto* send = new (dn2cpp_alloc(sizeof(Dn2CppCancelSend))) Dn2CppCancelSend();
     send->type = &dn2cpp_object_type;
     dn2cpp_gc_store_ref(&send->context, context);
+    dn2cpp_gc_store_ref(&send->executionContext, dn2cpp_execution_capture());
     dn2cpp_gc_store_ref(&send->callback, callback);
     dn2cpp_gc_store_ref(&send->state, state);
     send->stateful = stateful;
@@ -4431,20 +4518,15 @@ void dn2cpp_tokenthread_invoke(Dn2CppObject* del, Dn2CppObject* arg, Dn2CppCance
         dg->target, arg, tok);
 }
 
-// CancellationToken.Register/UnsafeRegister(Action<object, CancellationToken> callback,
-// object state): the sibling of dn2cpp_cts_register_state whose node fires
-// callback(state, token) — the token being this very source's, which is what .NET hands
-// the callback. Same LIFO/already-canceled discipline as its two siblings; the ONLY
-// difference between Register and UnsafeRegister is whether the ExecutionContext is
-// captured and flowed, and dn2cpp flows none (ExecutionContext.Capture lowers to the null
-// "nothing to flow" encoding — CoreIntrinsics.MdExecutionContextCapture), so both spellings
-// land here and the pair cannot drift.
+// The token overload uses the same claim and cancellation rules as the
+// state-only overload and supplies the source token as its second argument.
 Dn2CppCancelReg* dn2cpp_cts_register_state_token(Dn2CppCancelSource* src, Dn2CppObject* callback,
-                                                 Dn2CppObject* state)
+                                                 Dn2CppObject* state, bool flow)
 {
     if (src == nullptr)
         return nullptr;
     auto* r = static_cast<Dn2CppCancelReg*>(dn2cpp_alloc(sizeof(Dn2CppCancelReg)));
+    dn2cpp_gc_store_ref(&r->executionContext, flow ? dn2cpp_execution_capture() : nullptr);
     r->source = src;
     r->task = nullptr;
     r->delay = false;
@@ -4758,6 +4840,7 @@ void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
                     // Keep that state without keeping the user objects alive.
                     auto* send = static_cast<Dn2CppCancelSend*>(registration->state);
                     dn2cpp_gc_store_ref(&send->context, static_cast<Dn2CppObject*>(nullptr));
+                    dn2cpp_gc_store_ref(&send->executionContext, static_cast<Dn2CppObject*>(nullptr));
                     dn2cpp_gc_store_ref(&send->callback, static_cast<Dn2CppObject*>(nullptr));
                     dn2cpp_gc_store_ref(&send->state, static_cast<Dn2CppObject*>(nullptr));
                 }
@@ -5317,7 +5400,7 @@ int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSour
     {
         static Dn2CppDelegate wake{{&dn2cpp_object_type}, nullptr,
             reinterpret_cast<void*>(&dn2cpp_wait_any_canceled), nullptr, nullptr, nullptr, nullptr, false};
-        scope.registration = dn2cpp_cts_register_state(source, &wake, join);
+        scope.registration = dn2cpp_cts_register_state(source, &wake, join, false);
     }
     bool wall = ms > 0 || source != nullptr;
     for (int32_t i = 0; i < tasks->length && join->status == DN2CPP_TASK_PENDING; ++i)
@@ -5462,6 +5545,7 @@ enum class Dn2CppThreadLife : int32_t { Unstarted, Running, PoolWorker, Stopped 
 
 struct Dn2CppThread : Dn2CppObject
 {
+    Dn2CppObject* executionContext = nullptr;
     Dn2CppObject* start;   // ThreadStart (no-arg) / ParameterizedThreadStart (object) delegate
     Dn2CppObject* arg;     // Start(object) payload — held here so the GC keeps it alive
     void* handle;          // std::thread* (native heap; not a GC pointer)
@@ -5492,6 +5576,27 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t)
 static std::atomic<int> g_next_thread_id{2}; // main thread is id 1
 static thread_local Dn2CppThread* g_current_thread = nullptr;
 static std::mutex& g_thread_start_mtx = dn2cpp_never_destroyed<std::mutex>();
+
+static Dn2CppObject* dn2cpp_execution_current()
+{
+    return g_current_thread != nullptr ? g_current_thread->executionContext : nullptr;
+}
+
+Dn2CppObject* dn2cpp_thread_execution_context(Dn2CppThread* thread)
+{
+    return dn2cpp_null_check(thread)->executionContext;
+}
+
+void dn2cpp_thread_set_execution_context(Dn2CppThread* thread, Dn2CppObject* context)
+{
+    dn2cpp_gc_store_ref(&dn2cpp_null_check(thread)->executionContext, context);
+}
+
+void dn2cpp_require_current_thread(Dn2CppThread* thread)
+{
+    if (dn2cpp_null_check(thread) != dn2cpp_thread_current())
+        dn2cpp_throw_platform_not_supported("SynchronizationContext belongs to the current thread");
+}
 
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
 {
@@ -5662,6 +5767,9 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
 #endif
         }
 #endif
+        Dn2CppObject* captured = t->executionContext;
+        dn2cpp_thread_set_execution_context(t, nullptr);
+        Dn2CppExecutionScope context(captured);
         if (t->parameterized)
             dn2cpp_paramthread_invoke(t->start, t->arg);
         else
@@ -5760,16 +5868,22 @@ static void dn2cpp_thread_claim_start(Dn2CppThread* t, bool withArg, Dn2CppObjec
         dn2cpp_throw_sr0(refusedAs, refusal);
 }
 
-void dn2cpp_thread_start(Dn2CppThread* t)
+static void dn2cpp_thread_start_core(Dn2CppThread* t, bool withArg, Dn2CppObject* arg, bool flow)
 {
-    dn2cpp_thread_claim_start(t, false, nullptr);
+    auto* captured = flow ? dn2cpp_execution_capture() : nullptr;
+    dn2cpp_thread_claim_start(t, withArg, arg);
+    dn2cpp_thread_set_execution_context(t, captured);
     dn2cpp_thread_spawn(t);
 }
 
-void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg)
+void dn2cpp_thread_start(Dn2CppThread* t, bool flow)
 {
-    dn2cpp_thread_claim_start(t, true, arg);
-    dn2cpp_thread_spawn(t);
+    dn2cpp_thread_start_core(t, false, nullptr, flow);
+}
+
+void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg, bool flow)
+{
+    dn2cpp_thread_start_core(t, true, arg, flow);
 }
 
 static Dn2CppThreadSync* dn2cpp_thread_started_sync(Dn2CppThread* t)
@@ -5928,7 +6042,10 @@ void dn2cpp_thread_materialize_main()
 void dn2cpp_thread_materialized_exit()
 {
     if (g_current_thread != nullptr && g_current_thread->start == nullptr)
+    {
+        dn2cpp_thread_set_execution_context(g_current_thread, nullptr);
         dn2cpp_thread_signal_done(g_current_thread);
+    }
 }
 
 Dn2CppThread* dn2cpp_thread_current()
@@ -5989,6 +6106,7 @@ struct Dn2CppPoolNode
     Dn2CppObject* del;   // the delegate: Task.Run lambda / WaitCallback (possibly multicast)
     Dn2CppObject* state; // fire-and-forget: the WaitCallback state argument (else null)
     Dn2CppCancelSource* cancellationSource; // scheduling token for an unwrap operation
+    Dn2CppObject* executionContext;        // safe ThreadPool.QueueUserWorkItem
     Dn2CppPoolNode* next;
 };
 
@@ -6191,6 +6309,7 @@ static void dn2cpp_pool_run_unwrap(Dn2CppTask* proxy, Dn2CppObject* del)
         // The hidden Task.Run owner denies child attachment.
         Dn2CppTaskDelegateScope scope(nullptr);
         scope.hiddenId = -1;
+        Dn2CppExecutionScope context(proxy->executionContext);
         inner = dn2cpp_pool_inner_chain(del);
     }
     catch (const Dn2CppException& e)
@@ -6357,6 +6476,7 @@ static void dn2cpp_pool_worker()
             // unreachable on that path, and correctly so.
             try
             {
+                Dn2CppExecutionScope context(it.node->executionContext);
                 dn2cpp_paramthread_invoke(it.node->del, it.node->state);
             }
             catch (const Dn2CppException& exception)
@@ -6601,6 +6721,7 @@ static Dn2CppTask* dn2cpp_scheduled_task(int32_t options, Dn2CppCancelSource* so
     if (dispatch.taskType != nullptr)
         dn2cpp_task_stamp(task, dispatch.taskType);
     task->startKind = DN2CPP_TASK_ORIGIN_SCHEDULED;
+    dn2cpp_gc_store_ref(&task->executionContext, dn2cpp_execution_capture());
     task->execution = DN2CPP_TASK_SCHEDULED;
     dn2cpp_gc_store_ref(&task->scheduler, dispatch.scheduler != nullptr ? dispatch.scheduler : dn2cpp_taskscheduler_default());
     return task;
@@ -6658,6 +6779,7 @@ static Dn2CppTask* dn2cpp_pool_submit_unwrap(Dn2CppObject* del, Dn2CppCancelSour
     if (source != nullptr && dn2cpp_cts_is_cancelled(source))
         return dn2cpp_task_from_canceled(source);
     Dn2CppTask* t = dn2cpp_task_alloc();
+    dn2cpp_gc_store_ref(&t->executionContext, dn2cpp_execution_capture());
     auto* node = dn2cpp_pool_task_node(t, del, nullptr);
     dn2cpp_gc_store_ref(&node->cancellationSource, source);
     dn2cpp_pool_publish(node, Dn2CppPoolSubmission::Unwrap);
@@ -6886,6 +7008,7 @@ static Dn2CppTask* dn2cpp_task_cold(Dn2CppObject* del, Dn2CppObject* state,
     dn2cpp_task_require_delegate(del, "action");
     Dn2CppTask* t = dn2cpp_task_alloc(options, source);
     t->startKind = DN2CPP_TASK_ORIGIN_COLD;
+    dn2cpp_gc_store_ref(&t->executionContext, dn2cpp_execution_capture());
     dn2cpp_gc_store_ref(&t->asyncState, state);
     if (source != nullptr && dn2cpp_cts_is_cancelled(source))
     {
@@ -7090,6 +7213,7 @@ static void dn2cpp_task_invoke_cold(Dn2CppTask* t, Dn2CppTaskCold* c)
     Dn2CppObject* exception = nullptr;
     try
     {
+        Dn2CppExecutionScope context(t->executionContext);
         result = c->invoke2 != nullptr ? c->invoke2(c->del, c->state) : c->invoke(c->del);
     }
     catch (const Dn2CppException& e)
@@ -7414,6 +7538,7 @@ static void dn2cpp_cont_with_unlink_locked(Dn2CppTask* task)
 // delegate there as well, without clearing the continuation task's public state.
 static void dn2cpp_task_release_action_locked(Dn2CppTask* t)
 {
+    dn2cpp_gc_store_ref(&t->executionContext, static_cast<Dn2CppObject*>(nullptr));
     dn2cpp_gc_store_ref(&t->cold, static_cast<Dn2CppTaskCold*>(nullptr));
     if (t->startKind == DN2CPP_TASK_ORIGIN_CONTINUATION && t->workerKeepAlive != nullptr)
     {
@@ -7614,6 +7739,7 @@ Dn2CppTask* dn2cpp_task_continue_with(Dn2CppTask* t, Dn2CppObject* del, Dn2CppOb
     dn2cpp_null_check(t);
     Dn2CppTask* ct = dn2cpp_task_alloc(options, source);
     ct->startKind = DN2CPP_TASK_ORIGIN_CONTINUATION;
+    dn2cpp_gc_store_ref(&ct->executionContext, dn2cpp_execution_capture());
     dn2cpp_gc_store_ref(&ct->asyncState, state);
     auto* c = static_cast<Dn2CppContWith*>(dn2cpp_alloc(sizeof(Dn2CppContWith)));
     dn2cpp_gc_store_ref(&c->antecedent, t);
@@ -7634,6 +7760,7 @@ Dn2CppTask* dn2cpp_task_continue_with_state_result(Dn2CppTask* t, Dn2CppObject* 
     dn2cpp_null_check(t);
     Dn2CppTask* task = dn2cpp_task_alloc(options, source);
     task->startKind = DN2CPP_TASK_ORIGIN_CONTINUATION;
+    dn2cpp_gc_store_ref(&task->executionContext, dn2cpp_execution_capture());
     dn2cpp_gc_store_ref(&task->asyncState, state);
     auto* continuation = static_cast<Dn2CppContWith*>(dn2cpp_alloc(sizeof(Dn2CppContWith)));
     dn2cpp_gc_store_ref(&continuation->antecedent, t);
@@ -7802,6 +7929,7 @@ Dn2CppTask* dn2cpp_task_continue_with_struct(Dn2CppTask* t, Dn2CppObject* del,
     dn2cpp_null_check(t);
     Dn2CppTask* ct = dn2cpp_task_alloc(options, source);
     ct->startKind = DN2CPP_TASK_ORIGIN_CONTINUATION;
+    dn2cpp_gc_store_ref(&ct->executionContext, dn2cpp_execution_capture());
     auto* c = static_cast<Dn2CppContWith*>(dn2cpp_alloc(sizeof(Dn2CppContWith)));
     dn2cpp_gc_store_ref(&c->antecedent, t);
     dn2cpp_gc_store_ref(&c->task, ct);
@@ -7828,11 +7956,13 @@ Dn2CppTask* dn2cpp_task_continue_with_struct(Dn2CppTask* t, Dn2CppObject* del,
 // carries the principal set and is woken when the counter hits zero. Named residue: an
 // item that never returns disarms the report for the rest of the process, as a
 // never-returning user thread does.
-int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state)
+int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state, bool flow)
 {
     if (callback == nullptr)
         dn2cpp_throw_argument_null_param("callBack");
+    Dn2CppObject* captured = flow ? dn2cpp_execution_capture() : nullptr;
     Dn2CppPoolNode* node = dn2cpp_pool_node_new(nullptr, callback, state);
+    dn2cpp_gc_store_ref(&node->executionContext, captured);
     dn2cpp_pool_publish(node, Dn2CppPoolSubmission::FireAndForget);
     return 1;
 }
@@ -8094,13 +8224,16 @@ void dn2cpp_vtask_on_completed_action(Dn2CppTask* t, Dn2CppObject* action,
     bool captureContext, bool flowExecutionContext)
 {
     if (!dn2cpp_vts_subscribe(t, &dn2cpp_action_continuation, action, captureContext, flowExecutionContext))
-        dn2cpp_task_on_completed_action(t, action, captureContext, true);
+        dn2cpp_task_on_completed_action(t, action, captureContext, true, flowExecutionContext);
 }
 
 void dn2cpp_vtask_await_on_completed(Dn2CppTask* t, void (*fn)(void*), void* state,
     bool captureContext, bool flowExecutionContext, bool reraise)
 {
     t = dn2cpp_vtask(t);
+    auto resume = dn2cpp_execution_continuation(fn, state);
+    fn = resume.invoke;
+    state = resume.state;
     try
     {
         if (dn2cpp_vts_subscribe(t, fn, state, captureContext, flowExecutionContext))

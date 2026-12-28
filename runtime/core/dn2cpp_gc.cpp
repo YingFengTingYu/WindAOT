@@ -709,6 +709,12 @@ void dn2cpp_sync_ctx_set(Dn2CppObject* ctx, const Dn2CppTypeInfo* baseType,
         : Dn2CppSyncContextPost{};
 }
 
+void dn2cpp_sync_ctx_restore(Dn2CppObject* context, Dn2CppSyncContextPost post)
+{
+    dn2cpp_sync_ctx_set(context);
+    t_sync_ctx_post = post;
+}
+
 // Thread exit: drop the slot with the thread, like the thread-static block —
 // .NET's Thread._synchronizationContext dies with its thread too.
 void dn2cpp_sync_ctx_release()

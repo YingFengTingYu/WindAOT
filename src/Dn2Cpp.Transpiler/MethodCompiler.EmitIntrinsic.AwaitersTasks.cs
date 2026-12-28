@@ -128,7 +128,7 @@ internal sealed partial class MethodCompiler
                 var owner = token.IsNil ? Method.Module : Comp.DeclaringDefinitionOf(Module, token)?.Module;
                 bool postToContext = owner?.AssemblyName == "System.Private.CoreLib";
                 Emit($"dn2cpp_task_on_completed_action(((Dn2CppTaskAwaiter*)({a.Expr}))->task, " +
-                     $"{Cast(cont, "Dn2CppObject*")}{(postToContext ? ", true, true" : "")});");
+                     $"{Cast(cont, "Dn2CppObject*")}, true, {(postToContext ? "true" : "false")}, {(name == "OnCompleted" ? "true" : "false")});");
                 return true;
             }
 
@@ -189,7 +189,7 @@ internal sealed partial class MethodCompiler
                 var cont = Pop(); // Action continuation
                 var a = Pop();
                 string awaiter = $"((Dn2CppConfiguredTaskAwaiter*)({a.Expr}))";
-                Emit($"dn2cpp_configured_task_on_completed({awaiter}, {Cast(cont, "Dn2CppObject*")});");
+                Emit($"dn2cpp_configured_task_on_completed({awaiter}, {Cast(cont, "Dn2CppObject*")}, {(name == "OnCompleted" ? "true" : "false")});");
                 return true;
             }
 
@@ -734,7 +734,7 @@ internal sealed partial class MethodCompiler
                 var t = Pop();     // ref this (CancellationToken value struct)
                 Push(StackKind.Ref, "Dn2CppCancelReg*",
                     $"dn2cpp_cts_register_state(((Dn2CppCancelToken*)({t.Expr}))->source, " +
-                    $"(Dn2CppObject*)({cb.Expr}), (Dn2CppObject*)({state.Expr}))");
+                    $"(Dn2CppObject*)({cb.Expr}), (Dn2CppObject*)({state.Expr}), {(name == "Register" ? "true" : "false")})");
                 return true;
             }
             // Register / UnsafeRegister(Action<object, CancellationToken> callback, object
@@ -750,7 +750,7 @@ internal sealed partial class MethodCompiler
                 var tkTok = Pop();   // ref this (CancellationToken value struct)
                 Push(StackKind.Ref, "Dn2CppCancelReg*",
                     $"dn2cpp_cts_register_state_token(((Dn2CppCancelToken*)({tkTok.Expr}))->source, " +
-                    $"(Dn2CppObject*)({tkCb.Expr}), (Dn2CppObject*)({tkState.Expr}))");
+                    $"(Dn2CppObject*)({tkCb.Expr}), (Dn2CppObject*)({tkState.Expr}), {(name == "Register" ? "true" : "false")})");
                 return true;
             }
             // CancellationTokenRegistration.Dispose: detach the callback if it has not
@@ -854,7 +854,7 @@ internal sealed partial class MethodCompiler
             {
                 var cont = Pop(); // Action continuation
                 Pop();            // this (stateless)
-                Emit($"dn2cpp_sched_post_action({Cast(cont, "Dn2CppObject*")});");
+                Emit($"dn2cpp_sched_post_action({Cast(cont, "Dn2CppObject*")}, {(name == "OnCompleted" ? "true" : "false")});");
                 return true;
             }
 

@@ -261,7 +261,7 @@ int32_t dn2cpp_blockingcoll_trytake(Dn2CppObject* coll, int32_t timeoutMs, Dn2Cp
             // Registration can invoke inline. A callback already detached by Cancel
             // can outlive this call, so its state is the managed collection itself.
             lk.unlock();
-            registration.reset(dn2cpp_cts_register_state(source, &wake, coll));
+            registration.reset(dn2cpp_cts_register_state(source, &wake, coll, false));
             lk.lock();
         }
         auto ready = [&] {

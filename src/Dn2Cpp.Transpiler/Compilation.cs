@@ -4516,7 +4516,7 @@ internal sealed partial class Compilation
 
     /// <summary>ldftn/delegate targets whose call sites an intercept descriptor row CUT
     /// (<see cref="CoreIntrinsics.TryFindCutRow"/>) — a method group over
-    /// <c>ExecutionContext.Run</c> and its kind. Reachability deleted the edge to the real
+    /// a cut target. Reachability deleted the edge to the real
     /// body, but the delegate adapter (or the raw address) NAMES the method's own symbol,
     /// so cut ⟹ route holds only if the body exists: CppEmitter synthesizes it by
     /// replaying that row's own emit arm

@@ -13,7 +13,7 @@ param(
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
-        'TaskContracts','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
+        'TaskContracts','ExecutionFlow','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
@@ -883,7 +883,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','ManagedWaits','ParallelBatch','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','ManagedWaits','ParallelBatch','ExecutionFlow','ReceiverLookups',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
@@ -895,7 +895,7 @@ $results = foreach ($name in $Cases) {
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     Test-GenericOutput $name $dir
-    if ($name -in 'ManagedWaits','ParallelBatch') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -904,7 +904,10 @@ $results = foreach ($name in $Cases) {
             ForEach-Object { "$($owners[$_.owner])::$($_.name)" })
         $expected = @('System.Threading.SemaphoreSlim::WaitAsyncCore',
                       'System.Threading.SemaphoreSlim::WaitUntilCountOrTimeoutAsync')
-        if ($name -eq 'ManagedWaits') {
+        if ($name -eq 'ExecutionFlow') {
+            $expected = @('Capture','RestoreInternal','RunInternal','GetLocalValue','SetLocalValue','OnValuesChanged','SuppressFlow') |
+                ForEach-Object { "System.Threading.ExecutionContext::$_" }
+        } elseif ($name -eq 'ManagedWaits') {
             $expected += 'System.Threading.CountdownEvent::get_WaitHandle','System.Threading.ManualResetEventSlim::get_WaitHandle'
         } else {
             $expected += 'System.Threading.Tasks.Parallel::ForEachAsync'

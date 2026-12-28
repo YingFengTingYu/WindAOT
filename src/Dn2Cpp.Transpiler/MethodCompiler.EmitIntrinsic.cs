@@ -750,6 +750,21 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
+    private void EmitSyncContextSet(StackEntry ctx, TypeDesc contextTypeDesc)
+    {
+        string value = Cast(ctx, "Dn2CppObject*");
+        if (Comp.SynchronizationContextPost is { } post && contextTypeDesc.Class == post.DeclaringClass)
+        {
+            string contextType = TypeInfoExpr(contextTypeDesc)
+                ?? throw new InvalidOperationException("SynchronizationContext has no runtime type info");
+            string callbackType = TypeInfoExpr(post.Signature.ParameterTypes[0])
+                ?? throw new InvalidOperationException("SendOrPostCallback has no runtime type info");
+            Emit($"dn2cpp_sync_ctx_set({value}, {contextType}, {callbackType}, {ClassSlotOperand(post)});");
+        }
+        else
+            Emit($"dn2cpp_sync_ctx_set({value});");
+    }
+
     /// <summary>The two SynchronizationContext thread-slot statics (see the
     /// dispatch comment above). Every other member falls through — the general
     /// pipeline transpiles the real IL.</summary>
@@ -767,18 +782,7 @@ internal sealed partial class MethodCompiler
             }
             case "SetSynchronizationContext" when sig.ParameterTypes.Length == 1:
             {
-                var ctx = Pop();
-                string value = Cast(ctx, "Dn2CppObject*");
-                if (Comp.SynchronizationContextPost is { } post && sig.ParameterTypes[0].Class == post.DeclaringClass)
-                {
-                    string contextType = TypeInfoExpr(sig.ParameterTypes[0])
-                        ?? throw new InvalidOperationException("SynchronizationContext has no runtime type info");
-                    string callbackType = TypeInfoExpr(post.Signature.ParameterTypes[0])
-                        ?? throw new InvalidOperationException("SendOrPostCallback has no runtime type info");
-                    Emit($"dn2cpp_sync_ctx_set({value}, {contextType}, {callbackType}, {ClassSlotOperand(post)});");
-                }
-                else
-                    Emit($"dn2cpp_sync_ctx_set({value});");
+                EmitSyncContextSet(Pop(), sig.ParameterTypes[0]);
                 return true;
             }
             default:

@@ -687,7 +687,8 @@ internal sealed partial class MethodCompiler
                 var mn = _c.StateMachineMoveNext(methodArgs[0])
                     ?? throw new NotSupportedException(
                         $"{_method.DeclaringClass.FullName}.{_method.Name}: async {name}<{methodArgs[0]}> found no MoveNext");
-                Emit($"{GuardEnteredCall(mn, $"{DirectCallSym(mn, ReceiverFact.NonNull)}({ArgsWithRgctx(StateMachinePtr(methodArgs[0].Class!, sm), mn)})")};");
+                string start = $"{DirectCallSym(mn, ReceiverFact.NonNull)}({ArgsWithRgctx(StateMachinePtr(methodArgs[0].Class!, sm), mn)})";
+                Emit($"{{ Dn2CppExecutionScope __scope; {GuardEnteredCall(mn, start)}; }}");
                 return;
             }
             // AwaitUnsafeOnCompleted<TAwaiter,TSM> (Task/ValueTask awaiters, which
@@ -859,8 +860,9 @@ internal sealed partial class MethodCompiler
         string act = action.CppStructName;
         string build = $"{act}* __act = ({act}*)dn2cpp_alloc(sizeof({act})); "
              + $"((Dn2CppObject*)__act)->type = &{action.CppTypeInfoName}; "
-             + $"__act->f_target = (Dn2CppObject*)__sm; "
-             + $"__act->f_method = (void*)&{moveNext.Emittable.CppName}; "
+             + $"auto __resume = dn2cpp_execution_continuation((void (*)(void*))&{moveNext.Emittable.CppName}, __sm); "
+             + "__act->f_target = (Dn2CppObject*)__resume.state; "
+             + "__act->f_method = (void*)__resume.invoke; "
              + $"__act->f_prev = nullptr; "
              + "dn2cpp_gc_write_barrier((void*)__act); ";
         // An interface-typed awaiter (a GetAwaiter whose declared return type is

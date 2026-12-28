@@ -81,12 +81,7 @@ internal sealed partial class MethodCompiler
             // TState, bool preferLocal) routes through TranslateGenericIntrinsic; the
             // IThreadPoolWorkItem form is handled just below.
             //
-            // UnsafeQueueUserWorkItem(WaitCallback, object) is the SAME lowering and shares
-            // this arm: the only thing "unsafe" names is that it does not capture and flow the
-            // caller's ExecutionContext to the worker, and no ExecutionContext flow is modeled
-            // in either form. Custom awaitables commonly use one spelling from OnCompleted and
-            // the other from UnsafeOnCompleted, so a lone safe arm leaves the await path
-            // half-mapped.
+            // Only the safe variants capture the caller's execution context.
             case ("System.Threading.ThreadPool", "QueueUserWorkItem")
                 when DelegateParamName(sig.ParameterTypes[0]) == "System.Threading.WaitCallback":
             case ("System.Threading.ThreadPool", "UnsafeQueueUserWorkItem")
@@ -95,7 +90,7 @@ internal sealed partial class MethodCompiler
                 string state = sig.ParameterTypes.Length == 2 ? Cast(Pop(), "Dn2CppObject*") : "nullptr";
                 var callback = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_threadpool_queue({Cast(callback, "Dn2CppObject*")}, {state})");
+                    $"dn2cpp_threadpool_queue({Cast(callback, "Dn2CppObject*")}, {state}, {(name == "QueueUserWorkItem" ? "true" : "false")})");
                 return true;
             }
             // UnsafeQueueUserWorkItem(IThreadPoolWorkItem, bool preferLocal) -> bool

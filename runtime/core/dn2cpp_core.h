@@ -6875,8 +6875,8 @@ struct Dn2CppThread;
 // new Thread(ThreadStart|ParameterizedThreadStart [, maxStackSize]): `parameterized` names
 // the delegate kind, and maxStackSize is range-checked, otherwise ignored.
 Dn2CppThread* dn2cpp_thread_new(Dn2CppObject* start, int32_t parameterized, int32_t maxStackSize);
-void dn2cpp_thread_start(Dn2CppThread* t);                         // Thread.Start()
-void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg);// Thread.Start(object)
+void dn2cpp_thread_start(Dn2CppThread* t, bool flow = true);
+void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg, bool flow = true);
 void dn2cpp_thread_join(Dn2CppThread* t);                          // Thread.Join()
 int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms);  // Thread.Join(int/TimeSpan): 1=joined, 0=timeout
 void dn2cpp_thread_sleep(int32_t ms);                             // Thread.Sleep(int)
@@ -7057,7 +7057,7 @@ Dn2CppTask* dn2cpp_task_wait_async_timeout(Dn2CppTask* t, int64_t ticks,
 // ThreadPool.QueueUserWorkItem(WaitCallback [, object state]) — fire-and-forget work on
 // the same worker pool. Returns no Task (returns bool, always 1/true); a GC holder keeps
 // the delegate + state reachable from enqueue until the worker finishes invoking them.
-int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state);
+int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state, bool flow = false);
 template<typename T>
 struct Dn2CppThreadPoolValueState : Dn2CppObject
 {
@@ -7081,7 +7081,7 @@ inline void dn2cpp_threadpool_value_thunk(Dn2CppObject* target, Dn2CppObject*)
     dn2cpp_action_value_invoke<T>(item->callback, item->state);
 }
 template<typename T>
-inline int32_t dn2cpp_threadpool_queue_value(Dn2CppObject* callback, T state)
+inline int32_t dn2cpp_threadpool_queue_value(Dn2CppObject* callback, T state, bool flow = false)
 {
     if (callback == nullptr)
         dn2cpp_throw_argument_null_param("callBack");
@@ -7098,7 +7098,7 @@ inline int32_t dn2cpp_threadpool_queue_value(Dn2CppObject* callback, T state)
     del->method = reinterpret_cast<void*>(&dn2cpp_threadpool_value_thunk<T>);
     del->prev = nullptr;
     dn2cpp_gc_write_barrier(del);
-    return dn2cpp_threadpool_queue(del, nullptr);
+    return dn2cpp_threadpool_queue(del, nullptr, flow);
 }
 // ThreadPool.UnsafeQueueUserWorkItem(IThreadPoolWorkItem, bool) — fire-and-forget
 // Execute() on the same pool; `executeFn` is the Execute implementation the call
@@ -9088,6 +9088,7 @@ struct Dn2CppTask : Dn2CppObject
     uint8_t workerDispatch; // published with terminal status, including for racing await registrations
     std::atomic<Dn2CppTimer*> delayTimer; // published before returning a finite Task.Delay
     std::atomic<Dn2CppObject*> scheduler; // assigned once, independently of the lifetime of queued work
+    Dn2CppObject* executionContext = nullptr; // captured at delegate construction or registration
 };
 
 struct Dn2CppTaskCompletionSource : Dn2CppObject
@@ -9165,7 +9166,7 @@ Dn2CppConfiguredTaskAwaiter dn2cpp_task_configure_await(Dn2CppTask* task,
     uint32_t options, bool isGeneric);
 void dn2cpp_configured_task_get_result(const Dn2CppConfiguredTaskAwaiter* awaiter);
 void dn2cpp_configured_task_on_completed(const Dn2CppConfiguredTaskAwaiter* awaiter,
-    Dn2CppObject* continuation);
+    Dn2CppObject* continuation, bool flow = true);
 
 // default(ValueTask) / default(ValueTask<T>) carries a NULL task pointer — the
 // BCL encodes "completed successfully with default(T)" as `_obj == null` (e.g.
@@ -9409,7 +9410,7 @@ void dn2cpp_paramthread_invoke(Dn2CppObject* action, Dn2CppObject* state);
 // Register a System.Action to run when `t` completes — backs a user awaiter's
 // TaskAwaiter.OnCompleted(Action) and the custom-awaitable await continuation.
 void dn2cpp_task_on_completed_action(Dn2CppTask* t, Dn2CppObject* action, bool captureContext = true,
-    bool postToContext = false);
+    bool postToContext = false, bool flow = true);
 // Source-backed ValueTasks give scheduling flags directly to the source. A
 // Task-backed ValueTask follows the corresponding ordinary Task await path.
 void dn2cpp_vtask_on_completed_action(Dn2CppTask* t, Dn2CppObject* action,
@@ -9502,9 +9503,9 @@ void dn2cpp_tcs_set_from_task(Dn2CppTaskCompletionSource* source, Dn2CppTask* co
 void dn2cpp_sched_post(void (*fn)(void*), void* state);
 // A BCL state machine supplies the task that represents its box to the scheduler.
 void dn2cpp_async_yield_on_completed(void (*fn)(void*), void* state, bool reraise,
-    Dn2CppTask* asyncTask = nullptr);
+    Dn2CppTask* asyncTask = nullptr, bool flow = true);
 // Direct YieldAwaiter registration follows the same context and scheduler selection.
-void dn2cpp_sched_post_action(Dn2CppObject* action);
+void dn2cpp_sched_post_action(Dn2CppObject* action, bool flow = true);
 // Per-thread SynchronizationContext.Current: read / install the calling thread's
 // context (a GC-visible pinned slot; null until something installs one — the
 // real .NET default). Backs SynchronizationContext.Current /
@@ -9519,6 +9520,38 @@ Dn2CppObject* dn2cpp_sync_ctx_get();
 Dn2CppSyncContextPost dn2cpp_sync_ctx_get_post();
 void dn2cpp_sync_ctx_set(Dn2CppObject* ctx, const Dn2CppTypeInfo* baseType = nullptr,
     const Dn2CppTypeInfo* callbackType = nullptr, int32_t postSlot = -1);
+void dn2cpp_sync_ctx_restore(Dn2CppObject* context, Dn2CppSyncContextPost post);
+
+struct Dn2CppExecutionContextCallbacks
+{
+    Dn2CppObject* (*capture)();
+    void (*restore)(Dn2CppObject*);
+};
+void dn2cpp_set_execution_context_callbacks(const Dn2CppExecutionContextCallbacks* callbacks);
+Dn2CppObject* dn2cpp_thread_execution_context(Dn2CppThread* thread);
+void dn2cpp_thread_set_execution_context(Dn2CppThread* thread, Dn2CppObject* context);
+void dn2cpp_require_current_thread(Dn2CppThread* thread);
+Dn2CppObject* dn2cpp_execution_capture();
+
+// An async method's synchronous prefix may replace either context even
+// when it completes without suspending. Restore both on return or unwind.
+struct Dn2CppExecutionScope
+{
+    Dn2CppObject* previous;
+    Dn2CppObject* synchronization;
+    Dn2CppSyncContextPost post;
+    Dn2CppExecutionScope();
+    explicit Dn2CppExecutionScope(Dn2CppObject* context);
+    ~Dn2CppExecutionScope();
+    Dn2CppExecutionScope(const Dn2CppExecutionScope&) = delete;
+    Dn2CppExecutionScope& operator=(const Dn2CppExecutionScope&) = delete;
+};
+struct Dn2CppExecutionContinuation
+{
+    void (*invoke)(void*);
+    void* state;
+};
+Dn2CppExecutionContinuation dn2cpp_execution_continuation(void (*invoke)(void*), void* state);
 // Non-blocking frame pump for THIS thread's scheduler: complete the Task.Delay
 // timers whose due falls within the real time elapsed since the previous pump,
 // then run the continuations queued at entry (one stolen snapshot — work posted
@@ -9642,17 +9675,16 @@ int32_t dn2cpp_cts_is_cancelled(Dn2CppCancelSource* src);  // null source -> 0
 Dn2CppCancelReg* dn2cpp_cts_register(Dn2CppCancelSource* src, Dn2CppObject* callback);
 // The state-carrying sibling (CancellationToken.Register(Action<object>, object)): the
 // callback is invoked with `state` on cancel. Same LIFO / already-canceled discipline.
-Dn2CppCancelReg* dn2cpp_cts_register_state(Dn2CppCancelSource* src, Dn2CppObject* callback, Dn2CppObject* state);
+Dn2CppCancelReg* dn2cpp_cts_register_state(Dn2CppCancelSource* src, Dn2CppObject* callback,
+                                        Dn2CppObject* state, bool flow = true);
 // The Boolean Register overloads need a versioned entrypoint. An older
 // runtime must not silently discard a requested SynchronizationContext.Send.
 Dn2CppCancelReg* dn2cpp_cts_register_sync_v1(Dn2CppCancelSource* src, Dn2CppObject* callback,
     Dn2CppObject* state, bool stateful, bool useContext, const Dn2CppTypeInfo* delegateType, int32_t slot);
-// CancellationToken.Register/UnsafeRegister(Action<object, CancellationToken>, object): the
-// node fires callback(state, <this source's token>). Both spellings land here — the only
-// difference between Register and UnsafeRegister is ExecutionContext capture, and dn2cpp
-// flows none — so the pair cannot drift apart.
+// The state-and-token delegate receives the source token. Only Register
+// captures an execution context when the registration is made.
 Dn2CppCancelReg* dn2cpp_cts_register_state_token(Dn2CppCancelSource* src, Dn2CppObject* callback,
-                                                 Dn2CppObject* state);
+                                                Dn2CppObject* state, bool flow = true);
 // Invoke an Action<object, CancellationToken> delegate chain with (state, token).
 void dn2cpp_tokenthread_invoke(Dn2CppObject* del, Dn2CppObject* arg, Dn2CppCancelToken tok);
 // Detach a still-pending callback registration (CancellationTokenRegistration

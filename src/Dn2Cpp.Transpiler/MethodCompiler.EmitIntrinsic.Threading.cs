@@ -253,18 +253,20 @@ internal sealed partial class MethodCompiler
             // ---- System.Threading.Thread (real OS threads) ----
             // The receiver may arrive as Dn2CppObject* (e.g. loaded from a Thread[]),
             // so cast it to Dn2CppThread* for each helper call.
-            case ("System.Threading.Thread", "Start"):
+            case ("System.Threading.Thread", "Start" or "UnsafeStart") when sig.Header.IsInstance
+                && sig.ParameterTypes is [] or [{ IsObject: true }]:
             {
+                string flow = name == "Start" ? "true" : "false";
                 if (sig.ParameterTypes.Length == 1)
                 {
                     var arg = Pop();  // object parameter (ParameterizedThreadStart)
                     var th = Pop();   // this
-                    Emit($"dn2cpp_thread_start_param({Cast(th, "Dn2CppThread*")}, (Dn2CppObject*)({arg.Expr}));");
+                    Emit($"dn2cpp_thread_start_param({Cast(th, "Dn2CppThread*")}, (Dn2CppObject*)({arg.Expr}), {flow});");
                 }
                 else
                 {
                     var th = Pop();   // this
-                    Emit($"dn2cpp_thread_start({Cast(th, "Dn2CppThread*")});");
+                    Emit($"dn2cpp_thread_start({Cast(th, "Dn2CppThread*")}, {flow});");
                 }
                 return true;
             }

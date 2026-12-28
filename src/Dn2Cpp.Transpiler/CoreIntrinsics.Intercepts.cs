@@ -169,11 +169,6 @@ internal enum InterceptEmitArm
     /// names T's one comparer object; a body the getter's own symbol needs returns the
     /// same one.</summary>
     ComparerDefault,
-    /// <summary>ExecutionContext.Capture() — push the null "nothing to flow"
-    /// encoding every consumer already handles.</summary>
-    ExecutionContextCaptureNull,
-    /// <summary>ExecutionContext.Run/RunInternal — invoke ContextCallback directly.</summary>
-    ExecutionContextRunDirect,
     /// <summary>SynchronizationContext's thread-slot statics —
     /// <c>EmitIntrinsic</c> under the literal type key (the per-thread
     /// dn2cpp_sync_ctx_get/set slot).</summary>
@@ -3533,20 +3528,6 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.Cut, InterceptEmitArm.ComparerDefault,
         nameGate: "get_Default", extra: static mi => IsComparerDefaultGetter(mi));
 
-    /// <summary>ExecutionContext.Capture overloads lower to the null "nothing to flow"
-    /// encoding; their real bodies read Thread._executionContext on the intrinsic
-    /// Thread model.</summary>
-    public static readonly MethodDefIntercept MdExecutionContextCapture = new(
-        InterceptCutKind.Cut, InterceptEmitArm.ExecutionContextCaptureNull,
-        typeGate: "System.Threading.ExecutionContext", nameGate: "Capture");
-
-    /// <summary>ExecutionContext flow is absent, so Run invokes its callback directly.</summary>
-    public static readonly MethodDefIntercept MdExecutionContextRun = new(
-        InterceptCutKind.Cut, InterceptEmitArm.ExecutionContextRunDirect,
-        typeGate: "System.Threading.ExecutionContext",
-        extra: static mi => mi.Name is "Run" or "RunInternal"
-            && mi.Signature.ParameterTypes.Length == 3);
-
     /// <summary>SynchronizationContext's thread-slot statics — get_Current /
     /// SetSynchronizationContext read/write the per-thread runtime slot; the
     /// real bodies touch Thread._synchronizationContext on the intrinsic Thread
@@ -3661,8 +3642,6 @@ internal static partial class CoreIntrinsics
         MdPrimitiveEqualsObject,
         MdComparerCompare,
         MdComparerDefault,
-        MdExecutionContextCapture,
-        MdExecutionContextRun,
         MdSyncContextSlot,
         MdMemoryMarshalArrayData,
         MdMarshalStructureToPtr,
@@ -4337,18 +4316,6 @@ internal static partial class CoreIntrinsics
         typeGate: "System.Threading.SynchronizationContext",
         extra: static (_, n, _) => n is "get_Current" or "SetSynchronizationContext");
 
-    /// <summary>The cross-assembly twin of <see cref="MdExecutionContextCapture"/>.</summary>
-    public static readonly MemberRefIntercept MrExecutionContextCapture = new(
-        InterceptCutKind.Cut, InterceptEmitArm.ExecutionContextCaptureNull,
-        typeGate: "System.Threading.ExecutionContext", nameGate: "Capture");
-
-    /// <summary>The cross-assembly twin of <see cref="MdExecutionContextRun"/>.</summary>
-    public static readonly MemberRefIntercept MrExecutionContextRun = new(
-        InterceptCutKind.Cut, InterceptEmitArm.ExecutionContextRunDirect,
-        typeGate: "System.Threading.ExecutionContext",
-        extra: static (_, n, sig) => n is "Run" or "RunInternal"
-            && sig().ParameterTypes.Length == 3);
-
     /// <summary>NativeMemory's C-heap wrappers (Alloc/AllocZeroed/Free/Realloc,
     /// the Aligned* trio, the bulk Clear/Copy/Fill) → dn2cpp_native_* / memset /
     /// memmove.</summary>
@@ -4482,8 +4449,6 @@ internal static partial class CoreIntrinsics
         MrConstFoldedGetter,
         MrEnumStatics,
         MrSyncContextSlot,
-        MrExecutionContextCapture,
-        MrExecutionContextRun,
         MrNativeMemory,
         MrMarshalInterop,
         MrMemoryMarshalArrayData,

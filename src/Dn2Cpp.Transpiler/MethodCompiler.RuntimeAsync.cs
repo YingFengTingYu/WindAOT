@@ -285,6 +285,7 @@ internal sealed partial class MethodCompiler
         AppendLocalDeclarations(sb);
         foreach (var (type, name) in body.Slots)
             sb.AppendLine($"    {type} {name} = {CppTypes.ZeroInit(type)};");
+        sb.AppendLine("    Dn2CppExecutionScope __scope;");
         sb.AppendLine("    Dn2CppAsyncBuilder __ab{};");
         if (resumable)
         {

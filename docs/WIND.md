@@ -96,6 +96,12 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 `FactoryDefaults` 检查自定义调度器、嵌套任务、`HideScheduler`、取消和派生类字段。该用例还会向 `UnobservedTaskException` 重复注册处理程序，逐次移除并显式发布测试事件。它没有测试终结器触发事件的时机。
 
+### 执行上下文
+
+`ExecutionContext.Capture`、`Run`、`Restore`、流动抑制和 `AsyncLocal<T>` 的映射与通知使用 CoreLib 的 IL。运行时在创建委托任务、注册延续、启动线程和提交工作项时记录相应的上下文。`ConfigureAwait(false)` 可以改变恢复任务的位置，`AsyncLocal<T>` 的值仍然随异步方法恢复。线程池和取消注册的 `Unsafe` 入口不主动捕获调用方的执行上下文。
+
+`ExecutionFlow` 检查上下文嵌套、异常恢复、挂起和恢复时的隔离、线程启动、回调、取消和变更通知。`CheckRuntime.ps1` 也会验证这些操作的托管方法体确实已生成。
+
 ### 取消、等待和并行枚举
 
 `CancellationToken.WaitHandle` 按需创建手动重置事件。首次请求取消时，`CancelAsync` 先更新令牌并发出信号，再把待执行的回调交给线程池。没有回调或已经请求过取消时返回缓存的已完成任务。尚未领取的回调仍然可以注销。对执行中的回调，其他线程上的 `Dispose` 会等待回调结束。回调中的异常由返回的任务报告。可用 `CancellationEvents`、`CancellationSend` 和 `CancellationSendRace` 核对时序、异常和同步上下文。
@@ -212,6 +218,12 @@ $cases = 'GenericDispatch','GenericOwners','GvmFactories','GvmCalls','MethodSpec
 脚本保存 ILC 响应文件，核对其实际应用 DLL 与 WindAOT 输入的 SHA-256，并用同一 DLL 的 .NET 输出检查每次原生运行。两套工具使用相同版本的 .NET 框架与 Release 配置，各自的基础库、裁剪和运行时实现仍有差异。
 
 `comparison.json` 记录 PE 各节、构建各步用时、两边的每次实测与中位数。第 0 轮预热，其余轮次交换执行顺序。耗时包含从进程启动到退出的全过程，内存是每 10 毫秒读取的进程峰值工作集，末次采样后还可能增长。应在机器空闲时测量。NativeAOT 的 `publish` 包含编译托管输入的时间，WindAOT 从已有 DLL 开始。传入 `-RuntimeExport` 会复用已编译的运行库，报告会注明这项差别。
+
+### ConsoleAppFramework 原生测试
+
+Windows x64 对照使用 [ConsoleAppFramework.NativeAotTests](https://github.com/Cysharp/ConsoleAppFramework/tree/6733eea206609bb738372241a46f48be066ea205/tests/ConsoleAppFramework.NativeAotTests) 的隔离副本。仅将测试项目的目标框架从 `net10.0` 改为 `net11.0`。在 SDK 11.0.101 和 .NET 11.0.1 上，先发布官方 NativeAOT 版本，从 ILC 响应文件收集入口与依赖，再按 SHA-256 核对 WindAOT 的 22 个应用程序集。
+
+直接执行两份程序及其 `--list-tests` 模式。两边都发现并通过了 `RunWithFilter` 和 `JsonInvalid`，无失败和跳过，退出码均为 0。无效 JSON 的解析错误是第二个测试的预期输出。使用 `--output Detailed` 时，两边的并发消息都可能交错。测试只覆盖这两个入口。框架实现和反射策略仍有差异。
 
 ## 与 0.2 系列的关系
 

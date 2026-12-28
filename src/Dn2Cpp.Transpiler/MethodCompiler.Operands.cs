@@ -207,7 +207,7 @@ internal sealed partial class MethodCompiler
     /// or object reference receiver. The non-struct (pointer) form casts the receiver to
     /// <c>(t_cls*)</c> and so names <c>t_cls</c> as a C++ type — recorded for the named-struct
     /// backstop, since a transpiled BCL body pointer-form-accessing an intrinsic-modeled
-    /// reference type (the intrinsic Thread's <c>_executionContext</c>) names a <c>t_</c>
+    /// reference type without a mapped field can name a <c>t_</c>
     /// nothing declares. The by-value struct form emits <c>(expr).f_</c> and names no
     /// <c>t_</c>, so it is not recorded (and such a struct is on the stack by value, hence
     /// always emitted anyway).</summary>

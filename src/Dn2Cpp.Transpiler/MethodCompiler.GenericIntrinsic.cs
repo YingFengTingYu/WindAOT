@@ -307,12 +307,13 @@ internal sealed partial class MethodCompiler
                 Pop();             // bool preferLocal — scheduling hint the fixed pool ignores
                 var state = Pop(); // TState
                 var cb = Pop();    // Action<TState>
+                string flow = name == "QueueUserWorkItem" ? "true" : "false";
                 bool refState = CppTypes.KindOf(methodArgs[0]) == StackKind.Ref;
                 Push(StackKind.I4, "int32_t",
                     refState
-                        ? $"dn2cpp_threadpool_queue({Cast(cb, "Dn2CppObject*")}, {Cast(state, "Dn2CppObject*")})"
+                        ? $"dn2cpp_threadpool_queue({Cast(cb, "Dn2CppObject*")}, {Cast(state, "Dn2CppObject*")}, {flow})"
                         : $"dn2cpp_threadpool_queue_value<{CppTypes.Of(methodArgs[0])}>" +
-                          $"({Cast(cb, "Dn2CppObject*")}, {state.Expr})");
+                          $"({Cast(cb, "Dn2CppObject*")}, {state.Expr}, {flow})");
                 return;
             }
             throw new NotSupportedException(

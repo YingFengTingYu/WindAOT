@@ -1352,6 +1352,7 @@ internal sealed partial class CppEmitter
         EmitInvariantCompareInfoFactories(o);
         EmitTaskExceptionHolderHooks(o);
         EmitTaskSchedulerQueue(o);
+        EmitExecutionContextCallbacks(o);
         // Hot-update base build: hash the canonical ABI contract over the emitted
         // classes (now final — bodies compiled, opaque fill done) into the base
         // binary, pre-emit the N2M vtable trampolines the patch loader installs
@@ -3094,7 +3095,7 @@ internal sealed partial class CppEmitter
                                 continue;
                             }
                             // An address-taken member whose CALLS an intercept row cut (ldftn /
-                            // delegate method group over e.g. ExecutionContext.Run): reachability
+                            // delegate method group over an intercepted method): reachability
                             // deleted the edge to the real body, so replay that row's own emit arm
                             // at the body position — cut ⟹ route holds through the body too. Behind
                             // the Comparer.Compare arm above: that row already owns its own body, and
@@ -3498,6 +3499,8 @@ internal sealed partial class CppEmitter
         sb.AppendLine(_c.UsesPlatformIsa
             ? "    dn2cpp_runtime_init(&dn2cpp_cpu_features_resolve);"
             : "    dn2cpp_runtime_init();");
+        if (_c.ExecutionContextCallbacks is not null)
+            sb.AppendLine("    dn2cpp_set_execution_context_callbacks(&dn2cpp_image_execution_context);");
         // Install the reached cancellation layout before any managed entry point.
         // A linked token or an exported callback need not run a CTS constructor.
         if (_c.CanceledExceptionTypeInfoName is { } canceledType

@@ -327,23 +327,8 @@ internal sealed partial class Compilation
                 // MethodCompiler.TranslateCall throws at the site through the same row.
                 if (CoreIntrinsics.MdAbsentWinZipAes.Matches(mi))
                     return null;
-                // SerializationInfo.ThrowIfDeserializationInProgress is a no-op (no
-                // BinaryFormatter deserialization ever runs in a dn2cpp binary; see the
-                // MethodDefinition intercept in MethodCompiler.TranslateCall). Its real
-                // body pulls AsyncLocal<bool> -> ExecutionContext.GetLocalValue ->
-                // Thread internals, so it must NOT be a reachability edge.
+                // The BinaryFormatter deserializer is unavailable in this runtime.
                 if (CoreIntrinsics.MdDeserializationGuard.Matches(mi))
-                    return null;
-                // ExecutionContext.Capture() is lowered to the null "nothing to flow"
-                // encoding (see the MethodDef intercept in MethodCompiler.TranslateCall);
-                // its real body reads Thread._executionContext on the intrinsic Thread
-                // model (no transpiled struct), so it must NOT be a reachability edge.
-                // Reached from the thread-pool work-item schedulers
-                // (ThreadPoolValueTaskSource.QueueToThreadPool) on the file-backed
-                // async path.
-                if (CoreIntrinsics.MdExecutionContextCapture.Matches(mi))
-                    return null;
-                if (CoreIntrinsics.MdExecutionContextRun.Matches(mi))
                     return null;
                 // SynchronizationContext.get_Current / SetSynchronizationContext are
                 // the same shape — lowered to the per-thread runtime slot
@@ -643,11 +628,6 @@ internal sealed partial class Compilation
                 // SynchronizationContext.get_Current / SetSynchronizationContext — the
                 // per-thread runtime slot; instance members (Post/Send) transpile.
                 if (CoreIntrinsics.MrSyncContextSlot.Matches(mrParent, mrName, Sig))
-                    return null;
-                // ExecutionContext capture is represented by null across all pool hops.
-                if (CoreIntrinsics.MrExecutionContextCapture.Matches(mrParent, mrName, Sig))
-                    return null;
-                if (CoreIntrinsics.MrExecutionContextRun.Matches(mrParent, mrName, Sig))
                     return null;
                 // NativeMemory's C-heap wrappers / memset / memmove — InternalCall /
                 // P-Invoke into the unmanaged allocator, never an edge.
