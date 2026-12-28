@@ -8,7 +8,7 @@ param(
     [ValidateRange(1,16)][int]$Jobs = 2,
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
-    [string[]]$Cases = @('ExceptionSource','NumericFactories','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
+    [string[]]$Cases = @('ExceptionSource','NumericFactories','NativeBitWidths','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',

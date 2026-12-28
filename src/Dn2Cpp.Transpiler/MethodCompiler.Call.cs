@@ -1937,9 +1937,8 @@ internal sealed partial class MethodCompiler
         // Lowered family, the constant 0 otherwise — so the body would otherwise test
         // the token per call and fall to a De Bruijn software table where the family
         // is not Lowered; the builtin is the same instruction on every path. The
-        // remaining BitOperations methods (RotateLeft/Right,
-        // IsPow2, RoundUpToPowerOf2, the nint/nuint overloads) have no builtin here
-        // and keep falling through to BCL-as-IL.
+        // native overloads use CompileNativeBitOperation at the method entry
+        // so delegate and indirect callers observe the same target width.
         if (callee.IsStatic
             && callee.DeclaringClass.FullName == "System.Numerics.BitOperations"
             && callee.Name is "TrailingZeroCount" or "LeadingZeroCount" or "PopCount" or "Log2"
@@ -3141,15 +3140,9 @@ internal sealed partial class MethodCompiler
             && ps is [{ Kind: TypeKind.Primitive } sl, { Kind: TypeKind.Primitive }])
         {
             string ct = CppTypes.Of(sl);
-            bool wide = sl.Primitive is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
-                or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr;
-            string ut = wide ? "uint64_t" : "uint32_t";
-            int mask = sl.Primitive switch
-            {
-                PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte => 7,
-                PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char => 15,
-                _ => wide ? 63 : 31,
-            };
+            int? width = StorageBitWidth(sl.Primitive);
+            string ut = UnsignedBitWord(width);
+            string mask = BitShiftMask(width);
             // >>>'s zero-extension width: the unsigned storage type for sub-word
             // operands, the full unsigned word otherwise.
             string ust = sl.Primitive switch
@@ -3190,7 +3183,7 @@ internal sealed partial class MethodCompiler
             && (IsIntegerPrimitive(mg.Primitive) || mg.Primitive == PrimitiveTypeCode.Char))
         {
             string ct = CppTypes.Of(mg);
-            string ut = StorageBitWidth(mg.Primitive) == 64 ? "uint64_t" : "uint32_t";
+            string ut = UnsignedBitWord(StorageBitWidth(mg.Primitive));
             bool magUnsigned = mg.Primitive is PrimitiveTypeCode.Byte or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char
                 or PrimitiveTypeCode.UInt32 or PrimitiveTypeCode.UInt64 or PrimitiveTypeCode.UIntPtr;
             bool isMax = callee.Name.StartsWith("Max", StringComparison.Ordinal);
@@ -3227,19 +3220,10 @@ internal sealed partial class MethodCompiler
             && ps is [{ Kind: TypeKind.Primitive } rp, { Kind: TypeKind.Primitive }]
             && IsIntegerPrimitive(rp.Primitive))
         {
-            int rw = StorageBitWidth(rp.Primitive);
             string ct = CppTypes.Of(rp);
-            string ut = rw == 64 ? "uint64_t" : "uint32_t";
-            string narrowed = rw switch { 8 => "(uint8_t)", 16 => "(uint16_t)", _ => "" };
             var off = Pop();
             var v = Pop();
-            string vt = NewTemp(ut);
-            Emit($"{vt} = ({ut}){narrowed}({Cast(v, ct)});");
-            string amt = NewTemp("int32_t");
-            Emit($"{amt} = (int32_t)({off.Expr}) & {rw - 1};");
-            string rot = callee.Name == "RotateLeft"
-                ? $"(({vt} << {amt}) | ({vt} >> (({rw} - {amt}) & {rw - 1})))"
-                : $"(({vt} >> {amt}) | ({vt} << (({rw} - {amt}) & {rw - 1})))";
+            string rot = EmitBitRotate(callee.Name, StorageBitWidth(rp.Primitive), Cast(v, ct), off.Expr);
             Push(CppTypes.KindOf(rp), ct, WrapToStorage(rp, $"(({ct})({rot}))"));
             return true;
         }
@@ -3551,14 +3535,14 @@ internal sealed partial class MethodCompiler
 
     /// <summary>The real storage width in bits of an integer primitive (the width
     /// the generic-math bit ops run at — a sub-word operand's int32-promoted stack
-    /// slot must not leak into PopCount/RotateLeft/&hellip;). The pointer-sized
-    /// integers follow the 64-bit targets dn2cpp emits for.</summary>
-    private static int StorageBitWidth(PrimitiveTypeCode p) => p switch
+    /// slot must not leak into PopCount/RotateLeft/&hellip;). Null selects the
+    /// pointer width of the target C++ compiler.</summary>
+    private static int? StorageBitWidth(PrimitiveTypeCode p) => p switch
     {
         PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte => 8,
         PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char => 16,
-        PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
-            or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => 64,
+        PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => 64,
+        PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => null,
         _ => 32,
     };
 

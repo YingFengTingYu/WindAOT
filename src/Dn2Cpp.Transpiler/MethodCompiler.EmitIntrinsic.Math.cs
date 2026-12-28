@@ -32,7 +32,6 @@ internal sealed partial class MethodCompiler
         if (width == 0)
             return false;
 
-        string uct = width == 64 ? "uint64_t" : "uint32_t";
         string retCt = CppTypes.Of(sig.ReturnType);
         StackKind retKind = CppTypes.KindOf(sig.ReturnType);
 
@@ -57,18 +56,64 @@ internal sealed partial class MethodCompiler
         {
             var off = Pop();
             var v = Pop();
-            string vt = NewTemp(uct);
-            Emit($"{vt} = ({uct})({v.Expr});");
-            string rt = NewTemp("int32_t");
-            Emit($"{rt} = (int32_t)({off.Expr}) & {width - 1};");
-            string expr = name == "RotateLeft"
-                ? $"(({vt} << {rt}) | ({vt} >> (({width} - {rt}) & {width - 1})))"
-                : $"(({vt} >> {rt}) | ({vt} << (({width} - {rt}) & {width - 1})))";
+            string expr = EmitBitRotate(name, width, v.Expr, off.Expr);
             Push(retKind, retCt, $"({retCt})({expr})");
             return true;
         }
 
         return false;
+    }
+
+    // CoreLib builds the native BitOperations overloads as forwarders to
+    // uint or ulong selected at framework build time. A managed entry point
+    // must use the target width even when its address is taken.
+    private string? CompileNativeBitOperation()
+    {
+        var sig = _method.Signature;
+        string name = _method.Name;
+        if (!_method.IsStatic || _method.Rva == 0 || sig.Header.RawValue != 0 || sig.GenericParameterCount != 0
+            || _method.DeclaringClass.GenericArity != 0 || _method.DeclaringClass.Module != _module)
+            return null;
+        if (name is "LeadingZeroCount" or "TrailingZeroCount" or "Log2" or "PopCount"
+            && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: var input }]
+            && (input == PrimitiveTypeCode.UIntPtr || name == "TrailingZeroCount" && input == PrimitiveTypeCode.IntPtr)
+            && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 })
+        {
+            string count = BitCountExpression(name, "((uintptr_t)a0)", null);
+            Emit($"return {count};");
+        }
+        else if (name is "RotateLeft" or "RotateRight"
+            && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UIntPtr },
+                { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]
+            && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UIntPtr })
+        {
+            string rotate = EmitBitRotate(name, null, "a0", "a1");
+            Emit($"return (intptr_t){rotate};");
+        }
+        else return null;
+        return RenderWrapperBody("target bit width");
+    }
+
+    private static string UnsignedBitWord(int? width) =>
+        width switch { null => "uintptr_t", 64 => "uint64_t", _ => "uint32_t" };
+
+    private static string BitShiftMask(int? width) =>
+        width is int bits ? $"{bits - 1}" : "(int32_t)(sizeof(uintptr_t) * 8 - 1)";
+
+    private string EmitBitRotate(string name, int? width, string value, string amount)
+    {
+        string word = UnsignedBitWord(width);
+        string mask = BitShiftMask(width);
+        string narrow = width switch { 8 => "(uint8_t)", 16 => "(uint16_t)", _ => "" };
+        string bits = NewTemp(word);
+        string shift = NewTemp("int32_t");
+        Emit($"{bits} = ({word}){narrow}({value});");
+        Emit($"{shift} = (int32_t)({amount}) & {mask};");
+        // Negate only the masked shift, including for Int32.MinValue.
+        string other = $"((-{shift}) & {mask})";
+        return name == "RotateLeft"
+            ? $"(({bits} << {shift}) | ({bits} >> {other}))"
+            : $"(({bits} >> {shift}) | ({bits} << {other}))";
     }
 
     // Emits a single-operand bit-count op (TrailingZeroCount, LeadingZeroCount,
@@ -84,23 +129,35 @@ internal sealed partial class MethodCompiler
     // negative input raises ArgumentOutOfRangeException, checked at the operand's
     // real storage width. BitOperations.Log2 (no throw — zero and the sign bit are
     // plain data) and the unsigned types pass false.
-    private void EmitBitCountOp(string name, StackEntry v, int width, string retCt, StackKind retKind,
+    private void EmitBitCountOp(string name, StackEntry v, int? width, string retCt, StackKind retKind,
         bool signedLog2Throws = false)
     {
-        string uct = width == 64 ? "uint64_t" : "uint32_t";
-        string ll = width == 64 ? "ll" : "";
-        int builtinWidth = width == 64 ? 64 : 32;
+        string uct = UnsignedBitWord(width);
         string narrowed = width switch { 8 => "(uint8_t)", 16 => "(uint16_t)", _ => "" };
-        string lzAdjust = builtinWidth == width ? "" : $" - {builtinWidth - width}";
         string t = NewTemp(uct);
         Emit($"{t} = ({uct}){narrowed}({v.Expr});");
         if (name == "Log2" && signedLog2Throws)
         {
-            string sct = width switch { 8 => "int8_t", 16 => "int16_t", 64 => "int64_t", _ => "int32_t" };
+            string sct = width switch { null => "intptr_t", 8 => "int8_t", 16 => "int16_t", 64 => "int64_t", _ => "int32_t" };
             string snarrow = width switch { 8 => "(uint8_t)", 16 => "(uint16_t)", _ => "" };
             Emit($"if (({sct}){snarrow}{t} < 0) dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_NEED_NON_NEG_NUM, \"value\");");
         }
-        string expr = name switch
+        string expr = BitCountExpression(name, t, width);
+        Push(retKind, retCt, $"({retCt})({expr})");
+    }
+
+    private static string BitCountExpression(string name, string t, int? width)
+    {
+        if (width is null)
+        {
+            string narrow = BitCountExpression(name, $"((uint32_t){t})", 32);
+            string wide = BitCountExpression(name, $"((uint64_t){t})", 64);
+            return $"(sizeof(uintptr_t) == 4 ? {narrow} : {wide})";
+        }
+        string ll = width == 64 ? "ll" : "";
+        int builtinWidth = width == 64 ? 64 : 32;
+        string lzAdjust = builtinWidth == width ? "" : $" - {builtinWidth - width}";
+        return name switch
         {
             "TrailingZeroCount" => $"({t} == 0 ? {width} : __builtin_ctz{ll}({t}))",
             "LeadingZeroCount" => $"({t} == 0 ? {width} : __builtin_clz{ll}({t}){lzAdjust})",
@@ -108,7 +165,6 @@ internal sealed partial class MethodCompiler
             "PopCount" => $"__builtin_popcount{ll}({t})",
             _ => throw new InvalidOperationException(),
         };
-        Push(retKind, retCt, $"({retCt})({expr})");
     }
 
     // The correctly-rounded Pi in the overload's precision (float.Pi / double.Pi)
