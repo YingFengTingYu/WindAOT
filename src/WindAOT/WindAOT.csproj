@@ -23,6 +23,7 @@
     <Content Include="../../LICENSE" Link="native/LICENSE" />
     <Content Include="notices/*.txt" Link="native/notices/%(Filename)%(Extension)" />
     <Content Include="templates/*" Link="templates/%(Filename)%(Extension)" />
+    <Content Include="WindAOT.targets" />
     <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="../../runtime/**/*;../../third_party/**/*;../../LICENSE;notices/*.txt"
              CopyToPublishDirectory="Never" />

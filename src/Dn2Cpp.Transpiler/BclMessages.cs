@@ -87,6 +87,7 @@ internal static class BclMessages
         "Arg_IndexOutOfRangeException",
         "Arg_ArgumentException",
         "Argument_CultureNotSupported",
+        "Argument_CultureNotSupportedInInvariantMode",
         "Argument_CultureInvalidIdentifier",
         "Arg_ArgumentOutOfRangeException",
         "ArgumentNull_Generic",

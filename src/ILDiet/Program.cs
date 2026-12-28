@@ -104,6 +104,8 @@ internal sealed class DietRequest
     internal string Contract = "";
     internal string? FrameworkAssets;
     internal string? TargetOS;
+    internal bool InvariantGlobalization;
+    internal bool PredefinedCulturesOnly;
     internal readonly List<string> ReflectionRoots = new();
     internal readonly List<string> References = new();
     internal readonly List<string> LinkXml = new();
@@ -125,9 +127,17 @@ internal sealed class DietRequest
     {
         var root = Dn2Cpp.LinkXml.Parse(path);
         Check(root, "ildiet", "version", "input", "output", "copyAll", "workBudget", "strippingLevel",
-            "frameworkAssets", "targetOS");
+            "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly");
         if (Required(root, "version") != "2")
             throw new NotSupportedException("unsupported ILDiet request version");
+        bool Flag(string name, bool fallback) => root.Attr(name) switch
+        {
+            null => fallback,
+            "false" => false,
+            "true" => true,
+            _ => throw new NotSupportedException($"{name} must be true or false"),
+        };
+        bool invariant = Flag("invariantGlobalization", false);
         var request = new DietRequest
         {
             Input = Required(root, "input"),
@@ -137,6 +147,8 @@ internal sealed class DietRequest
             Contract = ILDietProtocol.ContractDigest(root),
             FrameworkAssets = root.Attr("frameworkAssets"),
             TargetOS = root.Attr("targetOS")?.ToLowerInvariant(),
+            InvariantGlobalization = invariant,
+            PredefinedCulturesOnly = Flag("predefinedCulturesOnly", invariant),
             CopyAll = root.Attr("copyAll") switch
             {
                 null or "false" => false,

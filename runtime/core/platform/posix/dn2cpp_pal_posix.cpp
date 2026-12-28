@@ -84,6 +84,7 @@ const char* dn2cpp_pal_getenv(const char* name)
     return ::getenv(name);
 }
 
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 // ── Locale ───────────────────────────────────────────────────────────────────
 //
 // Rewrite a POSIX locale id into the name real .NET reports for it: strip the
@@ -365,6 +366,7 @@ int32_t dn2cpp_pal_numeric_fallback_locale_name(char* buf, size_t size)
     }
     return dn2cpp_pal_locale_from_posix_id(id, buf, size, true);
 }
+#endif
 
 // The runtime's raw UTF-8 codec cores (defined in intrinsics/dn2cpp_system_reflection.cpp).
 // Forward-declared here rather than pulling in the whole runtime header: the POSIX Ansi

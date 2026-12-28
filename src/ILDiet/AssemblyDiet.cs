@@ -397,6 +397,24 @@ internal sealed partial class AssemblyDiet : IDisposable
             foreach (var type in AllTypes(app.Types).OrderBy(t => t.MetadataToken.ToInt32()))
                 if (type.Name != "<Module>") NoteMediumType(type);
         if (app.EntryPoint is not null) MarkMethod(app.EntryPoint);
+        if (_request.InvariantGlobalization && !_request.PredefinedCulturesOnly)
+        {
+            // Native culture construction calls the two original CoreLib
+            // overloads through a generated callback in named invariant mode.
+            foreach (var assembly in _assemblies)
+            {
+                if (assembly.Copy || assembly.Assembly.Name.Name != "System.Private.CoreLib") continue;
+                var module = assembly.Assembly.MainModule;
+                foreach (var spec in new[] { ("CultureInfo", "VerifyCultureName", "System.Boolean"),
+                                              ("CultureData", "NormalizeCultureName", "System.Boolean&") })
+                    if (module.GetType("System.Globalization." + spec.Item1) is { } owner)
+                        foreach (var m in owner.Methods)
+                            if (m.IsStatic && m.Name == spec.Item2 && m.Parameters.Count == 2
+                                && m.Parameters[0].ParameterType.MetadataType == MetadataType.String
+                                && m.Parameters[1].ParameterType.FullName == spec.Item3)
+                                MarkMethod(m);
+            }
+        }
         var stripped = _assemblies.Where(a => !a.Copy).Select(a => a.Assembly.Name.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var assembly in _assemblies)
             if (assembly.Copy && assembly.Assembly.MainModule.AssemblyReferences.Any(r => stripped.Contains(r.Name)))

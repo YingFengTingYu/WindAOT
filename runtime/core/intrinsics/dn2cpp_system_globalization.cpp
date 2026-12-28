@@ -7,8 +7,10 @@
 // localize digits/sign/group/decimal symbols.
 #include "dn2cpp_core.h"
 #include "platform/dn2cpp_pal.h"
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 #include "platform/dn2cpp_locale_id.h"
 #include "platform/dn2cpp_icu_locale.h"
+#endif
 
 #include <algorithm>
 #include "dn2cpp_real_chars.h"
@@ -273,6 +275,34 @@ const Dn2CppNumberFormatInfo* dn2cpp_nfi_or_current(const Dn2CppNumberFormatInfo
     return dn2cpp_culture_number_format(n != nullptr ? n : dn2cpp_culture_current());
 }
 
+static std::mutex& g_cultureCacheMutex = dn2cpp_never_destroyed<std::mutex>();
+
+static bool dn2cpp_culture_name_eq_ci(Dn2CppString* s, const char16_t* lit)
+{
+    if (s == nullptr) return false;
+    int32_t i = 0;
+    for (; lit[i] != u'\0'; i++)
+    {
+        if (i >= s->length) return false;
+        char16_t a = s->chars[i], b = lit[i];
+        if (a >= u'A' && a <= u'Z') a = static_cast<char16_t>(a - u'A' + u'a');
+        if (b >= u'A' && b <= u'Z') b = static_cast<char16_t>(b - u'A' + u'a');
+        if (a != b) return false;
+    }
+    return i == s->length;
+}
+
+// CultureData.AnsiToLower leaves non-ASCII units intact, even in refused names.
+static Dn2CppString* dn2cpp_culture_lower_ascii(Dn2CppString* name)
+{
+    std::u16string lower(name->chars, static_cast<size_t>(name->length));
+    for (char16_t& c : lower)
+        if (c >= u'A' && c <= u'Z')
+            c = static_cast<char16_t>(c - u'A' + u'a');
+    return dn2cpp_string_from_chars(lower.data(), name->length);
+}
+
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 // ===== The named-culture table ==============================================
 //
 // WHAT EARNS A ROW. A culture is here iff it can be a HOST locale on a platform
@@ -386,26 +416,6 @@ struct Dn2CppCultureNumericData
 #endif
 #include "dn2cpp_culture_fallback.inc"
 
-// ASCII case-insensitive compare of a managed culture name against a row's
-// literal. .NET's own lookup is case-insensitive (`new CultureInfo("pt-br")` is
-// pt-BR), and a case-sensitive table would drop it to the unknown path —
-// invariant symbols under a correct-looking name. ASCII case is all a BCP-47 tag
-// can contain.
-static bool dn2cpp_culture_name_eq_ci(Dn2CppString* s, const char16_t* lit)
-{
-    if (s == nullptr) return false;
-    int32_t i = 0;
-    for (; lit[i] != u'\0'; i++)
-    {
-        if (i >= s->length) return false;
-        char16_t a = s->chars[i], b = lit[i];
-        if (a >= u'A' && a <= u'Z') a = static_cast<char16_t>(a - u'A' + u'a');
-        if (b >= u'A' && b <= u'Z') b = static_cast<char16_t>(b - u'A' + u'a');
-        if (a != b) return false;
-    }
-    return i == s->length;
-}
-
 static const char16_t* dn2cpp_culture_compatibility_name(Dn2CppString* name)
 {
     if (dn2cpp_culture_name_eq_ci(name, u"zh-CHS"))
@@ -445,16 +455,6 @@ static bool dn2cpp_culture_ascii_alnum(char16_t c)
 {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z')
         || (c >= u'0' && c <= u'9');
-}
-
-// CultureData.AnsiToLower leaves non-ASCII units intact, even in refused names.
-static Dn2CppString* dn2cpp_culture_lower_ascii(Dn2CppString* name)
-{
-    std::u16string lower(name->chars, static_cast<size_t>(name->length));
-    for (char16_t& c : lower)
-        if (c >= u'A' && c <= u'Z')
-            c = static_cast<char16_t>(c - u'A' + u'a');
-    return dn2cpp_string_from_chars(lower.data(), name->length);
 }
 
 static bool dn2cpp_culture_is_script(const char16_t* chars, int32_t count)
@@ -1167,7 +1167,6 @@ struct Dn2CppCultureCacheNode
     Dn2CppCultureCacheNode* next;
 };
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureCacheNode* g_cultureCache = nullptr;
-static std::mutex& g_cultureCacheMutex = dn2cpp_never_destroyed<std::mutex>();
 
 static bool dn2cpp_culture_numbering_type(Dn2CppString* identity, std::u16string& value)
 {
@@ -1632,7 +1631,9 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRo
         dn2cpp_culture_apply_numeric(&node->nfi, numeric, row);
     return &node->nfi;
 }
+#endif
 
+#if !defined(DN2CPP_INVARIANT_GLOBALIZATION) || !defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
 // CultureData keys its case-insensitive cache separately for each override
 // choice. GetCultureInfo lowercases before entering the no-override cache.
 struct Dn2CppCultureRequestCacheNode
@@ -1661,6 +1662,7 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_request_cache(Dn2CppString* 
     node->useUserOverride = useUserOverride;
     return resolved;
 }
+#endif
 
 // CultureInfo's object cache is separate from CultureData. Lookup uses the
 // requested name, while insertion uses the resolved name (including its sort).
@@ -1698,6 +1700,7 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_named_create(
     return result;
 }
 
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 static Dn2CppCultureNumericGroups dn2cpp_culture_windows_groups(const char16_t* value)
 {
     Dn2CppCultureNumericGroups result{{3}, 1};
@@ -1769,12 +1772,23 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_user_number_overrides(
     result->percentGroupSizeCount = result->groupSizeCount;
     return result;
 }
+#endif
+
+#if defined(DN2CPP_INVARIANT_GLOBALIZATION) && !defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
+// The compiler binds the reachable CoreLib VerifyCultureName and
+// CultureData.NormalizeCultureName methods. A rejected name returns null.
+Dn2CppString* (*dn2cpp_normalize_invariant_culture_name)(Dn2CppString*, bool*) = nullptr;
+#endif
 
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_resolve_name(
     Dn2CppString* name, bool cached, bool useUserOverride, bool throwOnInvalidName)
 {
     if (name == nullptr)
+    {
+        if (cached)
+            dn2cpp_throw_argument_null_param("name");
         return dn2cpp_nfi_invariant();
+    }
     Dn2CppString* key = dn2cpp_culture_lower_ascii(name);
     if (cached)
     {
@@ -1783,11 +1797,47 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_resolve_name(
         if (const Dn2CppNumberFormatInfo* existing = dn2cpp_culture_named_lookup(key))
             return existing;
     }
-    if (name->length == 0
-        || (name->length == 1 && (name->chars[0] == u'C' || name->chars[0] == u'c')))
+    // CultureData accepts these aliases before considering the predefined
+    // restriction. The named cache still uses the resolved name for insertion.
+    if (name->length == 0 || dn2cpp_culture_name_eq_ci(name, u"und"))
         return cached ? dn2cpp_culture_named_create(dn2cpp_nfi_invariant()) : dn2cpp_nfi_invariant();
+
+#if defined(DN2CPP_INVARIANT_GLOBALIZATION) && defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
+    (void)useUserOverride;
+    if (!throwOnInvalidName) return nullptr;
+    dn2cpp_throw_culture_not_found(name, 0);
+#else
+#ifdef DN2CPP_PREDEFINED_CULTURES_ONLY
+    if (!dn2cpp_culture_is_predefined(name))
+    {
+        if (!throwOnInvalidName) return nullptr;
+        dn2cpp_throw_culture_not_found(name, 0);
+    }
+#endif
     if (const Dn2CppNumberFormatInfo* existing = dn2cpp_culture_request_cache(key, useUserOverride))
         return cached ? dn2cpp_culture_named_create(existing) : existing;
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    if (dn2cpp_normalize_invariant_culture_name == nullptr)
+        dn2cpp_throw_platform_not_supported("Invariant culture name validation is not bound");
+    bool neutral = false;
+    auto* canonical = dn2cpp_normalize_invariant_culture_name(name, &neutral);
+    if (canonical == nullptr)
+    {
+        if (!throwOnInvalidName) return nullptr;
+        dn2cpp_throw_culture_not_found(name, 0);
+    }
+    // Only identity and the requested override flag differ from invariant
+    // CultureData. Calendar, number and display data stay invariant.
+    auto* value = dn2cpp_culture_copy(dn2cpp_nfi_invariant(), 1);
+    dn2cpp_gc_store_ref(&value->cultureName, canonical);
+    dn2cpp_gc_store_ref(&value->cultureRealName, canonical);
+    value->lcid = 4096;
+    value->isNeutralCulture = neutral ? 1 : 0;
+    value->useUserOverride = useUserOverride;
+    const Dn2CppNumberFormatInfo* result = value;
+#else
+    if (name->length == 1 && (name->chars[0] == u'C' || name->chars[0] == u'c'))
+        return cached ? dn2cpp_culture_named_create(dn2cpp_nfi_invariant()) : dn2cpp_nfi_invariant();
     bool customUndefined = false;
     bool hasKeywords = false;
     Dn2CppString* canonical = dn2cpp_culture_normalize_name(name, &customUndefined, &hasKeywords);
@@ -1838,8 +1888,10 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_resolve_name(
     // ICU keywords distinguish the OS resource name even when the managed
     // culture's displayed identity drops them.
     result = dn2cpp_culture_user_number_overrides(result, useUserOverride && !hasKeywords);
+#endif
     result = dn2cpp_culture_request_cache(key, useUserOverride, result);
     return cached ? dn2cpp_culture_named_create(result) : result;
+#endif
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_by_name(Dn2CppString* name, bool cached, bool useUserOverride)
@@ -1886,32 +1938,49 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_new_lcid(int32_t lcid, bool useUser
 {
     if (lcid < 0)
         dn2cpp_throw_argument_out_of_range_value(DN2CPP_SR_MUST_BE_NON_NEGATIVE, "culture", lcid);
+    if (lcid == 0 || lcid == 1024 || lcid == 2048 || lcid == 3072 || lcid == 4096)
+        dn2cpp_throw_culture_not_found(nullptr, lcid, true);
     const Dn2CppNumberFormatInfo* data = dn2cpp_culture_by_lcid(lcid);
     if (data == nullptr)
+    {
+#if defined(DN2CPP_INVARIANT_GLOBALIZATION) && !defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
+        dn2cpp_throw_culture_not_found(nullptr, lcid, true);
+#else
         dn2cpp_throw_culture_not_found(nullptr, lcid);
+#endif
+    }
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    (void)useUserOverride;
+    return dn2cpp_culture_copy(data, 0);
+#else
     auto* result = dn2cpp_culture_copy(dn2cpp_culture_user_number_overrides(data, useUserOverride), 0);
     result->useUserOverride = useUserOverride && lcid != 127;
     return result;
+#endif
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_create_specific(Dn2CppString* name)
 {
-    if (name != nullptr && name->length > 0
-        && !(name->length == 1 && (name->chars[0] == u'C' || name->chars[0] == u'c'))
-        && dn2cpp_culture_request_cache(dn2cpp_culture_lower_ascii(name), true) == nullptr
-        && dn2cpp_culture_normalize_name(name) == nullptr)
+    // CoreLib retries the prefix before the first dash on a failed request.
+    // Its retry reads IndexOf on the original input, including a null input.
+    if (name == nullptr)
+        dn2cpp_throw_null_reference();
+    const auto* culture = dn2cpp_culture_try_new_name(name, true);
+    if (culture == nullptr)
     {
-        // Malformed country/variant input retries through its language prefix.
         for (int32_t i = 0; i < name->length; i++)
             if (name->chars[i] == u'-')
                 return dn2cpp_culture_create_specific(dn2cpp_string_from_chars(name->chars, i));
+        dn2cpp_throw_culture_not_found(name, 0);
     }
-    const Dn2CppNumberFormatInfo* culture = dn2cpp_culture_new_name(name, true);
     if (culture->isNeutralCulture == 0)
         return culture;
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     for (const Dn2CppCultureNameMapping& specific : kCultureSpecificNames)
         if (dn2cpp_culture_name_eq_ci(culture->cultureName, specific.name))
             return dn2cpp_culture_new_name(dn2cpp_lit16(specific.target), true);
+#endif
+
     return dn2cpp_culture_new_name(dn2cpp_lit16(u""), true);
 }
 
@@ -1925,15 +1994,24 @@ static DN2CPP_GC_STATIC_ROOT Dn2CppLcidCultureCacheNode* g_lcidCultureCache = nu
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_by_lcid(int32_t lcid)
 {
-    // LOCALE_CUSTOM_UNSPECIFIED names the absence of an LCID, not a row.
-    if (lcid == 4096)
+    // Reserved identifiers are rejected by the constructor before the
+    // CultureData lookup. Valid invariant LCIDs share data but have separate
+    // GetCultureInfo cache entries keyed by the original integer.
+    if (lcid < 1 || lcid > 0xfffff || lcid == 1024 || lcid == 2048 || lcid == 3072 || lcid == 4096)
         return nullptr;
+#if defined(DN2CPP_INVARIANT_GLOBALIZATION) && defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
+    if (lcid != 127)
+        return nullptr;
+#endif
     {
         std::lock_guard<std::mutex> lock(g_cultureCacheMutex);
         for (Dn2CppLcidCultureCacheNode* p = g_lcidCultureCache; p != nullptr; p = p->next)
             if (p->lcid == lcid)
                 return p->nfi;
     }
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    const auto* data = dn2cpp_nfi_invariant();
+#else
     const Dn2CppNumberFormatInfo* data = lcid == 127 ? dn2cpp_nfi_invariant() : nullptr;
     for (const Dn2CppCultureSortIdentifier& sort : kCultureSortIdentifiers)
         if (sort.lcid == lcid)
@@ -1951,6 +2029,7 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_by_lcid(int32_t lcid)
 #endif
     if (data == nullptr)
         return nullptr;
+#endif
     auto* result = dn2cpp_culture_copy(data, 1);
     std::lock_guard<std::mutex> lock(g_cultureCacheMutex);
     for (Dn2CppLcidCultureCacheNode* p = g_lcidCultureCache; p != nullptr; p = p->next)
@@ -2005,13 +2084,18 @@ static_assert(ATOMIC_POINTER_LOCK_FREE == 2
 // release store publishes a fully initialized culture without a heap barrier.
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_defaultThreadCulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_defaultThreadUICulture{nullptr};
-static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_hostCulture{nullptr};
 // CoreLib publishes the managed wrapper with CompareExchange<CultureInfo>.
 static DN2CPP_GC_STATIC_ROOT Dn2CppObject* g_userDefaultUICulture = nullptr;
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
+static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_hostCulture{nullptr};
 static std::once_flag& g_hostCultureOnce = dn2cpp_never_destroyed<std::once_flag>();
+#endif
 
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_host_default()
 {
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    return dn2cpp_nfi_invariant();
+#else
     // Acquire the initialized fields without entering call_once on the hot path.
     if (const Dn2CppNumberFormatInfo* c = g_hostCulture.load(std::memory_order_acquire))
         return c;
@@ -2019,13 +2103,12 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_host_default()
         char name[128];
         int32_t n = dn2cpp_pal_default_locale_name(name, sizeof(name));
         Dn2CppString* requested = n > 0 ? dn2cpp_string_from_utf8(name, n) : nullptr;
-        Dn2CppString* canonical = requested != nullptr ? dn2cpp_culture_normalize_name(requested) : nullptr;
-        const auto* culture = canonical != nullptr && canonical->length > 0
-            ? dn2cpp_culture_by_name(requested) : dn2cpp_nfi_invariant();
-        g_hostCulture.store(culture, std::memory_order_release);
+        const auto* culture = dn2cpp_culture_resolve_name(requested, false, true, false);
+        g_hostCulture.store(culture != nullptr ? culture : dn2cpp_nfi_invariant(), std::memory_order_release);
     });
     // Returning from call_once already synchronizes with initialization.
     return g_hostCulture.load(std::memory_order_relaxed);
+#endif
 }
 
 Dn2CppObject** dn2cpp_culture_user_ui_slot()
@@ -2035,6 +2118,7 @@ Dn2CppObject** dn2cpp_culture_user_ui_slot()
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_query_user_ui()
 {
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     char name[128];
     int32_t length = dn2cpp_pal_user_ui_locale_name(name, sizeof(name));
     if (length > 0)
@@ -2042,10 +2126,11 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_query_user_ui()
         // Like CultureInfo.GetCultureByName, create a separate read-only
         // object even if the formatting locale happens to have this name.
         auto* requested = dn2cpp_string_from_utf8(name, length);
-        auto* canonical = dn2cpp_culture_normalize_name(requested);
-        return canonical != nullptr && canonical->length > 0
-            ? dn2cpp_culture_copy(dn2cpp_culture_by_name(requested), 1) : dn2cpp_nfi_invariant();
+        const auto* data = dn2cpp_culture_resolve_name(requested, false, true, false);
+        return data != nullptr && data != dn2cpp_nfi_invariant()
+            ? dn2cpp_culture_copy(data, 1) : dn2cpp_nfi_invariant();
     }
+#endif
     return dn2cpp_culture_host_default();
 }
 
@@ -2156,6 +2241,9 @@ Dn2CppString* dn2cpp_culture_two_letter_iso_language_name(const Dn2CppNumberForm
 {
     if (c == nullptr)
         dn2cpp_throw_null_reference();
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    return dn2cpp_lit16(u"iv");
+#else
     auto* name = dn2cpp_culture_name(c);
     if (name->length == 0)
         return dn2cpp_culture_lcid(c) == 127 ? dn2cpp_lit16(u"iv") : name;
@@ -2186,6 +2274,7 @@ Dn2CppString* dn2cpp_culture_two_letter_iso_language_name(const Dn2CppNumberForm
             if (std::char_traits<char16_t>::compare(language.data(), code.name, 3) == 0)
                 return dn2cpp_string_from_chars(code.target, 2);
     return dn2cpp_string_from_chars(language.data(), length);
+#endif
 }
 
 Dn2CppString* dn2cpp_culture_tostring(const Dn2CppNumberFormatInfo* c)
@@ -2215,20 +2304,24 @@ void dn2cpp_compare_info_require_native_culture(const Dn2CppNumberFormatInfo* c)
 
 // CultureData retries the legacy identity through a script name only if
 // the original name was rejected. Unix ICU accepts zh-CHS/zh-CHT directly.
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 static const char16_t* dn2cpp_culture_legacy_resource(Dn2CppString* name)
 {
     const auto* fallback = dn2cpp_culture_compatibility_name(name);
     return fallback != nullptr && !dn2cpp_pal_locale_name_supported(name->chars, name->length)
         ? fallback : nullptr;
 }
+#endif
 
 Dn2CppString* dn2cpp_culture_sort_name(const Dn2CppNumberFormatInfo* c)
 {
     if (c == nullptr)
         dn2cpp_throw_null_reference();
     auto* name = dn2cpp_culture_tostring(c);
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     if (const char16_t* compatible = dn2cpp_culture_legacy_resource(name))
         return dn2cpp_lit16(compatible);
+#endif
     return name;
 }
 
@@ -2236,16 +2329,26 @@ bool dn2cpp_culture_is_predefined(Dn2CppString* name)
 {
     if (name == nullptr)
         dn2cpp_throw_argument_null_param("name");
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    // The explicit GetCultureInfo(name, true) check is skipped in this
+    // mode. CultureData enforces the effective policy in resolve_name.
+    return true;
+#else
     bool result = false;
     auto status = dn2cpp_icu_locale::predefined(name->chars, name->length, result);
     if (status == dn2cpp_icu_locale::Status::unavailable)
         dn2cpp_throw_platform_not_supported("Predefined locale lookup requires system ICU");
     return status == dn2cpp_icu_locale::Status::ok && result;
+#endif
 }
 
 static Dn2CppString* dn2cpp_culture_data_name(const Dn2CppNumberFormatInfo* culture, bool english)
 {
     const auto* payload = dn2cpp_culture_payload(culture);
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    (void)payload;
+    return english ? dn2cpp_lit16(u"Invariant Language (Invariant Country)") : dn2cpp_lit16(u"");
+#else
     auto* data = payload->names;
     if (data == nullptr)
         return english ? dn2cpp_lit16(u"Invariant Language (Invariant Country)") : dn2cpp_lit16(u"");
@@ -2274,6 +2377,7 @@ static Dn2CppString* dn2cpp_culture_data_name(const Dn2CppNumberFormatInfo* cult
         text += u" Legacy";
     dn2cpp_gc_store_ref(&slot, dn2cpp_string_from_chars(text.data(), static_cast<int32_t>(text.size())));
     return slot;
+#endif
 }
 
 Dn2CppString* dn2cpp_culture_parent_name(const Dn2CppNumberFormatInfo* culture)
@@ -2388,8 +2492,10 @@ Dn2CppTextInfo* dn2cpp_textinfo_read_only(Dn2CppTextInfo* info)
 void dn2cpp_textinfo_require_invariant(Dn2CppTextInfo* info)
 {
     dn2cpp_null_check(info);
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     if (info->lcid != 127 || info->name->length != 0)
         dn2cpp_throw_platform_not_supported("TextInfo culture-specific data and casing are not available");
+#endif
 }
 
 Dn2CppString* dn2cpp_textinfo_list_separator(Dn2CppTextInfo* info)
@@ -2620,6 +2726,7 @@ const Dn2CppNumberFormatInfo* dn2cpp_format_provider_nfi(Dn2CppObject* provider)
         dn2cpp_format_provider_interface, dn2cpp_format_provider_slot);
 }
 
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 static const char16_t* dn2cpp_convert_date_pattern(Dn2CppString* name, bool afternoon)
 {
     // Names sharing both patterns form a double-NUL-terminated list.
@@ -2637,6 +2744,7 @@ static const char16_t* dn2cpp_convert_date_pattern(Dn2CppString* name, bool afte
                 return afternoon && row.pm != nullptr ? row.pm : row.am;
     return nullptr;
 }
+#endif
 
 Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObject* provider)
 {
@@ -2644,10 +2752,12 @@ Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObje
     // Providers with managed state must consume the original object exactly
     // once, including when GetFormat returns null or throws.
     const auto* held = provider == nullptr ? nullptr : dn2cpp_nfi_box_ti(provider);
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     const auto* culture = held == &dn2cpp_cultureinfo_type
         ? dn2cpp_nfi_unwrap(provider) : dn2cpp_culture_current();
     auto* name = dn2cpp_culture_name(culture);
     if (name->length == 0 || (provider != nullptr && held == nullptr))
+#endif
     {
         if (dn2cpp_date_to_string != nullptr)
             return dn2cpp_date_to_string(value, nullptr, provider);
@@ -2655,6 +2765,7 @@ Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObje
             dn2cpp_throw_invalid_operation_msg("Date conversion requires a managed format provider");
         return dn2cpp_datetime_to_string(value);
     }
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     bool afternoon = dn2cpp_datetime_hour(value) >= 12;
     const char16_t* pattern = dn2cpp_convert_date_pattern(name, afternoon);
     if (pattern == nullptr)
@@ -2673,6 +2784,7 @@ Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObje
     format.chars = pattern;
     format.length = static_cast<Dn2CppLength>(std::char_traits<char16_t>::length(pattern));
     return dn2cpp_datetime_format(value, &format);
+#endif
 }
 
 Dn2CppObject* dn2cpp_nfi_wrap(const Dn2CppNumberFormatInfo* n, int32_t kind)
@@ -3239,10 +3351,14 @@ int32_t dn2cpp_enum_parse64(Dn2CppString* s, const int64_t* values,
 int32_t dn2cpp_locale_compare(Dn2CppString* name, const char16_t* a, int32_t na,
                               const char16_t* b, int32_t nb, int32_t options)
 {
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    (void)name;
+#else
     int32_t result;
     if (dn2cpp_icu_locale::compare(name ? name->chars : nullptr, name ? name->length : 0,
                                     a, na, b, nb, options, result) == dn2cpp_icu_locale::Status::ok)
         return result;
+#endif
     return (options & 1)
         ? dn2cpp_chars_compare_ignorecase_ordinal(a, na, b, nb)
         : dn2cpp_chars_compare_ordinal(a, na, b, nb);
@@ -3250,6 +3366,9 @@ int32_t dn2cpp_locale_compare(Dn2CppString* name, const char16_t* a, int32_t na,
 
 int32_t dn2cpp_locale_hash(Dn2CppString* name, const char16_t* text, int32_t length, int32_t options)
 {
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    (void)name;
+#else
     // Equal linguistic strings need not have the same code units or length.
     // Use the same byte hash for all callers of a given sort key.
     std::vector<uint8_t> key;
@@ -3261,6 +3380,7 @@ int32_t dn2cpp_locale_hash(Dn2CppString* name, const char16_t* text, int32_t len
             hash = (hash ^ b) * 16777619u;
         return static_cast<int32_t>(hash);
     }
+#endif
     return (options & 1) ? dn2cpp_chars_hashcode_oic(text, length) : dn2cpp_chars_hashcode(text, length);
 }
 
@@ -3271,12 +3391,14 @@ static int32_t compare_chars(const char16_t* a, int32_t na, const char16_t* b, i
     if (mode == 5)
         return dn2cpp_chars_compare_ignorecase_ordinal(a, na, b, nb);
     Dn2CppString* name = nullptr;
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
     if (mode < 2)
     {
         const auto* culture = dn2cpp_culture_current();
         dn2cpp_compare_info_require_native_culture(culture);
         name = dn2cpp_culture_sort_name(culture);
     }
+#endif
     return dn2cpp_locale_compare(name, a, na, b, nb, mode & 1);
 }
 
@@ -3397,22 +3519,14 @@ int32_t dn2cpp_str_compare_sub_options(Dn2CppString* a, int32_t indexA, Dn2CppSt
     return dn2cpp_str_compare_sub(a, indexA, b, indexB, length, comparisonType, 1);
 }
 
-// OrdinalIgnoreCase equality over `length` UTF-16 code units of two raw buffers
-// (the caller has already established equal lengths). Exact BMP ordinal fold
-// per code unit. Backs Globalization.Ordinal.EqualsIgnoreCase(ref char,
-// ref char, int), replacing its ICU cascade with the same results.
+// Equality and hashing consume the same uppercased scalar sequence. A
+// surrogate at the edge of the supplied slice is a single unpaired unit.
 int32_t dn2cpp_chars_equals_ignorecase_ordinal(const char16_t* a, const char16_t* b, int32_t length)
 {
-    if (a == b)
-        return 1;
-    for (int32_t i = 0; i < length; i++)
-        if (dn2cpp_ordinal_upper(a[i]) != dn2cpp_ordinal_upper(b[i]))
-            return 0;
-    return 1;
+    return a == b || dn2cpp_chars_equals_ignorecase_utf16(a, b, length);
 }
 
 // OrdinalIgnoreCase orders a valid pair above every single UTF-16 unit.
-// Keep supplementary characters case-sensitive, as in equality and hashing.
 int32_t dn2cpp_chars_compare_ignorecase_ordinal(const char16_t* a, int32_t lengthA, const char16_t* b, int32_t lengthB)
 {
     int32_t n = lengthA < lengthB ? lengthA : lengthB;
@@ -3433,7 +3547,12 @@ int32_t dn2cpp_chars_compare_ignorecase_ordinal(const char16_t* a, int32_t lengt
             if (pairA)
             {
                 ++i;
-                int32_t difference = (ca - cb) * 0x400 + (a[i] - b[i]);
+                if (ca == cb && a[i] == b[i])
+                    continue;
+                uint32_t left = 0x10000u + ((ca - 0xd800u) << 10) + (a[i] - 0xdc00u);
+                uint32_t right = 0x10000u + ((cb - 0xd800u) << 10) + (b[i] - 0xdc00u);
+                int32_t difference = static_cast<int32_t>(dn2cpp_supplementary_upper(left))
+                                   - static_cast<int32_t>(dn2cpp_supplementary_upper(right));
                 if (difference != 0)
                     return difference;
                 continue;
@@ -3460,8 +3579,8 @@ int32_t dn2cpp_chars_compare_ordinal(const char16_t* a, int32_t lengthA, const c
                 return a[i] - b[i];
         return lengthA - lengthB;
     }
-    // Four units per step; the last step may overlap the one before it. Targets are
-    // little-endian, so the lowest differing bit lies in the first differing unit.
+    // A word can test equality on either byte order. Inspect a differing
+    // block in UTF-16 index order to preserve the first code-unit difference.
     for (int32_t i = 0;; i += 4)
     {
         if (i > n - 4)
@@ -3471,8 +3590,9 @@ int32_t dn2cpp_chars_compare_ordinal(const char16_t* a, int32_t lengthA, const c
         std::memcpy(&y, b + i, sizeof(y));
         if (x != y)
         {
-            int32_t shift = __builtin_ctzll(x ^ y) & ~15;
-            return static_cast<uint16_t>(x >> shift) - static_cast<uint16_t>(y >> shift);
+            for (int32_t j = 0; j < 4; ++j)
+                if (a[i + j] != b[i + j])
+                    return a[i + j] - b[i + j];
         }
         if (i == n - 4)
             return lengthA - lengthB;
@@ -3490,15 +3610,9 @@ int32_t dn2cpp_chars_indexof_ignorecase_ordinal(const char16_t* source, int32_t 
 {
     if (valueLength == 0)
         return 0;
-    for (int32_t i = 0; i + valueLength <= sourceLength; i++)
-    {
-        int32_t j = 0;
-        while (j < valueLength
-               && dn2cpp_ordinal_upper(source[i + j]) == dn2cpp_ordinal_upper(value[j]))
-            j++;
-        if (j == valueLength)
+    for (int32_t i = 0; i <= sourceLength - valueLength; i++)
+        if (dn2cpp_chars_equals_ignorecase_utf16(source + i, value, valueLength))
             return i;
-    }
     return -1;
 }
 
@@ -3511,7 +3625,16 @@ int32_t dn2cpp_chars_hashcode_oic(const char16_t* p, int32_t length)
     uint32_t hash = 2166136261u;
     for (int32_t i = 0; i < length; i++)
     {
-        hash = (hash ^ static_cast<uint16_t>(dn2cpp_ordinal_upper(p[i]))) * 16777619u;
+        char16_t c = p[i];
+        if ((c & 0xfc00) == 0xd800 && i + 1 < length && (p[i + 1] & 0xfc00) == 0xdc00)
+        {
+            uint32_t scalar = 0x10000u + ((c - 0xd800u) << 10) + (p[++i] - 0xdc00u);
+            uint32_t mapped = dn2cpp_supplementary_upper(scalar) - 0x10000u;
+            hash = (hash ^ (0xd800u + (mapped >> 10))) * 16777619u;
+            hash = (hash ^ (0xdc00u + (mapped & 0x3ffu))) * 16777619u;
+        }
+        else
+            hash = (hash ^ static_cast<uint16_t>(dn2cpp_ordinal_upper(c))) * 16777619u;
     }
     return static_cast<int32_t>(hash);
 }

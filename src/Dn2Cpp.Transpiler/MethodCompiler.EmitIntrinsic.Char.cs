@@ -293,46 +293,16 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_char_get_numeric_value((char16_t)dn2cpp_char_get_string_char({Cast(str, "Dn2CppString*")}, {idx.Expr}, DN2CPP_SR_ARGUMENT_OUT_OF_RANGE))");
                 return true;
             }
-            // Simple one-to-one BMP invariant case maps (generated tables in
-            // dn2cpp_invariant_casing.cpp), exact vs .NET's ToUpperInvariant/
-            // ToLowerInvariant. The culture-free 1-arg ToUpper/ToLower map to the
-            // same invariant helpers.
-            case ("System.Char", "ToUpper") when sig.ParameterTypes.Length == 1:
-            case ("System.Char", "ToUpperInvariant") when sig.ParameterTypes.Length == 1:
+            case ("System.Char", "ToUpper" or "ToLower" or "ToUpperInvariant" or "ToLowerInvariant")
+                when sig.Header.RawValue == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Char
+                    && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char }]:
+            case ("System.Char", "ToUpper" or "ToLower")
+                when sig.Header.RawValue == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Char
+                    && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char },
+                        { Class: { FullName: "System.Globalization.CultureInfo", Module.AssemblyName: "System.Private.CoreLib" } }]:
             {
-                var c = Pop();
-                Push(StackKind.I4, "int32_t", $"(int32_t)dn2cpp_char_upper_invariant((char16_t)({c.Expr}))");
-                return true;
-            }
-            case ("System.Char", "ToLower") when sig.ParameterTypes.Length == 1:
-            case ("System.Char", "ToLowerInvariant") when sig.ParameterTypes.Length == 1:
-            {
-                var c = Pop();
-                Push(StackKind.I4, "int32_t", $"(int32_t)dn2cpp_char_lower_invariant((char16_t)({c.Expr}))");
-                return true;
-            }
-            // The (char, CultureInfo) casing overloads. DECLARED DIVERGENCE: dn2cpp is
-            // invariant-only, so the culture operand is popped and ignored and both lower
-            // to the same invariant BMP case maps as the culture-free forms above — exact
-            // for InvariantCulture, and for every culture whose simple case fold coincides
-            // with it. Matched on the char + CultureInfo shape so the single-arg forms
-            // (Length == 1, above) keep their own arms.
-            case ("System.Char", "ToUpper")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char },
-                    { Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" }]:
-            {
-                Pop(); // culture — ignored (invariant-only)
-                var c = Pop();
-                Push(StackKind.I4, "int32_t", $"(int32_t)dn2cpp_char_upper_invariant((char16_t)({c.Expr}))");
-                return true;
-            }
-            case ("System.Char", "ToLower")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char },
-                    { Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" }]:
-            {
-                Pop(); // culture — ignored (invariant-only)
-                var c = Pop();
-                Push(StackKind.I4, "int32_t", $"(int32_t)dn2cpp_char_lower_invariant((char16_t)({c.Expr}))");
+                string cultureName = PopCaseCulture(name, sig.ParameterTypes.Length == 2, requireNonNull: true);
+                EmitTextInfoCharCasing(Pop(), name is "ToUpper" or "ToUpperInvariant", cultureName);
                 return true;
             }
             // ASCII helpers (.NET 7+) — exact ASCII checks.

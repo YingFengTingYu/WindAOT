@@ -14,14 +14,10 @@ internal static partial class CoreIntrinsics
     /// (within the declaring assembly) and the MemberRef form (a public getter
     /// referenced cross-assembly) are intercepted on all three paths.
     ///
-    /// GlobalizationMode: a dn2cpp binary runs with the invariant-globalization
-    /// posture (the equivalent of building with InvariantGlobalization=true) —
-    /// every `if (GlobalizationMode.Invariant)` guard in the BCL becomes
-    /// constant-true, so the pure-managed invariant arms execute (ordinal
-    /// casing, managed Punycode for IDN) and the ICU/NLS arms — whose leaves
-    /// are libSystem.Globalization.Native P/Invokes the runtime does not
-    /// provide — become dead (the getter's real body drags Settings..cctor ->
-    /// LoadAppLocalIcu -> InitICUFunctions into the tree).
+    /// CoreLib globalization paths use the portable managed branches by
+    /// default. FoldCultureQuery enables supported platform operations for
+    /// non-invariant targets. The configured culture restriction, like the
+    /// LINQ switch, belongs to the individual compilation.
     ///
     /// RuntimeFeature: the dynamic-code capability probes are constant-false —
     /// the IL2CPP/NativeAOT posture: a native dn2cpp binary has no runtime
@@ -63,6 +59,8 @@ internal static partial class CoreIntrinsics
     private static readonly Dictionary<(string Type, string Method), bool> s_constFoldedGetters = new()
     {
         [("System.Globalization.GlobalizationMode", "get_Invariant")] = true,
+        [("System.Globalization.GlobalizationMode", "get_InvariantNoLoad")] = true,
+        [("System.Globalization.GlobalizationMode", "get_PredefinedCulturesOnly")] = false,
         [("System.Globalization.GlobalizationMode", "get_UseNls")] = false,
         [("System.Runtime.CompilerServices.RuntimeFeature", "get_IsDynamicCodeSupported")] = false,
         [("System.Runtime.CompilerServices.RuntimeFeature", "get_IsDynamicCodeCompiled")] = false,

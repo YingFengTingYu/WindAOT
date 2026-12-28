@@ -75,6 +75,7 @@ const char* dn2cpp_pal_getenv(const char* name)
     return ::getenv(name);
 }
 
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 // The user's default locale, already a BCP-47 name ("ja-JP") — no normalisation
 // to do, unlike the POSIX ids. LANG / LC_ALL are deliberately NOT consulted:
 // Windows has no such convention and real .NET does not read them there either,
@@ -175,6 +176,7 @@ bool dn2cpp_pal_locale_number_overrides(const char16_t* name, int32_t length,
     values->currencyNegPattern = readNumber(LOCALE_INEGCURR);
     return true;
 }
+#endif
 
 int32_t dn2cpp_pal_ansi_encode(const char16_t* src, int32_t srcLen, char* buf, int32_t bufSize, int32_t bestFit)
 {

@@ -15,6 +15,10 @@ internal static partial class CoreIntrinsics
     // comparisons and the set of supported calendars keep their existing folds.
     internal static bool FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback, bool windowsDateData)
     {
+        // The SDK invariant switch is a target decision. In particular the
+        // named-culture and CompareInfo exemptions below must not enable ICU.
+        if (caller.Module.Owner.InvariantGlobalization)
+            return fallback;
         if (owner == "System.Globalization.GlobalizationMode" && name == "get_Invariant"
             && IsCollationSpanMethod(caller, core: false))
             return false;
@@ -87,6 +91,39 @@ internal static partial class CoreIntrinsics
             ("get_UseUserOverride" or "get_Parent", "get_UseUserOverride", SignatureTypeCode.Boolean) => name,
             _ => null
         };
+    }
+}
+
+internal sealed partial class Compilation
+{
+    internal (MethodInfo Validate, MethodInfo Normalize)? InvariantCultureNames { get; private set; }
+
+    // Invariant CultureData accepts syntactically valid names when the SDK
+    // restriction is disabled. Both steps use the original CoreLib methods.
+    private void ReachInvariantCultureNames()
+    {
+        if (!InvariantGlobalization || PredefinedCulturesOnly) return;
+        ClassInfo? CultureType(string name)
+        {
+            if (TypeIndex().TryGetValue(("System.Globalization", name), out var types))
+                foreach (var (module, handle) in types)
+                    if (module.AssemblyName == "System.Private.CoreLib" && module.Reader.GetTypeDefinition(handle).GetDeclaringType().IsNil)
+                        return GetClass(module, handle).EnsureMembers();
+            return null;
+        }
+        if (CultureType("CultureInfo") is not { } culture) return;
+        var validate = culture.Methods.FirstOrDefault(m => m.Name == "VerifyCultureName"
+            && CoreIntrinsics.IsCultureInfoNameValidator(m));
+        var normalize = CultureType("CultureData")?.Methods.FirstOrDefault(m => m.Module == culture.Module
+            && m.Rva != 0 && m.Name == "NormalizeCultureName" && m.IsStatic && m.Signature.Header.RawValue == 0
+            && m.Signature.GenericParameterCount == 0 && m.Signature.ReturnType.IsString
+            && m.Signature.ParameterTypes is [{ IsString: true },
+                { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean } }]);
+        if (validate is null || normalize is null)
+            throw new NotSupportedException("Missing CoreLib invariant culture name validation or normalization");
+        InvariantCultureNames = (validate, normalize);
+        ReachIntrinsicTypeMethod(validate);
+        Reach(normalize);
     }
 }
 

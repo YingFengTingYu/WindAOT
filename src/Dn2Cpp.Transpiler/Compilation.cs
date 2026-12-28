@@ -573,6 +573,8 @@ internal sealed partial class Compilation
 
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
+        InvariantGlobalization = options.InvariantGlobalization;
+        PredefinedCulturesOnly = options.RestrictCultures;
         _targetOS = options.TargetOS?.ToLowerInvariant() switch
         {
             "macos" or "darwin" => "osx",
@@ -5875,6 +5877,7 @@ internal sealed partial class Compilation
             foreach (var root in _genericRoots)
                 SeedGenericRoot(root);
 
+        ReachInvariantCultureNames();
         DrainReachability();
         // The reflection selections and the routes that reach bodies no call site names
         // feed one another: a body any of them reaches can carry a site or mint an

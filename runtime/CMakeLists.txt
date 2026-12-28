@@ -129,6 +129,10 @@ set(DN2CPP_APP_DIR        ""    CACHE PATH     "Transpiler output dir to build i
 set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of the output file in every lane but DN2CPP_GDEXTENSION)")
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
 set(DN2CPP_RUNTIME_EXPORT ""    CACHE FILEPATH "Prebuilt dn2cpp-targets.cmake to import the runtime from")
+option(DN2CPP_INVARIANT_GLOBALIZATION "Build without native culture services" OFF)
+if(NOT DEFINED DN2CPP_PREDEFINED_CULTURES_ONLY)
+    set(DN2CPP_PREDEFINED_CULTURES_ONLY ${DN2CPP_INVARIANT_GLOBALIZATION})
+endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_declang.cmake")
 option(DN2CPP_STRIP       "Strip the final binary's symbol table"                   ON)
 option(DN2CPP_DEAD_STRIP  "Dead-strip unreferenced code from the final binary"      ON)
@@ -463,7 +467,7 @@ endfunction()
 # An explicit -DDN2CPP_RUNTIME_EXPORT (every gate build) wins; otherwise a
 # toolchain bundle carrying prebuilt/ supplies one (runtime/cmake/).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_prebuilt.cmake")
-if(NOT DN2CPP_RUNTIME_EXPORT)
+if(NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
@@ -471,6 +475,12 @@ if(DN2CPP_RUNTIME_EXPORT)
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
     get_target_property(_runtime_defs dn2cpp::dn2cpp_runtime INTERFACE_COMPILE_DEFINITIONS)
+    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY)
+        if((${_flag} AND NOT "${_flag}" IN_LIST _runtime_defs)
+           OR (NOT ${_flag} AND "${_flag}" IN_LIST _runtime_defs))
+            message(FATAL_ERROR "Imported runtime has a different ${_flag}. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
+        endif()
+    endforeach()
     if("DN2CPP_AOT_ONLY" IN_LIST _runtime_defs)
         set(DN2CPP_AOT_ONLY ON)
     elseif(DN2CPP_AOT_ONLY)
@@ -922,6 +932,9 @@ else()
     # PLATFORM_UNITS auto-discovery: a new file under intrinsics/ or platform/posix/
     # is picked up with no edit here (re-run cmake to re-glob).
     file(GLOB DN2CPP_INTRINSIC_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/runtime/core/intrinsics/*.cpp")
+    if(DN2CPP_INVARIANT_GLOBALIZATION)
+        list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_icu_locale.cpp")
+    endif()
     # Platform-ISA detection is compiled by generated_platform_isa.cpp only when
     # reachability emits an IsSupported token or helper. The shared runtime archive
     # cannot decide that per app.
@@ -994,6 +1007,11 @@ else()
     else()
         target_sources(dn2cpp_runtime PRIVATE "${DN2CPP_ROOT}/runtime/core/dn2cpp_interp.cpp")
     endif()
+    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY)
+        if(${_flag})
+            target_compile_definitions(dn2cpp_runtime PUBLIC ${_flag})
+        endif()
+    endforeach()
     # The Unix file PAL exposes Int64 offsets and timestamps even on ILP32.
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4
             AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")

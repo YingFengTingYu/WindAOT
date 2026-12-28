@@ -76,6 +76,9 @@ endif()
 set(DN2CPP_APP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/generated" CACHE PATH "" FORCE)
 set(DN2CPP_APP_NAME program CACHE STRING "" FORCE)
 set(DN2CPP_AOT_ONLY ON CACHE BOOL "" FORCE)
+# The emitted IL and the native runtime must use the same globalization policy.
+set(DN2CPP_INVARIANT_GLOBALIZATION @INVARIANT_GLOBALIZATION@ CACHE BOOL "" FORCE)
+set(DN2CPP_PREDEFINED_CULTURES_ONLY @PREDEFINED_CULTURES_ONLY@ CACHE BOOL "" FORCE)
 set(DN2CPP_USE_GC ON CACHE BOOL "" FORCE)
 add_subdirectory(native/runtime)
 set_target_properties(program PROPERTIES OUTPUT_NAME "@APP_NAME@"

@@ -12,7 +12,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','CultureOrdering','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
+        'StringSearch','OrdinalBlocks','ScalarCase','CultureOrdering','InvariantCultures','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',

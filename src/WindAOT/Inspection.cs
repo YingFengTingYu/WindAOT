@@ -52,6 +52,8 @@ internal static class Inspection
             options.Platform, options.Target, ILDiet = options.Trim, options.ReflectionRoots,
             ReflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
             options.CompactConsole, options.CompactTypeof,
+            options.InvariantGlobalization, options.PredefinedCulturesOnly,
+            options.InvariantGlobalizationSource, options.PredefinedCulturesOnlySource,
             PassedStaticAnalysis = passed, Measurement = counts, Dependencies = dependencies,
             Inputs = inputs.Libraries.Prepend(inputs.Main).Select(m => new { m.Name, m.Mvid, m.Sha256 }),
             Modules = modules.Values.OrderBy(m => m.Name, StringComparer.Ordinal),

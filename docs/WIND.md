@@ -45,6 +45,47 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 `--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
 
+### 全球化模式
+
+WindAOT 接受 [.NET 标准全球化配置](https://learn.microsoft.com/en-us/dotnet/core/runtime-config/globalization)。两个开关分别解析，先用命令行的显式值，其次读取入口 DLL 同目录的 `<应用名>.runtimeconfig.json` 中 `runtimeOptions.configProperties`。未配置时，`InvariantGlobalization` 默认为 `false`，`PredefinedCulturesOnly` 跟随最终的 `InvariantGlobalization` 值。转换工具自己的全球化设置不会成为目标应用的默认值。
+
+| 项目属性 | runtimeconfig 键 | 命令行选项 |
+|---|---|---|
+| `InvariantGlobalization` | `System.Globalization.Invariant` | `--invariant-globalization <bool>` |
+| `PredefinedCulturesOnly` | `System.Globalization.PredefinedCulturesOnly` | `--predefined-cultures-only <bool>` |
+
+项目可以使用标准属性。下例保留不变文化，允许应用构造具有有效名称的文化对象。
+
+```xml
+<PropertyGroup>
+  <InvariantGlobalization>true</InvariantGlobalization>
+  <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
+</PropertyGroup>
+```
+
+发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。下例从源码根目录运行，使用前面发布的工具。
+
+```powershell
+$targets = (Resolve-Path artifacts/tool/WindAOT.targets).Path
+$dest = [IO.Path]::GetFullPath('artifacts/invariant-project')
+dotnet msbuild evaluation/InvariantCultures/InvariantCultures.csproj -restore -t:WindAOT -p:Configuration=Release `
+    "-p:CustomAfterMicrosoftCommonTargets=$targets" "-p:WindAOTOutput=$dest" `
+    -p:InvariantGlobalization=true -p:PredefinedCulturesOnly=false
+```
+
+直接转换 DLL 时，也可以同时覆盖两个开关。SDK 可能已在配置文件中写入两项，单独覆盖一项会保留另一项。导出时的 `windaot.json` 和检查时的 `summary.json` 记录生效值及来源。无法解析的开关或重复值会在转换前报错。
+
+```powershell
+& $tool $il --invariant-globalization true --predefined-cultures-only true -o artifacts/strict
+```
+
+- 开启不变模式会在转换时裁剪区域服务路径。导出工程省去 ICU 适配器及按区域的数字、名称与日期数据。Unicode 分类和大小写数据仍然需要。默认限制命名文化，普通地区名会触发 `CultureNotFoundException`。
+- 同时设置 `PredefinedCulturesOnly=false` 后，名称验证与规范化复用 CoreLib 原始 IL。命名文化的数字、日期和大小写仍使用不变规则。比较、相等性和散列遵循对应的比较选项。
+- 关闭不变模式会保留现有系统区域服务。此时单独开启 `PredefinedCulturesOnly` 也会限制可用的区域名称。各平台的数据版本与可用接口会影响结果，支持范围见下文。
+- 两项设置均在导出时确定。复用 `DN2CPP_RUNTIME_EXPORT` 时，预编译运行库必须具有与工程一致的两项设置。Windows 上 MSVC 静态 C/C++ 运行库仍会导入系统区域函数，即使应用没有使用区域数据。部署时需要目标平台支持相应的编译器运行库。
+
+可用 `evaluation/CheckGlobalizationOptions.ps1 -Tool artifacts/tool/windaot.dll -Out artifacts/globalization-options` 复核 MSBuild、配置文件与命令行的组合。使用新目录保存每次检查结果。
+
 ### 诊断和复现
 
 - `--check` 完成实际可达性分析、尝试生成方法体并核对符号。退出码 0 表示本次静态扫描通过，1 表示仍有转换错误。参数、路径和输入错误通常为 2。即使静态扫描通过，仍需编译、链接、运行并比较输出。

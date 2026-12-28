@@ -17,9 +17,16 @@ internal sealed partial class MethodCompiler
             string receiver = Cast(Pop(), TextInfoPointer);
             Emit($"dn2cpp_null_check({receiver});");
             if (input.IsString)
+            {
                 Emit($"if ({arg} == nullptr) dn2cpp_throw_argument_null_param(\"str\");");
-            Emit($"dn2cpp_textinfo_require_invariant({receiver});");
-            EmitCallResult(target, DirectCall(target, [arg]));
+                EmitStringCasing(arg, _method.Name == "ToUpper", $"{receiver}->name", target);
+            }
+            else
+            {
+                if (!Comp.InvariantGlobalization)
+                    Emit($"dn2cpp_textinfo_require_invariant({receiver});");
+                EmitCallResult(target, DirectCall(target, [arg]));
+            }
             return true;
         }, "TextInfo invariant casing");
 
@@ -57,7 +64,8 @@ internal sealed partial class MethodCompiler
             if (sig.ParameterTypes is [{ IsString: true }])
             {
                 string arg = Cast(Pop(), "Dn2CppString*");
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_str_to_case({arg}, {(upper ? 1 : 0)})");
+                Emit($"if ({arg} == nullptr) dn2cpp_throw_argument_null_param(\"str\");");
+                EmitStringCasing(arg, upper, "nullptr");
                 return true;
             }
             return false;
@@ -111,8 +119,9 @@ internal sealed partial class MethodCompiler
                 when sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char }]:
             {
                 var value = Pop();
-                Emit($"dn2cpp_textinfo_require_invariant({Cast(Pop(), TextInfoPointer)});");
-                EmitTextInfoCharCasing(value, name == "ToUpper");
+                string receiver = TextInfoReceiver();
+                if (Comp.InvariantGlobalization) Emit($"(void){receiver};");
+                EmitTextInfoCharCasing(value, name == "ToUpper", $"{receiver}->name");
                 return true;
             }
             case "set_ListSeparator" when sig.ParameterTypes is [{ IsString: true }]:
@@ -137,9 +146,94 @@ internal sealed partial class MethodCompiler
         return false;
     }
 
-    private void EmitTextInfoCharCasing(StackEntry value, bool upper)
+    private MethodInfo InvariantCaseBody(bool upper, bool text)
     {
-        string helper = upper ? "dn2cpp_char_upper_invariant" : "dn2cpp_char_lower_invariant";
-        Push(StackKind.I4, "int32_t", $"(int32_t){helper}((char16_t)({value.Expr}))");
+        // Use the current CoreLib's Unicode tables, pair handling and
+        // reference-preserving string fast path in invariant mode.
+        return Comp.ReachIntrinsicStaticMethod("System.Globalization.InvariantModeCasing",
+            upper ? "ToUpper" : "ToLower", m =>
+                m.Module.AssemblyName == "System.Private.CoreLib"
+                && m.Signature.Header.RawValue == 0
+                && m.Signature.ParameterTypes is [var arg]
+                && Compilation.SameTypeArg(arg, m.Signature.ReturnType)
+                && (text ? arg.IsString :
+                    arg is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char }));
+    }
+
+    private void EmitStringCasing(string source, bool upper, string cultureName, MethodInfo? body = null)
+    {
+        if (Comp.InvariantGlobalization)
+        {
+            var target = body ?? InvariantCaseBody(upper, text: true);
+            EmitCallResult(target, DirectCall(target, [source]));
+            return;
+        }
+        Push(StackKind.Ref, "Dn2CppString*",
+            $"dn2cpp_str_to_case_culture({source}, {(upper ? 1 : 0)}, {cultureName})");
+    }
+
+    private void EmitTextInfoCharCasing(StackEntry value, bool upper, string cultureName = "nullptr")
+    {
+        string character = $"(char16_t)({value.Expr})";
+        if (Comp.InvariantGlobalization)
+        {
+            var target = InvariantCaseBody(upper, text: false);
+            EmitCallResult(target, DirectCall(target, [character]));
+            return;
+        }
+        Push(StackKind.I4, "int32_t",
+            $"(int32_t)dn2cpp_char_case_culture({character}, {(upper ? 1 : 0)}, {cultureName})");
+    }
+
+    private bool TryEmitCultureSpanCasing(string name, MethodSignature<TypeDesc> sig)
+    {
+        var args = sig.ParameterTypes;
+        bool invariant = name is "ToUpperInvariant" or "ToLowerInvariant";
+        if (sig.Header.RawValue != 0 || sig.ReturnType is not { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }
+            || args.Length != (invariant ? 2 : 3)
+            || args[0].Class?.Module.AssemblyName != "System.Private.CoreLib"
+            || args[1].Class?.Module != args[0].Class?.Module
+            || !IsReadOnlySpanChar(args[0]) || !IsSpanOfPrimitive(args[1], PrimitiveTypeCode.Char)
+            || !invariant && args[2].Class is not { FullName: "System.Globalization.CultureInfo", Module.AssemblyName: "System.Private.CoreLib" })
+            return false;
+
+        if (Comp.InvariantGlobalization)
+        {
+            // These bodies validate overlap before testing capacity, and call
+            // InvariantModeCasing with the original source and destination spans.
+            if (!invariant) return false; // Normal resolution already keeps the three-argument body.
+            var target = Comp.ReachIntrinsicStaticMethod("System.MemoryExtensions", name, m =>
+                m.Module.AssemblyName == "System.Private.CoreLib" && m.Signature.Header.RawValue == 0
+                && Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType)
+                && m.Signature.ParameterTypes is [var source, var dest]
+                && Compilation.SameTypeArg(source, args[0]) && Compilation.SameTypeArg(dest, args[1]));
+            EmitManagedCall(target, isCallvirt: false);
+            return true;
+        }
+        if (invariant) return false; // The existing span case entry uses root culture.
+        string culture = PopCaseCulture(name, explicitCulture: true, requireNonNull: false);
+        string dst = NewTemp(CppTypes.Of(args[1]));
+        Emit($"{dst} = {Pop().Expr};");
+        string src = NewTemp(CppTypes.Of(args[0]));
+        Emit($"{src} = {Pop().Expr};");
+        Push(StackKind.I4, "int32_t",
+            $"dn2cpp_span_case_culture({src}.f__reference, {src}.f__length, {dst}.f__reference, {dst}.f__length, "
+            + $"{(name == "ToUpper" ? 1 : 0)}, {culture})");
+        return true;
+    }
+
+    private string PopCaseCulture(string name, bool explicitCulture, bool requireNonNull)
+    {
+        if (name is "ToLowerInvariant" or "ToUpperInvariant")
+            return "nullptr";
+        if (!explicitCulture)
+            return "dn2cpp_culture_name(dn2cpp_culture_current())";
+        string culture = Cast(Pop(), "const Dn2CppNumberFormatInfo*");
+        if (requireNonNull)
+        {
+            Emit($"if (!({culture})) dn2cpp_throw_argument_null_param(\"culture\");");
+            return $"dn2cpp_culture_name({culture})";
+        }
+        return $"dn2cpp_culture_name(({culture}) ? ({culture}) : dn2cpp_culture_current())";
     }
 }

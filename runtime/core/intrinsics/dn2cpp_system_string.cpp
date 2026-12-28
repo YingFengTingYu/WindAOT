@@ -317,7 +317,7 @@ int32_t dn2cpp_str_char_ignorecase_range(Dn2CppString* s, char16_t value, int32_
 
 // Supplementary uppercase folds from Rune.ToUpperInvariant in the pinned
 // invariant .NET runtime. The existing BMP fold remains the one-code-unit path.
-static uint32_t dn2cpp_supplementary_upper(uint32_t scalar)
+static uint32_t dn2cpp_supplementary_case(uint32_t scalar, bool upper)
 {
     struct Range { uint32_t first, last; int32_t delta; };
     static constexpr Range ranges[] = {
@@ -333,14 +333,22 @@ static uint32_t dn2cpp_supplementary_upper(uint32_t scalar)
         {0x16e60u, 0x16e7fu, -32},
         {0x1e922u, 0x1e943u, -34},
     };
+    // These ranges are disjoint and monotone in both directions.
     for (const auto& r : ranges)
     {
-        if (scalar < r.first)
+        const int32_t delta = upper ? 0 : r.delta;
+        const uint32_t first = static_cast<uint32_t>(static_cast<int32_t>(r.first) + delta);
+        if (scalar < first)
             break;
-        if (scalar <= r.last)
-            return static_cast<uint32_t>(static_cast<int32_t>(scalar) + r.delta);
+        if (scalar - first <= r.last - r.first)
+            return static_cast<uint32_t>(static_cast<int32_t>(scalar) + (upper ? r.delta : -r.delta));
     }
     return scalar;
+}
+
+uint32_t dn2cpp_supplementary_upper(uint32_t scalar)
+{
+    return dn2cpp_supplementary_case(scalar, true);
 }
 
 struct Dn2CppScalarNeedle
@@ -487,12 +495,9 @@ int32_t dn2cpp_str_indexof_cmp(Dn2CppString* s, Dn2CppString* sub, int32_t compa
         return 0;
     if (comparison == 4) // Ordinal: the two-phase bulk scan, identical results
         return dn2cpp_chars_indexof_ordinal(s->chars, s->length, sub->chars, sub->length);
-    for (int32_t i = 0; i + sub->length <= s->length; i++)
+    for (int32_t i = 0; i <= s->length - sub->length; i++)
     {
-        int32_t j = 0;
-        while (j < sub->length && dn2cpp_str_char_eq_cmp(s->chars[i + j], sub->chars[j], comparison))
-            j++;
-        if (j == sub->length)
+        if (dn2cpp_chars_equal_cmp(s->chars + i, sub->chars, sub->length, comparison))
             return i;
     }
     return -1;
@@ -516,12 +521,9 @@ int32_t dn2cpp_str_indexof_str_cmp(Dn2CppString* s, Dn2CppString* sub, int32_t s
                                                  sub->chars, sub->length);
         return r < 0 ? -1 : startIndex + r;
     }
-    for (int32_t i = startIndex; i + sub->length <= s->length; i++)
+    for (int32_t i = startIndex; i <= s->length - sub->length; i++)
     {
-        int32_t j = 0;
-        while (j < sub->length && dn2cpp_str_char_eq_cmp(s->chars[i + j], sub->chars[j], comparison))
-            j++;
-        if (j == sub->length)
+        if (dn2cpp_chars_equal_cmp(s->chars + i, sub->chars, sub->length, comparison))
             return i;
     }
     return -1;
@@ -561,10 +563,7 @@ int32_t dn2cpp_str_lastindexof_str_range(Dn2CppString* s, Dn2CppString* sub, int
         return offset + count;
     for (int32_t i = offset + count - sub->length; i >= offset; i--)
     {
-        int32_t j = 0;
-        while (j < sub->length && dn2cpp_str_char_eq_cmp(s->chars[i + j], sub->chars[j], comparison))
-            j++;
-        if (j == sub->length)
+        if (dn2cpp_chars_equal_cmp(s->chars + i, sub->chars, sub->length, comparison))
             return i;
     }
     return -1;
@@ -592,10 +591,7 @@ int32_t dn2cpp_str_lastindexof_cmp(Dn2CppString* s, Dn2CppString* sub, int32_t c
         return s->length;
     for (int32_t i = s->length - sub->length; i >= 0; i--)
     {
-        int32_t j = 0;
-        while (j < sub->length && dn2cpp_str_char_eq_cmp(s->chars[i + j], sub->chars[j], comparison))
-            j++;
-        if (j == sub->length)
+        if (dn2cpp_chars_equal_cmp(s->chars + i, sub->chars, sub->length, comparison))
             return i;
     }
     return -1;
@@ -755,33 +751,96 @@ int32_t dn2cpp_str_lastindexofany_all(Dn2CppString* s, const char16_t* set, int3
     return dn2cpp_str_lastindexofany(s, set, setLen, s->length - 1, s->length);
 }
 
-// Invariant case mapping over the BMP (the exact per-code-unit
-// dn2cpp_char_upper_invariant / dn2cpp_char_lower_invariant tables);
-// supplementary-plane pairs pass through per code unit, matching .NET's
-// invariant simple mapping. Same-instance fast path like .NET's
-// ChangeCaseCommon: when every code unit is ASCII and already cased, the
-// original string instance is returned (ReferenceEquals-visible) — a
-// non-ASCII code unit bails to the allocating path even when it maps to
-// itself, exactly like the real scan-then-ICU split.
-Dn2CppString* dn2cpp_str_to_case(Dn2CppString* s, int32_t toUpper)
+// Desktop single-character casing uses the root simple mapping, with
+// distinct mappings for dotted and dotless I in named cultures. The compiler
+// routes invariant-globalization images through CoreLib InvariantModeCasing.
+namespace
+{
+enum class Dn2CppCaseLocale { Root, Named, Turkic };
+
+Dn2CppCaseLocale caseLocale(const Dn2CppString* name)
+{
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    (void)name;
+    return Dn2CppCaseLocale::Root;
+#else
+    if (name == nullptr || name->length == 0)
+        return Dn2CppCaseLocale::Root;
+    if (name->length == 2 || (name->length > 2 && name->chars[2] == u'-'))
+    {
+        char16_t first = name->chars[0] | 0x20;
+        char16_t second = name->chars[1] | 0x20;
+        if ((first == u't' && second == u'r') || (first == u'a' && second == u'z'))
+            return Dn2CppCaseLocale::Turkic;
+    }
+    return Dn2CppCaseLocale::Named;
+#endif
+}
+
+char16_t caseChar(char16_t c, bool upper, Dn2CppCaseLocale locale)
+{
+    if (locale != Dn2CppCaseLocale::Root)
+    {
+        if (upper && c == 0x0131) return u'I';
+        if (!upper && c == 0x0130) return u'i';
+        if (locale == Dn2CppCaseLocale::Turkic)
+        {
+            if (upper && c == u'i') return 0x0130;
+            if (!upper && c == u'I') return 0x0131;
+        }
+    }
+    return upper ? dn2cpp_char_upper_invariant(c) : dn2cpp_char_lower_invariant(c);
+}
+
+void caseChars(const char16_t* source, char16_t* destination, int32_t length,
+               bool upper, Dn2CppCaseLocale locale)
+{
+    for (int32_t i = 0; i < length; ++i)
+    {
+        char16_t c = source[i];
+        if ((c & 0xfc00) == 0xd800 && i + 1 < length && (source[i + 1] & 0xfc00) == 0xdc00)
+        {
+            uint32_t scalar = 0x10000u + ((c - 0xd800u) << 10) + (source[i + 1] - 0xdc00u);
+            uint32_t mapped = dn2cpp_supplementary_case(scalar, upper) - 0x10000u;
+            destination[i] = static_cast<char16_t>(0xd800u + (mapped >> 10));
+            destination[++i] = static_cast<char16_t>(0xdc00u + (mapped & 0x3ffu));
+        }
+        else
+            destination[i] = caseChar(c, upper, locale);
+    }
+}
+} // namespace
+
+char16_t dn2cpp_char_case_culture(char16_t c, int32_t toUpper, Dn2CppString* name)
+{
+    return caseChar(c, toUpper != 0, caseLocale(name));
+}
+
+Dn2CppString* dn2cpp_str_to_case_culture(Dn2CppString* s, int32_t toUpper, Dn2CppString* name)
 {
     if (s == nullptr)
         dn2cpp_throw_null_reference();
-    auto mapc = [toUpper](char16_t c) {
-        return toUpper != 0 ? dn2cpp_char_upper_invariant(c) : dn2cpp_char_lower_invariant(c);
-    };
+    Dn2CppCaseLocale locale = caseLocale(name);
+    // Desktop TextInfo returns the original only on its unchanged ASCII
+    // fast path. Turkish and Azerbaijani cannot take that fast path.
     int32_t first = 0;
-    while (first < s->length && s->chars[first] < 0x80 && mapc(s->chars[first]) == s->chars[first])
-        first++;
+    if (locale != Dn2CppCaseLocale::Turkic)
+        while (first < s->length && s->chars[first] < 0x80
+               && caseChar(s->chars[first], toUpper != 0, locale) == s->chars[first])
+            ++first;
     if (first == s->length)
         return s;
     char16_t* buf;
     Dn2CppString* r = dn2cpp_string_alloc(&buf, s->length);
     if (first > 0)
         std::memcpy(buf, s->chars, static_cast<size_t>(first) * sizeof(char16_t));
-    for (int32_t i = first; i < s->length; i++)
-        buf[i] = mapc(s->chars[i]);
+    caseChars(s->chars + first, buf + first, s->length - first, toUpper != 0, locale);
     return r;
+}
+
+Dn2CppString* dn2cpp_str_to_case(Dn2CppString* s, int32_t toUpper)
+{
+    return dn2cpp_str_to_case_culture(s, toUpper, nullptr);
 }
 
 Dn2CppString* dn2cpp_str_replace_char(Dn2CppString* s, char16_t oldc, char16_t newc)
@@ -965,7 +1024,7 @@ Dn2CppString* dn2cpp_str_replace_line_endings(Dn2CppString* s, Dn2CppString* rep
 }
 
 // String.Replace(string, string, StringComparison): Ordinal delegates to the ordinal
-// scan above; OrdinalIgnoreCase folds each BMP code unit through dn2cpp_ordinal_upper,
+// scan above. OrdinalIgnoreCase folds only complete pairs within each candidate,
 // left-to-right and non-overlapping. Validation order is .NET's — the out-of-range
 // comparison value (inside dn2cpp_str_comparison_fold) is checked BEFORE the
 // null/empty oldValue checks. A no-match input returns the original instance.
@@ -985,10 +1044,7 @@ Dn2CppString* dn2cpp_str_replace_str_cmp(Dn2CppString* s, Dn2CppString* oldValue
     int32_t newLen = newValue != nullptr ? newValue->length : 0;
 
     auto matchAt = [&](int32_t i) -> bool {
-        for (int32_t j = 0; j < oldValue->length; j++)
-            if (dn2cpp_ordinal_upper(s->chars[i + j]) != dn2cpp_ordinal_upper(oldValue->chars[j]))
-                return false;
-        return true;
+        return dn2cpp_chars_equals_ignorecase_utf16(s->chars + i, oldValue->chars, oldValue->length);
     };
 
     // Count occurrences first so the result is allocated exactly once.
@@ -1129,31 +1185,37 @@ int32_t dn2cpp_str_indexof_str_range(Dn2CppString* s, Dn2CppString* sub, int32_t
         int32_t r = dn2cpp_chars_indexof_ordinal(s->chars + startIndex, count, sub->chars, sub->length);
         return r < 0 ? -1 : startIndex + r;
     }
-    for (int32_t i = startIndex; i + sub->length <= startIndex + count; i++)
+    for (int32_t i = startIndex; i <= startIndex + count - sub->length; i++)
     {
-        int32_t j = 0;
-        while (j < sub->length && dn2cpp_str_char_eq_cmp(s->chars[i + j], sub->chars[j], comparison))
-            j++;
-        if (j == sub->length)
+        if (dn2cpp_chars_equal_cmp(s->chars + i, sub->chars, sub->length, comparison))
             return i;
     }
     return -1;
 }
 
-// MemoryExtensions.ToUpperInvariant/ToLowerInvariant(source, destination):
-// per-code-unit BMP invariant fold; returns the source length, or -1 when
-// the destination is too short (.NET's contract). .NET additionally throws
-// InvalidOperationException for overlapping spans; dn2cpp does not model
-// overlap detection — callers must keep the buffers disjoint.
+// The destination may be too small even when it overlaps the source.
+// CoreLib checks overlap first. Empty spans never overlap.
+int32_t dn2cpp_span_case_culture(const char16_t* src, int32_t srcLen, char16_t* dst,
+                                 int32_t dstLen, int32_t toUpper, Dn2CppString* name)
+{
+    if (srcLen > 0 && dstLen > 0)
+    {
+        uintptr_t a = reinterpret_cast<uintptr_t>(src);
+        uintptr_t b = reinterpret_cast<uintptr_t>(dst);
+        if (b - a < static_cast<size_t>(srcLen) * sizeof(char16_t)
+            || a - b < static_cast<size_t>(dstLen) * sizeof(char16_t))
+            dn2cpp_throw_invalid_operation_msg("This operation is invalid on overlapping buffers.");
+    }
+    if (srcLen > dstLen)
+        return -1;
+    caseChars(src, dst, srcLen, toUpper != 0, caseLocale(name));
+    return srcLen;
+}
+
 int32_t dn2cpp_span_case_invariant(const char16_t* src, int32_t srcLen, char16_t* dst,
                                    int32_t dstLen, int32_t toUpper)
 {
-    if (srcLen > dstLen)
-        return -1;
-    for (int32_t i = 0; i < srcLen; i++)
-        dst[i] = toUpper != 0 ? dn2cpp_char_upper_invariant(src[i])
-                              : dn2cpp_char_lower_invariant(src[i]);
-    return srcLen;
+    return dn2cpp_span_case_culture(src, srcLen, dst, dstLen, toUpper, nullptr);
 }
 
 Dn2CppString* dn2cpp_str_trim(Dn2CppString* s)

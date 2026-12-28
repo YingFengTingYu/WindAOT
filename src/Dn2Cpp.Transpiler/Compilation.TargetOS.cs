@@ -5,7 +5,9 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private readonly string? _targetOS;
-    internal bool UseWindowsDateData => _targetOS == "windows";
+    internal bool InvariantGlobalization { get; }
+    internal bool PredefinedCulturesOnly { get; }
+    internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";
 
     // Register actual MethodDefs in the same table consulted by branch
     // liveness, the reachability cut and lowering. Unknown targets keep the IL.

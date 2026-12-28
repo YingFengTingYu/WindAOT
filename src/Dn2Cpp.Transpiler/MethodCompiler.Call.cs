@@ -1253,21 +1253,13 @@ internal sealed partial class MethodCompiler
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrTypeInfoDeclaredMembers,
                         mr, mrParent, mrName, Sig))
                     return;
-                // MemoryExtensions.ToUpperInvariant/ToLowerInvariant(ReadOnlySpan<char>,
-                // Span<char>): the per-code-unit BMP invariant fold in the runtime
-                // (returns the source length, -1 when the destination is too short;
-                // no overlap detection, unlike .NET's InvalidOperationException —
-                // callers must keep the buffers disjoint). The real bodies route
-                // through GlobalizationMode.get_Invariant -> InitICUFunctions
-                // (untranspilable).
-                //
-                // ONE predicate decides, and ResolveCallTarget asks that same one to cut the
-                // real body's edge. A name-only cut beside a shape-tested route is the
-                // asymmetry that does not announce itself: an
-                // overload the shape declines falls through to a real body the cut
-                // already deleted — an undefined symbol at C++ LINK time, not a transpile
-                // error. CoreLib declares one overload of each, so nothing falls in the gap
-                // today; asking one predicate removes the possibility rather than the instance.
+                // Keep CoreLib's span checks and scalar casing in invariant mode.
+                // The explicit culture overload needs the supplied locale on desktop.
+                if (mrParent == "System.MemoryExtensions"
+                    && mrName is "ToUpperInvariant" or "ToLowerInvariant" or "ToUpper" or "ToLower"
+                    && Comp.TypeDefinitionOf(Module, mr.Parent)?.Module.AssemblyName == "System.Private.CoreLib"
+                    && TryEmitCultureSpanCasing(mrName, Sig()))
+                    return;
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrSpanCaseFold, mr, mrParent, mrName, Sig))
                     return;
                 // Portable SIMD vector static helpers (Vector64/128/256/512,

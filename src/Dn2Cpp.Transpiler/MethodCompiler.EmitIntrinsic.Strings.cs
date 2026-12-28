@@ -1274,39 +1274,15 @@ internal sealed partial class MethodCompiler
                     $"{fn}({sc}, {set}, {setLen}, {Cast(start, "int32_t")}, {Cast(count, "int32_t")})");
                 return true;
             }
-            case ("System.String", "ToUpper") when sig.ParameterTypes.Length == 0:
-            case ("System.String", "ToUpperInvariant"):
+            case ("System.String", "ToUpper" or "ToLower" or "ToUpperInvariant" or "ToLowerInvariant")
+                when sig.Header.IsInstance && sig.ReturnType.IsString && sig.ParameterTypes.Length == 0:
+            case ("System.String", "ToUpper" or "ToLower")
+                when sig.Header.IsInstance && sig.ReturnType.IsString && sig.ParameterTypes is
+                    [{ Class: { FullName: "System.Globalization.CultureInfo", Module.AssemblyName: "System.Private.CoreLib" } }]:
             {
-                var s = Pop();
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_str_to_case({Cast(s, "Dn2CppString*")}, 1)");
-                return true;
-            }
-            case ("System.String", "ToLower") when sig.ParameterTypes.Length == 0:
-            case ("System.String", "ToLowerInvariant"):
-            {
-                var s = Pop();
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_str_to_case({Cast(s, "Dn2CppString*")}, 0)");
-                return true;
-            }
-            // The (CultureInfo) casing overloads. dn2cpp is invariant-only, so the culture
-            // operand is popped and ignored and both lower to the same invariant BMP case
-            // maps as the 0-arg forms above — exact for InvariantCulture and any culture
-            // whose simple case fold coincides with it. Matched on the arity-1 CultureInfo
-            // shape so the 0-arg forms keep their own arms.
-            case ("System.String", "ToUpper")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" }]:
-            {
-                Pop(); // culture — ignored (invariant-only)
-                var s = Pop();
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_str_to_case({Cast(s, "Dn2CppString*")}, 1)");
-                return true;
-            }
-            case ("System.String", "ToLower")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Class, Class.FullName: "System.Globalization.CultureInfo" }]:
-            {
-                Pop(); // culture — ignored (invariant-only)
-                var s = Pop();
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_str_to_case({Cast(s, "Dn2CppString*")}, 0)");
+                string cultureName = PopCaseCulture(name, sig.ParameterTypes.Length == 1, requireNonNull: false);
+                string source = $"dn2cpp_null_check({Cast(Pop(), "Dn2CppString*")})";
+                EmitStringCasing(source, name is "ToUpper" or "ToUpperInvariant", cultureName);
                 return true;
             }
             // The IConvertible/IFormattable string.ToString(IFormatProvider) — a

@@ -2716,6 +2716,7 @@ constexpr const char* DN2CPP_SR_OVERFLOW = "Arg_OverflowException";
 constexpr const char* DN2CPP_SR_INDEX_OUT_OF_RANGE = "Arg_IndexOutOfRangeException";
 constexpr const char* DN2CPP_SR_ARGUMENT = "Arg_ArgumentException";
 constexpr const char* DN2CPP_SR_CULTURE_NOT_SUPPORTED = "Argument_CultureNotSupported";
+constexpr const char* DN2CPP_SR_INVARIANT_CULTURE = "Argument_CultureNotSupportedInInvariantMode";
 constexpr const char* DN2CPP_SR_CULTURE_INVALID_IDENTIFIER = "Argument_CultureInvalidIdentifier";
 constexpr const char* DN2CPP_SR_ADD_VALUE = "ArgumentOutOfRange_AddValue";
 constexpr const char* DN2CPP_SR_BAD_HOUR_MINUTE_SECOND = "ArgumentOutOfRange_BadHourMinuteSecond";
@@ -4386,7 +4387,7 @@ void dn2cpp_cctor_run_startup(void (*ensure)(), const char* type, bool propagate
 [[noreturn]] void dn2cpp_throw_argument_sr(const Dn2CppTypeInfo* ti, const char* key,
     const char* paramName, Dn2CppString* const* args, int32_t argc, uint32_t hresult = 0);
 [[noreturn]] void dn2cpp_throw_culture_not_found(Dn2CppString* invalidCultureName,
-    int32_t invalidCultureId);
+    int32_t invalidCultureId, bool ordinaryMessage = false);
 // ArgumentException(SR.Format(SR.Argument_InvalidEnumValue, value, enumName), paramName):
 // an undefined value of an enum the callee switches over.
 [[noreturn]] void dn2cpp_throw_invalid_enum_value(int32_t value, const char* enumName,
@@ -6337,6 +6338,11 @@ int32_t dn2cpp_str_indexofany(Dn2CppString* s, const char16_t* set, int32_t setL
 int32_t dn2cpp_str_lastindexofany(Dn2CppString* s, const char16_t* set, int32_t setLen,
                                   int32_t start, int32_t count);
 Dn2CppString* dn2cpp_str_to_case(Dn2CppString* s, int32_t toUpper);
+uint32_t dn2cpp_supplementary_upper(uint32_t scalar);
+char16_t dn2cpp_char_case_culture(char16_t c, int32_t toUpper, Dn2CppString* name);
+Dn2CppString* dn2cpp_str_to_case_culture(Dn2CppString* s, int32_t toUpper, Dn2CppString* name);
+int32_t dn2cpp_span_case_culture(const char16_t* src, int32_t srcLen, char16_t* dst,
+                                 int32_t dstLen, int32_t toUpper, Dn2CppString* name);
 Dn2CppString* dn2cpp_str_replace_char(Dn2CppString* s, char16_t oldc, char16_t newc);
 Dn2CppString* dn2cpp_str_replace_str(Dn2CppString* s, Dn2CppString* oldValue, Dn2CppString* newValue);
 // Replace(string, string, StringComparison): Ordinal (4) / OrdinalIgnoreCase
@@ -9848,6 +9854,10 @@ void dn2cpp_nfi_set_currency_group(Dn2CppNumberFormatInfo* n, Dn2CppString* valu
 // .NET reports (dn2cpp_nfi_invariant is the CultureInfo singleton). The two
 // format identically; only the recovered managed identity differs.
 const Dn2CppNumberFormatInfo* dn2cpp_nfi_invariant_info();
+#if defined(DN2CPP_INVARIANT_GLOBALIZATION) && !defined(DN2CPP_PREDEFINED_CULTURES_ONLY)
+// Supplied by the generated image using the CoreLib name validator and normalizer.
+extern Dn2CppString* (*dn2cpp_normalize_invariant_culture_name)(Dn2CppString*, bool*);
+#endif
 const Dn2CppNumberFormatInfo* dn2cpp_culture_by_name(Dn2CppString* name, bool cached = false, bool useUserOverride = true);
 const Dn2CppNumberFormatInfo* dn2cpp_culture_create_specific(Dn2CppString* name);
 Dn2CppNumberFormatInfo* dn2cpp_nfi_new();

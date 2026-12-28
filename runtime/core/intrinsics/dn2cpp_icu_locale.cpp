@@ -1,5 +1,6 @@
 // Native CultureData queries, following the ICU contracts in dotnet/runtime's
 // System.Globalization.Native/pal_locale.c and pal_localeStringData.c.
+#ifndef DN2CPP_INVARIANT_GLOBALIZATION
 #include "platform/dn2cpp_icu_locale.h"
 
 #include <algorithm>
@@ -564,3 +565,4 @@ Status sortKey(const char16_t* name, int32_t nameLength, const char16_t* text, i
     return collate(name, nameLength, text, length, nullptr, 0, options, nullptr, &result);
 }
 }
+#endif

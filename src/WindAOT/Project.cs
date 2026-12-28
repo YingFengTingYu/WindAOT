@@ -17,7 +17,7 @@ internal static class Project
             throw new InvalidDataException("Unexpected managed intermediate in the native output.");
         string payload = Path.Combine(local, "windaot-runtime.zip");
         using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
-        files.AddRuntime(runtime);
+        files.AddRuntime(runtime, options.InvariantGlobalization);
 
         var content = new List<string>();
         foreach (var entry in options.Content)
@@ -42,6 +42,8 @@ internal static class Project
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
+            .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
+            .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
@@ -55,6 +57,10 @@ internal static class Project
             generator = "WindAOT with dn2cpp", version = Program.Version, framework = Environment.Version.ToString(),
             platform = options.Platform, target = options.Target, standard = "c++11", interpreter = false,
             app, gui = inputs.Main.Gui, win32Resources = resources?.Count ?? 0, ilDiet = options.Trim,
+            invariantGlobalization = options.InvariantGlobalization,
+            predefinedCulturesOnly = options.PredefinedCulturesOnly,
+            invariantGlobalizationSource = options.InvariantGlobalizationSource,
+            predefinedCulturesOnlySource = options.PredefinedCulturesOnlySource,
             reflectionRoots = options.ReflectionRoots,
             reflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
             compactConsole = options.CompactConsole, compactTypeof = options.CompactTypeof, content,

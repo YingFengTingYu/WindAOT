@@ -2817,9 +2817,12 @@ internal sealed partial class Compilation
     /// default (UseSizeOptimizedLinq); <c>--fast-linq</c> folds false, CoreCLR's
     /// default behavior. README's "LINQ variant" lists where the two differ.</summary>
     internal bool? ConstFoldedGetter(string declType, string name) =>
-        _fastLinq && name == "get_IsSizeOptimized" && declType == "System.Linq.Enumerable"
-            ? false
-            : CoreIntrinsics.ConstFoldedGetter(declType, name);
+        (declType, name) switch
+        {
+            ("System.Linq.Enumerable", "get_IsSizeOptimized") when _fastLinq => false,
+            ("System.Globalization.GlobalizationMode", "get_PredefinedCulturesOnly") => PredefinedCulturesOnly,
+            _ => CoreIntrinsics.ConstFoldedGetter(declType, name),
+        };
 
     /// <summary><see cref="CoreIntrinsics.ConstFoldedGetterValue"/> with this
     /// compilation's constant.</summary>

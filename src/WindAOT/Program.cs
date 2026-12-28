@@ -52,6 +52,8 @@ internal static class Program
         try
         {
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
+            Console.WriteLine($"InvariantGlobalization={options.InvariantGlobalization} ({options.InvariantGlobalizationSource}), " +
+                $"PredefinedCulturesOnly={options.PredefinedCulturesOnly} ({options.PredefinedCulturesOnlySource})");
             string[] diet = ["--no-output-path"];
             if (options.Closure && options.Trim)
             {
@@ -66,6 +68,8 @@ internal static class Program
                 AutoRef = true,
                 UseILDiet = options.Trim,
                 TargetOS = options.Platform,
+                InvariantGlobalization = options.InvariantGlobalization,
+                PredefinedCulturesOnly = options.PredefinedCulturesOnly,
                 ILDietArguments = diet,
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,

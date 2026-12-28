@@ -1,0 +1,30 @@
+<Project>
+  <!-- Opt in with /t:WindAOT. A normal Build only compiles the managed project. -->
+  <Target Name="WindAOT" DependsOnTargets="Build">
+    <Error Condition="'$(WindAOTOutput)' == ''"
+           Text="Set WindAOTOutput to a new C++ project directory." />
+    <Error Condition="'$(TargetPath)' == '' or !Exists('$(TargetPath)')"
+           Text="WindAOT requires a built executable. Select one target framework." />
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)windaot.dll')"
+           Text="Import WindAOT.targets from the directory containing windaot.dll." />
+    <Error Condition="'$(InvariantGlobalization)' != '' and '$(InvariantGlobalization)' != 'true' and '$(InvariantGlobalization)' != 'false'"
+           Text="Set InvariantGlobalization to true or false." />
+    <Error Condition="'$(PredefinedCulturesOnly)' != '' and '$(PredefinedCulturesOnly)' != 'true' and '$(PredefinedCulturesOnly)' != 'false'"
+           Text="Set PredefinedCulturesOnly to true or false." />
+    <PropertyGroup>
+      <_WindAOTHost>$(DOTNET_HOST_PATH)</_WindAOTHost>
+      <_WindAOTHost Condition="'$(_WindAOTHost)' == ''">dotnet</_WindAOTHost>
+      <_WindAOTDestination>$(WindAOTOutput)</_WindAOTDestination>
+      <_WindAOTDestination Condition="HasTrailingSlash('$(WindAOTOutput)')">$(WindAOTOutput).</_WindAOTDestination>
+      <_WindAOTOptions Condition="'$(InvariantGlobalization)' != ''">--invariant-globalization $(InvariantGlobalization)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(PredefinedCulturesOnly)' != ''">$(_WindAOTOptions) --predefined-cultures-only $(PredefinedCulturesOnly)</_WindAOTOptions>
+      <!-- Keep file names out of the shell's command text. -->
+      <_WindAOTCommand Condition="'$(OS)' == 'Windows_NT'">&quot;%_WIND_HOST%&quot; &quot;%_WIND_TOOL%&quot; &quot;%_WIND_ENTRY%&quot; -o &quot;%_WIND_OUTPUT%&quot;</_WindAOTCommand>
+      <_WindAOTCommand Condition="'$(OS)' != 'Windows_NT'">&quot;$_WIND_HOST&quot; &quot;$_WIND_TOOL&quot; &quot;$_WIND_ENTRY&quot; -o &quot;$_WIND_OUTPUT&quot;</_WindAOTCommand>
+    </PropertyGroup>
+    <Message Importance="high" Text="WindAOT $(TargetPath) InvariantGlobalization=$(InvariantGlobalization) PredefinedCulturesOnly=$(PredefinedCulturesOnly)" />
+    <Exec Command="$(_WindAOTCommand) $(_WindAOTOptions)"
+          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(MSBuildThisFileDirectory)windaot.dll;_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination)"
+          WorkingDirectory="$(MSBuildProjectDirectory)" />
+  </Target>
+</Project>

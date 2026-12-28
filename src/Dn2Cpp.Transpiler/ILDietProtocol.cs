@@ -54,6 +54,16 @@ internal static class ILDietProtocol
             hash.AddText("targetOS");
             hash.AddText(target);
         }
+        if (request.Attr("invariantGlobalization") is { } invariant)
+        {
+            hash.AddText("invariantGlobalization");
+            hash.AddText(invariant);
+        }
+        if (request.Attr("predefinedCulturesOnly") is { } predefined)
+        {
+            hash.AddText("predefinedCulturesOnly");
+            hash.AddText(predefined);
+        }
         if (request.Attr("strippingLevel") is { } level && level != "high")
         {
             hash.AddText("strippingLevel");

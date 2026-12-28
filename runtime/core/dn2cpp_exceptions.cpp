@@ -719,14 +719,19 @@ bool dn2cpp_culture_exception_store(Dn2CppObject* e, Dn2CppString* invalidCultur
 }
 
 [[noreturn]] void dn2cpp_throw_culture_not_found(Dn2CppString* invalidCultureName,
-    int32_t invalidCultureId)
+    int32_t invalidCultureId, bool ordinaryMessage)
 {
     const Dn2CppTypeInfo* ti = &dn2cpp_culture_not_found_exception_type;
     Dn2CppObject* e = dn2cpp_exception_new(ti, nullptr, nullptr);
     Dn2CppString* paramName = dn2cpp_param_name_string(invalidCultureName == nullptr ? "culture" : "name");
     bool argumentStored = dn2cpp_argument_exception_store(e, paramName, nullptr);
     bool cultureStored = dn2cpp_culture_exception_store(e, invalidCultureName, invalidCultureId);
+#ifdef DN2CPP_INVARIANT_GLOBALIZATION
+    Dn2CppString* message = ordinaryMessage ? dn2cpp_default_message(ti) : dn2cpp_sr_message(DN2CPP_SR_INVARIANT_CULTURE, nullptr, 0);
+#else
+    (void)ordinaryMessage;
     Dn2CppString* message = dn2cpp_default_message(ti);
+#endif
     if (message != nullptr && (!argumentStored || !cultureStored || !dn2cpp_exception_overrides_message(ti)))
     {
         if (Dn2CppString* tail = dn2cpp_message_with_argument(DN2CPP_SR_PARAM_NAME, paramName))

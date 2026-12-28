@@ -33,6 +33,9 @@ internal static class ILDietPreprocessor
         // target even if the compiler host uses a different operating system.
         if (!string.IsNullOrEmpty(options.TargetOS))
             text.Append(" targetOS=\"").Append(Escape(options.TargetOS)).Append('"');
+        if (options.InvariantGlobalization || options.RestrictCultures)
+            text.Append(" invariantGlobalization=\"").Append(options.InvariantGlobalization ? "true" : "false")
+                .Append("\" predefinedCulturesOnly=\"").Append(options.RestrictCultures ? "true" : "false").Append('"');
         // High and Medium use the same member-level ILDiet policy. Only Low needs
         // the type-wide request and its verified framework membership.
         if (options.StrippingLevel.UsesTypeWideRetention())

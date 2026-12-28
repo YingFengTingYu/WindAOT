@@ -3532,6 +3532,17 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type, int32_t cast) {{ return {dyn.Test.Emittable.CppName}({receiver}, {type}, cast); }},");
             sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type) {{ return (Dn2CppType*){dyn.Get.Emittable.CppName}({receiver}, {type}); }});");
         }
+        if (_c.InvariantCultureNames is { } names)
+        {
+            string storage = CppTypes.StorageOf(names.Normalize.Signature.ParameterTypes[1].Element!);
+            sb.AppendLine("    dn2cpp_normalize_invariant_culture_name = [](Dn2CppString* input, bool* neutral) -> Dn2CppString* {");
+            sb.AppendLine($"        if (input->length > 85 || !{names.Validate.Emittable.CppName}(input, 0)) return nullptr;");
+            sb.AppendLine($"        {storage} flag = 0;");
+            sb.AppendLine($"        auto* normalized = {names.Normalize.Emittable.CppName}(input, &flag);");
+            sb.AppendLine("        *neutral = flag != 0;");
+            sb.AppendLine("        return normalized;");
+            sb.AppendLine("    };");
+        }
         foreach (var formatter in _c.BoxedIntegerFormats)
             sb.AppendLine($"    dn2cpp_integer_formats.{formatter.Name} = &{formatter.Emittable.CppName};");
         foreach (var (type, format) in _c.FloatFormats.OrderBy(p => p.Key))

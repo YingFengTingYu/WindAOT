@@ -2,6 +2,12 @@ namespace WindAOT;
 
 internal sealed class Arguments
 {
+    private GlobalizationSettings _globalization;
+    internal bool InvariantGlobalization => _globalization.Invariant;
+    internal bool PredefinedCulturesOnly => _globalization.PredefinedOnly;
+    internal string InvariantGlobalizationSource => _globalization.InvariantSource;
+    internal string PredefinedCulturesOnlySource => _globalization.PredefinedSource;
+
     internal string Input { get; private set; } = "";
     internal string? Output { get; private set; }
     internal string? Report { get; private set; }
@@ -30,6 +36,8 @@ internal sealed class Arguments
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           Require a matching native compiler at build time.
         --platform <windows|linux>        Match the host framework used for conversion.
+        --invariant-globalization <bool>  Override System.Globalization.Invariant (true or false).
+        --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
@@ -40,6 +48,8 @@ internal sealed class Arguments
         --cpp-unit-kib <n>                Target size for split C++ files in KiB (default 1024).
         --verbose                         Print detailed diagnostics.
 
+        Each globalization switch overrides the adjacent <app>.runtimeconfig.json setting.
+        Invariant defaults to false. PredefinedCulturesOnly defaults to the effective Invariant value.
         References beside the input are resolved from its assembly dependencies.
         Use .NET 11 on the target OS family, including WSL for Linux cross-builds.
         The native project requires CMake and a C++ toolchain. No .NET runtime is shipped.
@@ -49,6 +59,7 @@ internal sealed class Arguments
     {
         var result = new Arguments();
         string? platform = null;
+        bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
         {
             string flag = args[i];
@@ -66,6 +77,12 @@ internal sealed class Arguments
                 case "--verbose": result.Verbose = true; break;
                 case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
+                case "--invariant-globalization":
+                    invariant = GlobalizationSettings.CommandLine(flag, Next(), invariant);
+                    break;
+                case "--predefined-cultures-only":
+                    predefined = GlobalizationSettings.CommandLine(flag, Next(), predefined);
+                    break;
                 case "--reflection-trim-level":
                     result.ReflectionPolicy = Next() switch
                     {
@@ -122,6 +139,7 @@ internal sealed class Arguments
             throw new ArgumentException("--check --closure requires --report.");
         if (!result.Check && result.Output == null)
             result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
+        result._globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined);
         return result;
     }
 }

@@ -492,7 +492,8 @@ internal sealed partial class AssemblyDiet
                     && data.Methods.FirstOrDefault(m => m.Name == factory && !m.HasParameters
                         && (m.IsStatic ? m.ReturnType == data : m.ReturnType.MetadataType == MetadataType.Boolean)) is { } getter)
                     MarkMethod(getter);
-                if (_request.TargetOS is "windows" or "win" && method.DeclaringType.FullName == "System.Globalization.CultureInfo"
+                if (!_request.InvariantGlobalization && _request.TargetOS is ("windows" or "win")
+                    && method.DeclaringType.FullName == "System.Globalization.CultureInfo"
                     && method.Name == "get_DateTimeFormat"
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData
                     && method.Module.GetType("System.Globalization.GlobalizationMode") is { } mode)

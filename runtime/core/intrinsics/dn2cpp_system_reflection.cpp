@@ -7850,7 +7850,7 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
 // Delegate name binding uses the host's CLR invariant uppercase mapping.
 static char16_t dn2cpp_dgbind_upper(char16_t c)
 {
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(DN2CPP_INVARIANT_GLOBALIZATION)
     wchar_t source = static_cast<wchar_t>(c);
     wchar_t mapped;
     if (LCMapStringEx(LOCALE_NAME_INVARIANT, LCMAP_UPPERCASE, &source, 1,

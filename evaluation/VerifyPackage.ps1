@@ -45,4 +45,6 @@ foreach ($file in Get-ChildItem -LiteralPath "$Source/src/WindAOT/templates" -Fi
         throw "Template mismatch at $($file.Name)"
     }
 }
-Write-Host "PASS $checked native files and all project templates"
+if ((Get-FileHash -LiteralPath "$Source/src/WindAOT/WindAOT.targets").Hash -ne
+    (Get-FileHash -LiteralPath "$folder/WindAOT.targets").Hash) { throw 'WindAOT.targets missing or stale.' }
+Write-Host "PASS $checked native files, project templates and MSBuild target"

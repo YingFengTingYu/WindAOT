@@ -13,7 +13,7 @@ internal sealed class ProjectFiles
 
     private readonly Dictionary<string, Source> files = new(StringComparer.OrdinalIgnoreCase);
 
-    internal void AddRuntime(ZipArchive? runtime)
+    internal void AddRuntime(ZipArchive? runtime, bool invariantGlobalization)
     {
         if (runtime == null)
             Add(Path.Combine(AppContext.BaseDirectory, "native"), "native");
@@ -33,6 +33,18 @@ internal sealed class ProjectFiles
             !files.ContainsKey("native/LICENSE") ||
             files.Keys.Any(p => Path.GetFileName(p).StartsWith("dn2cpp_interp", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("The AOT runtime package is incomplete or contains interpreter sources.");
+
+        if (invariantGlobalization)
+        {
+            // Filter both the unpacked development runtime and the release ZIP.
+            // Unicode property/casing data is still required in invariant mode.
+            files.Remove("native/runtime/core/intrinsics/dn2cpp_icu_locale.cpp");
+            files.Remove("native/runtime/core/intrinsics/dn2cpp_convert_dates.inc");
+            files.Remove("native/runtime/core/platform/dn2cpp_icu_locale.h");
+            foreach (string name in new[] { "table", "identifiers", "language_codes", "fallback",
+                "numbering", "numbering_windows", "numbering_linux" })
+                files.Remove($"native/runtime/core/intrinsics/dn2cpp_culture_{name}.inc");
+        }
 
         foreach (var (path, source) in files.ToArray())
         {
