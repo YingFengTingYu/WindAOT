@@ -2675,9 +2675,8 @@ internal sealed partial class MethodCompiler
     /// Files and views have managed reference identity; SafeBuffer uses real BCL IL.
     /// The view's Read*/Write* primitive accessors are typed loads/stores over the
     /// mapped bytes behind .NET's position checks. The generic Read/Write/ReadArray/WriteArray&lt;T&gt;
-    /// forms are handled in TranslateGenericIntrinsic. Unmodeled members (named maps,
-    /// CreateViewStream, ReadDecimal, the CreateNew/Truncate file modes, …) raise
-    /// NotSupportedException.</summary>
+    /// forms are handled in TranslateGenericIntrinsic. Linux keeps the managed
+    /// named-open rejection and builds stream views over the same SafeBuffer.</summary>
     private bool TryEmitMemoryMappedFileIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
@@ -2686,6 +2685,15 @@ internal sealed partial class MethodCompiler
             case "System.IO.MemoryMappedFiles.MemoryMappedFile":
                 switch (name)
                 {
+                    case "OpenExisting" or "OpenCore" or "CreateNamedMapsNotSupportedException" or "GetFileAccess"
+                        when Comp.TargetsLinux && !sig.Header.IsInstance:
+                        return EmitLinuxMappedBody(declType, name, sig);
+                    case "CreateViewStream" when Comp.TargetsLinux && sig.Header.IsInstance
+                        && sig.ReturnType.Class?.FullName == "System.IO.MemoryMappedFiles.MemoryMappedViewStream"
+                        && ps is [] or [{ Primitive: PrimitiveTypeCode.Int64 }, { Primitive: PrimitiveTypeCode.Int64 }]
+                            or [{ Primitive: PrimitiveTypeCode.Int64 }, { Primitive: PrimitiveTypeCode.Int64 },
+                                { Class.FullName: "System.IO.MemoryMappedFiles.MemoryMappedFileAccess" }]:
+                        return EmitLinuxMappedStream(ps.Length);
                     case "CreateFromFile" when ps.Length == 6
                         && ps[0] is { Kind: TypeKind.Class, Class.FullName:
                             "System.IO.FileStream" or "Microsoft.Win32.SafeHandles.SafeFileHandle" }:
@@ -2843,7 +2851,68 @@ internal sealed partial class MethodCompiler
             $"{Method.DeclaringClass.FullName}.{Method.Name}: {declType}::{name} "
             + "is not modeled (file-backed MemoryMappedFile subset: CreateFromFile/CreateViewAccessor/"
             + "Read*/Write*/Capacity/Flush/Dispose + AcquirePointer/ReleasePointer/ByteLength/DangerousGetHandle; "
-            + "named maps / CreateViewStream / CreateNew are carve-outs)");
+            + "named map creation and unsupported view operations are carve-outs)");
+    }
+
+    // Keep the Linux BCL's public validation and exception factory, even though
+    // the POSIX file-backed implementation uses a different native object layout.
+    private bool EmitLinuxMappedBody(string owner, string name, MethodSignature<TypeDesc> sig)
+    {
+        var body = Comp.ReachIntrinsicStaticMethod(owner, name, m =>
+            m.Module.AssemblyName == "System.IO.MemoryMappedFiles"
+            && m.Signature.Header.RawValue == sig.Header.RawValue
+            && Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType)
+            && Compilation.SameParameterTypes(m.Signature, sig));
+        EmitManagedCall(body, isCallvirt: false);
+        if (name == "OpenCore")
+        {
+            // On Linux OpenCore is exactly call + throw. Its caller has a
+            // Windows-style constructor after that call which cannot execute.
+            var il = body.Module.PE.GetMethodBody(body.Rva);
+            if (il.ExceptionRegions.Length != 0 || ILDecoder.Decode(il.GetILBytes()!.ToImmutableArrayCompat())
+                    is not [{ OpCode: ILOpCode.Call }, { OpCode: ILOpCode.Throw }])
+                throw new NotSupportedException("Expected the throwing Linux MemoryMappedFile.OpenCore body.");
+            Pop(); // EmitManagedCall has already spilled the call.
+            Emit("DN2CPP_ASSUME(false);");
+            _unreachable = true;
+        }
+        return true;
+    }
+
+    // Use the same POSIX mapping and SafeBuffer ownership as CreateViewAccessor.
+    // The managed view and stream then own position, access checks, flush and disposal.
+    private bool EmitLinuxMappedStream(int arity)
+    {
+        var view = Comp.ReachManagedMethod("System.IO.MemoryMappedFiles.MemoryMappedView", ".ctor",
+            static p => p is [{ Class.FullName: "Microsoft.Win32.SafeHandles.SafeMemoryMappedViewHandle" },
+                { Primitive: PrimitiveTypeCode.Int64 }, { Primitive: PrimitiveTypeCode.Int64 },
+                { Class.FullName: "System.IO.MemoryMappedFiles.MemoryMappedFileAccess" }], allocates: true);
+        var stream = Comp.ReachManagedMethod("System.IO.MemoryMappedFiles.MemoryMappedViewStream", ".ctor",
+            static p => p is [{ Class.FullName: "System.IO.MemoryMappedFiles.MemoryMappedView" }], allocates: true);
+        if (view?.Module.AssemblyName != "System.IO.MemoryMappedFiles" || stream?.Module != view.Module)
+            throw new NotSupportedException("Missing managed memory-mapped view or stream constructor.");
+
+        string access = arity == 3 ? Cast(Pop(), "int32_t") : "0";
+        string size = arity >= 2 ? Cast(Pop(), "int64_t") : "0";
+        string offset = arity >= 2 ? Cast(Pop(), "int64_t") : "0";
+        string file = MmfVal(Pop());
+        string owner = NewTemp("Dn2CppMappedViewObject*");
+        Emit($"{owner} = dn2cpp_mmap_view_object_new(dn2cpp_mmap_create_view({file}, {offset}, {size}, {access}));");
+        var handle = EmitMappedViewSafeHandle(new StackEntry(owner, StackKind.Ref, "Dn2CppMappedViewObject*"));
+        var mapped = Construct(view, handle.Expr, $"(int64_t)({owner}->view.addr - {owner}->view.mapBase)",
+            $"{owner}->view.capacity", $"{owner}->view.access");
+        PushEntry(Construct(stream, mapped.Expr));
+        return true;
+
+        StackEntry Construct(MethodInfo ctor, params string[] args)
+        {
+            var cls = ctor.DeclaringClass;
+            string t = NewTemp(cls.CppStructName + "*");
+            Emit($"{t} = ({cls.CppStructName}*)dn2cpp_alloc(sizeof({cls.CppStructName}));");
+            Emit($"((Dn2CppObject*){t})->type = &{cls.CppTypeInfoName};");
+            Emit($"{DirectCall(ctor, [t, .. args], ReceiverFact.NonNull)};");
+            return new StackEntry(t, StackKind.Ref, cls.CppStructName + "*", StaticType: TypeDesc.MakeClass(cls));
+        }
     }
 
     private void EmitMappedViewFactory(string expression)

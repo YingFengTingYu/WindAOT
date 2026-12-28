@@ -6,7 +6,8 @@
 // operate on the mapped bytes; Flush msyncs; Dispose munmaps / closes the fd.
 //
 // MemoryMappedFile owns its descriptor independently of the mapped views.
-// Named maps and CreateViewStream are unsupported.
+// Linux stream views use SafeBuffer and the managed MemoryMappedViewStream.
+// Named opens follow the throwing Linux BCL implementation.
 
 #include "dn2cpp_core.h"
 
@@ -27,6 +28,27 @@ extern "C" int32_t SystemNative_MUnmap(void* address, uint64_t length)
     }
     return ::munmap(address, static_cast<size_t>(length));
 }
+
+#if defined(__linux__)
+// MemoryMappedView.Flush passes the managed MemoryMappedSyncFlags values.
+extern "C" int32_t SystemNative_MSync(intptr_t address, uint64_t length, int32_t flags)
+{
+    if (length > SIZE_MAX)
+    {
+        errno = EOVERFLOW;
+        return -1;
+    }
+    const int32_t asyncFlag = 1, syncFlag = 2, invalidateFlag = 16;
+    if ((flags & ~(asyncFlag | syncFlag | invalidateFlag)) != 0)
+    {
+        errno = EINVAL;
+        return -1;
+    }
+    int nativeFlags = (flags & asyncFlag ? MS_ASYNC : 0) | (flags & syncFlag ? MS_SYNC : 0)
+                    | (flags & invalidateFlag ? MS_INVALIDATE : 0);
+    return ::msync(reinterpret_cast<void*>(address), static_cast<size_t>(length), nativeFlags);
+}
+#endif
 
 // A managed path string as a NUL-terminated UTF-8 std::string (file-local; mirrors
 // the helper in dn2cpp_system_io.cpp).
