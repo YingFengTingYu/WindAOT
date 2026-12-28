@@ -172,6 +172,7 @@ internal static class BclMessages
         "Task_InvalidTimerTimeSpan",
         "ThreadState_NotStarted",
         "ThreadState_AlreadyStarted",
+        "Thread_Operation_RequiresCurrentThread",
         "ThreadState_Dead_State",
         "InvalidOperation_ThreadWrongThreadStart",
         "Arg_MustBeBoolean",

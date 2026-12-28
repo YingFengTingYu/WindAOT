@@ -2929,6 +2929,8 @@ struct Dn2CppManagedTimer : Dn2CppObject
 {
     Dn2CppObject* callback;   // TimerCallback delegate (possibly a multicast chain)
     Dn2CppObject* state;      // the object threaded to TimerCallback(state); may be null
+    Dn2CppObject* executionContext;
+    bool active;
     std::mutex m;
     Dn2CppWaitCondition cv;
     int64_t dueMs;            // ms until the next fire; < 0 => idle (Timeout.Infinite)
@@ -2960,7 +2962,13 @@ struct Dn2CppManagedTimer : Dn2CppObject
 // the order is consistent.
 static void dn2cpp_timer_sync_principal(Dn2CppManagedTimer* t)
 {
-    bool armed = (!t->disposed && t->dueMs >= 0) || t->inCallback;
+    bool active = !t->disposed && t->dueMs >= 0;
+    if (active != t->active)
+    {
+        t->active = active;
+        dn2cpp_timer_adjust_count(active ? 1 : -1);
+    }
+    bool armed = active || t->inCallback;
     if (armed == t->counted)
         return;
     t->counted = armed;
@@ -3003,9 +3011,12 @@ static void dn2cpp_timer_thread(Dn2CppManagedTimer* t)
         // a concurrent Change disarms (or a Dispose lands) while it executes. No
         // principal transition happens here — dueMs >= 0 means `counted` already holds.
         t->inCallback = true;
+        if (t->periodMs <= 0) t->dueMs = -1;
+        dn2cpp_timer_sync_principal(t);
         lk.unlock();
         try
         {
+            Dn2CppExecutionScope context(t->executionContext);
             dn2cpp_paramthread_invoke(cb, st); // TimerCallback(state) incl. multicast chain
         }
         catch (const Dn2CppException& exception)
@@ -3044,7 +3055,7 @@ static void dn2cpp_timer_thread(Dn2CppManagedTimer* t)
 
 static Dn2CppObject* dn2cpp_timer_new_with_type(Dn2CppTypeInfo* type,
                                                 Dn2CppObject* callback, Dn2CppObject* state,
-                                                int64_t dueMs, int64_t periodMs)
+                                                int64_t dueMs, int64_t periodMs, bool flow)
 {
     // GC-allocated (it holds managed callback/state), then constructed in place so the
     // std::mutex / std::condition_variable members get real ctors over the raw GC heap.
@@ -3058,6 +3069,8 @@ static Dn2CppObject* dn2cpp_timer_new_with_type(Dn2CppTypeInfo* type,
     t->disposed = false;
     t->inCallback = false;
     t->counted = false;
+    t->active = false;
+    dn2cpp_gc_store_ref(&t->executionContext, flow ? dn2cpp_execution_capture() : nullptr);
     t->generation = 0;
     t->handle = nullptr;
     // A timer born armed joins the settler set BEFORE its thread exists (the CancelAfter
@@ -3066,11 +3079,7 @@ static Dn2CppObject* dn2cpp_timer_new_with_type(Dn2CppTypeInfo* type,
     // instruction by then, and an empty set read in that window is a false verdict.
     // No lock: nothing else can reach `t` yet. A timer born idle (dueMs < 0, the 1-arg
     // ctor) counts for nothing until a Change arms it.
-    if (t->dueMs >= 0)
-    {
-        t->counted = true;
-        dn2cpp_timer_principal_join();
-    }
+    dn2cpp_timer_sync_principal(t);
     // Capturing the GC-allocated `t` (see dn2cpp_cts_cancel_after in dn2cpp_tasks.cpp):
     // a std::thread closure block is `operator new` memory, not a GC
     // root. It is sound here because the timer loop re-reads `t`'s fields around every
@@ -3094,11 +3103,8 @@ static Dn2CppObject* dn2cpp_timer_new_with_type(Dn2CppTypeInfo* type,
             // throws). Take the +1 back down — nothing else ever will, and a leaked count
             // disarms the defeated-wait report for the rest of the process, turning every
             // later defeated wait into a silent hang.
-            if (t->counted)
-            {
-                t->counted = false;
-                dn2cpp_timer_principal_leave();
-            }
+            t->disposed = true;
+            dn2cpp_timer_sync_principal(t);
             throw;
         }
         t->threadId = th->get_id();
@@ -3112,16 +3118,16 @@ Dn2CppObject* dn2cpp_timer_new(Dn2CppObject* callback, Dn2CppObject* state,
 {
     if (callback == nullptr)
         dn2cpp_throw_argument_null_param("callback");
-    return dn2cpp_timer_new_with_type(&dn2cpp_timer_type, callback, state, dueMs, periodMs);
+    return dn2cpp_timer_new_with_type(&dn2cpp_timer_type, callback, state, dueMs, periodMs, true);
 }
 
 Dn2CppObject* dn2cpp_timeprovider_timer_new(Dn2CppObject* callback, Dn2CppObject* state,
-                                            int64_t dueMs, int64_t periodMs)
+                                            int64_t dueMs, int64_t periodMs, bool flow)
 {
     if (callback == nullptr)
         dn2cpp_throw_argument_null_param("callback");
     return dn2cpp_timer_new_with_type(&dn2cpp_timeprovider_timer_type,
-                                      callback, state, dueMs, periodMs);
+                                      callback, state, dueMs, periodMs, flow);
 }
 
 // Timer.Change(dueTime, period): reschedule. Sets the new dueMs/periodMs, bumps the

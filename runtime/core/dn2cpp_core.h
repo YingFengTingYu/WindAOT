@@ -6877,6 +6877,11 @@ struct Dn2CppThread;
 Dn2CppThread* dn2cpp_thread_new(Dn2CppObject* start, int32_t parameterized, int32_t maxStackSize);
 void dn2cpp_thread_start(Dn2CppThread* t, bool flow = true);
 void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg, bool flow = true);
+using Dn2CppCultureSetter = void (*)(const Dn2CppNumberFormatInfo*);
+void dn2cpp_thread_start_culture(Dn2CppThread* thread, const Dn2CppNumberFormatInfo* value,
+                                bool ui, Dn2CppCultureSetter setter);
+void dn2cpp_thread_install_culture(const Dn2CppNumberFormatInfo* value, bool ui);
+const Dn2CppNumberFormatInfo* dn2cpp_thread_culture_override(bool ui);
 void dn2cpp_thread_join(Dn2CppThread* t);                          // Thread.Join()
 int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms);  // Thread.Join(int/TimeSpan): 1=joined, 0=timeout
 void dn2cpp_thread_sleep(int32_t ms);                             // Thread.Sleep(int)
@@ -7058,6 +7063,11 @@ Dn2CppTask* dn2cpp_task_wait_async_timeout(Dn2CppTask* t, int64_t ticks,
 // the same worker pool. Returns no Task (returns bool, always 1/true); a GC holder keeps
 // the delegate + state reachable from enqueue until the worker finishes invoking them.
 int32_t dn2cpp_threadpool_queue(Dn2CppObject* callback, Dn2CppObject* state, bool flow = false);
+int32_t dn2cpp_threadpool_thread_count();
+int64_t dn2cpp_threadpool_pending_count();
+int64_t dn2cpp_threadpool_completed_count();
+int64_t dn2cpp_timer_active_count();
+void dn2cpp_timer_adjust_count(int32_t change);
 template<typename T>
 struct Dn2CppThreadPoolValueState : Dn2CppObject
 {
@@ -7321,7 +7331,7 @@ int32_t dn2cpp_rwlock_recursion_policy(Dn2CppObject* r);   // RecursionPolicy (a
 Dn2CppObject* dn2cpp_timer_new(Dn2CppObject* callback, Dn2CppObject* state,
                                int64_t dueMs, int64_t periodMs);
 Dn2CppObject* dn2cpp_timeprovider_timer_new(Dn2CppObject* callback, Dn2CppObject* state,
-                                            int64_t dueMs, int64_t periodMs);
+                                            int64_t dueMs, int64_t periodMs, bool flow = true);
 int32_t dn2cpp_timer_change(Dn2CppObject* t, int64_t dueMs, int64_t periodMs); // Change: 0 after Dispose, else 1
 // int checks both lower bounds; long checks both lower bounds before the ceilings;
 // TimeSpan checks each operand's lower bound and ceiling before the next operand.

@@ -12,6 +12,15 @@ internal sealed partial class Compilation
     // remain entirely within CoreLib.
     private void NoteExecutionContextUse(MethodInfo method)
     {
+        if (method.Name is "set_CurrentCulture" or "set_CurrentUICulture"
+            && method.DeclaringClass is { FullName: "System.Globalization.CultureInfo",
+                Module.AssemblyName: "System.Private.CoreLib" } culture)
+        {
+            string fieldName = method.Name == "set_CurrentCulture" ? "s_asyncLocalCurrentCulture" : "s_asyncLocalCurrentUICulture";
+            var field = culture.EnsureMembers().Fields.Single(f => f.Name == fieldName && f.IsStatic
+                && f.Type.Class?.Context.TypeArgs is [var value] && value.Class == culture);
+            if (IntrinsicManagedStaticFields.Add(field)) NoteReferencedType(field.Type.Class!);
+        }
         if (ExecutionContextCallbacks is not null || method.DeclaringClass is not
             { FullName: "System.Threading.ExecutionContext", Module.AssemblyName: "System.Private.CoreLib" } owner)
             return;
@@ -30,6 +39,21 @@ internal sealed partial class Compilation
 
 internal sealed partial class MethodCompiler
 {
+    // The two CoreLib AsyncLocal notifications update thread-static fast paths
+    // used by both managed getters and native number formatting.
+    private bool TryStoreThreadCulture(FieldInfo field)
+    {
+        if (field.Name is not ("s_currentThreadCulture" or "s_currentThreadUICulture")
+            || field.DeclaringClass != Method.DeclaringClass || !field.IsThreadStatic
+            || field.Type.Class != field.DeclaringClass || !CoreIntrinsics.IsManagedPlatformBody(Method))
+            return false;
+        bool ui = field.Name == "s_currentThreadUICulture";
+        if (Method.Name != (ui ? "AsyncLocalSetCurrentUICulture" : "AsyncLocalSetCurrentCulture"))
+            throw new NotSupportedException("Unexpected write to a thread culture slot");
+        Emit($"dn2cpp_thread_install_culture({Cast(Pop(), "const Dn2CppNumberFormatInfo*")}, {(ui ? "true" : "false")});");
+        return true;
+    }
+
     private bool TryThreadContextField(FieldInfo field, ILOpCode op)
     {
         if (field.Name is not ("_executionContext" or "_synchronizationContext")

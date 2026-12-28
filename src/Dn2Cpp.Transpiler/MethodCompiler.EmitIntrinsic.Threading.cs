@@ -174,6 +174,10 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_lock_try_enter_timeout((Dn2CppObject*)({lk.Expr}), {TimeoutMs(to, ps[0])})");
                 return true;
             }
+            case ("System.Threading.Timer", "get_ActiveCount")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Push(StackKind.I8, "int64_t", "dn2cpp_timer_active_count()");
+                return true;
             case ("System.Threading.Monitor", "get_LockContentionCount")
                 when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
                 Push(StackKind.I8, "int64_t", "dn2cpp_monitor_contention_count()");
@@ -253,6 +257,20 @@ internal sealed partial class MethodCompiler
             // ---- System.Threading.Thread (real OS threads) ----
             // The receiver may arrive as Dn2CppObject* (e.g. loaded from a Thread[]),
             // so cast it to Dn2CppThread* for each helper call.
+            case ("System.Threading.Thread", "SetCultureOnUnstartedThread") when sig.Header.IsInstance
+                && sig.ParameterTypes is [{ Class.FullName: "System.Globalization.CultureInfo" },
+                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]
+                && Method.Name is "set_CurrentCulture" or "set_CurrentUICulture" && CoreIntrinsics.IsManagedPlatformBody(Method):
+            {
+                var ui = Pop();
+                var culture = Pop();
+                var thread = Pop();
+                var setter = Comp.ReachIntrinsicStaticMethod("System.Globalization.CultureInfo", Method.Name,
+                    m => CoreIntrinsics.IsManagedPlatformBody(m) && m.Signature.ParameterTypes.Length == 1);
+                Emit($"dn2cpp_thread_start_culture({Cast(thread, "Dn2CppThread*")}, "
+                    + $"{Cast(culture, "const Dn2CppNumberFormatInfo*")}, ({ui.Expr}) != 0, &{DirectCallSym(setter)});");
+                return true;
+            }
             case ("System.Threading.Thread", "Start" or "UnsafeStart") when sig.Header.IsInstance
                 && sig.ParameterTypes is [] or [{ IsObject: true }]:
             {

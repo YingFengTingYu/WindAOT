@@ -1966,8 +1966,8 @@ int32_t dn2cpp_culture_is_neutral(const Dn2CppNumberFormatInfo* c)
     return (c == nullptr || c->isNeutralCulture == 0) ? 0 : 1;
 }
 
-// Explicit CurrentCulture and CurrentUICulture overrides are process-wide:
-// dn2cpp does not flow ExecutionContext. Each takes precedence over its
+// CoreLib publishes CurrentCulture and CurrentUICulture through AsyncLocal
+// notifications on the current thread. Each takes precedence over its
 // nullable DefaultThreadCurrent* slot, then the lazily resolved host culture.
 //
 // The host is asked for a NAME only, and the answer runs through the same
@@ -1991,8 +1991,6 @@ static_assert(ATOMIC_POINTER_LOCK_FREE == 2
 
 // The GC rescans these static roots (including the Wasm root section), so a
 // release store publishes a fully initialized culture without a heap barrier.
-static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_currentCulture{nullptr};
-static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_currentUICulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_defaultThreadCulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_defaultThreadUICulture{nullptr};
 static DN2CPP_GC_STATIC_ROOT Dn2CppCultureSlot g_hostCulture{nullptr};
@@ -2050,9 +2048,9 @@ const Dn2CppNumberFormatInfo* dn2cpp_culture_user_default_ui()
 }
 
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_effective(
-    const Dn2CppCultureSlot& current, const Dn2CppCultureSlot& threadDefault, bool ui)
+    const Dn2CppCultureSlot& threadDefault, bool ui)
 {
-    if (const auto* c = current.load(std::memory_order_acquire))
+    if (const auto* c = dn2cpp_thread_culture_override(ui))
         return c;
     if (const auto* c = threadDefault.load(std::memory_order_acquire))
         return c;
@@ -2061,14 +2059,14 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_effective(
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current()
 {
-    return dn2cpp_culture_effective(g_currentCulture, g_defaultThreadCulture, false);
+    return dn2cpp_culture_effective(g_defaultThreadCulture, false);
 }
 
 void dn2cpp_culture_set_current(const Dn2CppNumberFormatInfo* c)
 {
     if (c == nullptr)
         dn2cpp_throw_argument_null_param("value");
-    g_currentCulture.store(c, std::memory_order_release);
+    dn2cpp_thread_install_culture(c, false);
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_default_thread()
@@ -2100,19 +2098,19 @@ void dn2cpp_culture_set_default_thread(const Dn2CppNumberFormatInfo* c)
 // name table for a question a program can usually ask of the culture's NAME.
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current_ui()
 {
-    return dn2cpp_culture_effective(g_currentUICulture, g_defaultThreadUICulture, true);
+    return dn2cpp_culture_effective(g_defaultThreadUICulture, true);
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_current_ui_override()
 {
-    return g_currentUICulture.load(std::memory_order_acquire);
+    return dn2cpp_thread_culture_override(true);
 }
 
 void dn2cpp_culture_set_current_ui(const Dn2CppNumberFormatInfo* c)
 {
     if (c == nullptr)
         dn2cpp_throw_argument_null_param("value");
-    g_currentUICulture.store(c, std::memory_order_release);
+    dn2cpp_thread_install_culture(c, true);
 }
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_default_thread_ui()

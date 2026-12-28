@@ -2916,22 +2916,28 @@ Dn2CppObject* dn2cpp_dependenthandle_target_and_dependent(Dn2CppDependentHandle 
 {
     // The ephemeron read contract: the dependent is handed out only while the
     // target is still alive (a collected/nulled target yields (null, null)).
+    // Clearing a target retires its dependent second. Read in the opposite
+    // order to avoid returning a live target paired with the cleared value.
+    auto* value = h.cell != nullptr ? __atomic_load_n(&h.cell->dependent, __ATOMIC_SEQ_CST) : nullptr;
     Dn2CppObject* target = dn2cpp_dependenthandle_target(h);
-    dn2cpp_store_release(dependent, target != nullptr ? h.cell->dependent : nullptr);
+    dn2cpp_store_release(dependent, target != nullptr ? value : nullptr);
     dn2cpp_gc_write_barrier_if_heap(dependent);
     return target;
 }
 
 void dn2cpp_dependenthandle_set_target_null(Dn2CppDependentHandle h)
 {
-    if (h.cell != nullptr)
-        dn2cpp_gchandle_internal_set(h.cell->targetWeak, nullptr);
+    if (h.cell == nullptr) return;
+    dn2cpp_gchandle_internal_set(h.cell->targetWeak, nullptr);
+    dn2cpp_gc_store_ref(&h.cell->dependent, static_cast<Dn2CppObject*>(nullptr));
 }
 
 void dn2cpp_dependenthandle_set_dependent(Dn2CppDependentHandle h, Dn2CppObject* dependent)
 {
-    if (h.cell != nullptr)
-        dn2cpp_gc_store_ref(&h.cell->dependent, dependent);
+    if (h.cell == nullptr) return;
+    dn2cpp_gc_store_ref(&h.cell->dependent, dependent);
+    if (dn2cpp_dependenthandle_target(h) == nullptr)
+        dn2cpp_gc_store_ref(&h.cell->dependent, static_cast<Dn2CppObject*>(nullptr));
 }
 
 void dn2cpp_dependenthandle_free_value(Dn2CppDependentHandle h)

@@ -5,8 +5,8 @@ namespace Dn2Cpp;
 
 internal static partial class CoreIntrinsics
 {
-    // The string validator is field-free. Its CultureInfo overload reads the
-    // managed inheritance flag and cannot share the headerless native body route.
+    // This exact contract describes the string overload. The CultureInfo
+    // overload uses the managed body's mapped inheritance flag.
     internal static bool IsCultureInfoNameValidator(MethodInfo method)
     {
         var cls = method.DeclaringClass;

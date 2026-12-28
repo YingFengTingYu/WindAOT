@@ -1370,7 +1370,7 @@ internal sealed partial class MethodCompiler
             var timerParameters = DecodeCtorSignature(handle).ParameterTypes;
             var (dueMs, periodMs) = CheckedTimerMs(due, period, timerParameters[2], timerParameters[3]);
             Push(StackKind.Ref, "Dn2CppObject*",
-                $"dn2cpp_timeprovider_timer_new((Dn2CppObject*)({callback.Expr}), (Dn2CppObject*)({state.Expr}), {dueMs}, {periodMs})");
+                $"dn2cpp_timeprovider_timer_new((Dn2CppObject*)({callback.Expr}), (Dn2CppObject*)({state.Expr}), {dueMs}, {periodMs}, false)");
             return;
         }
         // TimeProvider.System.CreateTimer constructs CoreLib's private adapter with

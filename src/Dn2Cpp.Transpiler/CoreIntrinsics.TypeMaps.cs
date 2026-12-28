@@ -729,8 +729,11 @@ internal static class CoreIntrinsicTypeMaps
             or "set_Dependent" or "get_TargetAndDependent",
         "System.Runtime.InteropServices.GCHandle" => name is "Equals" or "op_Equality" or "op_Inequality",
         "System.Threading.Thread" => name is "AllocateDataSlot" or "AllocateNamedDataSlot"
-            or "GetNamedDataSlot" or "FreeNamedDataSlot" or "GetData" or "SetData",
-        "System.Globalization.CultureInfo" => name == "get_OptionalCalendars",
+            or "GetNamedDataSlot" or "FreeNamedDataSlot" or "GetData" or "SetData"
+            or "get_CurrentCulture" or "set_CurrentCulture" or "get_CurrentUICulture" or "set_CurrentUICulture"
+            or "RequireCurrentThread",
+        "System.Globalization.CultureInfo" => name is "get_OptionalCalendars" or "VerifyCultureName"
+            or "set_CurrentCulture" or "set_CurrentUICulture" or "AsyncLocalSetCurrentCulture" or "AsyncLocalSetCurrentUICulture",
         _ => false,
     };
 

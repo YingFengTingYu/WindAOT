@@ -114,6 +114,10 @@ P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过
 
 `ExecutionFlow` 检查上下文嵌套、异常恢复、挂起和恢复时的隔离、线程启动、回调、取消和变更通知。`CheckRuntime.ps1` 也会验证这些操作的托管方法体确实已生成。
 
+当前文化与界面语言分别使用 CoreLib 的 `AsyncLocal` 设置和通知。线程未启动时指定的值会在启动后覆盖继承值。禁止流动执行上下文时，新工作项使用线程默认值。`CultureFlow` 会核对这些边界。语言数据和日历仍受当前运行库支持范围限制。
+
+`PoolCounters` 检查可移植线程池的工作线程数、待处理队列和已完成工作项。数值取自 WindAOT 自己的调度器。`Timer.ActiveCount` 统计已经启动的计时器，包括到期前的 `Task.Delay` 和取消计时器。重复设定到期时间只算一个计时器。
+
 ### 取消、等待和并行枚举
 
 `CancellationToken.WaitHandle` 按需创建手动重置事件。首次请求取消时，`CancelAsync` 先更新令牌并发出信号，再把待执行的回调交给线程池。没有回调或已经请求过取消时返回缓存的已完成任务。尚未领取的回调仍然可以注销。对执行中的回调，其他线程上的 `Dispose` 会等待回调结束。回调中的异常由返回的任务报告。可用 `CancellationEvents`、`CancellationSend` 和 `CancellationSendRace` 核对时序、异常和同步上下文。

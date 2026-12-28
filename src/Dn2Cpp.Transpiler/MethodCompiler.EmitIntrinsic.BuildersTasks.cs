@@ -120,6 +120,15 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_resolve_interface({tmp}->type, &{wiItf.CppTypeInfoName})[{wiExec.VtableSlot}])");
                 return true;
             }
+            case ("System.Threading.ThreadPool", "get_ThreadCount") when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Push(StackKind.I4, "int32_t", "dn2cpp_threadpool_thread_count()");
+                return true;
+            case ("System.Threading.ThreadPool", "get_PendingWorkItemCount") when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Push(StackKind.I8, "int64_t", "dn2cpp_threadpool_pending_count()");
+                return true;
+            case ("System.Threading.ThreadPool", "get_CompletedWorkItemCount") when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Push(StackKind.I8, "int64_t", "dn2cpp_threadpool_completed_count()");
+                return true;
             // UseWindowsThreadPool — a feature-switch flag selecting the real OS
             // Windows thread pool (native `TP_POOL`/`TP_CALLBACK_ENVIRON` APIs) vs
             // the portable managed one. The ThreadPool model above

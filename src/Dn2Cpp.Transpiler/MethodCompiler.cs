@@ -3644,6 +3644,14 @@ internal sealed partial class MethodCompiler : IEvalStack
                 var (cls, fld) = ResolveField(insn.Token, op);
                 if (TryThreadPoolIdentityRead(fld)) break;
                 if (TryHandleWordRead(fld)) break;
+                if (fld.Name == "_isInherited" && Method.Name == "VerifyCultureName"
+                    && cls == Method.DeclaringClass && cls.FullName == "System.Globalization.CultureInfo"
+                    && !fld.IsStatic && fld.Type.Primitive == PrimitiveTypeCode.Boolean && CoreIntrinsics.IsManagedPlatformBody(Method))
+                {
+                    string culture = Cast(Pop(), "const Dn2CppNumberFormatInfo*");
+                    Push(StackKind.I4, "int32_t", $"(dn2cpp_null_check(dn2cpp_nfi_wrap({culture}, DN2CPP_NFI_KIND_CULTURE))->type != &dn2cpp_cultureinfo_type)");
+                    break;
+                }
                 if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 // A field declared on System.Exception (an intrinsic type with no emitted
@@ -3887,6 +3895,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Stsfld:
             {
                 var (_, fld) = ResolveField(insn.Token, op);
+                if (TryStoreThreadCulture(fld)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 var staticValue = Pop();
                 TaintPoisonedTypeEscape(staticValue);

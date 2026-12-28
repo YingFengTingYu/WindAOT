@@ -2269,6 +2269,20 @@ void dn2cpp_sched_post_action(Dn2CppObject* action, bool flow)
 
 // The immutable wall deadline counts time spent running other work before
 // a drain starts. Frame pumps and threadless Web also track logical time.
+// Only armed timers contribute to Timer.ActiveCount. The wait subsystem
+// separately tracks callbacks which can still complete a blocking operation.
+static std::atomic<int64_t> g_active_timers{0};
+
+void dn2cpp_timer_adjust_count(int32_t change)
+{
+    g_active_timers.fetch_add(change, std::memory_order_relaxed);
+}
+
+int64_t dn2cpp_timer_active_count()
+{
+    return g_active_timers.load(std::memory_order_relaxed);
+}
+
 struct Dn2CppTimer
 {
     Dn2CppTask* task;
@@ -2343,6 +2357,7 @@ static void dn2cpp_sched_claim_timers_locked(Dn2CppScheduler* s, Predicate due, 
 
 static void dn2cpp_sched_fire_timer(Dn2CppTimer* timer)
 {
+    dn2cpp_timer_adjust_count(-1);
     struct ReleaseTimer
     {
         Dn2CppTimer* timer;
@@ -2622,6 +2637,7 @@ static void dn2cpp_expire_task_timer(void* p)
 
 static void dn2cpp_task_timer_schedule(Dn2CppTimer* e, Dn2CppTask* target)
 {
+    dn2cpp_timer_adjust_count(1);
     dn2cpp_pending_link(g_pending_timers, e);
     Dn2CppScheduler* s = e->owner;
     {
@@ -2676,6 +2692,7 @@ static void dn2cpp_task_timer_cancel(Dn2CppTimer* timer)
     {
         // Never nest the scheduler and global-root locks. A timer already
         // detached for firing is unrooted by its owner instead.
+        dn2cpp_timer_adjust_count(-1);
         dn2cpp_pending_unlink(g_pending_timers, timer);
         dn2cpp_gc_store_ref(&timer->task->delayTimer, static_cast<Dn2CppTimer*>(nullptr));
         if (!dn2cpp_is_deadline_callback_owner(s))
@@ -4197,6 +4214,13 @@ Dn2CppObject* dn2cpp_cts_wait_handle(Dn2CppCancelSource* src)
     return handle;
 }
 
+static void dn2cpp_cts_deadline_locked(Dn2CppCancelSource* src, int64_t deadline)
+{
+    if ((src->timerDueNs == 0) != (deadline == 0))
+        dn2cpp_timer_adjust_count(deadline == 0 ? -1 : 1);
+    src->timerDueNs = deadline;
+}
+
 enum class Dn2CppCancellationStart { Disposed, Complete, Dispatch };
 
 static Dn2CppCancellationStart dn2cpp_cts_begin(Dn2CppCancelSource* src)
@@ -4207,7 +4231,7 @@ static Dn2CppCancellationStart dn2cpp_cts_begin(Dn2CppCancelSource* src)
         if (src->disposed) return Dn2CppCancellationStart::Disposed;
         if (src->canceled) return Dn2CppCancellationStart::Complete;
         src->canceled.store(1, std::memory_order_release);
-        src->timerDueNs = 0;
+        dn2cpp_cts_deadline_locked(src, 0);
         if (src->waitHandle != nullptr) dn2cpp_event_set(src->waitHandle);
         dispatch = src->regs != nullptr;
     }
@@ -4403,7 +4427,7 @@ int32_t dn2cpp_cts_is_cancelled(Dn2CppCancelSource* src)
         std::lock_guard<std::mutex> lk(g_cts_mtx);
         if (src->disposed || dn2cpp_steady_now_ns() < src->timerDueNs)
             return 0;
-        src->timerDueNs = 0;
+        dn2cpp_cts_deadline_locked(src, 0);
     }
     dn2cpp_cts_timer_fired(src);
     return 1;
@@ -4672,7 +4696,7 @@ static void dn2cpp_cts_timer_thread(Dn2CppCancelSource** cell)
         int64_t now = dn2cpp_steady_now_ns();
         if (now >= due)
         {
-            s->timerDueNs = 0;
+            dn2cpp_cts_deadline_locked(s, 0);
             s->timerLive = 0;
             lk.unlock();
             // `s` is still rooted by the cell, which ~Dn2CppCtsTimerRoot releases after
@@ -4731,7 +4755,7 @@ void dn2cpp_cts_cancel_after(Dn2CppCancelSource* src, int64_t ms, const char* pa
         std::lock_guard<std::mutex> lk(g_cts_mtx);
         if (src->canceled || src->disposed)
             return;
-        src->timerDueNs = ms < 0 ? 0 : dn2cpp_steady_now_ns() + ms * 1000000LL;
+        dn2cpp_cts_deadline_locked(src, ms < 0 ? 0 : dn2cpp_steady_now_ns() + ms * 1000000LL);
 #ifndef __EMSCRIPTEN__
         if (src->timerDueNs != 0 && !src->timerLive)
         {
@@ -4788,7 +4812,7 @@ void dn2cpp_cts_cancel_after(Dn2CppCancelSource* src, int64_t ms, const char* pa
             {
                 std::lock_guard<std::mutex> lk(g_cts_mtx);
                 src->timerLive = 0;
-                src->timerDueNs = 0;
+                dn2cpp_cts_deadline_locked(src, 0);
             }
             *cell = nullptr;
             dn2cpp_free_pinned(cell);
@@ -4849,7 +4873,7 @@ void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
         waitHandle = src->waitHandle;
         dn2cpp_gc_store_ref(&src->waitHandle, static_cast<Dn2CppObject*>(nullptr));
         src->disposed.store(1, std::memory_order_release);
-        src->timerDueNs = 0;
+        dn2cpp_cts_deadline_locked(src, 0);
     }
     if (waitHandle != nullptr) dn2cpp_waithandle_close(waitHandle);
     g_cts_timer_cv.notify_all();
@@ -5546,6 +5570,9 @@ enum class Dn2CppThreadLife : int32_t { Unstarted, Running, PoolWorker, Stopped 
 struct Dn2CppThread : Dn2CppObject
 {
     Dn2CppObject* executionContext = nullptr;
+    const Dn2CppNumberFormatInfo* cultures[2] = {};
+    const Dn2CppNumberFormatInfo* startCultures[2] = {};
+    Dn2CppCultureSetter startSetters[2] = {};
     Dn2CppObject* start;   // ThreadStart (no-arg) / ParameterizedThreadStart (object) delegate
     Dn2CppObject* arg;     // Start(object) payload — held here so the GC keeps it alive
     void* handle;          // std::thread* (native heap; not a GC pointer)
@@ -5580,6 +5607,33 @@ static std::mutex& g_thread_start_mtx = dn2cpp_never_destroyed<std::mutex>();
 static Dn2CppObject* dn2cpp_execution_current()
 {
     return g_current_thread != nullptr ? g_current_thread->executionContext : nullptr;
+}
+
+const Dn2CppNumberFormatInfo* dn2cpp_thread_culture_override(bool ui)
+{
+    return g_current_thread == nullptr ? nullptr : g_current_thread->cultures[ui ? 1 : 0];
+}
+
+void dn2cpp_thread_install_culture(const Dn2CppNumberFormatInfo* value, bool ui)
+{
+    dn2cpp_gc_store_ref(&dn2cpp_thread_current()->cultures[ui ? 1 : 0], value);
+}
+
+void dn2cpp_thread_start_culture(Dn2CppThread* thread, const Dn2CppNumberFormatInfo* value,
+                                bool ui, Dn2CppCultureSetter setter)
+{
+    dn2cpp_null_check(thread);
+    if (value == nullptr) dn2cpp_throw_argument_null_param("value");
+    {
+        std::lock_guard<std::mutex> claim(g_thread_start_mtx);
+        if (thread->sync == nullptr)
+        {
+            dn2cpp_gc_store_ref(&thread->startCultures[ui ? 1 : 0], value);
+            thread->startSetters[ui ? 1 : 0] = setter;
+            return;
+        }
+    }
+    dn2cpp_throw_sr0(&dn2cpp_invalid_operation_exception_type, "Thread_Operation_RequiresCurrentThread");
 }
 
 Dn2CppObject* dn2cpp_thread_execution_context(Dn2CppThread* thread)
@@ -5770,6 +5824,15 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
         Dn2CppObject* captured = t->executionContext;
         dn2cpp_thread_set_execution_context(t, nullptr);
         Dn2CppExecutionScope context(captured);
+        // Explicit pre-start options are applied after inheriting the caller's
+        // execution context. Use the managed setter so subsequent awaits see them.
+        for (int i = 0; i < 2; ++i)
+        {
+            if (t->startSetters[i] == nullptr) continue;
+            t->startSetters[i](t->startCultures[i]);
+            dn2cpp_gc_store_ref(&t->startCultures[i], static_cast<const Dn2CppNumberFormatInfo*>(nullptr));
+            t->startSetters[i] = nullptr;
+        }
         if (t->parameterized)
             dn2cpp_paramthread_invoke(t->start, t->arg);
         else
@@ -6044,6 +6107,8 @@ void dn2cpp_thread_materialized_exit()
     if (g_current_thread != nullptr && g_current_thread->start == nullptr)
     {
         dn2cpp_thread_set_execution_context(g_current_thread, nullptr);
+        dn2cpp_thread_install_culture(nullptr, false);
+        dn2cpp_thread_install_culture(nullptr, true);
         dn2cpp_thread_signal_done(g_current_thread);
     }
 }
@@ -6138,6 +6203,25 @@ static std::vector<std::thread>& g_pool_threads = dn2cpp_never_destroyed<std::ve
 static bool g_pool_running = false; // guarded by g_pool_mtx
 static bool g_pool_stop = false;    // guarded by g_pool_mtx; workers leave their loop when set
 static unsigned g_pool_live = 0;    // guarded by g_pool_mtx; workers still inside their loop
+static std::atomic<int64_t> g_pool_completed{0};
+
+int32_t dn2cpp_threadpool_thread_count()
+{
+    std::lock_guard<std::mutex> lock(g_pool_mtx);
+    return static_cast<int32_t>(g_pool_live);
+}
+
+int64_t dn2cpp_threadpool_pending_count()
+{
+    std::lock_guard<std::mutex> lock(g_pool_mtx);
+    return static_cast<int64_t>(g_pool_q.size());
+}
+
+int64_t dn2cpp_threadpool_completed_count()
+{
+    return g_pool_completed.load(std::memory_order_relaxed);
+}
+
 static DN2CPP_GC_STATIC_ROOT Dn2CppPoolNode* g_pool_pending = nullptr; // static => a GC root that keeps queued items reachable
 
 // Idle workers in the order they fell asleep; guarded by g_pool_mtx. Whoever wakes one
@@ -6282,6 +6366,7 @@ static void dn2cpp_sched_abandon_pool_local(Dn2CppScheduler* s)
     {
         Dn2CppTimer* next = timers->next;
         dn2cpp_gc_store_ref(&timers->task->delayTimer, static_cast<Dn2CppTimer*>(nullptr));
+        dn2cpp_timer_adjust_count(-1);
         dn2cpp_pending_unlink(g_pending_timers, timers);
         dn2cpp_gc_store_ref(&timers->next, static_cast<Dn2CppTimer*>(nullptr));
         timers = next;
@@ -6463,6 +6548,10 @@ static void dn2cpp_pool_worker()
             dn2cpp_sched_sync_pool_principal(scheduler);
             continue;
         }
+        struct CountCompletion
+        {
+            ~CountCompletion() { g_pool_completed.fetch_add(1, std::memory_order_relaxed); }
+        } completed;
         Dn2CppResumeScope resume(it.resumeMode);
         if (it.ff)
         {
