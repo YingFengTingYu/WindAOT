@@ -17,6 +17,17 @@ pwsh -NoProfile -File artifacts/cpp/Build.ps1 -Arch x64 -Jobs 2
 ./artifacts/cpp/build-x64/bin/Portability.exe
 ```
 
+在 Linux x64 或 WSL 安装 .NET 11 SDK、GCC、CMake 和 Ninja 后，可在仓库根目录运行同一个示例。已有 Linux 工具包时请参阅[解压与运行说明](evaluation/TOOL-linux.md)。
+
+```sh
+dotnet publish src/WindAOT -c Release -o artifacts/tool
+dotnet build evaluation/Portability -c Release -o artifacts/example
+./artifacts/tool/windaot ./artifacts/example/Portability.dll --target x64 -o artifacts/cpp
+cmake -S artifacts/cpp -B artifacts/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/build --target app --parallel 2
+./artifacts/build/bin/Portability
+```
+
 首次试用请选用新的输出目录。转换工具在宿主机运行，生成的原生程序不依赖目标机安装 .NET。部署时请保留整个输出目录，包括资源和许可证。
 
 ## 适配范围
@@ -32,5 +43,6 @@ pwsh -NoProfile -File artifacts/cpp/Build.ps1 -Arch x64 -Jobs 2
 - [命令行、诊断和跨平台构建](docs/WIND.md)
 - [原生编译器发布、自举与打包](docs/WIND.md#原生编译器与托管版对照)
 - [Windows 多架构验证](evaluation/CheckWindowsTargets.ps1) 与 [运行时回归](evaluation/CheckRuntime.ps1)
+- [Linux 同一份 IL 的三方对照](evaluation/check_linux.py) 与 [Linux 工具包验收](evaluation/check_linux_package.py)
 - [上游 dn2cpp 项目](https://github.com/takuma-komatsu/dn2cpp)
 - [旧版 WindAOT 0.2 系列](https://github.com/YingFengTingYu/WindAOT/tree/legacy)
