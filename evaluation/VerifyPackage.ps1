@@ -5,7 +5,12 @@ param(
     [string]$Source = (Split-Path $PSScriptRoot)
 )
 $ErrorActionPreference = 'Stop'
-$folder = Split-Path (Resolve-Path -LiteralPath $Tool).ProviderPath
+$entryPoint = Get-Item -LiteralPath $Tool
+if ($entryPoint.PSIsContainer -or !$entryPoint.Length -or $entryPoint.Name -notin 'windaot.dll','windaot.exe','windaot') {
+    throw "Expected windaot.dll or a standalone windaot executable at $Tool"
+}
+$folder = $entryPoint.DirectoryName
+$standalone = $entryPoint.Name -ne 'windaot.dll'
 $Source = (Resolve-Path -LiteralPath $Source).ProviderPath
 $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
 foreach ($name in 'runtime/CMakeLists.txt','runtime/core','runtime/cmake','third_party','LICENSE','src/WindAOT/notices') {
@@ -47,11 +52,49 @@ foreach ($file in Get-ChildItem -LiteralPath "$Source/src/WindAOT/templates" -Fi
 }
 if ((Get-FileHash -LiteralPath "$Source/src/WindAOT/WindAOT.targets").Hash -ne
     (Get-FileHash -LiteralPath "$folder/WindAOT.targets").Hash) { throw 'WindAOT.targets missing or stale.' }
-foreach ($dependency in 'ILDiet.Core.dll','WindAOT.IL.dll','Mono.Cecil.dll','Mono.Cecil.LICENSE.txt') {
-    if (!(Test-Path -LiteralPath "$folder/$dependency" -PathType Leaf)) {
-        throw "Missing managed compiler dependency $dependency."
+# Inspect metadata without loading the compiler or its target framework into PowerShell.
+function Assert-PackageAssembly([string]$File) {
+    try { $name = [Reflection.AssemblyName]::GetAssemblyName($File).Name }
+    catch { throw "Missing or invalid managed assembly $File" }
+    if ($name -cne [IO.Path]::GetFileNameWithoutExtension($File)) {
+        throw "Assembly identity '$name' does not match $File"
     }
+}
+
+foreach ($file in 'Dn2Cpp.Runtime.dll','DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll') {
+    Assert-PackageAssembly "$folder/$file"
 }
 if ((Get-FileHash -LiteralPath "$Source/src/ILDiet.Core/Mono.Cecil.LICENSE.txt").Hash -ne
     (Get-FileHash -LiteralPath "$folder/Mono.Cecil.LICENSE.txt").Hash) { throw 'Mono.Cecil license mismatch.' }
-Write-Host "PASS $checked native files, project templates, in-process trimmer and MSBuild target"
+if ((Get-FileHash -LiteralPath "$Source/internal/DnZstd/THIRD-PARTY-NOTICES.txt").Hash -ne
+    (Get-FileHash -LiteralPath "$folder/DnZstd.NOTICES.txt").Hash) { throw 'DnZstd notices mismatch.' }
+
+$compiler = 'windaot.dll','Dn2Cpp.Transpiler.dll','ILCompiler.DependencyAnalysisFramework.dll',
+    'ILDiet.Core.dll','WindAOT.IL.dll','Mono.Cecil.dll'
+if ($standalone) {
+    try {
+        $null = [Reflection.AssemblyName]::GetAssemblyName($entryPoint.FullName)
+        throw "Expected a native executable at $Tool"
+    } catch [BadImageFormatException] { }
+
+    $managedOnly = $compiler + 'windaot.deps.json','windaot.runtimeconfig.json','ildiet','ildiet.exe','ildiet.dll'
+    foreach ($item in Get-ChildItem -LiteralPath $folder -Recurse -Force) {
+        if ($item.Name -in $managedOnly -or $item.Name -like 'Mono.Cecil.*.dll') {
+            throw "Standalone package includes a managed compiler component $($item.FullName)"
+        }
+    }
+    $framework = Join-Path $folder 'framework'
+    $notices = 'LICENSE.TXT','THIRD-PARTY-NOTICES.TXT'
+    foreach ($name in $notices + 'System.Private.CoreLib.dll','System.Runtime.dll') {
+        if (!(Test-Path -LiteralPath "$framework/$name" -PathType Leaf) -or
+            !(Get-Item -LiteralPath "$framework/$name").Length) { throw "Missing framework file $name" }
+    }
+    foreach ($item in Get-ChildItem -LiteralPath $framework -Force) {
+        if (!$item.PSIsContainer -and $item.Name -in $notices) { continue }
+        if ($item.PSIsContainer -or $item.Extension -ne '.dll') { throw "Unexpected framework file $($item.Name)" }
+        Assert-PackageAssembly $item.FullName
+    }
+} else {
+    foreach ($name in $compiler) { Assert-PackageAssembly "$folder/$name" }
+}
+Write-Host "PASS $checked native files, project templates, runtime assemblies, licenses and MSBuild target"
