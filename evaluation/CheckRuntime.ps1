@@ -13,7 +13,7 @@ param(
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
-        'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
+        'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',

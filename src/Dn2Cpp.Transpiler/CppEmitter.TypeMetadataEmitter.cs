@@ -1803,6 +1803,18 @@ internal sealed partial class CppEmitter
                     _sb.AppendLine($"static int32_t {eqThunk}(Dn2CppObject* a, Dn2CppObject* b) {{ return (b && b->type == a->type && ((Dn2CppCancelToken*)(a + 1))->source == ((Dn2CppCancelToken*)(b + 1))->source) ? 1 : 0; }}");
                     equals = $"&{eqThunk}";
                 }
+                if (Compilation.IsCancellationRegistration(c))
+                {
+                    // A type test need not be accompanied by an interface call.
+                    // Emit its relations separately from actual dispatch entries.
+                    _e._intrinsicShellRelations.Add(c);
+                    string hash = $"hash_{c.CppName}";
+                    string equal = $"equals_{c.CppName}";
+                    _sb.AppendLine($"static int32_t {hash}(Dn2CppObject* o) {{ return (int32_t)(uintptr_t)*dn2cpp_boxed<Dn2CppCancelReg*>(o); }}");
+                    _sb.AppendLine($"static int32_t {equal}(Dn2CppObject* a, Dn2CppObject* b) {{ return b && a->type == b->type && *dn2cpp_boxed<Dn2CppCancelReg*>(a) == *dn2cpp_boxed<Dn2CppCancelReg*>(b); }}");
+                    getHash = $"&{hash}";
+                    equals = $"&{equal}";
+                }
                 if (_c.IsTypedGCHandle(c))
                 {
                     string ghThunk = $"ghthunk_{c.CppName}";

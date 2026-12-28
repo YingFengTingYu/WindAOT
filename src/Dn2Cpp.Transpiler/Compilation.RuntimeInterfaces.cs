@@ -18,6 +18,20 @@ internal sealed partial class Compilation
         or "System.IConvertible" or "System.IAsyncResult"
         || itf.Namespace == "System.Numerics";
 
+    // A registration is a native value containing one handle. Its box
+    // still has a managed header. Use the regular unboxing thunks so the
+    // byref receiver denotes the slot after the header, including null handles.
+    internal static bool IsCancellationRegistration(ClassInfo receiver) =>
+        receiver.FullName == "System.Threading.CancellationTokenRegistration"
+        && receiver.IsValueType && receiver.IntrinsicCppName == "Dn2CppCancelReg*"
+        && receiver.Module.AssemblyName == "System.Private.CoreLib";
+
+    private bool RegistrationInterface(ClassInfo receiver, ClassInfo itf) =>
+        IsCancellationRegistration(receiver) && itf.Module == receiver.Module
+        && (itf.FullName == "System.IDisposable"
+            || GenericDefFullName(itf) == "System.IEquatable"
+                && itf.Context.TypeArgs is [{ Class: { } argument }] && argument == receiver);
+
     internal void PrepareRuntimeInterfaces()
     {
         var declarations = _usedVirtualDecls.ToList();
@@ -46,7 +60,7 @@ internal sealed partial class Compilation
             {
                 var itf = declaration.DeclaringClass;
                 if (!itf.IsInterface || itf.FullName == "System.IConvertible"
-                    || declaration.IsStatic || !RuntimeDispatchInterface(itf)
+                    || declaration.IsStatic || !(RuntimeDispatchInterface(itf) || RegistrationInterface(receiver, itf))
                     || declaration.Context.MethodArgs.Length != 0
                     || !ImplementsInterface(receiver, itf))
                     continue;

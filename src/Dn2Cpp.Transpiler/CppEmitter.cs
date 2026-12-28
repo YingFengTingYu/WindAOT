@@ -4453,12 +4453,14 @@ internal sealed partial class CppEmitter
         }
         foreach (var shell in _intrinsicShellRelations)
         {
+            string handle = TypeInfoRef(shell, "intrinsic shell relation row set");
+            _runtimeMapItfs.TryGetValue(handle, out var mapped);
             var rows = new List<string>();
             foreach (var itf in ClrInterfaceClosure(shell))
-                if (IntrinsicShellRelation(itf))
+                if (IntrinsicShellRelation(itf) && mapped?.Contains(itf) != true)
                     rows.Add($"{{ {TypeInfoRef(itf, "intrinsic shell relation row")}, nullptr }}");
             if (rows.Count > 0)
-                AddSet(TypeInfoRef(shell, "intrinsic shell relation row set"), rows);
+                AddSet(handle, rows);
         }
         if (sets.Count == 0)
             return;
