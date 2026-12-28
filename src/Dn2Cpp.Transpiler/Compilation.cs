@@ -2457,6 +2457,10 @@ internal sealed partial class Compilation
                 cls.IntrinsicCppName = CoreIntrinsics.IntrinsicGenericCppType(cls.FullName)
                     ?? (td.GetDeclaringType().IsNil && module.AssemblyName is "System.Private.CoreLib" or "mscorlib"
                         ? CoreIntrinsicTypeMaps.RuntimeImplementationCppType(cls.FullName) : null);
+                // --compact-console is local to this compilation. Keep the static
+                // class opaque without changing the default for another image.
+                if (_windowsConsoleWriters == false && module.AssemblyName == "System.Console" && cls.FullName == "System.Console")
+                    cls.IntrinsicCppName = "Dn2CppObject*";
                 // An intrinsic *nested* value type (e.g. System.Threading.Lock.Scope)
                 // decodes to a bare simple name, so it is matched only together with its
                 // enclosing type — keying the intrinsic map on (enclosing, name).

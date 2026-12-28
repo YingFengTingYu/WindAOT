@@ -84,6 +84,12 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 可用 `WindowsApartments`、`WindowsRuntime`、`WindowsInterop` 三个用例检查入口线程、消息分派和句柄生命周期。`WindowsApartments` 会创建一个仅接收消息的本地窗口，验证工作线程发出的同步请求能在等待期间完成。
 
+### Windows 控制台
+
+默认导出使用 Windows 框架自带的 `System.Console`。这使 `SetOut`、`SetError`、写入重载、重定向检测和 `CancelKeyPress` 共享同一组托管状态。Windows 上的 `--compact-console` 仍使用功能较少的 UTF-8 路径。Linux 继续走可移植控制台路径。
+
+`ConsoleRouting` 检查写入器切换、恢复和参数校验。另可运行 `python evaluation/test_console_break.py <ConsoleRouting.exe 的路径>` 验证系统信号。脚本先创建独立的隐藏控制台，再把 Ctrl+Break 发送给已确认安装回调的测试进程组。传入 `ConsoleRouting.dll` 可以检查同一用例在 .NET 上的行为。
+
 ### 任务工厂
 
 `TaskFactory` 和 `TaskFactory<TResult>` 的构造函数、选项检查和属性读取使用 [CoreLib 的 IL](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskFactory.cs)。没有指定调度器时，`Scheduler` 可以返回 `null`。`StartNew` 使用调用者明确传入的参数，省略的参数沿用工厂默认值。两处都未指定调度器时，任务按调用时的 `TaskScheduler.Current` 调度。

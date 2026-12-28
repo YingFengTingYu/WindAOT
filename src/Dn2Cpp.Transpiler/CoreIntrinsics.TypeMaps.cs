@@ -333,7 +333,6 @@ internal static class CoreIntrinsicTypeMaps
         // construction we don't model); reimplement the small stable algorithm in
         // the runtime and map the type to intrinsics.
         "System.Collections.HashHelpers",
-        "System.Console",
         // The hot-update entry surface in the auto-referenced Dn2Cpp.Runtime
         // shim. Its managed body is a placeholder throw; the call lowers to the
         // runtime interpreter's dn2cpp_hotupdate_run (see docs/BPI-FORMAT.md).
@@ -719,7 +718,10 @@ internal static class CoreIntrinsicTypeMaps
         ["System.Threading.Tasks.ParallelLoopResult"] = "Dn2CppParallelLoopResult",
     };
 
-    public static bool IsIntrinsicType(string fullTypeName) => s_intrinsicTypes.Contains(fullTypeName);
+    // The Windows ConsolePal binds to the same standard handles as the target.
+    // Keep the portable UTF-8 path on hosts without that framework implementation.
+    public static bool IsIntrinsicType(string fullTypeName) =>
+        s_intrinsicTypes.Contains(fullTypeName) || fullTypeName == "System.Console" && !OperatingSystem.IsWindows();
 
     /// <summary>The generic members of intrinsic-mapped types whose real CoreLib bodies are
     /// plain managed code. System.Array's: ThrowHelper argument checks, element reads, a
