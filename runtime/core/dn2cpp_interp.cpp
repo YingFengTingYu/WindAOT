@@ -2001,11 +2001,11 @@ void verify_reg_code(const Dn2CppInterpImage* img)
                 case kRegClassC3:
                     if ((insn.a & 0xFFu) >= regCount)
                         interp_fail("BPI: register operand out of bounds");
-                    [[fallthrough]];
+                    DN2CPP_FALLTHROUGH;
                 case kRegClassC2:
                     if (r1 >= regCount)
                         interp_fail("BPI: register operand out of bounds");
-                    [[fallthrough]];
+                    DN2CPP_FALLTHROUGH;
                 case kRegClassC1:
                     if (r0 >= regCount)
                         interp_fail("BPI: register operand out of bounds");

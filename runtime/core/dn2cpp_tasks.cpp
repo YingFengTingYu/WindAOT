@@ -591,7 +591,7 @@ static Dn2CppTask* dn2cpp_task_new_succeeded(uint64_t result, bool doNotDispose,
 #ifdef __EMSCRIPTEN__
     // The result may be the only address of its box, and the web's collector finds an
     // address in memory or in a pointer-sized local, not in a 64-bit one.
-    [[maybe_unused]] const void* volatile box = reinterpret_cast<const void*>(static_cast<uintptr_t>(result));
+    DN2CPP_MAYBE_UNUSED const void* volatile box = reinterpret_cast<const void*>(static_cast<uintptr_t>(result));
 #endif
     auto* t = dn2cpp_task_alloc();
     t->startKind.store(DN2CPP_TASK_ORIGIN_PRECOMPLETED, std::memory_order_relaxed);

@@ -1254,7 +1254,7 @@ Dn2CppString* dn2cpp_format_r8_c(double v, Dn2CppString* fmt, const Dn2CppNumber
         case 'G':
             if (prec >= 1)
                 return dn2cpp_double_to_string_precision_c(v, prec, letter == 'g', nfi);
-            [[fallthrough]];
+            DN2CPP_FALLTHROUGH;
         case 'r':
         case 'R':
             // Round-trip: the shortest round-trippable form, also the meaning of "G"

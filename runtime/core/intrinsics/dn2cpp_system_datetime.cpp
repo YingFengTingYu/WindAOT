@@ -1976,7 +1976,7 @@ static bool dn2cpp_dt_parse_custom(const char16_t* p, int pn, const char16_t* in
                     ++ii;
                     break;
                 }
-                [[fallthrough]];
+                DN2CPP_FALLTHROUGH;
             case u'z': case u'K':
                 if (dateZone && (!captureOffset || exactArray))
                 {
@@ -2032,7 +2032,7 @@ static bool dn2cpp_dt_parse_custom(const char16_t* p, int pn, const char16_t* in
                         return false;
                     break;
                 }
-                [[fallthrough]];
+                DN2CPP_FALLTHROUGH;
             default:
                 if (exactArray && ch == u'G')
                 {

@@ -31,12 +31,22 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 #if __cplusplus >= 201703L || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L)
 #define DN2CPP_IF_CONSTEXPR if constexpr
 #define DN2CPP_MAYBE_UNUSED [[maybe_unused]]
+#define DN2CPP_FALLTHROUGH [[fallthrough]]
 #else
 #define DN2CPP_IF_CONSTEXPR if
 #if defined(__GNUC__) || defined(__clang__)
 #define DN2CPP_MAYBE_UNUSED __attribute__((unused))
 #else
 #define DN2CPP_MAYBE_UNUSED
+#endif
+// Clang rejects the standard C++17 attribute under strict C++11.
+#if defined(__has_attribute)
+#if __has_attribute(fallthrough)
+#define DN2CPP_FALLTHROUGH __attribute__((fallthrough))
+#endif
+#endif
+#ifndef DN2CPP_FALLTHROUGH
+#define DN2CPP_FALLTHROUGH ((void)0)
 #endif
 #endif
 
