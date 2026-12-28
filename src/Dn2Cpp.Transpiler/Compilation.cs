@@ -883,7 +883,7 @@ internal sealed partial class Compilation
     /// <c>System.Net</c> arm of the prefilter exists for <c>System.Net.Dns</c> alone; the
     /// row's own test is what keeps IPAddress / IPEndPoint / WebUtility out of it.</para></summary>
     internal bool IsAbsentNetworkPalMember(ClassInfo cls, string name) =>
-        cls.Namespace is "System.Net.Sockets" or "System.Net"
+        !SupportsSocketPal && cls.Namespace is ("System.Net.Sockets" or "System.Net")
         && !cls.IsValueType && !cls.IsEnum
         && CoreIntrinsics.BdAbsentNetworkPal.Matches(GenericDefFullName(cls), name);
 

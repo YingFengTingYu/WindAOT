@@ -1285,22 +1285,10 @@ internal static partial class CoreIntrinsics
         "System.Net.Sockets.SocketException",
     };
 
-    /// <summary>A type whose members cannot work in a dn2cpp binary because the
-    /// SOCKET platform layer is absent: there is no <c>SystemNative_Socket*</c> /
-    /// <c>SystemNative_Connect*</c> / <c>SystemNative_GetHostEntry*</c> in
-    /// <c>runtime/core/platform/posix/</c>, and never has been —
-    /// <c>gates/build-and-run-http-get.sh</c> section 4 asserts the whole subtree
-    /// stays out of the tree, because HTTP/HTTPS is served by the DnHttp transport
-    /// (<see cref="IsInterceptedHttpHandlerMethod"/>) rather than by .NET's own
-    /// connection pool.
-    ///
-    /// <para><b>Cutting it is what keeps the absence LOUD instead of a link error.</b>
-    /// <c>libSystem.Native</c> is a runtime-PROVIDED P/Invoke module
-    /// (<see cref="Compilation.IsRuntimeProvidedPInvokeModule"/>), so a socket import that
-    /// entered the tree would lower to a direct native call to a symbol nothing defines — an
-    /// undefined symbol at C++ link time. A library that opens its own socket (Grpc.Net
-    /// .Client's load-balancing transport) reaches it without going anywhere near
-    /// SocketsHttpHandler, so the BodyReplace on that handler is not a substitute.</para>
+    /// <summary>The socket types to guard on targets without a socket PAL.
+    /// <see cref="Compilation.SupportsSocketPal"/> enables the original BCL IL
+    /// when the target runtime implements the direct System.Native imports.
+    /// The HTTP transport override is independent of this capability.
     ///
     /// <para>Namespace-keyed rather than a name list, the <see cref="IsDynamicCodegenType"/>
     /// shape and for the same reason: the members that reach the PAL are the whole live
@@ -1318,15 +1306,8 @@ internal static partial class CoreIntrinsics
     /// <see cref="BdAbsentNetworkPal"/>, wrapped in the namespace prefilter
     /// <see cref="Compilation.IsAbsentNetworkPalMember"/> adds.
     ///
-    /// <para><c>System.Net.Dns</c> is here with a carve-out, and the carve-out is the
-    /// honest half: <c>GetHostName</c> IS wired for real (the POSIX PAL implements
-    /// <c>SystemNative_GetHostName</c>, and <c>gates/build-and-run-eventsource-probe.sh</c>
-    /// drives it), while every other member — the <c>GetHostEntry*</c> /
-    /// <c>GetHostAddresses*</c> family and the <c>RunAsync</c> helper behind their async
-    /// forms — bottoms out in <c>SystemNative_GetHostEntryForName</c>, which nothing
-    /// implements. Cut by NAME-exclusion rather than by enumerating the resolution
-    /// members: the family gains overloads upstream, and an enumeration that missed one
-    /// would fail as a link error rather than as a diagnostic.</para></summary>
+    /// <para>Targets without name resolution can still implement
+    /// <c>Dns.GetHostName</c> independently.</para></summary>
     public static bool IsAbsentNetworkPalMember(string defFullName, string name) =>
         IsAbsentNetworkPalType(defFullName)
         || (defFullName == "System.Net.Dns" && name != "GetHostName");

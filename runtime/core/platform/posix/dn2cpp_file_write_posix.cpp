@@ -1,9 +1,16 @@
+#if defined(__linux__) && !defined(_FILE_OFFSET_BITS)
+#define _FILE_OFFSET_BITS 64
+#endif
 #include "dn2cpp_file_write_posix.h"
 
 #include <cerrno>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(__linux__)
+#include <sys/sendfile.h>
+#include "platform/dn2cpp_unix_errno.h"
+#endif
 
 #ifdef F_SETNOSIGPIPE
 #include "dn2cpp_core.h" // dn2cpp_never_destroyed
@@ -116,23 +123,10 @@ int dn2cpp_console_set_no_sigpipe(int stream, int fd)
 #include <pthread.h>
 #include <signal.h>
 #include <time.h>
-#endif
 
-static ssize_t dn2cpp_write_no_sigpipe(int fd, const void* data, size_t count)
+template<typename Transfer>
+static ssize_t transfer_no_sigpipe(size_t count, Transfer perform)
 {
-    struct stat st;
-    if (fstat(fd, &st) < 0) return -1;
-#ifdef MSG_NOSIGNAL
-    if (S_ISSOCK(st.st_mode))
-        return send(fd, data, count, MSG_NOSIGNAL);
-#endif
-    if (!S_ISFIFO(st.st_mode) && !S_ISSOCK(st.st_mode))
-        return write(fd, data, count);
-#ifdef F_SETNOSIGPIPE
-    Dn2CppPipeWriteGuard guard(fd, st);
-    if (!guard.enable()) return -1;
-    return write(fd, data, count);
-#else
     sigset_t pipe, previous, pending;
     sigemptyset(&pipe);
     sigaddset(&pipe, SIGPIPE);
@@ -145,7 +139,7 @@ static ssize_t dn2cpp_write_no_sigpipe(int fd, const void* data, size_t count)
     ssize_t written = -1;
     if (sigpending(&pending) == 0)
     {
-        written = write(fd, data, count);
+        written = perform();
         error = errno;
         // Linux can return a partial count and raise SIGPIPE if the reader
         // closes mid-write. A pre-existing pending signal belongs to the caller.
@@ -170,8 +164,47 @@ static ssize_t dn2cpp_write_no_sigpipe(int fd, const void* data, size_t count)
     pthread_sigmask(SIG_SETMASK, &previous, nullptr);
     errno = error;
     return written;
+}
+#endif
+
+ssize_t dn2cpp_write_no_sigpipe(int fd, const void* data, size_t count)
+{
+    struct stat st;
+    if (fstat(fd, &st) < 0) return -1;
+#ifdef MSG_NOSIGNAL
+    if (S_ISSOCK(st.st_mode))
+        return send(fd, data, count, MSG_NOSIGNAL);
+#endif
+    if (!S_ISFIFO(st.st_mode) && !S_ISSOCK(st.st_mode))
+        return write(fd, data, count);
+#ifdef F_SETNOSIGPIPE
+    Dn2CppPipeWriteGuard guard(fd, st);
+    if (!guard.enable()) return -1;
+    return write(fd, data, count);
+#else
+    return transfer_no_sigpipe(count, [=] { return write(fd, data, count); });
 #endif
 }
+
+#if defined(__linux__)
+// System.Native uses a private 64-bit offset, even on a 32-bit target.
+// sendfile has no MSG_NOSIGNAL flag and may complete with a short count.
+extern "C" int32_t SystemNative_SendFile(intptr_t output, intptr_t input, int64_t offset, int64_t count, int64_t* sent)
+{
+    static_assert(sizeof(off_t) >= sizeof(int64_t), "System.Native sendfile offset");
+    if (!sent) return dn2cpp_pal_error_from_platform(EFAULT);
+    off_t position = offset;
+    size_t requested = static_cast<size_t>(count);
+    ssize_t n = transfer_no_sigpipe(requested, [&] {
+        ssize_t result;
+        do result = ::sendfile(static_cast<int>(output), static_cast<int>(input), &position, requested);
+        while (result < 0 && errno == EINTR);
+        return result;
+    });
+    *sent = n < 0 ? 0 : n;
+    return n < 0 ? dn2cpp_pal_error_from_platform(errno) : 0;
+}
+#endif
 
 int dn2cpp_file_write_bytes(std::FILE* fp, const void* data, size_t count)
 {

@@ -2110,7 +2110,7 @@ internal sealed partial class MethodCompiler
         // System.Net.Dns is static, and a nested socket type's ctor is reachable only from a
         // member of its declaring type, which the cut already deleted. Surface types are
         // never value types, so the object shape is a plain reference.
-        if (CoreIntrinsics.IsAbsentNetworkPalType(NewobjTypeName(handle)))
+        if (!_c.SupportsSocketPal && CoreIntrinsics.IsAbsentNetworkPalType(NewobjTypeName(handle)))
         {
             var nps = handle.Kind == HandleKind.MemberReference
                 ? _reader.GetMemberReference((MemberReferenceHandle)handle)

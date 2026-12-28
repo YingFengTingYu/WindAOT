@@ -39,6 +39,7 @@
 #include "dn2cpp_core.h" // dn2cpp_gc_kernel_write_unsafe (the incremental-GC bounce)
 #include "platform/dn2cpp_unix_abi.h"
 #include "platform/dn2cpp_unix_errno.h"
+#include "dn2cpp_file_write_posix.h"
 
 #include <cerrno>
 #include <climits> // IOV_MAX, INT_MAX
@@ -325,9 +326,16 @@ int32_t SystemNative_Read(intptr_t fd, void* buffer, int32_t bufferSize)
 int32_t SystemNative_Write(intptr_t fd, const void* buffer, int32_t bufferSize)
 {
     ssize_t n;
+#if defined(__linux__)
+    // Redirected streams can outlive the child. Keep SIGPIPE local to this
+    // transfer so PipeStream receives EPIPE and can update its managed state.
+    do { n = dn2cpp_write_no_sigpipe((int)fd, buffer, (size_t)bufferSize); }
+    while (n < 0 && errno == EINTR);
+#else
     while ((n = ::write((int)fd, buffer, (size_t)bufferSize)) < 0 && errno == EINTR)
     {
     }
+#endif
     return (int32_t)n;
 }
 
