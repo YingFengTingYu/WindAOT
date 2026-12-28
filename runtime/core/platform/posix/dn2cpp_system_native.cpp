@@ -277,27 +277,12 @@ intptr_t SystemNative_MksTemps(char* pathTemplate, int32_t suffixLength)
     return descriptor;
 }
 
-// PAL OpenFlags (managed Interop.Sys.OpenFlags) → host O_* bits.
+// Use the same PAL flags and controlling-terminal policy as directory-relative opens.
+intptr_t SystemNative_OpenAt(intptr_t dir, const char* name, int32_t flags, int32_t mode);
+
 intptr_t SystemNative_Open(const char* path, int32_t flags, int32_t mode)
 {
-    int f;
-    switch (flags & 0x3)
-    {
-        case 0: f = O_RDONLY; break;
-        case 1: f = O_WRONLY; break;
-        default: f = O_RDWR; break;
-    }
-    if (flags & 0x10) f |= O_CLOEXEC;
-    if (flags & 0x20) f |= O_CREAT;
-    if (flags & 0x40) f |= O_EXCL;
-    if (flags & 0x80) f |= O_TRUNC;
-    if (flags & 0x100) f |= O_SYNC;
-    if (flags & 0x200) f |= O_NOFOLLOW;
-    int fd;
-    while ((fd = ::open(path, f, (mode_t)mode)) < 0 && errno == EINTR)
-    {
-    }
-    return fd;
+    return SystemNative_OpenAt(AT_FDCWD, path, flags, mode);
 }
 
 int32_t SystemNative_Close(intptr_t fd)
@@ -1588,30 +1573,18 @@ char* SystemNative_GetUnixRelease(void)
 // LowLevelLock) and PortableThreadPool.WaitThread, i.e. Process.Dispose ->
 // Process.Close -> StopWatchingForExit -> RegisteredWaitHandle.Unregister.
 //
-// The managed declarations (Interop.LowLevelMonitor.cs, in the shipped .NET
-// 11.0.0 metadata) are SetLastError=false and every one returns void
-// except Create, which returns the opaque nint the other five take back. So
-// there is no errno contract and no failure the managed side can observe: a
-// pthread_* error is fatal here rather than silently ignored, because a lock
-// that quietly failed to lock is the one outcome the caller cannot detect.
-//
-// pal_threading.c also defines SystemNative_LowLevelMonitor_TimedWait. It is
-// deliberately NOT reproduced: its managed callers are WaitSubsystem and
-// LowLevelLifoSemaphore, the wait-handle and thread-pool machinery the dn2cpp
-// runtime supplies itself, so an implementation would be code no reachability
-// closure can reach. A closure that does reach it arrives here as a link error
-// naming the symbol — which is this file's standard loud outcome for a new gap.
+// The managed WaitSubsystem uses one monitor per participating thread.
+// Keep the deadline clock next to the condition, including when an older
+// pthread implementation accepts only CLOCK_REALTIME.
 struct Dn2CppPalLowLevelMonitor
 {
     pthread_mutex_t Mutex;
     pthread_cond_t Condition;
+#if !defined(__APPLE__)
+    clockid_t Clock;
+#endif
 };
 
-// pal_threading.c uses a CLOCK_MONOTONIC condition attribute where the platform
-// supports it, so a TimedWait is immune to wall-clock jumps. With TimedWait out
-// of scope (see above) nothing here reads the clock, so the attribute would be
-// unobservable — the default attr is used, exactly as the real PAL does on
-// Darwin, which has no pthread_condattr_setclock.
 void* SystemNative_LowLevelMonitor_Create(void)
 {
     auto* monitor = (Dn2CppPalLowLevelMonitor*)std::malloc(sizeof(Dn2CppPalLowLevelMonitor));
@@ -1622,7 +1595,18 @@ void* SystemNative_LowLevelMonitor_Create(void)
         std::free(monitor);
         return nullptr;
     }
-    if (::pthread_cond_init(&monitor->Condition, nullptr) != 0)
+    pthread_condattr_t attr;
+    const bool initialized = ::pthread_condattr_init(&attr) == 0;
+#if !defined(__APPLE__)
+    monitor->Clock = CLOCK_REALTIME;
+#if defined(CLOCK_MONOTONIC) && defined(_POSIX_CLOCK_SELECTION) && _POSIX_CLOCK_SELECTION >= 0
+    if (initialized && ::pthread_condattr_setclock(&attr, CLOCK_MONOTONIC) == 0)
+        monitor->Clock = CLOCK_MONOTONIC;
+#endif
+#endif
+    int error = ::pthread_cond_init(&monitor->Condition, initialized ? &attr : nullptr);
+    if (initialized) ::pthread_condattr_destroy(&attr);
+    if (error != 0)
     {
         ::pthread_mutex_destroy(&monitor->Mutex);
         std::free(monitor);
@@ -1659,6 +1643,36 @@ void SystemNative_LowLevelMonitor_Wait(void* monitor)
     int error = ::pthread_cond_wait(&m->Condition, &m->Mutex);
     if (error != 0)
         std::abort();
+}
+
+// The caller owns the mutex on entry and on both return paths.
+int32_t SystemNative_LowLevelMonitor_TimedWait(void* monitor, int32_t milliseconds)
+{
+    auto* m = static_cast<Dn2CppPalLowLevelMonitor*>(monitor);
+    if (milliseconds < 0)
+    {
+        SystemNative_LowLevelMonitor_Wait(m);
+        return 1;
+    }
+    timespec deadline = {};
+#if !defined(__APPLE__)
+    if (::clock_gettime(m->Clock, &deadline) != 0) std::abort();
+#endif
+    deadline.tv_sec += milliseconds / 1000;
+    deadline.tv_nsec += static_cast<long>(milliseconds % 1000) * 1000000L;
+    if (deadline.tv_nsec >= 1000000000L)
+    {
+        ++deadline.tv_sec;
+        deadline.tv_nsec -= 1000000000L;
+    }
+#if defined(__APPLE__)
+    int error = ::pthread_cond_timedwait_relative_np(&m->Condition, &m->Mutex, &deadline);
+#else
+    int error = ::pthread_cond_timedwait(&m->Condition, &m->Mutex, &deadline);
+#endif
+    if (error == ETIMEDOUT) return 0;
+    if (error != 0) std::abort();
+    return 1;
 }
 
 // Signal-then-release, in that order and under the lock — the PAL's own
