@@ -53,11 +53,13 @@ internal sealed class AssemblyLoadSet
         {
             if (allowHostCoreLib && result.CoreLibPath is null)
             {
-                // Assembly.Location is empty in the native CLI. Packaged
-                // toolchains still supply their target CoreLib explicitly.
-                string hostCoreLib = typeof(object).Assembly.Location;
-                if (!string.IsNullOrEmpty(hostCoreLib) && File.Exists(hostCoreLib))
-                    result.Add(hostCoreLib);
+                string corePath = DefaultCoreLibrary();
+                if (File.Exists(corePath))
+                {
+                    result.Add(corePath);
+                    if (result.CoreLibPath is null)
+                        throw new BadImageFormatException($"Expected System.Private.CoreLib in '{corePath}'.");
+                }
             }
             if (result.CoreLibPath is { } coreLib)
                 frameworkDirectory = Path.GetDirectoryName(Path.GetFullPath(coreLib));
@@ -73,6 +75,19 @@ internal sealed class AssemblyLoadSet
         if (options.StrippingLevel.UsesTypeWideRetention())
             result.TargetFrameworkIndexes = TargetFrameworkAssets.Classify(result.Paths);
         return result;
+    }
+
+    // An explicit target CoreLib always wins. The managed CLI reads its own
+    // runtime. Native hosts have no file for typeof(object) and ship a separate
+    // set of framework IL files, which are only read as compilation inputs.
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("SingleFile", "IL3000",
+        Justification = "An empty assembly location selects the packaged framework IL.")]
+    private static string DefaultCoreLibrary()
+    {
+        string location = typeof(object).Assembly.Location;
+        return string.IsNullOrEmpty(location)
+            ? Path.Combine(AppContext.BaseDirectory, "framework", "System.Private.CoreLib.dll")
+            : location;
     }
 
     /// <summary>Only implementation assemblies beside the original CoreLib can join

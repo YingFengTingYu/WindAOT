@@ -16,7 +16,7 @@ internal sealed class ProjectFiles
     internal void AddRuntime(ZipArchive? runtime, bool invariantGlobalization)
     {
         if (runtime == null)
-            Add(Path.Combine(AppContext.BaseDirectory, "native"), "native");
+            Add(Path.Combine(AppContext.BaseDirectory, "windaot-runtime"), "native");
         else
         {
             foreach (var entry in runtime.Entries)

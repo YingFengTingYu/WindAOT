@@ -52,23 +52,32 @@ internal static class Project
         File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows")
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));
-        var metadata = new
+        using (var stream = File.Create(Path.Combine(folder, "windaot.json")))
         {
-            generator = "WindAOT with dn2cpp", version = Program.Version, framework = Environment.Version.ToString(),
-            platform = options.Platform, target = options.Target, standard = "c++11", interpreter = false,
-            app, gui = inputs.Main.Gui, win32Resources = resources?.Count ?? 0, ilDiet = options.Trim,
-            invariantGlobalization = options.InvariantGlobalization,
-            predefinedCulturesOnly = options.PredefinedCulturesOnly,
-            invariantGlobalizationSource = options.InvariantGlobalizationSource,
-            predefinedCulturesOnlySource = options.PredefinedCulturesOnlySource,
-            reflectionRoots = options.ReflectionRoots,
-            reflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
-            compactConsole = options.CompactConsole, compactTypeof = options.CompactTypeof, content,
-            cppUnitKiB = options.CppUnitKiB, translationUnits = Directory.GetFiles(generated, "generated*.cpp").Length,
-            assemblies = inputs.Libraries.Prepend(inputs.Main).Select(x => new { x.Name, x.Mvid, x.Sha256 })
-        };
-        File.WriteAllText(Path.Combine(folder, "windaot.json"),
-            JsonSerializer.Serialize(metadata, new JsonSerializerOptions { WriteIndented = true }) + "\n");
+            using (var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+            {
+                json.WriteStartObject();
+                json.WriteString("generator", "WindAOT with dn2cpp");
+                json.WriteString("version", Program.Version);
+                json.WriteString("framework", Environment.Version.ToString());
+                json.WriteString("platform", options.Platform);
+                json.WriteString("target", options.Target);
+                json.WriteString("standard", "c++11");
+                json.WriteBoolean("interpreter", false);
+                json.WriteString("app", app);
+                json.WriteBoolean("gui", inputs.Main.Gui);
+                json.WriteNumber("win32Resources", resources?.Count ?? 0);
+                json.WriteBoolean("ilDiet", options.Trim);
+                ReportJson.Globalization(json, options);
+                ReportJson.Reflection(json, options);
+                ReportJson.Strings(json, "content", content);
+                json.WriteNumber("cppUnitKiB", options.CppUnitKiB);
+                json.WriteNumber("translationUnits", Directory.GetFiles(generated, "generated*.cpp").Length);
+                ReportJson.Assemblies(json, inputs, inspection: false);
+                json.WriteEndObject();
+            }
+            stream.WriteByte((byte)'\n');
+        }
         files.Add(folder, "");
         files.Write(folder, archive);
     }

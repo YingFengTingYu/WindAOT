@@ -1,0 +1,9 @@
+<linker>
+  <!-- The compiler never requests external symbols. Specialize this flag
+       only for the native compiler, keeping Cecil's in-image debug tables. -->
+  <assembly fullname="Mono.Cecil">
+    <type fullname="Mono.Cecil.ReaderParameters">
+      <method signature="System.Boolean get_ReadSymbols()" body="stub" value="false" />
+    </type>
+  </assembly>
+</linker>

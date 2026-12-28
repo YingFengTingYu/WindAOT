@@ -2,11 +2,11 @@
 
 WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，目的仅为适配更老的平台。
 本版本从 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d) 开始移植。
-转换阶段运行 C# 工具和 ILDiet，编译阶段运行 CMake、C/C++ 编译器与链接器。应用本身不需要安装 .NET。
+转换工具在进程内调用 ILDiet。原生编译阶段使用 CMake、C/C++ 编译器与链接器。应用本身不需要安装 .NET。
 
 ## Windows x64 快速试用
 
-转换机需要 .NET 11。从源码构建工具时需安装相应 SDK。编译原生程序需要 Visual Studio 的 C++ 桌面开发组件、Windows SDK、CMake 3.20 以上和 Ninja。以下命令使用 PowerShell 7，在源码根目录运行。
+托管版转换工具需要 .NET 11 运行时。独立原生版使用随工具提供的框架 IL。从源码构建工具时需安装相应 SDK。编译原生程序需要 Visual Studio 的 C++ 桌面开发组件、Windows SDK、CMake 3.20 以上和 Ninja。以下命令使用 PowerShell 7，在源码根目录运行。
 
 ```powershell
 dotnet publish src/WindAOT -c Release -o artifacts/tool
@@ -33,7 +33,7 @@ pwsh -NoProfile -File artifacts/MyApp/Build.ps1 -Arch x64 -Jobs 2
 
 使用包含托管入口的程序集。工具递归检查 AssemblyRef，只加入实际引用的相邻库。动态按名称加载的库可以显式传 `-r foo.dll`。传 `-r path/to/libs` 仅增加搜索目录。外部内容、原生库、配置文件需要分别传 `--content`，文件或目录的最后一级名称会保留。不要把工程放入自己的内容目录，也不要把符号链接作为内容输入。
 
-Windows GUI 子系统、图标、版本等从输入程序集中读取。程序内资源和文件系统上的内容是两条单独的路径。框架取自转换主机，应用引用 .NET 10 时使用宿主的 .NET 11 实现，依赖版本差异应做对照。目标机上的程序直接执行原生代码。用反射动态生成机器码、运行时安装插件、热更新等能力需要单独评估。
+Windows GUI 子系统、图标、版本等从输入程序集中读取。程序内资源和文件系统上的内容是两条单独的路径。默认采用转换工具对应的框架。应用引用 .NET 10 时会使用工具对应的 .NET 11 实现，依赖版本差异应做对照。目标机上的程序直接执行原生代码。用反射动态生成机器码、运行时安装插件、热更新等能力需要单独评估。
 
 ### 控制台与裁剪选项
 
@@ -44,6 +44,23 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 `--reflection-trim-level` 选择运行时保留的反射成员表。`aggressive` 是默认值，`conservative` 保留更多查询信息，`none` 关闭这一层的表裁剪。`--no-ildiet` 控制的是更早的托管程序集预裁剪。这两个开关相互独立，单独保留类型名称不能保证某个方法有可执行代码。应使用实际输入验证反射创建、泛型实例化和回调。
 
 `--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
+
+### 原生编译器与托管版对照
+
+在 Windows x64 上可以用 .NET 11 SDK 的 NativeAOT 发布编译器。使用不同的空目录保存两种发布结果。示例假定已安装 Visual Studio C++ 组件。
+
+```powershell
+dotnet publish src/WindAOT -c Release -o artifacts/managed
+dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -o artifacts/native-host
+./artifacts/native-host/windaot.exe --version
+./evaluation/CheckBootstrap.ps1 -Managed artifacts/managed -Candidate artifacts/native-host -Out artifacts/comparison -IncludeNoILDiet
+```
+
+原生宿主直接读取 `framework/` 中随包发布的 .NET 实现程序集，托管宿主默认从运行时目录读取。显式传入 `-r path/to/System.Private.CoreLib.dll` 时，两种宿主都优先采用该文件及其所在目录的依赖。请保留模板、`Dn*.dll`、许可证、框架目录及 `windaot-runtime.zip`。这些托管文件是编译输入。运行独立原生编译器无需另装 .NET，构建托管输入和运行对照脚本仍需 SDK。
+
+原生宿主发布时将 Cecil 的外部调试符号读取开关固定为 ILDiet 实际使用的关闭状态。`NativeHost.Substitutions.xml` 只传给编译 WindAOT 自身的官方编译器。应用程序集仍按正常规则分析。清单、检查报告和闭包摘要使用显式 JSON 写入。
+
+[CheckBootstrap.ps1](../evaluation/CheckBootstrap.ps1) 对比版本、帮助、错误退出、检查报告及完整 C++ 导出，包括逐项重算项目校验和。默认构建一次小型输入，也可用 `-InputAssembly` 指向现有 DLL。若宿主、框架补丁版本或编译输入不一致，先看 `comparison.json` 中的版本和差异路径。比较时要给两种宿主提供相同的辅助 DLL 和模板。此脚本只检查转换结果，原生程序仍需编译和运行验证。
 
 ### 进程内裁剪
 

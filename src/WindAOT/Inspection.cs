@@ -34,37 +34,118 @@ internal static class Inspection
             var key = (row[0], row[1], row[2]);
             calls[key] = calls.GetValueOrDefault(key) + 1;
         }
-        var boundaryCounts = calls.Keys.GroupBy(k => k.Kind)
-            .OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count());
-        var defaults = calls.Where(pair => pair.Key.Kind == "bounded-default")
-            .OrderBy(pair => pair.Key.Owner, StringComparer.Ordinal).ThenBy(pair => pair.Key.Member, StringComparer.Ordinal)
-            .Select(pair => new { pair.Key.Owner, pair.Key.Member, CallerCount = pair.Value }).ToArray();
         string nativeImports = Path.Combine(folder, "s0-bounded-imports.tsv");
-        var imports = (File.Exists(nativeImports) ? File.ReadLines(nativeImports) : Enumerable.Empty<string>())
-            .Where(line => line.Length != 0).Select(line => line.Split('\t'))
-            .Select(r => new { Library = r[0], Symbol = r[1], Caller = r[2], Behavior = r[3] }).ToArray();
         string reflection = Path.Combine(folder, "reflection-unrecognized.tsv");
         var dependencies = File.ReadLines(Path.Combine(folder, "s0-dependencies.tsv"))
             .Select(line => line.Split('\t')).ToDictionary(row => row[0], row => long.Parse(row[1]));
-        var document = new
-        {
-            Schema = 1, Tool = Program.Version, Framework = Environment.Version.ToString(),
-            options.Platform, options.Target, ILDiet = options.Trim, options.ReflectionRoots,
-            ReflectionTrimLevel = options.ReflectionPolicy.ToString().ToLowerInvariant(),
-            options.CompactConsole, options.CompactTypeof,
-            options.InvariantGlobalization, options.PredefinedCulturesOnly,
-            options.InvariantGlobalizationSource, options.PredefinedCulturesOnlySource,
-            PassedStaticAnalysis = passed, Measurement = counts, Dependencies = dependencies,
-            Inputs = inputs.Libraries.Prepend(inputs.Main).Select(m => new { m.Name, m.Mvid, m.Sha256 }),
-            Modules = modules.Values.OrderBy(m => m.Name, StringComparer.Ordinal),
-            DistinctBoundaries = boundaryCounts, DefaultReturns = defaults, BoundedImports = imports,
-            UnrecognizedReflectionSites = File.Exists(reflection) ? (int?)File.ReadLines(reflection).Count() : null
-        };
+
         using var stream = File.Create(Path.Combine(folder, "summary.json"));
-        JsonSerializer.Serialize(stream, document, new JsonSerializerOptions
+        using var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
+        json.WriteStartObject();
+        json.WriteNumber("schema", 1);
+        json.WriteString("tool", Program.Version);
+        json.WriteString("framework", Environment.Version.ToString());
+        json.WriteString("platform", options.Platform);
+        json.WriteString("target", options.Target);
+        json.WriteBoolean("ilDiet", options.Trim);
+        ReportJson.Reflection(json, options);
+        ReportJson.Globalization(json, options);
+        json.WriteBoolean("passedStaticAnalysis", passed);
+        json.WriteStartObject("measurement");
+        foreach (var (name, value) in counts) json.WriteString(name, value);
+        json.WriteEndObject();
+        json.WriteStartObject("dependencies");
+        foreach (var (name, count) in dependencies) json.WriteNumber(name, count);
+        json.WriteEndObject();
+        ReportJson.Assemblies(json, inputs, inspection: true);
+        json.WriteStartArray("modules");
+        foreach (var module in modules.Values.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-            WriteIndented = true
-        });
+            json.WriteStartObject();
+            json.WriteString("name", module.Name);
+            json.WriteString("version", module.Version);
+            json.WriteString("mvid", module.Mvid);
+            ReportJson.Strings(json, "references", module.References);
+            json.WriteNumber("successfulBodies", module.SuccessfulBodies);
+            json.WriteNumber("bodiesWithIL", module.BodiesWithIL);
+            json.WriteNumber("runtimeTypes", module.RuntimeTypes);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+        json.WriteStartObject("distinctBoundaries");
+        foreach (var group in calls.Keys.GroupBy(k => k.Kind).OrderBy(g => g.Key, StringComparer.Ordinal))
+            json.WriteNumber(group.Key, group.Count());
+        json.WriteEndObject();
+        json.WriteStartArray("defaultReturns");
+        foreach (var (key, count) in calls.Where(p => p.Key.Kind == "bounded-default")
+            .OrderBy(p => p.Key.Owner, StringComparer.Ordinal).ThenBy(p => p.Key.Member, StringComparer.Ordinal))
+        {
+            json.WriteStartObject();
+            json.WriteString("owner", key.Owner);
+            json.WriteString("member", key.Member);
+            json.WriteNumber("callerCount", count);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
+        json.WriteStartArray("boundedImports");
+        if (File.Exists(nativeImports))
+        {
+            foreach (string line in File.ReadLines(nativeImports))
+            {
+                if (line.Length == 0) continue;
+                var row = line.Split('\t');
+                json.WriteStartObject();
+                json.WriteString("library", row[0]);
+                json.WriteString("symbol", row[1]);
+                json.WriteString("caller", row[2]);
+                json.WriteString("behavior", row[3]);
+                json.WriteEndObject();
+            }
+        }
+        json.WriteEndArray();
+        if (File.Exists(reflection)) json.WriteNumber("unrecognizedReflectionSites", File.ReadLines(reflection).Count());
+        else json.WriteNull("unrecognizedReflectionSites");
+        json.WriteEndObject();
+    }
+}
+
+internal static class ReportJson
+{
+    internal static void Strings(Utf8JsonWriter json, string name, IEnumerable<string> values)
+    {
+        json.WriteStartArray(name);
+        foreach (string value in values) json.WriteStringValue(value);
+        json.WriteEndArray();
+    }
+
+    internal static void Reflection(Utf8JsonWriter json, Arguments options)
+    {
+        Strings(json, "reflectionRoots", options.ReflectionRoots);
+        json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
+        json.WriteBoolean("compactConsole", options.CompactConsole);
+        json.WriteBoolean("compactTypeof", options.CompactTypeof);
+    }
+
+    internal static void Globalization(Utf8JsonWriter json, Arguments options)
+    {
+        json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
+        json.WriteBoolean("predefinedCulturesOnly", options.PredefinedCulturesOnly);
+        json.WriteString("invariantGlobalizationSource", options.InvariantGlobalizationSource);
+        json.WriteString("predefinedCulturesOnlySource", options.PredefinedCulturesOnlySource);
+    }
+
+    // The inspection schema uses camelCase. The project manifest preserves CLR member names.
+    internal static void Assemblies(Utf8JsonWriter json, Inputs inputs, bool inspection)
+    {
+        json.WriteStartArray(inspection ? "inputs" : "assemblies");
+        foreach (var image in inputs.Libraries.Prepend(inputs.Main))
+        {
+            json.WriteStartObject();
+            json.WriteString(inspection ? "name" : "Name", image.Name);
+            json.WriteString(inspection ? "mvid" : "Mvid", image.Mvid);
+            json.WriteString(inspection ? "sha256" : "Sha256", image.Sha256);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
     }
 }

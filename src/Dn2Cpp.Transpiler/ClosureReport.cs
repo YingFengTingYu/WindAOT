@@ -333,11 +333,21 @@ internal sealed class ClosureReport : IDisposable
             constructed.Count != counts["constructedTypes"] || scanned.Count != counts["scannedMethods"])
             throw new InvalidDataException("Closure counts do not match the compiler's final sets.");
         using var summary = new FileStream(Path.Combine(_directory, "summary.json"), FileMode.CreateNew);
-        JsonSerializer.Serialize(summary, new
-        {
-            schema = 1, stage = _measure ? "check" : "emit", dependencies = counts,
-            methods = _methods.Count, types = _types.Count, reachable = c.Reachable.Count, bodies = bodies.Count,
-            members = _measure ? (long?)null : _rows, dispatch = _dispatches, sites = _calls
-        }, new JsonSerializerOptions { WriteIndented = true });
+        using var json = new Utf8JsonWriter(summary, new JsonWriterOptions { Indented = true });
+        json.WriteStartObject();
+        json.WriteNumber("schema", 1);
+        json.WriteString("stage", _measure ? "check" : "emit");
+        json.WriteStartObject("dependencies");
+        foreach (var (name, count) in counts) json.WriteNumber(name, count);
+        json.WriteEndObject();
+        json.WriteNumber("methods", _methods.Count);
+        json.WriteNumber("types", _types.Count);
+        json.WriteNumber("reachable", c.Reachable.Count);
+        json.WriteNumber("bodies", bodies.Count);
+        if (_measure) json.WriteNull("members");
+        else json.WriteNumber("members", _rows);
+        json.WriteNumber("dispatch", _dispatches);
+        json.WriteNumber("sites", _calls);
+        json.WriteEndObject();
     }
 }

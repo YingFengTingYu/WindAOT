@@ -16,20 +16,44 @@
     <ProjectReference Include="../Dn2Cpp.Runtime/Dn2Cpp.Runtime.csproj;../../internal/DnZlib/src/DnZlib/DnZlib.csproj;../../internal/DnBrotli/src/DnBrotli/DnBrotli.csproj;../../internal/DnZstd/src/DnZstd/DnZstd.csproj;../../internal/DnHttp/src/DnHttp/DnHttp.csproj"
                       ReferenceOutputAssembly="false" OutputItemType="Content"
                       CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../runtime/CMakeLists.txt" Link="native/runtime/CMakeLists.txt" />
+    <!-- The SDK writes the compiler executable and debug symbols to native/. -->
+    <Content Include="../../runtime/CMakeLists.txt" Link="windaot-runtime/runtime/CMakeLists.txt" />
     <Content Include="../../runtime/core/**/*" Exclude="../../runtime/core/dn2cpp_interp*"
-             Link="native/runtime/core/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Content Include="../../runtime/cmake/**/*" Link="native/runtime/cmake/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Content Include="../../third_party/**/*" Link="native/third_party/%(RecursiveDir)%(Filename)%(Extension)" />
-    <Content Include="../../LICENSE" Link="native/LICENSE" />
-    <Content Include="notices/*.txt" Link="native/notices/%(Filename)%(Extension)" />
+             Link="windaot-runtime/runtime/core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../runtime/cmake/**/*" Link="windaot-runtime/runtime/cmake/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../third_party/**/*" Link="windaot-runtime/third_party/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../../LICENSE" Link="windaot-runtime/LICENSE" />
+    <Content Include="notices/*.txt" Link="windaot-runtime/notices/%(Filename)%(Extension)" />
     <Content Include="templates/*" Link="templates/%(Filename)%(Extension)" />
     <Content Include="WindAOT.targets" />
     <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="../../runtime/**/*;../../third_party/**/*;../../LICENSE;notices/*.txt"
              CopyToPublishDirectory="Never" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <IlcArg Include="--substitution:$(MSBuildProjectDirectory)/NativeHost.Substitutions.xml" />
+  </ItemGroup>
   <Target Name="PackageNativeSources" AfterTargets="Publish">
-    <ZipDirectory SourceDirectory="$(TargetDir)native" DestinationFile="$(PublishDir)windaot-runtime.zip" Overwrite="true" />
+    <ZipDirectory SourceDirectory="$(TargetDir)windaot-runtime" DestinationFile="$(PublishDir)windaot-runtime.zip" Overwrite="true" />
+  </Target>
+  <!-- The native host cannot read IL from its own image. Include only the
+       framework implementation assemblies as data, without the managed host. -->
+  <Target Name="PackageTargetFramework" AfterTargets="Publish" Condition="'$(PublishAot)' == 'true'"
+          DependsOnTargets="ResolveFrameworkReferences;ResolveRuntimePackAssets">
+    <ItemGroup>
+      <_WindCorePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
+    </ItemGroup>
+    <Error Condition="'@(_WindCorePack->Count())' != '1'" Text="Expected one Microsoft.NETCore.App runtime pack for the target framework." />
+    <PropertyGroup>
+      <_WindPackId>@(_WindCorePack->'%(NuGetPackageId)')</_WindPackId>
+    </PropertyGroup>
+    <ItemGroup>
+      <_WindFramework Include="@(RuntimePackAsset)"
+                      Condition="'%(RuntimePackAsset.AssetType)' == 'runtime' and '%(RuntimePackAsset.Extension)' == '.dll'
+                                 and '%(RuntimePackAsset.NuGetPackageId)' == '$(_WindPackId)'" />
+      <_WindFramework Include="@(_WindCorePack->'%(PackageDirectory)/LICENSE.TXT');@(_WindCorePack->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_WindFramework)" DestinationFolder="$(PublishDir)/framework" SkipUnchangedFiles="true" />
+    <Error Condition="!Exists('$(PublishDir)/framework/System.Private.CoreLib.dll')" Text="The target framework is missing System.Private.CoreLib.dll." />
   </Target>
 </Project>
