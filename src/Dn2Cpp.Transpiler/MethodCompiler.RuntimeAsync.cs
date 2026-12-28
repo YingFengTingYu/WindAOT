@@ -473,7 +473,7 @@ internal sealed partial class MethodCompiler
         string? pending = "__aw->status == DN2CPP_TASK_PENDING";
         bool throws = true;
         bool valueTask = false;
-        bool yields = false;
+        bool resultInIL = false;
         switch (helper, awaitedDef)
         {
             case ("Await", "System.Threading.Tasks.Task"):
@@ -521,9 +521,29 @@ internal sealed partial class MethodCompiler
             case ("UnsafeAwaitAwaiter", _) when awaited.Class?.IntrinsicCppName == "Dn2CppYieldAwaiter":
                 Emit("__aw = nullptr;");
                 pending = null;
-                yields = true;
+                resultInIL = true;
                 registration = $"dn2cpp_async_yield_on_completed(&{resume}, __af, true, __af->__task);";
                 break;
+            case ("AwaitAwaiter" or "UnsafeAwaitAwaiter", _) when sig.ReturnType.IsVoid
+                && Comp.CustomAwaiterOnCompleted(awaited, helper == "UnsafeAwaitAwaiter") is not null:
+            {
+                // IL checks IsCompleted before this call and invokes GetResult
+                // after it. Only registration and resumption belong to the helper.
+                string cpp = CppTypes.Of(awaited);
+                string local = NewTemp(cpp);
+                Emit($"{local} = {CoerceTo(awaitable, awaited, cpp)};");
+                Emit("__aw = nullptr;");
+                pending = null;
+                resultInIL = true;
+                // A pending Windows copy is completed by IOCP, which runs outside
+                // the managed pool. Do not make arbitrary awaiters count as I/O.
+                bool pendingIo = _module.AssemblyName == "System.Private.CoreLib"
+                    && _method.DeclaringClass.FullName == "System.IO.Strategies.FileStreamHelpers"
+                    && _method.Name == "AsyncModeCopyToAsync" && awaited.Class?.FullName == "AsyncCopyToAwaitable";
+                registration = RegisterCustomAwaiter(awaited, "&" + local, "&" + resume, "__af",
+                    preferUnsafe: helper == "UnsafeAwaitAwaiter", reraise: true, pendingIo);
+                break;
+            }
             default:
                 throw new NotSupportedException(
                     $"{site}: {RuntimeAsyncHelpersType}::{helper}{SigArgs(sig)} suspends on a custom awaiter, "
@@ -542,7 +562,7 @@ internal sealed partial class MethodCompiler
         // guard returned into.
         _dominatingGuards.Clear();
         Emit("__astate = 0;");
-        if (yields)
+        if (resultInIL)
             return;
         if (valueTask)
         {

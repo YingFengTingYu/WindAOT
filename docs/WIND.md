@@ -402,6 +402,14 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 [`StreamApm`](../evaluation/StreamApm/Program.cs) 验证回调中的再次读写、执行上下文流动与抑制、读写顺序、内存切片、取消和异常传播。具体流类型可以自行重写异步方法，底层 I/O 是否异步取决于该类型和目标平台。
 
+Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重叠句柄复制文件时，CoreLib 负责读写、文件位置和取消，运行库在等待 I/O 完成端口通知期间跟踪未完成的操作。更新编译器时需同时更新预编译运行库。此路径不保证正在进行的阻塞式同步 I/O 能被取消。
+
+[`WindowsOverlappedFiles`](../evaluation/WindowsOverlappedFiles/Program.cs) 覆盖托管和原生方式打开的句柄、尾部短读、文件末尾、复制前和复制中的取消，以及重复异步释放。[`AsyncFiles`](../evaluation/AsyncFiles/Program.cs) 在 Windows 和 Linux 上分别对照同平台的 `IsAsync`、缓冲读写、随机访问和数据内容。Linux 的普通文件即使请求了异步选项，实际句柄的 `IsAsync` 也可能返回 `false`。
+
+### 自定义等待器
+
+.NET 11 的运行时异步方法通过 `INotifyCompletion.OnCompleted` 或 `ICriticalNotifyCompletion.UnsafeOnCompleted` 注册延续。编译器按接口槽解析目标，保留派生类重写和显式接口实现。值类型使用默认接口方法时需要装箱。[`RuntimeAsyncAwaiters`](../evaluation/RuntimeAsyncAwaiters/Program.cs) 覆盖同步完成、挂起、内联恢复、异常和执行上下文恢复。
+
 ### 同步上下文与任务延续
 
 `TaskScheduler.FromCurrentSynchronizationContext()` 通过 CoreLib 创建绑定当前同步上下文的调度器。没有可用上下文时抛出 `InvalidOperationException`。跨线程提交的任务调用目标上下文的 `Post`，同一上下文内可按调度器规则直接执行。`SchedulerContexts` 验证实际执行线程、调度器身份和对应的 CoreLib 方法体。

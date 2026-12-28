@@ -846,46 +846,62 @@ internal sealed partial class MethodCompiler
     private string CustomAwaiterResume(TypeDesc awaiterType, StackEntry awaiterRef, MethodInfo moveNext,
         bool preferUnsafe, bool reraise)
     {
+        if (SharedTrial && Compilation.IsCanonicalMethod(moveNext))
+            ThrowSharedTaint("async", moveNext.DeclaringClass.FullName);
+        _c.NoteNamedBodySymbol(_method, moveNext.Emittable, ReceiverFact.NonNull);
+        return RegisterCustomAwaiter(awaiterType, awaiterRef.Expr,
+            $"(void (*)(void*))&{moveNext.Emittable.CppName}", "__sm", preferUnsafe, reraise);
+    }
+
+    // Both state machines and runtime-async frames register a managed Action.
+    // Both paths pass the address of the awaiter to this emitter.
+    private string RegisterCustomAwaiter(TypeDesc awaiterType, string awaiterRef, string callback, string state,
+        bool preferUnsafe, bool reraise, bool pendingIo = false)
+    {
         if (_c.CustomAwaiterOnCompleted(awaiterType, preferUnsafe) is not { } onCompleted
             || onCompleted.Signature.ParameterTypes is not [{ Kind: TypeKind.Class, Class: { IsDelegate: true } action } actionParam]
             || awaiterType.Class is not { } awaiterCls)
             return "dn2cpp_fail(\"async: suspending on a custom non-Task awaitable whose awaiter has no "
                  + "INotifyCompletion.OnCompleted(Action) is not supported\");";
-        // The continuation delegate is stamped with the Action type's own
-        // type-info and wraps the state machine's MoveNext address.
         TaintIfCanonical(action, "async");
-        if (SharedTrial && Compilation.IsCanonicalMethod(moveNext))
-            ThrowSharedTaint("async", moveNext.DeclaringClass.FullName);
-        _c.NoteNamedBodySymbol(_method, moveNext.Emittable, ReceiverFact.NonNull);
         string act = action.CppStructName;
         string build = $"{act}* __act = ({act}*)dn2cpp_alloc(sizeof({act})); "
              + $"((Dn2CppObject*)__act)->type = &{action.CppTypeInfoName}; "
-             + $"auto __resume = dn2cpp_execution_continuation((void (*)(void*))&{moveNext.Emittable.CppName}, __sm); "
+             + $"auto __resume = dn2cpp_execution_continuation({callback}, {state}); "
+             + (pendingIo ? "Dn2CppIoAwaitRegistration __io(__resume); " : "")
              + "__act->f_target = (Dn2CppObject*)__resume.state; "
              + "__act->f_method = (void*)__resume.invoke; "
              + $"__act->f_prev = nullptr; "
              + "dn2cpp_gc_write_barrier((void*)__act); ";
-        // An interface-typed awaiter (a GetAwaiter whose declared return type is
-        // an awaiter interface) only declares the registration method — on
-        // itself or an inherited INotifyCompletion — so dispatch it through
-        // the receiver's interface table.
+        string registered = pendingIo ? " __io.commit();" : "";
+        // Dispatch the contract slot on the actual receiver. A value type
+        // using a default interface body needs a box. Struct implementations
+        // of the slot use the direct path below.
         if (onCompleted.DeclaringClass.IsInterface)
         {
             var itf = onCompleted.DeclaringClass;
             _c.NoteReferencedType(itf);
+            string receiver;
+            if (awaiterCls.IsValueType)
+            {
+                TaintIfCanonical(awaiterCls, "async");
+                receiver = $"dn2cpp_box(&{awaiterCls.CppTypeInfoName}, {awaiterRef}, sizeof({awaiterCls.CppStructName}))";
+            }
+            else
+                receiver = $"dn2cpp_null_check(*(Dn2CppObject**)({awaiterRef}))";
             return GuardRegistration(build
-                 + $"Dn2CppObject* __aw = *(Dn2CppObject**)({awaiterRef.Expr}); "
+                 + $"Dn2CppObject* __aw = {receiver}; "
                  + $"const void** __awslots = dn2cpp_resolve_interface(__aw->type, &{ItfDispatchTi(itf).CppTypeInfoName}); "
                  + $"(({FnPtrType(onCompleted)})(__awslots[{onCompleted.VtableSlot}]))"
-                 + $"(({itf.CppStructName}*)__aw, ({CppTypes.Of(actionParam)})__act);", reraise);
+                 + $"(({itf.CppStructName}*)__aw, ({CppTypes.Of(actionParam)})__act);{registered}", reraise);
         }
         // ref TAwaiter is a pointer to the awaiter; a struct awaiter is its `this`
         // directly, a reference-type awaiter needs the stored reference dereferenced.
         string recv = awaiterCls.IsValueType
-            ? $"({awaiterCls.CppStructName}*)({awaiterRef.Expr})"
-            : $"dn2cpp_null_check(*({awaiterCls.CppStructName}**)({awaiterRef.Expr}))";
+            ? $"({awaiterCls.CppStructName}*)({awaiterRef})"
+            : $"dn2cpp_null_check(*({awaiterCls.CppStructName}**)({awaiterRef}))";
         return GuardRegistration(build
-             + $"{DirectCallSym(onCompleted, ReceiverFact.NonNull)}({ArgsWithRgctx($"{recv}, ({CppTypes.Of(actionParam)})__act", onCompleted)});",
+             + $"{DirectCallSym(onCompleted, ReceiverFact.NonNull)}({ArgsWithRgctx($"{recv}, ({CppTypes.Of(actionParam)})__act", onCompleted)});{registered}",
             reraise);
     }
 

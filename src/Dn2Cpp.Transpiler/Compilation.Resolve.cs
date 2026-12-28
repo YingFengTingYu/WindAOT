@@ -3356,8 +3356,8 @@ internal sealed partial class Compilation
     /// awaiter that genuinely suspends — <c>UnsafeOnCompleted</c>
     /// (ICriticalNotifyCompletion) for the unsafe-await path, else <c>OnCompleted</c>
     /// (INotifyCompletion): a 1-arg instance method taking a <c>System.Action</c>.
-    /// The async lowering registers a synthesized Action-over-MoveNext continuation
-    /// through it (<see cref="ReachCustomAwaiterContinuation"/> + the emit). Null for
+    /// The async lowering registers a synthesized continuation through it
+    /// (<see cref="ReachCustomAwaiterContinuation"/> + the emit). Null for
     /// an intrinsic Task/Yield/ValueTask awaiter (those take the dedicated resume
     /// paths) or when the awaiter exposes no such method.</summary>
     public MethodInfo? CustomAwaiterOnCompleted(TypeDesc awaiterType, bool preferUnsafe)
@@ -3367,67 +3367,58 @@ internal sealed partial class Compilation
             return null;
         if (awaiter.GenericArity > 0)
             EnsureCompleted(awaiter);
-        // A class/struct awaiter registers through its own body. An *interface*
-        // awaiter (a GetAwaiter whose declared return type is an awaiter
-        // interface deriving from INotifyCompletion) exposes only the abstract
-        // declaration — on itself or an inherited interface — and the emit
-        // dispatches it through the interface table, so the body requirement is
-        // dropped and the interface closure is walked.
-        MethodInfo? FindOn(ClassInfo cls, string n, bool needBody) => cls.Methods.FirstOrDefault(m =>
-            !m.IsStatic && m.Name == n && (!needBody || m.Rva != 0)
-            && m.Signature.ParameterTypes is [{ Kind: TypeKind.Class, Class.IsDelegate: true }]);
-        MethodInfo? Find(string n)
-        {
-            if (!awaiter.IsInterface)
-                return FindOn(awaiter, n, needBody: true);
-            var seen = new HashSet<ClassInfo>();
-            var queue = new Queue<ClassInfo>();
-            queue.Enqueue(awaiter);
-            while (queue.Count > 0)
-            {
-                var itf = queue.Dequeue();
-                if (!seen.Add(itf))
-                    continue;
-                if (itf.GenericArity > 0)
-                    EnsureCompleted(itf);
-                if (FindOn(itf, n, needBody: false) is { } decl)
-                    return decl;
-                foreach (var inherited in itf.Interfaces)
-                    queue.Enqueue(inherited);
-            }
+        // Both AsyncHelpers and the builders call through the exact constrained
+        // interface slot. A namesake (even an OnCompleted(Action)) need not be
+        // the implementation, and an unsafe await cannot fall back to a safe one.
+        string contract = preferUnsafe ? "System.Runtime.CompilerServices.ICriticalNotifyCompletion"
+                                       : "System.Runtime.CompilerServices.INotifyCompletion";
+        string name = preferUnsafe ? "UnsafeOnCompleted" : "OnCompleted";
+        var itf = GetInterfaceClosure(awaiter).Ordered.FirstOrDefault(i =>
+            i.FullName == contract && i.Module.AssemblyName is "System.Private.CoreLib" or "mscorlib");
+        var declaration = itf?.Methods.FirstOrDefault(m => !m.IsStatic && m.Name == name
+            && m.Signature.ReturnType.IsVoid
+            && m.Signature.ParameterTypes is [{ Kind: TypeKind.Class, Class: { IsDelegate: true } action }]
+            && action == CoreLibSystemType("Action"));
+        if (declaration is null)
             return null;
-        }
-        string primary = preferUnsafe ? "UnsafeOnCompleted" : "OnCompleted";
-        string secondary = preferUnsafe ? "OnCompleted" : "UnsafeOnCompleted";
-        return Find(primary) ?? Find(secondary);
+        // Only devirtualize exact receivers. A subclass can override the slot
+        // or reimplement the interface even when the base body is nonvirtual.
+        if (awaiter.IsSealed && ResolveItfImplOrNull(awaiter, declaration) is { Rva: not 0 } body
+            && body.DeclaringClass == awaiter)
+            return body;
+        // A default interface body needs a boxed receiver for a struct.
+        return awaiter.IsByRefLike ? null : declaration;
     }
 
-    /// <summary>For an <c>AwaitOnCompleted</c>/<c>AwaitUnsafeOnCompleted</c> over a
-    /// custom (non-Task) awaiter, the emit synthesizes a <c>System.Action</c> wrapping
-    /// the boxed state machine's MoveNext and calls the awaiter's
-    /// OnCompleted/UnsafeOnCompleted. Neither edge is visible to
-    /// <see cref="ResolveCallTarget"/> (the spec resolves only to MoveNext, and the
-    /// Action is heap-built by the emit, never by IL <c>newobj</c>), so reach them
-    /// here: the awaiter's continuation method, and System.Action as an allocated
-    /// delegate type so its struct/type-info/invoker are emitted.</summary>
+    /// <summary>Both async builders and runtime-async helpers register a
+    /// synthesized <c>System.Action</c> wrapping MoveNext or a resume trampoline.
+    /// <see cref="ResolveCallTarget"/> cannot see the resulting call to the
+    /// custom awaiter or the allocation of the delegate. Reach both here.</summary>
     private void ReachCustomAwaiterContinuation(Module module, MethodSpecificationHandle msh, GenericContext ctx)
     {
         var ms = module.Reader.GetMethodSpecification(msh);
-        if (!IsAsyncBuilderSpec(module, ms, ctx))
-            return;
-        string? nm = MethodSpecMethodName(module, ms);
-        if (nm is not ("AwaitOnCompleted" or "AwaitUnsafeOnCompleted"))
+        string nm = MethodSpecMethodName(module, ms);
+        if (nm is "AwaitAwaiter" or "UnsafeAwaitAwaiter")
+        {
+            if (MethodSpecParentTypeName(module, ms) != MethodCompiler.RuntimeAsyncHelpersType)
+                return;
+        }
+        else if (nm is not ("AwaitOnCompleted" or "AwaitUnsafeOnCompleted") || !IsAsyncBuilderSpec(module, ms, ctx))
             return;
         var margs = ms.DecodeSignature(SigProvider, ctx).ToArray();
         if (margs.Length == 0) return;
         NoteCapturingTaskAwait(margs[0]);
-        if (CustomAwaiterOnCompleted(margs[0], preferUnsafe: nm == "AwaitUnsafeOnCompleted") is not { } onCompleted)
+        bool preferUnsafe = nm is "AwaitUnsafeOnCompleted" or "UnsafeAwaitAwaiter";
+        if (CustomAwaiterOnCompleted(margs[0], preferUnsafe) is not { } onCompleted)
             return;
-        // An interface-declared registration method (interface-typed awaiter) is
-        // dispatched through the interface table: mark the slot used so every
-        // allocated implementing type wires + reaches its body.
+        // A struct using a default interface implementation dispatches
+        // through a box. Keep both the box and the contract slot reachable.
         if (onCompleted.DeclaringClass.IsInterface)
+        {
+            if (margs[0].Class is { IsValueType: true } value)
+                ReachValueBox(value);
             ReachUsedVirtual(onCompleted);
+        }
         else
             Reach(onCompleted);
         if (onCompleted.Signature.ParameterTypes is [{ Kind: TypeKind.Class, Class: { IsDelegate: true } action }])

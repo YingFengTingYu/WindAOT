@@ -9629,6 +9629,21 @@ struct Dn2CppExecutionContinuation
     void* state;
 };
 Dn2CppExecutionContinuation dn2cpp_execution_continuation(void (*invoke)(void*), void* state);
+
+// One pending OS completion, independent of the file handle's lifetime.
+// Registration can fail or race the callback before it returns.
+struct Dn2CppIoAwaitRegistration
+{
+    explicit Dn2CppIoAwaitRegistration(Dn2CppExecutionContinuation& continuation);
+    ~Dn2CppIoAwaitRegistration();
+    Dn2CppIoAwaitRegistration(const Dn2CppIoAwaitRegistration&) = delete;
+    Dn2CppIoAwaitRegistration& operator=(const Dn2CppIoAwaitRegistration&) = delete;
+    void commit() { pending = nullptr; }
+private:
+    struct Pending;
+    Pending* pending;
+};
+
 // Non-blocking frame pump for THIS thread's scheduler: complete the Task.Delay
 // timers whose due falls within the real time elapsed since the previous pump,
 // then run the continuations queued at entry (one stolen snapshot — work posted

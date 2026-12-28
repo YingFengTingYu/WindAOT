@@ -1389,6 +1389,49 @@ static void dn2cpp_sched_invoke(void (*fn)(void*), void* state, Dn2CppResumeMode
     dn2cpp_task_invoke_as(nullptr, [&] { fn(state); });
 }
 
+// IOCP can complete a pending read while the managed scheduler has no
+// work. Count the operation until its callback takes over or registration
+// unwinds.
+struct Dn2CppIoAwaitRegistration::Pending : Dn2CppObject
+{
+    Dn2CppExecutionContinuation next;
+    Dn2CppResumeMode mode;
+    std::atomic<bool> outstanding{true};
+
+    bool claim()
+    {
+        if (!outstanding.exchange(false, std::memory_order_acq_rel)) return false;
+        dn2cpp_principal_left(g_inflight_async_tasks);
+        return true;
+    }
+
+    static void resume(void* state)
+    {
+        auto* work = static_cast<Pending*>(state);
+        // Hand off before decrementing. A blocking continuation must not
+        // keep itself alive as pending I/O after the event has arrived.
+        Dn2CppTaskEntryScope entry;
+        if (work->claim())
+            dn2cpp_sched_invoke(work->next.invoke, work->next.state, work->mode);
+    }
+};
+
+Dn2CppIoAwaitRegistration::Dn2CppIoAwaitRegistration(Dn2CppExecutionContinuation& continuation)
+    : pending(new (dn2cpp_alloc(sizeof(Pending))) Pending())
+{
+    pending->type = &dn2cpp_object_type;
+    pending->mode = Dn2CppResumeScope::current();
+    pending->next.invoke = continuation.invoke;
+    dn2cpp_gc_store_ref(&pending->next.state, continuation.state);
+    g_inflight_async_tasks.fetch_add(1, std::memory_order_acq_rel);
+    continuation = {&Pending::resume, pending};
+}
+
+Dn2CppIoAwaitRegistration::~Dn2CppIoAwaitRegistration()
+{
+    if (pending != nullptr) pending->claim();
+}
+
 static void dn2cpp_sched_invoke_cont(Dn2CppCont* c)
 {
     dn2cpp_sched_invoke(c->fn, c->state, c->resumeMode);

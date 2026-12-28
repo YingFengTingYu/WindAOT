@@ -127,15 +127,10 @@ internal static partial class CoreIntrinsics
         // ThreadPool.UseWindowsThreadPool is false. Keep the portable CoreLib
         // binding, preallocated-overlapped lifetime and callbacks for pipes and files.
         [("System.Threading.ThreadPoolBoundHandle", "OnNativeIOCompleted")] = BoundedVerdict.Silent,
-        // A SafeFileHandle supplied by native code can be overlapped even when
-        // managed opens use synchronous handles. Keep the original RandomAccess
-        // wait-event path and OverlappedValueTaskSource completion/cancellation IL.
+        // Overlapped handles use the original RandomAccess wait-event path
+        // and OverlappedValueTaskSource completion/cancellation IL.
         // Canceling a blocking operation on a synchronous handle is separate.
         [("System.Threading.AsyncOverSyncWithIoCancellation", "RegisterCancellation")]
-            = BoundedVerdict.Silent,
-        // NeutralizeFileStreamAsyncArgs still selects the synchronous FileStream
-        // strategy. Its async counterpart has a separate CopyToAsync implementation.
-        [("System.IO.Strategies.AsyncWindowsFileStreamStrategy", "CopyToAsync")]
             = BoundedVerdict.Silent,
         // win-x64 CoreLib's COM-interop-aware weak reference path (absent from Unix CoreLib
         // entirely). The runtime has no built-in COM RCWs. Managed objects

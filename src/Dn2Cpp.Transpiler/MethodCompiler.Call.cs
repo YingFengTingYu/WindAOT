@@ -759,11 +759,6 @@ internal sealed partial class MethodCompiler
                         AdoptedFrom(callee.DeclaringClass));
                     return;
                 }
-                // Force every file open onto the synchronous Windows FileStream
-                // strategy (see NeutralizeFileStreamAsyncArgs). Rewrites the
-                // FileOptions/isAsync argument in place, then falls through to the
-                // ordinary transpiled call.
-                NeutralizeFileStreamAsyncArgs(callee);
                 EmitManagedCall(callee, isCallvirt);
                 return;
             }
@@ -1625,46 +1620,6 @@ internal sealed partial class MethodCompiler
             && _method.DeclaringClass.MethodByTemplate.TryGetValue(handle, out var inst))
             return inst;
         return _c.GetMethod(_module, handle);
-    }
-
-    // Managed opens and FileStream strategy selection stay synchronous, which
-    // changes IsAsync. A caller can also pass an existing overlapped kernel
-    // handle. Preserve its actual mode so RandomAccess runs the matching
-    // CoreLib implementation even through a synchronous FileStream strategy.
-    private void NeutralizeFileStreamAsyncArgs(MethodInfo callee)
-    {
-        string dt = callee.DeclaringClass.FullName;
-        bool isChoose = dt == "System.IO.Strategies.FileStreamHelpers" && callee.Name == "ChooseStrategyCore";
-        bool isOpen = dt == "Microsoft.Win32.SafeHandles.SafeFileHandle" && callee.Name == "Open";
-        if (!isChoose && !isOpen)
-            return;
-        // Both targets are static: their N declared parameters are exactly the top N
-        // stack entries, with parameter i at _stack[_stack.Count - N + i].
-        var ps = callee.Signature.ParameterTypes;
-        int baseIdx = _stack.Count - ps.Length;
-        if (baseIdx < 0)
-            return;
-        for (int i = 0; i < ps.Length; i++)
-        {
-            var p = ps[i];
-            int slot = baseIdx + i;
-            bool isFileOptions =
-                (p.Kind == TypeKind.Class && p.Class is { FullName: "System.IO.FileOptions" })
-                || (p.Kind == TypeKind.External && p.ExternalName == "System.IO.FileOptions");
-            if (isFileOptions)
-            {
-                // FileOptions.Asynchronous == 0x40000000. Clear it (enums are erased
-                // to their int32 storage on the stack).
-                var e = _stack[slot];
-                _stack[slot] = e with { Expr = $"(({e.Expr}) & ~0x40000000)" };
-            }
-            else if (isChoose && p is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
-            {
-                // ChooseStrategyCore(SafeFileHandle, FileAccess, bool isAsync): force sync.
-                var e = _stack[slot];
-                _stack[slot] = e with { Expr = "0" };
-            }
-        }
     }
 
     private string TaskSchedulerPoolAddress(string receiver, MethodInfo method)

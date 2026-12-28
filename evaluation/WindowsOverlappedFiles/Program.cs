@@ -88,6 +88,69 @@ static class Program
         Check(File.ReadAllBytes(path).AsSpan().SequenceEqual(new byte[] { 22, 87, 162, 3, 87, 162, 3, 255, 27 }));
     }
 
+    sealed class CancelAfterWrite(CancellationTokenSource source) : MemoryStream
+    {
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Write(buffer.Span);
+            source.Cancel();
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    static void Copy(FileStream stream, byte[] bytes)
+    {
+        var file = stream.SafeFileHandle;
+        try
+        {
+            Check(stream.IsAsync && file.IsAsync);
+            using var sink = new MemoryStream();
+            stream.Position = 17;
+            var canceled = new CancellationToken(true);
+            Task stopped = stream.CopyToAsync(sink, 127, canceled);
+            Check(stopped.IsCanceled);
+            try { stopped.GetAwaiter().GetResult(); Check(false); }
+            catch (OperationCanceledException e) { Check(e.CancellationToken == canceled); }
+            Check(stream.Position == 17 && sink.Length == 0);
+
+            // Force multiple completions, a short final read, and EOF.
+            using var source = new CancellationTokenSource();
+            stream.CopyToAsync(sink, 127, source.Token).GetAwaiter().GetResult();
+            Check(stream.Position == bytes.Length && sink.ToArray().AsSpan().SequenceEqual(bytes.AsSpan(17)));
+            stream.CopyToAsync(sink, 128).GetAwaiter().GetResult();
+            Check(sink.Length == bytes.Length - 17);
+
+            stream.Position = 0;
+            using var cancel = new CancelAfterWrite(source);
+            Task partial = stream.CopyToAsync(cancel, 127, source.Token);
+            try { partial.GetAwaiter().GetResult(); Check(false); }
+            catch (OperationCanceledException e) { Check(e.CancellationToken == source.Token && partial.IsCanceled); }
+            Check(cancel.Length > 0 && cancel.Length < bytes.Length);
+        }
+        finally { stream.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
+        stream.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        Check(file.IsClosed && !stream.CanRead);
+    }
+
+    static void ProbeCopies(string path)
+    {
+        byte[] bytes = new byte[10131];
+        for (int i = 0; i < bytes.Length; ++i) bytes[i] = (byte)(i * 17 + 2);
+        using (var seed = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            seed.Write(bytes, 0, bytes.Length);
+        try
+        {
+            Copy(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1, useAsync: true), bytes);
+            Copy(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan), bytes);
+            using (var managed = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous))
+                Copy(new FileStream(managed, FileAccess.Read, 1, isAsync: true), bytes);
+            using (var native = Open(path, overlapped: true))
+                Copy(new FileStream(native, FileAccess.Read, 1, isAsync: true), bytes);
+        }
+        finally { File.Delete(path); }
+    }
+
     static int Main(string[] args)
     {
         if (args.Length > 1) return 2;
@@ -96,6 +159,7 @@ static class Program
         Directory.CreateDirectory(folder);
         try
         {
+            ProbeCopies(Path.Combine(folder, "copy.bin"));
             foreach (bool overlapped in new[] { false, true })
             {
                 string path = Path.Combine(folder, overlapped ? "async.bin" : "sync.bin");
