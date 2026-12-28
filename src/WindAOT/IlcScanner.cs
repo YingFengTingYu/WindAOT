@@ -311,7 +311,7 @@ internal static class IlcScanner
         return XDocument.Load(reader);
     }
 
-    private static Dictionary<string, string> RuntimePack(out string bindings)
+    internal static Dictionary<string, string> RuntimePack(out string bindings)
     {
         string standard = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
         foreach (var cache in new[] { Environment.GetEnvironmentVariable("NUGET_PACKAGES"), standard })

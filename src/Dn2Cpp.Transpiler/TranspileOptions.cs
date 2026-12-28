@@ -33,6 +33,7 @@ public sealed record TranspileOptions
     /// <summary>Use the original input modules and the pinned ILC scan, without a second IL trim.</summary>
     public string? IlcScanDirectory { get; init; }
     internal IlcScanGraph? IlcGraph { get; init; }
+    internal List<IlcBackendDemand>? IlcDemands { get; init; }
 
     /// <summary>High and Medium use member-level reachability. Low also retains declared
     /// primary input types and the members of statically used non-framework types.</summary>

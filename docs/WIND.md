@@ -279,7 +279,7 @@ dotnet $cli $app --ilc-graph artifacts/scan --closure -o artifacts/replay
 
 ILC 路径不再通过 ILDiet 重写原始应用，直接使用 MVID、SHA-256、元数据标记和封闭实参。扫描体、反射方法、元数据和类型身份分别处理。规范泛型行只用于匹配已有的封闭实例。扫描中的 `constructed` 节点本身不足以证明创建了对象。C++ 后端负责运行库调用、结构体布局、函数签名、分派和共享体的实际实现。NativeAOT 和 CoreCLR 的框架映像可能不同，不能把前者的元数据标记直接用于后者。
 
-`--closure` 的 `ilc.json` 和 `ilc-methods.tsv` 记录应用方法的来源。当前迁移阶段分别统计精确匹配、规范泛型匹配和额外后端请求。后端确实需要的附加依赖可通过 `--ilc-backend-roots` 交给官方根提供程序，格式见 [WindScan.cs](../evaluation/IlcObserver/WindScan.cs) 和 [验收脚本](../evaluation/CheckIlcFrontend.ps1)。扫描阶段的保留集合与机器码生成后的调用映射分开核对。
+`--closure` 的 `ilc.json` 和 `ilc-methods.tsv` 记录应用方法的来源。当前迁移阶段分别统计精确匹配、规范泛型匹配和额外后端请求。编译器会将未获确认的应用方法追溯到入口，附带原始程序集、元数据标记、封闭实参和原因，重新提交给官方根提供程序。只有图覆盖全部请求时才发布工程。未闭合的只读回放会失败。可以通过 `--ilc-backend-roots` 加入外部显式需求，格式见 [WindScan.cs](../evaluation/IlcObserver/WindScan.cs) 和 [验收脚本](../evaluation/CheckIlcFrontend.ps1)。扫描阶段的保留集合与机器码生成后的调用映射分开核对。
 
 ## 与 NativeAOT 对照
 

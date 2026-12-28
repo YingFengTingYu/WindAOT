@@ -56,25 +56,24 @@ internal static class Program
         try
         {
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
-            // The built-in Enum root is part of the C++ runtime contract, not
-            // a user request to retain the whole NativeAOT Enum implementation.
-            string? scan = options.IlcTool == null ? options.IlcGraph : IlcScanner.Run(inputs,
-                options.IlcTool, options.IlcResponse, temp, options.Target, options.Jobs, options.Verbose,
-                options.ReflectionRoots.Skip(1).ToArray(), options.IlcRoots);
+            var feedback = options.UsesIlc ? new IlcFeedback(inputs, temp) : null;
+            string? scan = options.IlcGraph;
+            string? extra = options.IlcRoots;
+            var pending = options.UsesIlc ? new List<IlcBackendDemand>() : null;
             string[] diet = ["--no-output-path"];
             if (options.Closure && options.Trim)
             {
                 string closure = Directory.CreateDirectory(Path.Combine(work, "closure")).FullName;
                 diet = [.. diet, "--token-map", Path.Combine(closure, "tokens.tsv")];
             }
-            int status = Transpile(new TranspileOptions
+            var job = new TranspileOptions
             {
                 Input = inputs.Main.File,
                 References = inputs.Libraries.Select(i => i.File).ToArray(),
                 OutDir = work,
                 AutoRef = true,
                 UseILDiet = options.Trim,
-                IlcScanDirectory = scan,
+                IlcDemands = pending,
                 ILDietArguments = diet,
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
@@ -89,9 +88,30 @@ internal static class Program
                 EmitWebGcLiveness = false,
                 Verbose = options.Verbose,
                 Measure = options.Check
-            }, temp, options);
-            if (status != 0) return status;
-            inputs.Verify();
+            };
+            for (;;)
+            {
+                // Enum is a C++ runtime contract. Do not turn its implicit
+                // metadata requirement into a NativeAOT all-members root.
+                if (options.IlcTool is { } scanner)
+                    scan = IlcScanner.Run(inputs, scanner, options.IlcResponse, temp, options.Target,
+                        options.Jobs, options.Verbose, options.ReflectionRoots.Skip(1).ToArray(), extra);
+                pending?.Clear();
+                int status = Transpile(job with { IlcScanDirectory = scan }, temp, options);
+                if (status != 0) return status;
+                inputs.Verify();
+                if (pending is not { Count: > 0 }) break;
+                if (options.IlcTool is null)
+                    throw new InvalidDataException($"This ILC replay is missing {pending.Count} backend dependencies. "
+                        + "Run --ilc-scanner with --save-ilc-graph to close the graph.");
+                extra = feedback!.Expand(pending, options.IlcRoots);
+                // Each attempt has its own private destination. Neither a
+                // partial export nor obsolete translation units can escape.
+                Staging.Clean(work);
+                Directory.CreateDirectory(work);
+            }
+            if (options.Closure && feedback?.FileName is { } roots)
+                File.Copy(roots, Path.Combine(work, "closure", "ilc-backend-roots.tsv"));
             if (options.SaveIlcGraph is { } saved)
                 SaveScan(scan!, saved);
             if (options.Check)

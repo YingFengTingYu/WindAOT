@@ -5,11 +5,28 @@ using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
+internal readonly record struct IlcBackendDemand(string Assembly, Guid Mvid, int Token, string Role,
+    string Owner, string Arguments, string Reason, bool Frontier)
+{
+    internal static string DeclaringTypeName(MetadataReader reader, EntityHandle member)
+    {
+        var owner = member.Kind switch
+        {
+            HandleKind.TypeDefinition => (TypeDefinitionHandle)member,
+            HandleKind.MethodDefinition => reader.GetMethodDefinition((MethodDefinitionHandle)member).GetDeclaringType(),
+            HandleKind.FieldDefinition => reader.GetFieldDefinition((FieldDefinitionHandle)member).GetDeclaringType(),
+            _ => throw new InvalidDataException("Unknown backend root kind.")
+        };
+        return RawSignatureProvider.TypeDefinitionName(reader, owner);
+    }
+}
+
 internal sealed partial class Compilation
 {
     // The scan describes the original ECMA images. Never transfer an RID
     // between NativeAOT's CoreLib and the conversion framework's CoreLib.
     private readonly IlcScanGraph? _ilcGraph;
+    private readonly List<IlcBackendDemand>? _ilcDemands;
     private readonly Dictionary<Module, Guid> _ilcModules = new();
     private readonly Dictionary<(Module, int), List<IlcScanGraph.Node>> _ilcMethods = new();
     private readonly Dictionary<MethodInfo, int> _ilcConcrete = new();
@@ -193,15 +210,35 @@ internal sealed partial class Compilation
             new UTF8Encoding(false)) : null;
         log?.WriteLine("module\tmvid\ttoken\tmethod\towner\trole\tnode\torigin\timporter");
         int exact = 0, shared = 0, extra = 0;
+        var missing = new HashSet<MethodInfo>();
         foreach (var (method, source) in _ilcAdmissions)
         {
             int id = IlcAuthorization(method);
             string role;
-            if (id < 0) { extra++; role = "backend"; }
+            if (id < 0) { extra++; missing.Add(method); role = "backend"; }
             else if (_ilcConcrete.ContainsKey(method)) { exact++; role = "exact"; }
             else { shared++; role = "canonical"; }
             log?.WriteLine($"{method.Module.Index}\t{_ilcModules[method.Module]:D}\t{SRME.GetToken(method.Handle):x8}"
                 + $"\t{method.CppName}\t{method.DeclaringClass.CppName}\t{role}\t{id}\t{source.Origin}\t{source.Importer?.CppName}");
+        }
+        if (extra > 0)
+        {
+            if (_ilcDemands is null)
+                throw new InvalidDataException($"The ILC graph is missing {extra} backend dependencies.");
+            // Submit the frontier rather than re-rooting every descendant.
+            // The official scanner can discover dependencies on its own, and
+            // any further backend requirements are checked in the next round.
+            var names = new ClosureNames();
+            foreach (var method in missing)
+            {
+                var (origin, importer) = _ilcAdmissions[method];
+                bool reflection = origin is nameof(InvokeTarget) or nameof(ConstructSelected);
+                string owner = names.Owner(method.DeclaringClass, false);
+                string args = names.Arguments(method.Context.MethodArgs, false);
+                _ilcDemands.Add(new IlcBackendDemand(method.Module.AssemblyName, _ilcModules[method.Module],
+                    SRME.GetToken(method.Handle), reflection ? "reflectable-method" : "body", owner, args,
+                    "Cpp." + origin, importer is null || !missing.Contains(importer)));
+            }
         }
         var summary = new
         {

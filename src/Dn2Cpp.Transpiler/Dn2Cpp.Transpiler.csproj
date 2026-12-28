@@ -16,6 +16,7 @@
     <InternalsVisibleTo Include="Dn2Cpp.Godot" />
     <InternalsVisibleTo Include="Dn2Cpp.DotnetModule" />
     <InternalsVisibleTo Include="dn2cpp" />
+    <InternalsVisibleTo Include="windaot" />
   </ItemGroup>
 
 </Project>

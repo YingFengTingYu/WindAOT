@@ -575,6 +575,7 @@ internal sealed partial class Compilation
     {
         ClosureReport = options.ClosureReport;
         _ilcGraph = options.IlcGraph;
+        _ilcDemands = options.IlcDemands;
         _backend = options.Backend;
         _strippingLevel = options.StrippingLevel;
         if (!_strippingLevel.IsValid())
