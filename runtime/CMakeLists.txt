@@ -1034,8 +1034,7 @@ else()
         endif()
     endforeach()
     # The Unix file PAL exposes Int64 offsets and timestamps even on ILP32.
-    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4
-            AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
             COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64 _TIME_BITS=64)
     endif()

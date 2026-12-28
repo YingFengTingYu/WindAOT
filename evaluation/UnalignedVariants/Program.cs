@@ -11,6 +11,39 @@ struct Coordinates
     public void Bump() => Y += 0.5;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+struct WideRow
+{
+    public byte Start;
+    public ulong Bits;
+    public decimal Amount;
+    public DateTime Stamp;
+    public byte End;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 4)]
+struct PackedNumbers
+{
+    public byte Start;
+    public double Value;
+    public long Bits;
+}
+
+[StructLayout(LayoutKind.Explicit)]
+struct OffsetOnly
+{
+    [FieldOffset(0)] public int Tag;
+    [FieldOffset(4)] public long Bits;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct Outer
+{
+    public byte Start;
+    public OffsetOnly Inner;
+    public byte End;
+}
+
 [StructLayout(LayoutKind.Explicit)]
 struct Variant
 {
@@ -33,6 +66,27 @@ static class Program
 
     static void Main()
     {
+        // The managed extent model uses eight-byte alignment for a wide
+        // field, but a declared pack still takes precedence.
+        WideRow row = default;
+        Check(Unsafe.SizeOf<WideRow>() == 48 &&
+            Unsafe.ByteOffset(ref row.Start, ref Unsafe.As<ulong, byte>(ref row.Bits)) == 8 &&
+            Unsafe.ByteOffset(ref row.Start, ref Unsafe.As<decimal, byte>(ref row.Amount)) == 16 &&
+            Unsafe.ByteOffset(ref row.Start, ref Unsafe.As<DateTime, byte>(ref row.Stamp)) == 32 &&
+            Unsafe.ByteOffset(ref row.Start, ref row.End) == 40, "managed alignment");
+        PackedNumbers packed = default;
+        Check(Unsafe.SizeOf<PackedNumbers>() == 20 &&
+            Unsafe.ByteOffset(ref packed.Start, ref Unsafe.As<double, byte>(ref packed.Value)) == 4 &&
+            Unsafe.ByteOffset(ref packed.Start, ref Unsafe.As<long, byte>(ref packed.Bits)) == 12, "declared pack");
+
+        // A field at offset four still contributes its natural alignment
+        // when the explicit struct itself is embedded in another type.
+        Outer outer = default;
+        Check(Unsafe.SizeOf<OffsetOnly>() == 16 && Unsafe.SizeOf<Outer>() == 32 &&
+            Unsafe.ByteOffset(ref outer.Start, ref Unsafe.As<OffsetOnly, byte>(ref outer.Inner)) == 8 &&
+            Unsafe.ByteOffset(ref outer.Start, ref Unsafe.As<long, byte>(ref outer.Inner.Bits)) == 12,
+            "nested explicit alignment");
+
         var data = new Variant[5];
         Check(Unsafe.SizeOf<Variant>() == 72 && Marshal.SizeOf<Variant>() == 72, "size");
         Check(Marshal.OffsetOf<Variant>("Position") == 4, "offset");

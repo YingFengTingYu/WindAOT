@@ -104,6 +104,15 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 #define DN2CPP_LIST_VERSION_ALIGN
 #endif
 
+// SysV i386 gives native wide fields four-byte alignment. Raise the
+// alignment only for managed storage there. An unconditional alignas(8)
+// would override the packing of enclosing explicit-layout arms on MSVC.
+#if defined(__linux__) && defined(__i386__) && !defined(__ANDROID__)
+#define DN2CPP_MANAGED_WIDE_ALIGN alignas(8)
+#else
+#define DN2CPP_MANAGED_WIDE_ALIGN
+#endif
+
 // Statement-only: keep the shared body out of individual forwarders without
 // removing it from the inliner's consideration at ordinary call sites.
 #if defined(__has_cpp_attribute)
@@ -10051,7 +10060,7 @@ Dn2CppString* dn2cpp_format_boxed_numeric(Dn2CppObject* box, Dn2CppString* fmt,
 // way .NET packs them, because a serializer that treats an unmanaged value as a blob
 // memcpys the whole thing: these sixteen bytes ARE the wire image, and GetBits' flags
 // word is _flags verbatim.
-struct Dn2CppDecimal
+struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppDecimal
 {
     int32_t  _flags;  // scale in bits 16..23, sign in bit 31; every other bit zero
     uint32_t _hi32;   // high 32 bits of the 96-bit mantissa
@@ -10224,7 +10233,7 @@ Dn2CppDecimal dn2cpp_convert_obj_to_decimal(Dn2CppObject* v);
 // A tick is 100ns. TimeSpan is a signed 64-bit tick count. DateTime is a tick
 // count since 0001-01-01 00:00:00 (always 0..3155378975999999999) plus a
 // DateTimeKind (0=Unspecified, 1=Utc, 2=Local). Both passed by value.
-struct Dn2CppTimeSpan { int64_t ticks; };
+struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppTimeSpan { int64_t ticks; };
 
 // DateTime is ONE int64 word, laid out exactly as .NET's `DateTime._dateData`: the
 // tick count in the low 62 bits and the DateTimeKind in the top two. That is what
@@ -10243,7 +10252,7 @@ struct Dn2CppTimeSpan { int64_t ticks; };
 // representable — but an ILLEGAL one is not, and would smear into the kind bits. That
 // is why dn2cpp_datetime_pack VALIDATES rather than masking, throwing the
 // ArgumentOutOfRangeException real .NET throws.
-struct Dn2CppDateTime
+struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppDateTime
 {
     int64_t _dateData;
 
@@ -10315,7 +10324,7 @@ inline Dn2CppDateTime dn2cpp_datetime_pack_clamped(int64_t ticks, int32_t kind)
 // System.DateTimeOffset. Mirrors the real BCL layout: a "clock" tick count
 // (the wall-clock value as observed at this offset, = the DateTime property's ticks)
 // plus the offset from UTC in whole minutes. UtcTicks = ticks - offsetMinutes*TPM.
-struct Dn2CppDateTimeOffset
+struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppDateTimeOffset
 {
     Dn2CppDateTimeOffset() = default;
     constexpr Dn2CppDateTimeOffset(int64_t clock, int32_t minutes) : ticks(clock), offsetMinutes(minutes) {}
@@ -10330,7 +10339,7 @@ struct Dn2CppDateTimeOffset
 // only — modeled like DateTime/TimeSpan because the real corelib types reach the same
 // Number formatting / calendar / culture paths.
 struct Dn2CppDateOnly { int32_t dayNumber; };
-struct Dn2CppTimeOnly { int64_t ticks; };
+struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppTimeOnly { int64_t ticks; };
 
 // System.Runtime.InteropServices.GCHandle. dn2cpp's managed heap is NON-MOVING (Boehm
 // is conservative mark-and-sweep; the fallback allocator is calloc), so an object's

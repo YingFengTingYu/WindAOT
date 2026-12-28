@@ -9543,6 +9543,12 @@ internal sealed partial class CppEmitter
     {
         string t = CppTypes.FieldOf(f);
         _renderedStructRefs.Add((cls, f.Name, t));
+        // TryFieldExtent assigns eight-byte alignment to these managed fields.
+        // i386 SysV normally gives them four. Keep the constraint local to
+        // managed storage, leaving native headers and packed fields alone.
+        if (cls.IsValueType && (cls.LayoutPack <= 0 || cls.LayoutPack >= 8)
+            && t is "int64_t" or "uint64_t" or "double")
+            return "DN2CPP_MANAGED_WIDE_ALIGN " + t;
         return t;
     }
 
@@ -9816,6 +9822,7 @@ internal sealed partial class CppEmitter
                 // the union. Only its padded arm has four-byte alignment.
                 sb.AppendLine($"        {t} alignment_{f.CppName};");
                 sb.AppendLine("#pragma pack(push, 4)");
+                t = CppTypes.FieldOf(f);
             }
             sb.AppendLine(f.ExplicitOffset == 0
                 ? $"        {t} {f.CppName};"
