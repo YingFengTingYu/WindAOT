@@ -2016,6 +2016,7 @@ struct Dn2CppDelegate : Dn2CppObject
 #define DN2CPP_DGBIND_CLOSED_INSTANCE 1
 #define DN2CPP_DGBIND_OPEN_INSTANCE   2
 #define DN2CPP_DGBIND_CLOSED_STATIC   3
+#define DN2CPP_DGBIND_OBJECT_ARRAY    4
 // What a call through a binding faults with before the row runs: nothing, or a
 // null receiver's NullReferenceException or bad IL. A static row's call has no
 // receiver, so a static abstract row's is always bad IL.
@@ -2094,6 +2095,8 @@ extern const int32_t dn2cpp_delegate_refl_registry_count;
 Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
                                      Dn2CppMethodRef* m, int32_t closedForm,
                                      int32_t throwOnFailure, bool fromDelegate = false);
+// The AOT expression interpreter supplies a Func<object[], object> callback.
+Dn2CppObject* dn2cpp_delegate_create_object_array(Dn2CppType* dt, Dn2CppObject* handler);
 void dn2cpp_delegate_initialize_named(Dn2CppObject* receiver, Dn2CppObject* target,
     Dn2CppType* targetType, Dn2CppString* name, int32_t staticForm);
 Dn2CppObject* dn2cpp_delegate_create_named(Dn2CppType* dt, Dn2CppObject* target,

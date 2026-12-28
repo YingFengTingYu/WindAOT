@@ -7262,6 +7262,43 @@ struct Dn2CppNullReceiverContextScope
     }
 };
 
+static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_invoke_row(const Dn2CppTypeInfo* ti)
+{
+    const auto reflection = ti->reflection();
+    for (int32_t i = 0; i < reflection.methodCount; i++)
+    {
+        const auto mi = reflection.methods[i];
+        if (std::strcmp(mi->name, "Invoke") == 0)
+            return mi;
+    }
+    return nullptr;
+}
+
+// The precompiled typed trampoline has already boxed each input. Pack it
+// into the exact object[] the framework LightLambda.Run/RunVoid accepts,
+// preserve normal nullable boxing and propagate the original exception.
+static Dn2CppObject* dn2cpp_invoke_object_array(Dn2CppReflBind* ctx, Dn2CppObject** argv)
+{
+    const auto view = ctx->method.operator->();
+    const Dn2CppMethodInfo& invoke = *view.operator->();
+    const auto handler = dn2cpp_delegate_invoke_row(ctx->target->type);
+    auto* values = dn2cpp_newarr_ref_t(invoke.paramCount, handler->parameters[0]->paramType);
+    for (int32_t i = 0; i < invoke.paramCount; i++)
+        dn2cpp_gc_store_ref(&values->data[i], dn2cpp_rebox_from_nullable(argv[i]));
+    Dn2CppObject* packed = reinterpret_cast<Dn2CppObject*>(values);
+    auto* result = dn2cpp_invoke_mi(handler, ctx->target, &packed, 1, false, ctx->target->type, Dn2CppInvokeMode::Bound);
+    const auto* output = invoke.returnType;
+    if (output == &dn2cpp_void_type)
+        return nullptr;
+    if ((output->flags & DN2CPP_TF_VALUETYPE) == 0)
+        return dn2cpp_castclass(result, output);
+    if (dn2cpp_nullable_underlying_ti(output) != nullptr)
+        return dn2cpp_rebox_to_nullable(result, dn2cpp_get_type_from_handle(output));
+    // Check the payload before dgrefl_* reads the value from its box.
+    dn2cpp_unbox(result, output);
+    return result;
+}
+
 // The boxed-invoker dispatch behind a dgrefl_* trampoline: same value-type
 // receiver adjustment + invoker-thunk call as MethodInfo.Invoke, without its
 // checks, the argument count included, since the bind proved the shapes and the
@@ -7270,6 +7307,8 @@ struct Dn2CppNullReceiverContextScope
 // template row's call on its clone, as the reflected type places Invoke's.
 Dn2CppObject* dn2cpp_reflbind_invoke(Dn2CppReflBind* ctx, Dn2CppObject* self, Dn2CppObject** argv)
 {
+    if (ctx->mode == DN2CPP_DGBIND_OBJECT_ARRAY)
+        return dn2cpp_invoke_object_array(ctx, argv);
     if (self == nullptr && ctx->fault == DN2CPP_DGBIND_FAULT_NULL_RECEIVER)
         dn2cpp_throw_null_reference();
     if (self == nullptr && ctx->fault == DN2CPP_DGBIND_FAULT_NULL_BODILESS)
@@ -7291,18 +7330,6 @@ Dn2CppObject* dn2cpp_reflbind_invoke(Dn2CppReflBind* ctx, Dn2CppObject* self, Dn
     }
     return dn2cpp_invoke_mi(ctx->method, self, argv, 0, false, ctx->declaring,
                             Dn2CppInvokeMode::Bound);
-}
-
-static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_invoke_row(const Dn2CppTypeInfo* ti)
-{
-    const auto reflection = ti->reflection();
-    for (int32_t i = 0; i < reflection.methodCount; i++)
-    {
-        const auto mi = reflection.methods[i];
-        if (std::strcmp(mi->name, "Invoke") == 0)
-            return mi;
-    }
-    return nullptr;
 }
 
 // The row serves every call on the thread's last delegate type, so a repeated
@@ -7532,6 +7559,82 @@ static bool dn2cpp_dgbind_instance_of(const Dn2CppObject* obj, const Dn2CppTypeI
         && dn2cpp_typeinfo_assignable(from, to) != 0;
 }
 
+static void* dn2cpp_delegate_refl_trampoline(const Dn2CppTypeInfo* dti)
+{
+    void* tramp = nullptr;
+    for (int32_t i = 0; i < dn2cpp_delegate_refl_registry_count; i++)
+        if (dn2cpp_delegate_refl_registry[i].ti == dti)
+        {
+            tramp = dn2cpp_delegate_refl_registry[i].tramp;
+            break;
+        }
+    if (tramp == nullptr)
+        dn2cpp_throw_platform_not_supported(
+            "CreateDelegate: the delegate type is not in this image's reflection-bind registry "
+            "(AOT: only delegate types the transpile emitted can be bound)");
+    return tramp;
+}
+
+static Dn2CppObject* dn2cpp_finish_refl_delegate(const Dn2CppTypeInfo* dti, Dn2CppReflBind* node, void* tramp)
+{
+    size_t sz = sizeof(Dn2CppDelegate);
+    if (dti->instanceSize > 0 && static_cast<size_t>(dti->instanceSize) > sz)
+        sz = static_cast<size_t>(dti->instanceSize);
+    auto* dg = static_cast<Dn2CppDelegate*>(dn2cpp_alloc(sz));
+    dg->type = dti;
+    dn2cpp_gc_store_ref(&dg->target, reinterpret_cast<Dn2CppObject*>(node));
+    dg->method = tramp;
+    dg->prev = nullptr;
+    return reinterpret_cast<Dn2CppObject*>(dg);
+}
+
+// NativeAOT's ObjectArrayThunk exposes the handler as Delegate.Target and
+// the constructed delegate's own Invoke row as Delegate.Method. Reuse the
+// typed reflection trampoline without changing the delegate or row ABI.
+Dn2CppObject* dn2cpp_delegate_create_object_array(Dn2CppType* dt, Dn2CppObject* handler)
+{
+    const auto* dti = dn2cpp_type_require(dt);
+    if (!dn2cpp_dgbind_delegate_type(dti) || dn2cpp_type_contains_generic_parameters(dti) || handler == nullptr)
+        dn2cpp_throw_invalid_operation();
+    const auto invoke = dn2cpp_delegate_invoke_row(dti);
+    const auto callback = dn2cpp_delegate_invoke_row(handler->type);
+    if (invoke == nullptr || callback == nullptr || callback->invoker == nullptr || callback->fnPtr == nullptr
+        || callback->paramCount != 1 || callback->parameters[0]->passKind != 0
+        || callback->returnType != &dn2cpp_object_type)
+        dn2cpp_throw_platform_not_supported("Expression.Compile requires a callable object-array delegate in this image");
+    // The generated Object[] descriptor and the runtime's fallback array
+    // descriptor have distinct identities. Check the exact SZArray shape.
+    const auto* parameters = callback->parameters[0]->paramType;
+    if (!parameters || parameters->arrayRank != 1 || parameters->elementType != &dn2cpp_object_type
+        || (parameters->flags & (DN2CPP_TF_ARRAY | DN2CPP_TF_NON_SZ_ARRAY)) != DN2CPP_TF_ARRAY)
+        dn2cpp_throw_platform_not_supported("Expression.Compile requires an object[] parameter");
+    const auto view = invoke.operator->();
+    const Dn2CppMethodInfo& row = *view.operator->();
+    if (row.returnType == nullptr || row.returnType == &dn2cpp_unresolved_metadata_type
+        || (row.attrs & (DN2CPP_MTHA_RETURN_BYREF | DN2CPP_MTHA_RETURN_BYREFLIKE
+            | DN2CPP_MTHA_RETURN_UNBOXABLE | DN2CPP_MTHA_RETURN_POINTER)) != 0)
+        dn2cpp_throw_platform_not_supported("Expression.Compile requires a boxable delegate return type");
+    for (int32_t i = 0; i < row.paramCount; i++)
+    {
+        const auto p = row.parameters[i];
+        if (p->passKind != 0 || p->paramType == nullptr || p->paramType == &dn2cpp_unresolved_metadata_type)
+            dn2cpp_throw_platform_not_supported("Expression.Compile requires by-value boxable delegate parameters");
+    }
+    void* tramp = dn2cpp_delegate_refl_trampoline(dti);
+    auto* node = static_cast<Dn2CppReflBind*>(dn2cpp_alloc(sizeof(Dn2CppReflBind)));
+    node->type = &dn2cpp_reflbind_type;
+    node->method = invoke;
+    node->parameters = row.parameters;
+    node->declaring = dti;
+    node->mode = DN2CPP_DGBIND_OBJECT_ARRAY;
+    node->slot = -1;
+    node->virtualRow = 0;
+    node->fault = DN2CPP_DGBIND_FAULT_NONE;
+    node->slotKind = DN2CPP_DGBIND_SLOT_CLASS;
+    dn2cpp_gc_store_ref(&node->target, handler);
+    return dn2cpp_finish_refl_delegate(dti, node, tramp);
+}
+
 Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
                                      Dn2CppMethodRef* m, int32_t closedForm,
                                      int32_t throwOnFailure, bool fromDelegate)
@@ -7575,17 +7678,7 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
     if (inv == nullptr)
         dn2cpp_throw_platform_not_supported(
             "CreateDelegate: the delegate type carries no reflected Invoke row in this image");
-    void* tramp = nullptr;
-    for (int32_t i = 0; i < dn2cpp_delegate_refl_registry_count; i++)
-        if (dn2cpp_delegate_refl_registry[i].ti == dti)
-        {
-            tramp = dn2cpp_delegate_refl_registry[i].tramp;
-            break;
-        }
-    if (tramp == nullptr)
-        dn2cpp_throw_platform_not_supported(
-            "CreateDelegate: the delegate type is not in this image's reflection-bind registry "
-            "(AOT: only delegate types the transpile emitted can be bound)");
+    void* tramp = dn2cpp_delegate_refl_trampoline(dti);
     // Binding mode: .NET's shape rules. Open static / closed instance are the
     // classic forms; a delegate one parameter LONGER than an instance method is
     // open-instance (its first argument is the receiver); a delegate one
@@ -7751,15 +7844,7 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
         node->fault = DN2CPP_DGBIND_FAULT_NULL_CTX_NULL;
     else
         node->fault = DN2CPP_DGBIND_FAULT_NULL_RECEIVER;
-    size_t sz = sizeof(Dn2CppDelegate);
-    if (dti->instanceSize > 0 && static_cast<size_t>(dti->instanceSize) > sz)
-        sz = static_cast<size_t>(dti->instanceSize);
-    auto* dg = static_cast<Dn2CppDelegate*>(dn2cpp_alloc(sz));
-    dg->type = dti;
-    dn2cpp_gc_store_ref(&dg->target, reinterpret_cast<Dn2CppObject*>(node));
-    dg->method = tramp;
-    dg->prev = nullptr;
-    return reinterpret_cast<Dn2CppObject*>(dg);
+    return dn2cpp_finish_refl_delegate(dti, node, tramp);
 }
 
 // Delegate name binding uses the host's CLR invariant uppercase mapping.

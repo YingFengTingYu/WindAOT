@@ -110,6 +110,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `ExpressionMembers` 用编译器生成的表达式树检查属性、重载、构造和封闭泛型调用。`MethodHandleIdentity` 检查句柄往返、继承成员和泛型声明。`--strict` 额外按 CoreCLR 行为验证同一反射对象和无效句柄抛出的异常。Windows x64 的 .NET 11.0.1 NativeAOT 在这两项上有所不同，返回的访问器可以是等价的新对象，传入空句柄时观察到 `NullReferenceException`。
 
+### 表达式树
+
+`Expression<T>.Compile()` 和 `LambdaExpression.Compile()` 运行框架提供的 `LightCompiler` 与 `LightLambda` 解释器。AOT 环境保持动态代码开关关闭。运行库使用已生成的委托调用入口在强类型签名和解释器的对象数组之间转换。此路径目前支持可装箱的按值参数，不支持指针、按引用参数或按引用返回值。
+
+`InterpreterDelegates` 覆盖值类型复制、可空值、无返回值和异常传播，`PropertyExpressions` 验证属性变化和泛型访问器。还可以在下文给出的 `CheckRuntime.ps1` 命令中指定 `-Cases ReactiveAutoRefresh`，该用例需要还原 DynamicData 9.5.0 与 System.Reactive 7.0.0，验证数据绑定的添加、筛选、排序、移除和取消订阅。
+
 ### 泛型特性
 
 用开放泛型定义查询特性时，编译器保留匹配的封闭特性及实际调用的构造函数。匹配沿特性基类检查，不改变一般的 `Type.IsAssignableFrom`。`OpenAttributes` 检查 `IsDefined` 不执行构造、继承与歧义，以及通过 COM 描述特性调用静态接口实现。Windows x64 上 .NET 11.0.1 的 CoreCLR 返回 `Attribute[]`，NativeAOT 返回 `object[]`。两者返回相同的特性内容。`--typed` 另行验证 WindAOT 的数组类型与 CoreCLR 相同。

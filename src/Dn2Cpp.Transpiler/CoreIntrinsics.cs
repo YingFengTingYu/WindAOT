@@ -1253,7 +1253,7 @@ internal static partial class CoreIntrinsics
     /// at run time and therefore cannot exist in a transpiled image
     /// (RuntimeFeature.IsDynamicCodeSupported/Compiled already fold to false).
     /// Members of this surface are cut at reachability — so the enormous
-    /// JIT-backed subtrees behind them (System.Linq.Expressions.Interpreter,
+    /// JIT-backed subtrees behind them (System.Reflection.Emit,
     /// ILGenerator, the DLR binder machinery) never enter the tree, no matter
     /// which library references them — and every call site / ldftn / newobj
     /// lowers to a catchable runtime PlatformNotSupportedException naming the
@@ -1263,9 +1263,8 @@ internal static partial class CoreIntrinsics
     /// must fail loudly.</summary>
     private static readonly HashSet<string> s_dynamicCodegenTypes = new()
     {
-        // The DLR call-site cache (dynamic dispatch): CallSite.Create ->
-        // Expression.Compile -> the interpreter. Arity-stripped, so this one
-        // entry covers both the non-generic CallSite base and CallSite<T>.
+        // The DLR call-site cache is separate from the expression interpreter.
+        // This entry covers both the non-generic CallSite base and CallSite<T>.
         "System.Runtime.CompilerServices.CallSite",
     };
 
@@ -1287,19 +1286,8 @@ internal static partial class CoreIntrinsics
         "System.Reflection.Emit.AssemblyBuilderAccess",
     };
 
-    /// <summary>Member-level surface entries on types that otherwise transpile:
-    /// expression TREE BUILDING stays fully supported (libraries build trees as
-    /// metadata without ever compiling them); only the tree-to-delegate step is
-    /// cut. Keyed by arity-stripped open-definition name, so the
-    /// Expression&lt;TDelegate&gt; entry matches every instantiation; matching is
-    /// by name, so the Compile(bool preferInterpretation) overload is covered
-    /// too.</summary>
-    private static readonly HashSet<(string Type, string Method)> s_dynamicCodegenMethods = new()
-    {
-        ("System.Linq.Expressions.LambdaExpression", "Compile"),
-        ("System.Linq.Expressions.Expression", "Compile"),
-    };
-
+    // Expression.Compile is not in this set. NativeAOT executes its managed
+    // LightCompiler path while the Reflection.Emit compiler stays unreachable.
     public static bool IsDynamicCodegenType(string defFullName) =>
         s_dynamicCodegenTypes.Contains(defFullName)
         || (defFullName.StartsWith("System.Reflection.Emit.", StringComparison.Ordinal)
@@ -1311,7 +1299,7 @@ internal static partial class CoreIntrinsics
     /// definition-name key that <see cref="Compilation.IsDynamicCodegenMember"/>
     /// adds.</summary>
     public static bool IsDynamicCodegenMember(string defFullName, string name) =>
-        IsDynamicCodegenType(defFullName) || s_dynamicCodegenMethods.Contains((defFullName, name));
+        IsDynamicCodegenType(defFullName);
 
     /// <summary>Reference types under System.Net.Sockets exempted from the
     /// namespace rule in <see cref="IsAbsentNetworkPalType"/>: they carry data, not

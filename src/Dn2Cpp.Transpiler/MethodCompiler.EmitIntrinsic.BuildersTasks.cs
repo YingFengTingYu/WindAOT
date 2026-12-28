@@ -805,6 +805,19 @@ internal sealed partial class MethodCompiler
                 return true;
             }
 
+            // Interpreter.ValueTypeCopyInstruction.Run needs an independent
+            // mutable box. CoreCLR reuses null, references, primitives and enums.
+            case ("System.Runtime.CompilerServices.RuntimeHelpers", "GetObjectValue")
+                when sig.Header.RawValue == 0 && sig.ParameterTypes is [{ IsObject: true }] && sig.ReturnType.IsObject:
+            {
+                string obj = NewTemp("Dn2CppObject*");
+                Emit($"{obj} = {Cast(Pop(), "Dn2CppObject*")};");
+                Push(StackKind.Ref, "Dn2CppObject*",
+                    $"({obj} && ({obj}->type->flags & (DN2CPP_TF_VALUETYPE | DN2CPP_TF_PRIMITIVE | DN2CPP_TF_ENUM))"
+                    + $" == DN2CPP_TF_VALUETYPE ? dn2cpp_object_memberwise_clone({obj}) : {obj})");
+                return true;
+            }
+
             case ("System.Runtime.CompilerServices.RuntimeHelpers", "GetHashCode") when sig.ParameterTypes.Length == 1:
             {
                 var a = Pop();

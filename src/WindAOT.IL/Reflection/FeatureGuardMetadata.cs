@@ -24,9 +24,33 @@ internal static class FeatureGuardMetadata
             const MethodAttributes getterFlags = MethodAttributes.Static | MethodAttributes.SpecialName;
             if ((getter.Attributes & (getterFlags | MethodAttributes.Virtual)) == getterFlags
                 && IsStaticBooleanSignature(reader, getter.Signature)
-                && GuardsDynamicCode(reader, property.GetCustomAttributes()))
+                && (GuardsDynamicCode(reader, property.GetCustomAttributes())
+                    || IsExpressionDelegateSwitch(reader, property, getter)))
                 yield return accessors.Getter;
         }
+    }
+
+    // ILCompiler configures this feature switch to false in NativeAOT.
+    // Match both the assembly and the exact framework switch. Never redirect a
+    // user-defined switch or disable expression interpretation itself.
+    private static bool IsExpressionDelegateSwitch(MetadataReader reader, PropertyDefinition property,
+        MethodDefinition getter)
+    {
+        if (!reader.StringComparer.Equals(getter.Name, "get_CanEmitObjectArrayDelegate")
+            || !reader.IsAssembly || !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Linq.Expressions"))
+            return false;
+        var type = reader.GetTypeDefinition(getter.GetDeclaringType());
+        if (!reader.StringComparer.Equals(type.Namespace, "System.Dynamic.Utils")
+            || !reader.StringComparer.Equals(type.Name, "DelegateHelpers") || !type.GetDeclaringType().IsNil)
+            return false;
+        foreach (var h in property.GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(h);
+            if (PreservationReader.AttributeTypeName(reader, attribute) == Diagnostics + "FeatureSwitchDefinitionAttribute"
+                && FixedArgument(reader, attribute, "System.String") == "System.Linq.Expressions.CanEmitObjectArrayDelegate")
+                return true;
+        }
+        return false;
     }
 
     internal static bool IsStaticBooleanSignature(MetadataReader reader, BlobHandle signature,

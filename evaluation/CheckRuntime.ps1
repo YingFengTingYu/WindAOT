@@ -17,7 +17,7 @@ param(
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
-        'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables','ExpressionMembers','MethodHandleIdentity',
+        'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
@@ -884,6 +884,7 @@ $results = foreach ($name in $Cases) {
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
@@ -930,6 +931,35 @@ $results = foreach ($name in $Cases) {
         foreach ($method in $expected) {
             if ($method -notin $actual) { throw "Missing managed implementation of $method" }
         }
+    }
+    if ($name -in 'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh') {
+        $folder = "$dir/project/generated/closure"
+        $owners = @{}
+        $handlers = @{}
+        Import-Csv -LiteralPath "$folder/types.tsv" -Delimiter "`t" | ForEach-Object {
+            $owners[$_.id] = $_.definition
+            if ($_.owner -ceq '[System.Private.CoreLib]System.Func`2[[System.Private.CoreLib]System.Object[],[System.Private.CoreLib]System.Object]' -and $_.typeInfo -eq '1') {
+                $handlers[$_.id] = $true
+            }
+        }
+        $live = @(Import-Csv -LiteralPath "$folder/methods.tsv" -Delimiter "`t" |
+            Where-Object { $_.body -eq '1' -and $_.hasIL -eq '1' } |
+            ForEach-Object { "$($owners[$_.owner])::$($_.name)" })
+        foreach ($expected in 'System.Linq.Expressions.Expression`1::Compile',
+            'System.Linq.Expressions.Interpreter.LightCompiler::CompileTop',
+            'System.Linq.Expressions.Interpreter.LightLambda::MakeDelegate',
+            'System.Linq.Expressions.Interpreter.LightLambda::Run',
+            'System.Linq.Expressions.Interpreter.LightLambda::RunVoid',
+            'System.Dynamic.Utils.DelegateHelpers::CreateObjectArrayDelegate') {
+            if ($expected -notin $live) { throw "Missing managed expression interpreter method $expected" }
+        }
+        if ('System.Linq.Expressions.Compiler.LambdaCompiler::Compile' -in $live -or
+            'System.Dynamic.Utils.DelegateHelpers::CreateObjectArrayDelegateRefEmit' -in $live) {
+            throw 'The expression compiler requires dynamic code'
+        }
+        if (!(Import-Csv -LiteralPath "$folder/members.tsv" -Delimiter "`t" | Where-Object {
+            $handlers.ContainsKey($_.owner) -and $_.name -eq 'Invoke' -and $_.direct -eq '1' -and $_.invoke -eq '1'
+        })) { throw 'Missing the interpreter handler invocation row' }
     }
     if ($name -eq 'OpenAttributes') {
         $folder = "$dir/project/generated/closure"

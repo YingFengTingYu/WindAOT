@@ -847,8 +847,7 @@ internal sealed partial class Compilation
     /// <summary>Whether a method belongs to the dynamic-code-generation surface
     /// (subtree cut at reachability, call/ldftn/newobj sites lowered to a
     /// catchable runtime PlatformNotSupportedException). Keyed on the
-    /// arity-stripped open-definition name so CallSite&lt;T&gt; /
-    /// Expression&lt;TDelegate&gt; instantiations (whose FullName is mangled)
+    /// arity-stripped open-definition name so CallSite&lt;T&gt; instantiations
     /// match their one table entry; the namespace prefilter keeps the hot
     /// reachability path from resolving definition names for unrelated types.
     /// The name set is the descriptor row <see cref="CoreIntrinsics.BdDynamicCodegen"/>
@@ -858,7 +857,6 @@ internal sealed partial class Compilation
     /// the row.</summary>
     internal bool IsDynamicCodegenMember(ClassInfo cls, string name) =>
         cls.Namespace is "System.Reflection.Emit" or "System.Runtime.CompilerServices"
-            or "System.Linq.Expressions"
         && !cls.IsValueType && !cls.IsEnum
         && CoreIntrinsics.BdDynamicCodegen.Matches(GenericDefFullName(cls), name);
 

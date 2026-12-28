@@ -324,12 +324,8 @@ internal sealed partial class Compilation
                 ReachUsedVirtual(slot);
             return;
         }
-        // The dynamic-code-generation surface (Reflection.Emit, DLR CallSite,
-        // Expression.Compile) is cut generically: any library referencing it gets
-        // the cut for free (the JIT-backed closures behind it — the
-        // Linq.Expressions interpreter, ILGenerator — never enter the tree), and
-        // every call site throws a catchable PlatformNotSupportedException, the
-        // NativeAOT posture.
+        // Reflection.Emit and DLR call sites require dynamic code. Expression
+        // compilation instead reaches the framework LightCompiler interpreter.
         if (IsDynamicCodegenMember(m.DeclaringClass, m.Name))
             return;
         // The socket / name-resolution platform layer is absent, so its whole live surface

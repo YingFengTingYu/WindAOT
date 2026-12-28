@@ -5106,7 +5106,7 @@ internal static partial class CoreIntrinsics
     /// <para>Core-set only, for the same reason as <see cref="BdCoreBounded"/> though a
     /// different one in kind: <c>Compilation.IsDynamicCodegenMember</c> wraps this row in
     /// a namespace prefilter and keys it on the ARITY-STRIPPED open-definition name
-    /// (<c>GenericDefFullName</c>), so that CallSite&lt;T&gt; / Expression&lt;TDelegate&gt;
+    /// (<c>GenericDefFullName</c>), so that CallSite&lt;T&gt;
     /// instantiations match their one entry. Both of those need the Compilation, so the
     /// askers go through that method; the row carries the name set.</para></summary>
     public static readonly NameKeyedIntercept BdDynamicCodegen = new(

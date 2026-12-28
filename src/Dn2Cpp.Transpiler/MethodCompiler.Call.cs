@@ -2439,6 +2439,9 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (callee.Rva == 0 && TryEmitExpressionDelegate(callee))
+            return;
+
         // A direct call to a body-less method (InternalCall/extern/abstract that
         // wasn't intrinsic-mapped) would link against a missing symbol; surface
         // it as a precise, actionable error instead.
