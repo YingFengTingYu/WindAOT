@@ -1040,6 +1040,26 @@ const void** dn2cpp_try_resolve_interface(const Dn2CppTypeInfo* t, const Dn2CppT
     dn2cpp_fail("EntryPointNotFoundException (interface dispatch)");
 }
 
+// Published during generated startup, before managed code can run.
+static const Dn2CppTypeInfo* g_dynamic_contract;
+static Dn2CppDynamicInterfaceTest g_dynamic_test;
+static Dn2CppDynamicInterfaceGet g_dynamic_get;
+
+void dn2cpp_set_dynamic_interface_helpers(const Dn2CppTypeInfo* contract,
+    Dn2CppDynamicInterfaceTest test, Dn2CppDynamicInterfaceGet get)
+{
+    g_dynamic_contract = contract;
+    g_dynamic_test = test;
+    g_dynamic_get = get;
+}
+
+static bool dn2cpp_dynamic_receiver(const Dn2CppTypeInfo* t, const Dn2CppTypeInfo* itf)
+{
+    return g_dynamic_contract != nullptr && t != nullptr && itf != nullptr
+        && (itf->flags & DN2CPP_TF_INTERFACE) != 0 && (t->flags & DN2CPP_TF_VALUETYPE) == 0
+        && dn2cpp_try_resolve_interface(t, g_dynamic_contract) != nullptr;
+}
+
 // Out of line, so that the entry below needs no stack frame.
 DN2CPP_NOINLINE static const void** dn2cpp_resolve_interface_slow(const Dn2CppTypeInfo* t, const Dn2CppTypeInfo* itf)
 {
@@ -1048,12 +1068,28 @@ DN2CPP_NOINLINE static const void** dn2cpp_resolve_interface_slow(const Dn2CppTy
     dn2cpp_interface_dispatch_failed(t, itf);
 }
 
-// The entry generated code calls for every interface call.
+// A type-only dispatch uses the static interface map.
 const void** dn2cpp_resolve_interface(const Dn2CppTypeInfo* t, const Dn2CppTypeInfo* itf)
 {
     if (const void** slots = dn2cpp_hinted_interface_slots(t, itf))
         return slots;
     return dn2cpp_resolve_interface_slow(t, itf);
+}
+
+// Keep exact/variant dispatch first. A static miss may still be served
+// by the interface returned for this instance. Never cache that result
+// under the receiver's type. The original object remains the DIM's this.
+const void** dn2cpp_resolve_interface(Dn2CppObject* obj, const Dn2CppTypeInfo* itf)
+{
+    dn2cpp_null_check(obj);
+    if (const void** slots = dn2cpp_try_resolve_interface(obj->type, itf))
+        return slots;
+    if (dn2cpp_dynamic_receiver(obj->type, itf))
+    {
+        Dn2CppType* impl = g_dynamic_get(obj, dn2cpp_get_type_from_handle(itf));
+        return dn2cpp_resolve_interface(dn2cpp_type_info_or_null(impl), itf);
+    }
+    dn2cpp_interface_dispatch_failed(obj->type, itf);
 }
 
 // Array covariance: is an array whose element type-info is `se` assignable to
@@ -1435,6 +1471,9 @@ DN2CPP_NOINLINE static Dn2CppObject* dn2cpp_type_test_uncached(Dn2CppObject* obj
 {
     if (dn2cpp_typeinfo_assignable(obj->type, ti) != 0 || dn2cpp_is_nullable_of(ti, obj->type))
         return obj;
+    if (dn2cpp_dynamic_receiver(obj->type, ti)
+        && g_dynamic_test(obj, dn2cpp_get_type_from_handle(ti), cast ? 1 : 0))
+        return obj;
     if (cast)
         dn2cpp_throw_invalid_cast(obj->type, ti);
     return nullptr;
@@ -1453,7 +1492,8 @@ static DN2CPP_FORCE_INLINE Dn2CppObject* dn2cpp_type_test(Dn2CppObject* obj, con
     {
         if (test != Dn2CppTypeTest::Fails)
             return obj;
-        if (!cast)
+        // A cached static miss says nothing about this object's answer.
+        if (!cast && (g_dynamic_contract == nullptr || (ti->flags & DN2CPP_TF_INTERFACE) == 0))
             return nullptr;
     }
     return dn2cpp_type_test_uncached(obj, ti, cast);

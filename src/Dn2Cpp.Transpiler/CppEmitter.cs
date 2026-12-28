@@ -3546,6 +3546,14 @@ internal sealed partial class CppEmitter
             sb.AppendLine($"    dn2cpp_intrinsic_set_interfaces(&{tiSym}, {sym}, {count});");
         if (_runtimeInterfaceMaps is { } runtimeMaps)
             sb.AppendLine($"    dn2cpp_set_runtime_interface_maps({runtimeMaps.Sym}, {runtimeMaps.Count});");
+        if (_c.DynamicInterfaceHelpers is { } dyn)
+        {
+            string receiver = $"({dyn.Contract.CppStructName}*)obj";
+            string type = $"({CppTypes.Of(dyn.Get.Signature.ParameterTypes[1])})type";
+            sb.AppendLine($"    dn2cpp_set_dynamic_interface_helpers({TypeInfoRef(dyn.Contract, "dynamic interface contract")},");
+            sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type, int32_t cast) {{ return {dyn.Test.Emittable.CppName}({receiver}, {type}, cast); }},");
+            sb.AppendLine($"        [](Dn2CppObject* obj, Dn2CppType* type) {{ return (Dn2CppType*){dyn.Get.Emittable.CppName}({receiver}, {type}); }});");
+        }
         if (_c.DateToString is { } text)
             sb.AppendLine($"    dn2cpp_date_to_string = [](Dn2CppDateTime value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
         if (_c.DateToChars is { } chars)

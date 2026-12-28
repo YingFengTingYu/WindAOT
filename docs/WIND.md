@@ -108,7 +108,13 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 在 Windows 上，`ComWrappers.GetOrCreateComInterfaceForObject` 沿用 .NET 11 CoreLib 的接口表、对象身份缓存和释放逻辑。运行库提供 `IUnknown` 的查询和引用计数回调。首次导出或重新取得引用时，运行库为托管对象建立强引用。最后一个原生引用释放时解除强引用，存活的托管对象仍可再次导出。
 
-`ComWrapperCalls` 检查八个接口、重复查询、原生线程回调、重入和托管对象的回收。`GeneratedComCalls` 使用 .NET 的源生成器，验证接口身份、方法调用与异常返回值。生成代码保留 `UnmanagedCallersOnly` 声明的调用约定。导出包装时，CoreLib 的指针位宽必须与目标一致。请求 `TrackerSupport` 会抛出 `PlatformNotSupportedException`。这里的支持范围不包括内建的 COM 运行时可调用包装和 `IDispatch`。
+`ComWrapperCalls` 检查八个接口、重复查询、原生线程回调、重入和托管对象的回收。`GeneratedComCalls` 使用 .NET 的源生成器，验证接口身份、方法调用与异常返回值。生成代码保留 `UnmanagedCallersOnly` 声明的调用约定。导出包装时，CoreLib 的指针位宽必须与目标一致。请求 `TrackerSupport` 会抛出 `PlatformNotSupportedException`。内建 COM 互操作和 `IDispatch` 仍在此范围之外。
+
+### 动态接口与外部 COM 对象
+
+源生成的 COM 接口可通过 `ComInterfaceMarshaller<T>` 访问外部 `IUnknown`。普通接口映射不匹配时，运行库将实际对象和请求的接口交给 CoreLib 的 [`IDynamicInterfaceCastable`](https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.idynamicinterfacecastable) 辅助方法。实现接口必须带有相应标记，调用时继续使用原始对象。按类型缓存的静态结果不包含实例返回的动态结果。
+
+`GeneratedComCalls` 验证查询接口、方法派发、HRESULT、接口指针回传和引用平衡。测试脚本另以 `--instances` 验证同类对象能返回不同的接口实现，检查直接调用和委托。Windows x64 上用同一份测试 DLL，.NET 11.0.1 CoreCLR 与 WindAOT 的三次读取得到 `1, -2, 1`，官方 NativeAOT 得到 `1, 2, 1`。普通外部 COM 测试在三者上都通过。反射调用、解释器与泛型虚方法入口尚未完成同等验证。
 
 ### 方法句柄
 

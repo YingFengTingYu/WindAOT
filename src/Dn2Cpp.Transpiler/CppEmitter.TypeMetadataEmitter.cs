@@ -3792,8 +3792,11 @@ internal sealed partial class CppEmitter
             //   type-info to point at — monotone in the right direction (every row present
             //   is a true relation), the same unsoundness the AOT reflection model carries.
             // - an ABSTRACT class or an INTERFACE.
-            bool relationOnly = cls.IsInterface || cls.IsAbstract || _e.IsOpaqueShell(cls)
-                || (cls.IsValueType && !_c.IsAllocated(cls));
+            // A DynamicInterfaceCastableImplementation supplies DIM slots
+            // on behalf of a different object's runtime type.
+            bool relationOnly = !_c.DynamicInterfaceImplementations.Contains(cls)
+                && (cls.IsInterface || cls.IsAbstract || _e.IsOpaqueShell(cls)
+                    || (cls.IsValueType && !_c.IsAllocated(cls)));
             var transitive = new List<ClassInfo>();
             for (var c = cls; c is not null; c = c.BaseClass)
                 foreach (var itf in c.Interfaces)

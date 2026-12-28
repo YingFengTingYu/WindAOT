@@ -1006,6 +1006,9 @@ internal static partial class CoreIntrinsics
     public static readonly MethodDefIntercept MdRuntimePrimitive = new(
         InterceptCutKind.Cut, InterceptEmitArm.RuntimePrimitive,
         extra: static mi => LoweredRuntimePrimitive(mi.DeclaringClass.FullName, mi.Name)
+            // Generated COM stubs use the (int, in Guid, IntPtr) overload,
+            // whose managed IL queries ISupportErrorInfo before this leaf.
+            || IsMarshalExceptionForHResult(mi)
             || IsInvariantCompareInfoGetter(mi)
             || IsNativeTaskOperation(mi)
             || IsThreadingPrivate(mi)
@@ -1023,6 +1026,7 @@ internal static partial class CoreIntrinsics
             || IsRuntimeConstructorInvokerMember(mi)
             || IsCoreClrFieldDescOperation(mi)
             || IsCoreClrCanonicalTypeComparison(mi)
+            || IsRuntimeTypeActualInterface(mi)
             || IsRuntimeTypeHandleAccessor(mi)
             || IsRuntimeTypeHandleIsSZArray(mi)
             || IsRuntimeTypeHandleFunctionPointerPredicate(mi)
@@ -2151,6 +2155,26 @@ internal static partial class CoreIntrinsics
                 ? IsCoreLibMethodDescType(signature.ParameterTypes[0], "System.Runtime.InteropServices.GCHandleType")
                 : signature.ParameterTypes[0] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr });
     }
+
+    internal static bool IsMarshalExceptionForHResult(MethodInfo method) =>
+        method.Name == "GetExceptionForHRInternal" && method.Module.AssemblyName == "System.Private.CoreLib"
+        && method.DeclaringClass.Module == method.Module
+        && method.DeclaringClass.FullName == "System.Runtime.InteropServices.Marshal" && method.IsStatic
+        && method.Rva != 0 && method.PInvoke is null && method.Signature.Header.RawValue == 0
+        && method.Signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 },
+            { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }]
+        && method.Signature.ReturnType.Class is { FullName: "System.Exception" } result && result.Module == method.Module;
+
+    // CoreLib checks the VM MethodTable directly when validating a dynamic
+    // implementation. WindAOT's System.Type is backed by a Dn2CppTypeInfo.
+    internal static bool IsRuntimeTypeActualInterface(MethodInfo method) =>
+        method.Name == "get_IsActualInterface" && method.Module.AssemblyName == "System.Private.CoreLib"
+        && method.DeclaringClass.Module == method.Module && method.DeclaringClass.FullName == "System.RuntimeType"
+        && method.Attributes == (System.Reflection.MethodAttributes.Assembly | System.Reflection.MethodAttributes.HideBySig
+            | System.Reflection.MethodAttributes.SpecialName)
+        && method.Rva != 0 && method.PInvoke is null && method.Signature.Header.RawValue == 0x20
+        && method.Signature.ParameterTypes.Length == 0 && method.Signature.ReturnType is
+            { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean };
 
     // The native handle stores TypeInfo identity, not CoreCLR's m_type field.
     internal static bool IsRuntimeTypeHandleAccessor(MethodInfo method)

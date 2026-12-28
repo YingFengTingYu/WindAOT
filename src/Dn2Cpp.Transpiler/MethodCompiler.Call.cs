@@ -2712,7 +2712,7 @@ internal sealed partial class MethodCompiler
         // A patch can add another receiver. Keep its original slot lookup.
         string receiver = args[0];
         string address = owner.IsInterface
-            ? $"dn2cpp_resolve_interface(((Dn2CppObject*){receiver})->type, &{ItfDispatchTi(owner).CppTypeInfoName})[{slot.VtableSlot}]"
+            ? $"dn2cpp_resolve_interface((Dn2CppObject*){receiver}, &{ItfDispatchTi(owner).CppTypeInfoName})[{slot.VtableSlot}]"
             : schedulerSlot ? TaskSchedulerPoolAddress(receiver, slot)
             : $"((Dn2CppObject*){receiver})->type->vtable[{ClassSlotOperand(slot)}]";
         string signature = FnPtrType(slot, schedulerSlot ? ReceiverCppType(owner) : null);
@@ -3885,7 +3885,7 @@ internal sealed partial class MethodCompiler
             NoteCanonicalItfDispatch(callee.DeclaringClass);
         }
         string dispatch = callee.DeclaringClass.IsInterface
-            ? $"dn2cpp_resolve_interface({obj}->type, &{ItfDispatchTi(callee.DeclaringClass).CppTypeInfoName})[{callee.VtableSlot}]"
+            ? $"dn2cpp_resolve_interface({obj}, &{ItfDispatchTi(callee.DeclaringClass).CppTypeInfoName})[{callee.VtableSlot}]"
             : $"{obj}->type->vtable[{ClassSlotOperand(callee)}]";
         EmitCallResult(callee, ArrayEnumeratorCall(callee, obj, $"(({fnPtrType})({dispatch}))({string.Join(", ", args2)})"));
     }

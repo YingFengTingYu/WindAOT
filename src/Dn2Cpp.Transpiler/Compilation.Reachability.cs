@@ -444,6 +444,7 @@ internal sealed partial class Compilation
         if (!_runtimeExceptionMessageReached && InheritsFromException(c))
             ReachRuntimeExceptionMessage(c);
         DispatchConstructedReceiver(c);
+        NoteDynamicInterfaceReceiver(c);
         // A user comparer `class MyCmp : EqualityComparer<T>` inherits IEqualityComparer<T>
         // from its intrinsic-opaque base, whose shape decode (CompleteShape) short-circuits
         // on the intrinsic map before ever populating .Interfaces — so the base chain never
@@ -2263,6 +2264,7 @@ internal sealed partial class Compilation
         if (hasReceivers)
             foreach (var c in DispatchReceivers(lookup))
                 ReachVirtualImpl(c, decl);
+        ReachDynamicInterfaceSlot(decl);
         // String's interface map (when wired) dispatches like an allocated type,
         // but String never enters _allocatedRefTypes — cross its impls in here.
         ReachStringVirtualImpl(decl);

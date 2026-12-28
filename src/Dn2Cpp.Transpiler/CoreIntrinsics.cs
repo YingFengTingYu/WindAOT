@@ -583,8 +583,7 @@ internal static partial class CoreIntrinsics
         // Get/SetLastPInvokeError -> the per-thread errno slot (FCalls). PtrToStringUTF8 ->
         // the dn2cpp UTF-8 string decoders.
         "System.Runtime.InteropServices.Marshal" =>
-            name is "GetLastPInvokeError" or "SetLastPInvokeError" or "PtrToStringUTF8"
-                or "GetExceptionForHRInternal",
+            name is "GetLastPInvokeError" or "SetLastPInvokeError" or "PtrToStringUTF8",
         // NativeLibrary.GetSymbol -> dn2cpp_native_library_get_symbol. Its real body is the
         // raw compiler-generated `<GetSymbol>g____PInvoke` QCall stub — module "QCall", no
         // managed implementation to link against.

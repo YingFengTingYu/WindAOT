@@ -63,8 +63,23 @@ static unsafe class Program
         finally { Marshal.Release(typed); }
     }
 
-    static void Main()
+    static int Main(string[] args)
     {
+        if (args.Length != 0)
+        {
+            Check(args.Length == 1 && args[0] == "--instances", "Unexpected mode");
+            try
+            {
+                DynamicValue.Verify();
+                Console.WriteLine("Instance-specific dynamic interfaces passed");
+                return 0;
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine(e.Message);
+                return 1;
+            }
+        }
         ComWrappers.GetIUnknownImpl(out nint query, out nint add, out nint release);
         Check(query != 0 && add != 0 && release != 0, "Missing IUnknown callbacks");
         Check(Marshal.GetHRForException(null) == 0, "Null HRESULT");
@@ -79,6 +94,8 @@ static unsafe class Program
         }
         finally { ComInterfaceMarshaller<ICounter>.Free(ptr); }
         GC.KeepAlive(value);
+        ExternalCounter.Verify();
         Console.WriteLine("Generated COM interface, binding and HRESULT passed");
+        return 0;
     }
 }

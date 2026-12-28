@@ -5677,6 +5677,13 @@ void dn2cpp_marshal_zero_free_utf8(void* p);
 void dn2cpp_marshal_zero_free_utf16(void* p);
 
 // Type checks and boxing.
+// The managed helpers own IDynamicInterfaceCastable validation. A type-only
+// probe must not ask for an answer that depends on a particular instance.
+typedef int32_t (*Dn2CppDynamicInterfaceTest)(Dn2CppObject*, Dn2CppType*, int32_t);
+typedef Dn2CppType* (*Dn2CppDynamicInterfaceGet)(Dn2CppObject*, Dn2CppType*);
+void dn2cpp_set_dynamic_interface_helpers(const Dn2CppTypeInfo* contract,
+    Dn2CppDynamicInterfaceTest test, Dn2CppDynamicInterfaceGet get);
+const void** dn2cpp_resolve_interface(Dn2CppObject* obj, const Dn2CppTypeInfo* itf);
 const void** dn2cpp_resolve_interface(const Dn2CppTypeInfo* t, const Dn2CppTypeInfo* itf);
 // Non-failing variant: nullptr when `t` does not implement `itf`.
 const void** dn2cpp_try_resolve_interface(const Dn2CppTypeInfo* t, const Dn2CppTypeInfo* itf);

@@ -128,6 +128,7 @@ internal sealed partial class Compilation
             // when its shape is completed. Only reachable uses enter this queue.
             var type = EnsureShape(_pendingContractTypes.Dequeue());
             ApplyDynamicDependencyTemplates(type);
+            NoteDynamicInterfaceImplementation(type);
             if (type.GenericArity != 0)
                 NoteGenericParameterContracts(type.Module, type.Handle, type.Context.TypeArgs);
             if (type.BaseClass is { } parent)

@@ -940,7 +940,10 @@ $results = foreach ($name in $Cases) {
                 $expected += 'System.Runtime.InteropServices.Marshalling.ComExposedClassAttribute`1::GetComInterfaceEntries',
                     'System.Runtime.InteropServices.Marshalling.IUnknownDerivedAttribute`2::get_Iid',
                     'System.Runtime.InteropServices.Marshalling.ComInterfaceMarshaller`1::ConvertToUnmanaged',
-                    'System.Runtime.InteropServices.Marshalling.ComInterfaceMarshaller`1::ConvertToManaged'
+                    'System.Runtime.InteropServices.Marshalling.ComInterfaceMarshaller`1::ConvertToManaged',
+                    'System.Runtime.InteropServices.DynamicInterfaceCastableHelpers::IsInterfaceImplemented',
+                    'System.Runtime.InteropServices.DynamicInterfaceCastableHelpers::GetInterfaceImplementation',
+                    'System.Runtime.InteropServices.Marshal::GetExceptionForHRInternal'
             }
         } elseif ($name -eq 'WindowsStringOwnership') {
             $expected = @('GetSystemMaxDBCSCharSize','AllocCoTaskMem','ReAllocCoTaskMem','FreeCoTaskMem',
@@ -1093,6 +1096,7 @@ $results = foreach ($name in $Cases) {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
     }
     if ($name -eq 'ComWrapperCalls') { $modes += 'foreign' }
+    if ($name -eq 'GeneratedComCalls') { $modes += 'instances' }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
     if ($name -eq 'OpenAttributes') { $modes += 'typed' }
@@ -1106,6 +1110,7 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'typed') { $options += '--typed' }
         if ($mode -eq 'strict') { $options += '--strict' }
         if ($mode -eq 'foreign') { $options += '--foreign' }
+        if ($mode -eq 'instances') { $options += '--instances' }
         if ($mode -eq 'alternate') { $options += $mode }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options

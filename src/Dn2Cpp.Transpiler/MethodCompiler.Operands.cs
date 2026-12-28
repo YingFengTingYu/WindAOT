@@ -545,7 +545,7 @@ internal sealed partial class MethodCompiler
     {
         NoteDispatchSignatureTypes(mth);
         NoteCanonicalItfDispatch(mth.DeclaringClass);
-        return $"(({FnPtrType(mth)})(dn2cpp_resolve_interface(((Dn2CppObject*){recvExpr})->type, "
+        return $"(({FnPtrType(mth)})(dn2cpp_resolve_interface((Dn2CppObject*){recvExpr}, "
             + $"&{ItfDispatchTi(mth.DeclaringClass).CppTypeInfoName})[{mth.VtableSlot}]))"
             + $"(({mth.DeclaringClass.CppStructName}*){recvExpr})";
     }

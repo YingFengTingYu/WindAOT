@@ -4752,7 +4752,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     if (m.DeclaringClass.IntrinsicCppName is null)
                         NoteReferencedType(m.DeclaringClass);
                     NoteCanonicalItfDispatch(m.DeclaringClass);
-                    expr = $"dn2cpp_bind_interface_slot(dn2cpp_resolve_interface(((Dn2CppObject*)dn2cpp_null_check({obj.Expr}))->type, "
+                    expr = $"dn2cpp_bind_interface_slot(dn2cpp_resolve_interface((Dn2CppObject*)dn2cpp_null_check({obj.Expr}), "
                         + $"&{ItfDispatchTi(m.DeclaringClass).CppTypeInfoName})[{m.VtableSlot}], {obj.Expr})";
                     if (_c.BoundArrayEnumerators.Contains(m))
                     {

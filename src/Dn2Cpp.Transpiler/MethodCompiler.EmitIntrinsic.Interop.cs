@@ -1077,6 +1077,12 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (CoreIntrinsics.IsRuntimeTypeActualInterface(callee))
+        {
+            Push(StackKind.I4, "int32_t", $"dn2cpp_type_is_interface(dn2cpp_type_require({Cast(Pop(), "Dn2CppType*")}))");
+            return;
+        }
+
         if (CoreIntrinsics.IsRuntimeTypeHandleAccessor(callee))
         {
             string handle = NewTemp("const Dn2CppTypeInfo*");
@@ -1684,7 +1690,7 @@ internal sealed partial class MethodCompiler
             case ("System.Runtime.InteropServices.Marshal", "PtrToStringUTF8")
                 when callee.IsStatic:
             case ("System.Runtime.InteropServices.Marshal", "GetExceptionForHRInternal")
-                when callee.Signature.ParameterTypes.Length == 2 && callee.IsStatic:
+                when CoreIntrinsics.IsMarshalExceptionForHResult(callee):
                 EmitIntrinsic(callee.DeclaringClass.FullName, callee.Name, callee.Signature);
                 return true;
         }
