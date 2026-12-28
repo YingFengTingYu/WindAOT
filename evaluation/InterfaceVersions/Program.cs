@@ -23,6 +23,22 @@ class Program
         Calls.Address<object>(null!)++;
         if (Calls.Read<string>(null!) != 72 || Calls.Read<object>(null!) != 42)
             throw new Exception("Static field through instance opcode");
+        var item = new Slots<string> { Bias = 6 };
+        if (Calls.Mixed<object>(item, null!) != 78 || Calls.Mixed<string>(item, null!) != 78)
+            throw new Exception("Mixed field bindings");
+
+        // A change from Int32 to UInt32 breaks the old MemberRef even though
+        // both have the same width. The caller's own catch must not run.
+        try { _ = Calls.ReadChanged<string>(null!); throw new Exception("Missing read accepted"); }
+        catch (MissingFieldException) { }
+        try { _ = Calls.ReadChanged<object>(null!); throw new Exception("Shared missing read accepted"); }
+        catch (MissingFieldException) { }
+        try { Calls.WriteChanged<string>(null!); throw new Exception("Missing write accepted"); }
+        catch (MissingFieldException) { }
+        try { Calls.AddressChanged<object>(null!)++; throw new Exception("Missing address accepted"); }
+        catch (MissingFieldException) { }
+        if (Calls.Entered != 0 || Slots<string>.Changed != 89 || Slots<object>.Changed != 89)
+            throw new Exception("Missing field failed too late");
         Console.WriteLine("Interface versions passed");
     }
 }

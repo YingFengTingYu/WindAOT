@@ -420,7 +420,8 @@ internal sealed class FieldInfo
     public string CppAccess => !IsStatic && ExplicitOffset > 0 && DeclaringClass.IsExplicitLayout
         && DeclaringClass.IntrinsicCppName is null ? $"member_{CppName}.{CppName}" : CppName;
     private string? _cppStaticName;
-    public string CppStaticName => _cppStaticName ??= "sf_" + DeclaringClass.CppName + "_" + CppName[2..];
+    public string CppStaticName => _cppStaticName ??=
+        "sf_" + DeclaringClass.CppName + "_" + CppNaming.StaticFieldComponent(CppName[2..]);
 
     /// <summary>A [ThreadStatic] field whose type is (or contains) a GC reference.
     /// Raw C++ thread_local (TLV) storage is not scanned by the collector on every
@@ -1497,7 +1498,7 @@ internal sealed class ClassInfo
             // Literal enclosing-type chains end in '.'.
             name = name.Insert(CppNaming.NestedClassPrefix.Length, CppNamePrefix.EndsWith('_') ? "D" : "U");
         }
-        return sanitize ? CppNaming.Sanitize(name) : name;
+        return sanitize ? CppNaming.TypeIdentifier(name) : name;
     }
 
     /// <summary>This class's fragment in a generic-argument mangle. Closed generics
@@ -1653,6 +1654,24 @@ internal static class CppNaming
         return prefix + Convert.ToHexString(digest) + "_" + identifier[..Math.Min(80, identifier.Length)];
     }
 
+    // Leave the delimiter between type and field unambiguous. In particular
+    // A.B_C and A_B.C must never both declare sf_A_B_C.
+    internal static string StaticFieldComponent(string stem)
+    {
+        const string marker = "dn2cppField";
+        return stem.Contains('_') || stem.StartsWith(marker, StringComparison.Ordinal)
+            ? marker + stem.Replace("X", "X0", StringComparison.Ordinal).Replace("_", "X1", StringComparison.Ordinal)
+            : stem;
+    }
+
+    internal static string TypeIdentifier(string name)
+    {
+        const string marker = "dn2cppType_";
+        string flat = Sanitize(name);
+        return !name.AsSpan().ContainsAnyExceptInRange('\0', '\x7f') && !flat.StartsWith(marker, StringComparison.Ordinal)
+            ? flat : EncodeIdentifier(marker, name);
+    }
+
     public static string Sanitize(string name)
     {
         var sb = new System.Text.StringBuilder(name.Length);
@@ -1679,8 +1698,14 @@ internal static class CppNaming
             return scopedPrefix + name.Substring(0, scope) + "_" + GenericDefinitionStem(name.Substring(scope + 1));
         string flat = Sanitize(name);
         if (!name.Contains('+') && !flat.StartsWith(prefix, StringComparison.Ordinal)
-            && !flat.StartsWith(scopedPrefix, StringComparison.Ordinal))
+            && !flat.StartsWith(scopedPrefix, StringComparison.Ordinal)
+            && !name.AsSpan().ContainsAnyExceptInRange('\0', '\x7f'))
             return flat;
+        return EncodeIdentifier(prefix, name);
+    }
+
+    private static string EncodeIdentifier(string prefix, string name)
+    {
         var sb = new System.Text.StringBuilder(prefix);
         const string hex = "0123456789ABCDEF";
         foreach (char c in name)

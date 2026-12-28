@@ -291,7 +291,7 @@ internal sealed class ClosureReport : IDisposable
             c.Modules, names);
         var methods = Open("methods", "id\towner\tmodule\ttoken\tname\targuments\tprojectedArguments\thasIL\treachable\tscanned\tbody\tcanonical\tsharedOwner\tsharedImpl\tentry\trgctx\tsynthetic");
         int reachableIL = 0;
-        StreamWriter? missing = null;
+        StreamWriter? missing = null, missingFields = null;
         // Some generic body representatives and template methods are never
         // admitted as ordinary IL. Append them until every ID is defined.
         for (int i = 0; i < _methods.Count; i++)
@@ -301,6 +301,11 @@ internal sealed class ClosureReport : IDisposable
             {
                 missing ??= Open("missing-methods", "id\tilOffset\tsignature");
                 missing.WriteLine($"{i + 1}\t{error.Offset}\t{Text(error.Signature)}");
+            }
+            if (c.MissingField(m) is { } field)
+            {
+                missingFields ??= Open("missing-fields", "id\tilOffset\tsignature\treplacement");
+                missingFields.WriteLine($"{i + 1}\t{field.Offset}\t{Text(field.Expected)} {Text(field.Name)}\t{Text(field.Actual)}");
             }
             bool reachable = c.Reachable.Contains(m);
             if (reachable && m.Rva != 0) reachableIL++;

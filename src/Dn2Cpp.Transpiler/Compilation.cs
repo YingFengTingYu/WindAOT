@@ -2545,10 +2545,19 @@ internal sealed partial class Compilation
                 byCppName[cls.CppName] = list = new();
             list.Add(cls);
         }
+        var assigned = new HashSet<string>(StringComparer.Ordinal);
         foreach (var list in byCppName.Values)
-            if (list.Count > 1)
-                foreach (var cls in list)
-                    cls.CppNamePrefix = "m" + cls.Module.Index + "_" + cls.CppNamePrefix;
+        {
+            if (list.Count < 2) continue;
+            foreach (var cls in list)
+            {
+                cls.CppNamePrefix = "m" + cls.Module.Index + "_" + cls.CppNamePrefix;
+                // Even one module can contain One.Two_Three and One_Two.Three.
+                // Protect existing literal names, including a user-written mN_ prefix.
+                while (byCppName.ContainsKey(cls.CppName) || !assigned.Add(cls.CppName))
+                    cls.CppNamePrefix = "d" + SRME.GetRowNumber(cls.Handle) + "_" + cls.CppNamePrefix;
+            }
+        }
         Timing.Mark("build-pass1");
 
         // Pass 1.5: adopt third-party custom async task types into the intrinsic Task

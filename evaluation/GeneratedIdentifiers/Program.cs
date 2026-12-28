@@ -15,6 +15,14 @@ sealed class Names
 sealed class Pair<T, U> { }
 sealed class Left { }
 sealed class Right { }
+sealed class 甲 { public int Id; }
+sealed class 乙 { public int Id; }
+sealed class 箱<T> { public static int Id; }
+sealed class 盒<T> { public static int Id; }
+static class Border { public static int Edge_Id; }
+static class Border_Edge { public static int Id; }
+namespace One { sealed class Two_Three { } }
+namespace One_Two { sealed class Three { } }
 static class Store<T> { public static int Value; }
 readonly struct Cursor<T>(List<T> items)
 {
@@ -62,6 +70,22 @@ static class Program
             || size.高 != 7 || size.宽 != 11 || size._ != 13) throw new Exception("field alias");
         if ((int)typeof(Names).GetField("总数")!.GetValue(null)! != 32
             || (int)typeof(Names).GetField("宽")!.GetValue(size)! != 11) throw new Exception("field metadata");
+        object first = new 甲 { Id = 1 }, second = new 乙 { Id = 2 };
+        if (first.GetType() == second.GetType() || ((甲)first).Id != 1 || ((乙)second).Id != 2
+            || first.GetType().Name != "甲" || second.GetType().Name != "乙"
+            || new One.Two_Three().GetType() == new One_Two.Three().GetType())
+            throw new Exception("type alias");
+        箱<甲>.Id = 13;
+        盒<甲>.Id = 29;
+        箱<乙>.Id = 37;
+        if (箱<甲>.Id != 13 || 盒<甲>.Id != 29 || 箱<乙>.Id != 37
+            || typeof(箱<甲>).GetGenericTypeDefinition() != typeof(箱<>)
+            || typeof(盒<甲>).GetGenericTypeDefinition() != typeof(盒<>)
+            || typeof(箱<甲>).GetGenericTypeDefinition() == typeof(盒<乙>).GetGenericTypeDefinition())
+            throw new Exception("generic alias");
+        Border.Edge_Id = 71;
+        Border_Edge.Id = 12;
+        if (Border.Edge_Id != 71 || Border_Edge.Id != 12) throw new Exception("static field boundary");
         CheckNested(new List<Left> { new() });
         CheckNested(new List<Right> { new() });
         Root<Left>(1);

@@ -26,6 +26,33 @@ public static class Calls
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static ref int Address<T>(Slots<T> receiver) => ref receiver.Value;
 
+    // Only the second field access is a static lookup, fixed to Slots<string>
+    // even when this generic method is compiled as a shared body.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Mixed<T>(Slots<string> item, Slots<string> receiver) => item.Bias + receiver.Value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int ReadChanged<T>(Slots<T> receiver)
+    {
+        Entered++;
+        try { return receiver.Changed; }
+        catch (MissingFieldException) { return -1; }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static void WriteChanged<T>(Slots<T> receiver)
+    {
+        Entered++;
+        receiver.Changed = 123;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static ref int AddressChanged<T>(Slots<T> receiver)
+    {
+        Entered++;
+        return ref receiver.Changed;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static Func<string, int?, int> Bind(ITransfer service)
     {

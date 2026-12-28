@@ -7,4 +7,6 @@ public interface ITransfer
 public sealed class Slots<T>
 {
     public int Value;
+    public int Bias;
+    public int Changed;
 }

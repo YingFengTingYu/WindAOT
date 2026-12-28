@@ -755,6 +755,18 @@ internal sealed partial class MethodCompiler : IEvalStack
                     + $"    dn2cpp_throw_missing_method({text});\n}}\n";
             }
         }
+        if (_c.HasMissingFields)
+        {
+            if (SharedTrial && _method.SharedUsers.Any(user => _c.MissingField(user) is not null))
+                ThrowSharedTaint("missing-field", _method.Name);
+            if (_c.MissingField(_method) is { } missing)
+            {
+                // Import fails before this body can execute or catch the exception.
+                string text = CppEmitter.CppUtf8Literal($"Field not found: '{missing.Name}'.").Replace("?", "\\?");
+                return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n"
+                    + $"    dn2cpp_throw_of_msg(&dn2cpp_missing_field_exception_type, {text});\n}}\n";
+            }
+        }
         if (_c.HasMethodTypeLoadErrors)
         {
             if (SharedTrial && _method.SharedUsers.Any(user => _c.InvalidTypeLoad(user) is not null))

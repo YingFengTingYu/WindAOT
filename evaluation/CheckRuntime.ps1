@@ -891,7 +891,13 @@ $results = foreach ($name in $Cases) {
     }
     if ($name -eq 'TypeHandleTables') { $conversion += @('--cpp-unit-kib','128') }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
-    Invoke-Build "$dir/convert.log" dotnet $conversion
+    $priorSharedAssert = $env:DN2CPP_SHARED_ASSERT
+    try {
+        if ($name -eq 'InterfaceVersions') { $env:DN2CPP_SHARED_ASSERT = '1' }
+        Invoke-Build "$dir/convert.log" dotnet $conversion
+    } finally {
+        if ($name -eq 'InterfaceVersions') { $env:DN2CPP_SHARED_ASSERT = $priorSharedAssert }
+    }
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     Test-GenericOutput $name $dir
@@ -947,6 +953,14 @@ $results = foreach ($name in $Cases) {
         if ($missing.Count -ne 2 -or ($records.name | Sort-Object) -join ',' -ne 'Bind,Incompatible' -or
             @($missing | Where-Object { [int]$_.ilOffset -le 0 -or $_.signature -notlike '*ITransfer.Send(*Nullable*' }).Count) {
             throw 'Expected two displaced interface references with their original IL offsets.'
+        }
+        $fields = @(Import-Csv -LiteralPath "$closure/missing-fields.tsv" -Delimiter "`t")
+        $fieldCalls = @(Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter "`t" |
+            Where-Object { $_.id -in $fields.id })
+        if (($fieldCalls.name | Sort-Object -Unique) -join ',' -ne 'AddressChanged,ReadChanged,WriteChanged' -or
+            @($fields | Where-Object { [int]$_.ilOffset -le 0 -or $_.signature -cne 'System.Int32 Slots`1.Changed' -or
+                $_.replacement -cne 'System.UInt32' }).Count) {
+            throw 'Expected the displaced field signature and IL offset for all three instance instructions.'
         }
     }
     $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')

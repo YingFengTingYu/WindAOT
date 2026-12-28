@@ -41,6 +41,50 @@ internal sealed partial class Compilation
         return true;
     }
 
+    // MemberRef tokens are module-local. A definition's static bit does
+    // not vary with its type arguments, but the storage symbol can.
+    private HashSet<(Module, EntityHandle)>? _instanceStaticOperands;
+    private Dictionary<MethodInfo, (int Offset, string Name, string Expected, string Actual)>? _missingFields;
+    internal bool HasMissingFields => _missingFields is not null;
+    internal (int Offset, string Name, string Expected, string Actual)? MissingField(MethodInfo method) =>
+        _missingFields is not null && _missingFields.TryGetValue(method, out var error) ? error : null;
+
+    // ldfld/ldflda/stfld may legally refer to a static field. Before accepting a
+    // replacement assembly, compare its declaration with the caller's original
+    // field signature. Equal native widths do not establish field identity.
+    private bool NoteMissingStaticField(MethodInfo caller, EntityHandle handle, FieldInfo field, int offset)
+    {
+        var owner = field.DeclaringClass;
+        if (handle.Kind != HandleKind.MemberReference || owner.Module == caller.Module
+            || !IsUserModule(owner.Module) || !IsUserModule(caller.Module)
+            || owner.Handle.IsNil || field.Handle.IsNil)
+            return false;
+        var member = caller.Module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+        var definition = owner.Module.Reader.GetFieldDefinition(field.Handle);
+        var expected = member.DecodeFieldSignature(RawSignatureProvider.Definition, null);
+        var actual = definition.DecodeSignature(RawSignatureProvider.Definition, null);
+        if (expected == actual)
+            return false;
+        // A forwarded type can have different assembly scopes at the two
+        // sites. Check the resolved type as well as the unscoped declaration.
+        // Comparing only closed types would lose the distinction between !0
+        // and a concrete field type on one particular instantiation.
+        if (member.DecodeFieldSignature(RawSignatureProvider.ILLink, null)
+                == definition.DecodeSignature(RawSignatureProvider.ILLink, null)
+            && SameTypeArg(member.DecodeFieldSignature(SigProvider, owner.Context), field.Type))
+            return false;
+        string name = RawSignatureProvider.TypeDefinitionName(owner.Module.Reader, owner.Handle) + "." + field.Name;
+        // A field of the expected type might still exist under the same
+        // name on the owner or a base. Do not fabricate a missing-field stub.
+        for (ClassInfo? type = owner; type is not null; type = type.BaseClass)
+            if (EnsureShape(type).Fields.Any(f => f != field && f.Name == field.Name))
+                throw new NotSupportedException($"Cannot uniquely bind field '{expected} {name}'");
+        if ((_missingFields ??= new()).TryAdd(caller, (offset, name, expected, actual)))
+            Console.Error.WriteLine($"dn2cpp: warning: {caller.DeclaringClass.FullName}.{caller.Name} will throw " +
+                $"MissingFieldException on entry (IL_{offset:x4}, missing '{expected} {name}', found '{actual}')");
+        return true;
+    }
+
     internal TypeNameSnapshot OriginalTypeNames()
     {
         if (_originalTypeNames is not null)

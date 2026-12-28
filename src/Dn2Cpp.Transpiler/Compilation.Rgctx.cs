@@ -2853,8 +2853,15 @@ internal sealed partial class Compilation
             if (instruction.OpCode is not (ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld
                 or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld))
                 continue;
-            var (_, field) = RgctxResolveField(method.Module, SRME.EntityHandle(instruction.Token),
-                method.Context, method.DeclaringClass);
+            var handle = SRME.EntityHandle(instruction.Token);
+            // The importer already saw the definition's static bit. Do not
+            // rebind ordinary instance fields (e.g. intrinsic SIMD halves have
+            // no model FieldInfo). Still prove the exact symbol independently
+            // in this body's canonical context, just as for explicit ldsfld.
+            if (instruction.OpCode is (ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld)
+                && _instanceStaticOperands?.Contains((method.Module, handle)) != true)
+                continue;
+            var (_, field) = RgctxResolveField(method.Module, handle, method.Context, method.DeclaringClass);
             if (field.IsStatic && !ContainsCanonPlaceholder(field.DeclaringClass))
                 symbols.Add(field.CppStaticName);
         }

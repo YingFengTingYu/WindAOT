@@ -187,9 +187,11 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖直接调用、委托绑定、方法内部的异常处理和仍兼容的重载。
 
+若旧客户端引用实例字段而新程序集提供同名、不同类型的静态字段，WindAOT 会在进入该调用者时抛出 `MissingFieldException`，并在 `--closure` 的 `missing-fields.tsv` 中列出 IL 偏移和两份签名。Windows x64 .NET 11.0.1 的 `InterfaceVersions` 测试中，`int` 字段被替换为静态 `uint`。相同三个输入程序集在 CoreCLR 和 WindAOT 上触发上述异常，NativeAOT 则允许第一次读取。这一例按 CoreCLR 的字段类型检查处理。
+
 同一用例还检查旧客户端通过 `ldfld`、`stfld`、`ldflda` 访问新版程序集中的静态字段。编译器按解析出的字段声明选择存储，消耗实例操作数并允许它为空，保留类型初始化和各封闭泛型类型的独立静态值。
 
-`GeneratedIdentifiers` 用同长度的中文名称和下划线检查 C++ 字段名冲突。生成器按声明顺序区分同名符号，并为过长的嵌套泛型标识符保留可读前缀和稳定摘要。反射继续使用原始托管名称。
+`GeneratedIdentifiers` 用同长度的中文名称和下划线检查 C++ 字段名、类型名和泛型定义冲突，还验证类型名与静态字段名之间的分隔符没有歧义。生成器按声明顺序区分同名符号，并为过长的嵌套泛型标识符保留可读前缀和稳定摘要。反射继续使用原始托管名称。
 
 使用 `--closure` 导出时，`sharing.tsv` 给出共享决策。沿 `dependency` 找到阻止共享的候选，再用同一张表中的 `id` 查询 `sharing-sites.tsv`。`ilOffset` 是方法体内的十进制 IL 字节偏移，`site` 提供相关操作或类型。这个编号与 `methods.tsv` 的方法编号相互独立。整组布局检查、字典填充等未定位到某条指令的决策可能没有对应位置。`measure-generated.py` 会在 `largestBlockers` 中附上已有的定位信息，也能读取旧版报告。
 

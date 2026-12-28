@@ -9,5 +9,7 @@ public interface ITransfer
 public sealed class Slots<T>
 {
     public static int Value;
+    public int Bias;
+    public static uint Changed = 89;
     static Slots() => Value = 41;
 }

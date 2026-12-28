@@ -7690,7 +7690,13 @@ internal sealed partial class Compilation
                             if (EnsureShape(fc).Fields.FirstOrDefault(f => f.Name == name) is { } field)
                             {
                                 // ldfld, ldflda and stfld can resolve to static fields, too.
-                                isStatic |= field.IsStatic;
+                                if (!isStatic && field.IsStatic)
+                                {
+                                    if (NoteMissingStaticField(m, handle, field, insn.Offset))
+                                        return;
+                                    (_instanceStaticOperands ??= new()).Add((module, handle));
+                                    isStatic = true;
+                                }
                                 NoteTypeContracts(field.Type);
                                 NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
                             }
