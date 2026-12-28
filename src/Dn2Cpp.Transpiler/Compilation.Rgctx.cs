@@ -2325,6 +2325,16 @@ internal sealed partial class Compilation
     internal readonly HashSet<FieldInfo> RgctxThreadStatics = new();
     internal static string ThreadStaticMemberSymbol(FieldInfo field) => "tlsm_" + field.CppStaticName;
 
+    // For now keep the declaring type fixed. The method arguments may vary
+    // without affecting the call ABI (e.g. IProvider.Get<T>() returning Type).
+    // Runtime template clones have no precomputed dispatcher of their own.
+    internal bool CanUseGvmSlot(MethodInfo method) =>
+        !IsHotUpdate && !_hotUpdateBase && IsGvmCall(method)
+        && !ContainsCanonPlaceholder(method.DeclaringClass) && !ContainsGenericVar(method.DeclaringClass)
+        && method.Context.MethodArgs.Any(ContainsCanonPlaceholder)
+        && !method.Context.MethodArgs.Any(ContainsCanonAny)
+        && !method.Context.MethodArgs.Any(ContainsGenericVar);
+
     /// <summary>One slot's table entry for one group member: re-resolve the raw
     /// token under the member's real generic context (<paramref name="ctx"/> —
     /// class arguments only for a class-registry slot, the full class+method
@@ -2401,6 +2411,19 @@ internal sealed partial class Compilation
             }
             case RgctxSlotKind.ClosedDelegateEntry:
                 return ClosedDelegateEntry(sharedScope, scope, slot.Token);
+            case RgctxSlotKind.GvmDispatcher:
+            {
+                if (handle.Kind != HandleKind.MethodSpecification)
+                    throw new NotSupportedException("rgctx: a virtual generic call requires a MethodSpec");
+                var shared = ResolveMethodHandle(module, handle, sharedContext, sharedScope);
+                var closed = ResolveMethodHandle(module, handle, ctx, scope);
+                if (shared is null || closed is null || !CanUseGvmSlot(shared)
+                    || !HasClosedGvmDispatcher(closed) || shared.Module != closed.Module
+                    || shared.Handle != closed.Handle || shared.DeclaringClass != closed.DeclaringClass
+                    || MethodCompiler.FnPtrType(shared) != MethodCompiler.FnPtrType(closed))
+                    throw new NotSupportedException("rgctx: no reached closed GVM dispatcher with the shared ABI");
+                return "&" + GvmDispatchName(closed);
+            }
             case RgctxSlotKind.GcThreadStaticMember:
             {
                 // Verify the field definition and the exact T in T Block::*

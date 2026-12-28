@@ -141,14 +141,16 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 委托方法也可以按原符号排序后分表，每个绑定都有独立地址。普通绑定直接保存声明类型和完整的方法令牌。只有带方法泛型参数、虚分派或非默认槽位的绑定才额外保存参数、槽位和接收者选择信息。显式标记区分这两种记录，不占用指针位。启用 `--closure` 时，`delegate-layout.tsv` 记录原符号、表名和行号，便于检查共享代码对应的实际封闭方法。
 
-带终结器的类型单独放置，避免函数指针转换导致同一张表中的其他记录也要在启动时初始化。带复合实参的类字典可以排进同一块连续存储。每个类保留独立的起始地址和完整的槽序列，包括未使用的槽。方法字典仍有各自的符号。
+带终结器的类型单独放置，避免函数指针转换导致同一张表中的其他记录也要在启动时初始化。拆分导出时，类字典和方法字典分别存放在每块最多 1024 个槽的数组中。每个封闭实例保留独立的起始地址和完整的槽序列，包括未使用的槽。单个字典超过上限时保留独立符号。启用 `--closure` 时，`context-layout.tsv` 记录各字典占用的起始位置和长度。
+
+共享方法调用泛型虚方法时，如果调用目标与外层实参无关，就直接调用已经可达的封闭分派函数。若声明类型固定而方法实参随实例变化，编译器会在各自的泛型上下文中重新解析 `MethodSpec`，核对声明、封闭目标和完整的 C++ 函数指针类型。核对通过后，字典保存该实例的分派地址，运行时仍按接收者选择重写。缺少可达目标、只保留了部分接收者或签名不匹配时，调用者保留独立实现。
 
 该设计参考了 .NET NativeAOT 的[泛型虚方法依赖分析](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/Common/Compiler/DependencyAnalysis/GVMDependenciesNode.cs)和[泛型字典](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericDictionaryNode.cs)。WindAOT 在转换时生成 C++11 分派函数和查找表，目标端无需加载 NativeAOT。
 
 以下命令将相关用例作为一批运行，复用上文构建的运行库。部分用例还在 `generic-output.json` 中记录共享方法、元数据表和字典的检查结果。`NullContext` 在测试输出目录内生成独立的 IL 副本，让 CoreCLR 和转译器执行同样的普通 `call` 指令，核对空接收者分支上的副作用和异常时机。
 
 ```powershell
-$cases = 'GenericDispatch','GenericOwners','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries',
+$cases = 'GenericDispatch','GenericOwners','GvmFactories','GvmCalls','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries',
          'SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','SpanCovariance','NullContext',
          'BindingSignatures','DefinitionTokens','TypeHandleTables'
 ./evaluation/CheckRuntime.ps1 -Tool $cli -Out artifacts/gvm -RuntimeExport $rt -Cases $cases -Jobs 2

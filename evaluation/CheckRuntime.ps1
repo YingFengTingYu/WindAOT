@@ -20,7 +20,7 @@ param(
         'AttributeEnums','NamedAttributes','NamedOnly','AttributeReadRace',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','MetadataUpdates',
-        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories',
+        'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
         'WindowsRuntime','WindowsInterop','WindowsPipes','WindowsOverlappedFiles')
@@ -49,6 +49,45 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
     $generated = "$Dir/project/generated"
     $header = "$generated/generated.h"
     $counts = [ordered]@{}
+    # Inspect the actual emitted dictionary values. The logical class and
+    # method names alone cannot catch a shifted start or a swapped slot.
+    function Read-ContextEntries {
+        $declarations = [IO.File]::ReadAllText($header)
+        $blocks = @{}
+        $pattern = '(?ms)^const void\* const (dn2cpp_(?:class|method)_contexts_\d+)\[(\d+)\] = \{\r?\n(.*?)^\};'
+        foreach ($file in Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp') {
+            $text = [IO.File]::ReadAllText($file.FullName)
+            foreach ($table in [regex]::Matches($text, $pattern)) {
+                $name = $table.Groups[1].Value
+                $size = [int]$table.Groups[2].Value
+                $rows = foreach ($line in $table.Groups[3].Value.TrimEnd() -split '\r?\n') {
+                    if ($line -cnotmatch '^    \(const void\*\)\((.+)\),$') { throw "Missing context entry in $name." }
+                    $Matches[1]
+                }
+                if ($size -lt 1 -or $size -gt 1024 -or @($rows).Count -ne $size -or
+                    !$declarations.Contains("extern const void* const $name[$size];")) { throw "Invalid bounds of $name." }
+                $blocks.Add($name, @($rows))
+            }
+        }
+        $result = [Collections.Generic.Dictionary[string,string[]]]::new([StringComparer]::Ordinal)
+        $layout = Import-Csv "$generated/closure/context-layout.tsv" -Delimiter ([char]9)
+        foreach ($group in $layout | Group-Object table) {
+            $rows = $blocks[$group.Name]
+            $offset = 0
+            foreach ($slice in $group.Group) {
+                $end = $offset + [int]$slice.count
+                if ([int]$slice.start -ne $offset -or $end -le $offset -or $end -gt $rows.Count) {
+                    throw "Invalid dictionary slice for $($slice.symbol)."
+                }
+                $result.Add($slice.symbol, [string[]]$rows[$offset..($end - 1)])
+                $offset = $end
+            }
+            if ($offset -ne $rows.Count) { throw "Unmapped slots in $($group.Name)." }
+            $blocks.Remove($group.Name)
+        }
+        if ($blocks.Count -or !$result.Count) { throw 'Incomplete context layout.' }
+        return $result
+    }
     if ($Name -eq 'ReceiverLookups') {
         $owners = @{}
         foreach ($type in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
@@ -459,6 +498,28 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         if ($counts.assignmentLoops -ne 2 -or $counts.assignmentMembers -ne 63) {
             throw 'Expected two ordered initialization loops and a leading direct store for each.'
         }
+    } elseif ($Name -eq 'GvmCalls') {
+        $decisions = @(Import-Csv "$generated/closure/sharing.tsv" -Delimiter ([char]9) | Where-Object module -EQ '0')
+        foreach ($method in 'FixedInterface','FixedClass','ByInterface','ByClass','ByMethod','Echo') {
+            $row = @($decisions | Where-Object name -CEQ $method)
+            $bound = if ($method -eq 'Echo') { 0 } else { 2 }
+            $hidden = if ($method.StartsWith('By')) { 2 } else { 0 }
+            if ($row.Count -ne 1 -or $row[0].users -ne 2 -or $row[0].bound -ne $bound -or $row[0].hidden -ne $hidden) {
+                throw "Unexpected shared GVM call in $method."
+            }
+            $counts[$method] = $row[0].reason
+        }
+        $contexts = Read-ContextEntries
+        foreach ($arg in 'First','Second') {
+            $class = $contexts["rgctx_Reader_$arg"]
+            $keys = @($contexts.Keys | Where-Object { $_ -cmatch "^rgctx_Program_ByMethod_Tis${arg}_m\d+$" })
+            $target = "^&dn2cpp_gvm_ISource_Read_Tis${arg}_m\d+$"
+            if ($class.Count -ne 2 -or @($class -cmatch $target).Count -ne 1 -or
+                @($class -cmatch "^&dn2cpp_gvm_Source_Read_Tis${arg}_m\d+$").Count -ne 1 -or
+                $keys.Count -ne 1 -or $contexts[$keys[0]].Count -ne 1 -or $contexts[$keys[0]][0] -cnotmatch $target) {
+                throw "A shared GVM call lost its closed dispatcher for $arg."
+            }
+        }
     } elseif ($Name -eq 'GenericDispatch') {
         $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         # Count actual definitions, including bodies promoted into the header.
@@ -501,12 +562,21 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $counts.sharedCursors = @(Select-String -LiteralPath $sources -SimpleMatch 'static_cast<const Dn2CppArrayCursorFactory*>(__rgctx[').Count
         if (!$counts.sharedCursors) { throw 'The shared array enumerator did not read a closed cursor factory.' }
     } elseif ($Name -eq 'ReflectedVariants') {
-        $sources = (Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName
         # Nested instantiations can share the same display name. Check the
         # actual closed enumerator owner stored in each generic dictionary.
-        $pattern = '^const void\* const rgctx_SZArrayHelper_GetEnumerator_Tis\w+\[\] = .*?&ti_System_SZGenericArrayEnumerator_(\w+)\)'
-        $owners = @(Select-String -LiteralPath $sources -Pattern $pattern |
-            ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique)
+        $contexts = Read-ContextEntries
+        $types = @{}
+        foreach ($row in Import-Csv "$generated/closure/type-layout.tsv" -Delimiter ([char]9)) {
+            $types.Add("&$($row.table)[$($row.row)]", "&$($row.symbol)")
+        }
+        $found = foreach ($key in $contexts.Keys) {
+            if (!$key.StartsWith('rgctx_SZArrayHelper_GetEnumerator_Tis')) { continue }
+            foreach ($entry in $contexts[$key]) {
+                $symbol = if ($types.ContainsKey($entry)) { $types[$entry] } else { $entry }
+                if ($symbol -cmatch '^&ti_System_SZGenericArrayEnumerator_(\w+)$') { $Matches[1] }
+            }
+        }
+        $owners = @($found | Sort-Object -Unique)
         if ($owners.Count -ne 5 -or 'IPet' -notin $owners -or 'IPetArr' -notin $owners -or $owners -match 'Stone') {
             throw "Unexpected reflected interface enumerator targets $owners"
         }
@@ -600,6 +670,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         }
         $counts.overrideOwners = $bindings.Count
     } elseif ($Name -eq 'GenericOwners') {
+        $contexts = Read-ContextEntries
         $expected = @{ Outer=12; Next=18; Argument=18; Second=18 }
         $sources = @((Get-ChildItem -LiteralPath $generated -File -Filter 'generated*.cpp').FullName) + $header
         $definitions = @(Select-String -LiteralPath $sources -CaseSensitive -Pattern '^[^/\s][^;({]* Builder_(Build|Next|Outer|Argument|Second)_Tis\w+\([^;{}]*\)(?:\s*\{.*)?$')
@@ -608,7 +679,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         foreach ($member in $expected.Keys | Sort-Object) {
             $entries = @($definitions | Where-Object { $_.Matches[0].Groups[1].Value -ceq $member })
             $bodies = @($entries | Where-Object { $_.Line.Contains('__rgctx') }).Count
-            $tables = @(Select-String -LiteralPath $header -Pattern "^extern const void\* const rgctx_Builder_$($member)_Tis\w+\[\];$").Count
+            $tables = @($contexts.Keys | Where-Object { $_ -cmatch "^rgctx_Builder_$($member)_Tis\w+$" }).Count
             # Each dictionary is passed by an entry point with the original
             # signature. Unshared value receivers can still have direct bodies.
             if ($entries.Count - $bodies -ne $expected[$member] -or $bodies -le 0 -or $bodies -ge $tables) {
@@ -748,7 +819,8 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','ReceiverLookups','GvmFactories','MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
+    if ($name -in 'BindingSignatures','ReceiverLookups','GvmFactories','GvmCalls','GenericOwners','ReflectedVariants',
+        'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
         $conversion += '--closure'
     }

@@ -986,17 +986,17 @@ internal sealed partial class CppEmitter
             _c.EmittedClassVtableLayout = new ClassVtableLayout();
         if (splitBytes > 0 && _backend is ConsoleBackend && _c.SharedGenericsEnabled
             && !_hotUpdateBase && !_c.IsHotUpdate && !_c.ObfuscationEnabled)
-            _classContexts = new ClassContextTables();
+            _genericContexts = new GenericContextTables();
         var forceInlineGraph = _c.ForceInlineGraph = new ForceInlineGraph();
         CompileReachableBodies(_literals, EmitBody, compiledMethods, diagnostics: null);
         // Bodies can retain further interface types through signatures and fields.
         // Close their callable defaults before freezing the defined-symbol set.
         while (_hotUpdateBase && _c.ReachPatchCallableInterfaceBodies(ComputeEmitted().ToList()))
             CompileReachableBodies(_literals, EmitBody, compiledMethods, diagnostics: null);
-        if (_classContexts is { } contexts)
+        if (_genericContexts is { } contexts)
         {
             if (inlineCppBodies.Count == 0 && !compiledMethods.Any(static m =>
-                    m.UnmanagedEntryPoint?.StartsWith(ClassContextTables.Prefix, StringComparison.Ordinal) == true))
+                    m.UnmanagedEntryPoint is { } name && GenericContextTables.IsReservedName(name)))
                 contexts.Plan(_c);
             foreach (var (method, body) in contexts.Forwarders)
                 EmitBody(method, RgctxForwarderBody(method, body));
@@ -3157,11 +3157,10 @@ internal sealed partial class CppEmitter
                             if (m.SharedImpl is { } fwdImpl)
                             {
                                 _c.ForceInlineGraph?.Record(m, fwdImpl);
-                                // Class slot counts can grow until the last fill.
+                                // Dictionary slot counts can grow until the last fill.
                                 // Hold only the two descriptors for deferred entries.
-                                if (_classContexts is not null && m.NameSuffix == ""
-                                    && ClassContextTables.Candidate(m.DeclaringClass))
-                                    _classContexts.Forwarders.Add((m, fwdImpl));
+                                if (_genericContexts is not null)
+                                    _genericContexts.Forwarders.Add((m, fwdImpl));
                                 else
                                 {
                                     string fwd = RgctxForwarderBody(m, fwdImpl);

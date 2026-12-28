@@ -2196,13 +2196,13 @@ internal sealed partial class CppEmitter
                     foreach (var e in entries)
                         _e.RequireRenderedTypeInfoDefined(e, "rgctx type slot", user);
                     _rgctxTableSyms.Add(user);
-                    if (_e._classContexts?.Contains("rgctx_" + user.CppName) == true)
+                    if (_e._genericContexts?.Contains("rgctx_" + user.CppName) == true)
                         continue;
                     _o.Header.AppendLine($"extern const void* const rgctx_{user.CppName}[];");
                     _o.BeginDataBlock().AppendLine($"const void* const rgctx_{user.CppName}[] = {{ "
                         + string.Join(", ", entries.Select(e => $"(const void*)({_e.ContextAddress(e)})")) + " };");
                 }
-                _e._classContexts?.Emit(_o, _c.ClosureReport);
+                _e._genericContexts?.Emit(_o, _c.ClosureReport);
                 // Method-dimension tables: one per real generic-method
                 // instantiation bound to a context-using shared body. Never wired
                 // into a type-info (method context is not receiver-derivable) —
@@ -2214,10 +2214,12 @@ internal sealed partial class CppEmitter
                     foreach (var e in entries)
                         _e.RequireRenderedTypeInfoDefined(e, "rgctx method-dimension type slot",
                             user.DeclaringClass);
+                    methodTables++;
+                    if (_e._genericContexts?.Contains("rgctx_" + user.CppName) == true)
+                        continue;
                     _o.Header.AppendLine($"extern const void* const rgctx_{user.CppName}[];");
                     _o.BeginDataBlock().AppendLine($"const void* const rgctx_{user.CppName}[] = {{ "
                         + string.Join(", ", entries.Select(e => $"(const void*)({_e.ContextAddress(e)})")) + " };");
-                    methodTables++;
                 }
                 _c.RgctxTableCount = _rgctxTableSyms.Count + methodTables;
                 _c.RgctxSlotCount = _c.RgctxSlotTotal();

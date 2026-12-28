@@ -144,8 +144,8 @@ internal sealed partial class CppEmitter
     // signature-template slots must still be searched in normal registry order.
     private readonly Dictionary<string, string?> _aotGenericRegistryDefinitions = new(StringComparer.Ordinal);
     private TypeInfoTables? _typeInfoTables;
-    private ClassContextTables? _classContexts;
-    private string ContextAddress(string expr) => _classContexts?.Address(expr) ?? expr;
+    private GenericContextTables? _genericContexts;
+    private string ContextAddress(string expr) => _genericContexts?.Address(expr) ?? expr;
 
     private void EmitTypeInfo(StringBuilder sb, string symbol, TypeMetadata data, bool writable = false)
     {

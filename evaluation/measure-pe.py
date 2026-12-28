@@ -147,7 +147,7 @@ md_extents md_extent_groups md_method_shapes md_method_run_items md_method_runs 
 constraint_vec_ constraint_sig_ constraint_type_ method_constraint_type_ method_signature_
 dgidv_ dgid_ dgdetail_ dn2cpp_delegate_rows_ genargpool_ gvmrow_targets_ gvmrow_stripped_ dn2cpp_gvm_row_dispatch rgctx_ parmpool_ blob_ resdata_
 dn2cpp_stack_names_ dn2cpp_stack_name_pool dn2cpp_image_stack_name dn2cpp_literal_
-dn2cpp_type_registry dn2cpp_type_identity_index dn2cpp_type_rows_ dn2cpp_class_contexts_ dn2cpp_type_forwarders dn2cpp_delegate_
+dn2cpp_type_registry dn2cpp_type_identity_index dn2cpp_type_rows_ dn2cpp_class_contexts_ dn2cpp_method_contexts_ dn2cpp_type_forwarders dn2cpp_delegate_
 """.split()
 PREFIX = re.compile(b"[_?]?(" + b"|".join(FAMILIES) + b")")
 LABELS = {name: name.decode("ascii") for name in FAMILIES}

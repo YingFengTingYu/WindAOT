@@ -285,14 +285,14 @@ internal sealed partial class MethodCompiler : IEvalStack
             ThrowSharedTaint(taintKind, site);
         if (!_c.TryUseRgctxSlot(_method, new RgctxSlot(kind, token), SharedDirectCallees is not null, out int i))
             ThrowSharedTaint(taintKind, site);
-        // A cctor guard or array cursor factory can call through the slot
+        // A cctor guard, array cursor factory or GVM dispatcher can call through the slot
         // without naming its callee. The [HotPath(NoAlloc)] closure walk would
         // otherwise miss the allocation. Treat it like calli: a statically
         // unprovable indirect call, folded into this body's dispatch verdict. The
         // data kinds stay unmarked — a ti_/sf_ slot read is not a call, and the
         // rgctx-table kinds ride a direct call whose edge IS recorded. No-op unless
         // recording is armed (planning included: arming happens at emission).
-        if (kind is RgctxSlotKind.CctorEnsureFn or RgctxSlotKind.ArrayEnumerator)
+        if (kind is RgctxSlotKind.CctorEnsureFn or RgctxSlotKind.ArrayEnumerator or RgctxSlotKind.GvmDispatcher)
             _c.NoteHotIndirectCall(_method);
         _usedRgctx = true;
         return $"__rgctx[{i}]";
@@ -301,7 +301,7 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// <summary>Whether the current call-site token verifiably re-resolves to
     /// <paramref name="target"/> under this body's own context — the safety
     /// check before keying an rgctx slot on it.</summary>
-    private bool CallTokenResolvesTo(MethodInfo target)
+    private bool CallTokenResolvesTo(MethodInfo target, bool exact = false)
     {
         if (_callSiteToken == 0)
             return false;
@@ -313,8 +313,11 @@ internal sealed partial class MethodCompiler : IEvalStack
         {
             // Under this (canonical) body's own context the token can resolve
             // to a partially-canonical satellite whose donor is the target —
-            // the same mapping the call binding applied.
+            // the same mapping the call binding applied. GVM dispatchers
+            // instead belong to the original MethodSpec before redirection.
             var resolved = _c.ResolveMethodHandle(_module, handle, _method.Context, _method.DeclaringClass);
+            if (exact)
+                return ReferenceEquals(resolved, target);
             return resolved is not null && ReferenceEquals(_c.SharedDonor(resolved), target);
         }
         catch (Exception e) when (!Compilation.IsMustEscape(e))

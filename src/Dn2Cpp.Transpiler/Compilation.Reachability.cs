@@ -2475,6 +2475,15 @@ internal sealed partial class Compilation
 
     internal static string GvmBindingName(MethodInfo gvm) => "dn2cpp_gvm_bind_" + gvm.CppName;
 
+    // A shared caller can name an existing closed dispatcher. Require the
+    // exact method object: a signature-compatible dispatcher can still select
+    // different overrides, and a reflection-only row can strip receivers.
+    internal bool HasClosedGvmDispatcher(MethodInfo method) =>
+        !IsHotUpdate && !_hotUpdateBase && IsGvmCall(method) && !IsCanonicalMethod(method)
+        && !ContainsGenericVar(method.DeclaringClass) && !method.Context.MethodArgs.Any(ContainsGenericVar)
+        && _usedGvms.TryGetValue(method.CppName, out var dispatcher)
+        && dispatcher.CallSite && !dispatcher.Strips && ReferenceEquals(dispatcher.Gvm, method);
+
     /// <summary>Registers a used GVM instantiation and reaches each allocated type's
     /// override at its method args (mirrors <see cref="ReachUsedVirtual"/>).
     /// <paramref name="callSite"/> is false for a row no call site names, which
@@ -7355,8 +7364,8 @@ internal sealed partial class Compilation
                             // A generic virtual method has no vtable slot; its dispatch
                             // goes through a per-instantiation type-switch dispatcher whose
                             // override cases are reached here (see ReachUsedGvm).
-                            // A shared trial either binds a constrained call directly
-                            // or taints before dispatch, so it cannot consume a dispatcher.
+                            // Only real callers register dispatchers. A shared body may
+                            // reuse those exact entries directly or via a dictionary.
                             // A value-type constrained call reaches its direct body below.
                             if ((insn.OpCode == ILOpCode.Callvirt || insn.OpCode == ILOpCode.Ldvirtftn)
                                 && IsGvmCall(t) && !IsCanonicalMethod(m)

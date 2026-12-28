@@ -92,6 +92,9 @@ internal enum RgctxSlotKind
     /// <summary>Object containing a proven closed-instance delegate's
     /// ordinary entry address and the real method's independent identity.</summary>
     ClosedDelegateEntry,
+    /// <summary>Exact closed GVM dispatcher reached for this call's MethodSpec.
+    /// All instantiations using this slot must agree on the dispatcher ABI.</summary>
+    GvmDispatcher,
 }
 
 /// <summary>One runtime-generic-context slot of a canonical owner class: the

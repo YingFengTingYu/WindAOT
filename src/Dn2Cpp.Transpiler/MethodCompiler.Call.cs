@@ -2590,14 +2590,25 @@ internal sealed partial class MethodCompiler
             // (IOrderedEnumerable<T>.CreateOrderedEnumerable<TKey> behind
             // Enumerable.ThenBy) has no interface-table slot either — the plain
             // interface dispatch would index the slots array at its unassigned -1.
-            // A shared body's dispatcher name would carry placeholder-mangled
-            // method arguments and its case set is per-instantiation — always
-            // instantiation-dependent in this slice.
+            // A concrete MethodSpec is independent of the caller's canonical
+            // arguments. Otherwise pass the real dispatcher in the dictionary
+            // and keep each closed instantiation's complete receiver set.
+            string dispatcher = Compilation.GvmDispatchName(callee);
             if (SharedTrial)
-                ThrowSharedTaint("gvm", callee.DeclaringClass.FullName + "." + callee.Name);
+            {
+                if (_constrained is not null || !CallTokenResolvesTo(callee, exact: true))
+                    ThrowSharedTaint("gvm", callee.DeclaringClass.FullName + "." + callee.Name);
+                if (!_c.HasClosedGvmDispatcher(callee))
+                {
+                    if (!_c.CanUseGvmSlot(callee))
+                        ThrowSharedTaint("gvm", callee.DeclaringClass.FullName + "." + callee.Name);
+                    string slot = RgctxSlotAccess(RgctxSlotKind.GvmDispatcher, _callSiteToken, "gvm", callee.Name);
+                    dispatcher = $"(({FnPtrType(callee)})({slot}))";
+                }
+            }
             if (callee.DeclaringClass.IsInterface && callee.DeclaringClass.IntrinsicCppName is null)
                 NoteReferencedType(callee.DeclaringClass);
-            call = $"{Compilation.GvmDispatchName(callee)}({string.Join(", ", args)})";
+            call = $"{dispatcher}({string.Join(", ", args)})";
         }
         else if (isCallvirt && callee.DeclaringClass.IsInterface && callee.IsVirtual)
         {
