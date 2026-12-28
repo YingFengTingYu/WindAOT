@@ -14,6 +14,7 @@ internal static class DateTimeManagedBodyContract
         "System.DateTime" => name is "TryAddTicks" or "TryCreate" or ".ctor" or "GetDate"
             or "CreateUnchecked" or "get_InternalKind" or "get_UTicks" or "get_DaysToMonth365" or "get_DaysToMonth366"
             or "ToString" or "TryFormat" or "Parse" or "TryParse" or "ParseExact" or "TryParseExact"
+            or "GetDateTimeFormats" or "ToShortDateString" or "ToLongDateString" or "ToShortTimeString" or "ToLongTimeString"
             or "DaysToYear" or "TimeToTicks" or "ThrowTicksOutOfRange" or "ThrowMicrosecondOutOfRange",
         _ => false,
     };
@@ -149,31 +150,48 @@ internal static class DateTimeManagedBodyContract
         }
         switch (name)
         {
-            case "ToString" or "TryFormat":
+            case "GetDateTimeFormats":
             {
-                // CoreLib implements the provider-taking IConvertible, IFormattable,
-                // ISpanFormattable and IUtf8SpanFormattable slots on the native value.
-                attributes = MethodAttributes.Public | MethodAttributes.Final | MethodAttributes.Virtual
-                    | MethodAttributes.NewSlot | MethodAttributes.HideBySig;
-                if (name == "TryFormat")
-                    matched = Header(ref blob, true, 4) && Primitive(ref blob, PrimitiveTypeCode.Boolean)
-                        && FormatSpan(ref blob, reader, destination: true) && Int32Ref(ref blob)
-                        && FormatSpan(ref blob, reader, destination: false);
-                else
-                {
-                    var single = blob;
-                    if (Header(ref single, true, 1))
-                    {
-                        blob = single;
-                        matched = Primitive(ref blob, PrimitiveTypeCode.String);
-                    }
-                    else
-                        matched = Header(ref blob, true, 2) && Primitive(ref blob, PrimitiveTypeCode.String)
-                            && Primitive(ref blob, PrimitiveTypeCode.String);
-                }
-                matched = matched && FormatProvider(ref blob, reader);
+                attributes = MethodAttributes.Public | MethodAttributes.HideBySig;
+                if (!Byte(ref blob, 0x20) || !blob.TryReadCompressedInteger(out int count)
+                    || !Byte(ref blob, (byte)SignatureTypeCode.SZArray) || !Primitive(ref blob, PrimitiveTypeCode.String))
+                    return false;
+                if (count == 0) return blob.RemainingBytes == 0;
+                var first = blob;
+                if (count == 1 && Primitive(ref first, PrimitiveTypeCode.Char)) return first.RemainingBytes == 0;
+                matched = (count == 1 || count == 2 && Primitive(ref blob, PrimitiveTypeCode.Char))
+                    && FormatProvider(ref blob, reader);
                 break;
             }
+            case "ToShortDateString" or "ToLongDateString" or "ToShortTimeString" or "ToLongTimeString":
+                attributes = MethodAttributes.Public | MethodAttributes.HideBySig;
+                matched = Header(ref blob, true, 0) && Primitive(ref blob, PrimitiveTypeCode.String);
+                break;
+            case "ToString":
+            {
+                if (!Byte(ref blob, 0x20) || !blob.TryReadCompressedInteger(out int count)
+                    || !Primitive(ref blob, PrimitiveTypeCode.String)) return false;
+                attributes = MethodAttributes.Public | MethodAttributes.HideBySig;
+                if (count == 0)
+                {
+                    attributes |= MethodAttributes.Virtual;
+                    return blob.RemainingBytes == 0;
+                }
+                var single = blob;
+                if (count == 1 && Primitive(ref single, PrimitiveTypeCode.String))
+                    return single.RemainingBytes == 0;
+                attributes |= MethodAttributes.Final | MethodAttributes.Virtual | MethodAttributes.NewSlot;
+                matched = (count == 1 || count == 2 && Primitive(ref blob, PrimitiveTypeCode.String))
+                    && FormatProvider(ref blob, reader);
+                break;
+            }
+            case "TryFormat":
+                attributes = MethodAttributes.Public | MethodAttributes.Final | MethodAttributes.Virtual
+                    | MethodAttributes.NewSlot | MethodAttributes.HideBySig;
+                matched = Header(ref blob, true, 4) && Primitive(ref blob, PrimitiveTypeCode.Boolean)
+                    && FormatSpan(ref blob, reader, destination: true) && Int32Ref(ref blob)
+                    && FormatSpan(ref blob, reader, destination: false) && FormatProvider(ref blob, reader);
+                break;
             case "Parse" or "TryParse" or "ParseExact" or "TryParseExact":
                 attributes = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
                 return ParseSignature(reader, name, blob);

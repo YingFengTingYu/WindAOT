@@ -874,6 +874,16 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_nfi_invariant_info()");
                 Top = Top with { StaticType = sig.ReturnType };
                 return true;
+            case ("System.Globalization.CultureInfo", "get_UserDefaultLocaleName")
+                when Comp.UseWindowsDateData && _method.Module.AssemblyName == "System.Private.CoreLib"
+                    && _method.DeclaringClass.FullName == "System.Globalization.CultureData" && _method.Name == "InitUserOverride"
+                    && sig.ParameterTypes.Length == 0 && sig.ReturnType.IsString:
+            {
+                var query = Comp.ReachIntrinsicStaticMethod("System.Globalization.CultureInfo", "GetUserDefaultLocaleName",
+                    m => m.Module == _method.Module && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.IsString);
+                Push(StackKind.Ref, "Dn2CppString*", DirectCall(query, new List<string>()));
+                return true;
+            }
             case ("System.Globalization.CultureInfo", "get_CurrentCulture"):
                 Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_culture_current()");
                 Top = Top with { StaticType = sig.ReturnType };

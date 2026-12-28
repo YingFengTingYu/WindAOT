@@ -1721,9 +1721,6 @@ internal sealed partial class MethodCompiler
             if (nfiSignature.ParameterTypes.Length != 0)
             {
                 // DateTimeFormatInfo requests numeric data without user overrides.
-                // The managed date data is invariant, so its numeric data is
-                // exactly the fresh invariant payload. Never drop the operand or
-                // silently substitute it for a different culture.
                 if (handle.Kind != HandleKind.MethodDefinition || _method.Module.AssemblyName != "System.Private.CoreLib"
                     || nfiSignature.ParameterTypes is not [{ Class: { FullName: "System.Globalization.CultureData" } data }]
                     || data.Module != _method.Module
@@ -1732,6 +1729,16 @@ internal sealed partial class MethodCompiler
                     throw new NotSupportedException("Unsupported NumberFormatInfo constructor");
                 string value = Cast(Pop(), CppTypes.Of(nfiSignature.ParameterTypes[0]));
                 string check = DirectCall(invariant, new List<string> { value });
+                if (Comp.UseWindowsDateData && _method.DeclaringClass.FullName == "System.Globalization.DateTimeFormatInfo"
+                    && _method.Name == "get_DecimalSeparator"
+                    && Comp.ReachManagedMethod(data, "get_CultureName", static ps => ps.Length == 0)
+                        is { Signature.ReturnType.IsString: true } cultureName)
+                {
+                    string name = DirectCall(cultureName, [value]);
+                    Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*",
+                        $"({value} == nullptr || {check} ? dn2cpp_nfi_new() : dn2cpp_culture_number_format(dn2cpp_culture_new_name({name}, false)))");
+                    return;
+                }
                 Emit($"if ({value} != nullptr && !{check}) dn2cpp_throw_platform_not_supported(\"Non-invariant CultureData for NumberFormatInfo\");");
             }
             Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_nfi_new()");

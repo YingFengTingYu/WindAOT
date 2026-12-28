@@ -49,6 +49,11 @@ internal static class ILDietProtocol
         var hash = new StableHash();
         hash.AddText("ildiet-contract-v2");
         hash.AddText(request.Attr("copyAll") ?? "false");
+        if (request.Attr("targetOS") is { } target)
+        {
+            hash.AddText("targetOS");
+            hash.AddText(target);
+        }
         if (request.Attr("strippingLevel") is { } level && level != "high")
         {
             hash.AddText("strippingLevel");

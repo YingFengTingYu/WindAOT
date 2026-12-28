@@ -2884,7 +2884,7 @@ internal sealed partial class Compilation
                 if (CoreIntrinsics.IsConstFoldedGetterName(name)
                     && MethodDefParentTypeName(module, h) is { } declType
                     && ConstFoldedGetter(declType, name) is { } folded)
-                    return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded);
+                    return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded, UseWindowsDateData);
                 if (module.FeatureGuardValue(h) is { } guard)
                     return guard;
                 // Only an exact CoreLib definition grants this capability verdict;
@@ -2902,7 +2902,7 @@ internal sealed partial class Compilation
                 if (CoreIntrinsics.IsConstFoldedGetterName(name)
                     && MemberRefParentTypeName(module, h) is { } declType
                     && ConstFoldedGetter(declType, name) is { } folded)
-                    return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded);
+                    return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded, UseWindowsDateData);
                 if (FeatureGuardReferenceValue(module, reference, name) is { } guard)
                     return guard;
                 return name == "get_IsSupported" ? PlatformIsaGetterFold(module, handle) : null;

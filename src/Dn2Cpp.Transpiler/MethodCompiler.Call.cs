@@ -4763,6 +4763,14 @@ internal sealed partial class MethodCompiler
         if (c is { Kind: TypeKind.Class, Class: { IntrinsicCppName: not null, IsValueType: true } ivc })
         {
             var csig = ConstrainedCalleeSig(handle);
+            if (IsDateTime(c) && name == "ToString" && csig.ParameterTypes.Length == 0 && csig.ReturnType.IsString)
+            {
+                var method = _c.ReachIntrinsicMethod("System.DateTime", "ToString",
+                    static m => m.Signature.ParameterTypes.Length == 0 && CoreIntrinsics.IsDateTimeManagedBody(m));
+                _constrained = null;
+                EmitManagedCall(method, isCallvirt: false);
+                return true;
+            }
             // Provider-taking DateTime slots are CoreLib bodies on the runtime value.
             // Use the same closed implementation as ReachConstrainedImpl, with the
             // unboxed byref receiver already on the stack.

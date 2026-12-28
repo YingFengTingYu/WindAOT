@@ -29,6 +29,10 @@ internal static class ILDietPreprocessor
         text.Append("<ildiet version=\"2\" input=\"").Append(Escape(Path.GetFullPath(paths[0])))
             .Append("\" output=\"").Append(Escape(output))
             .Append("\" copyAll=\"").Append(options.HotupdateBase ? "true" : "false").Append('"');
+        // Optional platform-specific backend edges must follow the output
+        // target even if the compiler host uses a different operating system.
+        if (!string.IsNullOrEmpty(options.TargetOS))
+            text.Append(" targetOS=\"").Append(Escape(options.TargetOS)).Append('"');
         // High and Medium use the same member-level ILDiet policy. Only Low needs
         // the type-wide request and its verified framework membership.
         if (options.StrippingLevel.UsesTypeWideRetention())

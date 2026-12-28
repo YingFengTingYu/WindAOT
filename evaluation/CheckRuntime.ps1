@@ -12,7 +12,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing',
+        'StringSearch','NumberFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
@@ -884,7 +884,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -929,7 +929,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -990,6 +990,20 @@ $results = foreach ($name in $Cases) {
                 if (@($actual | Where-Object { $_ -eq "System.DateTime::$entry" }).Count -ne $overloads[$entry]) {
                     throw "Missing managed overloads of DateTime.$entry"
                 }
+            }
+        } elseif ($name -eq 'WindowsDateData') {
+            $expected = @('System.Globalization.CultureData::GetCultureData', 'System.Globalization.CultureData::GetCalendar',
+                'System.Globalization.CultureData::InitUserOverride', 'System.Globalization.CultureData::GetTimeFormatsCore',
+                'System.Globalization.CultureInfo::GetUserDefaultLocaleName',
+                'System.Globalization.CalendarData::NlsLoadCalendarDataFromSystem',
+                'System.DateTime::ToLongDateString','System.DateTime::ToLongTimeString',
+                'System.DateTime::ToShortDateString','System.DateTime::ToShortTimeString',
+                'System.Globalization.DateTimeFormatInfo::get_DecimalSeparator')
+            if ('System.Globalization.GlobalizationMode::LoadIcu' -in $actual) {
+                throw 'Windows calendar data retained ICU startup.'
+            }
+            if (@($actual | Where-Object { $_ -eq 'System.DateTime::GetDateTimeFormats' }).Count -ne 4) {
+                throw 'Missing managed overloads of DateTime.GetDateTimeFormats'
             }
         } elseif ($name -eq 'CultureCalendars') {
             $expected = @(

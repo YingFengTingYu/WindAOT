@@ -148,9 +148,13 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `CultureInfo.Calendar`、`CultureInfo.DateTimeFormat`、`Clone` 和 `ReadOnly` 执行 CoreLib 原有方法体。`DateTimeFormatInfo` 使用托管字段，运行库在每个文化对象上保留日历和日期格式引用。默认关联的日历与单独替换过的日历在复制时遵循各自的引用关系。
 
-`CultureCalendars` 检查这些方法保留的 IL、格式提供程序返回的对象、可写格式与只读副本、闰日和跨年周数。日期数据仍使用不变文化和公历，其他语言的日期格式与本地历法支持仍有限。
+`CultureCalendars` 检查这些方法保留的 IL、格式提供程序返回的对象、可写格式与只读副本、闰日和跨年周数。日历目前使用公历。
 
-`DateTime.ToString` 带 `IFormatProvider` 的两个重载，以及向 `Span<char>` 和 `Span<byte>` 写入的两个 `TryFormat` 重载复用 CoreLib 格式化方法。`DateFormatProviders` 覆盖直接调用、受泛型约束的接口调用、委托、多字节文本、缓冲区不足和非法格式。`BoxedDates` 另测装箱后的接口调用、复合格式与对象转换。编译器同时看到装箱和对应的接口调用时，才会为该接口保留日期格式化方法。字符和 UTF-8 缓冲区分别转交原始方法处理。命名文化通过 `Convert` 转换普通日期时继续使用现有的区域格式表。
+Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短日期、长日期、月份名称和用户覆盖设置。缺少所需 Windows 接口、指定不变模式、无法取得文化记录或默认使用非公历时沿用不变文化的日期数据。其他目标和未指定目标系统的导出也保留原有路径。ILDiet 和 C++ 后端使用同一目标系统设置。
+
+`WindowsDateData` 将对照程序的 `System.Globalization.UseNls` 设为 `true`，验证相同数据源下的日期、解析和格式提供程序。系统默认 ICU 与 NLS 的模式和名称可能不同，尤其是长日期。
+
+`DateTime.ToString`、长短日期和时间字符串、`GetDateTimeFormats` 以及向 `Span<char>` 和 `Span<byte>` 写入的 `TryFormat` 重载复用 CoreLib 格式化方法。`DateFormatProviders` 覆盖直接调用、受泛型约束的接口调用、委托、多字节文本、缓冲区不足和非法格式。`BoxedDates` 另测装箱后的接口调用、复合格式与对象转换。编译器同时看到装箱和对应的接口调用时，才会为该接口保留日期格式化方法。字符和 UTF-8 缓冲区分别转交原始方法处理。命名文化通过 `Convert` 转换普通日期时继续使用现有的区域格式表。
 
 `DateParsing` 校验 .NET 11 的 `DateTime.Parse`、`TryParse`、`ParseExact` 和 `TryParseExact` 共 20 个重载的托管方法体。用例覆盖字符串、字符切片、多个候选格式、泛型静态接口、自定义月份名称、UTC 往返和异常参数。`DateTimeOffset` 仍使用运行库的解析路径。
 

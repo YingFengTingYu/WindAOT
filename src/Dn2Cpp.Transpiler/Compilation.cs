@@ -7206,6 +7206,10 @@ internal sealed partial class Compilation
         // third-party assembly importing the same module still gets resolver-first
         // lazy binding, which is observable (notably a user "libc" resolver on Windows).
         string assembly = method.DeclaringClass.Module.AssemblyName;
+        // Match WindowsDateData's feature probe. An explicit direct binding
+        // above still wins, as it does for any other platform import.
+        if (UseWindowsDateData && assembly == "System.Private.CoreLib" && pinv.ModuleName == "kernel32.dll"
+            && CoreIntrinsics.CalendarImports.Contains(pinv.RawEntryPoint)) return false;
         bool framework = IsFrameworkAssemblyName(assembly)
             || assembly is "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp";
         return framework && (IsRuntimeProvidedPInvokeModule(pinv.ModuleName)

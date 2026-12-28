@@ -103,6 +103,7 @@ internal sealed class DietRequest
     internal long? WorkBudget;
     internal string Contract = "";
     internal string? FrameworkAssets;
+    internal string? TargetOS;
     internal readonly List<string> ReflectionRoots = new();
     internal readonly List<string> References = new();
     internal readonly List<string> LinkXml = new();
@@ -124,7 +125,7 @@ internal sealed class DietRequest
     {
         var root = Dn2Cpp.LinkXml.Parse(path);
         Check(root, "ildiet", "version", "input", "output", "copyAll", "workBudget", "strippingLevel",
-            "frameworkAssets");
+            "frameworkAssets", "targetOS");
         if (Required(root, "version") != "2")
             throw new NotSupportedException("unsupported ILDiet request version");
         var request = new DietRequest
@@ -135,6 +136,7 @@ internal sealed class DietRequest
             StrippingLevel = ParseStrippingLevel(root.Attr("strippingLevel") ?? "high"),
             Contract = ILDietProtocol.ContractDigest(root),
             FrameworkAssets = root.Attr("frameworkAssets"),
+            TargetOS = root.Attr("targetOS")?.ToLowerInvariant(),
             CopyAll = root.Attr("copyAll") switch
             {
                 null or "false" => false,

@@ -1473,35 +1473,6 @@ internal sealed partial class MethodCompiler
             { var a = Pop(); Push(StackKind.I8, "int64_t", $"dn2cpp_datetime_to_file_time_utc({DTVal(a)})"); return true; }
             case "ToFileTime" when ps.Length == 0:
             { var a = Pop(); Push(StackKind.I8, "int64_t", $"dn2cpp_datetime_to_file_time_utc(dn2cpp_datetime_to_universal({DTVal(a)}))"); return true; }
-            case "GetDateTimeFormats" when ps.Length == 0
-                || (ps.Length == 1 && (ps[0].Primitive == PrimitiveTypeCode.Char || IsFormatProvider(ps[0])))
-                || (ps.Length == 2 && ps[0].Primitive == PrimitiveTypeCode.Char && IsFormatProvider(ps[1])):
-            {
-                // Follow the existing DateTime formatter's invariant-culture policy.
-                if (ps.Length != 0 && IsFormatProvider(ps[^1])) Pop();
-                bool withFormat = ps.Length != 0 && ps[0].Primitive == PrimitiveTypeCode.Char;
-                string format = withFormat ? $"(int32_t)({Pop().Expr})" : "-1";
-                var value = Pop();
-                string arrayType = PreciseArrayTypeInfoExpr(sig.ReturnType.Element!);
-                Push(StackKind.Ref, "Dn2CppArrayRef*", $"dn2cpp_datetime_get_formats({DTVal(value)}, {format}, {arrayType})");
-                return true;
-            }
-            case "ToShortDateString" or "ToLongDateString" or "ToShortTimeString" or "ToLongTimeString" when ps.Length == 0:
-            {
-                string format = name switch { "ToShortDateString" => "d", "ToLongDateString" => "D", "ToShortTimeString" => "t", _ => "T" };
-                var a = Pop();
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_format({DTVal(a)}, {Literals.GetOrAdd(format)})");
-                return true;
-            }
-            case "ToString":
-            {
-                // Provider overloads and TryFormat use the CoreLib DateTimeFormat pipeline.
-                if (ps.Length == 0)
-                { var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_to_string({DTVal(a)})"); return true; }
-                if (ps is [{ IsString: true }]) // ToString(string format) -> invariant
-                { var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetime_format({DTVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                return false;
-            }
         }
 
         // Operators.
