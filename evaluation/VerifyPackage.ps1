@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Tool,
-    [string]$Source = (Split-Path $PSScriptRoot)
+    [string]$Source = (Split-Path $PSScriptRoot),
+    [switch]$RequireIlcScanner
 )
 $ErrorActionPreference = 'Stop'
 $folder = Split-Path (Resolve-Path -LiteralPath $Tool).ProviderPath
@@ -44,5 +45,8 @@ foreach ($file in Get-ChildItem -LiteralPath "$Source/src/WindAOT/templates" -Fi
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
         throw "Template mismatch at $($file.Name)"
     }
+}
+if ($RequireIlcScanner -or (Test-Path -LiteralPath "$folder/ilc")) {
+    & "$Source/evaluation/IlcObserver/Package-Scanner.ps1" -Verify "$folder/ilc"
 }
 Write-Host "PASS $checked native files and all project templates"

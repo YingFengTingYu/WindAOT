@@ -14,6 +14,7 @@ internal sealed class Arguments
     internal string? IlcResponse { get; private set; }
     internal string? IlcRoots { get; private set; }
     internal string? SaveIlcGraph { get; private set; }
+    internal bool ExternalIlc { get; private set; }
     internal bool UsesIlc => IlcGraph != null || IlcTool != null;
     internal bool Verbose { get; private set; }
     internal bool CompactConsole { get; private set; }
@@ -40,6 +41,7 @@ internal sealed class Arguments
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
+        --ilc-external                    Use a separate ILC scan process for comparison.
         --ilc-graph <directory>           Consume an existing verified .NET 11 ILC scan.
         --save-ilc-graph <new directory>  Keep the scanner files for exact replay.
         --ilc-scanner <ilc.dll>           Run the pinned scanner (auto-detected under ilc/).
@@ -74,6 +76,7 @@ internal sealed class Arguments
                 case "--check": result.Check = true; break;
                 case "--closure": result.Closure = true; break;
                 case "--no-ildiet": result.Trim = false; break;
+                case "--ilc-external": result.ExternalIlc = true; break;
                 case "--ilc-graph" when result.IlcGraph == null: result.IlcGraph = Path.GetFullPath(Next()); break;
                 case "--ilc-scanner" when result.IlcTool == null: result.IlcTool = Path.GetFullPath(Next()); break;
                 case "--save-ilc-graph" when result.SaveIlcGraph == null: result.SaveIlcGraph = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next())); break;
@@ -144,6 +147,8 @@ internal sealed class Arguments
             throw new ArgumentException("A response file or backend roots require the pinned ILC scanner.");
         if (result.SaveIlcGraph is { } saved && (result.IlcTool is null || Path.Exists(saved)))
             throw new ArgumentException("--save-ilc-graph requires a scanner and a new output directory.");
+        if (result.ExternalIlc && result.IlcTool == null)
+            throw new ArgumentException("--ilc-external requires an ILC scanner.");
         if (result.UsesIlc)
         {
             if (result.Target == "auto") result.Target = "x64";

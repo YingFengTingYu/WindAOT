@@ -268,11 +268,21 @@ Windows x64 的宿主可运行固定在 [.NET 11.0.1](https://github.com/dotnet/
 先准备对应提交的干净 runtime 源码、.NET 11 SDK、NativeAOT win-x64 引用包及构建依赖的 NuGet 缓存。下例中 `$runtimeSource` 指向 runtime 源码目录，`$cli` 指向已经发布的 `windaot.dll`，`$app` 是原始应用 DLL。每条命令使用新的输出目录。
 
 ```powershell
-./evaluation/IlcObserver/Build-Observer.ps1 -RuntimeSource $runtimeSource -Out artifacts/ilc -StageScanner
+./evaluation/IlcObserver/Build-Observer.ps1 -RuntimeSource $runtimeSource -Out artifacts/ilc -ManagedScannerOnly
 $scanner = (Resolve-Path artifacts/ilc/scan/ilc.dll).Path
 dotnet $cli $app --ilc-scanner $scanner --save-ilc-graph artifacts/scan --closure -o artifacts/native
 dotnet $cli $app --ilc-graph artifacts/scan --closure -o artifacts/replay
 ./evaluation/CheckIlcFrontend.ps1 -Tool $cli -IlcScanner $scanner -Out artifacts/front-end
+```
+
+`-ManagedScannerOnly` 使用官方 AnyCPU 项目。在 PowerShell 7.2 或更高版本中构建时，准备 `System.CommandLine` 2.0.12 和与 SDK 配套的 `Microsoft.NET.ILLink.Tasks` 缓存。扫描工具不需要宿主平台的原生 JIT 接口库。托管的 `ILCompiler.RyuJit.dll` 提供生成器类型。需要比较最终机器码时，在 Windows x64 使用 `-StageScanner` 和相应的原生 ILCompiler 包。
+
+将托管扫描器随工具发布时，指定上一步生成的 `scan` 绝对路径。发布脚本会核对版本、文件清单、SHA-256 和固定源码的第三方声明。部署时保留 `ilc/` 及其 `notices/` 子目录。实际扫描仍需目标平台的 NativeAOT 参考程序集。
+
+```powershell
+$scanDir = (Resolve-Path artifacts/ilc/scan).Path
+dotnet publish src/WindAOT -c Release -o artifacts/with-ilc "-p:WindAOTIlcScannerDir=$scanDir"
+./evaluation/VerifyPackage.ps1 -Tool artifacts/with-ilc/windaot.dll -RequireIlcScanner
 ```
 
 若 `windaot.dll` 同级的 `ilc/` 中有这套完整的扫描器，Windows x64 会自动选择它。也可用 `--ilc-rsp` 提供同应用官方发布的响应文件，保留项目特有的开关和描述符。导入原始应用、本地依赖和框架引用时核对映像，拒绝与输入程序集不符的响应文件。扫描仅写入本次临时目录，不复用原响应文件中的输出位置。已有图的回放不再运行 ILC，也不能另行附加根。没有附带扫描器且未指定图的构建仍可运行原有前端。x86、ARM32 和大端目标暂时沿用原有前端，不能重用 x64 扫描结果。

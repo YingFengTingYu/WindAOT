@@ -94,11 +94,13 @@ internal static class Program
             {
                 // Enum is a C++ runtime contract. Do not turn its implicit
                 // metadata requirement into a NativeAOT all-members root.
+                IlcScanGraph? live = null;
                 if (options.IlcTool is { } scanner)
                     scan = IlcScanner.Run(inputs, scanner, options.IlcResponse, temp, options.Target,
-                        options.Jobs, options.Verbose, options.ReflectionRoots.Skip(1).ToArray(), extra);
+                        options.Jobs, out live, options.ExternalIlc, options.SaveIlcGraph != null,
+                        options.Verbose, options.ReflectionRoots.Skip(1).ToArray(), extra);
                 pending?.Clear();
-                int status = Transpile(job with { IlcScanDirectory = scan }, temp, options);
+                int status = Transpile(job with { IlcScanDirectory = live == null ? scan : null, IlcGraph = live }, temp, options);
                 if (status != 0) return status;
                 inputs.Verify();
                 if (pending is not { Count: > 0 }) break;

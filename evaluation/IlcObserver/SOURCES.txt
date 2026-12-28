@@ -1,0 +1,19 @@
+WindAOT host-side NativeAOT IL scanner
+
+The ILCompiler assemblies are built from dotnet/runtime v11.0.1, revision
+ee358105ac01d75539f3b08a5afd8230664af4ff, under the MIT license.
+https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot
+
+WindAOT's evaluation/IlcObserver/Build-Observer.ps1 adds dependency graph
+export and backend roots to the managed compiler in an isolated build.
+The adjacent build.json records compiler, overlay and staged file hashes.
+ILCompiler.RyuJit.dll provides managed builder types. The scan-only bundle
+contains no native JIT or target runtime.
+
+System.CommandLine 2.0.12 is distributed under the MIT license.
+Copyright (c) Microsoft Corporation. All rights reserved.
+https://www.nuget.org/packages/System.CommandLine/2.0.12
+https://github.com/dotnet/dotnet/tree/95017c711e6afc1085133d440e42b4bd78155701/src/command-line-api
+
+The MIT permission and warranty terms in LICENSE.TXT apply to these
+components. THIRD-PARTY-NOTICES.TXT matches the pinned .NET runtime source.

@@ -209,14 +209,14 @@ public static class TranspileDriver
                 ResolvedLoadSet = loadSet,
                 BclResourceDirectory = BclResourceDirectory(paths),
             };
-            if (options.IlcScanDirectory != null)
+            if (options.IlcGraph != null || options.IlcScanDirectory != null)
             {
-                var graph = IlcScanGraph.Load(options.IlcScanDirectory, options.References.Prepend(input));
+                var graph = options.IlcGraph ?? IlcScanGraph.Load(options.IlcScanDirectory!, options.References.Prepend(input));
                 if (graph.TargetOS != "Windows" || graph.TargetArchitecture != "X64" || !OperatingSystem.IsWindows())
                     throw new InvalidDataException("Expected a Windows x64 ILC scan on a Windows conversion host.");
                 options = options with { IlcGraph = graph, UseILDiet = false, ILDietOutput = null };
                 Console.WriteLine($"ILC: {graph.NodeCount} graph rows, {graph.IndexedCount} application rows, "
-                    + $"{graph.RootCount} roots. Original assembly identities retained.");
+                    + $"{graph.Tracking} tracking. Original assembly identities retained.");
             }
             if (options.UseILDiet && options.IsaSurfaceDump is null)
             {

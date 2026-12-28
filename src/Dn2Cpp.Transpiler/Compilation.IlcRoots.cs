@@ -243,8 +243,10 @@ internal sealed partial class Compilation
         var summary = new
         {
             schema = 1, frontend = "ilc", runtime = IlcScanGraph.RuntimeRevision,
-            graph.TargetOS, graph.TargetArchitecture, graph.Tracking, graph.NodeCount, graph.EdgeCount,
-            graph.RootCount, graph.IndexedCount, graph.BackendRootsSha256, graph.Features,
+            graph.TargetOS, graph.TargetArchitecture, graph.Tracking, graph.InProcess, graph.NodeCount,
+            edgeCount = graph.Tracking == "marked" ? null : (long?)graph.EdgeCount,
+            rootCount = graph.Tracking == "marked" ? null : (int?)graph.RootCount,
+            graph.IndexedCount, graph.BackendRootsSha256, graph.Features,
             applicationModules = _ilcModules.Count, originalTokens = true, ilDiet = false,
             exact, canonical = shared, backend = extra, reflectionMethods = _ilcInvoke.Count,
             decisions = _ilcDecisions.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary()

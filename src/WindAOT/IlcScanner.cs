@@ -12,7 +12,7 @@ namespace WindAOT;
 
 /// <summary>Run the pinned NativeAOT scanner on the original application images.
 /// The response file is data, never a command or a source of executable paths.</summary>
-internal static class IlcScanner
+internal static partial class IlcScanner
 {
     private const string Revision = "ee358105ac01d75539f3b08a5afd8230664af4ff";
     private const string Version = "11.0.1";
@@ -20,14 +20,17 @@ internal static class IlcScanner
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
 
     internal static string Run(Inputs inputs, string scannerPath, string? responseFile, string workDirectory,
-        string target, int jobs, bool verbose = false, IReadOnlyList<string>? reflectionRoots = null,
+        string target, int jobs, out Dn2Cpp.IlcScanGraph? live, bool external, bool capture,
+        bool verbose = false, IReadOnlyList<string>? reflectionRoots = null,
         string? backendRoots = null)
     {
         if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64 || target != "x64")
             throw new NotSupportedException("This ILC scan requires a Windows x64 host and --target x64.");
         if (jobs <= 0) throw new ArgumentOutOfRangeException(nameof(jobs));
         string scanner = Local(scannerPath);
-        try { CheckScanner(scanner, backendRoots != null); }
+        live = null;
+        bool supportsLive;
+        try { supportsLive = CheckScanner(scanner, backendRoots != null); }
         catch (Exception e) when (e is JsonException or FormatException)
         {
             throw new InvalidDataException("Invalid ILC tool manifest.", e);
@@ -61,6 +64,14 @@ internal static class IlcScanner
             info.ArgumentList.Add(feedback);
         }
         info.ArgumentList.Add("@" + plan);
+        if (supportsLive && !external)
+        {
+            var arguments = info.ArgumentList.Skip(4).ToArray();
+            live = ScanInProcess(inputs, scanner, arguments, capture ? result : null, feedbackHash);
+            inputs.Verify();
+            return result;
+        }
+        Console.WriteLine("ILC: external scan session");
         info.Environment["DOTNET_PROCESSOR_COUNT"] = jobs.ToString(System.Globalization.CultureInfo.InvariantCulture);
         info.Environment["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1";
         info.Environment["TEMP"] = info.Environment["TMP"] = run;
@@ -130,7 +141,7 @@ internal static class IlcScanner
 
     // The CLI selects a trusted installation. Its manifest pins the host-side
     // compiler and companions, not the application or its framework references.
-    private static void CheckScanner(string scanner, bool backendRoots)
+    private static bool CheckScanner(string scanner, bool backendRoots)
     {
         string dir = Path.GetDirectoryName(scanner)!;
         if (!Names.Equals(Path.GetFileName(scanner), "ilc.dll"))
@@ -149,6 +160,9 @@ internal static class IlcScanner
             "ILCompiler.DependencyAnalysisFramework.dll", "ILCompiler.RyuJit.dll", "ILCompiler.Diagnostics.dll",
             "ILCompiler.MetadataTransform.dll", "System.CommandLine.dll"
         };
+        bool live = root.TryGetProperty("liveSchema", out var contract) && contract.GetInt32() == 1;
+        if (live)
+            required.Add("WindAOT.IlcContracts.dll");
         foreach (string path in Directory.EnumerateFiles(dir, "*.dll"))
             required.Add(Path.GetFileName(path));
         foreach (var file in files.EnumerateObject())
@@ -160,6 +174,7 @@ internal static class IlcScanner
         }
         if (required.Count != 0)
             throw new InvalidDataException("Incomplete ILC installation: " + string.Join(", ", required));
+        return live;
     }
 
     internal static string Prepare(Inputs inputs, string? responseFile, string run, int jobs, IReadOnlyList<string> reflectionRoots)

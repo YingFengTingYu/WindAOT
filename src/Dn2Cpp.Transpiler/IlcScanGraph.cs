@@ -16,7 +16,7 @@ namespace Dn2Cpp;
 /// by the caller. The NativeAOT framework and synthetic backend nodes do not
 /// identify methods in the target framework used by the C++ backend.
 /// </summary>
-internal sealed class IlcScanGraph
+internal sealed partial class IlcScanGraph
 {
     internal const string RuntimeRevision = "ee358105ac01d75539f3b08a5afd8230664af4ff";
 
@@ -24,6 +24,8 @@ internal sealed class IlcScanGraph
         int Token, string Definition, string Owner, string Name, string Arguments, string Signature,
         string Flags, string Header, int Arity)
     {
+        internal WindAOT.ILC.ScanNode? Live { get; init; }
+
         internal bool HasFlag(string flag)
         {
             foreach (var range in Flags.AsSpan().Split(','))
@@ -46,7 +48,7 @@ internal sealed class IlcScanGraph
     internal string ApplicationHash(Guid mvid) => _apps[mvid].Hash;
     internal IEnumerable<Guid> ApplicationMvids => _apps.Keys;
     internal string? BackendRootsSha256 { get; }
-    internal string Tracking { get; }
+    internal string Tracking { get; private set; }
     internal string TargetOS { get; }
     internal string TargetArchitecture { get; }
     internal IReadOnlyDictionary<string, bool> Features { get; }

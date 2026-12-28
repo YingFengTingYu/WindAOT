@@ -64,17 +64,19 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
         return entry;
     }
 
-    private string Definition(EcmaType type)
+    private string Definition(EcmaType type) => Definition(type, _definitions);
+
+    internal static string Definition(EcmaType type, Dictionary<EcmaType, string> definitions)
     {
-        if (_definitions.TryGetValue(type, out var definition))
+        if (definitions.TryGetValue(type, out var definition))
             return definition;
         var md = type.MetadataReader;
         var row = md.GetTypeDefinition(type.Handle);
         string name = md.GetString(row.Name);
         string ns = md.GetString(row.Namespace);
         definition = type.ContainingType is EcmaType parent
-            ? Definition(parent) + "+" + name : ns.Length == 0 ? name : ns + "." + name;
-        _definitions.Add(type, definition);
+            ? Definition(parent, definitions) + "+" + name : ns.Length == 0 ? name : ns + "." + name;
+        definitions.Add(type, definition);
         return definition;
     }
 
@@ -129,7 +131,19 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
         return s.Append(')').ToString();
     }
 
-    private static string Flag(string flags, string tag) => flags.Length == 0 ? tag : flags + "," + tag;
+    internal static string Flag(string flags, string tag) => flags.Length == 0 ? tag : flags + "," + tag;
+
+    internal static string MethodFlags(SRM.MethodDefinition row, string flags)
+    {
+        if (row.RelativeVirtualAddress == 0) flags = Flag(flags, "no-il");
+        if ((row.Attributes & System.Reflection.MethodAttributes.Abstract) != 0 && !flags.Contains("abstract", StringComparison.Ordinal))
+            flags = Flag(flags, "abstract");
+        if ((row.Attributes & System.Reflection.MethodAttributes.PinvokeImpl) != 0) flags = Flag(flags, "pinvoke");
+        return flags;
+    }
+
+    internal static string FieldFlags(EcmaField field, string flags) =>
+        field.HasEmbeddedSignatureData ? Flag(flags, HasVolatileModifier(field) ? "volatile" : "embedded-signature") : flags;
 
     // Check only leading custom modifiers on the field. Do not resolve new
     // assembly references or mistake a modifier on a nested type for this one.
@@ -181,10 +195,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
                 token = MetadataTokens.GetToken(m.Handle);
                 var md = m.Module.MetadataReader;
                 var row = md.GetMethodDefinition(m.Handle);
-                if (row.RelativeVirtualAddress == 0) flags = Flag(flags, "no-il");
-                if ((row.Attributes & System.Reflection.MethodAttributes.Abstract) != 0 && !flags.Contains("abstract", StringComparison.Ordinal))
-                    flags = Flag(flags, "abstract");
-                if ((row.Attributes & System.Reflection.MethodAttributes.PinvokeImpl) != 0) flags = Flag(flags, "pinvoke");
+                flags = MethodFlags(row, flags);
                 try
                 {
                     header = "0x" + md.GetBlobReader(row.Signature).ReadByte().ToString("x2");
@@ -218,8 +229,7 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
                 try
                 {
                     signature = TypeName(f.FieldType);
-                    if (f.HasEmbeddedSignatureData)
-                        flags = Flag(flags, HasVolatileModifier(f) ? "volatile" : "embedded-signature");
+                    flags = FieldFlags(f, flags);
                 }
                 catch (Exception ex) when (ex is TypeSystemException or BadImageFormatException)
                 {
@@ -262,85 +272,92 @@ internal sealed class NodeIdentities : IDependencyAnalyzerLogNodeVisitor<NodeFac
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_method")]
     private static extern ref MethodDesc GvmMethod(GenericVirtualMethodImplNode node);
 
-    private string BodyFlags(IMethodBodyNode body)
-    {
-        string flags = body.Method.IsSharedByGenericInstantiations ? "shared" : "";
-        if (body is ScannedMethodNode { Exception: { } error })
-            flags = Flag(flags, "scan-exception=" + error.GetType().Name);
-        if (_final && _factory.ObjectInterner.GetDeduplicatedSymbol(_factory, body) != body)
-            flags = Flag(flags, "folded");
-        return flags;
-    }
+    // Classify once for both consumers. This value only borrows descriptors.
+    // Defer all label, flag and member-name formatting until after selection.
+    internal readonly record struct Identity(string Role, TypeDesc Owner = null, MethodDesc Method = null,
+        FieldDesc Field = null, int Token = 0, EcmaModule Module = null);
 
-    private void DictionaryOwner(string label, string kind, string role, TypeSystemEntity owner, string flags = "")
+    private static Identity DictionaryOwner(string role, TypeSystemEntity owner) =>
+        new(role, owner as TypeDesc, owner as MethodDesc);
+
+    internal static Identity Classify(Node node) => node switch
     {
-        Row(label, kind, role, owner as TypeDesc, method: owner as MethodDesc, flags: flags);
+        IMethodBodyNode b => new("body", Method: b.Method),
+        ShadowMethodNode s => new("shadow", Method: s.Method),
+        MethodGenericDictionaryNode d => new("method-dictionary", Method: d.OwningMethod),
+        GenericMethodsHashtableEntryNode g => new("method-lookup", Method: g.Method),
+        ExactMethodInstantiationsEntryNode m => new("exact-method-lookup", Method: m.Method),
+        RuntimeMethodHandleNode m => new("method-handle", Method: m.Method),
+        VirtualMethodUseNode v => new("virtual-use", Method: v.Method),
+        GVMDependenciesNode g => new("gvm-use", Method: GvmMethod(g)),
+        GenericVirtualMethodImplNode g => new("gvm-implementation", Method: GvmMethod(g)),
+        TypeGVMEntriesNode g => new("gvm-owner", g.AssociatedType),
+        DispatchCellNode d => new("dispatch-cell", Method: d.TargetMethod),
+        InterfaceUseNode i => new("interface-use", i.Type),
+        VTableSliceNode t => new("vtable-slice", t.Type),
+        NativeLayoutMethodEntryVertexNode n => new("method-layout-entry", Method: n.Method),
+        DictionaryLayoutNode d => DictionaryOwner("dictionary-layout", d.OwningMethodOrType),
+        ReadyToRunGenericHelperNode h => DictionaryOwner("generic-helper", h.DictionaryOwner),
+        MethodMetadataNode m => new("method-metadata", Method: m.Method),
+        ReflectedMethodNode m => new("reflectable-method", Method: m.Method),
+        FieldMetadataNode f => new("field-metadata", Field: f.Field),
+        ReflectedFieldNode f => new("reflectable-field", Field: f.Field),
+        NotReadOnlyFieldNode f => new("field-not-readonly", Field: f.Field),
+        FieldRvaDataNode f => new("field-rva", Field: f.Field),
+        MethodParameterMetadataNode p => new("parameter-metadata",
+            Token: MetadataTokens.GetToken(p.Parameter.ParameterHandle), Module: p.Parameter.Module),
+        CustomAttributeMetadataNode a => new("attribute-metadata",
+            Token: MetadataTokens.GetToken(a.CustomAttribute.CustomAttributeHandle), Module: a.CustomAttribute.Module),
+        PropertyMetadataNode p => new("property-metadata", p.Property.OwningType,
+            Token: MetadataTokens.GetToken(p.Property.Handle)),
+        EventMetadataNode e => new("event-metadata", e.Event.OwningType,
+            Token: MetadataTokens.GetToken(e.Event.Handle)),
+        TypeGenericDictionaryNode d => new("type-dictionary", d.OwningType),
+        GenericStaticBaseInfoNode s => new("generic-statics", s.Type),
+        GCStaticsNode s => new("gc-statics", s.Type),
+        NonGCStaticsNode s => new("non-gc-statics", s.Type),
+        TypeThreadStaticIndexNode s => new("thread-statics", s.Type),
+        TypeMetadataNode t => new("type-metadata", t.Type),
+        ReflectedTypeNode t => new("reflectable-type", t.Type),
+        IEETypeNode t => new(node is ConstructedEETypeNode ? "constructed" : "type", t.Type),
+        IMethodNode m => new("method-symbol", Method: m.Method),
+        _ => new("")
+    };
+
+    internal static string NodeFlags(Node node, NodeFactory factory, bool final)
+    {
+        switch (node)
+        {
+            case IMethodBodyNode body:
+                string flags = body.Method.IsSharedByGenericInstantiations ? "shared" : "";
+                if (body is ScannedMethodNode { Exception: { } error })
+                    flags = Flag(flags, "scan-exception=" + error.GetType().Name);
+                if (final && factory.ObjectInterner.GetDeduplicatedSymbol(factory, body) != body)
+                    flags = Flag(flags, "folded");
+                return flags;
+            case ShadowMethodNode s:
+                return s is ShadowConcreteMethodNode ? "concrete" : "nonconcrete";
+            case ReadyToRunGenericHelperNode h:
+                return h.Id + (factory.MarkingComplete && h.HandlesInvalidEntries(factory) ? ",invalid-entries" : "");
+            case MethodMetadataNode m:
+                return m.HasConditionalStaticDependencies ? "" : "minimal";
+            default:
+                return "";
+        }
     }
 
     public void VisitNode(Node node)
     {
         string label = Label(node);
-        string k = node.GetType().Name;
-        switch (node)
+        var entry = Classify(node);
+        string name = node switch
         {
-            case IMethodBodyNode b: Row(label, k, "body", method: b.Method, flags: BodyFlags(b)); break;
-            case ShadowMethodNode s:
-                Row(label, k, "shadow", method: s.Method,
-                    flags: s is ShadowConcreteMethodNode ? "concrete" : "nonconcrete");
-                break;
-            case MethodGenericDictionaryNode d: Row(label, k, "method-dictionary", method: d.OwningMethod); break;
-            case GenericMethodsHashtableEntryNode g: Row(label, k, "method-lookup", method: g.Method); break;
-            case ExactMethodInstantiationsEntryNode m: Row(label, k, "exact-method-lookup", method: m.Method); break;
-            case RuntimeMethodHandleNode m: Row(label, k, "method-handle", method: m.Method); break;
-            case VirtualMethodUseNode v: Row(label, k, "virtual-use", method: v.Method); break;
-            case GVMDependenciesNode g: Row(label, k, "gvm-use", method: GvmMethod(g)); break;
-            case GenericVirtualMethodImplNode g: Row(label, k, "gvm-implementation", method: GvmMethod(g)); break;
-            case TypeGVMEntriesNode g: Row(label, k, "gvm-owner", g.AssociatedType); break;
-            case DispatchCellNode d: Row(label, k, "dispatch-cell", method: d.TargetMethod); break;
-            case InterfaceUseNode i: Row(label, k, "interface-use", i.Type); break;
-            case VTableSliceNode t: Row(label, k, "vtable-slice", t.Type); break;
-            case NativeLayoutMethodEntryVertexNode n: Row(label, k, "method-layout-entry", method: n.Method); break;
-            case DictionaryLayoutNode d: DictionaryOwner(label, k, "dictionary-layout", d.OwningMethodOrType); break;
-            case ReadyToRunGenericHelperNode h:
-                DictionaryOwner(label, k, "generic-helper", h.DictionaryOwner,
-                    h.Id + (_factory.MarkingComplete && h.HandlesInvalidEntries(_factory) ? ",invalid-entries" : ""));
-                break;
-            case MethodMetadataNode m:
-                Row(label, k, "method-metadata", method: m.Method,
-                    flags: m.HasConditionalStaticDependencies ? "" : "minimal");
-                break;
-            case ReflectedMethodNode m: Row(label, k, "reflectable-method", method: m.Method); break;
-            case FieldMetadataNode f: Row(label, k, "field-metadata", field: f.Field); break;
-            case ReflectedFieldNode f: Row(label, k, "reflectable-field", field: f.Field); break;
-            case NotReadOnlyFieldNode f: Row(label, k, "field-not-readonly", field: f.Field); break;
-            case FieldRvaDataNode f: Row(label, k, "field-rva", field: f.Field); break;
-            case MethodParameterMetadataNode p:
-                Row(label, k, "parameter-metadata", module: p.Parameter.Module,
-                    token: MetadataTokens.GetToken(p.Parameter.ParameterHandle));
-                break;
-            case CustomAttributeMetadataNode a:
-                Row(label, k, "attribute-metadata", module: a.CustomAttribute.Module,
-                    token: MetadataTokens.GetToken(a.CustomAttribute.CustomAttributeHandle));
-                break;
-            case PropertyMetadataNode p:
-                Row(label, k, "property-metadata", p.Property.OwningType,
-                    token: MetadataTokens.GetToken(p.Property.Handle), name: p.Property.Name);
-                break;
-            case EventMetadataNode e:
-                Row(label, k, "event-metadata", e.Event.OwningType,
-                    token: MetadataTokens.GetToken(e.Event.Handle), name: e.Event.Name);
-                break;
-            case TypeGenericDictionaryNode d: Row(label, k, "type-dictionary", d.OwningType); break;
-            case GenericStaticBaseInfoNode s: Row(label, k, "generic-statics", s.Type); break;
-            case GCStaticsNode s: Row(label, k, "gc-statics", s.Type); break;
-            case NonGCStaticsNode s: Row(label, k, "non-gc-statics", s.Type); break;
-            case TypeThreadStaticIndexNode s: Row(label, k, "thread-statics", s.Type); break;
-            case TypeMetadataNode t: Row(label, k, "type-metadata", t.Type); break;
-            case ReflectedTypeNode t: Row(label, k, "reflectable-type", t.Type); break;
-            case IEETypeNode t: Row(label, k, node is ConstructedEETypeNode ? "constructed" : "type", t.Type); break;
-            case IMethodNode m: Row(label, k, "method-symbol", method: m.Method); break;
-            default: Row(label, k); break;
-        }
+            PropertyMetadataNode p => p.Property.Name,
+            EventMetadataNode e => e.Event.Name,
+            _ => ""
+        };
+        Row(label, node.GetType().Name, entry.Role, entry.Owner, entry.Method, entry.Field,
+            entry.Token, name, NodeFlags(node, _factory, _final), module: entry.Module);
     }
 
     // Mirror TypeMetadataMapNode, ReflectionFieldMapNode, ReflectionInvokeMapNode

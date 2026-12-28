@@ -31,4 +31,13 @@
   <Target Name="PackageNativeSources" AfterTargets="Publish">
     <ZipDirectory SourceDirectory="$(TargetDir)native" DestinationFile="$(PublishDir)windaot-runtime.zip" Overwrite="true" />
   </Target>
+  <Target Name="PackageIlcScanner" AfterTargets="Publish" Condition="'$(WindAOTIlcScannerDir)' != ''">
+    <PropertyGroup>
+      <_ScannerPwsh>pwsh</_ScannerPwsh>
+      <_ScannerPwsh Condition="'$(OS)' == 'Windows_NT' and Exists('$(ProgramW6432)/PowerShell/7/pwsh.exe')">$(ProgramW6432)/PowerShell/7/pwsh.exe</_ScannerPwsh>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="&quot;$(_ScannerPwsh)&quot; -NoLogo -NoProfile -NonInteractive -File ../../evaluation/IlcObserver/Package-Scanner.ps1 -Publish"
+          EnvironmentVariables="WindAOTScanSource=$(WindAOTIlcScannerDir);WindAOTToolDir=$(PublishDir);WindAOTPackageCache=$(NuGetPackageRoot)" />
+  </Target>
 </Project>
