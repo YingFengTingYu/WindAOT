@@ -1192,6 +1192,11 @@ internal sealed partial class CppEmitter
             bool Eligible(ClassInfo c) => !c.IsEnum
                 && !_e._emit.Contains(c)
                 && !topo.Contains(c)
+                // Native prefixes can be visited during a sharing trial, for
+                // example TaskCompletionSource<Nullable<__Canon>>. That owner
+                // supplies a layout only. Its closed dictionary entries supply
+                // the actual identities, just as for ordinary managed classes.
+                && !_e.SkipsCanonicalMetadata(c)
                 // Runtime handles already supply identity. Bound handles receive
                 // full metadata through the class-major pass, never a minimal const TI.
                 && CoreIntrinsics.RuntimeTypeInfoSymbol(c) is null

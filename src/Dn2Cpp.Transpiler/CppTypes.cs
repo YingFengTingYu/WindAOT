@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using UnmanagedType = System.Runtime.InteropServices.UnmanagedType;
 
 namespace Dn2Cpp;
 
@@ -19,8 +20,8 @@ internal static class CppTypes
     internal static bool IsCallbackField(TypeDesc t) =>
         t is { Kind: TypeKind.Class, Class.IsDelegate: true } && IsBlittableCallbackDelegate(t);
 
-    internal static bool IsInlineWideString(FieldInfo f) =>
-        f.Type.IsString && f.DeclaringClass.LayoutCharSetUnicode &&
+    internal static bool IsInlineString(FieldInfo f) =>
+        f.Type.IsString &&
         f.MarshalAs == System.Runtime.InteropServices.UnmanagedType.ByValTStr &&
         f.MarshalSizeConst is > 0 and <= int.MaxValue / 2;
 
@@ -41,6 +42,16 @@ internal static class CppTypes
     }
     internal static bool IsWaitHandle(TypeDesc t) => t.Kind == TypeKind.Class &&
         t.Class is { Module.AssemblyName: "System.Private.CoreLib", FullName: "Microsoft.Win32.SafeHandles.SafeWaitHandle" };
+
+    internal static bool IsGuidPointerArgument(TypeDesc type, System.Runtime.InteropServices.UnmanagedType? descriptor) =>
+        descriptor == System.Runtime.InteropServices.UnmanagedType.LPStruct
+        && type.Class is { FullName: "System.Guid", Module.AssemblyName: "System.Private.CoreLib" }
+        && IsBlittableStruct(type);
+
+    internal static string? ByRefBoolStorage(TypeDesc type, System.Runtime.InteropServices.UnmanagedType? descriptor) =>
+        type is { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean } }
+            ? descriptor is { } value ? BoolMarshalCType(value) : "int32_t"
+            : null;
 
     public static string Of(TypeDesc t) => t.Kind switch
     {
@@ -252,6 +263,8 @@ internal static class CppTypes
     public static string? PInvokeNativeType(TypeDesc t, bool isReturn = false, bool charUnicode = false,
         System.Runtime.InteropServices.UnmanagedType? marshalAs = null)
     {
+        if (!isReturn && ByRefBoolStorage(t, marshalAs) is { } boolean)
+            return boolean + "*";
         // An explicit [MarshalAs(UnmanagedType.*)] overrides the native width / shape for
         // this parameter or return, taking precedence over the type + CharSet
         // default below. Only the supported subset yields a non-null type; any other
@@ -261,6 +274,8 @@ internal static class CppTypes
 
         if (isReturn ? IsOwnedHandle(t) : IsBorrowedHandle(t))
             return "intptr_t";
+        if (!isReturn && IsSequentialClassArgument(t))
+            return MarshalStructName(t.Class!) + "*";
 
         return t.IsString ? "void*"
         // A string[] -> char** / char16_t**: an array of pointers, each to a
@@ -365,13 +380,17 @@ internal static class CppTypes
         if (t is { Kind: TypeKind.Pointer, IsFunctionPointer: true }
             && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr)
             return "void*";
+        if (!isReturn && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr && IsBlittableCallbackDelegate(t))
+            return "void*";
+        if (!isReturn && IsGuidPointerArgument(t, u))
+            return t.Class!.CppStructName + "*";
         if (t.IsString && u is System.Runtime.InteropServices.UnmanagedType.LPStr
             or System.Runtime.InteropServices.UnmanagedType.LPUTF8Str
             or System.Runtime.InteropServices.UnmanagedType.LPWStr)
             return "void*";
         if (!isReturn && t.Kind == TypeKind.SZArray
             && u == System.Runtime.InteropServices.UnmanagedType.LPArray
-            && NativeAbiType(t.Element!) is not null)
+            && (NativeAbiType(t.Element!) is not null || IsBlittableStruct(t.Element!)))
             return "void*";
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)
             return BoolMarshalCType(u);
@@ -473,6 +492,12 @@ internal static class CppTypes
         {
             if (f.IsStatic || f.IsLiteral)
                 continue;
+            // Win32 DECIMAL has the flags, high word and low 64 bits at the
+            // same offsets as Dn2CppDecimal, including when overlaid in a union.
+            if (OperatingSystem.IsWindows() && f.MarshalAs == default
+                && f.Type.Class is { FullName: "System.Decimal", Module.AssemblyName: "System.Private.CoreLib" }
+                && Of(f.Type) == "Dn2CppDecimal")
+                continue;
             // A Unicode struct's char storage is its native WCHAR storage.
             // This includes the compiler's nested fixed char buffer type.
             if (cls.LayoutCharSetUnicode && f.MarshalAs == default &&
@@ -545,21 +570,21 @@ internal static class CppTypes
     /// confirmed <see cref="IsByValArrayField"/>.</summary>
     public static bool ByValArrayRepIsI4(FieldInfo f) => Of(f.Type) == "Dn2CppArrayI4*";
 
-    /// <summary>True when <paramref name="t"/> is a value-type struct that is NOT blittable
-    /// (so the by-value/by-ref blittable path does not apply) yet every instance field is
-    /// individually marshalable — a string, callback, boolean or blittable
-    /// field (<see cref="PInvokeStructFieldNativeType"/> non-null) or a blittable-element
-    /// <c>[MarshalAs(ByValArray)]</c> inline array (<see cref="IsByValArrayField"/>) —
-    /// AND no field carries a <c>[MarshalAs]</c> descriptor the <c>tn_</c> emitter does not
-    /// honour (<see cref="StructFieldDescriptorSupported"/>). Such a
-    /// struct crosses a P/Invoke boundary through a generated field-by-field marshaller into
-    /// its native-layout <c>tn_&lt;Name&gt;</c>. A struct with a non-marshalable field (a
-    /// <c>char</c>, a plain/non-ByValArray array, a ByValArray of non-blittable elements, a
-    /// nested non-blittable struct) is excluded so the lowering reports a precise carve-out
-    /// rather than corrupting the layout. A Unicode <c>ByValTStr</c> field
-    /// occupies an inline character buffer instead of a pointer. The
-    /// descriptor gate turns that into a transpile-time refusal rather than a cross-check
-    /// <c>static_assert</c> failing the C++ compile.</summary>
+    /// <summary>Sequential reference types use a temporary with only their
+    /// native fields. Derived layouts require an explicit base layout model.</summary>
+    internal static bool IsSequentialClassArgument(TypeDesc type)
+    {
+        if (type is not { Kind: TypeKind.Class, Class: { IsValueType: false, IsEnum: false, IsDelegate: false,
+                IsInterface: false, IsAbstract: false, IsAutoLayout: false, IsExplicitLayout: false, GenericArity: 0,
+                IntrinsicCppName: null, Handle.IsNil: false } cls }
+            || !Compilation.HasRuntimeObjectBase(cls))
+            return false;
+        // A formatted reference type is passed as a pointer to a temporary
+        // containing its declared fields. No managed header crosses the ABI.
+        return HasMarshalableFields(cls);
+    }
+
+    /// <summary>Each field in the separate native layout has an explicit conversion.</summary>
     public static bool IsMarshalableNonBlittableStruct(TypeDesc t)
     {
         if (t.Kind != TypeKind.Class
@@ -571,6 +596,11 @@ internal static class CppTypes
         // marshals here.
         if (IsBlittableStruct(t))
             return false;
+        return HasMarshalableFields(cls);
+    }
+
+    private static bool HasMarshalableFields(ClassInfo cls)
+    {
         bool anyField = false;
         foreach (var f in cls.Fields)
         {
@@ -598,7 +628,7 @@ internal static class CppTypes
     /// <see cref="Compilation.MarshalDescriptorKindAllows"/>, the one row the marshalled-layout
     /// model asks too, because a disagreement between the two is silent: one would size a
     /// struct .NET refuses to load. Everything
-    /// else — ANSI inline strings, <c>I1</c>/<c>U1</c> on a bool (a 1-byte width the emitter would pass as 4),
+    /// else — <c>I1</c>/<c>U1</c> on a bool (a 1-byte width the emitter would pass as 4),
     /// a string encoding override against the struct CharSet, a ByValArray of non-blittable
     /// elements — takes the struct out of the marshalable set so the P/Invoke lowering
     /// refuses loudly, naming the field (<see cref="StructFieldDescriptorReject"/>), instead
@@ -626,7 +656,7 @@ internal static class CppTypes
             return IsByValArrayField(f);
         var t = f.Type;
         if (t.IsString)
-            return IsInlineWideString(f) || (f.DeclaringClass.LayoutCharSetUnicode &&
+            return IsInlineString(f) || (f.DeclaringClass.LayoutCharSetUnicode &&
                 u == System.Runtime.InteropServices.UnmanagedType.LPWStr);
         if (IsCallbackField(t))
             return u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr;
@@ -781,6 +811,49 @@ internal static class CppTypes
                         ? $" (a byref to {(IsBlittableStruct(ps[i].Element!) ? "a blittable" : "the NON-blittable")} type {ps[i].Element})"
                         : "");
         return null;
+    }
+
+    internal enum DelegateInput { Direct, Array, Utf16, Utf8, Ansi }
+
+    // A managed caller knows the extent of each array it supplies to an
+    // imported function. A reverse callback would need separate size metadata.
+    internal static DelegateInput[]? ImportedDelegateInputs(ClassInfo type)
+    {
+        if (!type.IsDelegate || type.GenericArity != 0) return null;
+        var invoke = type.Methods.FirstOrDefault(m => m.Name == "Invoke");
+        if (invoke is null || invoke.Handle.IsNil || !IsCallbackMarshalableType(invoke.Signature.ReturnType, true))
+            return null;
+        var ps = invoke.Signature.ParameterTypes;
+        var inputs = new DelegateInput[ps.Length];
+        var descriptors = new UnmanagedType?[ps.Length];
+        var reader = type.Module.Reader;
+        foreach (var handle in reader.GetMethodDefinition(invoke.Handle).GetParameters())
+        {
+            var parameter = reader.GetParameter(handle);
+            var descriptor = parameter.GetMarshallingDescriptor();
+            if (descriptor.IsNil) continue;
+            var blob = reader.GetBlobReader(descriptor);
+            int i = parameter.SequenceNumber - 1;
+            if ((uint)i >= (uint)ps.Length || blob.RemainingBytes == 0) return null;
+            descriptors[i] = (UnmanagedType)blob.ReadByte();
+        }
+        for (int i = 0; i < ps.Length; ++i)
+        {
+            var p = ps[i];
+            if (p.IsString && descriptors[i] is UnmanagedType.LPWStr or UnmanagedType.LPStr or UnmanagedType.LPUTF8Str)
+                inputs[i] = descriptors[i] switch
+                {
+                    UnmanagedType.LPWStr => DelegateInput.Utf16,
+                    UnmanagedType.LPUTF8Str => DelegateInput.Utf8,
+                    _ => DelegateInput.Ansi,
+                };
+            else if (p is { Kind: TypeKind.SZArray, Element: { } element } && NativeAbiType(element) is not null
+                && descriptors[i] is null or UnmanagedType.LPArray)
+                inputs[i] = DelegateInput.Array;
+            else if (!IsCallbackMarshalableType(p, false) || descriptors[i] is not null)
+                return null;
+        }
+        return inputs;
     }
 
     public static bool IsCallbackMarshalableType(TypeDesc t, bool isReturn) =>

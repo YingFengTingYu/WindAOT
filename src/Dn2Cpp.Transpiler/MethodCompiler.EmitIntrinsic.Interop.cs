@@ -2711,24 +2711,18 @@ internal sealed partial class MethodCompiler
         return "a nested type, a [MarshalAs] descriptor or a layout attribute outside the model";
     }
 
-    /// <summary>Validates and registers TDelegate for the Marshal delegate ⇔ raw
-    /// function pointer intrinsics (GetFunctionPointerForDelegate&lt;T&gt; /
-    /// GetDelegateForFunctionPointer&lt;T&gt;). The type must be a concrete delegate
-    /// whose Invoke signature is fully blittable (the same shape the P/Invoke callback
-    /// marshaller accepts); under shared generics a canonical TDelegate taints the
-    /// shared body so each real instantiation compiles its own. On success the class
-    /// joins <see cref="Compilation.MarshalFnPtrDelegates"/> (thunk-pool emission) and
-    /// is force-emitted (its layout, type-info, and dginvoke invoker back the pool).</summary>
-    private ClassInfo MarshalFnPtrDelegateClass(TypeDesc t)
+    /// <summary>Validate the delegate in the requested direction. A
+    /// pointer imported as a managed delegate also supports explicit string
+    /// encodings and arrays of native scalars. Only callback-safe signatures
+    /// can be exported to the persistent native thunk pool.</summary>
+    private ClassInfo MarshalFnPtrDelegateClass(TypeDesc t, bool import = false)
     {
         TaintIfCanonical(t, "call");
         if (t.Kind != TypeKind.Class || t.Class is not { IsDelegate: true } dgCls
-            || !CppTypes.IsBlittableCallbackDelegate(t))
+            || !CppTypes.IsBlittableCallbackDelegate(t) && (!import || CppTypes.ImportedDelegateInputs(dgCls) is null))
             throw new NotSupportedException(
-                $"{Method.DeclaringClass.FullName}.{Method.Name}: Marshal delegate <-> function "
-                + $"pointer conversion needs a concrete delegate type with a fully blittable Invoke "
-                + $"signature; <{t}> is not (a string/array/bool/char/delegate parameter or return, "
-                + "or a canonical shared-generic placeholder, is a carve-out)");
+                $"{Method.DeclaringClass.FullName}.{Method.Name}: unsupported {(import ? "imported" : "callback")} "
+                + $"delegate <{t}>: {CppTypes.CallbackDelegateRejectReason(t)}");
         Comp.MarshalFnPtrDelegates.Add(dgCls);
         Comp.NoteForceEmit(dgCls);
         return dgCls;

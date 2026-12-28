@@ -124,7 +124,19 @@ internal sealed partial class MethodCompiler
                 ?? FieldAccess(cls, field, owner) + (cls.InlineArrayLength > 0 ? "[0]" : "");
             Emit($"{value} = {read};");
         }
-        return new StackEntry(value, CppTypes.KindOf(field.Type), storage);
+        var kind = CppTypes.KindOf(field.Type);
+        // A shared outer layout can store Inner<__Canon> while the nested
+        // Equals/GetHashCode helper takes Inner<T>*. Pass a real local of the
+        // closed type, not a pointer aliasing a different C++ struct.
+        string exact = kind == StackKind.Struct ? CppTypes.FieldOf(field) : storage;
+        if (exact != storage)
+        {
+            string copy = NewTemp(exact);
+            Emit($"static_assert(sizeof({copy}) == sizeof({value}), \"nested shared value layout mismatch\");");
+            Emit($"std::memcpy(&{copy}, &{value}, sizeof({copy}));");
+            return new StackEntry(copy, kind, exact);
+        }
+        return new StackEntry(value, kind, storage);
     }
 
     private string? StructuralEqualsExpr(TypeDesc t, StackEntry x, StackEntry y, string? rightPresent = null)

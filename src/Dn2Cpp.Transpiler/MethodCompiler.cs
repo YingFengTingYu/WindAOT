@@ -3642,6 +3642,15 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (TryEmitVectorHalfField(insn.Token, wantAddress: false))
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
+                // The CLI permits instance field instructions to name static
+                // storage. Consume the receiver without dereferencing it and
+                // use the normal cctor, thread-static and generic lookup path.
+                if (fld.IsStatic)
+                {
+                    Pop();
+                    op = ILOpCode.Ldsfld;
+                    goto case ILOpCode.Ldsfld;
+                }
                 if (TryThreadPoolIdentityRead(fld)) break;
                 if (TryHandleWordRead(fld)) break;
                 if (fld.Name == "_isInherited" && Method.Name == "VerifyCultureName"
@@ -3700,6 +3709,14 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Stfld:
             {
                 var (cls, fld) = ResolveField(insn.Token, op);
+                if (fld.IsStatic)
+                {
+                    var stored = Pop();
+                    Pop();
+                    PushEntry(stored);
+                    op = ILOpCode.Stsfld;
+                    goto case ILOpCode.Stsfld;
+                }
                 if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 if (IsExceptionBaseField(cls))
@@ -3776,6 +3793,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                 if (TryEmitVectorHalfField(insn.Token, wantAddress: true))
                     break;
                 var (cls, fld) = ResolveField(insn.Token, op);
+                if (fld.IsStatic)
+                {
+                    Pop();
+                    op = ILOpCode.Ldsflda;
+                    goto case ILOpCode.Ldsflda;
+                }
                 if (TryThreadContextField(fld, op)) break;
                 if (TryTaskSchedulerIdStorage(fld, op)) break;
                 EmitLayoutFieldAddress(cls, fld);

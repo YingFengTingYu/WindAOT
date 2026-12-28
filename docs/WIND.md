@@ -92,6 +92,12 @@ P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过
 
 Windows 上的 `MemoryMappedFile`、视图流和访问器使用框架程序集中的原始 IL。请保留对 `System.IO.MemoryMappedFiles` 的引用。`MappedFiles` 创建一个独立的命名映射，测试再次打开、只读视图、非对齐偏移和文件流所有权。POSIX 目标保留已有的文件映射实现。
 
+### Windows 互操作
+
+`WindowsMarshalling` 通过系统 API 检查 `ref/out bool`、指向 GUID 的 `LPStruct`、可直接传递的结构体数组、回调和定长字符缓冲区。传入按顺序布局、直接继承 `object` 的类时，会创建只包含字段的原生副本。默认复制输入，标有 `Out` 时写回。字符缓冲区的宽度取决于声明类型的 `CharSet`，在 Windows 上 `Auto` 采用 UTF-16。
+
+`Marshal.GetDelegateForFunctionPointer<T>` 允许托管代码把数值数组和显式指定编码的字符串传给原生函数。反方向回调仍需要可直接传递的签名，不能从裸指针推断数组长度。`UnalignedVariants` 检查显式布局中偏移 4 的双精度值和不含 GC 引用的嵌套结构体，生成的 C++ 会在编译时检查偏移和总大小。
+
 ### GC 句柄与线程数据槽
 
 `HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。
@@ -177,6 +183,10 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖直接调用、委托绑定、方法内部的异常处理和仍兼容的重载。
 
+同一用例还检查旧客户端通过 `ldfld`、`stfld`、`ldflda` 访问新版程序集中的静态字段。编译器按解析出的字段声明选择存储，消耗实例操作数并允许它为空，保留类型初始化和各封闭泛型类型的独立静态值。
+
+`GeneratedIdentifiers` 用同长度的中文名称和下划线检查 C++ 字段名冲突。生成器按声明顺序区分同名符号，并为过长的嵌套泛型标识符保留可读前缀和稳定摘要。反射继续使用原始托管名称。
+
 使用 `--closure` 导出时，`sharing.tsv` 给出共享决策。沿 `dependency` 找到阻止共享的候选，再用同一张表中的 `id` 查询 `sharing-sites.tsv`。`ilOffset` 是方法体内的十进制 IL 字节偏移，`site` 提供相关操作或类型。这个编号与 `methods.tsv` 的方法编号相互独立。整组布局检查、字典填充等未定位到某条指令的决策可能没有对应位置。`measure-generated.py` 会在 `largestBlockers` 中附上已有的定位信息，也能读取旧版报告。
 
 生成方法体时，编译器会直接读取紧接着被消费的部分整数和引用，省去一次临时赋值。跨分支、取过地址的存储、需要窄整数转换或浮点舍入的值仍按原方式求值。声明中的 `DN2CPP_MAYBE_UNUSED` 用来抑制未使用变量警告，省去已知有读取的声明上的标记不会改变机器码语义。`StackCopies` 同时核对生成形式、求值顺序、参数改写和丢弃返回值时的副作用。
@@ -186,6 +196,8 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 ### 泛型共享和反射表
 
 依赖图接入范围、可达性计数和验证方法见[编译器依赖分析](DEPENDENCIES.md)。
+
+`NullablePromises` 用例分别创建以两个枚举、`int`、`long` 和 `double` 为底层类型的可空任务结果。共享试编译中产生的占位类型只提供布局。运行时的 `TaskCompletionSource<T?>` 和 `Task<T?>` 使用各自真实的封闭类型及泛型实参。
 
 对于裁剪后仍需反射的封闭类型和方法，WindAOT 分别保留身份和签名。对密封引用类型上的泛型虚方法，转换器先确定实际覆盖方法，再检查接收者布局和调用签名。无须访问接收者的工厂方法可以复用相同的实现。方法地址、静态字段和类型相关的构造行为仍需分别检查。
 

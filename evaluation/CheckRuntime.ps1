@@ -14,7 +14,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','NumberFormats','UserInterfaceCulture',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','FactoryDefaults','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
+        'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','ConstantSpans','StackCopies',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','TypeHandleTables',
@@ -24,7 +24,7 @@ param(
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','MappedFiles')
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','MappedFiles','WindowsMarshalling','UnalignedVariants','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -883,7 +883,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','ReceiverLookups',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
@@ -919,6 +919,20 @@ $results = foreach ($name in $Cases) {
         }
         foreach ($method in $expected) {
             if ($method -notin $actual) { throw "Missing managed implementation of $method" }
+        }
+    }
+    if ($name -eq 'NullablePromises') {
+        $closure = "$dir/project/generated/closure"
+        $types = @(Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" |
+            Where-Object { $_.definition -eq 'System.Threading.Tasks.TaskCompletionSource`1' -and
+                $_.owner.Contains('System.Nullable`1') })
+        $layout = @($types | Where-Object { $_.owner.Contains('[<width>]') })
+        if (!$layout.Count -or '1' -in $layout.typeInfo) { throw 'Expected a layout-only nullable promise.' }
+        foreach ($arg in '[NullablePromises]First','[NullablePromises]Second','[System.Private.CoreLib]System.Int32',
+                          '[System.Private.CoreLib]System.Int64','[System.Private.CoreLib]System.Double') {
+            if (!($types | Where-Object { $_.owner.Contains($arg) -and $_.typeInfo -eq '1' })) {
+                throw "Missing exact nullable promise type for $arg"
+            }
         }
     }
     if ($name -eq 'InterfaceVersions') {

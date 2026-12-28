@@ -6280,8 +6280,9 @@ internal sealed partial class Compilation
         var typeLayout = td.GetLayout();
         cls.LayoutPack = typeLayout.PackingSize;
         cls.LayoutSize = typeLayout.Size;
-        cls.LayoutCharSetUnicode =
-            (td.Attributes & TypeAttributes.StringFormatMask) == TypeAttributes.UnicodeClass;
+        var characterSet = td.Attributes & TypeAttributes.StringFormatMask;
+        cls.LayoutCharSetUnicode = characterSet == TypeAttributes.UnicodeClass
+            || characterSet == TypeAttributes.AutoClass && OperatingSystem.IsWindows();
     }
 
     // FieldInfo.Type uses the declaring class's context on first read. Decoding
@@ -7688,6 +7689,8 @@ internal sealed partial class Compilation
                             NoteTypeContracts(fc);
                             if (EnsureShape(fc).Fields.FirstOrDefault(f => f.Name == name) is { } field)
                             {
+                                // ldfld, ldflda and stfld can resolve to static fields, too.
+                                isStatic |= field.IsStatic;
                                 NoteTypeContracts(field.Type);
                                 NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
                             }

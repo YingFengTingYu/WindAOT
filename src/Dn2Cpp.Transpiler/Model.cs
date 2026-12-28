@@ -414,13 +414,13 @@ internal sealed class FieldInfo
     // Cached: Name/DeclaringClass are construction-only, and the declaring
     // class's CppNamePrefix is finalized before any FieldInfo exists.
     private string? _cppName;
-    public string CppName => _cppName ??= "f_" + CppNaming.Sanitize(Name);
+    public string CppName => _cppName ??= "f_" + DeclaringClass.Module.FieldIdentifier(DeclaringClass.Handle, Handle, Name);
     // An offset member of an explicit-layout union lives in a named padded arm.
     // Symbol names and native marshalling mirrors still use the flat identifier.
     public string CppAccess => !IsStatic && ExplicitOffset > 0 && DeclaringClass.IsExplicitLayout
         && DeclaringClass.IntrinsicCppName is null ? $"member_{CppName}.{CppName}" : CppName;
     private string? _cppStaticName;
-    public string CppStaticName => _cppStaticName ??= "sf_" + DeclaringClass.CppName + "_" + CppNaming.Sanitize(Name);
+    public string CppStaticName => _cppStaticName ??= "sf_" + DeclaringClass.CppName + "_" + CppName[2..];
 
     /// <summary>A [ThreadStatic] field whose type is (or contains) a GC reference.
     /// Raw C++ thread_local (TLV) storage is not scanned by the collector on every
@@ -898,8 +898,8 @@ internal sealed class MethodInfo
             string syntheticSuffix = NameSuffix.Length > 0 && !genericInstantiation
                 ? CppNaming.Il2CppClean(NameSuffix)
                 : "";
-            _cppName = CppNaming.Il2CppClean(typeName) + "_" + CppNaming.Il2CppClean(Name)
-                + ReadableNameSuffix + "_m" + CppNaming.StableDecimalId(identity) + syntheticSuffix;
+            _cppName = CppNaming.BoundedIdentifier(CppNaming.Il2CppClean(typeName) + "_" + CppNaming.Il2CppClean(Name)
+                + ReadableNameSuffix + "_m" + CppNaming.StableDecimalId(identity) + syntheticSuffix);
             return _cppName;
         }
     }
@@ -1481,7 +1481,7 @@ internal sealed class ClassInfo
     // Cached: Namespace/Name are construction-only; the prefix setter above
     // invalidates on the only other input.
     private string? _cppName;
-    public string CppName => _cppName ??= QualifiedName(sanitize: true);
+    public string CppName => _cppName ??= CppNaming.BoundedIdentifier(QualifiedName(sanitize: true));
 
     internal string QualifiedName(bool sanitize)
     {
@@ -1636,6 +1636,18 @@ internal sealed class ClassInfo
 
 internal static class CppNaming
 {
+    // Deeply nested generic arguments can exceed the compiler's token limit
+    // even in a forward declaration. Reserve a separate spelling for long
+    // identifiers and keep the original reflection names and IL tokens intact.
+    internal static string BoundedIdentifier(string identifier)
+    {
+        const string prefix = "dn2cppLong_";
+        if (identifier.Length <= 768 && !identifier.StartsWith(prefix, StringComparison.Ordinal))
+            return identifier;
+        var digest = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identifier));
+        return prefix + Convert.ToHexString(digest) + "_" + identifier[..Math.Min(80, identifier.Length)];
+    }
+
     public static string Sanitize(string name)
     {
         var sb = new System.Text.StringBuilder(name.Length);

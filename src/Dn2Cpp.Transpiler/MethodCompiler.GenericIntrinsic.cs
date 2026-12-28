@@ -409,7 +409,7 @@ internal sealed partial class MethodCompiler
                 // callback trampoline). Same TDelegate rules as above; the non-generic
                 // (IntPtr, Type) overload is not intercepted and stays a loud carve-out.
                 {
-                    var dgCls = MarshalFnPtrDelegateClass(t);
+                    var dgCls = MarshalFnPtrDelegateClass(t, import: true);
                     var ptr = Pop();
                     Push(StackKind.Ref, dgCls.CppStructName + "*",
                         $"({dgCls.CppStructName}*)dn2cpp_delegate_for_fnptr_{dgCls.CppName}"

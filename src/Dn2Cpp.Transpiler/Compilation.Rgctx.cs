@@ -2850,11 +2850,12 @@ internal sealed partial class Compilation
         {
             if (liveness is not null && !liveness.LiveAt(instruction.Offset))
                 continue;
-            if (instruction.OpCode is not (ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld))
+            if (instruction.OpCode is not (ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld
+                or ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld))
                 continue;
             var (_, field) = RgctxResolveField(method.Module, SRME.EntityHandle(instruction.Token),
                 method.Context, method.DeclaringClass);
-            if (!ContainsCanonPlaceholder(field.DeclaringClass))
+            if (field.IsStatic && !ContainsCanonPlaceholder(field.DeclaringClass))
                 symbols.Add(field.CppStaticName);
         }
         return symbols;

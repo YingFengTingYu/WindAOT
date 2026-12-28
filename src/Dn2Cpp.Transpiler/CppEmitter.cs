@@ -8070,70 +8070,75 @@ internal sealed partial class CppEmitter
                 : CppTypes.NativeAbiType(t, isRet)!;
             string nativeRet = rt.IsVoid ? "void" : NativeOf(rt, isRet: true);
             string convention = NativeDelegateConvention(cls);
-            var sigParams = new List<string>();
-            var callArgs = new List<string> { "dg" };
-            for (int i = 0; i < ps.Length; i++)
-            {
-                sigParams.Add($"{NativeOf(ps[i], isRet: false)} a{i}");
-                callArgs.Add($"({CppTypes.Of(ps[i])})a{i}");
-            }
             string pool = $"g_dn2cpp_fnptr_dgs_{cls.CppName}";
             string thunks = $"g_dn2cpp_fnptr_thunks_{cls.CppName}";
-            string poolLock = $"g_dn2cpp_fnptr_lock_{cls.CppName}";
-            sb.AppendLine($"// {MethodCompiler.SingleLineComment(cls.FullName)}: {poolSize}-slot delegate pool + per-slot C-ABI thunks.");
-            sb.AppendLine($"static DN2CPP_GC_STATIC_ROOT Dn2CppObject* {pool}[{poolSize}];");
-            sb.AppendLine($"static std::atomic_flag {poolLock} = ATOMIC_FLAG_INIT;");
-            var thunkAddrs = new List<string>();
-            for (int i = 0; i < poolSize; i++)
+            var inputs = CppTypes.IsBlittableCallbackDelegate(TypeDesc.MakeClass(cls)) ? null
+                : CppTypes.ImportedDelegateInputs(cls) ?? throw new InvalidOperationException($"Unsupported import: {cls.FullName}");
+            if (inputs is null)
             {
-                string invokeCall = $"dginvoke_{cls.CppName}({string.Join(", ", callArgs)})";
-                sb.AppendLine($"static {nativeRet} {convention}dn2cpp_fnptrtramp_{cls.CppName}_{i}({string.Join(", ", sigParams)})");
+                var sigParams = new List<string>();
+                var callArgs = new List<string> { "dg" };
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    sigParams.Add($"{NativeOf(ps[i], isRet: false)} a{i}");
+                    callArgs.Add($"({CppTypes.Of(ps[i])})a{i}");
+                }
+                string poolLock = $"g_dn2cpp_fnptr_lock_{cls.CppName}";
+                sb.AppendLine($"// {MethodCompiler.SingleLineComment(cls.FullName)}: {poolSize}-slot delegate pool + per-slot C-ABI thunks.");
+                sb.AppendLine($"static DN2CPP_GC_STATIC_ROOT Dn2CppObject* {pool}[{poolSize}];");
+                sb.AppendLine($"static std::atomic_flag {poolLock} = ATOMIC_FLAG_INIT;");
+                var thunkAddrs = new List<string>();
+                for (int i = 0; i < poolSize; i++)
+                {
+                    string invokeCall = $"dginvoke_{cls.CppName}({string.Join(", ", callArgs)})";
+                    sb.AppendLine($"static {nativeRet} {convention}dn2cpp_fnptrtramp_{cls.CppName}_{i}({string.Join(", ", sigParams)})");
+                    sb.AppendLine("{");
+                    sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
+                    sb.AppendLine($"    auto* dg = ({cls.CppStructName}*){pool}[{i}];");
+                    sb.AppendLine("    try");
+                    sb.AppendLine("    {");
+                    sb.AppendLine(rt.IsVoid ? $"        {invokeCall};" : $"        return ({nativeRet}){invokeCall};");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("    catch (Dn2CppException& __ex)");
+                    sb.AppendLine("    {");
+                    sb.AppendLine("        dn2cpp_report_boundary_exception(__ex.obj, \"a native delegate callback\");");
+                    sb.AppendLine("        dn2cpp_fail(\"native delegate callback: unhandled managed exception\");");
+                    sb.AppendLine("    }");
+                    sb.AppendLine("}");
+                    thunkAddrs.Add($"(void*)&dn2cpp_fnptrtramp_{cls.CppName}_{i}");
+                }
+                sb.AppendLine($"static void* const {thunks}[{poolSize}] = {{ {string.Join(", ", thunkAddrs)} }};");
+                o.Header.AppendLine($"void* dn2cpp_fnptr_for_delegate_{cls.CppName}(Dn2CppObject* dg);");
+                sb.AppendLine($"void* dn2cpp_fnptr_for_delegate_{cls.CppName}(Dn2CppObject* dg)");
                 sb.AppendLine("{");
-                sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
-                sb.AppendLine($"    auto* dg = ({cls.CppStructName}*){pool}[{i}];");
-                sb.AppendLine("    try");
-                sb.AppendLine("    {");
-                sb.AppendLine(rt.IsVoid ? $"        {invokeCall};" : $"        return ({nativeRet}){invokeCall};");
-                sb.AppendLine("    }");
-                sb.AppendLine("    catch (Dn2CppException& __ex)");
-                sb.AppendLine("    {");
-                sb.AppendLine("        dn2cpp_report_boundary_exception(__ex.obj, \"a native delegate callback\");");
-                sb.AppendLine("        dn2cpp_fail(\"native delegate callback: unhandled managed exception\");");
-                sb.AppendLine("    }");
+                sb.AppendLine("    if (dg == nullptr)");
+                sb.AppendLine("        dn2cpp_throw_argument_null_param(\"d\");");
+                sb.AppendLine("    // A callback can arrive on a native executor thread as soon as the pointer");
+                sb.AppendLine("    // is published. Enable its collector-registration prologue before publishing.");
+                sb.AppendLine("    dn2cpp_enable_native_delegate_callback_gc_registration();");
+                sb.AppendLine($"    while ({poolLock}.test_and_set(std::memory_order_acquire)) {{ }}");
+                sb.AppendLine("    // Already parked: the same instance returns the same pointer (.NET identity).");
+                sb.AppendLine($"    for (int32_t i = 0; i < {poolSize}; i++)");
+                sb.AppendLine($"        if ({pool}[i] == dg)");
+                sb.AppendLine("        {");
+                sb.AppendLine($"            {poolLock}.clear(std::memory_order_release);");
+                sb.AppendLine($"            return {thunks}[i];");
+                sb.AppendLine("        }");
+                sb.AppendLine("    // Serialize scan-and-claim so concurrent marshalling cannot alias two delegates");
+                sb.AppendLine("    // onto one thunk. Static roots are rescanned by incremental GC, and each slot");
+                sb.AppendLine("    // is immutable after publication, so its store and thunk reads stay raw.");
+                sb.AppendLine($"    for (int32_t i = 0; i < {poolSize}; i++)");
+                sb.AppendLine($"        if ({pool}[i] == nullptr)");
+                sb.AppendLine("        {");
+                sb.AppendLine($"            {pool}[i] = dg;");
+                sb.AppendLine($"            {poolLock}.clear(std::memory_order_release);");
+                sb.AppendLine($"            return {thunks}[i];");
+                sb.AppendLine("        }");
+                sb.AppendLine($"    {poolLock}.clear(std::memory_order_release);");
+                sb.AppendLine($"    dn2cpp_fail(\"Marshal.GetFunctionPointerForDelegate: thunk pool exhausted for "
+                    + $"{cls.FullName} ({poolSize} distinct function pointers per delegate type per process)\");");
                 sb.AppendLine("}");
-                thunkAddrs.Add($"(void*)&dn2cpp_fnptrtramp_{cls.CppName}_{i}");
             }
-            sb.AppendLine($"static void* const {thunks}[{poolSize}] = {{ {string.Join(", ", thunkAddrs)} }};");
-            o.Header.AppendLine($"void* dn2cpp_fnptr_for_delegate_{cls.CppName}(Dn2CppObject* dg);");
-            sb.AppendLine($"void* dn2cpp_fnptr_for_delegate_{cls.CppName}(Dn2CppObject* dg)");
-            sb.AppendLine("{");
-            sb.AppendLine("    if (dg == nullptr)");
-            sb.AppendLine("        dn2cpp_throw_argument_null_param(\"d\");");
-            sb.AppendLine("    // A callback can arrive on a native executor thread as soon as the pointer");
-            sb.AppendLine("    // is published. Enable its collector-registration prologue before publishing.");
-            sb.AppendLine("    dn2cpp_enable_native_delegate_callback_gc_registration();");
-            sb.AppendLine($"    while ({poolLock}.test_and_set(std::memory_order_acquire)) {{ }}");
-            sb.AppendLine("    // Already parked: the same instance returns the same pointer (.NET identity).");
-            sb.AppendLine($"    for (int32_t i = 0; i < {poolSize}; i++)");
-            sb.AppendLine($"        if ({pool}[i] == dg)");
-            sb.AppendLine("        {");
-            sb.AppendLine($"            {poolLock}.clear(std::memory_order_release);");
-            sb.AppendLine($"            return {thunks}[i];");
-            sb.AppendLine("        }");
-            sb.AppendLine("    // Serialize scan-and-claim so concurrent marshalling cannot alias two delegates");
-            sb.AppendLine("    // onto one thunk. Static roots are rescanned by incremental GC, and each slot");
-            sb.AppendLine("    // is immutable after publication, so its store and thunk reads stay raw.");
-            sb.AppendLine($"    for (int32_t i = 0; i < {poolSize}; i++)");
-            sb.AppendLine($"        if ({pool}[i] == nullptr)");
-            sb.AppendLine("        {");
-            sb.AppendLine($"            {pool}[i] = dg;");
-            sb.AppendLine($"            {poolLock}.clear(std::memory_order_release);");
-            sb.AppendLine($"            return {thunks}[i];");
-            sb.AppendLine("        }");
-            sb.AppendLine($"    {poolLock}.clear(std::memory_order_release);");
-            sb.AppendLine($"    dn2cpp_fail(\"Marshal.GetFunctionPointerForDelegate: thunk pool exhausted for "
-                + $"{cls.FullName} ({poolSize} distinct function pointers per delegate type per process)\");");
-            sb.AppendLine("}");
 
             // The reverse direction (Marshal.GetDelegateForFunctionPointer<T>): a
             // managed-ABI forwarder over a raw native pointer, plus the wrapper factory.
@@ -8144,8 +8149,17 @@ internal sealed partial class CppEmitter
             for (int i = 0; i < ps.Length; i++)
             {
                 fwdSigParams.Add($"{CppTypes.Of(ps[i])} a{i}");
-                fwdNativeParamTypes.Add(NativeOf(ps[i], isRet: false));
-                fwdCallArgs.Add($"({NativeOf(ps[i], isRet: false)})a{i}");
+                var kind = inputs?[i] ?? CppTypes.DelegateInput.Direct;
+                string nativeType = kind == CppTypes.DelegateInput.Direct ? NativeOf(ps[i], isRet: false) : "void*";
+                fwdNativeParamTypes.Add(nativeType);
+                fwdCallArgs.Add(kind switch
+                {
+                    CppTypes.DelegateInput.Array => $"(a{i} ? (void*)a{i}->data : nullptr)",
+                    CppTypes.DelegateInput.Utf16 => $"(void*)dn2cpp_pinvoke_str_to_utf16(a{i})",
+                    CppTypes.DelegateInput.Utf8 => $"(void*)dn2cpp_pinvoke_str_to_utf8(a{i})",
+                    CppTypes.DelegateInput.Ansi => $"(void*)dn2cpp_pinvoke_str_to_ansi(a{i})",
+                    _ => $"({nativeType})a{i}",
+                });
             }
             string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", fwdNativeParamTypes)})";
             string fwdCall = $"fp({string.Join(", ", fwdCallArgs)})";
@@ -8154,18 +8168,23 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    // __target is the boxed IntPtr the factory below built; the raw native");
             sb.AppendLine("    // function pointer is its payload (right after the object header).");
             sb.AppendLine($"    auto fp = ({fpType})*(intptr_t*)(__target + 1);");
-            sb.AppendLine(rt.IsVoid ? $"    {fwdCall};" : $"    return ({managedRet}){fwdCall};");
+            sb.AppendLine(rt.IsVoid ? $"    {fwdCall};"
+                : rt.Kind == TypeKind.Primitive && rt.Primitive == PrimitiveTypeCode.Boolean
+                    ? $"    return {fwdCall} != 0 ? 1 : 0;" : $"    return ({managedRet}){fwdCall};");
             sb.AppendLine("}");
             o.Header.AppendLine($"Dn2CppObject* dn2cpp_delegate_for_fnptr_{cls.CppName}(void* p);");
             sb.AppendLine($"Dn2CppObject* dn2cpp_delegate_for_fnptr_{cls.CppName}(void* p)");
             sb.AppendLine("{");
             sb.AppendLine("    if (p == nullptr)");
             sb.AppendLine("        dn2cpp_throw_argument_null_param(\"ptr\");");
-            sb.AppendLine("    // A pointer minted by GetFunctionPointerForDelegate round-trips to the");
-            sb.AppendLine("    // ORIGINAL parked delegate (the .NET managed round-trip identity).");
-            sb.AppendLine($"    for (int32_t i = 0; i < {poolSize}; i++)");
-            sb.AppendLine($"        if ({thunks}[i] == p && {pool}[i] != nullptr)");
-            sb.AppendLine($"            return {pool}[i];");
+            if (inputs is null)
+            {
+                sb.AppendLine("    // A pointer minted by GetFunctionPointerForDelegate round-trips to the");
+                sb.AppendLine("    // ORIGINAL parked delegate (the .NET managed round-trip identity).");
+                sb.AppendLine($"    for (int32_t i = 0; i < {poolSize}; i++)");
+                sb.AppendLine($"        if ({thunks}[i] == p && {pool}[i] != nullptr)");
+                sb.AppendLine($"            return {pool}[i];");
+            }
             sb.AppendLine("    // A raw native pointer: wrap it in a fresh delegate over the managed-ABI");
             sb.AppendLine("    // forwarder above. Calls into it from a thread the runtime never registered");
             sb.AppendLine("    // carry the same constraints as any other reverse-pinvoke here.");
@@ -8904,8 +8923,8 @@ internal sealed partial class CppEmitter
             foreach (var f in fields)
                 o.Header.AppendLine(CppTypes.IsByValArrayField(f)
                     ? $"    {CppTypes.ByValArrayElemNative(f)} {f.CppName}[{f.ByValArraySize}];"
-                    : CppTypes.IsInlineWideString(f)
-                    ? $"    char16_t {f.CppName}[{f.MarshalSizeConst}];"
+                    : CppTypes.IsInlineString(f)
+                        ? $"    {(unicode ? "char16_t" : "char")} {f.CppName}[{f.MarshalSizeConst}];"
                     : $"    {CppTypes.PInvokeStructFieldNativeType(f.Type)!} {f.CppName};");
             o.Header.AppendLine("};");
             if (tnPacked)
@@ -8972,7 +8991,10 @@ internal sealed partial class CppEmitter
     {
         string fn = f.CppName;
         var ft = f.Type;
-        if (CppTypes.IsInlineWideString(f))
+        if (CppTypes.IsInlineString(f) && !unicode)
+            return $"{{ auto* s = dn2cpp_pinvoke_str_to_ansi(src->{f.CppAccess}); std::memset(dst->{fn}, 0, sizeof(dst->{fn})); "
+                + $"if (s) for (int i = 0; i < {f.MarshalSizeConst - 1} && s[i]; ++i) dst->{fn}[i] = s[i]; }}";
+        if (CppTypes.IsInlineString(f))
             return $"{{ auto* s = src->{f.CppAccess}; std::memset(dst->{fn}, 0, sizeof(dst->{fn})); "
                 + $"if (s) for (int i = 0; i < {f.MarshalSizeConst - 1} && i < s->length; ++i) dst->{fn}[i] = s->chars[i]; }}";
         if (CppTypes.IsCallbackField(ft))
@@ -9023,9 +9045,9 @@ internal sealed partial class CppEmitter
                 : $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byvalarr_out_n((const void*)src->{fn}, {f.ByValArraySize}, "
                     + $"sizeof({CppTypes.ByValArrayElemNative(f)}), {elemTi}));";
         }
-        if (CppTypes.IsInlineWideString(f))
+        if (CppTypes.IsInlineString(f))
             return $"{{ int n = 0; while (n < {f.MarshalSizeConst} && src->{fn}[n]) ++n; "
-                + $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_string_from_chars(src->{fn}, n)); }}";
+                + $"dn2cpp_store_release(&dst->{f.CppAccess}, {(unicode ? "dn2cpp_string_from_chars" : "dn2cpp_string_from_ansi")}(src->{fn}, n)); }}";
         if (CppTypes.IsCallbackField(ft))
             return $"if (src->{fn} != insnap->{fn}) {{ if (src->{fn}) "
                 + $"dn2cpp_throw_platform_not_supported(\"Native callback replacement is unsupported.\"); dst->{f.CppAccess} = nullptr; }}";
@@ -9602,7 +9624,13 @@ internal sealed partial class CppEmitter
         // Unguarded at every width: the body emission refuses a total it cannot write in
         // sizeof(void*), so a guarded size never reaches here.
         if (explicitSize is { } esz && cls.IsValueType)
+        {
             sb.AppendLine($"static_assert(sizeof({cls.CppStructName}) == {esz.Text}, {CppUnevaluatedStringLiteral("explicit layout size mismatch: " + cls.FullName)});");
+            foreach (var field in cls.Fields)
+                if (!field.IsStatic && CanPackWideArm(cls, field))
+                    sb.AppendLine($"static_assert(offsetof({cls.CppStructName}, {field.CppAccess}) == {field.ExplicitOffset}, "
+                        + $"{CppUnevaluatedStringLiteral("explicit member offset mismatch: " + cls.FullName + "." + field.Name)});");
+        }
         // Safety net: every value type lays out at real storage width, and the
         // extent model (TryStructExtent) mirrors the emitted body — pin the C++
         // compiler to the modeled size so a divergence (an alignment rule the
@@ -9717,7 +9745,7 @@ internal sealed partial class CppEmitter
             bool packed = CanPackWideArm(cls, f);
             if (packed)
             {
-                // Keep the declared scalar's contribution to the alignment of
+                // Keep the declared field's contribution to the alignment of
                 // the union. Only its padded arm has four-byte alignment.
                 sb.AppendLine($"        {t} alignment_{f.CppName};");
                 sb.AppendLine("#pragma pack(push, 4)");
@@ -9734,8 +9762,11 @@ internal sealed partial class CppEmitter
 
     private static bool CanPackWideArm(ClassInfo cls, FieldInfo field) =>
         cls.IsValueType && (cls.LayoutPack <= 0 || cls.LayoutPack >= 8)
-        && field.ExplicitOffset % 8 == 4 &&
-        field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 };
+        && field.ExplicitOffset % 8 == 4
+        && (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64
+                or PrimitiveTypeCode.UInt64 or PrimitiveTypeCode.Double }
+            || field.Type is { Kind: TypeKind.Class, Class: { IsValueType: true, IsByRefLike: false, IsEnum: false } }
+                && !field.Type.ContainsGcReferences());
 
     /// <summary>The explicit-layout total at a pointer width other than the model's own —
     /// a second reading, never a diagnosis: a shape the layout model refuses is refused
@@ -9776,7 +9807,7 @@ internal sealed partial class CppEmitter
                 throw new NotSupportedException(
                     $"{cls.FullName}.{f.Name}: cannot compute the size of field type {f.Type} inside a LayoutKind.Explicit struct");
             int a = pack > 0 && e.Align > pack ? pack : e.Align;
-            if (f.ExplicitOffset % a != 0 && !CanPackWideArm(cls, f))
+            if (f.ExplicitOffset % a != 0 && (a > 8 || !CanPackWideArm(cls, f)))
                 throw new NotSupportedException(
                     $"{cls.FullName}.{f.Name}: [FieldOffset({f.ExplicitOffset})] is not a multiple of the field's {a}-byte alignment, which the emitted C++ layout cannot represent");
             if (a > align) align = a;

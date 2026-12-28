@@ -18,6 +18,11 @@ class Program
         catch (MissingMethodException) { }
         if (Calls.Entered != 0) throw new Exception("Missing member failed too late");
         if (transfer.Send("new", new Options(8)) != 8) throw new Exception("Replacement overload");
+        if (Calls.Read<string>(null!) != 41) throw new Exception("Static initializer");
+        Calls.Write<string>(null!, 72);
+        Calls.Address<object>(null!)++;
+        if (Calls.Read<string>(null!) != 72 || Calls.Read<object>(null!) != 42)
+            throw new Exception("Static field through instance opcode");
         Console.WriteLine("Interface versions passed");
     }
 }

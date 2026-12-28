@@ -184,12 +184,12 @@ internal sealed partial class MethodCompiler
         // non-blittable array/struct / object / unsupported [MarshalAs]).
         if (CppTypes.PInvokeNativeType(ret, isReturn: true, charUnicode, retMa) is null)
             throw new NotSupportedException(Where(retMa is { } rm
-                ? $"return [MarshalAs(UnmanagedType.{rm})] on {ret} is not supported (deliberate carve-out: COM/BStr/ByValArray/SafeArray marshalling, or a descriptor invalid on the type — FunctionPtr fits only a function-pointer (delegate*) type)"
+                ? $"return [MarshalAs(UnmanagedType.{rm})] on {ret} is not supported (deliberate carve-out: COM/BStr/ByValArray/SafeArray marshalling, or a descriptor invalid on the type — FunctionPtr requires a function pointer or a supported callback parameter)"
                 : $"return type {ret} is not marshallable — object (and array-return / non-blittable-struct) marshalling is not supported yet"));
         for (int i = 0; i < pts.Length; i++)
             if (CppTypes.PInvokeNativeType(pts[i], charUnicode: charUnicode, marshalAs: Ma(i)) is null)
                 throw new NotSupportedException(Where(Ma(i) is { } pm
-                    ? $"parameter {i} [MarshalAs(UnmanagedType.{pm})] on {pts[i]} is not supported (deliberate carve-out: COM/BStr/ByValArray/SafeArray marshalling, or a descriptor invalid on the type — FunctionPtr fits only a function-pointer (delegate*) type)"
+                    ? $"parameter {i} [MarshalAs(UnmanagedType.{pm})] on {pts[i]} is not supported (deliberate carve-out: COM/BStr/ByValArray/SafeArray marshalling, or a descriptor invalid on the type — FunctionPtr requires a function pointer or a supported callback parameter)"
                     : pts[i].Kind == TypeKind.Class && pts[i].Class!.IsDelegate
                         ? $"parameter {i} delegate {pts[i]} cannot marshal as a native callback function pointer: {CppTypes.CallbackDelegateRejectReason(pts[i])}"
                         // A struct whose only obstacle is a field's [MarshalAs] descriptor
@@ -233,6 +233,7 @@ internal sealed partial class MethodCompiler
         // back into the managed location after the call — string fields decoded with the
         // free-only-if-replaced discipline (via the snapshot), blittable fields copied.
         var structMarshalWritebacks = new List<(string name, string nloc, string mptr, string insnap)>();
+        var booleanWritebacks = new List<(string Slot, string Value)>();
         List<HandleBorrow>? handles = null;
         var args = new string[pts.Length];
         for (int i = pts.Length - 1; i >= 0; i--)
@@ -361,6 +362,26 @@ internal sealed partial class MethodCompiler
                 // packed char16_t data IS the 2-byte UTF-16 buffer, so the same data
                 // pointer is passed and write-backs are likewise visible.
                 args[i] = $"({e.Expr} == nullptr ? (void*)nullptr : {ArrayDataBasePtr(e, pts[i].Element!)})";
+            else if (CppTypes.IsGuidPointerArgument(pts[i], ma))
+            {
+                string type = pts[i].Class!.CppStructName;
+                string copy = NewTemp(type);
+                Emit($"{copy} = {Cast(e, type)};");
+                args[i] = "&" + copy;
+            }
+            else if (CppTypes.ByRefBoolStorage(pts[i], ma) is { } width)
+            {
+                // A managed field is a byte even when the ABI uses a four-byte
+                // BOOL. A promoted local is a whole evaluation-stack slot.
+                var (input, output) = PInvokeParamInOut(callee, i);
+                string pointer = e is { SlotAddr: true, CppType: "int32_t*" } ? "int32_t*" : "uint8_t*";
+                string slot = NewTemp(pointer);
+                string tmp = NewTemp(width);
+                Emit($"{slot} = {Cast(e, pointer)};");
+                Emit(input || !output ? $"{tmp} = ({slot} && *{slot}) ? 1 : 0;" : $"{tmp} = 0;");
+                args[i] = $"({slot} ? &{tmp} : nullptr)";
+                if (output || !input) booleanWritebacks.Add((slot, tmp));
+            }
             else if (CppTypes.IsBlittableStruct(pts[i]))
                 // A blittable value struct is passed by value: its C++ value already has
                 // the standard layout t_<Name> matching the native struct (Cast is a
@@ -445,34 +466,32 @@ internal sealed partial class MethodCompiler
                 // need no post-call decode. The managed byref is already a pointer to the
                 // element's native-layout storage; cast it to the native element pointer.
                 args[i] = Cast(e, brt);
-            else if (pts[i].Kind == TypeKind.ByRef
+            else if (CppTypes.IsSequentialClassArgument(pts[i]) || pts[i].Kind == TypeKind.ByRef
                 && CppTypes.IsMarshalableNonBlittableStruct(pts[i].Element!))
             {
-                // A ref/out/in of a non-blittable but marshalable value struct. Unlike a
-                // blittable byref (pinned, passed by address), the managed t_<Name> layout
-                // differs field for field, so we marshal field by field into a native
-                // tn_<Name> local, pass its address, and (for [In,Out]/[Out]) marshal the
-                // native struct back into the managed location after the call. A byref's
-                // default direction is [In,Out]: copy in unless [Out]-only, write back
-                // unless [In]-only. The IN snapshot lets the string write-back free only a
-                // pointer the native replaced (our [In] buffer is GC memory).
-                var sc = pts[i].Element!.Class!;
+                // A formatted class defaults to [In]. A byref struct
+                // defaults to [In, Out]. Use a separate native buffer and
+                // snapshot input string pointers before any possible replacement.
+                bool referenceType = pts[i].Kind == TypeKind.Class;
+                var sc = (referenceType ? pts[i] : pts[i].Element!).Class!;
                 NotePInvokeMarshalStruct(sc);
                 (bool hasIn, bool hasOut) = PInvokeParamInOut(callee, i);
                 bool copyIn = hasIn || !hasOut;     // copy in unless [Out]-only
-                bool writeBack = hasOut || !hasIn;  // write back unless [In]-only
+                bool writeBack = hasOut || (!referenceType && !hasIn);
                 string mptr = NewTemp(sc.CppStructName + "*");
                 Emit($"{mptr} = {Cast(e, sc.CppStructName + "*")};");
                 string nloc = NewTemp(CppTypes.MarshalStructName(sc));
                 string insnap = NewTemp(CppTypes.MarshalStructName(sc));
                 if (copyIn)
-                    Emit($"dn2cpp_marshalin_{sc.CppName}({mptr}, &{nloc});");
+                    Emit(referenceType
+                        ? $"if ({mptr}) dn2cpp_marshalin_{sc.CppName}({mptr}, &{nloc}); else {nloc} = {{}};"
+                        : $"dn2cpp_marshalin_{sc.CppName}({mptr}, &{nloc});");
                 else
                     // [Out]-only: zero the native struct (string fields null, blittable 0) so
                     // the IN snapshot is empty and the native fills it from scratch.
                     Emit($"{nloc} = {{}};");
                 Emit($"{insnap} = {nloc};");
-                args[i] = $"&{nloc}";
+                args[i] = referenceType ? $"({mptr} ? &{nloc} : nullptr)" : $"&{nloc}";
                 if (writeBack)
                     structMarshalWritebacks.Add((sc.CppName, nloc, mptr, insnap));
             }
@@ -540,6 +559,8 @@ internal sealed partial class MethodCompiler
         // string's native pointer is decoded + conditionally freed into its ByRef slot.
         void EmitPostCallWritebacks()
         {
+            foreach (var (slot, value) in booleanWritebacks)
+                Emit($"if ({slot}) *{slot} = {value} != 0 ? 1 : 0;");
             foreach (var (sb, buf, uni) in sbWritebacks)
                 Emit($"dn2cpp_pinvoke_sb_from_buffer({sb}, {buf}, {(uni ? 1 : 0)});");
             foreach (var (slot, tmp, inbuf, enc) in byrefStrWritebacks)
@@ -553,7 +574,7 @@ internal sealed partial class MethodCompiler
                 Emit($"{(uni ? "dn2cpp_pinvoke_strarr_from_utf16" : "dn2cpp_pinvoke_strarr_from_ansi")}({arr}, {buf}, {inbuf});");
             // Marshal each by-ref non-blittable struct back into its managed location.
             foreach (var (name, nloc, mptr, insnap) in structMarshalWritebacks)
-                Emit($"dn2cpp_marshalout_{name}(&{nloc}, {mptr}, &{insnap});");
+                Emit($"if ({mptr}) dn2cpp_marshalout_{name}(&{nloc}, {mptr}, &{insnap});");
         }
 
         if (handles is not null || CppTypes.IsOwnedHandle(ret))
@@ -565,7 +586,7 @@ internal sealed partial class MethodCompiler
         }
         else if (setLastError || sbWritebacks.Count > 0 || byrefStrWritebacks.Count > 0
             || charArrWritebacks.Count > 0 || strArrWritebacks.Count > 0
-            || structMarshalWritebacks.Count > 0)
+            || structMarshalWritebacks.Count > 0 || booleanWritebacks.Count > 0)
         {
             if (ret.IsVoid)
             {
