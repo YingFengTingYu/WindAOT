@@ -13,6 +13,9 @@
 #ifndef _WIN32
 #include <dlfcn.h> // dlsym for dn2cpp_native_library_get_symbol
 #endif
+#if defined(__linux__) && defined(__GLIBC__)
+#include <gnu/lib-names.h>
+#endif
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(__APPLE__)
 #include <dlfcn.h>          // dladdr — locate the image holding the runtime
 #include <mach-o/getsect.h> // getsegmentdata — its __DATA segment bounds
@@ -1101,6 +1104,19 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
         static_cast<DWORD>(flags)));
 #else
     (void)flags;
+#if defined(__linux__)
+    // Match System.Native's pal_dynamicload.c at the actual loader boundary.
+    // On glibc, libc.so can be a linker script. Preserve resolver priority
+    // and explicit paths, and select the target libc's loadable soname.
+    if (name == "libc")
+    {
+#ifdef LIBC_SO
+        return ::dlopen(LIBC_SO, RTLD_LAZY | RTLD_LOCAL);
+#else
+        return ::dlopen("libc.so", RTLD_LAZY | RTLD_LOCAL);
+#endif
+    }
+#endif
     return ::dlopen(name.c_str(), RTLD_LAZY | RTLD_LOCAL);
 #endif
 }
