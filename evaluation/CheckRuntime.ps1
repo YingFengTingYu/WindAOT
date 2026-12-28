@@ -8,11 +8,14 @@ param(
     [ValidateRange(1,16)][int]$Jobs = 2,
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
+    [switch]$NoILDiet,
+    [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff')]
+    [string]$Globalization,
     [string[]]$Cases = @('ExceptionSource','NumericFactories','NativeBitWidths','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
-        'StringSearch','OrdinalBlocks','ScalarCase','CultureOrdering','InvariantCultures','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
+        'StringSearch','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','CultureOrdering','InvariantCultures','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
@@ -884,6 +887,27 @@ $results = foreach ($name in $Cases) {
             if ($managedFiles[$file.Name] -ne $file.Value) { throw "Different managed input $($file.Name)." }
         }
     }
+    if ($Globalization) {
+        # Only edit the private copy. A reused baseline was verified above.
+        # Each profile runs the identical managed entry through both compilers.
+        $file = "$name.runtimeconfig.json"
+        $path = "$dir/managed/$file"
+        $settings = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json -AsHashtable
+        if (!$settings.runtimeOptions.configProperties) { $settings.runtimeOptions.configProperties = @{} }
+        $props = $settings.runtimeOptions.configProperties
+        $invKey = 'System.Globalization.Invariant'
+        $preKey = 'System.Globalization.PredefinedCulturesOnly'
+        $null = $props.Remove($invKey)
+        $null = $props.Remove($preKey)
+        if ($Globalization -in 'Strict','Names','Disabled','BothOff') {
+            $props[$invKey] = $Globalization -in 'Strict','Names'
+        }
+        if ($Globalization -in 'Strict','Names','Only','LimitOff','BothOff') {
+            $props[$preKey] = $Globalization -in 'Strict','Only'
+        }
+        $settings | ConvertTo-Json -Depth 32 | Set-Content -LiteralPath $path -Encoding utf8NoBOM
+        $managedFiles[$file] = (Get-FileHash -LiteralPath $path).Hash
+    }
     if ($name -eq 'NullContext') {
         # C# emits callvirt for an unchecked receiver. Exercise plain call on
         # a separate test assembly and give that exact image to both runtimes.
@@ -920,6 +944,8 @@ $results = foreach ($name in $Cases) {
     }
     if ($name -eq 'TypeHandleTables') { $conversion += @('--cpp-unit-kib','128') }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
+    if ($NoILDiet) { $conversion += '--no-ildiet' }
+    if ($name -eq 'InvariantCultures') { $conversion += '--closure' }
     $priorSharedAssert = $env:DN2CPP_SHARED_ASSERT
     try {
         if ($name -eq 'InterfaceVersions') { $env:DN2CPP_SHARED_ASSERT = '1' }
@@ -929,6 +955,34 @@ $results = foreach ($name in $Cases) {
     }
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
+    if ($manifest.ilDiet -ne !$NoILDiet) { throw 'Unexpected ILDiet mode.' }
+    if ($Globalization -and ($manifest.invariantGlobalization -ne ($Globalization -in 'Strict','Names') -or
+        $manifest.predefinedCulturesOnly -ne ($Globalization -in 'Strict','Only'))) {
+        throw "Incorrect settings for $Globalization"
+    }
+    if ($name -eq 'InvariantCultures') {
+        $closure = "$dir/project/generated/closure"
+        $owners = @{}
+        Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter ([char]9) | ForEach-Object { $owners[$_.id] = $_.definition }
+        $bodies = @(Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter ([char]9) |
+            Where-Object { $_.body -eq '1' } | ForEach-Object { "$($owners[$_.owner])::$($_.name)" })
+        $icuSource = Test-Path "$dir/project/native/runtime/core/intrinsics/dn2cpp_icu_locale.cpp"
+        if ($manifest.invariantGlobalization) {
+            if ($icuSource -or ($bodies -match '::(Icu|Nls|GetLocaleInfoEx|GetCalendarInfoEx|CompareStringCore|GetHashCodeOfStringCore)')) {
+                throw 'Invariant output kept a native locale service.'
+            }
+            $expected = @('CompareInfo::InvariantGetHashCode','InvariantModeCasing::ToUpper','InvariantModeCasing::ToLower')
+            if (!$manifest.predefinedCulturesOnly) {
+                $expected += 'CultureInfo::VerifyCultureName','CultureData::NormalizeCultureName'
+            }
+        } else {
+            if (!$icuSource) { throw 'Missing desktop locale adapter.' }
+            $expected = @('CompareInfo::CompareStringCore','CompareInfo::GetHashCodeOfStringCore')
+        }
+        foreach ($item in $expected) {
+            if ("System.Globalization.$item" -notin $bodies) { throw "Missing globalization method $item." }
+        }
+    }
     Test-GenericOutput $name $dir
     if ($name -eq 'PropertyAttributes') {
         $closure = "$dir/project/generated/closure"
@@ -1238,5 +1292,5 @@ $results = foreach ($name in $Cases) {
             input=(Get-FileHash $dll).Hash; managedFiles=$managedFiles; image=(Get-FileHash $exe).Hash }
     }
 }
-[ordered]@{ tool=(Get-FileHash $Tool).Hash; compactTypeof=[bool]$CompactTypeof; results=@($results) } |
+[ordered]@{ tool=(Get-FileHash $Tool).Hash; compactTypeof=[bool]$CompactTypeof; ilDiet=!$NoILDiet; globalization=$Globalization; results=@($results) } |
     ConvertTo-Json -Depth 7 | Set-Content -LiteralPath "$Out/contracts.json" -Encoding utf8NoBOM

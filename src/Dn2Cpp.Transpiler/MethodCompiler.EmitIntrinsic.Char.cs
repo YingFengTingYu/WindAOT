@@ -177,20 +177,20 @@ internal sealed partial class MethodCompiler
                     $"((({high.Expr}) >= 0xD800 && ({high.Expr}) <= 0xDBFF && ({low.Expr}) >= 0xDC00 && ({low.Expr}) <= 0xDFFF) ? 1 : 0)");
                 return true;
             }
-            case ("System.Char", "ConvertToUtf32")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char }, _]:
+            // Use the CoreLib conversions, including the pair constructor's
+            // parameter-specific errors and validation of a lone UTF-16 unit.
+            case ("System.Char", "ConvertToUtf32" or "ConvertFromUtf32" or "ConvertToUtf32_ThrowInvalidArgs")
+                when sig.Header.RawValue == 0:
             {
-                var low = Pop();
-                var high = Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"((((int32_t)({high.Expr}) - 0xD800) * 0x400) + ((int32_t)({low.Expr}) - 0xDC00) + 0x10000)");
+                var body = Comp.ReachIntrinsicStaticMethod("System.Char", name, m =>
+                    m.Module.AssemblyName == "System.Private.CoreLib" && m.Signature.Header.RawValue == 0
+                    && Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType)
+                    && m.Signature.ParameterTypes.Length == sig.ParameterTypes.Length
+                    && m.Signature.ParameterTypes.Zip(sig.ParameterTypes)
+                        .All(pair => Compilation.SameTypeArg(pair.First, pair.Second)));
+                EmitManagedCall(body, isCallvirt: false);
                 return true;
             }
-            // The (string, int) pair walkers. Argument checks ride
-            // dn2cpp_char_get_string_char. DECLARED DIVERGENCE: ConvertToUtf32 returns the raw
-            // code unit where real .NET would throw on an unpaired surrogate (its BCL
-            // callers test IsSurrogatePair first, so the throw path is unobserved); a
-            // proper pair combines exactly as in .NET.
             case ("System.Char", "IsSurrogatePair")
                 when sig.ParameterTypes is [
                     { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.String },
@@ -208,37 +208,6 @@ internal sealed partial class MethodCompiler
                     $"(({hi2} >= 0xD800 && {hi2} <= 0xDBFF && {i} + 1 < {s}->length"
                     + $" && dn2cpp_string_get_char({s}, {i} + 1) >= 0xDC00"
                     + $" && dn2cpp_string_get_char({s}, {i} + 1) <= 0xDFFF) ? 1 : 0)");
-                return true;
-            }
-            case ("System.Char", "ConvertToUtf32")
-                when sig.ParameterTypes is [
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.String },
-                    { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
-            {
-                var idx = Pop();
-                var str = Pop();
-                string s = NewTemp("Dn2CppString*");
-                Emit($"{s} = {Cast(str, "Dn2CppString*")};");
-                string i = NewTemp("int32_t");
-                Emit($"{i} = {idx.Expr};");
-                string cu = NewTemp("int32_t");
-                Emit($"{cu} = dn2cpp_char_get_string_char({s}, {i}, DN2CPP_SR_INDEX_MUST_BE_LESS);");
-                string r = NewTemp("int32_t");
-                Emit($"{r} = ({cu} >= 0xD800 && {cu} <= 0xDBFF && {i} + 1 < {s}->length"
-                    + $" && dn2cpp_string_get_char({s}, {i} + 1) >= 0xDC00"
-                    + $" && dn2cpp_string_get_char({s}, {i} + 1) <= 0xDFFF)"
-                    + $" ? ((({cu} - 0xD800) * 0x400) + ((int32_t)dn2cpp_string_get_char({s}, {i} + 1) - 0xDC00) + 0x10000)"
-                    + $" : {cu};");
-                Push(StackKind.I4, "int32_t", r);
-                return true;
-            }
-            // ConvertFromUtf32 — the scalar back to a 1- or 2-code-unit string.
-            // DECLARED DIVERGENCE: the .NET range validation (surrogate scalars,
-            // > U+10FFFF) is skipped — the BCL callers range-check first.
-            case ("System.Char", "ConvertFromUtf32") when sig.ParameterTypes.Length == 1:
-            {
-                var cp = Pop();
-                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_string_from_utf32({cp.Expr})");
                 return true;
             }
             // Remaining classification (category-backed, full BMP).

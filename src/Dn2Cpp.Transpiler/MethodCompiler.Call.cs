@@ -537,6 +537,9 @@ internal sealed partial class MethodCompiler
             case HandleKind.MethodDefinition:
             {
                 var callee = definition ?? ResolveMethodDef((MethodDefinitionHandle)handle);
+                if (callee.Name is "ToUpper" or "ToLower" or "ToUpperInvariant" or "ToLowerInvariant"
+                    && TryEmitRuneCaseCall(callee))
+                    return;
                 CoreIntrinsics.ValidateTaskLifecycle(callee);
                 CoreIntrinsics.ValidateThreadingPrivate(callee);
                 CoreIntrinsics.ValidateConcreteVectorElement(callee);

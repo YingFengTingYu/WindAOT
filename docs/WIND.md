@@ -88,6 +88,18 @@ dotnet msbuild evaluation/InvariantCultures/InvariantCultures.csproj -restore -t
 
 可用 `evaluation/CheckGlobalizationOptions.ps1 -Tool artifacts/tool/windaot.dll -Out artifacts/globalization-options` 复核 MSBuild、配置文件与命令行的组合。使用新目录保存每次检查结果。
 
+Windows x64 的原生对照可从 Visual Studio 开发者 PowerShell 启动。下例让桌面模式和两种不变模式共享相同的入口 DLL。每轮在独立目录设置测试配置，对照 CoreCLR 与原生程序的输出，并检查不变模式是否保留 CoreLib 的大小写与散列方法、是否去掉区域服务。传入 `-NoILDiet` 可以跳过预裁剪作对照。
+
+```powershell
+$cases = 'InvariantCultures','ScalarCase','RuneCasing','ScalarConversions','AppContextGlobalization'
+$check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
+./evaluation/CheckRuntime.ps1 @check -Out artifacts/g-desktop -Globalization Desktop
+./evaluation/CheckRuntime.ps1 @check -Out artifacts/g-strict -Globalization Strict -ManagedFrom artifacts/g-desktop
+./evaluation/CheckRuntime.ps1 @check -Out artifacts/g-names -Globalization Names -ManagedFrom artifacts/g-desktop
+```
+
+上面每条命令都可用 `-RuntimeExport` 指向对应配置的 `dn2cpp-targets.cmake`，避免逐项重编运行库。也可用 `-Globalization Only` 测试桌面模式下的名称限制。测试用例 `AppContextGlobalization` 还会在模块初始化时读取开关并检查 `SetSwitch` 的效果。
+
 ### 诊断和复现
 
 - `--check` 完成实际可达性分析、尝试生成方法体并核对符号。退出码 0 表示本次静态扫描通过，1 表示仍有转换错误。参数、路径和输入错误通常为 2。即使静态扫描通过，仍需编译、链接、运行并比较输出。

@@ -23,12 +23,63 @@ internal sealed partial class MethodCompiler
             }
             else
             {
-                if (!Comp.InvariantGlobalization)
-                    Emit($"dn2cpp_textinfo_require_invariant({receiver});");
-                EmitCallResult(target, DirectCall(target, [arg]));
+                EmitNamedRuneCasing(target, arg, $"{receiver}->name");
             }
             return true;
-        }, "TextInfo invariant casing");
+        }, "TextInfo casing");
+
+    // CoreLib checks the public argument before it calls the invariant leaf.
+    // On desktop only the I family needs the explicit culture. All other
+    // scalars, including surrogate pairs, use the normal Rune body.
+    private void EmitNamedRuneCasing(MethodInfo target, string arg, string name)
+    {
+        if (!Comp.InvariantGlobalization)
+        {
+            var type = target.Signature.ReturnType;
+            string storage = CppTypes.Of(type);
+            string copy = NewTemp(storage);
+            Emit($"{copy} = {arg};");
+            string scalar = StringRuneScalar(type, new StackEntry(copy, StackKind.Struct, storage));
+            bool upper = target.Name == "ToUpperInvariant";
+            string condition = upper ? $"{scalar} == 0x69 || {scalar} == 0x131" : $"{scalar} == 0x49 || {scalar} == 0x130";
+            Emit($"if ({condition}) {scalar} = dn2cpp_char_case_culture((char16_t){scalar}, {(upper ? 1 : 0)}, {name});");
+            arg = copy;
+        }
+        EmitCallResult(target, DirectCall(target, [arg]));
+    }
+
+    private bool TryEmitRuneCaseCall(MethodInfo target)
+    {
+        if (Comp.InvariantGlobalization || Method.Module.AssemblyName != "System.Private.CoreLib"
+            || Method.DeclaringClass.FullName != "System.Text.Rune" || !Method.IsStatic || !Method.IsPublic
+            || Method.Signature.Header.RawValue != 0 || Method.Signature.ReturnType.Class != Method.DeclaringClass
+            || target.Module != Method.Module || !target.IsStatic || target.Signature.Header.RawValue != 0)
+            return false;
+        if (Method.Name is "ToUpper" or "ToLower" && target.Name == Method.Name + "Invariant"
+            && Method.Signature.ParameterTypes is [var input, { Class: { FullName: "System.Globalization.CultureInfo" } culture }]
+            && input.Class == Method.DeclaringClass && culture.Module == Method.Module
+            && target.DeclaringClass == Method.DeclaringClass && target.Signature.ReturnType.Class == Method.DeclaringClass
+            && target.Signature.ParameterTypes is [var arg] && arg.Class == Method.DeclaringClass)
+        {
+            EmitNamedRuneCasing(target, Cast(Pop(), CppTypes.Of(input)), $"dn2cpp_culture_name({_args[1].Name})");
+            return true;
+        }
+        // Non-ASCII BMP root mappings can differ between the desktop case
+        // tables and invariant globalization (for example U+017F).
+        if (target.Name is "ToUpper" or "ToLower" && Method.Name == target.Name + "Invariant"
+            && Method.Signature.ParameterTypes is [var rune] && rune.Class == Method.DeclaringClass
+            && target.DeclaringClass.FullName == "System.Globalization.CharUnicodeInfo"
+            && target.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt32 }
+            && target.Signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt32 }])
+        {
+            string scalar = NewTemp("uint32_t");
+            Emit($"{scalar} = {Cast(Pop(), "uint32_t")};");
+            string mapped = $"dn2cpp_char_case_culture((char16_t){scalar}, {(target.Name == "ToUpper" ? 1 : 0)}, nullptr)";
+            EmitCallResult(target, $"({scalar} <= 0xffffu ? (uint32_t){mapped} : {DirectCall(target, [scalar])})");
+            return true;
+        }
+        return false;
+    }
 
     private bool TryEmitTextInfoIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
