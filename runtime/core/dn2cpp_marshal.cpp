@@ -30,6 +30,7 @@
 // are project-wide compile definitions (runtime/CMakeLists.txt's MSVC arm), not
 // repeated here — see platform/windows/dn2cpp_pal_windows.cpp's header comment.
 #include <windows.h>
+#include <objbase.h> // CoTaskMemFree
 #include <io.h>     // _setmode / _fileno — put stdout/stderr in binary mode at init
 #include <fcntl.h>  // _O_BINARY
 #endif
@@ -628,14 +629,23 @@ char* dn2cpp_pinvoke_str_to_utf8(Dn2CppString* s)
     return buf;
 }
 
+// Native string results use the platform's interop allocator. Managed
+// input buffers are GC-owned and must never reach this path.
+static void dn2cpp_free_marshaled_string(void* result)
+{
+#ifdef _WIN32
+    ::CoTaskMemFree(result);
+#else
+    std::free(result);
+#endif
+}
+
 Dn2CppString* dn2cpp_pinvoke_str_from_utf8(char* p)
 {
     if (p == nullptr)
         return nullptr;
     Dn2CppString* s = dn2cpp_string_from_utf8(p, static_cast<int32_t>(std::strlen(p)));
-    // Match .NET's default string-return marshaller, which frees the native buffer
-    // (CoTaskMemFree == free on Unix); a well-behaved callee returns heap memory.
-    std::free(p);
+    dn2cpp_free_marshaled_string(p);
     return s;
 }
 
@@ -661,7 +671,7 @@ Dn2CppString* dn2cpp_pinvoke_str_from_ansi(char* p)
     if (p == nullptr)
         return nullptr;
     Dn2CppString* s = dn2cpp_string_from_ansi(p, static_cast<int32_t>(std::strlen(p)));
-    std::free(p);
+    dn2cpp_free_marshaled_string(p);
     return s;
 }
 
@@ -685,9 +695,7 @@ Dn2CppString* dn2cpp_pinvoke_str_from_utf16(char16_t* p)
     if (p == nullptr)
         return nullptr;
     Dn2CppString* s = dn2cpp_string_from_wcs(p);
-    // Match .NET's default string-return marshaller, which frees the native buffer
-    // (CoTaskMemFree == free on Unix), the same as the UTF-8 path.
-    std::free(p);
+    dn2cpp_free_marshaled_string(p);
     return s;
 }
 
@@ -718,7 +726,7 @@ Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t
             : dn2cpp_string_from_ansi(p, len);
     }
     if (result != inbuf && result != nullptr)
-        std::free(result);
+        dn2cpp_free_marshaled_string(result);
     return s;
 }
 
@@ -913,7 +921,7 @@ static void dn2cpp_pinvoke_strarr_from_native(Dn2CppArrayRef* arr, void** buf, v
         const int32_t len = static_cast<int32_t>(std::char_traits<Char>::length(p));
         dn2cpp_gc_store_ref(&arr->data[i], reinterpret_cast<Dn2CppObject*>(Decode(p, len)));
         if (inbuf == nullptr || p != inbuf[i])
-            std::free(p);
+            dn2cpp_free_marshaled_string(p);
     }
 }
 

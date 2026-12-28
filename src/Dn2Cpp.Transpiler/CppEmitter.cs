@@ -9062,18 +9062,7 @@ internal sealed partial class CppEmitter
         return $"dst->{f.CppAccess} = ({CppTypes.Of(ft)})(src->{fn});";
     }
 
-    /// <summary>Whether a struct's <c>[StructLayout].CharSet</c> selects UTF-16 (Unicode)
-    /// rather than UTF-8 (Ansi/default/Auto) for its char and string fields — the metadata
-    /// StringFormat on the TypeDef, which is what real .NET uses to marshal those fields
-    /// inside a struct (independent of the importing method's CharSet), defaulting to
-    /// Ansi.
-    ///
-    /// <para>Reads the bit decoded at shape time (<see cref="ClassInfo.LayoutCharSetUnicode"/>)
-    /// rather than re-reading the TypeDef here: the marshalled-size model
-    /// (<c>Compilation.MarshalLayout.cs</c>) answers <c>Marshal.SizeOf</c> for the same
-    /// structs this emitter lays out, and a size that disagrees with the bytes
-    /// <c>tn_&lt;Name&gt;</c> actually uses is a silent wrong number. Two readers of one
-    /// metadata bit is how that disagreement arrives, so there is one.</para></summary>
+    // Keep the generated layout and Marshal.SizeOf on the same effective character width.
     private static bool StructCharSetUnicode(ClassInfo cls) => cls.LayoutCharSetUnicode;
 
     // A native callback and a call through a native pointer must agree on
@@ -9142,9 +9131,7 @@ internal sealed partial class CppEmitter
             // A char's native width follows the importing method's CharSet (1-byte Ansi /
             // 2-byte Unicode); EmitPInvokeCall reads the same flag so the extern decl and
             // the call agree.
-            bool charUnicode = (pinv.ImportAttributes
-                    & System.Reflection.MethodImportAttributes.CharSetMask)
-                == System.Reflection.MethodImportAttributes.CharSetUnicode;
+            bool charUnicode = pinv.UsesUnicode;
             // A per-parameter / return [MarshalAs(UnmanagedType.*)] override can
             // change the native width / encoding; the decl reads the same overrides as the
             // call site (EmitPInvokeCall) so the extern type and the call agree.

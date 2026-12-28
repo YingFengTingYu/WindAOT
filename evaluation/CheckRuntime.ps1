@@ -24,7 +24,7 @@ param(
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','MappedFiles','WindowsMarshalling','UnalignedVariants','GeneratedIdentifiers')
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SafeHandleCalls','MappedFiles','WindowsMarshalling','WindowsStringOwnership','UnalignedVariants','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -883,7 +883,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','ReceiverLookups',
+    if ($name -in 'BindingSignatures','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership','ReceiverLookups',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {
@@ -895,7 +895,7 @@ $results = foreach ($name in $Cases) {
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     Test-GenericOutput $name $dir
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','HandleSlots','WindowsStringOwnership') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -907,6 +907,10 @@ $results = foreach ($name in $Cases) {
         if ($name -eq 'ExecutionFlow') {
             $expected = @('Capture','RestoreInternal','RunInternal','GetLocalValue','SetLocalValue','OnValuesChanged','SuppressFlow') |
                 ForEach-Object { "System.Threading.ExecutionContext::$_" }
+        } elseif ($name -eq 'WindowsStringOwnership') {
+            $expected = @('GetSystemMaxDBCSCharSize','AllocCoTaskMem','ReAllocCoTaskMem','FreeCoTaskMem',
+                'AllocHGlobal','ReAllocHGlobal','FreeHGlobal','StringToHGlobalUni','StringToCoTaskMemUTF8',
+                'ZeroFreeCoTaskMemUnicode') | ForEach-Object { "System.Runtime.InteropServices.Marshal::$_" }
         } elseif ($name -eq 'HandleSlots') {
             $expected = @('System.Runtime.DependentHandle::get_TargetAndDependent',
                 'System.Runtime.InteropServices.GCHandle::Equals', 'System.Threading.Thread::AllocateDataSlot',

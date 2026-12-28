@@ -624,12 +624,7 @@ internal sealed partial class Compilation
                 // (GenericParameterCount == 0); the generic form is a MethodSpecification.
                 if (CoreIntrinsics.MrMemoryMarshalArrayData.Matches(mrParent, mrName, Sig))
                     return null;
-                // The Marshal surface (heap alloc/free/copy, SizeOf / PtrToStructure /
-                // StructureToPtr / OffsetOf, the cached last-error slot, the CoTaskMem
-                // reallocators, the PtrToString / StringTo / ZeroFree decoders/encoders,
-                // the typed Read*/Write* accessors). Real bodies reflect
-                // / P-Invoke / FCall. ONE predicate, shared with the emit route: there is
-                // no second copy of the name set to drift.
+                // Windows HGlobal and CoTaskMem allocation stays in CoreLib IL.
                 if (CoreIntrinsics.MrMarshalInterop.Matches(mrParent, mrName, Sig))
                     return null;
                 // The System.GC CUT family (shape-gated: SuppressFinalize / ReRegisterForFinalize

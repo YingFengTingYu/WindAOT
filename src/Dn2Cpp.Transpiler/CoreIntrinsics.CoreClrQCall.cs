@@ -20,6 +20,21 @@ internal static partial class CoreIntrinsics
             "<IsApplyUpdateSupported>g____PInvoke|1_0", "AssemblyNative_IsApplyUpdateSupported",
             MethodAttributes.Assembly, [0, 0, 8]); // static int (), converted to bool by LibraryImport
 
+    internal static bool IsCoreClrBuiltInComQuery(MetadataReader reader, MethodDefinitionHandle method,
+        MethodImportAttributes attributes)
+    {
+        if (method.IsNil || attributes != (MethodImportAttributes.ExactSpelling | MethodImportAttributes.CallingConventionWinApi))
+            return false;
+        // The LibraryImport generator's ordinal varies with the CoreLib version.
+        const string prefix = "<IsBuiltInComSupportedInternal>g____PInvoke|";
+        string name = reader.GetString(reader.GetMethodDefinition(method).Name);
+        return name.Length > prefix.Length + 2 && name.StartsWith(prefix, StringComparison.Ordinal)
+            && name.EndsWith("_0", StringComparison.Ordinal)
+            && !name.AsSpan(prefix.Length, name.Length - prefix.Length - 2).ContainsAnyExceptInRange('0', '9')
+            && IsCoreClrLeafImport(reader, method, "System.Runtime.InteropServices", "Marshal",
+                name, "MarshalNative_IsBuiltInComSupported", MethodAttributes.Assembly, [0, 0, 8]);
+    }
+
     private static bool IsCoreClrLeafImport(MetadataReader reader, MethodDefinitionHandle method,
         string ns, string type, string name, string entry, MethodAttributes access, ReadOnlySpan<byte> signature)
     {

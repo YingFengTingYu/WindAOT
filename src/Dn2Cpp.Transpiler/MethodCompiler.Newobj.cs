@@ -121,6 +121,15 @@ internal sealed partial class MethodCompiler
                     $"({length} ? std::memset({destination}, (int)({value.Expr}), {length}) : {destination})");
                 return;
             }
+            if (pinv.RawEntryPoint == "MarshalNative_IsBuiltInComSupported"
+                && CoreIntrinsics.IsCoreClrBuiltInComQuery(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))
+            {
+                // WindAOT has no built-in RCW/IDispatch layer. Custom ComWrappers
+                // are independent. Preserve Marshal's actual initializer and CPINFO query.
+                _c.NoteBoundary(Method, "intrinsic", pinv.ModuleName, pinv.EntryPoint);
+                Push(StackKind.I4, "int32_t", "0");
+                return;
+            }
             if (pinv.RawEntryPoint == "AssemblyNative_IsApplyUpdateSupported"
                 && CoreIntrinsics.IsCoreClrMetadataUpdateQuery(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))
             {
@@ -160,11 +169,7 @@ internal sealed partial class MethodCompiler
         var ret = callee.Signature.ReturnType;
         var pts = callee.Signature.ParameterTypes;
 
-        // The CharSet flag drives both string marshalling (default/Ansi/Auto = UTF-8 on
-        // Unix; CharSet.Unicode = UTF-16/LPWStr) and char marshalling
-        // (1-byte UTF-8-first-byte vs 2-byte UTF-16 code unit).
-        var charSet = pinv.ImportAttributes & System.Reflection.MethodImportAttributes.CharSetMask;
-        bool charUnicode = charSet == System.Reflection.MethodImportAttributes.CharSetUnicode;
+        bool charUnicode = pinv.UsesUnicode;
 
         // Per-parameter / return [MarshalAs(UnmanagedType.*)] overrides: a
         // string encoding (LPStr/LPUTF8Str/LPWStr), a bool width (I1 = 1-byte, Bool =

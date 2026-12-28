@@ -965,6 +965,15 @@ internal sealed record PInvokeInfo(
     UnmanagedType? ReturnMarshalAs,
     IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs)
 {
+    // WindAOT binds to the same OS as the conversion framework. Use the
+    // same effective CharSet for the signature, string marshaller and A/W lookup.
+    internal bool UsesUnicode => (ImportAttributes & MethodImportAttributes.CharSetMask) switch
+    {
+        MethodImportAttributes.CharSetUnicode => true,
+        MethodImportAttributes.CharSetAuto => OperatingSystem.IsWindows(),
+        _ => false,
+    };
+
     /// <summary>The C++-side alias the generated code calls for a P/Invoke method with
     /// the given native signature. The native symbol is bound to the alias via an
     /// <c>asm</c> label / <c>/alternatename</c> on the <c>extern "C"</c> declaration, so
@@ -984,8 +993,7 @@ internal sealed record PInvokeInfo(
     /// signature, so they always agree without any global cross-method knowledge.</summary>
     public string CppAlias(MethodSignature<TypeDesc> sig)
     {
-        bool uni = (ImportAttributes & MethodImportAttributes.CharSetMask)
-            == MethodImportAttributes.CharSetUnicode;
+        bool uni = UsesUnicode;
         string shape = CppTypes.PInvokeNativeType(sig.ReturnType, isReturn: true, uni, ReturnMarshalAs) ?? "?";
         // Equal parameter types can still require different Win32 stack cleanup.
         var convention = ImportAttributes & MethodImportAttributes.CallingConventionMask;
@@ -1108,26 +1116,9 @@ internal sealed class ClassInfo
     /// <summary>The metadata ClassLayout explicit size ([StructLayout(Size = N)],
     /// also carried by compiler-generated fixed-buffer structs). 0 = none.</summary>
     public int LayoutSize;
-    /// <summary>Whether the type's <c>[StructLayout].CharSet</c> is <c>Unicode</c> — the
-    /// metadata StringFormat on the TypeDef, which is what real .NET reads to marshal the
-    /// type's own <c>char</c> and <c>string</c> fields (independent of any importing
-    /// method's CharSet).
-    ///
-    /// <para><b>The axis is binary here, and <c>CharSet.Auto</c> is Ansi.</b> Auto resolves to
-    /// the platform's native charset, which is Ansi everywhere but Windows, and it is the
-    /// reading the P/Invoke struct marshaller makes too — <c>CppEmitter</c>'s
-    /// <c>tn_&lt;Name&gt;</c> encodes an Auto struct's strings as UTF-8. The two readers must
-    /// agree, because <c>Marshal.SizeOf</c> answering a width the emitted marshaller does not
-    /// use is a silently wrong number; sharing this one decoded bit makes them agree
-    /// structurally rather than by review.</para>
-    ///
-    /// <para>The Windows divergence is real and is a declared one: there
-    /// <c>CharSet.Auto</c> is Unicode, so a <c>char</c>/<c>string</c> field of an
-    /// Auto-CharSet struct marshals at 2 bytes / UTF-16 and dn2cpp would report the Ansi
-    /// number. It is not host-driven output — the bit is read from the INPUT metadata, so a
-    /// given assembly transpiles identically on every host, which is the self-host
-    /// requirement; what a Windows target would need is a target flag, not a host
-    /// read.</para></summary>
+    /// <summary>The field marshaller and Marshal.SizeOf both use the
+    /// declaring type's StringFormat. Auto selects UTF-16 on Windows and
+    /// narrow storage on Unix, independently of the importing method.</summary>
     public bool LayoutCharSetUnicode;
     public bool IsEnum;                     // base is System.Enum
     /// <summary>An enum's underlying integer type code (the <c>value__</c> field's

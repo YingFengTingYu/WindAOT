@@ -1138,11 +1138,7 @@ internal sealed partial class MethodCompiler
                 // InternalCall / P-Invoke into the unmanaged allocator.
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrNativeMemory, mr, mrParent, mrName, Sig))
                     return;
-                // The Marshal surface (37-name family: heap alloc/free/copy, SizeOf /
-                // PtrToStructure / StructureToPtr / OffsetOf, the cached last-error slot,
-                // the CoTaskMem reallocators, the PtrToString / StringTo / ZeroFree
-                // decoders/encoders, the typed Read*/Write* accessors). Real bodies reflect
-                // / P-Invoke / FCall. ONE predicate, verified char-for-char against the cut.
+                // Use the same platform-specific Marshal policy as the reachability scan.
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrMarshalInterop, mr, mrParent, mrName, Sig))
                     return;
                 // The non-generic MemoryMarshal.GetArrayDataReference(Array) overload only

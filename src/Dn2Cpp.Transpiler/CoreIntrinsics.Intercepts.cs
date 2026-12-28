@@ -4305,23 +4305,22 @@ internal static partial class CoreIntrinsics
             or "AlignedAlloc" or "AlignedFree" or "AlignedRealloc"
             or "Clear" or "Copy" or "Fill");
 
-    /// <summary>The Marshal surface lowered inline (the 37-name family — heap
-    /// alloc/free/copy, SizeOf/PtrToStructure/StructureToPtr/OffsetOf, the cached
-    /// last-error slot, the CoTaskMem reallocators, the PtrToString / StringTo /
-    /// ZeroFree decoders/encoders, the typed Read*/Write* accessors). One row, both
-    /// askers — there is no second copy of this 37-name set anywhere.</summary>
+    // Windows CoreLib uses the OS allocators and performs its own argument
+    // validation and encoding. External MemberRefs must use the same methods
+    // as internal MethodDefs so a buffer can cross an API boundary in either direction.
     public static readonly MemberRefIntercept MrMarshalInterop = new(
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
         typeGate: "System.Runtime.InteropServices.Marshal",
-        extra: static (_, n, _) => n is "AllocHGlobal" or "FreeHGlobal" or "Copy"
-            or "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
-            or "GetLastWin32Error" or "GetLastPInvokeError" or "SetLastPInvokeError"
-            or "ReAllocHGlobal" or "AllocCoTaskMem" or "ReAllocCoTaskMem" or "FreeCoTaskMem"
-            or "PtrToStringUTF8" or "PtrToStringAnsi" or "PtrToStringUni"
+        extra: static (_, n, _) => !OperatingSystem.IsWindows() && n is
+            ("AllocHGlobal" or "FreeHGlobal" or "ReAllocHGlobal"
+            or "AllocCoTaskMem" or "ReAllocCoTaskMem" or "FreeCoTaskMem"
             or "StringToHGlobalAnsi" or "StringToHGlobalUni"
             or "StringToCoTaskMemAnsi" or "StringToCoTaskMemUni" or "StringToCoTaskMemUTF8"
             or "ZeroFreeGlobalAllocAnsi" or "ZeroFreeGlobalAllocUnicode"
-            or "ZeroFreeCoTaskMemAnsi" or "ZeroFreeCoTaskMemUnicode" or "ZeroFreeCoTaskMemUTF8"
+            or "ZeroFreeCoTaskMemAnsi" or "ZeroFreeCoTaskMemUnicode" or "ZeroFreeCoTaskMemUTF8")
+            || n is "Copy" or "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
+            or "GetLastWin32Error" or "GetLastPInvokeError" or "SetLastPInvokeError"
+            or "PtrToStringUTF8" or "PtrToStringAnsi" or "PtrToStringUni"
             or "ReadByte" or "ReadInt16" or "ReadInt32" or "ReadInt64" or "ReadIntPtr"
             or "WriteByte" or "WriteInt16" or "WriteInt32" or "WriteInt64" or "WriteIntPtr");
 

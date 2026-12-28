@@ -98,6 +98,8 @@ Windows 上的 `MemoryMappedFile`、视图流和访问器使用框架程序集�
 
 `Marshal.GetDelegateForFunctionPointer<T>` 允许托管代码把数值数组和显式指定编码的字符串传给原生函数。反方向回调仍需要可直接传递的签名，不能从裸指针推断数组长度。`UnalignedVariants` 检查显式布局中偏移 4 的双精度值和不含 GC 引用的嵌套结构体，生成的 C++ 会在编译时检查偏移和总大小。
 
+Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带后缀的入口点查找。声明了 `ExactSpelling` 时按原名查找。`WindowsStringOwnership` 验证 CoreLib 中的 `Marshal` 初始化、系统代码页、HGlobal 和 CoTaskMem 分配与释放。Windows 上由原生函数返回且要求托管端释放的字符串使用 `CoTaskMemFree`，由托管端传入且未被替换的缓冲区仍归 GC 管理。
+
 ### GC 句柄与线程数据槽
 
 `HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。

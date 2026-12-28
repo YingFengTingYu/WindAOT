@@ -5645,7 +5645,7 @@ void dn2cpp_marshal_structure_to_ptr(Dn2CppObject* structure, void* ptr);
 // ownership, matching Marshal.PtrToString* semantics. null -> null.
 Dn2CppString* dn2cpp_marshal_ptr_to_string_utf16(const char16_t* p);
 
-// Marshal.StringTo{HGlobal,CoTaskMem}{Ansi,Uni} / StringToCoTaskMemUTF8: encode a
+// Unix Marshal.StringTo{HGlobal,CoTaskMem}{Ansi,Uni} / StringToCoTaskMemUTF8: encode a
 // managed string into a freshly allocated NUL-terminated native buffer the CALLER
 // must free (FreeHGlobal/FreeCoTaskMem — both dn2cpp_native_free). These allocate
 // on the raw native (GC-unmanaged) heap, NOT via dn2cpp_alloc: the returned handle
@@ -5958,9 +5958,8 @@ Dn2CppString* dn2cpp_encoding_decode_span(const char* bytes, int32_t count, Dn2C
 //     GC-allocated (no caller free) — it stays live across the [In] call and the
 //     GC reclaims it afterwards. null string -> null pointer (matching .NET).
 //   _from_utf8: a NUL-terminated UTF-8 pointer a native call returned -> a managed
-//     string, then std::free(p): .NET's default string-return marshaller frees the
-//     pointer (CoTaskMemFree == free on Unix), so a well-behaved callee returns
-//     heap memory. null -> null.
+//     string, then release the buffer with CoTaskMemFree on Windows or free on
+//     Unix. The caller must receive a buffer from that allocator. null -> null.
 char* dn2cpp_pinvoke_str_to_utf8(Dn2CppString* s);
 Dn2CppString* dn2cpp_pinvoke_str_from_utf8(char* p);
 
@@ -5988,8 +5987,8 @@ Dn2CppString* dn2cpp_pinvoke_str_from_utf16(char16_t* p);
 // for ref), then calls this to turn the post-call pointer into a managed string.
 // `result` is what the native left in the temp; `inbuf` is the [In] buffer we seeded
 // (null for [Out]). `enc` selects the decode: DN2CPP_STRENC_ANSI (system code page),
-// DN2CPP_STRENC_UNICODE (UTF-16), or DN2CPP_STRENC_UTF8. Frees the pointer with free()
-// (== CoTaskMemFree on Unix) ONLY when the native replaced it (result != inbuf): the
+// DN2CPP_STRENC_UNICODE (UTF-16), or DN2CPP_STRENC_UTF8. Release the pointer
+// through the platform interop allocator only when result != inbuf. The
 // [In] buffer is GC memory and must not be freed. null -> null.
 //
 // The P/Invoke string-encoding selector, shared by the transpiler and the flag-taking
@@ -6062,7 +6061,7 @@ Dn2CppArrayN* dn2cpp_pinvoke_byvalarr_out_n(const void* src, int32_t n, int32_t 
 //   _from_utf8/_from_utf16: for [In,Out]/[Out], decode each slot's (possibly native-
 //     replaced) pointer into a fresh managed string written back into the array. A slot the
 //     native REPLACED (buf[i] != the pre-call snapshot inbuf[i]) is a native heap pointer,
-//     so it is freed after decoding — matching .NET's CoTaskMemFree-on-Unix ownership. A
+//     so it is released through the platform interop allocator after decoding. A
 //     slot the native LEFT (buf[i] == inbuf[i]) still holds our GC-allocated [In] buffer
 //     (or both are null), which is decoded but NEVER freed (free()ing a GC pointer would
 //     corrupt the Boehm heap). null array -> no-op.

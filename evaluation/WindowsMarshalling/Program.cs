@@ -62,6 +62,8 @@ static class Program
     static extern bool GetMonitorInfoA(nint monitor, ref MonitorA data);
     [DllImport("user32.dll", ExactSpelling = true)]
     static extern bool GetMonitorInfoW(nint monitor, [In, Out] MonitorW data);
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    static extern bool GetMonitorInfo(nint monitor, [In, Out] MonitorW data);
     [DllImport("ole32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     static extern int StringFromGUID2([MarshalAs(UnmanagedType.LPStruct)] Guid value, StringBuilder text, int capacity);
     [DllImport("oleaut32.dll", ExactSpelling = true)]
@@ -115,6 +117,9 @@ static class Program
         Check(narrow.Size == 72 && wide.Size == 104, "native sizes");
         Check(GetMonitorInfoA(first, ref narrow) && GetMonitorInfoW(first, wide), "read monitor");
         Check(!string.IsNullOrEmpty(wide.Device) && narrow.Device == wide.Device && narrow.Area.Left == wide.Area.Left, "fixed strings");
+        var automatic = new MonitorW();
+        Check(GetMonitorInfo(first, automatic) && automatic.Device == wide.Device
+            && automatic.Area.Left == wide.Area.Left && automatic.Work.Bottom == wide.Work.Bottom, "Auto must select W");
         Console.WriteLine("Callback and formatted class passed");
     }
 }
