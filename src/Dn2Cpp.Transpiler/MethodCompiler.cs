@@ -859,8 +859,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             throw new NotSupportedException($"{_method.DeclaringClass.FullName}.{_method.Name}: {ex.Message}");
         }
 
-        var numberResults = _module.NumberBigInteger is { } number && number.Number == _method.DeclaringClass
-            ? number.NarrowResults(_method, insns) : null;
+        var nativeWidthResults = _module.NumberBigInteger is { } number && number.Number == _method.DeclaringClass
+            ? number.NarrowResults(_method, insns) : SpanHelperWidth.NarrowResults(_method, insns);
         // Registering a handler also registers its transitions and catch types.
         // A skipped instruction cannot suppress those transitions afterwards.
         _liveness = _c.GetBranchLiveness(_method, insns, bodyBlock);
@@ -978,7 +978,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         int insnBodyEnd = _body.Length;
         // Do not elide an allocation at a region boundary or inside a handler
         // that could observe its failure. Leave async bookkeeping unchanged.
-        bool simplifyBoxUses = bodyBlock.ExceptionRegions.IsEmpty && _async is null && numberResults is null;
+        bool simplifyBoxUses = bodyBlock.ExceptionRegions.IsEmpty && _async is null && nativeWidthResults is null;
         bool unicodeTables = _method.DeclaringClass.FullName == "System.Globalization.CharUnicodeInfo"
             && _module.AssemblyName == "System.Private.CoreLib";
         for (int index = 0; index < insns.Count; index++)
@@ -1179,7 +1179,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             if (_testedLoads?.Contains(insn.Offset) == true)
                 Top = Top with { Receiver = ReceiverFact.NonNull };
-            if (numberResults is not null && numberResults.TryGetValue(insn.Offset, out int narrow))
+            if (nativeWidthResults is not null && nativeWidthResults.TryGetValue(insn.Offset, out int narrow))
                 Push(StackKind.I4, "int32_t", $"(sizeof(uintptr_t) == 4 ? {narrow} : {Pop().Expr})");
             insnBodyEnd = _body.Length;
         }

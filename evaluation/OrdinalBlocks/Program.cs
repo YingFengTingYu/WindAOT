@@ -26,6 +26,14 @@ static class Program
         Console.WriteLine(slice);
     }
 
+    static void Prefix(string left, string right)
+    {
+        Console.WriteLine(string.CompareOrdinal(left, right));
+        Console.WriteLine(string.Compare(left, right, StringComparison.Ordinal));
+        Console.WriteLine(string.CompareOrdinal(left, 0, right, 0, 12));
+        Console.WriteLine(Compare(left, right));
+    }
+
     static void Main()
     {
         Check("aZZZ", 0, "bAAA", 0, 4);
@@ -37,5 +45,11 @@ static class Program
         Check("xabcde1", 1, "xxabcde2", 2, 5);
         Check("\ud801\udc00zz", 0, "\ud801\udc28aa", 0, 4);
         Console.WriteLine(Compare("same", "same!"));
+        Prefix("", "Z");
+        Prefix("\0A", "");
+        Prefix("a", "ab");
+        Prefix("ab", "a");
+        Prefix("a", "a\0X");
+        Prefix("ab", "abXY");
     }
 }

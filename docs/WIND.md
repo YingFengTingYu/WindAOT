@@ -133,6 +133,8 @@ cmake --build App-build --target app --parallel 2
 交叉编译时改用 `--target arm32`、`ppc64` 等选项，CMake 配置时传入 `-DCMAKE_TOOLCHAIN_FILE=...`。
 配置、编译和实际运行是三项不同的验证。ARM32 和大端 PPC64 的 QEMU 覆盖不代表实际设备、GPU 和操作系统都已验证。
 
+部分 .NET 11 框架程序集在构建时已经折叠了指针宽度或字节序判断。对于识别出的 CoreLib 方法，WindAOT 按目标指针宽度处理原生整数位运算和 `SpanHelpers` 的字节、字符比较步长。读取 Unicode 表时复原小端索引和数值，普通 `Unsafe.ReadUnaligned` 仍然遵循目标字节序。更换框架版本时可用 `NativeBitWidths`、`SpanWordWidths`、`OrdinalBlocks` 和 `UnicodeTables` 复核这些路径。
+
 `SpanCopyLengths` 覆盖 `Span<T>` 和 `ReadOnlySpan<T>` 的 `CopyTo`、`TryCopyTo`。容量比较和元素计数按 CoreLib IL 使用无符号语义。测试包含双向重叠、空区间、目标过短和含托管引用的元素，并在复制后触发 GC。
 
 ### Windows 桌面线程

@@ -3428,6 +3428,20 @@ int32_t dn2cpp_str_compare(Dn2CppString* a, Dn2CppString* b, int32_t comparisonT
         return -1;
     if (b == nullptr)
         return 1;
+    // CoreLib checks the first two units of complete strings before it
+    // compares the remaining spans. A missing unit contributes zero. Do
+    // not read a terminator or apply this rule to a span or indexed slice.
+    if (comparisonType == 4 && (a->length < 2 || b->length < 2))
+    {
+        for (int32_t i = 0; i < 2; ++i)
+        {
+            const int32_t left = i < a->length ? a->chars[i] : 0;
+            const int32_t right = i < b->length ? b->chars[i] : 0;
+            if (left != right)
+                return left - right;
+        }
+        return a->length - b->length;
+    }
     return compare_chars(a->chars, a->length, b->chars, b->length, comparisonType);
 }
 
