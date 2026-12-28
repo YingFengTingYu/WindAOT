@@ -708,7 +708,7 @@ internal enum CallableBinding
     /// <summary>Array.GetEnumerator binds the non-generic IEnumerable slot each array thunks.</summary>
     ArrayEnumerator,
     /// <summary>TaskScheduler.TryDequeue binds the scheduler's own dequeue address.</summary>
-    TaskSchedulerDequeue,
+    TaskSchedulerPoolSlot,
     /// <summary>A reflection member with a managed body: a receiver without a vtable binds
     /// the RuntimeType fallback.</summary>
     ReflectionManagedFallback,
@@ -3899,9 +3899,10 @@ internal static partial class CoreIntrinsics
             nameGate: "GetEnumerator", extra: static m => m.Signature.ParameterTypes.Length == 0),
         new(CallableBody.Ordinary, CallableBinding.DefaultEqualityComparer,
             extra: IsGenericEqualityComparerMember),
-        new(CallableBody.Ordinary, CallableBinding.TaskSchedulerDequeue,
-            reflectedSlot: new("&dn2cpp_threadpooltaskscheduler_type", static _ => "dn2cpp_taskscheduler_default_try_dequeue"),
-            extra: IsTaskSchedulerDequeue),
+        new(CallableBody.Ordinary, CallableBinding.TaskSchedulerPoolSlot,
+            reflectedSlot: new("&dn2cpp_threadpooltaskscheduler_type", static m => IsTaskSchedulerDequeue(m)
+                ? "dn2cpp_taskscheduler_default_try_dequeue" : m.Emittable.CppName),
+            extra: IsTaskSchedulerPoolSlot),
         new(CallableBody.Ordinary, typeGate: "System.Reflection.TypeInfo", nameGate: "IsAssignableFrom",
             reflectedSlot: new("&dn2cpp_type_type"),
             runtimeOverride: new("System", "RuntimeType", IsReflectionManagedBody), extra: IsReflectionManagedBody),
@@ -3921,6 +3922,10 @@ internal static partial class CoreIntrinsics
         new(CallableBody.RealBody, nameGate: "get_IsThreadPoolThread", opaque: OpaqueRow.Listed,
             extra: IsThreadPoolIdentityGetter),
         new(CallableBody.RealBody, extra: IsWaitHandleTimeoutConversion),
+        new(CallableBody.RealBody, opaque: OpaqueRow.Listed, typeGate: "System.Threading.Tasks.Parallel",
+            nameGate: "get_DefaultDegreeOfParallelism", extra: static m => m.Module.AssemblyName == "System.Threading.Tasks.Parallel"
+                && m.IsStatic && m.Signature.ParameterTypes.Length == 0
+                && m.Signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }),
         new(CallableBody.RealBody, nameGate: "GetConsumingEnumerable",
             extra: static m => IsConsumingEnumerable(m.DeclaringClass, m.Name)),
         new(CallableBody.RealBody, typeGate: "System.Convert", nameGate: "ToString", extra: IsConvertObjectToString),
@@ -4001,7 +4006,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Reflection.RuntimeCustomAttributeData",
             extra: IsAttributeArgumentsGetter),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Kept, typeGate: "System.Threading.Tasks.TaskScheduler",
-            extra: static m => IsTaskSchedulerDequeue(m) || IsTaskSchedulerExecute(m)),
+            extra: static m => IsTaskSchedulerPoolSlot(m) || IsTaskSchedulerExecute(m)),
         new(CallableBody.Ordinary, namedRow: NamedRuntimeRow.Retained, typeGate: "System.Threading.Tasks.TaskFactory",
             nameGate: "FromAsync", extra: static m => m.DeclaringClass.GenericArity == 0 && IsTaskFactoryApmBody(m)
                 && m.Module.Reader.GetMethodDefinition(m.Handle).GetGenericParameters().Count == 0),

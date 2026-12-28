@@ -90,6 +90,14 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 `FactoryDefaults` 检查自定义调度器、嵌套任务、`HideScheduler`、取消和派生类字段。该用例还会向 `UnobservedTaskException` 重复注册处理程序，逐次移除并显式发布测试事件。它没有测试终结器触发事件的时机。
 
+### 取消、等待和并行枚举
+
+`SemaphoreSlim`、`ManualResetEventSlim` 和 `CountdownEvent` 使用目标框架提供的托管类型和方法。异步等待者、信号量许可、超时与取消的顺序由原始 IL 决定。底层的 `Lock` 与 `Monitor` 即使作用在同一个对象上，也分别维护所有权和等待队列。等待后会重新取得锁并恢复递归深度。运行时的争用计数记录首次获取失败后进入等待路径的次数。
+
+`Parallel.ForEachAsync` 从 `System.Threading.Tasks.Parallel` 加载，包括同步源和异步源对应的枚举循环。自定义调度器的 `MaximumConcurrencyLevel` 通过虚调用取得。转换时需要对应的框架程序集。请保留自动引用，或显式传入依赖。
+
+用 `ManagedWaits` 和 `ParallelBatch` 检查超时、取消与释放竞争、等待句柄、并行迭代异常、调度上限和一次性 `ValueTask` 的重复读取。`CheckRuntime.ps1` 还会核对闭包报告中保留的托管方法体。
+
 ## 开发时的回归
 
 [基础类库与运行库的分工](BCL.md) 说明应用目录、异步调度等操作如何在原始 IL 与平台实现之间划分，以及怎样检查默认返回边界。

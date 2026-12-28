@@ -947,8 +947,6 @@ internal static partial class CoreIntrinsics
         ["System.Threading.Thread"] = "&dn2cpp_thread_type",
         ["System.Threading.Timer"] = "&dn2cpp_timer_type",
         ["System.Threading.Barrier"] = "&dn2cpp_barrier_type",
-        ["System.Threading.CountdownEvent"] = "&dn2cpp_countdown_type",
-        ["System.Threading.SemaphoreSlim"] = "&dn2cpp_semaphore_type",
         ["System.Threading.Lock"] = "&dn2cpp_lock_type",
         ["System.Threading.ReaderWriterLockSlim"] = "&dn2cpp_rwlock_type",
         ["System.Threading.CancellationTokenSource"] = "&dn2cpp_cancel_source_type",
@@ -956,20 +954,12 @@ internal static partial class CoreIntrinsics
         // ParallelLoopResult is the by-value peer of the runtime loop state.
         // Its box must carry the runtime struct's size and exact public CLR identity.
         ["System.Threading.Tasks.ParallelLoopResult"] = "&dn2cpp_parallel_loop_result_type",
-        // The event family: four CLR types over one Dn2CppEvent — but, unlike the
-        // Task/ThreadLocal families next door, NOT instantiations of one type, so a single
-        // shared handle would be merely lossy. One row each, on the real base chain the
-        // runtime wires (ManualResetEvent/AutoResetEvent sealed under EventWaitHandle,
-        // EventWaitHandle under WaitHandle, ManualResetEventSlim not a WaitHandle at all),
-        // so `o is ManualResetEvent` is true for one and false for its three relatives.
-        // WaitHandle is rowed because it is the base the chain ends at: without a row,
-        // typeof(WaitHandle) would name an emitted stub while every instance's chain names
-        // the runtime handle, and `o is WaitHandle` would stay false.
+        // The native event family shares storage. Each concrete event has
+        // its own type handle and the actual EventWaitHandle / WaitHandle base chain.
         ["System.Threading.WaitHandle"] = "&dn2cpp_waithandle_type",
         ["System.Threading.EventWaitHandle"] = "&dn2cpp_event_type",
         ["System.Threading.ManualResetEvent"] = "&dn2cpp_manualresetevent_type",
         ["System.Threading.AutoResetEvent"] = "&dn2cpp_autoresetevent_type",
-        ["System.Threading.ManualResetEventSlim"] = "&dn2cpp_manualreseteventslim_type",
         ["Microsoft.Win32.SafeHandles.SafeWaitHandle"] = "&dn2cpp_safewaithandle_type",
     };
 

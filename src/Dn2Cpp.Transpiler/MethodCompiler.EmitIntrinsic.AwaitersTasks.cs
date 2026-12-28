@@ -376,6 +376,17 @@ internal sealed partial class MethodCompiler
             // dn2cpp_vtask: default(ValueTask) is the BCL's "completed successfully"
             // encoding (`_obj == null`), produced by e.g. MemoryStream.WriteAsync's
             // synchronous-completion `return default`.
+            case ("System.Threading.Tasks.ValueTask", "Preserve")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0 && CppTypes.Of(sig.ReturnType) == "Dn2CppTaskAwaiter":
+            {
+                // Task-backed and inline results can be copied. Arm the
+                // one-shot source now so all copies observe the same task.
+                string task = NewTemp("Dn2CppTask*");
+                Emit($"{task} = ((Dn2CppTaskAwaiter*)({Pop().Expr}))->task;");
+                Emit($"if ({task} && {task}->vtsBridge) dn2cpp_vtask_as_task({task}, {task}->type, false);");
+                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+                return true;
+            }
             case ("System.Threading.Tasks.ValueTask", "AsTask"):
             {
                 var v = Pop();

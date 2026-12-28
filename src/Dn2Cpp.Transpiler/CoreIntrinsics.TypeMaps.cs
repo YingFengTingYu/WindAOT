@@ -552,13 +552,8 @@ internal static class CoreIntrinsicTypeMaps
         // is mapped. Generic Action<TState> and IThreadPoolWorkItem forms share the same
         // pool; SetMinThreads/GetAvailableThreads and the tuning surface stay loud.
         "System.Threading.ThreadPool",
-        // Blocking synchronization primitives backed by a real mutex+condvar
-        // (dn2cpp_semaphore_* / dn2cpp_event_*). The concrete object is built at newobj
-        // (skipping the real handle-allocating ctors). SemaphoreSlim.Wait/Release;
-        // ManualResetEventSlim.Set/Reset/Wait; ManualResetEvent/AutoResetEvent dispatch
-        // Set/Reset through EventWaitHandle and WaitOne through WaitHandle.
-        "System.Threading.SemaphoreSlim",
-        "System.Threading.ManualResetEventSlim",
+        // The slim synchronization types and CountdownEvent use managed
+        // fields, including the lazily allocated platform events below.
         "System.Threading.ManualResetEvent",
         "System.Threading.AutoResetEvent",
         "System.Threading.EventWaitHandle",
@@ -569,11 +564,6 @@ internal static class CoreIntrinsicTypeMaps
         // ReleaseHandle and the base SafeHandle refcount state machine are replaced by the
         // runtime wrapper that distinguishes those two resources.
         "Microsoft.Win32.SafeHandles.SafeWaitHandle",
-        // CountdownEvent (Signal counts down; Wait blocks until zero) and Barrier (a
-        // cyclic phase barrier; each phase releases when all participants have signaled,
-        // optionally running an Action<Barrier> post-phase action). Same model as above:
-        // a real mutex+condvar object built at newobj (dn2cpp_countdown_* / dn2cpp_barrier_*).
-        "System.Threading.CountdownEvent",
         "System.Threading.Barrier",
         // ReaderWriterLockSlim — a real reader-writer lock (many concurrent readers XOR one
         // writer) with writer preference. Same model as above: a real mutex+condvar object
@@ -713,8 +703,6 @@ internal static class CoreIntrinsicTypeMaps
         ["System.Threading.Thread"] = "Dn2CppThread*",
         // Blocking sync primitives — opaque runtime reference objects (the helpers cast
         // internally), so a Dn2CppObject* handle suffices.
-        ["System.Threading.SemaphoreSlim"] = "Dn2CppObject*",
-        ["System.Threading.ManualResetEventSlim"] = "Dn2CppObject*",
         ["System.Threading.ManualResetEvent"] = "Dn2CppObject*",
         ["System.Threading.AutoResetEvent"] = "Dn2CppObject*",
         ["System.Threading.EventWaitHandle"] = "Dn2CppObject*",
@@ -723,7 +711,6 @@ internal static class CoreIntrinsicTypeMaps
         // SafeWaitHandle is a distinct wrapper carrying either a runtime-event alias or
         // an OS handle. The runtime helpers resolve that wrapper before operating.
         ["Microsoft.Win32.SafeHandles.SafeWaitHandle"] = "Dn2CppObject*",
-        ["System.Threading.CountdownEvent"] = "Dn2CppObject*",
         ["System.Threading.Barrier"] = "Dn2CppObject*",
         ["System.Threading.ReaderWriterLockSlim"] = "Dn2CppObject*",
         ["System.Threading.Timer"] = "Dn2CppObject*",
@@ -748,6 +735,7 @@ internal static class CoreIntrinsicTypeMaps
         "System.Array" => name is "Find" or "FindLast" or "FindAll" or "FindIndex" or "FindLastIndex"
             or "Exists" or "TrueForAll" or "ConvertAll" or "ForEach" or "AsReadOnly",
         "System.Delegate" => name == "EnumerateInvocationList",
+        "System.Threading.Tasks.Parallel" => name == "ForEachAsync",
         "System.Text.StringBuilder" => name is "AppendFormat" or "AppendJoin" or "AppendJoinCore",
         _ => false,
     };
@@ -922,7 +910,7 @@ internal static class CoreIntrinsicTypeMaps
         // blocking queue backed by the runtime Dn2CppBlockingCollection (a real mutex +
         // condition-variable bounded/unbounded FIFO). Elements are stored boxed in a
         // uniform slot, boxed/unboxed by T's kind at each Add/Take call site; its real
-        // body is the SemaphoreSlim/IProducerConsumerCollection machinery we don't model,
+        // body depends on the underlying producer/consumer collection,
         // so it is intrinsic (method bodies cut at reachability, ctor intercepted at newobj).
         ["System.Collections.Concurrent.BlockingCollection"] = "Dn2CppBlockingCollection*",
         // Portable SIMD vector GENERIC structs (arity 1). Software-emulated as a

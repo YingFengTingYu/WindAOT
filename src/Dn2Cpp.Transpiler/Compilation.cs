@@ -4127,8 +4127,6 @@ internal sealed partial class Compilation
         new("System.TimeProvider+SystemTimeProviderTimer", "dn2cpp_timeprovider_timer_type",
             "itfthunk_timeprovider_timer_dispose_async", "System", "IAsyncDisposable", "DisposeAsync", 0,
             IntrinsicInterfaceThunkKind.TimerDisposeAsync),
-        new("System.Threading.CountdownEvent", "dn2cpp_countdown_type", "itfthunk_countdown_dispose",
-            "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
         new("System.Threading.Barrier", "dn2cpp_barrier_type", "itfthunk_barrier_dispose",
             "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
         new("System.Threading.ReaderWriterLockSlim", "dn2cpp_rwlock_type", "itfthunk_rwlock_dispose",
@@ -4140,10 +4138,6 @@ internal sealed partial class Compilation
             IntrinsicInterfaceThunkKind.BlockingCollectionDispose),
         new("System.Threading.CancellationTokenSource", "dn2cpp_cancel_source_type", "itfthunk_cts_dispose",
             "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.CtsDispose),
-        new("System.Threading.SemaphoreSlim", "dn2cpp_semaphore_type", "itfthunk_semaphore_dispose",
-            "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
-        new("System.Threading.ManualResetEventSlim", "dn2cpp_manualreseteventslim_type", "itfthunk_mres_dispose",
-            "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
         // One row serves EventWaitHandle, ManualResetEvent and AutoResetEvent: their
         // handles carry no table of their own, so the resolve walk climbs to this one.
         new("Microsoft.Win32.SafeHandles.SafeWaitHandle", "dn2cpp_safewaithandle_type", "itfthunk_safewaithandle_dispose",

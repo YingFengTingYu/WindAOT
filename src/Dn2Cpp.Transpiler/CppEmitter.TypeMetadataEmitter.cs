@@ -1203,6 +1203,12 @@ internal sealed partial class CppEmitter
                 if (Eligible(c) && result.Add(c))
                     pending.Add(c);
             }
+            // TopoOrder skips runtime Task prefixes. A derived class can be
+            // present by layout alone, without any call naming its Task<T> base.
+            // The base pointer in its type info still needs that closed identity.
+            foreach (var child in topo)
+                if (child.BaseClass is { IntrinsicCppName: "Dn2CppTask*" } task && !_e.IsOpaque(child))
+                    Join(task);
             for (int i = 0; i < pending.Count; i++)
             {
                 var cls = pending[i];
@@ -2424,7 +2430,7 @@ internal sealed partial class CppEmitter
         {
             foreach (var cls in _c.Classes.ToList())
             {
-                if (cls.FullName is not ("System.Threading.Thread" or "System.Threading.Lock" or "System.Threading.SemaphoreSlim")) continue;
+                if (cls.FullName is not ("System.Threading.Thread" or "System.Threading.Lock")) continue;
                 foreach (var method in cls.Methods)
                 {
                     if (!CoreIntrinsics.IsThreadingPrivate(method) || !IsRetainedOpaqueMemberRow(method)) continue;
@@ -2432,8 +2438,6 @@ internal sealed partial class CppEmitter
                         "threadingprivatetab_" + method.Name, "threading private member");
                     switch (method.Name)
                     {
-                        case "CreateAndAddAsyncWaiter": _e._semaphoreCreateAsyncWaiterRow = address; break;
-                        case "RemoveAsyncWaiter": _e._semaphoreRemoveAsyncWaiterRow = address; break;
                         case "ThreadNameChanged": _e._threadNameChangedRow = address; break;
                         case "get_ShouldStopPreemptingWaiters": _e._lockShouldStopPreemptingWaitersRow = address; break;
                         case "ResetWaiterStartTime": _e._lockResetWaiterStartTimeRow = address; break;

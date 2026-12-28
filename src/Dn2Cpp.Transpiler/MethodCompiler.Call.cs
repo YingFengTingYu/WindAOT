@@ -1824,8 +1824,12 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
-    private string TaskSchedulerDequeueAddress(string receiver, MethodInfo method) =>
-        $"dn2cpp_runtime_virtual_address((Dn2CppObject*)({receiver}), {ClassSlotOperand(method)}, &dn2cpp_threadpooltaskscheduler_type, (void*)&dn2cpp_taskscheduler_default_try_dequeue)";
+    private string TaskSchedulerPoolAddress(string receiver, MethodInfo method)
+    {
+        string fallback = CoreIntrinsics.IsTaskSchedulerDequeue(method)
+            ? "dn2cpp_taskscheduler_default_try_dequeue" : method.Emittable.CppName;
+        return $"dn2cpp_runtime_virtual_address((Dn2CppObject*)({receiver}), {ClassSlotOperand(method)}, &dn2cpp_threadpooltaskscheduler_type, (void*)&{fallback})";
+    }
 
     /// <summary>VectorMath.Min/Max&lt;...&gt;(vector, vector): the SIMD element-wise
     /// min/max. Its body dispatches ISimdVector&lt;...&gt;.LessThan — a hardware
@@ -2761,9 +2765,9 @@ internal sealed partial class MethodCompiler
         NoteDispatchSignatureTypes(slot);
         NfiWrapErasedCallArgs(slot, args);
         var owner = slot.DeclaringClass;
-        bool dequeue = CoreIntrinsics.IsTaskSchedulerDequeue(slot);
+        bool schedulerSlot = CoreIntrinsics.IsTaskSchedulerPoolSlot(slot);
         string prefix = "";
-        if (!dequeue && !SharedTrial && !ParallelWorker && slot.VtableSlot >= 0
+        if (!schedulerSlot && !SharedTrial && !ParallelWorker && slot.VtableSlot >= 0
             && _c.SmallDispatchReceivers(slot) is { } receivers && ExactDispatchType(owner)
             && DirectSlotTargets(slot, receivers) is { } targets)
         {
@@ -2786,9 +2790,10 @@ internal sealed partial class MethodCompiler
         string receiver = args[0];
         string address = owner.IsInterface
             ? $"dn2cpp_resolve_interface(((Dn2CppObject*){receiver})->type, &{ItfDispatchTi(owner).CppTypeInfoName})[{slot.VtableSlot}]"
-            : dequeue ? TaskSchedulerDequeueAddress(receiver, slot)
+            : schedulerSlot ? TaskSchedulerPoolAddress(receiver, slot)
             : $"((Dn2CppObject*){receiver})->type->vtable[{ClassSlotOperand(slot)}]";
-        string indirect = $"(({FnPtrType(slot)})({address}))({string.Join(", ", args)})";
+        string signature = FnPtrType(slot, schedulerSlot ? ReceiverCppType(owner) : null);
+        string indirect = $"(({signature})({address}))({string.Join(", ", args)})";
         indirect = ArrayEnumeratorCall(slot, $"((Dn2CppObject*){receiver})", indirect);
         return prefix.Length == 0 ? indirect : $"({prefix}{indirect})";
     }

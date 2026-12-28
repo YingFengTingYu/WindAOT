@@ -243,6 +243,13 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // ---- System.Threading.Tasks.Parallel (data-parallel loops) ----
+            case ("System.Threading.Tasks.Parallel", "get_DefaultDegreeOfParallelism")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+            {
+                var getter = Comp.ReachIntrinsicStaticMethod(declType, name, m => m.Signature.ParameterTypes.Length == 0);
+                EmitManagedCall(getter, false);
+                return true;
+            }
             // For(from, to, [ParallelOptions,] Action<int|long>[, ParallelLoopState]): the
             // index-only forms (3 or 4 args). The body's generic arg count picks the plain
             // int/long thunk (1 arg) or the Break/Stop-aware "_state" thunk (2 args, second

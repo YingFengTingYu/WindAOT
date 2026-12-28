@@ -6801,6 +6801,9 @@ void dn2cpp_lock_enter(Dn2CppObject* lock);
 void dn2cpp_lock_exit(Dn2CppObject* lock);
 int32_t dn2cpp_lock_is_held(Dn2CppObject* lock);
 int32_t dn2cpp_lock_try_enter_timeout(Dn2CppObject* lock, int32_t ms);
+int32_t dn2cpp_lock_wait(Dn2CppObject* lock, int32_t ms);
+void dn2cpp_lock_pulse(Dn2CppObject* lock, bool all);
+int64_t dn2cpp_monitor_contention_count();
 // A TimeSpan timeout's milliseconds as WaitHandle.ToTimeoutMilliseconds converts
 // them: truncated, and refused outside [-1, Int32.MaxValue] naming `timeout`.
 int32_t dn2cpp_timeout_ms_from_ticks(int64_t ticks);

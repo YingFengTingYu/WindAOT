@@ -4663,9 +4663,9 @@ internal sealed partial class MethodCompiler : IEvalStack
                     expr = $"({receiver}->type->vtable != nullptr ? (void*){receiver}->type->vtable[{ClassSlotOperand(m)}]"
                         + $" : (void*)&{m.Emittable.CppName})";
                 }
-                else if (binding == CallableBinding.TaskSchedulerDequeue)
+                else if (binding == CallableBinding.TaskSchedulerPoolSlot)
                 {
-                    expr = TaskSchedulerDequeueAddress(obj.Expr, m);
+                    expr = TaskSchedulerPoolAddress(obj.Expr, m);
                 }
                 else if (binding == CallableBinding.ReflectionManagedFallback && m.IsVirtual)
                 {

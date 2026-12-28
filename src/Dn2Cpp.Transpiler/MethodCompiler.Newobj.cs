@@ -712,7 +712,7 @@ internal sealed partial class MethodCompiler
                 || callee.DeclaringClass.FullName == "System.Text.StringBuilder"
                 || CoreIntrinsics.IsConsumingEnumerable(callee.DeclaringClass, callee.Name)
                 || CoreIntrinsics.IsTaskFactoryManagedBody(callee)
-                || CoreIntrinsics.IsTaskSchedulerOperation(callee) || CoreIntrinsics.IsTaskLifecycle(callee)
+                || CoreIntrinsics.IsTaskSchedulerMember(callee) || CoreIntrinsics.IsTaskLifecycle(callee)
                 || CoreIntrinsics.IsDateTimeCultureManagedBody(callee)
                 || CoreIntrinsics.IsThreadPoolIdentityGetter(callee)
                 || CoreIntrinsics.IsTextInfoMappedBody(callee)
@@ -1226,55 +1226,14 @@ internal sealed partial class MethodCompiler
                 $"dn2cpp_thread_new((Dn2CppObject*)({start.Expr}), {parameterized}, {maxStackSize})");
             return;
         }
-        // new SemaphoreSlim(initialCount [, maxCount]) — a real counting semaphore.
-        // The ctor token is a MemberRef for a cross-assembly `new` and a MethodDef
-        // when CoreLib's own code constructs one (Stream.
-        // EnsureAsyncActiveSemaphoreInitialized's `new SemaphoreSlim(1, 1)` on the
-        // async Stream path) — read the signature from whichever form, mirroring
-        // CancellationTokenSource above.
-        if (NewobjTypeName(handle) == "System.Threading.SemaphoreSlim"
+        // The slim synchronization types use their original managed layout.
+        // Only the underlying event allocates a platform handle.
+        if (NewobjTypeName(handle) == "System.Threading.ManualResetEvent"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
         {
-            var ssigParams = handle.Kind == HandleKind.MemberReference
-                ? _reader.GetMemberReference((MemberReferenceHandle)handle)
-                    .DecodeMethodSignature(_c.SigProvider, _method.Context).ParameterTypes
-                : ResolveMethodDef((MethodDefinitionHandle)handle).Signature.ParameterTypes;
-            string max = "2147483647"; // SemaphoreSlim(int) defaults maxCount to int.MaxValue
-            if (ssigParams.Length == 2)
-                max = Pop().Expr;
             var initial = Pop();
-            _c.NoteIntrinsicInterfaces("System.Threading.SemaphoreSlim"); // IDisposable row
-            Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_semaphore_new({initial.Expr}, {max})");
-            return;
-        }
-        // new ManualResetEvent(bool) / ManualResetEventSlim([bool [, int spinCount]]) —
-        // a manual-reset event (Set releases all waiters until Reset).
-        //
-        // BOTH ctor token forms are accepted here and in the sibling event/lock arms: the
-        // token is a MemberRef for a cross-assembly `new` and a MethodDef when CoreLib's
-        // own code constructs one. These types are intrinsic-mapped, so reachability nulls
-        // the ctor edge for both forms — an arm answering only the MemberRef mouth leaves
-        // the MethodDef mouth emitting a managed call to a body the cut deleted, a
-        // `cut ⟹ route` violation that fails at C++ LINK time and nowhere earlier.
-        //
-        // The handle each arm stamps is the CONSTRUCTED type's, not the family's.
-        // ManualResetEvent and ManualResetEventSlim share this arm because both are
-        // manual-reset, but they are different CLR types with different BASES — Slim is not
-        // a WaitHandle — so they must not share a type-info. The reset mode and the type are
-        // independent facts; do not derive one from the other.
-        if (NewobjTypeName(handle) is "System.Threading.ManualResetEvent" or "System.Threading.ManualResetEventSlim"
-            && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
-        {
-            var esig = DecodeCtorSignature(handle);
-            int pc = esig.ParameterTypes.Length;
-            for (int i = 0; i < pc - 1; i++)
-                Pop(); // spinCount (ignored)
-            string init = pc >= 1 ? Pop().Expr : "0"; // parameterless Slim defaults to false
-            bool slim = NewobjTypeName(handle) == "System.Threading.ManualResetEventSlim";
-            string eti = slim ? "&dn2cpp_manualreseteventslim_type" : "&dn2cpp_manualresetevent_type";
-            // IDisposable row: ManualResetEvent's is WaitHandle's, which its chain reaches.
-            _c.NoteIntrinsicInterfaces(slim ? "System.Threading.ManualResetEventSlim" : "System.Threading.WaitHandle");
-            Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_event_new({init}, 1, {eti})");
+            _c.NoteIntrinsicInterfaces("System.Threading.WaitHandle");
+            Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_event_new({initial.Expr}, 1, &dn2cpp_manualresetevent_type)");
             return;
         }
         // new AutoResetEvent(bool) — an auto-reset event (each Set releases one waiter).
@@ -1318,22 +1277,6 @@ internal sealed partial class MethodCompiler
             var raw = Pop();
             Push(StackKind.Ref, "Dn2CppObject*",
                 $"dn2cpp_safewaithandle_new((intptr_t)({raw.Expr}), (int32_t)({owns.Expr}))");
-            return;
-        }
-        // new CountdownEvent(int initialCount) — a real countdown latch (Signal counts
-        // down; Wait blocks until it reaches zero). initialCount == 0 starts already set.
-        //
-        // BOTH ctor token forms are accepted here and in the four arms below, for the
-        // reason spelled out at the ManualResetEvent arm above.
-        if (NewobjTypeName(handle) == "System.Threading.CountdownEvent"
-            && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
-        {
-            // The intrinsic's only mint point: note it so the emitter installs the
-            // IDisposable row onto the runtime type-info — a `using`, an interface-typed
-            // local or a cast dispatches Dispose through that map.
-            _c.NoteIntrinsicInterfaces("System.Threading.CountdownEvent");
-            var initial = Pop();
-            Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_countdown_new({initial.Expr})");
             return;
         }
         // new Barrier(int participantCount [, Action<Barrier> postPhaseAction]) — a real

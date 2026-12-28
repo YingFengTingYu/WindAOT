@@ -174,6 +174,23 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_lock_try_enter_timeout((Dn2CppObject*)({lk.Expr}), {TimeoutMs(to, ps[0])})");
                 return true;
             }
+            case ("System.Threading.Monitor", "get_LockContentionCount")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Push(StackKind.I8, "int64_t", "dn2cpp_monitor_contention_count()");
+                return true;
+            case ("System.Threading.Lock", "Wait") when sig.Header.IsInstance
+                && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]
+                && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }:
+            {
+                var timeout = Pop();
+                var lk = Pop();
+                Push(StackKind.I4, "int32_t", $"dn2cpp_lock_wait((Dn2CppObject*)({lk.Expr}), {Cast(timeout, "int32_t")})");
+                return true;
+            }
+            case ("System.Threading.Lock", "Pulse" or "PulseAll")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0 && sig.ReturnType.IsVoid:
+                Emit($"dn2cpp_lock_pulse((Dn2CppObject*)({Pop().Expr}), {(name == "PulseAll" ? "true" : "false")});");
+                return true;
             case ("System.Threading.Lock", "get_IsHeldByCurrentThread"):
             {
                 var lk = Pop(); // this
@@ -359,75 +376,6 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_thread_set_name({Cast(th, "Dn2CppThread*")}, {Cast(n, "Dn2CppString*")});");
                 return true;
             }
-            // ---- SemaphoreSlim (real counting semaphore) ----
-            // Wait([timeout] [, CancellationToken]). A timeout (int ms or TimeSpan) is a
-            // real timed acquire returning true if a token was taken / false on timeout;
-            // Wait() and Wait(CancellationToken) block until a token is available. The
-            // CancellationToken is not honored (dropped). The timeout checks are
-            // SemaphoreSlim's own: an int timeout is refused below -1, and a TimeSpan
-            // has no upper bound.
-            case ("System.Threading.SemaphoreSlim", "Wait"):
-            {
-                var ps = sig.ParameterTypes;
-                bool timed = ps.Length >= 1 && IsTimeoutParam(ps[0]);
-                if (timed)
-                {
-                    for (int i = ps.Length - 1; i >= 1; i--) // drop a trailing CancellationToken
-                        Pop();
-                    var to = Pop(); // timeout (int ms or TimeSpan)
-                    var o = Pop();
-                    string ms = TimeoutMs(to, ps[0], "dn2cpp_semaphore_timeout_ms_from_ticks");
-                    if (!IsTimeSpan(ps[0]))
-                        ms = $"dn2cpp_semaphore_timeout_ms({ms})";
-                    Push(StackKind.I4, "int32_t",
-                        $"dn2cpp_semaphore_wait_timeout((Dn2CppObject*)({o.Expr}), {ms})");
-                }
-                else
-                {
-                    for (int i = 0; i < ps.Length; i++)
-                        Pop(); // CancellationToken (ignored)
-                    var o = Pop();
-                    Emit($"dn2cpp_semaphore_wait((Dn2CppObject*)({o.Expr}));");
-                }
-                return true;
-            }
-            case ("System.Threading.SemaphoreSlim", "Release"):
-            {
-                string n = "1";
-                if (sig.ParameterTypes.Length == 1)
-                    n = Pop().Expr;
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_semaphore_release((Dn2CppObject*)({o.Expr}), {n})");
-                return true;
-            }
-            case ("System.Threading.SemaphoreSlim", "get_CurrentCount"):
-            {
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_semaphore_count((Dn2CppObject*)({o.Expr}))");
-                return true;
-            }
-            case ("System.Threading.SemaphoreSlim", "WaitAsync")
-                when sig.Header.IsInstance && sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
-                EmitTimedSemaphoreWait(sig.ReturnType);
-                return true;
-            // WaitAsync() / WaitAsync(CancellationToken) -> Task: an immediate
-            // acquire yields a pre-completed task; a contended acquire escapes the
-            // blocking wait to the worker pool (see dn2cpp_semaphore_wait_async).
-            // The CancellationToken is not honored (dropped), mirroring the sync
-            // Wait; the TimeSpan and timed cancellation overloads stay unmapped.
-            case ("System.Threading.SemaphoreSlim", "WaitAsync")
-                when sig.ParameterTypes.Length == 0 || !IsTimeoutParam(sig.ParameterTypes[0]):
-            {
-                string cancelable = "false";
-                if (sig.ParameterTypes.Length != 0)
-                {
-                    var token = Pop();
-                    cancelable = $"({token.Expr}).source != nullptr";
-                }
-                var o = Pop();
-                PushStampedTask($"dn2cpp_semaphore_wait_async((Dn2CppObject*)({o.Expr}), {cancelable})", sig.ReturnType);
-                return true;
-            }
             case ("System.Threading.EventWaitHandle", ".ctor") when IsUnnamedEventConstructor(sig):
             {
                 var mode = Pop();
@@ -437,15 +385,9 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_event_init((Dn2CppObject*)({receiver.Expr}), {initial.Expr}, {mode.Expr});");
                 return true;
             }
-            // ---- ManualResetEvent(Slim) / AutoResetEvent ----
-            // Set/Reset arrive on ManualResetEventSlim directly or on EventWaitHandle (the
-            // base of ManualResetEvent/AutoResetEvent). EventWaitHandle.Set/Reset return
-            // bool; the Slim ones return void.
-            //
             // The Set arm also serves the internal STATIC EventWaitHandle.Set(SafeWaitHandle)
             // without a case of its own. Both shapes carry one opaque operand; the runtime
             // resolves whether it is an event or its distinct SafeWaitHandle wrapper.
-            case ("System.Threading.ManualResetEventSlim", "Set"):
             case ("System.Threading.EventWaitHandle", "Set"):
             {
                 var o = Pop();
@@ -454,7 +396,6 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.I4, "int32_t", "1");
                 return true;
             }
-            case ("System.Threading.ManualResetEventSlim", "Reset"):
             case ("System.Threading.EventWaitHandle", "Reset"):
             {
                 var o = Pop();
@@ -463,23 +404,17 @@ internal sealed partial class MethodCompiler
                     Push(StackKind.I4, "int32_t", "1");
                 return true;
             }
-            // WaitOne (WaitHandle, for MRE/ARE) and ManualResetEventSlim.Wait. A timeout
-            // (int ms or TimeSpan) is a real timed wait returning true if signaled / false
-            // on timeout; the no-timeout forms block until signaled. WaitHandle.WaitOne()
-            // returns bool, ManualResetEventSlim.Wait()/Wait(CancellationToken) return void.
-            // A trailing exitContext bool / CancellationToken is ignored.
-            case ("System.Threading.ManualResetEventSlim", "Wait"):
             case ("System.Threading.WaitHandle", "WaitOne"):
             {
                 var ps = sig.ParameterTypes;
                 bool timed = ps.Length >= 1 && IsTimeoutParam(ps[0]);
                 if (timed)
                 {
-                    for (int i = ps.Length - 1; i >= 1; i--) // drop trailing exitContext / token
+                    for (int i = ps.Length - 1; i >= 1; i--) // drop trailing exitContext
                         Pop();
                     var to = Pop(); // timeout (int ms or TimeSpan)
                     var o = Pop();
-                    string wait = declType == "System.Threading.ManualResetEventSlim" || ps.Length == 2
+                    string wait = ps.Length == 2
                         ? "dn2cpp_event_wait_timeout_receiver_first"
                         : "dn2cpp_event_wait_timeout";
                     Push(StackKind.I4, "int32_t",
@@ -487,20 +422,9 @@ internal sealed partial class MethodCompiler
                 }
                 else
                 {
-                    for (int i = 0; i < ps.Length; i++)
-                        Pop(); // CancellationToken (ignored)
                     var o = Pop();
-                    if (sig.ReturnType.IsVoid)
-                        Emit($"dn2cpp_event_wait((Dn2CppObject*)({o.Expr}));");
-                    else
-                        Push(StackKind.I4, "int32_t", $"dn2cpp_event_wait((Dn2CppObject*)({o.Expr}))");
+                    Push(StackKind.I4, "int32_t", $"dn2cpp_event_wait((Dn2CppObject*)({o.Expr}))");
                 }
-                return true;
-            }
-            case ("System.Threading.ManualResetEventSlim", "get_IsSet"):
-            {
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_event_is_set((Dn2CppObject*)({o.Expr}))");
                 return true;
             }
             case ("System.Threading.WaitHandle", "WaitAny" or "WaitAll")
@@ -535,15 +459,6 @@ internal sealed partial class MethodCompiler
             // attaches an OS SafeWaitHandle through the property setter. The intrinsic
             // base has no instance fields for its constructor to initialize.
             case ("System.Threading.WaitHandle", ".ctor"):
-            {
-                Pop(); // this
-                return true;
-            }
-            // SemaphoreSlim/Slim do not own an OS handle to close. WaitHandle
-            // disposal is different: a managed subclass can own an attached Windows
-            // HANDLE, and closing the WaitHandle must release that SafeWaitHandle.
-            case ("System.Threading.SemaphoreSlim", "Dispose"):
-            case ("System.Threading.ManualResetEventSlim", "Dispose"):
             {
                 Pop(); // this
                 return true;
@@ -626,87 +541,6 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_safewaithandle_is_closed((Dn2CppObject*)({o.Expr}))");
                 return true;
             }
-            // ---- CountdownEvent (real countdown latch) ----
-            // Signal([n]) decrements (default 1) and returns whether the count reached zero;
-            // AddCount/TryAddCount grow it; Reset rewinds it; Wait blocks (or times out) until
-            // it is zero. A trailing CancellationToken is dropped (cancellation is not honored).
-            case ("System.Threading.CountdownEvent", "Signal"):
-            {
-                string n = sig.ParameterTypes.Length == 1 ? Pop().Expr : "1";
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_countdown_signal((Dn2CppObject*)({o.Expr}), {n})");
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "AddCount"):
-            {
-                string n = sig.ParameterTypes.Length == 1 ? Pop().Expr : "1";
-                var o = Pop();
-                Emit($"dn2cpp_countdown_add((Dn2CppObject*)({o.Expr}), {n});");
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "TryAddCount"):
-            {
-                string n = sig.ParameterTypes.Length == 1 ? Pop().Expr : "1";
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_countdown_try_add((Dn2CppObject*)({o.Expr}), {n})");
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "Reset"):
-            {
-                if (sig.ParameterTypes.Length == 1)
-                {
-                    var n = Pop();
-                    var o = Pop();
-                    Emit($"dn2cpp_countdown_reset((Dn2CppObject*)({o.Expr}), {n.Expr});");
-                }
-                else
-                {
-                    var o = Pop();
-                    Emit($"dn2cpp_countdown_reset_default((Dn2CppObject*)({o.Expr}));");
-                }
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "Wait"):
-            {
-                var ps = sig.ParameterTypes;
-                bool timed = ps.Length >= 1 && IsTimeoutParam(ps[0]);
-                if (timed)
-                {
-                    for (int i = ps.Length - 1; i >= 1; i--) // drop a trailing CancellationToken
-                        Pop();
-                    var to = Pop(); // timeout (int ms or TimeSpan)
-                    var o = Pop();
-                    Push(StackKind.I4, "int32_t",
-                        $"dn2cpp_countdown_wait_timeout((Dn2CppObject*)({o.Expr}), {TimeoutMs(to, ps[0])})");
-                }
-                else
-                {
-                    for (int i = 0; i < ps.Length; i++)
-                        Pop(); // CancellationToken (ignored)
-                    var o = Pop();
-                    Emit($"dn2cpp_countdown_wait((Dn2CppObject*)({o.Expr}));");
-                }
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "get_CurrentCount"):
-            {
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_countdown_current((Dn2CppObject*)({o.Expr}))");
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "get_InitialCount"):
-            {
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_countdown_initial((Dn2CppObject*)({o.Expr}))");
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "get_IsSet"):
-            {
-                var o = Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_countdown_is_set((Dn2CppObject*)({o.Expr}))");
-                return true;
-            }
-            case ("System.Threading.CountdownEvent", "Dispose"):
             case ("System.Threading.Barrier", "Dispose"):
             {
                 Pop(); // this

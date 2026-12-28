@@ -543,6 +543,13 @@ void dn2cpp_timeout_require_ms(int32_t ms)
     dn2cpp_monitor_require_timeout(ms, "millisecondsTimeout");
 }
 
+static std::atomic<int64_t> g_dn2cpp_lock_contentions{0};
+
+int64_t dn2cpp_monitor_contention_count()
+{
+    return g_dn2cpp_lock_contentions.load(std::memory_order_relaxed);
+}
+
 // Enters o's monitor, blocking at most `ms` for it when that is not negative. Returns 1 if
 // acquired (recursive re-entry by the owner always succeeds), 0 on timeout. ms == 0 is a
 // single immediate attempt.
@@ -559,6 +566,7 @@ static int32_t dn2cpp_monitor_acquire(Dn2CppObject* o, int32_t ms, Dn2CppMonitor
     {
         if (ms == 0)
             return 0;
+        g_dn2cpp_lock_contentions.fetch_add(1, std::memory_order_relaxed);
         std::unique_lock<std::mutex> lk(mon->mtx);
         if (!dn2cpp_monitor_wait_free(mon, lk, ms))
             return 0;
@@ -672,9 +680,10 @@ int32_t dn2cpp_lock_try_enter_timeout(Dn2CppObject* lock, int32_t ms)
     return dn2cpp_monitor_acquire(lock, ms, g_lock_table);
 }
 
-static DN2CPP_FORCE_INLINE int32_t dn2cpp_monitor_wait_core(Dn2CppObject* o, int32_t ms)
+static DN2CPP_FORCE_INLINE int32_t dn2cpp_monitor_wait_core(Dn2CppObject* o, int32_t ms,
+    Dn2CppMonitorTable& table = g_monitor_table)
 {
-    Dn2CppMonitor* mon = dn2cpp_monitor_owned_or_throw(o, DN2CPP_SR_SYNCHRONIZATION_LOCK);
+    Dn2CppMonitor* mon = dn2cpp_monitor_owned_or_throw(o, DN2CPP_SR_SYNCHRONIZATION_LOCK, table);
     std::unique_lock<std::mutex> lk(mon->mtx);
     uint32_t saved = mon->count;
     Dn2CppMonitorWaiter waiter;
@@ -711,24 +720,43 @@ int32_t dn2cpp_monitor_wait_timeout(Dn2CppObject* o, int32_t ms)
     return dn2cpp_monitor_wait_core(o, ms);
 }
 
-// Monitor.Pulse: wake at most one thread from the wait set that exists now.
+int32_t dn2cpp_lock_wait(Dn2CppObject* lock, int32_t ms)
+{
+    dn2cpp_null_check(lock);
+    dn2cpp_monitor_require_timeout(ms, "millisecondsTimeout");
+    return dn2cpp_monitor_wait_core(lock, ms, g_lock_table);
+}
+
+// Lock and Monitor use the same wait protocol but have independent ownership
+// and wait sets even when their managed object addresses are identical.
+static void dn2cpp_monitor_signal(Dn2CppObject* o, Dn2CppMonitorTable& table, bool all)
+{
+    Dn2CppMonitor* mon = dn2cpp_monitor_owned_or_throw(o, DN2CPP_SR_SYNCHRONIZATION_LOCK, table);
+    std::lock_guard<std::mutex> lk(mon->mtx);
+    while (mon->wait_head != nullptr)
+    {
+        dn2cpp_monitor_release_waiter(mon, mon->wait_head);
+        if (!all) break;
+    }
+}
+
+void dn2cpp_lock_pulse(Dn2CppObject* lock, bool all)
+{
+    dn2cpp_null_check(lock);
+    dn2cpp_monitor_signal(lock, g_lock_table, all);
+}
+
 void dn2cpp_monitor_pulse(Dn2CppObject* o)
 {
     dn2cpp_monitor_require_obj(o);
-    Dn2CppMonitor* mon = dn2cpp_monitor_owned_or_throw(o, DN2CPP_SR_SYNCHRONIZATION_LOCK);
-    std::lock_guard<std::mutex> lk(mon->mtx);
-    if (mon->wait_head != nullptr)
-        dn2cpp_monitor_release_waiter(mon, mon->wait_head);
+    dn2cpp_monitor_signal(o, g_monitor_table, false);
 }
 
 // Monitor.PulseAll: detach and wake exactly the wait set that exists now.
 void dn2cpp_monitor_pulse_all(Dn2CppObject* o)
 {
     dn2cpp_monitor_require_obj(o);
-    Dn2CppMonitor* mon = dn2cpp_monitor_owned_or_throw(o, DN2CPP_SR_SYNCHRONIZATION_LOCK);
-    std::lock_guard<std::mutex> lk(mon->mtx);
-    while (mon->wait_head != nullptr)
-        dn2cpp_monitor_release_waiter(mon, mon->wait_head);
+    dn2cpp_monitor_signal(o, g_monitor_table, true);
 }
 
 // ---- Volatile.Read/Write (float/double) ----

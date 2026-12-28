@@ -2423,9 +2423,11 @@ internal sealed partial class MethodCompiler
         var (fdel, state, options, source, scheduler) = PopFactoryStartNew(fsig, hasState, "function");
         if (DelegateReturnsTask(fsig.ParameterTypes[0]))
         {
-            if (hasState)
-                throw new NotSupportedException($"{Method.DeclaringClass.FullName}.{Method.Name}: TaskFactory.StartNew with state and Task-returning delegate is not supported yet");
-            Push(StackKind.Ref, "Dn2CppTask*", $"dn2cpp_task_run_nested((Dn2CppObject*)({fdel.Expr}), {options}, {source}, {scheduler})");
+            // A stateful Func<object?, Task> also publishes the inner task as
+            // its reference result. StartNew never unwraps it like Task.Run.
+            Push(StackKind.Ref, "Dn2CppTask*", state is null
+                ? $"dn2cpp_task_run_nested((Dn2CppObject*)({fdel.Expr}), {options}, {source}, {scheduler})"
+                : $"dn2cpp_task_run_ref_state((Dn2CppObject*)({fdel.Expr}), {Cast(state, "Dn2CppObject*")}, {options}, {source}, {scheduler})");
             return;
         }
         var result = new TaskCallbackResult(tres);

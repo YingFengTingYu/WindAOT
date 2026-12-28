@@ -598,10 +598,13 @@ internal sealed partial class AssemblyDiet
                     method.Parameters.Select(p => p.ParameterType.FullName).ToArray())))
             traverse = true;
         else if (owner == "System.Threading.Tasks.TaskScheduler" && method.Module.Assembly?.Name.Name == "System.Private.CoreLib"
-            && method.Name is "add_UnobservedTaskException" or "remove_UnobservedTaskException" or "PublishUnobservedTaskException")
+            && method.Name is "add_UnobservedTaskException" or "remove_UnobservedTaskException" or "PublishUnobservedTaskException"
+                or "get_MaximumConcurrencyLevel")
             traverse = true;
         else if (CoreIntrinsicTypeMaps.IsStringSequenceJoin(owner, method.Name) && method.GenericParameters.Count == 1)
             traverse = true;
+        else if (owner == "System.Threading.Tasks.Parallel" && method.Module.Assembly?.Name.Name == owner)
+            traverse = CoreIntrinsicTypeMaps.IsRealBodyGeneric(owner, method.Name) || method.Name == "get_DefaultDegreeOfParallelism";
         else if (owner is "System.Array" or "System.Delegate")
             traverse = CoreIntrinsicTypeMaps.IsRealBodyGeneric(owner, method.Name) || CopiedArrayRealBodyMember(method);
         else

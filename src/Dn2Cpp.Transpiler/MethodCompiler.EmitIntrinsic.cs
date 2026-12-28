@@ -327,8 +327,6 @@ internal sealed partial class MethodCompiler
 
     private static bool ChecksCallvirtReceiver(string declType) => declType is
         "System.Threading.Thread"
-        or "System.Threading.SemaphoreSlim"
-        or "System.Threading.ManualResetEventSlim"
         or "System.Threading.WaitHandle"
         or "System.Threading.EventWaitHandle"
         or "Microsoft.Win32.SafeHandles.SafeWaitHandle"
@@ -337,7 +335,6 @@ internal sealed partial class MethodCompiler
         or "System.TimeProvider"
         or "System.TimeProvider+SystemTimeProviderTimer"
         or "System.Threading.ThreadLocal"
-        or "System.Threading.CountdownEvent"
         or "System.Threading.Barrier"
         or "System.Threading.ReaderWriterLockSlim"
         or "System.Threading.Tasks.Task"
