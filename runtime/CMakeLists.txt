@@ -389,7 +389,8 @@ endif()
 # regardless of visibility (verified — a hidden-visibility wasm console binary
 # links and runs).
 if(DN2CPP_HIDDEN_VISIBILITY AND NOT MSVC)
-    add_compile_options(-fvisibility=hidden -fvisibility-inlines-hidden)
+    # C dependencies inherit the hidden default. Only C++ has inline member symbols.
+    add_compile_options(-fvisibility=hidden "$<$<COMPILE_LANGUAGE:CXX>:-fvisibility-inlines-hidden>")
     # The flag hides definitions only. generated.h hides its declarations when
     # it sees this, so the definition has to follow the flag.
     add_compile_definitions(DN2CPP_HIDDEN_VISIBILITY)
