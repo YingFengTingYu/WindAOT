@@ -6,4 +6,5 @@
     <string name="finished">Exited with code %1$d</string>
     <string name="failed">Startup failed</string>
     <string name="console_hint">Waiting for output…</string>
+    <string name="console_empty">No console output</string>
 </resources>

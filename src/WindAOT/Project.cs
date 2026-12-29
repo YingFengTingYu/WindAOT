@@ -57,7 +57,11 @@ internal static class Project
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
         Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
-        if (options.Profile.System == Dn2Cpp.TargetSystem.Android) Template("AndroidHost.cpp");
+        if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
+        {
+            string host = File.ReadAllText(Path.Combine(local, "templates", "AndroidHost.cpp"));
+            File.WriteAllText(Path.Combine(folder, "AndroidHost.cpp"), host.Replace("@APP_NAME@", app));
+        }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{options.Platform}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)

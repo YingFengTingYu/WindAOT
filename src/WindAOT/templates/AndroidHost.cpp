@@ -117,7 +117,9 @@ extern "C" JNIEXPORT jint JNICALL Java_org_windaot_host_MainActivity_nativeMain(
         jsize count = args ? env->GetArrayLength(args) : 0;
         if (count == INT_MAX) return fail(env, "Too many program arguments");
         std::vector<std::string> strings(static_cast<size_t>(count) + 1);
-        strings[0] = cwd + "/windaot_app";
+        // Android launches an Activity, so there is no program argv[0].
+        // Give managed option parsers the logical entry assembly name.
+        strings[0] = cwd + "/@APP_NAME@.dll";
         for (jsize i = 0; i < count; ++i) {
             jstring value = static_cast<jstring>(env->GetObjectArrayElement(args, i));
             if (!readString(env, value, getBytes, strings[i + 1]))

@@ -159,6 +159,8 @@ public final class MainActivity extends Activity {
         }
         status.setText(current == R.string.finished ? getString(current, result) : getString(current));
         boolean follow = !scroll.canScrollVertically(1);
+        console.setHint(current == R.string.finished || current == R.string.failed
+                ? R.string.console_empty : R.string.console_hint);
         console.setText(text);
         if (follow) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
     }
