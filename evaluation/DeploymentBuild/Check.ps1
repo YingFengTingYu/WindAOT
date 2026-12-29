@@ -18,6 +18,10 @@ $project = "$app/Probe.csproj"
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup>
+    <WindAOTAndroidPermission Include="$(FirstPermission)" Condition="'$(FirstPermission)' != ''" />
+    <WindAOTAndroidPermission Include="$(SecondPermission)" Condition="'$(SecondPermission)' != ''" />
+  </ItemGroup>
 </Project>
 '@ | Set-Content -LiteralPath $project -Encoding utf8NoBOM
 'System.IO.File.WriteAllLines(System.IO.Path.Combine(System.AppContext.BaseDirectory, "argv.txt"), args);' |
@@ -31,10 +35,13 @@ $argv = "$sdk/argv.txt"
 & dotnet @common -t:Build "-p:WindAOTOutput=$Out/unused" *> "$Out/build.log"
 if ($LASTEXITCODE -or (Test-Path -LiteralPath $argv)) { throw 'Ordinary Build must remain opt-in.' }
 
-function Test-Arguments([string] $Name, [string[]] $Options, [string[]] $Expected) {
+function Test-Arguments([string] $Name, [string[]] $Options, [string[]] $Expected, [string] $Diagnostic) {
     & dotnet @common -t:WindAOT @Options *> "$Out/$Name.log"
     if (!$Expected) {
         if (!$LASTEXITCODE -or (Test-Path -LiteralPath $argv)) { throw "Expected MSBuild rejection for $Name." }
+        if ($Diagnostic -and !(Select-String -LiteralPath "$Out/$Name.log" -SimpleMatch $Diagnostic -Quiet)) {
+            throw "Expected the diagnostic '$Diagnostic' in $Out/$Name.log."
+        }
         return
     }
     if ($LASTEXITCODE) { throw "Invocation failed. See $Out/$Name.log" }
@@ -64,4 +71,29 @@ Test-Arguments conflict @($gradle, $output)
 Test-Arguments misplaced @($output, '-p:WindAOTCompileSdk=36')
 Test-Arguments invalid @($gradle, '-p:WindAOTMinOS=24 --check')
 Test-Arguments delimiter @($gradle, '-p:WindAOTRuntimePack=files%3Bother')
-Write-Output 'PASS desktop, Android, Gradle, path quoting and argument validation'
+$window = '-p:WindAOTAndroidWindow=true'
+$permission = '-p:FirstPermission=android.permission.INTERNET'
+$second = 'android.permission.ACCESS_NETWORK_STATE'
+$longest = 'android.permission.' + ('A' * 235) + '9'
+Test-Arguments disabled @($gradle, '-p:WindAOTAndroidWindow=false') @('--android-project', "$path/.", '--platform', 'android')
+Test-Arguments window @($gradle, $window) @('--android-project', "$path/.", '--platform', 'android', '--android-window')
+Test-Arguments permissions @($gradle, $window, '-p:WindAOTAbi=x86', $permission, "-p:SecondPermission=$second") @(
+    '--android-project', "$path/.", '--platform', 'android', '--abi', 'x86', '--android-window',
+    '--android-permission', 'android.permission.INTERNET', '--android-permission', $second)
+Test-Arguments longest @($gradle, $window, "-p:FirstPermission=$longest") @(
+    '--android-project', "$path/.", '--platform', 'android', '--android-window', '--android-permission', $longest)
+Test-Arguments badWindow @($gradle, '-p:WindAOTAndroidWindow=yes') -Diagnostic 'WindAOTAndroidWindow to true or false'
+Test-Arguments desktopWindow @($gradle, $window, '-p:WindAOTPlatform=windows') -Diagnostic 'WindAOTAndroidWindow requires'
+Test-Arguments noProject @($output, $window, '-p:WindAOTPlatform=android') -Diagnostic 'WindAOTAndroidWindow requires'
+Test-Arguments noWindow @($gradle, $permission) -Diagnostic 'WindAOTAndroidPermission items require'
+Test-Arguments duplicate @($gradle, $window, $permission, '-p:SecondPermission=android.permission.INTERNET') -Diagnostic 'must be unique'
+foreach ($case in @{
+    lowercase = 'android.permission.Wifi'
+    prefix = 'app.permission.INTERNET'
+    empty = 'android.permission.'
+    extra = 'android.permission.INTERNET --check'
+    tooLong = $longest + 'A'
+}.GetEnumerator()) {
+    Test-Arguments $case.Key @($gradle, $window, $permission, "-p:SecondPermission=$($case.Value)") -Diagnostic 'Use android.permission.NAME'
+}
+Write-Output 'PASS desktop, Android, Gradle, window permissions, path quoting and argument validation'

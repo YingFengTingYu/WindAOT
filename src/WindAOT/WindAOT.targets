@@ -61,6 +61,19 @@
            Text="Set WindAOTTarget to auto, x64, x86, arm64, arm32, ppc64 or ppc64le." />
     <Error Condition="'$(_WindAOTMinOS)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTMinOS)', '\A[0-9]+([.][0-9]+)?\z'))"
            Text="Set WindAOTMinOS to a Windows version, glibc version or integer Android API level." />
+    <!-- MSBuild's boolean comparison also accepts aliases such as yes and on. -->
+    <Error Condition="'$(WindAOTAndroidWindow)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTAndroidWindow)', '\A(?i:true|false)\z'))"
+           Text="Set WindAOTAndroidWindow to true or false." />
+    <Error Condition="'$(WindAOTAndroidWindow)' == 'true' and ('$(WindAOTAndroidProject)' == '' or '$(_WindAOTPlatform)' != 'android')"
+           Text="WindAOTAndroidWindow requires WindAOTAndroidProject and an Android target." />
+    <Error Condition="'@(WindAOTAndroidPermission->Count())' != '0' and '$(WindAOTAndroidWindow)' != 'true'"
+           Text="WindAOTAndroidPermission items require WindAOTAndroidWindow=true." />
+    <!-- The 19-character prefix leaves 236 characters within the 255-character limit.
+         Validate every item before expanding it into the command line. -->
+    <Error Condition="'%(WindAOTAndroidPermission.Identity)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('%(WindAOTAndroidPermission.Identity)', '\Aandroid\.permission\.[A-Z0-9_]{1,236}\z'))"
+           Text="Use android.permission.NAME for each WindAOTAndroidPermission with uppercase ASCII letters, digits or underscores (255 characters maximum)." />
+    <Error Condition="'@(WindAOTAndroidPermission->Count())' != '@(WindAOTAndroidPermission->Distinct()->Count())'"
+           Text="Each WindAOTAndroidPermission must be unique." />
     <Error Condition="'$(_WindAOTPlatform)' != 'android' and ('$(WindAOTAndroidProject)' != '' or '$(WindAOTAbi)' != '' or '$(WindAOTRuntimePack)' != '')"
            Text="WindAOTAndroidProject, WindAOTAbi and WindAOTRuntimePack require Android." />
     <Error Condition="'$(WindAOTAbi)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTAbi)', '\A(armeabi-v7a|arm64-v8a|x86|x86_64)(,(armeabi-v7a|arm64-v8a|x86|x86_64))*\z'))"
@@ -106,6 +119,8 @@
       <_WindAOTOptions Condition="'$(WindAOTTargetSdk)' != ''">$(_WindAOTOptions) --target-sdk $(WindAOTTargetSdk)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTApplicationId)' != ''">$(_WindAOTOptions) --application-id $(WindAOTApplicationId)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTNdkVersion)' != ''">$(_WindAOTOptions) --ndk-version $(WindAOTNdkVersion)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTAndroidWindow)' == 'true'">$(_WindAOTOptions) --android-window</_WindAOTOptions>
+      <_WindAOTOptions Condition="'@(WindAOTAndroidPermission)' != ''">$(_WindAOTOptions) @(WindAOTAndroidPermission->'--android-permission %(Identity)', ' ')</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTPack)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --runtime-pack &quot;%_WIND_PACK%&quot;</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTPack)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) --runtime-pack &quot;$_WIND_PACK&quot;</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTReference)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --reference &quot;%_WIND_REFERENCE%&quot;</_WindAOTOptions>
