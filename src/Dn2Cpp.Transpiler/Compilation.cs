@@ -525,7 +525,7 @@ internal sealed partial class Compilation
     /// general pipeline.</summary>
     private readonly IReadOnlyList<string> _noAdoptAsync;
     private readonly IEmitBackend? _backend;
-    // Backend-contributed bounded methods (IEmitBackend.AdditionalBoundedMethods),
+    // Target and backend restrictions (IEmitBackend.AdditionalBoundedMethods),
     // snapshotted at construction — merged with the core set by IsBoundedMethod.
     private readonly HashSet<(string Type, string Method)> _backendBoundedMethods;
     // CLI --cut specs (parsed "DeclType::Method" pairs) — the third set
@@ -620,6 +620,11 @@ internal sealed partial class Compilation
         // Snapshot before Build(): the reachability drain consults IsBoundedMethod.
         _backendBoundedMethods = options.Backend is null
             ? new() : new(options.Backend.AdditionalBoundedMethods);
+        // Windows and Linux can run the framework IL for all three CPU times.
+        // Keep the previous cut on other and unspecified targets. On macOS
+        // MapTime needs libSystem's mach_timebase_info and a nonzero divisor.
+        if (_targetOS is not ("windows" or "linux"))
+            _backendBoundedMethods.Add(("System.Diagnostics.Process", "get_TotalProcessorTime"));
         _genericRoots = options.HotupdateRefs;
         SharedGenericsEnabled = options.SharedGenerics;
         ObfuscationEnabled = options.Obfuscate;

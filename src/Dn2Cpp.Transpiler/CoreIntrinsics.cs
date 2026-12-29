@@ -179,8 +179,7 @@ internal static partial class CoreIntrinsics
         // host test was added — the ModuleRef itself is the host condition, since only the
         // OSX flavour of System.Diagnostics.Process declares the module at all.
         //
-        // proc_pid_rusage and libSystem::mach_timebase_info remain unreachable through the
-        // Process.get_TotalProcessorTime cut just below, not through anything here.
+        // Compilation keeps the separate macOS process time restriction per target.
         // AssemblyLoadContext plumbing bounded to benign defaults (the surrounding
         // machinery of the LOAD trapped by IsAssemblyLoadContextRuntimeLoad — see its
         // doc for why only the load traps and the rest default). These have the same
@@ -204,14 +203,6 @@ internal static partial class CoreIntrinsics
             = BoundedVerdict.Silent,
         [("System.Runtime.Loader.AssemblyLoadContext", "PrepareForAssemblyLoadContextRelease")]
             = BoundedVerdict.Silent,
-        // Process.TotalProcessorTime. Its body calls libproc's proc_pid_rusage, then converts
-        // mach ticks to a TimeSpan through MapTime -> GetTimeBase ->
-        // libSystem::mach_timebase_info. Bounding the getter to TimeSpan.Zero cuts that whole
-        // subtree. proc_pid_rusage would lower to a real call now (libproc is runtime-
-        // provided), but `libSystem` is NOT, so lifting this cut requires admitting that
-        // module too. A bounded ROW for mach_timebase_info is the one shape that must never
-        // be used: a 0 numer/denom makes MapTime's `ticks/denom` divide by zero.
-        [("System.Diagnostics.Process", "get_TotalProcessorTime")] = BoundedVerdict.Silent,
         // grpc's two Windows-only imports — ntdll!RtlGetVersion and
         // kernel32!GetCurrentApplicationUserModelId — bounded as ONE pair because they are
         // one subtree: DetectWindowsVersion calls RtlGetVersion for the build number and

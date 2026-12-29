@@ -27,7 +27,7 @@ param(
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
-        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','AsyncFiles','SyncFileCancellation',
+        'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','AsyncFiles','SyncFileCancellation','ProcessTimes',
         'WindowsImagePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','BitCastContracts','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'

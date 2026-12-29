@@ -398,6 +398,10 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 `FactoryDefaults` 检查自定义调度器、嵌套任务、`HideScheduler`、取消和派生类字段。该用例还会向 `UnobservedTaskException` 重复注册处理程序，逐次移除并显式发布测试事件。它没有测试终结器触发事件的时机。
 
+### 进程 CPU 时间
+
+Windows 和 Linux 使用框架原有的 `Process.TotalProcessorTime` 实现。[进程时间回归](../evaluation/ProcessTimes/Program.cs) 分别让当前进程和子进程执行计算，核对用户态、内核态和总 CPU 时间。其他目标仍保留原有限制，读取的总时间可能为零。
+
 ### 流的异步读写
 
 `Stream` 基类沿用 CoreLib 的任务排队、回调、异常与取消逻辑。调用 `ReadAsync` 或 `WriteAsync` 时，编译器按 [NativeAOT 的做法](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/Stubs/StreamIntrinsics.cs) 检查对应的 `Begin` 和 `End` 两个虚方法。派生类只重写其中一个，或从中间基类继承重写，也会走相应的异步编程模型（APM）路径。
