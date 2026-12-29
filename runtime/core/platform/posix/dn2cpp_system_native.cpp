@@ -221,21 +221,18 @@ uint32_t SystemNative_InterfaceNameToIndex(char* interfaceName)
 // as "buffer too small" and retries with a larger one.
 const char* SystemNative_StrErrorR(int32_t platformErrno, char* buffer, int32_t bufferSize)
 {
-#if !defined(__ANDROID__) && (defined(__APPLE__) || !defined(__GLIBC__) || \
-    ((_POSIX_C_SOURCE >= 200112L) && !defined(_GNU_SOURCE)))
-    // XSI strerror_r: fills the buffer, returns 0 / an error code. Bionic
-    // (Android's libc) doesn't define __GLIBC__ either, but unlike macOS/BSD
-    // it ships the GNU-style signature (returns char*), so it must be excluded
-    // from this branch explicitly rather than inferred from __GLIBC__.
-    int r = ::strerror_r(platformErrno, buffer, (size_t)bufferSize);
-    if (r == 0 || r == ERANGE)
-        return buffer; // ERANGE = truncated, still NUL-terminated
-#else
-    // GNU strerror_r: returns the message (the buffer or a static string).
-    char* r = ::strerror_r(platformErrno, buffer, (size_t)bufferSize);
-    if (r != nullptr)
-        return r;
-#endif
+    // Use the declaration in the target headers. Bionic exposes the XSI
+    // signature before API 23 and the GNU variant only in GNU mode.
+    struct Message
+    {
+        static const char* get(int status, char* text)
+        {
+            return status == 0 || status == ERANGE ? text : nullptr;
+        }
+        static const char* get(const char* text, char*) { return text; }
+    };
+    if (const char* message = Message::get(::strerror_r(platformErrno, buffer, (size_t)bufferSize), buffer))
+        return message;
     std::snprintf(buffer, (size_t)bufferSize, "Unknown error %d", platformErrno);
     return buffer;
 }
