@@ -92,6 +92,20 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 ./evaluation/PackWind.ps1 -Tool artifacts/self/native/windaot.exe -Out artifacts/dist-native
 ```
 
+### Windows 套接字和 ASP.NET Core 回归
+
+Windows 目标保留 `System.Net.Sockets` 和 `System.Net.NameResolution` 的框架 IL。系统调用走 Winsock，重叠 I/O 复用现有的 Windows 完成回调。异步解析返回尚未完成的任务时，调度器会跟踪该任务直到它结束。应用的 `HttpClient` 传输仍走 DnHttp。
+
+`CheckRuntime.ps1 -Cases SocketEvents` 验证本机名称解析、IPv4 数据报、异步接受连接、取消、缓冲区复用与 EOF。Linux x64 的 `check_linux.py` 也接受 `--cases SocketEvents`。
+
+以下测试在新的输出目录生成 .NET 11 自带的 `webapiaot` 模板，关闭 OpenAPI，保持生成的源码不变。使用 Visual Studio x64 开发者 PowerShell、Python 3.12 或更新版本，以及已还原的本机 NativeAOT 包。默认仅用本地 NuGet 缓存，可通过 `--source` 增加离线包目录。
+
+```powershell
+python -B evaluation/check_web_template.py --tool artifacts/managed/windaot.dll --out artifacts/web-win --jobs 2
+```
+
+脚本核对 ILC 选用的入口 DLL 和 ASP.NET Core 依赖，分别运行 CoreCLR、NativeAOT、WindAOT。每个进程只监听 `127.0.0.1` 上由系统分配的临时端口。脚本通过两条持久连接发送共 14 个 GET 请求，检查路由、JSON、400 和 404 响应及正常退出。同一天启动的三端还会比较响应正文的哈希。使用 `--baseline-only` 代替 `--tool` 可以仅验证两个官方运行方式。
+
 ### Linux x64 发布和验证
 
 在 Linux 或 WSL 中安装 .NET 11 SDK、NativeAOT 所需的本机链接工具和 zlib 开发文件、CMake、Ninja、C++11 编译器和 PowerShell 7.2 以上版本。以下命令从 Git 检出目录运行。打包时会编译随包的 `net10.0` 示例，离线构建还需准备对应的引用包。

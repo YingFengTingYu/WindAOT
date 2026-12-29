@@ -21,9 +21,11 @@ internal sealed partial class Compilation
     internal bool PredefinedCulturesOnly { get; }
     internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";
     internal bool TargetsLinux => _targetOS == "linux";
-    // The Linux runtime supplies System.Native socket, event and resolver
-    // imports. Both reachability and newobj must honor the same target.
-    internal bool SupportsSocketPal => TargetsLinux;
+    internal bool TargetsWindows => _targetOS == "windows";
+    // Linux supplies System.Native socket and resolver imports. Windows
+    // framework IL calls Winsock and binds overlapped I/O through CoreLib.
+    // Reachability and newobj must honor the same target.
+    internal bool SupportsSocketPal => TargetsLinux || TargetsWindows;
 
     // Register actual MethodDefs in the same table consulted by branch
     // liveness, the reachability cut and lowering. Unknown targets keep the IL.

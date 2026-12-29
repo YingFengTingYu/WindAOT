@@ -1202,7 +1202,7 @@ internal static partial class CoreIntrinsics
 
     /// <summary>The socket types to guard on targets without a socket PAL.
     /// <see cref="Compilation.SupportsSocketPal"/> enables the original BCL IL
-    /// when the target runtime implements the direct System.Native imports.
+    /// when the target supports its System.Native or Winsock imports.
     /// The HTTP transport override is independent of this capability.
     ///
     /// <para>Namespace-keyed rather than a name list, the <see cref="IsDynamicCodegenType"/>

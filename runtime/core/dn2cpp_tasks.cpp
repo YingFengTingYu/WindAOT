@@ -2274,6 +2274,30 @@ static void dn2cpp_task_on_completed_sync(Dn2CppTask* t, void (*fn)(void*), void
         dn2cpp_task_invoke_as(nullptr, [&] { fn(state); });
 }
 
+Dn2CppTask* dn2cpp_task_track_native_io(Dn2CppTask* task)
+{
+    // A native operation can return null to request a fallback, or complete
+    // synchronously. Only a pending operation can still wake a blocked waiter.
+    if (task == nullptr || task->status != DN2CPP_TASK_PENDING)
+        return task;
+    g_inflight_async_tasks.fetch_add(1, std::memory_order_acq_rel);
+    try
+    {
+        // A join runs on settlement, including cancellation, without depending
+        // on the registering scheduler. It runs immediately if completion won
+        // the race above. The native callback has its own managed entry scope.
+        dn2cpp_task_on_completed_sync(task, [](void*) {
+            dn2cpp_principal_left(g_inflight_async_tasks);
+        }, nullptr);
+    }
+    catch (...)
+    {
+        dn2cpp_principal_left(g_inflight_async_tasks);
+        throw;
+    }
+    return task;
+}
+
 // A detached continuation may already be running; removing only a still-linked
 // node leaves that callback's immutable state intact for its losing completion.
 static void dn2cpp_task_remove_continuation_locked(Dn2CppTask* task, void (*fn)(void*), void* state)

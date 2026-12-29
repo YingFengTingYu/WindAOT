@@ -245,7 +245,7 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync",
-        *PROBE_REFERENCES, "RegistrationInterfaces", "UnixCrypto"), default=CASES)
+        *PROBE_REFERENCES, "RegistrationInterfaces", "SocketEvents", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

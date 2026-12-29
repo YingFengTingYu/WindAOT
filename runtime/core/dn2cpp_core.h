@@ -9635,6 +9635,9 @@ struct Dn2CppExecutionContinuation
 };
 Dn2CppExecutionContinuation dn2cpp_execution_continuation(void (*invoke)(void*), void* state);
 
+// A promise whose result is supplied by an outstanding native callback.
+Dn2CppTask* dn2cpp_task_track_native_io(Dn2CppTask* task);
+
 // One pending OS completion, independent of the file handle's lifetime.
 // Registration can fail or race the callback before it returns.
 struct Dn2CppIoAwaitRegistration

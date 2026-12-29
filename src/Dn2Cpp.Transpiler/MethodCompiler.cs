@@ -3443,7 +3443,15 @@ internal sealed partial class MethodCompiler : IEvalStack
                     var value = Pop();
                     if (IsExactRgctxTypeFor(value, rt))
                         value = value with { TypeToken = null };
-                    Emit($"return {CoerceTo(value, rt, CppTypes.Of(rt))};");
+                    string resultType = CppTypes.Of(rt);
+                    string result = CoerceTo(value, rt, resultType);
+                    // GetAddrInfoExW completes outside the managed pool. Keep the
+                    // actual BCL task and account for its outstanding callback.
+                    if (_c.TargetsWindows && _module.AssemblyName == "System.Net.NameResolution"
+                        && _method.DeclaringClass.FullName == "System.Net.NameResolutionPal"
+                        && _method.Name == "GetAddrInfoAsync" && resultType == "Dn2CppTask*")
+                        result = $"dn2cpp_task_track_native_io({result})";
+                    Emit($"return {result};");
                 }
                 _unreachable = true;
                 break;
