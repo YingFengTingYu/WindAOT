@@ -27,7 +27,7 @@
     <!-- Generated applications can embed the managed ports as well as native libraries. -->
     <Content Include="../../internal/DnZlib/THIRD-PARTY-NOTICES.txt" Link="windaot-runtime/notices/DnZlib.NOTICES.txt" />
     <Content Include="../../internal/DnZstd/THIRD-PARTY-NOTICES.txt" Link="windaot-runtime/notices/DnZstd.NOTICES.txt" />
-    <Content Include="templates/*" Link="templates/%(Filename)%(Extension)" />
+    <Content Include="templates/**/*" Link="templates/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="WindAOT.targets" />
     <Content Update="@(Content)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="../../runtime/**/*;../../third_party/**/*;../../LICENSE;notices/*.txt;../../internal/*/THIRD-PARTY-NOTICES.txt"

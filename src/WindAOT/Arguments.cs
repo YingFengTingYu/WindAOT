@@ -31,6 +31,8 @@ internal sealed class Arguments
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
     internal string? RuntimePack { get; private set; }
+    internal AndroidProject? Android { get; private set; }
+    internal string? MemberDestination { get; private set; }
     internal string Target => Profile.Architecture;
     internal string Platform => Profile.Platform;
     internal List<string> References { get; } = [];
@@ -42,13 +44,18 @@ internal sealed class Arguments
         windaot <app.dll> --check [--report <new directory>]
         windaot <app.dll> -o <new directory> [--content <directory or file>]
         windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
+        windaot <app.dll> --android-project <new directory> [--abi <comma-separated ABIs>]
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
-        --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64.
+        --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
         --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
+        --application-id <id>             Android Studio application ID (default org.windaot.app).
+        --compile-sdk <api>               Android SDK used at build time (default 36).
+        --target-sdk <api>                Android runtime behavior target (default up to 36).
+        --ndk-version <revision>          Android Studio NDK revision (default 27.3.13750724).
         --invariant-globalization <bool>  Override System.Globalization.Invariant (true or false).
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
@@ -69,10 +76,21 @@ internal sealed class Arguments
         The native project requires CMake and a C++ toolchain. No .NET runtime is shipped.
         """;
 
+    internal Arguments ForAndroidAbi(TargetProfile profile, string stage)
+    {
+        var job = (Arguments)MemberwiseClone();
+        job.Profile = profile;
+        job.MemberDestination = Path.Combine(Output!, "native", profile.Abi);
+        job.Output = Path.Combine(stage, "native", profile.Abi);
+        return job;
+    }
+
     internal static Arguments Parse(string[] args)
     {
         var result = new Arguments();
         string? platform = null, architecture = null, abi = null, minimum = null;
+        string? compile = null, target = null, id = null, ndk = null;
+        bool android = false;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
         {
@@ -108,10 +126,15 @@ internal sealed class Arguments
                     };
                     break;
                 case "--report" when result.Report is null: result.Report = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next())); break;
-                case "--output" or "-o" or "--windows-project" when result.Output is null:
+                case "--output" or "-o" or "--windows-project" or "--android-project" when result.Output is null:
                     result.Archive = flag == "--windows-project";
+                    android = flag == "--android-project";
                     result.Output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next()));
                     break;
+                case "--compile-sdk" when compile == null: compile = Next(); break;
+                case "--target-sdk" when target == null: target = Next(); break;
+                case "--application-id" when id == null: id = Next(); break;
+                case "--ndk-version" when ndk == null: ndk = Next(); break;
                 case "--platform" when platform is null: platform = Next(); break;
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
@@ -143,7 +166,19 @@ internal sealed class Arguments
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
         string host = OperatingSystem.IsWindows() ? "windows" : "linux";
-        result.Profile = TargetProfile.Resolve(platform ?? host, architecture, abi, minimum);
+        if (android)
+        {
+            if (platform is not (null or "android"))
+                throw new ArgumentException("--android-project requires an Android target.");
+            result.Android = new AndroidProject(architecture, abi, minimum, compile, target, id, ndk, result.RuntimePack != null);
+            result.Profile = result.Android.Profiles[0];
+        }
+        else
+        {
+            if (compile != null || target != null || id != null || ndk != null)
+                throw new ArgumentException("--compile-sdk, --target-sdk, --application-id and --ndk-version require --android-project.");
+            result.Profile = TargetProfile.Resolve(platform ?? host, architecture, abi, minimum);
+        }
         if (result.Profile.Experimental)
             throw new NotSupportedException($"The historical {result.Profile.Abi} ABI requires a matching experimental " +
                 "BCL and PAL. There is no official .NET 11 implementation pack for this target.");

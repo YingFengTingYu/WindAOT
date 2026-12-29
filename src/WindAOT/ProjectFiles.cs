@@ -13,7 +13,7 @@ internal sealed class ProjectFiles
 
     private readonly Dictionary<string, Source> files = new(StringComparer.OrdinalIgnoreCase);
 
-    internal void AddRuntime(ZipArchive? runtime, bool invariantGlobalization)
+    internal void AddRuntime(ZipArchive? runtime, bool invariantGlobalization, string runfiles = "runfiles")
     {
         if (runtime == null)
             Add(Path.Combine(AppContext.BaseDirectory, "windaot-runtime"), "native");
@@ -46,9 +46,9 @@ internal sealed class ProjectFiles
                 files.Remove($"native/runtime/core/intrinsics/dn2cpp_culture_{name}.inc");
         }
 
+        string folder = runfiles + "/licenses/";
         foreach (var (path, source) in files.ToArray())
         {
-            const string folder = "runfiles/licenses/";
             string name = Path.GetFileName(path);
             if (path == "native/LICENSE")
                 files.Add(folder + "dn2cpp.txt", source);

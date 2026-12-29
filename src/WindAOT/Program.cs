@@ -31,7 +31,6 @@ internal static class Program
 
     private static int Run(Arguments options)
     {
-        var inputs = Inputs.Resolve(options);
         string? output = options.Check ? options.Report : options.Output;
         if (output != null && (File.Exists(output) || Directory.Exists(output)))
             throw new IOException($"Output already exists. Choose a new location: {output}");
@@ -43,6 +42,12 @@ internal static class Program
                 throw new IOException("Do not place project output inside a content directory.");
         }
 
+        return options.Android is { } android ? android.Export(options, Compile) : Compile(options, Inputs.Resolve(options));
+    }
+
+    private static int Compile(Arguments options, Inputs inputs)
+    {
+        string? output = options.Check ? options.Report : options.Output;
         string parent = output == null ? Path.GetTempPath() : Path.GetDirectoryName(output)!;
         Directory.CreateDirectory(parent);
         string temp = Path.Combine(parent, ".windaot-" + Guid.NewGuid().ToString("N"));
@@ -120,7 +125,7 @@ internal static class Program
             string archive = Path.Combine(temp, "export.zip");
             Project.Write(project, inputs, options, runtimePackVersion, options.Archive ? archive : null);
             Staging.Publish(options.Archive ? archive : project, output!, options.Archive);
-            Console.WriteLine($"C++11 AOT project: {output}");
+            if (options.Android == null) Console.WriteLine($"C++11 AOT project: {output}");
             return 0;
         }
         finally
@@ -132,7 +137,7 @@ internal static class Program
     private static int Transpile(TranspileOptions job, string scratch, Arguments options, out string? runtimePackVersion)
     {
         string? display = options.Check ? options.Report : options.Archive
-            ? options.Output + "!/generated" : Path.Combine(options.Output!, "generated");
+            ? options.Output + "!/generated" : Path.Combine(options.MemberDestination ?? options.Output!, "generated");
         var stdout = Console.Out;
         var stderr = Console.Error;
         try

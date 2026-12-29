@@ -42,7 +42,10 @@ $bundle = (New-Item -ItemType Directory -Path "$Out/bundle").FullName
 # A reused publish directory can contain old launchers or prior exports.
 $payload = @($exe,'WindAOT.targets','windaot-runtime.zip','Dn2Cpp.Runtime.dll',
     'DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll','DnZlib.NOTICES.txt','DnZstd.NOTICES.txt','Mono.Cecil.LICENSE.txt')
-$payload += Get-ChildItem -LiteralPath "$root/src/WindAOT/templates" -File | ForEach-Object { "templates/$($_.Name)" }
+$templates = "$root/src/WindAOT/templates"
+$payload += Get-ChildItem -LiteralPath $templates -File -Recurse | ForEach-Object {
+    "templates/" + [IO.Path]::GetRelativePath($templates, $_.FullName).Replace('\', '/')
+}
 if ($standalone) {
     # VerifyPackage has already checked the complete, flat framework directory.
     $payload += Get-ChildItem -LiteralPath "$homeDir/framework" -File | ForEach-Object { "framework/$($_.Name)" }
@@ -187,7 +190,7 @@ function Read-WindWindowsProject([string]$Path) {
             if (!$entry -or !$entry.Length) { throw "Missing or empty Windows project file $file" }
         }
         $cmake = Read-WindZipText $zip 'CMakeLists.txt'
-        if ($cmake -cnotmatch '(?m)^set\(_host "windows"\)\r?$' -or $cmake -cnotmatch '(?m)^set\(_arch "x64"\)\r?$') {
+        if ($cmake -cnotmatch '(?m)^set\(_platform "windows"\)\r?$' -or $cmake -cnotmatch '(?m)^set\(_arch "x64"\)\r?$') {
             throw 'Expected a Windows x64 CMake project.'
         }
         $info = Read-WindZipText $zip 'windaot.json' | ConvertFrom-Json

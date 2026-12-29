@@ -47,10 +47,12 @@ try {
     }
 } finally { $archive.Dispose() }
 if ($expected.Count -gt 0) { throw "Missing native sources including $($expected.Keys | Select-Object -First 1)" }
-foreach ($file in Get-ChildItem -LiteralPath "$Source/src/WindAOT/templates" -File) {
-    $target = Join-Path $folder "templates/$($file.Name)"
+$templates = "$Source/src/WindAOT/templates"
+foreach ($file in Get-ChildItem -LiteralPath $templates -File -Recurse) {
+    $name = [IO.Path]::GetRelativePath($templates, $file.FullName)
+    $target = Join-Path $folder "templates/$name"
     if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $target).Hash) {
-        throw "Template mismatch at $($file.Name)"
+        throw "Template mismatch at $name"
     }
 }
 if ((Get-FileHash -LiteralPath "$Source/src/WindAOT/WindAOT.targets").Hash -ne

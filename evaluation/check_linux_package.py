@@ -25,6 +25,17 @@ SDK_FILES = (
 )
 FRAMEWORK_FILES = (CORELIB, "framework/System.Runtime.dll",
                    "framework/LICENSE.TXT", "framework/THIRD-PARTY-NOTICES.TXT")
+DEPLOYMENT_FILES = (
+    "templates/Deployment.cmake", "templates/CheckElf.cmake", "templates/CheckWindows.cmake",
+    "templates/AndroidHost.cpp", "templates/build-android.md", "templates/android/BUILD.md",
+    "templates/android/CMakeLists.txt", "templates/android/settings.gradle",
+    "templates/android/build.gradle", "templates/android/gradle.properties",
+    "templates/android/gradle/wrapper/gradle-wrapper.properties", "templates/android/app/build.gradle",
+    "templates/android/app/src/main/AndroidManifest.xml",
+    "templates/android/app/src/main/java/org/windaot/host/MainActivity.java",
+    "templates/android/app/src/main/res/layout/activity_main.xml",
+    "templates/android/app/src/main/res/values/strings.xml",
+)
 
 
 def require(ok, reason):
@@ -40,7 +51,10 @@ def digest(file):
 def check_sdk(actual, native):
     # A matching manifest alone cannot detect a file omitted during packaging.
     empty = hashlib.sha256(b"").hexdigest()
-    for name in SDK_FILES + (FRAMEWORK_FILES if native else ()):
+    # Older desktop-only archives have no deployment scripts. Once present,
+    # the complete host templates must travel with the command line tool.
+    deployment = DEPLOYMENT_FILES if any(k in actual for k in DEPLOYMENT_FILES) else ()
+    for name in SDK_FILES + deployment + (FRAMEWORK_FILES if native else ()):
         require(name in actual, f"Missing SDK file {name}")
         require(actual[name] != empty, f"Empty SDK file {name}")
 

@@ -1,0 +1,45 @@
+# Android 导出模板验收
+
+这个小例独立检查 Gradle 工程、Java 宿主和 APK 打包。它为选中的每个 ABI 放入一个 C++11
+JNI 入口，不依赖完整运行库。真实 IL 转译、设备启动和旋转屏幕需要单独验收。
+
+在仓库根目录用 PowerShell 运行以下命令。需要 Python 3.10 或更高版本、
+Gradle 9.3.1、JDK 17 或 21、Android SDK 36、Build Tools 36.0.0、
+NDK 27.3.13750724 和 CMake 3.22.1 或更新版本。请将 ANDROID_HOME 指向已安装的 SDK。
+
+~~~powershell
+$out = Join-Path $env:TEMP ('android-' + [Guid]::NewGuid().ToString('N'))
+$tools = Join-Path $env:ANDROID_HOME 'build-tools/36.0.0'
+$readelf = Join-Path $env:ANDROID_HOME 'ndk/27.3.13750724/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-readelf.exe'
+$test = 'evaluation/AndroidProject/verify.py'
+$env:CMAKE_BUILD_PARALLEL_LEVEL = '1'
+python $test stage $out
+gradle -p $out --max-workers=1 :app:assembleRelease
+python $test check $out "$out/app/build/outputs/apk/release/app-release-unsigned.apk" --tools $tools --readelf $readelf
+~~~
+
+默认用 minSdk 24 生成四架构 APK。为 stage 和 check 传入相同的 --abis arm64-v8a
+可验证单架构筛选。使用 --min-sdk 21 可检查压缩原生库的兼容路径。
+每种配置需要独立的新输出目录，避免沿用前一轮的编译数据库。
+
+检查包括清单、启动 Activity、DEX、资产字节、实际 Clang 目标、ELF 架构、JNI 导出、
+64 位加载段对齐和 APK 的 16 KiB 对齐。若以后用调试构建在设备上启动这个小例，
+应看到 Android fixture OK 和退出码 0。返回前台或旋转屏幕不会再次运行原生入口。
+
+负例用 --abis x86_64 --min-sdk 25 生成。NDK r27d 会把 API 25 映射为 24，
+因此构建必须失败并报告 minSdk 25 resolved to native API 24。
+
+## 验证转译后的应用
+
+也可以跳过 stage，直接检查 WindAOT 导出的工程。使用已安装的四套 Android
+目标运行包和一个新的输出目录，构建完成后运行检查。此例沿用上面的环境变量。
+
+~~~powershell
+windaot $app --android-project $out --application-id org.example.portability --invariant-globalization true
+gradle -p $out --max-workers=1 :app:assembleRelease
+python $test check $out "$out/app/build/outputs/apk/release/app-release-unsigned.apk" --exported --tools $tools --readelf $readelf
+~~~
+
+将 $app 指向可执行的托管 DLL。自定义 ABI 或最低系统版本时，为检查工具提供对应的
+--abis 和 --min-sdk。检查会比对各 ABI 入口程序集的哈希、目标运行包、每个打包后的 ELF
+的原生 API 级别和所有资源文件。还应在设备或模拟器中启动调试包并核对实际输出。

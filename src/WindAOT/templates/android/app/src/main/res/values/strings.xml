@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" formatted="false">"@APP_NAME@"</string>
+    <string name="starting">Preparing files…</string>
+    <string name="running">Running</string>
+    <string name="finished">Exited with code %1$d</string>
+    <string name="failed">Startup failed</string>
+    <string name="console_hint">Waiting for output…</string>
+</resources>

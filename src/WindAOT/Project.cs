@@ -5,6 +5,13 @@ namespace WindAOT;
 
 internal static class Project
 {
+    internal static string ApplicationName(string input)
+    {
+        string app = Path.GetFileNameWithoutExtension(input);
+        return app.Length == 0 || app.All(c => c == '.') ||
+            !app.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') ? "program" : app;
+    }
+
     internal static void Write(string folder, Inputs inputs, Arguments options, string? runtimePackVersion, string? archive)
     {
         string local = AppContext.BaseDirectory;
@@ -16,8 +23,9 @@ internal static class Project
             Path.GetExtension(f).Equals(".dll", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Unexpected managed intermediate in the native output.");
         string payload = Path.Combine(local, "windaot-runtime.zip");
-        using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
-        files.AddRuntime(runtime, options.InvariantGlobalization);
+        bool shared = options.Android != null;
+        using var runtime = !shared && File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
+        if (!shared) files.AddRuntime(runtime, options.InvariantGlobalization);
 
         var content = new List<string>();
         foreach (var entry in options.Content)
@@ -27,20 +35,19 @@ internal static class Project
             if (name.Length == 0 || name.Equals("licenses", StringComparison.OrdinalIgnoreCase) ||
                 content.Contains(name, StringComparer.OrdinalIgnoreCase))
                 throw new IOException($"Content requires a distinct top-level name: {item}");
-            files.Add(item, "runfiles/" + name);
+            if (!shared) files.Add(item, "runfiles/" + name);
             content.Add(name);
         }
         var resources = options.Platform == "windows" ? WindowsResources.Read(inputs.Main.File) : null;
         if (resources != null)
             File.WriteAllBytes(Path.Combine(folder, WindowsResources.FileName), resources.Data);
 
-        string app = Path.GetFileNameWithoutExtension(inputs.Main.File);
-        if (app.Length == 0 || app.All(c => c == '.') ||
-            !app.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.')) app = "program";
+        string app = ApplicationName(inputs.Main.File);
         if (content.Any(s => string.Equals(s, app + (options.Platform == "windows" ? ".exe" : ""), StringComparison.OrdinalIgnoreCase)))
             throw new IOException("Content basename conflicts with the native executable.");
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
+            .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
@@ -55,7 +62,7 @@ internal static class Project
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{options.Platform}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
-        File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
+        if (!shared) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows")
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));
         using (var stream = File.Create(Path.Combine(folder, "windaot.json")))

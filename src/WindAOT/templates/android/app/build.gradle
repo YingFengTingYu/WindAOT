@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+// AGP invokes Ninja directly, so the usual cmake --build job limit needs a Ninja pool.
+def nativeJobs = providers.environmentVariable('CMAKE_BUILD_PARALLEL_LEVEL').orNull
+
+android {
+    namespace = 'org.windaot.host'
+    compileSdk = @COMPILE_SDK@
+    ndkVersion = '@NDK_VERSION@'
+
+    // Runfiles are application data, including dot files and directories starting with '_'.
+    androidResources {
+        ignoreAssetsPattern = ''
+    }
+
+    defaultConfig {
+        applicationId = '@APPLICATION_ID@'
+        minSdk = @MIN_SDK@
+        targetSdk = @TARGET_SDK@
+        versionCode = 1
+        versionName = '1.0'
+
+        ndk {
+            abiFilters.addAll('@ABIS@'.split(',').toList())
+        }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                if (nativeJobs) {
+                    if (!(nativeJobs ==~ /[1-9][0-9]*/)) {
+                        throw new GradleException('CMAKE_BUILD_PARALLEL_LEVEL must be a positive integer.')
+                    }
+                    arguments "-DCMAKE_JOB_POOLS=androidNative=$nativeJobs",
+                              '-DCMAKE_JOB_POOL_COMPILE=androidNative',
+                              '-DCMAKE_JOB_POOL_LINK=androidNative'
+                }
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file('../CMakeLists.txt')
+        }
+    }
+}
