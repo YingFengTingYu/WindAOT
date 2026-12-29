@@ -53,7 +53,10 @@ internal static class MethodReferenceBinding
         string name = caller.GetString(member.Name);
         if ((type.Attributes & TypeAttributes.Interface) != 0)
         {
-            if (type.GetInterfaceImplementations().Count != 0) return null;
+            // MemberRef resolution walks Extends, not InterfaceImpl (see
+            // EcmaModule.ResolveMemberReference). An implemented interface
+            // contributes dispatch slots, not declarations on this owner.
+            if (!type.BaseType.IsNil) return null;
         }
         else
         {

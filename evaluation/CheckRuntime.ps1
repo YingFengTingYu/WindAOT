@@ -1306,9 +1306,11 @@ $results = foreach ($name in $Cases) {
         $missing = @(Import-Csv -LiteralPath "$closure/missing-methods.tsv" -Delimiter "`t")
         $records = @(Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter "`t" |
             Where-Object { $_.id -in $missing.id })
-        if ($missing.Count -ne 2 -or ($records.name | Sort-Object) -join ',' -ne 'Bind,Incompatible' -or
-            @($missing | Where-Object { [int]$_.ilOffset -le 0 -or $_.signature -notlike '*ITransfer.Send(*Nullable*' }).Count) {
-            throw 'Expected two displaced interface references with their original IL offsets.'
+        if ($missing.Count -ne 3 -or ($records.name | Sort-Object) -join ',' -ne 'Bind,Incompatible,Moved' -or
+            @($missing | Where-Object { [int]$_.ilOffset -le 0 }).Count -or
+            @($missing | Where-Object { $_.signature -like '*ITransfer.Send(*Nullable*' }).Count -ne 2 -or
+            @($missing | Where-Object { $_.signature -ceq 'System.Int32 ITransfer.Move(System.Int32)' }).Count -ne 1) {
+            throw 'Expected the displaced overload and moved interface method at their original IL offsets.'
         }
         $fields = @(Import-Csv -LiteralPath "$closure/missing-fields.tsv" -Delimiter "`t")
         $fieldCalls = @(Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter "`t" |

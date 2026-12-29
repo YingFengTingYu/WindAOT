@@ -1,7 +1,13 @@
-public interface ITransfer
+public interface IChannel
+{
+    int Read(int count);
+}
+
+public interface ITransfer : IChannel, System.IDisposable
 {
     int Send(string topic, int? count);
     int Send(string topic, string message);
+    int Move(int count);
 }
 
 public sealed class Slots<T>

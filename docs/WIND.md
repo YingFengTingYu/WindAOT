@@ -693,11 +693,13 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 当外部库按旧接口编译，发布时加载的接口只剩同名、同参数个数但签名不同的重载时，按参数个数绑定会导致调用约定错误。WindAOT 会检查两个应用程序集中的原始签名。已确认缺失的非泛型接口实例方法会使引用它的调用者在入口抛出 `MissingMethodException`。这个行为参考 [ILC 的导入错误处理](https://github.com/dotnet/runtime/blob/83d6db9706cf44e29cf650e0c08e571d9fe7a773/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs#L126-L134)。其他重载仍可执行。程序集缺失、泛型接口和未证实的解析失败不使用这条规则。
 
-用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖直接调用、委托绑定、方法内部的异常处理和仍兼容的重载。
+[ILC 解析方法引用](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/tools/Common/TypeSystem/Ecma/EcmaModule.cs#L529-L600)时沿 `BaseType` 查找。接口的 `InterfaceImpl` 关系不参与这次查找。例如，旧客户端引用 `ITransfer.Move(int)`，新版把该声明移到了父接口 `IChannel`。即使新对象实现了同签名方法，旧引用仍然失效。原本就引用 `IChannel` 上未变声明的调用继续有效。
+
+用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖上述两种引用、委托绑定、方法内部的异常处理和仍兼容的重载。
 
 当应用实际选中的依赖版本更高时，WindAOT 还会核对程序集名称、区域和公钥标记，并回查裁剪前的实现。对能确认已删除的顶层类型，受影响的方法在进入时抛出 `TypeLoadException`。对能确认已删除或被不同签名替代的普通方法，则抛出 `MissingMethodException`。其他调用者仍能运行，失败方法的副作用和内部异常处理均不会执行。类型缺失详见 `missing-types.tsv`，其中局部变量签名的偏移为 -1。
 
-`MethodVersions` 用旧版程序集构建客户端，运行时只提供新版。对普通方法的判定限于直接声明、非泛型的类型和方法，排除可能来自基类或继承接口的成员。方法的参数签名若引用已删除的类型，WindAOT 跟随 NativeAOT 抛出 `TypeLoadException`，此时 CoreCLR 可能抛出 `MissingMethodException`。完整异常消息可能因运行时而异。
+`MethodVersions` 用旧版程序集构建客户端，运行时只提供新版。对普通方法的判定限于直接声明、非泛型的类型和方法，排除可能来自基类的成员。方法的参数签名若引用已删除的类型，WindAOT 跟随 NativeAOT 抛出 `TypeLoadException`，此时 CoreCLR 可能抛出 `MissingMethodException`。完整异常消息可能因运行时而异。
 
 若旧客户端引用实例字段而新程序集提供同名、不同类型的静态字段，WindAOT 会在进入该调用者时抛出 `MissingFieldException`，并在 `--closure` 的 `missing-fields.tsv` 中列出 IL 偏移和两份签名。Windows x64 .NET 11.0.1 的 `InterfaceVersions` 测试中，`int` 字段被替换为静态 `uint`。相同三个输入程序集在 CoreCLR 和 WindAOT 上触发上述异常，NativeAOT 则允许第一次读取。这一例按 CoreCLR 的字段类型检查处理。
 

@@ -11,7 +11,8 @@ internal static class VersionedBindings
     {
         Unsigned, Token, FullKey, Interface, SameVersionInterface, SameVersionClass, Downgrade,
         WrongToken, WrongFullKey, MissingToken, UnsignedProvider, WrongCulture,
-        DerivedClass, InheritedInterface, UnrelatedBase, GenericType, GenericMethod, Exact, DifferentOwner,
+        DerivedClass, InheritedInterface, ExactInheritedInterface, InvalidInterfaceBase,
+        UnrelatedBase, GenericType, GenericMethod, Exact, DifferentOwner,
     }
 
     public static void Check()
@@ -54,17 +55,19 @@ internal static class VersionedBindings
                 provider.GetOrAddBlob((test == Case.UnrelatedBase ? other : core).GetPublicKeyToken()!), 0, default);
             var baseType = provider.AddTypeReference(runtime, provider.GetOrAddString("System"),
                 provider.GetOrAddString(test == Case.DerivedClass ? "Exception" : "Object"));
-            bool contract = test is Case.Interface or Case.InheritedInterface or Case.SameVersionInterface;
+            bool contract = test is Case.Interface or Case.SameVersionInterface or Case.InvalidInterfaceBase
+                or Case.InheritedInterface or Case.ExactInheritedInterface;
             var owner = provider.AddTypeDefinition(TypeAttributes.Public |
                 (contract ? TypeAttributes.Interface | TypeAttributes.Abstract : 0), default, provider.GetOrAddString("Owner"),
-                contract ? default : baseType, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
-            if (test == Case.InheritedInterface)
+                contract && test != Case.InvalidInterfaceBase ? default : baseType,
+                MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
+            if (test is Case.InheritedInterface or Case.ExactInheritedInterface)
                 provider.AddInterfaceImplementation(owner, provider.AddTypeReference(runtime,
                     provider.GetOrAddString("System"), provider.GetOrAddString("IDisposable")));
             if (test == Case.GenericType)
                 provider.AddGenericParameter(owner, 0, provider.GetOrAddString("T"), 0);
             provider.AddMethodDefinition(MethodAttributes.Public, 0, provider.GetOrAddString("Send"),
-                provider.GetOrAddBlob(test == Case.Exact ? signature : new byte[] { 0x20, 1, 8, 9 }),
+                provider.GetOrAddBlob(test is Case.Exact or Case.ExactInheritedInterface ? signature : new byte[] { 0x20, 1, 8, 9 }),
                 -1, MetadataTokens.ParameterHandle(1));
 
             using var a = Image(caller);
@@ -72,7 +75,8 @@ internal static class VersionedBindings
             var client = a.GetMetadataReader();
             var target = b.GetMetadataReader();
             if (!specification.IsNil) method = (MemberReferenceHandle)client.GetMethodSpecification(specification).Method;
-            bool expected = test is Case.Unsigned or Case.Token or Case.FullKey or Case.Interface or Case.SameVersionInterface;
+            bool expected = test is Case.Unsigned or Case.Token or Case.FullKey or Case.Interface
+                or Case.SameVersionInterface or Case.InheritedInterface;
             bool upgrade = test is not (Case.SameVersionClass or Case.SameVersionInterface or Case.Downgrade
                 or Case.WrongToken or Case.WrongFullKey or Case.MissingToken or Case.UnsignedProvider or Case.WrongCulture);
             if (MethodReferenceBinding.Upgraded(client, scope, target) != upgrade

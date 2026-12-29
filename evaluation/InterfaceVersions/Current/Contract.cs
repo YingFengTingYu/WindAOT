@@ -1,9 +1,16 @@
 public readonly record struct Options(int Count);
 
-public interface ITransfer
+public interface IChannel
+{
+    int Read(int count);
+    int Move(int count);
+}
+
+public interface ITransfer : IChannel, System.IDisposable
 {
     int Send(string topic, Options options);
     int Send(string topic, string message);
+    int Move(long count);
 }
 
 public sealed class Slots<T>

@@ -15,6 +15,15 @@ public static class Calls
 
     public static int Compatible(ITransfer service) => service.Send("valid", "hello");
 
+    public static int OnParent(ITransfer service) => service.Read(9);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static int Moved(ITransfer service)
+    {
+        Entered++;
+        return service.Move(4);
+    }
+
     // This assembly emits ldfld, stfld and ldflda. The replacement contract
     // has the same field signature but provides per-closed-type static storage.
     [MethodImpl(MethodImplOptions.NoInlining)]
