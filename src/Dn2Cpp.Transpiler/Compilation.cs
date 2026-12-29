@@ -4396,6 +4396,19 @@ internal sealed partial class Compilation
         Func<MethodInfo, bool> matches) =>
         ReachIntrinsicMethod(ownerName, name, m => m.IsStatic && matches(m));
 
+    // A direct call to a module-local TypeDef must bind its owner before overload
+    // resolution. An unrelated assembly can declare the same internal type.
+    internal MethodInfo ReachIntrinsicStaticMethod(Module scope, string ns, string typeName,
+        string name, Func<MethodInfo, bool> matches)
+    {
+        if (TypeIndex().TryGetValue((ns, typeName), out var definitions))
+            foreach (var (module, handle) in definitions)
+                if (module == scope && !scope.Reader.GetTypeDefinition(handle).IsNested
+                    && scope.ClassMap.TryGetValue(handle, out var owner))
+                    return ReachIntrinsicMethod(owner, name, m => m.IsStatic && matches(m), false);
+        throw new NotSupportedException($"{scope.AssemblyName}: {ns}.{typeName} is not loaded");
+    }
+
     /// <summary>Reaches the real body of the member of an intrinsic-mapped type that
     /// <paramref name="matches"/> selects among its <paramref name="name"/> overloads,
     /// for the intercepted call site to call.</summary>
@@ -4404,9 +4417,15 @@ internal sealed partial class Compilation
     {
         var owner = FindClassByFullName(ownerName)
             ?? throw new NotSupportedException($"{ownerName} is not loaded");
+        return ReachIntrinsicMethod(owner, name, matches, virtualDispatch);
+    }
+
+    private MethodInfo ReachIntrinsicMethod(ClassInfo owner, string name,
+        Func<MethodInfo, bool> matches, bool virtualDispatch)
+    {
         var method = owner.EnsureMembers().Methods.FirstOrDefault(m => m.Rva != 0
             && m.Name == name && matches(m))
-            ?? throw new NotSupportedException($"{ownerName}.{name} has no matching managed body");
+            ?? throw new NotSupportedException($"{owner.Module.AssemblyName}: {owner.FullName}.{name} has no matching managed body");
         ReachIntrinsicTypeMethod(method);
         if (virtualDispatch && method.IsVirtual)
             ReachUsedVirtual(method);

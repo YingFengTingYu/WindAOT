@@ -8,8 +8,8 @@ internal sealed partial class MethodCompiler
     {
         // Match TypeLoadException.NativeAot.cs and use the real SR getter.
         // Only null asks for a default. Preserve even an explicit empty message.
-        var resource = Comp.ReachIntrinsicStaticMethod("System.SR", "get_Arg_TypeLoadException",
-            static m => m.Module.AssemblyName == "System.Private.CoreLib"
+        var resource = Comp.ReachIntrinsicStaticMethod(_module, "System", "SR", "get_Arg_TypeLoadException",
+            static m => m.Signature.GenericParameterCount == 0
                 && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.IsString);
         Emit("auto* ex = (Dn2CppExceptionObject*)a0;");
         Emit("if (ex->message == nullptr)");

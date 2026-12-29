@@ -46,3 +46,16 @@ Probe("image-custom", new BadImageFormatException("explicit", name, inner));
 
 TypeLookup.Run(verbatim);
 TypeLoadRestore.Run(verbatim);
+
+if (System.SR.Arg_TypeLoadException != "application resource"
+    || new TypeLoadException(null).Message == System.SR.Arg_TypeLoadException)
+    throw new InvalidOperationException("Resource getter resolved in the wrong assembly");
+
+// Libraries can each carry an internal SR, including an identically named getter.
+namespace System
+{
+    internal static class SR
+    {
+        internal static string Arg_TypeLoadException => "application resource";
+    }
+}
