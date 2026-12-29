@@ -9,6 +9,7 @@ internal sealed class AssemblyLoadSet
 {
     internal readonly List<string> Paths = new();
     internal string? CoreLibPath { get; private set; }
+    internal string? RuntimePackVersion { get; private set; }
     internal HashSet<int> TargetFrameworkIndexes { get; private set; } = new();
     internal readonly Dictionary<string, Compilation.DefaultRefOutcome> DefaultRefStatus =
         new(StringComparer.OrdinalIgnoreCase);
@@ -37,8 +38,11 @@ internal sealed class AssemblyLoadSet
             assembly.References.Add(DefaultPrincipalContract.TargetAssembly);
         Paths.Add(path);
         _assemblies.Add(assembly);
-        if (assembly.Name == "System.Private.CoreLib")
-            CoreLibPath ??= path;
+        if (assembly.Name == "System.Private.CoreLib" && CoreLibPath is null)
+        {
+            CoreLibPath = path;
+            RuntimePackVersion = TargetFrameworkAssets.RuntimePackVersion(reader);
+        }
         return assembly;
     }
 

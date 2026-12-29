@@ -85,7 +85,7 @@ internal static class Program
                 Verbose = options.Verbose,
                 Measure = options.Check
             }.WithGlobalizationProperties(options.Globalization.InvariantText, options.Globalization.PredefinedText),
-                temp, options);
+                temp, options, out string? runtimePackVersion);
             if (status != 0) return status;
             inputs.Verify();
             if (options.Check)
@@ -105,7 +105,7 @@ internal static class Program
                 if (output != null)
                 {
                     if (report.GetValueOrDefault("runStatus") == "completed")
-                        Inspection.Write(work, inputs, options, passed, report);
+                        Inspection.Write(work, inputs, options, runtimePackVersion, passed, report);
                     Staging.Publish(work, output);
                     Console.WriteLine($"Report: {output}");
                 }
@@ -113,7 +113,7 @@ internal static class Program
                 return passed ? 0 : 1;
             }
             string archive = Path.Combine(temp, "export.zip");
-            Project.Write(project, inputs, options, options.Archive ? archive : null);
+            Project.Write(project, inputs, options, runtimePackVersion, options.Archive ? archive : null);
             Staging.Publish(options.Archive ? archive : project, output!, options.Archive);
             Console.WriteLine($"C++11 AOT project: {output}");
             return 0;
@@ -124,7 +124,7 @@ internal static class Program
         }
     }
 
-    private static int Transpile(TranspileOptions job, string scratch, Arguments options)
+    private static int Transpile(TranspileOptions job, string scratch, Arguments options, out string? runtimePackVersion)
     {
         string? display = options.Check ? options.Report : options.Archive
             ? options.Output + "!/generated" : Path.Combine(options.Output!, "generated");
@@ -134,7 +134,7 @@ internal static class Program
         {
             Console.SetOut(new ExportLog(stdout, job.OutDir, scratch, display));
             Console.SetError(new ExportLog(stderr, job.OutDir, scratch, display));
-            return TranspileDriver.RunConsole(job);
+            return TranspileDriver.RunConsole(job, out runtimePackVersion);
         }
         finally
         {

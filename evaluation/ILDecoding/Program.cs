@@ -79,6 +79,7 @@ CheckTypeNames();
 CheckTypeAliases();
 ModifiedAccessors.Check();
 VersionedBindings.Check();
+RuntimePackVersions.Check();
 Console.WriteLine($"PASS {tested} opcodes, {rejected} invalid, unsupported or truncated encodings, reflection type names and accessor modifiers");
 
 static void CheckTypeAliases()

@@ -187,7 +187,64 @@ internal static class TargetFrameworkAssets
         return token;
     }
 
-    private static string? FileVersion(MetadataReader reader, AssemblyDefinition assembly)
+    // AssemblyVersion is fixed across servicing releases. AssemblyFileVersion
+    // encodes a build number. Only the product version identifies the PAL pack.
+    internal static string? RuntimePackVersion(MetadataReader reader)
+    {
+        var assembly = reader.GetAssemblyDefinition();
+        if (!reader.StringComparer.Equals(assembly.Name, "System.Private.CoreLib")) return null;
+        string? info = ReadVersionAttribute(reader, assembly, "AssemblyInformationalVersionAttribute");
+        return info is null ? null : ParseRuntimePackVersion(info, assembly.Version);
+    }
+
+    internal static string? ParseRuntimePackVersion(string info, Version assembly)
+    {
+        // Official release builds append e.g. "-servicing.26569.104+<commit>".
+        // A preview or RC must never select the stable package of the same number.
+        int plus = info.IndexOf('+');
+        if (plus >= 0)
+        {
+            if (!ValidIdentifiers(info[(plus + 1)..])) return null;
+            info = info[..plus];
+        }
+        int dash = info.IndexOf('-');
+        string number = dash < 0 ? info : info[..dash];
+        if (!Version.TryParse(number, out var value) || value.Build < 0 || value.Revision >= 0
+            || value.Major != assembly.Major || value.Minor != assembly.Minor
+            || value.ToString() != number) return null;
+        if (dash < 0) return number;
+        string label = info[(dash + 1)..];
+        if (!ValidIdentifiers(label)) return null;
+        if (!label.StartsWith("servicing.", StringComparison.Ordinal)
+            && !label.StartsWith("rtm.", StringComparison.Ordinal)) return info;
+        for (int i = label.IndexOf('.') + 1; i < label.Length; i++)
+            if (label[i] != '.' && !char.IsAsciiDigit(label[i])) return info;
+        return number;
+    }
+
+    private static bool ValidIdentifiers(string label)
+    {
+        bool empty = true;
+        foreach (char c in label)
+        {
+            if (c == '.')
+            {
+                if (empty) return false;
+                empty = true;
+            }
+            else
+            {
+                if (!char.IsAsciiLetterOrDigit(c) && c != '-') return false;
+                empty = false;
+            }
+        }
+        return !empty;
+    }
+
+    private static string? FileVersion(MetadataReader reader, AssemblyDefinition assembly) =>
+        ReadVersionAttribute(reader, assembly, "AssemblyFileVersionAttribute");
+
+    private static string? ReadVersionAttribute(MetadataReader reader, AssemblyDefinition assembly, string attributeName)
     {
         string? version = null;
         foreach (var handle in assembly.GetCustomAttributes())
@@ -210,11 +267,11 @@ internal static class TargetFrameworkAssets
                 _ => default,
             };
             if (!reader.StringComparer.Equals(ns, "System.Reflection")
-                || !reader.StringComparer.Equals(name, "AssemblyFileVersionAttribute")) continue;
+                || !reader.StringComparer.Equals(name, attributeName)) continue;
             var value = reader.GetBlobReader(attribute.Value);
-            if (version is not null || value.ReadUInt16() != 1) return null;
+            if (version is not null || value.RemainingBytes < 5 || value.ReadUInt16() != 1) return null;
             version = value.ReadSerializedString();
-            if (value.RemainingBytes != 2 || value.ReadUInt16() != 0) return null;
+            if (version is null || value.RemainingBytes != 2 || value.ReadUInt16() != 0) return null;
         }
         return version;
     }

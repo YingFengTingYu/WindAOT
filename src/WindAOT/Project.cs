@@ -5,7 +5,7 @@ namespace WindAOT;
 
 internal static class Project
 {
-    internal static void Write(string folder, Inputs inputs, Arguments options, string? archive)
+    internal static void Write(string folder, Inputs inputs, Arguments options, string? runtimePackVersion, string? archive)
     {
         string local = AppContext.BaseDirectory;
         string generated = Path.Combine(folder, "generated");
@@ -59,7 +59,7 @@ internal static class Project
                 json.WriteStartObject();
                 json.WriteString("generator", "WindAOT with dn2cpp");
                 json.WriteString("version", Program.Version);
-                json.WriteString("framework", Environment.Version.ToString());
+                json.WriteString("framework", runtimePackVersion ?? "unknown");
                 json.WriteString("platform", options.Platform);
                 json.WriteString("target", options.Target);
                 json.WriteString("standard", "c++11");

@@ -45,6 +45,10 @@ public static class TranspileDriver
     public static int RunConsole(TranspileOptions options)
         => Run(options);
 
+    /// <summary>Report the original target CoreLib version before ILDiet rewrites metadata.</summary>
+    public static int RunConsole(TranspileOptions options, out string? runtimePackVersion)
+        => Run(options, out runtimePackVersion);
+
     /// <summary>The <c>--dump-isa-surface</c> report: one <c>family</c> line per
     /// platform-ISA facade stamped on a loaded TypeDef
     /// (<c>family\t&lt;contract name&gt;\t&lt;arch&gt;\t&lt;token&gt;\t&lt;lowered&gt;</c>) and one
@@ -106,8 +110,11 @@ public static class TranspileDriver
     /// console CLI funnels through <see cref="RunConsole"/> and leaves it null, which
     /// resolves — here, nowhere else — to the pure-.NET console backend. Every other
     /// lever, with its default, is documented on <see cref="TranspileOptions"/>.</summary>
-    internal static int Run(TranspileOptions options)
+    internal static int Run(TranspileOptions options) => Run(options, out _);
+
+    private static int Run(TranspileOptions options, out string? runtimePackVersion)
     {
+        runtimePackVersion = null;
         string input = options.Input;
         string outDir = options.OutDir;
         bool measure = options.Measure;
@@ -204,6 +211,7 @@ public static class TranspileDriver
                     + "or use --auto-ref with the managed CLI.");
                 return 2;
             }
+            runtimePackVersion = loadSet.RuntimePackVersion;
             paths = loadSet.Paths;
             options = options with
             {

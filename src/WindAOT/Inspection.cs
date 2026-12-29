@@ -13,7 +13,7 @@ internal static class Inspection
 
     // The full reference graph can contain hundreds of thousands of bodies.
     // Stream the tables without keeping the transpilations alive a second time.
-    internal static void Write(string folder, Inputs inputs, Arguments options, bool passed,
+    internal static void Write(string folder, Inputs inputs, Arguments options, string? runtimePackVersion, bool passed,
         IReadOnlyDictionary<string, string> counts)
     {
         IEnumerable<string[]> Rows(string name) =>
@@ -44,7 +44,7 @@ internal static class Inspection
         json.WriteStartObject();
         json.WriteNumber("schema", 1);
         json.WriteString("tool", Program.Version);
-        json.WriteString("framework", Environment.Version.ToString());
+        json.WriteString("framework", runtimePackVersion ?? "unknown");
         json.WriteString("platform", options.Platform);
         json.WriteString("target", options.Target);
         json.WriteBoolean("ilDiet", options.Trim);
