@@ -439,11 +439,13 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 若两个参数各自由多条控制流合并而来，分析可能无法恢复它们之间的关联。参数配对只沿能确定目标方法的调用传播，遇到无法确定的虚分派或可改写的引用参数时停止。
 
-实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，继续追踪构造参数所需的服务。`ActivatorUtilities` 和 ASP.NET Core 的 `UseMiddleware` 也能为可确定的类型引入注入依赖。分析可能合并不同容器、不同键中同一服务的候选实现，也可能保留构造后未加入容器的描述符。实际键匹配、生命周期及构造函数选择仍由框架 IL 处理。运行时动态产生的类型映射仍有限制。
+服务请求沿 `Type` 参数追踪到 `IServiceProvider`、带键及必需服务接口，或具体提供程序。对于使用 [MakeGenericType](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceProviderServiceExtensions.cs) 构造 `IEnumerable<T>` 的重载，分析可以恢复单个参数的包装关系。仅作为键、无关参数或类型标识出现的类型不会因此被实例化。
 
-多数泛型重载将 `typeof(T)` 转给接收 `Type` 的重载。分析在后者读取标注并关联服务请求。`CreateFactory<T>` 直接进入工厂生成逻辑，仍需单独追踪其目标类型。开放泛型映射与中间件的注入关系也需要额外分析。
+实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，并继续追踪构造参数所需的服务。[ActivatorUtilities](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ActivatorUtilities.cs) 在发现构造函数时引入这类依赖，泛型工厂沿用同一条路径。[UseMiddleware](https://github.com/dotnet/aspnetcore/blob/v11.0.1/src/Http/Http.Abstractions/src/Extensions/UseMiddlewareExtensions.cs) 会把类型存入绑定器，因此编译器仍在调用处记录中间件类型，按公开实例方法查找规则处理继承的 `Invoke` 和 `InvokeAsync`。这些依赖可能合并不同容器或不同键的候选实现。实际键匹配、生命周期以及构造函数选择仍由框架 IL 处理。任意运行时类型映射和多层动态泛型组合仍有限制。
 
-Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation`，Linux x64 用 `check_linux.py --cases ConstructorFlow ServiceActivation`。`ConstructorFlow` 检查构造函数保留范围及反射调用。`ServiceActivation` 需要还原 `Microsoft.Extensions.DependencyInjection` 11.0.1，比较作用域和带键服务的身份，检查嵌套注入、工厂创建、类型参数转发与双参数泛型映射。Windows 还核对导出表中可调用的构造函数，检查仅用作类型标识的组合没有被激活。
+当 `ParameterInfo` 经过字段或辅助方法传递时，分析会把可确定的单一特性查询与可见参数关联，分开处理返回值和普通参数。无法确定方法来源时，分析可能覆盖多个已经列出的反射成员。查询本身不会激活所有方法体。
+
+Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation,ServiceRequests,ParameterLookup,MiddlewareDispatch`，Linux x64 用 `check_linux.py --cases ConstructorFlow ServiceActivation ServiceRequests ParameterLookup MiddlewareDispatch`。其中 `ServiceActivation`、`ServiceRequests` 使用依赖注入包 11.0.1，`MiddlewareDispatch` 需要 ASP.NET Core 11.0。用例覆盖标注、作用域、带键服务、工厂、泛型请求和继承的中间件。Linux 额外检查请求对应的构造函数集合和参数特性的保留范围。两个接收动态类型的枚举调用仍会产生官方 NativeAOT 的 IL3050 警告。
 
 ### 泛型特性
 

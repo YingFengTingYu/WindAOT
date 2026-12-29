@@ -191,10 +191,88 @@ internal sealed partial class Compilation
             _boundAttributeFilters.Add(filter);
     }
 
+    // A reflected parameter can cross a field or opaque helper before its
+    // attribute is read. Keep closed single-attribute demands separate from
+    // the general bound filters: they must not activate rows on other members.
+    private readonly List<AttributeFilter> _parameterAttributeFilters = new();
+    private readonly HashSet<(Module, MethodDefinitionHandle, bool)> _parameterProviders = new();
+    private readonly List<(Module Module, MethodDefinitionHandle Method, bool Return)> _parameterProviderOrder = new();
+    private bool _unknownParameters, _unknownReturnParameter;
+    private int _parameterFilterCount, _parameterProviderCursor;
+
+    private void NoteParameterAttributeRead(MethodInfo caller, int token, List<AttributeFilter> filters)
+    {
+        if (GetReflectionSummarizer(caller.Module).Call(token) is not
+                { Name: "GetCustomAttribute", Parent: "System.Attribute" or "System.Reflection.CustomAttributeExtensions",
+                  Parameters: ["System.Reflection.ParameterInfo", ..] }
+            || DeclaringDefinitionOf(caller.Module, Tokens.EntityHandle(token)) is not
+                { Module.AssemblyName: "System.Private.CoreLib" or "mscorlib" })
+            return;
+        foreach (var filter in filters)
+            if (filter.Closed is { } type && !ContainsGenericVar(type) && !ContainsCanonPlaceholder(type)
+                && !(type.FullName is "System.Attribute" or "System.Object" && IsFrameworkAssemblyName(type.Module.AssemblyName))
+                && !_parameterAttributeFilters.Contains(filter))
+                _parameterAttributeFilters.Add(filter);
+    }
+
+    private void NoteParameterProviders(RResolved owners, bool returns)
+    {
+        if (OwnerUnknown(owners) is not null)
+        {
+            if (returns) _unknownReturnParameter = true;
+            else _unknownParameters = true;
+        }
+        foreach (var owner in owners.Items)
+            if (owner.Method is { } method)
+                AddParameterProvider(method.Module, method.Handle, returns);
+    }
+
+    private void AddParameterProvider(Module module, MethodDefinitionHandle handle, bool returns)
+    {
+        if (!handle.IsNil && IsUserModule(module) && _parameterProviders.Add((module, handle, returns)))
+            _parameterProviderOrder.Add((module, handle, returns));
+    }
+
+    private bool ReachParameterAttributeRows()
+    {
+        if (_parameterAttributeFilters.Count == 0) return false;
+        // An unknown MethodBase can expose only an already listed method
+        // or constructor. Never enumerate all types or root a method body.
+        if (_unknownParameters || _unknownReturnParameter)
+        {
+            void Add(Module module, MethodDefinitionHandle method)
+            {
+                if (_unknownParameters) AddParameterProvider(module, method, false);
+                if (_unknownReturnParameter) AddParameterProvider(module, method, true);
+            }
+            foreach (var method in _reflectionListedRowOrder) Add(method.Module, method.Handle);
+            foreach (var (owner, handle) in _reflectionListedDefinitions) Add(owner.Module, handle);
+        }
+        if (_parameterFilterCount != _parameterAttributeFilters.Count)
+        {
+            _parameterProviderCursor = 0;
+            _parameterFilterCount = _parameterAttributeFilters.Count;
+        }
+        if (_parameterProviderCursor == _parameterProviderOrder.Count) return false;
+        while (_parameterProviderCursor < _parameterProviderOrder.Count)
+        {
+            var (module, method, returns) = _parameterProviderOrder[_parameterProviderCursor++];
+            foreach (var handle in module.Reader.GetMethodDefinition(method).GetParameters())
+            {
+                var parameter = module.Reader.GetParameter(handle);
+                if ((parameter.SequenceNumber == 0) == returns)
+                    ReachAttributeRows(module, parameter.GetCustomAttributes(), _parameterAttributeFilters, construct: true);
+            }
+        }
+        DrainReachability();
+        return true;
+    }
+
     private bool ReachBoundAttributeRows()
     {
+        bool parametersChanged = ReachParameterAttributeRows();
         if (_boundAttributeFilters.Count == 0)
-            return false;
+            return parametersChanged;
         bool changed = _appliedBoundAttributeFilters != _boundAttributeFilters.Count;
         if (changed)
         {
@@ -222,7 +300,7 @@ internal sealed partial class Compilation
         }
         if (changed)
             DrainReachability();
-        return changed;
+        return changed || parametersChanged;
     }
 
     private readonly Dictionary<string, List<(Module Module, CustomAttributeHandle Handle)>> _backendAttributeDemands = new(StringComparer.Ordinal);

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare Linux x64 CoreCLR, NativeAOT and WindAOT on one captured IL input per probe."""
 import argparse
+import csv
 import hashlib
 import itertools
 import json
@@ -95,14 +96,65 @@ CONFIG_ASPNET = {"Microsoft.Extensions." + suffix for suffix in (
     "FileProviders.Physical", "FileSystemGlobbing")}
 CONFIG_NETCORE = {"Microsoft.Extensions." + suffix for suffix in (
     "Configuration.Abstractions", "FileProviders.Abstractions", "Primitives")}
+DI = {"Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.Abstractions"}
 PROBE_REFERENCES = {
     "MarshalDirectives": {"Disabled"},
     "MethodVersions": {"MethodClient", "MethodContracts"},
     "DependencyAssets": {"RuntimeProvider"},
     "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
-    "ServiceActivation": {"Microsoft.Extensions.DependencyInjection",
-                          "Microsoft.Extensions.DependencyInjection.Abstractions"},
+    "ServiceActivation": DI,
+    "ServiceRequests": DI,
+    "ParameterLookup": {"Microsoft.Extensions.DependencyInjection.Abstractions"},
+    "MiddlewareDispatch": DI | {
+        "Microsoft.AspNetCore.Connections.Abstractions", "Microsoft.AspNetCore.Http.Abstractions",
+        "Microsoft.AspNetCore.Http.Extensions", "Microsoft.AspNetCore.Http.Features",
+        "Microsoft.AspNetCore.Http", "Microsoft.AspNetCore.WebUtilities", "Microsoft.Extensions.Features",
+        "Microsoft.Extensions.FileProviders.Abstractions", "Microsoft.Extensions.Logging.Abstractions",
+        "Microsoft.Extensions.ObjectPool", "Microsoft.Extensions.Options", "Microsoft.Extensions.Primitives",
+        "Microsoft.Net.Http.Headers"},
 }
+SERVICE_CONSTRUCTORS = {
+    "ServiceRequests": {
+        "Consumer`1[First]", "Item`1[First]", "Other`1[Second]", "Tag`1[Third]",
+        "Item`1[Fourth]", "Tag`1[Fifth]", "Item`1[Sixth]", "Item`1[Seventh]",
+        "Tag`1[Eighth]", "Item`1[Ninth]"},
+    "MiddlewareDispatch": {"Leaf`1[GenericPath]", "Leaf`1[Constructor]", "KeyedLeaf`1[TypePath]"},
+}
+
+
+def check_activation(name, project):
+    def rows(table):
+        with (project / "generated" / "closure" / table).open(encoding="utf-8-sig", newline="") as data:
+            yield from csv.DictReader(data, delimiter="\t")
+
+    if name == "ParameterLookup":
+        owners = {row["id"]: row["definition"] for row in rows("types.tsv")}
+        names = {owners[row["owner"]] for row in rows("methods.tsv")
+                 if row["name"] == ".ctor" and row["reachable"] == "1"}
+        expected = {"TextKeyAttribute", "BoxedKeyAttribute",
+                    "Microsoft.Extensions.DependencyInjection.FromKeyedServicesAttribute"}
+        unexpected = {"ReturnKeyAttribute", "HiddenKeyAttribute", "UnrelatedAttribute"}
+        require(expected <= names and not names & unexpected,
+                f"Attribute constructors missing {sorted(expected - names)}, extra {sorted(names & unexpected)}")
+        return
+
+    # Reject unused arguments that were merely mentioned by typeof, passed as
+    # a key, or used in a public method that the binder never invokes.
+    expected = SERVICE_CONSTRUCTORS[name]
+    definitions = {owner.split("[", 1)[0] for owner in expected}
+    owners = {}
+    constructed = set()
+    for row in rows("types.tsv"):
+        if row["definition"] not in definitions or not row["owner"].startswith(f"[{name}]"):
+            continue
+        owners[row["id"]] = row["owner"].replace(f"[{name}]", "")
+        if row["constructed"] == "1":
+            constructed.add(owners[row["id"]])
+    invoked = {owners[r["owner"]] for r in rows("members.tsv")
+               if r["owner"] in owners and r["kind"] == "constructor" and r["invoke"] == "1"}
+    for label, actual in (("constructed", constructed), ("invokable", invoked)):
+        require(actual == expected,
+                f"{name} {label} missing {sorted(expected - actual)}, extra {sorted(actual - expected)}")
 
 
 def probe_references(app):
@@ -195,14 +247,19 @@ def probe(options, name, version, runtime):
     official = directory / "official" / name
     project = directory / "project"
     tool = ["dotnet", options.tool] if options.tool.suffix == ".dll" else [options.tool]
-    run(directory, "export", [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs),
-                              "-o", project])
+    export = [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs), "-o", project]
+    check_closure = name in SERVICE_CONSTRUCTORS or name == "ParameterLookup"
+    if check_closure:
+        export.append("--closure")
+    run(directory, "export", export)
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
     require(manifest["app"] == name and manifest["platform"] == "linux" and manifest["target"] == "x64"
             and manifest["standard"] == "c++11" and manifest["ilDiet"] and not manifest["interpreter"]
             and manifest["framework"] == version and len(manifest["assemblies"]) == len(expected)
             and {a["Name"]: a["Sha256"].lower() for a in manifest["assemblies"]} == expected,
             f"Unexpected export at {project}")
+    if check_closure:
+        check_activation(name, project)
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"]
     if options.openssl_pal:

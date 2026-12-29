@@ -1203,6 +1203,8 @@ internal sealed partial class Compilation
                 var owner = Op(api.Target);
                 if (api.Op == ReflectionOp.ScopedFieldFromHandle)
                     ReachScopedField(owner, Op(1));
+                if (api.Op is ReflectionOp.GetParameters or ReflectionOp.ReturnParameter)
+                    NoteParameterProviders(owner, api.Op == ReflectionOp.ReturnParameter);
                 foreach (var cls in ClassesOf(owner))
                     NoteReflectionMetadataOwner(cls, identityOnly: api.Kind == ReflectionOpKind.TypeIdentity);
                 if (api.Kind != ReflectionOpKind.TypeIdentity)
@@ -1213,6 +1215,14 @@ internal sealed partial class Compilation
                     NoteListedSiteRows(app, site, owner);
                 if (api.Op == ReflectionOp.GetMethod)
                     ObserveReceiverMethodLookup(app, site);
+                // Follow constructor discovery back to the original Type,
+                // including typeof(T) forwarded by a generic factory. Keep
+                // constructor inspection outside the activation boundary from
+                // requesting services for every examined parameter.
+                if (api.Op == ReflectionOp.GetConstructors && m.Module.AssemblyName == DiAssembly
+                    && m.DeclaringClass.FullName == DiNamespace + "ActivatorUtilities"
+                    && GetReflectionSummarizer(m.Module).IsCoreCall(site.Token, "Type"))
+                    ObserveServiceInput(app, site.Receiver, ServiceUse.Activate);
                 if (api.Op == ReflectionOp.GetProperties && m.Module.AssemblyName == ReflectionApis.ComponentModelAssembly
                     && GetReflectionSummarizer(m.Module).IsCoreCall(site.Token, "Type"))
                     _enumeratesDescriptorProperties = true;
@@ -2168,6 +2178,8 @@ internal sealed partial class Compilation
         if (classes.Count != 0 && !ReflectionApis.ForwardsAttributeRead(app.Method.Module.AssemblyName,
                 app.Method.DeclaringClass.FullName, app.Method.Name))
         {
+            if (construct && known is not null && !api.AssemblyAttributeOwner)
+                NoteParameterAttributeRead(app.Method, site.Token, known);
             if (construct && api.AssemblyAttributeOwner)
                 ReachMatchingAssemblyAttributes(classes);
             else if (!api.AssemblyAttributeOwner)

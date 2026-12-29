@@ -137,13 +137,14 @@ internal sealed partial class Compilation
     private static ServiceUse ServiceUseFor(MethodInfo method) =>
         (method.Module.AssemblyName, method.DeclaringClass.FullName, method.Name) switch
         {
-            (DiAssembly, DiNamespace + "ServiceProviderServiceExtensions", "GetService" or "GetRequiredService" or "GetServices") or
-            (DiAssembly, DiNamespace + "ServiceProviderKeyedServiceExtensions", "GetKeyedService" or "GetRequiredKeyedService" or "GetKeyedServices") or
+            // Follow Type through the actual forwarding calls. Stop at the service
+            // interfaces or the concrete provider's entry points (which construct
+            // a ServiceIdentifier instead of calling the interface).
+            (DiAssembly, DiNamespace + "ISupportRequiredService", "GetRequiredService") or
             (DiAssembly, DiNamespace + "IKeyedServiceProvider", "GetKeyedService" or "GetRequiredKeyedService") or
             ("System.ComponentModel", "System.IServiceProvider", "GetService") or
             ("Microsoft.Extensions.DependencyInjection", DiNamespace + "ServiceProvider", "GetService" or "GetKeyedService" or "GetRequiredKeyedService")
-                => ServiceUse.Resolve,
-            (DiAssembly, DiNamespace + "ActivatorUtilities", "CreateInstance" or "CreateFactory") => ServiceUse.Activate,
+                when method.IsPublic && !method.IsStatic => ServiceUse.Resolve,
             // The middleware binder stores its Type in a field before calling
             // ActivatorUtilities. The public call still has the exact owner.
             ("Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Builder.UseMiddlewareExtensions", "UseMiddleware")
@@ -151,8 +152,8 @@ internal sealed partial class Compilation
             _ => ServiceUse.None,
         };
 
-    private readonly HashSet<(MethodInfo Method, int Parameter, ServiceUse Use)> _serviceParameters = new();
-    private readonly Queue<(ServiceUse Use, TypeParameterFlow<MethodInfo>.Input Input)> _serviceInputs = new();
+    private readonly HashSet<(MethodInfo Method, int Parameter, ServiceUse Use, ServiceOwner? Wrapper)> _serviceParameters = new();
+    private readonly Queue<(ServiceUse Use, TypeParameterFlow<MethodInfo>.Input Input, ServiceOwner? Wrapper)> _serviceInputs = new();
     private readonly HashSet<ClassInfo> _middlewareTypes = new();
 
     private void NoteServiceUse(ServiceUse use, ClassInfo type)
@@ -166,24 +167,50 @@ internal sealed partial class Compilation
         _pendingServiceCalls.Enqueue((new(type), new(type, null)));
     }
 
-    private void NoteServiceInputs(ReflectionApplication app, RValue value, ServiceUse use)
+    private void WatchServiceInput(MethodInfo method, int parameter, ServiceUse use, ServiceOwner? wrapper = null)
     {
+        if (_serviceParameters.Add((method, parameter, use, wrapper)))
+            _typeParameterFlow.Watch(method, parameter, input => _serviceInputs.Enqueue((use, input, wrapper)));
+    }
+
+    private void NoteServiceInputs(ReflectionApplication app, RValue value, ServiceUse use, ServiceOwner? wrapper = null)
+    {
+        // Helpers can forward e.g. typeof(IEnumerable<>).MakeGenericType(serviceType).
+        // Keep the definition with its own argument; the element alone would miss
+        // registrations for the closed wrapper itself.
+        if (use == ServiceUse.Resolve && wrapper is null && value.Count != 0)
+            foreach (var shape in GenericActivation.For(app.Summary, value))
+            {
+                if (shape.Projection != TypeProjection.Identity) continue;
+                var token = System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(shape.Definition);
+                if (ResolveTypeTokenForScan(app.Method.Module, token, app.Method.Context)
+                    is { Kind: TypeKind.Template, TemplateModule: { } module } template
+                    && module.Reader.GetTypeDefinition(template.TemplateHandle).GetGenericParameters().Count == 1)
+                    WatchServiceInput(app.Method, shape.Parameter, use, new ServiceOwner(module, template.TemplateHandle));
+            }
         foreach (var item in Resolve(app, value).Items)
         {
             if (item.Inherited) continue;
             var type = item.Kind == REntityKind.Template ? ExactTemplateType(item)
                 : item.Kind == REntityKind.Type ? item.Type : null;
+            if (wrapper is { } generic)
+            {
+                if (type is null || type.IsVoid || type.Kind is TypeKind.ByRef or TypeKind.Pointer
+                    || ContainsCanonPlaceholder(type) || ContainsOpenGenerics(type)
+                    || StaticReflectionType(generic.Module, generic.Definition, [type]) is not { } closed)
+                    continue;
+                type = TypeDesc.MakeClass(closed);
+                NoteTypeIdentityClosure(type);
+            }
             if (type?.Class is { } owner) NoteServiceUse(use, owner);
         }
     }
 
-    private void NoteGenericServiceCall(MethodInfo method, TypeDesc[] args)
+    private void ObserveServiceInput(ReflectionApplication app, RValue value, ServiceUse use)
     {
-        // Most generic overloads forward typeof(T) into the Type overloads
-        // below. CreateFactory<T> goes straight to the reflection factory.
-        if (method.Name == "CreateFactory" && ServiceUseFor(method) == ServiceUse.Activate
-            && !ContextIsCanonical(method.Context) && args is [{ Class: { } owner }])
-            NoteServiceUse(ServiceUse.Activate, owner);
+        NoteServiceInputs(app, value, use);
+        foreach (var parameter in value.TypeParameters ?? [])
+            WatchServiceInput(app.Method, parameter, use);
     }
 
     private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, RTypeArgumentSite site)
@@ -191,10 +218,7 @@ internal sealed partial class Compilation
         var use = ServiceUseFor(method);
         if (use != ServiceUse.None)
         {
-            NoteServiceInputs(app, site.Argument, use);
-            foreach (var parameter in site.Argument.TypeParameters ?? [])
-                if (_serviceParameters.Add((app.Method, parameter, use)))
-                    _typeParameterFlow.Watch(app.Method, parameter, input => _serviceInputs.Enqueue((use, input)));
+            ObserveServiceInput(app, site.Argument, use);
             return;
         }
         if (site.Parameter != 0 || method.Module.AssemblyName != DiAssembly ||
@@ -215,11 +239,11 @@ internal sealed partial class Compilation
             ForwardRegistration(registration.Binding, registration.Call);
         while (_serviceInputs.TryDequeue(out var forwarded))
         {
-            var (use, input) = forwarded;
+            var (use, input, wrapper) = forwarded;
             NoteServiceInputs(new ReflectionApplication
             {
                 Method = input.Caller, Summary = input.Summary, Canonical = ContextIsCanonical(input.Caller.Context),
-            }, input.Argument, use);
+            }, input.Argument, use, wrapper);
         }
         while (_pendingServiceCalls.TryDequeue(out var call))
         {
@@ -236,9 +260,12 @@ internal sealed partial class Compilation
             {
                 // The first Invoke parameter is supplied by the request pipeline.
                 // Further parameters are services resolved for each request.
-                foreach (var method in EnsureShape(owner).Methods)
+                // Match Type.GetMethods(Public | Instance), including inherited
+                // methods with their declaring type's closed parameter types.
+                foreach (var entry in SelectMembers(owner, LookupMemberKind.Method, null,
+                             ReflectionApis.PublicInstance, null, -1))
                 {
-                    if (!method.IsPublic || method.IsStatic || method.Name is not ("Invoke" or "InvokeAsync")) continue;
+                    if (entry.Method is not { Name: "Invoke" or "InvokeAsync" } method) continue;
                     var parameters = method.EnsureSignature().Signature.ParameterTypes;
                     for (int i = 1; i < parameters.Length; i++)
                         if (parameters[i].Class is { } service) RequestService(service, call.Request);

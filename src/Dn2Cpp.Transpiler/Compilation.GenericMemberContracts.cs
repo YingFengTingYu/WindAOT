@@ -24,10 +24,7 @@ internal sealed partial class Compilation
             NoteTypeContracts(parameter);
         var args = method.Context.MethodArgs;
         if (args.Length != 0)
-        {
             NoteGenericParameterContracts(method.Module, method.Handle, args);
-            NoteGenericServiceCall(method, args);
-        }
     }
 
     private void NoteTypeContracts(ClassInfo type)
