@@ -875,7 +875,8 @@ internal sealed partial class Compilation
                         if (entity.Kind == REntityKind.Property ||
                             entity is { Kind: REntityKind.TemplateMember, Lookup.Kind: LookupMemberKind.Property })
                             InvokeSelected(entity, original, invocation.Api.Op == ReflectionOp.PropertyGet
-                                ? ReflectionAccessor.Getter : ReflectionAccessor.Setter);
+                                ? ReflectionAccessor.Getter : ReflectionAccessor.Setter,
+                                publicAccessors: invocation.Api.DefaultFlags == ReflectionApis.Public);
                         continue;
                     }
                     if (entity is { Kind: REntityKind.Method, Method: { } target }

@@ -49,7 +49,7 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
         if (site.Api.Op is ReflectionOp.PropertyGet or ReflectionOp.PropertySet)
         {
             if (module.IsCoreCall(site.Token, "PropertyInfo", "System.Reflection"))
-                WatchMembers(caller, site.Receiver, site.Api);
+                WatchMembers(caller, site.Receiver.MemberParameters, site.Api);
             return;
         }
         if (site.Api.Op is ReflectionOp.MethodInvoke or ReflectionOp.CreateDelegate or ReflectionOp.ExpressionCall)
@@ -63,8 +63,8 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
                  || module.IsCoreCall(site.Token, "MethodInvoker", "System.Reflection")
                  || module.IsCoreCall(site.Token, "Delegate")))
                 return;
-            NoteGenericMethods(caller, summary, target, site.Api.Kind);
-            WatchMembers(caller, target, site.Api);
+            NoteMethods(caller, summary, target, site.Api.Kind);
+            WatchMembers(caller, target.MemberParameters, site.Api);
             return;
         }
         if (site.Api.Op == ReflectionOp.GetMethod && site.Api.Target == ReflectionApi.Receiver
@@ -93,32 +93,44 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
         }
     }
 
-    private void WatchMembers(TMethod caller, RValue target, ReflectionApi api)
+    private void WatchMembers(TMethod caller, MemberSource[]? positions, ReflectionApi api)
     {
-        if (target.MemberParameters is not { } positions) return;
+        if (positions is null) return;
         foreach (var source in positions)
             if (Owner(caller, source) is { } method
                 && (_memberObservers ??= new()).Add((method, source.Position, api)))
                 Watch(method, source.Position, input =>
                 {
                     if (api.Op is not (ReflectionOp.PropertyGet or ReflectionOp.PropertySet))
-                        NoteGenericMethods(input.Caller, input.Summary, input.Argument, api.Kind);
+                        NoteMethods(input.Caller, input.Summary, input.Argument, api.Kind);
                     (_memberInputs ??= new()).Enqueue((api, input));
                 });
     }
 
-    // Follow only GetMethod(string[, BindingFlags]). A typed overload must
-    // keep its own signature constraints and cannot be widened to this form.
-    private void NoteGenericMethods(TMethod caller, ReflectionSummary summary, RValue value, ReflectionOpKind kind)
+    private void NoteMethods(TMethod caller, ReflectionSummary summary, RValue value, ReflectionOpKind kind)
     {
         var terms = summary.Terms;
         foreach (int id in value.Alternatives ?? [])
+        {
+            // A projected accessor can itself cross a MethodInfo parameter.
+            // Follow the original property slot only for the selected accessor.
+            if (terms[id] is { Kind: TermKind.Accessor, AccessorSources: { } sources,
+                    Children: [_, var visibility] } accessor && visibility >= 0
+                && terms[visibility] is { Kind: TermKind.Int } mask)
+            {
+                var op = accessor.Number == (long)ReflectionAccessor.Getter
+                    ? ReflectionOp.PropertyGet : ReflectionOp.PropertySet;
+                WatchMembers(caller, sources, new ReflectionApi(op, kind) { DefaultFlags = (int)mask.Number });
+            }
+            // Follow only GetMethod(string[, BindingFlags]). A typed overload must
+            // keep its own signature constraints and cannot be widened to this form.
             if (terms[id] is { Kind: TermKind.Lookup, Number: (long)ReflectionOp.GetMethod,
                     Children: [var owner, var name, var flags, < 0, < 0, ..] }
                 && owner >= 0 && name >= 0 && flags >= 0
                 && terms[name] is { Kind: TermKind.Str, Text: { } text }
                 && terms[flags] is { Kind: TermKind.Int } flag)
                 NoteGenericOwner(caller, summary, summary.ValueOf(owner), new(text, (int)flag.Number, kind));
+        }
     }
 
     private void NoteGenericOwner(TMethod caller, ReflectionSummary summary, RValue type, GenericMethodUse? method)

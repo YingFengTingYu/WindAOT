@@ -112,5 +112,6 @@ static class Program
             throw new Exception("Wrong reflected generic owner or static storage");
         Console.WriteLine("Closed methods OK");
         ForwardedProperties.Run();
+        ForwardedAccessors.Run();
     }
 }

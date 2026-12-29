@@ -332,6 +332,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `ForwardedMethods` 检查 `Type` 参数经直接调用传递到 `MakeGenericType`，再通过 `GetMethod` 查询、调用或创建委托的情形。ILDiet 和 C++ 后端按同一组实参选择方法。仅查询方法名称时只需要元数据。不同封闭类型即使共享了生成代码，也各自保留静态字段。
 
+编译器还会跟踪通过参数、非泛型闭包及只读字段传递的已知 `PropertyInfo` 和 `MethodInfo`。[`ForwardedProperties`](../evaluation/ForwardedMethods/ForwardedProperties.cs) 测试直接读写属性，[`ForwardedAccessors`](../evaluation/ForwardedMethods/ForwardedAccessors.cs) 测试先取得访问器再调用。只读属性值时保留 getter，只写时保留 setter。`GetGetMethod()` 的公开性限制仍然生效。无法确定所有调用方的参数仍会报告未知来源。
+
 这条分析覆盖单个泛型实参、固定方法名及默认或固定的 `BindingFlags`。调用方提供运行时类型或方法名时，仍需检查反射诊断和保留范围。
 
 ### 方法句柄

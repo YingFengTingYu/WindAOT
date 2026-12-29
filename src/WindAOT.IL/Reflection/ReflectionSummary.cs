@@ -239,6 +239,9 @@ internal sealed class RTerm
     // Type parameters reaching the subject of a lookup or a composite child.
     // UnknownReason.Parameter alone does not prove identity after a projection.
     public int[]? OwnerParameters;
+    // A getter or setter projects a PropertyInfo argument to a method. The
+    // projection is a demand on the property only if this method is invoked.
+    public MemberSource[]? AccessorSources;
 }
 
 internal readonly struct RUnknown
@@ -1495,7 +1498,7 @@ internal sealed class ReflectionSummarizer
         if (root.IsNil) return Unmodeled;
         string fieldType = field.DecodeSignature(RawSignatureProvider.Instance, null);
         bool isStatic = (field.Attributes & FieldAttributes.Static) != 0;
-        if (!isStatic && fieldType != "System.Reflection.PropertyInfo")
+        if (!isStatic && fieldType is not ("System.Reflection.PropertyInfo" or "System.Reflection.MethodInfo"))
             return Unmodeled;
         if (fieldType is not ("System.Type" or "System.Reflection.MethodInfo" or "System.Reflection.FieldInfo"
             or "System.Reflection.PropertyInfo" or "System.Reflection.ConstructorInfo")
@@ -1956,7 +1959,7 @@ internal sealed class SummaryInterpreter
     private readonly bool _initLocals;
     private readonly byte[] _argPin;
     private readonly int _method;
-    private readonly bool _canCaptureProperty;
+    private readonly bool _canCaptureMember;
     private readonly bool _hasThis;
     // The TypeDef this is a closure of, or an exact object of (IsExactClass); 0 otherwise.
     private readonly int _thisClosure, _thisExact;
@@ -2014,7 +2017,7 @@ internal sealed class SummaryInterpreter
         _method = SRME.GetToken(method);
         var definition = _r.GetMethodDefinition(method);
         var signature = definition.DecodeSignature(RawSignatureProvider.Instance, null);
-        _canCaptureProperty = _sink is not null && signature.GenericParameterCount == 0
+        _canCaptureMember = _sink is not null && signature.GenericParameterCount == 0
             && _r.GetTypeDefinition(definition.GetDeclaringType()).GetGenericParameters().Count == 0;
         _hasThis = signature.Header.IsInstance;
         _parameterTypes = signature.ParameterTypes;
@@ -2740,7 +2743,7 @@ internal sealed class SummaryInterpreter
         new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
             _sink is null && _parameterTypes[position] == "System.Type" ? [position] : null,
             _sink is null && ReflectionSummarizer.MemberParameter(_parameterTypes[position]) ? [new(0, position)]
-                : _canCaptureProperty && _parameterTypes[position] == "System.Reflection.PropertyInfo"
+                : _canCaptureMember && ReflectionSummarizer.MemberParameter(_parameterTypes[position])
                     ? [new(_method, position)] : null);
 
     private RValue LoadArg(int arg)
@@ -3005,8 +3008,11 @@ internal sealed class SummaryInterpreter
             }
             case ReflectionOp.Accessor:
             {
+                var sources = target.MemberParameters is not null
+                    && api.Accessor is ReflectionAccessor.Getter or ReflectionAccessor.Setter
+                    && _s.IsCoreCall(token, "PropertyInfo", "System.Reflection") ? target.MemberParameters : null;
                 var accessor = Known(Term(TermKind.Accessor, 0, null, (long)api.Accessor,
-                    new[] { Child(target), Child(Flags(api, Op)) }));
+                    new[] { Child(target), Child(Flags(api, Op)) }, accessorSources: sources));
                 // GetAccessors returns an array of its own the body may write.
                 return api.Accessor == ReflectionAccessor.All ? FreshArray(offset, accessor) : accessor;
             }
@@ -3726,7 +3732,7 @@ internal sealed class SummaryInterpreter
                     number = ImportUnknown(source, (int)number, field, reason);
                 children = SortDistinct(children);
             }
-            result = Term(t.Kind, t.Token, t.Text, number, children);
+            result = Term(t.Kind, t.Token, t.Text, number, children, accessorSources: t.AccessorSources);
         }
         memo[id] = result;
         return result;
@@ -3746,10 +3752,15 @@ internal sealed class SummaryInterpreter
         }
         if (value.Unknown >= 0)
             CanonicalUnknown(text, value.Unknown);
-        if (value.MemberParameters is { } members)
-            foreach (var p in members)
-                text.Append('p').Append(p.MethodToken).Append(':').Append(p.Position);
+        AppendMembers(text, value.MemberParameters);
         text.Append('}');
+    }
+
+    private static void AppendMembers(StringBuilder text, MemberSource[]? members)
+    {
+        if (members is null) return;
+        foreach (var p in members)
+            text.Append('p').Append(p.MethodToken).Append(':').Append(p.Position);
     }
 
     private void CanonicalTerm(StringBuilder text, int id, int depth, Dictionary<int, int> rendered)
@@ -3768,6 +3779,7 @@ internal sealed class SummaryInterpreter
             text.Append(t.Number);
         if (t.Text is not null)
             text.Append('"').Append(t.Text.Length).Append(':').Append(t.Text);
+        AppendMembers(text, t.AccessorSources);
         if (t.Children.Length == 0)
             return;
         if (depth > ReflectionSummarizer.MaxAlternatives)
@@ -4494,7 +4506,7 @@ internal sealed class SummaryInterpreter
     }
 
     private int Term(TermKind kind, int token, string? text = null, long number = 0, int[]? children = null,
-        int[]? ownerParameters = null)
+        int[]? ownerParameters = null, MemberSource[]? accessorSources = null)
     {
         children ??= Array.Empty<int>();
         var key = new StringBuilder();
@@ -4503,6 +4515,7 @@ internal sealed class SummaryInterpreter
             key.Append(',').Append(child);
         if (ownerParameters is not null)
             foreach (int parameter in ownerParameters) key.Append('@').Append(parameter);
+        AppendMembers(key, accessorSources);
         if (text is not null)
             key.Append('"').Append(text);
         string k = key.ToString();
@@ -4510,7 +4523,7 @@ internal sealed class SummaryInterpreter
             return id;
         id = Terms.Count;
         Terms.Add(new RTerm { Kind = kind, Token = token, Text = text, Number = number, Children = children,
-            OwnerParameters = ownerParameters });
+            OwnerParameters = ownerParameters, AccessorSources = accessorSources });
         _categories.Add(CategoryOf(kind, number, children));
         _termIds.Add(k, id);
         return id;

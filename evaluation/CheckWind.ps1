@@ -194,6 +194,18 @@ foreach ($mode in 'trimmed','untrimmed') {
     foreach ($unused in 'set_ReadOnlyPath','get_WriteOnlyPath','get_OnlyNamed','get_Unrelated') {
         if ($unused -in $bodies) { throw "A property argument kept an unused accessor $unused in $mode." }
     }
+    foreach ($called in 'get_GetPath','set_SetPath','get_ForwardPath','get_PublicPath','get_HiddenPath',
+        'FromMethod','FromInitializer') {
+        if ($called -notin $bodies) { throw "Missing projected or cached method $called in $mode." }
+    }
+    foreach ($unused in 'set_GetPath','get_SetPath','set_HiddenPath','get_InvisiblePath','set_InvisiblePath',
+        'get_NamedPath','NeverCalled') {
+        if ($unused -in $bodies) { throw "A method projection kept an unused body $unused in $mode." }
+    }
+    $unknown = '^Execution\tForwardedMethods\tForwardedAccessors::Call\(.*MethodInfo comes from parameter 1'
+    if (!(Select-String -LiteralPath "$report/reflection-unrecognized.tsv" -Quiet -Pattern $unknown)) {
+        throw "A MethodInfo parameter lost its unknown-source diagnostic in $mode."
+    }
     $owners = @{}
     foreach ($row in (Import-Csv "$report/closure/types.tsv" -Delimiter ([char]9))) {
         if ($row.module -eq '0' -and $row.definition -eq 'Program+Cache`1') { $owners[$row.id] = $row.owner }

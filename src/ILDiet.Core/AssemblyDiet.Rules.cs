@@ -1834,7 +1834,11 @@ internal sealed partial class AssemblyDiet
             if (forwarded && api.Op is ReflectionOp.PropertyGet or ReflectionOp.PropertySet)
             {
                 if (member is PropertyDefinition property)
-                    MarkProperty(property, api.Op == ReflectionOp.PropertyGet, api.Op == ReflectionOp.PropertySet);
+                {
+                    bool getter = api.Op == ReflectionOp.PropertyGet;
+                    if (api.DefaultFlags != ReflectionApis.Public || (getter ? property.GetMethod : property.SetMethod)?.IsPublic == true)
+                        MarkProperty(property, getter, !getter);
+                }
                 continue;
             }
             if (forwarded && (member is not MethodDefinition method || method.IsConstructor && api.Op != ReflectionOp.MethodInvoke))
