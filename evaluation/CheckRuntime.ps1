@@ -12,7 +12,7 @@ param(
     [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff','Text')]
     [string]$Globalization,
     [string[]]$Cases = @('ExceptionSource','LoadMessages','NumericFactories','NativeBitWidths','RuntimePlatform','Utf8Words','SpanWordWidths','VectorMasks','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
-        'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
+        'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
@@ -865,17 +865,21 @@ $results = foreach ($name in $Cases) {
     $dir = (New-Item -ItemType Directory -Path "$Out/$name").FullName
     $dll = "$dir/managed/$name.dll"
     $exe = "$dir/native/bin/$name.exe"
+    $probe = switch ($name) {
+        'ThreadCallbacks' { 'ThreadProbe' }
+        'ComWrapperCalls' { 'ComThreadProbe' }
+        'StringArrayMarshalling' { 'array_text' }
+    }
     if ($ManagedFrom) {
         $prior = @($reference.results | Where-Object { $_.case -ceq $name -and $_.mode -ceq 'default' })
         if ($prior.Count -ne 1) { throw "Expected a single baseline for $name." }
         $null = New-Item -ItemType Directory -Path "$dir/managed"
         $source = "$ManagedFrom/$name/managed"
-        # Reuse the exact DLLs and launch settings. The native callback probe
+        # Reuse the exact DLLs and launch settings. The native helper
         # is compiled separately below, as it is for a fresh managed build.
         foreach ($file in Get-ChildItem -LiteralPath $source -File) {
             if ($file.Name -notmatch '\.(dll|deps\.json|runtimeconfig\.json)$' -or
-                ($name -eq 'ThreadCallbacks' -and $file.Name -eq 'ThreadProbe.dll') -or
-                ($name -eq 'ComWrapperCalls' -and $file.Name -eq 'ComThreadProbe.dll')) { continue }
+                ($probe -and $file.Name -eq "$probe.dll")) { continue }
             if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link $file." }
             $digest = (Get-FileHash -LiteralPath $file.FullName).Hash
             Copy-Item -LiteralPath $file.FullName -Destination "$dir/managed"
@@ -1264,14 +1268,17 @@ $results = foreach ($name in $Cases) {
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
     Invoke-Build "$dir/build.log" cmake @('--build',"$dir/native",'--target','app','--parallel',"$Jobs")
-    if ($name -in 'ThreadCallbacks','ComWrapperCalls') {
-        # Both processes enter the same native code. The helper joins the
-        # foreign thread before the managed observer reads the result.
-        $probe = if ($name -eq 'ComWrapperCalls') { 'ComThreadProbe' } else { 'ThreadProbe' }
+    if ($probe) {
+        # CoreCLR and the generated program must load the same helper DLL.
         $helper = "$dir/managed/$probe.dll"
-        Invoke-Build "$dir/helper.log" cl.exe @('/nologo','/EHsc','/O2','/LD',"/Fe$helper",
+        $compile = @('/nologo','/EHsc','/O2','/LD',"/Fe$helper",
             "/Fo$dir/native/CMakeFiles/$probe.obj","$PSScriptRoot/$name/$probe.cpp",
             '/link','/INCREMENTAL:NO',"/IMPLIB:$dir/native/CMakeFiles/$probe.lib")
+        if ($name -eq 'StringArrayMarshalling') {
+            # Source contains UTF-16 literals. Out strings use the COM task allocator.
+            $compile = @('/utf-8') + $compile + 'ole32.lib'
+        }
+        Invoke-Build "$dir/helper.log" cl.exe $compile
         Copy-Item -LiteralPath $helper -Destination "$dir/native/bin"
     }
     $modes = @('default')

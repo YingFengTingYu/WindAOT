@@ -278,12 +278,8 @@ internal static class CppTypes
             return MarshalStructName(t.Class!) + "*";
 
         return t.IsString ? "void*"
-        // A string[] -> char** / char16_t**: an array of pointers, each to a
-        // NUL-terminated UTF-8 (default/Ansi) or UTF-16 (CharSet.Unicode) buffer; a null
-        // element marshals as a null pointer. Parameter position only (a string-array
-        // return is not a marshallable shape). The per-element encode is woven at the
-        // call site (EmitPInvokeCall), which also rejects [Out]/[In,Out] write-back as a
-        // carve-out — the default direction is [In].
+        // A string[] parameter is a pointer table. EmitPInvokeCall handles
+        // per-element encoding and [Out]/[In,Out] write-back.
         : !isReturn && t.Kind == TypeKind.SZArray && t.Element!.IsString ? "void**"
         // A blittable array (blittable element type) -> a pointer to element 0. Only in
         // parameter position: a native function returning an array is not a blittable
@@ -364,8 +360,7 @@ internal static class CppTypes
     /// (a carve-out the call site turns into a precise NotSupportedException): a string
     /// encoding (<c>LPStr</c>/<c>LPUTF8Str</c>/<c>LPWStr</c> → a NUL-terminated buffer, so
     /// <c>void*</c> either way; the UTF-8 vs UTF-16 choice is woven at the call site),
-    /// <c>LPArray</c> on a blittable-element array (a pointer to element 0, parameter
-    /// position only — identical to the default array marshalling), a bool width
+    /// <c>LPArray</c> on a string or blittable-element array parameter, a bool width
     /// (<c>I1</c>/<c>U1</c> = 1-byte, <c>Bool</c> = the 4-byte default), or
     /// <c>FunctionPtr</c> on a function-pointer type (the no-op naming the raw pointer the
     /// type already crosses as — .NET refuses the same descriptor on <c>void*</c>, so the
@@ -388,10 +383,11 @@ internal static class CppTypes
             or System.Runtime.InteropServices.UnmanagedType.LPUTF8Str
             or System.Runtime.InteropServices.UnmanagedType.LPWStr)
             return "void*";
-        if (!isReturn && t.Kind == TypeKind.SZArray
-            && u == System.Runtime.InteropServices.UnmanagedType.LPArray
-            && (NativeAbiType(t.Element!) is not null || IsBlittableStruct(t.Element!)))
-            return "void*";
+        if (!isReturn && t.Kind == TypeKind.SZArray && u == System.Runtime.InteropServices.UnmanagedType.LPArray)
+        {
+            if (t.Element!.IsString) return "void**";
+            if (NativeAbiType(t.Element) is not null || IsBlittableStruct(t.Element)) return "void*";
+        }
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)
             return BoolMarshalCType(u);
         return null;

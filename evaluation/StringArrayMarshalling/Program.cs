@@ -1,0 +1,83 @@
+using System.Runtime.InteropServices;
+
+internal static class Program
+{
+    private const string Library = "array_text";
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Default(nint a, nint b, nint c,
+        [MarshalAs(UnmanagedType.LPArray)] string?[]? values, int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern int AnsiDefault(nint a, nint b, nint c,
+        [MarshalAs(UnmanagedType.LPArray, SizeConst = 4)] string?[] values, int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Auto)]
+    private static extern int Auto(nint a, nint b, nint c,
+        [MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 4)] string?[] values, int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int EmptyOut(nint a, nint b, nint c,
+        [Out, MarshalAs(UnmanagedType.LPArray)] string?[]? values, int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Ansi(nint a, nint b, nint c,
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPStr)] string?[]? values, int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int ForcedAnsi(nint a, nint b, nint c,
+        [In, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPStr, SizeParamIndex = 4)] string?[] values,
+        int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int Wide(nint a, nint b, nint c,
+        [MarshalAs(UnmanagedType.LPArray)] string?[] values, int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern int ForcedWide(nint a, nint b, nint c,
+        [In, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr, SizeConst = 4)] string?[] values,
+        int count, int scalar);
+
+    [DllImport(Library, EntryPoint = "update_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int FillWide([In, Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPWStr)]
+        string?[] values, int count, int width);
+
+    [DllImport(Library, EntryPoint = "update_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+    private static extern int FillAnsi([Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPStr)]
+        string?[] values, int count, int width);
+
+    private static void Check(bool value, string name)
+    {
+        if (!value) throw new Exception(name);
+    }
+
+    private static void Main()
+    {
+        string?[] words = ["Az文字🐣", null, "", "en-US"];
+        const int scalar = 0x1f423;
+        Check(Ansi(11, 22, 33, null, -1, scalar) == 10, "null");
+        Check(Ansi(11, 22, 33, [], 0, scalar) == 20, "empty");
+        Check(EmptyOut(11, 22, 33, null, -1, scalar) == 10, "null out");
+        Check(EmptyOut(11, 22, 33, [], 0, scalar) == 20, "empty out");
+        Check(Default(11, 22, 33, words, words.Length, scalar) == 30, "default charset");
+        Check(AnsiDefault(11, 22, 33, words, words.Length, scalar) == 30, "Ansi default");
+        Check(Auto(11, 22, 33, words, words.Length, scalar) == (OperatingSystem.IsWindows() ? 40 : 30), "Auto default");
+        Check(Ansi(11, 22, 33, words, words.Length, scalar) == 30, "LPStr");
+        Check(ForcedAnsi(11, 22, 33, words, words.Length, scalar) == 30, "LPStr overrides Unicode");
+        Check(Wide(11, 22, 33, words, words.Length, scalar) == 40, "Unicode");
+        Check(ForcedWide(11, 22, 33, words, words.Length, scalar) == 40, "LPWStr overrides Ansi");
+        Console.WriteLine("LPArray input passed");
+
+        for (int i = 0; i < 128; ++i)
+        {
+            string?[] update = ["保留", null];
+            Check(FillWide(update, 2, 2) == 1, "in/out input");
+            string?[] output = ["ignored", "ignored"];
+            Check(FillAnsi(output, 2, 0) == 1, "out input");
+            if ((i & 15) == 0) GC.Collect();
+            Check(update[0] == "保留" && update[1] == "回写🐣", "LPWStr write-back");
+            Check(output[0] is null && output[1] == "edited", "LPStr write-back");
+        }
+        Console.WriteLine("LPArray write-back passed");
+    }
+}

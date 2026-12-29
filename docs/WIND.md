@@ -322,6 +322,10 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 ### 原生句柄和连接字符串
 
+按值传入的 `[MarshalAs(UnmanagedType.LPArray)] string[]` 使用原生字符串指针表。元素编码默认取自方法的 `CharSet`，显式的 `ArraySubType = UnmanagedType.LPStr` 或 `LPWStr` 优先。前者在 Windows 使用系统 ANSI 代码页，在 Linux 使用 UTF-8，后者使用 UTF-16。空引用、空数组、数组内的空引用和空字符串各自保留。传入和回写的槽数取托管数组长度。该规则只覆盖按值数组形参。显式的 `LPUTF8Str` 数组元素在 .NET 11 的 CoreCLR 与 NativeAOT 上测试结果有差异，目前会报告不支持。
+
+`StringArrayMarshalling` 用同一原生库检查字符集覆盖、非 ASCII 字符、空值，以及 `[Out]` 和 `[In, Out]` 的回写。可在 Windows 运行 `CheckRuntime.ps1 -Cases StringArrayMarshalling`，在 Linux 为 `check_linux.py` 增加 `--cases StringArrayMarshalling`。
+
 P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过 CoreLib 的 `DangerousAddRef` 借用句柄，正常返回或异常退出时按逆序释放。即使参数声明为基类，`SafeWaitHandle` 仍使用平台等待对象的引用计数。返回具体托管句柄类型时，包装对象需要无参构造函数。这里的支持范围是按值传入的参数和直接返回的句柄。
 
 `SafeHandleCalls` 在 Windows 原生等待中途释放包装对象，检查句柄何时关闭。它还会令第二个参数的获取失败，检查第一个参数能否正常释放。传入空句柄对象的用例在 Windows x64 的 .NET 11.0.1 上有一个差异。WindAOT 和 CoreCLR 抛出 `ArgumentNullException`，NativeAOT 抛出 `NullReferenceException`。`ConnectionStrings` 检查连接字符串解析和框架诊断提供程序的对象身份。没有启用跟踪侦听器时，提供程序仍执行自己的托管初始化和方法。底层事件传输没有启用。

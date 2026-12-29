@@ -965,7 +965,8 @@ internal sealed record PInvokeInfo(
     MethodImportAttributes ImportAttributes, int? DefaultDllImportSearchPath,
     UnmanagedType? ReturnMarshalAs,
     IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs,
-    bool PreserveSig)
+    bool PreserveSig,
+    IReadOnlyDictionary<int, UnmanagedType>? ParamArraySubTypes = null)
 {
     // WindAOT binds to the same OS as the conversion framework. Use the
     // same effective CharSet for the signature, string marshaller and A/W lookup.

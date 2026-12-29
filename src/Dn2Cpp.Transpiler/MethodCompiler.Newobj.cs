@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Text;
 using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
+using UnmanagedType = System.Runtime.InteropServices.UnmanagedType;
 
 namespace Dn2Cpp;
 
@@ -189,7 +190,7 @@ internal sealed partial class MethodCompiler
 
         // Per-parameter / return [MarshalAs(UnmanagedType.*)] overrides: a
         // string encoding (LPStr/LPUTF8Str/LPWStr), a bool width (I1 = 1-byte, Bool =
-        // the 4-byte default), or LPArray on a blittable array. PInvokeNativeType returns
+        // the 4-byte default), or LPArray on a supported array. PInvokeNativeType returns
         // null for an unsupported (type, UnmanagedType) pair — including any [MarshalAs] on
         // a fixed-size integer/enum, which.NET itself rejects — reported below as a
         // precise carve-out.
@@ -208,6 +209,12 @@ internal sealed partial class MethodCompiler
                 ? $"return [MarshalAs(UnmanagedType.{rm})] on {ret} is not supported (deliberate carve-out: COM/BStr/ByValArray/SafeArray marshalling, or a descriptor invalid on the type — FunctionPtr requires a function pointer or a supported callback parameter)"
                 : $"return type {ret} is not marshallable — object (and array-return / non-blittable-struct) marshalling is not supported yet"));
         for (int i = 0; i < pts.Length; i++)
+        {
+            if (pts[i] is { Kind: TypeKind.SZArray, Element.IsString: true }
+                && pinv.ParamArraySubTypes?.TryGetValue(i, out var element) == true
+                && element is not (UnmanagedType.LPStr or UnmanagedType.LPWStr))
+                throw new NotSupportedException(Where($"parameter {i} LPArray string[] has unsupported ArraySubType {element} "
+                    + "(expected LPStr, LPWStr or the CharSet default)"));
             if (CppTypes.PInvokeNativeType(pts[i], charUnicode: charUnicode, marshalAs: Ma(i)) is null)
                 throw new NotSupportedException(Where(Ma(i) is { } pm
                     ? $"parameter {i} [MarshalAs(UnmanagedType.{pm})] on {pts[i]} is not supported (deliberate carve-out: COM/BStr/ByValArray/SafeArray marshalling, or a descriptor invalid on the type — FunctionPtr requires a function pointer or a supported callback parameter)"
@@ -223,6 +230,7 @@ internal sealed partial class MethodCompiler
                                   ? pts[i].Element! : pts[i]) is { } fr
                         ? $"parameter {i} struct {pts[i]} cannot cross the P/Invoke boundary: {fr}"
                         : $"parameter {i} of type {pts[i]} is not marshallable — non-blittable array/struct or object marshalling is not supported yet"));
+        }
 
         bool direct = _c.IsDirectPInvoke(callee);
         _c.NoteBoundary(Method, direct ? "native-direct" : "native-lazy", pinv.ModuleName, pinv.EntryPoint);
@@ -319,8 +327,13 @@ internal sealed partial class MethodCompiler
             }
             else if (pts[i].Kind == TypeKind.SZArray && pts[i].Element!.IsString)
             {
+                // A by-value array uses its managed length for both directions,
+                // independent of SizeParamIndex/SizeConst. An explicit element
+                // encoding takes precedence over the importing method's CharSet.
+                bool unicode = CppTypes.StringMarshalEncoding(pinv.ParamArraySubTypes?.GetValueOrDefault(i), charUnicode)
+                    == CppTypes.PInvokeStrEnc.Unicode;
                 // A string[] -> char** / char16_t**: a pointer array, each slot a
-                // NUL-terminated UTF-8 (default/Ansi) or UTF-16 (CharSet.Unicode) buffer (a
+                // NUL-terminated ANSI (UTF-8 on Unix) or UTF-16 buffer (a
                 // null element -> a null pointer, a null array -> a null pointer). The default
                 // direction is [In] (encode each element in, no write-back). For [In,Out]/[Out]
                 // the slots are decoded back after the call: spill the array and the
@@ -337,7 +350,7 @@ internal sealed partial class MethodCompiler
                 string arr = NewTemp("Dn2CppArrayRef*");
                 Emit($"{arr} = {Cast(e, "Dn2CppArrayRef*")};");
                 string buf = NewTemp("void**");
-                Emit($"{buf} = {(charUnicode
+                Emit($"{buf} = {(unicode
                     ? "dn2cpp_pinvoke_strarr_to_utf16"
                     : "dn2cpp_pinvoke_strarr_to_ansi")}({arr}, {(copyIn ? 1 : 0)});");
                 args[i] = $"(void**){buf}";
@@ -348,7 +361,7 @@ internal sealed partial class MethodCompiler
                     // native-replaced slot from one still holding our GC-allocated buffer.
                     string inbuf = NewTemp("void**");
                     Emit($"{inbuf} = dn2cpp_pinvoke_ptrarr_dup({buf}, {arr} != nullptr ? {arr}->length : 0);");
-                    strArrWritebacks.Add((arr, buf, inbuf, charUnicode));
+                    strArrWritebacks.Add((arr, buf, inbuf, unicode));
                 }
             }
             else if (pts[i].Kind == TypeKind.SZArray

@@ -212,11 +212,18 @@ def probe(options, name, version, runtime):
             run(directory, f"pipes-{i}", [sys.executable, "-I", "-B", ROOT / name / "check.py",
                                            app, official, image], timeout=120)
     else:
+        env = None
+        if name == "StringArrayMarshalling":
+            run(directory, "array-helper", [os.environ.get("CXX", "c++"), "-std=c++11", "-pedantic-errors",
+                                             "-shared", "-fPIC", ROOT / name / "array_text.cpp",
+                                             "-o", directory / "libarray_text.so"])
+            env = dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(
+                filter(None, [str(directory), os.environ.get("LD_LIBRARY_PATH")])))
         reference = (isolated_coreclr(directory, app, version, expected) if refs
-                     else check_run(directory, "CoreCLR", modes["CoreCLR"]))
-        check_run(directory, "NativeAOT", modes["NativeAOT"], reference)
+                     else check_run(directory, "CoreCLR", modes["CoreCLR"], env=env))
+        check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env)
         for i in range(options.repeat):
-            check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference)
+            check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference, env=env)
         if name == "UnixWaitHandles":
             named_waits(directory, modes)
         elif name == "ArchiveFiles":
@@ -245,7 +252,7 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync",
-        *PROBE_REFERENCES, "RegistrationInterfaces", "SocketEvents", "UnixCrypto"), default=CASES)
+        *PROBE_REFERENCES, "RegistrationInterfaces", "SocketEvents", "StringArrayMarshalling", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

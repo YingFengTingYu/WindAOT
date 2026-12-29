@@ -6995,6 +6995,7 @@ internal sealed partial class Compilation
         // 0-based index). A parameter with no descriptor keeps its type+CharSet default.
         System.Runtime.InteropServices.UnmanagedType? retMarshal = null;
         var paramMarshal = new System.Collections.Generic.Dictionary<int, System.Runtime.InteropServices.UnmanagedType>();
+        Dictionary<int, UnmanagedType>? arraySubTypes = null;
         foreach (var ph in md.GetParameters())
         {
             var p = reader.GetParameter(ph);
@@ -7008,7 +7009,18 @@ internal sealed partial class Compilation
             if (p.SequenceNumber == 0)
                 retMarshal = u;
             else
-                paramMarshal[p.SequenceNumber - 1] = u;
+            {
+                int index = p.SequenceNumber - 1;
+                paramMarshal[index] = u;
+                // LPArray optionally names an element type before its size fields.
+                // NATIVE_TYPE_MAX (0x50) denotes the default, not an explicit type.
+                if (u == UnmanagedType.LPArray && blob.RemainingBytes > 0)
+                {
+                    int element = blob.ReadCompressedInteger();
+                    if (element != 0x50)
+                        (arraySubTypes ??= [])[index] = (UnmanagedType)element;
+                }
+            }
         }
 
         int? searchPath = ReadDefaultDllImportSearchPath(reader, md.GetCustomAttributes());
@@ -7018,7 +7030,7 @@ internal sealed partial class Compilation
 
         return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint,
             ReadImportAttributes(module, md, import.Attributes),
-            searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0);
+            searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0, arraySubTypes);
     }
 
     // A callback stored in a vtable must use the ABI of its unmanaged
