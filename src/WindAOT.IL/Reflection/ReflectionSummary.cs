@@ -908,7 +908,7 @@ internal sealed class ReflectionSummarizer
         if (members == DynamicallyAccessedMemberTypes.None)
             members = Properties(row.GetDeclaringType()).Getters.GetValueOrDefault(method);
         return members != DynamicallyAccessedMemberTypes.None
-            && TypeCarrier(row.DecodeSignature(RawSignatureProvider.Instance, null).ReturnType)
+            && AccessedMemberCarrier(row.DecodeSignature(RawSignatureProvider.Instance, null).ReturnType)
             ? members : DynamicallyAccessedMemberTypes.None;
     }
 
@@ -919,12 +919,12 @@ internal sealed class ReflectionSummarizer
         if (members == DynamicallyAccessedMemberTypes.None)
             members = Properties(field.GetDeclaringType()).Fields.GetValueOrDefault(handle);
         return members != DynamicallyAccessedMemberTypes.None
-            && TypeCarrier(field.DecodeSignature(RawSignatureProvider.Instance, null))
+            && AccessedMemberCarrier(field.DecodeSignature(RawSignatureProvider.Instance, null))
             ? members : DynamicallyAccessedMemberTypes.None;
     }
 
     // A named custom attribute argument can carry a serialized type name.
-    // Keep this separate from the ordinary Type-valued field-flow analysis.
+    // Its own mask takes precedence over a backing property.
     internal DynamicallyAccessedMemberTypes AttributeFieldMembers(FieldDefinitionHandle handle)
     {
         var field = Reader.GetFieldDefinition(handle);
@@ -945,7 +945,7 @@ internal sealed class ReflectionSummarizer
             var members = ReflectionCoreContracts.ReadAccessedMembers(Reader, property.GetCustomAttributes());
             if (members == DynamicallyAccessedMemberTypes.None) continue;
             var signature = property.DecodeSignature(RawSignatureProvider.Instance, null);
-            if (!TypeCarrier(signature.ReturnType)) continue;
+            if (!AccessedMemberCarrier(signature.ReturnType)) continue;
             var accessors = property.GetAccessors();
             found ??= new PropertyContracts();
             if (!accessors.Getter.IsNil)
@@ -986,7 +986,7 @@ internal sealed class ReflectionSummarizer
         {
             var type = Reader.GetMemberReference((MemberReferenceHandle)handle)
                 .DecodeFieldSignature(RawSignatureProvider.Instance, null);
-            tracks = TypeCarrier(type) || type == "System.Reflection.ParameterInfo[]";
+            tracks = AccessedMemberCarrier(type) || type == "System.Reflection.ParameterInfo[]";
         }
         _typeStores.Add(token, tracks);
         return tracks;
@@ -996,6 +996,13 @@ internal sealed class ReflectionSummarizer
     // the same object. These are type values, not reflected member handles.
     internal static bool TypeCarrier(string type) =>
         type is "System.Type" or "System.Reflection.TypeInfo" or "System.Reflection.IReflect";
+
+    // ILLink also accepts a serialized type name in an annotated string.
+    // An ordinary string is not a Type value for interprocedural forwarding.
+    internal static bool AccessedMemberCarrier(string type) => TypeCarrier(type) || type == "System.String";
+
+    internal bool TypeNameInput(CallInfo call, int index) => call.Parameters[index] == "System.String"
+        && _contracts?.MayHaveTypeNameInput(call.Name, index) == true;
 
     internal static bool ByRefTypeCarrier(string type) =>
         type is "System.Type&" or "System.Reflection.TypeInfo&" or "System.Reflection.IReflect&";
@@ -1257,6 +1264,8 @@ internal sealed class ReflectionSummarizer
             || Array.Exists(info.Parameters, TypeArgument)
             && !(info.Api is { Recognized: true, Op: ReflectionOp.ActivatorCreate }
                 && _contracts?.IsCoreType(Reader, SRME.EntityHandle(info.DeclaringType), "Activator") == true);
+        for (int i = 0; !info.TracksTypeArguments && i < info.Parameters.Length; i++)
+            info.TracksTypeArguments = TypeNameInput(info, i);
         return info;
     }
 
@@ -3659,7 +3668,8 @@ internal sealed class SummaryInterpreter
             return;
         RValue[]? types = null;
         for (int k = 0; k < args.Length; k++)
-            if (ReflectionSummarizer.TypeCarrier(call.Parameters[k])
+            if (_s.TypeNameInput(call, k) && args[k].Count > 0
+                || ReflectionSummarizer.TypeCarrier(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].TypeParameters is not null || args[k].MemberParameters is not null)
                 || ReflectionSummarizer.MemberParameter(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].MemberParameters is not null))
@@ -5190,9 +5200,45 @@ internal sealed class ReflectionCoreContracts
     private readonly Dictionary<string, List<(MetadataReader Module, TypeDefinitionHandle Handle)>> _candidates = new(StringComparer.Ordinal);
     private readonly Dictionary<(MetadataReader, MethodDefinitionHandle), DynamicallyAccessedMemberTypes[]> _parameterContracts = new();
 
+    // Summaries are computed before resolving MemberRefs. Only interpret calls
+    // with a plausible slot. Both consumers check the resolved declaration's
+    // exact parameter and mask before treating a literal as a type name.
+    private readonly HashSet<(string Name, int Slot)> _typeNameInputs = new();
+
+    internal bool MayHaveTypeNameInput(string name, int slot) => _typeNameInputs.Contains((name, slot));
+
+    private void IndexTypeNameInputs(MetadataReader reader)
+    {
+        foreach (var handle in reader.MethodDefinitions)
+        {
+            var method = reader.GetMethodDefinition(handle);
+            foreach (var parameter in method.GetParameters())
+            {
+                var row = reader.GetParameter(parameter);
+                int index = row.SequenceNumber - 1;
+                if (index < 0 || ReadAccessedMembers(reader, row.GetCustomAttributes()) == DynamicallyAccessedMemberTypes.None)
+                    continue;
+                var signature = method.DecodeSignature(RawSignatureProvider.Instance, null);
+                if (index < signature.ParameterTypes.Length && signature.ParameterTypes[index] == "System.String")
+                    _typeNameInputs.Add((reader.GetString(method.Name), index));
+            }
+        }
+        foreach (var handle in reader.PropertyDefinitions)
+        {
+            var property = reader.GetPropertyDefinition(handle);
+            if (ReadAccessedMembers(reader, property.GetCustomAttributes()) == DynamicallyAccessedMemberTypes.None)
+                continue;
+            var setter = property.GetAccessors().Setter;
+            var signature = property.DecodeSignature(RawSignatureProvider.Instance, null);
+            if (!setter.IsNil && signature.ReturnType == "System.String")
+                _typeNameInputs.Add((reader.GetString(reader.GetMethodDefinition(setter).Name), signature.ParameterTypes.Length));
+        }
+    }
+
     public ReflectionCoreContracts(IEnumerable<MetadataReader> modules)
     {
         var readers = modules.Where(m => m.IsAssembly).ToArray();
+        foreach (var reader in readers) IndexTypeNameInputs(reader);
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
         foreach (string name in new[] { "Object", "String", "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
                                        "Func`2", "ConcurrentDictionary`2", "Delegate", "MemberInfo", "MethodBase", "MethodInfo", "MethodInvoker", "PropertyInfo" })

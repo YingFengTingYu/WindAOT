@@ -166,6 +166,24 @@ def check_activation(name, project):
         with (project / "generated" / "closure" / table).open(encoding="utf-8-sig", newline="") as data:
             yield from csv.DictReader(data, delimiter="\t")
 
+    if name == "TypeNameFlow":
+        prefix = f"[{name}]"
+        concrete = {"FieldItem", "PropertyItem", "LiteralItem", "Items+Box`1[Items+Red]", "Items+Box`1[Items+Blue]"}
+        owners = {r["id"]: r["owner"].replace(prefix, "") for r in rows("types.tsv")
+                  if r["owner"].startswith(prefix)}
+        constructors = [r for r in rows("members.tsv") if r["kind"] == "constructor" and r["owner"] in owners]
+        invoked = [owners[r["owner"]] for r in constructors if r["invoke"] == "1"]
+        require("Unrelated" in owners.values() and sorted(invoked) == sorted(concrete),
+                f"Unexpected constructors selected by string annotations: {invoked}")
+        # Verify ILDiet as well as the C++ reflection tables, without assuming
+        # stable metadata tokens across SDKs or after rewriting the assembly.
+        actions = {r["outputToken"]: r["action"] for r in rows("tokens.tsv")
+                   if r["assembly"] == name and r["kind"] == "MethodDef"}
+        boxes = [r for r in constructors if owners[r["owner"]].startswith("Items+Box`1[")]
+        require(len(boxes) == 4 and all(actions[r["token"]] == ("kept" if r["invoke"] == "1" else "stub")
+                                        for r in boxes), "Unexpected ILDiet constructor retention")
+        return
+
     if name == "ParameterLookup":
         owners = {row["id"]: row["definition"] for row in rows("types.tsv")}
         names = {owners[row["owner"]] for row in rows("methods.tsv")
@@ -317,7 +335,7 @@ def probe(options, name, version, runtime):
     export = [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs), "-o", project]
     if options.portable_http:
         export.append("--portable-http")
-    check_closure = name in SERVICE_CONSTRUCTORS or name == "ParameterLookup"
+    check_closure = name in SERVICE_CONSTRUCTORS or name in ("ParameterLookup", "TypeNameFlow")
     if check_closure:
         export.append("--closure")
     run(directory, "export", export)
@@ -443,7 +461,7 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CallableEnvironment", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
-        *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
+        *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions", "TypeNameFlow",
         "FieldHandles", "MethodLookupBinder", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",

@@ -960,6 +960,11 @@ internal sealed partial class Compilation
         {
             if (entity.Inherited)
                 continue;
+            if (entity.Kind == REntityKind.Str && entity.Text is { } name)
+            {
+                ReachAccessedName(app.Method.Module, name, members, requireAssembly: true);
+                continue;
+            }
             var type = entity.Kind == REntityKind.Template ? ExactTemplateType(entity)
                 : entity.Kind == REntityKind.Type ? entity.Type : null;
             ReachAccessedType(type, members);
@@ -2591,7 +2596,13 @@ internal sealed partial class Compilation
         if (members == AccessedMembers.None) return;
         if (value is TypeDesc type)
             ReachAccessedType(type, members);
-        else if (value is string text && global::Dn2Cpp.ReflectionTypeName.Parse(text) is { } name
+        else if (value is string text)
+            ReachAccessedName(provider, text, members, requireAssembly: false);
+    }
+
+    private void ReachAccessedName(Module provider, string text, AccessedMembers members, bool requireAssembly)
+    {
+        if (global::Dn2Cpp.ReflectionTypeName.Parse(text) is { } name && (!requireAssembly || name.IsAssemblyQualified)
             && ResolveParsedTypeName(name, provider, null, false, out _, metadataType: true) is { } resolved)
             ReachAccessedType(NoteNamedType(resolved), members);
     }

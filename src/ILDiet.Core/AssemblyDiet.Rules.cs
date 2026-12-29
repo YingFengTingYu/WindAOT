@@ -1669,8 +1669,7 @@ internal sealed partial class AssemblyDiet
                 : SummaryToken(caller, site.FieldToken) is FieldReference field ? FieldMemberDemand(field) : Demand.None;
             if (demand == Demand.None) continue;
             _typeParameterFlow.Require(caller, site.Value, AccessedMask(demand));
-            foreach (var type in SummaryValueOf(caller, summary, site.Value).Types)
-                QueueDemand(type, demand);
+            MarkAccessedValue(caller.Module, SummaryValueOf(caller, summary, site.Value), demand);
         }
         foreach (var site in summary.TypeArgumentSites)
         {
@@ -1679,8 +1678,7 @@ internal sealed partial class AssemblyDiet
             var demand = site.MemberInput ? Demand.None : AccessedMemberDemand(target, site.Parameter, site.ByReference);
             _typeParameterFlow.Observe(caller, summary, site, ForwardingTarget(target, site.Callvirt), AccessedMask(demand));
             if (demand == Demand.None) continue;
-            foreach (var type in SummaryValueOf(caller, summary, site.Argument).Types)
-                QueueDemand(type, demand);
+            MarkAccessedValue(caller.Module, SummaryValueOf(caller, summary, site.Argument), demand);
         }
         ReplayTypeParameters();
         while (_typeParameterFlow.TryReadActivation(out var activation))

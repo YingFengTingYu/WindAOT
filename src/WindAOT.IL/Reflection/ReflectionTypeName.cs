@@ -23,6 +23,10 @@ internal sealed class ReflectionTypeName
     public string? AssemblySimpleName { get; }
     public string DefinitionName { get; }
 
+    // DAM on a string requires qualification of each generic argument too.
+    public bool IsAssemblyQualified => AssemblySimpleName is not null
+        && GenericArguments.All(static argument => argument.IsAssemblyQualified);
+
     public static ReflectionTypeName? Parse(string text) =>
         TypeName.TryParse(text.AsSpan(), out var parsed, Options) ? new(parsed) : null;
 

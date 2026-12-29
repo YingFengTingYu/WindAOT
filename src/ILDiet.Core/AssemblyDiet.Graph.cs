@@ -650,7 +650,8 @@ internal sealed partial class AssemblyDiet
             {
                 string type = target.Parameters[parameter].ParameterType.FullName;
                 bool carrier = ReflectionSummarizer.TypeArgument(type);
-                if (carrier && AccessedMemberDemand(target, parameter) != Demand.None
+                if ((carrier || type == "System.String" && ReflectionContracts.MayHaveTypeNameInput(target.Name, parameter))
+                        && AccessedMemberDemand(target, parameter) != Demand.None
                     || (carrier || ReflectionSummarizer.MemberParameter(type))
                         && ForwardingTarget(target, operand.Op == Code.Callvirt) is not null)
                 {

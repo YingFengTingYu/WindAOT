@@ -439,6 +439,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `DynamicallyAccessedMembers(PublicConstructors)` 决定哪些已知类型需要保留公开构造函数。ILDiet 与 C++ 后端共用类型流分析，跟踪 `Type`、`TypeInfo` 和 `IReflect` 的参数、字段、属性及返回值。对能确定来源的直接 `ref` 传参，分析先读取传入的类型，再使可能被改写的值失效。纯 `out` 参数只按被调用方的写入处理。复杂别名仍会使分析失去具体类型。
 
+带有该标注的 `string` 也可以传递类型名。编译器按实际参数位置、字段、属性和返回值上的标注解析已知字符串。外层类型和各级泛型实参都需要指定程序集。[TypeNameFlow](../evaluation/TypeNameFlow/Program.cs) 覆盖两个封闭泛型各自的静态状态、未标注的字符串、缺失类型和不应保留的构造函数重载。运行时才产生的任意名称仍需显式保留其反射目标。
+
 返回值标注只能说明调用方可以使用哪些成员。若同一模块内的静态方法直接返回某个同类型参数，分析还会把该参数的具体类型传给调用方。例如 `static Type Select(Type ignored, Type selected) => selected` 只传递第二个参数。当前识别范围是没有异常处理的短方法，忽略填充用的 `nop` 后必须只剩 `ldarg` 和 `ret`。调用其他方法或变换参数的代码不会据此推断类型身份。
 
 `Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器从 [ServiceDescriptor 的类型构造函数](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceDescriptor.cs#L21-L46) 追踪服务与实现的对应关系。实现参数由 `DynamicallyAccessedMembers` 的公开构造函数标注确定，另一项未标注的 `Type` 参数提供服务类型。封闭实现沿用原始标注指定的成员范围。标注本身无法表达两个类型将共用一组泛型实参，因此这里仍需要描述符的配对规则。

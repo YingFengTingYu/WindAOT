@@ -111,7 +111,7 @@ internal sealed partial class AssemblyDiet
 
     private Demand ReturnMemberDemand(MethodDefinition method)
     {
-        if (!ReflectionSummarizer.TypeCarrier(method.ReturnType.FullName))
+        if (!ReflectionSummarizer.AccessedMemberCarrier(method.ReturnType.FullName))
             return Demand.None;
         var members = GetReflectionSummarizer(method.Module).ReturnMembers(
             MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID));
@@ -120,12 +120,22 @@ internal sealed partial class AssemblyDiet
 
     private Demand FieldMemberDemand(FieldReference reference)
     {
-        if (!ReflectionSummarizer.TypeCarrier(reference.FieldType.FullName)
+        if (!ReflectionSummarizer.AccessedMemberCarrier(reference.FieldType.FullName)
             || ResolveMember(reference) is not FieldDefinition field || !_byModule.ContainsKey(field.Module))
             return Demand.None;
         var members = GetReflectionSummarizer(field.Module).FieldMembers(
             MetadataTokens.FieldDefinitionHandle((int)field.MetadataToken.RID));
         return (Demand)((ulong)(uint)members << AccessedMembersShift);
+    }
+
+    private void MarkAccessedValue(ModuleDefinition module, SummaryValue value, Demand demand)
+    {
+        foreach (var type in value.Types)
+            QueueDemand(type, demand);
+        foreach (string text in value.Strings)
+            if (ReflectionTypeName.Parse(text) is { IsAssemblyQualified: true } name
+                && ResolveSerializedTypeName(name, module) is { } type && IsClosedAttributeType(type))
+                QueueDemand(type, demand);
     }
 
     private void MarkAttributeAccessedMembers(CustomAttributeArgument argument, Demand demand, ModuleDefinition scope)
@@ -134,7 +144,7 @@ internal sealed partial class AssemblyDiet
         var type = argument.Value switch
         {
             TypeReference direct => direct,
-            string text when ReflectionTypeName.Parse(text) is { } name => AttributeTypeName(name, scope),
+            string text when ReflectionTypeName.Parse(text) is { } name => ResolveSerializedTypeName(name, scope),
             _ => null,
         };
         if (type is not null && IsClosedAttributeType(type)) QueueDemand(type, demand);
@@ -143,7 +153,7 @@ internal sealed partial class AssemblyDiet
 
     // A serialized name is scoped to the attributed module. Use the same
     // ordered, case-sensitive identity and type-forwarder lookup as Type.GetType.
-    private TypeReference? AttributeTypeName(ReflectionTypeName name, ModuleDefinition scope)
+    private TypeReference? ResolveSerializedTypeName(ReflectionTypeName name, ModuleDefinition scope)
     {
         if (ProbeNamedTypeIdentity(name, scope, null, ignoreCase: false, out _) is not { } definition)
             return null;
@@ -153,7 +163,7 @@ internal sealed partial class AssemblyDiet
             var instance = new GenericInstanceType(definition);
             foreach (var item in name.GenericArguments)
             {
-                if (AttributeTypeName(item, scope) is not { } argument) return null;
+                if (ResolveSerializedTypeName(item, scope) is not { } argument) return null;
                 instance.GenericArguments.Add(argument);
             }
             type = instance;
