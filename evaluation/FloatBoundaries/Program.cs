@@ -36,6 +36,9 @@ internal static class Program
         for (int exponent = 1; exponent < 255; exponent++) CheckSingle(exponent << 23);
         for (int bit = 0; bit < 52; bit++) CheckDouble(1L << bit);
         for (int exponent = 1; exponent < 2047; exponent++) CheckDouble((long)exponent << 52);
+        // The last three finite values can first print as an overflowing decimal.
+        CheckSingle(0x7f7ffffe);
+        CheckDouble(0x7feffffffffffffeL);
         var format = new NumberFormatInfo { NumberDecimalSeparator = ",", NegativeSign = "~", PositiveSign = "!" };
         Console.WriteLine((-5.9604644775390625E-08).ToString("R", format));
         Console.WriteLine(1.54742505E+26f.ToString("G", format));

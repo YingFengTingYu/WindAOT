@@ -45,7 +45,9 @@ inline char* dn2cpp_real_chars(char* begin, char* end, Float value, bool scienti
             in.imbue(std::locale::classic());
             Float parsed = 0;
             in >> parsed;
-            if (parsed != value)
+            // A failed extraction may saturate to the finite limit and
+            // compare equal even though this decimal would overflow.
+            if (!in || parsed != value)
             {
                 // The nearest decimal can miss on the narrow side while
                 // the next greater magnitude still rounds to value. A
