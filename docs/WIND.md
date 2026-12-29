@@ -561,15 +561,21 @@ ILDiet 和转译器共用 [`UnsafeAccessor` 方法签名匹配规则](https://le
 
 ### 执行上下文
 
+[`ThreadIds`](../evaluation/ThreadIds/Program.cs) 检查直接读取、反射调用和委托调用得到的托管线程 ID。只要 `Environment.CurrentManagedThreadId` 有 IL，编译器就保留该实现。对 .NET 10 CoreCLR 中没有方法体的 `InternalCall` 入口，运行库使用与 `Thread.CurrentThread.ManagedThreadId` 相同的 ID。
+
 `ExecutionContext.Capture`、`Run`、`Restore`、流动抑制和 `AsyncLocal<T>` 的映射与通知使用 CoreLib 的 IL。运行时在创建委托任务、注册延续、启动线程和提交工作项时记录相应的上下文。`ConfigureAwait(false)` 可以改变恢复任务的位置，`AsyncLocal<T>` 的值仍然随异步方法恢复。线程池和取消注册的 `Unsafe` 入口不主动捕获调用方的执行上下文。
 
 `ExecutionFlow` 检查上下文嵌套、异常恢复、挂起和恢复时的隔离、线程启动、回调、取消和变更通知。`CheckRuntime.ps1` 也会验证这些操作的托管方法体确实已生成。
+
+同步等待期间，等待线程有时会从本地队列取出其他任务的续体。按照 [CoreLib 的内联条件](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/TaskContinuation.cs#L551-L575)，当等待线程带有自定义同步上下文或非默认调度器时，可移交的无绑定续体交给线程池。这样后续的 `await` 就不会误捕获被阻塞的界面线程。[`AwaitInlining`](../evaluation/AwaitInlining/Program.cs) 还检查已完成任务的同步路径和 `AsyncLocal` 的值。
 
 当前文化与界面语言分别使用 CoreLib 的 `AsyncLocal` 设置和通知。线程未启动时指定的值会在启动后覆盖继承值。禁止流动执行上下文时，新工作项使用线程默认值。`CultureFlow` 会核对这些边界。语言数据和日历仍受当前运行库支持范围限制。
 
 `PoolCounters` 检查可移植线程池的工作线程数、待处理队列和已完成工作项。数值取自 WindAOT 自己的调度器。`Timer.ActiveCount` 统计已经启动的计时器，包括到期前的 `Task.Delay` 和取消计时器。重复设定到期时间只算一个计时器。
 
 ### 取消、等待和并行枚举
+
+在独立多线程程序中，默认时钟的 `Task.Delay` 和 `Task.WaitAsync` 超时由独立计时服务跟踪。发起线程可以继续处理界面事件或退出，无需主动进入任务等待。到期、取消和等待方共同使用同一个计时器状态，只有一方可以完成它。需要逐帧推进的宿主仍在自己的线程上处理计时器。[`DelayDispatch`](../evaluation/DelayDispatch/Program.cs) 在只处理同步上下文回调的事件循环中检查超时和取消。此机制参考了 [CoreLib 的延时任务](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs#L5495-L5535)和[可移植计时队列](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/TimerQueue.Portable.cs#L71-L117)。
 
 `Task.Delay(TimeSpan, TimeProvider, CancellationToken)` 使用 CoreLib 的参数校验。自定义时钟通过 `ITimer` 安排到期回调。回调和取消可以在注册返回前发生，[ProviderDelay](../evaluation/TaskContracts/ProviderDelay.cs) 检查这些竞争与计时器释放。`Task.WaitAll` 和 `Task.WaitAny` 在等待超时或取消时撤销本次等待的登记，输入任务可以继续运行。
 

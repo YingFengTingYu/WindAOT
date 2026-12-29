@@ -294,7 +294,8 @@ def main():
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
         *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
         "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
-        "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "ThreadCallbacks", "TypeGuids",
+        "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
+        "AwaitInlining", "ThreadIds", "ThreadCallbacks", "TypeGuids",
         "UnixCrypto", "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")

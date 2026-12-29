@@ -1634,7 +1634,15 @@ static bool dn2cpp_sched_run_one()
     }
     // `c` (and through it the state) is now rooted by this frame; drop the global link.
     dn2cpp_pending_unlink(g_pending_conts, c);
-    dn2cpp_sched_invoke_cont(c);
+    // Match AwaitTaskContinuation.IsValidLocationForInlining. A blocking
+    // waiter can win a race with a pool worker for a context-free await.
+    // Do not let a nested await capture the blocked waiter's context.
+    bool movable = c->shareTaskAwait || (s->pool_worker && dn2cpp_sched_unbound(c));
+    if (movable && (dn2cpp_has_custom_sync_context()
+        || dn2cpp_taskscheduler_current() != dn2cpp_taskscheduler_default()))
+        dn2cpp_sched_queue_pool_cont(c);
+    else
+        dn2cpp_sched_invoke_cont(c);
     return true;
 }
 
@@ -2742,7 +2750,10 @@ static void dn2cpp_task_timer_schedule(Dn2CppTimer* e, Dn2CppTask* target)
     // For WaitAsync the public proxy can win without firing its private timer.
     if (e->mode == Dn2CppResumeMode::Deadline)
         dn2cpp_task_arm_wall_deadline(target, e->wall_due, dn2cpp_expire_task_timer, dn2cpp_cancel_task_deadline, e);
-    else if (s->pool_worker)
+    // Ordinary threads may run their own event loop or exit without a Task
+    // wait. Let a pool worker race the owner's claim, except where the host
+    // requires frame-driven progress. A managed Post must not block the clock.
+    else if (s->pool_worker || dn2cpp_sched_can_dispatch_pool())
         dn2cpp_task_arm_wall_deadline(target, e->wall_due, dn2cpp_queue_pool_timer, dn2cpp_cancel_task_deadline, e);
 #else
     (void)target;

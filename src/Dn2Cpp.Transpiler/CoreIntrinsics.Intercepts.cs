@@ -1017,6 +1017,7 @@ internal static partial class CoreIntrinsics
             || IsCoreClrMethodDescQuery(mi)
             || IsMethodHandleAccess(mi)
             || IsFieldHandleAccess(mi)
+            || IsCurrentManagedThreadIdInternalCall(mi)
             || IsCoreClrJitCounter(mi)
             || IsCachedReflectionInvoker(mi)
             || IsRuntimeConstructorInvokerMember(mi)
@@ -3346,6 +3347,23 @@ internal static partial class CoreIntrinsics
                     Module.AssemblyName: "System.Private.CoreLib" } } };
     }
 
+    // Older CoreCLR exposes this getter as an FCall. CoreLibs with a managed
+    // forwarder must keep their IL and reach the ManagedThreadId boundary.
+    internal static bool IsCurrentManagedThreadIdInternalCall(MethodInfo method)
+    {
+        if (method.Name != "get_CurrentManagedThreadId" || method.DeclaringClass.FullName != "System.Environment"
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.DeclaringClass.Module != method.Module
+            || method.Handle.IsNil || method.Rva != 0 || method.PInvoke is not null
+            || method.ImplAttributes != System.Reflection.MethodImplAttributes.InternalCall
+            || method.Attributes != (System.Reflection.MethodAttributes.Public | System.Reflection.MethodAttributes.Static
+                | System.Reflection.MethodAttributes.SpecialName | System.Reflection.MethodAttributes.HideBySig))
+            return false;
+        var reader = method.Module.Reader;
+        var blob = reader.GetBlobReader(reader.GetMethodDefinition(method.Handle).Signature);
+        return blob.RemainingBytes == 3 && blob.ReadByte() == 0 && blob.ReadByte() == 0
+            && blob.ReadByte() == (byte)SignatureTypeCode.Int32;
+    }
+
     internal static bool IsCoreClrJitCounter(MethodInfo method)
     {
         if (method.DeclaringClass.FullName != "System.Runtime.JitInfo"
@@ -3790,6 +3808,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.CutReplay, extra: IsCoreClrGcMemoryQuery),
         new(CallableBody.CutReplay, extra: IsCoreClrFinalizerWorker),
         new(CallableBody.CutReplay, extra: IsCoreClrGcSettingsLeaf),
+        new(CallableBody.CutReplay, nameGate: "get_CurrentManagedThreadId", extra: IsCurrentManagedThreadIdInternalCall),
         new(CallableBody.CutReplay, extra: IsCoreClrJitCounter),
 
         // Reflection-only roots need the native wrapper, not the opaque managed body.
