@@ -4,6 +4,25 @@ internal static class Program
 {
     private const string Library = "array_text";
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    private struct TextField
+    {
+        [MarshalAs(UnmanagedType.LPTStr)] public string? Text;
+    }
+
+    [DllImport(Library, EntryPoint = "inspect_text", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Auto)]
+    private static extern int Text([MarshalAs(UnmanagedType.LPTStr)] string? value);
+
+    [DllImport(Library, EntryPoint = "inspect_field", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int Field([In] ref TextField field);
+
+    [DllImport(Library, EntryPoint = "copy_text", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    [return: MarshalAs(UnmanagedType.LPTStr)]
+    private static extern string? Copy([MarshalAs(UnmanagedType.LPTStr)] string? value);
+
+    [DllImport(Library, EntryPoint = "fill_text", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
+    private static extern void Fill([MarshalAs(UnmanagedType.LPTStr)] out string? value);
+
     [DllImport(Library, EntryPoint = "inspect_array", ExactSpelling = true, CallingConvention = CallingConvention.Cdecl)]
     private static extern int Default(nint a, nint b, nint c,
         [MarshalAs(UnmanagedType.LPArray)] string?[]? values, int count, int scalar);
@@ -51,9 +70,22 @@ internal static class Program
         if (!value) throw new Exception(name);
     }
 
-    private static void Main()
+    private static void Main(string[] args)
     {
+        // NativeAOT and CoreCLR differ for a returned null UTF-16 pointer.
+        // Keep a separately invocable observation of the exact value.
+        if (args is ["--null-return"])
+        {
+            var value = Copy(null);
+            Console.WriteLine(value is null ? "null" : $"length={value.Length}");
+            return;
+        }
         string?[] words = ["Az文字🐣", null, "", "en-US"];
+        var field = new TextField { Text = words[0] };
+        Check(Text(words[0]) == 1 && Text(null) == 0 && Field(ref field) == 1, "LPTStr input");
+        Check(Copy(words[0]) == words[0], "LPTStr return");
+        Fill(out string? filled);
+        Check(filled == words[0], "LPTStr output");
         const int scalar = 0x1f423;
         Check(Ansi(11, 22, 33, null, -1, scalar) == 10, "null");
         Check(Ansi(11, 22, 33, [], 0, scalar) == 20, "empty");

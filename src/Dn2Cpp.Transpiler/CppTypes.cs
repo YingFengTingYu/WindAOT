@@ -358,7 +358,7 @@ internal static class CppTypes
     /// <summary>The native-ABI type a supported <c>[MarshalAs(UnmanagedType.*)]</c> override
     /// forces, or null when the override is not supported for <paramref name="t"/>
     /// (a carve-out the call site turns into a precise NotSupportedException): a string
-    /// encoding (<c>LPStr</c>/<c>LPUTF8Str</c>/<c>LPWStr</c> → a NUL-terminated buffer, so
+    /// encoding (<c>LPStr</c>/<c>LPUTF8Str</c>/<c>LPWStr</c>/<c>LPTStr</c> → a NUL-terminated buffer, so
     /// <c>void*</c> either way; the UTF-8 vs UTF-16 choice is woven at the call site),
     /// <c>LPArray</c> on a string or blittable-element array parameter, a bool width
     /// (<c>I1</c>/<c>U1</c> = 1-byte, <c>Bool</c> = the 4-byte default), or
@@ -379,10 +379,10 @@ internal static class CppTypes
             return "void*";
         if (!isReturn && IsGuidPointerArgument(t, u))
             return t.Class!.CppStructName + "*";
-        if (t.IsString && u is System.Runtime.InteropServices.UnmanagedType.LPStr
-            or System.Runtime.InteropServices.UnmanagedType.LPUTF8Str
-            or System.Runtime.InteropServices.UnmanagedType.LPWStr)
+        if (t.IsString && IsStringPointerDescriptor(u))
             return "void*";
+        if (!isReturn && t is { Kind: TypeKind.ByRef, Element.IsString: true } && IsStringPointerDescriptor(u))
+            return "void**";
         if (!isReturn && t.Kind == TypeKind.SZArray && u == System.Runtime.InteropServices.UnmanagedType.LPArray)
         {
             if (t.Element!.IsString) return "void**";
@@ -433,8 +433,11 @@ internal static class CppTypes
         Utf8 = 2,
     }
 
+    private static bool IsStringPointerDescriptor(UnmanagedType? descriptor) =>
+        descriptor is UnmanagedType.LPStr or UnmanagedType.LPUTF8Str or UnmanagedType.LPWStr or UnmanagedType.LPTStr;
+
     /// <summary>How a string parameter/return marshals: a per-parameter
-    /// <c>[MarshalAs]</c> forces the encoding (<c>LPWStr</c> = UTF-16, <c>LPStr</c> =
+    /// <c>[MarshalAs]</c> forces the encoding (<c>LPWStr</c> and <c>LPTStr</c> = UTF-16, <c>LPStr</c> =
     /// Ansi, <c>LPUTF8Str</c> = UTF-8), each overriding the importing method's CharSet
     /// (<paramref name="methodUnicode"/>) — which, when no string <c>[MarshalAs]</c> is
     /// present, selects UTF-16 (CharSet.Unicode) or the default Ansi.</summary>
@@ -442,9 +445,11 @@ internal static class CppTypes
         System.Runtime.InteropServices.UnmanagedType? marshalAs, bool methodUnicode) =>
         marshalAs switch
         {
-            System.Runtime.InteropServices.UnmanagedType.LPWStr => PInvokeStrEnc.Unicode,
-            System.Runtime.InteropServices.UnmanagedType.LPStr => PInvokeStrEnc.Ansi,
-            System.Runtime.InteropServices.UnmanagedType.LPUTF8Str => PInvokeStrEnc.Utf8,
+            // NativeAOT MarshalHelpers selects UnicodeString for an explicit
+            // LPTStr even on Unix. CharSet.Auto only controls the default.
+            UnmanagedType.LPWStr or UnmanagedType.LPTStr => PInvokeStrEnc.Unicode,
+            UnmanagedType.LPStr => PInvokeStrEnc.Ansi,
+            UnmanagedType.LPUTF8Str => PInvokeStrEnc.Utf8,
             _ => methodUnicode ? PInvokeStrEnc.Unicode : PInvokeStrEnc.Ansi,
         };
 
@@ -616,7 +621,7 @@ internal static class CppTypes
     /// <summary>Checks that the field descriptor names a supported conversion
     /// or has the same representation as the unannotated field. The layout
     /// model and P/Invoke lowering must agree on the width. An inline array,
-    /// fixed Unicode string or an explicit LPStr, LPWStr or LPUTF8Str pointer
+    /// fixed Unicode string or an explicit LPStr, LPWStr, LPTStr or LPUTF8Str pointer
     /// has an explicit conversion. Unsupported descriptors, such as I1 on
     /// a four-byte BOOL, cannot use the raw copy path.</summary>
     public static bool StructFieldDescriptorSupported(FieldInfo f)
@@ -636,7 +641,7 @@ internal static class CppTypes
             return IsByValArrayField(f);
         var t = f.Type;
         if (t.IsString)
-            return IsInlineString(f) || u is UnmanagedType.LPWStr or UnmanagedType.LPStr or UnmanagedType.LPUTF8Str;
+            return IsInlineString(f) || IsStringPointerDescriptor(u);
         if (IsCallbackField(t))
             return u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr;
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)
@@ -819,11 +824,11 @@ internal static class CppTypes
         for (int i = 0; i < ps.Length; ++i)
         {
             var p = ps[i];
-            if (p.IsString && descriptors[i] is UnmanagedType.LPWStr or UnmanagedType.LPStr or UnmanagedType.LPUTF8Str)
-                inputs[i] = descriptors[i] switch
+            if (p.IsString && IsStringPointerDescriptor(descriptors[i]))
+                inputs[i] = StringMarshalEncoding(descriptors[i], methodUnicode: false) switch
                 {
-                    UnmanagedType.LPWStr => DelegateInput.Utf16,
-                    UnmanagedType.LPUTF8Str => DelegateInput.Utf8,
+                    PInvokeStrEnc.Unicode => DelegateInput.Utf16,
+                    PInvokeStrEnc.Utf8 => DelegateInput.Utf8,
                     _ => DelegateInput.Ansi,
                 };
             else if (p is { Kind: TypeKind.SZArray, Element: { } element } && NativeAbiType(element) is not null

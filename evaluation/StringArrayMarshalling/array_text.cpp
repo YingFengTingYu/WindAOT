@@ -8,6 +8,43 @@
 #define EXPORT extern "C" __attribute__((visibility("default")))
 #endif
 
+static const char16_t expected_text[] = u"Az文字🐣";
+
+EXPORT int32_t inspect_text(const void* value)
+{
+    if (!value)
+        return 0;
+    const char16_t first[] = u"Az";
+    if (std::memcmp(value, first, 2 * sizeof(char16_t)))
+        return -1;
+    return std::memcmp(value, expected_text, sizeof(expected_text)) == 0 ? 1 : -2;
+}
+
+struct TextField { const void* text; };
+EXPORT int32_t inspect_field(const TextField* field)
+{
+    return field ? inspect_text(field->text) : -1;
+}
+
+EXPORT void* copy_text(const void* value)
+{
+    if (inspect_text(value) != 1)
+        return nullptr;
+#ifdef _WIN32
+    void* result = CoTaskMemAlloc(sizeof(expected_text));
+#else
+    void* result = std::malloc(sizeof(expected_text));
+#endif
+    if (result)
+        std::memcpy(result, value, sizeof(expected_text));
+    return result;
+}
+
+EXPORT void fill_text(void** dest)
+{
+    *dest = copy_text(expected_text);
+}
+
 // Use an ASCII prefix to distinguish a byte string from UTF-16 on either endian.
 EXPORT int32_t inspect_array(intptr_t a, intptr_t b, intptr_t c, const void* const* values,
                              int32_t count, int32_t scalar)

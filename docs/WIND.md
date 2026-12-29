@@ -322,6 +322,8 @@ STA 线程等待 Windows 内核事件时，`WaitOne` 和只包含系统句柄的
 
 ### 原生句柄和连接字符串
 
+单个字符串的 `[MarshalAs(UnmanagedType.LPTStr)]` 在 Windows 和 Linux 上均使用 UTF-16，优先于方法或结构体的 `CharSet`。`StringArrayMarshalling` 验证参数、字段、返回值和输出参数。另传 `--null-return` 可单独观察原生返回空指针时的差异。在 .NET 11.0.1 的两种 x64 平台，WindAOT 与 CoreCLR 返回 `null`，官方 NativeAOT 返回长度为零的字符串。
+
 按值传入的 `[MarshalAs(UnmanagedType.LPArray)] string[]` 使用原生字符串指针表。元素编码默认取自方法的 `CharSet`，显式的 `ArraySubType = UnmanagedType.LPStr` 或 `LPWStr` 优先。前者在 Windows 使用系统 ANSI 代码页，在 Linux 使用 UTF-8，后者使用 UTF-16。空引用、空数组、数组内的空引用和空字符串各自保留。传入和回写的槽数取托管数组长度。该规则只覆盖按值数组形参。显式的 `LPUTF8Str` 数组元素在 .NET 11 的 CoreCLR 与 NativeAOT 上测试结果有差异，目前会报告不支持。
 
 `StringArrayMarshalling` 用同一原生库检查字符集覆盖、非 ASCII 字符、空值，以及 `[Out]` 和 `[In, Out]` 的回写。可在 Windows 运行 `CheckRuntime.ps1 -Cases StringArrayMarshalling`，在 Linux 为 `check_linux.py` 增加 `--cases StringArrayMarshalling`。
