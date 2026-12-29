@@ -487,6 +487,11 @@ static Dn2CppString* dn2cpp_bbi_conv_str(Dn2CppObject* box, Dn2CppObject* provid
 static Dn2CppObject* dn2cpp_bbi_conv_type(Dn2CppObject* box, Dn2CppType* target,
                                           Dn2CppObject* provider)
 {
+    // Built-in value types pass a newly boxed this to Convert.DefaultToType.
+    // Enum's implementation already receives a reference, as does String's.
+    if (dn2cpp_type_info_or_null(target) == &dn2cpp_object_type
+        && (box->type->flags & (DN2CPP_TF_VALUETYPE | DN2CPP_TF_ENUM)) == DN2CPP_TF_VALUETYPE)
+        return dn2cpp_template_box(box, box->type);
     return dn2cpp_convert_change_type(box, target, provider);
 }
 

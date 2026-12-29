@@ -417,9 +417,10 @@ internal sealed partial class Compilation
         if (!_allocatedRefTypes.Add(c))
             return;
         _allocatedTypeOrder.Add(c);
-        if (c.FullName == "System.DateTime" && c.Module.AssemblyName == "System.Private.CoreLib")
+        if (c.Module.AssemblyName == "System.Private.CoreLib"
+            && CoreIntrinsics.IsDateTimeManagedBodyName(c.FullName, "ToString"))
         {
-            _boxedDateTime = c;
+            _boxedDates.Add(c);
             BindDateTimeFormatters(c, _dateFormatUses);
         }
         ClosureReport?.Allocation(c, _dependencyGraph.ActiveImporter, origin, line, Phase);

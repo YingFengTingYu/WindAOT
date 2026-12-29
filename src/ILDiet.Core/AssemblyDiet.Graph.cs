@@ -520,17 +520,24 @@ internal sealed partial class AssemblyDiet
                                 MarkMethod(m);
                 }
                 if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win" or "linux")
-                    && method.DeclaringType.FullName == "System.Globalization.CultureInfo"
-                    && method.Name == "get_DateTimeFormat"
+                    && (method.Name == "get_DateTimeFormat" || _request.TargetOS == "linux"
+                        && CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(method.Name))
+                    && IsCopiedCultureIdentityBody(method, method.DeclaringType.FullName)
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData
                     && method.Module.GetType("System.Globalization.GlobalizationMode") is { } mode)
                 {
                     bool windows = _request.TargetOS != "linux";
                     bool unix = !windows && method.Module.ModuleReferences.Any(r => r.Name == "libSystem.Globalization.Native");
+                    // Only the payload projection adds a call. CalendarIds and
+                    // the calendar constructors are reached through CoreLib IL.
                     foreach (var m in dateData.Methods)
-                        if ((windows || unix) && m.IsStatic && (m.Name == "GetCultureData" || windows && m.Name == "GetLocaleInfoExInt")
+                        if ((windows || unix) && m.IsStatic && !m.HasGenericParameters && m.HasBody
                             && m.Parameters.Count == 2 && m.Parameters[0].ParameterType.MetadataType == MetadataType.String
-                            || unix && !m.IsStatic && m.Name == "get_CalendarIds" && !m.HasParameters)
+                            && (m.Name == "GetCultureData" && m.ReturnType == dateData
+                                && m.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean
+                                || windows && m.Name == "GetLocaleInfoExInt"
+                                && m.Parameters[1].ParameterType.MetadataType == MetadataType.UInt32
+                                && m.ReturnType.MetadataType == MetadataType.Int32))
                             MarkMethod(m);
                     if (windows)
                     {

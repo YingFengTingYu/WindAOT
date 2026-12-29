@@ -2762,17 +2762,21 @@ static const char16_t* dn2cpp_convert_date_pattern(Dn2CppString* name, bool afte
 }
 #endif
 
+bool (*dn2cpp_calendar_data_available)() = nullptr;
+
 Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObject* provider)
 {
-    // Preserve the locale-specific conversion table for named cultures.
-    // Providers with managed state must consume the original object exactly
-    // once, including when GetFormat returns null or throws.
+    // A managed provider or an assigned DateTimeFormat must reach the same
+    // CoreLib formatter as DateTime.ToString, including its exception path.
+    // Keep the portable table for images without a calendar data source.
     const auto* held = provider == nullptr ? nullptr : dn2cpp_nfi_box_ti(provider);
 #ifndef DN2CPP_INVARIANT_GLOBALIZATION
     const auto* culture = held == &dn2cpp_cultureinfo_type
         ? dn2cpp_nfi_unwrap(provider) : dn2cpp_culture_current();
     auto* name = dn2cpp_culture_name(culture);
-    if (name->length == 0 || (provider != nullptr && held == nullptr))
+    if (name->length == 0 || (provider != nullptr && held == nullptr)
+        || __atomic_load_n(dn2cpp_culture_date_format_slot(culture), __ATOMIC_SEQ_CST) != nullptr
+        || (dn2cpp_calendar_data_available && dn2cpp_calendar_data_available()))
 #endif
     {
         if (dn2cpp_date_to_string != nullptr)

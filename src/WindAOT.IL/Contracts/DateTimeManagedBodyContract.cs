@@ -9,8 +9,9 @@ internal static class DateTimeManagedBodyContract
 {
     internal static bool IsName(string owner, string name) => owner switch
     {
-        "System.DateOnly" => name is "Deconstruct" or "GetEquivalentDateTime",
-        "System.DateTimeOffset" => name is "Equals" or ".ctor",
+        "System.DateOnly" => name is "Deconstruct" or "GetEquivalentDateTime" or "ToString",
+        "System.TimeOnly" => name == "ToString",
+        "System.DateTimeOffset" => name is "Equals" or ".ctor" or "ToString",
         "System.DateTime" => name is "TryAddTicks" or "TryCreate" or ".ctor" or "GetDate"
             or "CreateUnchecked" or "get_InternalKind" or "get_UTicks" or "get_DaysToMonth365" or "get_DaysToMonth366"
             or "ToString" or "TryFormat" or "Parse" or "TryParse" or "ParseExact" or "TryParseExact"
@@ -119,7 +120,7 @@ internal static class DateTimeManagedBodyContract
         attributes = MethodAttributes.Assembly | MethodAttributes.HideBySig;
         implementation = MethodImplAttributes.IL;
         bool matched;
-        if (owner == "System.DateTimeOffset")
+        if (owner == "System.DateTimeOffset" && name != "ToString")
         {
             if (name == ".ctor")
             {
@@ -136,7 +137,7 @@ internal static class DateTimeManagedBodyContract
                 && NamedValue(ref blob, reader, "DateTimeOffset") && NamedValue(ref blob, reader, "DateTimeOffset")
                 && blob.RemainingBytes == 0;
         }
-        if (owner == "System.DateOnly")
+        if (owner == "System.DateOnly" && name != "ToString")
         {
             if (name == "Deconstruct")
             {
@@ -180,7 +181,9 @@ internal static class DateTimeManagedBodyContract
                 var single = blob;
                 if (count == 1 && Primitive(ref single, PrimitiveTypeCode.String))
                     return single.RemainingBytes == 0;
-                attributes |= MethodAttributes.Final | MethodAttributes.Virtual | MethodAttributes.NewSlot;
+                // Only DateTime.ToString(IFormatProvider) also implements IConvertible.
+                if (count == 2 || owner == "System.DateTime")
+                    attributes |= MethodAttributes.Final | MethodAttributes.Virtual | MethodAttributes.NewSlot;
                 matched = (count == 1 || count == 2 && Primitive(ref blob, PrimitiveTypeCode.String))
                     && FormatProvider(ref blob, reader);
                 break;

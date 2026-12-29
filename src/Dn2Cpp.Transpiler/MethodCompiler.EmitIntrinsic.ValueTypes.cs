@@ -1629,18 +1629,6 @@ internal sealed partial class MethodCompiler
                     $"{(IsSpanOfPrimitive(d0, PrimitiveTypeCode.Byte) ? "dn2cpp_string_try_copy_to_utf8_span" : "dn2cpp_string_try_copy_to_span")}({sv}, ({(IsSpanOfPrimitive(d0, PrimitiveTypeCode.Byte) ? "uint8_t" : "char16_t")}*){dPtr}->f__reference, {dPtr}->f__length, {wrote})");
                 return true;
             }
-            case "ToString":
-            {
-                if (ps.Length == 0)
-                { var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_dateonly_to_string({DOnlyVal(a)})"); return true; }
-                if (ps is [{ IsString: true }]) // ToString(string format) -> invariant
-                { var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_dateonly_format({DOnlyVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: true }, _]) // ToString(string format, IFormatProvider)
-                { Pop(); var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_dateonly_format({DOnlyVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: false }]) // ToString(IFormatProvider) -> invariant default
-                { Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_dateonly_to_string({DOnlyVal(a)})"); return true; }
-                return false;
-            }
         }
 
         // Operators (DateOnly defines comparison operators only — no arithmetic operators).
@@ -1811,18 +1799,6 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t",
                     $"{(IsSpanOfPrimitive(d0, PrimitiveTypeCode.Byte) ? "dn2cpp_string_try_copy_to_utf8_span" : "dn2cpp_string_try_copy_to_span")}({sv}, ({(IsSpanOfPrimitive(d0, PrimitiveTypeCode.Byte) ? "uint8_t" : "char16_t")}*){dPtr}->f__reference, {dPtr}->f__length, {wrote})");
                 return true;
-            }
-            case "ToString":
-            {
-                if (ps.Length == 0)
-                { var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_timeonly_to_string({TOnlyVal(a)})"); return true; }
-                if (ps is [{ IsString: true }]) // ToString(string format) -> invariant
-                { var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_timeonly_format({TOnlyVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: true }, _]) // ToString(string format, IFormatProvider)
-                { Pop(); var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_timeonly_format({TOnlyVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: false }]) // ToString(IFormatProvider) -> invariant default
-                { Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_timeonly_to_string({TOnlyVal(a)})"); return true; }
-                return false;
             }
         }
 
@@ -2086,18 +2062,6 @@ internal sealed partial class MethodCompiler
             { var b = Pop(); var a = Pop(); Push(StackKind.Struct, "Dn2CppDateTimeOffset", $"dn2cpp_datetimeoffset_subtract_ticks({DTOVal(a)}, ({TSVal(b)}).ticks, \"value\")"); return true; }
             case "Subtract" when ps.Length == 1 && IsDateTimeOffset(ps[0]):
             { var b = Pop(); var a = Pop(); Push(StackKind.Struct, "Dn2CppTimeSpan", $"dn2cpp_timespan_from_ticks(dn2cpp_datetimeoffset_utc_ticks({DTOVal(a)}) - dn2cpp_datetimeoffset_utc_ticks({DTOVal(b)}))"); return true; }
-            case "ToString":
-            {
-                if (ps.Length == 0) // default invariant "MM/dd/yyyy HH:mm:ss zzz"
-                { var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetimeoffset_to_string({DTOVal(a)})"); return true; }
-                if (ps is [{ IsString: true }]) // ToString(string format) -> invariant
-                { var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetimeoffset_format({DTOVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: true }, _]) // ToString(string format, IFormatProvider)
-                { Pop(); var f = Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetimeoffset_format({DTOVal(a)}, {Cast(f, "Dn2CppString*")})"); return true; }
-                if (ps is [{ IsString: false }]) // ToString(IFormatProvider) -> invariant default
-                { Pop(); var a = Pop(); Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_datetimeoffset_to_string({DTOVal(a)})"); return true; }
-                return false;
-            }
         }
 
         string? dtoAddUnit = name switch

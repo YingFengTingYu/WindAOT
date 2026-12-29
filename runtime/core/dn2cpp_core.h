@@ -3013,6 +3013,7 @@ constexpr const char* DN2CPP_SR_POSITION_LESS_THAN_CAPACITY_REQUIRED = "Argument
 constexpr const char* DN2CPP_SR_NULL_TASK = "Task_MultiTaskContinuation_NullTask";
 constexpr const char* DN2CPP_SR_EMPTY_TASK_LIST = "Task_MultiTaskContinuation_EmptyTaskList";
 constexpr const char* DN2CPP_SR_WAIT_NULL_TASK = "Task_WaitMulti_NullTask";
+constexpr const char* DN2CPP_SR_INVALID_CAST_ICONVERTIBLE = "InvalidCast_IConvertible";
 const char* dn2cpp_sr_text(const char* key);
 // Substitute the supplied managed strings for numbered resource placeholders.
 // An image without text for the key returns null.
@@ -10443,9 +10444,8 @@ struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppDateTimeOffset
 };
 // System.DateOnly: a date with no time, stored as a day number (days since
 // 0001-01-01; DayNumber 0..3652058). System.TimeOnly: a time within a day, stored as
-// a tick count since midnight (0..863999999999). Both passed by value, InvariantCulture
-// only — modeled like DateTime/TimeSpan because the real corelib types reach the same
-// Number formatting / calendar / culture paths.
+// a tick count since midnight (0..863999999999). The formatter bridge passes
+// both values to the image's CoreLib implementations by value.
 struct Dn2CppDateOnly { int32_t dayNumber; };
 struct DN2CPP_MANAGED_WIDE_ALIGN Dn2CppTimeOnly { int64_t ticks; };
 
@@ -10676,10 +10676,16 @@ Dn2CppString* dn2cpp_datetime_to_string(Dn2CppDateTime a);
 // Convert.ToString and IConvertible.ToString consume the supplied date provider.
 // The image registers only the closed CoreLib methods demanded by its calls.
 // Bridge span fields explicitly to keep generated struct types out of the PAL.
-using Dn2CppDateToString = Dn2CppString* (*)(Dn2CppDateTime, Dn2CppString*, Dn2CppObject*);
+template<typename T>
+using Dn2CppDateText = Dn2CppString* (*)(T, Dn2CppString*, Dn2CppObject*);
+using Dn2CppDateToString = Dn2CppDateText<Dn2CppDateTime>;
 using Dn2CppDateToChars = int32_t (*)(Dn2CppDateTime, Dn2CppItfCharSpan, int32_t*, Dn2CppItfCharSpan, Dn2CppObject*);
 using Dn2CppDateToBytes = int32_t (*)(Dn2CppDateTime, Dn2CppItfByteSpan, int32_t*, Dn2CppItfCharSpan, Dn2CppObject*);
 extern Dn2CppDateToString dn2cpp_date_to_string;
+extern bool (*dn2cpp_calendar_data_available)();
+extern Dn2CppDateText<Dn2CppDateTimeOffset> dn2cpp_datetimeoffset_text;
+extern Dn2CppDateText<Dn2CppDateOnly> dn2cpp_dateonly_text;
+extern Dn2CppDateText<Dn2CppTimeOnly> dn2cpp_timeonly_text;
 extern Dn2CppDateToChars dn2cpp_date_to_chars;
 extern Dn2CppDateToBytes dn2cpp_date_to_bytes;
 Dn2CppString* dn2cpp_convert_datetime_to_string(Dn2CppDateTime value, Dn2CppObject* provider);

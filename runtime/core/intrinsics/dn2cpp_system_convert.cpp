@@ -265,6 +265,20 @@ static int64_t dn2cpp_change_type_integer(Dn2CppObject* value, Dn2CppObject* pro
         dn2cpp_format_provider_nfi(provider), bits, isSigned);
 }
 
+static bool dn2cpp_implements_iconvertible(const Dn2CppTypeInfo* ti);
+
+// The Object arm returns the original box without calling GetTypeCode or ToType.
+// Built-in boxes need not carry an interface map. Every enum is convertible
+// regardless of whether its underlying type was retained for reflection.
+static Dn2CppObject* dn2cpp_change_type_object(Dn2CppObject* value)
+{
+    const auto* source = value->type;
+    if ((source->flags & DN2CPP_TF_ENUM) == 0 && dn2cpp_type_get_type_code(source) == 1
+        && !dn2cpp_implements_iconvertible(source))
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST_ICONVERTIBLE);
+    return value;
+}
+
 static Dn2CppObject* dn2cpp_change_type_to(Dn2CppObject* value, const Dn2CppTypeInfo* tt,
     Dn2CppObject* provider)
 {
@@ -272,6 +286,8 @@ static Dn2CppObject* dn2cpp_change_type_to(Dn2CppObject* value, const Dn2CppType
         return nullptr;
     if (value->type == tt)
         return value; // already the target type
+    if (tt == &dn2cpp_object_type)
+        return dn2cpp_change_type_object(value);
     const Dn2CppTypeInfo* source = value->type;
     if ((source == &dn2cpp_char_type && (tt == &dn2cpp_bool_type
             || tt == &dn2cpp_single_type || tt == &dn2cpp_double_type || tt == &dn2cpp_decimal_type))
@@ -280,6 +296,9 @@ static Dn2CppObject* dn2cpp_change_type_to(Dn2CppObject* value, const Dn2CppType
         dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
     if (tt == &dn2cpp_string_type)
     {
+        if (source == &dn2cpp_datetime_type)
+            return reinterpret_cast<Dn2CppObject*>(dn2cpp_convert_datetime_to_string(
+                *dn2cpp_boxed<Dn2CppDateTime>(value), provider));
         if (Dn2CppString* formatted = dn2cpp_format_boxed_numeric(value, nullptr, provider))
             return reinterpret_cast<Dn2CppObject*>(formatted);
         return reinterpret_cast<Dn2CppObject*>(dn2cpp_box_to_string(value));
@@ -465,6 +484,9 @@ Dn2CppObject* dn2cpp_convert_change_type_code(Dn2CppObject* value, int32_t typeC
 {
     if (value == nullptr)
         return nullptr;
+    // Unlike the Type overload, TypeCode.Object has no exact-type exemption.
+    if (typeCode == 1)
+        return dn2cpp_change_type_object(value);
     const Dn2CppTypeInfo* tt = dn2cpp_type_info_for_code(typeCode);
     if (tt == nullptr)
         dn2cpp_throw_invalid_operation(); // unsupported TypeCode target

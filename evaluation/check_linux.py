@@ -40,11 +40,11 @@ def run(directory, stage, command, timeout=600):
         require(result.returncode == 0, f"{stage} exited {result.returncode}, see {log.name}")
 
 
-def check_run(directory, name, command, expected=None, env=None):
+def check_run(directory, name, command, expected=None, env=None, *, silent=False):
     result = subprocess.run(command, cwd=directory, capture_output=True, input=b"", timeout=30, env=env)
     (directory / (name + ".out")).write_bytes(result.stdout)
     (directory / (name + ".err")).write_bytes(result.stderr)
-    require(result.returncode == 0 and result.stdout and not result.stderr,
+    require(result.returncode == 0 and bool(result.stdout) != silent and not result.stderr,
             f"{name} exit {result.returncode}, inspect {directory}")
     require(expected is None or result.stdout == expected, f"Output mismatch in {directory}/{name}.out")
     return result.stdout
@@ -372,10 +372,14 @@ def probe(options, name, version, runtime):
             f"Unexpected export at {project}")
     if check_closure:
         check_activation(name, project)
-    if name == "UnixDateData":
+    if name in ("UnixDateData", "LinuxCalendars"):
         imports = (project / "generated/linux-pal-imports.txt").read_text().splitlines()
         require({"GlobalizationNative_LoadICU", "GlobalizationNative_EnumCalendarInfo",
                  "GlobalizationNative_GetCalendars"}.issubset(imports), "Missing Unix calendar imports")
+    if name == "DateChangeReach":
+        code = (project / "generated/generated.cpp").read_text(encoding="utf-8")
+        require("dn2cpp_date_to_string =" in code and "dn2cpp_set_format_provider_dispatch(" in code,
+                "ChangeType lost its date formatter or format provider slot")
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"]
     if options.openssl_pal:
@@ -420,8 +424,10 @@ def probe(options, name, version, runtime):
                 command.extend(["TokenOnly", "TokenOnly, NameVisibility", "TokenOnly, WrongAssembly",
                                 "ByLiteral", "Parent", "Parent+Nested", "Child", "Base", "Box`1",
                                 "Box`1[[Argument, NameVisibility]], NameVisibility", "Argument", "ByDependency", "Program"])
+        # Printing a success message would retain additional formatting methods.
+        silent = name == "DateChangeReach"
         reference = (isolated_coreclr(directory, app, version, expected) if refs
-                     else check_run(directory, "CoreCLR", modes["CoreCLR"], env=env))
+                     else check_run(directory, "CoreCLR", modes["CoreCLR"], env=env, silent=silent))
         if name == "DeclaredOverrides":
             # With only DeclaredOnly queries, NativeAOT 11 may omit ancestor
             # metadata. Record its answer, then require the full CoreCLR chain.
@@ -433,9 +439,9 @@ def probe(options, name, version, runtime):
                     and native[3:5] == [b"True", b"True"] and native[6] == b"False",
                     "Unexpected native override shape")
         else:
-            check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env)
+            check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env, silent=silent)
         for i in range(options.repeat):
-            check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference, env=env)
+            check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference, env=env, silent=silent)
         if name == "NameVisibility":
             # CoreCLR can resolve all four definitions. In a native image,
             # executing a static method alone need not expose its owner by name.
@@ -519,7 +525,8 @@ def main():
         "FieldHandles", "MethodLookupBinder", "DeclaredOverrides", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
-        "UnixCrypto", "UnixDateData", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
+        "UnixCrypto", "UnixDateData", "LinuxCalendars", "CalendarFormats", "DateConversions", "DateChangeReach",
+        "ConvertObject", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
         "HttpCallback", "UnixHttpCallback", "HttpLoopback", "VectorMasks", "VectorConversions", "X64LaneBits"), default=CASES)
     options = parser.parse_args()
     if options.portable_http and {"UnixHttpCallback", "HttpCallback"}.intersection(options.cases):

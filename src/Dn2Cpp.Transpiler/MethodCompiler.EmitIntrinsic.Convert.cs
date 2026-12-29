@@ -769,9 +769,7 @@ internal sealed partial class MethodCompiler
 
     private string PopChangeTypeProvider(MethodSignature<TypeDesc> sig, bool typeCode)
     {
-        if (sig.ParameterTypes.Length != 3)
-            return "nullptr";
-        var provider = Pop();
+        var provider = sig.ParameterTypes.Length == 3 ? Pop() : null;
         var target = _stack[^1];
         var value = _stack[^2];
         int sourceKind = ChangeTypeProviderKind(value.StaticType);
@@ -789,10 +787,17 @@ internal sealed partial class MethodCompiler
             null => 0,
             _ => 3
         } : ChangeTypeProviderKind(target.TypeToken);
-        // Unknown source/target shapes may select a numeric consumer at runtime.
-        // Proven numeric identities and provider-free conversions retain no slot.
-        if (!value.KnownNull && sourceKind != 3 && targetKind != 3
-            && !(sourceKind == 1 && targetKind == 1 || sourceKind == 2 && targetKind == 2))
+        // ChangeType uses the current culture even in the two-argument form.
+        // As for an interface call, keep the text body only if a date is boxed.
+        bool dateText = !value.KnownNull && targetKind is 0 or 2
+            && (sourceKind == 0 || value.StaticType?.Class?.FullName == "System.DateTime");
+        if (dateText)
+            Comp.ReachConvertDateTimeFormat();
+        if (provider is null)
+            return "nullptr";
+        bool numeric = !value.KnownNull && sourceKind != 3 && targetKind != 3
+            && !(sourceKind == 1 && targetKind == 1 || sourceKind == 2 && targetKind == 2);
+        if (numeric || dateText)
             _ = FormatProviderDispatchArgs(provider);
         return Cast(provider, "Dn2CppObject*");
     }

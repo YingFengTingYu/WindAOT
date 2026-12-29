@@ -959,23 +959,14 @@ internal sealed partial class MethodCompiler
             // ToString. AppendFormatted<T> passes the struct by value.
             return $"dn2cpp_timespan_format({Cast(val, "Dn2CppTimeSpan")}, {formatExpr})";
         }
-        if (IsDateTime(t))
+        if (IsDateTime(t) || IsDateTimeOffset(t) || IsDateOnly(t) || IsTimeOnly(t))
         {
             var body = Comp.ReachDateTimeText(t.Class!);
-            string date = NewTemp("Dn2CppDateTime");
-            Emit($"{date} = {Cast(val, "Dn2CppDateTime")};");
+            string type = CppTypes.Of(t);
+            string date = NewTemp(type);
+            Emit($"{date} = {Cast(val, type)};");
             return DirectCall(body, new List<string> { $"&{date}", formatExpr, provider });
         }
-        // The rest of the date family, which must precede the value-type arm below:
-        // that arm would direct-call their real ToString(string) body, which
-        // reachability cuts for an intrinsic type, so the named-symbol backstop fails
-        // the transpile of a plain $"{dto:O}".
-        if (IsDateTimeOffset(t))
-            return $"dn2cpp_datetimeoffset_format({Cast(val, "Dn2CppDateTimeOffset")}, {formatExpr})";
-        if (IsDateOnly(t))
-            return $"dn2cpp_dateonly_format({Cast(val, "Dn2CppDateOnly")}, {formatExpr})";
-        if (IsTimeOnly(t))
-            return $"dn2cpp_timeonly_format({Cast(val, "Dn2CppTimeOnly")}, {formatExpr})";
         if (IsDefaultNameExternalIntrinsic(t))
         {
             string ti = TypeInfoExpr(t)

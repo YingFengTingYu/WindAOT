@@ -3085,7 +3085,7 @@ static int32_t dn2cpp_datetime_box_equals(Dn2CppObject* a, Dn2CppObject* b)
 // DateTimeOffset hashes and compares by its UTC instant, not its offset:
 // 12:00+00:00 equals 13:00+01:00.
 static Dn2CppString* dn2cpp_datetimeoffset_box_tostring(Dn2CppObject* o)
-{ return dn2cpp_datetimeoffset_to_string(*dn2cpp_boxed<Dn2CppDateTimeOffset>(o)); }
+{ return dn2cpp_format_boxed_datetime(o, nullptr, DN2CPP_DATE_FORMAT_DATETIMEOFFSET); }
 static int32_t dn2cpp_datetimeoffset_box_hash(Dn2CppObject* o)
 { return dn2cpp_datetimeoffset_hash(*dn2cpp_boxed<Dn2CppDateTimeOffset>(o)); }
 static int32_t dn2cpp_datetimeoffset_box_equals(Dn2CppObject* a, Dn2CppObject* b)
@@ -3096,7 +3096,7 @@ static int32_t dn2cpp_datetimeoffset_box_equals(Dn2CppObject* a, Dn2CppObject* b
 }
 
 static Dn2CppString* dn2cpp_dateonly_box_tostring(Dn2CppObject* o)
-{ return dn2cpp_dateonly_to_string(*dn2cpp_boxed<Dn2CppDateOnly>(o)); }
+{ return dn2cpp_format_boxed_datetime(o, nullptr, DN2CPP_DATE_FORMAT_DATEONLY); }
 static int32_t dn2cpp_dateonly_box_hash(Dn2CppObject* o)
 { return dn2cpp_dateonly_hash(*dn2cpp_boxed<Dn2CppDateOnly>(o)); }
 static int32_t dn2cpp_dateonly_box_equals(Dn2CppObject* a, Dn2CppObject* b)
@@ -3107,7 +3107,7 @@ static int32_t dn2cpp_dateonly_box_equals(Dn2CppObject* a, Dn2CppObject* b)
 }
 
 static Dn2CppString* dn2cpp_timeonly_box_tostring(Dn2CppObject* o)
-{ return dn2cpp_timeonly_to_string(*dn2cpp_boxed<Dn2CppTimeOnly>(o)); }
+{ return dn2cpp_format_boxed_datetime(o, nullptr, DN2CPP_DATE_FORMAT_TIMEONLY); }
 static int32_t dn2cpp_timeonly_box_hash(Dn2CppObject* o)
 { return dn2cpp_timeonly_hash(*dn2cpp_boxed<Dn2CppTimeOnly>(o)); }
 static int32_t dn2cpp_timeonly_box_equals(Dn2CppObject* a, Dn2CppObject* b)
@@ -3117,27 +3117,38 @@ static int32_t dn2cpp_timeonly_box_equals(Dn2CppObject* a, Dn2CppObject* b)
 }
 
 Dn2CppDateToString dn2cpp_date_to_string = nullptr;
+Dn2CppDateText<Dn2CppDateTimeOffset> dn2cpp_datetimeoffset_text = nullptr;
+Dn2CppDateText<Dn2CppDateOnly> dn2cpp_dateonly_text = nullptr;
+Dn2CppDateText<Dn2CppTimeOnly> dn2cpp_timeonly_text = nullptr;
 Dn2CppDateToChars dn2cpp_date_to_chars = nullptr;
 Dn2CppDateToBytes dn2cpp_date_to_bytes = nullptr;
+
+template<typename T>
+static Dn2CppString* dn2cpp_format_date_value(Dn2CppObject* box, Dn2CppString* fmt, Dn2CppObject* provider,
+                                             Dn2CppDateText<T> text, Dn2CppString* (*fallback)(T, Dn2CppString*))
+{
+    T value = *dn2cpp_boxed<T>(box);
+    if (text != nullptr)
+        return text(value, fmt, provider);
+    if (provider != nullptr)
+        dn2cpp_throw_invalid_operation_msg("Boxed date formatter is missing from this image");
+    return fallback(value, fmt);
+}
 
 Dn2CppString* dn2cpp_format_boxed_datetime(Dn2CppObject* box, Dn2CppString* fmt, int32_t kind, Dn2CppObject* provider)
 {
     switch (kind)
     {
         case DN2CPP_DATE_FORMAT_DATETIME:
-            if (dn2cpp_date_to_string != nullptr)
-                return dn2cpp_date_to_string(*dn2cpp_boxed<Dn2CppDateTime>(box), fmt, provider);
-            if (provider != nullptr)
-                dn2cpp_throw_invalid_operation_msg("Boxed date formatter is missing from this image");
-            return dn2cpp_datetime_format(*dn2cpp_boxed<Dn2CppDateTime>(box), fmt);
+            return dn2cpp_format_date_value(box, fmt, provider, dn2cpp_date_to_string, dn2cpp_datetime_format);
         case DN2CPP_DATE_FORMAT_TIMESPAN:
             return dn2cpp_timespan_format(*dn2cpp_boxed<Dn2CppTimeSpan>(box), fmt);
         case DN2CPP_DATE_FORMAT_DATETIMEOFFSET:
-            return dn2cpp_datetimeoffset_format(*dn2cpp_boxed<Dn2CppDateTimeOffset>(box), fmt);
+            return dn2cpp_format_date_value(box, fmt, provider, dn2cpp_datetimeoffset_text, dn2cpp_datetimeoffset_format);
         case DN2CPP_DATE_FORMAT_DATEONLY:
-            return dn2cpp_dateonly_format(*dn2cpp_boxed<Dn2CppDateOnly>(box), fmt);
+            return dn2cpp_format_date_value(box, fmt, provider, dn2cpp_dateonly_text, dn2cpp_dateonly_format);
         case DN2CPP_DATE_FORMAT_TIMEONLY:
-            return dn2cpp_timeonly_format(*dn2cpp_boxed<Dn2CppTimeOnly>(box), fmt);
+            return dn2cpp_format_date_value(box, fmt, provider, dn2cpp_timeonly_text, dn2cpp_timeonly_format);
         default:
             return nullptr;
     }

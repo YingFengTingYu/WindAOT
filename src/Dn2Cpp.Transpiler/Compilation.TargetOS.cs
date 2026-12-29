@@ -25,6 +25,7 @@ internal sealed partial class Compilation
     internal bool UseLinuxDateData { get; private set; }
     internal bool UseNamedDateData => UseWindowsDateData || UseLinuxDateData;
     internal bool NeedsCalendarIcuProbe { get; set; }
+    internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
     internal bool TargetsWindows => _targetOS == "windows";
     // Linux supplies System.Native socket and resolver imports. Windows

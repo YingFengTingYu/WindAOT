@@ -3612,8 +3612,22 @@ internal sealed partial class CppEmitter
             string width = type == PrimitiveTypeCode.Single ? "r4" : "r8";
             sb.AppendLine($"    dn2cpp_number_format_{width} = &{format.Emittable.CppName};");
         }
-        if (_c.DateToString is { } text)
-            sb.AppendLine($"    dn2cpp_date_to_string = [](Dn2CppDateTime value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
+        foreach (var (date, text) in _c.DateTextFormatters.OrderBy(p => p.Key.FullName, StringComparer.Ordinal))
+        {
+            string slot = date.FullName switch
+            {
+                "System.DateTime" => "dn2cpp_date_to_string",
+                "System.DateTimeOffset" => "dn2cpp_datetimeoffset_text",
+                "System.DateOnly" => "dn2cpp_dateonly_text",
+                "System.TimeOnly" => "dn2cpp_timeonly_text",
+                _ => throw new NotSupportedException($"Unsupported date formatter {date.FullName}")
+            };
+            sb.AppendLine($"    {slot} = []({date.IntrinsicCppName} value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
+        }
+        if (_c.NeedsCalendarIcuProbe)
+            sb.AppendLine("    dn2cpp_calendar_data_available = &dn2cpp_calendar_icu_available;");
+        else if (_c.NeedsCalendarNlsProbe)
+            sb.AppendLine("    dn2cpp_calendar_data_available = &dn2cpp_calendar_nls_available;");
         if (_c.DateToChars is { } chars)
             EmitDateSpanFormatter(chars, "chars", "Dn2CppItfCharSpan");
         if (_c.DateToBytes is { } bytes)
@@ -9258,6 +9272,20 @@ internal sealed partial class CppEmitter
             #define DN2CPP_WIN32_FASTCALL
             #endif
             """);
+        if (_c.NeedsCalendarNlsProbe)
+        {
+            string exports = string.Join(" && ", CoreIntrinsics.CalendarImports
+                .Select(symbol => $"dn2cpp_native_library_get_symbol(module, dn2cpp_string_from_chars(u\"{symbol}\", {symbol.Length}))"));
+            sb.AppendLine("inline bool dn2cpp_calendar_nls_available() {");
+            sb.AppendLine("    static const bool available = []() -> bool {");
+            sb.AppendLine("        void* module = dn2cpp_native_library_load_name(\"kernel32.dll\", 0, 1, 0x800);");
+            sb.AppendLine("        if (!module) return false;");
+            sb.AppendLine($"        bool ok = {exports};");
+            sb.AppendLine("        dn2cpp_native_library_free(module); return ok;");
+            sb.AppendLine("    }();");
+            sb.AppendLine("    return available;");
+            sb.AppendLine("}");
+        }
         if (_c.NeedsCalendarIcuProbe || _c.PInvokeCalls.Any(_c.IsOptionalCalendarImport))
         {
             // One C++11 local static for the whole image. The Unix CoreLib

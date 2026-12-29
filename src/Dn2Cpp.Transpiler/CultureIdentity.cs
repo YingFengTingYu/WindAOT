@@ -28,11 +28,15 @@ internal static partial class CoreIntrinsics
         {
             if (compilation.UseWindowsDateData && name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureInfo"
                 && caller.Name == "GetUserDefaultLocaleName") return false;
+            if (compilation.UseLinuxDateData && name == "get_Invariant" && caller.Name == "get_OptionalCalendars"
+                && IsCultureIdentityBody(caller)) return false;
             if (name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureData"
                 && (caller.Name is "GetCultureData" or "CreateCultureData" or "GetCalendar" or "DateSeparator" or "get_LongTimes"
                     or "get_ShortTimes" or "get_FirstDayOfWeek" or "get_TimeSeparator"
                     or "GetLocaleInfoCoreUserOverride" or "GetLocaleInfoCore"
-                    || compilation.UseLinuxDateData && caller.Name == "get_CalendarIds"))
+                    || compilation.UseLinuxDateData && (caller.Name == "get_CalendarIds"
+                        || caller.Name == "get_DefaultCalendar"
+                            && IsDateTimeFormatInfoCalendarDecodedSignature(caller.Signature, caller.Module))))
                 return false;
             if (compilation.UseWindowsDateData && name == "get_UseNls" && (caller.DeclaringClass.FullName, caller.Name) is
                 ("System.Globalization.CultureData", "GetCultureData" or "InitCultureDataCore" or "get_ShouldUseUserOverrideNlsData"
@@ -169,7 +173,8 @@ internal sealed partial class MethodCompiler
         if (address) return false;
         switch (field.Name)
         {
-            case "_cultureData" when !write && (dateFormat || _method.Name is "get_Calendar" or "get_DateTimeFormat")
+            case "_cultureData" when !write && (dateFormat || _method.Name == "get_DateTimeFormat"
+                    || CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(_method.Name))
                 && field.Type.Class?.FullName == "System.Globalization.CultureData" && field.Type.Class.Module == owner.Module:
                 // The payload never escapes as a CultureData object. CoreLib owns
                 // the date data, the cache and the override vs. no-override keys.
@@ -177,7 +182,8 @@ internal sealed partial class MethodCompiler
                     m => m.Module == owner.Module && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.Class == field.Type.Class);
                 string payload = Payload();
                 string result = DirectCall(data, new List<string>());
-                if (Comp.UseNamedDateData && !dateFormat && _method.Name == "get_DateTimeFormat")
+                if (!dateFormat && (Comp.UseNamedDateData && _method.Name == "get_DateTimeFormat"
+                    || Comp.UseLinuxDateData && CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(_method.Name)))
                 {
                     result = NamedDateData(field.Type.Class, payload, result);
                 }
@@ -226,26 +232,22 @@ internal sealed partial class MethodCompiler
     private string NamedDateData(ClassInfo data, string payload, string invariant)
     {
         var factory = Comp.ReachIntrinsicStaticMethod(data.Module, "System.Globalization", "CultureData", "GetCultureData",
-            m => m.Module == data.Module && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.Boolean }]
+            m => m.Module == data.Module && m.Rva != 0 && m.Signature.Header.RawValue == 0
+                && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.Boolean }]
                 && m.Signature.ReturnType.Class == data);
         string named = DirectCall(factory, ["name", "use"]);
         if (Comp.UseLinuxDateData)
         {
             // GlobalizationMode.Settings can FailFast when ICU is absent on Unix.
             // Probe the optional target PAL before entering any locale provider.
-            var ids = Comp.ReachManagedMethod(data, "get_CalendarIds", static ps => ps.Length == 0);
-            if (ids?.Signature.ReturnType is not { Kind: TypeKind.SZArray,
-                    Element: { Class.FullName: "System.Globalization.CalendarId" } element })
-                throw new NotSupportedException("Missing CoreLib CultureData.CalendarIds");
+            // Calendar and format getters share CultureData. Let CoreLib's
+            // DefaultCalendar select and construct its own Calendar subclass.
             Comp.NeedsCalendarIcuProbe = true;
-            string calendars = DirectCall(ids, ["value"]);
-            string first = ArrayElemLoad(element, "ids", "0");
             return $"([&]() -> {CppTypes.Of(factory.Signature.ReturnType)} {{ "
                 + $"auto* culture = {payload}; auto* name = dn2cpp_culture_name(culture); "
                 + $"if (!name->length || !dn2cpp_calendar_icu_available()) return {invariant}; "
                 + "bool use = dn2cpp_culture_use_user_override(culture); "
-                + $"if (auto* value = {named}) {{ auto* ids = {calendars}; "
-                + $"if (ids && ids->length > 0 && ({first}) == 1) return value; }} "
+                + $"if (auto* value = {named}) return value; "
                 + $"return {invariant}; }}())";
         }
         var getNumber = Comp.ReachIntrinsicStaticMethod(data.FullName, "GetLocaleInfoExInt",
@@ -258,16 +260,12 @@ internal sealed partial class MethodCompiler
         // supported by the existing Calendar getter on this backend.
         string id = DirectCall(getNumber, ["name", "use ? 0x1009u : 0x80001009u"]);
         string disabled = DirectCall(forceInvariant, []);
-        string exports = string.Join(" && ", CoreIntrinsics.CalendarImports
-            .Select(symbol => $"dn2cpp_native_library_get_symbol(module, dn2cpp_string_from_chars(u\"{symbol}\", {symbol.Length}))"));
+        Comp.NeedsCalendarNlsProbe = true;
         return $"([&]() -> {CppTypes.Of(factory.Signature.ReturnType)} {{ "
             + $"auto* culture = {payload}; auto* name = dn2cpp_culture_name(culture); "
-            + $"if (!name->length || {disabled}) return {invariant}; "
-            + "static const bool available = []() -> bool { "
-            + "void* module = dn2cpp_native_library_load_name(\"kernel32.dll\", 0, 1, 0x800); "
-            + $"bool ok = module && {exports}; dn2cpp_native_library_free(module); return ok; }}(); "
+            + $"if (!name->length || {disabled} || !dn2cpp_calendar_nls_available()) return {invariant}; "
             + "bool use = dn2cpp_culture_use_user_override(culture); "
-            + $"if (available && {id} == 1) {{ if (auto* value = {named}) return value; }} "
+            + $"if ({id} == 1) {{ if (auto* value = {named}) return value; }} "
             + $"return {invariant}; }}())";
     }
 

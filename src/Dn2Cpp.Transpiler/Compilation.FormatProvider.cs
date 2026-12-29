@@ -57,7 +57,6 @@ internal sealed partial class Compilation
     internal static bool RuntimeFormatProviderConsumer(MethodInfo method) =>
         (method.DeclaringClass.FullName is "System.IFormattable"
             or "System.ISpanFormattable" or "System.IUtf8SpanFormattable"
-            || method.DeclaringClass.FullName == "System.IConvertible" && method.Name == "ToType"
             || RuntimeDateTimeProviderConsumer(method))
         && method.Signature.ParameterTypes.Length > 0
         && method.Signature.ParameterTypes[^1] is
@@ -90,28 +89,36 @@ internal sealed partial class Compilation
             CoreIntrinsics.IsCultureIdentityBody);
     }
 
-    // A DateTime box by itself needs no formatters. Conversely an interface
-    // used only on other types needs no DateTime implementation. Record both
-    // sides so that either discovery order can close the edge.
+    // Close each formatting edge when both the date box and its slot have
+    // been observed, regardless of discovery order.
     [Flags]
     private enum DateFormatUse { Text = 1, CharSpan = 2, ByteSpan = 4 }
     private DateFormatUse _dateFormatUses;
-    private ClassInfo? _boxedDateTime;
-    internal MethodInfo? DateToString { get; private set; }
+    private readonly List<ClassInfo> _boxedDates = new();
+    internal Dictionary<ClassInfo, MethodInfo> DateTextFormatters { get; } = new();
     internal MethodInfo? DateToChars { get; private set; }
     internal MethodInfo? DateToBytes { get; private set; }
 
     private void NoteDateTimeFormatUse(DateFormatUse use)
     {
         _dateFormatUses |= use;
-        if (_boxedDateTime is { } date)
-            BindDateTimeFormatters(date, use);
+        for (int i = 0; i < _boxedDates.Count; i++)
+            BindDateTimeFormatters(_boxedDates[i], use);
     }
 
     private void BindDateTimeFormatters(ClassInfo date, DateFormatUse uses)
     {
-        if ((uses & DateFormatUse.Text) != 0 && DateToString is null)
-            ReachIntrinsicTypeMethod(DateToString = Resolve(DateFormatUse.Text));
+        if (uses == 0) return;
+        // Only DateTime has dedicated span callbacks. The other boxed span
+        // thunks copy the result of their IFormattable.ToString call.
+        bool ownSpans = date.FullName == "System.DateTime";
+        if ((!ownSpans || (uses & DateFormatUse.Text) != 0) && !DateTextFormatters.ContainsKey(date))
+        {
+            var text = Resolve(DateFormatUse.Text);
+            DateTextFormatters.Add(date, text);
+            ReachIntrinsicTypeMethod(text);
+        }
+        if (!ownSpans) return;
         if ((uses & DateFormatUse.CharSpan) != 0 && DateToChars is null)
             ReachIntrinsicTypeMethod(DateToChars = Resolve(DateFormatUse.CharSpan));
         if ((uses & DateFormatUse.ByteSpan) != 0 && DateToBytes is null)
@@ -127,7 +134,7 @@ internal sealed partial class Compilation
                     : m.Name == "TryFormat" && m.Signature.ParameterTypes.Length == 4
                       && m.Signature.ParameterTypes[0].Class?.Context.TypeArgs is [{ Primitive: var p }] && p == element)
                 && CoreIntrinsics.IsDateTimeManagedBody(m))
-                ?? throw new NotSupportedException($"Missing CoreLib DateTime formatter for {use}");
+                ?? throw new NotSupportedException($"Missing CoreLib {date.FullName} formatter for {use}");
         }
     }
 
@@ -137,6 +144,7 @@ internal sealed partial class Compilation
         switch (method.DeclaringClass.FullName, method.Name)
         {
             case ("System.IFormattable" or "System.IConvertible", "ToString"):
+            case ("System.IConvertible", "ToType"):
                 NoteDateTimeFormatUse(DateFormatUse.Text);
                 break;
             case ("System.ISpanFormattable", "TryFormat"):
@@ -152,7 +160,7 @@ internal sealed partial class Compilation
     {
         BindDateTimeFormatters(date, DateFormatUse.Text);
         DrainReachability();
-        return DateToString!;
+        return DateTextFormatters[date];
     }
 
     internal void ReachConvertDateTimeFormat()
@@ -162,7 +170,7 @@ internal sealed partial class Compilation
     }
 
     internal static bool RuntimeDateTimeProviderConsumer(MethodInfo method) =>
-        method.DeclaringClass.FullName == "System.IConvertible" && method.Name == "ToString"
+        method.DeclaringClass.FullName == "System.IConvertible" && method.Name is "ToString" or "ToType"
         || CoreIntrinsics.IsConvertObjectToString(method);
 
     // An address or reflection invocation has no known provider at the call site.

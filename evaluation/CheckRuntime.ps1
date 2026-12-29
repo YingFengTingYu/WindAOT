@@ -16,7 +16,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','NativeUnionMarshalling','MarshalDirectives','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback','HttpLoopback',
-        'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','ConcatBoxes','DateParsing',
+        'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','CalendarFormats','DateConversions','DateChangeReach','ConvertObject','BoxedDates','ConcatBoxes','DateParsing',
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts','ValueTaskEquality',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
@@ -990,7 +990,7 @@ $results = foreach ($name in $Cases) {
         if (!$shared) { throw "$name needs the ASP.NET Core 11.0 shared framework." }
         $conversion += @('-r', $shared[0].Path)
     }
-    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','CalendarFormats','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots','ConstructorFlow',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -1079,7 +1079,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','CalendarFormats','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -1158,6 +1158,15 @@ $results = foreach ($name in $Cases) {
                 $expected += "System.Number::Format$type"
                 if (@($actual | Where-Object { $_ -eq "System.Number::TryFormat$type" }).Count -lt 2) {
                     throw "Missing CoreLib UTF-16 or UTF-8 formatter for $type."
+                }
+            }
+        } elseif ($name -eq 'CalendarFormats') {
+            $expected = @('System.DateOnly::ToString', 'System.TimeOnly::ToString',
+                'System.DateTimeOffset::ToString', 'System.DateTimeFormat::Format')
+            $code = [IO.File]::ReadAllText("$dir/project/generated/generated.cpp")
+            foreach ($kind in 'dateonly','timeonly','datetimeoffset') {
+                if (!$code.Contains("dn2cpp_$($kind)_text =")) {
+                    throw "Missing boxed $kind formatter."
                 }
             }
         } elseif ($name -eq 'BoxedDates') {
@@ -1327,6 +1336,12 @@ $results = foreach ($name in $Cases) {
             -SimpleMatch 'dn2cpp_date_to_string =')) {
         throw 'String.Concat(object) did not retain the CoreLib date formatter.'
     }
+    if ($name -eq 'DateChangeReach') {
+        $code = [IO.File]::ReadAllText("$dir/project/generated/generated.cpp")
+        if (!$code.Contains('dn2cpp_date_to_string =') -or !$code.Contains('dn2cpp_set_format_provider_dispatch(')) {
+            throw 'ChangeType did not retain the date formatter and format provider slot.'
+        }
+    }
     $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
@@ -1425,8 +1440,8 @@ $results = foreach ($name in $Cases) {
             $managedOptions += $imageRoot
             $options += $exe, $imageRoot, $imageRoot
         }
-        # ConcatBoxes uses only its exit status. Console would add formatting roots.
-        $silent = $name -eq 'ConcatBoxes'
+        # Console would introduce unrelated formatting roots into these probes.
+        $silent = $name -in 'ConcatBoxes','DateChangeReach'
         $expected = Invoke-Probe "$dir/$mode-managed" dotnet $managedOptions $status $imageRoot -Silent:$silent
         for ($i=1; $i -le $Repeat; ++$i) {
             $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status $imageRoot -Silent:$silent
