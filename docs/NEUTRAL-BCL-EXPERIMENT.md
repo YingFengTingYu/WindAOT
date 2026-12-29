@@ -35,4 +35,34 @@ The current prototype deliberately does **not** establish Windows/Unix sharing o
 
 A static count on the pinned tag found 7 target-width preprocessor condition lines in IntPtr.cs, 8 in UIntPtr.cs, one endian condition in BitConverter.cs and 31 OS/target condition lines in OperatingSystem.cs. The shared project-items XML has 2,137 Compile Include entries; 515 have an entry or enclosing group condition mentioning one of the scanned OS/platform/architecture/runtime-flavor properties, of which 38 explicitly mention the Mono/CoreCLR/NativeAOT feature flags. These are source-selection hints (not counts of distinct APIs, files requiring modification, or actual target differences). They justify beginning with a mechanical inventory and a narrow intrinsic/PAL boundary instead of editing every API by hand.
 
-The initial native x64 run built from the same one-time source export as the upcoming x86 and s390x runs. It matched CoreCLR on all eight output lines (width 8, storage 8, little endian true, Linux, record size 24, value offset 8, overflow false, positive process id). The PE inputs and every generated source file were unchanged after compilation. Cross-architecture results are pending; they are necessary before concluding the narrow neutral-IL prototype works across widths and byte orders.
+## Verified Linux matrix (2026-12-30)
+
+The cloud experiment was repeated from the pinned branch commits using .NET SDK 11.0.101/runtime 11.0.1 and WindAOT [f802ecf](https://github.com/YingFengTingYu/WindAOT/tree/f802ecf0bcb36d9cf5b4e596446a3e685e7e3e3c). The same two managed DLLs were exported **once** with `--target auto --invariant-globalization true --portable-http`; the single C++ source tree was built with GC enabled for three actual glibc ELF targets. Optional curl/compression libraries were off; ILDiet was enabled, but removed zero types and methods for this tiny fixture. This was not a test of opposite-OS import pruning.
+
+| Observed result | x86 | x64 | s390x |
+|---|---:|---:|---:|
+| ELF | 32-bit LSB i386 | 64-bit LSB x86-64 | 64-bit MSB S/390 |
+| Pointer and native-word storage width | 4 | 8 | 8 |
+| Little endian | true | true | false |
+| OS | Linux | Linux | Linux |
+| Sequential record size | 12 | 24 | 24 |
+| Native-word field offset | 4 | 8 | 8 |
+| Checked conversion of Int64.MaxValue to nint overflows | true | false | false |
+| Native process ID positive | true | true | true |
+| Exit | 0 | 0 | 0 |
+
+Native x64 used GCC 14.2/glibc 2.41; x86 and s390x used matching Bootlin GCC 13.3/glibc 2.39 cross toolchains and QEMU 10.0.13. All eight x64 lines also matched the CoreCLR run.
+
+Both input DLL SHA-256 hashes and all 1,384 files in the exported source/runtime tree were unchanged after every target compilation. The three executables had different image hashes and the expected actual ELF class and byte order. Exact hashes, output and toolchain details are recorded in [verified-linux-matrix.json](../evaluation/NeutralBclPrototype/verified-linux-matrix.json).
+
+**Conclusion:** Native-width CLI operations, target-selected byte order, checked arithmetic, sequential record layout and an injected native-call adapter can behave correctly on 32-bit, 64-bit and big-endian targets from byte-identical managed inputs and a single C++ source export. This is a real but narrow proof of the feasibility of shared implementation IL. It used WindAOT's existing x64 CoreLib corrections; it does not show that the entire original x64 CoreLib is neutral, that every BCL method is correct, or that Windows/Unix differences have been solved.
+
+## Next discriminator and staging recommendation
+
+Microsoft's [shared CoreLib design notes](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/README.md) describe sharing much of the source across CoreCLR, Mono and NativeAOT while supplying runtime-specific whole-file and partial-class implementations. This is a practical upstream precedent for keeping one source baseline and narrow adapters instead of demanding a universal precompiled DLL. For WindAOT, the next staged experiment should:
+
+1. Keep the shared prototype Core DLL byte-identical. Supply separate thin Linux `getpid` and Windows `GetCurrentProcessId` adapters, with matching native signatures and normalized results.
+2. Build using the correct target framework/runtime implementation on each OS first. Test trimmed and untrimmed paths, inspect the generated/native import sets, and check that the opposite OS import is absent or deliberately isolated in an unselected adapter. A deliberately unavailable **inactive** import in the tiny test fixture can reveal if target facts are evaluated before reachability; it must never be invoked.
+3. Refactor a small upstream source slice (native integer conversion/range checking, then file read/seek) against the explicit target/PAL contract, comparing tests on each target. Do not replace the entire BCL with hand-written implementations, conflate architecture with OS, or turn runtime API availability into a compile-time assumption solely because of the minimum OS version.
+
+No Windows execution, OS-crossing BCL comparison, or broad upstream source port is claimed in this branch yet.

@@ -1,0 +1,107 @@
+{
+  "date": "2026-12-30 (UTC+08:00)",
+  "prototypeCommit": "0ec504d686e889cbaf5aa41c674014af937b57b4",
+  "windAotCommit": "f802ecf0bcb36d9cf5b4e596446a3e685e7e3e3c",
+  "sdk": "11.0.101",
+  "framework": "11.0.1 (Linux x64 implementation assemblies)",
+  "exportArguments": [
+    "--target",
+    "auto",
+    "--invariant-globalization",
+    "true",
+    "--portable-http"
+  ],
+  "gcEnabled": true,
+  "optionalCompressionAndCurlDisabled": true,
+  "inputSha256": {
+    "NeutralBcl.Core.dll": "346032030c2d0567a06fa27a07b061c3d6619d01c231a8b5096b8892846fc002",
+    "NeutralBcl.Probe.dll": "2782ff4c925564750ef50f30ca48e50f97b88b49bef938aa1da6724cc6d7dd21"
+  },
+  "exportManifestSha256": "de63464510ec641fb69c743a91818f0e3d0049c4e54e6c6250c70ec2c6e8e78e",
+  "fullExportChecksumListSha256": "db131d83b86513b0bef0c7d9c764279d76cdee375b01c3ecd886525a362def18",
+  "exportFilesChecked": 1384,
+  "coreclrBaseline": {
+    "width": "8",
+    "storage": "8",
+    "little": "True",
+    "os": "linux",
+    "recordSize": "24",
+    "valueOffset": "8",
+    "overflow": "False",
+    "pid": "True"
+  },
+  "targets": {
+    "x86": {
+      "compiler": "Bootlin i686 GCC 13.3.0",
+      "glibc": "2.39",
+      "execution": "QEMU i386 10.0.13",
+      "elf": {
+        "Class": "ELF32",
+        "Data": "2's complement, little endian",
+        "Machine": "Intel 80386"
+      },
+      "nativeSha256": "3ff0d0db0e15e6b10dbf8b9dd5e5f7784cbec7c5288dd2524d6588403456f277",
+      "exitCode": 0,
+      "stdout": {
+        "width": "4",
+        "storage": "4",
+        "little": "True",
+        "os": "linux",
+        "recordSize": "12",
+        "valueOffset": "4",
+        "overflow": "True",
+        "pid": "True"
+      },
+      "inputChecksumsUnchanged": true,
+      "exportChecksumsUnchanged": true
+    },
+    "x64": {
+      "compiler": "GCC 14.2.0",
+      "glibc": "2.41",
+      "execution": "native",
+      "elf": {
+        "Class": "ELF64",
+        "Data": "2's complement, little endian",
+        "Machine": "Advanced Micro Devices X86-64"
+      },
+      "nativeSha256": "52c60e448db2dd831a9beeb26e7d064f993403ccecf69503fbe9c4a6c9e334a6",
+      "exitCode": 0,
+      "stdout": {
+        "width": "8",
+        "storage": "8",
+        "little": "True",
+        "os": "linux",
+        "recordSize": "24",
+        "valueOffset": "8",
+        "overflow": "False",
+        "pid": "True"
+      },
+      "inputChecksumsUnchanged": true,
+      "exportChecksumsUnchanged": true
+    },
+    "s390x": {
+      "compiler": "Bootlin s390x-z13 GCC 13.3.0",
+      "glibc": "2.39",
+      "execution": "QEMU s390x 10.0.13",
+      "elf": {
+        "Class": "ELF64",
+        "Data": "2's complement, big endian",
+        "Machine": "IBM S/390"
+      },
+      "nativeSha256": "2b7c58327d1d6505724e5e291f10f6ab52773f18a6b411cb0c4832ecbf9185a7",
+      "exitCode": 0,
+      "stdout": {
+        "width": "8",
+        "storage": "8",
+        "little": "False",
+        "os": "linux",
+        "recordSize": "24",
+        "valueOffset": "8",
+        "overflow": "False",
+        "pid": "True"
+      },
+      "inputChecksumsUnchanged": true,
+      "exportChecksumsUnchanged": true
+    }
+  }
+}
