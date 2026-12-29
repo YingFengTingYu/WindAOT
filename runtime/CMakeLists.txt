@@ -1188,7 +1188,7 @@ else()
         # see the Highway-backed ops and the vendored headers too. The optional -march
         # rides as an INTERFACE compile option so the app build inherits the same ISA.
         target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_USE_HIGHWAY)
-        target_include_directories(dn2cpp_runtime PUBLIC "${DN2CPP_ROOT}/third_party/highway")
+        target_include_directories(dn2cpp_runtime SYSTEM PUBLIC "${DN2CPP_ROOT}/third_party/highway")
         if(DN2CPP_HIGHWAY_ARCH)
             separate_arguments(_hwy_arch NATIVE_COMMAND "${DN2CPP_HIGHWAY_ARCH}")
             target_compile_options(dn2cpp_runtime PUBLIC ${_hwy_arch})
