@@ -43,3 +43,22 @@ with size at offset 56. The main check uses the target kernel header, verifies b
 at compile time, and compares the descriptor and path results including timestamps.
 Android 8.1 Bionic also translates the N64 kernel result into public fields. [AOSP stat bridge](https://github.com/aosp-mirror/platform_bionic/blob/android-8.1.0_r1/libc/arch-mips64/bionic/stat.cpp)
 The NDK's shared libc is a link stub. The observed static failure does not establish device behavior.
+
+## Optional collector probe
+
+Use a second output directory to exercise the vendored Unity BDWGC with its original C sources.
+
+```powershell
+python -B evaluation/AndroidHistorical/check.py build --gc --ndk $env:ANDROID_NDK_HOME --out D:/qa/history-gc
+```
+
+```sh
+python3 -B evaluation/AndroidHistorical/check.py run --out /mnt/d/qa/history-gc
+```
+
+The runner reads the build manifest and checks full and incremental collection three times each.
+A registered C++ worker holds a stack reference through collection. The test verifies thread-local
+allocation accounting, weak clearing, finalization of referenced data and removal of an explicit
+native root. It uses the collector's existing compatibility switches for unified headers, legacy
+ARM signal handling and MIPS64 register spills. The separate `--stat` check requires the standard
+probe. These native tests do not establish managed framework, runtime or device support.

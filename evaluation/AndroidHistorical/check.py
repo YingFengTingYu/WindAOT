@@ -38,7 +38,7 @@ def save(path, data):
         f.write("\n")
 
 
-def build(ndk, out):
+def build(ndk, out, gc=False):
     version = (ndk / "source.properties").read_text().strip()
     require("16.1.4479499" in version, f"Expected r16b, got {version}")
     out.mkdir(parents=True)
@@ -46,8 +46,13 @@ def build(ndk, out):
     clang = ndk / "toolchains/llvm/prebuilt" / host / "bin" / ("clang.exe" if os.name == "nt" else "clang")
     stl = ndk / "sources/cxx-stl"
     headers = ndk / "sysroot/usr/include"
+    sources = ("collector.cpp",) if gc else ("probe.cpp", "main.cpp", "stat_n64.cpp")
     info = {"ndk": version, "compiler": subprocess.check_output([clang, "--version"], text=True),
-            "inputs": {s: digest(HERE / s) for s in ("probe.cpp", "main.cpp", "stat_n64.cpp")}, "targets": {}}
+            "inputs": {s: digest(HERE / s) for s in sources}, "targets": {}}
+    if gc:
+        vendor = HERE.parents[1] / "third_party/bdwgc"
+        info["collector"] = {p.relative_to(vendor).as_posix(): digest(p)
+                             for p in sorted(vendor.rglob("*")) if p.suffix in (".c", ".h")}
     for abi, (triple, gcc, api, flags, _, _, _, _) in ABIS.items():
         work = out / abi
         work.mkdir()
@@ -66,14 +71,35 @@ def build(ndk, out):
         cxx = stl / ("gnu-libstdc++/4.9" if arm else "llvm-libc++")
         libs = cxx / "libs" / abi
         other = libs / "include" if arm else stl / "llvm-libc++abi/include"
-        objects = ["probe", "stat_n64"] if abi == "mips64" else ["probe"]
-        for name in [*objects, "main"]:
+        sysheaders = ["--sysroot=" + str(ndk / "sysroot"), "-D__ANDROID_API__=" + str(api)]
+        options = []
+        if gc:
+            # Use the original amalgamation and the runtime's threaded settings.
+            options = ["-DGC_THREADS", "-DTHREAD_LOCAL_ALLOC", "-I", vendor / "include"]
+            # Unified link.h already declares link_map and r_debug. MIPS64
+            # needs compiler register spills due to r16b's setjmp ABI.
+            compat = ["-DGC_DONT_DEFINE_LINK_MAP"] if api < 21 else []
+            if arm:
+                compat.append("-DNO_SIGNALS_UNBLOCK_IN_MAIN")
+            if abi == "mips64":
+                compat.append("-DHAVE_BUILTIN_UNWIND_INIT")
+            invoke("-std=gnu11", "-O2", "-fPIC", "-femulated-tls", "-fstack-protector-strong",
+                   "-fdata-sections", "-ffunction-sections", "-fvisibility=hidden",
+                   "-DGC_BUILTIN_ATOMIC", "-DNO_EXECUTE_PERMISSION", "-DUSE_SPIN_LOCK",
+                   "-DUSE_COMPILER_TLS", "-DANDROID", *options, *compat,
+                   *sysheaders,
+                   "-isystem", headers / triple, "-c", vendor / "extra/gc.c", "-o", "gc.o")
+            objects, cpp, startup = ["gc", "collector"], ["collector"], []
+        else:
+            objects = ["probe", "stat_n64"] if abi == "mips64" else ["probe"]
+            cpp, startup = [*objects, "main"], ["main.o"]
+        for name in cpp:
             invoke("-std=c++11", "-O2", "-fPIC", "-fexceptions", "-femulated-tls",
                    "-pedantic-errors", "-Wall", "-Wextra", "-Werror",
-                   "--sysroot=" + str(ndk / "sysroot"), "-D__ANDROID_API__=" + str(api),
+                   *sysheaders,
                    "-nostdinc++", "-isystem", cxx / "include", "-isystem", other,
                    "-isystem", ndk / "sources/android/support/include", "-isystem", headers / triple,
-                   "-c", HERE / (name + ".cpp"), "-o", name + ".o")
+                   *options, "-c", HERE / (name + ".cpp"), "-o", name + ".o")
 
         sysroot = ndk / "platforms" / f"android-{api}" / ("arch-arm" if arm else "arch-" + abi)
         runtime = ["-lgnustl_static"] if arm else ["-lc++_static", "-lc++abi", "-landroid_support"]
@@ -83,7 +109,8 @@ def build(ndk, out):
         if abi == "mips":
             common.insert(0, "-L" + str(toolchain / "lib/gcc/mips64el-linux-android/4.9.x/32/mips-r1"))
 
-        (work / "exports.map").write_text("{ global: historical_probe; local: *; };\n", encoding="ascii")
+        entry = "historical_gc_probe" if gc else "historical_probe"
+        (work / "exports.map").write_text("{ global: " + entry + "; local: *; };\n", encoding="ascii")
         dso = []
         if arm:
             # Gold imports the v7 attributes of the shared platform stubs.
@@ -92,13 +119,13 @@ def build(ndk, out):
         invoke("-shared", "-Wl,-soname,libhistorical.so,--version-script,exports.map", *common,
                *dso, "-ldl", "-o", "libhistorical.so")
         static_unwind = [] if arm else ["-Wl,--eh-frame-hdr"]
-        invoke("-static", "main.o", *common, *static_unwind, "-o", "probe")
+        invoke("-static", *startup, *common, *static_unwind, "-o", "probe")
         info["targets"][abi] = {"commands": commands, "files": {
             name: digest(work / name) for name in ("probe", "libhistorical.so")}}
     save(out / "build.json", info)
 
 
-def inspect(path, machine, ptr, shared):
+def inspect(path, machine, ptr, shared, gc=False):
     with path.open("rb") as f:
         header = f.read(64)
     require(header[:6] == b"\x7fELF" + bytes((ptr // 4, 1)), f"Bad ELF class or byte order in {path}")
@@ -114,7 +141,8 @@ def inspect(path, machine, ptr, shared):
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", output)
     if shared:
         require("libc.so" in needed and set(needed) <= {"libc.so", "libm.so", "libdl.so"}, str(needed))
-        require(re.search(r"GLOBAL\s+DEFAULT\s+\d+\s+historical_probe\b", output),
+        entry = "historical_gc_probe" if gc else "historical_probe"
+        require(re.search(rf"GLOBAL\s+DEFAULT\s+\d+\s+{entry}\b", output),
                 f"Missing Bionic import or entry point in {path}")
     else:
         require(not needed and "INTERP" not in output, f"Dynamic dependency in {path}")
@@ -123,8 +151,22 @@ def inspect(path, machine, ptr, shared):
                            if "Tag_CPU_arch:" in line or "FP ABI:" in line or "ISA:" in line]}
 
 
+def run_three(work, command, statuses=(0,)):
+    previous = None
+    for _ in range(3):
+        p = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        require(p.returncode in statuses and not p.stderr, f"{work.name} exited {p.returncode}: {p.stderr} {p.stdout}")
+        result = (p.returncode, p.stdout)
+        require(previous is None or previous == result, f"Unstable output on {work.name}")
+        previous = result
+    return previous
+
+
 def run(qemu_dir, out, check_stat):
     build_info = json.loads((out / "build.json").read_text())
+    gc = "collector" in build_info
+    if gc and check_stat:
+        raise SystemExit("--stat requires the standard ABI probe")
     report = {"host": platform.platform(), "checkStat": check_stat, "tests": {}}
     failed = []
     for abi, (_, _, api, _, emu, cpu, machine, ptr) in ABIS.items():
@@ -133,28 +175,31 @@ def run(qemu_dir, out, check_stat):
         test = {"cpu": cpu, "qemu": subprocess.check_output([emulator, "--version"], text=True).splitlines()[0]}
         for name in ("probe", "libhistorical.so"):
             require(digest(work / name) == build_info["targets"][abi]["files"][name], f"Changed {name}")
-            test[name] = inspect(work / name, machine, ptr, name.endswith(".so"))
+            test[name] = inspect(work / name, machine, ptr, name.endswith(".so"), gc)
         command = [emulator, "-cpu", cpu, "-U", "LD_LIBRARY_PATH", "./probe"]
+        if gc:
+            for mode, flags in (("full", []), ("incremental", ["--incremental"])):
+                expected = f"PASS gc {mode} ptr={ptr} thread tls weak roots finalized=48+1+1\n"
+                _, output = run_three(work, command + flags)
+                require(output == expected, f"{abi} {mode}: {output}")
+                print(abi, output, end="")
+                test[mode] = {"runs": 3, "output": output.splitlines()}
+            report["tests"][abi] = test
+            continue
         if check_stat:
             command.append("--stat")
-        output = None
-        for _ in range(3):
-            p = subprocess.run(command, cwd=work, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
-            require((p.returncode == 0 or check_stat and p.returncode == 2) and not p.stderr,
-                    f"{abi} exited {p.returncode}: {p.stderr} {p.stdout}")
-            require(("FAIL fstat" in p.stdout) == (p.returncode == 2), "Unexpected probe result")
-            require(output is None or output == p.stdout, f"Unstable output on {abi}")
-            output = p.stdout
+        status, output = run_three(work, command, (0, 2) if check_stat else (0,))
+        require(("FAIL fstat" in output) == (status == 2), "Unexpected probe result")
         require(f"abi={abi} api={api} ptr={ptr} " in output and
                 "PASS thread stack tls exception atomics clock file seek64\n" in output, f"{abi}: {output}")
-        if p.returncode:
+        if status:
             failed.append(abi)
         elif check_stat:
             require("PASS fstat expected=2 observed=2" in output, f"{abi}: fstat was not checked")
         elif abi == "mips64":
             require("PASS N64 fstat newfstatat EBADF" in output, "N64 kernel layout was not checked")
         print(output, end="")
-        report["tests"][abi] = {**test, "runs": 3, "status": p.returncode, "output": output.splitlines()}
+        report["tests"][abi] = {**test, "runs": 3, "status": status, "output": output.splitlines()}
     if check_stat:
         report["failedFstat"] = failed
     save(out / ("stat.json" if check_stat else "report.json"), report)
@@ -170,11 +215,12 @@ if __name__ == "__main__":
         task.add_argument("--out", type=Path, required=True)
         if mode == "build":
             task.add_argument("--ndk", type=Path, required=True)
+            task.add_argument("--gc", action="store_true", help="build the separate bundled GC probe")
         else:
             task.add_argument("--qemu-dir", type=Path, default=Path("/usr/bin"))
             task.add_argument("--stat", action="store_true", help="separately test Bionic fstat without conversion")
     args = parser.parse_args()
     if args.mode == "build":
-        build(args.ndk.resolve(), args.out.resolve())
+        build(args.ndk.resolve(), args.out.resolve(), args.gc)
     else:
         run(args.qemu_dir.resolve(), args.out.resolve(), args.stat)
