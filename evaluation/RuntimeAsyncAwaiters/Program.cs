@@ -137,6 +137,7 @@ static class Program
 
     static void Main()
     {
+        TaskResults.Run();
         var gate = new Gate(false, Failure.None);
         int value = AwaitInline(gate).AsTask().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
         Check(value == 19 && gate.Checks == 1 && gate.Safe == 1 && gate.Results == 1, "inline registration");

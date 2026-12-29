@@ -448,6 +448,8 @@ Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重
 
 .NET 11 的运行时异步方法通过 `INotifyCompletion.OnCompleted` 或 `ICriticalNotifyCompletion.UnsafeOnCompleted` 注册延续。编译器按接口槽解析目标，保留派生类重写和显式接口实现。值类型使用默认接口方法时需要装箱。[`RuntimeAsyncAwaiters`](../evaluation/RuntimeAsyncAwaiters/Program.cs) 覆盖同步完成、挂起、内联恢复、异常和执行上下文恢复。
 
+读取 `Task<T>` 和 `ValueTask<T>` 的结果时，原生任务槽本身不带 `T` 的 C++ 类型信息。编译器会为读取结果时实际用到的类型补齐声明或值类型布局。[`TaskResults`](../evaluation/RuntimeAsyncAwaiters/TaskResults.cs) 验证提供方无法返回结果时，三种读取路径仍能编译并传递异常。
+
 ### 同步上下文与任务延续
 
 `TaskScheduler.FromCurrentSynchronizationContext()` 通过 CoreLib 创建绑定当前同步上下文的调度器。没有可用上下文时抛出 `InvalidOperationException`。跨线程提交的任务调用目标上下文的 `Post`，同一上下文内可按调度器规则直接执行。`SchedulerContexts` 验证实际执行线程、调度器身份和对应的 CoreLib 方法体。
@@ -465,6 +467,8 @@ Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重
 ### 插值字符串和字段引用
 
 `DefaultInterpolatedStringHandler` 使用 CoreLib 的字段布局和方法体。`string.Create` 的两个处理器重载也使用原始 IL。传入的栈缓冲区、扩容时租借的数组和当前写入位置由同一份处理器状态管理。`UnsafeAccessor` 对结构体实例字段要求按引用传入接收者，并校验字段类型。`Accessors` 覆盖字段别名、缓冲区扩容、数组归还、自定义格式化和普通插值混用。
+
+ILDiet 和转译器共用 [`UnsafeAccessor` 方法签名匹配规则](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.compilerservices.unsafeaccessorattribute?view=net-11.0#remarks)。对受支持的方法，先按返回值和参数类型匹配，出现多个候选时再精确比较 `modreq` 与 `modopt`。这使源生成的访问器能定位带 `IsExternalInit` 修饰符的 [`init` 属性](../evaluation/Accessors/InitAccessors.cs)。无法唯一确定可执行目标时，当前工具在编译期报告不支持，尚未模拟运行时的 `AmbiguousMatchException`。
 
 热更新布局策略版本已升至 21。请同时重新生成宿主和更新包，以保持处理器布局一致。
 
@@ -491,6 +495,8 @@ Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重
 `CancellationTokenRegistration.DisposeAsync` 和装箱后的 `IAsyncDisposable.DisposeAsync` 可以撤销尚未启动的回调。若另一线程正在执行该回调，释放操作返回未完成的 `ValueTask`。回调退出时统一完成等待任务，等待期间不占用线程池线程。`CancellationDisposeAsync` 覆盖回调重入、多个释放者、跨线程 `Send`、异常及回调退出与登记等待的竞争。
 
 `CancellationToken.WaitHandle` 按需创建手动重置事件。首次请求取消时，`CancelAsync` 先更新令牌并发出信号，再把待执行的回调交给线程池。没有回调或已经请求过取消时返回缓存的已完成任务。尚未领取的回调仍然可以注销。对执行中的回调，其他线程上的 `Dispose` 会等待回调结束。回调中的异常由返回的任务报告。可用 `CancellationEvents`、`CancellationSend` 和 `CancellationSendRace` 核对时序、异常和同步上下文。
+
+[`CancellationTokenSource.TryReset()`](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/CancellationTokenSource.cs) 供独占该对象且上一轮操作已结束的调用方复用。成功后旧令牌仍指向同一取消源，之前注册的回调不再接收后续取消通知。已经请求取消时返回 `false`，已释放时抛出 `ObjectDisposedException`。[`CancellationEvents`](../evaluation/CancellationEvents/Reset.cs) 覆盖系统计时器、关联令牌以及通过基类或 `IDisposable` 调用派生类的 `Dispose(bool)`。
 
 `SemaphoreSlim`、`ManualResetEventSlim` 和 `CountdownEvent` 使用目标框架提供的托管类型和方法。异步等待者、信号量许可、超时与取消的顺序由原始 IL 决定。底层的 `Lock` 与 `Monitor` 即使作用在同一个对象上，也分别维护所有权和等待队列。等待后会重新取得锁并恢复递归深度。运行时的争用计数记录首次获取失败后进入等待路径的次数。
 

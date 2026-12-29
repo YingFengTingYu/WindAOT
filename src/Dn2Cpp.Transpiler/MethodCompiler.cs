@@ -561,13 +561,13 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// naming for the named-struct backstop.</summary>
     private void NoteDispatchSignatureTypes(MethodInfo callee)
     {
-        NoteDispatchSignatureType(TypeDesc.MakeClass(callee.DeclaringClass));
-        NoteDispatchSignatureType(callee.Signature.ReturnType);
+        NoteSignatureLayout(TypeDesc.MakeClass(callee.DeclaringClass));
+        NoteSignatureLayout(callee.Signature.ReturnType);
         foreach (var p in callee.Signature.ParameterTypes)
-            NoteDispatchSignatureType(p);
+            NoteSignatureLayout(p);
     }
 
-    private void NoteDispatchSignatureType(TypeDesc t)
+    private void NoteSignatureLayout(TypeDesc t)
     {
         while (t is { Element: { } el, Kind: TypeKind.ByRef or TypeKind.Pointer })
             t = el;

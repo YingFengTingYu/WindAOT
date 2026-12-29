@@ -990,16 +990,22 @@ internal sealed partial class MethodCompiler
     private void PushTaskResult(string taskExpr, TypeDesc t)
     {
         var k = CppTypes.KindOf(t);
+        string cppType = CppTypes.Of(t);
+        // Task<T> and ValueTask<T> use the same native task slot for every T.
+        // The result cast can be the only C++ use of T, even when an interface
+        // call has no reachable implementation that actually returns a value.
+        if (cppType.StartsWith("t_", StringComparison.Ordinal))
+            NoteSignatureLayout(t);
         string expr = k switch
         {
             StackKind.I4 => $"(int32_t)({taskExpr}->result)",
             StackKind.I8 => $"(int64_t)({taskExpr}->result)",
             StackKind.R8 => $"dn2cpp_bits_r8({taskExpr}->result)", // narrows to float for Task<float>
-            StackKind.Ref => $"({CppTypes.Of(t)})(uintptr_t)({taskExpr}->result)",
-            StackKind.Struct => $"dn2cpp_task_struct_result<{CppTypes.Of(t)}>({taskExpr}->result)",
+            StackKind.Ref => $"({cppType})(uintptr_t)({taskExpr}->result)",
+            StackKind.Struct => $"dn2cpp_task_struct_result<{cppType}>({taskExpr}->result)",
             _ => throw new NotSupportedException(
                 $"async Task<{t}>.Result of kind {k} is not supported yet"),
         };
-        Push(k, CppTypes.Of(t), expr);
+        Push(k, cppType, expr);
     }
 }
