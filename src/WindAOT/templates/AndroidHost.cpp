@@ -43,7 +43,9 @@ bool readString(JNIEnv* env, jstring value, jmethodID getBytes, std::string& res
 }
 
 struct Directory {
-    const int fd = open(".", O_DIRECTORY | O_CLOEXEC | O_RDONLY);
+    // An Android app starts in "/" and can traverse it but SELinux
+    // disallows reading the directory. fchdir only needs a path handle.
+    const int fd = open(".", O_DIRECTORY | O_CLOEXEC | O_PATH);
     ~Directory() { if (fd >= 0) { fchdir(fd); close(fd); } }
 };
 }
@@ -126,7 +128,8 @@ extern "C" JNIEXPORT jint JNICALL Java_org_windaot_host_MainActivity_nativeMain(
         for (auto& s : strings) argv.push_back(&s[0]);
         argv.push_back(nullptr);
         Directory restore;
-        if (restore.fd < 0 || chdir(cwd.c_str()) != 0) return fail(env, "Cannot open app files directory");
+        if (restore.fd < 0) return fail(env, "Cannot save initial working directory");
+        if (chdir(cwd.c_str()) != 0) return fail(env, "Cannot enter app files directory");
         vm.store(current, std::memory_order_release);
         return windaot_main(count + 1, argv.data());
     }
