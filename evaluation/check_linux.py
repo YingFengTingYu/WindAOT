@@ -135,7 +135,8 @@ PROBE_REFERENCES = {
 }
 SERVICE_CONSTRUCTORS = {
     "ServiceProjection": {f"Item`1[{argument}]" for argument in (
-        "Named", "Inherited", "TruePath", "FalsePath", "First", "Second", "Reversed", "MixedCase", "Specific")},
+        "Named", "Inherited", "TruePath", "FalsePath", "First", "Second", "Reversed", "MixedCase", "Specific",
+        "Exact", "Generic", "Local", "Hidden", "Lifted", "Ordinal", "Folded", "Nested")},
     "ServiceRequests": {
         "Consumer`1[First]", "Item`1[First]", "Other`1[Second]", "Tag`1[Third]",
         "Item`1[Fourth]", "Tag`1[Fifth]", "Item`1[Sixth]", "Item`1[Seventh]",

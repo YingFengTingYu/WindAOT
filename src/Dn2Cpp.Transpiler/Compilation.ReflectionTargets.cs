@@ -4030,6 +4030,10 @@ internal sealed partial class Compilation
         bool prefix = false;
         if (name is not null)
             name = ReflectionLookupRules.LookupName(name, allowPrefix, out prefix);
+        // NativeAOT's QualifiesBasedOnParameterCount checks exact types
+        // before DefaultBinder.SelectMethod, except for InvokeMethod.
+        bool exact = kind == LookupMemberKind.Method
+            && ((BindingFlags)flags & (BindingFlags.ExactBinding | BindingFlags.InvokeMethod)) == BindingFlags.ExactBinding;
         var seenSlots = new HashSet<int>();
         var overridden = new HashSet<string>(StringComparer.Ordinal);
         var seenNames = new HashSet<string>(StringComparer.Ordinal);
@@ -4058,7 +4062,7 @@ internal sealed partial class Compilation
                         continue;
                     if (arity >= 0 && GenericParameterCount(method) != arity)
                         continue;
-                    if (types is not null && !MayBindParameters(method, types))
+                    if (types is not null && !MayBindParameters(method, types, exact))
                         continue;
                     if (accessedMembers == AccessedMembers.None && method.IsVirtual && method.VtableSlot >= 0 && !c.IsInterface && !seenSlots.Add(method.VtableSlot))
                         continue;
@@ -4327,30 +4331,36 @@ internal sealed partial class Compilation
         foreach (var tuple in tuples)
         {
             var candidates = new List<MethodInfo>();
+            HashSet<MethodInfo>? uncertain = null;
             foreach (var e in selected)
             {
-                if (e.Method is not { } method || ReflectionSignature(method).ParameterTypes.Length != tuple.Length)
-                    continue;
+                if (e.Method is not { } method) continue;
+                var parameters = ReflectionSignature(method).ParameterTypes;
+                if (parameters.Length != tuple.Length) continue;
                 bool? binds = true;
                 for (int i = 0; i < tuple.Length; i++)
                 {
-                    bool? one = BinderMatches(ReflectionSignature(method).ParameterTypes[i], tuple[i]);
+                    bool? one = BinderMatches(parameters[i], tuple[i]);
                     if (one == false)
                     {
                         binds = false;
                         break;
                     }
                     if (one is null)
+                    {
+                        if (!BinderDecides(parameters[i]) || !BinderDecides(tuple[i])) return;
                         binds = null;
+                    }
                 }
-                if (binds is null)
-                    return;
-                if (binds == true)
-                    candidates.Add(method);
+                // For different closed forms of a generic type, assignability
+                // can be uncertain even when a definite match is strictly
+                // better than every possible rival. Never pick a maybe-match.
+                if (binds is null) (uncertain ??= new()).Add(method);
+                if (binds != false) candidates.Add(method);
             }
             if (candidates.Count == 0)
                 continue;
-            if (MostSpecificMethod(candidates, tuple) is not { } chosen)
+            if (MostSpecificMethod(candidates, tuple) is not { } chosen || uncertain?.Contains(chosen) == true)
                 return;
             keep.Add(chosen);
         }
@@ -4589,8 +4599,8 @@ internal sealed partial class Compilation
     /// alternative of a <c>Type[]</c> operand. It expands neither params arrays nor optional
     /// parameters, so the count is exact. An alternative of unknown length, and an element
     /// not known to be a type, admit any parameter.</summary>
-    private bool MayBindParameters(MethodInfo method, RResolved types) =>
-        !BindsByArity(types) || MayBindTypes(ReflectionSignature(method).ParameterTypes, types);
+    private bool MayBindParameters(MethodInfo method, RResolved types, bool exact = false) =>
+        !BindsByArity(types) || MayBindTypes(ReflectionSignature(method).ParameterTypes, types, exact);
 
     /// <summary>Whether every alternative of a <c>Type[]</c> operand is null or an array of
     /// known length, so the binder's count and element tests decide.</summary>
@@ -4606,7 +4616,7 @@ internal sealed partial class Compilation
 
     /// <summary><see cref="MayBindParameters"/> over a parameter list: a method's, or a
     /// property's index parameters.</summary>
-    private bool MayBindTypes(ImmutableArray<TypeDesc> parameters, RResolved types)
+    private bool MayBindTypes(ImmutableArray<TypeDesc> parameters, RResolved types, bool exact = false)
     {
         if (!BindsByArity(types))
             return true;
@@ -4617,7 +4627,7 @@ internal sealed partial class Compilation
             bool admits = true;
             for (int i = 0; admits && i < parameters.Length; i++)
                 admits = e.Elements is not { } elements || i >= elements.Length
-                    || ElementMayBind(parameters[i], elements[i]);
+                    || ElementMayBind(parameters[i], elements[i], exact);
             if (admits)
                 return true;
         }
@@ -4626,13 +4636,18 @@ internal sealed partial class Compilation
 
     /// <summary>Whether a <c>Type[]</c> element may select <paramref name="parameter"/>: one
     /// of its types does, or it may be something other than a known type.</summary>
-    private bool ElementMayBind(TypeDesc parameter, RResolved element)
+    private bool ElementMayBind(TypeDesc parameter, RResolved element, bool exact)
     {
         if (element.Unknown is not null || element.Items.Count == 0)
             return true;
         foreach (var e in element.Items)
-            if (e.Kind != REntityKind.Type || e.Type is not { } type || BinderAdmits(parameter, type))
+        {
+            if (e.Kind != REntityKind.Type || e.Type is not { } type)
                 return true;
+            bool requireIdentity = exact && BinderDecides(parameter) && BinderDecides(type);
+            if (requireIdentity ? BinderSame(parameter, type) : BinderAdmits(parameter, type))
+                return true;
+        }
         return false;
     }
 

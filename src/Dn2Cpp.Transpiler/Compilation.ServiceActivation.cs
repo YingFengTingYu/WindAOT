@@ -152,7 +152,8 @@ internal sealed partial class Compilation
             _ => ServiceUse.None,
         };
 
-    private readonly record struct ServiceParameter(string Name, int Flags, int Index, bool Single);
+    private readonly record struct ServiceSignature(MethodInfo Method, ReflectionSummary Summary, int Types);
+    private readonly record struct ServiceParameter(string Name, int Flags, int Index, bool Single, int Arity, ServiceSignature? Signature);
     private readonly record struct ServiceDemand(ServiceUse Use, ServiceOwner? Wrapper = null, ServiceParameter? Member = null);
     private readonly HashSet<(MethodInfo Method, int Parameter, ServiceDemand Demand)> _serviceParameters = new();
     private readonly Queue<(ServiceDemand Demand, TypeParameterFlow<MethodInfo>.Input Input)> _serviceInputs = new();
@@ -175,12 +176,25 @@ internal sealed partial class Compilation
             _typeParameterFlow.Watch(method, parameter, input => _serviceInputs.Enqueue((demand, input)));
     }
 
-    // A name-only GetMethod cannot pick between two declarations on its
-    // receiver. Leave inherited or otherwise uncertain matches to the binder.
-    private static bool AmbiguousServiceMethod(ClassInfo owner, List<REntity> methods) =>
-        methods is [{ Method: { } first }, { Method: { } second }, ..]
-        && first.DeclaringClass == owner && second.DeclaringClass == owner
-        && !first.Handle.IsNil && !second.Handle.IsNil && first.Handle != second.Handle;
+    // A name-only lookup can hide an inherited method with the same
+    // signature, but cannot select between different signatures. Do not
+    // discard a request for a signature we cannot prove to be ambiguous.
+    private bool AmbiguousServiceMethod(List<REntity> methods)
+    {
+        if (methods.Count < 2 || methods[0].Method is not { } first || first.Handle.IsNil) return false;
+        var parameters = ReflectionSignature(first).ParameterTypes;
+        for (int i = 1; i < methods.Count; i++)
+        {
+            if (methods[i].Method is not { } other || other.Handle.IsNil) continue;
+            if (first.DeclaringClass == other.DeclaringClass && first.Handle != other.Handle) return true;
+            var others = ReflectionSignature(other).ParameterTypes;
+            if (parameters.Length != others.Length) return true;
+            for (int n = 0; n < parameters.Length; n++)
+                if (BinderDecides(parameters[n]) && BinderDecides(others[n]) && !BinderSame(parameters[n], others[n]))
+                    return true;
+        }
+        return false;
+    }
 
     // Project the specific method parameter consumed by a service request.
     // A Type annotation or an enumeration by itself never requests a service.
@@ -198,33 +212,53 @@ internal sealed partial class Compilation
             var candidates = summary.ValueOf(source);
             foreach (int method in candidates.Alternatives ?? [])
             {
-                int owner, name, flags;
+                int owner, name, flags, signature = -1, arity = -1;
                 bool single = terms[method].Kind == TermKind.Lookup;
                 if (terms[method] is { Kind: TermKind.Lookup, Number: (long)ReflectionOp.GetMethod,
-                        Children: [var subject, var text, var mask, < 0, < 0, < 0, < 0] })
-                    (owner, name, flags) = (subject, text, mask);
+                        Children: [var subject, var text, var mask, var types, var count, < 0, < 0] })
+                    (owner, name, flags, signature, arity) = (subject, text, mask, types, count);
                 else if (terms[method] is { Kind: TermKind.Element, Children: [var list] } && list >= 0
                     && terms[list] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetMethods,
                         Children: [var receiver, var options, var filter] })
                     (owner, name, flags) = (receiver, filter, options);
                 else continue;
-                if (owner < 0 || name < 0 || flags < 0
-                    || terms[name] is not { Kind: TermKind.Str, Text: { } literal }
-                    || terms[flags] is not { Kind: TermKind.Int, Number: ReflectionApis.PublicInstance or ReflectionApis.DefaultLookup })
+                if (owner < 0 || name < 0 || flags < 0 || terms[name] is not { Kind: TermKind.Str, Text: { } literal })
                     continue;
+                var masks = FlagAlternatives(ResolveTerm(app, flags), ReflectionApis.DefaultLookup, out bool flagsKnown);
+                if (!flagsKnown) continue;
                 // Only a single definite lookup can rule out the entire request.
                 // Retain the ordinary union if another arm can return a method.
-                if (single && value is { IsKnown: true, Count: 1 } && candidates is { IsKnown: true, Count: 1 }
+                if (single && signature < 0 && masks.Count == 1
+                    && value is { IsKnown: true, Count: 1 } && candidates is { IsKnown: true, Count: 1 }
                     && terms[owner] is { Kind: TermKind.TypeToken, Number: 0 }
-                    && ResolveTerm(app, owner) is { Unknown: null, Items: [{ Type.Class: { } known, Inherited: false }] }
+                    && ResolveTerm(app, owner) is { Unknown: null, Items: [{ Type.Class: not null, Inherited: false }] }
                     && ResolveTerm(app, method) is { Unknown: null } lookup
-                    && AmbiguousServiceMethod(known, lookup.Items))
+                    && AmbiguousServiceMethod(lookup.Items))
                     return false;
                 if (terms[owner] is not { Kind: TermKind.Set, OwnerParameters: { } origins }) continue;
-                var member = new ServiceParameter(literal, (int)terms[flags].Number, (int)slot.Number, single);
-                foreach (int position in origins)
-                    if ((AttributeParameterMembers(app.Method, position) & AccessedMembers.PublicMethods) != 0)
-                        WatchServiceInput(app.Method, position, new(ServiceUse.Resolve, Member: member));
+                ServiceSignature? operand = null;
+                if (signature >= 0)
+                {
+                    ArgumentTuples(ResolveTerm(app, signature), out bool known);
+                    if (!known) continue;
+                    operand = new(app.Method, summary, signature);
+                }
+                if (arity >= 0 && terms[arity].Kind != TermKind.Int) continue;
+                // Preserve each complete mask. Combining Instance and Static
+                // from separate alternatives can invent a lookup ambiguity.
+                foreach (int option in masks)
+                {
+                    var needed = AccessedMembers.None;
+                    if ((option & ReflectionApis.Public) != 0) needed |= AccessedMembers.PublicMethods;
+                    if ((option & ReflectionApis.NonPublic) != 0) needed |= AccessedMembers.NonPublicMethods;
+                    if (needed == AccessedMembers.None || (option & (ReflectionApis.Instance | ReflectionApis.Static)) == 0)
+                        continue;
+                    var member = new ServiceParameter(literal, option, (int)slot.Number, single,
+                        arity < 0 ? -1 : (int)terms[arity].Number, operand);
+                    foreach (int position in origins)
+                        if ((AttributeParameterMembers(app.Method, position) & needed) == needed)
+                            WatchServiceInput(app.Method, position, new(ServiceUse.Resolve, Member: member));
+                }
             }
         }
         return true;
@@ -270,9 +304,18 @@ internal sealed partial class Compilation
                 continue;
             }
             if (owner.Handle.IsNil || ContainsCanonPlaceholder(owner) || ContainsGenericVar(owner)) continue;
+            // The owner comes from the caller, but Type[] tokens belong
+            // to the original lookup and its generic context.
+            RResolved? types = null;
+            if (selected.Signature is { } signature)
+                types = ResolveTerm(new ReflectionApplication
+                {
+                    Method = signature.Method, Summary = signature.Summary,
+                    Canonical = ContextIsCanonical(signature.Method.Context),
+                }, signature.Types);
             var methods = SelectLookupMembers(owner, new TemplateLookup(LookupMemberKind.Method,
-                selected.Name, selected.Flags, null, -1, MostDerived: selected.Single));
-            if (selected.Single && AmbiguousServiceMethod(owner, methods)) continue;
+                selected.Name, selected.Flags, types, selected.Arity, MostDerived: selected.Single));
+            if (selected.Single && types is null && AmbiguousServiceMethod(methods)) continue;
             foreach (var method in methods)
             {
                 if (method.Method is not { } target) continue;

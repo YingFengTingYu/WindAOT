@@ -7,6 +7,8 @@ registrations.AddTransient(typeof(IItem<>), typeof(Item<>));
 using var provider = registrations.BuildServiceProvider();
 Lookup(provider, typeof(Methods<Named>));
 Selected(provider, typeof(Derived));
+Filtered(provider, typeof(Options), true);
+Filtered(provider, typeof(Options), false);
 int count = 0;
 foreach (var method in typeof(Branches).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
 {
@@ -64,6 +66,66 @@ static void Selected(IServiceProvider provider,
     Check(provider, selected!.GetParameters()[1].ParameterType, typeof(Inherited));
 }
 
+// The SDK trimmer requires both visibilities when flags depend on control flow.
+static void Filtered(IServiceProvider provider,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods |
+        DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type, bool instance)
+{
+    const BindingFlags local = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+    const BindingFlags statics = BindingFlags.Public | BindingFlags.Static;
+    var exact = type.GetMethod("Apply", [typeof(IItem<Exact>)])!;
+    Check(provider, exact.GetParameters()[0].ParameterType, typeof(Exact));
+    var generic = type.GetMethod("Apply", 1, local, null, [typeof(IItem<Generic>)], null)!;
+    if (generic.GetGenericArguments().Length != 1) throw new InvalidOperationException("Wrong generic overload");
+    Check(provider, generic.GetParameters()[0].ParameterType, typeof(Generic));
+    var pick = type.GetMethod("Pick", instance ? local : statics | BindingFlags.FlattenHierarchy)!;
+    Check(provider, pick.GetParameters()[0].ParameterType, instance ? typeof(Local) : typeof(Lifted));
+    var access = type.GetMethod("Access", instance ? local : BindingFlags.NonPublic | BindingFlags.Static)!;
+    Check(provider, access.GetParameters()[0].ParameterType, instance ? typeof(Local) : typeof(Hidden));
+    try
+    {
+        var ambiguous = type.GetMethod("Pick")!;
+        Check(provider, ambiguous.GetParameters()[0].ParameterType, typeof(Cold));
+        throw new InvalidOperationException("Expected an ambiguous inherited lookup");
+    }
+    catch (AmbiguousMatchException) { }
+    var wider = type.GetMethod("Widen", local | BindingFlags.ExactBinding, null,
+        [typeof(IItem<Cold>), typeof(int)], null);
+    if (wider is not null)
+    {
+        Check(provider, wider.GetParameters()[0].ParameterType, typeof(Cold));
+        throw new InvalidOperationException("Exact binding widened a parameter");
+    }
+    int found = 0;
+    // IgnoreCase on GetMethods does not change the subsequent ordinal comparison.
+    foreach (var method in type.GetMethods(instance ? local : local | BindingFlags.IgnoreCase))
+        if (string.Equals(method.Name, "Å键Ω", StringComparison.Ordinal))
+        {
+            Check(provider, method.GetParameters()[0].ParameterType, typeof(Ordinal));
+            found++;
+        }
+    foreach (var method in type.GetMethods(statics))
+        if (string.Equals("sEnD", method.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            Check(provider, method.GetParameters()[0].ParameterType, typeof(Folded));
+            found++;
+        }
+    // Intersect both tests on the same method. The folded test alone also
+    // matches a different service. The contradictory branch is unreachable.
+    foreach (var method in type.GetMethods(local))
+        if (string.Equals(method.Name, "nEsT", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.Equals("Nest", method.Name, StringComparison.Ordinal))
+            {
+                Check(provider, method.GetParameters()[0].ParameterType, typeof(Nested));
+                found++;
+            }
+            if (string.Equals(method.Name, "Pick", StringComparison.Ordinal))
+                Check(provider, method.GetParameters()[0].ParameterType, typeof(Cold));
+        }
+    if (found != 3) throw new InvalidOperationException("Missing projected method");
+}
+
 static void Check(IServiceProvider provider, Type service, Type expected)
 {
     if (((IValue)provider.GetRequiredService(service)).Kind != expected)
@@ -90,6 +152,38 @@ sealed class Overloads
     public void Run(IItem<Specific> service) { }
     public void Run(IItem<Cold> unavailable, int unused) { }
 }
+class BaseOptions
+{
+    public void Pick(IItem<Cold> ignored) { }
+    public static void Send(IItem<Cold> ignored) { }
+    public static void Pick(IItem<Lifted> service) { }
+}
+sealed class Options : BaseOptions
+{
+    public void Apply(IItem<Exact> service) { }
+    public void Apply<T>(IItem<Generic> service) { }
+    public void Apply<T, U>(IItem<Generic> service) { }
+    public void Nest(IItem<Nested> service) { }
+    public void nest(IItem<Cold> ignored) { }
+    public void Widen(IItem<Cold> ignored, long value) { }
+    public void Apply(IItem<Ignored> ignored) { }
+    public void Pick(IItem<Local> service) { }
+    public void Access(IItem<Local> service) { }
+    private static void Access(IItem<Hidden> service) { }
+    public static void Access(IItem<Cold> ignored) { }
+    private void Access(IItem<Ignored> ignored) { }
+    public void Å键Ω(IItem<Ordinal> service) { }
+    public void å键Ω(IItem<Cold> ignored) { }
+    public static void Send(IItem<Folded> service) { }
+}
+sealed class Exact;
+sealed class Generic;
+sealed class Nested;
+sealed class Local;
+sealed class Hidden;
+sealed class Lifted;
+sealed class Ordinal;
+sealed class Folded;
 sealed class Named;
 sealed class Inherited;
 sealed class Cold;

@@ -2733,6 +2733,7 @@ internal sealed class SummaryInterpreter
                     int target = IndexOf((int)insn.Operand);
                     bool onTrue = ILDecoder.CanonicalBranch(op) == ILOpCode.Brtrue;
                     FlowTo(onTrue ? i + 1 : target);
+                    if (selected.IsEmpty) return Flow.Branched; // contradictory name tests
                     _locals[filteredLocal] = selected;
                     FlowTo(onTrue ? target : i + 1);
                     return Flow.Branched;
@@ -2834,7 +2835,8 @@ internal sealed class SummaryInterpreter
         }
 
         var comparison = Previous();
-        if (comparison.OpCode != ILOpCode.Call || ILDecoder.Int32Constant(Previous()) != (int)StringComparison.Ordinal
+        var mode = (StringComparison?)ILDecoder.Int32Constant(Previous());
+        if (comparison.OpCode != ILOpCode.Call || mode is not (StringComparison.Ordinal or StringComparison.OrdinalIgnoreCase)
             || _s.Call(comparison.Token) is not { Name: "Equals", HasThis: false,
                 Parameters: ["System.String", "System.String", "System.StringComparison"] }
             || !_s.IsCoreCall(comparison.Token, "String"))
@@ -2865,16 +2867,38 @@ internal sealed class SummaryInterpreter
                 || Terms[list] is not { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetMethods,
                     Children: [var owner, var flags, var prior] } methods)
                 return false;
+            // GetMethods does not compare names. Only this equality supplies the
+            // case rule for the synthetic name filter. Intersect nested tests
+            // by keeping the stricter spelling, without changing the source.
+            const int ignoreCase = (int)System.Reflection.BindingFlags.IgnoreCase;
+            bool folded = mode == StringComparison.OrdinalIgnoreCase;
+            var masks = ValueOf(flags);
+            bool known = AllInts(masks);
+            if (!known && folded) return false;
+            string filter = name;
             if (prior >= 0)
             {
-                if (Terms[prior] is not { Kind: TermKind.Str } previous) return false;
-                if (!string.Equals(previous.Text, name, StringComparison.Ordinal)) continue;
+                if (Terms[prior] is not { Kind: TermKind.Str, Text: { } previous }) return false;
+                bool wasFolded = !known || (Terms[masks.Alternatives![0]].Number & ignoreCase) != 0;
+                if (!string.Equals(previous, name, folded || wasFolded ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    continue;
+                if (!wasFolded) (folded, filter) = (false, previous);
+            }
+            if (known)
+            {
+                var adjusted = RValue.None;
+                foreach (var option in masks.Alternatives!)
+                {
+                    long mask = Terms[option].Number;
+                    adjusted = Join(adjusted, IntValue(folded ? mask | ignoreCase : mask & ~ignoreCase));
+                }
+                flags = Child(adjusted);
             }
             var filtered = Term(TermKind.Enumeration, methods.Token, null, methods.Number,
-                [owner, flags, Term(TermKind.Str, 0, name)]);
+                [owner, flags, Term(TermKind.Str, 0, filter)]);
             selected = Join(selected, Known(Term(TermKind.Element, 0, null, element.Number, [filtered])));
         }
-        return !selected.IsEmpty;
+        return true;
     }
 
     // The object a box makes. A box token that is a generic parameter or a class
