@@ -1012,6 +1012,7 @@ internal static partial class CoreIntrinsics
             || IsCultureInfoBaseConstructor(mi)
             || IsLoadedAssemblyQuery(mi)
             || IsCoreClrGcMemoryQuery(mi)
+            || IsMonoGcCollectionLeaf(mi)
             || IsCoreClrFinalizerWorker(mi)
             || IsCoreClrGcSettingsLeaf(mi)
             || IsCoreClrIntroducedMethodEnumeration(mi)
@@ -3429,6 +3430,23 @@ internal static partial class CoreIntrinsics
             && signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64 };
     }
 
+    // Mono passes only the generation to these two internal calls. Leave
+    // Collect and CollectionCount in CoreLib for their argument validation.
+    internal static bool IsMonoGcCollectionLeaf(MethodInfo method)
+    {
+        if (method.Name is not ("InternalCollect" or "GetCollectionCount")
+            || method.DeclaringClass.FullName != "System.GC"
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.DeclaringClass.Module != method.Module
+            || !method.IsPrivate || !method.IsStatic || method.Handle.IsNil || method.Rva != 0
+            || method.PInvoke is not null || method.ImplAttributes != System.Reflection.MethodImplAttributes.InternalCall)
+            return false;
+        var signature = method.Signature;
+        return signature.Header.RawValue == 0 && signature.GenericParameterCount == 0
+            && signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]
+            && (method.Name == "InternalCollect" ? signature.ReturnType.IsVoid
+                : signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 });
+    }
+
     // Keep the public GCSettings setters' enum validation in CoreLib.
     internal static bool IsCoreClrGcSettingsLeaf(MethodInfo method)
     {
@@ -3809,6 +3827,7 @@ internal static partial class CoreIntrinsics
         // Retention and reflection must use the same lowering as a direct call.
         new(CallableBody.CutReplay, nameGate: "GetLoadedAssemblies", extra: IsLoadedAssemblyQuery),
         new(CallableBody.CutReplay, extra: IsCoreClrGcMemoryQuery),
+        new(CallableBody.CutReplay, extra: IsMonoGcCollectionLeaf),
         new(CallableBody.CutReplay, extra: IsCoreClrFinalizerWorker),
         new(CallableBody.CutReplay, extra: IsCoreClrGcSettingsLeaf),
         new(CallableBody.CutReplay, nameGate: "get_CurrentManagedThreadId", extra: IsCurrentManagedThreadIdInternalCall),

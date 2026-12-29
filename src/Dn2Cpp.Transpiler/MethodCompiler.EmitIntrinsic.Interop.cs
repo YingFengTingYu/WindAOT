@@ -1573,6 +1573,14 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_gc_reregister_for_finalize({Cast(o, "Dn2CppObject*")});");
                 return true;
             }
+            case ("System.GC", "InternalCollect" or "GetCollectionCount")
+                when CoreIntrinsics.IsMonoGcCollectionLeaf(callee):
+                Pop(); // generation: Boehm has a single heap and collection counter.
+                if (callee.Name == "InternalCollect")
+                    Emit("dn2cpp_gc_collect();");
+                else
+                    Push(StackKind.I4, "int32_t", "dn2cpp_gc_collection_count()");
+                return true;
             // Public overloads keep their real validation IL. The private leaf
             // maps their scheduling/compaction hints to Boehm's whole-heap collect.
             case ("System.GC", "_Collect")
