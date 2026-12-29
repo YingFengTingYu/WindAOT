@@ -4,7 +4,18 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发。**本
 
 转换器、IL 裁剪器和原生运行库来自 dn2cpp。移植起点为 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d)。感谢 Takuma Komatsu 和上游贡献者。请保留 [MIT 许可证](LICENSE) 和随附的第三方许可。
 
-## 快速试用
+## 使用自举工具包
+
+从 [GitHub Releases](https://github.com/YingFengTingYu/WindAOT/releases) 选择与运行编译器的主机匹配的 `selfhost` 包，下载同一版本的 `SHA256SUMS`。包中的编译器由 WindAOT 自身生成。转换随包示例时无需安装 .NET。要从 C# 源码构建自己的托管项目，仍需要相应的 .NET SDK。
+
+| 主机 | 文件名后缀 | 使用说明 |
+| --- | --- | --- |
+| Windows x64 | `-win-x64-selfhost.zip` | [PowerShell、MSVC 和 MSBuild](evaluation/TOOL.md) |
+| Linux x64 | `-linux-x64-selfhost.tar.gz` | [命令行与 CMake](evaluation/TOOL-linux.md) |
+
+在 Windows 上用 `Get-FileHash -Algorithm SHA256`，在 Linux 上用 `sha256sum`，核对归档与清单中对应文件的哈希。将归档解压到空目录，保留转换器读取的 `framework/` 及其他随包文件。上表列出的是运行编译器的主机。生成应用时，可用 `--target` 选择目标架构，编译 C++ 时还需相应平台的工具链。
+
+## 从源码试用
 
 在 Windows x64 上安装 .NET 11 SDK、C++ 桌面工具链、CMake 和 Ninja。以下示例在仓库根目录用 PowerShell 7 运行，仅使用仓库内的 [Portability](evaluation/Portability/Program.cs)。
 
