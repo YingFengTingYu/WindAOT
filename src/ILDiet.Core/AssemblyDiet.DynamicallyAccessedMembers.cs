@@ -100,18 +100,18 @@ internal sealed partial class AssemblyDiet
         }
     }
 
-    private Demand AccessedMemberDemand(MethodReference reference, int parameter)
+    private Demand AccessedMemberDemand(MethodReference reference, int parameter, bool byRefInput = false)
     {
         if (ResolveMember(reference) is not MethodDefinition method || !_byModule.ContainsKey(method.Module))
             return Demand.None;
         var members = GetReflectionSummarizer(method.Module).GetDynamicallyAccessedMemberTypes(
-            MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID), parameter);
+            MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID), parameter, byRefInput);
         return (Demand)((ulong)(uint)members << AccessedMembersShift);
     }
 
     private Demand ReturnMemberDemand(MethodDefinition method)
     {
-        if (method.ReturnType.FullName != "System.Type")
+        if (!ReflectionSummarizer.TypeCarrier(method.ReturnType.FullName))
             return Demand.None;
         var members = GetReflectionSummarizer(method.Module).ReturnMembers(
             MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID));
@@ -120,7 +120,7 @@ internal sealed partial class AssemblyDiet
 
     private Demand FieldMemberDemand(FieldReference reference)
     {
-        if (reference.FieldType.FullName != "System.Type"
+        if (!ReflectionSummarizer.TypeCarrier(reference.FieldType.FullName)
             || ResolveMember(reference) is not FieldDefinition field || !_byModule.ContainsKey(field.Module))
             return Demand.None;
         var members = GetReflectionSummarizer(field.Module).FieldMembers(

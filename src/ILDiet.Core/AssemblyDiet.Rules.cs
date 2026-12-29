@@ -1660,7 +1660,7 @@ internal sealed partial class AssemblyDiet
         foreach (var site in summary.TypeWrites)
         {
             Spend();
-            var demand = site.FieldToken == 0 ? ReturnMemberDemand(caller)
+            var demand = site.FieldToken == 0 ? (Demand)((ulong)(uint)site.Declared << AccessedMembersShift)
                 : SummaryToken(caller, site.FieldToken) is FieldReference field ? FieldMemberDemand(field) : Demand.None;
             if (demand == Demand.None) continue;
             _typeParameterFlow.Require(caller, site.Value, AccessedMask(demand));
@@ -1671,7 +1671,7 @@ internal sealed partial class AssemblyDiet
         {
             Spend();
             if (SummaryToken(caller, site.Token) is not MethodReference target) continue;
-            var demand = site.MemberInput ? Demand.None : AccessedMemberDemand(target, site.Parameter);
+            var demand = site.MemberInput ? Demand.None : AccessedMemberDemand(target, site.Parameter, site.ByReference);
             _typeParameterFlow.Observe(caller, summary, site, ForwardingTarget(target, site.Callvirt), AccessedMask(demand));
             if (demand == Demand.None) continue;
             foreach (var type in SummaryValueOf(caller, summary, site.Argument).Types)

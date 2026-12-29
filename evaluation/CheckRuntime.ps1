@@ -19,7 +19,7 @@ param(
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
-        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
+        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow',
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
@@ -745,6 +745,22 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             throw 'Expected six Stamp<T> rows and shared inherited overrides within a unit.'
         }
         $counts.overrideOwners = $bindings.Count
+    } elseif ($Name -eq 'ConstructorFlow') {
+        $owners = @{}
+        foreach ($row in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
+            if ($row.owner.StartsWith('[ConstructorFlow]')) { $owners[$row.id] = $row.definition }
+        }
+        $bodies = foreach ($row in Import-Csv "$generated/closure/methods.tsv" -Delimiter ([char]9)) {
+            if ($owners.ContainsKey($row.owner) -and $row.name -eq '.ctor' -and $row.body -eq '1') {
+                $owners[$row.owner]
+            }
+        }
+        $expected = @('Item','Direct','Closed','Owner','Relayed','Invoked','GenericDelegate','Information',
+            'Contract','Output','FieldOwner','PropertyOwner','Returned','RefOwner','OnlyDefault')
+        if (!$bodies -or (Compare-Object $expected @($bodies) -CaseSensitive)) {
+            throw "Unexpected constructor bodies for annotated type values. Observed $bodies."
+        }
+        $counts.annotatedConstructors = $bodies
     } elseif ($Name -eq 'ServiceActivation') {
         $owners = @{}
         $constructed = foreach ($row in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
@@ -761,7 +777,8 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $expected = @('Log`1[Blue]', 'Log`1[Green]', 'Writer`1[Blue]', 'Pair`2[Red,Blue]',
             'Report`1[Lifetime]', 'Report`1[Host]', 'Part`1[Lifetime]', 'Part`1[Host]',
             'Tree`1[Red]', 'Leaf`1[Red]', 'Tag`1[Blue]', 'Topic`1[Red]', 'Lease`1[Green]',
-            'Leaf`1[Created]', 'Leaf`1[Product]', 'Leaf`1[Resolved]', 'Leaf`1[Forwarded]')
+            'Leaf`1[Created]', 'Leaf`1[Product]', 'Leaf`1[Resolved]', 'Leaf`1[Forwarded]',
+            'Leaf`1[TypedProduct]', 'Leaf`1[Selected]')
         if (!$constructed -or !$invoked -or (Compare-Object $expected @($constructed) -CaseSensitive) -or
             (Compare-Object $expected @($invoked) -CaseSensitive)) {
             throw "Unexpected DI constructors. Constructed $constructed. Invokable $invoked."
@@ -956,7 +973,7 @@ $results = foreach ($name in $Cases) {
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
     if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
-        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots',
+        'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots','ConstructorFlow',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
         'MethodSpecArrays','SharedThreadStatics','SharedTypeQueries','NullContext',
         'SpanCovariance','SharedTypeSinks','ClosedDelegateEntries','GenericConstruction','TypeHandleTables') {

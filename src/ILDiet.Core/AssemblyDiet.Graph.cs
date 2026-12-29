@@ -620,7 +620,9 @@ internal sealed partial class AssemblyDiet
         if (result.ReflectionPrepared) return;
         result.ReflectionPrepared = true;
         PreserveJsonMetadata(method, result);
-        bool reflection = _byModule.ContainsKey(method.Module) && ReturnMemberDemand(method) != Demand.None;
+        bool reflection = _byModule.ContainsKey(method.Module) &&
+            (ReturnMemberDemand(method) != Demand.None || method.HasParameters && method.Parameters.Any(static p =>
+                p.ParameterType is ByReferenceType byref && ReflectionSummarizer.TypeCarrier(byref.ElementType.FullName)));
         foreach (var operand in result.Operands)
         {
             if (reflection) break;
@@ -647,8 +649,9 @@ internal sealed partial class AssemblyDiet
             for (int parameter = 0; parameter < target.Parameters.Count; parameter++)
             {
                 string type = target.Parameters[parameter].ParameterType.FullName;
-                if (type == "System.Type" && AccessedMemberDemand(target, parameter) != Demand.None
-                    || (type == "System.Type" || ReflectionSummarizer.MemberParameter(type))
+                bool carrier = ReflectionSummarizer.TypeArgument(type);
+                if (carrier && AccessedMemberDemand(target, parameter) != Demand.None
+                    || (carrier || ReflectionSummarizer.MemberParameter(type))
                         && ForwardingTarget(target, operand.Op == Code.Callvirt) is not null)
                 {
                     reflection = true;

@@ -263,7 +263,7 @@ def main():
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
-        *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync",
+        *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
         *PROBE_REFERENCES, "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "UnixCrypto"), default=CASES)
     options = parser.parse_args()

@@ -837,9 +837,7 @@ internal sealed partial class Compilation
                 continue;
             try
             {
-                var members = site.FieldToken == 0
-                    ? GetReflectionSummarizer(method.Module).ReturnMembers(method.Handle)
-                    : FieldWriteMembers(method, site.FieldToken);
+                var members = site.FieldToken == 0 ? site.Declared : FieldWriteMembers(method, site.FieldToken);
                 _typeParameterFlow.Require(method, site.Value, members);
                 ApplyAccessedValue(app, site.Value, members);
             }
@@ -927,7 +925,7 @@ internal sealed partial class Compilation
         if (callee is null || callee.Handle.IsNil)
             return;
         var members = argument.MemberInput ? AccessedMembers.None
-            : GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter);
+            : GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter, argument.ByReference);
         bool direct = callee.Rva != 0 && (!argument.Callvirt || !callee.IsVirtual
             || (callee.Attributes & MethodAttributes.Final) != 0 || callee.DeclaringClass.IsSealed);
         _typeParameterFlow.Observe(caller, app.Summary, argument, direct ? callee : null, members);

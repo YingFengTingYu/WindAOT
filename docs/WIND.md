@@ -394,11 +394,15 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 ### 依赖注入
 
+`DynamicallyAccessedMembers(PublicConstructors)` 决定哪些已知类型需要保留公开构造函数。ILDiet 与 C++ 后端共用类型流分析，跟踪 `Type`、`TypeInfo` 和 `IReflect` 的参数、字段、属性及返回值。对能确定来源的直接 `ref` 传参，分析先读取传入的类型，再使可能被改写的值失效。纯 `out` 参数只按被调用方的写入处理。复杂别名仍会使分析失去具体类型。
+
 `Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器按服务定义匹配可确定的服务请求。它能从 `AddSingleton`、`AddScoped`、`AddTransient`、相应的 `TryAdd` 与带键重载，以及 `ServiceDescriptor` 的构造函数和静态工厂中识别服务与实现的类型对。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
 
 实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，继续追踪构造参数所需的服务。`ActivatorUtilities` 和 ASP.NET Core 的 `UseMiddleware` 也能为可确定的类型引入注入依赖。分析可能合并不同容器、不同键中同一服务的候选实现，也可能保留构造后未加入容器的描述符。实际键匹配、生命周期及构造函数选择仍由框架 IL 处理。运行时动态产生的类型映射仍有限制。
 
-Windows 用 `CheckRuntime.ps1 -Cases ServiceActivation`，Linux x64 用 `check_linux.py --cases ServiceActivation`。该可选回归需要还原 `Microsoft.Extensions.DependencyInjection` 11.0.1。它比较作用域和带键服务的身份，检查嵌套注入、工厂创建、类型参数转发与双参数泛型映射。Windows 还核对导出表中可调用的构造函数，检查仅用作类型标识的组合没有被激活。
+多数泛型重载将 `typeof(T)` 转给接收 `Type` 的重载。分析在后者读取标注并关联服务请求。`CreateFactory<T>` 直接进入工厂生成逻辑，仍需单独追踪其目标类型。开放泛型映射与中间件的注入关系也需要额外分析。
+
+Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation`，Linux x64 用 `check_linux.py --cases ConstructorFlow ServiceActivation`。`ConstructorFlow` 检查构造函数保留范围及反射调用。`ServiceActivation` 需要还原 `Microsoft.Extensions.DependencyInjection` 11.0.1，比较作用域和带键服务的身份，检查嵌套注入、工厂创建、类型参数转发与双参数泛型映射。Windows 还核对导出表中可调用的构造函数，检查仅用作类型标识的组合没有被激活。
 
 ### 泛型特性
 

@@ -78,8 +78,7 @@ internal sealed partial class Compilation
     // null and AnyKey) to the container, retaining alternatives for the same tuple.
     private readonly record struct ServiceRegistration(int ServiceIndex, bool Keyed)
     {
-        public int FixedArguments => ServiceIndex + (Keyed ? 1 : 0);
-        public int ImplementationIndex => FixedArguments + 1;
+        public int ImplementationIndex => ServiceIndex + (Keyed ? 2 : 1);
     }
 
     private static ServiceRegistration? RegistrationShape(MethodInfo method)
@@ -94,14 +93,16 @@ internal sealed partial class Compilation
             (extensions, "TryAddSingleton" or "TryAddScoped" or "TryAddTransient") => new(1, false),
             (collection, "AddKeyedSingleton" or "AddKeyedScoped" or "AddKeyedTransient") or
             (extensions, "TryAddKeyedSingleton" or "TryAddKeyedScoped" or "TryAddKeyedTransient") => new(1, true),
-            (descriptor, "Singleton" or "Scoped" or "Transient" or "Describe") => new(0, false),
-            (descriptor, "KeyedSingleton" or "KeyedScoped" or "KeyedTransient" or "DescribeKeyed") => new(0, true),
-            (descriptor, ".ctor") => new(0, method.Signature.ParameterTypes.Length == 4),
+            // Descriptor factories and constructors share the same Type pair,
+            // optionally separated by the service key. Ignore instance and
+            // factory operands below, which are not implementation types.
+            (descriptor, _) when method.Name == ".ctor" || method.Signature.ReturnType.Class == method.DeclaringClass
+                => new(0, method.Signature.ParameterTypes is [_, { IsObject: true }, ..]),
             _ => null,
         };
     }
 
-    private enum ServiceUse { None, Resolve, Activate, ResolveOrActivate, Middleware }
+    private enum ServiceUse { None, Resolve, Activate, Middleware }
 
     private static ServiceUse ServiceUseFor(MethodInfo method) =>
         (method.Module.AssemblyName, method.DeclaringClass.FullName, method.Name) switch
@@ -113,7 +114,6 @@ internal sealed partial class Compilation
             ("Microsoft.Extensions.DependencyInjection", DiNamespace + "ServiceProvider", "GetService" or "GetKeyedService" or "GetRequiredKeyedService")
                 => ServiceUse.Resolve,
             (DiAssembly, DiNamespace + "ActivatorUtilities", "CreateInstance" or "CreateFactory") => ServiceUse.Activate,
-            (DiAssembly, DiNamespace + "ActivatorUtilities", "GetServiceOrCreateInstance") => ServiceUse.ResolveOrActivate,
             // The middleware binder stores its Type in a field before calling
             // ActivatorUtilities. The public call still has the exact owner.
             ("Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Builder.UseMiddlewareExtensions", "UseMiddleware")
@@ -149,14 +149,11 @@ internal sealed partial class Compilation
 
     private void NoteGenericServiceCall(MethodInfo method, TypeDesc[] args)
     {
-        if (method.Module.AssemblyName is not (DiAssembly or "Microsoft.AspNetCore.Http.Abstractions")
-            || ContextIsCanonical(method.Context)) return;
-        var use = ServiceUseFor(method);
-        if (use != ServiceUse.None && args is [{ Class: { } request }])
-            NoteServiceUse(use, request);
-        else if (RegistrationShape(method) is { } shape && method.Signature.ParameterTypes.Length == shape.FixedArguments
-            && args is [{ Class: { } service }, ..] && args[^1].Class is { } implementation)
-            RegisterService(new(service), new(implementation));
+        // Most generic overloads forward typeof(T) into the Type overloads
+        // below. CreateFactory<T> goes straight to the reflection factory.
+        if (method.Name == "CreateFactory" && ServiceUseFor(method) == ServiceUse.Activate
+            && !ContextIsCanonical(method.Context) && args is [{ Class: { } owner }])
+            NoteServiceUse(ServiceUse.Activate, owner);
     }
 
     private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, int index)
@@ -239,9 +236,14 @@ internal sealed partial class Compilation
             }
             if (!_activatedServices.Add(owner)) continue;
             changed = true;
-            NoteTypeIdentityClosure(TypeDesc.MakeClass(owner));
-            ReachAccessedMembers(owner, AccessedMembers.PublicConstructors);
-            foreach (var ctor in owner.Methods)
+            // The closed input's DAM contract already preserves constructors.
+            // Only an open registration introduces a new concrete owner here.
+            if (closed is null)
+            {
+                NoteTypeIdentityClosure(TypeDesc.MakeClass(owner));
+                ReachAccessedMembers(owner, AccessedMembers.PublicConstructors);
+            }
+            foreach (var ctor in EnsureShape(owner).Methods)
             {
                 if (!ctor.IsPublic || ctor.IsStatic || ctor.Name != ".ctor") continue;
                 foreach (var parameter in ctor.EnsureSignature().Signature.ParameterTypes)

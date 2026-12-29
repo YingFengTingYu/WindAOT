@@ -151,7 +151,8 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
             Require(caller, value, declared);
         // Virtual and unresolved calls still apply the declared contract. A body
         // selected at run time cannot supply an inferred contract for its slot.
-        if (exactTarget is null) return;
+        // A ref input is a snapshot, not a stable binding for a later read.
+        if (exactTarget is null || site.ByReference) return;
 
         var target = At(exactTarget, site.Parameter);
         if (site.MemberInput)

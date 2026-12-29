@@ -14,6 +14,8 @@ static class DescriptorServices
         services.AddSingleton(sp => new Host(
             sp.GetRequiredService<ILifetime>(), sp.GetRequiredService<IReport<Host>>()));
         services.TryAdd(new ServiceDescriptor(typeof(ILeaf<>), typeof(Leaf<>), ServiceLifetime.Transient));
+        // Preserve this implementation's constructor without requesting its ILeaf<Cold>.
+        services.TryAdd(ServiceDescriptor.Transient<RegisteredOnly, RegisteredOnly>());
         services.TryAdd(ServiceDescriptor.Describe(typeof(ITree<>), typeof(Tree<>), ServiceLifetime.Singleton));
         services.TryAdd(ServiceDescriptor.KeyedSingleton(typeof(ITag<>), "tag", typeof(Tag<>)));
         services.TryAdd(ServiceDescriptor.DescribeKeyed(typeof(ITopic<>), "topic", typeof(Topic<>), ServiceLifetime.Transient));
@@ -41,13 +43,16 @@ static class DescriptorServices
 
     static void CheckActivation(IServiceProvider provider)
     {
-        // These four classes are not registered. Each constructor needs a different ILeaf<T>.
+        // Each unregistered class needs a different ILeaf<T> constructor argument.
         var created = ActivatorUtilities.CreateInstance<Created>(provider);
         var factory = MakeFactory(typeof(Product));
         var product = (Product)factory(provider, ["explicit"]);
+        var typed = ActivatorUtilities.CreateFactory<TypedProduct>(Type.EmptyTypes)(provider, null);
         var resolved = ActivatorUtilities.GetServiceOrCreateInstance<Resolved>(provider);
+        var registered = ActivatorUtilities.GetServiceOrCreateInstance<ILeaf<Selected>>(provider);
         var forwarded = (Forwarded)Resolve(provider, typeof(Forwarded));
         if (created.Kind != typeof(Created) || product.Kind != typeof(Product) || product.Value != "explicit"
+            || typed.Kind != typeof(TypedProduct) || registered.Kind != typeof(Selected)
             || resolved.Kind != typeof(Resolved) || forwarded.Kind != typeof(Forwarded))
             throw new InvalidOperationException("Wrong ActivatorUtilities injection");
     }
@@ -82,6 +87,9 @@ sealed class Product(ILeaf<Product> leaf, string value)
 }
 sealed class Resolved(ILeaf<Resolved> leaf) { public Type Kind => leaf.Kind; }
 sealed class Forwarded(ILeaf<Forwarded> leaf) { public Type Kind => leaf.Kind; }
+sealed class TypedProduct(ILeaf<TypedProduct> leaf) { public Type Kind => leaf.Kind; }
+sealed class Selected;
+sealed class RegisteredOnly(ILeaf<Cold> leaf) { public Type Kind => leaf.Kind; }
 sealed class Unused(ILeaf<Cold> leaf) { public Type Kind => leaf.Kind; }
 
 interface ILeaf<T> { Type Kind { get; } }
