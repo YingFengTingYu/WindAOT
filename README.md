@@ -48,6 +48,7 @@ cmake --build artifacts/build --target app --parallel 2
 | 较早的 C++ 工具链 | C++11 语法、无原生 128 位整数时的算术、可移植的浮点格式化 |
 | 32 位目标 | 指针宽度、结构体布局、原生调用约定和系统接口 |
 | 大端目标 | 静态初始化数据、窄整数取址、序列化和字节顺序 |
+| Android | 按 ABI 匹配 .NET 11 实现包、Bionic 和 NDK，导出共享资源的 Gradle 工程 |
 
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
 
@@ -56,5 +57,6 @@ cmake --build artifacts/build --target app --parallel 2
 - [Windows 多架构验证](evaluation/CheckWindowsTargets.ps1) 与 [运行时回归](evaluation/CheckRuntime.ps1)
 - [Linux 同一份 IL 的三方对照](evaluation/check_linux.py) 与 [Linux 工具包验收](evaluation/check_linux_package.py)
 - [Linux 交叉编译和 QEMU 运行验证](docs/WIND.md#linux-交叉编译与运行)
+- [Android Studio 工程和 APK 验收](evaluation/AndroidProject/README.md) 与 [导入单个 SDK Activity](evaluation/AndroidActivity/README.md)
 - [上游 dn2cpp 项目](https://github.com/takuma-komatsu/dn2cpp)
 - [旧版 WindAOT 0.2 系列](https://github.com/YingFengTingYu/WindAOT/tree/legacy)

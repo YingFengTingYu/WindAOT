@@ -90,11 +90,21 @@ internal sealed class AndroidProject
         string template = Path.Combine(AppContext.BaseDirectory, "templates", "android");
         string app = Project.ApplicationName(options.Input);
         string abis = string.Join(',', Profiles.Select(p => p.Abi));
+        string root = Path.GetDirectoryName(template)!;
+        string entryTemplate = options.Activity == null ? "entry-console.md" : "entry-activity.md";
+        string instructions = File.ReadAllText(Path.Combine(root, entryTemplate)).TrimEnd();
         foreach (string path in Directory.EnumerateFiles(template, "*", SearchOption.AllDirectories))
         {
-            string destination = Path.Combine(stage, Path.GetRelativePath(template, path));
+            string relative = Path.GetRelativePath(template, path);
+            if (options.Activity != null && relative.Replace('\\', '/').StartsWith("app/src/", StringComparison.Ordinal))
+                continue;
+            string destination = Path.Combine(stage, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             string contents = File.ReadAllText(path)
+                .Replace("@HOST_INSTRUCTIONS@", instructions)
+                .Replace("@VERSION_CONFIG@", options.Activity == null ? "versionCode = 1\n        versionName = '1.0'" : "// Supplied by the SDK manifest.")
+                .Replace("@JNI_PACKAGING@", options.Activity?.ExtractNativeLibs is bool extract
+                    ? "useLegacyPackaging = " + (extract ? "true" : "false") : "// Use AGP packaging defaults.")
                 .Replace("@APPLICATION_ID@", _id).Replace("@APP_NAME@", app)
                 .Replace("@MIN_SDK@", Profiles[0].MinOS).Replace("@ABIS@", abis)
                 .Replace("@COMPILE_SDK@", _compile.ToString(CultureInfo.InvariantCulture))
@@ -104,6 +114,8 @@ internal sealed class AndroidProject
             using var text = new StreamWriter(file);
             text.Write(contents);
         }
+        if (options.Activity != null)
+            AndroidActivityHost.Write(options.Activity, root, stage);
         // A raw JSON resource keeps user strings out of Java and Gradle source.
         // The resource is shared by every ABI and cannot be changed by an Intent.
         if (options.AndroidArguments.Count != 0)
@@ -124,6 +136,21 @@ internal sealed class AndroidProject
             json.WriteString("app", app);
             json.WriteString("inputSha256", inputs[0].Main.Sha256);
             json.WriteString("applicationId", _id);
+            if (options.Activity is { } activity)
+            {
+                json.WriteStartObject("activity");
+                json.WriteString("managedType", activity.TypeName);
+                json.WriteString("javaClass", activity.JavaClass);
+                json.WriteString("mvid", activity.ModuleVersionId);
+                json.WriteString("originalPackage", activity.PackageName);
+                json.WriteNumber("minSdk", activity.MinSdk);
+                json.WriteNumber("targetSdk", activity.TargetSdk);
+                json.WriteStartObject("layouts");
+                foreach (var (id, name) in activity.Layouts.OrderBy(p => p.Key))
+                    json.WriteString($"0x{id:x8}", name);
+                json.WriteEndObject();
+                json.WriteEndObject();
+            }
             json.WriteStartArray("arguments");
             foreach (string arg in options.AndroidArguments) json.WriteStringValue(arg);
             json.WriteEndArray();

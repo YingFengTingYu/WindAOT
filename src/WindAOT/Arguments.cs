@@ -1,3 +1,4 @@
+using System.Globalization;
 using Dn2Cpp;
 
 namespace WindAOT;
@@ -32,6 +33,7 @@ internal sealed class Arguments
     internal TargetProfile Profile { get; private set; } = null!;
     internal string? RuntimePack { get; private set; }
     internal AndroidProject? Android { get; private set; }
+    internal AndroidActivityInput? Activity { get; private set; }
     internal string? MemberDestination { get; private set; }
     internal string Target => Profile.Architecture;
     internal string Platform => Profile.Platform;
@@ -47,6 +49,7 @@ internal sealed class Arguments
         windaot <app.dll> -o <new directory> [--content <directory or file>]
         windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
         windaot <app.dll> --android-project <new directory> [--abi <comma-separated ABIs>]
+        windaot --android-activity <SDK capture> --android-project <new directory>
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
@@ -54,6 +57,7 @@ internal sealed class Arguments
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
         --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
+        --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
         --application-id <id>             Android Studio application ID (default org.windaot.app).
         --android-argument <arg>          Package one fixed Main argument. Repeat to preserve order.
         --compile-sdk <api>               Android SDK used at build time (default 36).
@@ -93,7 +97,7 @@ internal sealed class Arguments
     {
         var result = new Arguments();
         string? platform = null, architecture = null, abi = null, minimum = null;
-        string? compile = null, target = null, id = null, ndk = null;
+        string? compile = null, target = null, id = null, ndk = null, activity = null;
         bool android = false;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
@@ -150,6 +154,7 @@ internal sealed class Arguments
                 case "--platform" when platform is null: platform = Next(); break;
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
+                case "--android-activity" when activity == null: activity = Path.GetFullPath(Next()); break;
                 case "--min-os" when minimum == null: minimum = Next(); break;
                 case "--runtime-pack" when result.RuntimePack == null: result.RuntimePack = Path.GetFullPath(Next()); break;
                 case "--cpp-standard":
@@ -180,6 +185,28 @@ internal sealed class Arguments
                     break;
             }
         }
+        if (activity != null)
+        {
+            if (result.Input.Length != 0 || !(android || result.Check) || platform is not (null or "android"))
+                throw new ArgumentException("--android-activity supplies the input for --android-project or --check.");
+            if (result.AndroidArguments.Count != 0 || result.References.Count != 0)
+                throw new ArgumentException("An Activity uses the SDK's references and has no Main arguments.");
+            if (result.Content.Count != 0)
+                throw new ArgumentException("Activity exports use SDK resources. --content requires the console host.");
+            var sdk = AndroidActivityInput.Read(activity);
+            result.Activity = sdk;
+            result.Input = sdk.AssemblyPath;
+            platform = "android";
+            abi ??= sdk.Abi;
+            minimum ??= sdk.MinSdk.ToString(CultureInfo.InvariantCulture);
+            if (android)
+            {
+                target ??= sdk.TargetSdk.ToString(CultureInfo.InvariantCulture);
+                compile ??= target;
+                id ??= sdk.PackageName;
+            }
+            result.References.AddRange(sdk.FrameworkPaths);
+        }
         if (!File.Exists(result.Input)) throw new FileNotFoundException($"Missing input '{result.Input}'.");
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
@@ -202,6 +229,18 @@ internal sealed class Arguments
         if (result.Profile.Experimental)
             throw new NotSupportedException($"The historical {result.Profile.Abi} ABI requires a matching experimental " +
                 "BCL and PAL. There is no official .NET 11 implementation pack for this target.");
+        if (result.Activity is { } app)
+        {
+            foreach (var profile in result.Android?.Profiles ?? [result.Profile])
+            {
+                if (app.Abi != null && app.Abi != profile.Abi)
+                    throw new ArgumentException($"The SDK assembly targets {app.Abi}, not {profile.Abi}. Capture the matching ABI.");
+                if (profile.AndroidApi < app.MinSdk)
+                    throw new ArgumentException($"The SDK Activity requires Android API {app.MinSdk} or newer.");
+            }
+            if (target != null && int.Parse(target, CultureInfo.InvariantCulture) < app.TargetSdk)
+                throw new ArgumentException($"The SDK Activity targets API {app.TargetSdk}. Do not lower targetSdk.");
+        }
         if (result.Profile.System != TargetSystem.Android && result.RuntimePack != null)
             throw new ArgumentException("--runtime-pack selects an Android implementation pack.");
         if (result.Profile.System != TargetSystem.Android && result.Platform != host)

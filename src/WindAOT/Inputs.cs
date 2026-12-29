@@ -29,7 +29,12 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
     internal static Inputs Resolve(Arguments options)
     {
         var main = ImageInfo.Read(options.Input);
-        if (!main.Entry)
+        if (options.Activity is { } activity)
+        {
+            if (main.Mvid != activity.ModuleVersionId || main.Name != activity.AssemblyName || main.Entry)
+                throw new InvalidDataException("The managed Activity changed after SDK import.");
+        }
+        else if (!main.Entry)
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;
         var pack = profile.System == Dn2Cpp.TargetSystem.Android

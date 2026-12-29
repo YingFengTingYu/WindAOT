@@ -49,6 +49,15 @@ public static class TranspileDriver
     public static int RunConsole(TranspileOptions options, out string? runtimePackVersion)
         => Run(options, out runtimePackVersion);
 
+    /// <summary>Compile an SDK launcher validated against the native Activity binding surface.</summary>
+    public static int RunAndroidActivity(TranspileOptions options, string assembly, string launcher,
+        out string? runtimePackVersion)
+    {
+        if (options.TargetOS != "android" || options.TargetFrameworkPaths == null)
+            throw new ArgumentException("Android Activity export requires a target Android framework.");
+        return Run(options with { Backend = new AndroidActivityBackend(assembly, launcher) }, out runtimePackVersion);
+    }
+
     /// <summary>The <c>--dump-isa-surface</c> report: one <c>family</c> line per
     /// platform-ISA facade stamped on a loaded TypeDef
     /// (<c>family\t&lt;contract name&gt;\t&lt;arch&gt;\t&lt;token&gt;\t&lt;lowered&gt;</c>) and one

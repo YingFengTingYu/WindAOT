@@ -43,6 +43,9 @@ internal sealed class ProjectFiles
         }
         if (!files.ContainsKey("native/runtime/CMakeLists.txt") ||
             !files.ContainsKey("native/runtime/core/dn2cpp_core.h") ||
+            !files.ContainsKey("native/runtime/core/dn2cpp_atomic_word.h") ||
+            !files.ContainsKey("native/runtime/core/platform/posix/dn2cpp_posix_signals.h") ||
+            !files.ContainsKey("native/runtime/core/platform/posix/dn2cpp_android_aligned.h") ||
             !files.ContainsKey("native/LICENSE") ||
             files.Keys.Any(p => Path.GetFileName(p).StartsWith("dn2cpp_interp", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("The AOT runtime package is incomplete or contains interpreter sources.");

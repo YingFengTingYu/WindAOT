@@ -43,12 +43,4 @@ APK 位于 app/build/outputs/apk/release/。在 Android Studio 运行调试版�
 请选用该 NDK 能直接部署的 API 重新导出。64 位目标启用
 [16 KiB 页支持](https://developer.android.com/guide/practices/page-sizes)。
 
-每次启动新进程，宿主会把 app/src/main/assets/windaot/ 中的文件按原相对路径复制到
-应用私有文件目录的 windaot/ 下。打包的文件会覆盖同名文件。请为存档和设置使用独立的相对路径。
-宿主在后台线程中运行原生入口，将这个目录设为当前工作目录。
-旋转屏幕或返回前台会恢复当前状态和最近的输出，同一进程只运行一次入口。
-
-默认情况下 Main 收到空参数数组。导出时可重复使用 `--android-argument <value>`
-按顺序传入参数，允许空字符串和空格。所有 ABI 共享同一组参数。
-参数以 JSON 数组写入项目清单和 APK 的原始资源，其他应用无法通过 Intent 覆盖它们。
-请勿将密钥等敏感值打包到应用。
+@HOST_INSTRUCTIONS@

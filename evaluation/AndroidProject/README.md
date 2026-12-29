@@ -43,3 +43,20 @@ python $test check $out "$out/app/build/outputs/apk/release/app-release-unsigned
 将 $app 指向可执行的托管 DLL。自定义 ABI 或最低系统版本时，为检查工具提供对应的
 --abis 和 --min-sdk。检查会比对各 ABI 入口程序集的哈希、目标运行包、每个打包后的 ELF
 的原生 API 级别和所有资源文件。还应在设备或模拟器中启动调试包并核对实际输出。
+
+## 验证 SDK Activity
+
+将 $capture 指向已编译的 .NET Android SDK Activity 捕获目录，$out 指向新的输出目录。
+以下示例使用目标 API 37、最低 API 24 和 x86_64。按实际输入选择 Android SDK、ABI 和最低版本。
+
+~~~powershell
+$tools = Join-Path $env:ANDROID_HOME 'build-tools/37.0.0'
+windaot --android-activity $capture --android-project $out --abi x86_64 --invariant-globalization true
+gradle -p $out --max-workers=1 :app:assembleDebug
+python $test check $out "$out/app/build/outputs/apk/debug/app-debug.apk" --exported --abis x86_64 --min-sdk 24 --tools $tools --readelf $readelf
+~~~
+
+检查器从 windaot.json 识别 Activity，核对各 ABI 的入口程序集 MVID、启动类、权限、
+DEX 生命周期调用和三个 JNI 导出。报告中的 layouts 是 SDK 原始 ID 到布局名的映射，
+linkedLayouts 是布局名到打包后 ID 的映射。两组 ID 可以不同。检查器核对当前模板经
+D8 生成的分支、R.layout 字段和 APK 资源表。界面显示、屏幕旋转和恢复仍需上机验收。

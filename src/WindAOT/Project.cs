@@ -64,7 +64,13 @@ internal static class Project
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
         Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
-        if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
+        if (options.Activity != null)
+        {
+            string activity = Path.Combine(local, "templates", "activity");
+            files.Add(Path.Combine(activity, "AndroidHost.cpp"), "AndroidHost.cpp");
+            files.Add(Path.Combine(activity, "windaot_activity.h"), "generated/windaot_activity.h");
+        }
+        else if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
         {
             string host = File.ReadAllText(Path.Combine(local, "templates", "AndroidHost.cpp"));
             File.WriteAllText(Path.Combine(folder, "AndroidHost.cpp"), host.Replace("@APP_NAME@", app));

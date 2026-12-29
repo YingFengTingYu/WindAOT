@@ -19,6 +19,7 @@ android {
     // the target pack validated by the exporter and CMake.
     packaging {
         jniLibs {
+            @JNI_PACKAGING@
             keepDebugSymbols.add('**/libSystem.Globalization.Native.so')
         }
     }
@@ -27,8 +28,7 @@ android {
         applicationId = '@APPLICATION_ID@'
         minSdk = @MIN_SDK@
         targetSdk = @TARGET_SDK@
-        versionCode = 1
-        versionName = '1.0'
+        @VERSION_CONFIG@
 
         ndk {
             abiFilters.addAll('@ABIS@'.split(',').toList())
