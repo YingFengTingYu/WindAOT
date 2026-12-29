@@ -36,6 +36,7 @@ TARGETS = {
     "riscv64": (64, "little", 243, "RiscV64", "riscv64"),
     "riscv32": (32, "little", 243, "-1", "riscv32"),
     "ppc32": (32, "big", 20, "-1", "ppc32"),
+    "mips32": (32, "big", 8, "-1", "mips32"),
     "mips32le": (32, "little", 8, "-1", "mips32le"),
     "loongarch64": (64, "little", 258, "LoongArch64", "loongarch64"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
