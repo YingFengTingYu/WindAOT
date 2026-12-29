@@ -2749,6 +2749,32 @@ int64_t dn2cpp_gc_free_bytes()
 #endif
 }
 
+#if defined(__ANDROID__)
+void dn2cpp_gc_mono_memory_info(void* threshold, void* load, void* available,
+                                void* committed, void* heap, void* fragmented)
+{
+    // Mono takes six out longs. Keep CoreCLR's WindAOT accounting for the
+    // tracked fields, sampled together under the collector lock. Like Mono's
+    // Boehm backend we have no system load, threshold or available-memory data.
+    const int64_t unknown = 0;
+    int64_t heapBytes = 0;
+    int64_t freeBytes = 0;
+#ifdef DN2CPP_USE_BOEHM_GC
+    GC_word size = 0, freeSize = 0;
+    GC_get_heap_usage_safe(&size, &freeSize, nullptr, nullptr, nullptr);
+    heapBytes = static_cast<int64_t>(size);
+    freeBytes = static_cast<int64_t>(freeSize);
+#endif
+    // The managed out locations need not be naturally aligned on 32-bit ABIs.
+    std::memcpy(threshold, &unknown, sizeof(unknown));
+    std::memcpy(load, &unknown, sizeof(unknown));
+    std::memcpy(available, &unknown, sizeof(unknown));
+    std::memcpy(committed, &heapBytes, sizeof(heapBytes));
+    std::memcpy(heap, &heapBytes, sizeof(heapBytes));
+    std::memcpy(fragmented, &freeBytes, sizeof(freeBytes));
+}
+#endif
+
 // Live slots store GCHandleType + 1 so a cleared pool entry has its own kind.
 enum class Dn2CppHandleKind : int32_t
 {
@@ -2911,6 +2937,18 @@ Dn2CppObject* dn2cpp_gchandle_internal_get(intptr_t handle)
     std::lock_guard<std::mutex> lk(g_internal_handle_mtx);
     return cell->target;
 }
+
+#if defined(__ANDROID__)
+Dn2CppObject* dn2cpp_gchandle_internal_get_bridge_wait(intptr_t handle)
+{
+    // The JNI host retains classes and strings, but registers no managed
+    // Java peers with the collector. This is CoreCLR's inactive-bridge
+    // path. The weak read still runs under Boehm's allocator lock.
+    // A peer registry must implement bridge synchronization here so a
+    // new collection cannot start between waiting and reading the handle.
+    return dn2cpp_gchandle_internal_get(handle);
+}
+#endif
 
 static void dn2cpp_handle_slot_set_locked(Dn2CppHandleSlot* cell, Dn2CppObject* target)
 {

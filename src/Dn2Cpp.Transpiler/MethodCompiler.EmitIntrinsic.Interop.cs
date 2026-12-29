@@ -1601,6 +1601,23 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_gc_reregister_for_finalize({Cast(o, "Dn2CppObject*")});");
                 return true;
             }
+            case ("System.Diagnostics.Debugger", "IsAttached_internal") when CoreIntrinsics.IsMonoDiagnosticsLeaf(callee):
+                // Mono checks for a managed debugger. This native runtime has
+                // no managed debug agent, even when a native debugger or JDWP is attached.
+                Push(StackKind.I4, "int32_t", "0");
+                return true;
+            case ("System.GC", "_GetGCMemoryInfo") when CoreIntrinsics.IsMonoDiagnosticsLeaf(callee):
+            {
+                var fragmented = Pop();
+                var heap = Pop();
+                var committed = Pop();
+                var available = Pop();
+                var load = Pop();
+                var threshold = Pop();
+                Emit($"dn2cpp_gc_mono_memory_info({threshold.Expr}, {load.Expr}, {available.Expr}, "
+                    + $"{committed.Expr}, {heap.Expr}, {fragmented.Expr});");
+                return true;
+            }
             case ("System.GC", "InternalCollect" or "GetCollectionCount")
                 when CoreIntrinsics.IsMonoGcCollectionLeaf(callee):
                 Pop(); // generation: Boehm has a single heap and collection counter.

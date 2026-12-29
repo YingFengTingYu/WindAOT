@@ -2440,6 +2440,23 @@ internal sealed partial class MethodCompiler
                     $"{alloc}((Dn2CppObject*)({value.Expr}), (int32_t)({handleType.Expr}))");
                 return true;
             }
+            // Android CoreCLR's WeakReference IL has already untagged and
+            // checked the handle. Do not match the two-argument QCall.
+            case "InternalGetBridgeWait" when Comp.TargetsAndroid
+                && Method.Module.Index > 0 && Method.Module.AssemblyName == "System.Private.CoreLib"
+                && Method.Module.Reader.GetAssemblyDefinition().Version.Major == 11
+                && Method.DeclaringClass.Module == Method.Module
+                && Comp.GenericDefFullName(Method.DeclaringClass) == "System.WeakReference"
+                && Method.Name is "get_Target" or "get_IsAlive"
+                && sig.Header.RawValue == 0 && sig.GenericParameterCount == 0 && sig.RequiredParameterCount == 1
+                && sig.ReturnType is { IsObject: true, IsCanonPlaceholder: false }
+                && ps is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr, IsCanonPlaceholder: false }]:
+            {
+                var h = Pop();
+                Push(StackKind.Ref, "Dn2CppObject*",
+                    $"dn2cpp_gchandle_internal_get_bridge_wait((intptr_t)({h.Expr}))");
+                return true;
+            }
             case "InternalGet":
             {
                 var h = Pop();

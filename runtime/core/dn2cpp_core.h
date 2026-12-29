@@ -4303,6 +4303,10 @@ int64_t dn2cpp_gc_total_pause_ticks();
 // fallback, where no heap accounting is modeled.
 int64_t dn2cpp_gc_heap_size_bytes();
 int64_t dn2cpp_gc_free_bytes();
+#if defined(__ANDROID__)
+void dn2cpp_gc_mono_memory_info(void* threshold, void* load, void* available,
+                                void* committed, void* heap, void* fragmented);
+#endif
 
 // GC.GetAllocatedBytesForCurrentThread / GC.GetTotalAllocatedBytes(precise): cumulative
 // allocation counters, never decreasing. The per-thread one counts REQUESTED bytes (no
@@ -10519,6 +10523,9 @@ intptr_t dn2cpp_gchandle_internal_alloc(Dn2CppObject* target, int32_t handleType
 // collectible: its holder is scanned and records the token's store like a reference's.
 intptr_t dn2cpp_weakslot_alloc(Dn2CppObject* target, int32_t handleType);
 Dn2CppObject* dn2cpp_gchandle_internal_get(intptr_t handle);
+#if defined(__ANDROID__)
+Dn2CppObject* dn2cpp_gchandle_internal_get_bridge_wait(intptr_t handle);
+#endif
 void dn2cpp_gchandle_internal_set(intptr_t handle, Dn2CppObject* target);
 void dn2cpp_gchandle_internal_free(intptr_t handle);
 Dn2CppObject* dn2cpp_gchandle_internal_compare_exchange(intptr_t handle, Dn2CppObject* value, Dn2CppObject* oldValue);
