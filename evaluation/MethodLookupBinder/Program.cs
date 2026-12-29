@@ -40,6 +40,43 @@ Lookup("Hidden", "Int64", [typeof(int)]);
 Lookup("BaseOnly", "Int64", [typeof(int)]);
 Lookup("BaseOnly", "-", [typeof(int)], Public | BindingFlags.DeclaredOnly);
 
+_ = typeof(Constructed).GetConstructors(Public | BindingFlags.NonPublic);
+Constructor("Int64", [typeof(int)]);
+Constructor("Int16", [typeof(byte)]);
+Constructor("Int64", [typeof(long)]);
+Constructor("Object", [typeof(bool)]);
+Constructor("Parent", [typeof(Leaf)]);
+Constructor("Object[]", [typeof(string[])]);
+Constructor("?", [typeof(int), typeof(int)]);
+Constructor("?", [typeof(Leaf), typeof(byte)]);
+Constructor("UInt32&", [typeof(uint).MakeByRefType()]);
+Constructor("-", [typeof(int)], Exact);
+Constructor("-", [typeof(Leaf)], Exact);
+Constructor("-", [typeof(int)], Exact | BindingFlags.InvokeMethod);
+Constructor("Int64", [typeof(long)], Exact);
+Constructor("String", [typeof(string)], BindingFlags.NonPublic | BindingFlags.Instance);
+Constructor("Object", [typeof(string)]);
+Constructor("-", [typeof(string)], BindingFlags.Public | BindingFlags.Static);
+
+// GetConstructor uses the default binder too, but ExactBinding still
+// requires an identity match in the presence of the InvokeMethod flag.
+static void Constructor(string expected, Type[] types, BindingFlags flags = Public)
+{
+    string actual;
+    try
+    {
+        var ctor = typeof(Constructed).GetConstructor(flags, null, types, null);
+        actual = ctor == null ? "-" : ctor.GetParameters()[0].ParameterType.Name;
+    }
+    catch (AmbiguousMatchException)
+    {
+        actual = "?";
+    }
+    Console.WriteLine($".ctor({types[0].Name})/{types.Length}/{(int)flags}: {actual}");
+    if (actual != expected)
+        Environment.ExitCode = 1;
+}
+
 static void Lookup(string name, string expected, Type[] types, BindingFlags flags = Public, int arity = -1)
 {
     string actual;
@@ -69,6 +106,20 @@ public class Parent
     public void Hidden(long value) { }
 }
 public class Leaf : Parent, ILeft, IRight { }
+public sealed class Constructed
+{
+    public Constructed(object value) { }
+    public Constructed(short value) { }
+    public Constructed(long value) { }
+    public Constructed(Parent value) { }
+    public Constructed(object[] value) { }
+    public Constructed(ref uint value) { }
+    public Constructed(long x, int y) { }
+    public Constructed(int x, long y) { }
+    public Constructed(ILeft value, byte other) { }
+    public Constructed(IRight value, byte other) { }
+    private Constructed(string value) { }
+}
 public class Methods : Parent
 {
     public new void Hidden(long value) { }

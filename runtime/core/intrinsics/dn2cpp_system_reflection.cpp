@@ -10244,14 +10244,17 @@ Dn2CppMethodRef* dn2cpp_type_get_constructor_full(Dn2CppType* t, Dn2CppArrayRef*
             dn2cpp_throw_argument_null_param("types");
     dn2cpp_reflection_check_binder(binder);
     const Dn2CppTypeInfo* ti = t->typeInfo;
+    // RuntimeTypeInfo.GetConstructorImpl calls DefaultBinder.ExactBinding
+    // whenever requested, including when InvokeMethod is also present.
+    const int32_t matchFlags = bindingFlags & ~DN2CPP_BF_INVOKE_METHOD;
     const auto localConstructor = g_datetime_parser_rows[2];
     if (localConstructor != nullptr && localConstructor->declaringType == ti
         && dn2cpp_member_matches(localConstructor->attrs, bindingFlags, false)
-        && dn2cpp_params_match_types(localConstructor, paramTypes, ti))
+        && dn2cpp_params_match_types(localConstructor, paramTypes, ti, matchFlags))
         return dn2cpp_make_methodref(localConstructor, ti);
     dn2cpp_require_metadata(ti, Dn2CppMetadataRows::Constructors);
     const auto reflection = dn2cpp_constructor_metadata(ti);
-    Dn2CppMetadataHandle<Dn2CppMethodInfo> found;
+    Dn2CppMethodCandidates candidates;
     for (auto rows = reflection.ctors.scan(reflection.ctorCount); rows; ++rows)
     {
         const auto ci = *rows;
@@ -10259,33 +10262,13 @@ Dn2CppMethodRef* dn2cpp_type_get_constructor_full(Dn2CppType* t, Dn2CppArrayRef*
         if ((row->ilAttrs & DN2CPP_MA_RTSPECIALNAME) == 0
             || !dn2cpp_member_matches(row->attrs, bindingFlags, false) || row->paramCount != want)
             continue;
-        bool match = true;
-        for (int32_t j = 0; j < want; j++)
-        {
-            auto* pt = reinterpret_cast<Dn2CppType*>(paramTypes->data[j]);
-            const auto parameter = *row->parameters[j];
-            const auto* parameterType = (row->declaringType->flags & DN2CPP_TF_GENERICDEF) != 0 && row->definitionSignature != nullptr
-                ? dn2cpp_method_definition_type(ci, "symbolic", parameter.paramType, ti, j)
-                : dn2cpp_reflection_parameter_type(parameter, ti);
-            const auto* argument = dn2cpp_type_require(pt);
-            if (parameterType == argument)
-                continue;
-            if (dn2cpp_is_ranked_array_ctor(row->invoker)
-                && (bindingFlags & DN2CPP_BF_EXACT_BINDING) == 0
-                && dn2cpp_prim_widens(dn2cpp_prim_code(dn2cpp_enum_underlying_or_self(argument)),
-                                      dn2cpp_prim_code(parameterType)))
-                continue;
-            match = false;
-            break;
-        }
-        if (match)
-        {
-            if (found)
-                dn2cpp_throw_ambiguous_member(reinterpret_cast<Dn2CppObject*>(dn2cpp_make_methodref(found, ti)));
-            found = ci;
-        }
+        if (dn2cpp_params_match_types(ci, paramTypes, ti, matchFlags))
+            candidates.push_back(ci);
     }
-    return found ? dn2cpp_make_methodref(found, ti) : nullptr;
+    if (candidates.size() == 0)
+        return nullptr;
+    const auto selected = dn2cpp_resolve_method_candidates(candidates.data(), candidates.size(), ti, paramTypes);
+    return dn2cpp_make_methodref(selected, ti);
 }
 
 Dn2CppMethodRef* dn2cpp_type_get_type_initializer(Dn2CppType* t)
