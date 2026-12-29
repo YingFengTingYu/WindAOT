@@ -1654,6 +1654,11 @@ int32_t SystemNative_GetOSArchitecture(void)
     if (std::strcmp(m, "x86_64") == 0 || std::strcmp(m, "amd64") == 0) return DN2CPP_ARCH_X64;
     if (std::strlen(m) == 4 && m[0] == 'i' && m[2] == '8' && m[3] == '6') return DN2CPP_ARCH_X86;
     if (std::strcmp(m, "aarch64") == 0 || std::strcmp(m, "arm64") == 0) return DN2CPP_ARCH_ARM64;
+#if defined(DN2CPP_EXPERIMENTAL_ANDROID_ARCH)
+    if (std::strncmp(m, "armv5", 5) == 0) return DN2CPP_ARCH_ANDROID_ARMV5TE;
+    if (std::strcmp(m, "mips64") == 0 || std::strcmp(m, "mips64el") == 0) return DN2CPP_ARCH_ANDROID_MIPS_N64;
+    if (std::strcmp(m, "mips") == 0 || std::strcmp(m, "mipsel") == 0) return DN2CPP_ARCH_ANDROID_MIPS_O32;
+#endif
     if (std::strncmp(m, "armv6", 5) == 0) return DN2CPP_ARCH_ARMV6;
     if (std::strncmp(m, "arm", 3) == 0) return DN2CPP_ARCH_ARM;
     if (std::strcmp(m, "s390x") == 0) return DN2CPP_ARCH_S390X;

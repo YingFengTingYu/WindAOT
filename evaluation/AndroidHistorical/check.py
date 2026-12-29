@@ -20,6 +20,7 @@ ABIS = {
     "mips64": ("mips64el-linux-android", "mips64el-linux-android", 21,
                ["-march=mips64r6", "-mabi=64", "-mhard-float"], "mips64el", "I6400", 8, 8),
 }
+ARCH_IDS = {"armeabi": 100, "mips": 101, "mips64": 102}
 
 
 def require(ok, message):
@@ -51,6 +52,8 @@ def build(ndk, out, gc=False):
             "inputs": {s: digest(HERE / s) for s in sources}, "targets": {}}
     pal = HERE.parents[1] / "runtime/core/platform/posix"
     if not gc:
+        for name in ("dn2cpp_wide_product.h", "dn2cpp_process_architecture.h"):
+            info["inputs"][name] = digest(pal.parents[1] / name)
         for name in ("dn2cpp_posix_stat.cpp", "dn2cpp_posix_stat.h"):
             info["inputs"][name] = digest(pal / name)
     if gc:
@@ -95,10 +98,11 @@ def build(ndk, out, gc=False):
                    "-isystem", headers / triple, "-c", vendor / "extra/gc.c", "-o", "gc.o")
             objects, cpp, startup = ["gc", "collector"], ["collector"], []
         else:
+            options = ["-I", pal.parents[1], "-DDN2CPP_EXPERIMENTAL_ANDROID_ARCH=" + str(ARCH_IDS[abi])]
             objects = ["probe"]
             if abi == "mips64":
                 objects += ["stat_n64", "dn2cpp_posix_stat"]
-                options = ["-I", pal]
+                options += ["-I", pal]
             cpp, startup = [*objects, "main"], ["main.o"]
         for name in cpp:
             source_dir = pal if name == "dn2cpp_posix_stat" else HERE

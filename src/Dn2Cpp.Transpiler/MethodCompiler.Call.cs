@@ -3446,7 +3446,7 @@ internal sealed partial class MethodCompiler
     /// <summary>Overflow-checked generic-math arithmetic (op_CheckedAddition/…, with
     /// TSelf closed to a concrete integer primitive): `ax OP bx`, trapping a result
     /// outside TSelf's range with the same managed OverflowException the *.ovf
-    /// opcodes raise. Word-size operands take the __builtin_*_overflow shape of
+    /// opcodes raise. Word-size operands use the same overflow helpers as
     /// <see cref="CheckedBinary"/> (covered by the MSVC polyfill in dn2cpp.h), with
     /// the operand's signedness picking the signed/unsigned check like the
     /// .ovf/.ovf.un split. Sub-word operands compute in 64-bit — wide enough for any
@@ -3472,7 +3472,7 @@ internal sealed partial class MethodCompiler
             _ => ct,
         };
         string r = NewTemp(ct);
-        Emit($"if (__builtin_{op}_overflow(({opT})({ax}), ({opT})({bx}), ({opT}*)&{r})) dn2cpp_overflow();");
+        Emit($"if ({CheckedBinaryHelper(op, opT)}(({opT})({ax}), ({opT})({bx}), ({opT}*)&{r})) dn2cpp_overflow();");
         _stack.Add(new StackEntry(r, kind, ct));
     }
 

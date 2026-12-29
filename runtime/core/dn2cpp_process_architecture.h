@@ -13,7 +13,40 @@
 #define DN2CPP_ARCH_PPC64LE 8
 #define DN2CPP_ARCH_RISCV64 9
 
-#if defined(_M_ARM64EC) || defined(__arm64ec__)
+#if defined(DN2CPP_EXPERIMENTAL_ANDROID_ARCH)
+// Private Architecture values in evaluation/AndroidHistorical/CoreLib.
+// Supplying a private CoreLib never changes the ISA selected by Clang.
+#define DN2CPP_ARCH_ANDROID_ARMV5TE 100
+#define DN2CPP_ARCH_ANDROID_MIPS_O32 101
+#define DN2CPP_ARCH_ANDROID_MIPS_N64 102
+#if !defined(__ANDROID__) || !defined(__BYTE_ORDER__) || __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error Experimental Android CoreLib requires a little-endian Android target
+#elif !defined(__ANDROID_API__) || __ANDROID_API__ < 16 || \
+    (DN2CPP_EXPERIMENTAL_ANDROID_ARCH == DN2CPP_ARCH_ANDROID_MIPS_N64 && __ANDROID_API__ < 21)
+#error Experimental Android runtime requires API 16 or newer and API 21 or newer on MIPS64
+#elif DN2CPP_EXPERIMENTAL_ANDROID_ARCH == DN2CPP_ARCH_ANDROID_ARMV5TE
+#if !defined(__arm__) || !defined(__ARM_ARCH_5TE__) || !defined(__SOFTFP__) || defined(__ARM_PCS_VFP) || __SIZEOF_POINTER__ != 4
+#error Expected Android ARMv5TE with soft float
+#endif
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "armeabi"
+#elif DN2CPP_EXPERIMENTAL_ANDROID_ARCH == DN2CPP_ARCH_ANDROID_MIPS_O32
+#if !defined(__MIPSEL__) || __mips != 32 || !defined(_ABIO32) || _MIPS_SIM != _ABIO32 || !defined(__mips_hard_float) || \
+    __mips_isa_rev != 1 || defined(__mips_nan2008) || __SIZEOF_POINTER__ != 4
+#error Expected Android MIPS32r1 O32 hard float
+#endif
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips"
+#elif DN2CPP_EXPERIMENTAL_ANDROID_ARCH == DN2CPP_ARCH_ANDROID_MIPS_N64
+#if !defined(__MIPSEL__) || __mips != 64 || !defined(_ABI64) || _MIPS_SIM != _ABI64 || !defined(__mips_hard_float) || \
+    __mips_isa_rev != 6 || !defined(__mips_nan2008) || __SIZEOF_POINTER__ != 8
+#error Expected Android MIPS64r6 N64 hard float with NaN2008
+#endif
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips64"
+#else
+#error Unknown experimental Android Architecture value
+#endif
+#define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_EXPERIMENTAL_ANDROID_ARCH
+#define DN2CPP_PROCESS_RID(prefix) "windaot-experimental-" prefix DN2CPP_PROCESS_ARCHITECTURE_NAME
+#elif defined(_M_ARM64EC) || defined(__arm64ec__)
 // The hybrid ABI is not a supported native target.
 #elif defined(_M_IX86) || defined(__i386__)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_X86
@@ -57,4 +90,8 @@
 // query usable without reporting Ppc64le or defining another enum member.
 #ifndef DN2CPP_PROCESS_ARCHITECTURE_ID
 #define DN2CPP_PROCESS_ARCHITECTURE_ID (-1)
+#endif
+
+#if defined(DN2CPP_PROCESS_ARCHITECTURE_NAME) && !defined(DN2CPP_PROCESS_RID)
+#define DN2CPP_PROCESS_RID(prefix) prefix DN2CPP_PROCESS_ARCHITECTURE_NAME
 #endif

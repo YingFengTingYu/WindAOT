@@ -1,10 +1,13 @@
 // Native Android ABI smoke test. The entry is linked both into a DSO and a static executable.
 #include <android/api-level.h>
+#include "dn2cpp_process_architecture.h"
+#include "dn2cpp_wide_product.h"
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
@@ -47,7 +50,27 @@ static bool stack_range() {
 bool check_n64(int fd, const char* path);
 #endif
 
+// Keep both operands runtime values so old compilers must link checked multiplication.
+static bool checked_products() {
+    const volatile struct { int64_t a, b; bool overflow; } cases[] = {
+        {INT64_MIN, 0, false}, {INT64_MIN, 1, false}, {INT64_MIN, -1, true}, {-1, INT64_MIN, true},
+        {INT64_MAX, 1, false}, {INT64_MAX, 2, true}, {INT64_MIN / 2, 2, false}, {INT64_MIN / 2 - 1, 2, true},
+        {-3037000499LL, -3037000499LL, false}, {-3037000500LL, -3037000500LL, true},
+    };
+    for (const auto& row : cases) {
+        const int64_t a = row.a, b = row.b;
+        int64_t value = a;
+        int left = 0, right = 0, out = 0;
+        bool overflow = dn2cpp_mul_overflow_i64((++left, value), (++right, b), (++out, &value));
+        if (left != 1 || right != 1 || out != 1 || overflow != row.overflow ||
+            uint64_t(value) != uint64_t(a) * uint64_t(b)) return false;
+    }
+    return true;
+}
+
 extern "C" __attribute__((visibility("default"))) int historical_probe(float x, double y, bool check_stat) {
+    CHECK(std::strcmp(DN2CPP_PROCESS_RID("android-"), "windaot-experimental-android-" ABI) == 0);
+    CHECK(checked_products());
     CHECK(x * y == -7.5);
     std::atomic<int8_t> flag{0};
     std::atomic<uint32_t> small{0};

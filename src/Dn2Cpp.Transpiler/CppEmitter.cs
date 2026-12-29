@@ -3808,7 +3808,8 @@ internal sealed partial class CppEmitter
             void SetProperty(string name, string? text, bool appendArchitecture = false)
             {
                 if (text is null) return;
-                string literal = CppUtf8Literal(text) + (appendArchitecture ? " DN2CPP_PROCESS_ARCHITECTURE_NAME" : "");
+                string literal = CppUtf8Literal(text);
+                if (appendArchitecture) literal = $"DN2CPP_PROCESS_RID({literal})";
                 sb.AppendLine("    {");
                 sb.AppendLine($"        auto* key = dn2cpp_string_from_utf8(\"{name}\", {name.Length});");
                 sb.AppendLine($"        static const char data[] = {literal};");

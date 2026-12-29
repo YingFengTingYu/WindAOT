@@ -21,6 +21,7 @@
 #include <limits>
 #include <string>
 #include "dn2cpp_metadata.h"
+#include "dn2cpp_wide_product.h"
 #include "dn2cpp_process_architecture.h"
 
 template<class T, size_t N>
@@ -175,7 +176,7 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 #endif
 
 // ---- MSVC-compat overflow-checked arithmetic ----
-// The *.ovf lowering emits bare __builtin_{add,sub,mul}_overflow(T, T, T*) into
+// Most *.ovf lowering emits bare __builtin_{add,sub,mul}_overflow(T, T, T*) into
 // generated code. cl.exe has no such builtins, so these same-named,
 // same-signature stand-ins let every already-generated call site resolve by
 // ordinary overload resolution with no codegen changes.
@@ -227,14 +228,7 @@ inline bool __builtin_mul_overflow(int32_t a, int32_t b, int32_t* res)
     return r < INT32_MIN || r > INT32_MAX;
 }
 inline bool __builtin_mul_overflow(int64_t a, int64_t b, int64_t* res)
-{
-    if (a == 0 || b == 0) { *res = 0; return false; }
-    if ((a == -1 && b == INT64_MIN) || (b == -1 && a == INT64_MIN))
-        return true; // the one product magnitude that itself overflows int64_t
-    int64_t r = (int64_t)((uint64_t)a * (uint64_t)b); // wraps mod 2^64, well-defined
-    *res = r;
-    return r / a != b; // round-trip check; a==-1 already excluded above (no INT64_MIN/-1 divide)
-}
+{ return dn2cpp_mul_overflow_i64(a, b, res); }
 #endif
 
 // ---- MSVC-compat GCC/Clang builtins used directly by generated codegen ----

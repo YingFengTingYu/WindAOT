@@ -1901,6 +1901,9 @@ internal sealed partial class MethodCompiler
         Emit($"*({memType}*){ElemAddr(arr, idx, memType)} = ({memType})({val.Expr});");
     }
 
+    private static string CheckedBinaryHelper(string op, string operandType) =>
+        op == "mul" && operandType == "int64_t" ? "dn2cpp_mul_overflow_i64" : $"__builtin_{op}_overflow";
+
     /// <summary>Overflow-checked add/sub/mul (the *.ovf opcodes).</summary>
     private void CheckedBinary(string op, bool signed)
     {
@@ -1912,7 +1915,7 @@ internal sealed partial class MethodCompiler
         string r = NewTemp(type);
         string ax = signed ? Cast(a, type) : $"({ut}){a.Expr}";
         string bx = signed ? Cast(b, type) : $"({ut}){b.Expr}";
-        Emit($"if (__builtin_{op}_overflow(({opType}){ax}, ({opType}){bx}, ({opType}*)&{r})) dn2cpp_overflow();");
+        Emit($"if ({CheckedBinaryHelper(op, opType)}(({opType}){ax}, ({opType}){bx}, ({opType}*)&{r})) dn2cpp_overflow();");
         _stack.Add(new StackEntry(r, kind, type));
     }
 

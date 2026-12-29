@@ -111,7 +111,7 @@ Dn2CppTimeSpan dn2cpp_timespan_from_ticks(int64_t ticks) { return Dn2CppTimeSpan
 Dn2CppTimeSpan dn2cpp_timespan_from_integer(int64_t value, int64_t ticksPerUnit)
 {
     int64_t ticks;
-    if (__builtin_mul_overflow(value, ticksPerUnit, &ticks))
+    if (dn2cpp_mul_overflow_i64(value, ticksPerUnit, &ticks))
         dn2cpp_throw_sr0(&dn2cpp_argument_out_of_range_exception_type, DN2CPP_SR_TIMESPAN_TOO_LONG);
     return Dn2CppTimeSpan{ ticks };
 }
@@ -136,7 +136,7 @@ Dn2CppTimeSpan dn2cpp_timespan_from_parts(int32_t d, int32_t h, int64_t m, int64
     int64_t remainder = s % 60 * 1000000 + ms % 60000 * 1000 + us % usPerMinute;
     int64_t total;
     if (__builtin_add_overflow(minutes, m, &minutes)
-        || __builtin_mul_overflow(minutes, usPerMinute, &total)
+        || dn2cpp_mul_overflow_i64(minutes, usPerMinute, &total)
         || __builtin_add_overflow(total, remainder, &total))
         dn2cpp_throw_sr0(&dn2cpp_argument_out_of_range_exception_type, DN2CPP_SR_TIMESPAN_TOO_LONG);
     return dn2cpp_timespan_from_integer(total, DN2CPP_TPUS);
