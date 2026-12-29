@@ -407,7 +407,7 @@ def main():
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CallableEnvironment", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
         *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
-        "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
+        "FieldHandles", "MethodLookupBinder", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
         "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",

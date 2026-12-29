@@ -3368,10 +3368,48 @@ static bool dn2cpp_parameter_name_excludes(const Dn2CppBindingSignature* signatu
         && std::strcmp(signature->name, type->name) != 0;
 }
 
-// Exact parameter identities, including a formal parameter of this MethodDef.
-// Composed open signatures are not modeled. A null Type element throws like .NET.
+static bool dn2cpp_binder_param_at_least_as_specific(const Dn2CppTypeInfo* a, const Dn2CppTypeInfo* b);
+static int32_t dn2cpp_binder_depth(const Dn2CppTypeInfo* ti);
+
+// SelectMethod tests the declared signature, not the invoker's argument ABI.
+// In particular, a ref parameter keeps its by-ref identity and a formal method
+// parameter never acquires the type of a retained closed instantiation.
+static const Dn2CppTypeInfo* dn2cpp_lookup_parameter_type(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
+    const Dn2CppMethodInfo& row, int32_t position, const Dn2CppTypeInfo* reflected)
+{
+    const Dn2CppParamInfo param = *row.parameters[position];
+    if ((row.declaringType->flags & DN2CPP_TF_GENERICDEF) != 0 && row.definitionSignature != nullptr)
+        return dn2cpp_method_definition_type(mi, "symbolic", param.paramType,
+            dn2cpp_invoke_declaring(row.declaringType, reflected), position);
+    if (param.genericDefinitionKey != nullptr)
+    {
+        const int32_t index = dn2cpp_bare_method_parameter_index(param.genericDefinitionKey, row.genericParamCount);
+        return index < 0 ? nullptr : dn2cpp_method_parameter_type(mi, index);
+    }
+    return dn2cpp_parameter_identity_unavailable(param) ? &dn2cpp_unresolved_metadata_type
+        : dn2cpp_reflection_parameter_type(param, row.declaringType);
+}
+
+static bool dn2cpp_lookup_type_matches(const Dn2CppTypeInfo* parameter, const Dn2CppTypeInfo* argument,
+    int32_t flags)
+{
+    if (argument == parameter)
+        return true;
+    // Shared.QualifiesBasedOnParameterCount applies ExactBinding before
+    // DefaultBinder.SelectMethod, except for InvokeMethod lookups.
+    if (parameter == nullptr
+        || (flags & (DN2CPP_BF_EXACT_BINDING | DN2CPP_BF_INVOKE_METHOD)) == DN2CPP_BF_EXACT_BINDING)
+        return false;
+    if (parameter == &dn2cpp_object_type)
+        return true;
+    // CanChangePrimitive reads an enum argument's underlying TypeCode.
+    if (dn2cpp_prim_code(parameter) >= 0 && (argument->flags & DN2CPP_TF_ENUM) != 0)
+        argument = dn2cpp_enum_storage_type(argument);
+    return dn2cpp_binder_param_at_least_as_specific(argument, parameter);
+}
+
 static bool dn2cpp_params_match_types(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi, Dn2CppArrayRef* types,
-    const Dn2CppTypeInfo* reflected)
+    const Dn2CppTypeInfo* reflected, int32_t flags = DN2CPP_BF_EXACT_BINDING)
 {
     const Dn2CppMethodInfo row = *mi;
     if (row.paramCount != types->length)
@@ -3383,29 +3421,15 @@ static bool dn2cpp_params_match_types(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
         if (argument == nullptr)
             dn2cpp_throw_argument_null_param("types");
         const auto* pt = dn2cpp_type_require(argument);
-        const Dn2CppParamInfo param = *row.parameters[j];
-        if ((row.declaringType->flags & DN2CPP_TF_GENERICDEF) != 0 && row.definitionSignature != nullptr)
+        const auto* parameter = dn2cpp_lookup_parameter_type(mi, row, j, reflected);
+        if (parameter == &dn2cpp_unresolved_metadata_type)
         {
-            if (dn2cpp_method_definition_type(mi, "symbolic", param.paramType,
-                dn2cpp_invoke_declaring(row.declaringType, reflected), j) != pt)
-                return false;
-            continue;
-        }
-        if (param.genericDefinitionKey != nullptr)
-        {
-            const int32_t index = dn2cpp_bare_method_parameter_index(
-                param.genericDefinitionKey, row.genericParamCount);
-            if (index < 0 || dn2cpp_method_parameter_type(mi, index) != pt)
-                return false;
-        }
-        else if (dn2cpp_parameter_identity_unavailable(param))
-        {
-            if (dn2cpp_parameter_name_excludes(param.reflectionSignature, pt))
+            if (dn2cpp_parameter_name_excludes(row.parameters[j]->reflectionSignature, pt))
                 return false;
             // A later, known parameter can disqualify the whole candidate.
             unavailable = true;
         }
-        else if (dn2cpp_reflection_parameter_type(param, row.declaringType) != pt)
+        else if (!dn2cpp_lookup_type_matches(parameter, pt, flags))
             return false;
     }
     if (unavailable)
@@ -3446,20 +3470,83 @@ static bool dn2cpp_candidates_sig_equal(Dn2CppMetadataHandle<Dn2CppMethodInfo> a
     return true;
 }
 
+// Shared by SelectMethod (Type[]) and BindToMethod (boxed arguments) once
+// the exact-match preference has been applied to their respective inputs.
+// At equal referent types only the by-value vs by-ref distinction remains.
+static int32_t dn2cpp_binder_compare_referents(const Dn2CppTypeInfo* ta, const Dn2CppTypeInfo* tb, bool aByRef)
+{
+    if (ta == tb)
+        return aByRef ? 2 : 1;
+    const bool aFirst = dn2cpp_binder_param_at_least_as_specific(ta, tb);
+    if (aFirst == dn2cpp_binder_param_at_least_as_specific(tb, ta))
+        return 0;
+    return aFirst ? 1 : 2;
+}
+
+// DefaultBinder.FindMostSpecificMethod. Opposing preferences across
+// positions, or an incomparable position, leave the pair ambiguous.
+static int32_t dn2cpp_lookup_preference(Dn2CppMetadataHandle<Dn2CppMethodInfo> left,
+    Dn2CppMetadataHandle<Dn2CppMethodInfo> right, Dn2CppArrayRef* types, const Dn2CppTypeInfo* reflected)
+{
+    const Dn2CppMethodInfo a = *left;
+    const Dn2CppMethodInfo b = *right;
+    if (dn2cpp_same_definition(a, b))
+        return 1;
+    int32_t winner = 0;
+    for (int32_t j = 0; j < types->length; j++)
+    {
+        const auto* x = dn2cpp_lookup_parameter_type(left, a, j, reflected);
+        const auto* y = dn2cpp_lookup_parameter_type(right, b, j, reflected);
+        if (x == y)
+            continue;
+        const auto* arg = dn2cpp_type_require(reinterpret_cast<Dn2CppType*>(types->data[j]));
+        const bool xByRef = dn2cpp_signature_kind(x) == 2;
+        const bool yByRef = dn2cpp_signature_kind(y) == 2;
+        const int32_t preference = x == arg ? 1 : y == arg ? 2 :
+            dn2cpp_binder_compare_referents(xByRef ? x->elementType : x, yByRef ? y->elementType : y, xByRef);
+        if (preference == 0 || (winner != 0 && winner != preference))
+            return 0;
+        winner = preference;
+    }
+    if (winner != 0)
+        return winner;
+    // Only identical parameter lists can be disambiguated by declaring type.
+    const int32_t xDepth = dn2cpp_binder_depth(a.declaringType);
+    const int32_t yDepth = dn2cpp_binder_depth(b.declaringType);
+    return xDepth == yDepth ? 0 : xDepth > yDepth ? 1 : 2;
+}
+
 // Resolves a GetMethod candidate set the way real .NET's GetMethodImpl does. The
 // candidates are collected derived-first, and the rows of ONE generic method
 // definition stand for it together. The selected row supplies its definition
 // view, while its closed instantiations remain available to MakeGenericMethod.
-// One definition wins outright; sig-equal definitions
-// (a `new`-hiding chain) resolve to the most derived one unless another is declared
-// beside it, as FindMostDerivedNewSlotMeth refuses two at one hierarchy depth.
-// Anything else is ambiguous and throws AmbiguousMatchException naming the first
-// candidate, reflected through `reflected`.
+// A typed search ranks each candidate against the running best. For a
+// name-only search, equal signatures (a `new`-hiding chain) resolve to the
+// most derived definition unless another is declared beside it.
 static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_resolve_method_candidates(Dn2CppMetadataHandle<Dn2CppMethodInfo> const* c, int32_t n,
-    const Dn2CppTypeInfo* reflected)
+    const Dn2CppTypeInfo* reflected, Dn2CppArrayRef* types)
 {
     if (n == 1)
         return c[0];
+    if (types != nullptr)
+    {
+        int32_t best = 0;
+        bool ambiguous = false;
+        for (int32_t i = 1; i < n; i++)
+        {
+            const int32_t winner = dn2cpp_lookup_preference(c[best], c[i], types, reflected);
+            if (winner == 0)
+                ambiguous = true;
+            else if (winner == 2)
+            {
+                best = i;
+                ambiguous = false;
+            }
+        }
+        if (ambiguous)
+            dn2cpp_throw_ambiguous_member(reinterpret_cast<Dn2CppObject*>(dn2cpp_make_methodref(c[best], reflected)));
+        return c[best];
+    }
     const Dn2CppMethodInfo first = *c[0];
     bool allEqual = true;
     for (int32_t i = 1; i < n && allEqual; i++)
@@ -4981,7 +5068,7 @@ static bool dn2cpp_meta_level_passes(const Dn2CppTypeInfo* ti)
         && (std::strcmp(ti->name, "System.Object") == 0 || std::strcmp(ti->name, "System.ValueType") == 0);
 }
 
-static bool dn2cpp_meta_params_match_types(const Dn2CppMetaMember* d, Dn2CppArrayRef* types)
+static bool dn2cpp_meta_params_match_types(const Dn2CppMetaMember* d, Dn2CppArrayRef* types, int32_t flags)
 {
     if (d->paramCount != types->length)
         return false;
@@ -4990,7 +5077,7 @@ static bool dn2cpp_meta_params_match_types(const Dn2CppMetaMember* d, Dn2CppArra
         auto* pt = reinterpret_cast<Dn2CppType*>(types->data[j]);
         if (pt == nullptr)
             dn2cpp_throw_argument_null_param("types");
-        if (d->params[j].paramType != dn2cpp_type_require(pt))
+        if (!dn2cpp_lookup_type_matches(d->params[j].paramType, dn2cpp_type_require(pt), flags))
             return false;
     }
     return true;
@@ -5345,7 +5432,7 @@ struct Dn2CppNamedMethodLookup
             && (check != Dn2CppNamedRowCheck::Name || dn2cpp_member_name_matches(row->name, name, bindingFlags, false))
             && dn2cpp_member_matches(row->attrs, bindingFlags, ti != queried)
             && (genericParamCount < 0 || row->genericParamCount == genericParamCount)
-            && (paramTypes == nullptr || dn2cpp_params_match_types(method, paramTypes, queried))
+            && (paramTypes == nullptr || dn2cpp_params_match_types(method, paramTypes, queried, bindingFlags))
             && (check != Dn2CppNamedRowCheck::Unlisted || !dn2cpp_named_row_listed(cands, method, queried)))
             cands.push_back(method);
     }
@@ -5470,7 +5557,7 @@ static void dn2cpp_meta_lookup(const Dn2CppTypeInfo* queried, Dn2CppString* name
                 continue;
             if (genericParamCount >= 0 && genericParamCount != d->genericArity)
                 continue;
-            if (paramTypes != nullptr && !dn2cpp_meta_params_match_types(d, paramTypes))
+            if (paramTypes != nullptr && !dn2cpp_meta_params_match_types(d, paramTypes, bindingFlags))
                 continue;
             if (!dn2cpp_member_matches(d->attrs, bindingFlags, inherited)
                 || dn2cpp_meta_emitted_on_level(cands, ti, d))
@@ -5540,7 +5627,7 @@ Dn2CppMethodRef* dn2cpp_type_get_method_full(Dn2CppType* t, Dn2CppString* name,
                 continue;
             if (genericParamCount >= 0 && row->genericParamCount != genericParamCount)
                 continue;
-            if (paramTypes != nullptr && !dn2cpp_params_match_types(mi, paramTypes, t->typeInfo))
+            if (paramTypes != nullptr && !dn2cpp_params_match_types(mi, paramTypes, t->typeInfo, bindingFlags))
                 continue;
             cands.push_back(mi);
         }
@@ -5552,7 +5639,7 @@ Dn2CppMethodRef* dn2cpp_type_get_method_full(Dn2CppType* t, Dn2CppString* name,
     if (cands.size() == 0)
         return nullptr;
     const Dn2CppMetadataHandle<Dn2CppMethodInfo> hit =
-        dn2cpp_resolve_method_candidates(cands.data(), cands.size(), t->typeInfo);
+        dn2cpp_resolve_method_candidates(cands.data(), cands.size(), t->typeInfo, paramTypes);
     if (hit->genericParamCount > 0)
         return dn2cpp_make_methodref_defview(hit, t->typeInfo);
     return dn2cpp_make_methodref(hit, t->typeInfo);
@@ -14673,12 +14760,7 @@ static int32_t dn2cpp_binder_more_specific(const Dn2CppParamInfo& a, const Dn2Cp
         return 1;
     if (arg != nullptr && !bByRef && tb == arg->type)
         return 2;
-    if (ta == tb)
-        return aByRef ? 2 : 1;
-    const bool aFirst = dn2cpp_binder_param_at_least_as_specific(ta, tb);
-    if (aFirst == dn2cpp_binder_param_at_least_as_specific(tb, ta))
-        return 0;
-    return aFirst ? 1 : 2;
+    return dn2cpp_binder_compare_referents(ta, tb, aByRef);
 }
 
 // Whether candidate `x` is more specific than `y` for the bound `args`, as
