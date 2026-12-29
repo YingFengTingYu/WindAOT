@@ -12,7 +12,10 @@ public final class JniProbe {
         return value;
     }
     private static boolean collect() {
-        System.gc();
+        // Android 7 System.gc() may only set a flag until finalization.
+        // Request collection directly and still require both weak references
+        // to clear after the JNI local is released.
+        Runtime.getRuntime().gc();
         return observed.get() == null;
     }
     private static void callback(RuntimeException marker, boolean daemon) {

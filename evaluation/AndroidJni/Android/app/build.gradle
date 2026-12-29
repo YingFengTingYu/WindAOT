@@ -1,0 +1,55 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+
+plugins {
+    id 'com.android.application'
+}
+
+def abis = ['armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64']
+def output = providers.gradleProperty('probeDir').orNull
+if (!output) throw new GradleException('Pass -PprobeDir=<check.py output> with all four Android libraries.')
+def probes = rootProject.file(output)
+def source = rootProject.file('../JniProbe.java')
+def report = new JsonSlurper().parse(new File(probes, 'report.json'))
+def verifyInput = { File file, String expected ->
+    if (!file.isFile() || MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString() != expected)
+        throw new GradleException("Missing or changed probe input: $file")
+}
+verifyInput(source, report.sources['JniProbe.java'])
+def stage = layout.buildDirectory.dir('generated/probe').get().asFile
+def prepare = tasks.register('stageProbe', Sync) {
+    into(stage)
+    from(source) { into 'java' }
+    abis.each { abi ->
+        def lib = new File(probes, 'libprobe-' + abi + '.so')
+        verifyInput(lib, report.linked[abi].sha256)
+        from(lib) {
+            into "jniLibs/$abi"
+            rename { 'libprobe.so' }
+        }
+    }
+}
+
+android {
+    namespace = 'org.windaot.jniart335'
+    compileSdk = 37
+    defaultConfig {
+        applicationId = 'org.windaot.jniart335'
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 1
+        versionName = '1.0'
+        ndk { abiFilters.addAll(abis) }
+    }
+    sourceSets.main {
+        java.srcDir(new File(stage, 'java'))
+        jniLibs.srcDir(new File(stage, 'jniLibs'))
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols.add('**/libprobe.so')
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn(prepare) }
