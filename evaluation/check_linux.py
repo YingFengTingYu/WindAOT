@@ -137,6 +137,13 @@ PROBE_REFERENCES = {
         "Microsoft.Net.Http.Headers"},
 }
 SERVICE_CONSTRUCTORS = {
+    "ServiceActivation": {
+        "Log`1[Blue]", "Log`1[Green]", "Writer`1[Blue]", "Pair`2[Red,Blue]", "Report`1[Lifetime]",
+        "Report`1[Host]", "Part`1[Lifetime]", "Part`1[Host]", "Tree`1[Red]", "Leaf`1[Red]", "Tag`1[Blue]",
+        "Topic`1[Red]", "Lease`1[Green]", "Leaf`1[Created]", "Leaf`1[Product]", "Leaf`1[Resolved]",
+        "Leaf`1[Forwarded]", "Leaf`1[TypedProduct]", "Leaf`1[Selected]", "Leaf`1[Aliased]",
+        "Leaf`1[Through]", "AliasService`1[Blue]", "AnotherService`1[Red]", "KeyedService`1[Green]",
+        "SelfService`1[Red]"},
     "ServiceProjection": {f"Item`1[{argument}]" for argument in (
         "Named", "Inherited", "TruePath", "FalsePath", "First", "Second", "Reversed", "MixedCase", "Specific",
         "Exact", "Generic", "Local", "Hidden", "Lifted", "Ordinal", "Folded", "Nested")},
@@ -145,7 +152,7 @@ SERVICE_CONSTRUCTORS = {
     "ServiceRequests": {
         "Consumer`1[First]", "Item`1[First]", "Other`1[Second]", "Tag`1[Third]",
         "Item`1[Fourth]", "Tag`1[Fifth]", "Item`1[Sixth]", "Item`1[Seventh]",
-        "Tag`1[Eighth]", "Item`1[Ninth]"},
+        "Tag`1[Eighth]", "Item`1[Ninth]", "Item`1[Tenth]", "Tag`1[Eleventh]"},
     "MiddlewareDispatch": {
         "Leaf`1[GenericPath]", "Leaf`1[Constructor]", "KeyedLeaf`1[TypePath]",
         "Leaf`1[InterfaceDependency]", "Leaf`1[RegisteredDependency]"},
@@ -186,6 +193,8 @@ def check_activation(name, project):
                if r["owner"] in owners and r["kind"] == "constructor" and r["invoke"] == "1"}
     checks = {"constructed": constructed, "invokable": invoked}
     controls = {
+        "ServiceActivation": {"Leaf`1[Cold]", "Tag`1[Cold]", "Pair`2[Blue,Red]"},
+        "ServiceRequests": {"Item`1[Shadowed]", "Item`1[Cold]", "Item`1[Unused]"},
         "ServiceProjection": {"Item`1[Cold]", "Item`1[Ignored]"},
         "ServiceConstructors": {"Leaf`1[Cold]", "Leaf`1[Ignored]", "Leaf`1[Unused]"},
         "MiddlewareDispatch": {"Leaf`1[NeverUsed]", "Leaf`1[Unrelated]", "Leaf`1[UnusedDependency]"},

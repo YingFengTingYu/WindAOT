@@ -17,9 +17,15 @@ static class DescriptorServices
         // Preserve this implementation's constructor without requesting its ILeaf<Cold>.
         services.TryAdd(ServiceDescriptor.Transient<RegisteredOnly, RegisteredOnly>());
         services.TryAdd(ServiceDescriptor.Describe(typeof(ITree<>), typeof(Tree<>), ServiceLifetime.Singleton));
-        services.TryAdd(ServiceDescriptor.KeyedSingleton(typeof(ITag<>), "tag", typeof(Tag<>)));
+        // An open Type used as a key must not activate AnotherService<Blue>.
+        services.TryAdd(ServiceDescriptor.KeyedSingleton(typeof(ITag<>), typeof(AnotherService<>), typeof(Tag<>)));
         services.TryAdd(ServiceDescriptor.DescribeKeyed(typeof(ITopic<>), "topic", typeof(Topic<>), ServiceLifetime.Transient));
         services.AddKeyedScoped(typeof(ILease<>), "lease", typeof(Lease<>));
+        // Neither a Type instance, a factory key, nor a constructor that
+        // inspects another type should request the cold ILeaf<Cold> service.
+        services.TryAdd(new ServiceDescriptor(typeof(Type), typeof(RegisteredOnly)));
+        services.TryAdd(new ServiceDescriptor(typeof(ConstructorReport), typeof(Unused),
+            static (_, _) => new ConstructorReport(typeof(Type), typeof(RegisteredOnly)), ServiceLifetime.Singleton));
         ForwardedRegistrations.Add(services);
 
         using var provider = services.BuildServiceProvider();
@@ -30,6 +36,10 @@ static class DescriptorServices
             throw new InvalidOperationException("Wrong service descriptor activation");
         if (provider.GetRequiredService<ITree<Red>>().Leaf.Kind != typeof(Red))
             throw new InvalidOperationException("Wrong nested descriptor activation");
+        var report = provider.GetRequiredKeyedService<ConstructorReport>(typeof(Unused));
+        if (provider.GetRequiredService<Type>() != typeof(RegisteredOnly)
+            || report.Service != typeof(Type) || report.Count != 1)
+            throw new InvalidOperationException("Wrong descriptor instance or factory");
         CheckKeys(provider);
         CheckActivation(provider);
         ForwardedRegistrations.Check(provider);
@@ -83,15 +93,22 @@ static class DescriptorServices
     {
         using var scope = provider.CreateScope();
         var scoped = scope.ServiceProvider;
-        var tag = provider.GetRequiredKeyedService(typeof(ITag<Blue>), "tag");
+        var tag = provider.GetRequiredKeyedService(typeof(ITag<Blue>), typeof(AnotherService<>));
         var topic = scoped.GetRequiredKeyedService<ITopic<Red>>("topic");
         var lease = scoped.GetKeyedService<ILease<Green>>("lease");
-        if (!ReferenceEquals(tag, scoped.GetRequiredKeyedService(typeof(ITag<Blue>), "tag"))
+        if (!ReferenceEquals(tag, scoped.GetRequiredKeyedService(typeof(ITag<Blue>), typeof(AnotherService<>)))
             || ReferenceEquals(topic, scoped.GetRequiredKeyedService<ITopic<Red>>("topic"))
             || lease is null || !ReferenceEquals(lease, scoped.GetKeyedService<ILease<Green>>("lease"))
             || scoped.GetKeyedService<ILease<Green>>("wrong") is not null)
             throw new InvalidOperationException("Wrong keyed service activation");
     }
+}
+
+sealed class ConstructorReport(Type service,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type inspected)
+{
+    public Type Service { get; } = service;
+    public int Count { get; } = inspected.GetConstructors().Length;
 }
 
 sealed class Created(ILeaf<Created> leaf) { public Type Kind => leaf.Kind; }

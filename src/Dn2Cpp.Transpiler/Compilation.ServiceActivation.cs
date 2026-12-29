@@ -16,16 +16,17 @@ internal sealed partial class Compilation
         public ServiceOwner(ClassInfo owner) : this(owner.Module, owner.Handle, owner) { }
     }
 
+    private readonly record struct ServiceImplementation(ServiceOwner Owner, AccessedMembers Members);
     private sealed record ServiceRequest(ClassInfo Service, ServiceRequest? Parent);
 
     private sealed class ServiceSlot
     {
-        public readonly HashSet<ServiceOwner> Implementations = new();
+        public readonly HashSet<ServiceImplementation> Implementations = new();
         public readonly Dictionary<ClassInfo, ServiceRequest> Requests = new();
     }
 
     private readonly Dictionary<ServiceOwner, ServiceSlot> _serviceSlots = new();
-    private readonly Queue<(ServiceOwner Implementation, ServiceRequest Request)> _pendingServiceCalls = new();
+    private readonly Queue<(ServiceImplementation Implementation, ServiceRequest Request)> _pendingServiceCalls = new();
     private readonly HashSet<ClassInfo> _activatedServices = new();
 
     private ServiceSlot ServiceSlotFor(ServiceOwner service)
@@ -35,9 +36,9 @@ internal sealed partial class Compilation
         return slot;
     }
 
-    private void RegisterService(ServiceOwner service, ServiceOwner implementation)
+    private void RegisterService(ServiceOwner service, ServiceImplementation implementation)
     {
-        if ((service.Closed is null) != (implementation.Closed is null)) return;
+        if ((service.Closed is null) != (implementation.Owner.Closed is null)) return;
         var slot = ServiceSlotFor(service);
         if (slot.Implementations.Add(implementation))
             foreach (var request in slot.Requests.Values)
@@ -76,7 +77,8 @@ internal sealed partial class Compilation
     // Follow its two Type parameters together through the actual call sites.
     // A constant on one side can be carried through further forwarding calls.
     private readonly record struct RegistrationOperand(int Position, ServiceOwner? Fixed = null);
-    private readonly record struct Registration(RegistrationOperand Service, RegistrationOperand Implementation);
+    private readonly record struct Registration(RegistrationOperand Service, RegistrationOperand Implementation,
+        AccessedMembers Members);
     private readonly HashSet<(MethodInfo Method, Registration Binding)> _registrations = new();
     private readonly Queue<(Registration Binding, TypeParameterFlow<MethodInfo>.Call Call)> _registrationCalls = new();
 
@@ -84,7 +86,7 @@ internal sealed partial class Compilation
     {
         if (pair.Service.Fixed is { } service && pair.Implementation.Fixed is { } implementation)
         {
-            RegisterService(service, implementation);
+            RegisterService(service, new(implementation, pair.Members));
             return;
         }
         if (_registrations.Add((method, pair)))
@@ -120,7 +122,7 @@ internal sealed partial class Compilation
         if (services.Count == 0) return;
         if (binding.Service == binding.Implementation)
         {
-            foreach (var self in services) BindRegistration(call.Caller, new(self, self));
+            foreach (var self in services) BindRegistration(call.Caller, new(self, self, binding.Members));
             return;
         }
         var implementations = ResolveOperand(binding.Implementation);
@@ -129,22 +131,40 @@ internal sealed partial class Compilation
         if (services.Count != 1 && implementations.Count != 1) return;
         foreach (var service in services)
             foreach (var implementation in implementations)
-                BindRegistration(call.Caller, new(service, implementation));
+                BindRegistration(call.Caller, new(service, implementation, binding.Members));
     }
 
-    private static bool ResolvesService(MethodInfo method) =>
-        (method.Module.AssemblyName, method.DeclaringClass.FullName, method.Name) switch
+    // These provider interfaces accept the service identity as their first
+    // argument. A key can itself be a Type, but does not identify a request.
+    // Match a direct call to a provider by its interface map. A public shadow
+    // with the same signature need not implement the slot.
+    private bool ResolvesService(MethodInfo method)
+    {
+        if (!method.IsPublic || method.IsStatic || !method.IsVirtual) return false;
+        var signature = method.EnsureSignature().Signature;
+        var parameters = signature.ParameterTypes;
+        if (signature.GenericParameterCount != 0 || !signature.ReturnType.IsObject
+            || parameters.Length is < 1 or > 2 || !AttrProvider.IsSystemType(parameters[0])
+            || parameters.Length == 2 && !parameters[1].IsObject)
+            return false;
+
+        static bool MatchesContract(ClassInfo type, int arity) =>
+            (type.Module.AssemblyName, type.FullName, arity) is
+                ("System.ComponentModel", "System.IServiceProvider", 1) or
+                (DiAssembly, DiNamespace + "ISupportRequiredService", 1) or
+                (DiAssembly, DiNamespace + "IKeyedServiceProvider", 2);
+
+        var owner = method.DeclaringClass;
+        if (owner.IsInterface) return MatchesContract(owner, parameters.Length);
+        foreach (var contract in GetInterfaceClosure(EnsureShape(owner)).Ordered)
         {
-            // Follow Type through the actual forwarding calls. Stop at the service
-            // interfaces or the concrete provider's entry points (which construct
-            // a ServiceIdentifier instead of calling the interface).
-            (DiAssembly, DiNamespace + "ISupportRequiredService", "GetRequiredService") or
-            (DiAssembly, DiNamespace + "IKeyedServiceProvider", "GetKeyedService" or "GetRequiredKeyedService") or
-            ("System.ComponentModel", "System.IServiceProvider", "GetService") or
-            ("Microsoft.Extensions.DependencyInjection", DiNamespace + "ServiceProvider", "GetService" or "GetKeyedService" or "GetRequiredKeyedService")
-                when method.IsPublic && !method.IsStatic => true,
-            _ => false,
-        };
+            if (!MatchesContract(contract, parameters.Length)) continue;
+            foreach (var slot in EnsureShape(contract).Methods)
+                if (slot.IsVirtual && !slot.IsStatic && ResolveItfImplOrNull(owner, slot) == method)
+                    return true;
+        }
+        return false;
+    }
 
     private readonly record struct ServiceSignature(MethodInfo Method, ReflectionSummary Summary, int Types);
     // Constructor lists have no member name. A nonconstant parameter
@@ -457,10 +477,10 @@ internal sealed partial class Compilation
 
     private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, RTypeArgumentSite site)
     {
-        if (ResolvesService(method))
+        if (site.Parameter == 0 && ResolvesService(method))
         {
             ObserveServiceInput(app, site.Argument);
-            if (site.Parameter == 0 && method.Signature.ParameterTypes.Length == 1
+            if (method.Signature.ParameterTypes.Length == 1
                 && app.Summary.TypeArgumentSites.Any(s => s.ReceiverOffset == site.Offset)
                 && Resolve(app, site.Argument) is { Unknown: null, Items: [{ Type.Class: { IsInterface: true } itf, Inherited: false }] })
                 _resolvedReceivers[(app.Method, site.Offset)] = itf;
@@ -470,15 +490,26 @@ internal sealed partial class Compilation
             && method.IsAbstract && method.Context.MethodArgs.Length == 0
             && _resolvedReceivers.GetValueOrDefault((app.Method, site.ReceiverOffset)) == method.DeclaringClass)
             _serviceCalls.Add((method, app.Method, app.Summary, site));
-        if (site.Parameter != 0 || method.Module.AssemblyName != DiAssembly ||
-            method.DeclaringClass.FullName != DiNamespace + "ServiceDescriptor" || method.Name != ".ctor")
+        // DAM identifies the implementation, but only the descriptor contract
+        // pairs it with a service. The object key (even a Type), factory and
+        // instance never occupy either of the two formal Type slots.
+        if (method.Name != ".ctor" || method.Module.AssemblyName != DiAssembly
+            || method.DeclaringClass.FullName != DiNamespace + "ServiceDescriptor")
+            return;
+        var members = AttributeParameterMembers(method, site.Parameter);
+        if (!ReflectionLookupRules.MatchesAccessedMember(members, LookupMemberKind.Constructor,
+                LookupVisibility.Public, inherited: false))
             return;
         var parameters = method.Signature.ParameterTypes;
-        int impl = parameters is [_, { IsObject: true }, ..] ? 2 : 1;
-        // An instance or factory registration never describes a type to construct.
-        if (parameters.Length > impl && AttrProvider.IsSystemType(parameters[0])
-            && AttrProvider.IsSystemType(parameters[impl]))
-            BindRegistration(method, new(new(0), new(impl)));
+        int service = -1;
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            if (i == site.Parameter || !AttrProvider.IsSystemType(parameters[i])) continue;
+            if (service >= 0 || AttributeParameterMembers(method, i) != AccessedMembers.None) return;
+            service = i;
+        }
+        if (service >= 0)
+            BindRegistration(method, new(new(service), new(site.Parameter), members));
     }
 
     // A receiver returned by service resolution can forward a Type through
@@ -500,7 +531,7 @@ internal sealed partial class Compilation
             // forwarding target requires the same argument, so replay once.
             foreach (var implementation in registration.Implementations)
             {
-                if (implementation.Closed is not { } owner
+                if (implementation.Owner.Closed is not { } owner
                     || !_activatedServices.Contains(owner) || !_allocatedRefTypes.Contains(owner)
                     || !ImplementsInterface(owner, service)
                     || ResolveItfImplOrNull(owner, slot) is not { } target || !Reachable.Contains(target)
@@ -532,7 +563,7 @@ internal sealed partial class Compilation
         }
         while (_pendingServiceCalls.TryDequeue(out var call))
         {
-            var (module, definition, closed) = call.Implementation;
+            var (module, definition, closed) = call.Implementation.Owner;
             var tuple = call.Request.Service.Context.TypeArgs;
             // CallSiteFactory.VerifyOpenGenericAotCompatibility rejects value
             // arguments before MakeGenericType. Closed registrations are legal.
@@ -541,15 +572,16 @@ internal sealed partial class Compilation
                 continue;
             var owner = closed ?? StaticReflectionType(module, definition, tuple);
             if (owner is null) continue;
-            if (!_activatedServices.Add(owner)) continue;
-            changed = true;
-            // The closed input's DAM contract already preserves constructors.
-            // Only an open registration introduces a new concrete owner here.
+            // Closed inputs already flow through DAM. Each open registration
+            // supplies its own contract to the new concrete owner, even if
+            // another service already activated that owner with a different mask.
             if (closed is null)
             {
                 NoteTypeIdentityClosure(TypeDesc.MakeClass(owner));
-                ReachAccessedMembers(owner, AccessedMembers.PublicConstructors);
+                changed |= ReachAccessedMembers(owner, call.Implementation.Members);
             }
+            if (!_activatedServices.Add(owner)) continue;
+            changed = true;
             foreach (var ctor in EnsureShape(owner).Methods)
             {
                 if (!ctor.IsPublic || ctor.IsStatic || ctor.Name != ".ctor") continue;

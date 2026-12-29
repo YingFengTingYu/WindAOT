@@ -43,8 +43,46 @@ static class Program
         if (provider.GetService(typeof(IItem<Ninth>)) is not IItem<Ninth>
             || GetService(typeof(IItem<Unused>)) != typeof(IItem<Unused>))
             throw new InvalidOperationException("Provider or shadow mismatch");
+        // Invoke the concrete methods. The incoming Type reaches the provider
+        // through a mutable field, outside the usual direct forwarding path.
+        var relay = new ServiceRelay(provider);
+        if (relay.GetService(typeof(IItem<Tenth>)) is not IItem<Tenth>
+            || relay.GetRequiredKeyedService(typeof(ITag<Eleventh>), typeof(IItem<Cold>)) is not ITag<Eleventh>)
+            throw new InvalidOperationException("Provider slot mismatch");
+        if (new Unrelated().GetService(typeof(IItem<Shadowed>)) is not null
+            || typeof(Item<Shadowed>) == typeof(Item<Cold>) || typeof(Item<Cold>) == typeof(Item<Unused>))
+            throw new InvalidOperationException("Shadowed request");
         Console.WriteLine("Service requests OK");
     }
+}
+
+sealed class ServiceRelay(IServiceProvider inner) : IKeyedServiceProvider
+{
+    private Type? _request;
+
+    public object? GetService(Type serviceType)
+    {
+        _request = serviceType;
+        return Resolve();
+    }
+
+    public object? GetKeyedService(Type serviceType, object? serviceKey)
+    {
+        _request = serviceType;
+        return ResolveKeyed(serviceKey);
+    }
+
+    public object GetRequiredKeyedService(Type serviceType, object? serviceKey)
+        => GetKeyedService(serviceType, serviceKey) ?? throw new InvalidOperationException();
+
+    private object? Resolve() => inner.GetService(_request!);
+    private object? ResolveKeyed(object? key) => ((IKeyedServiceProvider)inner).GetKeyedService(_request!, key);
+}
+
+class Unrelated : IServiceProvider
+{
+    object? IServiceProvider.GetService(Type serviceType) => throw new NotSupportedException();
+    public virtual object? GetService(Type ignored) => null;
 }
 
 interface IItem<T> { Type Kind { get; } }
@@ -69,5 +107,8 @@ sealed class Sixth;
 sealed class Seventh;
 sealed class Eighth;
 sealed class Ninth;
+sealed class Tenth;
+sealed class Eleventh;
+sealed class Shadowed;
 sealed class Cold;
 sealed class Unused;

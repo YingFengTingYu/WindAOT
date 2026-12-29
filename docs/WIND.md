@@ -441,11 +441,13 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 返回值标注只能说明调用方可以使用哪些成员。若同一模块内的静态方法直接返回某个同类型参数，分析还会把该参数的具体类型传给调用方。例如 `static Type Select(Type ignored, Type selected) => selected` 只传递第二个参数。当前识别范围是没有异常处理的短方法，忽略填充用的 `nop` 后必须只剩 `ldarg` 和 `ret`。调用其他方法或变换参数的代码不会据此推断类型身份。
 
-`Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器从 [ServiceDescriptor 的类型构造函数](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceDescriptor.cs#L21-L46) 追踪服务与实现的对应关系。每次调用都保留各个 `Type` 参数的来源，经过改变参数顺序的辅助方法时仍按同一次调用配对。这也覆盖了框架自带的注册扩展方法和带键重载。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
+`Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器从 [ServiceDescriptor 的类型构造函数](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceDescriptor.cs#L21-L46) 追踪服务与实现的对应关系。实现参数由 `DynamicallyAccessedMembers` 的公开构造函数标注确定，另一项未标注的 `Type` 参数提供服务类型。封闭实现沿用原始标注指定的成员范围。标注本身无法表达两个类型将共用一组泛型实参，因此这里仍需要描述符的配对规则。
+
+每次调用都保留各个 `Type` 参数的来源，经过改变参数顺序的辅助方法时仍按同一次调用配对。这也覆盖了框架自带的注册扩展方法和带键重载。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
 
 若两个参数各自由多条控制流合并而来，分析可能无法恢复它们之间的关联。参数配对只沿能确定目标方法的调用传播，遇到无法确定的虚分派或可改写的引用参数时停止。
 
-服务请求沿 `Type` 参数追踪到 `IServiceProvider`、带键及必需服务接口，或具体提供程序。对于使用 [MakeGenericType](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceProviderServiceExtensions.cs) 构造 `IEnumerable<T>` 的重载，分析可以恢复单个参数的包装关系。仅作为键、无关参数或类型标识出现的类型不会因此被实例化。
+服务请求沿 `Type` 参数追踪到 `IServiceProvider`、`IKeyedServiceProvider` 和 `ISupportRequiredService`。直接调用具体提供程序时，编译器通过接口映射确认实际实现，只把第一个参数当作请求类型。[ServiceRequests](../evaluation/ServiceRequests/Program.cs) 同时覆盖自定义提供程序、同名的无关方法和类型键。对于使用 [MakeGenericType](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceProviderServiceExtensions.cs) 构造 `IEnumerable<T>` 的重载，分析可以恢复单个参数的包装关系。仅作为键、无关参数或类型标识出现的类型不会因此被实例化。
 
 标注决定需要保留哪些成员。`DynamicDependency` 可以从可达成员指向另一组成员，[ReflectionFlows](../evaluation/ReflectionFlows/Program.cs) 包含一个独立示例。开放泛型还需要知道具体的类型实参。[CallSiteFactory](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection/src/ServiceLookup/CallSiteFactory.cs#L464-L510) 在运行时用服务类型的实参调用 `MakeGenericType`。WindAOT 在导出时结合已知请求和注册，生成相应封闭实现及其公开构造函数，继续追踪构造参数所需的服务。开放注册的值类型实参受框架 AOT 检查限制，显式封闭注册单独处理。
 
