@@ -308,6 +308,7 @@ internal enum InterceptEmitArm
     InvariantCompareInfoInitializerBody,
     CultureCollationBody,
     FileLoadMessageBody,
+    TypeLoadMessageBody,
     StreamRuntimeBody,
     StringRawByteReferenceBody,
     UnsupportedAlignedDefaultBody,
@@ -5084,6 +5085,16 @@ internal static partial class CoreIntrinsics
             && m.Signature.ReturnType.IsString && m.Signature.ParameterTypes is
                 [{ IsString: true }, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]);
 
+    // CoreCLR's type-load resource ID and output-string QCall are VM-private.
+    // NativeAOT defaults a missing message without touching the type name.
+    public static readonly MethodDefIntercept BrTypeLoadMessage = new(
+        InterceptCutKind.BodyReplace, InterceptEmitArm.TypeLoadMessageBody,
+        typeGate: "System.TypeLoadException", nameGate: "SetMessageField",
+        extra: static m => m.Module.AssemblyName == "System.Private.CoreLib" && m.DeclaringClass.Module == m.Module
+            && !m.Handle.IsNil && !m.IsSynthetic && m.IsPrivate && !m.IsStatic && m.Rva != 0 && m.PInvoke is null
+            && m.Signature.Header.RawValue == 0x20 && m.Signature.GenericParameterCount == 0
+            && m.Signature.ReturnType.IsVoid && m.Signature.ParameterTypes.Length == 0);
+
     /// <summary>CompareInfo instances use the synthetic invariant representation from
     /// CultureInfo.CompareInfo; deserialization preserves it without creating ICU state.</summary>
     public static readonly NameKeyedIntercept BrInvariantCompareInfoCallback = new(
@@ -5096,6 +5107,7 @@ internal static partial class CoreIntrinsics
         BrInvariantCompareInfoInitializer.Matches(m)
         || BrCultureCollation.Matches(m)
         || BrFileLoadMessage.Matches(m)
+        || BrTypeLoadMessage.Matches(m)
         || BrStreamRuntime.Matches(m)
         || BrPrimitiveBigMul.Matches(m)
         || BrNativeIntegerEndian.Matches(m)
@@ -5325,6 +5337,11 @@ internal static partial class CoreIntrinsics
             BrFileLoadMessage.TypeGate, BrFileLoadMessage.NameGate);
         if (BrFileLoadMessage.CutKind != InterceptCutKind.BodyReplace)
             throw new InvalidOperationException("File load message formatting must retain a callable body");
+
+        CheckRow(nameof(BrTypeLoadMessage), 0, BrTypeLoadMessage.EmitArm,
+            BrTypeLoadMessage.TypeGate, BrTypeLoadMessage.NameGate);
+        if (BrTypeLoadMessage.CutKind != InterceptCutKind.BodyReplace)
+            throw new InvalidOperationException("Type load message initialization must retain a callable body");
 
         CheckRow(nameof(BrStreamRuntime), 0, BrStreamRuntime.EmitArm,
             BrStreamRuntime.TypeGate, BrStreamRuntime.NameGate);

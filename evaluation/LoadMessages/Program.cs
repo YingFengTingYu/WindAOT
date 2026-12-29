@@ -45,3 +45,4 @@ Probe("image-file", new BadImageFormatException(null, name), true);
 Probe("image-custom", new BadImageFormatException("explicit", name, inner));
 
 TypeLookup.Run(verbatim);
+TypeLoadRestore.Run(verbatim);

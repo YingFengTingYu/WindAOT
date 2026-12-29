@@ -117,6 +117,8 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitNumbersIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
+        if (declType == "System.Exception" && TryEmitExceptionSerialization(name, sig))
+            return true;
         if (CoreIntrinsicTypeMaps.IsNativeIntegerLimit(declType, name))
         {
             var result = sig.ReturnType;
@@ -317,20 +319,6 @@ internal sealed partial class MethodCompiler
             // managed stack traces are modeled, so the exception object is unchanged
             // (right type, right message, right Task) and only its trace text is absent.
             case ("System.Exception", "SetCurrentStackTrace"):
-                Pop(); // this
-                return true;
-            // System.Exception.GetObjectData(SerializationInfo, StreamingContext): the
-            // ISerializable base hook every serializable exception's override calls.
-            // Formatter-based serialization is obsolete/removed in modern .NET and dn2cpp
-            // models no SerializationInfo writes, so there is nothing to store: pop the
-            // two args + receiver and no-op. The override's OWN AddValue calls still run
-            // against the transpiled SerializationInfo; only the base payload
-            // (ClassName/Message/HResult/...) is absent, and nothing reads it back without
-            // a formatter. Shape-guarded on the exact 2-arg form so an upstream overload
-            // declines to the loud throw instead of popping blind.
-            case ("System.Exception", "GetObjectData") when sig.ParameterTypes.Length == 2:
-                Pop(); // StreamingContext context
-                Pop(); // SerializationInfo info
                 Pop(); // this
                 return true;
             // AggregateException.get_InnerExceptions: a REAL ReadOnlyCollection<Exception>

@@ -4386,7 +4386,7 @@ internal sealed partial class Compilation
     /// <paramref name="matches"/> selects among its <paramref name="name"/> overloads,
     /// for the intercepted call site to call.</summary>
     internal MethodInfo ReachIntrinsicMethod(string ownerName, string name,
-        Func<MethodInfo, bool> matches)
+        Func<MethodInfo, bool> matches, bool virtualDispatch = false)
     {
         var owner = FindClassByFullName(ownerName)
             ?? throw new NotSupportedException($"{ownerName} is not loaded");
@@ -4394,6 +4394,8 @@ internal sealed partial class Compilation
             && m.Name == name && matches(m))
             ?? throw new NotSupportedException($"{ownerName}.{name} has no matching managed body");
         ReachIntrinsicTypeMethod(method);
+        if (virtualDispatch && method.IsVirtual)
+            ReachUsedVirtual(method);
         DrainReachability();
         return method;
     }

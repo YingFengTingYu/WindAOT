@@ -115,10 +115,6 @@ internal static partial class CoreIntrinsics
         // the empty registry. ConditionalWeakTable.Add itself uses the framework IL.
         [("System.Text.Json.JsonSerializerOptions", "TrackOptionsInstance")]
             = BoundedVerdict.Silent,
-        // TypeLoadException's public constructors initialize Exception._message
-        // before its override calls SetMessageField. Only the VM-only private constructor
-        // can reach this QCall, and dn2cpp raises the type through dn2cpp_exception_new.
-        [("System.TypeLoadException", "GetTypeLoadExceptionMessage")] = BoundedVerdict.Silent,
         // Environment.FailFast must NOT be bounded: neutralization drops the arguments and
         // pushes the default result, and FailFast returns void — so the call would do
         // nothing and execution would continue past a request to halt on corrupted state.

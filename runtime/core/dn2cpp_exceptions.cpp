@@ -271,6 +271,60 @@ bool dn2cpp_shadow_stack_is_enabled()
     return g_shadow_stack_enabled;
 }
 
+// Serialized stack strings are managed references. Keep the exception
+// prefix and atomic frame allocations unchanged. Only a restored trace
+// needs this separate GC-scanned record.
+struct Dn2CppSerializedTrace : Dn2CppExcTrace
+{
+    const Dn2CppExcTrace* frames;
+    Dn2CppString* local;
+    Dn2CppString* remote;
+};
+
+static const Dn2CppSerializedTrace* dn2cpp_saved_trace(const Dn2CppExcTrace* trace)
+{
+    return trace != nullptr && trace->kind == 2 ? static_cast<const Dn2CppSerializedTrace*>(trace) : nullptr;
+}
+
+static const Dn2CppExcTrace* dn2cpp_captured_frames(const Dn2CppExcTrace* trace)
+{
+    const auto* saved = dn2cpp_saved_trace(trace);
+    return saved != nullptr ? saved->frames : trace;
+}
+
+static void dn2cpp_publish_trace(Dn2CppExceptionObject* ex, const Dn2CppExcTrace* frames,
+                                 Dn2CppString* local, Dn2CppString* remote)
+{
+    const Dn2CppExcTrace* trace = frames;
+    if (local != nullptr || remote != nullptr)
+    {
+        auto* saved = new (dn2cpp_alloc(sizeof(Dn2CppSerializedTrace))) Dn2CppSerializedTrace{};
+        saved->kind = 2;
+        dn2cpp_gc_store_ref(&saved->frames, frames);
+        dn2cpp_gc_store_ref(&saved->local, local);
+        dn2cpp_gc_store_ref(&saved->remote, remote);
+        trace = saved;
+    }
+    dn2cpp_gc_store_ref(&ex->trace, trace);
+}
+
+void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* text, bool remote)
+{
+    if (text == nullptr) return;
+    const auto* saved = dn2cpp_saved_trace(ex->trace);
+    Dn2CppString* localText = saved != nullptr ? saved->local : nullptr;
+    Dn2CppString* remoteText = saved != nullptr ? saved->remote : nullptr;
+    dn2cpp_publish_trace(ex, nullptr, remote ? localText : text, remote ? text : remoteText);
+}
+
+static void dn2cpp_capture_frames(Dn2CppObject* obj, const Dn2CppExcTrace* frames)
+{
+    // A new throw replaces the local trace but keeps its remote prefix.
+    auto* ex = static_cast<Dn2CppExceptionObject*>(obj);
+    const auto* saved = dn2cpp_saved_trace(ex->trace);
+    dn2cpp_publish_trace(ex, frames, nullptr, saved != nullptr ? saved->remote : nullptr);
+}
+
 void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
 {
     // Guard on the SHAPE, not the caller: IL `throw` may raise any object, and
@@ -297,14 +351,18 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
         t->count = stored;
         for (int32_t i = 0; i < stored; i++)
             t->entries[i] = const_cast<char*>(ss->frames[stored - 1 - i]);
-        dn2cpp_gc_store_ref<const Dn2CppExcTrace>(
-            &static_cast<Dn2CppExceptionObject*>(obj)->trace, t);
+        dn2cpp_capture_frames(obj, t);
         return;
     }
     void* buf[kExcTraceMax];
     int32_t n = dn2cpp_pal_backtrace(buf, kExcTraceMax);
     if (n <= 0)
-        return; // nothing captured (WASM): the slot stays as it was
+    {
+        auto* ex = static_cast<Dn2CppExceptionObject*>(obj);
+        if (dn2cpp_saved_trace(ex->trace) != nullptr)
+            dn2cpp_capture_frames(ex, nullptr);
+        return;
+    }
     // Pointer-free (atomic) GC memory: the entries are function entry
     // addresses (the dn2cpp_pal_backtrace contract) the collector must not
     // scan; the exception object's own reference keeps it alive. The
@@ -316,8 +374,7 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
     t->dropped = 0;
     t->count = n;
     std::memcpy(t->entries, buf, sizeof(void*) * static_cast<size_t>(n));
-    dn2cpp_gc_store_ref<const Dn2CppExcTrace>(
-        &static_cast<Dn2CppExceptionObject*>(obj)->trace, t);
+    dn2cpp_capture_frames(obj, t);
 }
 
 [[noreturn]] void dn2cpp_rethrow(Dn2CppObject* obj)
@@ -328,7 +385,7 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
     // Task faulted with a constructed-but-unthrown exception still gets a
     // trace of this propagation site, which beats none).
     if (!dn2cpp_type_is_exception(obj->type)
-        || static_cast<Dn2CppExceptionObject*>(obj)->trace == nullptr)
+        || dn2cpp_captured_frames(static_cast<Dn2CppExceptionObject*>(obj)->trace) == nullptr)
         dn2cpp_exc_stamp_trace(obj);
     dn2cpp_exc_inflight_push(obj);
     throw Dn2CppException{ obj };
@@ -1518,7 +1575,7 @@ static bool dn2cpp_exc_trace_render(Dn2CppObject* ex, std::string& out)
 {
     if (ex == nullptr || ex->type == nullptr || !dn2cpp_type_is_exception(ex->type))
         return false;
-    const Dn2CppExcTrace* trace = static_cast<Dn2CppExceptionObject*>(ex)->trace;
+    const auto* trace = dn2cpp_captured_frames(static_cast<Dn2CppExceptionObject*>(ex)->trace);
     if (trace == nullptr)
         return false;
     if (trace->kind == 1)
@@ -1574,7 +1631,7 @@ Dn2CppString* dn2cpp_exception_source(Dn2CppExceptionObject* exception)
     if (exception->source == nullptr)
     {
         Dn2CppString* name = exception->throwAssembly;
-        if (name == nullptr && exception->trace != nullptr)
+        if (name == nullptr && dn2cpp_captured_frames(exception->trace) != nullptr)
             name = dn2cpp_string_literal(u"<unknown>", 9);
         if (name != nullptr)
             dn2cpp_gc_store_ref(&exception->source, name);
@@ -1582,14 +1639,28 @@ Dn2CppString* dn2cpp_exception_source(Dn2CppExceptionObject* exception)
     return exception->source;
 }
 
-Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex)
+Dn2CppString* dn2cpp_exception_serialization_trace(Dn2CppExceptionObject* ex, bool remote)
 {
-    if (ex == nullptr)
-        dn2cpp_throw_null_reference();
+    const auto* saved = dn2cpp_saved_trace(ex->trace);
+    if (remote) return saved != nullptr ? saved->remote : nullptr;
+    if (saved != nullptr && saved->local != nullptr) return saved->local;
     std::string s;
     if (!dn2cpp_exc_trace_render(ex, s))
         return nullptr;
     return dn2cpp_string_from_utf8(s.c_str(), static_cast<int32_t>(s.size()));
+}
+
+Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex)
+{
+    if (ex == nullptr)
+        dn2cpp_throw_null_reference();
+    if (ex->type == nullptr || !dn2cpp_type_is_exception(ex->type))
+        return nullptr;
+    auto* exception = static_cast<Dn2CppExceptionObject*>(ex);
+    auto* local = dn2cpp_exception_serialization_trace(exception, false);
+    auto* remote = dn2cpp_exception_serialization_trace(exception, true);
+    if (remote == nullptr) return local;
+    return local == nullptr ? remote : dn2cpp_string_concat2(remote, local);
 }
 
 #ifdef _WIN32
@@ -1683,8 +1754,11 @@ static void dn2cpp_report_unhandled_exception_chain(Dn2CppObject* ex, const char
     // The trace stamped at throw, when one was captured and resolves —
     // same lines Exception.StackTrace renders, best-effort by design.
     std::string trace;
-    if (dn2cpp_exc_trace_render(ex, trace))
+    if (Dn2CppString* stack = dn2cpp_exception_stacktrace(ex))
+    {
+        dn2cpp_append_utf8(trace, stack);
         std::fprintf(stderr, "%s\n", trace.c_str());
+    }
 }
 
 void dn2cpp_report_unhandled_exception(Dn2CppObject* ex)
@@ -2025,7 +2099,7 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
     // an empty trace there as well).
     if (ex == nullptr || ex->type == nullptr || !dn2cpp_type_is_exception(ex->type))
         return dn2cpp_stacktrace_empty(frameArrTi);
-    const Dn2CppExcTrace* trace = static_cast<Dn2CppExceptionObject*>(ex)->trace;
+    const auto* trace = dn2cpp_captured_frames(static_cast<Dn2CppExceptionObject*>(ex)->trace);
     if (trace == nullptr)
         return dn2cpp_stacktrace_empty(frameArrTi);
     if (trace->kind == 1)

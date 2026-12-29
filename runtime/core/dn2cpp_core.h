@@ -1068,7 +1068,7 @@ void dn2cpp_validate_string_shape(Dn2CppString* s);
 // innermost first, allocated at the exact needed size in pointer-free
 // (atomic) GC memory — the entries are code addresses or rodata string
 // literals, neither of which the collector must scan — and kept alive by the
-// exception object's `trace` reference. Two kinds:
+// exception object's `trace` reference. Two frame kinds:
 //   kind 0 — per-frame function ENTRY addresses (void*) from the PAL
 //     backtrace (its contract; a frame whose entry the platform could not
 //     derive is null). Resolution to names — an exact match against the
@@ -1082,7 +1082,7 @@ void dn2cpp_validate_string_shape(Dn2CppString* s);
 //     mid-stack.
 struct Dn2CppExcTrace
 {
-    int32_t kind;     // 0 = function entries (void*), 1 = shadow-stack frame names (const char*)
+    int32_t kind;     // 0 = entries, 1 = shadow names, 2 = GC-scanned serialized trace wrapper
     int32_t dropped;  // kind 1: innermost frames lost to shadow-stack capacity at capture
     int32_t count;
     void* entries[1]; // trailing array: dn2cpp_alloc_atomic'd at count entries, innermost first
@@ -5179,6 +5179,8 @@ Dn2CppString* dn2cpp_exception_message(Dn2CppObject* ex);
 // a target with no stack walk (WASM), or when nothing resolves. Frame format
 // declared at the definition; the get_StackTrace intrinsic lowers here.
 Dn2CppString* dn2cpp_exception_stacktrace(Dn2CppObject* ex);
+Dn2CppString* dn2cpp_exception_serialization_trace(Dn2CppExceptionObject* ex, bool remote);
+void dn2cpp_exception_restore_trace(Dn2CppExceptionObject* ex, Dn2CppString* text, bool remote);
 
 // Diagnostic-only names for emitted methods without reflection member rows.
 struct Dn2CppStackName

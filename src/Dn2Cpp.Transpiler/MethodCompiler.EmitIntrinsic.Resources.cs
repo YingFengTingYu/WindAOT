@@ -4,6 +4,19 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private string CompileTypeLoadMessage()
+    {
+        // Match TypeLoadException.NativeAot.cs and use the real SR getter.
+        // Only null asks for a default. Preserve even an explicit empty message.
+        var resource = Comp.ReachIntrinsicStaticMethod("System.SR", "get_Arg_TypeLoadException",
+            static m => m.Module.AssemblyName == "System.Private.CoreLib"
+                && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.IsString);
+        Emit("auto* ex = (Dn2CppExceptionObject*)a0;");
+        Emit("if (ex->message == nullptr)");
+        Emit($"    dn2cpp_gc_store_ref(&ex->message, {DirectCall(resource, [])});");
+        return RenderWrapperBody("type load message");
+    }
+
     private string CompileFileLoadMessage()
     {
         // NativeAOT's FileLoadException.NativeAot.cs selects the resource
