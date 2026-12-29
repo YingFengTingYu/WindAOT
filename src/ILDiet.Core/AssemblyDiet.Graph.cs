@@ -556,9 +556,9 @@ internal sealed partial class AssemblyDiet
             if (method.IsPInvokeImpl)
                 MarkReturnedSafeHandle(method.ReturnType);
             if (!method.HasBody) return;
-            if (_dynamicCodeGuards.Contains(method))
+            if (_foldedGetters.Contains(method))
             {
-                // Preserve the physical operands of the original IL. The native getter returns false.
+                // Preserve the physical operands of the original IL. The native getter returns its configured constant.
                 KeepCutMethod(method);
                 return;
             }

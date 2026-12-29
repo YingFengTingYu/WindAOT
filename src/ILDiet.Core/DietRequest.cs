@@ -43,6 +43,8 @@ public sealed class DietRequest
     public List<string> LinkXml { get; } = new();
     public List<string> ProjectRoots { get; } = new();
     public List<string> Features { get; } = new();
+    // Explicit boolean substitutions are separate from link.xml feature names.
+    public Dictionary<string, bool> FeatureSwitches { get; } = new(StringComparer.Ordinal);
     public List<(string Assembly, string Type)> Roots { get; } = new();
     public List<string> RewriteAssemblies { get; } = new();
     public List<string> SkipAssemblies { get; } = new();
@@ -129,6 +131,8 @@ public sealed class DietRequest
         copy.LinkXml.AddRange(LinkXml);
         copy.ProjectRoots.AddRange(ProjectRoots);
         copy.Features.AddRange(Features);
+        foreach (var (name, value) in FeatureSwitches)
+            copy.FeatureSwitches.Add(name, value);
         copy.Roots.AddRange(Roots);
         copy.RewriteAssemblies.AddRange(RewriteAssemblies);
         copy.SkipAssemblies.AddRange(SkipAssemblies);
@@ -178,6 +182,11 @@ public sealed class DietRequest
             root.Children.Add(node);
         }
         foreach (string item in Features) Entry("feature", ("name", item));
+        foreach (var (name, value) in FeatureSwitches)
+        {
+            FeatureGuardMetadata.ValidateSwitch(name, value);
+            Entry("featureSwitch", ("name", name), ("value", value ? "true" : "false"));
+        }
         foreach (string item in ReflectionRoots) Entry("reflectionRoot", ("type", item));
         foreach (string item in RewriteAssemblies) Entry("rewriteAssembly", ("name", item));
         foreach (string item in SkipAssemblies) Entry("skipAssembly", ("name", item));
@@ -236,6 +245,13 @@ public sealed class DietRequest
                 case "linkXml": Check(child, "linkXml", "path"); request.LinkXml.Add(Required(child, "path")); break;
                 case "projectRoot": Check(child, "projectRoot", "path"); request.ProjectRoots.Add(Required(child, "path")); break;
                 case "feature": Check(child, "feature", "name"); request.Features.Add(Required(child, "name")); break;
+                case "featureSwitch":
+                    Check(child, "featureSwitch", "name", "value");
+                    string name = Required(child, "name");
+                    string text = Required(child, "value");
+                    if (text is not ("true" or "false") || !request.FeatureSwitches.TryAdd(name, text == "true"))
+                        throw new NotSupportedException("Invalid or duplicate feature switch: " + name);
+                    break;
                 case "root":
                     Check(child, "root", "assembly", "type");
                     request.Roots.Add((Required(child, "assembly"), Required(child, "type")));

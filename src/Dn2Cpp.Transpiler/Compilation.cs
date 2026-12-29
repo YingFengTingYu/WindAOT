@@ -557,6 +557,7 @@ internal sealed partial class Compilation
     /// <summary>A <c>--hotupdate-base</c> build, whose generic virtual rows a patch can
     /// call virtually (<see cref="ReachPatchCallableGvms"/>).</summary>
     private readonly bool _hotUpdateBase;
+    private readonly Dictionary<string, bool> _featureSwitches;
 
     /// <summary>The single construction path: every option is set on the record
     /// before the instance exists, so nothing can observe a half-configured
@@ -613,6 +614,9 @@ internal sealed partial class Compilation
         _hasEffectiveILDietPreservation = options.ILDietAssemblyModes.Count != 0;
         _cutMethodsValidated = options.CutMethodsValidated;
         _linkFeatures = new HashSet<string>(options.LinkFeatures, StringComparer.Ordinal);
+        _featureSwitches = new Dictionary<string, bool>(options.FeatureSwitches, StringComparer.Ordinal);
+        foreach (var (name, value) in _featureSwitches)
+            FeatureGuardMetadata.ValidateSwitch(name, value);
         _noManifestResources = new HashSet<string>(
             options.NoManifestResources ?? Array.Empty<string>(), StringComparer.Ordinal);
         _bclResourceDirectory = options.BclResourceDirectory;
@@ -949,13 +953,16 @@ internal sealed partial class Compilation
         Modules.Add(module);
         _byReader[reader] = module;
         RegisterTargetPredicates(module);
-        foreach (var getter in FeatureGuardMetadata.DynamicCodeGetters(reader))
+        foreach (var (getter, setting) in FeatureGuardMetadata.FoldedGetters(reader, _featureSwitches))
         {
             var definition = reader.GetMethodDefinition(getter);
             string name = reader.GetString(definition.Name);
             var owner = definition.GetDeclaringType();
             string type = RawSignatureProvider.TypeDefinitionName(reader, owner);
-            module.FeatureGuardValues[getter] = ConstFoldedGetter(type, name) ?? false;
+            bool? intrinsic = ConstFoldedGetter(type, name);
+            if (setting.HasValue && intrinsic.HasValue && setting != intrinsic)
+                throw new NotSupportedException($"Feature setting conflicts with the target implementation of {type}.{name}.");
+            module.FeatureGuardValues[getter] = intrinsic ?? setting ?? false;
             module.FeatureGuardGetters[(owner, name)] = getter;
             _featureGuardGetterNames.Add(name);
         }

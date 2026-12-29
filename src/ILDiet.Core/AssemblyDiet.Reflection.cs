@@ -59,7 +59,8 @@ internal sealed partial class AssemblyDiet
         if (allowAccessorless || !HasPropertyAccessors(property)) _rowOnlyProperties.Add(property);
         // Losing an unused setter would turn a writable guard into a read-only one.
         if (property.GetMethod is { IsStatic: true } && property.SetMethod is { } setter
-            && HasAttribute(property, FeatureGuardMetadata.AttributeName))
+            && (HasAttribute(property, FeatureGuardMetadata.AttributeName)
+                || HasAttribute(property, FeatureGuardMetadata.SwitchAttributeName)))
             KeepMethodSignature(setter);
         if (!_properties.Add(property)) return;
         MarkSignatureType(property.PropertyType);

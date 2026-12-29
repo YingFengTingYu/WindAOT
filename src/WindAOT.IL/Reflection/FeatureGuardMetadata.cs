@@ -7,9 +7,28 @@ internal static class FeatureGuardMetadata
 {
     private const string Diagnostics = "System.Diagnostics.CodeAnalysis.";
     internal const string AttributeName = Diagnostics + "FeatureGuardAttribute";
+    internal const string SwitchAttributeName = Diagnostics + "FeatureSwitchDefinitionAttribute";
+    private const string ExpressionDelegateSwitch = "System.Linq.Expressions.CanEmitObjectArrayDelegate";
     private const string RequiresDynamicCode = Diagnostics + "RequiresDynamicCodeAttribute";
 
-    internal static IEnumerable<MethodDefinitionHandle> DynamicCodeGetters(MetadataReader reader)
+    // A feature setting is an explicit ILLink-style substitution. An AppContext
+    // default or an adjacent runtimeconfig value alone is not a trimming contract.
+    internal static void ValidateSwitch(string name, bool value)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name[0] == '-' || name != name.Trim())
+            throw new ArgumentException("Use a nonempty feature name.");
+        if (name == "System.Globalization.Invariant")
+            throw new ArgumentException("Use --invariant-globalization for " + name + ".");
+        if (name == "System.Globalization.PredefinedCulturesOnly")
+            throw new ArgumentException("Use --predefined-cultures-only for " + name + ".");
+        if (value && name is "System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported"
+            or "System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled"
+            or ExpressionDelegateSwitch)
+            throw new ArgumentException("An AOT build cannot enable " + name + ".");
+    }
+
+    internal static IEnumerable<(MethodDefinitionHandle Getter, bool? Setting)> FoldedGetters(
+        MetadataReader reader, IReadOnlyDictionary<string, bool> switches)
     {
         foreach (var handle in reader.PropertyDefinitions)
         {
@@ -22,35 +41,57 @@ internal static class FeatureGuardMetadata
             var getter = reader.GetMethodDefinition(accessors.Getter);
             // A constrained static-virtual call selects its implementation at dispatch.
             const MethodAttributes getterFlags = MethodAttributes.Static | MethodAttributes.SpecialName;
-            if ((getter.Attributes & (getterFlags | MethodAttributes.Virtual)) == getterFlags
-                && IsStaticBooleanSignature(reader, getter.Signature)
-                && (GuardsDynamicCode(reader, property.GetCustomAttributes())
-                    || IsExpressionDelegateSwitch(reader, property, getter)))
-                yield return accessors.Getter;
+            if ((getter.Attributes & (getterFlags | MethodAttributes.Virtual)) != getterFlags
+                || !IsStaticBooleanSignature(reader, getter.Signature))
+                continue;
+            // An explicit FeatureSwitchDefinition owns the property, including
+            // when the switch is absent. Never infer it from a FeatureGuard.
+            if (SwitchName(reader, property, out bool requiresDynamicCode) is { } name)
+            {
+                if (switches.TryGetValue(name, out bool value))
+                    yield return (accessors.Getter, value);
+                else if (IsExpressionDelegateSwitch(reader, getter, name))
+                    yield return (accessors.Getter, null);
+            }
+            else if (requiresDynamicCode)
+                yield return (accessors.Getter, null);
         }
+    }
+
+    private static string? SwitchName(MetadataReader reader, PropertyDefinition property, out bool requiresDynamicCode)
+    {
+        requiresDynamicCode = false;
+        foreach (var handle in property.GetCustomAttributes())
+        {
+            var attribute = reader.GetCustomAttribute(handle);
+            switch (PreservationReader.AttributeTypeName(reader, attribute))
+            {
+                case SwitchAttributeName:
+                    if (FixedArgument(reader, attribute, "System.String") is { } name)
+                        return name;
+                    break;
+                case AttributeName:
+                    if (FixedArgument(reader, attribute, "System.Type") is { } type
+                        && (type == RequiresDynamicCode || type.StartsWith(RequiresDynamicCode + ",", StringComparison.Ordinal)))
+                        requiresDynamicCode = true;
+                    break;
+            }
+        }
+        return null;
     }
 
     // ILCompiler configures this feature switch to false in NativeAOT.
     // Match both the assembly and the exact framework switch. Never redirect a
     // user-defined switch or disable expression interpretation itself.
-    private static bool IsExpressionDelegateSwitch(MetadataReader reader, PropertyDefinition property,
-        MethodDefinition getter)
+    private static bool IsExpressionDelegateSwitch(MetadataReader reader, MethodDefinition getter, string name)
     {
-        if (!reader.StringComparer.Equals(getter.Name, "get_CanEmitObjectArrayDelegate")
+        if (name != ExpressionDelegateSwitch
+            || !reader.StringComparer.Equals(getter.Name, "get_CanEmitObjectArrayDelegate")
             || !reader.IsAssembly || !reader.StringComparer.Equals(reader.GetAssemblyDefinition().Name, "System.Linq.Expressions"))
             return false;
         var type = reader.GetTypeDefinition(getter.GetDeclaringType());
-        if (!reader.StringComparer.Equals(type.Namespace, "System.Dynamic.Utils")
-            || !reader.StringComparer.Equals(type.Name, "DelegateHelpers") || !type.GetDeclaringType().IsNil)
-            return false;
-        foreach (var h in property.GetCustomAttributes())
-        {
-            var attribute = reader.GetCustomAttribute(h);
-            if (PreservationReader.AttributeTypeName(reader, attribute) == Diagnostics + "FeatureSwitchDefinitionAttribute"
-                && FixedArgument(reader, attribute, "System.String") == "System.Linq.Expressions.CanEmitObjectArrayDelegate")
-                return true;
-        }
-        return false;
+        return reader.StringComparer.Equals(type.Namespace, "System.Dynamic.Utils")
+            && reader.StringComparer.Equals(type.Name, "DelegateHelpers") && type.GetDeclaringType().IsNil;
     }
 
     internal static bool IsStaticBooleanSignature(MetadataReader reader, BlobHandle signature,
@@ -59,29 +100,6 @@ internal static class FeatureGuardMetadata
         var blob = reader.GetBlobReader(signature);
         return blob.Length == 3 && blob.ReadByte() == (byte)kind
             && blob.ReadByte() == 0 && blob.ReadByte() == (byte)SignatureTypeCode.Boolean;
-    }
-
-    private static bool GuardsDynamicCode(MetadataReader reader, CustomAttributeHandleCollection attributes)
-    {
-        bool guarded = false;
-        foreach (var handle in attributes)
-        {
-            var attribute = reader.GetCustomAttribute(handle);
-            switch (PreservationReader.AttributeTypeName(reader, attribute))
-            {
-                case Diagnostics + "FeatureSwitchDefinitionAttribute":
-                    // An explicit switch owns the value even when it has no configured setting.
-                    if (FixedArgument(reader, attribute, "System.String") is not null)
-                        return false;
-                    break;
-                case AttributeName:
-                    if (FixedArgument(reader, attribute, "System.Type") is { } type
-                        && (type == RequiresDynamicCode || type.StartsWith(RequiresDynamicCode + ",", StringComparison.Ordinal)))
-                        guarded = true;
-                    break;
-            }
-        }
-        return guarded;
     }
 
     private static string? FixedArgument(MetadataReader reader, CustomAttribute attribute, string parameterType)

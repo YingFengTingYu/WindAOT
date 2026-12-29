@@ -35,6 +35,7 @@ internal sealed class Arguments
     internal string? MemberDestination { get; private set; }
     internal string Target => Profile.Architecture;
     internal string Platform => Profile.Platform;
+    internal Dictionary<string, bool> FeatureSwitches { get; } = new(StringComparer.Ordinal);
     internal List<string> References { get; } = [];
     internal List<string> Content { get; } = [];
     internal List<string> AndroidArguments { get; } = [];
@@ -60,6 +61,7 @@ internal sealed class Arguments
         --ndk-version <revision>          Android Studio NDK revision (default 27.3.13750724).
         --invariant-globalization <bool>  Override System.Globalization.Invariant (true or false).
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
+        --feature <name> <bool>           Fold FeatureSwitchDefinition getters. Repeatable. Leaves AppContext unchanged.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
@@ -112,6 +114,14 @@ internal sealed class Arguments
                 case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
                 case "--portable-http": result.PortableHttp = true; break;
+                case "--feature":
+                    string name = Next();
+                    if (!bool.TryParse(Next(), out bool value))
+                        throw new ArgumentException("Use --feature <name> true or false.");
+                    FeatureGuardMetadata.ValidateSwitch(name, value);
+                    if (!result.FeatureSwitches.TryAdd(name, value))
+                        throw new ArgumentException($"Duplicate --feature setting for '{name}'.");
+                    break;
                 case "--invariant-globalization":
                     invariant = GlobalizationSettings.CommandLine(flag, Next(), invariant);
                     break;

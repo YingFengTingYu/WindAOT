@@ -144,6 +144,13 @@ internal static class ReportJson
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteBoolean("compactConsole", options.CompactConsole);
         json.WriteBoolean("compactTypeof", options.CompactTypeof);
+        if (options.FeatureSwitches.Count != 0)
+        {
+            json.WriteStartObject("featureSwitches");
+            foreach (var (name, value) in options.FeatureSwitches.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                json.WriteBoolean(name, value);
+            json.WriteEndObject();
+        }
     }
 
     internal static void Globalization(Utf8JsonWriter json, Arguments options)

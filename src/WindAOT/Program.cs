@@ -74,6 +74,7 @@ internal static class Program
                 OutDir = work,
                 AutoRef = true,
                 UseILDiet = options.Trim,
+                FeatureSwitches = options.FeatureSwitches,
                 TargetOS = options.Platform,
                 TargetFrameworkPaths = inputs.Framework?.Assemblies,
                 UseFrameworkHttp = options.FrameworkHttp,

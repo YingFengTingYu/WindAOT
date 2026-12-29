@@ -43,6 +43,9 @@ public sealed record TranspileOptions
     /// proxy and TLS settings on targets that supply its native dependencies.</summary>
     public bool UseFrameworkHttp { get; init; }
 
+    /// <summary>Explicit constants for FeatureSwitchDefinition getters. These do not set AppContext data.</summary>
+    public IReadOnlyDictionary<string, bool> FeatureSwitches { get; init; } = new Dictionary<string, bool>();
+
     /// <summary>Build the target application without culture-specific data or native collation.</summary>
     public bool? InvariantGlobalization
     {

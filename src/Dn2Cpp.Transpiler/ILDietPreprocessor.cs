@@ -42,6 +42,8 @@ internal static class ILDietPreprocessor
         foreach (string path in options.ProjectRoots)
             request.ProjectRoots.Add(Path.GetFullPath(path));
         request.Features.AddRange(options.LinkFeatures);
+        foreach (var (name, value) in options.FeatureSwitches)
+            request.FeatureSwitches.Add(name, value);
         if (options.ReflectionRoots is { } roots) request.ReflectionRoots.AddRange(roots);
         if (options.CutMethods is { } cuts) request.Cuts.AddRange(cuts);
         var policy = new ILDietRootPolicy();
