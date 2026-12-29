@@ -7134,6 +7134,24 @@ internal sealed partial class Compilation
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
+    // Keep direct calls separate from lazy imports and [NativeImplementation]
+    // replacements. The three interface functions occupy pal_interfaceaddresses
+    // in System.Native, which defines no entry points in our own POSIX PAL.
+    internal IReadOnlyList<string> LinuxPalImports() =>
+        _targetOS != "linux" ? [] : PInvokeCalls.Select(m => m.PInvoke!)
+            .Where(p => p.ModuleName switch
+            {
+                "libSystem.Security.Cryptography.Native.OpenSsl" => p.EntryPoint.StartsWith("CryptoNative_", StringComparison.Ordinal)
+                    && p.EntryPoint.All(c => c == '_' || char.IsAsciiLetterOrDigit(c)),
+                "libSystem.Native" => p.EntryPoint is "SystemNative_GetNetworkInterfaces"
+                    or "SystemNative_EnumerateInterfaceAddresses" or "SystemNative_EnumerateGatewayAddressesForInterface",
+                _ => false,
+            })
+            .Select(p => p.EntryPoint)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
     /// <summary>Normalize a <c>[DllImport]</c> module name to a <c>-l</c> library token,
     /// or null for an always-linked platform library that needs no flag. Strips a
     /// directory part, a shared-library extension (<c>.so[.N]</c> / <c>.dylib</c> /
@@ -7175,8 +7193,8 @@ internal sealed partial class Compilation
                 or "system.io.compression.native" or "dn2cpp_http"
                 or "system.security.cryptography.native.apple"
                 // CMake selects a single CryptoNative_* provider for Linux.
-                // The portable digest subset is the default. An explicit
-                // DN2CPP_OPENSSL_PAL supplies the target's full SDK archive.
+                // Use the portable digest subset unless the direct imports
+                // require the full target SDK archive or the user requests it.
                 or "system.security.cryptography.native.openssl" => null,
             // CoreFoundation (Interop.AppleCrypto's cctor P/Invokes
             // CFStringCreateWithCString by absolute framework path): resolved by
@@ -7355,8 +7373,8 @@ internal sealed partial class Compilation
     /// real framework via <c>-framework CoreFoundation</c> on Apple hosts.
     /// For Linux, <c>libSystem.Security.Cryptography.Native.OpenSsl</c> calls bind to the
     /// portable digest/HMAC/RNG subset in <c>dn2cpp_openssl_crypto_digest.cpp</c> by
-    /// default. The build can replace that subset with the target SDK's full OpenSSL
-    /// PAL through <c>DN2CPP_OPENSSL_PAL</c>.</summary>
+    /// default. Other imports request the target SDK's full OpenSSL PAL.
+    /// An explicit <c>DN2CPP_OPENSSL_PAL</c> still takes precedence.</summary>
     /// <para>On Windows the real BCL's Interop layer P/Invokes the OS import
     /// libraries directly with already-marshalled blittable shapes (raw UTF-16
     /// <c>char*</c>/<c>IntPtr</c>/scalar args — it does its own <c>fixed</c>-pointer

@@ -127,7 +127,9 @@ pwsh -NoProfile -File evaluation/PackWind.ps1 -Tool artifacts/native-host/windao
 
 Linux 自举中，Mono.Cecil 的签名路径需要完整的 OpenSSL 接口。脚本按种子工具的框架版本和 x64 运行时标识，从还原的 NativeAOT 包中选用单个静态库 `libSystem.Security.Cryptography.Native.OpenSsl.a`。它会比对种子与运行时包的 CoreLib，将静态库的 SHA256 记录在 `bootstrap.json`。使用自定义缓存可设置 `NUGET_PACKAGES`，也可以用 `-OpenSslPal` 显式提供经自行核对的目标静态库。运行时仍需兼容的系统 OpenSSL 库。
 
-一般应用默认沿用内置的可移植摘要实现。需要上述接口的 Linux 工程可在 CMake 配置时指定 `-DDN2CPP_OPENSSL_PAL:FILEPATH=/absolute/path/to/libSystem.Security.Cryptography.Native.OpenSsl.a`。这样会排除内置实现，避免两种实现交换不兼容的句柄。使用 `DN2CPP_RUNTIME_EXPORT` 时，预编译运行时也必须选择同一实现和路径。
+Linux 导出工程按实际直接调用决定是否使用 NativeAOT 静态库。仅需内置摘要接口时不依赖官方包。超出内置范围的 `CryptoNative_*` 会整体切换到目标 OpenSSL PAL，避免两种实现交换不兼容的句柄。网络接口枚举还会链接 `libSystem.Native.a`。本机 Linux x64 和 ARM64 的 glibc 构建会按 `windaot.json` 的框架版本查找 `NUGET_PACKAGES` 或默认的 `~/.nuget/packages`，不会自动下载。
+
+交叉编译或自定义缓存可用 `-DDN2CPP_NATIVEAOT_PAL_DIR:PATH=/absolute/path/to/runtimes/<rid>/native` 指定与目标 ABI 和框架版本一致的包目录。显式 `-DDN2CPP_OPENSSL_PAL:FILEPATH=/absolute/path/to/libSystem.Security.Cryptography.Native.OpenSsl.a` 优先。使用 `DN2CPP_RUNTIME_EXPORT` 时，预编译运行时必须选择同一 OpenSSL 实现和路径。发布时请保留对应包的许可证和第三方声明。
 
 显式指定 `-DDN2CPP_RUNTIME_EXPORT=/path/to/dn2cpp-targets.cmake` 可以在多个工程间复用同一次构建的运行库。新导出记录目标系统、处理器、指针宽度、字节序，以及 `dn2cpp_core.h`、`dn2cpp_metadata.h` 和 `dn2cpp_cpu_features.h` 的摘要。CMake 配置阶段拒绝已知不匹配的组合，支持迁移源目录和切换 LF/CRLF。旧导出缺少构建时记录时，CMake 会检查能找到的头文件并给出警告。更新运行库后请同时重建静态库和导出文件。配置检查无法确认手工替换的二进制与记录一致。
 

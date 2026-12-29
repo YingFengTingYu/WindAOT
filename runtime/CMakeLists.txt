@@ -130,6 +130,11 @@ set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of t
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
 set(DN2CPP_RUNTIME_EXPORT ""    CACHE FILEPATH "Prebuilt dn2cpp-targets.cmake to import the runtime from")
 set(DN2CPP_OPENSSL_PAL    ""    CACHE FILEPATH "Optional Linux target System.Security.Cryptography.Native.OpenSsl static archive")
+set(DN2CPP_NATIVEAOT_PAL_DIR "" CACHE PATH "Linux target NativeAOT runtimes/<rid>/native directory")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_APP_DIR AND EXISTS "${DN2CPP_APP_DIR}/linux-pal-imports.txt")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_linux_pal.cmake")
+    dn2cpp_linux_pal("${DN2CPP_APP_DIR}/linux-pal-imports.txt")
+endif()
 if(DN2CPP_OPENSSL_PAL)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT IS_ABSOLUTE "${DN2CPP_OPENSSL_PAL}"
        OR NOT EXISTS "${DN2CPP_OPENSSL_PAL}" OR IS_DIRECTORY "${DN2CPP_OPENSSL_PAL}")
@@ -2030,6 +2035,15 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     # order, after the pinvoke-libs.txt tokens above.
     if(DN2CPP_APP_LINK_LIBS_LIST)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE ${DN2CPP_APP_LINK_LIBS_LIST})
+    endif()
+    if(_dn2cpp_system_pal)
+        target_link_libraries(${DN2CPP_APP_NAME} PRIVATE "${_dn2cpp_system_pal}")
+    endif()
+    if(_dn2cpp_pal_notices)
+        set(_notices_dir "$<TARGET_FILE_DIR:${DN2CPP_APP_NAME}>/licenses/NativeAOT")
+        add_custom_command(TARGET ${DN2CPP_APP_NAME} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${_notices_dir}"
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${_dn2cpp_pal_notices} "${_notices_dir}" VERBATIM)
     endif()
 
     # ── Dead-strip unreferenced code ──────────────────────────────────────────

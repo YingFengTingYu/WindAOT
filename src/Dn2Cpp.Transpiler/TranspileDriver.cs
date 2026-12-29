@@ -389,6 +389,15 @@ public static class TranspileDriver
                     string.Concat(linkSymbols.Select(s => s + Environment.NewLine).ToArray()));
             else if (File.Exists(symbolManifestPath))
                 File.Delete(symbolManifestPath);
+            // The Linux PAL modules deliberately have no generic -l token.
+            // Preserve only their direct imports so the native build can select
+            // the matching target implementation without scanning generated C++.
+            string palPath = Path.Combine(outDir, "linux-pal-imports.txt");
+            var palImports = compilation.LinuxPalImports();
+            if (palImports.Count > 0)
+                File.WriteAllText(palPath, string.Concat(palImports.Select(s => s + Environment.NewLine).ToArray()));
+            else if (File.Exists(palPath))
+                File.Delete(palPath);
             ReportReflectionDiagnostics(compilation, outDir, options.Verbose);
             Timing.Mark("write-files");
             // Second census, so the pair brackets emission: whatever grew between
