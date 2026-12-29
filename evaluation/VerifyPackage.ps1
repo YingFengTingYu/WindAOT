@@ -23,6 +23,9 @@ foreach ($name in 'runtime/CMakeLists.txt','runtime/core','runtime/cmake','third
         $expected.Add($key, $file.FullName)
     }
 }
+foreach ($component in 'DnZlib','DnZstd') {
+    $expected.Add("notices/$component.NOTICES.txt", "$Source/internal/$component/THIRD-PARTY-NOTICES.txt")
+}
 $payload = Join-Path $folder 'windaot-runtime.zip'
 $archive = [IO.Compression.ZipFile]::OpenRead($payload)
 try {
@@ -66,8 +69,10 @@ foreach ($file in 'Dn2Cpp.Runtime.dll','DnBrotli.dll','DnHttp.dll','DnZlib.dll',
 }
 if ((Get-FileHash -LiteralPath "$Source/src/ILDiet.Core/Mono.Cecil.LICENSE.txt").Hash -ne
     (Get-FileHash -LiteralPath "$folder/Mono.Cecil.LICENSE.txt").Hash) { throw 'Mono.Cecil license mismatch.' }
-if ((Get-FileHash -LiteralPath "$Source/internal/DnZstd/THIRD-PARTY-NOTICES.txt").Hash -ne
-    (Get-FileHash -LiteralPath "$folder/DnZstd.NOTICES.txt").Hash) { throw 'DnZstd notices mismatch.' }
+foreach ($component in 'DnZlib','DnZstd') {
+    if ((Get-FileHash -LiteralPath "$Source/internal/$component/THIRD-PARTY-NOTICES.txt").Hash -ne
+        (Get-FileHash -LiteralPath "$folder/$component.NOTICES.txt").Hash) { throw "$component notices mismatch." }
+}
 
 $compiler = 'windaot.dll','Dn2Cpp.Transpiler.dll','ILCompiler.DependencyAnalysisFramework.dll',
     'ILDiet.Core.dll','WindAOT.IL.dll','Mono.Cecil.dll'

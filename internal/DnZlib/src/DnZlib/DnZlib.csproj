@@ -7,6 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Link="DnZlib.NOTICES.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="DnZlib.Tests" />
     <InternalsVisibleTo Include="DnZlib.Benchmarks" />
   </ItemGroup>

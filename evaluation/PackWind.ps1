@@ -41,7 +41,7 @@ if ($IncludeSource) {
 $bundle = (New-Item -ItemType Directory -Path "$Out/bundle").FullName
 # A reused publish directory can contain old launchers or prior exports.
 $payload = @($exe,'WindAOT.targets','windaot-runtime.zip','Dn2Cpp.Runtime.dll',
-    'DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll','DnZstd.NOTICES.txt','Mono.Cecil.LICENSE.txt')
+    'DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll','DnZlib.NOTICES.txt','DnZstd.NOTICES.txt','Mono.Cecil.LICENSE.txt')
 $payload += Get-ChildItem -LiteralPath "$root/src/WindAOT/templates" -File | ForEach-Object { "templates/$($_.Name)" }
 if ($standalone) {
     # VerifyPackage has already checked the complete, flat framework directory.
@@ -177,6 +177,11 @@ function Read-WindWindowsProject([string]$Path) {
         $manifest = [Text.StringBuilder]::new()
         foreach ($name in $hashes.Keys) { $null = $manifest.Append($hashes[$name]).Append('  ').Append($name).Append([char]10) }
         if ((Read-WindZipText $zip 'SHA256SUMS') -cne $manifest.ToString()) { throw 'Invalid Windows project manifest.' }
+        foreach ($file in 'DnZlib.NOTICES.txt','DnZstd.NOTICES.txt') {
+            if ($hashes["runfiles/licenses/$file"] -ne (Get-FileHash -LiteralPath "$test/$file").Hash) {
+                throw "Missing or stale Windows project notice $file"
+            }
+        }
         foreach ($file in 'Build.ps1','generated/generated.cpp','generated/generated.h','native/runtime/CMakeLists.txt') {
             $entry = $zip.GetEntry($file)
             if (!$entry -or !$entry.Length) { throw "Missing or empty Windows project file $file" }
@@ -218,6 +223,11 @@ if ($standalone) {
 if ($LASTEXITCODE) { throw 'Packaged tool could not generate the example project.' }
 if ($IsLinux) {
     Assert-WindManifest "$Out/project"
+    foreach ($file in 'DnZlib.NOTICES.txt','DnZstd.NOTICES.txt') {
+        if ((Get-FileHash -LiteralPath "$Out/project/runfiles/licenses/$file").Hash -ne (Get-FileHash -LiteralPath "$test/$file").Hash) {
+            throw "Missing or stale Linux project notice $file"
+        }
+    }
     $info = Get-Content -LiteralPath "$Out/project/windaot.json" -Raw | ConvertFrom-Json
     if (!(Test-Path -LiteralPath "$Out/project/generated/generated.cpp" -PathType Leaf)) { throw 'Missing Linux example source.' }
 } else {

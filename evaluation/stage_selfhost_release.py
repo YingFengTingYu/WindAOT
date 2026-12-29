@@ -11,12 +11,10 @@ import tarfile
 import tempfile
 import zipfile
 
-from check_linux_package import digest, require
+from check_linux_package import CORELIB, check_sdk, digest, require
 
 
 NOT_FILE = stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT
-CORELIB = "framework/System.Private.CoreLib.dll"
-SDK_FILES = ("WindAOT.targets", "windaot-runtime.zip", "Dn2Cpp.Runtime.dll", "example/Portability.dll")
 COMPILER_FILES = {
     "windaot", "windaot.dll", "windaot.deps.json", "windaot.runtimeconfig.json",
     "dn2cpp.transpiler.dll", "ilcompiler.dependencyanalysisframework.dll", "windaot.il.dll",
@@ -95,7 +93,7 @@ def verify(path, info, seeds, compilers):
             checksum = hashlib.sha256(version).hexdigest()
         else:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
-            if name in (launcher, CORELIB) or name in SDK_FILES:
+            if name == launcher:
                 require(checksum != hashlib.sha256(b"").hexdigest(), f"Empty {name}")
         leaf = name.rsplit("/", 1)[-1].lower()
         if name != launcher:
@@ -108,8 +106,7 @@ def verify(path, info, seeds, compilers):
     require(version == (info["version"] + "\n").encode(), f"Wrong version.txt in {path.name}")
     require(actual.get(launcher) == info["compilerSha256"], f"Wrong self-built launcher in {path.name}")
     require(actual.get(CORELIB) == info["coreLibSha256"], f"Wrong CoreLib in {path.name}")
-    for name in SDK_FILES:
-        require(name in actual, f"Missing SDK file {name} in {path.name}")
+    check_sdk(actual, native=True)
     # A list retains duplicate manifest lines, unlike a dictionary or set.
     expected = sorted(f"{checksum}  {name}".encode() for name, checksum in actual.items())
     require(manifest and sorted(manifest) == expected, f"Incomplete or modified SHA256SUMS in {path.name}")

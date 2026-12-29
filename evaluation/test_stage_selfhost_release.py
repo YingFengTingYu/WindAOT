@@ -10,6 +10,7 @@ import unittest
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_linux_package as package_check
 import stage_selfhost_release as release
 
 
@@ -38,9 +39,9 @@ class StageTests(unittest.TestCase):
         path = folder / ("original.zip" if windows else "original.tar.gz")
         record = folder / "bootstrap.json"
         files = {launcher: platform.encode(), release.CORELIB: (platform + "-core").encode(),
-                 "version.txt": (VERSION + "\n").encode(), "WindAOT.targets": b"targets",
-                 "windaot-runtime.zip": b"runtime", "Dn2Cpp.Runtime.dll": b"support",
-                 "example/Portability.dll": b"sample"}
+                 "version.txt": (VERSION + "\n").encode(), "WindAOT.targets": b"targets"}
+        for name in package_check.SDK_FILES + package_check.FRAMEWORK_FILES:
+            files.setdefault(name, name.encode())
         if omit is not None:
             del files[omit]
         info = dict(platform=platform, target="x64", standard="c++11", version=VERSION, files=2,
@@ -122,6 +123,38 @@ class StageTests(unittest.TestCase):
         self.package("windows")
         self.package("linux", link="WindAOT.targets")
         self.rejected("regular tar")
+
+    def test_incomplete_sdk_with_matching_manifest(self):
+        for platform in ("windows", "linux"):
+            for name in ("LICENSE", "framework/THIRD-PARTY-NOTICES.TXT", "DnZlib.NOTICES.txt",
+                         "DnZstd.NOTICES.txt", "templates/CMakeLists.txt", "DnZlib.dll"):
+                with self.subTest(platform=platform, missing=name):
+                    self.package(platform, omit=name)
+                    self.rejected("Missing SDK file " + name)
+            self.package(platform)
+
+    def test_linux_installation_requires_notices_even_for_managed_tool(self):
+        package = self.area / "sdk"
+        for name in (*package_check.SDK_FILES, "windaot.dll"):
+            path = package / name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b"data")
+
+        def verify():
+            manifest = package / "SHA256SUMS"
+            lines = [f"{sha(f.read_bytes())}  {f.relative_to(package).as_posix()}\n"
+                     for f in package.rglob("*") if f.is_file() and f != manifest]
+            manifest.write_bytes("".join(lines).encode())
+            package_check.verify(package, sdk=True)
+
+        verify()
+        (package / "windaot.dll").unlink()
+        with self.assertRaisesRegex(RuntimeError, "Missing SDK file framework/"):
+            verify()
+        (package / "windaot.dll").write_bytes(b"data")
+        (package / "DnZlib.NOTICES.txt").write_bytes(b"")
+        with self.assertRaisesRegex(RuntimeError, "Empty SDK file DnZlib.NOTICES.txt"):
+            verify()
 
     def test_ambiguous_paths_and_extra_compilers(self):
         for name in ("../file", "/file", "C:/file", "a//b", "a/./b", "a\\b", "aux.txt",

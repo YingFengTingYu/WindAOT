@@ -105,7 +105,7 @@ function Get-TreeHashes([string] $Root, [switch] $Payload) {
     }
     if ($Payload) {
         foreach ($file in 'windaot-runtime.zip','Dn2Cpp.Runtime.dll','DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll',
-            'DnZstd.NOTICES.txt','Mono.Cecil.LICENSE.txt','WindAOT.targets') {
+            'DnZlib.NOTICES.txt','DnZstd.NOTICES.txt','Mono.Cecil.LICENSE.txt','WindAOT.targets') {
             if (![IO.File]::Exists("$Root/$file")) { $errors.Add("Missing payload $Root/$file"); continue }
             $hashes.Add($file, (Get-Digest "$Root/$file"))
         }

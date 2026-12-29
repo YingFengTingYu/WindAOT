@@ -149,7 +149,7 @@ $templates = Get-Tree "$Seed/templates"
 Compare-Files 'Templates' $templates (Get-Tree "$Managed/templates")
 $payload = [Collections.Generic.SortedDictionary[string,string]]::new([StringComparer]::Ordinal)
 $shared = @('Dn2Cpp.Runtime.dll','DnBrotli.dll','DnHttp.dll','DnZlib.dll','DnZstd.dll',
-            'windaot-runtime.zip','Mono.Cecil.LICENSE.txt','DnZstd.NOTICES.txt','WindAOT.targets')
+            'windaot-runtime.zip','Mono.Cecil.LICENSE.txt','DnZlib.NOTICES.txt','DnZstd.NOTICES.txt','WindAOT.targets')
 # The managed transpiler is a compiler input. The runtime and codec DLLs are target IL.
 foreach ($file in Get-ChildItem -LiteralPath $Seed,$Managed -File -Filter 'Dn*.dll') {
     if ($file.Name -cne 'Dn2Cpp.Transpiler.dll' -and $file.Name -cnotin $shared) { $shared += $file.Name }

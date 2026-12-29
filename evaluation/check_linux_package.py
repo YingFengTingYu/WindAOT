@@ -12,6 +12,21 @@ import sys
 import tarfile
 
 
+CORELIB = "framework/System.Private.CoreLib.dll"
+SDK_FILES = (
+    "LICENSE", "TOOL.md", "WindAOT.targets", "windaot-runtime.zip", "Mono.Cecil.LICENSE.txt",
+    "Dn2Cpp.Runtime.dll", "DnBrotli.dll", "DnHttp.dll", "DnZlib.dll", "DnZstd.dll",
+    "DnZlib.NOTICES.txt", "DnZstd.NOTICES.txt", "notices/DOTNET-FOUNDATION-LICENSE.txt",
+    "notices/DOTNET-LICENSE.txt", "notices/DOTNET-THIRD-PARTY-NOTICES.txt",
+    "templates/BUILD.md", "templates/Build.ps1", "templates/CMakeLists.txt",
+    "templates/build-linux.md", "templates/build-windows.md",
+    "example/Portability.csproj", "example/Program.cs", "example/Portability.dll",
+    "example/Portability.deps.json", "example/Portability.runtimeconfig.json",
+)
+FRAMEWORK_FILES = (CORELIB, "framework/System.Runtime.dll",
+                   "framework/LICENSE.TXT", "framework/THIRD-PARTY-NOTICES.TXT")
+
+
 def require(ok, reason):
     if not ok:
         raise RuntimeError(reason)
@@ -22,7 +37,15 @@ def digest(file):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify(path):
+def check_sdk(actual, native):
+    # A matching manifest alone cannot detect a file omitted during packaging.
+    empty = hashlib.sha256(b"").hexdigest()
+    for name in SDK_FILES + (FRAMEWORK_FILES if native else ()):
+        require(name in actual, f"Missing SDK file {name}")
+        require(actual[name] != empty, f"Empty SDK file {name}")
+
+
+def verify(path, *, sdk=False):
     manifest = path / "SHA256SUMS"
     expected = {}
     for line in manifest.read_text(encoding="utf-8").splitlines():
@@ -32,6 +55,8 @@ def verify(path):
     actual = {f.relative_to(path).as_posix(): digest(f) for f in path.rglob("*")
               if f.is_file() and f != manifest}
     require(actual == expected, f"Incomplete or modified tree at {path}")
+    if sdk:
+        check_sdk(actual, "windaot.dll" not in actual)
     return digest(manifest)
 
 
@@ -60,7 +85,7 @@ def install(area, archive):
                     f"Invalid archive entry {entry.name}")
             names.add(name)
         tar.extractall(package, filter="data")
-    manifest = verify(package)
+    manifest = verify(package, sdk=True)
     launcher = package / "windaot"
     native = not (package / "windaot.dll").exists()
     require(os.access(launcher, os.X_OK), f"Launcher is not executable at {launcher}")
@@ -125,6 +150,9 @@ def main():
     invoke(area, "compile", ["cmake", "--build", build, "--target", "app", "--parallel", str(options.jobs)],
            timeout=1800)
     image = build / "bin/Portability"
+    for name in ("DnZlib.NOTICES.txt", "DnZstd.NOTICES.txt"):
+        require(digest(image.parent / "licenses" / name) == digest(area / "工具 SDK" / name),
+                f"Deployed notice differs from the SDK: {name}")
     for repeat in range(3):
         stage = f"native-{repeat}"
         actual = invoke(area, stage, [image], private_env(area), timeout=30)

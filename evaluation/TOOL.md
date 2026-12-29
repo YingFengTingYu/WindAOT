@@ -30,4 +30,4 @@ pwsh -NoProfile -File ./MyAppCpp/Build.ps1 -Arch x64 -Jobs 2
 
 Windows 默认使用系统控制台编码。`--compact-console` 适用于愿意换取更小程序、仅需简单 UTF‑8 写入的场景。该模式支持的重载较少。
 
-Linux 需要在 Linux 或 WSL 中运行 `dotnet windaot.dll` 来转换，使用 `-o` 生成普通目录。更多选项见 `--help`，其余步骤见生成工程中的 `BUILD.md`。只编译可信输入。
+若要生成 Linux 工程，请在 Linux 或 WSL 中解压对应的 Linux 工具包，运行 `./windaot`，使用 `-o` 生成普通目录。更多选项见 `--help`，其余步骤见生成工程中的 `BUILD.md`。只编译可信输入。
