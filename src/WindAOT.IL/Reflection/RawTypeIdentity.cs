@@ -5,6 +5,26 @@ namespace Dn2Cpp;
 
 internal static class RawTypeIdentity
 {
+    internal static bool IsRuntimeSystemTypeReference(MetadataReader reader, TypeReferenceHandle handle, string name,
+        string typeNamespace = "System")
+    {
+        var type = reader.GetTypeReference(handle);
+        if (!reader.StringComparer.Equals(type.Namespace, typeNamespace) || !reader.StringComparer.Equals(type.Name, name)
+            || type.ResolutionScope.Kind != HandleKind.AssemblyReference)
+            return false;
+        var reference = reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope);
+        if ((reference.Flags & System.Reflection.AssemblyFlags.PublicKey) != 0)
+            return false;
+        var token = reader.GetBlobReader(reference.PublicKeyOrToken);
+        if (token.Length != 8)
+            return false;
+        ulong expected = reader.StringComparer.Equals(reference.Name, "System.Runtime", true) ? 0x3a0ad5117f5f3fb0UL
+            : reader.StringComparer.Equals(reference.Name, "netstandard", true) ? 0x51dd2dcdff137bccUL
+            : reader.StringComparer.Equals(reference.Name, "mscorlib", true) ? 0x89e03419565c7ab7UL
+            : reader.StringComparer.Equals(reference.Name, "System.Private.CoreLib", true) ? 0x8e79a7bed785ec7cUL : 0;
+        return expected != 0 && token.ReadUInt64() == expected;
+    }
+
     // Attribute policies match only the exact, directly referenced assembly.
     // Forwarders and facade fallback would let a different declaration set policy.
     internal static (TModule Module, TypeDefinitionHandle Handle)? ResolveDirectReference<TModule>(

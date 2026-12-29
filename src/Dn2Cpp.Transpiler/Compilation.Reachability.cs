@@ -6942,6 +6942,7 @@ internal sealed partial class Compilation
             SummarizeReflection(m, body, insns);
             // Dead arms contribute no edges. Live, elided operands still participate in the scan.
             var liveness = GetBranchLiveness(m, insns, body);
+            if (NoteVersionedImport(m, body, insns, liveness)) return;
             NoteStaticTypeofMetadata(m, insns, body, liveness);
             HashSet<int>? entries = null;
             List<ConstantFold>? folds = null;

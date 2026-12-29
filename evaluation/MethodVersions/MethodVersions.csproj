@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Old/**/*.cs;Current/**/*.cs;Client/**/*.cs" />
+    <ProjectReference Include="Current/Current.csproj" />
+    <ProjectReference Include="Client/Client.csproj" />
+  </ItemGroup>
+</Project>

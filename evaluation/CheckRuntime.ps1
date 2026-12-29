@@ -17,7 +17,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
+        'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
@@ -954,7 +954,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -968,10 +968,10 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'InvariantCultures') { $conversion += '--closure' }
     $priorSharedAssert = $env:DN2CPP_SHARED_ASSERT
     try {
-        if ($name -eq 'InterfaceVersions') { $env:DN2CPP_SHARED_ASSERT = '1' }
+        if ($name -in 'InterfaceVersions','MethodVersions') { $env:DN2CPP_SHARED_ASSERT = '1' }
         Invoke-Build "$dir/convert.log" dotnet $conversion
     } finally {
-        if ($name -eq 'InterfaceVersions') { $env:DN2CPP_SHARED_ASSERT = $priorSharedAssert }
+        if ($name -in 'InterfaceVersions','MethodVersions') { $env:DN2CPP_SHARED_ASSERT = $priorSharedAssert }
     }
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
@@ -1244,6 +1244,22 @@ $results = foreach ($name in $Cases) {
             if (!($types | Where-Object { $_.owner.Contains($arg) -and $_.typeInfo -eq '1' })) {
                 throw "Missing exact nullable promise type for $arg"
             }
+        }
+    }
+    if ($name -eq 'MethodVersions') {
+        $closure = "$dir/project/generated/closure"
+        $methods = @(Import-Csv -LiteralPath "$closure/methods.tsv" -Delimiter "`t")
+        $missing = @(Import-Csv -LiteralPath "$closure/missing-methods.tsv" -Delimiter "`t")
+        $records = @($methods | Where-Object { $_.id -in $missing.id })
+        if (($records.name | Sort-Object -Unique) -join ',' -ne 'Bind,Changed,Removed' -or
+            @($missing | Where-Object { [int]$_.ilOffset -le 0 -or $_.signature -notlike '* Writer.*' }).Count) {
+            throw 'Expected the displaced calls and delegate but no unreachable method.'
+        }
+        $types = @(Import-Csv -LiteralPath "$closure/missing-types.tsv" -Delimiter "`t")
+        $uses = @($methods | Where-Object { $_.id -in $types.id })
+        if (($uses.name | Sort-Object -Unique) -join ',' -ne 'Deleted,TypeOnly' -or
+            @($types | Where-Object { $_.assembly -cne 'MethodContracts' -or $_.type -cne 'Retired' }).Count) {
+            throw 'Expected the deleted type in the dictionary and type token.'
         }
     }
     if ($name -eq 'InterfaceVersions') {

@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>MethodClient</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- A runner's explicit -o must never copy the old provider into the app. -->
+    <ProjectReference Include="../Old/Old.csproj" PrivateAssets="all" Private="false"
+                      GlobalPropertiesToRemove="OutputPath;OutDir" />
+  </ItemGroup>
+</Project>

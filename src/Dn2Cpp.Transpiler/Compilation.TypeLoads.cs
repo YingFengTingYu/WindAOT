@@ -12,10 +12,10 @@ internal sealed partial class Compilation
     private Dictionary<(Module, TypeDefinitionHandle), TypeLoadError?>? _declarationLoadErrors;
     internal bool HasMethodTypeLoadErrors => _methodTypeLoadErrors is not null;
 
-    private Dictionary<MethodInfo, (int Offset, string Signature)>? _missingInterfaceMethods;
-    internal bool HasMissingInterfaceMethods => _missingInterfaceMethods is not null;
-    internal (int Offset, string Signature)? MissingInterfaceMethod(MethodInfo method) =>
-        _missingInterfaceMethods is not null && _missingInterfaceMethods.TryGetValue(method, out var error) ? error : null;
+    private Dictionary<MethodInfo, (int Offset, string Signature)>? _missingMethods;
+    internal bool HasMissingMethods => _missingMethods is not null;
+    internal (int Offset, string Signature)? MissingMethod(MethodInfo method) =>
+        _missingMethods is not null && _missingMethods.TryGetValue(method, out var error) ? error : null;
 
     private bool NoteMissingInterfaceMethod(MethodInfo caller, EntityHandle handle, MethodInfo target, int offset)
     {
@@ -33,9 +33,13 @@ internal sealed partial class Compilation
         var expected = member.DecodeMethodSignature(SigProvider, caller.Context);
         if (SameTypeArg(actual.ReturnType, expected.ReturnType) && SameParameterTypes(actual, expected))
             return false;
-        var signature = InterfaceMethodBinding.MissingOverload(caller.Module.Reader, reference, owner.Module.Reader, owner.Handle);
-        if (signature is null) return false;
-        if ((_missingInterfaceMethods ??= new()).TryAdd(caller, (offset, signature)))
+        var signature = MethodReferenceBinding.MissingOverload(caller.Module.Reader, reference, owner.Module.Reader, owner.Handle);
+        return signature is not null && NoteMissingMethod(caller, offset, signature);
+    }
+
+    private bool NoteMissingMethod(MethodInfo caller, int offset, string signature)
+    {
+        if ((_missingMethods ??= new()).TryAdd(caller, (offset, signature)))
             Console.Error.WriteLine($"dn2cpp: warning: {caller.DeclaringClass.FullName}.{caller.Name} will throw " +
                 $"MissingMethodException on entry (IL_{offset:x4}, missing '{signature}')");
         return true;

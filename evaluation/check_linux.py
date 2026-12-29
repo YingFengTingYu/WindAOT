@@ -96,6 +96,7 @@ CONFIG_ASPNET = {"Microsoft.Extensions." + suffix for suffix in (
 CONFIG_NETCORE = {"Microsoft.Extensions." + suffix for suffix in (
     "Configuration.Abstractions", "FileProviders.Abstractions", "Primitives")}
 PROBE_REFERENCES = {
+    "MethodVersions": {"MethodClient", "MethodContracts"},
     "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
     "ServiceActivation": {"Microsoft.Extensions.DependencyInjection",
                           "Microsoft.Extensions.DependencyInjection.Abstractions"},

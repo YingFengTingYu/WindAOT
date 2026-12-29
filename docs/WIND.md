@@ -583,6 +583,10 @@ python evaluation/measure-generated.py artifacts/cpp --build artifacts/cpp/build
 
 用 `--closure` 导出时，若有此类入口，`missing-methods.tsv` 给出 `methods.tsv` 中的调用者编号、IL 偏移和原始目标签名。`InterfaceVersions` 用例覆盖直接调用、委托绑定、方法内部的异常处理和仍兼容的重载。
 
+当应用实际选中的依赖版本更高时，WindAOT 还会核对程序集名称、区域和公钥标记，并回查裁剪前的实现。对能确认已删除的顶层类型，受影响的方法在进入时抛出 `TypeLoadException`。对能确认已删除或被不同签名替代的普通方法，则抛出 `MissingMethodException`。其他调用者仍能运行，失败方法的副作用和内部异常处理均不会执行。类型缺失详见 `missing-types.tsv`，其中局部变量签名的偏移为 -1。
+
+`MethodVersions` 用旧版程序集构建客户端，运行时只提供新版。对普通方法的判定限于直接声明、非泛型的类型和方法，排除可能来自基类或继承接口的成员。方法的参数签名若引用已删除的类型，WindAOT 跟随 NativeAOT 抛出 `TypeLoadException`，此时 CoreCLR 可能抛出 `MissingMethodException`。完整异常消息可能因运行时而异。
+
 若旧客户端引用实例字段而新程序集提供同名、不同类型的静态字段，WindAOT 会在进入该调用者时抛出 `MissingFieldException`，并在 `--closure` 的 `missing-fields.tsv` 中列出 IL 偏移和两份签名。Windows x64 .NET 11.0.1 的 `InterfaceVersions` 测试中，`int` 字段被替换为静态 `uint`。相同三个输入程序集在 CoreCLR 和 WindAOT 上触发上述异常，NativeAOT 则允许第一次读取。这一例按 CoreCLR 的字段类型检查处理。
 
 同一用例还检查旧客户端通过 `ldfld`、`stfld`、`ldflda` 访问新版程序集中的静态字段。编译器按解析出的字段声明选择存储，消耗实例操作数并允许它为空，保留类型初始化和各封闭泛型类型的独立静态值。
