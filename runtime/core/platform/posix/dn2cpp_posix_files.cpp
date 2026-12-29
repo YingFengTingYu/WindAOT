@@ -24,6 +24,7 @@
 
 #if defined(__linux__)
 #include <mntent.h>
+#include <sys/inotify.h>
 #include <sys/statfs.h>
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
 #include <sys/param.h>
@@ -89,6 +90,33 @@ extern "C" {
 // The existing timestamp PAL uses nanosecond ticks on the monotonic clock.
 uint64_t SystemNative_GetTimestamp(void);
 
+#if defined(__linux__)
+// FileSystemWatcher reads the native records directly. Keep the descriptor
+// blocking and close-on-exec as in System.Native, and leave errno intact.
+static_assert(offsetof(inotify_event, wd) == 0 && offsetof(inotify_event, mask) == 4 &&
+              offsetof(inotify_event, cookie) == 8 && offsetof(inotify_event, len) == 12 &&
+              offsetof(inotify_event, name) == 16, "Interop.Sys inotify record layout");
+
+intptr_t SystemNative_INotifyInit(void)
+{
+    return ::inotify_init1(IN_CLOEXEC);
+}
+
+int32_t SystemNative_INotifyAddWatch(intptr_t fd, const char* path, uint32_t mask)
+{
+#ifndef IN_EXCL_UNLINK
+    // The managed PAL mask includes this flag even on older Linux headers.
+    mask &= ~uint32_t(0x04000000);
+#endif
+    return ::inotify_add_watch(static_cast<int>(fd), path, mask);
+}
+
+int32_t SystemNative_INotifyRemoveWatch(intptr_t fd, int32_t wd)
+{
+    return ::inotify_rm_watch(static_cast<int>(fd), wd);
+}
+#endif
+
 intptr_t SystemNative_OpenAt(intptr_t dir, const char* name, int32_t flags, int32_t mode)
 {
     const int native = open_flags(flags);
@@ -109,6 +137,14 @@ int32_t SystemNative_MkDirAt(intptr_t dir, const char* name, int32_t mode)
     do { rc = ::mkdirat(static_cast<int>(dir), name, static_cast<mode_t>(mode)); }
     while (rc < 0 && errno == EINTR);
     return rc;
+}
+
+char* SystemNative_MkdTemp(char* pathTemplate)
+{
+    char* result;
+    do { result = ::mkdtemp(pathTemplate); }
+    while (result == nullptr && errno == EINTR);
+    return result;
 }
 
 int32_t SystemNative_UnlinkAt(intptr_t dir, const char* name, int32_t flags)

@@ -16,7 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parent
 CASES = ("RuntimePlatform", "UnalignedVariants", "BitCastContracts", "Utf8Words", "LoadMessages", "StringComparers", "HashSeeds", "ProcessEnvironment",
          "MappedOpenExisting", "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixWaitHandles", "UnixConsole",
-         "UnixLibrary", "UnixProcess", "ProcessTimes", "UnixSockets")
+         "UnixLibrary", "UnixProcess", "ProcessTimes", "UnixSockets", "UnixLinks", "FileWatch")
 
 
 def require(ok, message):

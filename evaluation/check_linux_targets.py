@@ -21,7 +21,7 @@ from check_linux import ROOT, check_run, digest, require, run
 
 
 CASES = ("UnalignedVariants", "BitCastContracts", "RuntimePlatform", "Utf8Words", "StringComparers", "HashSeeds", "LoadMessages",
-         "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixSockets")
+         "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixSockets", "UnixLinks", "FileWatch")
 
 
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.

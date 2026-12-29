@@ -402,6 +402,12 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 Windows 和 Linux 使用框架原有的 `Process.TotalProcessorTime` 实现。[进程时间回归](../evaluation/ProcessTimes/Program.cs) 分别让当前进程和子进程执行计算，核对用户态、内核态和总 CPU 时间。其他目标仍保留原有限制，读取的总时间可能为零。
 
+### 文件链接与目录通知
+
+Linux 上的 [`UnixLinks`](../evaluation/UnixLinks/Program.cs) 覆盖硬链接、相对符号链接、多级解析、目录链接、目标不存在和重复创建时的错误。符号链接原样存储目标文本，解析相对路径时以链接所在的目录为准。
+
+[`FileWatch`](../evaluation/FileWatch/Program.cs) 使用临时目录验证 `FileSystemWatcher` 的创建、写入、重命名、删除、文件名过滤、停用和恢复。Windows 使用 `ReadDirectoryChangesW`，Linux 使用 inotify。框架负责事件解析和分发。一次写入可能产生多条通知，测试按路径和事件类型匹配。
+
 ### 流的异步读写
 
 `Stream` 基类沿用 CoreLib 的任务排队、回调、异常与取消逻辑。调用 `ReadAsync` 或 `WriteAsync` 时，编译器按 [NativeAOT 的做法](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/Stubs/StreamIntrinsics.cs) 检查对应的 `Begin` 和 `End` 两个虚方法。派生类只重写其中一个，或从中间基类继承重写，也会走相应的异步编程模型（APM）路径。

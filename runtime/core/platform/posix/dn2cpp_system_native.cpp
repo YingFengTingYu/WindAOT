@@ -838,6 +838,15 @@ int32_t SystemNative_Link(const char* source, const char* linkTarget)
     return r;
 }
 
+int32_t SystemNative_SymLink(const char* target, const char* linkPath)
+{
+    // A relative target is interpreted from the link's containing directory
+    // when followed. It need not exist when the link is created.
+    int result;
+    do { result = ::symlink(target, linkPath); } while (result < 0 && errno == EINTR);
+    return result;
+}
+
 // pal_io.c SystemNative_ReadLink: readlink(2) into `buffer`, returning the byte
 // count written (readlink does NOT NUL-terminate — the managed side length-slices
 // it) or -1 with errno set. `buffer` is a managed byte[] the collector may have
