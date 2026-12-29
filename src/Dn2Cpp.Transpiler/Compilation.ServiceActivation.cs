@@ -72,21 +72,89 @@ internal sealed partial class Compilation
         }
     }
 
-    private static bool ServiceRegistration(MethodInfo method) =>
-        method.Module.AssemblyName == DiAssembly && (method.DeclaringClass.FullName, method.Name) is
-            (DiNamespace + "ServiceCollectionServiceExtensions", "AddSingleton" or "AddScoped" or "AddTransient")
-            or (DiNamespace + "Extensions.ServiceCollectionDescriptorExtensions", "TryAddSingleton" or "TryAddScoped" or "TryAddTransient");
+    // TryAdd / TryAddEnumerable receive an already assembled descriptor. Its
+    // creation site is where both type operands are still visible together.
+    // The key is an object between those operands. Leave key matching (including
+    // null and AnyKey) to the container, retaining alternatives for the same tuple.
+    private readonly record struct ServiceRegistration(int ServiceIndex, bool Keyed)
+    {
+        public int FixedArguments => ServiceIndex + (Keyed ? 1 : 0);
+        public int ImplementationIndex => FixedArguments + 1;
+    }
 
-    private static bool ServiceResolution(MethodInfo method) =>
-        method.Module.AssemblyName == DiAssembly && method.DeclaringClass.FullName == DiNamespace + "ServiceProviderServiceExtensions"
-            && method.Name is "GetService" or "GetRequiredService" or "GetServices";
+    private static ServiceRegistration? RegistrationShape(MethodInfo method)
+    {
+        if (method.Module.AssemblyName != DiAssembly) return null;
+        const string collection = DiNamespace + "ServiceCollectionServiceExtensions";
+        const string extensions = DiNamespace + "Extensions.ServiceCollectionDescriptorExtensions";
+        const string descriptor = DiNamespace + "ServiceDescriptor";
+        return (method.DeclaringClass.FullName, method.Name) switch
+        {
+            (collection, "AddSingleton" or "AddScoped" or "AddTransient") or
+            (extensions, "TryAddSingleton" or "TryAddScoped" or "TryAddTransient") => new(1, false),
+            (collection, "AddKeyedSingleton" or "AddKeyedScoped" or "AddKeyedTransient") or
+            (extensions, "TryAddKeyedSingleton" or "TryAddKeyedScoped" or "TryAddKeyedTransient") => new(1, true),
+            (descriptor, "Singleton" or "Scoped" or "Transient" or "Describe") => new(0, false),
+            (descriptor, "KeyedSingleton" or "KeyedScoped" or "KeyedTransient" or "DescribeKeyed") => new(0, true),
+            (descriptor, ".ctor") => new(0, method.Signature.ParameterTypes.Length == 4),
+            _ => null,
+        };
+    }
+
+    private enum ServiceUse { None, Resolve, Activate, ResolveOrActivate, Middleware }
+
+    private static ServiceUse ServiceUseFor(MethodInfo method) =>
+        (method.Module.AssemblyName, method.DeclaringClass.FullName, method.Name) switch
+        {
+            (DiAssembly, DiNamespace + "ServiceProviderServiceExtensions", "GetService" or "GetRequiredService" or "GetServices") or
+            (DiAssembly, DiNamespace + "ServiceProviderKeyedServiceExtensions", "GetKeyedService" or "GetRequiredKeyedService" or "GetKeyedServices") or
+            (DiAssembly, DiNamespace + "IKeyedServiceProvider", "GetKeyedService" or "GetRequiredKeyedService") or
+            ("System.ComponentModel", "System.IServiceProvider", "GetService") or
+            ("Microsoft.Extensions.DependencyInjection", DiNamespace + "ServiceProvider", "GetService" or "GetKeyedService" or "GetRequiredKeyedService")
+                => ServiceUse.Resolve,
+            (DiAssembly, DiNamespace + "ActivatorUtilities", "CreateInstance" or "CreateFactory") => ServiceUse.Activate,
+            (DiAssembly, DiNamespace + "ActivatorUtilities", "GetServiceOrCreateInstance") => ServiceUse.ResolveOrActivate,
+            // The middleware binder stores its Type in a field before calling
+            // ActivatorUtilities. The public call still has the exact owner.
+            ("Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Builder.UseMiddlewareExtensions", "UseMiddleware")
+                => ServiceUse.Middleware,
+            _ => ServiceUse.None,
+        };
+
+    private readonly HashSet<(MethodInfo Method, int Parameter, ServiceUse Use)> _serviceParameters = new();
+    private readonly Queue<(ServiceUse Use, TypeParameterFlow<MethodInfo>.Input Input)> _serviceInputs = new();
+    private readonly HashSet<ClassInfo> _middlewareTypes = new();
+
+    private void NoteServiceUse(ServiceUse use, ClassInfo type)
+    {
+        if (type.Handle.IsNil || ContainsCanonPlaceholder(type) || ContainsGenericVar(type)) return;
+        if (use != ServiceUse.Activate) RequestService(type);
+        if (use == ServiceUse.Resolve || type.IsInterface || type.IsAbstract) return;
+        // Direct activation is local to this call. It must not register the
+        // class as an implementation in an unrelated service collection.
+        if (use == ServiceUse.Middleware) _middlewareTypes.Add(type);
+        _pendingServiceCalls.Enqueue((new(type), new(type, null)));
+    }
+
+    private void NoteServiceInputs(ReflectionApplication app, RValue value, ServiceUse use)
+    {
+        foreach (var item in Resolve(app, value).Items)
+        {
+            if (item.Inherited) continue;
+            var type = item.Kind == REntityKind.Template ? ExactTemplateType(item)
+                : item.Kind == REntityKind.Type ? item.Type : null;
+            if (type?.Class is { } owner) NoteServiceUse(use, owner);
+        }
+    }
 
     private void NoteGenericServiceCall(MethodInfo method, TypeDesc[] args)
     {
-        if (method.Module.AssemblyName != DiAssembly || ContextIsCanonical(method.Context)) return;
-        if (ServiceResolution(method) && args is [{ Class: { } request }])
-            RequestService(request);
-        else if (ServiceRegistration(method) && method.Signature.ParameterTypes.Length == 1
+        if (method.Module.AssemblyName is not (DiAssembly or "Microsoft.AspNetCore.Http.Abstractions")
+            || ContextIsCanonical(method.Context)) return;
+        var use = ServiceUseFor(method);
+        if (use != ServiceUse.None && args is [{ Class: { } request }])
+            NoteServiceUse(use, request);
+        else if (RegistrationShape(method) is { } shape && method.Signature.ParameterTypes.Length == shape.FixedArguments
             && args is [{ Class: { } service }, ..] && args[^1].Class is { } implementation)
             RegisterService(new(service), new(implementation));
     }
@@ -95,29 +163,29 @@ internal sealed partial class Compilation
     {
         var sites = app.Summary.TypeArgumentSites;
         var site = sites[index];
-        if (ServiceResolution(method) || method.Name == "GetService" &&
-            (method.Module.AssemblyName, method.DeclaringClass.FullName) is
-                ("System.ComponentModel", "System.IServiceProvider") or
-                ("Microsoft.Extensions.DependencyInjection", DiNamespace + "ServiceProvider"))
+        var use = ServiceUseFor(method);
+        if (use != ServiceUse.None)
         {
-            foreach (var item in Resolve(app, site.Argument).Items)
-                if (item is { Kind: REntityKind.Type, Type.Class: { } request, Inherited: false })
-                    RequestService(request);
+            NoteServiceInputs(app, site.Argument, use);
+            foreach (var parameter in site.Argument.TypeParameters ?? [])
+                if (_serviceParameters.Add((app.Method, parameter, use)))
+                    _typeParameterFlow.Watch(app.Method, parameter, input => _serviceInputs.Enqueue((use, input)));
             return;
         }
         // Skip factory and instance overloads. Pair adjacent Type operands of
         // this one instruction, never independently collected sets of types.
-        if (!ServiceRegistration(method) || site.Parameter != 1) return;
+        if (RegistrationShape(method) is not { } shape || site.Parameter != shape.ServiceIndex) return;
         var parameters = method.Signature.ParameterTypes;
-        if (parameters.Length is not (2 or 3) || !AttrProvider.IsSystemType(parameters[^1])) return;
-        if (parameters.Length == 2)
+        int impl = shape.ImplementationIndex;
+        if (shape.ServiceIndex == 1 && parameters.Length == impl)
         {
             foreach (var item in Resolve(app, site.Argument).Items)
                 if (Owner(item) is { } self) RegisterService(self, self);
         }
-        else if (index + 1 < sites.Length && sites[index + 1] is { Parameter: 2 } next
-            && next.Offset == site.Offset && next.Token == site.Token)
+        else if (parameters.Length > impl && AttrProvider.IsSystemType(parameters[impl]) && index + 1 < sites.Length)
         {
+            var next = sites[index + 1];
+            if (next.Parameter != impl || next.Offset != site.Offset || next.Token != site.Token) return;
             var services = Resolve(app, site.Argument).Items;
             var implementations = Resolve(app, next.Argument).Items;
             if (services.Count != 1 && implementations.Count != 1) return;
@@ -138,6 +206,14 @@ internal sealed partial class Compilation
     private bool ApplyPendingServiceCalls()
     {
         bool changed = false;
+        while (_serviceInputs.TryDequeue(out var forwarded))
+        {
+            var (use, input) = forwarded;
+            NoteServiceInputs(new ReflectionApplication
+            {
+                Method = input.Caller, Summary = input.Summary, Canonical = ContextIsCanonical(input.Caller.Context),
+            }, input.Argument, use);
+        }
         while (_pendingServiceCalls.TryDequeue(out var call))
         {
             var (module, definition, closed) = call.Implementation;
@@ -148,7 +224,20 @@ internal sealed partial class Compilation
                 || tuple.Any(IsBinderValueType)))
                 continue;
             var owner = closed ?? StaticReflectionType(module, definition, tuple);
-            if (owner is null || !_activatedServices.Add(owner)) continue;
+            if (owner is null) continue;
+            if (_middlewareTypes.Remove(owner))
+            {
+                // The first Invoke parameter is supplied by the request pipeline.
+                // Further parameters are services resolved for each request.
+                foreach (var method in EnsureShape(owner).Methods)
+                {
+                    if (!method.IsPublic || method.IsStatic || method.Name is not ("Invoke" or "InvokeAsync")) continue;
+                    var parameters = method.EnsureSignature().Signature.ParameterTypes;
+                    for (int i = 1; i < parameters.Length; i++)
+                        if (parameters[i].Class is { } service) RequestService(service, call.Request);
+                }
+            }
+            if (!_activatedServices.Add(owner)) continue;
             changed = true;
             NoteTypeIdentityClosure(TypeDesc.MakeClass(owner));
             ReachAccessedMembers(owner, AccessedMembers.PublicConstructors);

@@ -748,7 +748,8 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
     } elseif ($Name -eq 'ServiceActivation') {
         $owners = @{}
         $constructed = foreach ($row in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
-            if ($row.definition -notin 'Log`1','Writer`1','Pair`2') { continue }
+            if ($row.definition -notin 'Log`1','Writer`1','Pair`2','Report`1','Part`1',
+                'Leaf`1','Tree`1','Tag`1','Topic`1','Lease`1') { continue }
             $owners[$row.id] = $row.owner.Replace('[ServiceActivation]', '')
             if ($row.constructed -eq '1') { $owners[$row.id] }
         }
@@ -757,7 +758,10 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
                 $owners[$row.owner]
             }
         }
-        $expected = @('Log`1[Blue]', 'Log`1[Green]', 'Writer`1[Blue]', 'Pair`2[Red,Blue]')
+        $expected = @('Log`1[Blue]', 'Log`1[Green]', 'Writer`1[Blue]', 'Pair`2[Red,Blue]',
+            'Report`1[Lifetime]', 'Report`1[Host]', 'Part`1[Lifetime]', 'Part`1[Host]',
+            'Tree`1[Red]', 'Leaf`1[Red]', 'Tag`1[Blue]', 'Topic`1[Red]', 'Lease`1[Green]',
+            'Leaf`1[Created]', 'Leaf`1[Product]', 'Leaf`1[Resolved]', 'Leaf`1[Forwarded]')
         if (!$constructed -or !$invoked -or (Compare-Object $expected @($constructed) -CaseSensitive) -or
             (Compare-Object $expected @($invoked) -CaseSensitive)) {
             throw "Unexpected DI constructors. Constructed $constructed. Invokable $invoked."

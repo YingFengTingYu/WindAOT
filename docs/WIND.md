@@ -364,9 +364,11 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 ### 依赖注入
 
-`Microsoft.Extensions.DependencyInjection` 的 `AddSingleton`、`AddScoped`、`AddTransient` 注册开放泛型时，编译器按服务定义匹配可确定的 `GetService`、`GetRequiredService` 和 `GetServices` 请求。实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，并继续追踪构造参数所需的服务。运行时仍由框架 IL 处理生命周期和服务选择。当前分析合并不同容器中相同服务的注册，未覆盖带键注册和运行时动态选择的类型映射。
+`Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器按服务定义匹配可确定的服务请求。它能从 `AddSingleton`、`AddScoped`、`AddTransient`、相应的 `TryAdd` 与带键重载，以及 `ServiceDescriptor` 的构造函数和静态工厂中识别服务与实现的类型对。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
 
-可选回归 `CheckRuntime.ps1 -Cases ServiceActivation` 需要还原 `Microsoft.Extensions.DependencyInjection` 11.0.1。它比较两次作用域中的服务身份，检查嵌套注入和双参数泛型映射，并验证仅用作类型标识的组合没有可调用构造函数。
+实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，继续追踪构造参数所需的服务。`ActivatorUtilities` 和 ASP.NET Core 的 `UseMiddleware` 也能为可确定的类型引入注入依赖。分析可能合并不同容器、不同键中同一服务的候选实现，也可能保留构造后未加入容器的描述符。实际键匹配、生命周期及构造函数选择仍由框架 IL 处理。运行时动态产生的类型映射仍有限制。
+
+Windows 用 `CheckRuntime.ps1 -Cases ServiceActivation`，Linux x64 用 `check_linux.py --cases ServiceActivation`。该可选回归需要还原 `Microsoft.Extensions.DependencyInjection` 11.0.1。它比较作用域和带键服务的身份，检查嵌套注入、工厂创建、类型参数转发与双参数泛型映射。Windows 还核对导出表中可调用的构造函数，检查仅用作类型标识的组合没有被激活。
 
 ### 泛型特性
 

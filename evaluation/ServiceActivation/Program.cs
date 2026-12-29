@@ -24,6 +24,7 @@ static class Program
         // These identities must exist, but no service request uses these tuples.
         Console.WriteLine(typeof(Writer<Green>) != typeof(Log<Red>));
         Console.WriteLine(typeof(Pair<Blue, Red>) != typeof(IPair<Blue, Red>));
+        DescriptorServices.Run();
     }
 
     static void Register(IServiceCollection services)

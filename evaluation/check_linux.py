@@ -95,12 +95,19 @@ CONFIG_ASPNET = {"Microsoft.Extensions." + suffix for suffix in (
     "FileProviders.Physical", "FileSystemGlobbing")}
 CONFIG_NETCORE = {"Microsoft.Extensions." + suffix for suffix in (
     "Configuration.Abstractions", "FileProviders.Abstractions", "Primitives")}
+PROBE_REFERENCES = {
+    "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
+    "ServiceActivation": {"Microsoft.Extensions.DependencyInjection",
+                          "Microsoft.Extensions.DependencyInjection.Abstractions"},
+}
 
 
-def config_references(app):
-    # FrameworkReference is not copy-local. Use ILC's selected implementation
-    # files, including the three Microsoft.Extensions libraries in NETCore.App.
-    names = CONFIG_ASPNET | CONFIG_NETCORE
+def probe_references(app):
+    # Capture both package and framework implementations from ILC, including
+    # Microsoft.Extensions libraries supplied by NETCore.App.
+    names = PROBE_REFERENCES.get(app.stem)
+    if not names:
+        return {}
     refs = {}
     for arg in (app.parent / "ilc.rsp").read_text(encoding="utf-8-sig").splitlines():
         arg = arg.strip('"')
@@ -116,7 +123,7 @@ def config_references(app):
     return refs
 
 
-def config_coreclr(directory, app, version, expected):
+def isolated_coreclr(directory, app, version, expected):
     # CoreCLR prefers shared ReadyToRun images over same-version local IL.
     # Use an isolated host for the oracle and verify the actual bindings.
     source = Path(shutil.which("dotnet")).resolve().parent
@@ -140,7 +147,7 @@ def config_coreclr(directory, app, version, expected):
         prefix = "Property TRUSTED_PLATFORM_ASSEMBLIES = "
         paths = next((s[len(prefix):] for s in trace.read_text().splitlines() if s.startswith(prefix)), "")
         bound = {p.stem: digest(p) for p in map(Path, paths.split(":")) if p.stem in expected}
-        require(bound == expected, "CoreCLR did not bind ConfigReload to the captured ILC inputs")
+        require(bound == expected, f"CoreCLR did not bind {app.stem} to the captured ILC inputs")
         return output
 
 
@@ -170,7 +177,7 @@ def probe(options, name, version, runtime):
     directory.mkdir()
     app = capture(directory, name, version, options.jobs)
     before = digest(app)
-    refs = config_references(app) if name == "ConfigReload" else {}
+    refs = probe_references(app)
     expected = {name: before, **refs}
     official = directory / "official" / name
     project = directory / "project"
@@ -205,7 +212,7 @@ def probe(options, name, version, runtime):
             run(directory, f"pipes-{i}", [sys.executable, "-I", "-B", ROOT / name / "check.py",
                                            app, official, image], timeout=120)
     else:
-        reference = (config_coreclr(directory, app, version, expected) if refs
+        reference = (isolated_coreclr(directory, app, version, expected) if refs
                      else check_run(directory, "CoreCLR", modes["CoreCLR"]))
         check_run(directory, "NativeAOT", modes["NativeAOT"], reference)
         for i in range(options.repeat):
@@ -238,7 +245,7 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync",
-        "ConfigReload", "RegistrationInterfaces", "UnixCrypto"), default=CASES)
+        *PROBE_REFERENCES, "RegistrationInterfaces", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")
