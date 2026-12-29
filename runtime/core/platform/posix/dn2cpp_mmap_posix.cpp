@@ -16,7 +16,7 @@
 #include <fcntl.h>    // open / O_RDONLY / O_RDWR / O_CREAT
 #include <unistd.h>   // close / ftruncate / sysconf
 #include <sys/mman.h> // mmap / munmap / msync / PROT_* / MAP_*
-#include <sys/stat.h> // fstat
+#include "dn2cpp_posix_stat.h"
 
 // SafeMemoryMappedViewHandle.ReleaseHandle retains the real SafeBuffer lease count.
 extern "C" int32_t SystemNative_MUnmap(void* address, uint64_t length)
@@ -77,14 +77,14 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
     int oflag = (access == 1) ? O_RDONLY : O_RDWR;
     if (fileMode == 4) oflag |= O_CREAT; // OpenOrCreate
     struct stat st;
-    bool existed = ::stat(p.c_str(), &st) == 0;
+    bool existed = dn2cpp_posix::stat(p.c_str(), &st) == 0;
     int fd = ::open(p.c_str(), oflag, 0666);
     if (fd < 0)
     {
         dn2cpp_file_throw_open_failure(errno, path);
     }
 
-    if (::fstat(fd, &st) != 0)
+    if (dn2cpp_posix::fstat(fd, &st) != 0)
     {
         ::close(fd);
         dn2cpp_throw_of(&dn2cpp_io_exception_type);
@@ -151,7 +151,7 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_handle(intptr_t handle, Dn2CppString* 
                                                 int64_t validationLength, int32_t hasValidationLength)
 {
     struct stat st;
-    if (::fstat(static_cast<int>(handle), &st) != 0)
+    if (dn2cpp_posix::fstat(static_cast<int>(handle), &st) != 0)
         dn2cpp_throw_of(&dn2cpp_io_exception_type);
     int64_t length = static_cast<int64_t>(st.st_size);
     int64_t checkedLength = hasValidationLength ? validationLength : length;

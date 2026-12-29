@@ -49,6 +49,10 @@ def build(ndk, out, gc=False):
     sources = ("collector.cpp",) if gc else ("probe.cpp", "main.cpp", "stat_n64.cpp")
     info = {"ndk": version, "compiler": subprocess.check_output([clang, "--version"], text=True),
             "inputs": {s: digest(HERE / s) for s in sources}, "targets": {}}
+    pal = HERE.parents[1] / "runtime/core/platform/posix"
+    if not gc:
+        for name in ("dn2cpp_posix_stat.cpp", "dn2cpp_posix_stat.h"):
+            info["inputs"][name] = digest(pal / name)
     if gc:
         vendor = HERE.parents[1] / "third_party/bdwgc"
         info["collector"] = {p.relative_to(vendor).as_posix(): digest(p)
@@ -91,15 +95,19 @@ def build(ndk, out, gc=False):
                    "-isystem", headers / triple, "-c", vendor / "extra/gc.c", "-o", "gc.o")
             objects, cpp, startup = ["gc", "collector"], ["collector"], []
         else:
-            objects = ["probe", "stat_n64"] if abi == "mips64" else ["probe"]
+            objects = ["probe"]
+            if abi == "mips64":
+                objects += ["stat_n64", "dn2cpp_posix_stat"]
+                options = ["-I", pal]
             cpp, startup = [*objects, "main"], ["main.o"]
         for name in cpp:
+            source_dir = pal if name == "dn2cpp_posix_stat" else HERE
             invoke("-std=c++11", "-O2", "-fPIC", "-fexceptions", "-femulated-tls",
                    "-pedantic-errors", "-Wall", "-Wextra", "-Werror",
                    *sysheaders,
                    "-nostdinc++", "-isystem", cxx / "include", "-isystem", other,
                    "-isystem", ndk / "sources/android/support/include", "-isystem", headers / triple,
-                   *options, "-c", HERE / (name + ".cpp"), "-o", name + ".o")
+                   *options, "-c", source_dir / (name + ".cpp"), "-o", name + ".o")
 
         sysroot = ndk / "platforms" / f"android-{api}" / ("arch-arm" if arm else "arch-" + abi)
         runtime = ["-lgnustl_static"] if arm else ["-lc++_static", "-lc++abi", "-landroid_support"]
@@ -197,7 +205,7 @@ def run(qemu_dir, out, check_stat):
         elif check_stat:
             require("PASS fstat expected=2 observed=2" in output, f"{abi}: fstat was not checked")
         elif abi == "mips64":
-            require("PASS N64 fstat newfstatat EBADF" in output, "N64 kernel layout was not checked")
+            require("PASS N64 PAL fstat stat lstat symlink EBADF ENOENT" in output, "N64 kernel layout was not checked")
         print(output, end="")
         report["tests"][abi] = {**test, "runs": 3, "status": status, "output": output.splitlines()}
     if check_stat:

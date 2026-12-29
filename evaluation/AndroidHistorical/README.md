@@ -39,8 +39,9 @@ and runtime because r16b's LLVM unwinder requires `dladdr` from a shared library
 The separate `--stat` run writes `stat.json` and exits nonzero on any Bionic `fstat` mismatch.
 With r16b static libc and QEMU 8.2, MIPS64 reported zero bytes for a two-byte file.
 The public structure is 128 bytes with size at offset 48. The kernel structure is 104 bytes
-with size at offset 56. The main check uses the target kernel header, verifies both layouts
-at compile time, and compares the descriptor and path results including timestamps.
+with size at offset 56. The main check builds the runtime PAL adapter against the target
+headers. It checks descriptor and path timestamps, following a link versus inspecting it,
+and unchanged output on errors. The separate raw Bionic test still bypasses the adapter.
 Android 8.1 Bionic also translates the N64 kernel result into public fields. [AOSP stat bridge](https://github.com/aosp-mirror/platform_bionic/blob/android-8.1.0_r1/libc/arch-mips64/bionic/stat.cpp)
 The NDK's shared libc is a link stub. The observed static failure does not establish device behavior.
 

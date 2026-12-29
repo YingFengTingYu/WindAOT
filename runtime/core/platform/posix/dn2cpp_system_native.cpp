@@ -56,7 +56,7 @@
 #include <poll.h>
 #include <pthread.h> // the LowLevelMonitor section (CoreLib's own mutex+condvar)
 #include <sys/file.h>
-#include <sys/stat.h>
+#include "dn2cpp_posix_stat.h"
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/uio.h> // readv / writev
@@ -798,7 +798,7 @@ int32_t SystemNative_Stat(const char* path, Dn2CppPalFileStatus* output)
 {
     struct stat st;
     int r;
-    while ((r = ::stat(path, &st)) < 0 && errno == EINTR)
+    while ((r = dn2cpp_posix::stat(path, &st)) < 0 && errno == EINTR)
     {
     }
     if (r == 0)
@@ -810,7 +810,7 @@ int32_t SystemNative_LStat(const char* path, Dn2CppPalFileStatus* output)
 {
     struct stat st;
     int r;
-    while ((r = ::lstat(path, &st)) < 0 && errno == EINTR)
+    while ((r = dn2cpp_posix::lstat(path, &st)) < 0 && errno == EINTR)
     {
     }
     if (r == 0)
@@ -822,7 +822,7 @@ int32_t SystemNative_FStat(intptr_t fd, Dn2CppPalFileStatus* output)
 {
     struct stat st;
     int r;
-    while ((r = ::fstat((int)fd, &st)) < 0 && errno == EINTR)
+    while ((r = dn2cpp_posix::fstat((int)fd, &st)) < 0 && errno == EINTR)
     {
     }
     if (r == 0)
@@ -1232,7 +1232,7 @@ int32_t SystemNative_CopyFile(intptr_t sourceFd, intptr_t destinationFd, int64_t
 #else
     int inFd = (int)sourceFd, outFd = (int)destinationFd;
     struct stat st;
-    if (::fstat(inFd, &st) != 0)
+    if (dn2cpp_posix::fstat(inFd, &st) != 0)
         return -1;
     int64_t remaining = sourceLength;
     while (remaining > 0)

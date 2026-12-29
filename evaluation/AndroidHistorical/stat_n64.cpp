@@ -3,17 +3,15 @@
 #define stat N64KernelStat
 #include <asm/stat.h>
 #undef stat
-#include <sys/stat.h>
+#include "dn2cpp_posix_stat.h"
 #undef st_mtime
-#undef st_mtime_nsec
-#include <sys/syscall.h>
 #include <cerrno>
 #include <cstddef>
 #include <cstdio>
-#include <fcntl.h>
+#include <cstring>
 #include <unistd.h>
 
-#if !defined(__mips__) || _MIPS_SIM != _MIPS_SIM_ABI64
+#if !defined(DN2CPP_ANDROID_N64_STAT)
 #error This layout check requires MIPS N64
 #endif
 
@@ -22,35 +20,31 @@ static_assert(sizeof(N64KernelStat) == 104 && offsetof(N64KernelStat, st_mode) =
 static_assert(sizeof(struct stat) == 128 && offsetof(struct stat, st_mode) == 16 &&
               offsetof(struct stat, st_size) == 48, "Unexpected Bionic stat");
 
-namespace {
-struct FileInfo {
-    uint64_t inode;
-    int64_t size;
-    mode_t mode;
-    int64_t modified;
-    uint32_t nanoseconds;
-};
-
-int read_info(int fd, const char* path, FileInfo& info) {
-    N64KernelStat raw{};
-    long result = path ? syscall(SYS_newfstatat, fd, path, &raw, 0)
-                       : syscall(SYS_fstat, fd, &raw);
-    if (result < 0) return -1;
-    info = {raw.st_ino, raw.st_size, raw.st_mode, raw.st_mtime, raw.st_mtime_nsec};
-    return 0;
+static bool same_time(const timespec& a, const timespec& b) {
+    return a.tv_sec == b.tv_sec && a.tv_nsec == b.tv_nsec && a.tv_nsec >= 0 && a.tv_nsec < 1000000000;
 }
-} // namespace
 
 bool check_n64(int fd, const char* path) {
-    FileInfo a{}, b{};
-    if (read_info(fd, nullptr, a) || read_info(AT_FDCWD, path, b)) return false;
-    if (a.size != 2 || b.size != a.size || !S_ISREG(a.mode) || b.mode != a.mode ||
-        a.inode != b.inode || a.modified != b.modified || a.nanoseconds != b.nanoseconds ||
-        a.modified <= 0 || a.nanoseconds >= 1000000000) return false;
-    if (read_info(-1, nullptr, a) != -1 || errno != EBADF || a.size != 2) return false;
+    struct stat a{}, b{}, link{};
+    if (dn2cpp_posix::fstat(fd, &a) || dn2cpp_posix::lstat(path, &b)) return false;
+    if (a.st_size != 2 || b.st_size != a.st_size || !S_ISREG(a.st_mode) || b.st_mode != a.st_mode ||
+        a.st_dev != b.st_dev || a.st_ino != b.st_ino || a.st_mtim.tv_sec <= 0 ||
+        !same_time(a.st_atim, b.st_atim) || !same_time(a.st_mtim, b.st_mtim) ||
+        !same_time(a.st_ctim, b.st_ctim)) return false;
+
+    char name[64];
+    std::snprintf(name, sizeof(name), "/proc/self/fd/%d", fd);
+    if (dn2cpp_posix::stat(name, &b) || b.st_ino != a.st_ino || b.st_dev != a.st_dev ||
+        !S_ISREG(b.st_mode) || dn2cpp_posix::lstat(name, &link) || !S_ISLNK(link.st_mode)) return false;
+
+    unsigned char saved[sizeof(a)];
+    std::memcpy(saved, &a, sizeof(a));
+    if (dn2cpp_posix::fstat(-1, &a) != -1 || errno != EBADF || std::memcmp(saved, &a, sizeof(a)) ||
+        dn2cpp_posix::stat("", &a) != -1 || errno != ENOENT || std::memcmp(saved, &a, sizeof(a)) ||
+        dn2cpp_posix::lstat("", &a) != -1 || errno != ENOENT || std::memcmp(saved, &a, sizeof(a))) return false;
     std::printf("kernel_stat=%zu mode_at=%zu size_at=%zu mtime_at=%zu mtime_width=%zu\n",
                 sizeof(N64KernelStat), offsetof(N64KernelStat, st_mode), offsetof(N64KernelStat, st_size),
                 offsetof(N64KernelStat, st_mtime), sizeof(N64KernelStat::st_mtime));
-    std::puts("PASS N64 fstat newfstatat EBADF");
+    std::puts("PASS N64 PAL fstat stat lstat symlink EBADF ENOENT");
     return true;
 }

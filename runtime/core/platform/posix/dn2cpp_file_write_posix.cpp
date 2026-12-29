@@ -5,7 +5,7 @@
 
 #include <cerrno>
 #include <sys/socket.h>
-#include <sys/stat.h>
+#include "dn2cpp_posix_stat.h"
 #include <unistd.h>
 #if defined(__linux__)
 #include <sys/sendfile.h>
@@ -86,7 +86,7 @@ public:
         if (stream >= STDIN_FILENO && stream <= STDERR_FILENO && !writers.active.empty())
         {
             struct stat st;
-            if (fstat(handle, &st) < 0) return -1;
+            if (dn2cpp_posix::fstat(handle, &st) < 0) return -1;
             auto it = writers.active.find(Pipe(st.st_dev, st.st_ino));
             if (it != writers.active.end() && (it->second->consoleAliases & (1u << stream)) != 0)
             {
@@ -170,7 +170,7 @@ static ssize_t transfer_no_sigpipe(size_t count, Transfer perform)
 ssize_t dn2cpp_write_no_sigpipe(int fd, const void* data, size_t count)
 {
     struct stat st;
-    if (fstat(fd, &st) < 0) return -1;
+    if (dn2cpp_posix::fstat(fd, &st) < 0) return -1;
 #ifdef MSG_NOSIGNAL
     if (S_ISSOCK(st.st_mode))
         return send(fd, data, count, MSG_NOSIGNAL);

@@ -31,7 +31,7 @@
 #include <unwind.h>   // _Unwind_Backtrace / _Unwind_GetIP / _Unwind_GetRegionStart (backtrace capture)
 #include <dlfcn.h>    // dladdr — the image holding the runtime (frame-entry derivation)
 #include <sys/mman.h> // mmap / mprotect (membarrier fallback)
-#include <sys/stat.h> // stat / S_ISREG / S_ISDIR
+#include "dn2cpp_posix_stat.h"
 
 #if defined(__ANDROID__) && !defined(__LP64__)
 #include <time64.h> // Bionic keeps time_t at 32 bits on armeabi-v7a and x86.
@@ -74,7 +74,7 @@ int dn2cpp_pal_chdir(const char* path)
 int dn2cpp_pal_path_kind(const char* path)
 {
     struct stat st;
-    if (::stat(path, &st) != 0)
+    if (dn2cpp_posix::stat(path, &st) != 0)
         return DN2CPP_PAL_PATH_MISSING;
     if (S_ISREG(st.st_mode))
         return DN2CPP_PAL_PATH_FILE;
