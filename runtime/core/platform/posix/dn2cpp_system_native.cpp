@@ -1278,7 +1278,7 @@ int32_t SystemNative_GetCryptographicallySecureRandomBytes(uint8_t* buffer, int3
 {
     if (buffer == nullptr || bufferLength < 0)
         return -1;
-    // getentropy(2) is a syscall, so it writes through the kernel and needs the
+    // Kernel random providers may write through protected pages and need the
     // bounce; arc4random_buf is a user-space DRBG and does not. Guarding both is
     // free (the guard is what costs, and it answers 0 unless the collector really
     // could have protected this buffer) and it keeps the arms from diverging.
@@ -1298,6 +1298,53 @@ int32_t SystemNative_GetCryptographicallySecureRandomBytes(uint8_t* buffer, int3
     // getentropy is bionic-only from API 28; arc4random_buf has been present
     // since API 21, well below this project's android-24 floor.
     ::arc4random_buf(dst, (size_t)bufferLength);
+#elif defined(__linux__) && defined(__GLIBC__) && __GLIBC__ == 2 && __GLIBC_MINOR__ < 25
+    // glibc before 2.25 exposes neither getentropy nor getrandom. Follow .NET 11
+    // minipal/random.c (MIT): use the blocking kernel source, or /dev/urandom
+    // when this kernel or the system call policy does not provide it.
+    size_t remaining = static_cast<size_t>(bufferLength);
+    uint8_t* cursor = dst;
+#ifdef SYS_getrandom
+    while (remaining != 0)
+    {
+        const long n = ::syscall(SYS_getrandom, cursor, remaining, 0UL);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n < 0 && (errno == ENOSYS || errno == EPERM))
+            break;
+        if (n <= 0)
+        {
+            if (n == 0)
+                errno = EIO;
+            return -1;
+        }
+        cursor += n;
+        remaining -= static_cast<size_t>(n);
+    }
+#endif
+    if (remaining != 0)
+    {
+        int fd;
+        do { fd = ::open("/dev/urandom", O_RDONLY | O_CLOEXEC); } while (fd < 0 && errno == EINTR);
+        if (fd < 0)
+            return -1;
+        while (remaining != 0)
+        {
+            const ssize_t n = ::read(fd, cursor, remaining);
+            if (n < 0 && errno == EINTR)
+                continue;
+            if (n <= 0)
+            {
+                const int error = n == 0 ? EIO : errno;
+                ::close(fd);
+                errno = error;
+                return -1;
+            }
+            cursor += n;
+            remaining -= static_cast<size_t>(n);
+        }
+        ::close(fd);
+    }
 #else
     // getentropy caps each request at 256 bytes; loop for larger fills.
     size_t remaining = (size_t)bufferLength;

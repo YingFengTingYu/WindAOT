@@ -280,7 +280,7 @@ static_assert(sizeof(Dn2CppMethodRunItem) == 6, "unexpected method run item padd
 template<class T>
 DN2CPP_FORCE_INLINE void method_run_pointer(T& field, const void* pointers, uint16_t slot, uint16_t limit)
 {
-    static_assert(std::is_trivially_copyable<T>::value && sizeof(T) == sizeof(void*), "invalid pointer column");
+    static_assert(Dn2CppIsTriviallyCopyable<T>::value && sizeof(T) == sizeof(void*), "invalid pointer column");
     if (slot == 0 || slot > limit)
         dn2cpp_throw_invalid_operation();
     std::memcpy(static_cast<void*>(&field), metadata_index(pointers, sizeof(void*), slot - 1), sizeof(field));

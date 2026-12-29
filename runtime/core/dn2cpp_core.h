@@ -97,10 +97,11 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 
 // Precedes a thread_local with a constant initializer. Other translation units then
 // address the variable directly instead of through a wrapper that asks for a dynamic
-// initializer; the wrapper's weak reference would also rule out hidden visibility.
+// initializer. Older GCC uses the normal C++11 TLS wrapper and its weak
+// initializer reference. The variable itself still has hidden visibility.
 #if defined(__clang__)
 #define DN2CPP_CONSTINIT [[clang::require_constant_initialization]]
-#elif defined(__GNUC__)
+#elif defined(__GNUC__) && __GNUC__ >= 10
 #define DN2CPP_CONSTINIT __constinit
 #else
 #define DN2CPP_CONSTINIT
@@ -718,9 +719,9 @@ static_assert(sizeof(void*) != 8 || sizeof(Dn2CppTypeInfo) <= 128,
 static_assert(sizeof(void*) != 4 || sizeof(Dn2CppTypeInfo) <= 76,
     "The direct type metadata must fit in 76 bytes on 32-bit targets.");
 static_assert(std::is_standard_layout<Dn2CppObjectOverrides>::value
-    && std::is_trivially_copyable<Dn2CppObjectOverrides>::value,
+    && Dn2CppIsTriviallyCopyable<Dn2CppObjectOverrides>::value,
     "Object overrides must remain a plain table of function pointers.");
-static_assert(std::is_trivially_copyable<Dn2CppTypeInfo>::value,
+static_assert(Dn2CppIsTriviallyCopyable<Dn2CppTypeInfo>::value,
     "Runtime-owned types copy the complete metadata record.");
 
 // Dn2CppTypeInfo::varianceOrDateFormat, 2 bits per type parameter.
@@ -1938,7 +1939,7 @@ public:
     }
 };
 static_assert(std::is_standard_layout<Dn2CppDelegateMethodIdentity>::value
-    && std::is_trivially_copyable<Dn2CppDelegateMethodIdentity>::value
+    && Dn2CppIsTriviallyCopyable<Dn2CppDelegateMethodIdentity>::value
     && sizeof(Dn2CppDelegateMethodIdentity) <= sizeof(void*) + 8,
     "An image delegate identity must fit in a pointer and two 32-bit words.");
 

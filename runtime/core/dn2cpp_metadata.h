@@ -6,6 +6,16 @@
 #include <new>
 #include <type_traits>
 
+// A newer compiler can target the libstdc++ 4.8 headers in a glibc 2.17
+// sysroot. Those headers lack is_trivially_copyable. Use the compiler's
+// equivalent trait with pre-GCC 7 libstdc++, which has no _GLIBCXX_RELEASE.
+template<class T>
+#if defined(__GLIBCXX__) && !defined(_GLIBCXX_RELEASE)
+using Dn2CppIsTriviallyCopyable = std::integral_constant<bool, __is_trivially_copyable(T)>;
+#else
+using Dn2CppIsTriviallyCopyable = std::is_trivially_copyable<T>;
+#endif
+
 struct Dn2CppString;
 struct Dn2CppTypeReflection;
 struct Dn2CppFieldInfo;
@@ -254,8 +264,8 @@ public:
 
 static_assert(sizeof(Dn2CppMetadataHandle<Dn2CppMethodInfo>) == sizeof(void*), "invalid metadata representation");
 static_assert(sizeof(Dn2CppMetadataTable<Dn2CppMethodInfo>) == sizeof(void*), "invalid metadata representation");
-static_assert(std::is_trivially_copyable<Dn2CppMetadataHandle<Dn2CppMethodInfo>>::value, "must be trivially copyable");
-static_assert(std::is_trivially_copyable<Dn2CppMetadataTable<Dn2CppMethodInfo>>::value, "must be trivially copyable");
+static_assert(Dn2CppIsTriviallyCopyable<Dn2CppMetadataHandle<Dn2CppMethodInfo>>::value, "must be trivially copyable");
+static_assert(Dn2CppIsTriviallyCopyable<Dn2CppMetadataTable<Dn2CppMethodInfo>>::value, "must be trivially copyable");
 
 // MSVC can emit a function to construct every row in a large table when
 // method addresses and converting constructors occur in the same initializer.
