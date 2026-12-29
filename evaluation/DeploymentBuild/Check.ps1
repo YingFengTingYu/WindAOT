@@ -1,0 +1,67 @@
+#requires -Version 7.2
+# Check the argv produced by MSBuild's Exec task, without an Android workload
+# or a C++ compiler. The test DLL records arguments only.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string] $Out)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
+$Out = [IO.Path]::GetFullPath($Out)
+if (Test-Path -LiteralPath $Out) { throw 'Use a new verification directory.' }
+$app = (New-Item -ItemType Directory -Path "$Out/managed app").FullName
+$sdk = (New-Item -ItemType Directory -Path "$Out/tool dir").FullName
+$project = "$app/Probe.csproj"
+@'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+  <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+</Project>
+'@ | Set-Content -LiteralPath $project -Encoding utf8NoBOM
+'System.IO.File.WriteAllLines(System.IO.Path.Combine(System.AppContext.BaseDirectory, "argv.txt"), args);' |
+    Set-Content -LiteralPath "$app/Program.cs" -Encoding utf8NoBOM
+$common = @('msbuild', $project, '-nologo', '-m:1', '-nr:false', '-p:UseSharedCompilation=false', '-p:NuGetAudit=false')
+& dotnet @common -restore -t:Build -p:AssemblyName=windaot "-p:OutputPath=$sdk/" -p:AppendTargetFrameworkToOutputPath=false *> "$Out/recorder.log"
+if ($LASTEXITCODE) { throw "Could not build argument recorder. See $Out/recorder.log" }
+Copy-Item -LiteralPath "$PSScriptRoot/../../src/WindAOT/WindAOT.targets" -Destination $sdk
+$common += "-p:CustomAfterMicrosoftCommonTargets=$sdk/WindAOT.targets"
+$argv = "$sdk/argv.txt"
+& dotnet @common -t:Build "-p:WindAOTOutput=$Out/unused" *> "$Out/build.log"
+if ($LASTEXITCODE -or (Test-Path -LiteralPath $argv)) { throw 'Ordinary Build must remain opt-in.' }
+
+function Test-Arguments([string] $Name, [string[]] $Options, [string[]] $Expected) {
+    & dotnet @common -t:WindAOT @Options *> "$Out/$Name.log"
+    if (!$Expected) {
+        if (!$LASTEXITCODE -or (Test-Path -LiteralPath $argv)) { throw "Expected MSBuild rejection for $Name." }
+        return
+    }
+    if ($LASTEXITCODE) { throw "Invocation failed. See $Out/$Name.log" }
+    $actual = Get-Content -LiteralPath $argv
+    if ([IO.Path]::GetFileName($actual[0]) -cne 'Probe.dll' -or
+        ($actual[1..($actual.Length-1)] -join '|') -cne ($Expected -join '|')) {
+        throw "Unexpected arguments for $Name at $argv"
+    }
+    Move-Item -LiteralPath $argv -Destination "$Out/$Name.args"
+}
+$path = "$Out/测试 & export"
+$output = "-p:WindAOTOutput=$path"
+$gradle = "-p:WindAOTAndroidProject=$path/"
+Test-Arguments windows @($output, '-p:WindAOTPlatform=windows', '-p:WindAOTTarget=x86', '-p:WindAOTMinOS=6.1') @(
+    '-o', $path, '--platform', 'windows', '--target', 'x86', '--min-os', '6.1')
+Test-Arguments linux @($output, '-p:WindAOTPlatform=linux', '-p:WindAOTTarget=ppc64', '-p:WindAOTMinOS=2.17') @(
+    '-o', $path, '--platform', 'linux', '--target', 'ppc64', '--min-os', '2.17')
+Test-Arguments single @($output, '-p:WindAOTPlatform=android', '-p:WindAOTAbi=x86', "-p:WindAOTRuntimePack=$path/") @(
+    '-o', $path, '--platform', 'android', '--abi', 'x86', '--runtime-pack', "$path/.")
+Test-Arguments defaults @($gradle) @('--android-project', "$path/.", '--platform', 'android')
+# Escape the comma for -p. In a project file use a literal comma.
+Test-Arguments subset @($gradle, '-p:WindAOTAbi=arm64-v8a%2Cx86_64', '-p:WindAOTMinOS=24', '-p:WindAOTCompileSdk=36',
+    '-p:WindAOTTargetSdk=36', '-p:WindAOTApplicationId=org.example.app', '-p:WindAOTNdkVersion=27.3.13750724') @(
+    '--android-project', "$path/.", '--platform', 'android', '--min-os', '24', '--abi', 'arm64-v8a,x86_64',
+    '--compile-sdk', '36', '--target-sdk', '36', '--application-id', 'org.example.app', '--ndk-version', '27.3.13750724')
+Test-Arguments conflict @($gradle, $output)
+Test-Arguments misplaced @($output, '-p:WindAOTCompileSdk=36')
+Test-Arguments invalid @($gradle, '-p:WindAOTMinOS=24 --check')
+Test-Arguments delimiter @($gradle, '-p:WindAOTRuntimePack=files%3Bother')
+Write-Output 'PASS desktop, Android, Gradle, path quoting and argument validation'

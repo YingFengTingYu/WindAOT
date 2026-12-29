@@ -3,20 +3,33 @@ param(
     [ValidateSet('x64','x86','arm64')][string] $Arch = 'x64',
     [ValidateRange(1,64)][int] $Jobs = 2,
     [string] $RuntimeExport,
-    [string] $BuildDirectory
+    [string] $BuildDirectory,
+    [ValidateSet('5.1','5.2','6.0','6.1','6.2','6.3','10.0')][string] $MinOS
 )
 $ErrorActionPreference = 'Stop'
 $manifest = Join-Path $PSScriptRoot 'windaot.json'
 if (Test-Path -LiteralPath $manifest -PathType Leaf) {
-    $target = (Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json).target
+    $project = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+    $target = $project.target
     if ($target -in 'x64','x86','arm64') {
         if ($PSBoundParameters.ContainsKey('Arch') -and $Arch -ne $target) {
             throw "This project targets $target. Use -Arch $target."
         }
         $Arch = $target
     }
+    # Older projects have no targetProfile. Keep them usable under StrictMode.
+    if ($project.PSObject.Properties['targetProfile'] -and $project.targetProfile.minOS) {
+        $minimum = $project.targetProfile.minOS
+        if ($MinOS -and $MinOS -ne $minimum) {
+            throw "This project targets Windows $minimum. Use -MinOS $minimum."
+        }
+        $MinOS = $minimum
+    }
 }
 $Arch = $Arch.ToLowerInvariant()
+if (($Arch -eq 'x64' -and $MinOS -eq '5.1') -or ($Arch -eq 'arm64' -and $MinOS -and $MinOS -ne '10.0')) {
+    throw "Windows $MinOS does not support $Arch."
+}
 if (!$BuildDirectory) { $BuildDirectory = Join-Path $PSScriptRoot "build-$Arch" }
 $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
 if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport).ProviderPath }
@@ -50,7 +63,7 @@ if (!(Get-Command rc.exe -ErrorAction SilentlyContinue)) {
 foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
 }
-& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja -DCMAKE_BUILD_TYPE=Release "-DWINDAOT_BUILD_ARCH=$Arch" "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
+& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja -DCMAKE_BUILD_TYPE=Release "-DWINDAOT_BUILD_ARCH=$Arch" "-DWINDAOT_MIN_OS=$MinOS" "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 $graph = Join-Path $BuildDirectory 'build.ninja'
 if (!(Test-Path -LiteralPath $graph -PathType Leaf)) { throw "CMake did not generate $graph." }
