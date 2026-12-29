@@ -105,6 +105,7 @@ PROBE_REFERENCES = {
     "ServiceActivation": DI,
     "ServiceRequests": DI,
     "ParameterLookup": {"Microsoft.Extensions.DependencyInjection.Abstractions"},
+    "ParameterOverrides": {"ParameterSource"},
     "MiddlewareDispatch": DI | {
         "Microsoft.AspNetCore.Connections.Abstractions", "Microsoft.AspNetCore.Http.Abstractions",
         "Microsoft.AspNetCore.Http.Extensions", "Microsoft.AspNetCore.Http.Features",
@@ -305,6 +306,13 @@ def probe(options, name, version, runtime):
             named_waits(directory, modes)
         elif name == "ArchiveFiles":
             check_archive(directory, modes["WindAOT"], reference)
+        elif name == "ParameterOverrides":
+            # CoreCLR may run constructors before rejecting a hidden or local
+            # attribute. NativeAOT filters metadata first, including IsDefined.
+            for mode in ("counts", "fault"):
+                check_run(directory, "CoreCLR-" + mode, [*modes["CoreCLR"], "--" + mode])
+                native = check_run(directory, "NativeAOT-" + mode, [*modes["NativeAOT"], "--" + mode])
+                check_run(directory, "WindAOT-" + mode, [*modes["WindAOT"], "--" + mode], native)
         elif name == "RoundDigits":
             messages = check_run(directory, "CoreCLR-messages", [*modes["CoreCLR"], "--messages"])
             for engine in ("NativeAOT", "WindAOT"):

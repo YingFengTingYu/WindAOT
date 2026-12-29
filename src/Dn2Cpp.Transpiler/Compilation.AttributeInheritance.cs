@@ -36,6 +36,42 @@ internal sealed partial class Compilation
         return flags;
     }
 
+    // A base row needed by an inherited read is not an independent lookup.
+    // Do not feed it back into the set of opaque parameter providers.
+    private readonly HashSet<MethodInfo> _parameterBaseRows = new();
+
+    // ECMA sequence 0 is the return parameter. A null sequence denotes all
+    // ordinary parameters when an array has crossed a field or opaque call.
+    private void ReachParameterAttributes(MethodInfo method, long? sequence, bool inherit,
+        List<AttributeFilter>? admitted, bool construct, List<AttributeFilter>? inherited = null)
+    {
+        // Suppression of an inherited attribute is per position, not per method.
+        var seen = inherit ? new Dictionary<int, HashSet<ClassInfo>>() : null;
+        for (MethodInfo? level = method; level is { Handle.IsNil: false };
+            level = inherit ? AttributeBaseMethod(level) : null)
+        {
+            bool declared = level == method;
+            if (!declared && _parameterBaseRows.Add(level))
+            {
+                NoteReflectionMetadataOwner(level.DeclaringClass);
+                EmitRowOwnerInFull(level.DeclaringClass);
+            }
+            var reader = level.Module.Reader;
+            foreach (var handle in reader.GetMethodDefinition(level.Handle).GetParameters())
+            {
+                var parameter = reader.GetParameter(handle);
+                int index = parameter.SequenceNumber;
+                if ((sequence is null ? index == 0 : index != sequence) || parameter.GetCustomAttributes().Count == 0)
+                    continue;
+                HashSet<ClassInfo>? previous = null;
+                if (seen != null && !seen.TryGetValue(index, out previous))
+                    seen.Add(index, previous = new());
+                ReachAttributeRows(level.Module, parameter.GetCustomAttributes(), declared ? admitted : inherited ?? admitted,
+                    construct, declared, previous);
+            }
+        }
+    }
+
     private MethodInfo? AttributeBaseMethod(MethodInfo method)
     {
         if (!method.IsVirtual || method.IsNewSlot || method.DeclaringClass.IsInterface)

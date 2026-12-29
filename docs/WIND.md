@@ -443,7 +443,9 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，并继续追踪构造参数所需的服务。[ActivatorUtilities](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ActivatorUtilities.cs) 在发现构造函数时引入这类依赖，泛型工厂沿用同一条路径。[UseMiddleware](https://github.com/dotnet/aspnetcore/blob/v11.0.1/src/Http/Http.Abstractions/src/Extensions/UseMiddlewareExtensions.cs) 会把类型存入绑定器，因此编译器仍在调用处记录中间件类型，按公开实例方法查找规则处理继承的 `Invoke` 和 `InvokeAsync`。这些依赖可能合并不同容器或不同键的候选实现。实际键匹配、生命周期以及构造函数选择仍由框架 IL 处理。任意运行时类型映射和多层动态泛型组合仍有限制。
 
-当 `ParameterInfo` 经过字段或辅助方法传递时，分析会把可确定的单一特性查询与可见参数关联，分开处理返回值和普通参数。无法确定方法来源时，分析可能覆盖多个已经列出的反射成员。查询本身不会激活所有方法体。
+当 `ParameterInfo` 经过字段或辅助方法传递时，分析会把可确定类型的特性查询与可见参数关联，分开处理返回值和普通参数。无法确定方法来源时，分析可能覆盖多个已经列出的反射成员。查询本身不会激活所有方法体。
+
+`ParameterInfo` 的实例方法只检查当前声明。`Attribute` 静态查询和对应的扩展方法需要继承时，按 [NativeAOT 参数规则](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Reflection/Extensions/NonPortable/CustomAttributeInheritanceRules.cs#L191-L215) 沿重写链逐层匹配同一位置的参数或返回值。新虚槽不继续向上查找。对基类参数执行 [IsDefined](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Attribute.NativeAot.cs#L95-L100) 时，WindAOT 与 NativeAOT 都查询元数据。[CoreCLR](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/System.Private.CoreLib/src/System/Attribute.CoreCLR.cs#L295-L321) 在这里可能执行特性构造函数。`check_linux.py --cases ParameterOverrides` 还会比较构造次数和构造函数抛出异常时的行为。
 
 Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation,ServiceRequests,ParameterLookup,MiddlewareDispatch`，Linux x64 用 `check_linux.py --cases ConstructorFlow ServiceActivation ServiceRequests ParameterLookup MiddlewareDispatch`。其中 `ServiceActivation`、`ServiceRequests` 使用依赖注入包 11.0.1，`MiddlewareDispatch` 需要 ASP.NET Core 11.0。用例覆盖标注、作用域、带键服务、工厂、泛型请求和继承的中间件。Linux 额外检查请求对应的构造函数集合和参数特性的保留范围。两个接收动态类型的枚举调用仍会产生官方 NativeAOT 的 IL3050 警告。
 

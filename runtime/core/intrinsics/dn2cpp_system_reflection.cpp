@@ -11758,6 +11758,27 @@ static Dn2CppMethodRef* dn2cpp_attribute_base_method(Dn2CppMethodRef* method)
     return nullptr;
 }
 
+// Static Attribute APIs match parameters by position in each overridden
+// method. Reuse its reflected type and definition view, including the
+// synthetic return parameter at position -1.
+static Dn2CppObject* dn2cpp_attribute_base_parameter(Dn2CppParamRef* parameter)
+{
+    if (parameter->owner == nullptr)
+        return nullptr;
+    auto* method = reinterpret_cast<Dn2CppMethodRef*>(dn2cpp_paramref_member(parameter));
+    auto* base = dn2cpp_attribute_base_method(method);
+    if (base == nullptr)
+        return nullptr;
+    const auto position = parameter->position;
+    if (position == -1)
+        return dn2cpp_methodref_return_parameter(base);
+    const auto owner = Dn2CppParameterOwner::from_method(base);
+    const auto row = *owner.method;
+    if (position < 0 || position >= row.paramCount)
+        return nullptr;
+    return owner.wrap(row.parameters[position], position);
+}
+
 static std::vector<Dn2CppAttrInfo> dn2cpp_inherited_attributes(Dn2CppObject* member,
                                                             const Dn2CppTypeInfo* filter,
                                                             bool firstOnly = false)
@@ -11798,6 +11819,8 @@ static std::vector<Dn2CppAttrInfo> dn2cpp_inherited_attributes(Dn2CppObject* mem
         }
         else if (level->type == &dn2cpp_methodinfo_type)
             level = reinterpret_cast<Dn2CppObject*>(dn2cpp_attribute_base_method(reinterpret_cast<Dn2CppMethodRef*>(level)));
+        else if (level->type == &dn2cpp_parameterinfo_type)
+            level = dn2cpp_attribute_base_parameter(reinterpret_cast<Dn2CppParamRef*>(level));
         else
             break;
     }

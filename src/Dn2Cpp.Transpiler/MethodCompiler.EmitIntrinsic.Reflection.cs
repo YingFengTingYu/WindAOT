@@ -3011,10 +3011,17 @@ internal sealed partial class MethodCompiler
     private bool TryEmitCustomAttributeIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
         TaintPlaceholderAttrFilter(declType, name, sig);
+        // RuntimeParameterInfo's instance APIs read declared attributes only.
+        // Static Attribute and CustomAttributeExtensions honor inheritance.
+        string Inherit()
+        {
+            string value = Pop().Expr;
+            return declType == "System.Reflection.ParameterInfo" ? "0" : value;
+        }
         bool hasType = sig.ParameterTypes.Length == 2; // (Type, bool) vs (bool)
         if (name == "GetCustomAttributes")
         {
-            string inherit = Pop().Expr;
+            string inherit = Inherit();
             string filter = hasType ? Cast(Pop(), "Dn2CppType*") : "nullptr";
             var member = Pop();
             // A typed filter that folded to a null token means an absent (unreachable)
@@ -3025,7 +3032,7 @@ internal sealed partial class MethodCompiler
         }
         if (name == "IsDefined" && hasType)
         {
-            string inherit = Pop().Expr;
+            string inherit = Inherit();
             string filter = Cast(Pop(), "Dn2CppType*");
             var member = Pop();
             Push(StackKind.I4, "int32_t",

@@ -578,7 +578,7 @@ internal sealed partial class Compilation
     /// definition: each metadata view of a definition is its own object.</summary>
     private readonly HashSet<(ClassInfo Owner, MethodDefinitionHandle Handle)> _reflectionListedDefinitions = new();
 
-    internal bool IsReflectionListedRow(MethodInfo m) => _reflectionListedRows.Contains(m)
+    internal bool IsReflectionListedRow(MethodInfo m) => _reflectionListedRows.Contains(m) || _parameterBaseRows.Contains(m)
         || m.Context.MethodArgs.Length == 0 && !m.Handle.IsNil && _reflectionListedDefinitions.Count > 0
             && _reflectionListedDefinitions.Contains((m.DeclaringClass, m.Handle));
 
@@ -2164,7 +2164,12 @@ internal sealed partial class Compilation
         // template's.
         foreach (var e in owners.Items)
             if (!e.Inherited)
-                ReachOwnerAttributes(e, inherit, known, construct);
+            {
+                // ParameterInfo instance readers ignore inherit. The static
+                // Attribute APIs and extension methods walk overrides.
+                bool local = api.Target == ReflectionApi.Receiver && (e.Metadata ?? e).Kind == REntityKind.Parameter;
+                ReachOwnerAttributes(e, inherit && !local, known, construct);
+            }
         string? ownerUnknown = OwnerUnknown(owners);
         if (ownerUnknown is null)
             return;
@@ -2178,8 +2183,8 @@ internal sealed partial class Compilation
         if (classes.Count != 0 && !ReflectionApis.ForwardsAttributeRead(app.Method.Module.AssemblyName,
                 app.Method.DeclaringClass.FullName, app.Method.Name))
         {
-            if (construct && known is not null && !api.AssemblyAttributeOwner)
-                NoteParameterAttributeRead(app.Method, site.Token, known);
+            if (known is not null && !api.AssemblyAttributeOwner)
+                NoteParameterAttributeRead(app.Method, site.Token, known, inherit, construct);
             if (construct && api.AssemblyAttributeOwner)
                 ReachMatchingAssemblyAttributes(classes);
             else if (!api.AssemblyAttributeOwner)
@@ -2390,8 +2395,8 @@ internal sealed partial class Compilation
     }
 
     /// <summary>The rows of one owner: a type's or a generic definition's own and, with
-    /// <paramref name="inherit"/>, its bases'; a virtual method's override chain;
-    /// other members, parameters and assemblies serve only their declared rows.</summary>
+    /// <paramref name="inherit"/>, its bases'; a virtual method's override chain
+    /// or the corresponding parameters; other members serve only their declared rows.</summary>
     private void ReachOwnerAttributes(REntity e, bool inherit, List<AttributeFilter>? admitted, bool construct)
     {
         if (e.Kind == REntityKind.DefinitionMember && e.Metadata is { } metadata)
@@ -2441,16 +2446,8 @@ internal sealed partial class Compilation
                 break;
             }
             case REntityKind.Parameter when e.Method is { Handle.IsNil: false } method:
-            {
-                var reader = method.Module.Reader;
-                foreach (var ph in reader.GetMethodDefinition(method.Handle).GetParameters())
-                {
-                    var parameter = reader.GetParameter(ph);
-                    if (parameter.SequenceNumber == e.Number + 1)
-                        ReachAttributeRows(method.Module, parameter.GetCustomAttributes(), admitted, construct);
-                }
+                ReachParameterAttributes(method, e.Number + 1, inherit, admitted, construct);
                 break;
-            }
             case REntityKind.Field when e.Field is { Handle.IsNil: false } field:
                 ReachAttributeRows(field.DeclaringClass.Module,
                     field.DeclaringClass.Module.Reader.GetFieldDefinition(field.Handle).GetCustomAttributes(), admitted, construct);
@@ -2499,7 +2496,7 @@ internal sealed partial class Compilation
             return;
         }
         foreach (var row in rows)
-            if (construct && Admits(admitted, row.AttrClass)
+            if (construct && Admits(admitted, row.AttrClass, construct: true)
                 && (declared || (AttributeUsageFlags(row.AttrClass) & 1) == 0
                     && ((AttributeUsageFlags(row.AttrClass) & 2) != 0 || seen is null || !seen.Contains(row.AttrClass))))
                 ConstructAttributeRow(row);

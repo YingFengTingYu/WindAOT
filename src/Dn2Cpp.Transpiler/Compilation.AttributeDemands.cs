@@ -192,45 +192,57 @@ internal sealed partial class Compilation
     }
 
     // A reflected parameter can cross a field or opaque helper before its
-    // attribute is read. Keep closed single-attribute demands separate from
+    // attribute is read. Keep closed parameter attribute demands separate from
     // the general bound filters: they must not activate rows on other members.
     private readonly List<AttributeFilter> _parameterAttributeFilters = new();
-    private readonly HashSet<(Module, MethodDefinitionHandle, bool)> _parameterProviders = new();
-    private readonly List<(Module Module, MethodDefinitionHandle Method, bool Return)> _parameterProviderOrder = new();
+    private readonly List<AttributeFilter> _inheritedParameterFilters = new();
+    // Keep the exact declaring instantiation to recover the override chain.
+    private readonly HashSet<(MethodInfo, bool)> _parameterProviders = new();
+    private readonly List<(MethodInfo Method, bool Return)> _parameterProviderOrder = new();
     private bool _unknownParameters, _unknownReturnParameter;
-    private int _parameterFilterCount, _parameterProviderCursor;
+    private int _parameterFilterCount, _parameterProviderCursor, _listedParameterCursor;
 
-    private void NoteParameterAttributeRead(MethodInfo caller, int token, List<AttributeFilter> filters)
+    private void NoteParameterAttributeRead(MethodInfo caller, int token, List<AttributeFilter> filters,
+        bool inherit, bool construct)
     {
         if (GetReflectionSummarizer(caller.Module).Call(token) is not
-                { Name: "GetCustomAttribute", Parent: "System.Attribute" or "System.Reflection.CustomAttributeExtensions",
+                { Name: "GetCustomAttribute" or "GetCustomAttributes" or "IsDefined",
+                  Parent: "System.Attribute" or "System.Reflection.CustomAttributeExtensions",
                   Parameters: ["System.Reflection.ParameterInfo", ..] }
             || DeclaringDefinitionOf(caller.Module, Tokens.EntityHandle(token)) is not
                 { Module.AssemblyName: "System.Private.CoreLib" or "mscorlib" })
             return;
         foreach (var filter in filters)
             if (filter.Closed is { } type && !ContainsGenericVar(type) && !ContainsCanonPlaceholder(type)
-                && !(type.FullName is "System.Attribute" or "System.Object" && IsFrameworkAssemblyName(type.Module.AssemblyName))
-                && !_parameterAttributeFilters.Contains(filter))
-                _parameterAttributeFilters.Add(filter);
+                && !(type.FullName is "System.Attribute" or "System.Object" && IsFrameworkAssemblyName(type.Module.AssemblyName)))
+            {
+                var demand = filter with { MetadataOnly = !construct };
+                if (!_parameterAttributeFilters.Contains(demand))
+                    _parameterAttributeFilters.Add(demand);
+                if (inherit && !_inheritedParameterFilters.Contains(demand))
+                    _inheritedParameterFilters.Add(demand);
+            }
     }
 
     private void NoteParameterProviders(RResolved owners, bool returns)
     {
-        if (OwnerUnknown(owners) is not null)
+        if (OwnerUnknown(owners) is not null && !(returns ? _unknownReturnParameter : _unknownParameters))
         {
             if (returns) _unknownReturnParameter = true;
             else _unknownParameters = true;
+            // Previously listed methods can now expose the other kind of
+            // parameter too. A new filter only revisits known providers.
+            _listedParameterCursor = 0;
         }
         foreach (var owner in owners.Items)
-            if (owner.Method is { } method)
-                AddParameterProvider(method.Module, method.Handle, returns);
+            if ((owner.Metadata ?? owner).Method is { } method)
+                AddParameterProvider(method, returns);
     }
 
-    private void AddParameterProvider(Module module, MethodDefinitionHandle handle, bool returns)
+    private void AddParameterProvider(MethodInfo method, bool returns)
     {
-        if (!handle.IsNil && IsUserModule(module) && _parameterProviders.Add((module, handle, returns)))
-            _parameterProviderOrder.Add((module, handle, returns));
+        if (!method.Handle.IsNil && IsUserModule(method.Module) && _parameterProviders.Add((method, returns)))
+            _parameterProviderOrder.Add((method, returns));
     }
 
     private bool ReachParameterAttributeRows()
@@ -240,29 +252,29 @@ internal sealed partial class Compilation
         // or constructor. Never enumerate all types or root a method body.
         if (_unknownParameters || _unknownReturnParameter)
         {
-            void Add(Module module, MethodDefinitionHandle method)
+            void Add(MethodInfo method)
             {
-                if (_unknownParameters) AddParameterProvider(module, method, false);
-                if (_unknownReturnParameter) AddParameterProvider(module, method, true);
+                if (_unknownParameters) AddParameterProvider(method, false);
+                if (_unknownReturnParameter) AddParameterProvider(method, true);
             }
-            foreach (var method in _reflectionListedRowOrder) Add(method.Module, method.Handle);
-            foreach (var (owner, handle) in _reflectionListedDefinitions) Add(owner.Module, handle);
+            while (_listedParameterCursor < _reflectionListedRowOrder.Count)
+                Add(_reflectionListedRowOrder[_listedParameterCursor++]);
+            foreach (var (owner, handle) in _reflectionListedDefinitions)
+                if (IsUserModule(owner.Module) && MethodOf(owner, handle) is { } definition)
+                    Add(definition);
         }
-        if (_parameterFilterCount != _parameterAttributeFilters.Count)
+        int demandCount = _parameterAttributeFilters.Count + _inheritedParameterFilters.Count;
+        if (_parameterFilterCount != demandCount)
         {
             _parameterProviderCursor = 0;
-            _parameterFilterCount = _parameterAttributeFilters.Count;
+            _parameterFilterCount = demandCount;
         }
         if (_parameterProviderCursor == _parameterProviderOrder.Count) return false;
         while (_parameterProviderCursor < _parameterProviderOrder.Count)
         {
-            var (module, method, returns) = _parameterProviderOrder[_parameterProviderCursor++];
-            foreach (var handle in module.Reader.GetMethodDefinition(method).GetParameters())
-            {
-                var parameter = module.Reader.GetParameter(handle);
-                if ((parameter.SequenceNumber == 0) == returns)
-                    ReachAttributeRows(module, parameter.GetCustomAttributes(), _parameterAttributeFilters, construct: true);
-            }
+            var (method, returns) = _parameterProviderOrder[_parameterProviderCursor++];
+            ReachParameterAttributes(method, returns ? 0 : null, _inheritedParameterFilters.Count != 0,
+                _parameterAttributeFilters, construct: true, inherited: _inheritedParameterFilters);
         }
         DrainReachability();
         return true;
