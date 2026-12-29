@@ -202,6 +202,22 @@ extern "C" bool windaot_android_console(int, const char* bytes, size_t count)
     return sent;
 }
 
+// Other host callbacks share the nativeMain error channel. The caller has
+// already checked that no exception was pending before invoking Java.
+extern "C" void windaot_android_callback_error(JNIEnv* env)
+{
+    if (!env->ExceptionCheck()) return;
+    Writer writer;
+    if (writer.console) {
+        writer.console->capture(env);
+        return;
+    }
+    // A late callback has no live return path to the original Java caller.
+    std::fputs("WindAOT: Android callback after shutdown\n", stderr);
+    env->ExceptionDescribe();
+    env->ExceptionClear();
+}
+
 extern "C" JNIEXPORT jint JNICALL Java_org_windaot_host_MainActivity_nativeMain(
     JNIEnv* env, jclass host, jstring directory, jobjectArray args)
 {
