@@ -1665,6 +1665,18 @@ char* SystemNative_GetUnixRelease(void)
 #endif
 }
 
+#if defined(__ANDROID__)
+// .NET pal_datetime.c returns an owned time zone ID. Let CoreLib handle
+// a missing property, including when running without Android system services.
+char* SystemNative_GetDefaultTimeZone(void)
+{
+    char id[PROP_VALUE_MAX];
+    if (::__system_property_get("persist.sys.timezone", id) <= 0)
+        return nullptr;
+    return ::strdup(id);
+}
+#endif
+
 // ===================== low-level monitor ===================================
 // Function-for-function reproduction of pal_threading.c, same style as the
 // sections above.
