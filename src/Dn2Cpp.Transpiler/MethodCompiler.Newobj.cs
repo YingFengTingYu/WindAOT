@@ -1852,6 +1852,17 @@ internal sealed partial class MethodCompiler
         }
         if (NewobjTypeName(handle) is { } headerType && headerType is "System.Object" or "System.Threading.Lock")
         {
+            if (headerType == "System.Threading.Lock")
+            {
+                var lockCtor = DecodeCtorSignature(handle);
+                if (!lockCtor.Header.IsInstance || lockCtor.GenericParameterCount != 0 || !lockCtor.ReturnType.IsVoid
+                    || lockCtor.ParameterTypes is not ([] or [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]))
+                    throw new NotSupportedException("Expected Lock() or Lock(bool useTrivialWaits)");
+                // CoreLib's internal overload suppresses interruptible waits and message
+                // pumping. The native lock already waits directly on a condition variable.
+                if (lockCtor.ParameterTypes.Length == 1)
+                    Pop();
+            }
             EmitHeaderOnlyObject(headerType);
             return;
         }

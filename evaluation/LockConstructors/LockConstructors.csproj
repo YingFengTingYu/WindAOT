@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
+  </ItemGroup>
+  <!-- C# cannot directly name the internal constructor. Keep the actual newobj
+       in the test IL so neither UnsafeAccessor lowering nor reflection can hide a stack error. -->
+  <UsingTask TaskName="EmitLockConstruction" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Image ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(PkgMono_Cecil)/lib/netstandard2.0/Mono.Cecil.dll" />
+      <Using Namespace="Mono.Cecil" />
+      <Using Namespace="Mono.Cecil.Cil" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        using (var module = ModuleDefinition.ReadModule(Image, new ReaderParameters { ReadWrite = true }))
+        {
+            var owner = module.GetType("Owner");
+            var body = owner.Methods.Single(m => m.IsConstructor && !m.IsStatic).Body;
+            var shape = owner.Methods.Single(m => m.Name == "Construct");
+            var direct = new MethodReference(".ctor", module.TypeSystem.Void, shape.ReturnType) { HasThis = true };
+            direct.Parameters.Add(new ParameterDefinition(module.TypeSystem.Boolean));
+            var calls = body.Instructions.Where(i => i.OpCode == OpCodes.Call && i.Operand == shape).ToArray();
+            foreach (var call in calls)
+            {
+                call.OpCode = OpCodes.Newobj;
+                call.Operand = direct;
+            }
+            if (body.Instructions.Count(i => i.OpCode == OpCodes.Newobj &&
+                ((MethodReference)i.Operand).FullName == direct.FullName && i.Next.OpCode == OpCodes.Stfld) != 3)
+                throw new InvalidOperationException("Expected three direct Lock(bool) field assignments");
+            if (calls.Length != 0) module.Write();
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="PrepareLockIL" AfterTargets="CoreCompile" Condition="'$(DesignTimeBuild)' != 'true'">
+    <EmitLockConstruction Image="@(IntermediateAssembly)" />
+  </Target>
+</Project>
