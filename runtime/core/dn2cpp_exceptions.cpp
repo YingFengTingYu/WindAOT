@@ -1738,26 +1738,28 @@ static void dn2cpp_append_utf8(std::string& s, Dn2CppString* str);
 
 static void dn2cpp_report_unhandled_exception_chain(Dn2CppObject* ex, const char* prefix)
 {
-    std::string type;
-    dn2cpp_append_utf8(type, dn2cpp_type_tostring(ex->type));
-    Dn2CppString* msg = dn2cpp_exception_message(ex);
-    int32_t n = dn2cpp_string_to_utf8(msg, nullptr, 0);
-    char* buf = static_cast<char*>(dn2cpp_alloc(static_cast<size_t>(n) + 1));
-    dn2cpp_string_to_utf8(msg, buf, n);
-    buf[n] = '\0';
-    std::fprintf(stderr, "%s%s: %s\n", prefix, type.c_str(), buf);
+    // APKs can have a live host console with no stderr file descriptor.
+    // Keep each line together and preserve embedded NULs in managed text.
+    std::string line(prefix);
+    dn2cpp_append_utf8(line, dn2cpp_type_tostring(ex->type));
+    line += ": ";
+    dn2cpp_append_utf8(line, dn2cpp_exception_message(ex));
+    line += '\n';
+    dn2cpp_pal_console_write(DN2CPP_PAL_CONSOLE_ERR, line.data(), line.size());
     if (Dn2CppObject* inner = dn2cpp_exception_inner(ex))
     {
         dn2cpp_report_unhandled_exception_chain(inner, " ---> ");
-        std::fprintf(stderr, "   --- End of inner exception stack trace ---\n");
+        static const char end[] = "   --- End of inner exception stack trace ---\n";
+        dn2cpp_pal_console_write(DN2CPP_PAL_CONSOLE_ERR, end, sizeof(end) - 1);
     }
     // The trace stamped at throw, when one was captured and resolves —
     // same lines Exception.StackTrace renders, best-effort by design.
-    std::string trace;
     if (Dn2CppString* stack = dn2cpp_exception_stacktrace(ex))
     {
-        dn2cpp_append_utf8(trace, stack);
-        std::fprintf(stderr, "%s\n", trace.c_str());
+        line.clear();
+        dn2cpp_append_utf8(line, stack);
+        line += '\n';
+        dn2cpp_pal_console_write(DN2CPP_PAL_CONSOLE_ERR, line.data(), line.size());
     }
 }
 
