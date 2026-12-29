@@ -90,12 +90,17 @@ def named_waits(directory, modes):
         check_run(pair, "reuse", [*client, name], b"named mutex passed\n")
 
 
+CONFIG_ASPNET = {"Microsoft.Extensions." + suffix for suffix in (
+    "Configuration", "Configuration.FileExtensions", "Configuration.Json",
+    "FileProviders.Physical", "FileSystemGlobbing")}
+CONFIG_NETCORE = {"Microsoft.Extensions." + suffix for suffix in (
+    "Configuration.Abstractions", "FileProviders.Abstractions", "Primitives")}
+
+
 def config_references(app):
     # FrameworkReference is not copy-local. Use ILC's selected implementation
     # files, including the three Microsoft.Extensions libraries in NETCore.App.
-    names = {"Microsoft.Extensions." + suffix for suffix in (
-        "Configuration", "Configuration.Abstractions", "Configuration.FileExtensions", "Configuration.Json",
-        "FileProviders.Abstractions", "FileProviders.Physical", "FileSystemGlobbing", "Primitives")}
+    names = CONFIG_ASPNET | CONFIG_NETCORE
     refs = {}
     for arg in (app.parent / "ilc.rsp").read_text(encoding="utf-8-sig").splitlines():
         arg = arg.strip('"')

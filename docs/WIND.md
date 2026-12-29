@@ -43,6 +43,8 @@ Windows GUI 子系统、图标、版本等从输入程序集中读取。程序�
 
 可用 `python -B evaluation/check_framework_reference.py --tool artifacts/tool/windaot.dll --out artifacts/framework-check --build-native` 验证 [配置热重载](../evaluation/ConfigReload/Program.cs)。脚本核对 CoreCLR 实际选择的程序集与导出清单，检查显式交叉目标，编译并运行三次。省略 `--build-native` 可只验证导出。
 
+验证自包含部署时，另选一个空输出目录并加上 `--self-contained`。脚本会用宿主的 `win-x64` 或 `linux-x64` 运行时包构建应用，通过应用自己的可执行文件启动 CoreCLR，再逐项核对 MSBuild 的 `RuntimePackAsset`、宿主实际加载的本地 DLL 和 WindAOT 导出清单的 SHA-256。需要能还原对应的 .NET 和 ASP.NET Core 运行时包。
+
 ### 控制台与裁剪选项
 
 Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文本。继承 UTF‑8 控制台和以无窗口模式启动的进程可能获得不同的代码页。要固定日志文件的字节格式，应用可以使用显式编码的写入器，示例见 [ConsoleEncoding](../evaluation/ConsoleEncoding/README.md)。

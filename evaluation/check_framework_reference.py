@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the packaged MSBuild target with a framework-dependent .NET 11 app."""
+"""Check MSBuild's framework resolution against the .NET 11 host and runtime packs."""
 import argparse
 import json
 import os
@@ -8,13 +8,33 @@ import platform
 import shutil
 import sys
 
-from check_linux import ROOT, check_run, digest, require, run
+from check_linux import CONFIG_ASPNET, CONFIG_NETCORE, ROOT, check_run, digest, require, run
+
+
+def verify_pack(assets, rid, shared, deps):
+    # Self-contained applications bind app-local copies. Require the MSBuild
+    # implementation assets, the files used by the host and the export to agree.
+    files = {}
+    for item in assets:
+        if item["AssetType"] != "runtime" or item["Extension"] != ".dll":
+            continue
+        file = Path(item["FullPath"]).resolve(strict=True)
+        require(item["RuntimeIdentifier"] == rid and file.stem not in files, f"Unexpected asset {file}")
+        files[file.stem] = file
+    required = CONFIG_ASPNET | CONFIG_NETCORE | {"System.Private.CoreLib"}
+    require(required <= deps.keys() < files.keys(), "Unexpected runtime pack closure")
+    for name, sha in deps.items():
+        file = files[name]
+        require(digest(file) == sha, f"Runtime pack mismatch for {name}")
+        require((file.parent == shared) == (name in CONFIG_ASPNET), f"Wrong implementation directory for {name}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tool", required=True, type=Path, help="Published WindAOT tool next to WindAOT.targets")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--self-contained", action="store_true",
+                        help="Check app-local copies from the host RID's runtime packs")
     parser.add_argument("--build-native", action="store_true", help="Compile with CMake/Ninja and compare three runs")
     parser.add_argument("--runtime-export", type=Path, help="Matching x64 runtime for the optional native build")
     parser.add_argument("--jobs", type=int, default=2, choices=range(1, 17))
@@ -30,34 +50,48 @@ def main():
     for file in ("ConfigReload.csproj", "Program.cs"):
         shutil.copy2(ROOT / "ConfigReload" / file, source)
     project = out / "native project"
+    rid = "win-x64" if sys.platform == "win32" else "linux-x64"
+    runtime = [f"-p:RuntimeIdentifier={rid}", "-p:SelfContained=true"] if options.self_contained else []
 
     def build(stage, target, *flags):
         run(out, stage, ["dotnet", "msbuild", source / "ConfigReload.csproj", "-nologo", "-m:1", "-nr:false",
                         "-p:Configuration=Release", "-p:NuGetAudit=false", "-p:UseSharedCompilation=false",
                         f"-p:CustomAfterMicrosoftCommonTargets={targets}", f"-p:WindAOTOutput={project}",
-                        "-getProperty:TargetPath,_WindAOTReference", f"-t:{target}", *flags])
-        return json.loads((out / (stage + ".log")).read_text(encoding="utf-8-sig"))["Properties"]
+                        "-getProperty:TargetPath,_WindAOTReference,SelfContained", f"-t:{target}", *runtime, *flags])
+        return json.loads((out / (stage + ".log")).read_text(encoding="utf-8-sig"))
 
-    managed = build("managed", "Build", "-restore")
+    managed = build("managed", "Build", "-restore")["Properties"]
+    require((managed["SelfContained"] == "true") == options.self_contained, "Wrong deployment mode")
     require(not project.exists() and not managed["_WindAOTReference"], "Build must remain opt-in")
     for arch in ("x86", "arm64"):
-        cross = build(arch, "Build;_WindAOTResolveFramework", f"-p:WindAOTTarget={arch}")
+        cross = build(arch, "Build;_WindAOTResolveFramework", f"-p:WindAOTTarget={arch}")["Properties"]
         require(not cross["_WindAOTReference"], f"Borrowed the host framework for {arch}")
     app = Path(managed["TargetPath"])
     before = digest(app)
     trace = out / "host.trace"
-    reference = check_run(out, "CoreCLR", ["dotnet", app], env=dict(
+    host = [app.with_suffix(".exe" if sys.platform == "win32" else "")] if options.self_contained else ["dotnet", app]
+    reference = check_run(out, "CoreCLR", host, env=dict(
         os.environ, DOTNET_HOST_TRACE="1", DOTNET_HOST_TRACEFILE=str(trace), DOTNET_HOST_TRACE_VERBOSITY="4"))
-    selected = build("export", "WindAOT", "-p:WindAOTTarget=x64")
+    export = build("export", "WindAOT", "-p:WindAOTTarget=x64", "-getItem:RuntimePackAsset")
+    selected = export["Properties"]
     require(selected["_WindAOTReference"] and before == digest(app), "Missing framework or input changed")
     shared = Path(selected["_WindAOTReference"]).resolve(strict=True)
     prefix = "Property TRUSTED_PLATFORM_ASSEMBLIES = "
     paths = next((s[len(prefix):] for s in trace.read_text(encoding="utf-8-sig").splitlines()
                   if s.startswith(prefix)), "")
-    bound = {p.stem: p for p in map(Path, paths.split(os.pathsep)) if p.parent == shared}
-    deps = {entry["Name"]: entry["Sha256"].lower()
-            for entry in json.loads((project / "windaot.json").read_bytes())["assemblies"]}
-    require(deps.pop("ConfigReload") == before and len(deps) == 5, "Unexpected application closure")
+    directory = app.parent if options.self_contained else shared
+    bound = {}
+    for path in map(Path, filter(None, paths.split(os.pathsep))):
+        if path.parent == directory:
+            require(bound.setdefault(path.stem, path) == path, f"Conflicting bindings for {path.stem}")
+    entries = json.loads((project / "windaot.json").read_bytes())["assemblies"]
+    deps = {entry["Name"]: entry["Sha256"].lower() for entry in entries}
+    require(len(deps) == len(entries) and deps.pop("ConfigReload", None) == before, "Unexpected application input")
+    if options.self_contained:
+        require(bound.get("ConfigReload") == app, "Wrong apphost input")
+        verify_pack(export["Items"]["RuntimePackAsset"], rid, shared, deps)
+    else:
+        require(deps.keys() == CONFIG_ASPNET, "Unexpected shared framework closure")
     require(all(name in bound and digest(bound[name]) == sha for name, sha in deps.items()),
             "The exported dependencies do not match CoreCLR's implementation assemblies")
     report = {"input": before, "references": deps, "manifest": digest(project / "SHA256SUMS")}
@@ -75,7 +109,7 @@ def main():
             check_run(out, f"native-{i}", [image], reference)
         report["image"] = digest(image)
     (out / "result.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print("PASS framework-dependent MSBuild export", before)
+    print("PASS", "self-contained" if options.self_contained else "framework-dependent", "MSBuild export", before)
 
 
 if __name__ == "__main__":
