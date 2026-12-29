@@ -521,6 +521,22 @@ if(DN2CPP_RUNTIME_EXPORT)
         set_property(TARGET CURL::win32_winsock PROPERTY INTERFACE_LINK_LIBRARIES ws2_32)
     endif()
 else()
+    # The vendored Highway headers reject some valid Linux C++ targets (e.g.
+    # MIPS). Use the runtime's scalar vector implementation when the compiler
+    # cannot build Highway, rather than pretending those targets are supported.
+    if(DN2CPP_USE_HIGHWAY)
+        include(CMakePushCheckState)
+        cmake_push_check_state(RESET)
+        set(CMAKE_REQUIRED_INCLUDES "${DN2CPP_ROOT}/third_party/highway")
+        set(CMAKE_REQUIRED_FLAGS "${DN2CPP_HIGHWAY_ARCH}")
+        check_cxx_source_compiles("#include <hwy/detect_compiler_arch.h>\nint main(){return 0;}" DN2CPP_HIGHWAY_ARCH_SUPPORTED)
+        cmake_pop_check_state()
+        if(NOT DN2CPP_HIGHWAY_ARCH_SUPPORTED)
+            message(STATUS "Highway does not support this compiler target; using scalar SIMD")
+            set(DN2CPP_USE_HIGHWAY OFF)
+        endif()
+    endif()
+
     # 64-bit atomic link requirement (mirrors gates/_common.sh::_resolve_atomic_flags):
     # the Interlocked/Volatile/async int64 atomics lower to native lock-free ops on a
     # 64-bit target (no extra lib) but to out-of-line __atomic_*_8 (libatomic) on a
