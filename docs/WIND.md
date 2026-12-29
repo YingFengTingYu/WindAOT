@@ -129,13 +129,13 @@ pwsh -NoProfile -File evaluation/PackWind.ps1 -Tool artifacts/native-host/windao
 
 两个归档分别以 `-linux-x64.tar.gz` 和 `-linux-x64-native.tar.gz` 结尾。托管包内也有可执行启动器，打包时传入 `windaot.dll` 可明确选择托管版。自举版本使用 `artifacts/self/native/windaot` 和单独的输出目录。每个目录的 `TOOL.md` 说明如何运行。使用自定义 Linux 工具链时，可给自举脚本传入 `-Sysroot` 或 `-ToolchainFile`。
 
-要兼容较早的 glibc，可以在新系统上运行种子工具，用目标系统的 C 库头文件、启动对象和库编译导出的 C++。GCC 自带的指令集头文件应匹配编译器前端。C++ 标准库也要适配目标系统。仅切换 GCC 版本或指定 `-std=c++11` 无法限定 glibc 版本。应用自己的最低版本取决于构建该应用时使用的工具链。
+要兼容较早的 glibc，可以在新系统上运行种子工具，使用目标工具链编译导出的 C++。种子程序的 glibc 版本不会固定应用的最低要求。请按[低版本 glibc 自举说明](LINUX-BOOTSTRAP.md)检查实际使用的头文件、启动对象、库和 OpenSSL，并在目标环境完成一次实际转译。仅运行 `--version` 无法验证动态加载的 OpenSSL。
 
-发包前可用 GNU `readelf` 检查自举程序的直接依赖。以下示例将 glibc 版本上限设为 2.28。
+发包前可用 GNU `readelf` 检查自举程序的直接依赖。以下示例将 glibc 版本上限设为 2.17。
 
 ```sh
 python3 evaluation/check_linux_glibc.py artifacts/self/native/windaot \
-  --target x64 --max-glibc 2.28 --out artifacts/glibc.json
+  --target x64 --max-glibc 2.17 --out artifacts/glibc.json
 ```
 
 报告记录 ELF 哈希、架构、动态库和各版本要求下的符号。弱符号和没有对应导入符号的版本要求也参与检查。超限或无法判定的 glibc 标签会使检查失败。还要在目标系统上用同一份安装包执行转译、编译和运行，检查间接依赖、动态加载的库和内核接口。
