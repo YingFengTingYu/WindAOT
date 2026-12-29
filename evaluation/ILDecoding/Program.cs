@@ -136,6 +136,19 @@ static void CheckTypeNames()
     var args = Parse("Pair`2[[A, First],[B, Second]], Owner");
     if (args.GenericArguments is not [{ AssemblySimpleName: "First" }, { AssemblySimpleName: "Second" }])
         throw new Exception("Generic argument scope leaked.");
+    if (!name.IsAssemblyQualified || !args.IsAssemblyQualified || Parse("Plain").IsAssemblyQualified ||
+        Parse("Pair`2[[A, First],B], Owner").IsAssemblyQualified ||
+        Parse("Outer`1[[Inner`1[Item], InnerAssembly]], Owner").IsAssemblyQualified)
+        throw new Exception("Type-name annotations require a scope on each generic argument.");
+
+    var escaped = item.GetTypeDefinition();
+    var definition = name.GetTypeDefinition();
+    if (escaped.Modifiers.Length != 0 || escaped.AssemblySimpleName != "Sample" ||
+        escaped.TopLevelName != "N.A+B" || escaped.NestedNames is not ["C,D", "E[F]"] ||
+        definition.GenericArguments.Length != 0 || definition.DefinitionName != name.DefinitionName ||
+        definition.AssemblySimpleName != name.AssemblySimpleName ||
+        item.Modifiers.Length != 5 || name.GenericArguments.Length != 2)
+        throw new Exception("DynamicDependency must preserve the scoped definition and leave the original intact.");
     foreach (var bad in new[] { "", "+", "X[", "X]", "T`1[[A, B]", "X,", "X\\", "T[,x]" })
         if (ReflectionTypeName.Parse(bad) != null) throw new Exception($"Accepted malformed name {bad}");
 }
