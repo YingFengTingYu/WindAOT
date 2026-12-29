@@ -1787,35 +1787,64 @@ static inline Dn2CppVec<N> dn2cpp_vec_reinterpret(const Dn2CppVec<N>& v) {
 // Convert (element-type changing, same lane count / byte width)
 // ---------------------------------------------------------------------------
 
-template <class TFrom, class TTo, int N, bool Native = false>
-static inline Dn2CppVec<N> dn2cpp_vec_convert(const Dn2CppVec<N>& v) {
-    static_assert(sizeof(TFrom) == sizeof(TTo), "Vector conversion preserves lane width");
-    // The x64 signed truncation instructions return the integer indefinite
-    // (MinValue) on overflow or NaN, including in CoreCLR's scalar fallback.
-#if defined(__x86_64__) || defined(_M_X64)
-    constexpr bool indefinite = Native && std::is_signed<TTo>::value;
-#else
-    constexpr bool indefinite = false;
-#endif
-#if defined(DN2CPP_USE_HIGHWAY)
-    return dn2cpp_hwy::vec_convert<TFrom, TTo, N, indefinite>(v);
-#else
+// Keep integer inputs out of the saturating float-to-integer helper even
+// in C++11, where an ordinary if would instantiate all conversions.
+template <class TTo, class TFrom>
+static inline TTo dn2cpp_vec_convert_lane(TFrom x, std::false_type, std::false_type) {
+    return static_cast<TTo>(x);
+}
+
+template <class TTo, class TFrom>
+static inline TTo dn2cpp_vec_convert_lane(TFrom x, std::true_type, std::false_type) {
+    return dn2cpp_convert_to_integer_native<TTo>(x);
+}
+
+template <class TTo, class TFrom>
+static inline TTo dn2cpp_vec_convert_lane(TFrom x, std::true_type, std::true_type) {
+    constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
+    return x >= min && x < -min ? static_cast<TTo>(x) : std::numeric_limits<TTo>::min();
+}
+
+// ARMv7 NEON can convert 32-bit lanes but has no double vectors.
+// Select the scalar loop only for lane types the target cannot load.
+template <class TFrom, class TTo, int N, bool Indefinite>
+static inline Dn2CppVec<N> dn2cpp_vec_convert_impl(const Dn2CppVec<N>& v, std::false_type) {
     Dn2CppVec<N> r;
     const int lanes = N / (int)sizeof(TFrom);
     for (int i = 0; i < lanes; ++i) {
         TFrom x = dn2cpp_vec_get<TFrom>(v, i);
-        DN2CPP_IF_CONSTEXPR (indefinite) {
-            constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
-            dn2cpp_vec_set<TTo>(r, i, x >= min && x < -min
-                ? static_cast<TTo>(x) : std::numeric_limits<TTo>::min());
-        } else DN2CPP_IF_CONSTEXPR (std::is_integral<TTo>::value) {
-            dn2cpp_vec_set<TTo>(r, i, dn2cpp_convert_to_integer_native<TTo>(x));
-        } else {
-            dn2cpp_vec_set<TTo>(r, i, static_cast<TTo>(x));
-        }
+        dn2cpp_vec_set<TTo>(r, i, dn2cpp_vec_convert_lane<TTo>(
+            x, std::is_floating_point<TFrom>{}, std::integral_constant<bool, Indefinite>{}));
     }
     return r;
+}
+
+#if defined(DN2CPP_USE_HIGHWAY)
+template <class TFrom, class TTo, int N, bool Indefinite>
+static inline Dn2CppVec<N> dn2cpp_vec_convert_impl(const Dn2CppVec<N>& v, std::true_type) {
+    return dn2cpp_hwy::vec_convert<TFrom, TTo, N, Indefinite>(v);
+}
 #endif
+
+template <class TFrom, class TTo, int N, bool Native = false>
+static inline Dn2CppVec<N> dn2cpp_vec_convert(const Dn2CppVec<N>& v) {
+    static_assert(sizeof(TFrom) == sizeof(TTo), "Vector conversion preserves lane width");
+    // .NET uses signed truncation with an indefinite result (MinValue)
+    // on NaN/overflow for Native conversions to Int32 on x86/x64 and
+    // Int64 on x64. On 32-bit x86 Int64 still uses saturation.
+#if defined(__x86_64__) || defined(_M_X64)
+    constexpr bool indefinite = Native && std::is_floating_point<TFrom>::value && std::is_signed<TTo>::value;
+#elif defined(__i386__) || defined(_M_IX86)
+    constexpr bool indefinite = Native && std::is_floating_point<TFrom>::value && std::is_signed<TTo>::value && sizeof(TTo) == 4;
+#else
+    constexpr bool indefinite = false;
+#endif
+#if defined(DN2CPP_USE_HIGHWAY)
+    using UseHighway = std::integral_constant<bool, sizeof(TFrom) == 4 || HWY_HAVE_FLOAT64>;
+#else
+    using UseHighway = std::false_type;
+#endif
+    return dn2cpp_vec_convert_impl<TFrom, TTo, N, indefinite>(v, UseHighway{});
 }
 
 // Narrow: two TSrc vectors -> one vector of half-width TDst lanes.

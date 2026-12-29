@@ -519,6 +519,31 @@ static inline uint64_t vec_extract_msb(const Dn2CppVec<N>& v) {
 }
 
 // --- element-type conversion, same lane count (e.g. ConvertToInt32) ---
+// In C++11 an ordinary if would instantiate both branches. Highway's IsNaN
+// and ConvertInRangeTo are only valid for floating-point input lanes.
+template <class DFrom, class DTo, class V, class TTo>
+static inline void convert_lanes(DFrom, DTo dto, V x, TTo* dst, std::false_type, std::false_type) {
+    hn::StoreU(hn::ConvertTo(dto, x), dto, dst);
+}
+
+template <class DFrom, class DTo, class V, class TTo>
+static inline void convert_lanes(DFrom, DTo dto, V x, TTo* dst, std::true_type, std::false_type) {
+    // Highway saturates overflow but leaves NaN target-dependent.
+    x = hn::IfThenZeroElse(hn::IsNaN(x), x);
+    hn::StoreU(hn::ConvertTo(dto, x), dto, dst);
+}
+
+template <class DFrom, class DTo, class V, class TTo>
+static inline void convert_lanes(DFrom dfrom, DTo dto, V x, TTo* dst, std::true_type, std::true_type) {
+    // Map even unordered inputs to the exactly representable lower bound
+    // before conversion. A raw out-of-range cast can be undefined.
+    using TFrom = hn::TFromD<DFrom>;
+    constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
+    const auto valid = hn::Lt(hn::Abs(x), hn::Set(dfrom, -min));
+    x = hn::IfThenElse(valid, x, hn::Set(dfrom, min));
+    hn::StoreU(hn::ConvertInRangeTo(dto, x), dto, dst);
+}
+
 template <class TFrom, class TTo, int N, bool Indefinite>
 static inline Dn2CppVec<N> vec_convert(const Dn2CppVec<N>& v) {
     Dn2CppVec<N> r;
@@ -528,19 +553,8 @@ static inline Dn2CppVec<N> vec_convert(const Dn2CppVec<N>& v) {
     for (size_t i = 0; i < total; i += step) {
         auto x = hn::LoadU(dfrom, reinterpret_cast<const lane_t<TFrom>*>(v.b) + i);
         auto dst = reinterpret_cast<lane_t<TTo>*>(r.b) + i;
-        DN2CPP_IF_CONSTEXPR (Indefinite) {
-            // Map even unordered inputs to the exactly representable lower bound
-            // before conversion. A raw out-of-range cast can be undefined.
-            constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
-            auto valid = hn::Lt(hn::Abs(x), hn::Set(dfrom, -min));
-            x = hn::IfThenElse(valid, x, hn::Set(dfrom, min));
-            hn::StoreU(hn::ConvertInRangeTo(dto, x), dto, dst);
-        } else {
-            // Highway saturates overflow but leaves NaN target-dependent.
-            DN2CPP_IF_CONSTEXPR (std::is_floating_point<TFrom>::value)
-                x = hn::IfThenZeroElse(hn::IsNaN(x), x);
-            hn::StoreU(hn::ConvertTo(dto, x), dto, dst);
-        }
+        convert_lanes(dfrom, dto, x, dst, std::is_floating_point<TFrom>{},
+                      std::integral_constant<bool, Indefinite>{});
     }
     return r;
 }

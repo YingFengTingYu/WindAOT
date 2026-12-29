@@ -295,7 +295,7 @@ def main():
         *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
         "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "ThreadCallbacks", "TypeGuids",
-        "UnixCrypto"), default=CASES)
+        "UnixCrypto", "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")
