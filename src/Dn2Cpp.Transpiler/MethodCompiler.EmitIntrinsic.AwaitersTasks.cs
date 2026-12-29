@@ -495,6 +495,36 @@ internal sealed partial class MethodCompiler
             }
 
             // ---- cancellation ----
+            case ("System.Threading.CancellationTokenSource", ".ctor") when sig.Header.IsInstance
+                && sig.ReturnType.IsVoid && (sig.ParameterTypes.Length == 0
+                    || sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]
+                    || sig.ParameterTypes is [{ } duration] && IsTimeSpan(duration)):
+            {
+                // A base constructor call initializes the native prefix in place.
+                var delay = sig.ParameterTypes.Length == 1 ? Pop() : null;
+                var receiver = Pop();
+                string source = NewTemp("Dn2CppCancelSource*");
+                Emit($"{source} = (Dn2CppCancelSource*)({receiver.Expr});");
+                Emit($"dn2cpp_cts_init({source});");
+                if (delay is not null)
+                {
+                    bool span = IsTimeSpan(sig.ParameterTypes[0]);
+                    string ms = span ? $"(int64_t)dn2cpp_timespan_total({TSVal(delay)}, 10000LL)"
+                        : $"(int64_t)({delay.Expr})";
+                    Emit($"dn2cpp_cts_cancel_after({source}, {ms}, \"{(span ? "delay" : "millisecondsDelay")}\");");
+                }
+                EmitCanceledExcRegistration();
+                _c.NoteIntrinsicInterfaces("System.Threading.CancellationTokenSource");
+                return true;
+            }
+            case ("System.Threading.CancellationTokenSource", "TryReset") when sig.Header.IsInstance
+                && sig.ParameterTypes.Length == 0
+                && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }:
+            {
+                var source = Pop();
+                Push(StackKind.I4, "int32_t", $"dn2cpp_cts_try_reset((Dn2CppCancelSource*)({source.Expr}))");
+                return true;
+            }
             case ("System.Threading.CancellationTokenSource", "Cancel"):
             {
                 string throwOnFirstException = sig.ParameterTypes.Length == 0
@@ -544,18 +574,8 @@ internal sealed partial class MethodCompiler
                     + $"\"{(span ? "delay" : "millisecondsDelay")}\");");
                 return true;
             }
-            // Dispose(): the source is GC-managed, so nothing is released — except the
-            // pending CancelAfter, which real .NET's Dispose stops. Most disposals do NOT
-            // arrive here: `using (var cts = ...)` lowers to `callvirt IDisposable::Dispose`
-            // and is devirtualized in MethodCompiler.TranslateCall, and an IDisposable-typed
-            // receiver reaches the IDisposable map's thunk; both must stay in step with this
-            // arm.
             case ("System.Threading.CancellationTokenSource", "Dispose"):
-            {
-                var d = Pop(); // this
-                Emit($"dn2cpp_cts_dispose((Dn2CppCancelSource*)({d.Expr}));");
-                return true;
-            }
+                return TryEmitLifetimeDispose(declType, name, sig);
             // CancellationTokenSource.CreateLinkedTokenSource(...): a source that cancels
             // when any of its tokens does. The array and 1-/2-token overloads together —
             // the type is intrinsic, so a sibling left unmapped is not a fallback to real

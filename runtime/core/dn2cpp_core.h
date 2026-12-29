@@ -9714,7 +9714,8 @@ struct Dn2CppCancelSource : Dn2CppObject
 {
     std::atomic<int32_t> canceled; // set once, under that mutex; polls read it without
     std::atomic<int32_t> disposed; // read by Token and checked under the registration lock
-    int32_t timerLive;         // a CancelAfter timer thread is running for this source
+    bool timerLive;            // a CancelAfter timer thread is running for this source
+    bool timerQueued;          // the deadline was claimed, even before Cancel acquires the lock
     int64_t timerDueNs;        // its deadline (steady_clock ns since epoch); 0 = disarmed
     Dn2CppCancelReg* regs;     // LIFO list of delay-task + callback registrations
     Dn2CppObject* waitHandle;  // lazy ManualResetEvent, protected by the registration lock
@@ -9735,6 +9736,7 @@ struct Dn2CppTaskFactory : Dn2CppObject
 };
 Dn2CppTaskFactory* dn2cpp_default_task_factory(const Dn2CppTypeInfo* type);
 
+void dn2cpp_cts_init(Dn2CppCancelSource* src);
 Dn2CppCancelSource* dn2cpp_cts_new();
 // new CancellationTokenSource(delay): a fresh source already armed to cancel after `ms`
 // (dn2cpp_cts_cancel_after's rules, including the negative-delay contract).
@@ -9758,9 +9760,8 @@ Dn2CppTask* dn2cpp_cts_cancel_async(Dn2CppCancelSource* src, const Dn2CppTypeInf
 // cancels now; ms == -1 (Timeout.Infinite) disarms; ms < -1 throws
 // ArgumentOutOfRangeException naming paramName; a null receiver throws NullReferenceException.
 void dn2cpp_cts_cancel_after(Dn2CppCancelSource* src, int64_t ms, const char* paramName);
-// CancellationTokenSource.Dispose(): disarm the timer for good. The source itself is
-// GC-managed and its `canceled` flag stays readable, so this releases no memory — what it
-// releases is the pending cancel, matching real .NET, where a disposed source never fires.
+int32_t dn2cpp_cts_try_reset(Dn2CppCancelSource* src);
+// The runtime-owned part of Dispose(true), after managed virtual dispatch.
 void dn2cpp_cts_dispose(Dn2CppCancelSource* src);
 int32_t dn2cpp_cts_is_cancelled(Dn2CppCancelSource* src);  // null source -> 0
 // Register an Action callback to run when `src` is canceled (CancellationToken

@@ -1,4 +1,4 @@
-static class Program
+static partial class Program
 {
     static void Check(bool condition, string reason)
     {
@@ -13,6 +13,7 @@ static class Program
 
     static void Main()
     {
+        ResetSources();
         var none = CancellationToken.None.WaitHandle;
         Check(none is ManualResetEvent && !none.WaitOne(0) && ReferenceEquals(none, default(CancellationToken).WaitHandle),
             "shared none");
@@ -49,6 +50,7 @@ static class Program
             {
                 Check(token.IsCancellationRequested && handle.WaitOne(0), "synchronous signal");
                 Check(entered.Wait(5000) && !notification.IsCompleted && ReferenceEquals(notification.AsyncState, source), "in flight");
+                Check(!source.TryReset(), "cannot reset in-flight cancellation");
                 Check(ReferenceEquals(source.CancelAsync(), Task.CompletedTask), "second requester");
                 Check(removed.Unregister() && !removed.Unregister(), "withdraw pending");
                 int immediate = 0;

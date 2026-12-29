@@ -2326,17 +2326,14 @@ internal sealed partial class MethodCompiler
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: {callee.DeclaringClass.FullName}::{callee.Name} " +
                 $"is an InternalCall/extern method with no IL body and no intrinsic mapping [chain: {_c.ReachChain(_method)}]");
 
-        // Statically known runtime receivers use the same helpers as their interface maps.
+        // A CancellationTokenSource-typed receiver can have a derived IDisposable
+        // implementation or Dispose(bool) override. Keep its actual interface slot.
         if (isCallvirt && callee.Name == "Dispose"
             && callee.DeclaringClass.FullName == "System.IDisposable"
-            && _stack.Count > 0 && _stack[^1].CppType is "Dn2CppCancelSource*" or "Dn2CppTask*")
+            && _stack.Count > 0 && _stack[^1].CppType == "Dn2CppTask*")
         {
-            bool disposingCts = _stack[^1].CppType == "Dn2CppCancelSource*";
             var recv = Pop(); // this
-            if (disposingCts)
-                Emit($"dn2cpp_cts_dispose((Dn2CppCancelSource*)({recv.Expr}));");
-            else
-                Emit($"dn2cpp_task_dispose((Dn2CppTask*)({recv.Expr}));");
+            Emit($"dn2cpp_task_dispose((Dn2CppTask*)({recv.Expr}));");
             return;
         }
 

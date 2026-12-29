@@ -4157,16 +4157,23 @@ Dn2CppTypeInfo dn2cpp_cancel_source_type =
     dn2cpp_ti_with_typeobject({ "System.Threading.CancellationTokenSource", nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppCancelSource), 0, 0, 0, 0, 0, dn2cpp_default_ctor_with_cctor_reflection }, &dn2cpp_cancel_source_type_obj);
 const Dn2CppType dn2cpp_cancel_source_type_obj = { { &dn2cpp_type_type }, &dn2cpp_cancel_source_type };
 
+void dn2cpp_cts_init(Dn2CppCancelSource* s)
+{
+    // A derived constructor already has the actual type header and its own fields.
+    new (&s->canceled) std::atomic<int32_t>(0);
+    new (&s->disposed) std::atomic<int32_t>(0);
+    s->timerLive = false;
+    s->timerQueued = false;
+    s->timerDueNs = 0;
+    s->regs = nullptr;
+    s->waitHandle = nullptr;
+}
+
 Dn2CppCancelSource* dn2cpp_cts_new()
 {
     auto* s = static_cast<Dn2CppCancelSource*>(dn2cpp_alloc(sizeof(Dn2CppCancelSource)));
     s->type = &dn2cpp_cancel_source_type;
-    s->canceled.store(0, std::memory_order_relaxed);
-    s->disposed = 0;
-    s->timerLive = 0;
-    s->timerDueNs = 0;
-    s->regs = nullptr;
-    s->waitHandle = nullptr;
+    dn2cpp_cts_init(s);
     return s;
 }
 
@@ -4322,6 +4329,37 @@ static void dn2cpp_cts_deadline_locked(Dn2CppCancelSource* src, int64_t deadline
     if ((src->timerDueNs == 0) != (deadline == 0))
         dn2cpp_timer_adjust_count(deadline == 0 ? -1 : 1);
     src->timerDueNs = deadline;
+}
+
+int32_t dn2cpp_cts_try_reset(Dn2CppCancelSource* src)
+{
+    dn2cpp_null_check(src);
+    bool armed;
+    {
+        std::lock_guard<std::mutex> lock(g_cts_mtx);
+        if (src->disposed) dn2cpp_cts_throw_disposed();
+        // The timer's claim corresponds to TimerQueueTimer._everQueued. A
+        // successful reset must not leave a previously claimed cancel behind.
+        if (src->canceled || src->timerQueued) return 0;
+        armed = src->timerDueNs != 0;
+        dn2cpp_cts_deadline_locked(src, 0);
+        // Match Registrations.UnregisterAll. Keep source identity on stale
+        // registration handles, but release user captures and detach every
+        // cancellation edge. A pending delay still owns its completion task.
+        while (auto* r = src->regs)
+        {
+            dn2cpp_gc_store_ref(&src->regs, r->next);
+            dn2cpp_gc_store_ref(&r->next, static_cast<Dn2CppCancelReg*>(nullptr));
+            dn2cpp_gc_store_ref(&r->executionContext, static_cast<Dn2CppObject*>(nullptr));
+            dn2cpp_gc_store_ref(&r->callback, static_cast<Dn2CppObject*>(nullptr));
+            dn2cpp_gc_store_ref(&r->stateCallback, static_cast<Dn2CppObject*>(nullptr));
+            dn2cpp_gc_store_ref(&r->tokenCallback, static_cast<Dn2CppObject*>(nullptr));
+            dn2cpp_gc_store_ref(&r->state, static_cast<Dn2CppObject*>(nullptr));
+            dn2cpp_gc_store_ref(&r->child, static_cast<Dn2CppCancelSource*>(nullptr));
+        }
+    }
+    if (armed) g_cts_timer_cv.notify_all();
+    return 1;
 }
 
 enum class Dn2CppCancellationStart { Disposed, Complete, Dispatch };
@@ -4525,6 +4563,7 @@ int32_t dn2cpp_cts_is_cancelled(Dn2CppCancelSource* src)
         std::lock_guard<std::mutex> lk(g_cts_mtx);
         if (src->disposed || dn2cpp_steady_now_ns() < src->timerDueNs)
             return 0;
+        src->timerQueued = true;
         dn2cpp_cts_deadline_locked(src, 0);
     }
     dn2cpp_cts_timer_fired(src);
@@ -4818,6 +4857,7 @@ static void dn2cpp_cts_timer_thread(Dn2CppCancelSource** cell)
         int64_t now = dn2cpp_steady_now_ns();
         if (now >= due)
         {
+            s->timerQueued = true;
             dn2cpp_cts_deadline_locked(s, 0);
             s->timerLive = 0;
             lk.unlock();
@@ -4946,18 +4986,8 @@ void dn2cpp_cts_cancel_after(Dn2CppCancelSource* src, int64_t ms, const char* pa
         g_cts_timer_cv.notify_all();   // reschedule (or disarm) an already-running timer
 }
 
-// CancellationTokenSource.Dispose(): the source is GC-managed, so there is nothing to
-// free. Dispose releases delegate-task registrations and stops any pending CancelAfter (a
-// disposed source never fires, and `using (var cts = ...)` around an awaited call relies
-// on exactly that). The timer thread wakes on the flag, exits, and drops its root.
-//
-// Residue, deliberate: real .NET additionally makes Cancel(), CancelAfter() and .Token
-// throw ObjectDisposedException on a disposed source. dn2cpp does not — `disposed` only
-// disarms — because that surface turns a use-after-dispose that is harmless here into a
-// throw, and nothing in the corpus asks for it. So on a disposed source CancelAfter() is
-// a no-op (it can no longer fire either way, which is the part that matters), an explicit
-// Cancel() still cancels, and .Token and IsCancellationRequested keep answering — the
-// last of these matching real .NET, which leaves IsCancellationRequested readable.
+// The public Dispose wrapper dispatches to Dispose(bool). Only the base
+// implementation with disposing=true closes the event and stops the timer.
 void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
 {
     if (src == nullptr)

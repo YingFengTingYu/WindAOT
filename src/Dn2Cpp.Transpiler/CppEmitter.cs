@@ -4427,7 +4427,8 @@ internal sealed partial class CppEmitter
                 // the same callable as the direct disposal lowering.
                 string callable = info.Target is { } target
                     && ((row.ThunkKind is Compilation.IntrinsicInterfaceThunkKind.WaitHandleDispose
-                            or Compilation.IntrinsicInterfaceThunkKind.TaskDispose)
+                            or Compilation.IntrinsicInterfaceThunkKind.TaskDispose
+                            or Compilation.IntrinsicInterfaceThunkKind.CtsDispose)
                         && _c.IntrinsicFtnTargets.Contains(target.Emittable)
                         || row.ThunkKind == Compilation.IntrinsicInterfaceThunkKind.SafeWaitHandleDispose
                             && _c.Reachable.Contains(target.Emittable))
@@ -9510,6 +9511,8 @@ internal sealed partial class CppEmitter
                 baseName = "Dn2CppExceptionObject";
             else if (!IsOpaque(cls) && cls.BaseClass?.IntrinsicCppName == "Dn2CppTask*")
                 baseName = "Dn2CppTask";
+            else if (!IsOpaque(cls) && cls.BaseClass?.IntrinsicCppName == "Dn2CppCancelSource*")
+                baseName = "Dn2CppCancelSource";
             else if (!IsOpaque(cls) && cls.BaseClass?.IntrinsicCppName == "Dn2CppTaskCompletionSource*")
                 baseName = "Dn2CppTaskCompletionSource";
             else if (!IsOpaque(cls) && cls.BaseClass is { } factory && CoreIntrinsics.IsTaskFactoryOwner(factory))

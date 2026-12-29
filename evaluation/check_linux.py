@@ -236,7 +236,9 @@ def main():
     parser.add_argument("--openssl-pal", type=Path, help="SDK OpenSSL PAL archive for the target (required by UnixCrypto)")
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
-    parser.add_argument("--cases", nargs="+", choices=(*CASES, "ArchiveFiles", "ConfigReload", "UnixCrypto"), default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=(
+        *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync",
+        "ConfigReload", "RegistrationInterfaces", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

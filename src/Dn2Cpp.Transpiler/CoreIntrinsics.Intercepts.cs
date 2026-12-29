@@ -5003,7 +5003,8 @@ internal static partial class CoreIntrinsics
     public static readonly NameKeyedIntercept BrLifetimeDispose = new(
         InterceptCutKind.BodyReplace, InterceptEmitArm.LifetimeDisposeBody,
         extra: static (dt, n) => dt == "System.Threading.WaitHandle" && n is "Dispose" or "Close"
-            || dt == "System.Diagnostics.Tracing.EventSource" && n == "Dispose");
+            || dt is "System.Diagnostics.Tracing.EventSource" or "System.Threading.CancellationTokenSource"
+                && n == "Dispose");
 
     /// <summary>The inherited ICloneable slot needs a callable body even though Delegate's
     /// managed layout is replaced by the runtime delegate representation.</summary>
