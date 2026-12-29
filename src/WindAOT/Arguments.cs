@@ -1,3 +1,5 @@
+using Dn2Cpp;
+
 namespace WindAOT;
 
 internal sealed class Arguments
@@ -26,8 +28,9 @@ internal sealed class Arguments
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
-    internal string Target { get; private set; } = "auto";
-    internal string Platform => OperatingSystem.IsWindows() ? "windows" : "linux";
+    internal TargetProfile Profile { get; private set; } = null!;
+    internal string Target => Profile.Architecture;
+    internal string Platform => Profile.Platform;
     internal List<string> References { get; } = [];
     internal List<string> Content { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
@@ -64,7 +67,7 @@ internal sealed class Arguments
     internal static Arguments Parse(string[] args)
     {
         var result = new Arguments();
-        string? platform = null;
+        string? platform = null, architecture = null;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
         {
@@ -105,7 +108,7 @@ internal sealed class Arguments
                     result.Output = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Next()));
                     break;
                 case "--platform" when platform is null: platform = Next(); break;
-                case "--target" or "--arch": result.Target = Next(); break;
+                case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--cpp-standard":
                     if (Next() != "11") throw new ArgumentException("Only C++11 is supported.");
                     break;
@@ -131,13 +134,12 @@ internal sealed class Arguments
         if (!File.Exists(result.Input)) throw new FileNotFoundException($"Missing input '{result.Input}'.");
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
-        if (platform != null && platform != result.Platform || result.Archive && result.Platform != "windows")
+        string host = OperatingSystem.IsWindows() ? "windows" : "linux";
+        result.Profile = TargetProfile.Resolve(platform ?? host, architecture, null, null);
+        if (result.Platform != host || result.Archive && result.Platform != "windows")
             throw new ArgumentException("The target OS must match the .NET framework on the conversion host.");
         if (result.CompactConsole && result.Platform != "windows")
             throw new ArgumentException("--compact-console is only applicable to Windows.");
-        if (result.Target is not ("auto" or "x64" or "x86" or "arm64") &&
-            !(result.Platform == "linux" && result.Target is "arm32" or "ppc64" or "ppc64le"))
-            throw new ArgumentException($"Unsupported {result.Platform} target '{result.Target}'.");
         if (result.Check && (result.Content.Count > 0 || result.Output != null))
             throw new ArgumentException("For --check use --report instead of a project output or --content.");
         if (!result.Check && result.Report != null)

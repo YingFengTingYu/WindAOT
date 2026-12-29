@@ -60,8 +60,7 @@ internal static class Project
                 json.WriteString("generator", "WindAOT with dn2cpp");
                 json.WriteString("version", Program.Version);
                 json.WriteString("framework", runtimePackVersion ?? "unknown");
-                json.WriteString("platform", options.Platform);
-                json.WriteString("target", options.Target);
+                ReportJson.Target(json, options.Profile);
                 json.WriteString("standard", "c++11");
                 json.WriteBoolean("interpreter", false);
                 json.WriteString("app", app);

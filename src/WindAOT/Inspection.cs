@@ -45,8 +45,7 @@ internal static class Inspection
         json.WriteNumber("schema", 1);
         json.WriteString("tool", Program.Version);
         json.WriteString("framework", runtimePackVersion ?? "unknown");
-        json.WriteString("platform", options.Platform);
-        json.WriteString("target", options.Target);
+        ReportJson.Target(json, options.Profile);
         json.WriteBoolean("ilDiet", options.Trim);
         json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
         ReportJson.Reflection(json, options);
@@ -112,6 +111,26 @@ internal static class Inspection
 
 internal static class ReportJson
 {
+    internal static void Target(Utf8JsonWriter json, Dn2Cpp.TargetProfile profile)
+    {
+        json.WriteString("platform", profile.Platform);
+        json.WriteString("target", profile.Architecture);
+        json.WriteStartObject("targetProfile");
+        json.WriteString("abi", profile.Abi);
+        json.WriteString("runtimeIdentifier", profile.RuntimeIdentifier);
+        if (profile.PointerBits is int bits) json.WriteNumber("pointerBits", bits);
+        else json.WriteNull("pointerBits");
+        json.WriteString("byteOrder", profile.Endian switch
+        {
+            Dn2Cpp.ByteOrder.Little => "little", Dn2Cpp.ByteOrder.Big => "big", _ => "toolchain"
+        });
+        json.WriteString("instructionSet", profile.InstructionSet);
+        json.WriteString("baseline", profile.BaselineKind);
+        json.WriteString("minOS", profile.MinOS);
+        json.WriteBoolean("experimental", profile.Experimental);
+        json.WriteEndObject();
+    }
+
     internal static void Strings(Utf8JsonWriter json, string name, IEnumerable<string> values)
     {
         json.WriteStartArray(name);

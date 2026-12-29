@@ -9,7 +9,9 @@
   <ItemGroup>
     <Compile Include="../../internal/ILCompiler.TypeSystem/IL/*.cs" Link="ILC/%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="Dn2Cpp.Transpiler" />
+    <InternalsVisibleTo Include="windaot" />
     <InternalsVisibleTo Include="ILDiet.Core" />
     <InternalsVisibleTo Include="ILDecoding" />
+    <InternalsVisibleTo Include="TargetProfiles" />
   </ItemGroup>
 </Project>

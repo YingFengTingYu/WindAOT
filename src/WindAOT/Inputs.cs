@@ -114,8 +114,8 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
             if (slash >= 0)
             {
                 string rid = target[(slash + 1)..];
-                string os = options.Platform == "windows" ? "win" : "linux";
-                string arch = options.Target == "arm32" ? "arm" : options.Target;
+                string os = options.Profile.RidOS;
+                string arch = options.Profile.RidArch;
                 if (!rid.StartsWith(os + "-", StringComparison.OrdinalIgnoreCase)
                     || arch != "auto" && !rid.EndsWith("-" + arch, StringComparison.OrdinalIgnoreCase))
                     return result;
