@@ -3,8 +3,7 @@
 This tree is the **pre-fork upstream bdw-gc snapshot**, kept as a
 development-only alternate GC backend. The production backend is the Unity
 fork in `third_party/bdwgc/` (see its `DN2CPP-VENDORED.md`); this tree is
-selected instead with the CMake option `-DDN2CPP_GC_BACKEND=upstream`, is not
-shipped in the CLI package, and exists for local behavioral comparison against
+selected instead with the CMake option `-DDN2CPP_GC_BACKEND=upstream`, is included in the experimental source export, and exists for local behavioral comparison against
 plain upstream and for fallback verification when a fork-origin bug is
 suspected.
 
@@ -20,8 +19,11 @@ suspected.
   !defined(__clang__)` arm implementing the `GC_BUILTIN_ATOMIC` subset with
   `_Interlocked*` intrinsics: real MSVC (`cl.exe`) has no `__atomic_*` /
   `__GCC_ATOMIC_*` builtins, which the GNU/Clang arm below it relies on.
-  Every other file in this tree is byte-identical to the 8.2.8 release
-  tarball.
+- `include/private/gcconfig.h`: for LoongArch compilers that do not define
+  the GCC-specific `_LOONGARCH_SZPTR`, use `__SIZEOF_POINTER__` to derive the
+  same pointer-width and pointer-alignment values. Verified with Zig/Clang 20
+  on a glibc LoongArch64 QEMU smoke test with GC enabled.
+  This is not a production qualification of the alternate collector.
 
 ## How it is built
 
@@ -77,5 +79,5 @@ verbatim copy of the "Copyright & Warranty" section of the upstream
 
 1. Download the new release tarball and replace this tree with the same subset
    (root `*.c`, `extra/gc.c`, `include/`, the license/attribution files).
-2. Reapply the MSVC atomics modification above.
+2. Reapply the MSVC atomics and LoongArch pointer-width modifications above, if still needed.
 3. Update the version and confirmed flags if upstream changes them.

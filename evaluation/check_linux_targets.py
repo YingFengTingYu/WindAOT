@@ -37,6 +37,7 @@ TARGETS = {
     "riscv32": (32, "little", 243, "-1", "riscv32"),
     "ppc32": (32, "big", 20, "-1", "ppc32"),
     "mips32le": (32, "little", 8, "-1", "mips32le"),
+    "loongarch64": (64, "little", 258, "LoongArch64", "loongarch64"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
     "armv6": (32, "little", 40, "Armv6", "armv6"),
 }
@@ -95,6 +96,8 @@ def probe(options, name, runtime):
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON",
              f"-DCMAKE_TOOLCHAIN_FILE={options.toolchain_file}"]
+    if options.target == "loongarch64":
+        flags.append("-DDN2CPP_GC_BACKEND=upstream")
     if runtime:
         flags.append(f"-DDN2CPP_RUNTIME_EXPORT={runtime}")
     run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags])
