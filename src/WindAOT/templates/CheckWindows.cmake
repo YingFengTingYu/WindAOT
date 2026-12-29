@@ -1,0 +1,251 @@
+# Inspect the linked PE itself. The compiler defines and linker options only express intent.
+cmake_minimum_required(VERSION 3.20)
+if(NOT WINDAOT_MIN_OS MATCHES "^(5[.][12]|6[.][0-3]|10[.]0)$")
+    message(FATAL_ERROR "Expected a supported Windows major.minor version.")
+endif()
+get_filename_component(image "${WINDAOT_IMAGE}" ABSOLUTE)
+if(NOT EXISTS "${image}" OR IS_DIRECTORY "${image}" OR NOT WINDAOT_DUMPBIN)
+    message(FATAL_ERROR "Windows deployment checks need an executable and MSVC dumpbin.")
+endif()
+
+# Offsets in the PE/COFF specification are in bytes. All numeric fields are little-endian.
+function(read_uint name offset width)
+    set(value 0)
+    math(EXPR pos "2 * (${offset} + ${width} - 1)")
+    foreach(i RANGE 1 ${width})
+        string(SUBSTRING "${header}" ${pos} 2 byte)
+        math(EXPR value "(${value} << 8) | 0x${byte}")
+        math(EXPR pos "${pos} - 2")
+    endforeach()
+    set(${name} "${value}" PARENT_SCOPE)
+endfunction()
+
+file(READ "${image}" header LIMIT 64 HEX)
+string(LENGTH "${header}" length)
+if(length LESS 128 OR NOT header MATCHES "^4d5a")
+    message(FATAL_ERROR "Invalid DOS header in ${image}.")
+endif()
+read_uint(pe 60 4)
+file(SIZE "${image}" size)
+math(EXPR end "${pe} + 248")
+if(pe LESS 64 OR end GREATER size)
+    message(FATAL_ERROR "Invalid PE header offset in ${image}.")
+endif()
+file(READ "${image}" header OFFSET ${pe} LIMIT 264 HEX)
+if(NOT header MATCHES "^50450000")
+    message(FATAL_ERROR "Invalid PE signature in ${image}.")
+endif()
+read_uint(machine 4 2)
+read_uint(optional_size 20 2)
+read_uint(flags 22 2)
+read_uint(magic 24 2)
+read_uint(os_major 64 2)
+read_uint(os_minor 66 2)
+read_uint(sub_major 72 2)
+read_uint(sub_minor 74 2)
+read_uint(subsystem 92 2)
+math(EXPR executable "${flags} & 0x2002")
+if(NOT executable EQUAL 2 OR NOT subsystem MATCHES "^[23]$")
+    message(FATAL_ERROR "Expected a Windows console or GUI executable.")
+endif()
+if(machine EQUAL 0x14c AND magic EQUAL 0x10b)
+    set(cpu x86)
+    set(directory 120)
+elseif(machine EQUAL 0x8664 AND magic EQUAL 0x20b)
+    set(cpu x64)
+    set(directory 136)
+elseif(machine EQUAL 0xaa64 AND magic EQUAL 0x20b)
+    set(cpu arm64)
+    set(directory 136)
+else()
+    message(FATAL_ERROR "Unsupported PE machine/optional header combination (${machine}/${magic}).")
+endif()
+if(NOT WINDAOT_CPU STREQUAL "auto" AND NOT cpu STREQUAL WINDAOT_CPU)
+    message(FATAL_ERROR "PE architecture mismatch: requested ${WINDAOT_CPU}, got ${cpu}.")
+endif()
+math(EXPR end "${pe} + 24 + ${optional_size}")
+math(EXPR required "${directory} + 14 * 8 - 24")
+if(end GREATER size OR optional_size LESS required)
+    message(FATAL_ERROR "Incomplete PE data directories.")
+endif()
+math(EXPR number_offset "${directory} - 4")
+math(EXPR import_offset "${directory} + 8")
+math(EXPR delay_offset "${directory} + 13 * 8")
+read_uint(count ${number_offset} 4)
+read_uint(direct_directory ${import_offset} 4)
+read_uint(delay_directory ${delay_offset} 4)
+if(count LESS 14)
+    message(FATAL_ERROR "Cannot verify both PE import directories.")
+endif()
+
+set(os "${os_major}.${os_minor}")
+set(sub "${sub_major}.${sub_minor}")
+set(blockers "")
+if(os VERSION_GREATER WINDAOT_MIN_OS)
+    list(APPEND blockers "PE operating system version ${os}")
+endif()
+if(sub VERSION_GREATER WINDAOT_MIN_OS)
+    list(APPEND blockers "PE subsystem version ${sub}")
+endif()
+if(cpu STREQUAL "arm64" AND WINDAOT_MIN_OS VERSION_LESS 10.0)
+    list(APPEND blockers "Windows on Arm requires 10.0 or newer")
+elseif(cpu STREQUAL "x64" AND WINDAOT_MIN_OS VERSION_LESS 5.2)
+    list(APPEND blockers "Windows x64 requires 5.2 or newer")
+endif()
+
+# Documented client versions, grouped at the oldest selectable target (XP) or later.
+# The review ledger in evaluation/DeploymentWindows links each entry to Microsoft Learn.
+# An API-set DLL is a distinct contract. Its suffix does not encode a Windows release.
+function(minimum dll version)
+    foreach(symbol IN LISTS ARGN)
+        set("floor_${dll}_${symbol}" "${version}" PARENT_SCOPE)
+    endforeach()
+endfunction()
+minimum(advapi32.dll 5.1 CryptAcquireContextW CryptCreateHash CryptDestroyHash CryptDestroyKey
+    CryptExportKey CryptGenKey CryptGetDefaultProviderW CryptGetHashParam CryptGetKeyParam
+    CryptGetUserKey CryptImportKey CryptReleaseContext CryptSetHashParam CryptSetProvParam
+    CryptSignHashW RegCloseKey RegEnumKeyExW RegOpenKeyExW RegQueryValueExW)
+minimum(api-ms-win-core-synch-l1-2-0.dll 6.2 WaitOnAddress WakeByAddressAll WakeByAddressSingle)
+minimum(api-ms-win-core-version-l1-2-3.dll 10.0 GetSystemTimeAdjustmentPrecise)
+minimum(bcrypt.dll 10.0 BCryptHash)
+minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDestroyHash
+    BCryptDestroyKey BCryptExportKey BCryptFinalizeKeyPair BCryptFinishHash BCryptGenRandom
+    BCryptGenerateKeyPair BCryptGetProperty BCryptHashData BCryptImportKeyPair
+    BCryptOpenAlgorithmProvider BCryptSignHash)
+minimum(kernel32.dll 10.0 GetTempPath2W GetThreadDescription QueryInterruptTime
+    QueryInterruptTimePrecise QueryUnbiasedInterruptTimePrecise SetThreadDescription VirtualAlloc2)
+minimum(kernel32.dll 5.1 BindIoCompletionCallback CloseHandle CompareStringW CopyFileExW
+    CreateDirectoryW CreateEventW CreateFileA CreateFileMappingW CreateFileW CreateThread
+    DecodePointer DeleteCriticalSection DeleteFileW DeleteVolumeMountPointW DeviceIoControl
+    DuplicateHandle EncodePointer EnterCriticalSection EnumSystemLocalesW ExitProcess ExitThread
+    ExpandEnvironmentStringsW FindClose FindFirstFileExW FindNextFileW FlushFileBuffers
+    FlushViewOfFile FormatMessageW FreeEnvironmentStringsW FreeLibrary FreeLibraryAndExitThread
+    GetACP GetCPInfo GetCPInfoExW GetCommandLineA GetCommandLineW GetConsoleMode GetConsoleOutputCP
+    GetCurrentProcess GetCurrentProcessId GetCurrentThread GetCurrentThreadId GetEnvironmentStringsW
+    GetEnvironmentVariableA GetEnvironmentVariableW GetExitCodeThread GetFileAttributesExW
+    GetFileSizeEx GetFileType GetFullPathNameW GetLastError GetLocaleInfoW GetLongPathNameW
+    GetModuleFileNameA GetModuleFileNameW GetModuleHandleA GetModuleHandleExW GetModuleHandleW
+    GetNativeSystemInfo GetOEMCP GetOverlappedResult GetProcAddress GetProcessHeap GetStartupInfoW
+    GetStdHandle GetStringTypeW GetSystemInfo GetSystemTimeAsFileTime GetThreadContext
+    GetUserDefaultLCID GlobalAlloc GlobalMemoryStatusEx HeapAlloc HeapFree HeapQueryInformation
+    HeapReAlloc HeapSize InitializeCriticalSection InitializeSListHead IsDebuggerPresent
+    IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process LCMapStringW
+    LeaveCriticalSection LoadLibraryExA LoadLibraryExW LocalAlloc LocalFree MapViewOfFile MoveFileExW
+    MultiByteToWideChar OpenThread QueryPerformanceCounter QueryPerformanceFrequency RaiseException
+    ReadConsoleW ReadFile RemoveDirectoryW ResetEvent ResumeThread RtlCaptureContext RtlUnwind
+    SetEnvironmentVariableW SetEvent SetFilePointer SetFilePointerEx SetLastError SetStdHandle
+    SetThreadPriority SetUnhandledExceptionFilter Sleep SuspendThread SwitchToThread TerminateProcess
+    UnhandledExceptionFilter UnmapViewOfFile VerSetConditionMask VerifyVersionInfoW VirtualAlloc
+    VirtualProtect VirtualQuery WaitForMultipleObjects WaitForSingleObject WaitForSingleObjectEx
+    WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiW)
+minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo CancelThreadpoolIo
+    CloseThreadpoolIo CreateThreadpoolIo FlsAlloc FlsFree FlsGetValue FlsSetValue
+    GetDynamicTimeZoneInformation GetFileInformationByHandleEx GetFinalPathNameByHandleW
+    GetLocaleInfoEx GetTimeZoneInformationForYear GetUserDefaultLocaleName
+    GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitializeCriticalSectionEx
+    LCMapStringEx ReleaseSRWLockExclusive SetFileInformationByHandle SleepConditionVariableSRW
+    StartThreadpoolIo WakeAllConditionVariable WakeConditionVariable)
+minimum(kernel32.dll 6.1 GetCurrentProcessorNumberEx GetEnabledXStateFeatures
+    GetLogicalProcessorInformationEx QueryUnbiasedInterruptTime SetThreadErrorMode
+    TryAcquireSRWLockExclusive TryAcquireSRWLockShared)
+minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
+    GetOverlappedResultEx GetProcessInformation GetSystemTimePreciseAsFileTime RemoveDllDirectory
+    SetDefaultDllDirectories SetProcessInformation)
+minimum(kernel32.dll 6.3 DiscardVirtualMemory)
+minimum(ntdll.dll 5.1 RtlNtStatusToDosError)
+minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoUninitialize
+    CoWaitForMultipleHandles)
+minimum(user32.dll 5.1 MessageBoxA)
+
+# Major.minor cannot describe service pack or build prerequisites.
+set(note_DecodePointer "XP SP2")
+set(note_EncodePointer "XP SP2")
+set(note_IsWow64Process "XP SP2")
+set(note_GetTimeZoneInformationForYear "Vista SP1")
+set(note_GetEnabledXStateFeatures "Windows 7 SP1")
+set(note_DiscardVirtualMemory "Windows 8.1 Update")
+set(note_GetThreadDescription "a build exporting it in Kernel32 (1607 supports runtime lookup in KernelBase only)")
+set(note_SetThreadDescription "${note_GetThreadDescription}")
+set(note_GetTempPath2W "Windows 11 or Windows 10 with a supporting update")
+
+set(ENV{VSLANG} 1033)
+execute_process(COMMAND "${WINDAOT_DUMPBIN}" /nologo /imports "${image}"
+    RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE error ENCODING AUTO)
+if(NOT result STREQUAL "0")
+    message(FATAL_ERROR "Failed to inspect PE imports (${result}): ${error} ${output}")
+endif()
+# /IMPORTS prints one block per DLL. Its fixed metadata rows precede a blank
+# separator and the actual imports. Count rows so headings can be localized.
+set(direct 0)
+set(delay 0)
+set(unknown "")
+set(advisories "")
+set(state idle)
+string(REPLACE "\r" "" output "${output}")
+string(REPLACE "\n" ";" lines "${output}")
+foreach(line IN LISTS lines)
+    if(state STREQUAL "idle")
+        if(line MATCHES "^    ([^ \t].*)$")
+            string(STRIP "${CMAKE_MATCH_1}" dll)
+            string(TOLOWER "${dll}" dll)
+            set(state metadata)
+            set(rows 0)
+        endif()
+    elseif(state STREQUAL "metadata")
+        if(line MATCHES "^[ \t]*$")
+            if(rows EQUAL 4)
+                set(kind direct)
+            elseif(rows EQUAL 7)
+                set(kind delay)
+            else()
+                message(FATAL_ERROR "Unrecognized dumpbin import block for ${dll}.")
+            endif()
+            set(symbols 0)
+            set(state symbols)
+        else()
+            math(EXPR rows "${rows} + 1")
+        endif()
+    elseif(line MATCHES "^[ \t]*$")
+        if(NOT symbols)
+            message(FATAL_ERROR "No import names or ordinals were found for ${dll}.")
+        endif()
+        set(state idle)
+    else()
+        math(EXPR symbols "${symbols} + 1")
+        string(STRIP "${line}" symbol)
+        if(kind STREQUAL "delay")
+            string(REGEX REPLACE "^[0-9A-Fa-f]+[ \t]+" "" symbol "${symbol}")
+        endif()
+        string(REGEX REPLACE "^[0-9A-Fa-f]+[ \t]+" "" symbol "${symbol}")
+        math(EXPR ${kind} "${${kind}} + 1")
+        set(import "${kind} ${dll}!${symbol}")
+        set(version "${floor_${dll}_${symbol}}")
+        if(NOT version)
+            list(APPEND unknown "${import}")
+        elseif(version VERSION_GREATER WINDAOT_MIN_OS)
+            list(APPEND blockers "${import} requires Windows ${version}")
+        elseif(version VERSION_EQUAL WINDAOT_MIN_OS AND DEFINED note_${symbol})
+            list(APPEND advisories "${import} needs ${note_${symbol}}")
+        endif()
+    endif()
+endforeach()
+if(state STREQUAL "metadata" OR (state STREQUAL "symbols" AND NOT symbols))
+    message(FATAL_ERROR "Incomplete dumpbin output for ${dll}.")
+endif()
+foreach(kind IN ITEMS direct delay)
+    if((${kind}_directory AND NOT ${kind}) OR (NOT ${kind}_directory AND ${kind}))
+        message(FATAL_ERROR "dumpbin output does not match the PE ${kind} import directory.")
+    endif()
+endforeach()
+
+list(LENGTH unknown unresolved)
+message(STATUS "WindAOT PE ${cpu}, OS ${os}, subsystem ${sub}, requested ${WINDAOT_MIN_OS}, direct ${direct}, delay ${delay}, unverified ${unresolved}")
+if(unknown OR advisories)
+    set(review ${unknown} ${advisories})
+    list(JOIN review "\n  " review)
+    message(WARNING "Unverified imports or update requirements. Check these on the target Windows installation:\n  ${review}")
+endif()
+if(blockers)
+    list(JOIN blockers "\n  " blockers)
+    message(FATAL_ERROR "PE exceeds the requested Windows ${WINDAOT_MIN_OS} target:\n  ${blockers}")
+endif()

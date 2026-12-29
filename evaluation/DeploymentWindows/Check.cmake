@@ -1,0 +1,85 @@
+# Run from a Visual Studio x64 developer shell. No linked test image is executed.
+cmake_minimum_required(VERSION 3.20)
+if(NOT OUT OR EXISTS "${OUT}")
+    message(FATAL_ERROR "Pass a new scratch directory with -DOUT=<path>.")
+endif()
+get_filename_component(OUT "${OUT}" ABSOLUTE)
+file(MAKE_DIRECTORY "${OUT}")
+set(here "${CMAKE_CURRENT_LIST_DIR}")
+set(check "${here}/../../src/WindAOT/templates/CheckWindows.cmake")
+find_program(cl NAMES cl REQUIRED)
+find_program(dumpbin NAMES dumpbin REQUIRED)
+find_program(lib NAMES lib REQUIRED)
+
+# Keep the installed standalone checker and its per-function references in sync.
+file(READ "${check}" code)
+string(REGEX MATCHALL "\nminimum[(][^)]*[)]" groups "${code}")
+foreach(group IN LISTS groups)
+    string(REGEX REPLACE "^\nminimum[(](.*)[)]$" "\\1" group "${group}")
+    separate_arguments(items UNIX_COMMAND "${group}")
+    list(POP_FRONT items module version)
+    foreach(proc IN LISTS items)
+        list(APPEND declared "${module}!${proc}=${version}")
+    endforeach()
+endforeach()
+file(STRINGS "${here}/Sources.tsv" rows)
+list(POP_FRONT rows header)
+foreach(row IN LISTS rows)
+    if(NOT row MATCHES "^([^\t]+)\t([^\t]+)\t([^\t]+)\thttps://learn[.]microsoft[.]com/")
+        message(FATAL_ERROR "Invalid source row: ${row}")
+    endif()
+    list(APPEND documented "${CMAKE_MATCH_1}!${CMAKE_MATCH_2}=${CMAKE_MATCH_3}")
+endforeach()
+list(SORT declared)
+list(SORT documented)
+if(NOT declared STREQUAL documented)
+    message(FATAL_ERROR "CheckWindows.cmake differs from Sources.tsv")
+endif()
+list(LENGTH declared count)
+message(STATUS "Verified ${count} deployment table references")
+
+function(link_probe name mode)
+    execute_process(COMMAND "${cl}" /nologo /MT /O1 /GS- "/D${mode}" "/Fe${name}.exe" "/Fo${name}.obj"
+        "${here}/probe.c" /link /nologo /SUBSYSTEM:CONSOLE,6.01 ${ARGN}
+        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+endfunction()
+
+function(expect image cpu version outcome)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DWINDAOT_IMAGE=${OUT}/${image}"
+        "-DWINDAOT_MIN_OS=${version}" "-DWINDAOT_CPU=${cpu}" "-DWINDAOT_DUMPBIN=${dumpbin}"
+        -P "${check}" RESULT_VARIABLE status OUTPUT_VARIABLE log ERROR_VARIABLE errors)
+    string(REGEX REPLACE "[ \t\r\n]+" " " output "${log}${errors}")
+    if((outcome STREQUAL "pass" AND NOT status STREQUAL "0") OR
+       (outcome STREQUAL "fail" AND status STREQUAL "0"))
+        message(FATAL_ERROR "Expected ${outcome}: ${output}")
+    endif()
+    foreach(text IN LISTS ARGN)
+        string(FIND "${output}" "${text}" pos)
+        if(pos LESS 0)
+            message(FATAL_ERROR "Missing '${text}' in ${output}")
+        endif()
+    endforeach()
+    message(STATUS "PASS (${outcome} expected): ${image} / ${cpu} / ${version}")
+endfunction()
+
+link_probe(bare BARE /NODEFAULTLIB /ENTRY:main)
+expect(bare.exe x64 6.1 pass "direct 0, delay 0")
+expect(bare.exe auto 6.0 fail "PE operating system version 6.1" "PE subsystem version 6.1")
+expect(bare.exe arm64 10.0 fail "PE architecture mismatch")
+expect(bare.obj x64 6.1 fail "Invalid DOS header")
+
+link_probe(direct IMPORTS kernel32.lib bcrypt.lib synchronization.lib)
+link_probe(delayed IMPORTS kernel32.lib bcrypt.lib synchronization.lib delayimp.lib /DELAYLOAD:bcrypt.dll)
+expect(direct.exe auto 6.1 fail "direct kernel32.dll!GetSystemTimePreciseAsFileTime requires Windows 6.2"
+    "direct api-ms-win-core-synch-l1-2-0.dll!WaitOnAddress requires Windows 6.2"
+    "direct bcrypt.dll!BCryptHash requires Windows 10.0")
+expect(direct.exe x64 10.0 pass "delay 0")
+expect(delayed.exe x64 6.2 fail "delay bcrypt.dll!BCryptHash requires Windows 10.0")
+expect(delayed.exe x64 10.0 pass "delay 1")
+
+# Importing a familiar name from an unrelated DLL must not assign an OS floor.
+file(WRITE "${OUT}/private.def" "LIBRARY PrivateFixture.dll\nEXPORTS\n BCryptHash\n ByOrdinal @12 NONAME\n")
+execute_process(COMMAND "${lib}" /NOLOGO /DEF:private.def /OUT:private.lib /MACHINE:X64
+    WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+link_probe(unknown PRIVATE_IMPORTS /NODEFAULTLIB /ENTRY:main private.lib)
+expect(unknown.exe x64 6.1 pass "direct 2, delay 0, unverified 2" "privatefixture.dll!BCryptHash")

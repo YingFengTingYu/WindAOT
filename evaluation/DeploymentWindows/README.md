@@ -1,0 +1,55 @@
+# Windows deployment checks
+
+Run the small linker tests from an x64 Visual Studio developer shell in the repository
+root. Use an unused scratch directory. The tests inspect the images without running them.
+They need CMake 3.20+, MSVC and a current Windows SDK.
+
+```powershell
+cmake "-DOUT=$PWD/artifacts/windows-pe" -P evaluation/DeploymentWindows/Check.cmake
+```
+
+The fixtures cover PE32+ architecture, OS and subsystem versions, an object file,
+a program with no imports, direct imports, a delay-loaded DLL, an API set,
+an ordinal and a private DLL exporting a familiar function name. The test also checks
+the installed template's import table against [Sources.tsv](Sources.tsv) offline.
+
+To check an existing executable in PowerShell, pass whole `-D` arguments in quotes.
+Use `x86`, `x64`, `arm64` or `auto` for the target.
+
+```powershell
+cmake "-DWINDAOT_IMAGE=$PWD/app.exe" "-DWINDAOT_MIN_OS=6.1" "-DWINDAOT_CPU=x64" `
+    "-DWINDAOT_DUMPBIN=$((Get-Command dumpbin.exe).Source)" -P src/WindAOT/templates/CheckWindows.cmake
+```
+
+## Interpretation
+
+The checker reads the machine, optional header, OS version, subsystem version and
+import directory presence from the [PE headers](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format).
+It compares those directories with [DUMPBIN /IMPORTS](https://learn.microsoft.com/en-us/cpp/build/reference/imports-dumpbin).
+Known requirements above the requested version block the build for both ordinary and
+delay imports. Delay imports can affect paths that are first exercised after startup.
+
+The table matches a case-insensitive DLL name and an exact procedure name. Its target
+column records the [Windows version](https://learn.microsoft.com/en-us/windows/win32/sysinfo/operating-system-version)
+at the granularity accepted by WindAOT. APIs available at or before XP are grouped
+under 5.1. The checker warns about service packs and builds where major.minor alone
+cannot express a requirement. Examples include
+[GetEnabledXStateFeatures](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getenabledxstatefeatures)
+on Windows 7 SP1 and
+[GetTempPath2W](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w)
+on updated Windows 10 builds. Windows 10 and 11 both report 10.0.
+
+API-set suffixes identify [contracts](https://learn.microsoft.com/en-us/windows/win32/apiindex/windows-apisets).
+The table uses the documented module for each entry, including
+[WaitOnAddress](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-waitonaddress).
+A similarly named import from another module remains unverified.
+[RemoveDllDirectory](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-removedlldirectory)
+and related DLL search functions require Windows 8 for the ordinary link contract.
+Microsoft describes a separate runtime lookup path on older systems with KB2533623.
+
+Unknown imports, ordinal-only imports and unresolved version qualifications produce
+warnings. For example, Microsoft documents
+[RtlCaptureStackBackTrace](https://learn.microsoft.com/en-us/windows/win32/api/winnt/nf-winnt-rtlcapturestackbacktrace)
+for user mode in Ntdll.dll. An import from Kernel32.dll remains unverified.
+The checker covers the selected image only. Review separately shipped dependencies,
+runtime lookups, feature probes and updates on the actual deployment system.
