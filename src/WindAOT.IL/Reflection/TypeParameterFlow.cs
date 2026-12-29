@@ -22,6 +22,66 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
     internal readonly record struct Input(TMethod Caller, ReflectionSummary Summary,
         RValue Argument, AccessedMembers Declared);
 
+    // A union of independent parameter sources loses the association between
+    // arguments of a single call. Keep the original group for consumers that
+    // need to substitute several formals at once. Indices refer to the shared
+    // summary, not a copy of the arguments.
+    internal readonly record struct Call(TMethod Caller, ReflectionSummary Summary, int Start, int End)
+    {
+        public RValue Argument(int position)
+        {
+            for (int i = Start; i < End; i++)
+            {
+                var site = Summary.TypeArgumentSites[i];
+                if (site.Parameter == position && !site.MemberInput && !site.ByReference)
+                    return site.Argument;
+            }
+            return RValue.None;
+        }
+    }
+
+    private sealed class Callers
+    {
+        public readonly List<Call> Calls = new();
+        public Action<Call>? Observers;
+    }
+
+    private readonly Dictionary<TMethod, Callers> _callers = new();
+
+    private Callers CallsTo(TMethod method)
+    {
+        if (!_callers.TryGetValue(method, out var callers))
+            _callers.Add(method, callers = new());
+        return callers;
+    }
+
+    internal void ObserveCall(TMethod caller, ReflectionSummary summary, int index, TMethod exactTarget)
+    {
+        var sites = summary.TypeArgumentSites;
+        var first = sites[index];
+        bool SameCall(RTypeArgumentSite other) => other.Offset == first.Offset && other.Token == first.Token;
+        if (index > 0 && SameCall(sites[index - 1])) return;
+        int end = index;
+        bool hasValue = false;
+        do
+        {
+            if (!sites[end].MemberInput && !sites[end].ByReference) hasValue = true;
+            end++;
+        } while (end < sites.Length && SameCall(sites[end]));
+        if (!hasValue) return;
+        var call = new Call(caller, summary, index, end);
+        var slot = CallsTo(exactTarget);
+        slot.Calls.Add(call);
+        slot.Observers?.Invoke(call);
+    }
+
+    internal void WatchCalls(TMethod method, Action<Call> observer)
+    {
+        var slot = CallsTo(method);
+        slot.Observers += observer;
+        foreach (var call in slot.Calls) observer(call);
+    }
+
     private readonly Dictionary<(TMethod Method, int Position), Parameter> _parameters = new();
     private readonly Queue<Parameter> _changed = new();
     private readonly Queue<(TMethod Caller, ReflectionSummary Summary, RValue Argument, AccessedMembers Members)> _ready = new();

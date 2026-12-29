@@ -431,7 +431,9 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 返回值标注只能说明调用方可以使用哪些成员。若同一模块内的静态方法直接返回某个同类型参数，分析还会把该参数的具体类型传给调用方。例如 `static Type Select(Type ignored, Type selected) => selected` 只传递第二个参数。当前识别范围是没有异常处理的短方法，忽略填充用的 `nop` 后必须只剩 `ldarg` 和 `ret`。调用其他方法或变换参数的代码不会据此推断类型身份。
 
-`Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器按服务定义匹配可确定的服务请求。它能从 `AddSingleton`、`AddScoped`、`AddTransient`、相应的 `TryAdd` 与带键重载，以及 `ServiceDescriptor` 的构造函数和静态工厂中识别服务与实现的类型对。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
+`Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器从 [ServiceDescriptor 的类型构造函数](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceDescriptor.cs#L21-L46) 追踪服务与实现的对应关系。每次调用都保留各个 `Type` 参数的来源，经过改变参数顺序的辅助方法时仍按同一次调用配对。这也覆盖了框架自带的注册扩展方法和带键重载。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
+
+若两个参数各自由多条控制流合并而来，分析可能无法恢复它们之间的关联。参数配对只沿能确定目标方法的调用传播，遇到无法确定的虚分派或可改写的引用参数时停止。
 
 实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，继续追踪构造参数所需的服务。`ActivatorUtilities` 和 ASP.NET Core 的 `UseMiddleware` 也能为可确定的类型引入注入依赖。分析可能合并不同容器、不同键中同一服务的候选实现，也可能保留构造后未加入容器的描述符。实际键匹配、生命周期及构造函数选择仍由框架 IL 处理。运行时动态产生的类型映射仍有限制。
 

@@ -72,34 +72,64 @@ internal sealed partial class Compilation
         }
     }
 
-    // TryAdd / TryAddEnumerable receive an already assembled descriptor. Its
-    // creation site is where both type operands are still visible together.
-    // The key is an object between those operands. Leave key matching (including
-    // null and AnyKey) to the container, retaining alternatives for the same tuple.
-    private readonly record struct ServiceRegistration(int ServiceIndex, bool Keyed)
+    // All built-in type registrations eventually construct a ServiceDescriptor.
+    // Follow its two Type parameters together through the actual call sites.
+    // A constant on one side can be carried through further forwarding calls.
+    private readonly record struct RegistrationOperand(int Position, ServiceOwner? Fixed = null);
+    private readonly record struct Registration(RegistrationOperand Service, RegistrationOperand Implementation);
+    private readonly HashSet<(MethodInfo Method, Registration Binding)> _registrations = new();
+    private readonly Queue<(Registration Binding, TypeParameterFlow<MethodInfo>.Call Call)> _registrationCalls = new();
+
+    private void BindRegistration(MethodInfo method, Registration pair)
     {
-        public int ImplementationIndex => ServiceIndex + (Keyed ? 2 : 1);
+        if (pair.Service.Fixed is { } service && pair.Implementation.Fixed is { } implementation)
+        {
+            RegisterService(service, implementation);
+            return;
+        }
+        if (_registrations.Add((method, pair)))
+            _typeParameterFlow.WatchCalls(method, call => _registrationCalls.Enqueue((pair, call)));
     }
 
-    private static ServiceRegistration? RegistrationShape(MethodInfo method)
+    private void ForwardRegistration(Registration binding, TypeParameterFlow<MethodInfo>.Call call)
     {
-        if (method.Module.AssemblyName != DiAssembly) return null;
-        const string collection = DiNamespace + "ServiceCollectionServiceExtensions";
-        const string extensions = DiNamespace + "Extensions.ServiceCollectionDescriptorExtensions";
-        const string descriptor = DiNamespace + "ServiceDescriptor";
-        return (method.DeclaringClass.FullName, method.Name) switch
+        var app = new ReflectionApplication
         {
-            (collection, "AddSingleton" or "AddScoped" or "AddTransient") or
-            (extensions, "TryAddSingleton" or "TryAddScoped" or "TryAddTransient") => new(1, false),
-            (collection, "AddKeyedSingleton" or "AddKeyedScoped" or "AddKeyedTransient") or
-            (extensions, "TryAddKeyedSingleton" or "TryAddKeyedScoped" or "TryAddKeyedTransient") => new(1, true),
-            // Descriptor factories and constructors share the same Type pair,
-            // optionally separated by the service key. Ignore instance and
-            // factory operands below, which are not implementation types.
-            (descriptor, _) when method.Name == ".ctor" || method.Signature.ReturnType.Class == method.DeclaringClass
-                => new(0, method.Signature.ParameterTypes is [_, { IsObject: true }, ..]),
-            _ => null,
+            Method = call.Caller, Summary = call.Summary, Canonical = ContextIsCanonical(call.Caller.Context),
         };
+
+        List<RegistrationOperand> ResolveOperand(RegistrationOperand operand)
+        {
+            if (operand.Fixed is not null) return [operand];
+            var value = call.Argument(operand.Position);
+            var result = new List<RegistrationOperand>();
+            foreach (int position in value.TypeParameters ?? [])
+                result.Add(new(position));
+            foreach (var item in Resolve(app, value).Items)
+            {
+                if (item.Inherited) continue;
+                if (item is { Kind: REntityKind.Definition, Assembly: { } module })
+                    result.Add(new(-1, new ServiceOwner(module, item.Definition)));
+                else if (item is { Kind: REntityKind.Type, Type.Class: { } cls })
+                    result.Add(new(-1, new ServiceOwner(cls)));
+            }
+            return result;
+        }
+
+        var services = ResolveOperand(binding.Service);
+        if (services.Count == 0) return;
+        if (binding.Service == binding.Implementation)
+        {
+            foreach (var self in services) BindRegistration(call.Caller, new(self, self));
+            return;
+        }
+        var implementations = ResolveOperand(binding.Implementation);
+        // Merging two independent sets at a branch does not give us pairwise
+        // evidence. Never form a Cartesian product of unrelated registrations.
+        if (services.Count != 1 && implementations.Count != 1) return;
+        foreach (var service in services)
+            foreach (var implementation in implementations)
+                BindRegistration(call.Caller, new(service, implementation));
     }
 
     private enum ServiceUse { None, Resolve, Activate, Middleware }
@@ -156,10 +186,8 @@ internal sealed partial class Compilation
             NoteServiceUse(ServiceUse.Activate, owner);
     }
 
-    private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, int index)
+    private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, RTypeArgumentSite site)
     {
-        var sites = app.Summary.TypeArgumentSites;
-        var site = sites[index];
         var use = ServiceUseFor(method);
         if (use != ServiceUse.None)
         {
@@ -169,40 +197,22 @@ internal sealed partial class Compilation
                     _typeParameterFlow.Watch(app.Method, parameter, input => _serviceInputs.Enqueue((use, input)));
             return;
         }
-        // Skip factory and instance overloads. Pair adjacent Type operands of
-        // this one instruction, never independently collected sets of types.
-        if (RegistrationShape(method) is not { } shape || site.Parameter != shape.ServiceIndex) return;
+        if (site.Parameter != 0 || method.Module.AssemblyName != DiAssembly ||
+            method.DeclaringClass.FullName != DiNamespace + "ServiceDescriptor" || method.Name != ".ctor")
+            return;
         var parameters = method.Signature.ParameterTypes;
-        int impl = shape.ImplementationIndex;
-        if (shape.ServiceIndex == 1 && parameters.Length == impl)
-        {
-            foreach (var item in Resolve(app, site.Argument).Items)
-                if (Owner(item) is { } self) RegisterService(self, self);
-        }
-        else if (parameters.Length > impl && AttrProvider.IsSystemType(parameters[impl]) && index + 1 < sites.Length)
-        {
-            var next = sites[index + 1];
-            if (next.Parameter != impl || next.Offset != site.Offset || next.Token != site.Token) return;
-            var services = Resolve(app, site.Argument).Items;
-            var implementations = Resolve(app, next.Argument).Items;
-            if (services.Count != 1 && implementations.Count != 1) return;
-            foreach (var left in services)
-                foreach (var right in implementations)
-                    if (Owner(left) is { } service && Owner(right) is { } implementation)
-                        RegisterService(service, implementation);
-        }
-
-        static ServiceOwner? Owner(REntity item) => item switch
-        {
-            { Kind: REntityKind.Definition, Assembly: { } module, Inherited: false } => new(module, item.Definition),
-            { Kind: REntityKind.Type, Type.Class: { } cls, Inherited: false } => new(cls),
-            _ => null,
-        };
+        int impl = parameters is [_, { IsObject: true }, ..] ? 2 : 1;
+        // An instance or factory registration never describes a type to construct.
+        if (parameters.Length > impl && AttrProvider.IsSystemType(parameters[0])
+            && AttrProvider.IsSystemType(parameters[impl]))
+            BindRegistration(method, new(new(0), new(impl)));
     }
 
     private bool ApplyPendingServiceCalls()
     {
         bool changed = false;
+        while (_registrationCalls.TryDequeue(out var registration))
+            ForwardRegistration(registration.Binding, registration.Call);
         while (_serviceInputs.TryDequeue(out var forwarded))
         {
             var (use, input) = forwarded;

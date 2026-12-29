@@ -765,7 +765,8 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
         $owners = @{}
         $constructed = foreach ($row in Import-Csv "$generated/closure/types.tsv" -Delimiter ([char]9)) {
             if ($row.definition -notin 'Log`1','Writer`1','Pair`2','Report`1','Part`1',
-                'Leaf`1','Tree`1','Tag`1','Topic`1','Lease`1') { continue }
+                'Leaf`1','Tree`1','Tag`1','Topic`1','Lease`1','AliasService`1','AnotherService`1',
+                'KeyedService`1','SelfService`1') { continue }
             $owners[$row.id] = $row.owner.Replace('[ServiceActivation]', '')
             if ($row.constructed -eq '1') { $owners[$row.id] }
         }
@@ -778,7 +779,8 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             'Report`1[Lifetime]', 'Report`1[Host]', 'Part`1[Lifetime]', 'Part`1[Host]',
             'Tree`1[Red]', 'Leaf`1[Red]', 'Tag`1[Blue]', 'Topic`1[Red]', 'Lease`1[Green]',
             'Leaf`1[Created]', 'Leaf`1[Product]', 'Leaf`1[Resolved]', 'Leaf`1[Forwarded]',
-            'Leaf`1[TypedProduct]', 'Leaf`1[Selected]', 'Leaf`1[Aliased]', 'Leaf`1[Through]')
+            'Leaf`1[TypedProduct]', 'Leaf`1[Selected]', 'Leaf`1[Aliased]', 'Leaf`1[Through]',
+            'AliasService`1[Blue]', 'AnotherService`1[Red]', 'KeyedService`1[Green]', 'SelfService`1[Red]')
         if (!$constructed -or !$invoked -or (Compare-Object $expected @($constructed) -CaseSensitive) -or
             (Compare-Object $expected @($invoked) -CaseSensitive)) {
             throw "Unexpected DI constructors. Constructed $constructed. Invokable $invoked."

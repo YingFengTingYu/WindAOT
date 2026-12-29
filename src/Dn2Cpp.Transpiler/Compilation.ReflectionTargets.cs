@@ -929,8 +929,10 @@ internal sealed partial class Compilation
         bool direct = callee.Rva != 0 && (!argument.Callvirt || !callee.IsVirtual
             || (callee.Attributes & MethodAttributes.Final) != 0 || callee.DeclaringClass.IsSealed);
         _typeParameterFlow.Observe(caller, app.Summary, argument, direct ? callee : null, members);
+        if (direct)
+            _typeParameterFlow.ObserveCall(caller, app.Summary, index, callee);
         ApplyAccessedValue(app, argument.Argument, members);
-        NoteServiceTypeArgument(app, callee, index);
+        NoteServiceTypeArgument(app, callee, argument);
     }
 
     private void ApplyAccessedValue(ReflectionApplication app, RValue value, AccessedMembers members)

@@ -20,6 +20,7 @@ static class DescriptorServices
         services.TryAdd(ServiceDescriptor.KeyedSingleton(typeof(ITag<>), "tag", typeof(Tag<>)));
         services.TryAdd(ServiceDescriptor.DescribeKeyed(typeof(ITopic<>), "topic", typeof(Topic<>), ServiceLifetime.Transient));
         services.AddKeyedScoped(typeof(ILease<>), "lease", typeof(Lease<>));
+        ForwardedRegistrations.Add(services);
 
         using var provider = services.BuildServiceProvider();
         var host = provider.GetRequiredService<Host>();
@@ -31,6 +32,7 @@ static class DescriptorServices
             throw new InvalidOperationException("Wrong nested descriptor activation");
         CheckKeys(provider);
         CheckActivation(provider);
+        ForwardedRegistrations.Check(provider);
         Console.WriteLine("Descriptor services OK");
 
         // A metadata identity alone must not activate the unused tuple.
