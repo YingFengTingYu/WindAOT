@@ -760,7 +760,7 @@ internal sealed partial class MethodCompiler
             // Retained mapped bodies use the callable declaration's receiver ABI,
             // not an emitted managed struct layout.
             string receiverType = CoreIntrinsics.IsScalarNumericLeaf(callee)
-                || callee.DeclaringClass.FullName == "System.Text.StringBuilder"
+                || callee.DeclaringClass.FullName is "System.Text.StringBuilder" or "System.Threading.CancellationTokenSource"
                 || CoreIntrinsics.IsConsumingEnumerable(callee.DeclaringClass, callee.Name)
                 || CoreIntrinsics.IsTaskFactoryManagedBody(callee)
                 || CoreIntrinsics.IsManagedPlatformBody(callee)
@@ -1225,30 +1225,25 @@ internal sealed partial class MethodCompiler
         // loaded, e.g. via --auto-ref) — read the signature from whichever form, mirroring
         // StringBuilder, so the intrinsic push fires regardless of how the token resolves.
         //
-        // The timed ctors — (int millisecondsDelay) / (TimeSpan delay) — ARE CancelAfter,
-        // armed at construction, and real .NET models them as literally that (a later
-        // CancelAfter reschedules the ctor's timer rather than adding a second one), so the
-        // delay routes to the same runtime helper CancelAfter uses; dropping it would build
-        // a source that silently never cancels. .NET 8's (TimeSpan, TimeProvider) overload
-        // drops the provider — the runtime timer is the only clock dn2cpp has.
+        // A zero constructor delay is synchronous. Other delays share the
+        // reschedulable queue used by CancelAfter. An explicit TimeProvider
+        // needs CoreLib's validation and the provider's own ITimer.
         if (NewobjTypeName(handle) == "System.Threading.CancellationTokenSource"
             && handle.Kind is HandleKind.MemberReference or HandleKind.MethodDefinition)
         {
-            var ctsParams = handle.Kind == HandleKind.MemberReference
-                ? _reader.GetMemberReference((MemberReferenceHandle)handle)
-                    .DecodeMethodSignature(_c.SigProvider, _method.Context).ParameterTypes
-                : ResolveMethodDef((MethodDefinitionHandle)handle).Signature.ParameterTypes;
-            for (int i = ctsParams.Length - 1; i >= 1; i--)
-                Pop(); // TimeProvider — unmodeled
+            var ctsSig = DecodeCtorSignature(handle);
+            if (IsProviderTimerSignature(ctsSig))
+            {
+                EmitProviderSourceConstructor(allocate: true);
+                return;
+            }
+            var ctsParams = ctsSig.ParameterTypes;
+            if (ctsParams.Length > 1)
+                throw new NotSupportedException("Unexpected CancellationTokenSource constructor " + SigArgs(ctsSig));
             string ctsNew = "dn2cpp_cts_new()";
             if (ctsParams.Length >= 1)
             {
-                var delay = Pop();
-                bool span = IsTimeSpan(ctsParams[0]);
-                string ctorMs = span
-                    ? $"(int64_t)dn2cpp_timespan_total({TSVal(delay)}, 10000LL)"
-                    : $"(int64_t)({delay.Expr})";
-                ctsNew = $"dn2cpp_cts_new_after({ctorMs}, \"{(span ? "delay" : "millisecondsDelay")}\")";
+                ctsNew = $"dn2cpp_cts_new_after_ticks({CancellationInitialDelay(ctsParams[0], Pop())})";
             }
             EmitCanceledExcRegistration();
             _c.NoteIntrinsicInterfaces("System.Threading.CancellationTokenSource"); // IDisposable row

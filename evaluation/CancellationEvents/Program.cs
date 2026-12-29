@@ -13,7 +13,9 @@ static partial class Program
 
     static void Main()
     {
+        ZeroDelays();
         ResetSources();
+        CustomClocks.Run();
         var none = CancellationToken.None.WaitHandle;
         Check(none is ManualResetEvent && !none.WaitOne(0) && ReferenceEquals(none, default(CancellationToken).WaitHandle),
             "shared none");

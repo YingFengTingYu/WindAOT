@@ -518,6 +518,10 @@ ILDiet 和转译器共用 [`UnsafeAccessor` 方法签名匹配规则](https://le
 
 [`CancellationTokenSource.TryReset()`](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/CancellationTokenSource.cs) 供独占该对象且上一轮操作已结束的调用方复用。成功后旧令牌仍指向同一取消源，之前注册的回调不再接收后续取消通知。已经请求取消时返回 `false`，已释放时抛出 `ObjectDisposedException`。[`CancellationEvents`](../evaluation/CancellationEvents/Reset.cs) 覆盖系统计时器、关联令牌以及通过基类或 `IDisposable` 调用派生类的 `Dispose(bool)`。
 
+`CancellationTokenSource(TimeSpan, TimeProvider)` 沿用 CoreLib 构造函数的参数校验。自定义时钟由提供方创建 `ITimer`，后续的 `CancelAfter` 和清理会调用该计时器的 `Change` 与 `Dispose`。调用提供方代码前释放取消源内部的锁，使回调可以重入。取消源的原生布局增加了一个指针，升级时请重新导出 C++ 并重建配套运行库。
+
+零延迟构造会在返回时立即处于已取消状态。系统时钟的 `CancelAfter(0)` 把通知交给计时线程，回调可能在调用返回前开始。当前实现沿用 WindAOT 的后台计时线程，回调的线程池身份与 CoreCLR 可能不同。测试覆盖[自定义时钟与重入](../evaluation/CancellationEvents/CustomClocks.cs)、[亚毫秒截断、零延迟与重置竞争](../evaluation/CancellationEvents/ZeroDelay.cs)。
+
 `SemaphoreSlim`、`ManualResetEventSlim` 和 `CountdownEvent` 使用目标框架提供的托管类型和方法。异步等待者、信号量许可、超时与取消的顺序由原始 IL 决定。底层的 `Lock` 与 `Monitor` 即使作用在同一个对象上，也分别维护所有权和等待队列。等待后会重新取得锁并恢复递归深度。运行时的争用计数记录首次获取失败后进入等待路径的次数。
 
 `Parallel.ForEachAsync` 从 `System.Threading.Tasks.Parallel` 加载，包括同步源和异步源对应的枚举循环。自定义调度器的 `MaximumConcurrencyLevel` 通过虚调用取得。转换时需要对应的框架程序集。请保留自动引用，或显式传入依赖。

@@ -9713,6 +9713,7 @@ int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms = -1, Dn2CppCance
 // register/cancel/unregister/timer paths are serialized by an internal mutex, so any
 // thread may Cancel()/Register()/CancelAfter() concurrently without a data race.
 struct Dn2CppCancelReg;
+struct Dn2CppCtsProviderTimer;
 struct Dn2CppCancelSource : Dn2CppObject
 {
     std::atomic<int32_t> canceled; // set once, under that mutex; polls read it without
@@ -9722,6 +9723,7 @@ struct Dn2CppCancelSource : Dn2CppObject
     int64_t timerDueNs;        // its deadline (steady_clock ns since epoch); 0 = disarmed
     Dn2CppCancelReg* regs;     // LIFO list of delay-task + callback registrations
     Dn2CppObject* waitHandle;  // lazy ManualResetEvent, protected by the registration lock
+    Dn2CppCtsProviderTimer* providerTimer; // custom TimeProvider only, under the registration lock
 };
 // A CancellationToken value: just a (possibly null) pointer to its source.
 struct Dn2CppCancelToken
@@ -9740,10 +9742,12 @@ struct Dn2CppTaskFactory : Dn2CppObject
 Dn2CppTaskFactory* dn2cpp_default_task_factory(const Dn2CppTypeInfo* type);
 
 void dn2cpp_cts_init(Dn2CppCancelSource* src);
+void dn2cpp_cts_attach_timer(Dn2CppCancelSource* src, Dn2CppObject* change, Dn2CppObject* dispose);
+void dn2cpp_cts_provider_fired(Dn2CppCancelSource* src);
 Dn2CppCancelSource* dn2cpp_cts_new();
-// new CancellationTokenSource(delay): a fresh source already armed to cancel after `ms`
-// (dn2cpp_cts_cancel_after's rules, including the negative-delay contract).
-Dn2CppCancelSource* dn2cpp_cts_new_after(int64_t ms, const char* paramName);
+// The constructor recognizes an exact zero before truncating to milliseconds.
+void dn2cpp_cts_initial_delay(Dn2CppCancelSource* src, int64_t ticks, const char* paramName);
+Dn2CppCancelSource* dn2cpp_cts_new_after_ticks(int64_t ticks, const char* paramName);
 Dn2CppCancelSource* dn2cpp_cts_canceled();  // a pre-canceled source (new CancellationToken(true))
 // CancellationTokenSource.CreateLinkedTokenSource: a fresh source that cancels when ANY of
 // the given tokens does (and immediately, if one already has). Either token may be
@@ -9759,8 +9763,7 @@ Dn2CppObject* dn2cpp_cts_wait_handle(Dn2CppCancelSource* src);
 Dn2CppTask* dn2cpp_cts_cancel_async(Dn2CppCancelSource* src, const Dn2CppTypeInfo* taskType, Dn2CppTask* completed);
 // CancellationTokenSource.CancelAfter(delay): cancel `src` after `ms` milliseconds on the
 // source's timer thread — at most one exists per source, so a second CancelAfter
-// RESCHEDULES rather than arming a second cancel (real .NET's `_timer.Change`). ms == 0
-// cancels now; ms == -1 (Timeout.Infinite) disarms; ms < -1 throws
+// reschedules an existing timer. Zero queues a notification, -1 disarms and ms < -1 throws
 // ArgumentOutOfRangeException naming paramName; a null receiver throws NullReferenceException.
 void dn2cpp_cts_cancel_after(Dn2CppCancelSource* src, int64_t ms, const char* paramName);
 int32_t dn2cpp_cts_try_reset(Dn2CppCancelSource* src);

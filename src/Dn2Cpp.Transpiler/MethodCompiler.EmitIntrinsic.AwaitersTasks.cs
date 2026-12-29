@@ -495,6 +495,18 @@ internal sealed partial class MethodCompiler
             }
 
             // ---- cancellation ----
+            case ("System.Threading.CancellationTokenSource", ".ctor") when IsProviderTimerSignature(sig):
+                EmitProviderSourceConstructor(allocate: false);
+                return true;
+            case ("System.Threading.CancellationTokenSource", "InitializeWithTimer") when IsProviderTimerSignature(sig):
+            {
+                var initialize = _c.ReachIntrinsicStaticMethod("Dn2Cpp.Runtime.CancellationTimers", "Initialize",
+                    m => m.Module.AssemblyName == "Dn2Cpp.Runtime" && m.Signature.ReturnType.IsVoid
+                        && m.Signature.ParameterTypes is [{ Class.FullName: "System.Threading.CancellationTokenSource" },
+                            { Class.FullName: "System.TimeSpan" }, { Class.FullName: "System.TimeProvider" }]);
+                EmitManagedCall(initialize, isCallvirt: false);
+                return true;
+            }
             case ("System.Threading.CancellationTokenSource", ".ctor") when sig.Header.IsInstance
                 && sig.ReturnType.IsVoid && (sig.ParameterTypes.Length == 0
                     || sig.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]
@@ -507,12 +519,7 @@ internal sealed partial class MethodCompiler
                 Emit($"{source} = (Dn2CppCancelSource*)({receiver.Expr});");
                 Emit($"dn2cpp_cts_init({source});");
                 if (delay is not null)
-                {
-                    bool span = IsTimeSpan(sig.ParameterTypes[0]);
-                    string ms = span ? $"(int64_t)dn2cpp_timespan_total({TSVal(delay)}, 10000LL)"
-                        : $"(int64_t)({delay.Expr})";
-                    Emit($"dn2cpp_cts_cancel_after({source}, {ms}, \"{(span ? "delay" : "millisecondsDelay")}\");");
-                }
+                    Emit($"dn2cpp_cts_initial_delay({source}, {CancellationInitialDelay(sig.ParameterTypes[0], delay)});");
                 EmitCanceledExcRegistration();
                 _c.NoteIntrinsicInterfaces("System.Threading.CancellationTokenSource");
                 return true;

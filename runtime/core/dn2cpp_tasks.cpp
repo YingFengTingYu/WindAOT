@@ -4191,6 +4191,38 @@ void dn2cpp_cts_init(Dn2CppCancelSource* s)
     s->timerDueNs = 0;
     s->regs = nullptr;
     s->waitHandle = nullptr;
+    s->providerTimer = nullptr;
+}
+
+// The managed shim owns all ITimer interface dispatch. Storing the two closed
+// delegates together keeps the timer alive for precisely its association with
+// the source. Neither callback can run under g_cts_mtx, even during cancellation.
+struct Dn2CppCtsProviderTimer
+{
+    Dn2CppObject* change;
+    Dn2CppObject* dispose;
+};
+
+void dn2cpp_cts_attach_timer(Dn2CppCancelSource* src, Dn2CppObject* change, Dn2CppObject* dispose)
+{
+    auto* timer = static_cast<Dn2CppCtsProviderTimer*>(dn2cpp_alloc(sizeof(Dn2CppCtsProviderTimer)));
+    dn2cpp_gc_store_ref(&timer->change, change);
+    dn2cpp_gc_store_ref(&timer->dispose, dispose);
+    // CreateTimer is allowed to invoke its callback before it returns. CoreLib
+    // still stores the returned timer and releases it on a later Dispose.
+    std::lock_guard<std::mutex> lock(g_cts_mtx);
+    dn2cpp_gc_store_ref(&src->providerTimer, timer);
+}
+
+static void dn2cpp_cts_release_timer(Dn2CppCancelSource* src, std::unique_lock<std::mutex>& lock)
+{
+    if (auto* timer = src->providerTimer)
+    {
+        dn2cpp_gc_store_ref(&src->providerTimer, static_cast<Dn2CppCtsProviderTimer*>(nullptr));
+        lock.unlock();
+        dn2cpp_action_invoke(timer->dispose);
+        lock.lock();
+    }
 }
 
 Dn2CppCancelSource* dn2cpp_cts_new()
@@ -4364,7 +4396,7 @@ int32_t dn2cpp_cts_try_reset(Dn2CppCancelSource* src)
         if (src->disposed) dn2cpp_cts_throw_disposed();
         // The timer's claim corresponds to TimerQueueTimer._everQueued. A
         // successful reset must not leave a previously claimed cancel behind.
-        if (src->canceled || src->timerQueued) return 0;
+        if (src->canceled || src->timerQueued || src->providerTimer != nullptr) return 0;
         armed = src->timerDueNs != 0;
         dn2cpp_cts_deadline_locked(src, 0);
         // Match Registrations.UnregisterAll. Keep source identity on stale
@@ -4388,17 +4420,26 @@ int32_t dn2cpp_cts_try_reset(Dn2CppCancelSource* src)
 
 enum class Dn2CppCancellationStart { Disposed, Complete, Dispatch };
 
-static Dn2CppCancellationStart dn2cpp_cts_begin(Dn2CppCancelSource* src)
+static Dn2CppCancellationStart dn2cpp_cts_begin(Dn2CppCancelSource* src, bool timerCallback = false)
 {
     bool dispatch;
     {
-        std::lock_guard<std::mutex> lock(g_cts_mtx);
-        if (src->disposed) return Dn2CppCancellationStart::Disposed;
+        std::unique_lock<std::mutex> lock(g_cts_mtx);
+        if (src->disposed)
+        {
+            // CoreLib's TimerCallback calls NotifyCancellation directly. A
+            // queued callback can still set the token after source disposal.
+            if (timerCallback) src->canceled.store(1, std::memory_order_release);
+            return Dn2CppCancellationStart::Disposed;
+        }
         if (src->canceled) return Dn2CppCancellationStart::Complete;
         src->canceled.store(1, std::memory_order_release);
         dn2cpp_cts_deadline_locked(src, 0);
+        dn2cpp_cts_release_timer(src, lock);
         if (src->waitHandle != nullptr) dn2cpp_event_set(src->waitHandle);
-        dispatch = src->regs != nullptr;
+        // A custom ITimer.Dispose may have disposed the source reentrantly,
+        // before CoreLib would take ownership of its pending registrations.
+        dispatch = !src->disposed && src->regs != nullptr;
     }
     g_cts_timer_cv.notify_all();
     return dispatch ? Dn2CppCancellationStart::Dispatch : Dn2CppCancellationStart::Complete;
@@ -4503,6 +4544,13 @@ void dn2cpp_cts_cancel(Dn2CppCancelSource* src, bool throwOnFirstException)
     auto started = dn2cpp_cts_begin(src);
     if (started == Dn2CppCancellationStart::Disposed) dn2cpp_cts_throw_disposed();
     if (started == Dn2CppCancellationStart::Dispatch) dn2cpp_cts_dispatch(src, throwOnFirstException);
+}
+
+void dn2cpp_cts_provider_fired(Dn2CppCancelSource* src)
+{
+    dn2cpp_null_check(src);
+    if (dn2cpp_cts_begin(src, true) == Dn2CppCancellationStart::Dispatch)
+        dn2cpp_cts_dispatch(src, false);
 }
 
 static void dn2cpp_cts_timer_fired(Dn2CppCancelSource* src)
@@ -4915,33 +4963,34 @@ static void dn2cpp_cts_timer_thread(Dn2CppCancelSource** cell)
 // without ever cancelling; anything outside [-1, Timer.MaxSupportedTimeout] is
 // ArgumentOutOfRangeException naming `paramName`, the overload's parameter
 // ("millisecondsDelay" or "delay") — only the TimeSpan overload can exceed the ceiling, and
-// checking it is also what keeps the deadline arithmetic below inside int64. ms == 0
-// cancels here, synchronously, where real .NET posts to its timer queue and cancels a
-// moment later — a declared divergence, because the only observable difference is whether
-// the very next statement sees IsCancellationRequested, which is a race on real .NET too.
+// checking it is also what keeps the deadline arithmetic below inside int64. Zero
+// is due immediately, but callbacks still execute through the timer worker.
 void dn2cpp_cts_cancel_after(Dn2CppCancelSource* src, int64_t ms, const char* paramName)
 {
     if (ms < -1 || ms > 4294967294LL) // Timer.MaxSupportedTimeout
         dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, paramName);
     if (src == nullptr)
         dn2cpp_throw_null_reference();
+    Dn2CppCancelSource** cell = nullptr;
     {
-        std::lock_guard<std::mutex> lk(g_cts_mtx);
+        std::unique_lock<std::mutex> lk(g_cts_mtx);
         if (src->disposed)
             dn2cpp_throw(dn2cpp_exception_new(&dn2cpp_object_disposed_exception_type,
                 dn2cpp_sr_message(DN2CPP_SR_CANCELLATION_SOURCE_DISPOSED, nullptr, 0), nullptr));
-    }
-    if (ms == 0)
-    {
-        dn2cpp_cts_cancel(src);
-        return;
-    }
-    Dn2CppCancelSource** cell = nullptr;
-    {
-        std::lock_guard<std::mutex> lk(g_cts_mtx);
-        if (src->canceled || src->disposed)
+        if (src->canceled || src->timerQueued) return;
+        if (auto* timer = src->providerTimer)
+        {
+            lk.unlock();
+            dn2cpp_action_value_invoke<int64_t>(timer->change, ms);
             return;
-        dn2cpp_cts_deadline_locked(src, ms < 0 ? 0 : dn2cpp_steady_now_ns() + ms * 1000000LL);
+        }
+        int64_t deadline = 0;
+        if (ms >= 0)
+        {
+            deadline = dn2cpp_steady_now_ns() + ms * 1000000LL;
+            if (deadline == 0) deadline = 1; // zero is the disarmed sentinel
+        }
+        dn2cpp_cts_deadline_locked(src, deadline);
 #ifndef __EMSCRIPTEN__
         if (src->timerDueNs != 0 && !src->timerLive)
         {
@@ -5018,7 +5067,8 @@ void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
         return;
     Dn2CppObject* waitHandle;
     {
-        std::lock_guard<std::mutex> lk(g_cts_mtx);
+        std::unique_lock<std::mutex> lk(g_cts_mtx);
+        dn2cpp_cts_release_timer(src, lk);
         if (!src->disposed && !src->canceled)
         {
             // Cancel owns any already-detached list. Drop captured targets and
@@ -5055,10 +5105,20 @@ void dn2cpp_cts_dispose(Dn2CppCancelSource* src)
     g_cts_timer_cv.notify_all();
 }
 
-Dn2CppCancelSource* dn2cpp_cts_new_after(int64_t ms, const char* paramName)
+void dn2cpp_cts_initial_delay(Dn2CppCancelSource* src, int64_t ticks, const char* paramName)
+{
+    // InitializeWithTimer tests the original TimeSpan for equality with Zero.
+    // A nonzero sub-millisecond delay still goes through the timer queue.
+    if (ticks == 0)
+        src->canceled.store(1, std::memory_order_release);
+    else
+        dn2cpp_cts_cancel_after(src, ticks / 10000LL, paramName);
+}
+
+Dn2CppCancelSource* dn2cpp_cts_new_after_ticks(int64_t ticks, const char* paramName)
 {
     Dn2CppCancelSource* s = dn2cpp_cts_new();
-    dn2cpp_cts_cancel_after(s, ms, paramName);
+    dn2cpp_cts_initial_delay(s, ticks, paramName);
     return s;
 }
 

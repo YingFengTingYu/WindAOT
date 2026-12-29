@@ -361,6 +361,7 @@ internal static class CoreIntrinsicTypeMaps
         // itself is NOT intrinsic — it transpiles as an ordinary TextWriter subclass so
         // its vtable dispatches a spilled callvirt.
         "Dn2Cpp.Runtime.ConsoleRuntime",
+        "Dn2Cpp.Runtime.CancellationRuntime",
         "System.String",
         "System.Delegate",
         "System.Type",

@@ -144,6 +144,7 @@ internal sealed partial class MethodCompiler
         (["Dn2Cpp.Runtime.HotUpdate"], static (mc, _, n, sig) => mc.TryEmitHotUpdateIntrinsic(n, sig)),
         // Console.Error stderr-write surface.
         (["Dn2Cpp.Runtime.ConsoleRuntime"], static (mc, _, n, sig) => mc.TryEmitConsoleRuntimeIntrinsic(n, sig)),
+        (["Dn2Cpp.Runtime.CancellationRuntime"], static (mc, _, n, sig) => mc.TryEmitCancellationRuntime(n, sig)),
         // The Object-virtual Equals(object) and IComparable.CompareTo(object) of the
         // intrinsic value-type family — one arm each for all six. MUST precede their
         // per-type tables below.
