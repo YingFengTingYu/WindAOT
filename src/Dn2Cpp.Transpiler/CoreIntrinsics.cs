@@ -144,11 +144,6 @@ internal static partial class CoreIntrinsics
         // Bound at the LibraryImport WRAPPER, never at its `<LogInternal>g____PInvoke|N_0`
         // stub — that ordinal is a Roslyn artifact and moves with a CoreLib update.
         [("System.Diagnostics.Debugger", "LogInternal")] = BoundedVerdict.Silent,
-        // AppContext.GetData asks the host for a runtime property the data store does
-        // not hold. A transpiled image has no host, so "not found" is the true answer
-        // and GetData returns null, as it does when a host declines the name. Bound at
-        // the LibraryImport wrapper for the same reason as LogInternal.
-        [("System.AppContext", "TryGetHostPropertyValue")] = BoundedVerdict.Silent,
         // NativeLibrary.Load's fallback dlopen P/Invoke thunks. Supported public
         // NativeLibrary overloads are intercepted before reaching these bodies; keep an
         // unexpected CoreLib path loud because neither `Load` nor `LoadFromPath` contains

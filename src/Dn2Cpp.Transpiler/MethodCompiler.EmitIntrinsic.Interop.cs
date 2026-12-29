@@ -1040,6 +1040,21 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (CoreIntrinsics.IsCoreClrAppContextHostPropertyImport(callee))
+        {
+            // AppContext.GetData has already checked the managed store, including startup
+            // properties. Standalone AOT has no CoreCLR binder. A QCall miss leaves the
+            // caller's string handle untouched. Keep the managed marshalling IL intact.
+            var import = callee.PInvoke!;
+            _c.NoteBoundary(Method, "intrinsic", import.ModuleName, import.RawEntryPoint);
+            var handle = Pop();
+            var name = Pop();
+            Emit($"(void)({name.Expr});");
+            Emit($"(void)({handle.Expr});");
+            Push(StackKind.I4, "int32_t", "0");
+            return;
+        }
+
         if (CoreIntrinsics.IsAppContextOnProcessExit(callee))
         {
             Emit("dn2cpp_throw_platform_not_supported(\"AppContext process-exit orchestration is not supported\");");

@@ -1053,6 +1053,7 @@ internal static partial class CoreIntrinsics
             || IsVectorMagnitude(mi)
             || IsVectorValueMethod(mi)
             || IsAppContextDirectoryPrimitive(mi)
+            || IsCoreClrAppContextHostPropertyImport(mi)
             || IsAppContextOnProcessExit(mi)
             || IsRuntimeTypeHandleFunctionPointerArguments(mi)
             || IsRuntimeTypeHandleFields(mi)
@@ -2708,6 +2709,29 @@ internal static partial class CoreIntrinsics
         foreach (var handle in reader.GetTypeDefinition(method.DeclaringClass.Handle).GetMethods())
             if (IsCore(reader.GetMethodDefinition(handle))) return false;
         return true;
+    }
+
+    // Match the CoreCLR binder QCall, independently of the LibraryImport generator's stub name.
+    internal static bool IsCoreClrAppContextHostPropertyImport(MethodInfo method)
+    {
+        if (method.PInvoke is not { ModuleName: "QCall", RawEntryPoint: "AppContext_TryGetHostPropertyValue",
+                PreserveSig: true } import
+            || import.ImportAttributes != (System.Reflection.MethodImportAttributes.ExactSpelling
+                | System.Reflection.MethodImportAttributes.CharSetUnicode | System.Reflection.MethodImportAttributes.CallingConventionWinApi)
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.DeclaringClass.Module != method.Module
+            || method.DeclaringClass.FullName != "System.AppContext" || method.Rva != 0
+            || method.Attributes != (System.Reflection.MethodAttributes.Assembly | System.Reflection.MethodAttributes.Static
+                | System.Reflection.MethodAttributes.HideBySig | System.Reflection.MethodAttributes.PinvokeImpl)
+            || method.ImplAttributes != System.Reflection.MethodImplAttributes.PreserveSig)
+            return false;
+        var signature = method.Signature;
+        return signature.Header.RawValue == 0 && signature.GenericParameterCount == 0
+            && signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }
+            && signature.ParameterTypes is [
+                { Kind: TypeKind.Pointer, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UInt16 } },
+                { Kind: TypeKind.Class, Class: { FullName: "System.Runtime.CompilerServices.StringHandleOnStack",
+                    IsValueType: true, IsByRefLike: true } handle }]
+            && handle.Module == method.Module;
     }
 
     // CoreCLR shutdown orchestration is not a native process-exit registration.
