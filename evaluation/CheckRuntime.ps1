@@ -18,7 +18,7 @@ param(
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
-        'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
+        'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow',
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','FieldHandles','ExpressionMembers','ExpressionOperators','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace','DynamicConverters',
@@ -1339,6 +1339,7 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'OpenAttributes') { $modes += 'typed' }
     if ($name -eq 'MethodHandleIdentity') { $modes += 'strict' }
     if ($name -eq 'FieldHandles') { $modes += 'invalid' }
+    if ($name -eq 'RoundDigits') { $modes += 'messages' }
     if ($name -eq 'ThreadCallbacks') {
         # Only WindAOT diagnoses waits with no remaining source of progress.
         $null = Invoke-Probe "$dir/empty" $exe @('--empty') 0
@@ -1357,6 +1358,7 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'typed') { $options += '--typed' }
         if ($mode -eq 'strict') { $options += '--strict' }
         if ($mode -eq 'invalid') { $options += '--invalid' }
+        if ($mode -eq 'messages') { $options += '--messages' }
         if ($mode -eq 'foreign') { $options += '--foreign' }
         if ($mode -eq 'instances') { $options += '--instances' }
         if ($mode -eq 'alternate') { $options += $mode }

@@ -602,12 +602,9 @@ internal sealed partial class MethodCompiler
             return true;
         }
         // Round(value, int digits) and Round(value, int digits, MidpointRounding)
-        // run Math/MathF's own three-argument body: the result is the value's
-        // exact decimal expansion rounded at `digits` and converted back to
-        // binary, which CoreLib's Number routines define. The two-argument
-        // form is that body with ToEven (0). The body's own argument faults go
-        // through ThrowHelper sinks that lose the message and parameter name,
-        // so the runtime raises both first, in the body's order.
+        // run the selected CoreLib's three-argument body with ToEven as the
+        // default. Let that body choose the digit limit and validation order.
+        // Some versions skip the mode check for NaN or already integral values.
         if (name == "Round"
             && sig.ParameterTypes is [_, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }, ..]
             && (sig.ParameterTypes.Length == 2
@@ -626,7 +623,6 @@ internal sealed partial class MethodCompiler
             Emit($"{valueT} = ({fkind})({rv.Expr});");
             Emit($"{digitsT} = {Cast(dg, "int32_t")};");
             Emit($"{modeT} = {(modeArg is { } ma ? Cast(ma, "int32_t") : "0")};");
-            Emit($"dn2cpp_math_round_digits_validate({digitsT}, {modeT});");
             EmitCallResult(body, $"{DirectCallSym(body)}({valueT}, {digitsT}, ({modeCt}){modeT})");
             return true;
         }

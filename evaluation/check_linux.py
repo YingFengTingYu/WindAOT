@@ -248,6 +248,10 @@ def probe(options, name, version, runtime):
             named_waits(directory, modes)
         elif name == "ArchiveFiles":
             check_archive(directory, modes["WindAOT"], reference)
+        elif name == "RoundDigits":
+            messages = check_run(directory, "CoreCLR-messages", [*modes["CoreCLR"], "--messages"])
+            for engine in ("NativeAOT", "WindAOT"):
+                check_run(directory, engine + "-messages", [*modes[engine], "--messages"], messages)
         elif name == "LoadMessages":
             # The CoreCLR loader uses platform-specific HRESULT descriptions.
             # Require the native toolchains to agree on the full message text.
@@ -295,7 +299,7 @@ def main():
         *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
         "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
-        "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids",
+        "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
         "UnixCrypto", "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
