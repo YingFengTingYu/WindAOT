@@ -2895,6 +2895,18 @@ internal sealed partial class Compilation
                     return CoreIntrinsics.FoldCultureQuery(caller, declType, name, folded);
                 if (module.FeatureGuardValue(h) is { } guard)
                     return guard;
+                // The emitter already returns false for EventSource.IsEnabled.
+                // Prune the guarded logging call, while preserving evaluation of
+                // the receiver, its null check and all argument side effects.
+                if (name == "IsEnabled" && module.AssemblyName == "System.Private.CoreLib"
+                    && MethodDefParentTypeName(module, h) == "System.Diagnostics.Tracing.EventSource")
+                {
+                    var method = module.Reader.GetMethodDefinition(h);
+                    var sig = method.DecodeSignature(RawSignatureProvider.Instance, null);
+                    if ((method.Attributes & (MethodAttributes.Static | MethodAttributes.Virtual)) == 0
+                        && sig.GenericParameterCount == 0 && sig.ReturnType == "System.Boolean")
+                        return false;
+                }
                 // Only an exact CoreLib definition grants this capability verdict;
                 // a namesake MemberRef cannot prune code before its declaration binds.
                 if (name == "get_SystemSupportsLeapSeconds"
@@ -3251,6 +3263,8 @@ internal sealed partial class Compilation
     /// A top-level / non-registered type returns its plain FullName unchanged.</summary>
     internal string NestedIntrinsicDispatchName(ClassInfo cls)
     {
+        if (cls == AndroidConsoleLogcat)
+            return CoreIntrinsics.NestedDispatchName("Interop", cls.Name);
         try
         {
             var td = cls.Module.Reader.GetTypeDefinition(cls.Handle);

@@ -142,6 +142,7 @@ internal sealed partial class MethodCompiler
         // runs its entry method in the runtime interpreter; Load is the entry-optional
         // variant, LoadDirectory the version-ordered deployment-directory driver.
         (["Dn2Cpp.Runtime.HotUpdate"], static (mc, _, n, sig) => mc.TryEmitHotUpdateIntrinsic(n, sig)),
+        (["Interop+Logcat"], static (mc, _, n, sig) => mc.TryEmitAndroidConsoleLog(n, sig)),
         // Console.Error stderr-write surface.
         (["Dn2Cpp.Runtime.ConsoleRuntime"], static (mc, _, n, sig) => mc.TryEmitConsoleRuntimeIntrinsic(n, sig)),
         (["Dn2Cpp.Runtime.CancellationRuntime"], static (mc, _, n, sig) => mc.TryEmitCancellationRuntime(n, sig)),
@@ -410,6 +411,22 @@ internal sealed partial class MethodCompiler
             return true;
         }
         return false;
+    }
+
+    private bool TryEmitAndroidConsoleLog(string name, MethodSignature<TypeDesc> sig)
+    {
+        if (Method.DeclaringClass != Comp.AndroidConsoleStream || Method.Name != "Print"
+            || name != "AndroidLogPrint" || sig.Header.IsInstance || !sig.ReturnType.IsVoid
+            || sig.ParameterTypes is not [{ Class.Name: "LogLevel" }, { IsString: true }, { IsString: true }])
+            return false;
+
+        // CachedConsoleStream.WriteOrCache strips the final LF before Print.
+        // Both Android standard writers send this record to the same log sink.
+        var text = Pop();
+        Pop(); // tag
+        Pop(); // priority
+        Emit($"dn2cpp_console_writeline_str({Cast(text, "Dn2CppString*")});");
+        return true;
     }
 
     /// <summary>Native console operations used by the managed Stream and TextWriter shims.</summary>

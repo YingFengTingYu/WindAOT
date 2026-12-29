@@ -39,8 +39,13 @@ internal static partial class CoreIntrinsics
     internal static bool IsStreamRuntimeBody(MethodInfo m)
     {
         if (m.Module.AssemblyName != "System.Private.CoreLib" || m.DeclaringClass.Module != m.Module
-            || m.Handle.IsNil || m.Rva == 0 || m.PInvoke is not null || m.IsSynthetic
+            || m.Handle.IsNil || m.PInvoke is not null || m.IsSynthetic
             || m.Name is not ("HasOverriddenBeginEndRead" or "HasOverriddenBeginEndWrite" or "RunReadWriteTask"))
+            return false;
+        // Mono implements these two private slot queries as internal calls.
+        // They need the same Begin/End vtable comparison as CoreCLR's IL.
+        if (m.Rva == 0 && (m.Name == "RunReadWriteTask" || !m.IsPrivate
+            || m.ImplAttributes != System.Reflection.MethodImplAttributes.InternalCall))
             return false;
         var sig = m.Signature;
         if (sig.GenericParameterCount != 0)

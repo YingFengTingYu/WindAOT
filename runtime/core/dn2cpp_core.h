@@ -5632,6 +5632,7 @@ inline void dn2cpp_gc_store_ref(std::atomic<T*>* slot, T* value)
 // Reference-bearing bulk moves must use this rather than raw memmove. References moved
 // within their storage by plain stores need it recorded before the first and after the last.
 void dn2cpp_gc_memmove_refs(void* destination, const void* source, size_t bytes);
+void dn2cpp_gc_move_elements(void* destination, const void* source, size_t count, const Dn2CppTypeInfo* element);
 
 // True when `p` names memory the incremental collector may have write-protected.
 //

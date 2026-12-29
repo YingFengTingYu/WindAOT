@@ -1,0 +1,7 @@
+# Android console regression
+
+Build this project on .NET 11 and pass the DLL and its runtime configuration to WindAOT. Use the target Android implementation pack. Run without arguments. With the default console implementation, a successful native launcher run returns zero and its UTF-8 standard output matches expected.txt. Inspect the same text in the JNI console. A regular desktop process exits with code 70 because it cannot establish the Android API rules.
+
+The [Android console PAL](https://raw.githubusercontent.com/dotnet/dotnet/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Console/src/System/ConsolePal.Android.cs) uses independent UTF-16 streams for standard output and error. Both write to the same INFO log. Window width and color operations throw PlatformNotSupportedException. The .NET 11.0.1 Android CoreLib packs throw the same exception in PosixSignalRegistration.Register when adding the cancel handler. The app removes its handler after the attempt.
+
+The [managed buffer](https://raw.githubusercontent.com/dotnet/dotnet/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Console/src/System/IO/CachedConsoleStream.cs) prints through the last LF, minus that delimiter. WindAOT adds a single line break at the log-record boundary. The test checks empty lines, separate pending buffers, split UTF-16 input, writes past the 512-character stack buffer, and fragments without a trailing LF. The text hidden and unfinished stays buffered and must not appear.

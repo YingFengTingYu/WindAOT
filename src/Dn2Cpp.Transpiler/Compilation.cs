@@ -2455,6 +2455,7 @@ internal sealed partial class Compilation
         foreach (var module in Modules)
         {
             var reader = module.Reader;
+            ClassInfo? console = null;
             foreach (var tdh in reader.TypeDefinitions)
             {
                 var td = reader.GetTypeDefinition(tdh);
@@ -2498,7 +2499,7 @@ internal sealed partial class Compilation
                         ? CoreIntrinsicTypeMaps.RuntimeImplementationCppType(cls.FullName) : null);
                 if (module.AssemblyName == "System.Console" && cls.FullName == "System.Console"
                     && td.GetDeclaringType().IsNil && cls.IsAbstract && cls.IsSealed && cls.IsPublic)
-                    SelectConsoleImplementation(cls);
+                    console = cls;
                 // An intrinsic *nested* value type (e.g. System.Threading.Lock.Scope)
                 // decodes to a bare simple name, so it is matched only together with its
                 // enclosing type — keying the intrinsic map on (enclosing, name).
@@ -2533,6 +2534,9 @@ internal sealed partial class Compilation
                 module.ClassMap.Add(tdh, cls);
                 Classes.Add(cls);
             }
+            // The console bridge may refer to other types in this module.
+            if (console != null)
+                SelectConsoleImplementation(console);
         }
 
         // Disambiguate C++ identifiers that collide across modules. Two kinds of

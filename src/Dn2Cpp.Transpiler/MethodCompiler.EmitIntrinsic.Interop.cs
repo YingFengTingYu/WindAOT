@@ -1331,6 +1331,16 @@ internal sealed partial class MethodCompiler
             return;
         if (TryEmitEnvironmentRegistry(callee))
             return;
+        if (IsMonoReferenceMove(callee))
+        {
+            var element = Pop();
+            var count = Pop();
+            var src = Pop();
+            var dst = Pop();
+            Emit($"dn2cpp_gc_move_elements((void*)({dst.Expr}), (const void*)({src.Expr}), "
+                + $"(size_t)({count.Expr}), (const Dn2CppTypeInfo*)({element.Expr}));");
+            return;
+        }
         // Buffer's block moves. TryEmitBufferIntrinsic keeps its bool contract — the
         // MemberReference path calls it too and relies on the false — so the throw for an
         // unmodeled shape is this dispatcher's, not the helper's.
@@ -2417,6 +2427,24 @@ internal sealed partial class MethodCompiler
         for (int i = arity - 1; i >= 0; i--) args[i] = Pop();
         Push(StackKind.Ref, "Dn2CppString*",
             $"{fn}({string.Join(", ", args.Select(a => Cast(a, "Dn2CppString*")))})");
+    }
+
+    // Mono's fourth operand is typeof(T).TypeHandle.Value. Its count is in
+    // elements, unlike the three-argument CoreCLR primitive's byte count.
+    private static bool IsMonoReferenceMove(MethodInfo method)
+    {
+        if (method.Name != "BulkMoveWithWriteBarrier" || method.DeclaringClass.FullName != "System.Buffer"
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.DeclaringClass.Module != method.Module
+            || !method.IsPrivate || !method.IsStatic || method.Handle.IsNil || method.Rva != 0
+            || method.PInvoke is not null || method.ImplAttributes != System.Reflection.MethodImplAttributes.InternalCall)
+            return false;
+        var sig = method.Signature;
+        return sig.Header.RawValue == 0 && sig.GenericParameterCount == 0 && sig.ReturnType.IsVoid
+            && sig.ParameterTypes is [
+                { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte } },
+                { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte } },
+                { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.UIntPtr },
+                { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }];
     }
 
     // The non-generic Unsafe block operations have the cpblk/initblk stack shape.

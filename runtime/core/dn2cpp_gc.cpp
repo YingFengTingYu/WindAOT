@@ -1178,6 +1178,26 @@ void dn2cpp_gc_memmove_refs(void* destination, const void* source, size_t bytes)
     dn2cpp_gc_write_barrier_if_heap(destination);
 }
 
+// Buffer.Memmove<T> on Mono supplies a count and a type handle when T
+// contains references. Objects move as references, structs move inline.
+void dn2cpp_gc_move_elements(void* destination, const void* source, size_t count, const Dn2CppTypeInfo* element)
+{
+    if (count == 0)
+        return;
+    if (!element)
+        dn2cpp_throw_of(&dn2cpp_invalid_program_exception_type);
+    size_t stride = sizeof(Dn2CppObject*);
+    if (element->flags & DN2CPP_TF_VALUETYPE)
+    {
+        if ((element->flags & DN2CPP_TF_LAYOUT_UNKNOWN) || element->instanceSize <= 0)
+            dn2cpp_throw_platform_not_supported("Cannot move references with unknown element layout.");
+        stride = static_cast<size_t>(element->instanceSize);
+    }
+    if (count > SIZE_MAX / stride)
+        dn2cpp_throw_of(&dn2cpp_overflow_exception_type);
+    dn2cpp_gc_memmove_refs(destination, source, count * stride);
+}
+
 int dn2cpp_gc_kernel_write_unsafe(const void* p)
 {
 #ifdef DN2CPP_USE_BOEHM_GC

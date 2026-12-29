@@ -200,6 +200,7 @@ internal sealed partial class Compilation
                     ReachAttributeArgumentMethods(m);
                 if (CoreIntrinsics.BrStreamRuntime.Matches(m) && !m.IsStatic)
                 {
+                    if (m.Rva == 0) RegisterIntrinsicWrapper(m);
                     var (begin, end) = CoreIntrinsics.StreamApmSlots(m);
                     Reach(begin, addressed: true);
                     Reach(end, addressed: true);
@@ -4275,6 +4276,8 @@ internal sealed partial class Compilation
 
         if (!_compactConsole)
         {
+            if (TargetsAndroid && identity.Version.Major == 11 && SelectAndroidConsole(module))
+                return;
             foreach (var handle in reader.TypeDefinitions)
             {
                 var type = reader.GetTypeDefinition(handle);
@@ -4296,6 +4299,34 @@ internal sealed partial class Compilation
 
         // Compact mode and unrecognized platform packs use the portable UTF-8 shims.
         console.IntrinsicCppName = "Dn2CppObject*";
+    }
+
+    internal ClassInfo? AndroidConsoleStream { get; private set; }
+    private ClassInfo? AndroidConsoleLogcat { get; set; }
+
+    // Keep the Android pack's Console, ConsolePal, and CachedConsoleStream IL,
+    // including UTF-16 decoding and line buffering. Only the log sink is native.
+    private bool SelectAndroidConsole(Module module)
+    {
+        var reader = module.Reader;
+        ClassInfo? stream = null;
+        ClassInfo? sink = null;
+        foreach (var type in module.ClassMap.Values)
+        {
+            if (type.FullName == "System.LogcatStream" && reader.GetTypeDefinition(type.Handle).GetDeclaringType().IsNil)
+                stream = type;
+            if (type.Name == "Logcat" && type.IsAbstract && type.IsSealed
+                && reader.GetTypeDefinition(type.Handle).GetDeclaringType() is { IsNil: false } outer
+                && module.ClassMap.TryGetValue(outer, out var interop) && interop.FullName == "Interop"
+                && reader.GetTypeDefinition(outer).GetDeclaringType().IsNil)
+                sink = type;
+        }
+        if (stream is null || sink is null)
+            return false;
+        AndroidConsoleStream = stream;
+        AndroidConsoleLogcat = sink;
+        sink.IntrinsicCppName = "Dn2CppObject*";
+        return true;
     }
 
     internal void ReachConsoleEncoding() =>
