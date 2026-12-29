@@ -91,6 +91,29 @@ static inline Dn2CppVec<sizeof(From)> dn2cpp_isa_zero_extend(const From& x)
 }
 
 #if DN2CPP_TARGET_X64
+// Older GCC headers lack the 16- and 32-bit unaligned moves. Copy exactly
+// the source width even for byte or short pointers. MOVD clears the upper
+// lanes and the unsigned 16-bit load also clears the top half of lane zero.
+static inline __m128i dn2cpp_isa_loadu_si16(const void* source)
+{
+    uint16_t bits;
+    std::memcpy(&bits, source, sizeof(bits));
+    return _mm_cvtsi32_si128(bits);
+}
+
+static inline __m128i dn2cpp_isa_loadu_si32(const void* source)
+{
+    int32_t bits;
+    std::memcpy(&bits, source, sizeof(bits));
+    return _mm_cvtsi32_si128(bits);
+}
+
+static inline void dn2cpp_isa_storeu_si32(void* destination, __m128i value)
+{
+    int32_t bits = _mm_cvtsi128_si32(value);
+    std::memcpy(destination, &bits, sizeof(bits));
+}
+
 // A 256- or 512-bit register leaves the conversion by value, and clang rejects a
 // by-value __m256 / __m512 between functions that disagree on AVX / AVX-512 (the
 // calling convention differs), so the wide conversions carry the ISA of the

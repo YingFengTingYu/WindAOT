@@ -363,7 +363,7 @@ DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse
 DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int32_pi8(int8_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse41, "System.Runtime.Intrinsics.X86.Sse41.ConvertToVector128Int32");
-    return dn2cpp_isa_vec<16>(_mm_cvtepi8_epi32(_mm_loadu_si32(a0)));
+    return dn2cpp_isa_vec<16>(_mm_cvtepi8_epi32(dn2cpp_isa_loadu_si32(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int32_pi8(int8_t*)
@@ -389,7 +389,7 @@ DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse
 DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int32_pu8(uint8_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse41, "System.Runtime.Intrinsics.X86.Sse41.ConvertToVector128Int32");
-    return dn2cpp_isa_vec<16>(_mm_cvtepu8_epi32(_mm_loadu_si32(a0)));
+    return dn2cpp_isa_vec<16>(_mm_cvtepu8_epi32(dn2cpp_isa_loadu_si32(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int32_pu8(uint8_t*)
@@ -454,7 +454,7 @@ DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse
 DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pi16(int16_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse41, "System.Runtime.Intrinsics.X86.Sse41.ConvertToVector128Int64");
-    return dn2cpp_isa_vec<16>(_mm_cvtepi16_epi64(_mm_loadu_si32(a0)));
+    return dn2cpp_isa_vec<16>(_mm_cvtepi16_epi64(dn2cpp_isa_loadu_si32(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pi16(int16_t*)
@@ -480,7 +480,7 @@ DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse
 DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pi8(int8_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse41, "System.Runtime.Intrinsics.X86.Sse41.ConvertToVector128Int64");
-    return dn2cpp_isa_vec<16>(_mm_cvtepi8_epi64(_mm_loadu_si16(a0)));
+    return dn2cpp_isa_vec<16>(_mm_cvtepi8_epi64(dn2cpp_isa_loadu_si16(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pi8(int8_t*)
@@ -493,7 +493,7 @@ DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse
 DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pu16(uint16_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse41, "System.Runtime.Intrinsics.X86.Sse41.ConvertToVector128Int64");
-    return dn2cpp_isa_vec<16>(_mm_cvtepu16_epi64(_mm_loadu_si32(a0)));
+    return dn2cpp_isa_vec<16>(_mm_cvtepu16_epi64(dn2cpp_isa_loadu_si32(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pu16(uint16_t*)
@@ -519,7 +519,7 @@ DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse
 DN2CPP_ISA_TARGET("sse4.1") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pu8(uint8_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse41, "System.Runtime.Intrinsics.X86.Sse41.ConvertToVector128Int64");
-    return dn2cpp_isa_vec<16>(_mm_cvtepu8_epi64(_mm_loadu_si16(a0)));
+    return dn2cpp_isa_vec<16>(_mm_cvtepu8_epi64(dn2cpp_isa_loadu_si16(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse41_converttovector128int64_pu8(uint8_t*)

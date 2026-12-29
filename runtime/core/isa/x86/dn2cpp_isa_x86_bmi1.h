@@ -12,7 +12,7 @@
 DN2CPP_ISA_TARGET("bmi") DN2CPP_ISA_INLINE uint32_t dn2cpp_isa_x86_bmi1_andnot_u32_u32(uint32_t a0, uint32_t a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Bmi1, "System.Runtime.Intrinsics.X86.Bmi1.AndNot");
-    return _andn_u32(a0, a1);
+    return (~a0 & a1);
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE uint32_t dn2cpp_isa_x86_bmi1_andnot_u32_u32(uint32_t, uint32_t)

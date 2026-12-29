@@ -844,7 +844,7 @@ DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_avx2_
 DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_avx2_broadcastscalartovector128_v128f64(const Dn2CppVector128& a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx2, "System.Runtime.Intrinsics.X86.Avx2.BroadcastScalarToVector128");
-    return dn2cpp_isa_vec<16>(_mm_broadcastsd_pd(dn2cpp_isa_bits<__m128d>(a0)));
+    return dn2cpp_isa_vec<16>(_mm_movedup_pd(dn2cpp_isa_bits<__m128d>(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_avx2_broadcastscalartovector128_v128f64(const Dn2CppVector128&)
@@ -1455,7 +1455,7 @@ DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_
 DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE int32_t dn2cpp_isa_x86_avx2_converttoint32_v256i32(const Dn2CppVector256& a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx2, "System.Runtime.Intrinsics.X86.Avx2.ConvertToInt32");
-    return _mm256_cvtsi256_si32(dn2cpp_isa_bits<__m256i>(a0));
+    return _mm_cvtsi128_si32(_mm256_castsi256_si128(dn2cpp_isa_bits<__m256i>(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE int32_t dn2cpp_isa_x86_avx2_converttoint32_v256i32(const Dn2CppVector256&)
@@ -1468,7 +1468,7 @@ DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE int32_t dn2cpp_isa_x86_avx2_convertt
 DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE uint32_t dn2cpp_isa_x86_avx2_converttouint32_v256u32(const Dn2CppVector256& a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx2, "System.Runtime.Intrinsics.X86.Avx2.ConvertToUInt32");
-    return (uint32_t)_mm256_cvtsi256_si32(dn2cpp_isa_bits<__m256i>(a0));
+    return (uint32_t)_mm_cvtsi128_si32(_mm256_castsi256_si128(dn2cpp_isa_bits<__m256i>(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE uint32_t dn2cpp_isa_x86_avx2_converttouint32_v256u32(const Dn2CppVector256&)
@@ -1663,7 +1663,7 @@ DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_
 DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_converttovector256int64_pi8(int8_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx2, "System.Runtime.Intrinsics.X86.Avx2.ConvertToVector256Int64");
-    return dn2cpp_isa_vec<32>(_mm256_cvtepi8_epi64(_mm_loadu_si32(a0)));
+    return dn2cpp_isa_vec<32>(_mm256_cvtepi8_epi64(dn2cpp_isa_loadu_si32(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_converttovector256int64_pi8(int8_t*)
@@ -1702,7 +1702,7 @@ DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_
 DN2CPP_ISA_TARGET("avx2") DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_converttovector256int64_pu8(uint8_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Avx2, "System.Runtime.Intrinsics.X86.Avx2.ConvertToVector256Int64");
-    return dn2cpp_isa_vec<32>(_mm256_cvtepu8_epi64(_mm_loadu_si32(a0)));
+    return dn2cpp_isa_vec<32>(_mm256_cvtepu8_epi64(dn2cpp_isa_loadu_si32(a0)));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector256 dn2cpp_isa_x86_avx2_converttovector256int64_pu8(uint8_t*)

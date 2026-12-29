@@ -7,10 +7,10 @@ ConvertToVector128Int16(p{T}) @ref(Vector128.WidenLower(Vector128.Load($0)).AsIn
 ConvertToVector128Int32(v128{T}) @ref(Vector128.WidenLower($0).AsInt32()) = _mm_cvt{ep}_epi32($0) for T in i16,u16
 ConvertToVector128Int32(v128{T}) @ref(Vector128.WidenLower(Vector128.WidenLower($0)).AsInt32()) = _mm_cvt{ep}_epi32($0) for T in i8,u8
 ConvertToVector128Int32(p{T}) @ref(Vector128.WidenLower(Vector128.Load($0)).AsInt32()) = _mm_cvt{ep}_epi32(_mm_loadl_epi64((const __m128i*)$0)) for T in i16,u16
-ConvertToVector128Int32(p{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.Load($0))).AsInt32()) = _mm_cvt{ep}_epi32(_mm_loadu_si32($0)) for T in i8,u8
+ConvertToVector128Int32(p{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.Load($0))).AsInt32()) = _mm_cvt{ep}_epi32(dn2cpp_isa_loadu_si32($0)) for T in i8,u8
 ConvertToVector128Int64(v128{T}) @ref(Vector128.WidenLower($0).AsInt64()) = _mm_cvt{ep}_epi64($0) for T in i32,u32
 ConvertToVector128Int64(v128{T}) @ref(Vector128.WidenLower(Vector128.WidenLower($0)).AsInt64()) = _mm_cvt{ep}_epi64($0) for T in i16,u16
 ConvertToVector128Int64(v128{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.WidenLower($0))).AsInt64()) = _mm_cvt{ep}_epi64($0) for T in i8,u8
 ConvertToVector128Int64(p{T}) @ref(Vector128.WidenLower(Vector128.Load($0)).AsInt64()) = _mm_cvt{ep}_epi64(_mm_loadl_epi64((const __m128i*)$0)) for T in i32,u32
-ConvertToVector128Int64(p{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.Load($0))).AsInt64()) = _mm_cvt{ep}_epi64(_mm_loadu_si32($0)) for T in i16,u16
-ConvertToVector128Int64(p{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.WidenLower(Vector128.Load($0)))).AsInt64()) = _mm_cvt{ep}_epi64(_mm_loadu_si16($0)) for T in i8,u8
+ConvertToVector128Int64(p{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.Load($0))).AsInt64()) = _mm_cvt{ep}_epi64(dn2cpp_isa_loadu_si32($0)) for T in i16,u16
+ConvertToVector128Int64(p{T}) @ref(Vector128.WidenLower(Vector128.WidenLower(Vector128.WidenLower(Vector128.Load($0)))).AsInt64()) = _mm_cvt{ep}_epi64(dn2cpp_isa_loadu_si16($0)) for T in i8,u8

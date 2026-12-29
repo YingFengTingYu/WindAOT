@@ -1533,7 +1533,7 @@ DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse2_
 DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse2_loadscalarvector128_pi32(int32_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse2, "System.Runtime.Intrinsics.X86.Sse2.LoadScalarVector128");
-    return dn2cpp_isa_vec<16>(_mm_loadu_si32(a0));
+    return dn2cpp_isa_vec<16>(dn2cpp_isa_loadu_si32(a0));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse2_loadscalarvector128_pi32(int32_t*)
@@ -1559,7 +1559,7 @@ DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse2_
 DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse2_loadscalarvector128_pu32(uint32_t* a0)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse2, "System.Runtime.Intrinsics.X86.Sse2.LoadScalarVector128");
-    return dn2cpp_isa_vec<16>(_mm_loadu_si32(a0));
+    return dn2cpp_isa_vec<16>(dn2cpp_isa_loadu_si32(a0));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE Dn2CppVector128 dn2cpp_isa_x86_sse2_loadscalarvector128_pu32(uint32_t*)
@@ -3301,7 +3301,7 @@ DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE void dn2cpp_isa_x86_sse2_storescalar
 DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE void dn2cpp_isa_x86_sse2_storescalar_pi32_v128i32(int32_t* a0, const Dn2CppVector128& a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse2, "System.Runtime.Intrinsics.X86.Sse2.StoreScalar");
-    _mm_storeu_si32(a0, dn2cpp_isa_bits<__m128i>(a1));
+    dn2cpp_isa_storeu_si32(a0, dn2cpp_isa_bits<__m128i>(a1));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE void dn2cpp_isa_x86_sse2_storescalar_pi32_v128i32(int32_t*, const Dn2CppVector128&)
@@ -3327,7 +3327,7 @@ DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE void dn2cpp_isa_x86_sse2_storescalar
 DN2CPP_ISA_TARGET("sse2") DN2CPP_ISA_INLINE void dn2cpp_isa_x86_sse2_storescalar_pu32_v128u32(uint32_t* a0, const Dn2CppVector128& a1)
 {
     dn2cpp_isa_require(DN2CPP_ISA_X86_Sse2, "System.Runtime.Intrinsics.X86.Sse2.StoreScalar");
-    _mm_storeu_si32(a0, dn2cpp_isa_bits<__m128i>(a1));
+    dn2cpp_isa_storeu_si32(a0, dn2cpp_isa_bits<__m128i>(a1));
 }
 #else
 [[noreturn]] DN2CPP_ISA_INLINE void dn2cpp_isa_x86_sse2_storescalar_pu32_v128u32(uint32_t*, const Dn2CppVector128&)

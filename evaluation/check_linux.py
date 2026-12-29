@@ -516,7 +516,7 @@ def main():
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
         "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
-        "HttpCallback", "UnixHttpCallback", "HttpLoopback", "VectorMasks", "VectorConversions"), default=CASES)
+        "HttpCallback", "UnixHttpCallback", "HttpLoopback", "VectorMasks", "VectorConversions", "X64LaneBits"), default=CASES)
     options = parser.parse_args()
     if options.portable_http and {"UnixHttpCallback", "HttpCallback"}.intersection(options.cases):
         parser.error("Managed HTTP callbacks require framework HTTP. Use --cases HttpLoopback for portable HTTP.")
