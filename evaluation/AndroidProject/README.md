@@ -44,6 +44,28 @@ python $test check $out "$out/app/build/outputs/apk/release/app-release-unsigned
 --abis 和 --min-sdk。检查会比对各 ABI 入口程序集的哈希、目标运行包、每个打包后的 ELF
 的原生 API 级别和所有资源文件。还应在设备或模拟器中启动调试包并核对实际输出。
 
+## 验证窗口宿主
+
+按 [窗口样例](../AndroidWindow/README.md) 构建并用 --android-window 导出工程。
+下面沿用该样例的 $qa 以及本文的 $test、$tools 和 $readelf。默认检查四个 ABI 和 API 24。
+
+~~~powershell
+$out = Join-Path $qa 'project'
+python $test check-export $out
+gradle -p $out --max-workers=1 :app:assembleDebug
+python $test check $out "$out/app/build/outputs/apk/debug/app-debug.apk" --exported --tools $tools --readelf $readelf
+~~~
+
+check-export 适用于普通、SDK Activity 和窗口三种导出。它在构建前核对 windaot.json、
+Gradle、CMake 和各 ABI 的目标配置。窗口模式还会检查 ABI 版本、启动类、
+adjustResize 和声明的权限，允许权限列表为空。自定义 ABI 或最低版本时，
+两次检查都应传入与导出相同的 --abis 和 --min-sdk。
+
+APK 检查会核对打包后的权限、WindowActivity 的基类、JNI 方法签名和挂接顺序。
+每个 ABI 都应编译 AndroidWindow.cpp、链接 libandroid.so、保留 MainActivity 的
+程序入口并导出 attachWindow、publish 和 surface。窗口事件、输入和屏幕绘制仍需
+按[窗口样例的步骤](../AndroidWindow/README.md)在设备或模拟器上验证。
+
 ## 验证 SDK Activity
 
 将 $capture 指向已编译的 .NET Android SDK Activity 捕获目录，$out 指向新的输出目录。

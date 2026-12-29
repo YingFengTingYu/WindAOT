@@ -1,4 +1,4 @@
-"""Stage a small JNI fixture, then inspect an actual APK produced from that export."""
+"""Stage a JNI fixture or verify a WindAOT Android export and its packaged APK."""
 import argparse
 import hashlib
 import json
@@ -66,6 +66,17 @@ def require(condition, message):
 PAL = "libSystem.Globalization.Native.so"
 LIFECYCLE = {"onStart": 1, "onResume": 2, "onPause": 3, "onStop": 4, "onRestart": 5, "onDestroy": 6}
 BRIDGE = "Lorg/windaot/host/ActivityBridge;"
+MAIN = "Lorg/windaot/host/MainActivity;"
+WINDOW = "Lorg/windaot/host/WindowActivity;"
+WINDOW_METHODS = {"attachWindow": "(Z)I", "publish": "(IIIIIILjava/lang/String;)V",
+                  "surface": "(ILandroid/view/Surface;III)V"}
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+
+
+def launcher_name(project):
+    if "activity" in project:
+        return project["activity"]["javaClass"]
+    return "org.windaot.host.WindowActivity" if "window" in project else "org.windaot.host.MainActivity"
 
 
 def bridge_methods(activity):
@@ -77,7 +88,7 @@ def bridge_methods(activity):
     return methods
 
 
-def check_library(abi, data, readelf, exported, pal=False, activity=None):
+def check_library(abi, data, readelf, exported, pal=False, activity=None, window=None):
     require(len(data) >= 20 and data[:4] == b"\x7fELF" and data[5] == 1, f"{abi}: not a little-endian ELF")
     kind, machine = struct.unpack_from("<HH", data, 16)
     require(kind == 3 and (data[4], machine) == ARCH[abi], f"{abi}: incorrect ELF architecture")
@@ -92,16 +103,16 @@ def check_library(abi, data, readelf, exported, pal=False, activity=None):
                 f"{abi}: unexpected globalization library")
     else:
         symbols = set(re.findall(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+(\w+)", report))
-        console = "Java_org_windaot_host_MainActivity_nativeMain"
-        if activity:
-            prefix = "Java_org_windaot_host_ActivityBridge_"
-            exports = {s[len(prefix):] for s in symbols if s.startswith(prefix)}
-            expected = bridge_methods(activity).keys()
-            require(exports == expected, f"{abi}: unexpected JNI ActivityBridge export set {exports ^ expected}")
-            require(not {console, "windaot_main"} & symbols, f"{abi}: unexpected console entry point")
-        else:
-            require(console in symbols, f"{abi}: JNI entry point not exported")
-            require(not exported or "windaot_main" in symbols, f"{abi}: missing generated program entry")
+        exports = {s for s in symbols if s.startswith("Java_org_windaot_host_")}
+        expected = ({f"Java_org_windaot_host_ActivityBridge_{name}" for name in bridge_methods(activity)}
+                    if activity else {"Java_org_windaot_host_MainActivity_nativeMain"})
+        if window is not None:
+            expected.update(f"Java_org_windaot_host_WindowActivity_{name}" for name in WINDOW_METHODS)
+            require(re.search(r"\(NEEDED\)[^\n]*\[libandroid\.so\]", report),
+                    f"{abi}: window host does not link libandroid")
+        require(exports == expected, f"{abi}: unexpected JNI host exports {exports ^ expected}")
+        if exported:
+            require(("windaot_main" in symbols) == (activity is None), f"{abi}: wrong program entry point")
     require("libc++_shared.so" not in report, f"{abi}: unexpected shared C++ runtime dependency")
     if exported:
         require("[libc.so]" in report and "GLIBC_" not in report, f"{abi}: expected Bionic")
@@ -123,15 +134,45 @@ def dump_dex(dex, tools, *options):
         return subprocess.check_output([tools / "dexdump", *options, file], encoding="utf-8")
 
 
-def check_host(dex, tools):
-    text = dump_dex(dex, tools)
-    require(b"Lorg/windaot/host/MainActivity;" in dex and b"windaot_app" in dex, "Missing Java host")
-    for name, descriptor, access in [
-        ("nativeMain", "(Ljava/lang/String;[Ljava/lang/String;)I", "STATIC NATIVE"),
-        ("onOutput", "(Ljava/lang/String;)V", "PUBLIC STATIC"),
-    ]:
-        method = rf"name\s+:\s+'{name}'\s+type\s+:\s+'{re.escape(descriptor)}'\s+access\s+:[^\n]*{access}"
-        require(re.search(method, text), f"Missing Java method {name}{descriptor} with {access}")
+def dex_classes(dexes, tools):
+    # A class reference may also appear in a DEX that does not define the class.
+    classes = {}
+    bridge_dex = None
+    for dex in dexes:
+        for body in re.split(r"(?m)^Class #\d+\s+-", dump_dex(dex, tools, "-d"))[1:]:
+            name = re.search(r"Class descriptor\s+:\s+'([^']+)'", body)[1]
+            require(name not in classes, f"Duplicate DEX class {name}")
+            classes[name] = body
+            if name == BRIDGE:
+                bridge_dex = dex
+    return classes, bridge_dex
+
+
+def check_host(classes, window):
+    require(MAIN in classes and BRIDGE not in classes and '"windaot_app"' in classes[MAIN],
+            "Missing MainActivity or unexpected SDK bridge")
+    main = classes[MAIN]
+    dex_method(main, "nativeMain", "(Ljava/lang/String;[Ljava/lang/String;)I", "PRIVATE STATIC NATIVE")
+    dex_method(main, "onOutput", "(Ljava/lang/String;)V", "PUBLIC STATIC(?: DECLARED_SYNCHRONIZED)?")
+    require((WINDOW in classes) == (window is not None), "Unexpected WindowActivity selection in DEX")
+    if window is None:
+        return
+
+    body = classes[WINDOW]
+    require(re.search(rf"Superclass\s+:\s+'{MAIN}'", body), "WindowActivity must extend MainActivity")
+    for name, descriptor in WINDOW_METHODS.items():
+        dex_method(body, name, descriptor, "PRIVATE NATIVE")
+    require(body.count(" NATIVE)") == len(WINDOW_METHODS), "Unexpected WindowActivity native methods")
+    dex_method(body, "enqueue", "(IILjava/lang/String;)Z", "PRIVATE")
+    for host in (main, body):
+        dex_method(host, "programStatus", "(II)V", "PROTECTED")
+    create = dex_method(body, "onCreate", "(Landroid/os/Bundle;)V", "PROTECTED")
+    require(0 <= create.find(MAIN + ".onCreate:(Landroid/os/Bundle;)V") < create.find('"windaot_app"')
+            < create.find("Ljava/lang/System;.loadLibrary:") < create.find(WINDOW + ".attachWindow:(Z)I"),
+            "WindowActivity must start MainActivity and load the library before attaching")
+    init = dex_method(body, "<clinit>", "()V", "STATIC CONSTRUCTOR")
+    permissions = re.findall(r'const-string(?:/jumbo)? v\d+, "([^"]+)"', init)
+    require(sorted(permissions) == sorted(window["permissions"]), "DEX window permission list differs")
 
 
 def dex_method(body, name, descriptor, access):
@@ -228,19 +269,10 @@ def check_callbacks(body, activity):
                 "Expected one ActivityBridge.destroy on each onDestroy exit")
 
 
-def check_activity_dex(dexes, tools, activity):
-    # A class reference may also appear in a DEX that does not define the class.
+def check_activity_dex(classes, bridge_dex, activity):
     launcher = "L" + activity["javaClass"].replace(".", "/") + ";"
     layout = "Lorg/windaot/host/R$layout;"
-    bridge_dex = None
-    classes = {}
-    for dex in dexes:
-        for body in re.split(r"(?m)^Class #\d+\s+-", dump_dex(dex, tools, "-d"))[1:]:
-            name = re.search(r"Class descriptor\s+:\s+'([^']+)'", body)[1]
-            require(name not in classes, f"Duplicate DEX class {name}")
-            classes[name] = body
-            if name == BRIDGE:
-                bridge_dex = dex
+    require(not classes.keys() & ({WINDOW, MAIN} - {launcher}), "Unexpected executable host in SDK Activity")
     require({launcher, BRIDGE, layout} <= classes.keys() and "Lmono/MonoRuntimeProvider;" not in classes,
             "Missing SDK Activity classes or unexpected Mono runtime")
     require(re.search(r"Superclass\s+:\s+'Landroid/app/Activity;'", classes[launcher]),
@@ -291,17 +323,68 @@ def check_activity_export(main, project):
     require(sources == set(layouts.values()), "Exported layout XML differs from the SDK layout map")
 
 
-def check_activity_apk(args, apk, activity):
-    def dump(kind, *options):
-        return subprocess.check_output([args.tools / "aapt2", "dump", kind, args.apk, *options], encoding="utf-8")
+def check_window_export(main, project):
+    window = project["window"]
+    require("activity" not in project and project["minSdk"] >= 24 and isinstance(window, dict)
+            and type(window.get("abiVersion")) is int and window["abiVersion"] == 1,
+            "Expected a window v1 executable export for API 24 or later")
+    permissions = window.get("permissions")
+    require(isinstance(permissions, list)
+            and all(isinstance(p, str) and len(p) <= 255 and re.fullmatch(r"android\.permission\.[A-Z0-9_]+", p)
+                    for p in permissions)
+            and len(set(permissions)) == len(permissions), "Invalid or duplicate window permissions")
 
+    manifest = ElementTree.parse(main / "AndroidManifest.xml")
+    activities = manifest.findall("application/activity")
+    require(len(activities) == 1 and not manifest.findall("application/activity-alias")
+            and activities[0].get(ANDROID + "name") == launcher_name(project)
+            and activities[0].get(ANDROID + "exported") == "true"
+            and activities[0].get(ANDROID + "windowSoftInputMode") == "adjustResize",
+            "Incorrect WindowActivity manifest")
+    declared = [node for node in manifest.getroot() if node.tag.startswith("uses-permission")]
+    require(all(node.tag == "uses-permission" and node.attrib.keys() == {ANDROID + "name"} for node in declared)
+            and sorted(node.get(ANDROID + "name") for node in declared) == sorted(permissions),
+            "Window permissions differ from the exported manifest")
+    java = main / "java/org/windaot/host"
+    source = (java / "WindowActivity.java").read_text(encoding="utf-8")
+    require((java / "MainActivity.java").is_file()
+            and re.search(r"class\s+WindowActivity\s+extends\s+MainActivity\b", source),
+            "Missing MainActivity or incorrect WindowActivity base")
+    values = re.search(r"\bPERMISSIONS\s*=\s*\{([^}]*)\}", source)
+    require(values and sorted(json.loads("[" + values[1] + "]")) == sorted(permissions),
+            "Java window permission list differs from the export")
+
+
+def dump_apk(args, kind, *options):
+    return subprocess.check_output([args.tools / "aapt2", "dump", kind, args.apk, *options], encoding="utf-8")
+
+
+def manifest_attrs(xml, tag):
+    sections = re.findall(rf"E: {tag} [^\n]*\n((?:[ \t]+A: [^\n]*\n)*)", xml)
+    require(len(sections) == 1, f"Expected one {tag} in the APK")
+    return {name: value.partition(" (Raw: ")[0] for name, value in
+            re.findall(r":(\w+)\(0x[0-9a-f]+\)=([^\n]*)", sections[0])}
+
+
+def check_window_apk(args, project):
+    xml = dump_apk(args, "xmltree", "--file", "AndroidManifest.xml")
+    attrs = manifest_attrs(xml, "activity")
+    require(attrs.get("name") == '"' + launcher_name(project) + '"' and attrs.get("exported") == "true"
+            and "E: activity-alias " not in xml and int(attrs.get("windowSoftInputMode", "0"), 0) == 0x10,
+            "Incorrect packaged WindowActivity or adjustResize setting")
+    permissions = re.findall(r"^uses-permission: name='([^']+)'", dump_apk(args, "permissions"), re.MULTILINE)
+    require(xml.count("E: uses-permission") == len(permissions)
+            and sorted(permissions) == sorted(project["window"]["permissions"]),
+            "Packaged permissions differ from the window export")
+
+
+def check_activity_apk(args, apk, activity):
     main = args.project / "app/src/main"
     source = ElementTree.parse(main / "AndroidManifest.xml")
-    android = "{http://schemas.android.com/apk/res/android}"
-    permissions = sorted(e.attrib[android + "name"] for e in source.findall("uses-permission"))
-    packaged = sorted(re.findall(r"uses-permission[^:]*: name='([^']+)'", dump("permissions")))
+    permissions = sorted(e.attrib[ANDROID + "name"] for e in source.findall("uses-permission"))
+    packaged = sorted(re.findall(r"uses-permission[^:]*: name='([^']+)'", dump_apk(args, "permissions")))
     require(packaged == permissions, "Packaged permissions differ from the exported manifest")
-    table = dump("resources")
+    table = dump_apk(args, "resources")
     resources = {name: uid for uid, name in re.findall(r"resource (0x[0-9a-f]{8}) (\w+/\w+)", table)}
     linked = {name[7:]: uid for name, uid in resources.items() if name.startswith("layout/")}
     require(linked.keys() == set(activity["layouts"].values()), "Unexpected packaged layout names")
@@ -310,33 +393,64 @@ def check_activity_apk(args, apk, activity):
                 f"Missing packaged layout XML for {name}")
     require("res/raw/windaot_arguments.json" not in apk.namelist(), "Unexpected console arguments")
 
-    xml = dump("xmltree", "--file", "AndroidManifest.xml")
+    xml = dump_apk(args, "xmltree", "--file", "AndroidManifest.xml")
     require("mono.MonoRuntimeProvider" not in xml, "Unexpected Mono runtime provider")
     # Compare resource references by the ID from this APK, including separate
     # launcher and application labels. The application ID may be overridden.
     for element in (source.getroot(), source.find("application"), source.find("application/activity")):
-        sections = re.findall(rf"E: {element.tag} [^\n]*\n((?:[ \t]+A: [^\n]*\n)*)", xml)
-        require(len(sections) == 1, f"Expected one {element.tag} in the APK")
-        attrs = dict(re.findall(r":(\w+)\(0x[0-9a-f]+\)=([^\n]*)", sections[0]))
+        attrs = manifest_attrs(xml, element.tag)
         for key, value in element.attrib.items():
-            name = key.removeprefix(android)
+            name = key.removeprefix(ANDROID)
             if value.startswith("@"):
                 value = "@" + resources[value[1:]]
             elif name in ("name", "versionName", "label"):
                 value = '"' + value + '"'
-            require(attrs.get(name, "").partition(" (Raw: ")[0] == value, f"Wrong {element.tag} {name}")
+            require(attrs.get(name) == value, f"Wrong {element.tag} {name}")
         if element.tag == "application":
             extract = attrs.get("extractNativeLibs") == "true"
     return {**activity, "linkedLayouts": linked, "permissions": permissions, "extractNativeLibs": extract}
+
+
+def check_host_cmake(native, arch, window):
+    text = (native / "CMakeLists.txt").read_text(encoding="utf-8")
+    require('set(_platform "android")' in text and f'set(_arch "{arch}")' in text
+            and f'set(_abi "{native.name}")' in text, f"{native.name}: incorrect CMake target")
+    require((native / "AndroidHost.cpp").is_file()
+            and re.search(r'target_sources\(program PRIVATE "[^"]*/AndroidHost\.cpp"\)', text),
+            f"{native.name}: missing Android host")
+    require((native / "AndroidWindow.cpp").is_file() == window,
+            f"{native.name}: unexpected AndroidWindow.cpp selection")
+    # Older console and SDK exports have no window block. New exports keep
+    # both the source and the android link dependency inside the same guard.
+    block = re.search(r'if\("(ON|OFF)" STREQUAL "ON"\)\s+'
+                      r'target_sources\(program PRIVATE "[^"]*/AndroidWindow\.cpp"\)(.*?)endif\(\)', text, re.DOTALL)
+    if window or "AndroidWindow.cpp" in text:
+        require(block and (block[1] == "ON") == window
+                and "target_link_libraries(program PRIVATE android)" in block[2],
+                f"{native.name}: incorrect CMake window selection or android link")
 
 
 def exported_project(args, abis):
     project = json.loads((args.project / "windaot.json").read_text(encoding="utf-8"))
     require(project["platform"] == "android" and project["minSdk"] == args.min_sdk,
             "Unexpected project platform or minSdk")
-    require([t["targetProfile"]["abi"] for t in project["targets"]] == abis, "Unexpected ABI selection")
-    if "activity" in project:
-        check_activity_export(args.project / "app/src/main", project)
+    require(len(set(abis)) == len(abis) and [t["targetProfile"]["abi"] for t in project["targets"]] == abis,
+            "Unexpected ABI selection")
+    selection = ",".join(abis)
+    cmake = (args.project / "CMakeLists.txt").read_text(encoding="utf-8")
+    gradle = (args.project / "app/build.gradle").read_text(encoding="utf-8")
+    require(f'exported_abis "{selection}"' in cmake and f"abiFilters.addAll('{selection}'.split(',')" in gradle,
+            "Gradle or CMake ABI selection differs from the export")
+    main = args.project / "app/src/main"
+    if "window" in project:
+        check_window_export(main, project)
+    elif "activity" in project:
+        check_activity_export(main, project)
+    else:
+        activities = ElementTree.parse(main / "AndroidManifest.xml").findall("application/activity")
+        require(not (main / "java/org/windaot/host/WindowActivity.java").exists()
+                and len(activities) == 1 and activities[0].get(ANDROID + "name") == launcher_name(project),
+                "Unexpected launcher in console export")
     rid_arch = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "x86": "x86", "x86_64": "x64"}
     pals = {}
     for abi, target in zip(abis, project["targets"]):
@@ -344,7 +458,12 @@ def exported_project(args, abis):
         require(abi in ARCH and target["manifest"] == manifest, f"{abi}: bad ABI manifest")
         member = json.loads((args.project / manifest).read_text(encoding="utf-8"))
         profile = target["targetProfile"]
-        require(profile == member["targetProfile"] and int(profile["minOS"]) == args.min_sdk,
+        arch = "arm32" if abi == "armeabi-v7a" else rid_arch[abi]
+        check_host_cmake(args.project / "native" / abi, arch, "window" in project)
+        require(target["platform"] == member["platform"] == "android" and target["target"] == member["target"] == arch
+                and profile == member["targetProfile"] and int(profile["minOS"]) == args.min_sdk
+                and profile["pointerBits"] == ARCH[abi][0] * 32 and profile["byteOrder"] == "little"
+                and member["standard"] == "c++11",
                 f"{abi}: inconsistent profile")
         rid = "android-" + rid_arch[abi]
         require(profile["runtimeIdentifier"] == rid and member["runtimePack"]["rid"] == rid,
@@ -373,14 +492,21 @@ def exported_project(args, abis):
     return project, assets, pals
 
 
+def check_export(args):
+    abis = args.abis.split(",")
+    project, _, _ = exported_project(args, abis)
+    print(json.dumps({"launcher": launcher_name(project), "abis": abis, "minSdk": args.min_sdk,
+                      "inputSha256": project["inputSha256"], "window": project.get("window")}, indent=2))
+
+
 def check(args):
     abis = args.abis.split(",")
     project, assets, pals = exported_project(args, abis) if args.exported else (
         {"applicationId": APP_ID, "app": LABEL, "targetSdk": 36}, ASSETS, {})
     activity = project.get("activity")
-    badging = subprocess.check_output(
-        [args.tools / "aapt2", "dump", "badging", args.apk], encoding="utf-8")
-    launcher = activity["javaClass"] if activity else "org.windaot.host.MainActivity"
+    window = project.get("window")
+    badging = dump_apk(args, "badging")
+    launcher = launcher_name(project)
     for item in [f"package: name='{project['applicationId']}'", f"minSdkVersion:'{args.min_sdk}'",
                  f"targetSdkVersion:'{project['targetSdk']}'", f"launchable-activity: name='{launcher}'"]:
         require(item in badging, f"Missing manifest entry {item}")
@@ -396,13 +522,14 @@ def check(args):
         require(files == expected, f"Unexpected libraries {files ^ expected}")
         # D8 may split the launcher, bridge and R classes in a debug build.
         dexes = (apk.read(name) for name in apk.namelist() if re.fullmatch(r"classes(?:[2-9]|[1-9]\d+)?\.dex", name))
+        classes, bridge_dex = dex_classes(dexes, args.tools)
         if activity:
             activity = check_activity_apk(args, apk, activity)
-            check_activity_dex(dexes, args.tools, activity)
+            check_activity_dex(classes, bridge_dex, activity)
         else:
-            hosts = [dex for dex in dexes if b"Lorg/windaot/host/MainActivity;" in dex and b"windaot_app" in dex]
-            require(len(hosts) == 1, "Expected one DEX containing the Java host")
-            check_host(hosts[0], args.tools)
+            if window is not None:
+                check_window_apk(args, project)
+            check_host(classes, window)
             if "arguments" in project:
                 args_resource = json.loads(apk.read("res/raw/windaot_arguments.json"))
                 require(args_resource == project["arguments"] and all(isinstance(v, str) for v in args_resource),
@@ -425,7 +552,7 @@ def check(args):
             require(apk.read(packed[name]) == data, f"Incorrect asset {name}")
         for abi in abis:
             name = f"lib/{abi}/libwindaot_app.so"
-            library = check_library(abi, apk.read(name), args.readelf, args.exported, activity=activity)
+            library = check_library(abi, apk.read(name), args.readelf, args.exported, activity=activity, window=window)
             require(library["nativeApi"] == args.min_sdk, f"{abi}: native API differs from manifest")
             library["stored"] = apk.getinfo(name).compress_type == zipfile.ZIP_STORED
             require(allow_compression or library["stored"], f"{abi}: compressed library without extraction")
@@ -441,22 +568,42 @@ def check(args):
                 require(PAL not in library["needed"], f"{abi}: missing PAL dependency")
             libraries[abi] = library
 
-    targets = {}
-    for path in (args.project / "app/.cxx").rglob("compile_commands.json"):
-        for entry in json.loads(path.read_text(encoding="utf-8")):
-            src = Path(entry["file"])
-            if src.name != ("generated.cpp" if args.exported else "fixture.cpp"):
-                continue
-            require("-std=c++11" in entry["command"], f"{src}: expected C++11")
-            match = re.search(r"--target=(\S+android(?:eabi)?(\d+))\b", entry["command"])
-            require(match and int(match[2]) == args.min_sdk, f"{src}: compiler API differs from manifest")
-            targets[src.parent.parent.name if args.exported else src.parent.name] = match[1]
-    require(targets.keys() == libraries.keys(), f"Unexpected compiled ABIs {targets}")
+    targets = compiled_targets(args, abis, window is not None)
     result = {"sha256": hashlib.sha256(args.apk.read_bytes()).hexdigest(), "minSdk": args.min_sdk,
               "targets": targets, "libraries": libraries, "assets": sorted(assets)}
     if activity:
         result["activity"] = activity
+    if window is not None:
+        result["window"] = window
     print(json.dumps(result, indent=2))
+
+
+def compiled_targets(args, abis, window):
+    sources = {"generated/generated.cpp", "AndroidHost.cpp"} if args.exported else {"fixture.cpp"}
+    if window:
+        sources.add("AndroidWindow.cpp")
+    arches = {"arm64-v8a": "aarch64", "armeabi-v7a": "armv7", "x86": "i686", "x86_64": "x86_64"}
+    targets = {}
+    native = args.project.resolve() / "native"
+    for path in (args.project / "app/.cxx").rglob("compile_commands.json"):
+        abi = path.parent.name
+        inputs = set()
+        for entry in json.loads(path.read_text(encoding="utf-8")):
+            src = Path(entry["file"])
+            if src.name not in {"generated.cpp", "AndroidHost.cpp", "AndroidWindow.cpp", "fixture.cpp"}:
+                continue
+            require(abi in abis and src.is_relative_to(native / abi),
+                    f"{src}: wrong ABI source directory for {path}")
+            inputs.add(src.relative_to(native / abi).as_posix())
+            command = entry["command"]
+            require(re.findall(r"-std=(\S+)", command)[-1:] == ["c++11"], f"{src}: expected C++11")
+            match = re.search(r"--target=(\S+android(?:eabi)?(\d+))\b", command)
+            require(match and int(match[2]) == args.min_sdk and match[1].startswith(arches[abi] + "-"),
+                    f"{src}: compiler target differs from manifest")
+            require(targets.setdefault(abi, match[1]) == match[1], f"{src}: conflicting compiler targets")
+        require(inputs == sources, f"{path}: unexpected compiled sources {inputs ^ sources}")
+    require(targets.keys() == set(abis), f"Unexpected compiled ABIs {targets}")
+    return targets
 
 
 def main():
@@ -464,11 +611,13 @@ def main():
     commands = parser.add_subparsers(required=True)
     prepare = commands.add_parser("stage")
     prepare.set_defaults(action=stage)
+    export = commands.add_parser("check-export", help="Check generated files before the Gradle build")
+    export.set_defaults(action=check_export)
     inspect = commands.add_parser("check")
     inspect.set_defaults(action=check)
     inspect.add_argument("--exported", action="store_true",
                          help="Verify a WindAOT --android-project export instead of the JNI fixture")
-    for command in (prepare, inspect):
+    for command in (prepare, export, inspect):
         command.add_argument("project", type=Path)
         command.add_argument("--min-sdk", default=24, type=int)
         command.add_argument("--abis", default=",".join(ARCH))

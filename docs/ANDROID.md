@@ -1,0 +1,88 @@
+# 从 .NET 11 导出 Android 工程
+
+WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。转换器在 Windows 或 Linux 主机上运行。它为每个 Android ABI 分别读取目标框架实现，生成 C++11，再由 Gradle 调用 NDK 编译。Android 设备上无需安装 .NET。
+
+## 选择入口
+
+| 输入 | 选项 | 运行方式 |
+| --- | --- | --- |
+| 有 `Main` 的普通程序集 | `--android-project` | 在工作线程运行一次，Activity 显示控制台输出和退出状态 |
+| 需要持续绘制和输入的普通程序集 | 再加 `--android-window` | 同一个工作线程读取事件、提交 RGBA 画面、操作输入法和请求权限 |
+| 已用 .NET Android SDK 构建的受支持 Activity | `--android-activity` 指定[捕获目录](../evaluation/AndroidActivity/README.md) | 使用原始 IL、资源和已核对的生命周期绑定 |
+
+窗口宿主与 SDK Activity 是两个互斥的入口。窗口宿主不要求引用 Mono.Android。SDK 导入目前只覆盖[已列出的类型和方法](../evaluation/AndroidActivity/README.md)，未提供完整的 .NET for Android 绑定。
+
+## 选用目标和工具链
+
+普通的 AnyCPU 应用可用同一组 DLL 一次导出四个 ABI。带特定架构约束的 SDK 输入应选择对应架构。每个 ABI 都需要本机已安装的 .NET 11.0 实现包。
+
+| ABI | RID | 首选包名 |
+| --- | --- | --- |
+| armeabi-v7a | android-arm | Microsoft.NETCore.App.Runtime.android-arm |
+| arm64-v8a | android-arm64 | Microsoft.NETCore.App.Runtime.android-arm64 |
+| x86 | android-x86 | Microsoft.NETCore.App.Runtime.Mono.android-x86 |
+| x86_64 | android-x64 | Microsoft.NETCore.App.Runtime.android-x64 |
+
+转换器在 .NET packs 及 NuGet 包目录中查找稳定的 11.0 补丁版本。对支持 CoreCLR 的目标，未找到时再查找同一 RID 的 Mono 实现包。单 ABI 导出可用 `--runtime-pack` 指定包含 `runtimes/` 的版本目录。目标程序集、原生库与清单须来自同一套安装。具体选择记录在 `windaot.json` 的 `targets` 中。
+
+导出后按工程的 `BUILD.md` 安装对应 SDK、NDK、Gradle 和 JDK。默认使用 Gradle 9.3.1、Android Gradle 插件 9.1.1、SDK 36、NDK 27.3.13750724。三个版本参数各有不同用途。
+
+| 选项 | 用途 |
+| --- | --- |
+| `--min-os` | 同时指定 minSdk 和 NDK 原生 API 级别，默认 24。低于目标包原生依赖的最低 API 时导出失败。 |
+| `--target-sdk` | 指定应用采用的 Android 行为规则，必须在最低和编译 API 之间。 |
+| `--compile-sdk` | 指定 Java 编译和资源处理用的 Android SDK。窗口模式至少 30，运行时最低 API 24。 |
+
+历史 ABI `armeabi`、`mips`、`mips64` 采用[独立实验](../evaluation/AndroidHistorical/README.md)。官方 .NET 11 实现包和现代 NDK 无法直接用于这些目标。动态加载与 QEMU 用户态回归的范围见实验记录。
+
+## 导出和运行窗口样例
+
+下面的 PowerShell 命令在源码根目录执行。将 `$tool` 指向包含此功能的转换器。首次只测一台设备时可在导出行末加 `--abi x86_64`，也可以按实际设备选择其他 ABI。
+
+~~~powershell
+$dir = Join-Path $env:TEMP ("window-" + [Guid]::NewGuid().ToString("N"))
+dotnet build evaluation/AndroidWindow/AndroidWindow.csproj -c Release --artifacts-path "$dir/managed"
+if ($LASTEXITCODE) { throw "Build failed" }
+$app = "$dir/managed/bin/AndroidWindow/release/AndroidWindow.dll"
+& $tool $app --android-window --abi x86_64 --check --android-permission android.permission.INTERNET
+if ($LASTEXITCODE) { throw "Check failed" }
+& $tool $app --android-project "$dir/project" --android-window --application-id org.example.window --android-permission android.permission.INTERNET
+if ($LASTEXITCODE) { throw "Export failed" }
+gradle -p "$dir/project" --max-workers=1 :app:assembleDebug
+~~~
+
+在 Android Studio 中打开 `$dir/project`，或在隔离测试设备上运行生成的调试 APK。按[窗口样例](../evaluation/AndroidWindow/README.md)完成点击、文本编辑、切到后台、恢复和重建。最后看控制台中的结果与退出码。`--check` 只验证一次转换，实际打包需执行 Gradle，并可用 [APK 检查器](../evaluation/AndroidProject/README.md)核对 DEX、清单、资源和各 ABI 的 ELF。
+
+## 通过 MSBuild 导出
+
+在可执行项目中导入工具包的 `WindAOT.targets`。下面的例子使用 `WindAOTToolDir` 指定工具包路径，`WindAOTAndroidProject` 指定一个新的工程目录。普通 Build 只生成程序集。在 `WindAOT` 目标上启用窗口模式，并为每项权限添加一个条目。
+
+~~~xml
+<PropertyGroup>
+  <WindAOTAndroidWindow>true</WindAOTAndroidWindow>
+  <WindAOTMinOS>24</WindAOTMinOS>
+  <WindAOTAbi>arm64-v8a,x86_64</WindAOTAbi>
+</PropertyGroup>
+<ItemGroup>
+  <WindAOTAndroidPermission Include="android.permission.INTERNET" />
+</ItemGroup>
+<Import Project="$(WindAOTToolDir)/WindAOT.targets" />
+~~~
+
+~~~powershell
+dotnet msbuild MyApp.csproj -restore -t:WindAOT -p:Configuration=Release "-p:WindAOTToolDir=$toolDir" "-p:WindAOTAndroidProject=$output"
+~~~
+
+可用 `WindAOTCompileSdk`、`WindAOTTargetSdk`、`WindAOTNdkVersion` 和 `WindAOTApplicationId` 覆盖工程默认值。未设 `WindAOTAndroidWindow` 时沿用普通的控制台入口。窗口权限项仅在窗口模式下有效。
+
+## 编写窗口应用
+
+在程序中引用 [WindAOT.Android](../src/WindAOT.Android/README.md)。这是一小组托管封装，随应用转译。每个生命周期事件都带有进程内的 Activity 编号。收到 `SurfaceAvailable` 时记录该窗口的代次和尺寸，用于提交画面。进入后台时暂停绘制，表面丢失后等待下一次可用事件。旋转时系统可能销毁旧 Activity，原有 Main 仍在运行，不能将旧编号的输入或请求结果交给新窗口。
+
+- `Poll` 等待或非阻塞读取单个事件。文本、选区和组合区间按 UTF-16 码元计数。文本空间不足时可按报告的长度重读同一个事件。队列最多保留 256 项，连续的同指触摸移动可以合并，丢失事件时报告 `Overflow`。
+- `Present` 同步复制一帧与当前表面宽高完全匹配的 RGBA8888 像素。调用返回后可以复用输入数组。尺寸、行跨度和容量都按目标位宽检查。
+- `Send` 将输入法、权限或结束窗口的请求投递到 UI 线程。投递成功只表示已入队。按请求号和窗口编号匹配结果，窗口销毁时终止等待。申请权限前应先查询，并由用户操作触发真正需要的申请。
+
+每个 Android 平台权限都要用 `--android-permission android.permission.NAME` 显式声明一次。导出器将同一份列表写入清单和宿主，未列出的请求不会触发系统对话框。普通参数用 `--android-argument` 逐个传给 Main。使用 `--content` 打包的数据会在进程启动时按原相对路径复制到应用私有目录，存档请使用单独的文件名。
+
+接口层另有[签名与选项检查](../evaluation/AndroidWindowAbi/README.md)、[JNI 线程与异常回归](../evaluation/AndroidWindowBridge/README.md)以及[引用生命周期探针](../evaluation/AndroidJni/Android/README.md)。桌面探针用于复现竞态。软键盘、系统窗口和实际权限行为仍需在 Android 上验证。
