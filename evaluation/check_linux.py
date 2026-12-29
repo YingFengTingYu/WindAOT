@@ -292,7 +292,8 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
-        *PROBE_REFERENCES, "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
+        *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
+        "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "ThreadCallbacks", "TypeGuids",
         "UnixCrypto"), default=CASES)
     options = parser.parse_args()

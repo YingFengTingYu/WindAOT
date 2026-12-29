@@ -423,6 +423,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 当 `Expression.Call` 接受能静态确定的 `MethodInfo` 时，编译器保留该目标的可调用入口，包括经方法参数转发的情况。只查询成员名时仍可只保留元数据。动态产生的成员身份需要单独验证反射根。
 
+表达式库有时会把 `Type.GetMethod` 的结果缓存在字段中，稍后才通过解释器调用。[官方裁剪器](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tools/illink/src/ILLink.Shared/TrimAnalysis/HandleCallAction.cs#L1643-L1651)在查找时就标记匹配的方法。对于通常直接内联的运行库方法，WindAOT 在声明类型、名称、绑定标志和参数类型都已知时，为匹配的重载保留可调用入口。[ExpressionOperators](../evaluation/ExpressionOperators/Program.cs) 检查缓存的运算符、闭包中变化的值、空字符串引用和错误的重载请求。
+
 `InterpreterDelegates` 覆盖值类型复制、可空值、无返回值、引用写回、带 `out` 的字典查询、异常传播和纯查询的保留边界，`PropertyExpressions` 验证属性变化和泛型访问器。还可以在下文给出的 `CheckRuntime.ps1` 命令中指定 `-Cases ReactiveAutoRefresh`，该用例需要还原 DynamicData 9.5.0 与 System.Reactive 7.0.0，验证数据绑定的添加、筛选、排序、移除和取消订阅。
 
 ### 依赖注入

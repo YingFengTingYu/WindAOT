@@ -656,7 +656,8 @@ internal sealed partial class Compilation
             names = LookupNames(Operand(app, site, api.Name), out runtimeName);
         int? memberTypes = api.Op == ReflectionOp.GetMember && api.MemberTypes >= 0
             ? MemberTypesMask(Operand(app, site, api.MemberTypes)) : null;
-        var flagSet = api.Flags >= 0 ? FlagAlternatives(Operand(app, site, api.Flags), api.DefaultFlags, out _)
+        bool flagsKnown = true;
+        var flagSet = api.Flags >= 0 ? FlagAlternatives(Operand(app, site, api.Flags), api.DefaultFlags, out flagsKnown)
             : new List<int> { api.DefaultFlags };
         if (kind == LookupMemberKind.NestedType)
             foreach (var e in owners.Items)
@@ -674,7 +675,11 @@ internal sealed partial class Compilation
         {
             RResolved? types = lookupTypes;
             List<TypeDesc[]>? exactTuples = null;
-            if (api.Op == ReflectionOp.GetMethod && api.Types >= 0 && IsRuntimePrimitiveMethodOwner(cls)
+            // A precisely selected MethodInfo can escape through a cache before Invoke.
+            // Intrinsic calls normally inline, so give only this overload a callable body.
+            bool intrinsic = flagsKnown && names is { Count: > 0 }
+                && (CoreIntrinsics.IsIntrinsicType(cls.FullName) || IntrinsicOwnerKey(cls) is not null);
+            if (api.Op == ReflectionOp.GetMethod && api.Types >= 0 && (intrinsic || IsRuntimePrimitiveMethodOwner(cls))
                 && (api.Arity < 0 || SingleInt(Operand(app, site, api.Arity)) == 0))
             {
                 types = Operand(app, site, api.Types);
@@ -691,13 +696,18 @@ internal sealed partial class Compilation
                         if (exactTuples is not null)
                             foreach (var member in members)
                                 if (member.Method is { } method && method.DeclaringClass == cls
-                                    && exactTuples.Any(tuple => ExactRuntimePrimitiveParameters(method, tuple)))
-                                    _reflectionTypedRuntimePrimitiveRows.Add(method);
+                                    && exactTuples.Any(tuple => ExactRuntimeParameters(method, tuple)))
+                                {
+                                    if (intrinsic && ListsIntrinsicCallableRow(method))
+                                        InvokeTarget(method);
+                                    else if (!intrinsic)
+                                        _reflectionTypedRuntimePrimitiveRows.Add(method);
+                                }
                     }
         }
     }
 
-    private static bool ExactRuntimePrimitiveParameters(MethodInfo method, TypeDesc[] types)
+    private static bool ExactRuntimeParameters(MethodInfo method, TypeDesc[] types)
     {
         var parameters = method.Signature.ParameterTypes;
         if (parameters.Length != types.Length)
