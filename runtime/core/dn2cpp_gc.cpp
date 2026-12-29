@@ -89,6 +89,9 @@ bool g_pause_accounting_supported = true;
 // Written at the pause start, read at its end. Collection callbacks never
 // overlap, so the timestamp needs no atomic storage.
 std::chrono::steady_clock::time_point g_stop_world_at;
+#if defined(GC_THREADS) && ATOMIC_LLONG_LOCK_FREE != 2
+std::chrono::steady_clock::time_point g_resume_world_at;
+#endif
 
 void GC_CALLBACK dn2cpp_gc_event(GC_EventType ev)
 {
@@ -108,11 +111,25 @@ void GC_CALLBACK dn2cpp_gc_event(GC_EventType ev)
         g_stop_world_at = std::chrono::steady_clock::now();
         return;
     }
+#if defined(GC_THREADS) && ATOMIC_LLONG_LOCK_FREE != 2
+    // A suspended reader can hold a libatomic mutex. Keep the measured
+    // interval but publish the statistics only after the mutators resume.
+    if (ev == end)
+    {
+        g_resume_world_at = std::chrono::steady_clock::now();
+        return;
+    }
+    if (ev != GC_EVENT_POST_START_WORLD)
+        return;
+    const auto resume = g_resume_world_at;
+#else
     if (ev != end)
         return;
+    const auto resume = std::chrono::steady_clock::now();
+#endif
 
     auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                  std::chrono::steady_clock::now() - g_stop_world_at).count();
+                  resume - g_stop_world_at).count();
     if (ns < 0)
         ns = 0;
     unsigned long long u = static_cast<unsigned long long>(ns);
