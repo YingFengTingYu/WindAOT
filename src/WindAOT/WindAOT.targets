@@ -1,6 +1,39 @@
 <Project>
+  <!-- Add one unambiguous implementation directory to assembly lookup. Never
+       pass targeting-pack reference assemblies or entire frameworks as roots. -->
+  <Target Name="_WindAOTResolveFramework" Condition="'$(MSBuildRuntimeType)' == 'Core' and '$(TargetFramework)' == 'net11.0'
+          and ('$(WindAOTTarget)' == '' or '$(WindAOTTarget)' == 'auto' or '$(WindAOTTarget)' == 'x64')
+          and ('$(PlatformTarget)' == '' or '$(PlatformTarget)' == 'AnyCPU' or '$(PlatformTarget)' == 'x64') and '$(Prefer32Bit)' != 'true'">
+    <PropertyGroup>
+      <_WindAOTHostRid>$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)</_WindAOTHostRid>
+      <_WindAOTHostVersion>$([System.Environment]::Version)</_WindAOTHostVersion>
+    </PropertyGroup>
+    <ItemGroup Condition="('$(_WindAOTHostRid)' == 'linux-x64' or '$(_WindAOTHostRid)' == 'win-x64')
+                         and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == '$(_WindAOTHostRid)')
+                         and ('$(RuntimeFrameworkVersion)' == '' or '$(RuntimeFrameworkVersion)' == '$(_WindAOTHostVersion)')">
+      <_WindAOTShared Include="@(RuntimeFramework)" Exclude="Microsoft.NETCore.App" />
+    </ItemGroup>
+    <ItemGroup Condition="'@(_WindAOTShared->Count())' == '1' and
+                          ('@(_WindAOTShared->'%(Version)')' == '$(_WindAOTHostVersion)' or
+                           ('@(_WindAOTShared->'%(Version)')' == '11.0.0' and '$(RollForward)' == ''))">
+      <_WindAOTAsset Include="@(RuntimePackAsset)" Condition="'%(RuntimePackAsset.AssetType)' == 'runtime' and '%(RuntimePackAsset.Extension)' == '.dll'
+                     and '%(RuntimePackAsset.NuGetPackageId)' == '@(_WindAOTShared).Runtime.$(_WindAOTHostRid)'
+                     and '%(RuntimePackAsset.RuntimeIdentifier)' == '$(_WindAOTHostRid)' and '%(RuntimePackAsset.NuGetPackageVersion)' == '$(_WindAOTHostVersion)'" />
+      <_WindAOTDir Include="@(_WindAOTAsset->'%(RootDir)%(Directory).')" />
+      <!-- For framework-dependent apps, the declared 11.0.0 is a minimum. Require the
+           SDK host and selected targeting pack to agree on an installed patch. -->
+      <_WindAOTDir Include="$(NetCoreRoot)shared/%(TargetingPack.RuntimeFrameworkName)/$(_WindAOTHostVersion)"
+                   Condition="'@(_WindAOTDir)' == '' and '@(ResolvedRuntimePack)' == '' and '$(SelfContained)' != 'true' and '$(NetCoreRoot)' != ''
+                   and '%(TargetingPack.RuntimeFrameworkName)' == '@(_WindAOTShared)' and '%(TargetingPack.NuGetPackageVersion)' == '$(_WindAOTHostVersion)'
+                   and Exists('$(NetCoreRoot)shared/%(TargetingPack.RuntimeFrameworkName)/$(_WindAOTHostVersion)/%(TargetingPack.RuntimeFrameworkName).deps.json')" />
+    </ItemGroup>
+    <PropertyGroup Condition="'@(_WindAOTDir->Distinct()->Count())' == '1' and Exists('@(_WindAOTDir->Distinct())')">
+      <_WindAOTReference>@(_WindAOTDir->Distinct())</_WindAOTReference>
+    </PropertyGroup>
+  </Target>
+
   <!-- Opt in with /t:WindAOT. A normal Build only compiles the managed project. -->
-  <Target Name="WindAOT" DependsOnTargets="Build">
+  <Target Name="WindAOT" DependsOnTargets="Build;_WindAOTResolveFramework">
     <Error Condition="'$(WindAOTOutput)' == ''"
            Text="Set WindAOTOutput to a new C++ project directory." />
     <Error Condition="'$(TargetPath)' == '' or !Exists('$(TargetPath)')"
@@ -29,6 +62,8 @@
       <_WindAOTOptions Condition="'$(InvariantGlobalization)' != ''">--invariant-globalization $(InvariantGlobalization)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(PredefinedCulturesOnly)' != ''">$(_WindAOTOptions) --predefined-cultures-only $(PredefinedCulturesOnly)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTTarget)' != ''">$(_WindAOTOptions) --target $(WindAOTTarget)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(_WindAOTReference)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --reference &quot;%_WIND_REFERENCE%&quot;</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(_WindAOTReference)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) --reference &quot;$_WIND_REFERENCE&quot;</_WindAOTOptions>
       <!-- Use the managed tool when both it and an executable are present. -->
       <_WindAOTPrefix Condition="$(_WindAOTManaged) and $(_WindAOTWindows)">&quot;%_WIND_HOST%&quot;</_WindAOTPrefix>
       <_WindAOTPrefix Condition="$(_WindAOTManaged) and !$(_WindAOTWindows)">&quot;$_WIND_HOST&quot;</_WindAOTPrefix>
@@ -42,7 +77,7 @@
            Text="WindAOTOutput must be a valid Windows directory path." />
     <Message Importance="high" Text="WindAOT $(TargetPath) InvariantGlobalization=$(InvariantGlobalization) PredefinedCulturesOnly=$(PredefinedCulturesOnly)" />
     <Exec Command="$(_WindAOTCommand) $(_WindAOTOptions)"
-          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(_WindAOTTool);_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination)"
+          EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(_WindAOTTool);_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination);_WIND_REFERENCE=$(_WindAOTReference)"
           WorkingDirectory="$(MSBuildProjectDirectory)" />
   </Target>
 </Project>

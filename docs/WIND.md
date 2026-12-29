@@ -35,6 +35,14 @@ pwsh -NoProfile -File artifacts/MyApp/Build.ps1 -Arch x64 -Jobs 2
 
 Windows GUI 子系统、图标、版本等从输入程序集中读取。程序内资源和文件系统上的内容是两条单独的路径。默认采用转换工具对应的框架。应用引用 .NET 10 时会使用工具对应的 .NET 11 实现，依赖版本差异应做对照。目标机上的程序直接执行原生代码。用反射动态生成机器码、运行时安装插件、热更新等能力需要单独评估。
 
+### 共享框架引用
+
+使用 `dotnet msbuild -t:WindAOT` 导出 `net11.0` 项目时，工具可以查找 `FrameworkReference` 指定的额外共享框架，例如 `Microsoft.AspNetCore.App`。它优先使用 SDK 已解析的运行时包。依赖本机共享框架的项目还可使用与 SDK 宿主和目标包补丁版本一致的已安装实现。导出时按程序集引用加载依赖，避免整包引入。
+
+当前自动查找支持 Windows 和 Linux x64 上的 `auto` 或本机 x64 目标，且除 `Microsoft.NETCore.App` 外只有一个共享框架。显式交叉目标、版本冲突或存在多个候选目录时，工具不会自动添加宿主目录。直接转换 DLL 时可用 `-r` 指定实际实现目录，例如 `dotnet/shared/Microsoft.AspNetCore.App/11.0.1`。用于编译的 `.Ref` 包缺少运行所需的方法体。
+
+可用 `python -B evaluation/check_framework_reference.py --tool artifacts/tool/windaot.dll --out artifacts/framework-check --build-native` 验证 [配置热重载](../evaluation/ConfigReload/Program.cs)。脚本核对 CoreCLR 实际选择的程序集与导出清单，检查显式交叉目标，编译并运行三次。省略 `--build-native` 可只验证导出。
+
 ### 控制台与裁剪选项
 
 Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文本。继承 UTF‑8 控制台和以无窗口模式启动的进程可能获得不同的代码页。要固定日志文件的字节格式，应用可以使用显式编码的写入器，示例见 [ConsoleEncoding](../evaluation/ConsoleEncoding/README.md)。
