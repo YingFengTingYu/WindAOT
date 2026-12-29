@@ -15,6 +15,14 @@ android {
         ignoreAssetsPattern = ''
     }
 
+    // Keep the framework's prebuilt globalization PAL byte-identical to
+    // the target pack validated by the exporter and CMake.
+    packaging {
+        jniLibs {
+            keepDebugSymbols.add('**/libSystem.Globalization.Native.so')
+        }
+    }
+
     defaultConfig {
         applicationId = '@APPLICATION_ID@'
         minSdk = @MIN_SDK@

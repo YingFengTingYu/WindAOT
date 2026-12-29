@@ -10,6 +10,7 @@
 #include "dn2cpp_core.h"
 #ifndef DN2CPP_INVARIANT_GLOBALIZATION
 #include "platform/dn2cpp_icu_locale.h"
+#include "dn2cpp_android_globalization.h"
 #endif
 
 #include <cstdint>
@@ -782,6 +783,14 @@ Dn2CppCaseLocale caseLocale(const Dn2CppString* name)
 #else
     if (name == nullptr || name->length == 0)
         return Dn2CppCaseLocale::Root;
+#ifdef DN2CPP_ANDROID_ICU
+    // TextInfo.Icu.NeedsTurkishCasing tests the actual sort, which may be
+    // tailored differently even for cultures with the same language tag.
+    int32_t comparison;
+    if (dn2cpp_icu_locale::compare(name->chars, name->length, u"\u0131", 1, u"I", 1, 1,
+                                   comparison) == dn2cpp_icu_locale::Status::ok)
+        return comparison == 0 ? Dn2CppCaseLocale::Turkic : Dn2CppCaseLocale::Named;
+#endif
     if (name->length == 2 || (name->length > 2 && name->chars[2] == u'-'))
     {
         char16_t first = name->chars[0] | 0x20;
@@ -793,6 +802,24 @@ Dn2CppCaseLocale caseLocale(const Dn2CppString* name)
 #endif
 }
 
+#ifdef DN2CPP_ANDROID_ICU
+void caseChars(const char16_t* source, char16_t* destination, int32_t length,
+               bool upper, Dn2CppCaseLocale locale)
+{
+    dn2cpp_android_load_icu();
+    auto change = locale == Dn2CppCaseLocale::Root ? GlobalizationNative_ChangeCaseInvariant :
+                  locale == Dn2CppCaseLocale::Turkic ? GlobalizationNative_ChangeCaseTurkish :
+                  GlobalizationNative_ChangeCase;
+    change(source, length, destination, length, upper);
+}
+
+char16_t caseChar(char16_t c, bool upper, Dn2CppCaseLocale locale)
+{
+    char16_t result;
+    caseChars(&c, &result, 1, upper, locale);
+    return result;
+}
+#else
 char16_t caseChar(char16_t c, bool upper, Dn2CppCaseLocale locale)
 {
     if (locale != Dn2CppCaseLocale::Root)
@@ -826,6 +853,7 @@ void caseChars(const char16_t* source, char16_t* destination, int32_t length,
             destination[i] = caseChar(c, upper, locale);
     }
 }
+#endif
 } // namespace
 
 char16_t dn2cpp_char_case_culture(char16_t c, int32_t toUpper, Dn2CppString* name)

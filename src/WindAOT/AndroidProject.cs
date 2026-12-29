@@ -150,6 +150,8 @@ internal sealed class AndroidProject
         string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
         using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         files.AddRuntime(runtime, options.InvariantGlobalization, Assets);
+        if (!options.InvariantGlobalization)
+            files.AddPackNotices(inputs.Select(input => input.Framework!), Assets);
         foreach (string entry in options.Content)
             files.Add(entry, Assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));
         files.Add(stage, "");

@@ -9307,9 +9307,10 @@ internal sealed partial class CppEmitter
             // One C++11 local static for the whole image. The Unix CoreLib
             // settings initializer would terminate the process on a missing ICU.
             sb.AppendLine("#if defined(DN2CPP_HAS_GLOBALIZATION_PAL)");
-            sb.AppendLine("extern \"C\" int32_t GlobalizationNative_LoadICU();");
+            string loader = _c.TargetsAndroid ? "dn2cpp_android_load_icu" : "GlobalizationNative_LoadICU";
+            sb.AppendLine($"extern \"C\" int32_t {loader}();");
             sb.AppendLine("inline bool dn2cpp_calendar_icu_available() {");
-            sb.AppendLine("    static const bool available = GlobalizationNative_LoadICU() != 0;");
+            sb.AppendLine($"    static const bool available = {loader}() != 0;");
             sb.AppendLine("    return available;");
             sb.AppendLine("}");
             sb.AppendLine("#else");
@@ -9332,7 +9333,9 @@ internal sealed partial class CppEmitter
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
             decls[alias] = _c.IsOptionalCalendarImport(m)
-                ? EmitCalendarImport(pinv, alias, ret, ps)
+                ? Compilation.IsAndroidIcuLoader(m)
+                    ? $"inline {ret} {alias}() {{ return dn2cpp_calendar_icu_available() ? 1 : 0; }}"
+                    : EmitCalendarImport(pinv, alias, ret, ps)
                 : EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");

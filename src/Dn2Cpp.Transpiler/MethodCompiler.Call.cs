@@ -590,6 +590,7 @@ internal sealed partial class MethodCompiler
                     || CoreIntrinsics.IsPrimitiveElementHelper(callee)
                     || CoreIntrinsics.IsStringNullTerminatedLength(callee)
                     || CoreIntrinsics.IsStringOrdinalHashBody(callee)
+                    || CoreIntrinsics.IsStringNormalizationBody(callee)
                     || CoreIntrinsics.IsSearchValuesShuffle(callee)
                     || CoreIntrinsics.IsWaitHandleRawWaitWrapper(callee)
                     || CoreIntrinsics.IsCancellationInvoke(callee)
@@ -976,6 +977,11 @@ internal sealed partial class MethodCompiler
                 if (_c.TryResolveTextInfoCasingReference(_module, (MemberReferenceHandle)handle, _method.Context) is { } textCasing)
                 {
                     EmitManagedCall(textCasing, isCallvirt);
+                    return;
+                }
+                if (_c.TryResolveStringNormalization(_module, (MemberReferenceHandle)handle, _method.Context) is { } normalization)
+                {
+                    EmitManagedCall(normalization, isCallvirt);
                     return;
                 }
                 if (_c.TryResolveNullableTypeQuery(_module, (MemberReferenceHandle)handle, _method.Context) is { } query)

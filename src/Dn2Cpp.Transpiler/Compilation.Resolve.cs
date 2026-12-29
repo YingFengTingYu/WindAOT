@@ -177,6 +177,7 @@ internal sealed partial class Compilation
                     || CoreIntrinsics.IsPrimitiveElementHelper(mi)
                     || CoreIntrinsics.IsStringNullTerminatedLength(mi)
                     || CoreIntrinsics.IsStringOrdinalHashBody(mi)
+                    || CoreIntrinsics.IsStringNormalizationBody(mi)
                     || CoreIntrinsics.IsSearchValuesShuffle(mi)
                     || CoreIntrinsics.IsWaitHandleRawWaitWrapper(mi)
                     || CoreIntrinsics.IsCancellationInvoke(mi)
@@ -537,6 +538,8 @@ internal sealed partial class Compilation
                 }
                 if (TryResolveTextInfoCasingReference(module, (MemberReferenceHandle)handle, ctx) is { } textCasing)
                     return textCasing;
+                if (TryResolveStringNormalization(module, (MemberReferenceHandle)handle, ctx) is { } normalization)
+                    return normalization;
                 if (CoreIntrinsics.IsDateTimeCultureMemberName(mrParent, mrName)
                     && (mr.Parent.Kind == HandleKind.TypeDefinition
                         || mr.Parent.Kind == HandleKind.TypeReference
@@ -2391,6 +2394,7 @@ internal sealed partial class Compilation
             if (CoreIntrinsics.IsWaitHandleTimeoutConversion(helper)) return helper;
         }
         if (TryResolveTextInfoCasingReference(module, handle, callerCtx) is { } textCasing) return textCasing;
+        if (TryResolveStringNormalization(module, handle, callerCtx) is { } normalization) return normalization;
         if (CoreIntrinsics.IsDateTimeCultureMemberName(full, reader.GetString(mr.Name))
             && (mr.Parent.Kind == HandleKind.TypeDefinition
                 || ResolveTypeRef(module, (TypeReferenceHandle)mr.Parent)?.Class is not null))

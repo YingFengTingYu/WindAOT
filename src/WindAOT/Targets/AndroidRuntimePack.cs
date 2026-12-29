@@ -23,6 +23,18 @@ internal sealed class AndroidRuntimePack
     internal string FrameworkDirectory { get; }
     internal IReadOnlyDictionary<string, string> Assemblies => _assemblies;
     internal IReadOnlyList<string> NativeLibraries => _native;
+    internal string GlobalizationLibrary { get; }
+    internal string GlobalizationHash => _hashes[GlobalizationLibrary];
+
+    internal IEnumerable<string> NativeNotices()
+    {
+        foreach (string name in new[] { "LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT" })
+        {
+            string path = Path.Combine(Root, name);
+            CheckPath(path);
+            yield return path;
+        }
+    }
 
     internal static AndroidRuntimePack Resolve(string rid, int minApi, string? explicitPack)
     {
@@ -163,7 +175,8 @@ internal sealed class AndroidRuntimePack
             || File.Exists(Path.Combine(Flavor == "Mono" ? FrameworkDirectory : native, CoreLib)))
             throw new InvalidDataException("The managed files do not match the Android runtime catalogue.");
 
-        _native = [Path.Combine(native, "libSystem.Native.so"), Path.Combine(native, "libSystem.Globalization.Native.so")];
+        GlobalizationLibrary = Path.Combine(native, "libSystem.Globalization.Native.so");
+        _native = [Path.Combine(native, "libSystem.Native.so"), GlobalizationLibrary];
         foreach (string file in _native)
         {
             string name = Path.GetFileName(file);

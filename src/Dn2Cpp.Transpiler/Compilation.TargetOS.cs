@@ -23,8 +23,9 @@ internal sealed partial class Compilation
     internal bool InvariantGlobalization { get; }
     internal bool PredefinedCulturesOnly { get; }
     internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";
-    internal bool UseLinuxDateData { get; private set; }
-    internal bool UseNamedDateData => UseWindowsDateData || UseLinuxDateData;
+    internal bool UseIcuDateData { get; private set; }
+    internal bool UseAndroidIcu => TargetsAndroid && UseIcuDateData;
+    internal bool UseNamedDateData => UseWindowsDateData || UseIcuDateData;
     internal bool NeedsCalendarIcuProbe { get; set; }
     internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
@@ -45,13 +46,13 @@ internal sealed partial class Compilation
             return;
         var reader = module.Reader;
         // A Windows CoreLib supplied to a cross export does not have the Unix
-        // calendar imports, even when the requested target OS is Linux.
-        if (TargetsLinux && !InvariantGlobalization)
+        // calendar imports, even when the requested target is Unix.
+        if (UsesUnixPal && !InvariantGlobalization)
             for (int i = 1; i <= reader.GetTableRowCount(TableIndex.ModuleRef); ++i)
                 if (reader.StringComparer.Equals(reader.GetModuleReference(SRME.ModuleReferenceHandle(i)).Name,
                         "libSystem.Globalization.Native"))
                 {
-                    UseLinuxDateData = true;
+                    UseIcuDateData = true;
                     break;
                 }
         foreach (var owner in reader.TypeDefinitions)

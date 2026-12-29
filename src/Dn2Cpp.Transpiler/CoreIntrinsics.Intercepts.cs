@@ -4024,6 +4024,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsPrimitiveElementHelper),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsStringNullTerminatedLength),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsStringOrdinalHashBody),
+        new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsStringNormalizationBody),
         new(CallableBody.RealBody, extra: IsStringComparerBridge),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsSearchValuesShuffle),
         new(CallableBody.RealBody, opaque: OpaqueRow.Listed, extra: IsWaitHandleRawWaitWrapper),

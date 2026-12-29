@@ -10,6 +10,10 @@
 #ifndef DN2CPP_INVARIANT_GLOBALIZATION
 #include "platform/dn2cpp_locale_id.h"
 #include "platform/dn2cpp_icu_locale.h"
+#include "dn2cpp_android_globalization.h"
+#if (defined(__linux__) && !defined(__ANDROID__)) || defined(DN2CPP_ANDROID_ICU)
+#define DN2CPP_UNIX_CULTURE_DATA 1
+#endif
 #endif
 
 #include <algorithm>
@@ -414,7 +418,7 @@ struct Dn2CppCultureNumericData
 
 #if defined(_WIN32)
 #include "dn2cpp_culture_numbering_windows.inc"
-#elif defined(__linux__) && !defined(__ANDROID__)
+#elif defined(DN2CPP_UNIX_CULTURE_DATA)
 #include "dn2cpp_culture_numbering_linux.inc"
 #else
 #include "dn2cpp_culture_numbering.inc"
@@ -508,7 +512,7 @@ static void dn2cpp_culture_sort_variants(std::u16string& name,
 {
     Dn2CppLocaleVariantState parsed = dn2cpp_locale_sort_variants(&name[0], name.size());
     name.resize(parsed.length);
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(DN2CPP_UNIX_CULTURE_DATA)
     // Restore private-use casing only after a valid BCP47 prefix was parsed;
     // legacy identifiers and sort suffixes retain their normalized casing.
     if (privateUseTail != nullptr && parsed.baseEnd != 0)
@@ -533,7 +537,7 @@ static std::u16string dn2cpp_culture_legacy_base(std::u16string name)
     for (size_t i = 0; i + 2 < name.size(); i++)
         if (name[i] == u'-' && name[i + 2] == u'-')
         {
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(DN2CPP_UNIX_CULTURE_DATA)
             // The Linux reference retries the complete legacy identifier.
             for (size_t j = i + 1; j < name.size(); j++)
                 if (name[j] >= u'a' && name[j] <= u'z')
@@ -790,7 +794,7 @@ static Dn2CppString* dn2cpp_culture_normalize_name(Dn2CppString* name,
         start = end + 1;
         part++;
     }
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#if defined(_WIN32) || defined(DN2CPP_UNIX_CULTURE_DATA)
     std::u16string legacy(normalized, static_cast<size_t>(length));
 #endif
     if (extension >= 0 && extension < length)
@@ -812,7 +816,7 @@ static Dn2CppString* dn2cpp_culture_normalize_name(Dn2CppString* name,
             break;
         }
     std::u16string privateUseTail;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(DN2CPP_UNIX_CULTURE_DATA)
     for (int32_t i = 0; i + 2 < length; i++)
         if (name->chars[i] == u'-' && name->chars[i + 2] == u'-'
             && (name->chars[i + 1] == u'x' || name->chars[i + 1] == u'X'))
@@ -822,7 +826,7 @@ static Dn2CppString* dn2cpp_culture_normalize_name(Dn2CppString* name,
         }
 #endif
     std::u16string canonical(normalized, static_cast<size_t>(length));
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#if defined(_WIN32) || defined(DN2CPP_UNIX_CULTURE_DATA)
     if (privateUse && underscore)
         canonical = legacy;
 #endif
@@ -1019,7 +1023,7 @@ static Dn2CppString* dn2cpp_culture_public_name(Dn2CppString* input, Dn2CppStrin
             if (canonical->length > 2 && canonical->chars[0] == u'x'
                 && canonical->chars[1] == u'-')
             {
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#if defined(_WIN32) || defined(DN2CPP_UNIX_CULTURE_DATA)
                 // A sort keeps the legacy base; CultureData appends the raw
                 // managed suffix separately, including its original sort.
                 for (int32_t j = 2; j + 2 < input->length; j++)
@@ -1355,14 +1359,29 @@ static size_t dn2cpp_culture_fallback_host_index(Dn2CppString* name)
     return 0;
 }
 
+#ifdef DN2CPP_ANDROID_ICU
+static Dn2CppString* dn2cpp_android_default_locale()
+{
+    dn2cpp_android_load_icu();
+    char16_t name[157] = {};
+    if (!GlobalizationNative_GetDefaultLocaleName(name, 157) || !name[0])
+        return nullptr;
+    return dn2cpp_string_from_chars(name, static_cast<int32_t>(std::find(name, name + 157, u'\0') - name));
+}
+#endif
+
 static size_t dn2cpp_culture_fallback_host()
 {
     // This descriptor cannot call by_name or host_default: either can be the
     // caller while resolving an undefined host locale for the first time.
     static const size_t host = [] {
+#ifdef DN2CPP_ANDROID_ICU
+        Dn2CppString* requested = dn2cpp_android_default_locale();
+#else
         char name[128];
         int32_t length = dn2cpp_pal_numeric_fallback_locale_name(name, sizeof(name));
         Dn2CppString* requested = length > 0 ? dn2cpp_string_from_utf8(name, length) : nullptr;
+#endif
         if (requested != nullptr)
         {
             std::u16string raw = dn2cpp_culture_lower(std::u16string(requested->chars, requested->length));
@@ -1534,6 +1553,62 @@ static void dn2cpp_culture_apply_format(Dn2CppNumberFormatInfo* n, const Dn2CppC
     n->percentNegPattern = row->percentNeg;
 }
 
+#ifdef DN2CPP_ANDROID_ICU
+// The projected NumberFormatInfo has native layout. Populate it from
+// CultureData.GetNFIValues' inputs so the Android ICU/CLDR version (including
+// grouping, currency and numbering-system overrides) is authoritative.
+static void dn2cpp_android_number_format(Dn2CppNumberFormatInfo* n, const std::u16string& locale)
+{
+    auto text = [&](uint32_t type) {
+        char16_t buffer[100] = {};
+        if (!GlobalizationNative_GetLocaleInfoString(locale.c_str(), type, buffer, 100, nullptr))
+            return dn2cpp_lit16(u"");
+        return dn2cpp_string_from_chars(buffer, static_cast<int32_t>(std::find(buffer, buffer + 100, u'\0') - buffer));
+    };
+    auto number = [&](uint32_t type) {
+        int32_t value = 0;
+        GlobalizationNative_GetLocaleInfoInt(locale.c_str(), type, &value);
+        return value;
+    };
+    auto groups = [&](uint32_t type, int8_t* sizes) {
+        int32_t primary = 0, secondary = 0;
+        GlobalizationNative_GetLocaleInfoGroupingSizes(locale.c_str(), type, &primary, &secondary);
+        sizes[0] = static_cast<int8_t>(primary);
+        sizes[1] = static_cast<int8_t>(secondary);
+        return secondary == 0 ? 1 : 2;
+    };
+    // Values from CultureData.LocaleStringData, LocaleNumberData and LocaleGroupingData.
+    dn2cpp_gc_store_ref(&n->positiveSign, text(0x50));
+    if (n->positiveSign->length == 0)
+        dn2cpp_gc_store_ref(&n->positiveSign, dn2cpp_lit16(u"+"));
+    dn2cpp_gc_store_ref(&n->negativeSign, text(0x51));
+    dn2cpp_gc_store_ref(&n->numberDecimal, text(0x0e));
+    dn2cpp_gc_store_ref(&n->numberGroup, text(0x0f));
+    dn2cpp_gc_store_ref(&n->currencyDecimal, text(0x16));
+    if (n->currencyDecimal->length == 0)
+        dn2cpp_gc_store_ref(&n->currencyDecimal, n->numberDecimal);
+    dn2cpp_gc_store_ref(&n->currencyGroup, text(0x17));
+    dn2cpp_gc_store_ref(&n->currencySymbol, text(0x14));
+    dn2cpp_gc_store_ref(&n->percentSymbol, text(0x76));
+    dn2cpp_gc_store_ref(&n->perMilleSymbol, text(0x77));
+    dn2cpp_gc_store_ref(&n->nan, text(0x69));
+    dn2cpp_gc_store_ref(&n->posInf, text(0x6a));
+    dn2cpp_gc_store_ref(&n->negInf, dn2cpp_string_concat2(n->negativeSign, n->posInf));
+    dn2cpp_gc_store_ref(&n->percentDecimal, n->numberDecimal);
+    dn2cpp_gc_store_ref(&n->percentGroup, n->numberGroup);
+    n->numberDigits = n->percentDigits = number(0x11);
+    n->currencyDigits = number(0x19);
+    n->numberNegPattern = number(0x1010);
+    n->currencyPosPattern = number(0x1b);
+    n->currencyNegPattern = number(0x1c);
+    n->percentPosPattern = number(0x75);
+    n->percentNegPattern = number(0x74);
+    n->groupSizeCount = n->percentGroupSizeCount = groups(0x10, n->groupSizes);
+    n->currencyGroupSizeCount = groups(0x18, n->currencyGroupSizes);
+    std::memcpy(n->percentGroupSizes, n->groupSizes, sizeof(n->groupSizes));
+}
+#endif
+
 // Intern identity separately from numeric data. Fallback entries also select
 // localized currency symbols, so they participate in the key. Caller holds no lock.
 static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRow* row,
@@ -1579,7 +1654,7 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRo
             sorted = true;
             if (dn2cpp_string_equals(name, identity))
                 realName = identity;
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#if defined(_WIN32) || defined(DN2CPP_UNIX_CULTURE_DATA)
             else if (name->length > 2 && name->chars[0] == u'x' && name->chars[1] == u'-'
                 && dn2cpp_culture_region_end(name, true) == 0)
                 realName = name;
@@ -1587,7 +1662,7 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRo
             else
             {
                 std::u16string resolved(name->chars, static_cast<size_t>(name->length));
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#if defined(_WIN32) || defined(DN2CPP_UNIX_CULTURE_DATA)
                 bool privateUse = name->length > 2 && name->chars[0] == u'x' && name->chars[1] == u'-';
                 if (!privateUse || resolved.size() + static_cast<size_t>(identity->length - i) <= 157)
 #endif
@@ -1599,7 +1674,7 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRo
     dn2cpp_gc_store_ref(&node->nfi.cultureRealName, realName);
     node->nfi.lcid = lcid >= 0 ? lcid : 4096;
     node->nfi.isNeutralCulture = dn2cpp_culture_region_end(name, sorted) == 0 ? 1 : 0;
-#if defined(__linux__) && !defined(__ANDROID__)
+#if defined(DN2CPP_UNIX_CULTURE_DATA)
     // ICU re-parses the resolved public name for resource metadata. Uppercase
     // private-use LVARIANT can resolve to root while the legacy name stays visible.
     if (node->nfi.isNeutralCulture == 0)
@@ -1613,6 +1688,20 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_intern(const Dn2CppCultureRo
     }
 #endif
     node->nfi.missingNumberFormat = node->nfi.lcid == 4096 && name->length == 0 ? 1 : 0;
+#ifdef DN2CPP_ANDROID_ICU
+    std::u16string resources;
+    if (dn2cpp_android_icu::resourceName(requested->chars, requested->length, resources))
+    {
+        if (row && dn2cpp_culture_name_eq_ci(name, row->name))
+        {
+            if (lcid < 0)
+                node->nfi.lcid = row->lcid;
+            node->nfi.isNeutralCulture = row->isNeutral;
+        }
+        dn2cpp_android_number_format(&node->nfi, resources);
+        return &node->nfi;
+    }
+#endif
     if (row == nullptr)
     {
         if (numeric != nullptr)
@@ -2116,9 +2205,13 @@ static const Dn2CppNumberFormatInfo* dn2cpp_culture_host_default()
     if (const Dn2CppNumberFormatInfo* c = g_hostCulture.load(std::memory_order_acquire))
         return c;
     std::call_once(g_hostCultureOnce, [] {
+#ifdef DN2CPP_ANDROID_ICU
+        Dn2CppString* requested = dn2cpp_android_default_locale();
+#else
         char name[128];
         int32_t n = dn2cpp_pal_default_locale_name(name, sizeof(name));
         Dn2CppString* requested = n > 0 ? dn2cpp_string_from_utf8(name, n) : nullptr;
+#endif
         const auto* culture = dn2cpp_culture_resolve_name(requested, false, true, false);
         g_hostCulture.store(culture != nullptr ? culture : dn2cpp_nfi_invariant(), std::memory_order_release);
     });
@@ -2134,7 +2227,8 @@ Dn2CppObject** dn2cpp_culture_user_ui_slot()
 
 const Dn2CppNumberFormatInfo* dn2cpp_culture_query_user_ui()
 {
-#ifndef DN2CPP_INVARIANT_GLOBALIZATION
+    // CultureInfo.Unix initializes the UI locale from the user default.
+#if !defined(DN2CPP_INVARIANT_GLOBALIZATION) && !defined(DN2CPP_ANDROID_ICU)
     char name[128];
     int32_t length = dn2cpp_pal_user_ui_locale_name(name, sizeof(name));
     if (length > 0)
@@ -3375,6 +3469,9 @@ int32_t dn2cpp_locale_compare(Dn2CppString* name, const char16_t* a, int32_t na,
     if (dn2cpp_icu_locale::compare(name ? name->chars : nullptr, name ? name->length : 0,
                                     a, na, b, nb, options, result) == dn2cpp_icu_locale::Status::ok)
         return result;
+#ifdef DN2CPP_ANDROID_ICU
+    dn2cpp_throw_platform_not_supported("Android ICU comparison failed");
+#endif
 #endif
     return (options & 1)
         ? dn2cpp_chars_compare_ignorecase_ordinal(a, na, b, nb)
@@ -3397,6 +3494,9 @@ int32_t dn2cpp_locale_hash(Dn2CppString* name, const char16_t* text, int32_t len
             hash = (hash ^ b) * 16777619u;
         return static_cast<int32_t>(hash);
     }
+#ifdef DN2CPP_ANDROID_ICU
+    dn2cpp_throw_platform_not_supported("Android ICU sort key failed");
+#endif
 #endif
     return (options & 1) ? dn2cpp_chars_hashcode_oic(text, length) : dn2cpp_chars_hashcode(text, length);
 }

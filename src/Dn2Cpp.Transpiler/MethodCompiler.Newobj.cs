@@ -767,6 +767,7 @@ internal sealed partial class MethodCompiler
                 || CoreIntrinsics.BrRuntimeTypeHandleConstructName.Matches(callee)
                 || CoreIntrinsics.BrStringRawByteReference.Matches(callee)
                 || CoreIntrinsics.IsStringOrdinalHashBody(callee)
+                || CoreIntrinsics.IsStringNormalizationBody(callee)
                 ? ReceiverCppType(callee.DeclaringClass)
                 : callee.DeclaringClass.CppStructName + "*";
             args[0] = CoerceTo(receiver, TypeDesc.MakeClass(callee.DeclaringClass), receiverType);

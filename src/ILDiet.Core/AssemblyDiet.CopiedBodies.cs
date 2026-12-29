@@ -557,6 +557,14 @@ internal sealed partial class AssemblyDiet
             traverse = false;
         else if (IsCopiedStringPrivateEntryPoint(method, owner))
             traverse = method.Name == "wcslen";
+        else if (!_request.IsInvariant && _request.TargetOS == "android" && owner == "System.String"
+            && method.Name is "Normalize" or "IsNormalized" && !method.IsStatic && method.HasBody
+            && !method.HasGenericParameters && method.Module.Assembly.Name.Name == "System.Private.CoreLib"
+            && (method.Parameters.Count == 0 || method.Parameters.Count == 1
+                && method.Parameters[0].ParameterType.FullName == "System.Text.NormalizationForm")
+            && method.ReturnType.MetadataType == (method.Name == "Normalize" ? MetadataType.String : MetadataType.Boolean)
+            && method.Module.ModuleReferences.Any(r => r.Name == "libSystem.Globalization.Native"))
+            traverse = true;
         else if (IsCopiedNullableTypeQuery(method, owner))
             traverse = owner == "System.Type";
         else if (IsCopiedMemberMetadataDefinition(method, owner))

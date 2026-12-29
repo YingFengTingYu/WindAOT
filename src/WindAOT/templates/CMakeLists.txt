@@ -97,6 +97,20 @@ set(DN2CPP_PREDEFINED_CULTURES_ONLY @PREDEFINED_CULTURES_ONLY@ CACHE BOOL "" FOR
 set(DN2CPP_USE_GC ON CACHE BOOL "" FORCE)
 add_subdirectory(@RUNTIME_ROOT@/runtime native/runtime)
 if(ANDROID)
+    if(NOT DN2CPP_INVARIANT_GLOBALIZATION)
+        # Use only the PAL selected with this ABI's managed implementation.
+        # An imported shared target also makes AGP package it in lib/<abi>/.
+        set(_icu_lib "${CMAKE_CURRENT_SOURCE_DIR}/pal/libSystem.Globalization.Native.so")
+        file(SHA256 "${_icu_lib}" _icu_hash)
+        if(NOT _icu_hash STREQUAL "@ANDROID_GLOBALIZATION_SHA256@")
+            message(FATAL_ERROR "The Android globalization PAL does not match the exported runtime pack.")
+        endif()
+        add_library(windaot_globalization SHARED IMPORTED)
+        set_target_properties(windaot_globalization PROPERTIES IMPORTED_LOCATION "${_icu_lib}")
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_HAS_GLOBALIZATION_PAL=1)
+        target_compile_definitions(program PRIVATE DN2CPP_HAS_GLOBALIZATION_PAL=1)
+        target_link_libraries(program PRIVATE windaot_globalization)
+    endif()
     set_target_properties(program PROPERTIES OUTPUT_NAME windaot_app)
     target_sources(program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/AndroidHost.cpp")
     set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AndroidHost.cpp" TARGET_DIRECTORY program

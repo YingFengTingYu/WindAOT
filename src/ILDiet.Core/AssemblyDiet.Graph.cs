@@ -526,13 +526,13 @@ internal sealed partial class AssemblyDiet
                                     && m.ReturnType.MetadataType == MetadataType.String))
                                 MarkMethod(m);
                 }
-                if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win" or "linux")
+                if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win" or "linux" or "android")
                     && (method.Name == "get_DateTimeFormat" || CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(method.Name))
                     && IsCopiedCultureIdentityBody(method, method.DeclaringType.FullName)
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData
                     && method.Module.GetType("System.Globalization.GlobalizationMode") is { } mode)
                 {
-                    bool windows = _request.TargetOS != "linux";
+                    bool windows = _request.TargetOS is "windows" or "win";
                     bool unix = !windows && method.Module.ModuleReferences.Any(r => r.Name == "libSystem.Globalization.Native");
                     // Only the payload projection adds a call. CalendarIds and
                     // the calendar constructors are reached through CoreLib IL.

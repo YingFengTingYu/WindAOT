@@ -58,22 +58,30 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def check_library(abi, data, readelf, exported):
+PAL = "libSystem.Globalization.Native.so"
+
+
+def check_library(abi, data, readelf, exported, pal=False):
     require(data[:4] == b"\x7fELF" and data[5] == 1, f"{abi}: not a little-endian ELF")
     kind, machine = struct.unpack_from("<HH", data, 16)
     require(kind == 3 and (data[4], machine) == ARCH[abi], f"{abi}: incorrect ELF architecture")
     with tempfile.TemporaryDirectory() as tmp:
-        lib = Path(tmp) / "libwindaot_app.so"
+        lib = Path(tmp) / (PAL if pal else "libwindaot_app.so")
         lib.write_bytes(data)
         report = subprocess.check_output(
             [readelf, "--dyn-syms", "--program-headers", "--dynamic", "--wide", "-x", ".note.android.ident", lib],
             text=True)
-    require(re.search(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+Java_org_windaot_host_MainActivity_nativeMain\b",
-                      report), f"{abi}: JNI entry point not exported")
+    if pal:
+        require(f"Library soname: [{PAL}]" in report and "GlobalizationNative_LoadICU" in report,
+                f"{abi}: unexpected globalization library")
+    else:
+        require(re.search(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+Java_org_windaot_host_MainActivity_nativeMain\b",
+                          report), f"{abi}: JNI entry point not exported")
     require("libc++_shared.so" not in report, f"{abi}: unexpected shared C++ runtime dependency")
-    if exported:
+    if exported and not pal:
         require(re.search(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+windaot_main\b", report),
                 f"{abi}: missing generated program entry")
+    if exported:
         require("[libc.so]" in report and "GLIBC_" not in report, f"{abi}: expected Bionic")
     note = re.search(r"416e6472[^\n]*\n\s*0x[0-9a-f]+\s+6f696400\s+([0-9a-f]{8})", report)
     require(note, f"{abi}: missing NDK API note in packaged ELF")
@@ -81,7 +89,8 @@ def check_library(abi, data, readelf, exported):
     alignments = [int(row.split()[-1], 0) for row in report.splitlines()
                   if row.lstrip().startswith("LOAD ")]
     require(alignments and (data[4] == 1 or min(alignments) >= 16384), f"{abi}: bad PT_LOAD alignment")
-    return {"sha256": hashlib.sha256(data).hexdigest(), "load_alignment": alignments, "nativeApi": api}
+    return {"sha256": hashlib.sha256(data).hexdigest(), "load_alignment": alignments, "nativeApi": api,
+            "needed": re.findall(r"\(NEEDED\)[^\n]*\[([^\]]+)\]", report)}
 
 
 def check_host(dex, tools):
@@ -105,6 +114,7 @@ def exported_project(args, abis):
             "Unexpected project platform or minSdk")
     require([t["targetProfile"]["abi"] for t in project["targets"]] == abis, "Unexpected ABI selection")
     rid_arch = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "x86": "x86", "x86_64": "x64"}
+    pals = {}
     for abi, target in zip(abis, project["targets"]):
         manifest = f"native/{abi}/windaot.json"
         require(abi in ARCH and target["manifest"] == manifest, f"{abi}: bad ABI manifest")
@@ -118,16 +128,28 @@ def exported_project(args, abis):
         require(member["assemblies"][0]["Sha256"] == project["inputSha256"],
                 f"{abi}: unexpected input DLL")
         require(not (args.project / "native" / abi / "runfiles").exists(), f"{abi}: duplicate runfiles")
+        pal = args.project / "native" / abi / "pal" / PAL
+        if member["invariantGlobalization"]:
+            require(not pal.exists() and "globalizationPalSha256" not in member,
+                    f"{abi}: unexpected globalization dependency in invariant build")
+        else:
+            pals[abi] = member["globalizationPalSha256"].lower()
+            require(hashlib.sha256(pal.read_bytes()).hexdigest() == pals[abi], f"{abi}: changed PAL input")
     folder = args.project / "app/src/main/assets/windaot"
     assets = {p.relative_to(folder).as_posix(): p for p in folder.rglob("*") if p.is_file()}
     require("licenses/dn2cpp.txt" in assets, "Missing dn2cpp notice")
-    return project["applicationId"], project["app"], project["targetSdk"], assets
+    if pals:
+        require(len(pals) == len(abis), "Inconsistent globalization modes")
+        for notice in ["LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"]:
+            require(any(path.startswith("licenses/dotnet/") and path.endswith("/" + notice) for path in assets),
+                    f"Missing .NET pack notice {notice}")
+    return project["applicationId"], project["app"], project["targetSdk"], assets, pals
 
 
 def check(args):
     abis = args.abis.split(",")
-    app_id, label, target_sdk, assets = (exported_project(args, abis) if args.exported
-                                         else (APP_ID, LABEL, 36, ASSETS))
+    app_id, label, target_sdk, assets, pals = (exported_project(args, abis) if args.exported
+                                              else (APP_ID, LABEL, 36, ASSETS, {}))
     badging = subprocess.check_output(
         [args.tools / "aapt2", "dump", "badging", args.apk], encoding="utf-8")
     label = label.replace('"', '\\"')
@@ -138,7 +160,8 @@ def check(args):
     libraries = {}
     with zipfile.ZipFile(args.apk) as apk:
         files = {f for f in apk.namelist() if f.startswith("lib/")}
-        require(files == {f"lib/{abi}/libwindaot_app.so" for abi in abis}, f"Unexpected libraries {files}")
+        expected = {f"lib/{abi}/libwindaot_app.so" for abi in abis} | {f"lib/{abi}/{PAL}" for abi in pals}
+        require(files == expected, f"Unexpected libraries {files ^ expected}")
         # D8 can emit separate DEX files for the host and synthetic classes
         # in a debug build. Inspect the one containing the host's definition.
         hosts = [dex for name in apk.namelist() if re.fullmatch(r"classes(?:[2-9]|[1-9]\d+)?\.dex", name)
@@ -173,6 +196,16 @@ def check(args):
             require(library["nativeApi"] == args.min_sdk, f"{abi}: native API differs from manifest")
             library["stored"] = apk.getinfo(name).compress_type == zipfile.ZIP_STORED
             require(args.min_sdk < 23 or library["stored"], f"{abi}: compressed library for API 23+")
+            if abi in pals:
+                path = f"lib/{abi}/{PAL}"
+                pal = check_library(abi, apk.read(path), args.readelf, True, pal=True)
+                require(pal["sha256"] == pals[abi], f"{abi}: incorrect packaged PAL")
+                require(pal["nativeApi"] <= args.min_sdk, f"{abi}: PAL exceeds minimum OS")
+                require(args.min_sdk < 23 or apk.getinfo(path).compress_type == zipfile.ZIP_STORED,
+                        f"{abi}: compressed PAL for API 23+")
+                library["globalization"] = pal
+            else:
+                require(PAL not in library["needed"], f"{abi}: missing PAL dependency")
             libraries[abi] = library
 
     targets = {}

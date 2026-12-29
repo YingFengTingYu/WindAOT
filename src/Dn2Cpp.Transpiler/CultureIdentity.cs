@@ -21,6 +21,10 @@ internal static partial class CoreIntrinsics
         var compilation = caller.Module.Owner;
         if (compilation.InvariantGlobalization)
             return fallback;
+        if (compilation.UseAndroidIcu && owner == "System.Globalization.GlobalizationMode"
+            && name == "get_Invariant" && caller.Module.AssemblyName == "System.Private.CoreLib"
+            && caller.DeclaringClass.FullName == "System.Globalization.Normalization")
+            return false;
         if (owner == "System.Globalization.GlobalizationMode" && name == "get_Invariant"
             && IsCollationSpanMethod(caller, core: false))
             return false;
@@ -245,7 +249,7 @@ internal sealed partial class MethodCompiler
                 && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.Boolean }]
                 && m.Signature.ReturnType.Class == data);
         string named = DirectCall(factory, ["name", "use"]);
-        if (Comp.UseLinuxDateData)
+        if (Comp.UseIcuDateData)
         {
             // GlobalizationMode.Settings can FailFast when ICU is absent on Unix.
             // Probe the optional target PAL before entering any locale provider.

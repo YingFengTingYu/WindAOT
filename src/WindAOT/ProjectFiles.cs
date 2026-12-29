@@ -13,6 +13,19 @@ internal sealed class ProjectFiles
 
     private readonly Dictionary<string, Source> files = new(StringComparer.OrdinalIgnoreCase);
 
+    internal void AddPackNotices(IEnumerable<AndroidRuntimePack> packs, string runfiles)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pack in packs)
+        foreach (string path in pack.NativeNotices())
+        {
+            using var stream = File.OpenRead(path);
+            string digest = Convert.ToHexString(SHA256.HashData(stream));
+            if (seen.Add(digest))
+                Add(path, $"{runfiles}/licenses/dotnet/{pack.Version}/{pack.Rid}/{Path.GetFileName(path)}");
+        }
+    }
+
     internal void AddRuntime(ZipArchive? runtime, bool invariantGlobalization, string runfiles = "runfiles")
     {
         if (runtime == null)
@@ -39,6 +52,7 @@ internal sealed class ProjectFiles
             // Filter both the unpacked development runtime and the release ZIP.
             // Unicode property/casing data is still required in invariant mode.
             files.Remove("native/runtime/core/intrinsics/dn2cpp_icu_locale.cpp");
+            files.Remove("native/runtime/core/intrinsics/dn2cpp_android_globalization.h");
             files.Remove("native/runtime/core/intrinsics/dn2cpp_convert_dates.inc");
             files.Remove("native/runtime/core/platform/dn2cpp_icu_locale.h");
             foreach (string name in new[] { "table", "identifiers", "language_codes", "fallback",

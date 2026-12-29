@@ -26,6 +26,12 @@ internal static class Project
         bool shared = options.Android != null;
         using var runtime = !shared && File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         if (!shared) files.AddRuntime(runtime, options.InvariantGlobalization);
+        var globalization = options.InvariantGlobalization ? null : inputs.Framework;
+        if (globalization != null)
+        {
+            files.Add(globalization.GlobalizationLibrary, "pal/libSystem.Globalization.Native.so");
+            if (!shared) files.AddPackNotices([globalization], "runfiles");
+        }
 
         var content = new List<string>();
         foreach (var entry in options.Content)
@@ -51,6 +57,7 @@ internal static class Project
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
+            .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
             .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
@@ -86,6 +93,8 @@ internal static class Project
                 json.WriteBoolean("ilDiet", options.Trim);
                 json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
                 ReportJson.Globalization(json, options);
+                if (globalization != null)
+                    json.WriteString("globalizationPalSha256", globalization.GlobalizationHash);
                 ReportJson.Reflection(json, options);
                 ReportJson.Strings(json, "content", content);
                 json.WriteNumber("cppUnitKiB", options.CppUnitKiB);

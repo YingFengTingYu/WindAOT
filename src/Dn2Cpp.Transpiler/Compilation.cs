@@ -7205,16 +7205,23 @@ internal sealed partial class Compilation
         };
     }
 
-    // Only CoreLib's Unix date-data PAL imports have a compiler-generated
+    // Only CoreLib's supported Unix globalization imports have a generated
     // capability check. Explicit bindings and app-owned imports keep their ABI.
     internal bool IsOptionalCalendarImport(MethodInfo method) =>
-        UseLinuxDateData && method.PInvoke is { ModuleName: "libSystem.Globalization.Native" } p
-        && p.RawEntryPoint is "GlobalizationNative_GetLocaleName" or "GlobalizationNative_GetLocaleInfoString"
+        UseIcuDateData && method.PInvoke is { ModuleName: "libSystem.Globalization.Native" } p
+        && (p.RawEntryPoint is "GlobalizationNative_GetLocaleName" or "GlobalizationNative_GetLocaleInfoString"
             or "GlobalizationNative_GetLocaleInfoInt" or "GlobalizationNative_GetLocaleTimeFormat"
             or "GlobalizationNative_GetCalendars" or "GlobalizationNative_GetCalendarInfo"
             or "GlobalizationNative_EnumCalendarInfo" or "GlobalizationNative_IsPredefinedLocale"
+            || UseAndroidIcu && (p.RawEntryPoint is "GlobalizationNative_IsNormalized"
+                or "GlobalizationNative_NormalizeString" || IsAndroidIcuLoader(method)))
         && CoreIntrinsics.PiAbsentGlobalizationNative.Matches(method)
         && !_directPInvokes.Contains("*") && !ExplicitDirectPInvoke(p);
+
+    internal static bool IsAndroidIcuLoader(MethodInfo method) =>
+        method.Module.Owner.UseAndroidIcu && method.PInvoke?.RawEntryPoint == "GlobalizationNative_LoadICU"
+        && method.IsStatic && method.Signature.ParameterTypes.Length == 0
+        && method.Signature.ReturnType.Primitive == PrimitiveTypeCode.Int32;
 
     private bool ExplicitDirectPInvoke(PInvokeInfo pinv) =>
         _directPInvokes.Contains(pinv.ModuleName)
@@ -7306,7 +7313,7 @@ internal sealed partial class Compilation
         // Platform-specific declarations can remain reachable in portable
         // assemblies. An implicit Windows import library cannot be a required
         // Unix link input. Keep the ordinary resolver and its call-time errors.
-        if (_targetOS is "linux" or "osx" or "freebsd"
+        if (_targetOS is "linux" or "android" or "osx" or "freebsd"
             && pinv.ModuleName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             return false;
         // Match WindowsDateData's feature probe. An explicit direct binding

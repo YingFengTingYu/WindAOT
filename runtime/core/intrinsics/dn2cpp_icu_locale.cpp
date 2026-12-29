@@ -2,6 +2,7 @@
 // System.Globalization.Native/pal_locale.c and pal_localeStringData.c.
 #ifndef DN2CPP_INVARIANT_GLOBALIZATION
 #include "platform/dn2cpp_icu_locale.h"
+#include "dn2cpp_android_globalization.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -15,6 +16,48 @@
 #include <dlfcn.h>
 #endif
 
+#ifdef DN2CPP_ANDROID_ICU
+#include <cstdlib>
+
+extern "C"
+{
+int32_t GlobalizationNative_LoadICU();
+int32_t GlobalizationNative_IsPredefinedLocale(const char16_t*);
+int32_t GlobalizationNative_GetSortHandle(const char*, void**);
+void GlobalizationNative_CloseSortHandle(void*);
+int32_t GlobalizationNative_CompareString(void*, const char16_t*, int32_t, const char16_t*, int32_t, int32_t);
+int32_t GlobalizationNative_GetSortKey(void*, const char16_t*, int32_t, uint8_t*, int32_t, int32_t);
+}
+
+// Shared by emitted P/Invokes and projected CultureInfo/CompareInfo/TextInfo.
+// The pack installs process-wide ICU function pointers. Calling a locale
+// function before LoadICU succeeds would dereference an uninitialized slot.
+extern "C" int32_t dn2cpp_android_load_icu()
+{
+    static const int32_t available = GlobalizationNative_LoadICU();
+    if (!available)
+    {
+        std::fputs("System.Globalization.Native could not load Android system ICU.\n", stderr);
+        std::abort();
+    }
+    return available;
+}
+
+bool dn2cpp_android_icu::resourceName(const char16_t* name, int32_t length, std::u16string& result)
+{
+    dn2cpp_android_load_icu();
+    std::u16string input(name, static_cast<size_t>(length));
+    size_t sort = input.find(u'_');
+    if (sort != std::u16string::npos)
+        input.replace(sort, 1, u"@collation=");
+    char16_t buffer[157] = {};
+    if (!GlobalizationNative_GetLocaleName(input.c_str(), buffer, 157))
+        return false;
+    result.assign(buffer, std::find(buffer, buffer + 157, u'\0'));
+    return true;
+}
+#endif
+
 namespace dn2cpp_icu_locale
 {
 namespace
@@ -22,9 +65,65 @@ namespace
 // ICU's public C ABI uses int32_t lengths, a signed UErrorCode and native
 // UTF-16 code units. No development headers or import library are required.
 constexpr int32_t localeCapacity = 157;
+static_assert(sizeof(char16_t) == 2, "ICU requires UTF-16 code units");
+using Collator = std::shared_ptr<void>;
+
+#ifdef DN2CPP_ANDROID_ICU
+}
+
+uint32_t supplementaryCase(uint32_t scalar, bool upper, uint32_t fallback)
+{
+    if (scalar < 0x10000u || scalar > 0x10ffffu)
+        return fallback;
+    dn2cpp_android_load_icu();
+    scalar -= 0x10000u;
+    char16_t source[2] = {static_cast<char16_t>(0xd800u + (scalar >> 10)),
+                          static_cast<char16_t>(0xdc00u + (scalar & 0x3ffu))};
+    char16_t mapped[2] = {};
+    GlobalizationNative_ChangeCase(source, 2, mapped, 2, upper);
+    if ((mapped[0] & 0xfc00) != 0xd800 || (mapped[1] & 0xfc00) != 0xdc00)
+        return fallback;
+    return 0x10000u + ((mapped[0] - 0xd800u) << 10) + (mapped[1] - 0xdc00u);
+}
+
+Status predefined(const char16_t* name, int32_t length, bool& result)
+{
+    dn2cpp_android_load_icu();
+    std::u16string id(name, static_cast<size_t>(length));
+    result = GlobalizationNative_IsPredefinedLocale(id.c_str()) != 0;
+    return Status::ok;
+}
+
+static Status localeInfo(const std::u16string& name, uint32_t type, std::u16string& result)
+{
+    // CultureData.IcuGetLocaleInfo uses the same keyword capacity and
+    // returns String.Empty on failure, including insufficient buffer.
+    char16_t buffer[100] = {};
+    if (!GlobalizationNative_GetLocaleInfoString(name.c_str(), type, buffer, 100, nullptr))
+        buffer[0] = 0;
+    result.assign(buffer, std::find(buffer, buffer + 100, u'\0'));
+    return Status::ok;
+}
+
+Status parent(const char16_t* realName, int32_t length, std::u16string& result)
+{
+    dn2cpp_android_load_icu();
+    return localeInfo(std::u16string(realName, static_cast<size_t>(length)), 0x6d, result); // ParentName
+}
+
+Status english(const char16_t* requested, int32_t length, std::u16string& result)
+{
+    std::u16string resources;
+    if (!dn2cpp_android_icu::resourceName(requested, length, resources))
+        return Status::invalid;
+    return localeInfo(resources, 0x72, result); // EnglishDisplayName
+}
+
+namespace
+{
+#else
 constexpr int32_t languageCapacity = 12;
 constexpr int32_t bufferOverflow = 15;
-static_assert(sizeof(char16_t) == 2, "ICU requires UTF-16 code units");
 
 #if defined(_WIN32)
 #define DN2CPP_ICU_CALL __cdecl
@@ -379,7 +478,6 @@ void preserveWidthAndKana(std::u16string& rules)
     rules.append(u"&a=a");
 }
 
-using Collator = std::shared_ptr<void>;
 Collator openCollator(const CollationApi& api, const char16_t* name, int32_t length, bool ignoreCase)
 {
     std::string id;
@@ -413,9 +511,12 @@ Collator openCollator(const CollationApi& api, const char16_t* name, int32_t len
     return err > 0 ? Collator{} : result;
 }
 
+#endif
+
 // Published collators are immutable. Keep a bounded number of locales live,
 // with a lease across calls so eviction cannot invalidate an in-flight read.
-Collator acquire(const CollationApi& api, const char16_t* name, int32_t length, bool ignoreCase)
+template<typename Open>
+Collator acquire(const char16_t* name, int32_t length, bool ignoreCase, Open open)
 {
     struct Entry
     {
@@ -436,7 +537,7 @@ Collator acquire(const CollationApi& api, const char16_t* name, int32_t length, 
         if (entry.handle && entry.ignoreCase == ignoreCase && entry.name.size() == static_cast<size_t>(length)
             && (length == 0 || std::memcmp(entry.name.data(), name, static_cast<size_t>(length) * sizeof(char16_t)) == 0))
             return entry.handle;
-    auto handle = openCollator(api, name, length, ignoreCase);
+    auto handle = open();
     if (handle)
     {
         Entry& entry = cache->entries[cache->next++ % 16];
@@ -527,7 +628,13 @@ Status collate(const char16_t* name, int32_t nameLength, const char16_t* left, i
                const char16_t* right, int32_t rightLength, int32_t options,
                int32_t* result, std::vector<uint8_t>* key)
 {
+#ifdef DN2CPP_ANDROID_ICU
+    // CompareInfo dispatches ordinal comparisons separately. The pack PAL
+    // accepts the linguistic flags through NumericOrdering and StringSort.
+    if ((static_cast<uint32_t>(options) & ~0x2000003fu) != 0)
+#else
     if (options != 0 && options != 1)
+#endif
         return Status::unavailable;
     if (nameLength < 0 || nameLength >= localeCapacity || leftLength < 0 || rightLength < 0 ||
         (!name && nameLength) || (!left && leftLength) || (!right && rightLength))
@@ -540,6 +647,27 @@ Status collate(const char16_t* name, int32_t nameLength, const char16_t* left, i
     if (!nameLength) name = u"";
     if (!leftLength) left = u"";
     if (!rightLength) right = u"";
+#ifdef DN2CPP_ANDROID_ICU
+    // The PAL caches the different CompareOptions in each SortHandle.
+    dn2cpp_android_load_icu();
+    auto handle = acquire(name, nameLength, false, [&]() -> Collator {
+        std::u16string resources;
+        if (!dn2cpp_android_icu::resourceName(name, nameLength, resources))
+            return {};
+        std::string id(resources.begin(), resources.end());
+        void* sort = nullptr;
+        if (GlobalizationNative_GetSortHandle(id.c_str(), &sort) != 0 || !sort)
+            return {};
+        return Collator(sort, GlobalizationNative_CloseSortHandle);
+    });
+    if (!handle)
+        return Status::unavailable;
+    if (result)
+        *result = GlobalizationNative_CompareString(handle.get(), left, leftLength, right, rightLength, options);
+    auto getKey = [&](uint8_t* out, int32_t length) {
+        return GlobalizationNative_GetSortKey(handle.get(), left, leftLength, out, length, options);
+    };
+#else
     const CollationApi& api = collation();
     if (!api.open)
     {
@@ -551,18 +679,24 @@ Status collate(const char16_t* name, int32_t nameLength, const char16_t* left, i
     }
     if (options && (!api.rules || !api.tailor))
         return Status::unavailable;
-    auto handle = acquire(api, name, nameLength, options != 0);
+    auto handle = acquire(name, nameLength, options != 0, [&] {
+        return openCollator(api, name, nameLength, options != 0);
+    });
     if (!handle)
         return Status::unavailable;
     if (result)
         *result = api.compare(handle.get(), left, leftLength, right, rightLength);
-    else
+    auto getKey = [&](uint8_t* out, int32_t length) {
+        return api.key(handle.get(), left, leftLength, out, length);
+    };
+#endif
+    if (!result)
     {
-        int32_t count = api.key(handle.get(), left, leftLength, nullptr, 0);
+        int32_t count = getKey(nullptr, 0);
         if (count <= 0)
             return Status::unavailable;
         std::vector<uint8_t> bytes(static_cast<size_t>(count));
-        if (api.key(handle.get(), left, leftLength, bytes.data(), count) != count || bytes.back() != 0)
+        if (getKey(bytes.data(), count) != count || bytes.back() != 0)
             return Status::unavailable;
         key->swap(bytes);
     }
