@@ -4520,7 +4520,12 @@ internal sealed partial class Compilation
     private void ReachIntrinsicTypeMethod(MethodInfo m)
     {
         _intrinsicTypeTranspiled.Add(m);
-        if (IntrinsicFtnTargets.Remove(m))
+        // Both intrinsic owners and intercepted calls can request the original
+        // IL as their implementation. A delegate may already have claimed this
+        // symbol for a wrapper. Replaying that call would call the wrapper itself.
+        bool wrapper = IntrinsicFtnTargets.Remove(m);
+        wrapper |= InterceptFtnTargets.Remove(m);
+        if (wrapper && !_scanned.Contains(m))
             Reachable.Remove(m); // was added scan-less; re-add through Reach so the body is scanned
         Reach(m);
     }
@@ -4625,6 +4630,9 @@ internal sealed partial class Compilation
 
     public void NoteInterceptFtnTarget(MethodInfo m)
     {
+        // The direct call can also reach the managed body before ldftn.
+        if (_intrinsicTypeTranspiled.Contains(m))
+            return;
         if (CoreIntrinsics.MdMemberInfoProperty.Matches(m))
             ReachUsedVirtual(m);
         if (CoreIntrinsics.MdAbstractTypeQuery.Matches(m))

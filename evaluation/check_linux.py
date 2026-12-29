@@ -376,7 +376,7 @@ def main():
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
-        *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
+        *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CallableEnvironment", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
         *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions",
         "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",

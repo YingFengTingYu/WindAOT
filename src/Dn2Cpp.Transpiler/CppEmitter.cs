@@ -3089,8 +3089,17 @@ internal sealed partial class CppEmitter
                             if (_c.InterceptFtnTargets.Contains(m))
                             {
                                 var wrapper = new MethodCompiler(_c, m, literals, _backend)
-                                        .CompileInterceptWrapper()
-                                    ?? (_c.MayTrapCallableBody(m) ? UnreplayableCallableBody(m) : null)
+                                    .CompileInterceptWrapper();
+                                // As with an intrinsic owner above, replay can itself
+                                // select the real IL. Discard the self-forwarder and
+                                // let the normal compile pass emit that IL exactly once.
+                                if (!_c.InterceptFtnTargets.Contains(m))
+                                {
+                                    compiled.Remove(m);
+                                    reachCursor = 0;
+                                    continue;
+                                }
+                                wrapper ??= (_c.MayTrapCallableBody(m) ? UnreplayableCallableBody(m) : null)
                                     ?? throw new NotSupportedException(
                                         $"taking the address of {m.DeclaringClass.FullName}::{m.Name} " +
                                         "(delegate method group / function pointer): the intercept that " +
