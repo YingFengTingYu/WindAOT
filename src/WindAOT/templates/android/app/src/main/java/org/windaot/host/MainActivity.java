@@ -6,6 +6,7 @@ import android.content.res.AssetManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.JsonReader;
 import android.util.Log;
 import android.view.View;
 import android.widget.ScrollView;
@@ -15,7 +16,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.ref.WeakReference;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 
 /** One native application per process. A recreated Activity only observes that run. */
 public final class MainActivity extends Activity {
@@ -67,13 +71,24 @@ public final class MainActivity extends Activity {
             copyAssets(app.getAssets(), "windaot", root, root, new byte[32768]);
             System.loadLibrary("windaot_app");
             setPhase(R.string.running, 0);
-            int result = nativeMain(root.getPath(), new String[0]);
+            int result = nativeMain(root.getPath(), readArguments(app));
             setPhase(R.string.finished, result);
         } catch (IOException | RuntimeException | LinkageError error) {
             Log.e("WindAOT", "Native application failed", error);
             onOutput("\n" + error + "\n");
             setPhase(R.string.failed, 0);
         }
+    }
+
+    private static String[] readArguments(Context app) throws IOException {
+        ArrayList<String> args = new ArrayList<>();
+        try (InputStream in = app.getResources().openRawResource(R.raw.windaot_arguments);
+             JsonReader reader = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            reader.beginArray();
+            while (reader.hasNext()) args.add(reader.nextString());
+            reader.endArray();
+        }
+        return args.toArray(new String[0]);
     }
 
     private static void copyAssets(AssetManager assets, String path, File root,

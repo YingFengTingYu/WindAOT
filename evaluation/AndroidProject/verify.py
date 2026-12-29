@@ -139,7 +139,18 @@ def check(args):
     with zipfile.ZipFile(args.apk) as apk:
         files = {f for f in apk.namelist() if f.startswith("lib/")}
         require(files == {f"lib/{abi}/libwindaot_app.so" for abi in abis}, f"Unexpected libraries {files}")
-        check_host(apk.read("classes.dex"), args.tools)
+        # D8 can emit separate DEX files for the host and synthetic classes
+        # in a debug build. Inspect the one containing the host's definition.
+        hosts = [dex for name in apk.namelist() if re.fullmatch(r"classes(?:[2-9]|[1-9]\d+)?\.dex", name)
+                 and b"Lorg/windaot/host/MainActivity;" in (dex := apk.read(name)) and b"windaot_app" in dex]
+        require(len(hosts) == 1, "Expected one DEX containing the Java host")
+        check_host(hosts[0], args.tools)
+        if args.exported:
+            project = json.loads((args.project / "windaot.json").read_text(encoding="utf-8"))
+            if "arguments" in project:
+                args_resource = json.loads(apk.read("res/raw/windaot_arguments.json"))
+                require(args_resource == project["arguments"] and all(isinstance(v, str) for v in args_resource),
+                        "Packaged program arguments differ from the project")
         require(len(set(apk.namelist())) == len(apk.namelist()), "Duplicate APK entry")
         # Android packagers may store UTF-8 filenames without ZIP flag 11.
         # Python decodes those bytes as CP437, while AssetManager uses UTF-8.

@@ -104,6 +104,16 @@ internal sealed class AndroidProject
             using var text = new StreamWriter(file);
             text.Write(contents);
         }
+        // A raw JSON resource keeps user strings out of Java and Gradle source.
+        // The resource is shared by every ABI and cannot be changed by an Intent.
+        if (options.AndroidArguments.Count != 0)
+        {
+            using var resource = File.Create(Path.Combine(stage, "app/src/main/res/raw/windaot_arguments.json"));
+            using var arguments = new Utf8JsonWriter(resource);
+            arguments.WriteStartArray();
+            foreach (string arg in options.AndroidArguments) arguments.WriteStringValue(arg);
+            arguments.WriteEndArray();
+        }
         using (var stream = File.Create(Path.Combine(stage, "windaot.json")))
         {
             using var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
@@ -114,6 +124,9 @@ internal sealed class AndroidProject
             json.WriteString("app", app);
             json.WriteString("inputSha256", inputs[0].Main.Sha256);
             json.WriteString("applicationId", _id);
+            json.WriteStartArray("arguments");
+            foreach (string arg in options.AndroidArguments) json.WriteStringValue(arg);
+            json.WriteEndArray();
             json.WriteNumber("minSdk", Profiles[0].AndroidApi);
             json.WriteNumber("targetSdk", _target);
             json.WriteNumber("compileSdk", _compile);

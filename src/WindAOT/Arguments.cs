@@ -37,6 +37,7 @@ internal sealed class Arguments
     internal string Platform => Profile.Platform;
     internal List<string> References { get; } = [];
     internal List<string> Content { get; } = [];
+    internal List<string> AndroidArguments { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
 
     internal const string Usage = """
@@ -53,6 +54,7 @@ internal sealed class Arguments
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
         --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
         --application-id <id>             Android Studio application ID (default org.windaot.app).
+        --android-argument <arg>          Package one fixed Main argument. Repeat to preserve order.
         --compile-sdk <api>               Android SDK used at build time (default 36).
         --target-sdk <api>                Android runtime behavior target (default up to 36).
         --ndk-version <revision>          Android Studio NDK revision (default 27.3.13750724).
@@ -155,6 +157,12 @@ internal sealed class Arguments
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
                 case "--reference" or "-r": result.References.Add(Path.GetFullPath(Next())); break;
                 case "--content": result.Content.Add(Path.GetFullPath(Next())); break;
+                case "--android-argument":
+                    // Empty and whitespace-only arguments are meaningful to Main.
+                    if (++i >= args.Length || args[i].Contains('\0'))
+                        throw new ArgumentException("Expected a program argument without NUL.");
+                    result.AndroidArguments.Add(args[i]);
+                    break;
                 default:
                     if (result.Input.Length != 0 || flag.StartsWith('-'))
                         throw new ArgumentException($"Unexpected argument '{flag}'. See --help.");
@@ -175,6 +183,8 @@ internal sealed class Arguments
         }
         else
         {
+            if (result.AndroidArguments.Count != 0)
+                throw new ArgumentException("--android-argument requires --android-project.");
             if (compile != null || target != null || id != null || ndk != null)
                 throw new ArgumentException("--compile-sdk, --target-sdk, --application-id and --ndk-version require --android-project.");
             result.Profile = TargetProfile.Resolve(platform ?? host, architecture, abi, minimum);
