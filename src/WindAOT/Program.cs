@@ -52,6 +52,8 @@ internal static class Program
         try
         {
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
+            if (inputs.Framework is { } framework)
+                Console.WriteLine($"Target {framework.Rid} | API {options.Profile.AndroidApi} | {framework.Flavor} {framework.Version}");
             Console.WriteLine($"InvariantGlobalization={options.InvariantGlobalization} ({options.InvariantGlobalizationSource}), " +
                 $"PredefinedCulturesOnly={options.PredefinedCulturesOnly} ({options.PredefinedCulturesOnlySource})");
             string? tokenMap = null;
@@ -68,6 +70,7 @@ internal static class Program
                 AutoRef = true,
                 UseILDiet = options.Trim,
                 TargetOS = options.Platform,
+                TargetFrameworkPaths = inputs.Framework?.Assemblies,
                 UseFrameworkHttp = options.FrameworkHttp,
                 ShowILDietOutputPath = false,
                 ILDietTokenMap = tokenMap,
@@ -87,6 +90,8 @@ internal static class Program
             }.WithGlobalizationProperties(options.Globalization.InvariantText, options.Globalization.PredefinedText),
                 temp, options, out string? runtimePackVersion);
             if (status != 0) return status;
+            if (inputs.Framework is { } pack && runtimePackVersion != pack.Version)
+                throw new InvalidDataException($"Effective CoreLib version '{runtimePackVersion}' disagrees with {pack.Rid} {pack.Version}.");
             inputs.Verify();
             if (options.Check)
             {

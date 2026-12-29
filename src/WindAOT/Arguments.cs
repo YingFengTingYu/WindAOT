@@ -23,12 +23,14 @@ internal sealed class Arguments
     private bool PortableHttp { get; set; }
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
-    internal bool FrameworkHttp => !PortableHttp
-        && (Platform == "windows" || Target is "auto" or "x64" or "arm64");
+    internal bool FrameworkHttp => !PortableHttp &&
+        (Profile.System == TargetSystem.Windows ||
+         Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
+    internal string? RuntimePack { get; private set; }
     internal string Target => Profile.Architecture;
     internal string Platform => Profile.Platform;
     internal List<string> References { get; } = [];
@@ -43,7 +45,10 @@ internal sealed class Arguments
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
-        --platform <windows|linux>        Match the host framework used for conversion.
+        --platform <windows|linux|android> Select the target OS. Default is the conversion host.
+        --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64.
+        --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
+        --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
         --invariant-globalization <bool>  Override System.Globalization.Invariant (true or false).
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
@@ -60,14 +65,14 @@ internal sealed class Arguments
         Each globalization switch overrides the adjacent <app>.runtimeconfig.json setting.
         Invariant defaults to false. PredefinedCulturesOnly defaults to the effective Invariant value.
         References beside the input are resolved from its assembly dependencies.
-        Use .NET 11 on the target OS family, including WSL for Linux cross-builds.
+        Desktop exports use the host OS family. Android exports require a matching target pack.
         The native project requires CMake and a C++ toolchain. No .NET runtime is shipped.
         """;
 
     internal static Arguments Parse(string[] args)
     {
         var result = new Arguments();
-        string? platform = null, architecture = null;
+        string? platform = null, architecture = null, abi = null, minimum = null;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
         {
@@ -109,6 +114,9 @@ internal sealed class Arguments
                     break;
                 case "--platform" when platform is null: platform = Next(); break;
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
+                case "--abi" when abi == null: abi = Next(); break;
+                case "--min-os" when minimum == null: minimum = Next(); break;
+                case "--runtime-pack" when result.RuntimePack == null: result.RuntimePack = Path.GetFullPath(Next()); break;
                 case "--cpp-standard":
                     if (Next() != "11") throw new ArgumentException("Only C++11 is supported.");
                     break;
@@ -135,9 +143,16 @@ internal sealed class Arguments
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
         string host = OperatingSystem.IsWindows() ? "windows" : "linux";
-        result.Profile = TargetProfile.Resolve(platform ?? host, architecture, null, null);
-        if (result.Platform != host || result.Archive && result.Platform != "windows")
+        result.Profile = TargetProfile.Resolve(platform ?? host, architecture, abi, minimum);
+        if (result.Profile.Experimental)
+            throw new NotSupportedException($"The historical {result.Profile.Abi} ABI requires a matching experimental " +
+                "BCL and PAL. There is no official .NET 11 implementation pack for this target.");
+        if (result.Profile.System != TargetSystem.Android && result.RuntimePack != null)
+            throw new ArgumentException("--runtime-pack selects an Android implementation pack.");
+        if (result.Profile.System != TargetSystem.Android && result.Platform != host)
             throw new ArgumentException("The target OS must match the .NET framework on the conversion host.");
+        if (result.Archive && result.Profile.System != TargetSystem.Windows)
+            throw new ArgumentException("--windows-project requires a Windows target.");
         if (result.CompactConsole && result.Platform != "windows")
             throw new ArgumentException("--compact-console is only applicable to Windows.");
         if (result.Check && (result.Content.Count > 0 || result.Output != null))

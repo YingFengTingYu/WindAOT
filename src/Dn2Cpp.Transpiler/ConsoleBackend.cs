@@ -49,12 +49,24 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine(takesArgs
             ? "DN2CPP_RT_EXPORT int wmain(int argc, wchar_t** argv)"
             : "DN2CPP_RT_EXPORT int wmain()");
+        if (emitter.TargetsAndroid)
+        {
+            sb.AppendLine("#elif defined(__ANDROID__) && defined(DN2CPP_ANDROID_JNI)");
+            // A JNI host needs the same ABI with and without managed arguments.
+            sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int windaot_main(int argc, char** argv)");
+        }
         sb.AppendLine("#else");
         sb.AppendLine(takesArgs
             ? "DN2CPP_RT_EXPORT int main(int argc, char** argv)"
             : "DN2CPP_RT_EXPORT int main()");
         sb.AppendLine("#endif");
         sb.AppendLine("{");
+        if (emitter.TargetsAndroid && !takesArgs)
+        {
+            sb.AppendLine("#if defined(__ANDROID__) && defined(DN2CPP_ANDROID_JNI)");
+            sb.AppendLine("    (void)argc; (void)argv;");
+            sb.AppendLine("#endif");
+        }
         sb.AppendLine("    Dn2CppTaskEntryScope __entryScope;");
         emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
         sb.AppendLine("    int32_t __rc;");

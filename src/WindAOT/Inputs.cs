@@ -24,18 +24,30 @@ internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha
     }
 }
 
-internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
+internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRuntimePack? Framework)
 {
     internal static Inputs Resolve(Arguments options)
     {
         var main = ImageInfo.Read(options.Input);
         if (!main.Entry)
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
+        var profile = options.Profile;
+        var pack = profile.System == Dn2Cpp.TargetSystem.Android
+            ? AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack)
+            : null;
         var images = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);
         var directories = new List<string> { Path.GetDirectoryName(options.Input)! };
         var pending = new Queue<ImageInfo>();
         void Add(ImageInfo item)
         {
+            if (pack != null && pack.Assemblies.TryGetValue(item.Name, out string? asset))
+            {
+                if (item == main || !string.Equals(item.File, asset, OperatingSystem.IsWindows()
+                    ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                    throw new InvalidDataException($"'{item.File}' conflicts with {pack.Rid} implementation '{asset}'.");
+                // The driver adds target framework files on demand.
+                return;
+            }
             if (images.TryGetValue(item.Name, out var previous))
             {
                 if (item.Sha256 != previous.Sha256)
@@ -61,7 +73,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
         foreach (string file in LocalRuntimeAssets(options))
         {
             string name = Path.GetFileNameWithoutExtension(file);
-            if (images.ContainsKey(name) || !File.Exists(file)) continue;
+            if (pack?.Assemblies.ContainsKey(name) == true || images.ContainsKey(name) || !File.Exists(file)) continue;
             var next = ImageInfo.Read(file);
             if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
                 throw new BadImageFormatException($"'{file}' defines '{next.Name}', expected '{name}'.");
@@ -71,7 +83,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
         {
             foreach (string name in caller.References)
             {
-                if (images.ContainsKey(name)) continue;
+                if (pack?.Assemblies.ContainsKey(name) == true || images.ContainsKey(name)) continue;
                 if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\', ':', '\0']) >= 0)
                     throw new BadImageFormatException($"Invalid assembly name referenced by {caller.File}.");
                 foreach (string dir in directories)
@@ -86,7 +98,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
                 }
             }
         }
-        return new(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray());
+        return new(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray(), pack);
     }
 
     // Use the SDK-selected runtime target. Never enumerate neighboring DLLs,
@@ -116,6 +128,9 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
                 string rid = target[(slash + 1)..];
                 string os = options.Profile.RidOS;
                 string arch = options.Profile.RidArch;
+                if (options.Profile.System == Dn2Cpp.TargetSystem.Android &&
+                    !rid.Equals(options.Profile.RuntimeIdentifier, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Dependency target '{rid}' does not match {options.Profile.RuntimeIdentifier}.");
                 if (!rid.StartsWith(os + "-", StringComparison.OrdinalIgnoreCase)
                     || arch != "auto" && !rid.EndsWith("-" + arch, StringComparison.OrdinalIgnoreCase))
                     return result;
@@ -149,6 +164,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
 
     internal void Verify()
     {
+        Framework?.Verify();
         foreach (var item in Libraries.Prepend(Main))
         {
             using var stream = File.OpenRead(item.File);

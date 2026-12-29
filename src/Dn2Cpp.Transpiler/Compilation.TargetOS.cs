@@ -13,6 +13,7 @@ internal sealed partial class Compilation
     {
         "windows" => "win-",
         "linux" => "linux-",
+        "android" => "android-",
         _ => null,
     };
 
@@ -27,17 +28,19 @@ internal sealed partial class Compilation
     internal bool NeedsCalendarIcuProbe { get; set; }
     internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
+    internal bool TargetsAndroid => _targetOS == "android";
+    internal bool UsesUnixPal => TargetsLinux || TargetsAndroid;
     internal bool TargetsWindows => _targetOS == "windows";
     // Linux supplies System.Native socket and resolver imports. Windows
     // framework IL calls Winsock and binds overlapped I/O through CoreLib.
     // Reachability and newobj must honor the same target.
-    internal bool SupportsSocketPal => TargetsLinux || TargetsWindows;
+    internal bool SupportsSocketPal => UsesUnixPal || TargetsWindows;
 
     // Register actual MethodDefs in the same table consulted by branch
     // liveness, the reachability cut and lowering. Unknown targets keep the IL.
     private void RegisterTargetPredicates(Module module)
     {
-        if (_targetOS is not ("windows" or "linux" or "osx" or "freebsd")
+        if (_targetOS is not ("windows" or "linux" or "android" or "osx" or "freebsd")
             || module.AssemblyName != "System.Private.CoreLib" || module.Index == 0)
             return;
         var reader = module.Reader;
@@ -71,7 +74,8 @@ internal sealed partial class Compilation
                     "IsLinux" => _targetOS == "linux",
                     "IsMacOS" => _targetOS == "osx",
                     "IsFreeBSD" => _targetOS == "freebsd",
-                    "IsAndroid" or "IsBrowser" or "IsIOS" or "IsMacCatalyst"
+                    "IsAndroid" => TargetsAndroid,
+                    "IsBrowser" or "IsIOS" or "IsMacCatalyst"
                         or "IsTvOS" or "IsWatchOS" or "IsWasi" => false,
                     _ => null,
                 };

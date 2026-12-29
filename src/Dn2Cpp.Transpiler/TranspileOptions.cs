@@ -34,6 +34,11 @@ public sealed record TranspileOptions
     /// Omit it when the same generated sources target more than one OS.</summary>
     public string? TargetOS { get; init; }
 
+    /// <summary>Validated target implementation files keyed by simple assembly name.
+    /// When supplied this is the only automatic framework search space. A pack can
+    /// put System.Private.CoreLib in a different directory from System.Runtime.</summary>
+    public IReadOnlyDictionary<string, string>? TargetFrameworkPaths { get; init; }
+
     /// <summary>Use System.Net.Http's own connection pool, stream callbacks,
     /// proxy and TLS settings on targets that supply its native dependencies.</summary>
     public bool UseFrameworkHttp { get; init; }

@@ -157,6 +157,17 @@ internal static class ReportJson
     // The inspection schema uses camelCase. The project manifest preserves CLR member names.
     internal static void Assemblies(Utf8JsonWriter json, Inputs inputs, bool inspection)
     {
+        if (inputs.Framework is { } pack)
+        {
+            json.WriteStartObject("runtimePack");
+            json.WriteString("rid", pack.Rid);
+            json.WriteString("version", pack.Version);
+            json.WriteString("flavor", pack.Flavor);
+            json.WriteNumber("availableAssemblies", pack.Assemblies.Count);
+            using var stream = File.OpenRead(pack.CoreLibPath);
+            json.WriteString("coreLibSha256", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)));
+            json.WriteEndObject();
+        }
         json.WriteStartArray(inspection ? "inputs" : "assemblies");
         foreach (var image in inputs.Libraries.Prepend(inputs.Main))
         {

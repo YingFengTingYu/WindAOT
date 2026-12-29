@@ -50,12 +50,26 @@ internal sealed class AssemblyLoadSet
         bool allowHostCoreLib = false)
     {
         var result = new AssemblyLoadSet();
+        var framework = options.TargetFrameworkPaths;
         foreach (string path in paths)
-            result.Add(path);
+        {
+            var assembly = result.Add(path);
+            if (framework != null && framework.TryGetValue(assembly.Name, out string? expected) &&
+                !string.Equals(Path.GetFullPath(path), Path.GetFullPath(expected),
+                    OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                throw new InvalidDataException($"'{path}' conflicts with target framework assembly '{expected}'.");
+        }
         string? frameworkDirectory = null;
         if (options.AutoRef)
         {
-            if (allowHostCoreLib && result.CoreLibPath is null)
+            if (framework != null)
+            {
+                if (!framework.TryGetValue("System.Private.CoreLib", out string? targetCore))
+                    throw new InvalidDataException("Missing System.Private.CoreLib in the selected target pack.");
+                if (result.CoreLibPath == null && result.Add(targetCore).Name != "System.Private.CoreLib")
+                    throw new BadImageFormatException($"Expected System.Private.CoreLib in '{targetCore}'.");
+            }
+            else if (allowHostCoreLib && result.CoreLibPath is null)
             {
                 string corePath = DefaultCoreLibrary();
                 if (File.Exists(corePath))
@@ -69,12 +83,12 @@ internal sealed class AssemblyLoadSet
                 frameworkDirectory = Path.GetDirectoryName(Path.GetFullPath(coreLib));
         }
         if (frameworkDirectory is not null)
-            result.LoadReferenceClosure(frameworkDirectory);
+            result.LoadReferenceClosure(frameworkDirectory, framework);
         if (options.DefaultRefDir is { } dir)
         {
             bool injected = result.InjectDefaultRefs(dir, options);
             if (injected && frameworkDirectory is not null)
-                result.LoadReferenceClosure(frameworkDirectory);
+                result.LoadReferenceClosure(frameworkDirectory, framework);
         }
         if (options.StrippingLevel.UsesTypeWideRetention())
             result.TargetFrameworkIndexes = TargetFrameworkAssets.Classify(result.Paths);
@@ -94,9 +108,9 @@ internal sealed class AssemblyLoadSet
             : location;
     }
 
-    /// <summary>Only implementation assemblies beside the original CoreLib can join
-    /// the closure; explicit references keep their existing module positions.</summary>
-    private void LoadReferenceClosure(string frameworkDirectory)
+    /// <summary>Only requested implementation assemblies join the closure.
+    /// Explicit references keep their existing module positions.</summary>
+    private void LoadReferenceClosure(string frameworkDirectory, IReadOnlyDictionary<string, string>? framework)
     {
         var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var assembly in _assemblies)
@@ -109,9 +123,17 @@ internal sealed class AssemblyLoadSet
             {
                 if (!loaded.Add(name))
                     continue;
-                string path = Path.Combine(frameworkDirectory, name + ".dll");
-                if (!File.Exists(path))
-                    continue;
+                string path;
+                if (framework != null)
+                {
+                    if (!framework.TryGetValue(name, out string? resolved)) continue;
+                    path = resolved;
+                }
+                else
+                {
+                    path = Path.Combine(frameworkDirectory, name + ".dll");
+                    if (!File.Exists(path)) continue;
+                }
                 if (name == DefaultPrincipalContract.TargetAssembly)
                 {
                     using var pe = new PEReader(ImmutableCollectionsMarshal.AsImmutableArray(File.ReadAllBytes(path)));
@@ -120,6 +142,8 @@ internal sealed class AssemblyLoadSet
                         throw new NotSupportedException("default principal dependency has an unexpected assembly identity");
                 }
                 var added = Add(path);
+                if (framework != null && !added.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    throw new BadImageFormatException($"'{path}' defines '{added.Name}', expected '{name}'.");
                 loaded.Add(added.Name);
                 queue.Enqueue(added);
             }

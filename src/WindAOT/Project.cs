@@ -41,14 +41,20 @@ internal static class Project
             throw new IOException("Content basename conflicts with the native executable.");
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
+            .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
             .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
+        void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
+        Template("Deployment.cmake");
+        Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
+        if (options.Profile.System == Dn2Cpp.TargetSystem.Android) Template("AndroidHost.cpp");
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{options.Platform}.md"));
-        instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal);
+        instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
+            .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
         File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows")
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));

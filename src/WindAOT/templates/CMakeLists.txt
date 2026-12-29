@@ -1,4 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
+if("@PLATFORM@" STREQUAL "android")
+    set(ANDROID_STL c++_static CACHE STRING "Android C++ runtime")
+    set(ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES ON CACHE BOOL "Support flexible page sizes")
+endif()
 project(WindApplication LANGUAGES C CXX)
 
 # Ninja compares /showIncludes lines byte for byte. CMake's automatic
@@ -40,14 +44,20 @@ set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(_host "@PLATFORM@")
+set(_platform "@PLATFORM@")
 set(_arch "@CPU@")
+set(_abi "@ABI@")
+set(_requested_minimum "@MIN_OS@")
+set(_windows_gui @GUI@)
 if(WIN32 AND _arch STREQUAL "auto" AND WINDAOT_BUILD_ARCH)
     set(_arch "${WINDAOT_BUILD_ARCH}")
 endif()
-if((_host STREQUAL "windows" AND NOT WIN32) OR (_host STREQUAL "linux" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
-    message(FATAL_ERROR "Use the same target OS family as the original framework.")
+if((_platform STREQUAL "windows" AND NOT WIN32)
+   OR (_platform STREQUAL "linux" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+   OR (_platform STREQUAL "android" AND NOT ANDROID))
+    message(FATAL_ERROR "The application was exported for ${_platform} but the selected toolchain targets ${CMAKE_SYSTEM_NAME}.")
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/Deployment.cmake")
 if((_arch MATCHES "^(x86|arm32)$" AND NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
    OR (_arch MATCHES "^(x64|arm64|ppc64|ppc64le)$" AND NOT CMAKE_SIZEOF_VOID_P EQUAL 8))
     message(FATAL_ERROR "The selected compiler does not match the project's pointer width.")
@@ -86,8 +96,16 @@ set(DN2CPP_INVARIANT_GLOBALIZATION @INVARIANT_GLOBALIZATION@ CACHE BOOL "" FORCE
 set(DN2CPP_PREDEFINED_CULTURES_ONLY @PREDEFINED_CULTURES_ONLY@ CACHE BOOL "" FORCE)
 set(DN2CPP_USE_GC ON CACHE BOOL "" FORCE)
 add_subdirectory(native/runtime)
-set_target_properties(program PROPERTIES OUTPUT_NAME "@APP_NAME@"
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+if(ANDROID)
+    set_target_properties(program PROPERTIES OUTPUT_NAME windaot_app)
+    target_sources(program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/AndroidHost.cpp")
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AndroidHost.cpp" TARGET_DIRECTORY program
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_link_options(program PRIVATE "-Wl,--no-undefined")
+else()
+    set_target_properties(program PROPERTIES OUTPUT_NAME "@APP_NAME@"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 if(MSVC)
     target_link_options(program PRIVATE "/MAP:${CMAKE_BINARY_DIR}/program.map")
     if(@GUI@)
@@ -96,7 +114,11 @@ if(MSVC)
     endif()
 endif()
 @WIN_RESOURCES@
-add_custom_target(app ALL
-    COMMAND "${CMAKE_COMMAND}" -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/runfiles" "$<TARGET_FILE_DIR:program>"
-    DEPENDS program VERBATIM)
+if(ANDROID)
+    add_custom_target(app ALL DEPENDS program)
+else()
+    add_custom_target(app ALL
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/runfiles" "$<TARGET_FILE_DIR:program>"
+        DEPENDS program VERBATIM)
+endif()

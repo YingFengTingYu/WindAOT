@@ -4010,6 +4010,7 @@ internal sealed partial class CppEmitter
     /// <summary>The program entry point, exposed so a backend epilogue (e.g. the
     /// console backend's <c>main</c>) can reference it.</summary>
     internal MethodInfo? EntryPoint => _c.EntryPoint;
+    internal bool TargetsAndroid => _c.TargetsAndroid;
 
     /// <summary>All loaded types, exposed so a backend epilogue can discover the
     /// classes it needs to register (e.g. the Godot backend's export tables).</summary>
