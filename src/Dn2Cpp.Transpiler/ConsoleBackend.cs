@@ -30,9 +30,10 @@ internal sealed class ConsoleBackend : IEmitBackend
             throw new NotSupportedException(
                 "Only a parameterless entry point or 'static Main(string[] args)' is supported");
 
-        string callArgs = takesArgs
-            ? $"dn2cpp_argv_to_string_array(argc, argv, &ti_arr_{Compilation.ArrayElemMangle(ps[0].Element!)})"
-            : "";
+        bool needsArgv = takesArgs || emitter.CommandLineSlot is not null;
+        string callArgs = !takesArgs ? "" : emitter.CommandLineSlot is not null
+            ? "dn2cpp_array_subarray_ref(commandLine, argc > 0 ? 1 : 0, argc > 1 ? argc - 1 : 0)"
+            : $"dn2cpp_argv_to_string_array(argc, argv, &ti_arr_{Compilation.ArrayElemMangle(ps[0].Element!)})";
 
         // Every exit goes through dn2cpp_main_exit rather than a plain `return`: in an
         // executable that terminates the process without running static destructors,
@@ -46,7 +47,7 @@ internal sealed class ConsoleBackend : IEmitBackend
         // Windows narrow argv uses the active code page, not UTF-8. Shared
         // library hosts retain the exported main(argc, UTF-8 argv) ABI.
         sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED)");
-        sb.AppendLine(takesArgs
+        sb.AppendLine(needsArgv
             ? "DN2CPP_RT_EXPORT int wmain(int argc, wchar_t** argv)"
             : "DN2CPP_RT_EXPORT int wmain()");
         if (emitter.TargetsAndroid)
@@ -56,12 +57,12 @@ internal sealed class ConsoleBackend : IEmitBackend
             sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int windaot_main(int argc, char** argv)");
         }
         sb.AppendLine("#else");
-        sb.AppendLine(takesArgs
+        sb.AppendLine(needsArgv
             ? "DN2CPP_RT_EXPORT int main(int argc, char** argv)"
             : "DN2CPP_RT_EXPORT int main()");
         sb.AppendLine("#endif");
         sb.AppendLine("{");
-        if (emitter.TargetsAndroid && !takesArgs)
+        if (emitter.TargetsAndroid && !needsArgv)
         {
             sb.AppendLine("#if defined(__ANDROID__) && defined(DN2CPP_ANDROID_JNI)");
             sb.AppendLine("    (void)argc; (void)argv;");

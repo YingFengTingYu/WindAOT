@@ -2693,12 +2693,17 @@ Dn2CppArrayN* dn2cpp_newarr_n(int32_t length, int32_t elemSize)
 #ifdef _WIN32
 Dn2CppArrayRef* dn2cpp_argv_to_string_array(int argc, wchar_t** argv, const Dn2CppTypeInfo* ti)
 {
+    return argc > 1 ? dn2cpp_command_line_args(argc - 1, argv + 1, ti) : dn2cpp_newarr_ref_t(0, ti);
+}
+
+Dn2CppArrayRef* dn2cpp_command_line_args(int argc, wchar_t** argv, const Dn2CppTypeInfo* ti)
+{
     static_assert(sizeof(wchar_t) == sizeof(char16_t), "unexpected native layout");
-    int32_t n = argc > 1 ? static_cast<int32_t>(argc - 1) : 0;
+    int32_t n = argc > 0 ? static_cast<int32_t>(argc) : 0;
     Dn2CppArrayRef* arr = dn2cpp_newarr_ref_t(n, ti);
     for (int32_t i = 0; i < n; i++)
     {
-        const wchar_t* s = argv[i + 1];
+        const wchar_t* s = argv[i];
         int32_t length = static_cast<int32_t>(std::wcslen(s));
         char16_t* chars;
         Dn2CppString* value = dn2cpp_string_alloc(&chars, length);
@@ -2711,12 +2716,16 @@ Dn2CppArrayRef* dn2cpp_argv_to_string_array(int argc, wchar_t** argv, const Dn2C
 
 Dn2CppArrayRef* dn2cpp_argv_to_string_array(int argc, char** argv, const Dn2CppTypeInfo* ti)
 {
-    // .NET's args is argv[1..] — the program name (argv[0]) is excluded.
-    int32_t n = argc > 1 ? static_cast<int32_t>(argc - 1) : 0;
+    return argc > 1 ? dn2cpp_command_line_args(argc - 1, argv + 1, ti) : dn2cpp_newarr_ref_t(0, ti);
+}
+
+Dn2CppArrayRef* dn2cpp_command_line_args(int argc, char** argv, const Dn2CppTypeInfo* ti)
+{
+    int32_t n = argc > 0 ? static_cast<int32_t>(argc) : 0;
     Dn2CppArrayRef* arr = dn2cpp_newarr_ref_t(n, ti);
     for (int32_t i = 0; i < n; i++)
     {
-        const char* s = argv[i + 1];
+        const char* s = argv[i];
         dn2cpp_gc_store_ref(&arr->data[i], reinterpret_cast<Dn2CppObject*>(
             dn2cpp_string_from_utf8(s, static_cast<int32_t>(std::strlen(s)))));
     }

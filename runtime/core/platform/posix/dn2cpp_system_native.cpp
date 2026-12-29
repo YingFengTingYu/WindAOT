@@ -70,6 +70,7 @@
 
 #if defined(__APPLE__)
 #include <copyfile.h>
+#include <crt_externs.h>
 #include <objc/message.h> // objc_msgSend — the SearchPath section's Foundation sends
 #include <objc/runtime.h> // objc_getClass / sel_registerName
 #include <sys/attr.h>
@@ -1467,6 +1468,29 @@ const char* SystemNative_SearchPath(int32_t folderId)
 // sit up in the enumeration path above, where FileStatus's access checks reach
 // them. Environment.UserName crosses both — GetEUid feeds the uid that
 // GetPwUidR down here looks up.
+
+// CoreLib enumerates the null-terminated native environment, decodes the
+// entries itself and calls FreeEnviron in a finally block. The vector and
+// its strings are borrowed from libc (as in System.Native/pal_environment.c).
+char* SystemNative_GetEnv(const char* variable)
+{
+    return std::getenv(variable);
+}
+
+char** SystemNative_GetEnviron(void)
+{
+#if defined(__APPLE__)
+    return *_NSGetEnviron();
+#else
+    extern char** environ;
+    return environ;
+#endif
+}
+
+void SystemNative_FreeEnviron(char**)
+{
+    // No ownership was transferred.
+}
 
 // pal_process.h: "Returns the Process ID of the current executing process. This
 // call should never fail" — getpid(2) cannot. Reach path:

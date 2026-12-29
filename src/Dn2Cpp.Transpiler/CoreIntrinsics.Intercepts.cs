@@ -1020,6 +1020,7 @@ internal static partial class CoreIntrinsics
             || IsMethodHandleAccess(mi)
             || IsFieldHandleAccess(mi)
             || IsCurrentManagedThreadIdInternalCall(mi)
+            || IsMonoCommandLineArgs(mi)
             || IsCoreClrJitCounter(mi)
             || IsCachedReflectionInvoker(mi)
             || IsRuntimeConstructorInvokerMember(mi)
@@ -3855,6 +3856,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.CutReplay, extra: IsCoreClrFinalizerWorker),
         new(CallableBody.CutReplay, extra: IsCoreClrGcSettingsLeaf),
         new(CallableBody.CutReplay, nameGate: "get_CurrentManagedThreadId", extra: IsCurrentManagedThreadIdInternalCall),
+        new(CallableBody.CutReplay, nameGate: "GetCommandLineArgs", extra: IsMonoCommandLineArgs),
         new(CallableBody.CutReplay, extra: IsCoreClrJitCounter),
 
         // Reflection-only roots need the native wrapper, not the opaque managed body.

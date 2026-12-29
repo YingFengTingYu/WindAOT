@@ -7845,6 +7845,12 @@ Dn2CppArrayI4* dn2cpp_array_subarray_i4(Dn2CppArrayI4* src, int32_t offset, int3
 Dn2CppArrayRef* dn2cpp_array_subarray_ref(Dn2CppArrayRef* src, int32_t offset, int32_t length);
 Dn2CppArrayN* dn2cpp_array_subarray_n(Dn2CppArrayN* src, int32_t offset, int32_t length);
 
+// Startup snapshot used by Environment.GetCommandLineArgs, including argv[0].
+Dn2CppArrayRef* dn2cpp_command_line_args(int argc, char** argv, const Dn2CppTypeInfo* ti);
+#ifdef _WIN32
+Dn2CppArrayRef* dn2cpp_command_line_args(int argc, wchar_t** argv, const Dn2CppTypeInfo* ti);
+#endif
+
 // Build the managed `string[] args` a `static Main(string[])` entry point
 // receives, from the native `(argc, argv)`. .NET's `args` excludes the program
 // name (argv[0]), so this copies argv[1..argc-1] as UTF-8-decoded strings into a

@@ -1034,6 +1034,9 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (TryEmitMonoCommandLineArgs(callee))
+            return;
+
         if (CoreIntrinsics.IsAppContextDirectoryPrimitive(callee))
         {
             Push(StackKind.Ref, "Dn2CppString*", "dn2cpp_app_base_directory()");
@@ -1844,7 +1847,7 @@ internal sealed partial class MethodCompiler
             case ("System.Environment", "GetEnvironmentVariableCore_NoArrayPool")
                 when callee.IsStatic && callee.Signature.ParameterTypes is [{ IsString: true }]:
             {
-                if (Comp.TargetsLinux) return EmitLinuxEnvironmentGetter(callee.Name);
+                if (Comp.UsesUnixPal) return EmitUnixEnvironmentGetter(callee.Name);
                 var nm = Pop();
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_env_get_variable({Cast(nm, "Dn2CppString*")})");
                 return true;
@@ -2618,7 +2621,7 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
-    /// <summary>Keep the Linux CoreLib environment reader and lower its QCalls.
+    /// <summary>Keep the Unix CoreLib environment reader and lower its native imports.
     /// The current directory and process image path use the native PAL.</summary>
     private bool TryEmitEnvironmentIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
@@ -2627,7 +2630,7 @@ internal sealed partial class MethodCompiler
         {
             case "GetEnvironmentVariable" when ps is [{ } p] && p.IsString:
             {
-                if (Comp.TargetsLinux) return EmitLinuxEnvironmentGetter(name);
+                if (Comp.UsesUnixPal) return EmitUnixEnvironmentGetter(name);
                 var nm = Pop();
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_env_get_variable({Cast(nm, "Dn2CppString*")})");
                 return true;

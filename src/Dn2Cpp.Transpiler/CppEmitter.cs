@@ -1250,6 +1250,7 @@ internal sealed partial class CppEmitter
         BeginHiddenDeclarations(o.Header);
         EmitLazyPInvokeCaches(o);
         EmitStaticFields(o);
+        PrepareCommandLine(o);
 
         // Method prototypes go in the header (external linkage): a body in any TU may call
         // a method defined in another TU.
@@ -3792,6 +3793,14 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
+        if (CommandLineSlot is { } commandLineSlot)
+        {
+            // NativeAOT publishes argv before module initializers. Main gets a
+            // separate array of the same strings, excluding the executable.
+            var ti = MethodCompiler.PreciseArrayTypeInfoExprOf(TypeDesc.MakePrimitive(PrimitiveTypeCode.String));
+            sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args(argc, argv, {ti});");
+            sb.AppendLine($"    dn2cpp_gc_store_ref(&{commandLineSlot}, commandLine);");
+        }
         if (_c.AppContextDataSetter is { } setter)
         {
             // Seed the real CoreLib data store before any module initializer.

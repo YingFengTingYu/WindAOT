@@ -7,7 +7,7 @@ internal sealed partial class MethodCompiler
 {
     // Keep both of CoreLib's buffer policies. In particular, the ArrayPool
     // configuration probe must not rent an array to read its own settings.
-    private bool EmitLinuxEnvironmentGetter(string name)
+    private bool EmitUnixEnvironmentGetter(string name)
     {
         var body = Comp.ReachIntrinsicStaticMethod("System.Environment", name, static m =>
             m.Module.AssemblyName == "System.Private.CoreLib" && m.Module == m.DeclaringClass.Module
@@ -17,12 +17,12 @@ internal sealed partial class MethodCompiler
         return true;
     }
 
-    // The Linux CoreLib still declares the environment imports under the
+    // The Unix CoreCLR packs still declare the environment imports under the
     // nested Interop.Kernel32 type. Keep its marshalling, validation and
     // dictionary construction. Only replace the runtime's UTF-16 ABI.
     private bool TryEmitUnixEnvironment(MethodInfo callee, PInvokeInfo import)
     {
-        if (!_c.TargetsLinux || import.ModuleName != "QCall" || callee.Module.AssemblyName != "System.Private.CoreLib"
+        if (!_c.UsesUnixPal || import.ModuleName != "QCall" || callee.Module.AssemblyName != "System.Private.CoreLib"
             || !callee.IsStatic || callee.Rva != 0 || callee.Handle.IsNil || callee.DeclaringClass.Handle.IsNil
             || callee.Signature.Header.RawValue != 0 || callee.Signature.GenericParameterCount != 0
             || callee.ImplAttributes != MethodImplAttributes.PreserveSig
