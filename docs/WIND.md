@@ -129,6 +129,17 @@ pwsh -NoProfile -File evaluation/PackWind.ps1 -Tool artifacts/native-host/windao
 
 两个归档分别以 `-linux-x64.tar.gz` 和 `-linux-x64-native.tar.gz` 结尾。托管包内也有可执行启动器，打包时传入 `windaot.dll` 可明确选择托管版。自举版本使用 `artifacts/self/native/windaot` 和单独的输出目录。每个目录的 `TOOL.md` 说明如何运行。使用自定义 Linux 工具链时，可给自举脚本传入 `-Sysroot` 或 `-ToolchainFile`。
 
+要兼容较早的 glibc，可以在新系统上运行种子工具，用目标系统的 C 库头文件、启动对象和库编译导出的 C++。GCC 自带的指令集头文件应匹配编译器前端。C++ 标准库也要适配目标系统。仅切换 GCC 版本或指定 `-std=c++11` 无法限定 glibc 版本。应用自己的最低版本取决于构建该应用时使用的工具链。
+
+发包前可用 GNU `readelf` 检查自举程序的直接依赖。以下示例将 glibc 版本上限设为 2.28。
+
+```sh
+python3 evaluation/check_linux_glibc.py artifacts/self/native/windaot \
+  --target x64 --max-glibc 2.28 --out artifacts/glibc.json
+```
+
+报告记录 ELF 哈希、架构、动态库和各版本要求下的符号。弱符号和没有对应导入符号的版本要求也参与检查。超限或无法判定的 glibc 标签会使检查失败。还要在目标系统上用同一份安装包执行转译、编译和运行，检查间接依赖、动态加载的库和内核接口。
+
 Linux 自举中，Mono.Cecil 的签名路径需要完整的 OpenSSL 接口。脚本按种子工具的框架版本和 x64 运行时标识，从还原的 NativeAOT 包中选用单个静态库 `libSystem.Security.Cryptography.Native.OpenSsl.a`。它会比对种子与运行时包的 CoreLib，将静态库的 SHA256 记录在 `bootstrap.json`。使用自定义缓存可设置 `NUGET_PACKAGES`，也可以用 `-OpenSslPal` 显式提供经自行核对的目标静态库。运行时仍需兼容的系统 OpenSSL 库。
 
 Linux 导出工程按实际直接调用决定是否使用 NativeAOT 静态库。仅需内置摘要接口时不依赖官方包。超出内置范围的 `CryptoNative_*` 会整体切换到目标 OpenSSL PAL，避免两种实现交换不兼容的句柄。网络接口枚举还会链接 `libSystem.Native.a`。本机 Linux x64 和 ARM64 的 glibc 构建会按 `windaot.json` 的框架版本查找 `NUGET_PACKAGES` 或默认的 `~/.nuget/packages`，不会自动下载。
