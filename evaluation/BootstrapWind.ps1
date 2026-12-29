@@ -22,8 +22,8 @@ Set-StrictMode -Version Latest
 $platform = Get-BootstrapPlatform
 if ($OpenSslPal -and !$IsLinux) { throw 'OpenSslPal is only used for Linux bootstrap.' }
 
-# Mono.Cecil reaches signing APIs beyond the portable digest subset. The
-# NativeAOT pack restored for the seed supplies just this target library.
+# Mono.Cecil reaches signing APIs beyond the portable digest subset. Use the
+# NativeAOT pack restored for the seed as the source of target libraries.
 function Resolve-BootstrapOpenSslPal([string] $Path, [string] $Framework) {
     if (!$Path) {
         $rid = [Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier
@@ -193,6 +193,21 @@ if ($IsLinux) {
     $pal = Resolve-BootstrapOpenSslPal $OpenSslPal $frameworkVersion
     $palHash = Get-Digest $pal
     $configure += "-DDN2CPP_OPENSSL_PAL:FILEPATH=$pal"
+    # A cross toolchain cannot infer the target PAL from the host NuGet
+    # cache. Use the same target pack for additional direct System.Native
+    # calls, and keep OpenSSL-only bootstraps independent of that archive.
+    $systemPal = $null
+    $imports = "$Out/first/generated/linux-pal-imports.txt"
+    if ((Test-Path -LiteralPath $imports -PathType Leaf) -and
+        (Select-String -LiteralPath $imports -CaseSensitive -Quiet -Pattern '^SystemNative_')) {
+        $palDir = [IO.Path]::GetDirectoryName($pal)
+        $systemPal = Join-Path $palDir 'libSystem.Native.a'
+        if (!(Test-Path -LiteralPath $systemPal -PathType Leaf)) {
+            throw "The generated compiler imports System.Native. Supply -OpenSslPal from a matching NativeAOT pack containing $systemPal."
+        }
+        $systemPalHash = Get-Digest $systemPal
+        $configure += "-DDN2CPP_NATIVEAOT_PAL_DIR:PATH=$palDir"
+    }
 }
 # Keep the toolchain's CMAKE_CXX_FLAGS_INIT and any caller flags intact.
 $originalFlags = $env:CXXFLAGS
@@ -224,6 +239,10 @@ $result = [ordered]@{
 if ($IsLinux) {
     if ((Get-Digest $pal) -cne $palHash) { throw 'Linux OpenSSL PAL changed during bootstrap.' }
     $result.openSslPalSha256 = $palHash
+    if ($systemPal) {
+        if ((Get-Digest $systemPal) -cne $systemPalHash) { throw 'Linux System.Native PAL changed during bootstrap.' }
+        $result.systemPalSha256 = $systemPalHash
+    }
 }
 $result | ConvertTo-Json | Set-Content -LiteralPath "$Out/bootstrap.json" -Encoding utf8NoBOM
 Write-Output "PASS $($firstFiles.Count) matching files, SHA256SUMS $manifest. Compiler at $Out/native/$exe"

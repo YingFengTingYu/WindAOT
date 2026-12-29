@@ -144,7 +144,7 @@ python3 evaluation/check_linux_glibc.py artifacts/self/native/windaot \
 
 报告记录 ELF 哈希、架构、动态库和各版本要求下的符号。弱符号和没有对应导入符号的版本要求也参与检查。超限或无法判定的 glibc 标签会使检查失败。还要在目标系统上用同一份安装包执行转译、编译和运行，检查间接依赖、动态加载的库和内核接口。
 
-Linux 自举中，Mono.Cecil 的签名路径需要完整的 OpenSSL 接口。脚本按种子工具的框架版本和 x64 运行时标识，从还原的 NativeAOT 包中选用单个静态库 `libSystem.Security.Cryptography.Native.OpenSsl.a`。它会比对种子与运行时包的 CoreLib，将静态库的 SHA256 记录在 `bootstrap.json`。使用自定义缓存可设置 `NUGET_PACKAGES`，也可以用 `-OpenSslPal` 显式提供经自行核对的目标静态库。运行时仍需兼容的系统 OpenSSL 库。
+Linux 自举中，Mono.Cecil 的签名路径需要完整的 OpenSSL 接口。脚本按种子工具的框架版本和 x64 运行时标识选择 NativeAOT 包，校验 CoreLib 后使用其中的 `libSystem.Security.Cryptography.Native.OpenSsl.a`。当第一轮生成的 `linux-pal-imports.txt` 还列出 `SystemNative_*` 时，脚本从同一目标目录选择 `libSystem.Native.a`。使用自定义缓存可设置 `NUGET_PACKAGES`，也可以用 `-OpenSslPal` 显式提供经自行核对的目标静态库。脚本会在自举后复核所用静态库并将 SHA256 写入 `bootstrap.json`。运行时仍需兼容的系统 OpenSSL 库。
 
 Linux 导出工程按实际直接调用决定是否使用 NativeAOT 静态库。仅需内置摘要接口时不依赖官方包。超出内置范围的 `CryptoNative_*` 会整体切换到目标 OpenSSL PAL，避免两种实现交换不兼容的句柄。网络接口枚举还会链接 `libSystem.Native.a`。本机 Linux x64 和 ARM64 的 glibc 构建会按 `windaot.json` 的框架版本查找 `NUGET_PACKAGES` 或默认的 `~/.nuget/packages`，不会自动下载。
 

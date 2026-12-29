@@ -38,6 +38,8 @@ python3 -B evaluation/check_linux_glibc.py "$out/probe" --target x64 --max-glibc
 
 程序分别输出编译时的头文件版本和运行时实际加载的 glibc 版本。在构建机上两者可以不同。还要把同一个 `probe` 拷到目标环境执行，确认 OpenSSL 初始化成功并检查加载的库。
 
+自举脚本会检查第一轮导出的 `generated/linux-pal-imports.txt`。如果其中包含 `SystemNative_*`，请将 `OPENSSL_PAL` 指向同一目标包内保留了 `libSystem.Native.a` 的原生目录中的 OpenSSL 静态库。使用交叉工具链或 sysroot 时，脚本将此目录显式传给 CMake，避免按主机环境选择目标库。完成后可在 `bootstrap.json` 中核对 `openSslPalSha256` 和按需生成的 `systemPalSha256`。
+
 ## 自举和验收
 
 ```sh
