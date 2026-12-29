@@ -1,0 +1,141 @@
+import hashlib
+import io
+import json
+from pathlib import Path
+import stat
+import sys
+import tarfile
+import tempfile
+import unittest
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stage_selfhost_release as release
+
+
+VERSION = "0.3.0-preview.1+" + "a" * 40
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+class StageTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.area = Path(temp.name)
+        self.out = self.area / "release"
+        self.win = self.package("windows")
+        self.lin = self.package("linux")
+
+    def package(self, platform, changes=None, additional=(), undeclared=(), link=None, repeat=False, stale=False,
+                omit=None):
+        windows = platform == "windows"
+        launcher = "windaot.exe" if windows else "windaot"
+        folder = self.area / platform
+        folder.mkdir(exist_ok=True)
+        path = folder / ("original.zip" if windows else "original.tar.gz")
+        record = folder / "bootstrap.json"
+        files = {launcher: platform.encode(), release.CORELIB: (platform + "-core").encode(),
+                 "version.txt": (VERSION + "\n").encode(), "WindAOT.targets": b"targets",
+                 "windaot-runtime.zip": b"runtime", "Dn2Cpp.Runtime.dll": b"support",
+                 "example/Portability.dll": b"sample"}
+        if omit is not None:
+            del files[omit]
+        info = dict(platform=platform, target="x64", standard="c++11", version=VERSION, files=2,
+                    inputSha256=sha(b"IL"), manifestSha256=sha(b"project"), seedSha256=sha(b"seed"),
+                    compilerSha256=sha(files[launcher]), coreLibSha256=sha(files[release.CORELIB]))
+        record.write_text(json.dumps(info), encoding="utf-8")
+        files.update(changes or {})
+        entries = list(files.items()) + list(additional)
+        lines = [f"{sha(data)}  {name}\n".encode() for name, data in entries]
+        entries.append(("SHA256SUMS", b"".join(lines + lines[:int(repeat)])))
+        if stale:
+            entries[3] = ("WindAOT.targets", b"stale")
+        entries.extend(undeclared)
+        if windows:
+            with zipfile.ZipFile(path, "w") as archive:
+                for name, data in entries:
+                    item = zipfile.ZipInfo(name)
+                    if name == link:
+                        item.create_system = 3
+                        item.external_attr = (stat.S_IFLNK | 0o777) << 16
+                    archive.writestr(item, data)
+        else:
+            with tarfile.open(path, "w:gz") as archive:
+                for name, data in entries:
+                    item = tarfile.TarInfo(name)
+                    item.mode = 0o755 if name == launcher else 0o644
+                    item.size = len(data)
+                    if name == link:
+                        item.type, item.size, item.linkname = tarfile.LNKTYPE, 0, launcher
+                    archive.addfile(item, io.BytesIO(data))
+        return path, record
+
+    def rejected(self, message):
+        with self.assertRaisesRegex(RuntimeError, message):
+            release.stage(self.win, self.lin, self.out)
+        self.assertFalse(self.out.exists())
+
+    def test_exact_archives_and_no_overwrite(self):
+        release.stage(self.win, self.lin, self.out)
+        prefix = "WindAOT-0.3.0-preview.1-"
+        files = {prefix + "win-x64-selfhost.zip": self.win[0].read_bytes(),
+                 prefix + "linux-x64-selfhost.tar.gz": self.lin[0].read_bytes()}
+        files["SHA256SUMS"] = "".join(f"{sha(files[name])}  {name}\n" for name in sorted(files)).encode()
+        with self.assertRaisesRegex(RuntimeError, "new output"):
+            release.stage(self.win, self.lin, self.out)
+        self.assertEqual({p.name: p.read_bytes() for p in self.out.iterdir()}, files)
+
+    def test_receipts(self):
+        record = self.win[1]
+        good = json.loads(record.read_bytes())
+        for key, value, message in [
+            ("platform", "linux", "bootstrap"), ("target", "x86", "bootstrap"),
+            ("standard", "c++17", "bootstrap"), ("version", "1.0+abc", "revision"),
+            ("version", VERSION[:-1] + "b", "revisions"), ("version", "1.0+" + "a" * 40, "versions"),
+            ("files", 0, "comparison"), ("seedSha256", good["compilerSha256"], "seed"),
+            ("compilerSha256", sha(b"other"), "launcher"), ("coreLibSha256", sha(b"other"), "CoreLib"),
+        ]:
+            with self.subTest(key=key, value=value):
+                record.write_text(json.dumps({**good, key: value}), encoding="utf-8")
+                self.rejected(message)
+
+        record.write_text('{"target": "x64", ' + json.dumps(good)[1:], encoding="utf-8")
+        self.rejected("Duplicate bootstrap")
+
+    def test_manifest_and_payload(self):
+        for options, message in [
+            ({"changes": {"version.txt": b"old\n"}}, "version.txt"),
+            ({"changes": {"windaot.exe": b"seed"}}, "seed"),
+            ({"omit": "windaot-runtime.zip"}, "Missing SDK file"),
+            ({"changes": {"Dn2Cpp.Runtime.dll": b""}}, "Empty"),
+            ({"undeclared": [("extra", b"extra")]}, "SHA256SUMS"),
+            ({"repeat": True}, "SHA256SUMS"),
+            ({"stale": True}, "SHA256SUMS"),
+            ({"link": "WindAOT.targets"}, "regular ZIP"),
+        ]:
+            with self.subTest(options=options):
+                self.package("windows", **options)
+                self.rejected(message)
+        self.package("windows")
+        self.package("linux", link="WindAOT.targets")
+        self.rejected("regular tar")
+
+    def test_ambiguous_paths_and_extra_compilers(self):
+        for name in ("../file", "/file", "C:/file", "a//b", "a/./b", "a\\b", "aux.txt",
+                     "a.", "version.txt", "VERSION.txt", "version.txt/file", "Framework/another.dll"):
+            with self.subTest(name=name):
+                self.package("linux", additional=[(name, b"extra")])
+                self.rejected("path|directory")
+        for name, data in (("windaot.dll", b"IL"), ("bin/seed.exe", b"other"), ("ILDiet.Core.dll", b"IL"),
+                           ("alias", b"seed"), ("renamed", b"IL"), ("other", b"linux"),
+                           ("extra", b"windows"), ("lib/Mono.Cecil.Pdb.dll", b"IL")):
+            with self.subTest(name=name):
+                self.package("linux", additional=[(name, data)])
+                self.rejected("compiler|seed")
+
+
+if __name__ == "__main__":
+    unittest.main()

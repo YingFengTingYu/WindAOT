@@ -141,7 +141,7 @@ python3 evaluation/check_linux_package.py --out artifacts/installed --jobs 2 \
 python3 evaluation/check_linux.py --tool artifacts/native-host/windaot --out artifacts/contracts --jobs 2
 ```
 
-第一个脚本将可信的本地工具包分别解压到新目录，校验清单、命令行导出和 MSBuild 目标，随后编译一份相同的工程并将三次原生输出与 CoreCLR 对照。第二个脚本从官方 NativeAOT 编译响应文件核对应用 DLL，使用原始 IL 验证 CoreCLR、NativeAOT 和 WindAOT。可用 `--cases UnixSockets UnixProcess` 选择用例。
+第一个脚本将可信的本地工具包分别解压到新目录，校验清单、命令行导出和 MSBuild 目标。它要求各包生成的工程完全相同，随后编译首个包生成的工程并将三次原生输出与 CoreCLR 对照。验收自举工具时，请将自举包放在首位或只传入该包。第二个脚本从官方 NativeAOT 编译响应文件核对应用 DLL，使用原始 IL 验证 CoreCLR、NativeAOT 和 WindAOT。可用 `--cases UnixSockets UnixProcess` 选择用例。
 
 默认回归保留内置摘要实现。以下附加用例使用与种子相同的 OpenSSL 静态库，验证增量摘要、签名、公钥导入和验签。将 `OPENSSL_PAL` 设为前述静态库的绝对路径。
 
@@ -151,6 +151,19 @@ python3 evaluation/check_linux.py --tool artifacts/self/native/windaot --out art
 ```
 
 Linux 的套接字、DNS 和命名管道沿用托管框架逻辑，底层使用系统套接字、名称解析和 epoll。测试使用本机回环、Unix 域套接字、临时管道和独立进程。HTTP 传输仍走独立的 DnHttp 路径。桌面应用运行时还需要应用自身的共享库和显示服务。
+
+### 整理 Windows 和 Linux 自举版
+
+分别用两台主机上 `BootstrapWind.ps1` 生成的 `self/native` 编译器运行 `PackWind.ps1`。官方 NativeAOT 种子和自举版的初始包名都有 `-native` 后缀，请为两者选择独立目录。完成安装与运行验收后，使用 Python 3.11 或更高版本将两份自举包与各自的 `bootstrap.json` 交给[发布整理脚本](../evaluation/stage_selfhost_release.py)。以下示例中每个通配符应只匹配一个文件。
+
+```sh
+python3 evaluation/stage_selfhost_release.py \
+  --windows win/dist-self/*-win-x64-native.zip win/self/bootstrap.json \
+  --linux linux/dist-self/*-linux-x64-native.tar.gz linux/self/bootstrap.json \
+  --out artifacts/pre-release
+```
+
+脚本只处理可信的本地构建结果。它核对版本、完整 Git 提交、平台、编译器及 CoreLib 哈希，检查每个归档的文件清单，并拒绝混入托管编译器或官方种子的包。新目录只包含后缀为 `-win-x64-selfhost.zip`、`-linux-x64-selfhost.tar.gz` 的两个原始归档和一份 `SHA256SUMS`。脚本不会上传文件。
 
 ### Linux 交叉编译与运行
 
