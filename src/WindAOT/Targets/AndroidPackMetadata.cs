@@ -69,13 +69,14 @@ internal static class AndroidPackMetadata
         if (!core) return;
         if (readyToRun != (flavor == "CoreCLR") || TargetFrameworkAssets.RuntimePackVersion(md) != version)
             throw new BadImageFormatException($"Expected {flavor} CoreLib version {version}.");
-        CheckCoreLib(pe, md, arch);
+        CheckCoreLib(pe, md, arch, flavor == "Mono");
     }
 
-    private static void CheckCoreLib(PEReader pe, MetadataReader md, Architecture arch)
+    private static void CheckCoreLib(PEReader pe, MetadataReader md, Architecture arch, bool mono)
     {
         // Mono uses the same IL-only I386 header on all four targets.
         int facts = 0;
+        bool hasMonoRuntime = false;
         foreach (var handle in md.TypeDefinitions)
         {
             var type = md.GetTypeDefinition(handle);
@@ -93,8 +94,14 @@ internal static class AndroidPackMetadata
             else if (md.StringComparer.Equals(type.Name, "RuntimeInformation") &&
                      md.StringComparer.Equals(type.Namespace, "System.Runtime.InteropServices"))
                 Expect(type, "get_ProcessArchitecture", (int)arch);
+            else if (md.StringComparer.Equals(type.Name, "RuntimeClassHandle") &&
+                     md.StringComparer.Equals(type.Namespace, "Mono"))
+                hasMonoRuntime = true;
         }
         if (facts != 5) throw new BadImageFormatException("Missing Android platform constants in CoreLib IL.");
+        // The matching NativeAOT pack has the same IL-only PE, RID, version
+        // and platform constants, but no Mono runtime handle definitions.
+        if (mono && !hasMonoRuntime) throw new BadImageFormatException("Expected a Mono CoreLib implementation.");
 
         void Expect(TypeDefinition type, string name, int expected)
         {

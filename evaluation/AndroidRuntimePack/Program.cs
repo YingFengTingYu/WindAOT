@@ -97,6 +97,16 @@ try
     Swap(x86.NativeLibraries[1], x86.NativeLibraries[0], "SONAME");
     Swap(x86.Assemblies["System.Runtime"], x86.Assemblies["System.Text.Json"], "identity");
 
+    // Lose the Mono identity without changing any platform getter, version
+    // or PE machine. This test does not require a separate NativeAOT pack.
+    byte[] core = File.ReadAllBytes(captured.CoreLibPath);
+    int marker = core.AsSpan().IndexOf("RuntimeClassHandle\0"u8);
+    Require(marker >= 0, "Missing Mono runtime handle name");
+    core[marker] = (byte)'X';
+    File.WriteAllBytes(captured.CoreLibPath, core);
+    Invalid("Mono CoreLib");
+    Copy(x86.CoreLibPath);
+
     string json = File.ReadAllText(catalogue);
     File.WriteAllText(deps, json.Replace("android-x86", "android-x64", StringComparison.Ordinal));
     Invalid("runtimeTarget");
