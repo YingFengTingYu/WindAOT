@@ -447,7 +447,13 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 服务请求沿 `Type` 参数追踪到 `IServiceProvider`、带键及必需服务接口，或具体提供程序。对于使用 [MakeGenericType](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceProviderServiceExtensions.cs) 构造 `IEnumerable<T>` 的重载，分析可以恢复单个参数的包装关系。仅作为键、无关参数或类型标识出现的类型不会因此被实例化。
 
-实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，并继续追踪构造参数所需的服务。[ActivatorUtilities](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ActivatorUtilities.cs) 在发现构造函数时引入这类依赖，泛型工厂沿用同一条路径。[UseMiddleware](https://github.com/dotnet/aspnetcore/blob/v11.0.1/src/Http/Http.Abstractions/src/Extensions/UseMiddlewareExtensions.cs) 会把类型存入绑定器，因此编译器仍在调用处记录中间件类型，按公开实例方法查找规则处理继承的 `Invoke` 和 `InvokeAsync`。这些依赖可能合并不同容器或不同键的候选实现。实际键匹配、生命周期以及构造函数选择仍由框架 IL 处理。任意运行时类型映射和多层动态泛型组合仍有限制。
+标注决定需要保留哪些成员。`DynamicDependency` 可以从可达成员指向另一组成员，[ReflectionFlows](../evaluation/ReflectionFlows/Program.cs) 包含一个独立示例。开放泛型还需要知道具体的类型实参。[CallSiteFactory](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection/src/ServiceLookup/CallSiteFactory.cs#L464-L510) 在运行时用服务类型的实参调用 `MakeGenericType`。WindAOT 在导出时结合已知请求和注册，生成相应封闭实现及其公开构造函数，继续追踪构造参数所需的服务。开放注册的值类型实参受框架 AOT 检查限制，显式封闭注册单独处理。
+
+对于 [ActivatorUtilities](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ActivatorUtilities.cs) 的工厂，分析从服务请求中的 `ParameterType` 追溯到构造函数，支持直接调用、`out ConstructorInfo`、只读缓存和部分闭包。仅枚举参数或读取参数名称不会产生服务请求。参数索引未知时，分析会保留所有可能被读取的位置。
+
+[UseMiddleware](https://github.com/dotnet/aspnetcore/blob/v11.0.1/src/Http/Http.Abstractions/src/Extensions/UseMiddlewareExtensions.cs) 使用的反射绑定器把参数数组传入闭包。分析根据实际的方法筛选条件和循环起始位置追踪服务请求，跳过由调用方提供的首个参数。接口工厂则沿已注册实现的实际分派目标检查 `Type` 参数是否继续传给服务查询。两条路径都不依赖中间件方法的固定名称。
+
+候选集合可能合并多个容器、服务键或注册顺序。编译时无法证明最后一次注册时，会检查每个可达候选实现。实际选择、键匹配和生命周期由原版框架 IL 处理。未知字段写入、复杂循环和任意运行时类型映射仍可能使分析失去参数来源。
 
 当 `ParameterInfo` 经过字段或辅助方法传递时，分析会把可确定类型的特性查询与可见参数关联，分开处理返回值和普通参数。无法确定方法来源时，分析可能覆盖多个已经列出的反射成员。查询本身不会激活所有方法体。
 
@@ -457,7 +463,13 @@ Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation,ServiceRe
 
 如果服务类型来自反射参数，`ServiceProjection` 检查带有 `DynamicallyAccessedMembers(PublicMethods)` 的类型参数、按名称查找和按位置读取参数。对 `GetMethods` 结果逐个比较 `MemberInfo.Name` 时，分析可以在 `String.Equals` 使用常量和 `Ordinal` 的相等分支缩小候选范围。其余分支继续保留可能的来源，合流时再取并集。指定签名的查找与仅有名称的歧义查找分别处理。
 
-Windows 可运行 `CheckRuntime.ps1 -Cases ServiceProjection`，Linux x64 可运行 `check_linux.py --cases ServiceProjection`。两者都需要 ASP.NET Core 11.0 共享框架。参数数组经过未知实例字段传递后仍可能失去来源，因此这里保留中间件绑定处的依赖分析。
+Windows 可用 `CheckRuntime.ps1 -Cases ServiceProjection,ServiceConstructors,ServiceSlices,ServiceReceivers`，Linux x64 可用 `check_linux.py --cases ServiceProjection ServiceConstructors ServiceSlices ServiceReceivers`。这些用例需要 ASP.NET Core 11.0 共享框架。
+
+| 用例 | 检查内容 |
+| --- | --- |
+| [ServiceConstructors](../evaluation/ServiceConstructors/Program.cs) | 工厂、缓存、重载和非公开构造函数。Linux 还验证七个实现共用一个构造函数体，三个对照实现只保留元数据。 |
+| [ServiceSlices](../evaluation/ServiceSlices/Program.cs) | 带键服务、不同名称的继承方法、调用方提供的参数，以及分支合并后的两个参数位置。 |
+| [ServiceReceivers](../evaluation/ServiceReceivers/Program.cs) | 用同一程序交换注册顺序，检查最后注册的实现被选中。另有手工创建的对象和未注册实现作为对照。 |
 
 ### 泛型特性
 
