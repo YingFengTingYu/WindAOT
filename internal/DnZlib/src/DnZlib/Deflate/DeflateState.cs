@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using DnZlib.Internal;
 using DnZlib.Raw;
 using static DnZlib.Deflate.DeflateConstants;
 
@@ -140,10 +141,7 @@ internal unsafe struct DeflateState
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void PutShort(uint w)
     {
-        // Low byte first, matching the two PutByte calls this replaces (DEFLATE's stored-block
-        // LEN/NLEN wire order). .NET's in-memory ushort layout is little-endian on every RID this
-        // project targets, so a raw unaligned write reproduces that byte order exactly.
-        Unsafe.WriteUnaligned(PendingBuf + Pending, (ushort)w);
+        LittleEndian.Write16(PendingBuf + Pending, (ushort)w);
         Pending += 2;
     }
 
@@ -167,7 +165,7 @@ internal unsafe struct DeflateState
         BiValid += length;
         if (BiValid >= 32)
         {
-            Unsafe.WriteUnaligned(PendingBuf + Pending, (uint)BiBuf);
+            LittleEndian.Write32(PendingBuf + Pending, (uint)BiBuf);
             Pending += 4;
             BiBuf >>= 32;
             BiValid -= 32;

@@ -1,5 +1,5 @@
-using System.Runtime.CompilerServices;
 using DnZlib.Checksums;
+using DnZlib.Internal;
 
 namespace DnZlib;
 
@@ -43,10 +43,10 @@ public static class Crc32
         {
             while (len >= 16)
             {
-                uint one = Unsafe.ReadUnaligned<uint>(buf) ^ c;
-                uint two = Unsafe.ReadUnaligned<uint>(buf + 4);
-                uint three = Unsafe.ReadUnaligned<uint>(buf + 8);
-                uint four = Unsafe.ReadUnaligned<uint>(buf + 12);
+                uint one = LittleEndian.Read32(buf) ^ c;
+                uint two = LittleEndian.Read32(buf + 4);
+                uint three = LittleEndian.Read32(buf + 8);
+                uint four = LittleEndian.Read32(buf + 12);
 
                 c = t[0 * 256 + ((four >> 24) & 0xFF)] ^ t[1 * 256 + ((four >> 16) & 0xFF)]
                   ^ t[2 * 256 + ((four >> 8) & 0xFF)] ^ t[3 * 256 + (four & 0xFF)]

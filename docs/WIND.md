@@ -410,6 +410,12 @@ Linux 上的 [`UnixLinks`](../evaluation/UnixLinks/Program.cs) 覆盖硬链接�
 
 [`FileWatch`](../evaluation/FileWatch/Program.cs) 使用临时目录验证 `FileSystemWatcher` 的创建、写入、重命名、删除、文件名过滤、停用和恢复。Windows 使用 `ReadDirectoryChangesW`，Linux 使用 inotify。框架负责事件解析和分发。一次写入可能产生多条通知，测试按路径和事件类型匹配。
 
+### ZIP 与 Brotli
+
+[`ArchiveFiles`](../evaluation/ArchiveFiles/Program.cs) 检查 ZIP 创建、更新、覆盖解压、中文路径和空目录，并读取一份预先编码的 Brotli 数据和一份运行时生成的数据。DnZlib 按小端顺序处理 DEFLATE 位流和 CRC-32 分块，普通内存读写仍遵循目标字节序。
+
+在 Linux 的 `check_linux.py` 或 `check_linux_targets.py` 命令中追加 `--cases ArchiveFiles`，可用 Python 的 `zipfile` 独立验证生成的 ZIP、条目校验值和解压内容。Windows 的 `CheckRuntime.ps1` 使用 `-Cases ArchiveFiles`。单独运行测试程序时可以传入一个尚不存在的输出文件名以保留压缩包。
+
 ### 流的异步读写
 
 `Stream` 基类沿用 CoreLib 的任务排队、回调、异常与取消逻辑。调用 `ReadAsync` 或 `WriteAsync` 时，编译器按 [NativeAOT 的做法](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/Stubs/StreamIntrinsics.cs) 检查对应的 `Begin` 和 `End` 两个虚方法。派生类只重写其中一个，或从中间基类继承重写，也会走相应的异步编程模型（APM）路径。

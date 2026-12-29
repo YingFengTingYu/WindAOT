@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
+using DnZlib.Internal;
 
 namespace DnZlib.Deflate;
 
@@ -24,7 +25,7 @@ internal static unsafe class Compare256Helper
         uint len = 0;
         while (len < 256)
         {
-            ulong x = Unsafe.ReadUnaligned<ulong>(s0 + len) ^ Unsafe.ReadUnaligned<ulong>(s1 + len);
+            ulong x = LittleEndian.Read64(s0 + len) ^ LittleEndian.Read64(s1 + len);
             if (x != 0)
                 return len + (uint)(BitOperations.TrailingZeroCount(x) >> 3);
             len += 8;
@@ -64,7 +65,7 @@ internal static unsafe class Compare256Helper
         uint len = 0;
         while (len < 256)
         {
-            ulong x = Unsafe.ReadUnaligned<ulong>(s0 + len) ^ pattern;
+            ulong x = LittleEndian.Read64(s0 + len) ^ pattern;
             if (x != 0)
                 return len + (uint)(BitOperations.TrailingZeroCount(x) >> 3);
             len += 8;

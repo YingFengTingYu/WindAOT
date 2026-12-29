@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 import uuid
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
@@ -43,6 +44,20 @@ def check_run(directory, name, command, expected=None):
             f"{name} exit {result.returncode}, inspect {directory}")
     require(expected is None or result.stdout == expected, f"Output mismatch in {directory}/{name}.out")
     return result.stdout
+
+
+def check_archive(directory, command, expected):
+    # A round trip through one implementation can hide a shared byte-order bug.
+    path = directory / "interop.zip"
+    check_run(directory, "WindAOT-archive", [*command, path], expected)
+    with zipfile.ZipFile(path) as archive:
+        folder = "中文 目录/"
+        entries = {"keep.bin"} | {folder + name for name in
+                                  ("空/", "说明.txt", "新增.txt", "reference.br", "encoded.br")}
+        require(sorted(archive.namelist()) == sorted(entries), f"Unexpected entries in {path}")
+        require(archive.testzip() is None, f"Invalid ZIP data or CRC in {path}")
+        require(archive.read("keep.bin") == bytes((i * 17 + i // 251) & 255 for i in range(131089)),
+                f"Incorrect DEFLATE content in {path}")
 
 
 def named_waits(directory, modes):
@@ -136,6 +151,8 @@ def probe(options, name, version, runtime):
             check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference)
         if name == "UnixWaitHandles":
             named_waits(directory, modes)
+        elif name == "ArchiveFiles":
+            check_archive(directory, modes["WindAOT"], reference)
         elif name == "LoadMessages":
             # The CoreCLR loader uses platform-specific HRESULT descriptions.
             # Require the native toolchains to agree on the full message text.
@@ -156,7 +173,7 @@ def main():
     parser.add_argument("--openssl-pal", type=Path, help="SDK OpenSSL PAL archive for the target (required by UnixCrypto)")
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
-    parser.add_argument("--cases", nargs="+", choices=(*CASES, "UnixCrypto"), default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=(*CASES, "ArchiveFiles", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

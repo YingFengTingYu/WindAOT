@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using DnZlib.Internal;
 using DnZlib.Raw;
 using static DnZlib.Deflate.BlockState;
 using static DnZlib.Deflate.DeflateConstants;
@@ -82,7 +83,7 @@ internal static unsafe class DeflateEngine
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint HashCalc(DeflateState* s, uint pos) =>
-        (Unsafe.ReadUnaligned<uint>(s->Window + pos) * 2654435761u) >> (32 - (int)s->HashBits);
+        (LittleEndian.Read32(s->Window + pos) * 2654435761u) >> (32 - (int)s->HashBits);
 
     /// <summary>
     /// zlib-ng's rolling 3-byte hash (<c>deflate.c</c> <c>update_hash_roll</c>, <c>HASH_SLIDE</c>=5),
@@ -99,7 +100,7 @@ internal static unsafe class DeflateEngine
     {
         // Single 4-byte read (matching HashCalc's read width), then fold the low 3 bytes the same way
         // UpdateHashRoll would — masked after each fold so the value matches the offset search.
-        uint x = Unsafe.ReadUnaligned<uint>(s->Window + pos);
+        uint x = LittleEndian.Read32(s->Window + pos);
         uint mask = s->HashMask;
         uint h = (x & 0xFF) & mask;
         h = ((h << 5) ^ ((x >> 8) & 0xFF)) & mask;
@@ -236,8 +237,8 @@ internal static unsafe class DeflateEngine
 
         uint bestLen = s->PrevLength != 0 ? s->PrevLength : (uint)(MinMatch - 1);
         uint offset = OffsetFor(bestLen);
-        ulong scanStart = Unsafe.ReadUnaligned<ulong>(scan);
-        ulong scanEnd = Unsafe.ReadUnaligned<ulong>(scan + offset);
+        ulong scanStart = LittleEndian.Read64(scan);
+        ulong scanEnd = LittleEndian.Read64(scan + offset);
 
         uint chainLength = s->MaxChainLength;
         if (bestLen >= s->GoodMatch)
@@ -255,14 +256,14 @@ internal static unsafe class DeflateEngine
             // Reject on both the first bytes and the bytes around best_len before touching compare256.
             bool candidate;
             if (bestLen < 4)
-                candidate = Unsafe.ReadUnaligned<ushort>(mbase + offset) == (ushort)scanEnd
-                         && Unsafe.ReadUnaligned<ushort>(mbase) == (ushort)scanStart;
+                candidate = LittleEndian.Read16(mbase + offset) == (ushort)scanEnd
+                         && LittleEndian.Read16(mbase) == (ushort)scanStart;
             else if (bestLen >= 8)
-                candidate = Unsafe.ReadUnaligned<ulong>(mbase + offset) == scanEnd
-                         && Unsafe.ReadUnaligned<ulong>(mbase) == scanStart;
+                candidate = LittleEndian.Read64(mbase + offset) == scanEnd
+                         && LittleEndian.Read64(mbase) == scanStart;
             else
-                candidate = Unsafe.ReadUnaligned<uint>(mbase + offset) == (uint)scanEnd
-                         && Unsafe.ReadUnaligned<uint>(mbase) == (uint)scanStart;
+                candidate = LittleEndian.Read32(mbase + offset) == (uint)scanEnd
+                         && LittleEndian.Read32(mbase) == (uint)scanStart;
 
             if (candidate)
             {
@@ -276,7 +277,7 @@ internal static unsafe class DeflateEngine
                     if (bestLen >= niceMatch)
                         return bestLen;
                     offset = OffsetFor(bestLen);
-                    scanEnd = Unsafe.ReadUnaligned<ulong>(scan + offset);
+                    scanEnd = LittleEndian.Read64(scan + offset);
                 }
                 else if (earlyExit)
                 {
@@ -317,8 +318,8 @@ internal static unsafe class DeflateEngine
 
         uint bestLen = s->PrevLength != 0 ? s->PrevLength : (uint)(MinMatch - 1);
         uint offset = OffsetFor(bestLen);
-        ulong scanStart = Unsafe.ReadUnaligned<ulong>(scan);
-        ulong scanEnd = Unsafe.ReadUnaligned<ulong>(scan + offset);
+        ulong scanStart = LittleEndian.Read64(scan);
+        ulong scanEnd = LittleEndian.Read64(scan + offset);
         byte* mbaseStart = window;
         byte* mbaseEnd = window + offset;
 
@@ -365,14 +366,14 @@ internal static unsafe class DeflateEngine
 
             bool candidate;
             if (bestLen < 4)
-                candidate = Unsafe.ReadUnaligned<ushort>(mbaseEnd + curMatch) == (ushort)scanEnd
-                         && Unsafe.ReadUnaligned<ushort>(pStart) == (ushort)scanStart;
+                candidate = LittleEndian.Read16(mbaseEnd + curMatch) == (ushort)scanEnd
+                         && LittleEndian.Read16(pStart) == (ushort)scanStart;
             else if (bestLen >= 8)
-                candidate = Unsafe.ReadUnaligned<ulong>(mbaseEnd + curMatch) == scanEnd
-                         && Unsafe.ReadUnaligned<ulong>(pStart) == scanStart;
+                candidate = LittleEndian.Read64(mbaseEnd + curMatch) == scanEnd
+                         && LittleEndian.Read64(pStart) == scanStart;
             else
-                candidate = Unsafe.ReadUnaligned<uint>(mbaseEnd + curMatch) == (uint)scanEnd
-                         && Unsafe.ReadUnaligned<uint>(pStart) == (uint)scanStart;
+                candidate = LittleEndian.Read32(mbaseEnd + curMatch) == (uint)scanEnd
+                         && LittleEndian.Read32(pStart) == (uint)scanStart;
 
             if (candidate)
             {
@@ -387,7 +388,7 @@ internal static unsafe class DeflateEngine
                     if (bestLen >= niceMatch)
                         return bestLen;
                     offset = OffsetFor(bestLen);
-                    scanEnd = Unsafe.ReadUnaligned<ulong>(scan + offset);
+                    scanEnd = LittleEndian.Read64(scan + offset);
 
                     // Post-match offset search: walk the match interior for a nearer-yet-more-distant
                     // chain, then try a rolling-hash lookup at the tail to extend by one more byte.
@@ -872,7 +873,7 @@ internal static unsafe class DeflateEngine
                     byte* strStart = s->Window + s->Strstart;
                     byte* matchStart = s->Window + hashHead;
 
-                    if (Unsafe.ReadUnaligned<ushort>(strStart) == Unsafe.ReadUnaligned<ushort>(matchStart))
+                    if (LittleEndian.Read16(strStart) == LittleEndian.Read16(matchStart))
                     {
                         uint matchLen = Compare256Helper.Match(strStart + 2, matchStart + 2) + 2;
 
@@ -958,7 +959,7 @@ internal static unsafe class DeflateEngine
                     {
                         s->Strstart++;
                         uint str = s->Strstart;
-                        uint h = (Unsafe.ReadUnaligned<uint>(window + str) * 2654435761u) >> hashShift;
+                        uint h = (LittleEndian.Read32(window + str) * 2654435761u) >> hashShift;
                         hashHead = prevTable[str & wmask] = headTable[h];
                         headTable[h] = (ushort)str;
                     }

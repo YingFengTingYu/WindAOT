@@ -886,7 +886,7 @@ internal static unsafe class InflateEngine
             // leaves 56–63 bits buffered — enough for one full symbol (litlen ≤ 15, len-extra ≤ 5,
             // dist ≤ 15, dist-extra ≤ 13, total ≤ 48). Subtable jumps (`goto dolen`/`goto dodist`)
             // re-index the same hold and don't consume input, so they remain covered too.
-            hold |= Unsafe.ReadUnaligned<ulong>(inp) << (int)bits;
+            hold |= LittleEndian.Read64(inp) << (int)bits;
             inp += (63 - bits) >> 3;
             bits |= 56;
             here = lcode[hold & lmask];
