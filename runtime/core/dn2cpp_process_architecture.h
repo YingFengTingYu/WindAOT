@@ -58,6 +58,8 @@
 #elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips32"
 #endif
+#elif defined(__sparc__) && (defined(__arch64__) || defined(__sparcv9))
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "sparc64"
 #elif defined(__riscv) && __riscv_xlen == 64
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_RISCV64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv64"

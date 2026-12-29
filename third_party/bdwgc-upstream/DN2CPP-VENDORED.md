@@ -24,6 +24,12 @@ suspected.
   same pointer-width and pointer-alignment values. Verified with Zig/Clang 20
   on a glibc LoongArch64 QEMU smoke test with GC enabled.
   This is not a production qualification of the alternate collector.
+- `sparc_mach_dep.S`: restored from the same official 8.2.8 tag
+  (https://github.com/bdwgc/bdwgc/blob/v8.2.8/sparc_mach_dep.S),
+  SHA-256 of the original: `257ed198c4d1cb92e5025a62882aff971c3955672b2877beda10a010b034f75b`.
+  Added a non-executable-stack note on Linux; the register-window flush and
+  stack-clearing routines are unchanged. The assembly is built alongside the
+  C amalgamation for Linux SPARC.
 
 ## How it is built
 
@@ -59,7 +65,8 @@ clang -c -x c -std=c11 -O2 -fPIC -w \
 
 ## What was kept / dropped
 
-Kept: every root `*.c` (all are pulled in by `extra/gc.c`), `extra/gc.c`, the
+Kept: every root `*.c` (all are pulled in by `extra/gc.c`), `extra/gc.c`,
+`sparc_mach_dep.S` for Linux SPARC, the
 whole `include/` tree (public + `private/` headers), and `README.md` /
 `README.QUICK` / `AUTHORS` / `ChangeLog` for the license/attribution notices
 (the permissive bdw-gc license is also retained in every source-file header).
@@ -79,5 +86,5 @@ verbatim copy of the "Copyright & Warranty" section of the upstream
 
 1. Download the new release tarball and replace this tree with the same subset
    (root `*.c`, `extra/gc.c`, `include/`, the license/attribution files).
-2. Reapply the MSVC atomics and LoongArch pointer-width modifications above, if still needed.
+2. Reapply the MSVC atomics, LoongArch pointer-width and SPARC stack-note modifications above, if still needed.
 3. Update the version and confirmed flags if upstream changes them.

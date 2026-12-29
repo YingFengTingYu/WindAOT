@@ -91,3 +91,22 @@ The existing opt-in upstream BDWGC 8.2.8 collector was built using the compiler'
 
 * MIPS32 o32 big endian, Bootlin GCC 13.3/glibc 2.39: after rebuilding with the generalized Linux ILP32/time64 header and scalar SIMD fallback, both probes compiled, linked and ran in QEMU. Portability matched all expected 32-bit big-endian results, and RuntimePlatform reported `linux-mips32`, width 4, process/OS architecture -1. Added explicit `mips32`; generated RuntimePlatform C++ exactly matches the successful auto export. The explicit target configured with a Zig MIPS big-endian o32 compiler and rejected the little-endian compiler. Actual execution was with the auto export and Bootlin runtime, not an independent explicit-target rebuild.
 * PPC64 big endian, using the matching Bootlin Power8 GCC 13.3/glibc 2.39 toolchain: the native preflight ELF was genuinely ELFv1 and both WindAOT probes ran, matching big-endian 64-bit expectations. This resolves the initial Zig ELFv2/libc ELFv1 mismatch without changing the collector or forcing an unsupported ABI. The default stack-frame guard passed on this compiler. Keep ELFv1 versus ELFv2 as a separate ABI trait.
+
+## SPARC64 final experiment and SH4 diagnosis
+
+* Restoring the matching upstream BDWGC 8.2.8 SPARC assembly resolved the two missing symbols. GCC 13.3/Bootlin glibc 2.39 and QEMU successfully ran both probes. The explicit `sparc64` RuntimePlatform export reported `linux-sparc64`, width 8 and Architecture -1; generic calls, interior-reference collection and wide arithmetic matched the big-endian Portability reference. The assembly is included only with the opt-in upstream GC; a Linux GNU-stack note ensures the resulting ELF requests an RW, not executable, stack (verified on both binaries).
+* SH4's QEMU trace ends in the glibc context-save routine at `frchg`; a completely native program calling `getcontext` independently reproduced SIGILL. All three QEMU SH4 CPU variants failed the default collector startup. With BDWGC's existing `NO_GETCONTEXT` register-save fallback, the managed probe progressed through layout/byte order, RVA data and generic dispatch, but hung at the first collection and timed out after 120 seconds. No collector change or target support claim is made for SH4.
+
+## Closing summary of the reference matrix
+
+The following 15 of 20 named CPU/ABI variants reached at least a successful native WindAOT smoke probe: x64, x86, ARMv6, ARMv7, ARM64, RISC-V32, RISC-V64, LoongArch64, MIPS32 big-endian, MIPS32 little-endian, s390x, PPC32 big-endian, PPC64 big-endian (ELFv1), PPC64 little-endian, and SPARC64. The two experimental upstream-GC targets are LoongArch64 and SPARC64. The native x64 baseline used RuntimePlatform; the other entries have the paired portability/runtime checks described above. ARMv7 uses the existing arm32 target spelling. All are smoke experiments, not production platform certifications; in particular, the input implementation IL came from the Linux x64 BCL.
+
+| Unverified target | Concrete blocker |
+|---|---|
+| ARMv5 | Always-lock-free runtime assumptions; native GCC probe works, 64-bit atomics are not lock-free. |
+| LoongArch32 | No working glibc LA32 compiler/loader/QEMU combination in this lab. LA64 toolchains do not prove LA32 support. |
+| MIPS64 big endian | Available vendor compiler selected N32 ELF32, not N64 ELF64; no matching N64 toolchain proof. |
+| MIPS64 little endian | No validated N64 loader/sysroot in this environment; no conclusion about the emitted runtime. |
+| SH4 | Native glibc getcontext faults in QEMU; existing GC fallback reaches the managed collection but stalls. |
+
+The main branch should treat these as independent reference results. Full support also requires target-appropriate BCL IL, runtime/GC and interop regressions, and matching loader/libc ABI. Further platform expansion should not remove correctness checks or silently substitute unrelated BCL implementations to make smoke tests pass. Musl was intentionally deferred.
