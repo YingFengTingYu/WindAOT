@@ -393,6 +393,13 @@ internal sealed partial class AssemblyDiet
             signature, constraints);
     }
 
+    private bool IsCopiedConvertDispatchBody(MethodDefinition method, string owner) =>
+        ConvertManagedBodyContract.IsName(owner, method.Name)
+        && method.MetadataToken.TokenType == TokenType.Method && method.MetadataToken.RID != 0
+        && _byModule.TryGetValue(method.Module, out var assembly)
+        && ConvertManagedBodyContract.IsMethod(System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(assembly.PE),
+            System.Reflection.Metadata.Ecma335.MetadataTokens.MethodDefinitionHandle((int)method.MetadataToken.RID), method.Name);
+
     private bool IsCopiedCultureIdentityBody(MethodDefinition method, string owner) =>
         CoreIntrinsicTypeMaps.IsCultureIdentityName(method.Name) && owner == "System.Globalization.CultureInfo"
         && method.MetadataToken.TokenType == TokenType.Method && method.MetadataToken.RID != 0
@@ -557,6 +564,7 @@ internal sealed partial class AssemblyDiet
         else if (IsCopiedCultureInfoNameValidator(method, owner)
             || IsCopiedUICultureBody(method, owner)
             || IsCopiedCultureIdentityBody(method, owner)
+            || IsCopiedConvertDispatchBody(method, owner)
             || IsCopiedDateTimeManagedBody(method, owner)
             || IsCopiedDateTimeFormatInfoManagedBody(method, owner)
             || IsCopiedNumberFormatInfoBody(method, owner)

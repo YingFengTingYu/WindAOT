@@ -27,6 +27,7 @@ internal static partial class CoreIntrinsics
         || NumberFormatInfoContract.IsName(owner, name)
         || owner == "System.Globalization.DateTimeFormatInfo" && IsDateTimeFormatInfoSupportedName(name)
         || IsDateTimeLeapSecondSupportName(owner, name)
+        || ConvertManagedBodyContract.IsName(owner, name)
         || owner is not null && IsDateTimeManagedBodyName(owner, name);
 
     internal static bool IsDateTimeCultureManagedBody(MethodInfo method) =>
@@ -34,12 +35,18 @@ internal static partial class CoreIntrinsics
         || (method.Name == "ThrowArrayTypeMismatchException" && method.DeclaringClass.FullName == "System.ThrowHelper"
             && method.Module == method.DeclaringClass.Module && !method.IsSynthetic
             && CoreIntrinsicTypeMaps.IsArrayMismatchThrow(method.Module.Reader, method.Handle))
+        || IsConvertDispatcher(method)
         || IsDateTimeManagedBody(method)
         || IsCultureInfoNameValidator(method)
         || IsUICultureBody(method)
         || IsCultureIdentityBody(method)
         || IsNumberFormatInfoBody(method)
         || IsDateTimeFormatInfoManagedBody(method);
+
+    internal static bool IsConvertDispatcher(MethodInfo method) =>
+        ConvertManagedBodyContract.IsName(method.DeclaringClass.FullName, method.Name)
+        && method.Module == method.DeclaringClass.Module && !method.IsSynthetic
+        && ConvertManagedBodyContract.IsMethod(method.Module.Reader, method.Handle, method.Name);
 
     internal static bool IsCultureIdentityBody(MethodInfo method) =>
         CoreIntrinsicTypeMaps.IsCultureIdentityName(method.Name) && method.DeclaringClass.FullName == "System.Globalization.CultureInfo"

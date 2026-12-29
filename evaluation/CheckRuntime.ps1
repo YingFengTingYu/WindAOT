@@ -16,7 +16,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','NativeUnionMarshalling','MarshalDirectives','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback','HttpLoopback',
-        'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','DateConversions','DateChangeReach','ConvertObject','BoxedDates','ConcatBoxes','DateParsing',
+        'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','DateConversions','DateChangeReach','ConvertObject','ConvertDispatch','BoxedDates','ConcatBoxes','DateParsing',
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts','ValueTaskEquality',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
@@ -990,7 +990,7 @@ $results = foreach ($name in $Cases) {
         if (!$shared) { throw "$name needs the ASP.NET Core 11.0 shared framework." }
         $conversion += @('-r', $shared[0].Path)
     }
-    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
+    if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','ConvertDispatch','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',
         'ComWrapperCalls','GeneratedComCalls','DynamicConverters',
         'InterpreterDelegates','PropertyExpressions','ReactiveAutoRefresh','ServiceActivation','PlatformRoots','ConstructorFlow',
         'GvmFactories','GvmCalls','GenericOwners','ReflectedVariants','SharedAsync',
@@ -1079,7 +1079,7 @@ $results = foreach ($name in $Cases) {
             throw 'Expected only the Windows loader and both namesake methods in the application library.'
         }
     }
-    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
+    if ($name -in 'ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','ConvertDispatch','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','ComWrapperCalls','GeneratedComCalls') {
         $closure = "$dir/project/generated/closure"
         $owners = @{}
         Import-Csv -LiteralPath "$closure/types.tsv" -Delimiter "`t" | ForEach-Object { $owners[$_.id] = $_.definition }
@@ -1159,6 +1159,12 @@ $results = foreach ($name in $Cases) {
                 if (@($actual | Where-Object { $_ -eq "System.Number::TryFormat$type" }).Count -lt 2) {
                     throw "Missing CoreLib UTF-16 or UTF-8 formatter for $type."
                 }
+            }
+        } elseif ($name -eq 'ConvertDispatch') {
+            $expected = 'GetTypeCode','ChangeType','DefaultToType','ToInt32','ToUInt64','ToDecimal','ToDateTime' |
+                ForEach-Object { "System.Convert::$_" }
+            if (@($actual | Where-Object { $_ -eq 'System.Convert::ChangeType' }).Count -lt 4) {
+                throw 'Expected CoreLib ChangeType with both targets and optional providers.'
             }
         } elseif ($name -eq 'CalendarFormats') {
             $expected = @('System.DateOnly::ToString', 'System.TimeOnly::ToString',

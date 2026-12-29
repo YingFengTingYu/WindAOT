@@ -382,7 +382,7 @@ static int32_t dn2cpp_bbi_try_format(Dn2CppObject* box, Dn2CppItfCharSpan dest, 
                                      Dn2CppItfCharSpan fmt, Dn2CppObject* provider)
 {
     if (box->type == &dn2cpp_datetime_type && dn2cpp_date_to_chars != nullptr)
-        return dn2cpp_date_to_chars(*dn2cpp_boxed<Dn2CppDateTime>(box), dest, written, fmt, provider);
+        return dn2cpp_date_to_chars(dn2cpp_read_boxed_value<Dn2CppDateTime>(box), dest, written, fmt, provider);
     Dn2CppString* spec = fmt.length > 0 ? dn2cpp_string_from_chars(fmt.ptr, fmt.length) : nullptr;
     return dn2cpp_string_try_copy_to_span(dn2cpp_bbi_format(box, spec, provider),
         dest.ptr, dest.length, written);
@@ -394,26 +394,29 @@ static int32_t dn2cpp_bbi_try_format_utf8(Dn2CppObject* box, Dn2CppItfByteSpan d
                                           Dn2CppItfCharSpan fmt, Dn2CppObject* provider)
 {
     if (box->type == &dn2cpp_datetime_type && dn2cpp_date_to_bytes != nullptr)
-        return dn2cpp_date_to_bytes(*dn2cpp_boxed<Dn2CppDateTime>(box), dest, written, fmt, provider);
+        return dn2cpp_date_to_bytes(dn2cpp_read_boxed_value<Dn2CppDateTime>(box), dest, written, fmt, provider);
     Dn2CppString* spec = fmt.length > 0 ? dn2cpp_string_from_chars(fmt.ptr, fmt.length) : nullptr;
     return dn2cpp_string_try_copy_to_utf8_span(dn2cpp_bbi_format(box, spec, provider),
         dest.ptr, dest.length, written);
 }
 
-// IConvertible. Each To* reads the box through the same helper the statically typed
-// Convert.To* intrinsic uses, so a value converted at a call site and the same value
-// converted through this mouth agree by construction (widths range-checked, a floating
-// source banker's-rounded). Char rides the I4 stack slot, hence int32_t.
+// IConvertible slots for built-in value types. Narrow integer results and Char
+// use the I4 stack slot. The caller dispatches through the CoreLib overload.
 static int32_t dn2cpp_bbi_conv_typecode(Dn2CppObject* box)
 {
-    return dn2cpp_convert_get_type_code(box);
+    return dn2cpp_type_get_type_code(box->type);
 }
 static int32_t dn2cpp_bbi_conv_bool(Dn2CppObject* box, Dn2CppObject*)
 {
+    if (box->type == &dn2cpp_char_type)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
     return dn2cpp_convert_obj_to_bool(box);
 }
 static int32_t dn2cpp_bbi_conv_char(Dn2CppObject* box, Dn2CppObject*)
 {
+    if (box->type == &dn2cpp_bool_type || box->type == &dn2cpp_single_type
+        || box->type == &dn2cpp_double_type || box->type == &dn2cpp_decimal_type)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
     return static_cast<int32_t>(dn2cpp_convert_i64_checked(dn2cpp_convert_obj_to_i64(box), 0, 65535));
 }
 static int32_t dn2cpp_bbi_conv_i1(Dn2CppObject* box, Dn2CppObject*)
@@ -448,22 +451,27 @@ static int64_t dn2cpp_bbi_conv_i8(Dn2CppObject* box, Dn2CppObject*)
 }
 static uint64_t dn2cpp_bbi_conv_u8(Dn2CppObject* box, Dn2CppObject*)
 {
-    return dn2cpp_convert_i64_to_u64(dn2cpp_convert_obj_to_i64(box));
+    return dn2cpp_convert_obj_to_u64(box);
 }
 static float dn2cpp_bbi_conv_r4(Dn2CppObject* box, Dn2CppObject*)
 {
+    if (box->type == &dn2cpp_char_type)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
     return dn2cpp_convert_obj_to_f32(box);
 }
 static double dn2cpp_bbi_conv_r8(Dn2CppObject* box, Dn2CppObject*)
 {
+    if (box->type == &dn2cpp_char_type)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
     return dn2cpp_convert_obj_to_f64(box);
 }
-// Decimal and the supported DateTime conversions share the ChangeType matrix.
-// Numeric ToDateTime rejects the conversion with IConvertible's exception contract.
 static Dn2CppDecimal dn2cpp_bbi_conv_dec(Dn2CppObject* box, Dn2CppObject*)
 {
-    return *reinterpret_cast<const Dn2CppDecimal*>(dn2cpp_convert_change_type_code(box, 15) + 1);
+    if (box->type == &dn2cpp_char_type)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
+    return dn2cpp_convert_obj_to_decimal(box);
 }
+// Numeric ToDateTime rejects the conversion with IConvertible's exception contract.
 static Dn2CppDateTime dn2cpp_bbi_conv_dt(Dn2CppObject* box, Dn2CppObject*)
 {
     if (box->type != &dn2cpp_datetime_type && box->type != &dn2cpp_string_type)
@@ -476,23 +484,24 @@ static Dn2CppDateTime dn2cpp_bbi_conv_dt(Dn2CppObject* box, Dn2CppObject*)
                 dn2cpp_string_from_utf8(source, static_cast<int32_t>(std::strlen(source))),
                 dn2cpp_string_from_utf8("' to 'DateTime'.", 16)), nullptr));
     }
-    return *reinterpret_cast<const Dn2CppDateTime*>(dn2cpp_convert_change_type_code(box, 16) + 1);
+    return dn2cpp_convert_obj_to_datetime(box);
 }
 static Dn2CppString* dn2cpp_bbi_conv_str(Dn2CppObject* box, Dn2CppObject* provider)
 {
     if (box->type == &dn2cpp_datetime_type)
-        return dn2cpp_convert_datetime_to_string(*dn2cpp_boxed<Dn2CppDateTime>(box), provider);
+        return dn2cpp_convert_datetime_to_string(dn2cpp_read_boxed_value<Dn2CppDateTime>(box), provider);
     return dn2cpp_bbi_format(box, nullptr, provider);
 }
 static Dn2CppObject* dn2cpp_bbi_conv_type(Dn2CppObject* box, Dn2CppType* target,
                                           Dn2CppObject* provider)
 {
-    // Built-in value types pass a newly boxed this to Convert.DefaultToType.
-    // Enum's implementation already receives a reference, as does String's.
-    if (dn2cpp_type_info_or_null(target) == &dn2cpp_object_type
-        && (box->type->flags & (DN2CPP_TF_VALUETYPE | DN2CPP_TF_ENUM)) == DN2CPP_TF_VALUETYPE)
-        return dn2cpp_template_box(box, box->type);
-    return dn2cpp_convert_change_type(box, target, provider);
+    if (dn2cpp_default_to_type == nullptr)
+        dn2cpp_throw_missing_method("System.Convert.DefaultToType");
+    // A primitive passes a fresh box of this. String and Enum already receive
+    // a reference. CoreLib selects the target slot and checks targetType.
+    if ((box->type->flags & (DN2CPP_TF_VALUETYPE | DN2CPP_TF_ENUM)) == DN2CPP_TF_VALUETYPE)
+        box = dn2cpp_template_box(box, box->type);
+    return dn2cpp_default_to_type(box, target, provider);
 }
 
 // IComparable<Self>.CompareTo(Self) / IEquatable<Self>.Equals(Self). The argument

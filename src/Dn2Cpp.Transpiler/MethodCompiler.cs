@@ -1191,6 +1191,13 @@ internal sealed partial class MethodCompiler : IEvalStack
                 index += localeConsumed;
             else if (index == architectureFallback)
                 Push(StackKind.I4, "int32_t", "DN2CPP_PROCESS_ARCHITECTURE_ID");
+            else if (insn.OpCode == ILOpCode.Conv_r_un && index + 1 < insns.Count
+                && insns[index + 1].Offset == insn.NextOffset && insns[index + 1].OpCode == ILOpCode.Conv_r4)
+            {
+                // CoreCLR rounds an unsigned integer directly to Single for this adjacent pair.
+                // Still emit conv.r4: other branches can enter there with a Double on the stack.
+                ConvertFloat("float", unsignedSource: true);
+            }
             else if (spanHash && IsFoldedStringTail(insns, index))
             {
                 TranslateWithPendingReferenceBarriers(insn);

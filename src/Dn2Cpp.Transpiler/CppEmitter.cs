@@ -3605,6 +3605,15 @@ internal sealed partial class CppEmitter
             sb.AppendLine("        return normalized;");
             sb.AppendLine("    };");
         }
+        if (_c.ConvertDefaultToType is { } convert)
+        {
+            var args = convert.Signature.ParameterTypes;
+            string valueType = CppTypes.Of(args[0]);
+            string target = CppTypes.Of(args[1]);
+            sb.AppendLine("    dn2cpp_default_to_type = [](Dn2CppObject* value, Dn2CppType* type, Dn2CppObject* provider) {");
+            sb.AppendLine($"        return {convert.Emittable.CppName}(({valueType})value, ({target})type, provider);");
+            sb.AppendLine("    };");
+        }
         foreach (var formatter in _c.BoxedIntegerFormats)
             sb.AppendLine($"    dn2cpp_integer_formats.{formatter.Name} = &{formatter.Emittable.CppName};");
         foreach (var (type, format) in _c.FloatFormats.OrderBy(p => p.Key))

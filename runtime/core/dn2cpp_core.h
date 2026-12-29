@@ -1045,6 +1045,16 @@ inline const T* dn2cpp_boxed(const Dn2CppObject* o)
     return reinterpret_cast<const T*>(o + 1);
 }
 
+// On a 32-bit target the pointer-sized header can leave the boxed payload
+// less aligned than its native type. Copy the representation without swapping.
+template <typename T>
+inline T dn2cpp_read_boxed_value(const Dn2CppObject* box)
+{
+    T value;
+    std::memcpy(&value, box + 1, sizeof(value));
+    return value;
+}
+
 // The length or a lower bound of an array, or the length of a string. A type of its own tells
 // the compiler that a store to an int32_t element or field cannot change one.
 enum Dn2CppLength : int32_t {};
@@ -6581,40 +6591,15 @@ int64_t dn2cpp_convert_u64_checked(uint64_t value, uint64_t hi);
 uint64_t dn2cpp_convert_i64_to_u64(int64_t value);
 int64_t dn2cpp_convert_r8_checked(double value, int64_t lo, int64_t hi);
 uint64_t dn2cpp_convert_r8_to_u64(double value);
-// Convert.ChangeType(object, Type): convert a boxed value to the runtime target type via
-// the IConvertible matrix (primitives + string + Decimal + DateTime). Decimal targets/sources and a
-// boxed-enum source (read as its underlying, or its member name for a string target) are
-// covered. Null passes through; an unsupported source/target throws. Shares the
-// parse/format helpers with the Convert.To* intrinsics and consumes the managed
-// provider only for numeric parsing and formatting.
-Dn2CppObject* dn2cpp_convert_change_type(Dn2CppObject* value, Dn2CppType* targetType,
-    Dn2CppObject* provider = nullptr);
-// Convert.ChangeType(object, TypeCode): same conversion matrix, but the target is named
-// by a System.TypeCode value (the int the enum boxes to) rather than a runtime Type. The
-// codes with a modeled boxed type-info (Boolean/Char/the integral widths/Single/Double/
-// Decimal/DateTime/String) share the runtime-Type route.
-Dn2CppObject* dn2cpp_convert_change_type_code(Dn2CppObject* value, int32_t typeCode,
-    Dn2CppObject* provider = nullptr);
-// Convert.GetTypeCode(object): the value's System.TypeCode. Null is TypeCode.Empty.
-// Real .NET answers this by asking the value's own IConvertible.GetTypeCode() rather
-// than by looking at its type, and the two can only disagree for a type whose type
-// code is Object — every BCL type with any other code implements IConvertible
-// returning exactly that code (an enum included: it reports its underlying's). So a
-// non-Object code is answered from the type and is provably what real .NET says,
-// while an Object-coded value that implements IConvertible is the one shape whose
-// answer lives in a body we cannot ask: it throws a catchable
-// PlatformNotSupportedException naming the type instead of reporting Object, which
-// would be a plausible wrong answer with no diagnostic. A value that does not
-// implement IConvertible is Object in real .NET too.
-int32_t dn2cpp_convert_get_type_code(Dn2CppObject* value);
-// Convert.To*(object, IFormatProvider): boxed-source IConvertible overloads. Read a
-// boxed primitive through the ChangeType matrix; the provider is ignored (InvariantCulture).
-// The caller's emit applies the final width/signedness cast. A null source yields zero.
+// The built-in ToType slot reboxes value-type receivers before entering CoreLib.
+using Dn2CppDefaultToType = Dn2CppObject* (*)(Dn2CppObject*, Dn2CppType*, Dn2CppObject*);
+extern Dn2CppDefaultToType dn2cpp_default_to_type;
+// Built-in IConvertible slots. Object overloads dispatch through CoreLib IL.
+uint64_t dn2cpp_convert_obj_to_u64(Dn2CppObject* v);
 int64_t dn2cpp_convert_obj_to_i64(Dn2CppObject* v);
 double dn2cpp_convert_obj_to_f64(Dn2CppObject* v);
 float dn2cpp_convert_obj_to_f32(Dn2CppObject* v);
 int32_t dn2cpp_convert_obj_to_bool(Dn2CppObject* v);
-int32_t dn2cpp_convert_obj_to_char(Dn2CppObject* v);
 // Convert radix overloads. ToString(value, toBase): base 10 is ordinary signed
 // decimal; bases 2/8/16 format the two's-complement bit pattern (lowercase),
 // so a negative shows its full-width unsigned value (ToString(-1, 16) =
@@ -10254,7 +10239,7 @@ double  dn2cpp_decimal_to_double(Dn2CppDecimal a);
 float   dn2cpp_decimal_to_float(Dn2CppDecimal a);
 uint16_t dn2cpp_decimal_to_half_bits(Dn2CppDecimal a);
 uint16_t dn2cpp_decimal_to_bfloat16_bits(Dn2CppDecimal a);
-// Raw integer extraction for Convert and generic-math TryConvert.
+// Raw integer extraction for generic-math TryConvert.
 int64_t dn2cpp_decimal_to_i8(Dn2CppDecimal a);
 uint64_t dn2cpp_decimal_to_u8(Dn2CppDecimal a);
 

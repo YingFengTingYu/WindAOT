@@ -13585,11 +13585,7 @@ Dn2CppObject* dn2cpp_paramref_default_value(Dn2CppParamRef* p, bool raw,
     // An explicit null is a default, distinct from both sentinels above.
     Dn2CppObject* value = parameter->defaultValue();
     if (raw && value != nullptr && (value->type->flags & DN2CPP_TF_ENUM) != 0)
-    {
-        const auto* type = value->type;
-        return dn2cpp_box(dn2cpp_enum_storage_type(type), dn2cpp_unbox(value, type),
-            dn2cpp_enum_is_wide(type) ? sizeof(int64_t) : sizeof(int32_t));
-    }
+        return dn2cpp_enum_get_value(value);
     return value;
 }
 
@@ -13663,23 +13659,13 @@ Dn2CppType* dn2cpp_enum_internal_get_underlying_type(Dn2CppType* type)
     return dn2cpp_get_type_from_handle(underlying);
 }
 
-// Enum.GetValue(): boxes the enum's underlying primitive value. The result box's
-// type-info is the UNDERLYING primitive's, not the enum's, matching real .NET — that is
-// what Convert.ToXxx and the IConvertible.To* overrides read. The enum's own box carries
-// its payload at the model width (4 bytes for every sub-64-bit underlying, 8 for
-// Int64/UInt64) little-endian, so the low `byteWidth` bytes at (e + 1) are the value, and
-// re-boxing them under `u` at that natural width reproduces what `box <underlying>`
-// emits. The real IL switches on InternalGetCorElementType() (a bodyless FCall, leaf-cut
-// in Compilation.Resolve), so the whole method is BodyReplace'd
-// (CoreIntrinsics.BrEnumInstanceFormat) and that cut symbol never enters an emitted body.
+// The enum and its underlying primitive share the same boxed layout.
+// Even a one- or two-byte underlying type occupies a full I4 here.
 Dn2CppObject* dn2cpp_enum_get_value(Dn2CppObject* e)
 {
     dn2cpp_memberref_require(e);
     const Dn2CppTypeInfo* u = dn2cpp_enum_storage_type(e->type);
-    int32_t byteWidth;
-    bool isUnsigned;
-    enum_underlying_shape(e->type, &byteWidth, &isUnsigned);
-    return dn2cpp_box(u, e + 1, static_cast<size_t>(byteWidth));
+    return dn2cpp_box(u, e + 1, static_cast<size_t>(u->instanceSize));
 }
 
 // RuntimeHelpers.AllocateTypeAssociatedMemory(Type, int): zero-initialized,

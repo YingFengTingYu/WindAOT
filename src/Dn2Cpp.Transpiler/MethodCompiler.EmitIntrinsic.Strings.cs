@@ -1891,7 +1891,7 @@ internal sealed partial class MethodCompiler
     /// handed. They differ only in how the runtime reaches the characters; ONE engine
     /// decides what a number is.</para></summary>
     private bool TryEmitParseIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig,
-        bool nativeInteger = false, bool convertInteger = false)
+        bool nativeInteger = false)
     {
         if (name is not ("Parse" or "TryParse"))
             return false;
@@ -1948,24 +1948,20 @@ internal sealed partial class MethodCompiler
             ? $"(int32_t)({Pop().Expr})"
             : isFloat ? DefaultFloatingParseStyles : "7" /* Integer */;
         var input = Pop();
-        // A known-null conversion must not root the provider's GetFormat body.
-        string nfiExpr = provider is null || (convertInteger && input.KnownNull)
-            ? "nullptr" : CastNumberFormatProvider(provider);
+        string nfiExpr = provider is null ? "nullptr" : CastNumberFormatProvider(provider);
         string validateStyles = isFloat ? "dn2cpp_parse_validate_fp_styles" : "dn2cpp_parse_validate_integer_styles";
         string args, suffix;
-        string? convertInput = null;
         if (isString)
         {
             string text = Cast(input, "Dn2CppString*");
-            if (nativeInteger || hasProvider || convertInteger)
+            if (nativeInteger || hasProvider)
             {
                 string value = NewTemp("Dn2CppString*");
                 Emit($"{value} = {text};");
                 text = value;
                 // Parse checks a null string before styles; TryParse checks styles
                 // first and then queries the provider, for a null string too.
-                if (convertInteger) convertInput = value;
-                else if (!isTry) Emit($"if ({value} == nullptr) dn2cpp_throw_argument_null_param(\"s\");");
+                if (!isTry) Emit($"if ({value} == nullptr) dn2cpp_throw_argument_null_param(\"s\");");
                 if (hasStyles) Emit($"{validateStyles}({stylesExpr});");
             }
             args = $"{text}, {stylesExpr}, {nfiExpr}";
@@ -2014,9 +2010,7 @@ internal sealed partial class MethodCompiler
             }
             else
             {
-                string parsed = $"(({stackCt})({storeCt})dn2cpp_integer_parse_{suffix}({args}, {bits}, {iw.Signed}))";
-                // Convert returns zero for null without calling the provider's GetFormat.
-                Push(kind, stackCt, convertInput is null ? parsed : $"({convertInput} == nullptr ? 0 : {parsed})");
+                Push(kind, stackCt, $"(({stackCt})({storeCt})dn2cpp_integer_parse_{suffix}({args}, {bits}, {iw.Signed}))");
             }
             return true;
         }

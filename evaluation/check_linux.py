@@ -167,6 +167,15 @@ def check_activation(name, project):
         with (project / "generated" / "closure" / table).open(encoding="utf-8-sig", newline="") as data:
             yield from csv.DictReader(data, delimiter="\t")
 
+    if name == "ConvertDispatch":
+        owners = {r["id"] for r in rows("types.tsv") if r["definition"] == "System.Convert"}
+        bodies = [r["name"] for r in rows("methods.tsv")
+                  if r["owner"] in owners and r["body"] == r["hasIL"] == "1"]
+        require(bodies.count("ChangeType") >= 4
+                and {"GetTypeCode", "DefaultToType", "ToInt32", "ToUInt64", "ToDecimal", "ToDateTime"}.issubset(bodies),
+                f"Missing CoreLib Convert overloads: {bodies}")
+        return
+
     if name == "DeclaredOverrides":
         owners = {r["id"]: r["owner"].removeprefix("[DeclaredOverrides]") for r in rows("types.tsv")
                   if r["owner"].startswith("[DeclaredOverrides]")}
@@ -357,7 +366,7 @@ def probe(options, name, version, runtime):
     export = [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs), "-o", project]
     if options.portable_http:
         export.append("--portable-http")
-    check_closure = name in SERVICE_CONSTRUCTORS or name in ("ParameterLookup", "TypeNameFlow", "DependencyMethods", "DeclaredOverrides")
+    check_closure = name in SERVICE_CONSTRUCTORS or name in ("ParameterLookup", "TypeNameFlow", "DependencyMethods", "DeclaredOverrides", "ConvertDispatch")
     if check_closure:
         export.append("--closure")
     run(directory, "export", export)
@@ -524,9 +533,9 @@ def main():
         *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions", "TypeNameFlow", "DependencyMethods", "NameVisibility",
         "FieldHandles", "MethodLookupBinder", "DeclaredOverrides", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
-        "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
+        "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits", "FloatBoundaries",
         "UnixCrypto", "UnixDateData", "LinuxCalendars", "CalendarFormats", "DateConversions", "DateChangeReach",
-        "ConvertObject", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
+        "ConvertObject", "ConvertDispatch", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
         "HttpCallback", "UnixHttpCallback", "HttpLoopback", "VectorMasks", "VectorConversions", "X64LaneBits"), default=CASES)
     options = parser.parse_args()
     if options.portable_http and {"UnixHttpCallback", "HttpCallback"}.intersection(options.cases):

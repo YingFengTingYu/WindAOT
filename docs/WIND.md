@@ -542,6 +542,8 @@ Linux 目标使用带有 Unix 日历导入的 CoreLib 时，首次读取命名�
 
 `Convert.ToString`、`Convert.ChangeType` 的字符串目标及 `IConvertible.ToType` 和 `DateTime.ToString` 共用 CoreLib 的日期格式器。缺少系统日历数据源时，默认日期格式回退到不变文化，显式修改的格式和自定义提供程序仍然生效。`DateConversions` 检查读取 `DateTimeFormat` 前后结果是否一致、格式替换、提供程序调用次数和异常身份。`DateChangeReach` 单独验证仅调用 `ChangeType` 时的依赖。
 
+`ConvertDispatch` 验证 `GetTypeCode`、`ChangeType`、`DefaultToType` 以及以标量、字符串和 `object` 为输入的数值及日期转换。ILDiet 和 C++ 后端按同一份签名规则保留 CoreLib 原始 IL，由它调用 `IConvertible`，传递格式提供程序和异常。回归还检查装箱枚举的符号位、窄枚举在大端目标上的取值、64 位整数转单精度的舍入、十进制中点舍入和溢出边界，并核对导出的托管方法体。
+
 `ConvertObject` 对照两种 `ChangeType` 重载的对象身份与无效转换。对已经装箱的可转换值，目标为 `object` 时返回原对象。直接调用内置值类型的 `IConvertible.ToType` 可能再次装箱。
 
 `DateParsing` 校验 .NET 11 的 `DateTime.Parse`、`TryParse`、`ParseExact` 和 `TryParseExact` 共 20 个重载的托管方法体。用例覆盖字符串、字符切片、多个候选格式、泛型静态接口、自定义月份名称、UTC 往返和异常参数。`DateTimeOffset` 仍使用运行库的解析路径。

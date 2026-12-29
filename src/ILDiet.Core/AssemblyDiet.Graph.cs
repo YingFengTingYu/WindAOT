@@ -183,6 +183,13 @@ internal sealed partial class AssemblyDiet
         {
             NoteMediumMethod(method);
             ReachDefaultPrincipalTarget(method);
+            // The built-in IConvertible.ToType slot is supplied by the runtime.
+            if (method.Name == "ToType" && method.DeclaringType.FullName == "System.IConvertible"
+                && method.Module.Assembly.Name.Name == "System.Private.CoreLib"
+                && method.Module.GetType("System.Convert") is { } convert
+                && convert.Methods.FirstOrDefault(m => m.Name == "DefaultToType"
+                    && IsCopiedConvertDispatchBody(m, convert.FullName)) is { } body)
+                MarkMethod(body);
             ReachTextInfoCasing(method);
         }
         if ((state & MethodState.Body) != 0 && _cutMethods.Contains(method))

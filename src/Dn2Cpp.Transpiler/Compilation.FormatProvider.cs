@@ -138,13 +138,21 @@ internal sealed partial class Compilation
         }
     }
 
+    internal MethodInfo? ConvertDefaultToType { get; private set; }
+
     private void NoteDateTimeFormatSlot(MethodInfo method)
     {
         if (method.Module.AssemblyName != "System.Private.CoreLib") return;
         switch (method.DeclaringClass.FullName, method.Name)
         {
-            case ("System.IFormattable" or "System.IConvertible", "ToString"):
             case ("System.IConvertible", "ToType"):
+                // The boxed primitive slot has no IL call site. Bind it to the same
+                // module-local body that String and Enum call in CoreLib.
+                ConvertDefaultToType ??= ReachIntrinsicStaticMethod(method.Module, "System", "Convert",
+                    "DefaultToType", CoreIntrinsics.IsConvertDispatcher);
+                NoteDateTimeFormatUse(DateFormatUse.Text);
+                break;
+            case ("System.IFormattable" or "System.IConvertible", "ToString"):
                 NoteDateTimeFormatUse(DateFormatUse.Text);
                 break;
             case ("System.ISpanFormattable", "TryFormat"):

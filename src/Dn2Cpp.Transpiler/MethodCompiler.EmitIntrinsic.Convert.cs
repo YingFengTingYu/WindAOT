@@ -12,317 +12,11 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitConvertIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
-        if (declType == "System.Convert" && IsIntegerConversion(name))
-        {
-            if (sig.ParameterTypes is [var dec] && IsDecimal(dec))
-            {
-                // Convert rounds ties to even before Decimal.ToX checks the destination width.
-                PushDecimalToScalar($"dn2cpp_decimal_round({DecVal(Pop())}, 0, 0)", sig.ReturnType);
-                return true;
-            }
-            if ((sig.ParameterTypes is [{ IsString: true }]
-                    || sig.ParameterTypes is [{ IsString: true }, var providerType] && IsFormatProvider(providerType))
-                && CoreIntrinsics.PrimitiveIntegerFullName(sig.ReturnType.Primitive) is { } integerType)
-                return TryEmitParseIntrinsic(integerType, "Parse", sig, convertInteger: true);
-        }
-
-        if (declType == "System.Convert" && TryEmitConvertNarrowIntrinsic(name, sig))
+        if (declType == "System.Convert" && TryEmitConvertRadixIntrinsic(name, sig))
             return true;
 
         switch (declType, name)
         {
-
-            // Convert.GetTypeCode(object): the value's TypeCode. Real .NET asks the
-            // value's own IConvertible.GetTypeCode(); the two answers coincide wherever
-            // the code is not Object, so the helper answers from the runtime type and
-            // throws on that one shape. Null is TypeCode.Empty.
-            case ("System.Convert", "GetTypeCode"):
-            {
-                var v = Pop();
-                string ct0 = CppTypes.Of(sig.ReturnType);
-                Push(CppTypes.KindOf(sig.ReturnType), ct0,
-                    $"({ct0})dn2cpp_convert_get_type_code({Cast(v, "Dn2CppObject*")})");
-                return true;
-            }
-            // ---- Convert numeric conversions ----
-            // Convert.ChangeType(object, Type[, IFormatProvider]) — runtime-Type-driven
-            // conversion via the IConvertible matrix. Provider extraction is deferred
-            // until the runtime selects a numeric parse or format conversion.
-            case ("System.Convert", "ChangeType")
-                when sig.ParameterTypes is [_, { } ct, ..] && ct.ToString() == "System.Type":
-            {
-                string provider = PopChangeTypeProvider(sig, false);
-                var target = Pop();
-                var value = Pop();
-                Push(StackKind.Ref, "Dn2CppObject*",
-                    $"dn2cpp_convert_change_type({Cast(value, "Dn2CppObject*")}, {Cast(target, "Dn2CppType*")}, {provider})");
-                return true;
-            }
-            // Convert.ChangeType(object, TypeCode[, IFormatProvider]) — same matrix, target
-            // named by a TypeCode (an int32 enum on the stack) instead of a runtime Type.
-            case ("System.Convert", "ChangeType")
-                when sig.ParameterTypes is [_, { } ct2, ..] && ct2.ToString() == "System.TypeCode":
-            {
-                string provider = PopChangeTypeProvider(sig, true);
-                var code = Pop();
-                var value = Pop();
-                Push(StackKind.Ref, "Dn2CppObject*",
-                    $"dn2cpp_convert_change_type_code({Cast(value, "Dn2CppObject*")}, {Cast(code, "int32_t")}, {provider})");
-                return true;
-            }
-            // Convert.DefaultToType(IConvertible value, Type targetType, IFormatProvider)
-            // — the internal fallback each primitive's IConvertible.ToType delegates to;
-            // the same runtime-Type-driven IConvertible matrix as ChangeType(object, Type)
-            // above. The value arrives boxed and the provider keeps its managed ABI.
-            case ("System.Convert", "DefaultToType")
-                when sig.ParameterTypes is [_, { } dtt, _] && dtt.ToString() == "System.Type":
-            {
-                string provider = PopChangeTypeProvider(sig, false);
-                var target = Pop();
-                var value = Pop();
-                Push(StackKind.Ref, "Dn2CppObject*",
-                    $"dn2cpp_convert_change_type({Cast(value, "Dn2CppObject*")}, {Cast(target, "Dn2CppType*")}, {provider})");
-                return true;
-            }
-            case ("System.Convert", "ToInt32")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Double or PrimitiveTypeCode.Single }]:
-                Push(StackKind.I4, "int32_t", $"dn2cpp_convert_r8_to_i32({Cast(Pop(), "double")})");
-                return true;
-            case ("System.Convert", "ToInt32")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int64 }]:
-                Push(StackKind.I4, "int32_t", $"dn2cpp_convert_i64_to_i32({Cast(Pop(), "int64_t")})");
-                return true;
-            // An UNSIGNED source is read at its own width first, exactly as
-            // TryEmitConvertNarrowIntrinsic's integer arm does: a UInt64 sits in an
-            // int64_t slot and a UInt32 in an int32_t one, so narrowing through the
-            // signed helper hands ulong.MaxValue to it as -1 — which is in range, so
-            // it answers -1 where .NET throws OverflowException.
-            case ("System.Convert", "ToInt32")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt64 }]:
-                Push(StackKind.I4, "int32_t",
-                    $"(int32_t)dn2cpp_convert_u64_checked((uint64_t)({Pop().Expr}), 2147483647ULL)");
-                return true;
-            case ("System.Convert", "ToInt32")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt32 }]:
-                Push(StackKind.I4, "int32_t",
-                    $"(int32_t)dn2cpp_convert_i64_checked((int64_t)(uint32_t)({Pop().Expr}), "
-                    + "-2147483648LL, 2147483647LL)");
-                return true;
-            case ("System.Convert", "ToInt32")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }]:
-                Push(StackKind.I4, "int32_t", $"(({Pop().Expr}) != 0 ? 1 : 0)");
-                return true;
-            case ("System.Convert", "ToInt32")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32
-                    or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char }]:
-                Push(StackKind.I4, "int32_t", Cast(Pop(), "int32_t"));
-                return true;
-
-            case ("System.Convert", "ToInt64")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Double or PrimitiveTypeCode.Single }]:
-                Push(StackKind.I8, "int64_t", $"dn2cpp_convert_r8_to_i64({Cast(Pop(), "double")})");
-                return true;
-            case ("System.Convert", "ToInt64")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }]:
-                Push(StackKind.I8, "int64_t", $"(int64_t)(({Pop().Expr}) != 0 ? 1 : 0)");
-                return true;
-            // UInt64 is the only integer source that can exceed Int64.MaxValue; UInt32
-            // must zero-extend out of its int32_t slot (uint.MaxValue is 4294967295,
-            // not -1). Both, again, at the source's own width.
-            case ("System.Convert", "ToInt64")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt64 }]:
-                Push(StackKind.I8, "int64_t",
-                    $"dn2cpp_convert_u64_checked((uint64_t)({Pop().Expr}), 9223372036854775807ULL)");
-                return true;
-            case ("System.Convert", "ToInt64")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt32 }]:
-                Push(StackKind.I8, "int64_t", $"(int64_t)(uint32_t)({Pop().Expr})");
-                return true;
-            case ("System.Convert", "ToInt64")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32
-                    or PrimitiveTypeCode.Int64
-                    or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char }]:
-                Push(StackKind.I8, "int64_t", $"(int64_t)({Cast(Pop(), "int64_t")})");
-                return true;
-
-            case ("System.Convert", "ToDouble" or "ToSingle")
-                when sig.ParameterTypes is [var decFloat] && IsDecimal(decFloat):
-                PushDecimalToScalar(DecVal(Pop()), sig.ReturnType);
-                return true;
-            case ("System.Convert", "ToDouble" or "ToSingle")
-                when sig.ParameterTypes is [{ IsString: true }]
-                    || sig.ParameterTypes is [{ IsString: true }, var fp] && IsFormatProvider(fp):
-            {
-                var provider = sig.ParameterTypes.Length == 2 ? Pop() : null;
-                var value = Pop();
-                // Convert returns zero for null without asking the provider for its format.
-                string nfi = provider is null || value.KnownNull ? "nullptr" : CastNumberFormatProvider(provider);
-                string text = NewTemp("Dn2CppString*");
-                Emit($"{text} = {Cast(value, "Dn2CppString*")};");
-                int single = name == "ToSingle" ? 1 : 0;
-                Push(StackKind.R8, single == 1 ? "float" : "double", $"{text} == nullptr ? 0.0 : "
-                    + $"dn2cpp_fp_parse_str({text}, {DefaultFloatingParseStyles}, {nfi}, {single})");
-                return true;
-            }
-            // The unsigned 32/64-bit sources widen from their own width — Cast()ing the
-            // signed slot to double turns uint.MaxValue into -1 rather than 4294967295.
-            case ("System.Convert", "ToDouble")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt32 }]:
-                Push(StackKind.R8, "double", $"(double)(uint32_t)({Pop().Expr})");
-                return true;
-            case ("System.Convert", "ToDouble")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt64 }]:
-                Push(StackKind.R8, "double", $"(double)(uint64_t)({Pop().Expr})");
-                return true;
-            case ("System.Convert", "ToDouble")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32
-                    or PrimitiveTypeCode.Int64
-                    or PrimitiveTypeCode.Double or PrimitiveTypeCode.Single
-                    or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char }]:
-                Push(StackKind.R8, "double", $"(double)({Cast(Pop(), "double")})");
-                return true;
-
-            // ToBoolean: string -> "true"/"false"; numeric -> != 0.
-            case ("System.Convert", "ToBoolean") when sig.ParameterTypes is [var decBool] && IsDecimal(decBool):
-                Push(StackKind.I4, "int32_t", $"({DecimalSign(Pop())} != 0 ? 1 : 0)");
-                return true;
-            case ("System.Convert", "ToBoolean") when sig.ParameterTypes is [{ IsString: true }]
-                or [{ IsString: true }, { Kind: TypeKind.Class }]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_convert_to_bool({Cast(Pop(), "Dn2CppString*")})");
-                return true;
-            case ("System.Convert", "ToBoolean")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32
-                    or PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
-                    or PrimitiveTypeCode.Double or PrimitiveTypeCode.Single
-                    or PrimitiveTypeCode.Boolean
-                    or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte
-                    or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 }]:
-                Push(StackKind.I4, "int32_t", $"(({Pop().Expr}) != 0 ? 1 : 0)");
-                return true;
-
-            case ("System.Convert", "ToSingle")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt32 }]:
-                Push(StackKind.R8, "float", $"(float)(uint32_t)({Pop().Expr})");
-                return true;
-            case ("System.Convert", "ToSingle")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.UInt64 }]:
-                Push(StackKind.R8, "float", $"(float)(uint64_t)({Pop().Expr})");
-                return true;
-            case ("System.Convert", "ToSingle")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32
-                    or PrimitiveTypeCode.Int64
-                    or PrimitiveTypeCode.Double or PrimitiveTypeCode.Single
-                    or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char }]:
-                Push(StackKind.R8, "float", $"(float)({Cast(Pop(), "double")})");
-                return true;
-
-            // Convert.To*(object[, IFormatProvider]) — boxed-source IConvertible overloads:
-            // a System.Object source dispatched on its runtime type, distinct from the
-            // statically-typed primitive/string overloads above. The optional provider
-            // (InvariantCulture) is popped + ignored.
-            case ("System.Convert", "ToInt64") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I8, "int64_t", $"dn2cpp_convert_obj_to_i64({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-            // ToInt32(object[, provider]) — the i64 boxed read narrowed through the same
-            // range-checked helper the statically-typed long overload uses.
-            case ("System.Convert", "ToInt32") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I4, "int32_t",
-                    $"dn2cpp_convert_i64_to_i32(dn2cpp_convert_obj_to_i64({Cast(Pop(), "Dn2CppObject*")}))");
-                return true;
-            // ToChar over an integer source — range-checked to the UTF-16 code-unit
-            // range (the sub-word IConvertible.ToChar impls delegate here).
-            case ("System.Convert", "ToChar")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32
-                    or PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char }]:
-                Push(StackKind.I4, "int32_t", $"(int32_t)dn2cpp_convert_i32_to_char({Cast(Pop(), "int32_t")})");
-                return true;
-            // ToChar(string[, provider]) — the single-char string form String's
-            // IConvertible.ToChar delegates to.
-            case ("System.Convert", "ToChar") when sig.ParameterTypes is [{ IsString: true }]
-                or [{ IsString: true }, { Kind: TypeKind.Class }]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I4, "int32_t", $"(int32_t)dn2cpp_convert_str_to_char({Cast(Pop(), "Dn2CppString*")})");
-                return true;
-            case ("System.Convert", "ToBoolean") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_convert_obj_to_bool({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-            case ("System.Convert", "ToChar") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I4, "int32_t", $"dn2cpp_convert_obj_to_char({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-            case ("System.Convert", "ToUInt64") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.I8, "int64_t", $"(int64_t)(uint64_t)dn2cpp_convert_obj_to_i64({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-            case ("System.Convert", "ToSingle") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.R8, "float", $"dn2cpp_convert_obj_to_f32({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-            case ("System.Convert", "ToDouble") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.R8, "double", $"dn2cpp_convert_obj_to_f64({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-
-            // ToDecimal: string -> NumberStyles.Number parse (null -> 0m); numeric
-            // sources ride the decimal ctor widths; bool -> 0m/1m; decimal identity;
-            // a boxed object dispatches on its runtime type.
-            case ("System.Convert", "ToDecimal") when sig.ParameterTypes is [{ IsString: true }]
-                or [{ IsString: true }, { Kind: TypeKind.Class }]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.Struct, "Dn2CppDecimal",
-                    $"dn2cpp_convert_str_to_decimal({Cast(Pop(), "Dn2CppString*")})");
-                return true;
-            case ("System.Convert", "ToDecimal")
-                when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }]:
-                Push(StackKind.Struct, "Dn2CppDecimal",
-                    $"dn2cpp_decimal_from_i4(({Pop().Expr}) != 0 ? 1 : 0)");
-                return true;
-            case ("System.Convert", "ToDecimal") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.Struct, "Dn2CppDecimal",
-                    $"dn2cpp_convert_obj_to_decimal({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-            case ("System.Convert", "ToDecimal")
-                when sig.ParameterTypes is [{ Kind: TypeKind.Primitive }]:
-            {
-                var v = Pop();
-                Push(StackKind.Struct, "Dn2CppDecimal", DecimalFromScalar(v, sig.ParameterTypes[0]));
-                return true;
-            }
-            case ("System.Convert", "ToDecimal")
-                when sig.ParameterTypes is [var decSrc] && IsDecimal(decSrc):
-            {
-                var v = Pop();
-                Push(StackKind.Struct, "Dn2CppDecimal", DecVal(v));
-                return true;
-            }
-
-            // ToDateTime: string -> the invariant DateTime.Parse machinery
-            // (null -> DateTime.MinValue); DateTime identity; a boxed object
-            // passes a DateTime through or parses a string.
-            case ("System.Convert", "ToDateTime") when sig.ParameterTypes is [{ IsString: true }]
-                or [{ IsString: true }, { Kind: TypeKind.Class }]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.Struct, "Dn2CppDateTime",
-                    $"dn2cpp_convert_str_to_datetime({Cast(Pop(), "Dn2CppString*")})");
-                return true;
-            case ("System.Convert", "ToDateTime")
-                when sig.ParameterTypes is [var dtSrc] && IsDateTime(dtSrc):
-            {
-                var v = Pop();
-                Push(StackKind.Struct, "Dn2CppDateTime", DTVal(v));
-                return true;
-            }
-            case ("System.Convert", "ToDateTime") when sig.ParameterTypes is [{ IsObject: true }, ..]:
-                if (sig.ParameterTypes.Length == 2) Pop();
-                Push(StackKind.Struct, "Dn2CppDateTime",
-                    $"dn2cpp_convert_obj_to_datetime({Cast(Pop(), "Dn2CppObject*")})");
-                return true;
-
             case ("System.Convert", "ToString")
                 when sig.ParameterTypes is [_]
                     || sig.ParameterTypes is [_, var formatProvider] && IsFormatProvider(formatProvider):
@@ -604,100 +298,34 @@ internal sealed partial class MethodCompiler
         }
     }
 
-    /// <summary>The sub-word / unsigned Convert.To* family (ToByte/ToSByte/ToInt16/
-    /// ToUInt16/ToUInt32/ToUInt64) over its radix / floating / bool /
-    /// integer / char / boxed-object sources. Floating sources round
-    /// ties-to-even before the range check (Convert.ToByte(254.5) == 254 but 255.5
-    /// rounds to the even 256 and overflows); every out-of-range source raises a
-    /// catchable OverflowException. The main switch handles ToUInt64(object)
-    /// because a boxed UInt64 needs its raw bit pattern.</summary>
-    private bool TryEmitConvertNarrowIntrinsic(string name, MethodSignature<TypeDesc> sig)
+    // Convert.To*(string, int fromBase) interprets non-decimal inputs as
+    // raw bits at the destination width. Other scalar conversions use CoreLib.
+    private bool TryEmitConvertRadixIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
-        (string Store, long Lo, ulong Hi, int Bits)? map = name switch
+        if (sig.ParameterTypes is not [{ IsString: true }, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }])
+            return false;
+
+        (string Store, int Bits, bool Unsigned)? map = name switch
         {
-            "ToByte" => ("uint8_t", 0L, 255UL, 8),
-            "ToSByte" => ("int8_t", -128L, 127UL, 8),
-            "ToInt16" => ("int16_t", -32768L, 32767UL, 16),
-            "ToUInt16" => ("uint16_t", 0L, 65535UL, 16),
-            "ToUInt32" => ("uint32_t", 0L, 4294967295UL, 32),
-            "ToUInt64" => ("uint64_t", 0L, ulong.MaxValue, 64),
+            "ToByte" => ("uint8_t", 8, true),
+            "ToSByte" => ("int8_t", 8, false),
+            "ToInt16" => ("int16_t", 16, false),
+            "ToUInt16" => ("uint16_t", 16, true),
+            "ToUInt32" => ("uint32_t", 32, true),
+            "ToUInt64" => ("uint64_t", 64, true),
             _ => null,
         };
         if (map is not { } w)
             return false;
-        bool u64 = name == "ToUInt64";
-        var ps = sig.ParameterTypes;
-        string bounds = $"{w.Lo}LL, {(long)Math.Min(w.Hi, long.MaxValue)}LL";
 
-        // The checked expression is int64-domain (uint64 for ToUInt64); push it
-        // at the target's storage width on the natural stack slot.
-        void PushNarrow(string expr)
-        {
-            if (u64)
-                Push(StackKind.I8, "int64_t", $"(int64_t)({expr})");
-            else
-                Push(StackKind.I4, "int32_t", $"(int32_t)({w.Store})({expr})");
-        }
-
-        // string + fromBase — the ParseNumbers radix model at the target width
-        // (non-decimal bases parse the raw bit pattern: "FF" -> byte 255 /
-        // sbyte -1; base 10 range-checks signed/unsigned; the helper raises
-        // the catchable Argument/Format/Overflow exceptions .NET does).
-        if (ps is [{ IsString: true }, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }])
-        {
-            var fromBase = Pop();
-            PushNarrow($"dn2cpp_convert_from_base_any({Cast(Pop(), "Dn2CppString*")}, "
-                + $"{fromBase.Expr}, {w.Bits}, {(w.Lo < 0 ? 0 : 1)})");
-            return true;
-        }
-        // double/float — banker's round then range-check.
-        if (ps is [{ Primitive: PrimitiveTypeCode.Double or PrimitiveTypeCode.Single }])
-        {
-            PushNarrow(u64
-                ? $"dn2cpp_convert_r8_to_u64({Cast(Pop(), "double")})"
-                : $"dn2cpp_convert_r8_checked({Cast(Pop(), "double")}, {bounds})");
-            return true;
-        }
-        // bool -> 0/1.
-        if (ps is [{ Primitive: PrimitiveTypeCode.Boolean }])
-        {
-            PushNarrow($"(({Pop().Expr}) != 0 ? 1 : 0)");
-            return true;
-        }
-        // Integer / char sources, incl. the same-type identity. The source reads
-        // at its own width/signedness first, so a uint32 0xFFFFFFFF widens to
-        // 4294967295 (not -1) before the target range check.
-        if (ps is [{ Kind: TypeKind.Primitive, Primitive: var prim }]
-            && prim switch
-            {
-                PrimitiveTypeCode.SByte or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.Int32 => "int32_t",
-                PrimitiveTypeCode.Byte => "uint8_t",
-                PrimitiveTypeCode.UInt16 or PrimitiveTypeCode.Char => "uint16_t",
-                PrimitiveTypeCode.UInt32 => "uint32_t",
-                PrimitiveTypeCode.Int64 => "int64_t",
-                PrimitiveTypeCode.UInt64 => "uint64_t",
-                _ => null,
-            } is { } srcCt)
-        {
-            string src = $"({srcCt})({Pop().Expr})";
-            if (prim == PrimitiveTypeCode.UInt64)
-                PushNarrow(u64 ? $"(uint64_t){src}" : $"dn2cpp_convert_u64_checked({src}, {w.Hi}ULL)");
-            else
-                PushNarrow(u64
-                    ? $"dn2cpp_convert_i64_to_u64((int64_t){src})"
-                    : $"dn2cpp_convert_i64_checked((int64_t){src}, {bounds})");
-            return true;
-        }
-        // object [+ provider] — boxed IConvertible source, range-checked
-        // (Convert.ToUInt16((object)(-1)) overflows like .NET).
-        if (!u64 && ps is [{ IsObject: true }] or [{ IsObject: true }, { Kind: TypeKind.Class }])
-        {
-            if (ps.Length == 2)
-                Pop();
-            PushNarrow($"dn2cpp_convert_i64_checked(dn2cpp_convert_obj_to_i64({Cast(Pop(), "Dn2CppObject*")}), {bounds})");
-            return true;
-        }
-        return false;
+        var fromBase = Pop();
+        string expr = $"dn2cpp_convert_from_base_any({Cast(Pop(), "Dn2CppString*")}, "
+            + $"{fromBase.Expr}, {w.Bits}, {(w.Unsigned ? 1 : 0)})";
+        if (w.Bits == 64)
+            Push(StackKind.I8, "int64_t", $"(int64_t)({expr})");
+        else
+            Push(StackKind.I4, "int32_t", $"(int32_t)({w.Store})({expr})");
+        return true;
     }
 
     private string ConvertToStringExpr(TypeDesc source, StackEntry value, StackEntry? provider)
@@ -766,53 +394,6 @@ internal sealed partial class MethodCompiler
                 throw new NotSupportedException($"Unsupported Convert.ToString source: {source}");
         }
     }
-
-    private string PopChangeTypeProvider(MethodSignature<TypeDesc> sig, bool typeCode)
-    {
-        var provider = sig.ParameterTypes.Length == 3 ? Pop() : null;
-        var target = _stack[^1];
-        var value = _stack[^2];
-        int sourceKind = ChangeTypeProviderKind(value.StaticType);
-        // Unsigned sources ignore providers; unsigned targets still parse strings.
-        if (value.StaticType is { Kind: TypeKind.Primitive, IsCanonPlaceholder: false,
-            Primitive: PrimitiveTypeCode.Byte or PrimitiveTypeCode.UInt16
-                or PrimitiveTypeCode.UInt32 or PrimitiveTypeCode.UInt64 })
-            sourceKind = 3;
-        if (value.CppType == "Dn2CppString*")
-            sourceKind = 2;
-        int targetKind = typeCode ? ConstIntOf(target) switch
-        {
-            >= 5 and <= 15 => 1,
-            18 => 2,
-            null => 0,
-            _ => 3
-        } : ChangeTypeProviderKind(target.TypeToken);
-        // ChangeType uses the current culture even in the two-argument form.
-        // As for an interface call, keep the text body only if a date is boxed.
-        bool dateText = !value.KnownNull && targetKind is 0 or 2
-            && (sourceKind == 0 || value.StaticType?.Class?.FullName == "System.DateTime");
-        if (dateText)
-            Comp.ReachConvertDateTimeFormat();
-        if (provider is null)
-            return "nullptr";
-        bool numeric = !value.KnownNull && sourceKind != 3 && targetKind != 3
-            && !(sourceKind == 1 && targetKind == 1 || sourceKind == 2 && targetKind == 2);
-        if (numeric || dateText)
-            _ = FormatProviderDispatchArgs(provider);
-        return Cast(provider, "Dn2CppObject*");
-    }
-
-    private static int ChangeTypeProviderKind(TypeDesc? type) => type switch
-    {
-        { IsCanonPlaceholder: true } => 0,
-        { IsString: true } => 2,
-        { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Char } => 3,
-        { Kind: TypeKind.Primitive, Primitive: not (PrimitiveTypeCode.Object or PrimitiveTypeCode.Void) } => 1,
-        { Kind: TypeKind.Class, Class.FullName: "System.Decimal" } => 1,
-        { Kind: TypeKind.Class, Class.FullName: "System.DateTime" } => 3,
-        { Kind: TypeKind.Class, Class.IsEnum: true } => 3,
-        _ => 0
-    };
 
     /// <summary>System.Base64FormattingOptions (an enum; None = 0,
     /// InsertLineBreaks = 1) as a parameter type.</summary>

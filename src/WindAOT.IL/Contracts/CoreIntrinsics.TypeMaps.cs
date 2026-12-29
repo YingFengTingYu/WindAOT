@@ -449,9 +449,8 @@ internal static class CoreIntrinsicTypeMaps
         "System.Double",
         "System.Single",
         "System.Boolean",
-        // Convert.ToInt32/ToInt64/ToDouble/ToBoolean: the real bodies dispatch
-        // through IConvertible + IFormatProvider (globalization) we don't model;
-        // map the numeric/string/bool overloads to runtime intrinsics.
+        // Scalar conversions use the original overloads in ConvertManagedBodyContract.
+        // The radix and binary encoding paths still use runtime helpers.
         "System.Convert",
         // Culture-aware formatting. The real CultureInfo/NumberFormatInfo
         // are vast (ICU, resource lookup, per-thread caches); model them as a

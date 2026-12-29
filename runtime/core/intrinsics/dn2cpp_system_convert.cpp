@@ -125,12 +125,17 @@ int32_t dn2cpp_convert_to_bool(Dn2CppString* s)
     return result;
 }
 
-// ---- Convert.ChangeType(object, Type) ----
+// ---- Built-in IConvertible slots ----
 
-// Payload of a boxed value (just past the object header).
-static inline const void* dn2cpp_box_payload(Dn2CppObject* v)
+// Narrow integers, Boolean and Char occupy an I4 in a box. The producer
+// sign- or zero-extends them before boxing, including Array.GetValue and
+// reflection arguments. Reading just the first byte or short loses the
+// value on a big-endian target.
+static bool dn2cpp_convert_box_is_i4(const Dn2CppTypeInfo* t)
 {
-    return reinterpret_cast<const char*>(v) + sizeof(Dn2CppObject);
+    return t == &dn2cpp_int32_type || t == &dn2cpp_bool_type || t == &dn2cpp_char_type
+        || t == &dn2cpp_sbyte_type || t == &dn2cpp_byte_type
+        || t == &dn2cpp_int16_type || t == &dn2cpp_uint16_type;
 }
 
 // Read a boxed primitive (or numeric string) as int64 — Convert.ChangeType's integer
@@ -138,25 +143,21 @@ static inline const void* dn2cpp_box_payload(Dn2CppObject* v)
 static int64_t dn2cpp_box_read_i64(Dn2CppObject* v)
 {
     const Dn2CppTypeInfo* t = v->type;
-    const void* p = dn2cpp_box_payload(v);
-    if (t == &dn2cpp_bool_type || t == &dn2cpp_byte_type) return *static_cast<const uint8_t*>(p);
-    if (t == &dn2cpp_sbyte_type) return *static_cast<const int8_t*>(p);
-    if (t == &dn2cpp_int16_type) return *static_cast<const int16_t*>(p);
-    if (t == &dn2cpp_uint16_type || t == &dn2cpp_char_type) return *static_cast<const uint16_t*>(p);
-    if (t == &dn2cpp_int32_type) return *static_cast<const int32_t*>(p);
-    if (t == &dn2cpp_uint32_type) return *static_cast<const uint32_t*>(p);
-    if (t == &dn2cpp_int64_type) return *static_cast<const int64_t*>(p);
-    if (t == &dn2cpp_uint64_type) return static_cast<int64_t>(*static_cast<const uint64_t*>(p));
-    // IntPtr/UIntPtr: 8-byte payload, read at the matching signedness.
-    if (t == &dn2cpp_intptr_type) return *static_cast<const intptr_t*>(p);
-    if (t == &dn2cpp_uintptr_type) return static_cast<int64_t>(*static_cast<const uintptr_t*>(p));
-    if (t == &dn2cpp_single_type) return dn2cpp_convert_r8_to_i64(*static_cast<const float*>(p));
-    if (t == &dn2cpp_double_type) return dn2cpp_convert_r8_to_i64(*static_cast<const double*>(p));
+    if (dn2cpp_convert_box_is_i4(t)) return dn2cpp_read_boxed_value<int32_t>(v);
+    if (t == &dn2cpp_uint32_type) return dn2cpp_read_boxed_value<uint32_t>(v);
+    if (t == &dn2cpp_int64_type) return dn2cpp_read_boxed_value<int64_t>(v);
+    if (t == &dn2cpp_uint64_type) return static_cast<int64_t>(dn2cpp_read_boxed_value<uint64_t>(v));
+    // Match the target pointer width and signedness.
+    if (t == &dn2cpp_intptr_type) return dn2cpp_read_boxed_value<intptr_t>(v);
+    if (t == &dn2cpp_uintptr_type) return static_cast<int64_t>(dn2cpp_read_boxed_value<uintptr_t>(v));
+    if (t == &dn2cpp_single_type) return dn2cpp_convert_r8_to_i64(dn2cpp_read_boxed_value<float>(v));
+    if (t == &dn2cpp_double_type) return dn2cpp_convert_r8_to_i64(dn2cpp_read_boxed_value<double>(v));
     if (t == &dn2cpp_string_type) return dn2cpp_long_parse(reinterpret_cast<Dn2CppString*>(v));
     // A boxed Decimal narrows to integer with banker's rounding (matches Convert.ToInt*:
     // 2.5m -> 2, 3.5m -> 4), so round-to-even at 0 digits before truncating.
     if (t == &dn2cpp_decimal_type)
-        return dn2cpp_decimal_to_i8(dn2cpp_decimal_round(*static_cast<const Dn2CppDecimal*>(p), 0, 0));
+        return dn2cpp_decimal_to_integer<int64_t>(
+            dn2cpp_decimal_round(dn2cpp_read_boxed_value<Dn2CppDecimal>(v), 0, 0));
     // A boxed enum reads as its underlying value at the underlying's width and
     // signedness (as dn2cpp_object_gethashcode does). A 1/2/4-byte underlying rides
     // the box widened to int32, but a fixed int32 read would drop the high half of a
@@ -164,10 +165,10 @@ static int64_t dn2cpp_box_read_i64(Dn2CppObject* v)
     if (t != nullptr && (t->flags & DN2CPP_TF_ENUM) != 0)
     {
         const Dn2CppTypeInfo* u = t->enum_underlying();
-        if (u == &dn2cpp_int64_type) return *static_cast<const int64_t*>(p);
-        if (u == &dn2cpp_uint64_type) return static_cast<int64_t>(*static_cast<const uint64_t*>(p));
-        if (u == &dn2cpp_uint32_type) return *static_cast<const uint32_t*>(p);
-        return *static_cast<const int32_t*>(p);
+        if (u == &dn2cpp_int64_type) return dn2cpp_read_boxed_value<int64_t>(v);
+        if (u == &dn2cpp_uint64_type) return static_cast<int64_t>(dn2cpp_read_boxed_value<uint64_t>(v));
+        if (u == &dn2cpp_uint32_type) return dn2cpp_read_boxed_value<uint32_t>(v);
+        return dn2cpp_read_boxed_value<int32_t>(v);
     }
     dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
 }
@@ -177,333 +178,65 @@ static int64_t dn2cpp_box_read_i64(Dn2CppObject* v)
 static double dn2cpp_box_read_f64(Dn2CppObject* v)
 {
     const Dn2CppTypeInfo* t = v->type;
-    const void* p = dn2cpp_box_payload(v);
-    if (t == &dn2cpp_bool_type || t == &dn2cpp_byte_type) return *static_cast<const uint8_t*>(p);
-    if (t == &dn2cpp_sbyte_type) return *static_cast<const int8_t*>(p);
-    if (t == &dn2cpp_int16_type) return *static_cast<const int16_t*>(p);
-    if (t == &dn2cpp_uint16_type || t == &dn2cpp_char_type) return *static_cast<const uint16_t*>(p);
-    if (t == &dn2cpp_int32_type) return *static_cast<const int32_t*>(p);
-    if (t == &dn2cpp_uint32_type) return static_cast<double>(*static_cast<const uint32_t*>(p));
-    if (t == &dn2cpp_int64_type) return static_cast<double>(*static_cast<const int64_t*>(p));
-    if (t == &dn2cpp_uint64_type) return static_cast<double>(*static_cast<const uint64_t*>(p));
-    if (t == &dn2cpp_single_type) return *static_cast<const float*>(p);
-    if (t == &dn2cpp_double_type) return *static_cast<const double*>(p);
+    if (dn2cpp_convert_box_is_i4(t)) return dn2cpp_read_boxed_value<int32_t>(v);
+    if (t == &dn2cpp_uint32_type) return static_cast<double>(dn2cpp_read_boxed_value<uint32_t>(v));
+    if (t == &dn2cpp_int64_type) return static_cast<double>(dn2cpp_read_boxed_value<int64_t>(v));
+    if (t == &dn2cpp_uint64_type) return static_cast<double>(dn2cpp_read_boxed_value<uint64_t>(v));
+    if (t == &dn2cpp_single_type) return dn2cpp_read_boxed_value<float>(v);
+    if (t == &dn2cpp_double_type) return dn2cpp_read_boxed_value<double>(v);
     if (t == &dn2cpp_string_type) return dn2cpp_double_parse(reinterpret_cast<Dn2CppString*>(v));
-    if (t == &dn2cpp_decimal_type) return dn2cpp_decimal_to_double(*static_cast<const Dn2CppDecimal*>(p));
+    if (t == &dn2cpp_decimal_type) return dn2cpp_decimal_to_double(dn2cpp_read_boxed_value<Dn2CppDecimal>(v));
     // Boxed enum: same width/signedness split as the i64 reader above.
     if (t != nullptr && (t->flags & DN2CPP_TF_ENUM) != 0)
     {
         const Dn2CppTypeInfo* u = t->enum_underlying();
-        if (u == &dn2cpp_int64_type) return static_cast<double>(*static_cast<const int64_t*>(p));
-        if (u == &dn2cpp_uint64_type) return static_cast<double>(*static_cast<const uint64_t*>(p));
-        if (u == &dn2cpp_uint32_type) return static_cast<double>(*static_cast<const uint32_t*>(p));
-        return *static_cast<const int32_t*>(p);
+        if (u == &dn2cpp_int64_type) return static_cast<double>(dn2cpp_read_boxed_value<int64_t>(v));
+        if (u == &dn2cpp_uint64_type) return static_cast<double>(dn2cpp_read_boxed_value<uint64_t>(v));
+        if (u == &dn2cpp_uint32_type) return static_cast<double>(dn2cpp_read_boxed_value<uint32_t>(v));
+        return dn2cpp_read_boxed_value<int32_t>(v);
     }
     dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
 }
 
-// A boxed decimal rounds once from its exact value, as the (float) cast does;
-// read through double it could round twice.
+// Wide integers and Decimal must round directly to Single. Passing through
+// Double can round a value onto a midpoint before the final conversion.
 static float dn2cpp_box_read_f32(Dn2CppObject* v)
 {
     if (v->type == &dn2cpp_decimal_type)
-        return dn2cpp_decimal_to_float(*static_cast<const Dn2CppDecimal*>(dn2cpp_box_payload(v)));
+        return dn2cpp_decimal_to_float(dn2cpp_read_boxed_value<Dn2CppDecimal>(v));
+    const auto* underlying = v->type->enum_underlying();
+    if (v->type == &dn2cpp_int64_type || underlying == &dn2cpp_int64_type)
+        return static_cast<float>(dn2cpp_read_boxed_value<int64_t>(v));
+    if (v->type == &dn2cpp_uint64_type || underlying == &dn2cpp_uint64_type)
+        return static_cast<float>(dn2cpp_read_boxed_value<uint64_t>(v));
     return static_cast<float>(dn2cpp_box_read_f64(v));
 }
 
-// Format a boxed primitive as its .NET string (Convert.ChangeType(.., typeof(string))).
-static Dn2CppString* dn2cpp_box_to_string(Dn2CppObject* v)
+Dn2CppDefaultToType dn2cpp_default_to_type = nullptr;
+
+// Preserve an unsigned payload until the destination range has been checked.
+static bool dn2cpp_box_is_u64(const Dn2CppTypeInfo* type)
 {
-    const Dn2CppTypeInfo* t = v->type;
-    if (t == &dn2cpp_string_type) return reinterpret_cast<Dn2CppString*>(v);
-    if (t == &dn2cpp_bool_type) return dn2cpp_bool_to_string(static_cast<int32_t>(dn2cpp_box_read_i64(v)));
-    if (t == &dn2cpp_single_type) return dn2cpp_float_to_string(static_cast<float>(dn2cpp_box_read_f64(v)));
-    if (t == &dn2cpp_double_type) return dn2cpp_double_to_string(dn2cpp_box_read_f64(v));
-    if (t == &dn2cpp_char_type) return dn2cpp_char_to_string(static_cast<char16_t>(dn2cpp_box_read_i64(v)));
-    if (t == &dn2cpp_decimal_type) return dn2cpp_decimal_to_string(*static_cast<const Dn2CppDecimal*>(dn2cpp_box_payload(v)));
-    if (t == &dn2cpp_datetime_type) return dn2cpp_datetime_to_string(*static_cast<const Dn2CppDateTime*>(dn2cpp_box_payload(v)));
-    // A boxed enum stringifies to its member name (Convert.ToString(enum) == enum.ToString()),
-    // recovered from the per-enum (name, value) table; an undefined value falls back to the
-    // underlying number (flag combinations stay a carve-out).
-    if (t != nullptr && (t->flags & DN2CPP_TF_ENUM) != 0)
-    {
-        // Model width, as dn2cpp_object_tostring's twin arm reads it: a 64-bit-underlying
-        // enum's box carries 8 bytes, and an int32 read names the truncated member.
-        const auto* underlying = t->enum_underlying();
-        bool wide = underlying == &dn2cpp_int64_type || underlying == &dn2cpp_uint64_type;
-        const void* p = dn2cpp_box_payload(v);
-        int64_t ev = wide ? *static_cast<const int64_t*>(p) : *static_cast<const int32_t*>(p);
-        for (int32_t i = 0; i < t->reflection().enumMemberCount; i++)
-        {
-            int64_t mv = t->reflection().enumMembers[i]->value;
-            if (wide ? mv == ev : static_cast<int32_t>(mv) == static_cast<int32_t>(ev))
-                return dn2cpp_string_from_utf8(t->reflection().enumMembers[i]->name,
-                    static_cast<int32_t>(std::strlen(t->reflection().enumMembers[i]->name)));
-        }
-        return wide ? dn2cpp_long_to_string(ev) : dn2cpp_int_to_string(static_cast<int32_t>(ev));
-    }
-    // UInt64 / UIntPtr must format unsigned (their bit pattern can exceed Int64.MaxValue).
-    if (t == &dn2cpp_uint64_type || t == &dn2cpp_uintptr_type)
-        return dn2cpp_format_uint(*static_cast<const uint64_t*>(dn2cpp_box_payload(v)), 8, nullptr);
-    // every remaining integral width (incl. signed IntPtr) formats from int64
-    return dn2cpp_long_to_string(dn2cpp_box_read_i64(v));
+    return type == &dn2cpp_uint64_type || type->enum_underlying() == &dn2cpp_uint64_type;
 }
 
-// Convert.ChangeType(value, targetType): convert a boxed value to targetType via the
-// IConvertible matrix (the common practical subset — primitives + string, the shapes a
-// deserializer hits). A null value passes through (matches .NET for reference/Nullable
-// targets); an unsupported source/target throws InvalidCastException. Numeric
-// parsing and formatting extract the provider only when the conversion consumes it.
-
-static int64_t dn2cpp_change_type_integer(Dn2CppObject* value, Dn2CppObject* provider,
-    int32_t bits, int32_t isSigned)
+uint64_t dn2cpp_convert_obj_to_u64(Dn2CppObject* v)
 {
-    if (value->type != &dn2cpp_string_type)
-        return dn2cpp_box_read_i64(value);
-    auto* text = reinterpret_cast<Dn2CppString*>(value);
-    return dn2cpp_integer_parse_chars(text->chars, text->length, 7 /* Integer */,
-        dn2cpp_format_provider_nfi(provider), bits, isSigned);
+    if (dn2cpp_box_is_u64(v->type))
+        return dn2cpp_read_boxed_value<uint64_t>(v);
+    if (v->type == &dn2cpp_single_type || v->type == &dn2cpp_double_type)
+        return dn2cpp_convert_r8_to_u64(dn2cpp_box_read_f64(v));
+    if (v->type == &dn2cpp_decimal_type)
+        return dn2cpp_decimal_to_integer<uint64_t>(
+            dn2cpp_decimal_round(dn2cpp_read_boxed_value<Dn2CppDecimal>(v), 0, 0));
+    return dn2cpp_convert_i64_to_u64(dn2cpp_box_read_i64(v));
 }
 
-static bool dn2cpp_implements_iconvertible(const Dn2CppTypeInfo* ti);
-
-// The Object arm returns the original box without calling GetTypeCode or ToType.
-// Built-in boxes need not carry an interface map. Every enum is convertible
-// regardless of whether its underlying type was retained for reflection.
-static Dn2CppObject* dn2cpp_change_type_object(Dn2CppObject* value)
-{
-    const auto* source = value->type;
-    if ((source->flags & DN2CPP_TF_ENUM) == 0 && dn2cpp_type_get_type_code(source) == 1
-        && !dn2cpp_implements_iconvertible(source))
-        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST_ICONVERTIBLE);
-    return value;
-}
-
-static Dn2CppObject* dn2cpp_change_type_to(Dn2CppObject* value, const Dn2CppTypeInfo* tt,
-    Dn2CppObject* provider)
-{
-    if (value == nullptr || tt == nullptr)
-        return nullptr;
-    if (value->type == tt)
-        return value; // already the target type
-    if (tt == &dn2cpp_object_type)
-        return dn2cpp_change_type_object(value);
-    const Dn2CppTypeInfo* source = value->type;
-    if ((source == &dn2cpp_char_type && (tt == &dn2cpp_bool_type
-            || tt == &dn2cpp_single_type || tt == &dn2cpp_double_type || tt == &dn2cpp_decimal_type))
-        || (tt == &dn2cpp_char_type && (source == &dn2cpp_bool_type
-            || source == &dn2cpp_single_type || source == &dn2cpp_double_type || source == &dn2cpp_decimal_type)))
-        dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
-    if (tt == &dn2cpp_string_type)
-    {
-        if (source == &dn2cpp_datetime_type)
-            return reinterpret_cast<Dn2CppObject*>(dn2cpp_convert_datetime_to_string(
-                *dn2cpp_boxed<Dn2CppDateTime>(value), provider));
-        if (Dn2CppString* formatted = dn2cpp_format_boxed_numeric(value, nullptr, provider))
-            return reinterpret_cast<Dn2CppObject*>(formatted);
-        return reinterpret_cast<Dn2CppObject*>(dn2cpp_box_to_string(value));
-    }
-    if (tt == &dn2cpp_decimal_type)
-    {
-        // A string parses; a floating source keeps its fraction (2.5 -> 2.5m); every
-        // other (integral / bool / enum) source converts through its integer value.
-        Dn2CppDecimal d = (value->type == &dn2cpp_string_type)
-            ? dn2cpp_decimal_parse_styles_chars(reinterpret_cast<Dn2CppString*>(value)->chars,
-                reinterpret_cast<Dn2CppString*>(value)->length, 111 /* Number */,
-                dn2cpp_format_provider_nfi(provider))
-            : (value->type == &dn2cpp_single_type || value->type == &dn2cpp_double_type)
-                ? dn2cpp_decimal_from_double(dn2cpp_box_read_f64(value))
-                : dn2cpp_decimal_from_i8(dn2cpp_box_read_i64(value));
-        return dn2cpp_box(tt, &d, sizeof(d));
-    }
-    if (tt == &dn2cpp_datetime_type)
-    {
-        // Only a string source converts (IConvertible.ToDateTime, via the
-        // invariant DateTime.Parse machinery). A DateTime source is the identity case
-        // above; every numeric source throws InvalidCast in real .NET.
-        if (value->type != &dn2cpp_string_type)
-            dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
-        Dn2CppDateTime dt = dn2cpp_datetime_parse(reinterpret_cast<Dn2CppString*>(value));
-        return dn2cpp_box(tt, &dt, sizeof(dt));
-    }
-    if (tt == &dn2cpp_bool_type)
-    {
-        uint8_t b = (value->type == &dn2cpp_string_type)
-            ? static_cast<uint8_t>(dn2cpp_convert_to_bool(reinterpret_cast<Dn2CppString*>(value)))
-            : static_cast<uint8_t>(dn2cpp_box_read_f64(value) != 0.0 ? 1 : 0);
-        return dn2cpp_box(tt, &b, sizeof(b));
-    }
-    if (tt == &dn2cpp_double_type)
-    {
-        double d = value->type == &dn2cpp_string_type
-            ? dn2cpp_fp_parse_str(reinterpret_cast<Dn2CppString*>(value), 231 /* Float | AllowThousands */,
-                dn2cpp_format_provider_nfi(provider), 0)
-            : dn2cpp_box_read_f64(value);
-        return dn2cpp_box(tt, &d, sizeof(d));
-    }
-    if (tt == &dn2cpp_single_type)
-    {
-        float f = value->type == &dn2cpp_string_type
-            ? static_cast<float>(dn2cpp_fp_parse_str(reinterpret_cast<Dn2CppString*>(value),
-                231 /* Float | AllowThousands */, dn2cpp_format_provider_nfi(provider), 1))
-            : dn2cpp_box_read_f32(value);
-        return dn2cpp_box(tt, &f, sizeof(f));
-    }
-    if (tt == &dn2cpp_int64_type)
-    {
-        int64_t i = dn2cpp_change_type_integer(value, provider, 64, 1);
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_uint64_type)
-    {
-        uint64_t i = static_cast<uint64_t>(dn2cpp_change_type_integer(value, provider, 64, 0));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_uint32_type)
-    {
-        uint32_t i = static_cast<uint32_t>(dn2cpp_change_type_integer(value, provider, 32, 0));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_int32_type)
-    {
-        int32_t i = (value->type == &dn2cpp_string_type)
-            ? static_cast<int32_t>(dn2cpp_change_type_integer(value, provider, 32, 1))
-            : dn2cpp_convert_i64_to_i32(dn2cpp_box_read_i64(value));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_int16_type)
-    {
-        int16_t i = static_cast<int16_t>(dn2cpp_change_type_integer(value, provider, 16, 1));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_uint16_type)
-    {
-        uint16_t i = static_cast<uint16_t>(dn2cpp_change_type_integer(value, provider, 16, 0));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_byte_type)
-    {
-        uint8_t i = static_cast<uint8_t>(dn2cpp_change_type_integer(value, provider, 8, 0));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_sbyte_type)
-    {
-        int8_t i = static_cast<int8_t>(dn2cpp_change_type_integer(value, provider, 8, 1));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    if (tt == &dn2cpp_char_type)
-    {
-        uint16_t i = value->type == &dn2cpp_string_type
-            ? dn2cpp_convert_str_to_char(reinterpret_cast<Dn2CppString*>(value))
-            : static_cast<uint16_t>(dn2cpp_box_read_i64(value));
-        return dn2cpp_box(tt, &i, sizeof(i));
-    }
-    dn2cpp_throw_sr0(&dn2cpp_invalid_cast_exception_type, DN2CPP_SR_INVALID_CAST);
-}
-
-Dn2CppObject* dn2cpp_convert_change_type(Dn2CppObject* value, Dn2CppType* targetType,
-    Dn2CppObject* provider)
-{
-    if (value == nullptr)
-        return nullptr;
-    return dn2cpp_change_type_to(value, dn2cpp_type_info_or_null(targetType), provider);
-}
-
-// Whether a type implements System.IConvertible. The interface set is walked at
-// every level of the base chain, not just on the entry type: an implementation
-// inherited from a base is still an implementation, and stopping at the entry type
-// would report a deriving type as non-convertible.
-static bool dn2cpp_implements_iconvertible(const Dn2CppTypeInfo* ti)
-{
-    for (; ti != nullptr; ti = ti->base)
-    {
-        int32_t count;
-        const auto* entries = dn2cpp_type_interfaces(ti, &count);
-        for (int32_t i = 0; i < count; i++)
-        {
-            const Dn2CppTypeInfo* itf = entries[i].itf;
-            if (itf != nullptr && itf->name != nullptr
-                && std::strcmp(itf->name, "System.IConvertible") == 0)
-                return true;
-        }
-    }
-    return false;
-}
-
-int32_t dn2cpp_convert_get_type_code(Dn2CppObject* value)
-{
-    if (value == nullptr)
-        return 0; // TypeCode.Empty
-    int32_t code = dn2cpp_type_get_type_code(value->type);
-    if (code != 1)
-        return code; // provably what this type's IConvertible.GetTypeCode() returns
-    // TypeCode.Object from the type. Real .NET agrees unless the value implements
-    // IConvertible, in which case it returns whatever that implementation says — a
-    // body this lowering cannot ask. Say so rather than answer Object, which would
-    // be a plausible wrong number carrying no diagnostic.
-    if (dn2cpp_implements_iconvertible(value->type))
-    {
-        char msg[512];
-        std::snprintf(msg, sizeof(msg),
-            "Convert.GetTypeCode: '%s' implements IConvertible, whose GetTypeCode() dn2cpp "
-            "cannot dispatch; only values whose TypeCode follows from the type itself (the "
-            "primitives, String, Decimal, DateTime, DBNull and enums) are supported",
-            dn2cpp_diagnostic_type_name(value->type).c_str());
-        dn2cpp_throw_platform_not_supported(msg);
-    }
-    return 1; // TypeCode.Object — real .NET's answer for a non-IConvertible value
-}
-
-// Map a System.TypeCode (the integer the enum boxes to) to the modeled boxed type-info,
-// or nullptr for a code with no boxed representation (Empty/Object/DBNull).
-static const Dn2CppTypeInfo* dn2cpp_type_info_for_code(int32_t code)
-{
-    switch (code)
-    {
-        case 16: return &dn2cpp_datetime_type; // DateTime
-        case 3:  return &dn2cpp_bool_type;    // Boolean
-        case 4:  return &dn2cpp_char_type;    // Char
-        case 5:  return &dn2cpp_sbyte_type;   // SByte
-        case 6:  return &dn2cpp_byte_type;    // Byte
-        case 7:  return &dn2cpp_int16_type;   // Int16
-        case 8:  return &dn2cpp_uint16_type;  // UInt16
-        case 9:  return &dn2cpp_int32_type;   // Int32
-        case 10: return &dn2cpp_uint32_type;  // UInt32
-        case 11: return &dn2cpp_int64_type;   // Int64
-        case 12: return &dn2cpp_uint64_type;  // UInt64
-        case 13: return &dn2cpp_single_type;  // Single
-        case 14: return &dn2cpp_double_type;  // Double
-        case 15: return &dn2cpp_decimal_type; // Decimal
-        case 18: return &dn2cpp_string_type;  // String
-        default: return nullptr;
-    }
-}
-
-Dn2CppObject* dn2cpp_convert_change_type_code(Dn2CppObject* value, int32_t typeCode,
-    Dn2CppObject* provider)
-{
-    if (value == nullptr)
-        return nullptr;
-    // Unlike the Type overload, TypeCode.Object has no exact-type exemption.
-    if (typeCode == 1)
-        return dn2cpp_change_type_object(value);
-    const Dn2CppTypeInfo* tt = dn2cpp_type_info_for_code(typeCode);
-    if (tt == nullptr)
-        dn2cpp_throw_invalid_operation(); // unsupported TypeCode target
-    return dn2cpp_change_type_to(value, tt, provider);
-}
-
-// ---- Convert.To*(object, IFormatProvider) — boxed-source IConvertible overloads ----
-// dn2cpp's own attribute-value rendering (CppEmitter.RenderAttrValue /
-// RenderPrimitiveAttrLiteral) calls these object overloads. They read the boxed source
-// through the same matrix as Convert.ChangeType (box_read_i64/f64: integral widen, a
-// floating source banker's-rounds to integer, a numeric string parses). The provider is
-// InvariantCulture everywhere in dn2cpp and is ignored. A null source yields the target's
-// zero, matching Convert.To*((object)null). The caller's emit applies the final
-// width/signedness cast (e.g. (uint32_t) for ToUInt32).
 int64_t dn2cpp_convert_obj_to_i64(Dn2CppObject* v)
 {
-    return v != nullptr ? dn2cpp_box_read_i64(v) : 0;
+    if (dn2cpp_box_is_u64(v->type))
+        return dn2cpp_convert_u64_checked(dn2cpp_read_boxed_value<uint64_t>(v), INT64_MAX);
+    return dn2cpp_box_read_i64(v);
 }
 
 double dn2cpp_convert_obj_to_f64(Dn2CppObject* v)
@@ -525,28 +258,21 @@ int32_t dn2cpp_convert_obj_to_bool(Dn2CppObject* v)
     return dn2cpp_box_read_f64(v) != 0.0 ? 1 : 0;
 }
 
-int32_t dn2cpp_convert_obj_to_char(Dn2CppObject* v)
-{
-    if (v != nullptr && v->type == &dn2cpp_string_type)
-        return dn2cpp_convert_str_to_char(reinterpret_cast<Dn2CppString*>(v));
-    // Char rides the I4 stack slot; the boxed source's low 16 bits are the code unit
-    // (matches Convert.ChangeType(.., typeof(char)) for a boxed char/integer source).
-    return v != nullptr ? static_cast<int32_t>(static_cast<uint16_t>(dn2cpp_box_read_i64(v))) : 0;
-}
-
 // Convert.ToDecimal(object): boxed IConvertible dispatch (null -> 0m).
 Dn2CppDecimal dn2cpp_convert_obj_to_decimal(Dn2CppObject* v)
 {
     if (v == nullptr)
         return dn2cpp_decimal_from_i4(0);
     if (v->type == &dn2cpp_decimal_type)
-        return *static_cast<const Dn2CppDecimal*>(dn2cpp_box_payload(v));
+        return dn2cpp_read_boxed_value<Dn2CppDecimal>(v);
     if (v->type == &dn2cpp_string_type)
         return dn2cpp_convert_str_to_decimal(reinterpret_cast<Dn2CppString*>(v));
-    if (v->type == &dn2cpp_single_type || v->type == &dn2cpp_double_type)
-        return dn2cpp_decimal_from_double(dn2cpp_box_read_f64(v));
-    if (v->type == &dn2cpp_uint64_type)
-        return dn2cpp_decimal_from_u8(*static_cast<const uint64_t*>(dn2cpp_box_payload(v)));
+    if (v->type == &dn2cpp_single_type)
+        return dn2cpp_decimal_from_float(dn2cpp_read_boxed_value<float>(v));
+    if (v->type == &dn2cpp_double_type)
+        return dn2cpp_decimal_from_double(dn2cpp_read_boxed_value<double>(v));
+    if (dn2cpp_box_is_u64(v->type))
+        return dn2cpp_decimal_from_u8(dn2cpp_read_boxed_value<uint64_t>(v));
     return dn2cpp_decimal_from_i8(dn2cpp_box_read_i64(v));
 }
 
@@ -558,7 +284,7 @@ Dn2CppDateTime dn2cpp_convert_obj_to_datetime(Dn2CppObject* v)
     if (v == nullptr)
         return dn2cpp_datetime_pack(0, 0);
     if (v->type == &dn2cpp_datetime_type)
-        return *static_cast<const Dn2CppDateTime*>(dn2cpp_box_payload(v));
+        return dn2cpp_read_boxed_value<Dn2CppDateTime>(v);
     if (v->type == &dn2cpp_string_type)
         return dn2cpp_convert_str_to_datetime(reinterpret_cast<Dn2CppString*>(v));
     dn2cpp_throw_invalid_operation();
