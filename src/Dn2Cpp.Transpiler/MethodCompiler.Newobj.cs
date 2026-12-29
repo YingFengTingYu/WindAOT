@@ -930,13 +930,40 @@ internal sealed partial class MethodCompiler
         PushEntry(new StackEntry(obj, StackKind.Ref, "Dn2CppObject*"));
     }
 
+    // Check the IL call site independently of the selected intrinsic. A missed
+    // argument can otherwise become the receiver of a subsequent field store.
     private void TranslateNewobj(Instruction insn)
+    {
+        var handle = SRME.EntityHandle(insn.Token);
+        var signature = handle.Kind switch
+        {
+            HandleKind.MemberReference => _reader.GetMemberReference((MemberReferenceHandle)handle).Signature,
+            HandleKind.MethodDefinition => _reader.GetMethodDefinition((MethodDefinitionHandle)handle).Signature,
+            _ => throw new BadImageFormatException($"Invalid newobj token 0x{insn.Token:x8}"),
+        };
+        var blob = _reader.GetBlobReader(signature);
+        var header = blob.ReadSignatureHeader();
+        if (header.Kind != SignatureKind.Method || !header.IsInstance || header.IsGeneric)
+            throw new BadImageFormatException($"Invalid newobj signature at IL_{insn.Offset:x4}");
+        int arguments = blob.ReadCompressedInteger();
+        int before = _stack.Count;
+        if (arguments > before)
+            throw new BadImageFormatException($"IL_{insn.Offset:x4}: newobj stack underflow (parameters {arguments}, depth {before})");
+        LowerNewobj(insn, handle);
+        int expected = before - arguments + 1;
+        if (_stack.Count != expected)
+            throw new InvalidOperationException(
+                $"{_method.DeclaringClass.FullName}.{_method.Name} IL_{insn.Offset:x4}: " +
+                $"newobj 0x{insn.Token:x8} expected IL stack depth {expected}, got {_stack.Count} " +
+                $"(initial depth {before}, parameters {arguments})");
+    }
+
+    private void LowerNewobj(Instruction insn, EntityHandle handle)
     {
         if (_pendingClosedDelegate is { } pending && pending.Offset != insn.Offset)
             ThrowSharedTaint("ldftn", "non-adjacent delegate constructor");
         // The raw ctor token, for rgctx slot keying (verified before use).
         _callSiteToken = insn.Token;
-        var handle = SRME.EntityHandle(insn.Token);
         TaintCanonicalVectorOperation(handle, includeFixed: false);
         if (_c.TryResolveTaskFactoryBody(_module, handle, _method.Context) is { Name: ".ctor" } factoryCtor)
         {
