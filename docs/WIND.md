@@ -526,7 +526,9 @@ Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短�
 
 `WindowsDateData` 将对照程序的 `System.Globalization.UseNls` 设为 `true`，验证相同数据源下的日期、解析和格式提供程序。系统默认 ICU 与 NLS 的模式和名称可能不同，尤其是长日期。
 
-`DateTime.ToString`、长短日期和时间字符串、`GetDateTimeFormats` 以及向 `Span<char>` 和 `Span<byte>` 写入的 `TryFormat` 重载复用 CoreLib 格式化方法。`DateFormatProviders` 覆盖直接调用、受泛型约束的接口调用、委托、多字节文本、缓冲区不足和非法格式。`BoxedDates` 另测装箱后的接口调用、复合格式与对象转换。编译器同时看到装箱和对应的接口调用时，才会为该接口保留日期格式化方法。字符和 UTF-8 缓冲区分别转交原始方法处理。命名文化通过 `Convert` 转换普通日期时继续使用现有的区域格式表。
+`DateTime.ToString`、长短日期和时间字符串、`GetDateTimeFormats` 以及向 `Span<char>` 和 `Span<byte>` 写入的 `TryFormat` 重载复用 CoreLib 格式化方法。`DateFormatProviders` 覆盖直接调用、受泛型约束的接口调用、委托、多字节文本、缓冲区不足和非法格式。
+
+装箱后的 `DateTime` 通过 `Object.ToString()` 读取调用时的 `CurrentCulture`。编译器同时看到日期装箱和文本调用后，会保留 CoreLib 的日期格式化方法。文本调用包括 `String.Concat`、`String.Join` 和 `StringBuilder` 在原生代码中调用对象的 `ToString()`。`ConcatBoxes` 单独验证只有 `String.Concat(object)` 时的依赖。`BoxedDates` 验证同一对象在更换区域前后的输出，以及接口调用、复合格式、对象转换和两种字符编码的缓冲区写入。命名文化通过 `Convert` 转换普通日期时继续使用现有的区域格式表。
 
 `DateParsing` 校验 .NET 11 的 `DateTime.Parse`、`TryParse`、`ParseExact` 和 `TryParseExact` 共 20 个重载的托管方法体。用例覆盖字符串、字符切片、多个候选格式、泛型静态接口、自定义月份名称、UTC 往返和异常参数。`DateTimeOffset` 仍使用运行库的解析路径。
 

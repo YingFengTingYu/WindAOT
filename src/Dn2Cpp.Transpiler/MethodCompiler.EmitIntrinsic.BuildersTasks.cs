@@ -338,6 +338,7 @@ internal sealed partial class MethodCompiler
             case ("System.Text.StringBuilder", "Append")
                 when sig.ParameterTypes is [{ } pt] && pt.Kind != TypeKind.SZArray:
             {
+                if (pt.IsObject) Comp.ReachBoxedToStringDispatch();
                 var arg = Pop();
                 string sb = PopBuilderReceiver();
                 string call = pt switch
@@ -413,6 +414,7 @@ internal sealed partial class MethodCompiler
             case ("System.Text.StringBuilder", "AppendJoin")
                 when sig.ParameterTypes is [_, var ajsp] && (IsObjectSpan(ajsp) || IsStringSpan(ajsp)):
             {
+                if (IsObjectSpan(ajsp)) Comp.ReachBoxedToStringDispatch();
                 string sp = PopSpanTemp(sig.ParameterTypes[1]);
                 var sep = Pop();
                 string sb = AppendJoinReceiver(Pop());
@@ -649,6 +651,7 @@ internal sealed partial class MethodCompiler
                 string sb = PopBuilderReceiver();
                 if (sig.ParameterTypes[1].IsObject)
                 {
+                    Comp.ReachBoxedToStringDispatch();
                     string value = NewTemp("Dn2CppObject*");
                     Emit($"{value} = {Cast(arg, "Dn2CppObject*")};");
                     Push(StackKind.Ref, "Dn2CppStringBuilder*",

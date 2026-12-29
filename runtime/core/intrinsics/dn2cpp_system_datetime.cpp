@@ -3069,13 +3069,11 @@ static int32_t dn2cpp_timespan_box_equals(Dn2CppObject* a, Dn2CppObject* b)
     return (b != nullptr && b->type == &dn2cpp_timespan_type
             && dn2cpp_boxed<Dn2CppTimeSpan>(a)->ticks == dn2cpp_boxed<Dn2CppTimeSpan>(b)->ticks) ? 1 : 0;
 }
-// $"{ts:c}" / string.Format("{0:g}", ts). The date formatters are culture-invariant,
-// so the NumberFormatInfo the numeric holes thread through is unused here.
 
-// DateTime formats as the invariant "G" (current culture is not modeled), and
-// Equals compares ticks only — Kind is ignored, matching .NET.
+// The virtual call has no explicit provider. CoreLib resolves CurrentCulture
+// at the time of the call, even when the box predates a culture change.
 static Dn2CppString* dn2cpp_datetime_box_tostring(Dn2CppObject* o)
-{ return dn2cpp_datetime_to_string(*dn2cpp_boxed<Dn2CppDateTime>(o)); }
+{ return dn2cpp_format_boxed_datetime(o, nullptr, DN2CPP_DATE_FORMAT_DATETIME); }
 static int32_t dn2cpp_datetime_box_hash(Dn2CppObject* o)
 { return dn2cpp_datetime_hash(*dn2cpp_boxed<Dn2CppDateTime>(o)); }
 static int32_t dn2cpp_datetime_box_equals(Dn2CppObject* a, Dn2CppObject* b)

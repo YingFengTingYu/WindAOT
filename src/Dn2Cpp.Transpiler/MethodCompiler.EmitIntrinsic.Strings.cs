@@ -384,6 +384,7 @@ internal sealed partial class MethodCompiler
             case ("System.String", "Join")
                 when sig.ParameterTypes is [_, { Kind: TypeKind.SZArray, Element: var jel }]:
             {
+                if (jel is { IsObject: true }) Comp.ReachBoxedToStringDispatch();
                 string a = PopNonNullRefArray(jel is { IsString: true } ? "value" : "values");
                 var sep = Pop();
                 string sepStr = sep.Kind == StackKind.Ref
@@ -399,6 +400,7 @@ internal sealed partial class MethodCompiler
             case ("System.String", "Join")
                 when sig.ParameterTypes is [_, var jsp] && (IsObjectSpan(jsp) || IsStringSpan(jsp)):
             {
+                if (IsObjectSpan(jsp)) Comp.ReachBoxedToStringDispatch();
                 string sp = PopSpanTemp(sig.ParameterTypes[1]);
                 var sep = Pop();
                 string sepStr = sep.Kind == StackKind.Ref
@@ -413,6 +415,7 @@ internal sealed partial class MethodCompiler
             case ("System.String", "Concat")
                 when sig.ParameterTypes is [var csp] && (IsObjectSpan(csp) || IsStringSpan(csp)):
             {
+                if (IsObjectSpan(csp)) Comp.ReachBoxedToStringDispatch();
                 string sp = PopSpanTemp(sig.ParameterTypes[0]);
                 Push(StackKind.Ref, "Dn2CppString*",
                     $"dn2cpp_string_concat_objs((Dn2CppObject* const*){sp}.f__reference, {sp}.f__length)");
@@ -428,6 +431,7 @@ internal sealed partial class MethodCompiler
             // null array throws ArgumentNullException naming .NET's parameter.
             case ("System.String", "Concat") when sig.ParameterTypes is [{ Kind: TypeKind.SZArray, Element: var cel }]:
             {
+                if (cel is { IsObject: true }) Comp.ReachBoxedToStringDispatch();
                 string a = PopNonNullRefArray(cel is { IsString: true } ? "values" : "args");
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_string_concat_objects({a})");
                 return true;
@@ -442,6 +446,7 @@ internal sealed partial class MethodCompiler
             // each operand is formatted via Object.ToString, then concatenated.
             case ("System.String", "Concat") when sig.ParameterTypes.Length is >= 1 and <= 4:
             {
+                Comp.ReachBoxedToStringDispatch();
                 int n = sig.ParameterTypes.Length;
                 var args = new string[n];
                 for (int i = n - 1; i >= 0; i--)

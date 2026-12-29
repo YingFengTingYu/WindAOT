@@ -625,6 +625,8 @@ internal sealed partial class MethodCompiler
         }
         if (ArrayJoinHelper(t) is not { } helper)
             return null;
+        if (!t.IsString && CppTypes.KindOf(t) == StackKind.Ref)
+            _c.ReachBoxedToStringDispatch();
         string arrayType = CppTypes.ArrayCppType(t);
         return count is null
             ? $"{helper}({sep}, ({arrayType})({arrExpr}))"
@@ -872,6 +874,8 @@ internal sealed partial class MethodCompiler
     /// <see cref="ScalarFormat"/>.</summary>
     private string FormatElement(TypeDesc elem, string cur)
     {
+        if (!elem.IsString && CppTypes.KindOf(elem) == StackKind.Ref)
+            _c.ReachBoxedToStringDispatch();
         if (elem is not { Kind: TypeKind.Class, Class.IsEnum: true })
             return ScalarFormat(elem, cur)
                 ?? throw new InvalidOperationException($"{elem} elements are not formattable");

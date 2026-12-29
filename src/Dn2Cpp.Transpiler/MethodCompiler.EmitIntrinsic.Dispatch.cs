@@ -108,7 +108,10 @@ internal sealed partial class MethodCompiler
         else if (a.Kind == StackKind.I4)
             Emit($"dn2cpp_{fam}_{fn}_i4({pre}{a.Expr});");
         else if (a.Kind == StackKind.Ref)
+        {
+            Comp.ReachBoxedToStringDispatch();
             Emit($"dn2cpp_{fam}_{fn}_str({pre}dn2cpp_object_tostring({Cast(a, "Dn2CppObject*")}));");
+        }
         else
             throw new NotSupportedException($"Console.{(newline ? "WriteLine" : "Write")}({p}) is not supported yet");
     }

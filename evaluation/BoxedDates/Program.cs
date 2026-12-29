@@ -9,6 +9,9 @@ static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static object Box() => new DateTime(2024, 2, 29, 17, 6, 7);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static string? Text(object value) => value.ToString();
+
     static void Check(bool condition, string text)
     {
         if (!condition) throw new InvalidOperationException(text);
@@ -25,6 +28,25 @@ static class Program
             TimeSeparator = "!"
         };
         const string expected = "2024~02~29 17!06!07";
+        var previous = CultureInfo.CurrentCulture;
+        try
+        {
+            var culture = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+            culture.DateTimeFormat = format;
+            CultureInfo.CurrentCulture = culture;
+            Check(Text(box) == expected, "boxed Object.ToString");
+            Check(string.Concat("[", box, "]") == "[" + expected + "]", "boxed concatenation");
+            format.ShortDatePattern = "dd/MM/yyyy";
+            Check(Text(box) == "29~02~2024 17!06!07", "changed pattern on existing box");
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            Check(Text(box) == "02/29/2024 17:06:07", "changed culture on existing box");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previous;
+            format.ShortDatePattern = "yyyy/MM/dd";
+        }
+        Console.WriteLine("Boxed date current culture passed");
         Check(((IFormattable)box).ToString("G", format) == expected, "boxed string");
         Check(((IConvertible)box).ToString(format) == expected, "boxed conversion");
         Check(string.Format(format, "[{0:G}]", box) == "[" + expected + "]", "composite");

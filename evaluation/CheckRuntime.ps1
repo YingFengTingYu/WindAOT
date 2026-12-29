@@ -16,7 +16,7 @@ param(
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','NativeUnionMarshalling','MarshalDirectives','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback','HttpLoopback',
-        'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
+        'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','ConcatBoxes','DateParsing',
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts','ValueTaskEquality',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
@@ -839,7 +839,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
 }
 
 function Invoke-Probe([string]$Label, [string]$Image, [string[]]$Options, [int]$Expected,
-                      [string]$ImageTestRoot = '') {
+                      [string]$ImageTestRoot = '', [switch]$Silent) {
     $proc = [Diagnostics.Process]::new()
     try {
         $start = $proc.StartInfo
@@ -873,7 +873,9 @@ function Invoke-Probe([string]$Label, [string]$Image, [string[]]$Options, [int]$
         [IO.File]::WriteAllBytes("$Label.out", [Text.Encoding]::Latin1.GetBytes($stdout))
         [IO.File]::WriteAllBytes("$Label.err", [Text.Encoding]::Latin1.GetBytes($stderr))
         if ($proc.ExitCode -ne $Expected) { throw "$Label returned $($proc.ExitCode), expected $Expected" }
-        if (!$stdout -and !$stderr) { throw "No output in $Label" }
+        if ($Silent) {
+            if ($stdout -or $stderr) { throw "Unexpected output in $Label" }
+        } elseif (!$stdout -and !$stderr) { throw "No output in $Label" }
         return [ordered]@{
             exit = $proc.ExitCode
             stdout = (Get-FileHash -LiteralPath "$Label.out").Hash
@@ -1321,6 +1323,10 @@ $results = foreach ($name in $Cases) {
             throw 'Expected the displaced field signature and IL offset for all three instance instructions.'
         }
     }
+    if ($name -eq 'ConcatBoxes' -and !(Select-String -LiteralPath "$dir/project/generated/generated.cpp" -Quiet `
+            -SimpleMatch 'dn2cpp_date_to_string =')) {
+        throw 'String.Concat(object) did not retain the CoreLib date formatter.'
+    }
     $config = @('-S',"$dir/project",'-B',"$dir/native",'-G','Ninja','-DCMAKE_BUILD_TYPE=Release')
     if ($RuntimeExport) { $config += "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" }
     Invoke-Build "$dir/configure.log" cmake $config
@@ -1419,9 +1425,11 @@ $results = foreach ($name in $Cases) {
             $managedOptions += $imageRoot
             $options += $exe, $imageRoot, $imageRoot
         }
-        $expected = Invoke-Probe "$dir/$mode-managed" dotnet $managedOptions $status $imageRoot
+        # ConcatBoxes uses only its exit status. Console would add formatting roots.
+        $silent = $name -eq 'ConcatBoxes'
+        $expected = Invoke-Probe "$dir/$mode-managed" dotnet $managedOptions $status $imageRoot -Silent:$silent
         for ($i=1; $i -le $Repeat; ++$i) {
-            $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status $imageRoot
+            $observed = Invoke-Probe "$dir/$mode-native-$i" $exe $options $status $imageRoot -Silent:$silent
             if ($expected.stdout -ne $observed.stdout -or $expected.stderr -ne $observed.stderr) {
                 throw "Output mismatch in $name ($mode, run $i). See $dir"
             }

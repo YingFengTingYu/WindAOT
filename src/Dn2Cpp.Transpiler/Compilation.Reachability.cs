@@ -1814,9 +1814,21 @@ internal sealed partial class Compilation
             Reach(toString);
     }
 
+    // Object formatting can also be inside a C++ helper (Concat, Join,
+    // StringBuilder, ...). Its callvirt is invisible to the IL scan.
+    internal void ReachBoxedToStringDispatch()
+    {
+        if (_boxedToStringUsed) return;
+        NoteBoxedToStringDispatch();
+        DrainIfIdle();
+    }
+
     private void NoteBoxedToStringDispatch()
     {
         _boxedToStringUsed = true;
+        // DateTime has a native box but its virtual slot uses the same
+        // CoreLib formatter as IFormattable, with a null format and provider.
+        NoteDateTimeFormatUse(DateFormatUse.Text);
         foreach (var c in _boxedToStringCandidates.OrderBy(c => c.CppName, StringComparer.Ordinal))
             if (EffectiveToString(c) is { } toString)
                 Reach(toString);
