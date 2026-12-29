@@ -3499,7 +3499,8 @@ internal static partial class CoreIntrinsics
     public static readonly MethodDefIntercept MdEnvMember = new(
         InterceptCutKind.Cut, InterceptEmitArm.EnvIntrinsic,
         typeGate: "System.Environment",
-        extra: static mi => LoweredEnvMember(mi.DeclaringClass.FullName, mi.Name, () => mi.Signature));
+        extra: static mi => !Compilation.IsWindowsFileBody(mi)
+            && LoweredEnvMember(mi.DeclaringClass.FullName, mi.Name, () => mi.Signature));
 
     // Both ResolveCallTarget and TranslateCall ask these rows; Process.Start's
     // host-only IL must never enter the self-hosted transpiler's reachability graph.
@@ -4182,6 +4183,9 @@ internal static partial class CoreIntrinsics
             }
             return false;
         }
+        // Function pointers and delegates must select the same body as direct calls.
+        if (Compilation.IsWindowsFileBody(method))
+            return false;
         if (TryFindCutRow(method, out definition))
             return true;
         if (!callable || cls.GenericArity != 0)

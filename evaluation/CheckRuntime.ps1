@@ -28,7 +28,7 @@ param(
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
         'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','AsyncFiles','SyncFileCancellation','ProcessTimes','FileWatch',
-        'WindowsImagePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','BitCastContracts','GeneratedIdentifiers')
+        'WindowsImagePaths','WindowsFilePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','BitCastContracts','GeneratedIdentifiers')
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }

@@ -1102,6 +1102,12 @@ internal sealed partial class MethodCompiler
                 // on first use, keeping the decode at the point the first
                 // interceptor to need it would have decoded.
                 string? mrParent = _c.MemberRefParentTypeName(_module, (MemberReferenceHandle)handle);
+                if (_c.TryResolveWindowsFileBody(_module, (MemberReferenceHandle)handle, _method.Context, mrParent, mrName)
+                    is { } fileBody)
+                {
+                    EmitManagedCall(fileBody, isCallvirt);
+                    return;
+                }
                 MethodSignature<TypeDesc>? mrSig = null;
                 MethodSignature<TypeDesc> Sig() => mrSig ??= mr.DecodeMethodSignature(_c.SigProvider, _method.Context);
                 if (mrParent == "System.Runtime.InteropServices.SafeHandle"

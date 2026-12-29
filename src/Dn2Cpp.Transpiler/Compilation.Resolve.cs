@@ -6,6 +6,30 @@ namespace Dn2Cpp;
 
 internal sealed partial class Compilation
 {
+    // Windows CoreLib applies extended path prefixes per operation. Its cwd
+    // accessor also grows a UTF-16 buffer to the exact size reported by Win32.
+    // Keep the small helpers on other targets and when CoreLib is unavailable.
+    private bool IsWindowsFileMember(string? type, string name) =>
+        _targetOS == "windows" && _backend is ConsoleBackend && type switch
+        {
+            "System.IO.File" => name is "Exists" or "Delete" or "ReadAllText" or "WriteAllText"
+                or "ReadAllBytes" or "WriteAllBytes",
+            "System.IO.Directory" => name is "Exists" or "GetCurrentDirectory" or "SetCurrentDirectory",
+            "System.Environment" => name is "get_CurrentDirectory" or "set_CurrentDirectory",
+            _ => false,
+        };
+
+    internal static bool IsWindowsFileBody(MethodInfo method) =>
+        method.IsStatic && method.Rva != 0
+        && method.Module is { Index: > 0, AssemblyName: "System.Private.CoreLib" }
+        && method.Module.Owner.IsWindowsFileMember(method.DeclaringClass.FullName, method.Name);
+
+    internal MethodInfo? TryResolveWindowsFileBody(Module module, MemberReferenceHandle handle,
+        GenericContext context, string? type, string name) =>
+        IsWindowsFileMember(type, name)
+        && TryResolveMemberRefMethod(module, handle, context) is { } body
+        && IsWindowsFileBody(body) ? body : null;
+
     // These address-only targets never enter Classes, TypeIndex or metadata walks.
     private ClassInfo? _runtimeObjectFunctionOwner;
     private readonly Dictionary<string, MethodInfo> _runtimeObjectFunctions = new(StringComparer.Ordinal);
@@ -497,6 +521,8 @@ internal sealed partial class Compilation
                 // Every cut below probes the same MemberReference's parent type
                 // name; read it once (a pure metadata read).
                 string? mrParent = MemberRefParentTypeName(module, (MemberReferenceHandle)handle);
+                if (TryResolveWindowsFileBody(module, (MemberReferenceHandle)handle, ctx, mrParent, mrName) is { } fileBody)
+                    return fileBody;
                 if (CoreIntrinsics.IsThreadingPrivateName(mrParent, mrName))
                     return ResolveMemberRefMethod(module, (MemberReferenceHandle)handle, ctx);
                 if (mrParent == "System.Threading.Thread" && mrName == "get_IsThreadPoolThread")

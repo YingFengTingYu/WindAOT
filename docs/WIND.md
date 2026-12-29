@@ -404,6 +404,8 @@ Windows 和 Linux 使用框架原有的 `Process.TotalProcessorTime` 实现。[�
 
 ### 文件链接与目录通知
 
+Windows 控制台程序沿用 CoreLib 的文件路径处理和当前目录查询逻辑。[`WindowsFilePaths`](../evaluation/WindowsFilePaths/Program.cs) 验证超过 260 个字符的路径、中文文件名、硬链接、委托调用和异常参数。能否将长路径设为当前目录还取决于系统设置和宿主清单中的 `longPathAware`。比较运行结果时应使用相同的清单设置。
+
 Linux 上的 [`UnixLinks`](../evaluation/UnixLinks/Program.cs) 覆盖硬链接、相对符号链接、多级解析、目录链接、目标不存在和重复创建时的错误。符号链接原样存储目标文本，解析相对路径时以链接所在的目录为准。
 
 [`FileWatch`](../evaluation/FileWatch/Program.cs) 使用临时目录验证 `FileSystemWatcher` 的创建、写入、重命名、删除、文件名过滤、停用和恢复。Windows 使用 `ReadDirectoryChangesW`，Linux 使用 inotify。框架负责事件解析和分发。一次写入可能产生多条通知，测试按路径和事件类型匹配。
