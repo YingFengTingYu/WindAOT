@@ -537,15 +537,18 @@ internal sealed partial class CppEmitter
     /// definition stay or go together, so a cast or variance check through any handle the
     /// image holds still sees every implementer. Earlier closures follow every edge: the
     /// decodes and reachability they drive must not depend on that verdict.</para></summary>
-    private HashSet<ClassInfo> ComputeEmitted(bool final = false)
+    private HashSet<ClassInfo> ComputeEmitted(bool final = false, bool planningArrays = false)
     {
-        // The layout closure runs BEFORE the shareability verdicts (AGENTS.md): a
-        // field-type decode here mints closed generics, and an instantiation nothing has
-        // grouped is emitted as itself rather than through its canonical owner — so a
-        // closure taken mid-Planning would make the output a function of when a field
-        // happened to be read. This assert closes the hole the Emit-path phase
-        // transitions leave: the call alone drifting behind EnterPhase(Planning).
-        if (_c.Phase is not (EmitPhase.LayoutClosure or EmitPhase.Emission))
+        // Keep the initial layout closure ahead of planning. A runtime array factory
+        // discovered during lowering can require another walk at planning quiescence.
+        // Its caller must re-run grouping on every new specialization before freezing
+        // sharing. Never publish final layout decisions from that provisional walk.
+        if (planningArrays)
+        {
+            if (final || _c.Phase != EmitPhase.Planning || !_c.NeedsRuntimeArrayLayoutClosure)
+                throw new InvalidOperationException("emit protocol: invalid array layout planning pass");
+        }
+        else if (_c.Phase is not (EmitPhase.LayoutClosure or EmitPhase.Emission))
             throw new InvalidOperationException(
                 $"emit protocol: ComputeEmitted in phase {_c.Phase} (legal: LayoutClosure, Emission)");
         var set = new HashSet<ClassInfo>();
@@ -2827,17 +2830,18 @@ internal sealed partial class CppEmitter
             }
             if (batch.Count == 0 && minted.Count == 0 && !rgctxFilled)
             {
-                // Layout can reveal runtime-created delegate receivers. Close their
-                // dispatch before freezing body symbols.
-                if (!planning
-                    && (diagnostics is not null || !_c.SharedGenericsEnabled || _c.HasDelegateCloneBindings
-                        || _c.NeedsRuntimeArrayLayoutClosure))
+                // A layout-only element can become a real receiver through runtime
+                // array access. Its shared callers may forward to a new closed type.
+                // Resolve that dispatch while the RGCTX groups are still mutable.
+                if (_c.NeedsRuntimeArrayLayoutClosure || !planning
+                    && (diagnostics is not null || !_c.SharedGenericsEnabled || _c.HasDelegateCloneBindings))
                 {
+                    int classesBefore = _c.Classes.Count;
                     // Measure must inventory bodies selected by late metadata too.
                     // Preserve the attempted-body set while draining those new edges.
                     try
                     {
-                        var layouts = ComputeEmitted();
+                        var layouts = ComputeEmitted(planningArrays: planning);
                         if (diagnostics is not null && !planning)
                             CheckExplicitLayouts(layouts, diagnostics);
                     }
@@ -2847,14 +2851,14 @@ internal sealed partial class CppEmitter
                         break;
                     }
                     bool dispatchGrew = false;
-                    if (diagnostics is null)
+                    if (!planning && diagnostics is null)
                     {
                         dispatchGrew = _c.ReachRuntimeDelegateCloneReceivers();
                     }
                     dispatchGrew |= _c.ReachRuntimeArrayInitializeCtors();
                     dispatchGrew |= _c.ReachImplicitRuntimeBoxes();
                     dispatchGrew |= _c.ReachNonGenericArrayElementEquality();
-                    if (dispatchGrew)
+                    if (dispatchGrew || planning && _c.Classes.Count != classesBefore)
                     {
                         _c.DrainReachability();
                         continue;
@@ -3294,10 +3298,9 @@ internal sealed partial class CppEmitter
             // recording a gap row. Planning failures not replayed by the real pass
             // remain visible; finalization can discard their canonical bodies.
             //
-            // Discovery → Planning directly: --measure runs no LayoutClosure up front — its
-            // guarded closure runs at the real body's fixpoint, where a layout failure is
-            // a gap row rather than the run failing. The grouping consequence of an
-            // up-front closure does not apply, since measure emits nothing.
+            // Discovery → Planning directly. Measurement runs guarded layout closure
+            // at body quiescence, including planning when runtime array dispatch
+            // depends on it. A layout failure is recorded as a gap.
             _c.EnterPhase(EmitPhase.Planning);
             CompileReachableBodies(new LiteralPool(), null, new List<MethodInfo>(),
                 diagnostics: planningDiagnostics);

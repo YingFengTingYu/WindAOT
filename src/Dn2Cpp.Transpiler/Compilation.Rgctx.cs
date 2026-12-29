@@ -223,8 +223,8 @@ internal sealed partial class Compilation
 
     /// <summary>The only mutator of <see cref="Phase"/>. The legal edges are exactly the
     /// pipelines that exist: Emit with shared generics walks Discovery → LayoutClosure →
-    /// Planning → Finalized → Emission; <c>--measure</c> skips LayoutClosure (its guarded
-    /// closure runs last, inside Emission). With shared generics off, hot-update Emit
+    /// Planning → Finalized → Emission; <c>--measure</c> skips the initial LayoutClosure
+    /// and guards layout walks at body quiescence. With shared generics off, hot-update Emit
     /// walks Discovery → LayoutClosure → Emission to retain callable interface bodies;
     /// ordinary Emit and measure jump Discovery → Emission. Anything else is a
     /// transpiler bug: throw <see cref="InvalidOperationException"/> and crash raw.</summary>
@@ -2769,7 +2769,10 @@ internal sealed partial class Compilation
         }
         if (t is { Kind: TypeKind.Class, Class: { } c })
         {
-            if (c.IsValueType)
+            // A TypeSpec can first close during this slot's planning fill. Its
+            // shell does not know its base yet. Classify it before deciding
+            // whether the box activates dispatch and further forwarding slots.
+            if (EnsureShape(c).IsValueType)
             {
                 NoteForceEmit(c);
                 ReachAllocatedType(c);

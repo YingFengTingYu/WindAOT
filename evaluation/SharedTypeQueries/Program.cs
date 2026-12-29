@@ -11,8 +11,21 @@ interface ITag;
 abstract class Outer { public sealed class Entry; }
 namespace Other { sealed class Left; }
 
+interface IToken { bool Matches(object value); }
+readonly struct Token<T> : IToken
+{
+    public bool Matches(object value) => Matcher<T>.Matches(value);
+}
+
+static class Matcher<T>
+{
+    public static bool Matches(object value) => value is T;
+}
+
 static class Probe<T>
 {
+    public static bool IsToken(object value) => value is Token<T>;
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static bool Primitive() => typeof(T).IsPrimitive;
 
@@ -95,6 +108,14 @@ static class Program
             || !Probe<Left>.Different<Right>() || Probe<Left>.Different<Left>()
             || !Probe<State>.Different<int>() || Probe<int>.Different<int>())
             throw new Exception("Two real types collapsed to one placeholder.");
+
+        // Probe<Right> uses the same dictionary layout without calling IsToken.
+        // Its slot first constructs Token<Right> during planning. The boxed
+        // interface call forwards to a separate class dictionary.
+        IToken token = new Token<Left>();
+        if (!Probe<Left>.IsToken(token) || Probe<string>.IsToken(token)
+            || !token.Matches(new Left()) || token.Matches(new Right()))
+            throw new Exception("A nested value-type token lost its real argument.");
 
         // Exercise the CoreLib form of the same predicate and actual TLS buckets.
         CheckPool<Left>();

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 
 namespace Dn2Cpp.Evaluation;
@@ -88,6 +89,33 @@ internal static class Program
     }
 
 #if !PRECISE_ARRAYS
+    private sealed class Rows
+    {
+        public ImmutableArray<Rows[]> Values { get; }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Stride<T>() => Unsafe.SizeOf<T>();
+
+    private static void LayoutDispatch()
+    {
+        // The closed struct is known before lowering. Only the layout of Rows
+        // supplies the runtime array element, whose box needs its own dictionary.
+        Check(Stride<ImmutableArray<Rows[]>>() == IntPtr.Size);
+        var cursor = ((IEnumerable)ImmutableArray.Create("item")).GetEnumerator();
+        Check(cursor.MoveNext() && (string)cursor.Current == "item");
+        CompareArrays(typeof(Rows).GetProperty(nameof(Rows.Values))!.PropertyType);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void CompareArrays(Type element)
+    {
+        Array first = Array.CreateInstance(element, 1);
+        Array second = Array.CreateInstance(element, 1);
+        Check(((IStructuralEquatable)first).Equals(second, StructuralComparisons.StructuralEqualityComparer));
+        Check(first.GetValue(0)!.GetType() == element);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void OpaqueSource(Array source)
     {
@@ -172,6 +200,7 @@ internal static class Program
 #if !PRECISE_ARRAYS
         Unknowns();
         DynamicReads();
+        LayoutDispatch();
         Console.WriteLine("dynamic array reads");
         Library(new KeyValuePair<int, int>[2], "[0, 0]");
         Library(new ValueTuple<int, int>[2], "(0, 0)");
