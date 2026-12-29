@@ -175,6 +175,11 @@ internal sealed partial class MethodCompiler
         };
     }
 
+    private static bool IsStringFirstChar(ClassInfo cls, FieldInfo fld) =>
+        cls is { FullName: "System.String", Module.AssemblyName: "System.Private.CoreLib" }
+        && fld.DeclaringClass == cls && !fld.IsStatic && fld.Name == "_firstChar"
+        && fld.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char };
+
     private void EmitLayoutFieldAddress(ClassInfo cls, FieldInfo fld)
     {
         if (IsExceptionBaseField(cls))
@@ -184,8 +189,7 @@ internal sealed partial class MethodCompiler
             Top = Top with { StaticType = TypeDesc.MakeByRef(fld.Type) };
             return;
         }
-        if (cls is { FullName: "System.String", Module.AssemblyName: "System.Private.CoreLib" }
-            && fld.Name == "_firstChar" && !fld.IsStatic && fld.Type.Primitive == PrimitiveTypeCode.Char)
+        if (IsStringFirstChar(cls, fld))
         {
             var str = Pop();
             Push(StackKind.Ptr, "char16_t*", $"(char16_t*)dn2cpp_null_check({Cast(str, "Dn2CppString*")})->chars");
@@ -266,6 +270,14 @@ internal sealed partial class MethodCompiler
 
     private string? RuntimeValueFieldRead(ClassInfo cls, FieldInfo fld, StackEntry obj)
     {
+        if (IsStringFirstChar(cls, fld))
+        {
+            // CoreLib can read the inline UTF-16 slot directly. The native buffer
+            // lives behind a pointer and an empty string reads its zero terminator.
+            string text = NewTemp("Dn2CppString*");
+            Emit($"{text} = dn2cpp_null_check({Cast(obj, "Dn2CppString*")});");
+            return $"({text}->length == 0 ? 0 : {text}->chars[0])";
+        }
         if (fld.Name == "_isReadOnly" && cls == _method.DeclaringClass
             && _method.Name == "VerifyWritable" && CoreIntrinsics.IsNumberFormatInfoBody(_method)
             && fld.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })

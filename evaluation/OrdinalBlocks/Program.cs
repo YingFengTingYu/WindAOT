@@ -51,5 +51,11 @@ static class Program
         Prefix("ab", "a");
         Prefix("a", "a\0X");
         Prefix("ab", "abXY");
+        // Some CoreLib versions load the first UTF-16 code unit directly.
+        // Exercise the empty terminator, unsigned width and equal first units.
+        Console.WriteLine(string.Compare("", "\uffff", StringComparison.Ordinal));
+        Console.WriteLine(string.Compare(new string('\uffff', 2), "\0", StringComparison.Ordinal));
+        Console.WriteLine(string.Compare("\ud800a", "\ud800z", StringComparison.Ordinal));
+        Console.WriteLine(string.Compare(null, "", StringComparison.Ordinal));
     }
 }

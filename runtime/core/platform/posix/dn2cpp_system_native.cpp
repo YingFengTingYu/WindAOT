@@ -615,6 +615,25 @@ int32_t SystemNative_FLock(intptr_t fd, int32_t operation)
     return r;
 }
 
+static int dn2cpp_fstatfs_retry(intptr_t fd, struct statfs* fs)
+{
+    int r;
+    while ((r = ::fstatfs((int)fd, fs)) < 0 && errno == EINTR)
+    {
+    }
+    return r;
+}
+
+#if defined(__linux__)
+// .NET 10 makes the locking decision in managed code. TryGetFileSystemType
+// expects the Linux filesystem magic on success and zero on failure.
+uint32_t SystemNative_GetFileSystemType(intptr_t fd)
+{
+    struct statfs fs;
+    return dn2cpp_fstatfs_retry(fd, &fs) == 0 ? (uint32_t)fs.f_type : 0;
+}
+#endif
+
 // pal_io.c SystemNative_FileSystemSupportsLocking, for SafeFileHandle.CanLockTheFile.
 // A shared lock under write access can silently drop writes on network file systems,
 // so the BCL skips flock on the ones it names: NFS, CIFS, SMB and SMB2 (on macOS the
@@ -626,11 +645,7 @@ uint32_t SystemNative_FileSystemSupportsLocking(intptr_t fd, int32_t lockOperati
     if (lockOperation == LOCK_EX || accessWrite == 0)
         return 1;
     struct statfs fs;
-    int r;
-    while ((r = ::fstatfs((int)fd, &fs)) < 0 && errno == EINTR)
-    {
-    }
-    if (r != 0)
+    if (dn2cpp_fstatfs_retry(fd, &fs) != 0)
         return 0;
 #if defined(__APPLE__)
     const char* type = fs.f_fstypename;
