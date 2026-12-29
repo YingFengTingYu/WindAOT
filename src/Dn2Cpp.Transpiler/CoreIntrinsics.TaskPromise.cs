@@ -240,8 +240,18 @@ internal static partial class CoreIntrinsics
     internal static bool IsTaskAddException(MethodInfo method) =>
         method.Name == "AddException" && ClassifyTaskLifecycle(method).IsAddException;
 
+    internal static bool IsTimedWaitAll(MethodSignature<TypeDesc> sig) =>
+        sig.Header.RawValue == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean && sig.ParameterTypes is
+            [{ Kind: TypeKind.SZArray, Element.Class.FullName: "System.Threading.Tasks.Task" }, { Class.FullName: "System.TimeSpan" }];
+
+    internal static bool IsTimedWaitAllBody(MethodInfo method) =>
+        method.Name == "WaitAll" && method.DeclaringClass.FullName == "System.Threading.Tasks.Task"
+        && method.Module.AssemblyName == "System.Private.CoreLib" && method.IsStatic && method.Rva != 0
+        && !method.Handle.IsNil && (method.ImplAttributes & MethodImplAttributes.CodeTypeMask) == MethodImplAttributes.IL
+        && IsTimedWaitAll(method.Signature);
+
     internal static bool IsTaskManagedForwarder(MethodInfo method) =>
-        IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
+        IsTimedWaitAllBody(method) || IsTaskFactoryManagedBody(method) || IsManagedTaskEvent(method) || IsTaskSchedulerId(method)
         || IsTaskSchedulerPoolSlot(method) || IsTaskSchedulerExecute(method) || IsTaskSchedulerContextFactory(method)
         || ClassifyTaskLifecycle(method).IsManagedForwarder;
 

@@ -92,6 +92,11 @@ void dn2cpp_timer_principal_join();
 void dn2cpp_timer_principal_leave(int count = 1);
 void dn2cpp_timer_principal_mark_self();
 
+// GCHandle-backed callback events share the pool's bounded work count.
+void dn2cpp_native_task_join();
+void dn2cpp_native_task_leave();
+void dn2cpp_task_on_completed_sync(Dn2CppTask* task, void (*fn)(void*), void* state);
+
 // (dn2cpp_gc.cpp) Thread-exit release of the thread-static block and the
 // SynchronizationContext slot — called from ~Dn2CppGCThread below on every
 // runtime-spawned thread.

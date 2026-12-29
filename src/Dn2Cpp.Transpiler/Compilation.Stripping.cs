@@ -476,13 +476,12 @@ internal sealed partial class Compilation
             && reader.StringComparer.Equals(owner.Name, "Marshal");
     }
 
-    // These methods need Type.GUID and Type.IsImport respectively. Keeping their
-    // declarations during the sweep does not make those bodies callable.
+    // GenerateProgIdForType still needs Type.IsImport. GenerateGuidForType
+    // can run its own IL through the RuntimeType GUID implementation.
     internal static bool IsUnsupportedMarshalTypeIdentifier(MethodInfo method)
     {
         const MethodAttributes expected = MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.HideBySig;
-        bool guid = method.Name == "GenerateGuidForType";
-        if (!guid && method.Name != "GenerateProgIdForType")
+        if (method.Name != "GenerateProgIdForType")
             return false;
         var owner = method.DeclaringClass;
         if (owner.FullName != "System.Runtime.InteropServices.Marshal" || method.Module != owner.Module
@@ -501,8 +500,7 @@ internal sealed partial class Compilation
 
         var raw = reader.GetBlobReader(definition.Signature);
         return raw.RemainingBytes >= 5 && raw.ReadByte() == 0 && raw.ReadByte() == 1
-            && (guid ? TakeSystemDefinition(ref raw, reader, 0x11, "Guid")
-                     : raw.ReadByte() == (byte)SignatureTypeCode.String)
+            && raw.ReadByte() == (byte)SignatureTypeCode.String
             && TakeSystemDefinition(ref raw, reader, 0x12, "Type") && raw.RemainingBytes == 0;
 
         static bool TakeSystemDefinition(ref BlobReader raw, MetadataReader reader, byte kind, string name)

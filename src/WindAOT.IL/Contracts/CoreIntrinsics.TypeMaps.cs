@@ -362,6 +362,8 @@ internal static class CoreIntrinsicTypeMaps
         // its vtable dispatches a spilled callvirt.
         "Dn2Cpp.Runtime.ConsoleRuntime",
         "Dn2Cpp.Runtime.CancellationRuntime",
+        // Native task continuation flags for the managed TimeProvider adapter.
+        "Dn2Cpp.Runtime.DelayPromiseRuntime",
         "System.String",
         "System.Delegate",
         "System.Type",

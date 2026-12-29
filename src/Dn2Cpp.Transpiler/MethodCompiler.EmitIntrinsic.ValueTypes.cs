@@ -2439,7 +2439,7 @@ internal sealed partial class MethodCompiler
             case "ToIntPtr" when ps.Length == 1:
             {
                 var r = Pop();
-                Push(StackKind.I8, "intptr_t", $"dn2cpp_gchandle_to_intptr({GCHVal(r)})");
+                Push(StackKind.I8, "intptr_t", $"dn2cpp_gchandle_export({GCHVal(r)})");
                 return true;
             }
             case "FromIntPtr" when ps.Length == 1:
@@ -2462,7 +2462,7 @@ internal sealed partial class MethodCompiler
             case "op_Explicit" when ps.Length == 1 && IsGCHandle(ps[0]):
             {
                 var r = Pop();
-                Push(StackKind.I8, "intptr_t", $"dn2cpp_gchandle_to_intptr({GCHVal(r)})");
+                Push(StackKind.I8, "intptr_t", $"dn2cpp_gchandle_export({GCHVal(r)})");
                 return true;
             }
             // Raw handle tokens are shared by WeakReference, WeakGCHandle<T> and

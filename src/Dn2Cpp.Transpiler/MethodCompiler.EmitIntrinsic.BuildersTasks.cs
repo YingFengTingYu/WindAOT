@@ -1003,14 +1003,27 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppTask*",
                     $"dn2cpp_task_when_all({PopTaskArrayOperand(sig.ParameterTypes)}, DN2CPP_WHENALL_VOID, nullptr)");
                 return true;
-            // Task.WaitAll(Task[] / ReadOnlySpan<Task> / IEnumerable<Task>) — the BLOCKING
-            // join: drain until every input settles, then raise one AggregateException over
-            // every failure. Only the single-collection overloads bind: the timeout / token
-            // forms (WaitAll(Task[], int), (Task[], CancellationToken), (Task[], int,
-            // CancellationToken)) DECLINE here rather than popping an argument they cannot
-            // honor — a bounded wait is a different contract, and popping a timeout as a
-            // task would corrupt the stack (AGENTS.md: a name-gated route may decline a
-            // shape, never pop one).
+            // Keep CoreLib's TimeSpan conversion, range checks and validation order.
+            // The private join uses the runtime's task layout and scheduler.
+            case ("System.Threading.Tasks.Task", "WaitAll") when CoreIntrinsics.IsTimedWaitAll(sig):
+                EmitManagedCall(Comp.ReachIntrinsicStaticMethod("System.Threading.Tasks.Task", "WaitAll",
+                    CoreIntrinsics.IsTimedWaitAllBody), false);
+                return true;
+            case ("System.Threading.Tasks.Task", "WaitAllCore") when sig.Header.RawValue == 0
+                && sig.ReturnType.Primitive == PrimitiveTypeCode.Boolean
+                && sig.ParameterTypes is [{ Class: { IsValueType: true } span }, { Primitive: PrimitiveTypeCode.Int32 }, var token]
+                && Comp.GenericDefFullName(span) == "System.ReadOnlySpan"
+                && span.Context.TypeArgs is [{ Class.FullName: "System.Threading.Tasks.Task" }]
+                && IsCancellationTokenValue(token):
+            {
+                EmitCanceledExcRegistration();
+                string cancel = $"((Dn2CppCancelToken)({Pop().Expr})).source";
+                var ms = Pop();
+                string tasks = PopTaskArrayOperand([sig.ParameterTypes[0]]);
+                Push(StackKind.I4, "int32_t", $"dn2cpp_task_wait_all_core({tasks}, (int32_t)({ms.Expr}), {cancel})");
+                return true;
+            }
+            // The single-collection overloads return void.
             case ("System.Threading.Tasks.Task", "WaitAll") when sig.ParameterTypes.Length == 1:
                 Emit($"dn2cpp_task_wait_all({PopTaskArrayOperand(sig.ParameterTypes)});");
                 return true;
@@ -1038,8 +1051,52 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_task_wait_any((Dn2CppArrayRef*)({tasks.Expr}), {ms}, {cancel})");
                 return true;
             }
+            // CoreLib owns the TimeProvider overloads, including null/timeout
+            // validation order and conversion to whole milliseconds. Only the
+            // private overload allocates a promise using CoreCLR task internals.
+            case ("System.Threading.Tasks.Task", "Delay") when sig.ParameterTypes is
+                    [{ Class.FullName: "System.TimeSpan" }, { Class.FullName: "System.TimeProvider" }]
+                    or [{ Class.FullName: "System.TimeSpan" }, { Class.FullName: "System.TimeProvider" },
+                        { Class.FullName: "System.Threading.CancellationToken" }]:
+            case ("System.Threading.Tasks.Task", "ValidateTimeout") when sig.ParameterTypes is
+                    [{ Class.FullName: "System.TimeSpan" }, { Class.FullName: "System.ExceptionArgument" }]:
+            {
+                var body = Comp.ReachIntrinsicStaticMethod(declType, name, m =>
+                    Compilation.SameParameterTypes(m.Signature, sig)
+                    && Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType));
+                EmitManagedCall(body, isCallvirt: false);
+                return true;
+            }
+            case ("System.Threading.Tasks.Task", "Delay") when sig.ParameterTypes is
+                    [{ Primitive: PrimitiveTypeCode.UInt32 }, { Class.FullName: "System.TimeProvider" },
+                        { Class.FullName: "System.Threading.CancellationToken" }]:
+            {
+                var schedule = Comp.ReachIntrinsicStaticMethod("Dn2Cpp.Runtime.TimeProviderDelay", "Schedule",
+                    m => m.Module.AssemblyName == "Dn2Cpp.Runtime" && Compilation.SameParameterTypes(m.Signature, sig)
+                    && Compilation.SameTypeArg(m.Signature.ReturnType, sig.ReturnType));
+                EmitManagedCall(schedule, isCallvirt: false);
+                return true;
+            }
+            case ("Dn2Cpp.Runtime.DelayPromiseRuntime", "SetOwner")
+                when Method.Module.AssemblyName == "Dn2Cpp.Runtime" && sig.ParameterTypes is
+                    [{ Class.FullName: "System.Threading.Tasks.Task" }, { Class.FullName: "Dn2Cpp.Runtime.TimeProviderDelay" }]:
+            {
+                var owner = Cast(Pop(), "Dn2CppObject*");
+                var task = Cast(Pop(), "Dn2CppTask*");
+                Emit($"dn2cpp_gc_store_ref(&({task})->workerKeepAlive, static_cast<void*>({owner}));");
+                return true;
+            }
+            case ("Dn2Cpp.Runtime.DelayPromiseRuntime", "DeferContinuations")
+                when Method.Module.AssemblyName == "Dn2Cpp.Runtime" && sig.ParameterTypes is
+                    [{ Class.FullName: "System.Threading.Tasks.Task" }]:
+            {
+                var task = Cast(Pop(), "Dn2CppTask*");
+                Emit($"({task})->creationOptions.fetch_or(DN2CPP_TASK_ASYNC_CONTINUATIONS, std::memory_order_relaxed);");
+                return true;
+            }
             // Task.Delay validates the duration before inspecting cancellation.
-            case ("System.Threading.Tasks.Task", "Delay"):
+            case ("System.Threading.Tasks.Task", "Delay") when sig.ParameterTypes.Length == 1
+                || sig.ParameterTypes is [_, { Class.FullName: "System.Threading.CancellationToken" }]:
             {
                 // A trailing CancellationToken makes the delay cancellable: if the
                 // token's source cancels before the timer fires, the delay task

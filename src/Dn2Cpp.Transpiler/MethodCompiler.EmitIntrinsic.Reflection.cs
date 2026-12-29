@@ -119,16 +119,24 @@ internal sealed partial class MethodCompiler
             + $"(({pointer})((Dn2CppObject*){receiver})->type->vtable[{ClassSlotOperand(method)}])({string.Join(", ", args)}))";
     }
 
-    private void EmitTypeAttributeFlags(MethodInfo method)
+    private void EmitAbstractTypeQuery(MethodInfo method)
     {
         Comp.EnsureCompleted(method.DeclaringClass);
         if (method.VtableSlot < 0)
-            throw new InvalidOperationException("System.Type.GetAttributeFlagsImpl has no vtable slot");
+            throw new InvalidOperationException($"System.Type.{method.Name} has no vtable slot");
         var receiverEntry = Pop();
         TaintPoisonedTypeEscape(receiverEntry);
         string receiver = NewTemp("Dn2CppObject*");
         Emit($"{receiver} = dn2cpp_null_check<Dn2CppObject>({Cast(receiverEntry, "Dn2CppObject*")});");
         string result = CppTypes.Of(method.Signature.ReturnType);
+        if (CoreIntrinsics.IsTypeGuid(method))
+        {
+            if (Comp.ReflectionManagedVirtualFallback(method) == method)
+                throw new InvalidOperationException("System.Type.GUID has no RuntimeType override");
+            Push(CppTypes.KindOf(method.Signature.ReturnType), result,
+                ReflectionManagedVirtualCall(method, [$"({ReceiverCppType(method.DeclaringClass)}){receiver}"]));
+            return;
+        }
         Push(CppTypes.KindOf(method.Signature.ReturnType), result,
             $"({receiver}->type->vtable == nullptr ? ({result})dn2cpp_type_il_attrs(dn2cpp_type_require((Dn2CppType*){receiver})) : "
             + $"(({result} (*)(Dn2CppObject*)){receiver}->type->vtable[{ClassSlotOperand(method)}])({receiver}))");

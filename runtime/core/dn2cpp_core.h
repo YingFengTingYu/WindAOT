@@ -9635,8 +9635,34 @@ struct Dn2CppExecutionContinuation
 };
 Dn2CppExecutionContinuation dn2cpp_execution_continuation(void (*invoke)(void*), void* state);
 
-// A promise whose result is supplied by an outstanding native callback.
-Dn2CppTask* dn2cpp_task_track_native_io(Dn2CppTask* task);
+// A native submission can outlive its managed caller. Only the pending task
+// produced by the exported callback state is eligible for a scheduler claim.
+struct Dn2CppNativeTaskClaim;
+struct Dn2CppNativeTaskScope
+{
+    Dn2CppNativeTaskScope();
+    ~Dn2CppNativeTaskScope();
+    Dn2CppNativeTaskScope(const Dn2CppNativeTaskScope&) = delete;
+    Dn2CppNativeTaskScope& operator=(const Dn2CppNativeTaskScope&) = delete;
+    void produced(Dn2CppObject* state, Dn2CppTask* result);
+    Dn2CppTask* finish(Dn2CppTask* result);
+    void* address = nullptr;
+    Dn2CppNativeTaskClaim* handles = nullptr;
+    Dn2CppNativeTaskScope* previous;
+};
+void dn2cpp_native_task_submit(void* callback);
+
+// Constructed inside the callback's managed entry. Claiming the cookie then
+// transfers responsibility to that entry before executing any user waits.
+struct Dn2CppNativeCallbackScope
+{
+    explicit Dn2CppNativeCallbackScope(void* callback);
+    ~Dn2CppNativeCallbackScope();
+    Dn2CppNativeCallbackScope(const Dn2CppNativeCallbackScope&) = delete;
+    Dn2CppNativeCallbackScope& operator=(const Dn2CppNativeCallbackScope&) = delete;
+    Dn2CppNativeTaskScope* submission;
+    void* previous;
+};
 
 // One pending OS completion, independent of the file handle's lifetime.
 // Registration can fail or race the callback before it returns.
@@ -9699,6 +9725,7 @@ int32_t dn2cpp_task_wait_timeout(Dn2CppTask* t, int64_t ticks);
 // AggregateException carrying every failure (a single fault is still wrapped, like
 // real .NET's WaitAllCore) — so it does NOT re-raise as it goes.
 void dn2cpp_task_wait_all(Dn2CppArrayRef* tasks);
+int32_t dn2cpp_task_wait_all_core(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSource* source);
 // Task.WaitAny(Task[]) -> index of the first input to settle. Never raises the
 // winner's fault: real .NET hands back the index and leaves the fault to be
 // observed through that task.
@@ -10436,6 +10463,7 @@ void* dn2cpp_gchandle_addr(Dn2CppGCHandle h);             // non-Pinned -> Inval
 int32_t dn2cpp_gchandle_is_allocated(Dn2CppGCHandle h);   // cell != null (never throws)
 void dn2cpp_gchandle_free(Dn2CppGCHandle* h);             // clears the cell + zeroes *h
 void dn2cpp_gchandle_free_value(Dn2CppGCHandle h);        // rvalue receiver: clears the cell only
+intptr_t dn2cpp_gchandle_export(Dn2CppGCHandle h);        // explicit conversion for a native consumer
 intptr_t dn2cpp_gchandle_to_intptr(Dn2CppGCHandle h);     // the cell address (stable); 0 for a zeroed handle
 Dn2CppGCHandle dn2cpp_gchandle_from_intptr(intptr_t v);   // 0 -> InvalidOperationException
 

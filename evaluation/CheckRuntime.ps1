@@ -20,7 +20,7 @@ param(
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow',
-        'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
+        'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','StreamApm','RuntimeAsyncAwaiters','MetadataUpdates',

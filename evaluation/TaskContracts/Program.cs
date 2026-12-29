@@ -130,5 +130,6 @@ internal static class Program
         DelegateCancellation.Run();
         TaskAwaitProgress.Run();
         Timer();
+        ProviderDelay.Run();
     }
 }

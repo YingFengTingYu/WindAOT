@@ -225,12 +225,18 @@ def probe(options, name, version, runtime):
                                            app, official, image], timeout=120)
     else:
         env = None
-        if name == "StringArrayMarshalling":
-            run(directory, "array-helper", [os.environ.get("CXX", "c++"), "-std=c++11", "-pedantic-errors",
-                                             "-shared", "-fPIC", ROOT / name / "array_text.cpp",
-                                             "-o", directory / "libarray_text.so"])
+        library = {"StringArrayMarshalling": "array_text", "ThreadCallbacks": "ThreadProbe"}.get(name)
+        if library:
+            run(directory, "native-helper", [os.environ.get("CXX", "c++"), "-std=c++11", "-pedantic-errors",
+                                              "-shared", "-fPIC", "-pthread", ROOT / name / (library + ".cpp"),
+                                              "-o", directory / ("lib" + library + ".so")])
             env = dict(os.environ, LD_LIBRARY_PATH=os.pathsep.join(
                 filter(None, [str(directory), os.environ.get("LD_LIBRARY_PATH")])))
+        if name == "ThreadCallbacks":
+            # Compare callback completion independently of the default probe's
+            # additional checks for the thread state of a detached native thread.
+            for command in modes.values():
+                command.append("--promises")
         reference = (isolated_coreclr(directory, app, version, expected) if refs
                      else check_run(directory, "CoreCLR", modes["CoreCLR"], env=env))
         check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env)
@@ -263,9 +269,9 @@ def main():
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
-        *CASES, "Accessors", "ArchiveFiles", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
+        *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
         *PROBE_REFERENCES, "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
-        "StringArrayMarshalling", "UnixCrypto"), default=CASES)
+        "StringArrayMarshalling", "TaskContracts", "ThreadCallbacks", "TypeGuids", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

@@ -45,8 +45,34 @@ internal static class Program
         }
     }
 
+    private readonly struct DefaultJoinValue { }
+
+    private static class Formatter<T>
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string Join(IEnumerable<T> values) => string.Join("::", values);
+    }
+
+    static void CheckJoins()
+    {
+        // Neither struct overrides ToString. JoinCore must box each value
+        // and keep its concrete name, including the declaring type.
+        ConsoleKeyInfo[] keys = [new('x', ConsoleKey.X, false, true, false), default];
+        Require(Formatter<ConsoleKeyInfo>.Join(keys) == "System.ConsoleKeyInfo::System.ConsoleKeyInfo");
+        Require(string.Join(',', keys) == "System.ConsoleKeyInfo,System.ConsoleKeyInfo");
+        Require(Formatter<ConsoleKeyInfo>.Join(Array.Empty<ConsoleKeyInfo>()) == "");
+        DefaultJoinValue[] values = [default, default];
+        const string name = "Program+DefaultJoinValue";
+        Require(string.Join((string?)null, values) == name + name);
+        Require(string.Concat(values) == name + name);
+        try { Formatter<ConsoleKeyInfo>.Join(null!); }
+        catch (ArgumentNullException ex) when (ex.ParamName == "values") { return; }
+        throw new InvalidOperationException("Expected a null sequence exception.");
+    }
+
     static void Main()
     {
+        CheckJoins();
         Check(Array.Empty<int>(), []);
         Check(new int[] { 5, -4 }, [5, -4]);
         Check(new string?[] { "ab", null }, ["ab", null]);

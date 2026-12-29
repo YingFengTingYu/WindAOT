@@ -722,6 +722,24 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (CoreIntrinsics.IsTypeGuidAttributeReader(callee))
+        {
+            _literals.ReadsTypeGuidAttribute = true;
+            Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_type_guid_attribute(dn2cpp_type_require({Cast(Pop(), "Dn2CppType*")}))");
+            return;
+        }
+
+        if (CoreIntrinsics.IsRuntimeTypeGuid(callee))
+        {
+            var get = _c.ReachIntrinsicStaticMethod("Dn2Cpp.Runtime.TypeGuids", "Get",
+                m => m.Module.AssemblyName == "Dn2Cpp.Runtime"
+                    && m.Signature.ReturnType.Class == callee.Signature.ReturnType.Class
+                    && m.Signature.ParameterTypes is [{ Class: { FullName: "System.Type" } parameter }]
+                    && parameter.Module == callee.Module);
+            EmitManagedCall(get, isCallvirt: false);
+            return;
+        }
+
         if (CoreIntrinsics.IsRuntimeTypeEnumName(callee))
         {
             string value = Cast(Pop(), "Dn2CppObject*");

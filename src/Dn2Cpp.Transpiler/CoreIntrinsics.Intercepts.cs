@@ -182,10 +182,8 @@ internal enum InterceptEmitArm
     /// <summary>The WIDE integer primitives' (Int32/UInt32/Int64/UInt64)
     /// TryFormat belt — <c>EmitIntrinsic</c> under the declaring type.</summary>
     WideTryFormat,
-    /// <summary><c>System.Type.GetAttributeFlagsImpl</c> — reads native
-    /// <c>ilAttrs</c> on runtime handles and dispatches through the resolved
-    /// slot on managed <c>Type</c> subclasses.</summary>
-    TypeAttributeFlags,
+    /// <summary>Abstract Type queries use the runtime handle or a managed subclass slot.</summary>
+    AbstractTypeQuery,
     /// <summary><c>EmitIntrinsic(declType, name, Sig())</c> — the many BCL
     /// members lowered inline to the intrinsic table under their own declaring
     /// type (SynchronizationContext slot statics, NativeMemory, Marshal, the
@@ -980,9 +978,9 @@ internal static partial class CoreIntrinsics
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
         extra: static method => IsMemberInfoProperty(method));
 
-    public static readonly MethodDefIntercept MdTypeAttributeFlags = new(
-        InterceptCutKind.Cut, InterceptEmitArm.TypeAttributeFlags,
-        extra: static method => IsTypeAttributeFlags(method));
+    public static readonly MethodDefIntercept MdAbstractTypeQuery = new(
+        InterceptCutKind.Cut, InterceptEmitArm.AbstractTypeQuery,
+        extra: static method => IsTypeAttributeFlags(method) || IsTypeGuid(method));
 
     // Application assemblies can also define a top-level Interop.GetRandomBytes.
     internal static bool IsCoreLibRandomBytes(MethodInfo method) =>
@@ -1063,6 +1061,7 @@ internal static partial class CoreIntrinsics
             || IsRuntimeTypeHandleMakeArray(mi)
             || IsRuntimeTypeGenericParameterPosition(mi)
             || IsRuntimeTypeHandleInstantiate(mi)
+            || IsRuntimeTypeGuid(mi) || IsTypeGuidAttributeReader(mi)
             || (IsRuntimeTypeArrayRank(mi) || IsRuntimeTypeEnumName(mi) || IsRuntimeTypeEnumDefined(mi) || IsRuntimeTypeAssignableFrom(mi) || IsRuntimeTypeTypeCode(mi))
             || PrimitiveGetTypeCodeReceiver(mi) is not null
             || IsRuntimeTypeMakeGenericType(mi)
@@ -3651,7 +3650,7 @@ internal static partial class CoreIntrinsics
     public static readonly MethodDefIntercept[] MethodDefIntercepts =
     [
         MdMemberInfoProperty,
-        MdTypeAttributeFlags,
+        MdAbstractTypeQuery,
         MdRuntimePrimitive,
         MdEventSourceIsEnabled,
         MdRegexCompileFold,
@@ -3842,6 +3841,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, extra: IsRuntimeTypeGenericParameterPosition),
         new(CallableBody.LoweringWrapper, opaque: OpaqueRow.Listed, extra: IsRuntimeTypeHandleInstantiate),
         new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, extra: IsRuntimeTypeArrayRank),
+        new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, extra: IsRuntimeTypeGuid),
         new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, extra: IsRuntimeTypeEnumName),
         new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, extra: IsRuntimeTypeEnumDefined),
         new(CallableBody.LoweringWrapper, CallableBinding.SealedRuntimeType, extra: IsRuntimeTypeAssignableFrom),
@@ -3885,7 +3885,9 @@ internal static partial class CoreIntrinsics
             extra: IsNullableTypeQueryBase),
         new(CallableBody.Ordinary,
             runtimeOverride: new("System", "RuntimeType", IsRuntimeTypeAttributeFlagsOverride),
-            extra: static m => MdTypeAttributeFlags.Matches(m)),
+            extra: IsTypeAttributeFlags),
+        new(CallableBody.Ordinary, reflectedSlot: new("&dn2cpp_type_type"),
+            runtimeOverride: new("System", "RuntimeType", IsRuntimeTypeGuid), extra: IsTypeGuid),
         new(CallableBody.RealBody, CallableBinding.AttributeDataConstructor, opaque: OpaqueRow.Listed,
             extra: IsCustomAttributeDataConstructorBase),
         new(CallableBody.RealBody, CallableBinding.MemberMetadataDefinition,

@@ -1319,6 +1319,7 @@ internal sealed partial class CppEmitter
                     || name.StartsWith(TypeInfoTables.DelegatePrefix, StringComparison.Ordinal))))
             _typeInfoTables = typeInfoTables;
         EmitTypeInfos(o);
+        EmitTypeGuidAttributes(o);
         if (_typeInfoTables is { Ready: true } layout)
             _c.ClosureReport?.TypeInfoLayout(layout);
         _bindingSignatureOutput = null;

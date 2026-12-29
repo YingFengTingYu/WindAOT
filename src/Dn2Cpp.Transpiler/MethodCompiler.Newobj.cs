@@ -587,6 +587,10 @@ internal sealed partial class MethodCompiler
             call = $"((({nativeRet} ({convention}*)({nativeParams})){fp})({string.Join(", ", args)}))";
         }
 
+        for (int i = 0; i < pts.Length; ++i)
+            if (pts[i].IsFunctionPointer)
+                Emit($"dn2cpp_native_task_submit((void*)({args[i]}));");
+
         // SetLastError=true: capture the platform error (errno on POSIX, GetLastError() on
         // Windows — dn2cpp_pinvoke_capture_last_error picks the right one internally, see
         // runtime/core/dn2cpp_runtime.cpp) immediately after the native call, before any

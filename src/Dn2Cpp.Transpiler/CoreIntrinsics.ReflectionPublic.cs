@@ -64,12 +64,40 @@ internal static partial class CoreIntrinsics
             });
     }
 
-    internal static bool IsTypeAttributeFlagsName(string? owner, string name) =>
-        owner == "System.Type" && name == "GetAttributeFlagsImpl";
+    internal static bool IsAbstractTypeQueryName(string? owner, string name) =>
+        owner == "System.Type" && name is "GetAttributeFlagsImpl" or "get_GUID";
+
+    internal static bool IsTypeGuid(MethodInfo method) => IsGuidGetter(method, runtime: false);
+    internal static bool IsRuntimeTypeGuid(MethodInfo method) => IsGuidGetter(method, runtime: true);
+
+    internal static bool IsTypeGuidAttributeReader(MethodInfo method) =>
+        method.Name == "ReadAttribute" && method.Module.AssemblyName == "Dn2Cpp.Runtime"
+        && method.DeclaringClass.Module == method.Module && method.DeclaringClass.FullName == "Dn2Cpp.Runtime.TypeGuids"
+        && method.Attributes == (MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig)
+        && method.Signature is { Header.RawValue: 0, GenericParameterCount: 0, ReturnType.IsString: true,
+            ParameterTypes: [{ Class: { FullName: "System.Type", Module.AssemblyName: "System.Private.CoreLib" } }] };
+
+    private static bool IsGuidGetter(MethodInfo method, bool runtime)
+    {
+        const MethodAttributes getter = MethodAttributes.Public | MethodAttributes.Virtual
+            | MethodAttributes.HideBySig | MethodAttributes.SpecialName;
+        return method.Name == "get_GUID" && method.Module.AssemblyName == "System.Private.CoreLib"
+            && method.DeclaringClass.Module == method.Module && !method.Handle.IsNil && !method.IsSynthetic
+            && method.Context.TypeArgs.Length == 0 && method.Context.MethodArgs.Length == 0
+            && method.PInvoke is null && method.ImplAttributes == MethodImplAttributes.IL
+            && (runtime
+                ? method.DeclaringClass.FullName == "System.RuntimeType" && method.DeclaringClass.IsSealed
+                    && method.Attributes == getter && method.Rva != 0
+                : method.DeclaringClass.FullName == "System.Type" && method.Rva == 0
+                    && method.Attributes == (getter | MethodAttributes.Abstract | MethodAttributes.NewSlot))
+            && method.Signature is { Header.RawValue: 0x20, GenericParameterCount: 0, ParameterTypes.Length: 0,
+                ReturnType: { Kind: TypeKind.Class, Class: { FullName: "System.Guid", IsValueType: true } result } }
+            && result.Module == method.Module;
+    }
 
     internal static bool IsTypeAttributeFlags(MethodInfo method)
     {
-        if (!IsTypeAttributeFlagsName(method.DeclaringClass.FullName, method.Name)
+        if (method.Name != "GetAttributeFlagsImpl" || method.DeclaringClass.FullName != "System.Type"
             || method.Module.AssemblyName != "System.Private.CoreLib" || method.Handle.IsNil
             || method.DeclaringClass.Module != method.Module || method.IsSynthetic || method.PInvoke is not null
             || method.Context.TypeArgs.Length != 0 || method.Context.MethodArgs.Length != 0

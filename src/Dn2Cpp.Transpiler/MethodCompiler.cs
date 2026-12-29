@@ -957,6 +957,11 @@ internal sealed partial class MethodCompiler : IEvalStack
                 && !(insns[i + 1].OpCode == ILOpCode.Newobj && NewobjTargetIsDelegate(insns[i + 1], out _)))
                 _c.NoteCalledSlotAddress();
 
+        _nativeTask = _async is null && !_method.Signature.ReturnType.IsVoid
+            && CppTypes.Of(_method.Signature.ReturnType) == "Dn2CppTask*"
+            && insns.Any(i => i.OpCode == ILOpCode.Ldftn && !_ftnDelegateUse.ContainsKey(i.Offset)
+                && (_liveness is null || _liveness.LiveAt(i.Offset)));
+
         // A pointer may be stored or selected by a branch before a delegate
         // constructor consumes it. Give each address load a stable runtime tag;
         // the constructor uses it to choose the adapter and reflected identity.
@@ -1356,7 +1361,12 @@ internal sealed partial class MethodCompiler : IEvalStack
         // Native code can call the method address directly, bypassing any named export.
         EmitCcwGuard(sb);
         if (_method.IsUnmanagedCallersOnly)
+        {
             sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
+            sb.AppendLine($"    Dn2CppNativeCallbackScope __nativeCallback((void*)&{_method.CppName});");
+        }
+        if (_nativeTask)
+            sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         // The shadow frame brackets the body and its synchronized exit.
@@ -2046,7 +2056,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (!CoreIntrinsics.TryFindCallableRow(_method, _method.DeclaringClass.FullName,
                 out var definition, out var reference, out var specification)
             || specification.EmitArm != InterceptEmitArm.Unspecified
-            || CoreIntrinsics.MdTypeAttributeFlags.Matches(_method))
+            || CoreIntrinsics.IsTypeAttributeFlags(_method))
             return null;
         return SynthesizeWrapperBody(
             ReceiverCppType(_method.DeclaringClass),
@@ -3479,12 +3489,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                         value = value with { TypeToken = null };
                     string resultType = CppTypes.Of(rt);
                     string result = CoerceTo(value, rt, resultType);
-                    // GetAddrInfoExW completes outside the managed pool. Keep the
-                    // actual BCL task and account for its outstanding callback.
-                    if (_c.TargetsWindows && _module.AssemblyName == "System.Net.NameResolution"
-                        && _method.DeclaringClass.FullName == "System.Net.NameResolutionPal"
-                        && _method.Name == "GetAddrInfoAsync" && resultType == "Dn2CppTask*")
-                        result = $"dn2cpp_task_track_native_io({result})";
+                    if (_nativeTask)
+                        result = $"__nativeTask.finish({result})";
                     Emit($"return {result};");
                 }
                 _unreachable = true;
@@ -4582,6 +4588,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             {
                 string address = LowerLdftn(insn, out var m);
                 Push(StackKind.Ptr, "void*", _emitDelegateRegistryRow ? RegistryTarget + ".address" : address);
+                if (_nativeTask && m.IsUnmanagedCallersOnly)
+                    Emit($"__nativeTask.address = {_stack[^1].Expr};");
                 _stack[^1] = _stack[^1] with { DelegateMethod = m,
                     DelegateTag = (insn.Offset + 1).ToString(),
                     DelegateAddressReady = _ftnDelegateUse.ContainsKey(insn.Offset) };
@@ -4772,14 +4780,14 @@ internal sealed partial class MethodCompiler : IEvalStack
                     expr = $"({receiver}->type->vtable == nullptr ? (void*)&{fallback.CppName}"
                         + $" : (void*){receiver}->type->vtable[{ClassSlotOperand(m)}])";
                 }
-                else if (CoreIntrinsics.MdTypeAttributeFlags.Matches(m))
+                else if (CoreIntrinsics.MdAbstractTypeQuery.Matches(m))
                 {
                     Comp.EnsureCompleted(m.DeclaringClass);
                     if (m.VtableSlot < 0)
-                        throw new InvalidOperationException("System.Type.GetAttributeFlagsImpl has no vtable slot");
+                        throw new InvalidOperationException($"System.Type.{m.Name} has no vtable slot");
                     var fallback = _c.ReflectionManagedVirtualFallback(m).Emittable;
                     if (fallback == m.Emittable)
-                        throw new InvalidOperationException("System.Type.GetAttributeFlagsImpl has no RuntimeType override");
+                        throw new InvalidOperationException($"System.Type.{m.Name} has no RuntimeType override");
                     NoteNamedFtnTarget(fallback);
                     string receiver = NewTemp("Dn2CppObject*");
                     Emit($"{receiver} = (Dn2CppObject*)dn2cpp_null_check({obj.Expr});");
@@ -4881,7 +4889,10 @@ internal sealed partial class MethodCompiler : IEvalStack
 
             case ILOpCode.Call:
             case ILOpCode.Callvirt:
-                TranslateCall(insn, isCallvirt: op == ILOpCode.Callvirt);
+                if (_nativeTask)
+                    TranslateNativeTaskCall(insn, op == ILOpCode.Callvirt);
+                else
+                    TranslateCall(insn, isCallvirt: op == ILOpCode.Callvirt);
                 _constrained = null;
                 _readonlyAddress = false;
                 break;
@@ -4917,9 +4928,9 @@ internal sealed partial class MethodCompiler : IEvalStack
         m = EffectiveLdftnTarget(insn, _constrained);
         _constrained = null;
         _constrainedHandle = default;
-        if (CoreIntrinsics.MdTypeAttributeFlags.Matches(m))
+        if (CoreIntrinsics.MdAbstractTypeQuery.Matches(m))
             throw new NotSupportedException(
-                $"{_method.DeclaringClass.FullName}.{_method.Name}: taking a nonvirtual address of abstract System.Type::GetAttributeFlagsImpl() is not supported");
+                $"{_method.DeclaringClass.FullName}.{_method.Name}: taking a nonvirtual address of abstract System.Type::{m.Name}() is not supported");
         _c.ReachIndirectFormatProvider(m);
         if (SharedTrial && !ParallelWorker && !constrained && !_emitDelegateRegistryRow
             && _pendingClosedDelegate is null && _ftnOrigins.Count == 0

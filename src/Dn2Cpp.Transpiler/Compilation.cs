@@ -4325,7 +4325,8 @@ internal sealed partial class Compilation
         return m;
     }
 
-    // JoinCore enumerates non-span-formattable structs through constrained Object.ToString.
+    // JoinCore's constrained Object.ToString also handles structs inheriting
+    // ValueType.ToString, which box and use their runtime type name.
     // Its span-formattable branch instead uses an interpolated handler with a captured provider.
     internal bool UsesRealBodyGeneric(string owner, string name, TypeDesc[] arguments)
     {
@@ -4334,7 +4335,7 @@ internal sealed partial class Compilation
         if (!CoreIntrinsicTypeMaps.IsStringSequenceJoin(owner, name))
             return CoreIntrinsics.IsRealBodyGeneric(owner, name);
         if (arguments is not [{ Kind: TypeKind.Class, Class: { } value }]
-            || !EnsureShape(value).IsValueType || value.IsEnum || EffectiveToString(value) is null)
+            || !EnsureShape(value).IsValueType || value.IsEnum)
             return false;
         var spanFormattable = FindClassByFullName("System.ISpanFormattable");
         return spanFormattable is { Module.AssemblyName: "System.Private.CoreLib" or "mscorlib" }
@@ -4626,7 +4627,7 @@ internal sealed partial class Compilation
     {
         if (CoreIntrinsics.MdMemberInfoProperty.Matches(m))
             ReachUsedVirtual(m);
-        if (CoreIntrinsics.MdTypeAttributeFlags.Matches(m))
+        if (CoreIntrinsics.MdAbstractTypeQuery.Matches(m))
         {
             ReachUsedVirtual(m);
             return;

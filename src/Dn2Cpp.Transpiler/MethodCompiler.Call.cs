@@ -103,8 +103,8 @@ internal sealed partial class MethodCompiler
             case InterceptEmitArm.ComparerDefault:
                 EmitComparerDefault(callee);
                 return true;
-            case InterceptEmitArm.TypeAttributeFlags:
-                EmitTypeAttributeFlags(callee);
+            case InterceptEmitArm.AbstractTypeQuery:
+                EmitAbstractTypeQuery(callee);
                 return true;
             case InterceptEmitArm.IntrinsicUnderDeclType:
                 EmitIntrinsic(callee.DeclaringClass.FullName, callee.Name, callee.Signature);
@@ -639,12 +639,12 @@ internal sealed partial class MethodCompiler
                     EmitManagedCall(callee, isCallvirt);
                     return;
                 }
-                if (CoreIntrinsics.MdTypeAttributeFlags.Matches(callee))
+                if (CoreIntrinsics.MdAbstractTypeQuery.Matches(callee))
                 {
                     if (!isCallvirt)
                         throw new NotSupportedException(
-                            $"{_method.DeclaringClass.FullName}.{_method.Name}: nonvirtual call to abstract System.Type::GetAttributeFlagsImpl() is not supported");
-                    if (TryEmitMethodDefIntercept(CoreIntrinsics.MdTypeAttributeFlags, callee))
+                            $"{_method.DeclaringClass.FullName}.{_method.Name}: nonvirtual call to abstract System.Type::{callee.Name}() is not supported");
+                    if (TryEmitMethodDefIntercept(CoreIntrinsics.MdAbstractTypeQuery, callee))
                         return;
                 }
                 if (TryEmitMethodDefIntercept(CoreIntrinsics.MdRuntimePrimitive, callee))
@@ -1282,18 +1282,18 @@ internal sealed partial class MethodCompiler
                 // Non-generic parent: a real loaded BCL method (CoreLib via -r)
                 // is transpiled; intrinsic-mapped types fall through to the
                 // intrinsic table.
-                if (CoreIntrinsics.IsTypeAttributeFlagsName(mrParent, mrName)
+                if (CoreIntrinsics.IsAbstractTypeQueryName(mrParent, mrName)
                     && (mr.Parent.Kind == HandleKind.TypeDefinition
                         || mr.Parent.Kind == HandleKind.TypeReference
                             && _c.ResolveTypeRef(_module, (TypeReferenceHandle)mr.Parent)?.Class is not null))
                 {
                     var target = _c.ResolveMemberRefMethod(_module, (MemberReferenceHandle)handle, _method.Context);
-                    if (CoreIntrinsics.MdTypeAttributeFlags.Matches(target))
+                    if (CoreIntrinsics.MdAbstractTypeQuery.Matches(target))
                     {
                         if (!isCallvirt)
                             throw new NotSupportedException(
-                                $"{_method.DeclaringClass.FullName}.{_method.Name}: nonvirtual call to abstract System.Type::GetAttributeFlagsImpl() is not supported");
-                        if (TryEmitMethodDefIntercept(CoreIntrinsics.MdTypeAttributeFlags, target))
+                                $"{_method.DeclaringClass.FullName}.{_method.Name}: nonvirtual call to abstract System.Type::{target.Name}() is not supported");
+                        if (TryEmitMethodDefIntercept(CoreIntrinsics.MdAbstractTypeQuery, target))
                             return;
                     }
                 }
@@ -2472,7 +2472,7 @@ internal sealed partial class MethodCompiler
         else if (isCallvirt && ((CoreIntrinsics.IsRuntimeNullableTypeQuery(callee) || CoreIntrinsics.IsRuntimeTypeArrayRank(callee) || CoreIntrinsics.IsRuntimeTypeEnumName(callee) || CoreIntrinsics.IsRuntimeTypeEnumDefined(callee) || CoreIntrinsics.IsRuntimeTypeAssignableFrom(callee) || CoreIntrinsics.IsRuntimeTypeTypeCode(callee)) || CoreIntrinsics.IsRuntimeTypeMakeCompound(callee) || CoreIntrinsics.IsRuntimeTypeMakeArray(callee)
             || CoreIntrinsics.IsRuntimeTypeFunctionPointerGetter(callee) || (CoreIntrinsics.IsRuntimeTypeAssemblyGetter(callee) || CoreIntrinsics.IsRuntimeTypeModuleGetter(callee))
             || CoreIntrinsics.IsRuntimeTypeGenericParameterGetter(callee) || CoreIntrinsics.IsRuntimeTypeMetadataTokenGetter(callee)
-            || CoreIntrinsics.IsRuntimeTypeAttributeFlagsOverride(callee) || RuntimeTypeBooleanQuery.IsOverride(callee)
+            || CoreIntrinsics.IsRuntimeTypeGuid(callee) || CoreIntrinsics.IsRuntimeTypeAttributeFlagsOverride(callee) || RuntimeTypeBooleanQuery.IsOverride(callee)
             || CoreIntrinsics.IsRuntimeTypeElementTypeOverride(callee) || CoreIntrinsics.IsRuntimeTypeDefinitionGetter(callee)))
         {
             // The selected sealed native receiver has no CoreCLR virtual slots.
@@ -3737,7 +3737,7 @@ internal sealed partial class MethodCompiler
         if (!callee.IsVirtual || (CoreIntrinsics.IsRuntimeNullableTypeQuery(callee) || CoreIntrinsics.IsRuntimeTypeArrayRank(callee) || CoreIntrinsics.IsRuntimeTypeEnumName(callee) || CoreIntrinsics.IsRuntimeTypeEnumDefined(callee) || CoreIntrinsics.IsRuntimeTypeAssignableFrom(callee) || CoreIntrinsics.IsRuntimeTypeTypeCode(callee)) || CoreIntrinsics.IsRuntimeTypeMakeCompound(callee) || CoreIntrinsics.IsRuntimeTypeMakeArray(callee)
             || CoreIntrinsics.IsRuntimeTypeFunctionPointerGetter(callee) || (CoreIntrinsics.IsRuntimeTypeAssemblyGetter(callee) || CoreIntrinsics.IsRuntimeTypeModuleGetter(callee))
             || CoreIntrinsics.IsRuntimeTypeGenericParameterGetter(callee) || CoreIntrinsics.IsRuntimeTypeMetadataTokenGetter(callee)
-            || CoreIntrinsics.IsRuntimeTypeAttributeFlagsOverride(callee) || RuntimeTypeBooleanQuery.IsOverride(callee)
+            || CoreIntrinsics.IsRuntimeTypeGuid(callee) || CoreIntrinsics.IsRuntimeTypeAttributeFlagsOverride(callee) || RuntimeTypeBooleanQuery.IsOverride(callee)
             || CoreIntrinsics.IsRuntimeTypeElementTypeOverride(callee) || CoreIntrinsics.IsRuntimeTypeDefinitionGetter(callee))
         {
             EmitCallResult(callee, DirectCall(callee, args2, ReceiverFact.NonNull));

@@ -2740,6 +2740,7 @@ struct Dn2CppGCHandleCell : Dn2CppHandleSlot
 {
     void* dataAddr;    // Pinned data address, or next free slot while pooled
     intptr_t weakCell; // Public weak handle's underlying disappearing-link slot
+    Dn2CppNativeTaskClaim* claim; // protected by g_gchandle_pool_mtx
 };
 namespace
 {
@@ -3026,6 +3027,124 @@ namespace
 Dn2CppGCHandleCell* g_gchandle_cell_pool = nullptr;
 std::mutex& g_gchandle_pool_mtx = dn2cpp_never_destroyed<std::mutex>();
 
+thread_local Dn2CppNativeTaskScope* t_native_submission;
+thread_local void* t_native_callback;
+} // namespace
+
+// The cell is stable, but the pool can issue it again before the registering
+// thread returns. A separate identity prevents a late completion from retiring
+// a subsequent operation. No task or managed state is retained after submission.
+struct Dn2CppNativeTaskClaim : Dn2CppObject
+{
+    Dn2CppGCHandleCell* cell;
+    Dn2CppNativeTaskClaim* next;
+    Dn2CppTask* task = nullptr;
+    void* callback = nullptr;
+    bool exported = false;
+    bool armed = false;
+
+    // Caller holds g_gchandle_pool_mtx. Deliver any wake after dropping it.
+    bool detach()
+    {
+        if (cell->claim != this) return false;
+        cell->claim = nullptr;
+        return armed;
+    }
+
+    static void settled(void* state)
+    {
+        bool leave;
+        {
+            std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+            leave = static_cast<Dn2CppNativeTaskClaim*>(state)->detach();
+        }
+        if (leave) dn2cpp_native_task_leave();
+    }
+};
+
+Dn2CppNativeCallbackScope::Dn2CppNativeCallbackScope(void* callback)
+    : submission(t_native_submission), previous(t_native_callback)
+{
+    // A synchronous callback must not add its own roots to the issuer.
+    t_native_submission = nullptr;
+    t_native_callback = callback;
+}
+
+Dn2CppNativeCallbackScope::~Dn2CppNativeCallbackScope()
+{
+    t_native_callback = previous;
+    t_native_submission = submission;
+}
+
+Dn2CppNativeTaskScope::Dn2CppNativeTaskScope() : previous(t_native_submission)
+{
+    t_native_submission = this;
+}
+
+Dn2CppNativeTaskScope::~Dn2CppNativeTaskScope()
+{
+    t_native_submission = previous;
+    if (!handles) return;
+    std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+    while (handles)
+    {
+        auto* event = handles;
+        handles = event->next;
+        event->next = nullptr;
+        event->task = nullptr;
+        if (!event->armed) event->detach();
+    }
+}
+
+void dn2cpp_native_task_submit(void* callback)
+{
+    auto* scope = t_native_submission;
+    if (!scope || !callback || scope->address != callback) return;
+    // Publication precedes even a synchronous reverse P/Invoke. The callback
+    // may also run on a foreign thread before the import has returned.
+    dn2cpp_enable_native_delegate_callback_gc_registration();
+    std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+    for (auto* p = scope->handles; p; p = p->next)
+        if (p->exported && p->cell->claim == p && !p->callback)
+            p->callback = callback;
+}
+
+void Dn2CppNativeTaskScope::produced(Dn2CppObject* state, Dn2CppTask* result)
+{
+    if (!state || !result) return;
+    std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+    for (auto* p = handles; p; p = p->next)
+        if (p->cell->claim == p && p->cell->target == state)
+            dn2cpp_gc_store_ref(&p->task, result);
+}
+
+Dn2CppTask* Dn2CppNativeTaskScope::finish(Dn2CppTask* result)
+{
+    if (!result || result->status != DN2CPP_TASK_PENDING) return result;
+    Dn2CppNativeTaskClaim* event = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+        for (auto* p = handles; p; p = p->next)
+        {
+            if (!p->callback || p->task != result || p->cell->claim != p) continue;
+            event = p;
+            p->armed = true;
+            dn2cpp_native_task_join();
+            break;
+        }
+    }
+    if (event)
+    {
+        // This join also runs for cancellation and already-settled promises.
+        // Callback takeover, Free and settlement compete for one retirement.
+        try { dn2cpp_task_on_completed_sync(result, &Dn2CppNativeTaskClaim::settled, event); }
+        catch (...) { Dn2CppNativeTaskClaim::settled(event); throw; }
+    }
+    return result;
+}
+
+namespace
+{
 // Real .NET's exact wording, thrown for every operation on a
 // zeroed/never-allocated handle and for FromIntPtr(0).
 [[noreturn]] void dn2cpp_gchandle_throw_not_initialized()
@@ -3061,6 +3180,7 @@ Dn2CppGCHandleCell* dn2cpp_gchandle_require_live(Dn2CppGCHandle h)
 void dn2cpp_gchandle_cell_release(Dn2CppGCHandleCell* cell)
 {
     intptr_t weak = 0;
+    bool leave = false;
     Dn2CppHandleKind kind;
     {
         std::lock_guard<std::mutex> lk(g_gchandle_pool_mtx);
@@ -3068,12 +3188,14 @@ void dn2cpp_gchandle_cell_release(Dn2CppGCHandleCell* cell)
         if (kind == Dn2CppHandleKind::Released)
             return;
         weak = cell->weakCell;
+        if (cell->claim) leave = cell->claim->detach();
         cell->kind = Dn2CppHandleKind::Released;
         cell->target = nullptr;
         cell->weakCell = 0;
         cell->dataAddr = g_gchandle_cell_pool;
         g_gchandle_cell_pool = cell;
     }
+    if (leave) dn2cpp_native_task_leave();
     if (dn2cpp_handle_is_weak(kind))
         dn2cpp_gchandle_internal_free(weak);
 }
@@ -3113,6 +3235,20 @@ Dn2CppGCHandle dn2cpp_gchandle_alloc(Dn2CppObject* target, void* dataAddr, int32
         cell->dataAddr = dataAddr;
     }
     cell->kind = kind;
+    if (t_native_submission && target && kind == Dn2CppHandleKind::Normal)
+    {
+        // No count yet: ordinary roots, weak handles and pinned buffers do
+        // not represent work. The cell has not been published to anyone.
+        auto* p = new (dn2cpp_alloc(sizeof(Dn2CppNativeTaskClaim))) Dn2CppNativeTaskClaim();
+        p->type = &dn2cpp_object_type;
+        p->cell = cell;
+        dn2cpp_gc_store_ref(&p->next, t_native_submission->handles);
+        t_native_submission->handles = p;
+        // A settlement racing the previous use of this pooled slot can
+        // still compare its claim with the new one.
+        std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+        dn2cpp_gc_store_ref(&cell->claim, p);
+    }
     return Dn2CppGCHandle{cell};
 }
 
@@ -3123,6 +3259,18 @@ Dn2CppObject* dn2cpp_gchandle_target(Dn2CppGCHandle h)
         dn2cpp_gchandle_throw_not_initialized(); // default(GCHandle) / the copy Free zeroed
     if (dn2cpp_handle_is_weak(cell->kind))
         return dn2cpp_gchandle_internal_get(cell->weakCell);
+    if (t_native_callback)
+    {
+        // The managed entry is already registered. Drop this callback's own
+        // count before it can itself park, even if Free comes after the wait.
+        bool leave = false;
+        {
+            std::lock_guard<std::mutex> lock(g_gchandle_pool_mtx);
+            if (cell->claim && cell->claim->callback == t_native_callback)
+                leave = cell->claim->detach();
+        }
+        if (leave) dn2cpp_native_task_leave();
+    }
     // A freed cell (kind 0) reads null WITHOUT throwing — measured: a stale copy of a
     // Free'd handle returns a null Target on real .NET (the invalidated slot).
     return cell->target;
@@ -3186,6 +3334,15 @@ intptr_t dn2cpp_gchandle_to_intptr(Dn2CppGCHandle h)
     // scanned — it roots the target even if this integer is the handle's only
     // surviving representation. 0 (never a throw — measured) for a zeroed handle.
     return reinterpret_cast<intptr_t>(h.cell);
+}
+
+intptr_t dn2cpp_gchandle_export(Dn2CppGCHandle h)
+{
+    // Equality and hashing also read the token, without exporting it.
+    if (t_native_submission)
+        for (auto* p = t_native_submission->handles; p; p = p->next)
+            if (p->cell == h.cell) p->exported = true;
+    return dn2cpp_gchandle_to_intptr(h);
 }
 
 Dn2CppGCHandle dn2cpp_gchandle_from_intptr(intptr_t v)

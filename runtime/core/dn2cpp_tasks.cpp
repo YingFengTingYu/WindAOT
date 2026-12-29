@@ -2268,34 +2268,20 @@ void dn2cpp_async_await_on_completed(Dn2CppTask* t, void (*fn)(void*), void* sta
 // Internal join notifications run outside g_task_mtx, both for settled inputs and
 // when a pending input settles. The completion drain bounds nested callback depth.
 // User callbacks follow their scheduler's policy outside the join drain.
-static void dn2cpp_task_on_completed_sync(Dn2CppTask* t, void (*fn)(void*), void* state)
+void dn2cpp_task_on_completed_sync(Dn2CppTask* t, void (*fn)(void*), void* state)
 {
     if (dn2cpp_task_register_cont(t, fn, state, true, false) != nullptr)
         dn2cpp_task_invoke_as(nullptr, [&] { fn(state); });
 }
 
-Dn2CppTask* dn2cpp_task_track_native_io(Dn2CppTask* task)
+void dn2cpp_native_task_join()
 {
-    // A native operation can return null to request a fallback, or complete
-    // synchronously. Only a pending operation can still wake a blocked waiter.
-    if (task == nullptr || task->status != DN2CPP_TASK_PENDING)
-        return task;
     g_inflight_async_tasks.fetch_add(1, std::memory_order_acq_rel);
-    try
-    {
-        // A join runs on settlement, including cancellation, without depending
-        // on the registering scheduler. It runs immediately if completion won
-        // the race above. The native callback has its own managed entry scope.
-        dn2cpp_task_on_completed_sync(task, [](void*) {
-            dn2cpp_principal_left(g_inflight_async_tasks);
-        }, nullptr);
-    }
-    catch (...)
-    {
-        dn2cpp_principal_left(g_inflight_async_tasks);
-        throw;
-    }
-    return task;
+}
+
+void dn2cpp_native_task_leave()
+{
+    dn2cpp_principal_left(g_inflight_async_tasks);
 }
 
 // A detached continuation may already be running; removing only a still-linked
@@ -5467,14 +5453,15 @@ static bool dn2cpp_task_observe_timers(Dn2CppTask* task, Dn2CppTaskClock::time_p
     return dn2cpp_publish_elapsed_timers(queues, through, wake);
 }
 
-struct Dn2CppWaitAnyInput
+struct Dn2CppWaitInput
 {
     Dn2CppTask* input;
     Dn2CppTask* promise;
-    Dn2CppWaitAnyInput* next;
+    Dn2CppWaitInput* next;
+    std::atomic<int32_t>* remaining; // Null for WaitAny.
 };
 
-static bool dn2cpp_task_drain_timed(Dn2CppTask* t, int32_t ms, Dn2CppWaitAnyInput* inputs = nullptr)
+static bool dn2cpp_task_drain_timed(Dn2CppTask* t, int32_t ms, Dn2CppWaitInput* inputs = nullptr)
 {
     auto* s = dn2cpp_sched_self();
     Dn2CppTimedTaskWait wait(t, s, ms);
@@ -5564,71 +5551,37 @@ int32_t dn2cpp_task_wait_timeout(Dn2CppTask* t, int64_t ticks)
     return 1;
 }
 
-// Task.WaitAll(Task[]): block until every input settles, then raise. Real .NET waits
-// for ALL of them before throwing and reports every failure in one AggregateException
-// (a single faulted input still gets a wrapper), so the drain loop must not re-raise as
-// it goes — it settles first and collects after. Cancellation counts as a failure, like
-// .NET's WaitAllCore. A canceled task contributes a TaskCanceledException minted
-// for the blocking wait, while its stored exception remains the original OCE that
-// await rethrows.
-void dn2cpp_task_wait_all(Dn2CppArrayRef* tasks)
-{
-    if (tasks == nullptr)
-        dn2cpp_throw_argument_null_param("tasks");
-    // The null-element scan runs AHEAD of the drain: .NET validates the whole array
-    // before it waits on anything, so WaitAll([pending, null]) is ArgumentException
-    // rather than a block on the pending input that never sees the null.
-    for (int32_t i = 0; i < tasks->length; i++)
-    {
-        if (tasks->data[i] == nullptr)
-            dn2cpp_throw_argument_param(DN2CPP_SR_WAIT_NULL_TASK, "tasks");
-    }
-    for (int32_t i = 0; i < tasks->length; i++)
-    {
-        if (!dn2cpp_task_drain_settle(reinterpret_cast<Dn2CppTask*>(tasks->data[i])))
-            dn2cpp_task_throw_deadlock();
-    }
-    Dn2CppRefList* faults = nullptr;
-    for (int32_t i = 0; i < tasks->length; i++)
-    {
-        auto* t = reinterpret_cast<Dn2CppTask*>(tasks->data[i]);
-        if (t->status == DN2CPP_TASK_FAULTED || t->status == DN2CPP_TASK_CANCELED)
-            dn2cpp_task_collect_fault(faults, t);
-    }
-    if (faults != nullptr)
-        dn2cpp_throw(dn2cpp_aggregate_exception_new(dn2cpp_reflist_to_array(faults)));
-}
-
 // A blocking join can be abandoned. Unlink pending callbacks on every exit,
 // including exceptions during registration. Detached callbacks may still run,
 // so their state and the private promise must outlive the caller's stack.
-static void dn2cpp_wait_any_settled(void* state)
+static void dn2cpp_wait_input_settled(void* state)
 {
-    auto* item = static_cast<Dn2CppWaitAnyInput*>(state);
-    dn2cpp_task_try_set_result(item->promise, reinterpret_cast<uintptr_t>(item->input));
+    auto* item = static_cast<Dn2CppWaitInput*>(state);
+    if (item->remaining == nullptr || item->remaining->fetch_sub(1, std::memory_order_acq_rel) == 1)
+        dn2cpp_task_try_set_result(item->promise, reinterpret_cast<uintptr_t>(item->input));
 }
 
-static void dn2cpp_wait_any_canceled(Dn2CppObject*, Dn2CppObject* promise)
+static void dn2cpp_wait_group_canceled(Dn2CppObject*, Dn2CppObject* promise)
 {
     // A null winner is reserved for cancellation of the wait itself.
     dn2cpp_task_try_set_result(static_cast<Dn2CppTask*>(promise), 0);
 }
 
-struct Dn2CppWaitAnyScope
+struct Dn2CppWaitScope
 {
-    Dn2CppWaitAnyInput* head = nullptr;
+    Dn2CppWaitInput* head = nullptr;
     Dn2CppCancelReg* registration = nullptr;
 
-    ~Dn2CppWaitAnyScope()
+    ~Dn2CppWaitScope()
     {
         dn2cpp_cts_unregister(registration);
         std::lock_guard<std::mutex> lock(g_task_mtx);
         for (auto* p = head; p != nullptr; p = p->next)
-            dn2cpp_task_remove_continuation_locked(p->input, dn2cpp_wait_any_settled, p);
+            dn2cpp_task_remove_continuation_locked(p->input, dn2cpp_wait_input_settled, p);
     }
 };
 
-int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSource* source)
+static void dn2cpp_task_validate_wait(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSource* source)
 {
     if (tasks == nullptr)
         dn2cpp_throw_argument_null_param("tasks");
@@ -5636,11 +5589,119 @@ int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSour
         dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, "millisecondsTimeout");
     if (source != nullptr && dn2cpp_cts_is_cancelled(source))
         dn2cpp_throw_canceled(source);
-    // The null scan covers the WHOLE array before an index may be returned: .NET
-    // rejects WaitAny([completed, null]) rather than answering 0.
+    // Validate every element before a zero-time poll or an early winner.
     for (int32_t i = 0; i < tasks->length; i++)
         if (tasks->data[i] == nullptr)
             dn2cpp_throw_argument_param(DN2CPP_SR_WAIT_NULL_TASK, "tasks");
+}
+
+// A single deadline covers all inputs. The first (WaitAny) or last (WaitAll)
+// settlement wins the shared promise. A timeout abandons only this wait.
+static Dn2CppObject* dn2cpp_task_wait_group(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSource* source, bool waitAll)
+{
+    Dn2CppWaitScope scope;
+    auto* join = dn2cpp_task_alloc();
+    // One completion per occurrence, including duplicates and tasks that
+    // complete during registration. A detached callback can outlive the scope.
+    auto* remaining = waitAll
+        ? new (dn2cpp_alloc(sizeof(std::atomic<int32_t>))) std::atomic<int32_t>(tasks->length)
+        : nullptr;
+    if (source != nullptr)
+    {
+        static Dn2CppDelegate wake{{&dn2cpp_object_type}, nullptr,
+            reinterpret_cast<void*>(&dn2cpp_wait_group_canceled), nullptr, nullptr, nullptr, nullptr, false};
+        scope.registration = dn2cpp_cts_register_state(source, &wake, join, false);
+    }
+    bool wall = ms > 0 || source != nullptr;
+    for (int32_t i = 0; i < tasks->length && join->status == DN2CPP_TASK_PENDING; ++i)
+    {
+        auto* input = reinterpret_cast<Dn2CppTask*>(tasks->data[i]);
+        auto* timer = input->delayTimer.load(std::memory_order_acquire);
+        if (timer != nullptr && timer->owner != t_sched_ptr)
+            wall = true;
+        auto* item = static_cast<Dn2CppWaitInput*>(dn2cpp_alloc(sizeof(Dn2CppWaitInput)));
+        dn2cpp_gc_store_ref(&item->input, input);
+        dn2cpp_gc_store_ref(&item->remaining, remaining);
+        dn2cpp_gc_store_ref(&item->promise, join);
+        dn2cpp_gc_store_ref(&item->next, scope.head);
+        scope.head = item;
+        dn2cpp_task_on_completed_sync(input, dn2cpp_wait_input_settled, item);
+    }
+    if (wall)
+    {
+        if (!dn2cpp_task_drain_timed(join, ms, scope.head))
+            return nullptr;
+    }
+    else if (!dn2cpp_task_drain_settle(join))
+        dn2cpp_task_throw_deadlock();
+    auto* winner = reinterpret_cast<Dn2CppObject*>(static_cast<uintptr_t>(join->result));
+    if (winner == nullptr)
+        dn2cpp_throw_canceled(source);
+    return winner;
+}
+
+void dn2cpp_task_wait_all(Dn2CppArrayRef* tasks)
+{
+    dn2cpp_task_wait_all_core(tasks, -1, nullptr);
+}
+
+int32_t dn2cpp_task_wait_all_core(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSource* source)
+{
+    dn2cpp_task_validate_wait(tasks, ms, source);
+    if (ms == -1 && source == nullptr)
+    {
+        // The last queued task may be the only producer of an earlier one.
+        // Offer every task for inline execution before blocking on any of them.
+        for (int32_t i = tasks->length; i-- > 0;)
+        {
+            auto* input = reinterpret_cast<Dn2CppTask*>(tasks->data[i]);
+            if (input->status == DN2CPP_TASK_PENDING)
+                dn2cpp_task_offer_wait_inline(input);
+        }
+        for (int32_t i = 0; i < tasks->length; i++)
+            if (!dn2cpp_task_drain_settle(reinterpret_cast<Dn2CppTask*>(tasks->data[i])))
+                dn2cpp_task_throw_deadlock();
+    }
+    else
+    {
+        auto now = Dn2CppTaskClock::now();
+        for (int32_t i = 0; i < tasks->length; i++)
+        {
+            auto* input = reinterpret_cast<Dn2CppTask*>(tasks->data[i]);
+            if (input->status == DN2CPP_TASK_PENDING && input->delayTimer.load(std::memory_order_acquire) != nullptr)
+                dn2cpp_task_observe_timers(input, now);
+            if (input->status != DN2CPP_TASK_PENDING)
+                continue;
+            if (ms == 0 || dn2cpp_task_wait_group(tasks, ms, source, true) == nullptr)
+                return 0;
+            break;
+        }
+    }
+    // A timed-out wait observes no exceptions. After settlement, aggregate
+    // every failure (including duplicates) in the original input order.
+    Dn2CppRefList* faults = nullptr;
+    bool faulted = false;
+    for (int32_t i = 0; i < tasks->length; i++)
+    {
+        auto* t = reinterpret_cast<Dn2CppTask*>(tasks->data[i]);
+        if (t->status == DN2CPP_TASK_FAULTED || t->status == DN2CPP_TASK_CANCELED)
+        {
+            faulted |= t->status == DN2CPP_TASK_FAULTED;
+            dn2cpp_task_collect_fault(faults, t);
+        }
+    }
+    if (faults != nullptr)
+    {
+        if (!faulted && source != nullptr && dn2cpp_cts_is_cancelled(source))
+            dn2cpp_throw_canceled(source);
+        dn2cpp_throw(dn2cpp_aggregate_exception_new(dn2cpp_reflist_to_array(faults)));
+    }
+    return 1;
+}
+
+int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSource* source)
+{
+    dn2cpp_task_validate_wait(tasks, ms, source);
     // Timer publication can lag elapsed wall time on a cooperative scheduler.
     // Sample once so an already elapsed delay retains its place in array order.
     auto now = Dn2CppTaskClock::now();
@@ -5654,38 +5715,9 @@ int32_t dn2cpp_task_wait_any(Dn2CppArrayRef* tasks, int32_t ms, Dn2CppCancelSour
     }
     if (ms == 0 || tasks->length == 0)
         return -1;
-    Dn2CppWaitAnyScope scope;
-    auto* join = dn2cpp_task_alloc();
-    if (source != nullptr)
-    {
-        static Dn2CppDelegate wake{{&dn2cpp_object_type}, nullptr,
-            reinterpret_cast<void*>(&dn2cpp_wait_any_canceled), nullptr, nullptr, nullptr, nullptr, false};
-        scope.registration = dn2cpp_cts_register_state(source, &wake, join, false);
-    }
-    bool wall = ms > 0 || source != nullptr;
-    for (int32_t i = 0; i < tasks->length && join->status == DN2CPP_TASK_PENDING; ++i)
-    {
-        auto* input = reinterpret_cast<Dn2CppTask*>(tasks->data[i]);
-        auto* timer = input->delayTimer.load(std::memory_order_acquire);
-        if (timer != nullptr && timer->owner != t_sched_ptr)
-            wall = true;
-        auto* item = static_cast<Dn2CppWaitAnyInput*>(dn2cpp_alloc(sizeof(Dn2CppWaitAnyInput)));
-        dn2cpp_gc_store_ref(&item->input, input);
-        dn2cpp_gc_store_ref(&item->promise, join);
-        dn2cpp_gc_store_ref(&item->next, scope.head);
-        scope.head = item;
-        dn2cpp_task_on_completed_sync(input, dn2cpp_wait_any_settled, item);
-    }
-    if (wall)
-    {
-        if (!dn2cpp_task_drain_timed(join, ms, scope.head))
-            return -1;
-    }
-    else if (!dn2cpp_task_drain_settle(join))
-        dn2cpp_task_throw_deadlock();
-    auto* winner = reinterpret_cast<Dn2CppObject*>(static_cast<uintptr_t>(join->result));
+    auto* winner = dn2cpp_task_wait_group(tasks, ms, source, false);
     if (winner == nullptr)
-        dn2cpp_throw_canceled(source);
+        return -1;
     for (int32_t i = 0; i < tasks->length; i++)
     {
         if (tasks->data[i] == winner)

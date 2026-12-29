@@ -150,7 +150,7 @@ internal sealed partial class Compilation
                         mi.Module.Reader.GetMethodDefinition(h).GetDeclaringType()))
                     ReachTaskExceptionSequence(mi.Name, mi.Signature);
                 if (CoreIntrinsics.MdMemberInfoProperty.Matches(mi)
-                    || CoreIntrinsics.MdTypeAttributeFlags.Matches(mi))
+                    || CoreIntrinsics.MdAbstractTypeQuery.Matches(mi))
                     ReachUsedVirtual(mi);
                 CoreIntrinsics.ValidateDelegateCallableBody(mi);
                 if (CoreIntrinsics.BrDelegateCallable.Matches(mi)) return mi;
@@ -742,14 +742,14 @@ internal sealed partial class Compilation
                 // Non-generic parent: reach the real method when it resolves to a
                 // loaded (non-intrinsic) BCL type; otherwise treat as intrinsic.
                 if ((CoreIntrinsics.IsMemberInfoPropertyName(mrParent, mrName)
-                        || CoreIntrinsics.IsTypeAttributeFlagsName(mrParent, mrName))
+                        || CoreIntrinsics.IsAbstractTypeQueryName(mrParent, mrName))
                     && (mr.Parent.Kind == HandleKind.TypeDefinition
                         || mr.Parent.Kind == HandleKind.TypeReference
                             && ResolveTypeRef(module, (TypeReferenceHandle)mr.Parent)?.Class is not null))
                 {
                     var property = ResolveMemberRefMethod(module, (MemberReferenceHandle)handle, ctx);
                     if (CoreIntrinsics.MdMemberInfoProperty.Matches(property)
-                        || CoreIntrinsics.MdTypeAttributeFlags.Matches(property))
+                        || CoreIntrinsics.MdAbstractTypeQuery.Matches(property))
                     {
                         ReachUsedVirtual(property);
                         return null;
@@ -1701,9 +1701,14 @@ internal sealed partial class Compilation
                 || blob.RemainingBytes != 1 || blob.ReadByte() != (byte)SignatureTypeCode.Object)
                 throw new NotSupportedException("Type.GetTypeHandle requires its exact CoreLib reference");
         }
+        if ((CoreIntrinsics.IsTypeGuid(resolved) || CoreIntrinsics.IsRuntimeTypeGuid(resolved))
+            && (!RuntimeTypeAttributeMemberRefShape(reader, mr, helper: false)
+                || sig.GenericParameterCount != 0 || sig.ParameterTypes.Length != 0
+                || sig.ReturnType.Class != resolved.Signature.ReturnType.Class))
+            throw new NotSupportedException("Type.GUID requires its exact CoreLib MemberRef signature");
         if (CoreIntrinsics.IsRuntimeTypeHandleGetAttributes(resolved)
             || CoreIntrinsics.IsRuntimeTypeAttributeFlagsOverride(resolved)
-            || CoreIntrinsics.MdTypeAttributeFlags.Matches(resolved))
+            || CoreIntrinsics.IsTypeAttributeFlags(resolved))
         {
             // The general single-candidate path does not prove an incoming native ABI.
             bool helper = resolved.IsStatic;
@@ -2275,7 +2280,7 @@ internal sealed partial class Compilation
         if (blob.RemainingBytes < 3 || blob.ReadByte() != (helper ? 0 : 0x20)
             || blob.ReadCompressedInteger() != (helper ? 1 : 0) || blob.ReadByte() != 0x11)
             return false;
-        blob.ReadCompressedInteger(); // The attribute/type-code enum is encoded as a value type.
+        blob.ReadCompressedInteger(); // TypeAttributes, TypeCode and Guid all use VALUETYPE.
         if (helper)
         {
             if (blob.RemainingBytes < 2 || blob.ReadByte() != 0x12)

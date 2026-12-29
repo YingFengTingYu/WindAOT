@@ -5,7 +5,7 @@ static class Program
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int Probe();
 
-    [DllImport("ThreadProbe.dll", EntryPoint = "thread_probe", ExactSpelling = true,
+    [DllImport("ThreadProbe", EntryPoint = "thread_probe", ExactSpelling = true,
         CallingConvention = CallingConvention.Cdecl)]
     private static extern int Invoke(Probe callback, int separate);
 
@@ -41,8 +41,15 @@ static class Program
         catch (ThreadStateException) { Console.WriteLine("stopped background change"); }
     }
 
-    static void Main()
+    static void Main(string[] args)
     {
+        if (args is ["--empty"])
+        {
+            NativePromises.CheckEmptyWait();
+            return;
+        }
+        NativePromises.Run();
+        if (args is ["--promises"]) return;
         Console.WriteLine(Check(false));
         Console.WriteLine(Check(true));
         CheckStopped();

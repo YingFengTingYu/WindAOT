@@ -18,6 +18,9 @@ internal sealed class LiteralPool
     /// <summary>Only kept bodies with a runtime-selected ExceptionArgument need the module's names.</summary>
     public HashSet<Module> ExceptionArgumentModules { get; } = new();
 
+    /// <summary>Only retained runtime GUID readers require the sparse TypeDef lookup.</summary>
+    public bool ReadsTypeGuidAttribute { get; set; }
+
     /// <summary>Raw RVA blobs for static array initializers, by byte content.</summary>
     public List<byte[]> Blobs { get; } = new();
 

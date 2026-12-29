@@ -368,6 +368,10 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `GeneratedComCalls` 验证查询接口、方法派发、HRESULT、接口指针回传和引用平衡。测试脚本另以 `--instances` 验证同类对象能返回不同的接口实现，检查直接调用和委托。Windows x64 上用同一份测试 DLL，.NET 11.0.1 CoreCLR 与 WindAOT 的三次读取得到 `1, -2, 1`，官方 NativeAOT 得到 `1, 2, 1`。普通外部 COM 测试在三者上都通过。反射调用、解释器与泛型虚方法入口尚未完成同等验证。
 
+### 类型 GUID
+
+`Type.GUID` 按类型定义读取 `GuidAttribute`。没有标注时，运行库在进程内生成并缓存一个 GUID。同一泛型定义的各个封闭类型共享这个值。跨进程需要稳定标识时，应显式标注 GUID。[TypeGuids](../evaluation/TypeGuids/Program.cs) 也检查无效标注和没有类型定义的类型。
+
 ### 通过反射调用封闭泛型的方法
 
 `ForwardedMethods` 检查 `Type` 参数经直接调用传递到 `MakeGenericType`，再通过 `GetMethod` 查询、调用或创建委托的情形。ILDiet 和 C++ 后端按同一组实参选择方法。仅查询方法名称时只需要元数据。不同封闭类型即使共享了生成代码，也各自保留静态字段。
@@ -421,6 +425,8 @@ Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation`，Linux 
 `HandleSlots` 验证 `GCHandle` 的值比较、`DependentHandle` 的属性、失效检查、命名和匿名线程数据槽，以及不变文化的可选日历。这些操作使用 CoreLib 的方法体，句柄分配和弱引用访问由运行库负责。
 
 运行库仍使用弱目标和受 GC 跟踪的关联对象。如果关联对象反向引用了目标，可能延长二者的生命周期。这项回归覆盖显式清空和释放，没有验证循环引用下的回收。
+
+原生异步操作可以通过 `UnmanagedCallersOnly` 回调完成任务。当提交方法导出状态对象的 `GCHandle`，把回调地址传给 P/Invoke，并返回从同一对象取得的任务时，调度器会等待外部完成信号。回调接管、释放句柄和任务完成都能结束这次登记。[ThreadCallbacks](../evaluation/ThreadCallbacks/NativePromises.cs) 用 `--promises` 检查成功、失败和取消，用 `--empty` 检查没有唤醒源的等待。通过全局变量预先登记回调、以任意整数传递地址或在其他方法中取得任务的情形仍需单独验证。
 
 ### 日历和日期格式
 
@@ -527,6 +533,8 @@ ILDiet 和转译器共用 [`UnsafeAccessor` 方法签名匹配规则](https://le
 `PoolCounters` 检查可移植线程池的工作线程数、待处理队列和已完成工作项。数值取自 WindAOT 自己的调度器。`Timer.ActiveCount` 统计已经启动的计时器，包括到期前的 `Task.Delay` 和取消计时器。重复设定到期时间只算一个计时器。
 
 ### 取消、等待和并行枚举
+
+`Task.Delay(TimeSpan, TimeProvider, CancellationToken)` 使用 CoreLib 的参数校验。自定义时钟通过 `ITimer` 安排到期回调。回调和取消可以在注册返回前发生，[ProviderDelay](../evaluation/TaskContracts/ProviderDelay.cs) 检查这些竞争与计时器释放。`Task.WaitAll` 和 `Task.WaitAny` 在等待超时或取消时撤销本次等待的登记，输入任务可以继续运行。
 
 `RegistrationInterfaces` 检查 `CancellationTokenRegistration` 的装箱和接口派发。装箱后调用 `IDisposable.Dispose()` 与直接调用使用同一个注册句柄。值相等性和哈希遵循句柄身份，类型查询可以在没有调用接口方法的情况下识别接口。
 

@@ -63,6 +63,51 @@ internal static class Program
         Console.WriteLine("arguments, cancellation order and completed inputs");
     }
 
+    private static void WaitAllTimeouts()
+    {
+        Task done = Task.CompletedTask;
+        var pending = new TaskCompletionSource<int>();
+        Argument(() => Task.WaitAll(null!, TimeSpan.FromMilliseconds(-2)), "timeout", true);
+        Argument(() => Task.WaitAll(null!, TimeSpan.Zero), "tasks", false);
+        Argument(() => Task.WaitAll([pending.Task, null!], TimeSpan.Zero), "tasks", false);
+        Argument(() => Task.WaitAll([done], TimeSpan.FromTicks((int.MaxValue + 1L) * 10000)), "timeout", true);
+        Check(Task.WaitAll([], TimeSpan.Zero));
+        Check(Task.WaitAll([done], TimeSpan.FromTicks(int.MaxValue * 10000L + 9999)));
+        Check(Task.WaitAll([done, done], TimeSpan.FromTicks(-19999)));
+        Check(!Task.WaitAll([pending.Task], TimeSpan.FromTicks(-9999)));
+
+        var error = new FormatException("wait-all");
+        var fault = Task.FromException(error);
+        var token = new CancellationToken(true);
+        var stopped = Task.FromCanceled(token);
+        Task[] mixed = [fault, pending.Task, stopped, fault];
+        Check(!Task.WaitAll(mixed, TimeSpan.Zero));
+        for (int i = 0; i < 4; ++i)
+            Check(!Task.WaitAll(mixed, TimeSpan.FromMilliseconds(2)));
+        pending.SetResult(3);
+        try
+        {
+            Task.WaitAll(mixed, TimeSpan.Zero);
+            throw new InvalidOperationException("Expected all failures");
+        }
+        catch (AggregateException ex)
+        {
+            Check(ex.InnerExceptions.Count == 3 && ReferenceEquals(ex.InnerExceptions[0], error)
+                && ex.InnerExceptions[1] is TaskCanceledException canceled && canceled.CancellationToken == token
+                && ReferenceEquals(ex.InnerExceptions[2], error));
+        }
+
+        var late = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task[] tasks = [done, late.Task, late.Task, Task.Delay(10)];
+        Check(!Task.WaitAll(tasks, TimeSpan.FromMilliseconds(2)));
+        var worker = new Thread(() => late.SetResult(7));
+        worker.Start();
+        Check(Task.WaitAll(tasks, TimeSpan.FromSeconds(5)));
+        worker.Join();
+        Check(late.Task.Result == 7 && Task.WaitAll(tasks, TimeSpan.Zero));
+        Check(Task.WaitAll([Task.Delay(5)], Timeout.InfiniteTimeSpan));
+    }
+
     private static void Waits()
     {
         var pending = new TaskCompletionSource<int>();
@@ -269,6 +314,7 @@ internal static class Program
         }
         CultureInfo.CurrentCulture = CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         Validate();
+        WaitAllTimeouts();
         Waits();
         Queue();
         Consumers();
