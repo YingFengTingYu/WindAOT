@@ -1722,7 +1722,7 @@ internal sealed partial class MethodCompiler
                     throw new NotSupportedException("Unsupported NumberFormatInfo constructor");
                 string value = Cast(Pop(), CppTypes.Of(nfiSignature.ParameterTypes[0]));
                 string check = DirectCall(invariant, new List<string> { value });
-                if (Comp.UseWindowsDateData && _method.DeclaringClass.FullName == "System.Globalization.DateTimeFormatInfo"
+                if (Comp.UseNamedDateData && _method.DeclaringClass.FullName == "System.Globalization.DateTimeFormatInfo"
                     && _method.Name == "get_DecimalSeparator"
                     && Comp.ReachManagedMethod(data, "get_CultureName", static ps => ps.Length == 0)
                         is { Signature.ReturnType.IsString: true } cultureName)

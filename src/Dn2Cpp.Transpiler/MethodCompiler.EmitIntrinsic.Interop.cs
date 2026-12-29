@@ -1890,7 +1890,7 @@ internal sealed partial class MethodCompiler
     {
         if (_c.ConstFoldedGetterValue(callee) is bool value)
         {
-            EmitFoldedBoolean(CoreIntrinsics.FoldCultureQuery(Method, callee.DeclaringClass.FullName, callee.Name, value, Comp.UseWindowsDateData));
+            EmitFoldedBoolean(CoreIntrinsics.FoldCultureQuery(Method, callee.DeclaringClass.FullName, callee.Name, value));
             return true;
         }
         return false;

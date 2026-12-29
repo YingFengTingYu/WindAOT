@@ -12,3 +12,5 @@ cmake --build build --target app --parallel 2
 仅需内置摘要操作时，工程不依赖 NativeAOT 包。用到完整 OpenSSL 接口或网络接口枚举时，CMake 会列出触发依赖的入口和静态库。本机 Linux x64、ARM64 的 glibc 构建会按 `windaot.json` 的框架版本，从 `NUGET_PACKAGES` 或默认 `~/.nuget/packages` 中查找 `Microsoft.NETCore.App.Runtime.NativeAOT.<rid>`，不会自动下载。
 
 交叉编译或使用其他缓存时，在配置命令中加 `-DDN2CPP_NATIVEAOT_PAL_DIR:PATH=/absolute/path/to/runtimes/<rid>/native`，选择与目标架构、系统 ABI 和框架版本匹配的目录。只指定 OpenSSL 归档仍可用 `-DDN2CPP_OPENSSL_PAL:FILEPATH=/absolute/path/to/libSystem.Security.Cryptography.Native.OpenSsl.a`。使用完整接口的目标还需要兼容的系统 OpenSSL 库。发布时请保留对应包的许可证和第三方声明。
+
+CoreLib 的命名区域日期路径可选用同一目录的 `libSystem.Globalization.Native.a`。CMake 会用目标链接器检查所需入口。缺少匹配的静态库或运行机器没有兼容 ICU 时，日期数据回退到不变文化。启用 `InvariantGlobalization` 后，这条路径不需要 ICU。

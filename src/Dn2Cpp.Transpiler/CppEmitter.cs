@@ -9258,6 +9258,20 @@ internal sealed partial class CppEmitter
             #define DN2CPP_WIN32_FASTCALL
             #endif
             """);
+        if (_c.NeedsCalendarIcuProbe || _c.PInvokeCalls.Any(_c.IsOptionalCalendarImport))
+        {
+            // One C++11 local static for the whole image. The Unix CoreLib
+            // settings initializer would terminate the process on a missing ICU.
+            sb.AppendLine("#if defined(DN2CPP_HAS_GLOBALIZATION_PAL)");
+            sb.AppendLine("extern \"C\" int32_t GlobalizationNative_LoadICU();");
+            sb.AppendLine("inline bool dn2cpp_calendar_icu_available() {");
+            sb.AppendLine("    static const bool available = GlobalizationNative_LoadICU() != 0;");
+            sb.AppendLine("    return available;");
+            sb.AppendLine("}");
+            sb.AppendLine("#else");
+            sb.AppendLine("inline bool dn2cpp_calendar_icu_available() { return false; }");
+            sb.AppendLine("#endif");
+        }
         if (_c.PInvokeCalls.Count == 0)
             return;
         // Dedupe by alias (one declaration per native symbol). Two P/Invoke methods
@@ -9273,12 +9287,33 @@ internal sealed partial class CppEmitter
             var pinv = m.PInvoke!;
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
-            decls[alias] = EmitPInvokeDecl(pinv, alias, ret, ps);
+            decls[alias] = _c.IsOptionalCalendarImport(m)
+                ? EmitCalendarImport(pinv, alias, ret, ps)
+                : EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             sb.AppendLine(kv.Value);
         sb.AppendLine();
+    }
+
+    private static string EmitCalendarImport(PInvokeInfo pinv, string alias, string ret, string[] parameters)
+    {
+        // A direct import must disappear at compile time when the target has
+        // no matching PAL. Calls outside the guarded date path must still fail
+        // explicitly and must never enter an uninitialized ICU dispatch table.
+        string raw = alias + "_pal";
+        string args = string.Join(", ", parameters.Select((_, i) => "arg" + i));
+        string signature = string.Join(", ", parameters.Select((p, i) => p + " arg" + i));
+        return "#if defined(DN2CPP_HAS_GLOBALIZATION_PAL)\n"
+            + EmitPInvokeDecl(pinv, raw, ret, parameters) + "\n"
+            + $"inline {ret} {alias}({signature}) {{\n"
+            + $"    if (dn2cpp_calendar_icu_available()) return {raw}({args});\n"
+            + "#else\n"
+            + $"inline {ret} {alias}({string.Join(", ", parameters)}) {{\n"
+            + "#endif\n"
+            + $"    dn2cpp_throw_platform_not_supported(\"{pinv.EntryPoint} requires the target globalization PAL and ICU\");\n"
+            + "}";
     }
 
     /// <summary>Open and close the part of generated.h whose declarations are hidden.

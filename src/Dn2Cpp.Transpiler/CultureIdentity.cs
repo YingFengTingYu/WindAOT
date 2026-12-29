@@ -11,28 +11,30 @@ internal static partial class CoreIntrinsics
     internal static readonly string[] CalendarImports =
         ["GetLocaleInfoEx", "ResolveLocaleName", "GetCalendarInfoEx", "EnumCalendarInfoExEx", "EnumTimeFormatsEx"];
 
-    // Only the locale data providers use the Windows NLS path. Parsing, casing,
-    // comparisons and the set of supported calendars keep their existing folds.
-    internal static bool FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback, bool windowsDateData)
+    // Only the locale data providers use the OS-specific date path. Parsing,
+    // casing and comparisons keep their existing folds.
+    internal static bool FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback)
     {
         // The SDK invariant switch is a target decision. In particular the
         // named-culture and CompareInfo exemptions below must not enable ICU.
-        if (caller.Module.Owner.InvariantGlobalization)
+        var compilation = caller.Module.Owner;
+        if (compilation.InvariantGlobalization)
             return fallback;
         if (owner == "System.Globalization.GlobalizationMode" && name == "get_Invariant"
             && IsCollationSpanMethod(caller, core: false))
             return false;
-        if (windowsDateData && owner == "System.Globalization.GlobalizationMode"
+        if (compilation.UseNamedDateData && owner == "System.Globalization.GlobalizationMode"
             && caller.Module.AssemblyName == "System.Private.CoreLib" && caller.Module == caller.DeclaringClass.Module)
         {
-            if (name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureInfo"
+            if (compilation.UseWindowsDateData && name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureInfo"
                 && caller.Name == "GetUserDefaultLocaleName") return false;
             if (name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureData"
-                && caller.Name is "GetCultureData" or "CreateCultureData" or "GetCalendar" or "DateSeparator" or "get_LongTimes"
+                && (caller.Name is "GetCultureData" or "CreateCultureData" or "GetCalendar" or "DateSeparator" or "get_LongTimes"
                     or "get_ShortTimes" or "get_FirstDayOfWeek" or "get_TimeSeparator"
-                    or "GetLocaleInfoCoreUserOverride" or "GetLocaleInfoCore")
+                    or "GetLocaleInfoCoreUserOverride" or "GetLocaleInfoCore"
+                    || compilation.UseLinuxDateData && caller.Name == "get_CalendarIds"))
                 return false;
-            if (name == "get_UseNls" && (caller.DeclaringClass.FullName, caller.Name) is
+            if (compilation.UseWindowsDateData && name == "get_UseNls" && (caller.DeclaringClass.FullName, caller.Name) is
                 ("System.Globalization.CultureData", "GetCultureData" or "InitCultureDataCore" or "get_ShouldUseUserOverrideNlsData"
                     or "GetTimeFormatsCore" or "GetLocaleInfoCore")
                 or ("System.Globalization.CalendarData", "LoadCalendarDataFromSystemCore"))
@@ -175,9 +177,9 @@ internal sealed partial class MethodCompiler
                     m => m.Module == owner.Module && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.Class == field.Type.Class);
                 string payload = Payload();
                 string result = DirectCall(data, new List<string>());
-                if (Comp.UseWindowsDateData && !dateFormat && _method.Name == "get_DateTimeFormat")
+                if (Comp.UseNamedDateData && !dateFormat && _method.Name == "get_DateTimeFormat")
                 {
-                    result = WindowsDateData(field.Type.Class, payload, result);
+                    result = NamedDateData(field.Type.Class, payload, result);
                 }
                 else Emit($"(void){payload};");
                 Push(StackKind.Ref, CppTypes.Of(field.Type), result);
@@ -221,11 +223,31 @@ internal sealed partial class MethodCompiler
         return false;
     }
 
-    private string WindowsDateData(ClassInfo data, string payload, string invariant)
+    private string NamedDateData(ClassInfo data, string payload, string invariant)
     {
-        var factory = Comp.ReachIntrinsicStaticMethod(data.FullName, "GetCultureData",
+        var factory = Comp.ReachIntrinsicStaticMethod(data.Module, "System.Globalization", "CultureData", "GetCultureData",
             m => m.Module == data.Module && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.Boolean }]
                 && m.Signature.ReturnType.Class == data);
+        string named = DirectCall(factory, ["name", "use"]);
+        if (Comp.UseLinuxDateData)
+        {
+            // GlobalizationMode.Settings can FailFast when ICU is absent on Unix.
+            // Probe the optional target PAL before entering any locale provider.
+            var ids = Comp.ReachManagedMethod(data, "get_CalendarIds", static ps => ps.Length == 0);
+            if (ids?.Signature.ReturnType is not { Kind: TypeKind.SZArray,
+                    Element: { Class.FullName: "System.Globalization.CalendarId" } element })
+                throw new NotSupportedException("Missing CoreLib CultureData.CalendarIds");
+            Comp.NeedsCalendarIcuProbe = true;
+            string calendars = DirectCall(ids, ["value"]);
+            string first = ArrayElemLoad(element, "ids", "0");
+            return $"([&]() -> {CppTypes.Of(factory.Signature.ReturnType)} {{ "
+                + $"auto* culture = {payload}; auto* name = dn2cpp_culture_name(culture); "
+                + $"if (!name->length || !dn2cpp_calendar_icu_available()) return {invariant}; "
+                + "bool use = dn2cpp_culture_use_user_override(culture); "
+                + $"if (auto* value = {named}) {{ auto* ids = {calendars}; "
+                + $"if (ids && ids->length > 0 && ({first}) == 1) return value; }} "
+                + $"return {invariant}; }}())";
+        }
         var getNumber = Comp.ReachIntrinsicStaticMethod(data.FullName, "GetLocaleInfoExInt",
             m => m.Module == data.Module && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.UInt32 }]
                 && m.Signature.ReturnType.Primitive == PrimitiveTypeCode.Int32);
@@ -235,7 +257,6 @@ internal sealed partial class MethodCompiler
         // LOCALE_ICALENDARTYPE, LOCALE_NOUSEROVERRIDE. Only Gregorian is
         // supported by the existing Calendar getter on this backend.
         string id = DirectCall(getNumber, ["name", "use ? 0x1009u : 0x80001009u"]);
-        string named = DirectCall(factory, ["name", "use"]);
         string disabled = DirectCall(forceInvariant, []);
         string exports = string.Join(" && ", CoreIntrinsics.CalendarImports
             .Select(symbol => $"dn2cpp_native_library_get_symbol(module, dn2cpp_string_from_chars(u\"{symbol}\", {symbol.Length}))"));

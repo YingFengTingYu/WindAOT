@@ -519,22 +519,28 @@ internal sealed partial class AssemblyDiet
                                     && m.ReturnType.MetadataType == MetadataType.String))
                                 MarkMethod(m);
                 }
-                if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win")
+                if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win" or "linux")
                     && method.DeclaringType.FullName == "System.Globalization.CultureInfo"
                     && method.Name == "get_DateTimeFormat"
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData
                     && method.Module.GetType("System.Globalization.GlobalizationMode") is { } mode)
                 {
+                    bool windows = _request.TargetOS != "linux";
+                    bool unix = !windows && method.Module.ModuleReferences.Any(r => r.Name == "libSystem.Globalization.Native");
                     foreach (var m in dateData.Methods)
-                        if (m.IsStatic && m.Name is "GetCultureData" or "GetLocaleInfoExInt" && m.Parameters.Count == 2
-                            && m.Parameters[0].ParameterType.MetadataType == MetadataType.String)
+                        if ((windows || unix) && m.IsStatic && (m.Name == "GetCultureData" || windows && m.Name == "GetLocaleInfoExInt")
+                            && m.Parameters.Count == 2 && m.Parameters[0].ParameterType.MetadataType == MetadataType.String
+                            || unix && !m.IsStatic && m.Name == "get_CalendarIds" && !m.HasParameters)
                             MarkMethod(m);
-                    foreach (var m in mode.Methods)
-                        if (m.IsStatic && m.Name == "get_InvariantNoLoad" && !m.HasParameters)
-                            MarkMethod(m);
-                    foreach (var m in method.DeclaringType.Methods)
-                        if (m.IsStatic && m.Name == "GetUserDefaultLocaleName" && !m.HasParameters)
-                            MarkMethod(m);
+                    if (windows)
+                    {
+                        foreach (var m in mode.Methods)
+                            if (m.IsStatic && m.Name == "get_InvariantNoLoad" && !m.HasParameters)
+                                MarkMethod(m);
+                        foreach (var m in method.DeclaringType.Methods)
+                            if (m.IsStatic && m.Name == "GetUserDefaultLocaleName" && !m.HasParameters)
+                                MarkMethod(m);
+                    }
                 }
             }
             if (method.IsPInvokeImpl)

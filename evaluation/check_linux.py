@@ -372,6 +372,10 @@ def probe(options, name, version, runtime):
             f"Unexpected export at {project}")
     if check_closure:
         check_activation(name, project)
+    if name == "UnixDateData":
+        imports = (project / "generated/linux-pal-imports.txt").read_text().splitlines()
+        require({"GlobalizationNative_LoadICU", "GlobalizationNative_EnumCalendarInfo",
+                 "GlobalizationNative_GetCalendars"}.issubset(imports), "Missing Unix calendar imports")
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"]
     if options.openssl_pal:
@@ -515,7 +519,7 @@ def main():
         "FieldHandles", "MethodLookupBinder", "DeclaredOverrides", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
-        "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
+        "UnixCrypto", "UnixDateData", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
         "HttpCallback", "UnixHttpCallback", "HttpLoopback", "VectorMasks", "VectorConversions", "X64LaneBits"), default=CASES)
     options = parser.parse_args()
     if options.portable_http and {"UnixHttpCallback", "HttpCallback"}.intersection(options.cases):

@@ -1,4 +1,6 @@
 using System.Reflection;
+using System.Reflection.Metadata.Ecma335;
+using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
@@ -20,6 +22,9 @@ internal sealed partial class Compilation
     internal bool InvariantGlobalization { get; }
     internal bool PredefinedCulturesOnly { get; }
     internal bool UseWindowsDateData => !InvariantGlobalization && _targetOS == "windows";
+    internal bool UseLinuxDateData { get; private set; }
+    internal bool UseNamedDateData => UseWindowsDateData || UseLinuxDateData;
+    internal bool NeedsCalendarIcuProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
     internal bool TargetsWindows => _targetOS == "windows";
     // Linux supplies System.Native socket and resolver imports. Windows
@@ -35,6 +40,16 @@ internal sealed partial class Compilation
             || module.AssemblyName != "System.Private.CoreLib" || module.Index == 0)
             return;
         var reader = module.Reader;
+        // A Windows CoreLib supplied to a cross export does not have the Unix
+        // calendar imports, even when the requested target OS is Linux.
+        if (TargetsLinux && !InvariantGlobalization)
+            for (int i = 1; i <= reader.GetTableRowCount(TableIndex.ModuleRef); ++i)
+                if (reader.StringComparer.Equals(reader.GetModuleReference(SRME.ModuleReferenceHandle(i)).Name,
+                        "libSystem.Globalization.Native"))
+                {
+                    UseLinuxDateData = true;
+                    break;
+                }
         foreach (var owner in reader.TypeDefinitions)
         {
             var type = reader.GetTypeDefinition(owner);

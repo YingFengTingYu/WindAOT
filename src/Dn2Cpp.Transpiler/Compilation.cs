@@ -7153,7 +7153,7 @@ internal sealed partial class Compilation
     /// so a program that only calls into libc needs no extra link flags at all (its
     /// self-contained binary is preserved).</summary>
     public IReadOnlyList<string> PInvokeLinkLibraries() =>
-        PInvokeCalls.Select(m => LinkLibToken(m.PInvoke!.ModuleName))
+        PInvokeCalls.Where(m => !IsOptionalCalendarImport(m)).Select(m => LinkLibToken(m.PInvoke!.ModuleName))
             .OfType<string>()
             .Distinct(StringComparer.Ordinal)
             .OrderBy(t => t, StringComparer.Ordinal)
@@ -7164,7 +7164,7 @@ internal sealed partial class Compilation
     /// linker manifest alone cannot name exports that the target platform omits
     /// but CoreCLR would resolve lazily only if their managed branch executes.</summary>
     public IReadOnlyList<string> PInvokeLinkSymbols() =>
-        PInvokeCalls.Select(m =>
+        PInvokeCalls.Where(m => !IsOptionalCalendarImport(m)).Select(m =>
             (Token: LinkLibToken(m.PInvoke!.ModuleName), m.PInvoke.EntryPoint))
             .Where(p => p.Token is not null)
             .Select(p => p.Token + "\t" + p.EntryPoint)
@@ -7175,20 +7175,39 @@ internal sealed partial class Compilation
     // Keep direct calls separate from lazy imports and [NativeImplementation]
     // replacements. The three interface functions occupy pal_interfaceaddresses
     // in System.Native, which defines no entry points in our own POSIX PAL.
-    internal IReadOnlyList<string> LinuxPalImports() =>
-        _targetOS != "linux" ? [] : PInvokeCalls.Select(m => m.PInvoke!)
-            .Where(p => p.ModuleName switch
-            {
-                "libSystem.Security.Cryptography.Native.OpenSsl" => p.EntryPoint.StartsWith("CryptoNative_", StringComparison.Ordinal)
-                    && p.EntryPoint.All(c => c == '_' || char.IsAsciiLetterOrDigit(c)),
-                "libSystem.Native" => p.EntryPoint is "SystemNative_GetNetworkInterfaces"
-                    or "SystemNative_EnumerateInterfaceAddresses" or "SystemNative_EnumerateGatewayAddressesForInterface",
-                _ => false,
-            })
-            .Select(p => p.EntryPoint)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(s => s, StringComparer.Ordinal)
-            .ToList();
+    internal IReadOnlyList<string> LinuxPalImports()
+    {
+        if (!TargetsLinux) return [];
+        var imports = PInvokeCalls.Where(m => IsOptionalCalendarImport(m) || RequiredImport(m.PInvoke!))
+            .Select(m => m.PInvoke!.EntryPoint);
+        if (NeedsCalendarIcuProbe || PInvokeCalls.Any(IsOptionalCalendarImport))
+            imports = imports.Append("GlobalizationNative_LoadICU");
+        return imports.Distinct(StringComparer.Ordinal).OrderBy(s => s, StringComparer.Ordinal).ToList();
+
+        static bool RequiredImport(PInvokeInfo p) => p.ModuleName switch
+        {
+            "libSystem.Security.Cryptography.Native.OpenSsl" => p.EntryPoint.StartsWith("CryptoNative_", StringComparison.Ordinal)
+                && p.EntryPoint.All(c => c == '_' || char.IsAsciiLetterOrDigit(c)),
+            "libSystem.Native" => p.EntryPoint is "SystemNative_GetNetworkInterfaces"
+                or "SystemNative_EnumerateInterfaceAddresses" or "SystemNative_EnumerateGatewayAddressesForInterface",
+            _ => false,
+        };
+    }
+
+    // Only CoreLib's Unix date-data PAL imports have a compiler-generated
+    // capability check. Explicit bindings and app-owned imports keep their ABI.
+    internal bool IsOptionalCalendarImport(MethodInfo method) =>
+        UseLinuxDateData && method.PInvoke is { ModuleName: "libSystem.Globalization.Native" } p
+        && p.RawEntryPoint is "GlobalizationNative_GetLocaleName" or "GlobalizationNative_GetLocaleInfoString"
+            or "GlobalizationNative_GetLocaleInfoInt" or "GlobalizationNative_GetLocaleTimeFormat"
+            or "GlobalizationNative_GetCalendars" or "GlobalizationNative_GetCalendarInfo"
+            or "GlobalizationNative_EnumCalendarInfo" or "GlobalizationNative_IsPredefinedLocale"
+        && CoreIntrinsics.PiAbsentGlobalizationNative.Matches(method)
+        && !_directPInvokes.Contains("*") && !ExplicitDirectPInvoke(p);
+
+    private bool ExplicitDirectPInvoke(PInvokeInfo pinv) =>
+        _directPInvokes.Contains(pinv.ModuleName)
+            || _directPInvokes.Contains(pinv.ModuleName + "!" + pinv.RawEntryPoint);
 
     /// <summary>Normalize a <c>[DllImport]</c> module name to a <c>-l</c> library token,
     /// or null for an always-linked platform library that needs no flag. Strips a
@@ -7258,14 +7277,15 @@ internal sealed partial class Compilation
     {
         if (method.PInvoke is not { } pinv)
             return false;
-        if (_directPInvokes.Contains(pinv.ModuleName)
-            || _directPInvokes.Contains(pinv.ModuleName + "!" + pinv.RawEntryPoint))
+        if (ExplicitDirectPInvoke(pinv))
             return true;
         // The wildcard picks static binding for imports a library can supply. No target
         // has a library behind CoreLib's QCall module, so only a selector naming it
         // lifts the refusal; admitting it here would put the module on the link line.
         if (_directPInvokes.Contains("*"))
             return !CoreIntrinsics.PiAbsentCoreClrQCall.Matches(method);
+        if (IsOptionalCalendarImport(method))
+            return true;
 
         // These imports bind to symbols supplied by the runtime or the target OS
         // itself. Keep only framework/shim declarations direct; an application or

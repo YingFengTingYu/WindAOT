@@ -146,6 +146,8 @@ Linux 导出工程按实际直接调用决定是否使用 NativeAOT 静态库。
 
 交叉编译或自定义缓存可用 `-DDN2CPP_NATIVEAOT_PAL_DIR:PATH=/absolute/path/to/runtimes/<rid>/native` 指定与目标 ABI 和框架版本一致的包目录。显式 `-DDN2CPP_OPENSSL_PAL:FILEPATH=/absolute/path/to/libSystem.Security.Cryptography.Native.OpenSsl.a` 优先。使用 `DN2CPP_RUNTIME_EXPORT` 时，预编译运行时必须选择同一 OpenSSL 实现和路径。发布时请保留对应包的许可证和第三方声明。
 
+Linux 的命名区域日期数据可选用同一目录中的 `libSystem.Globalization.Native.a`。CMake 会用目标链接器检查导出程序需要的符号，只有检查通过才为该应用启用日历接口。目标仍需安装兼容的 ICU。未找到匹配静态库时，CMake 会说明回退原因。此回退仅适用于编译器保护的 CoreLib 日期路径，应用显式声明的直接调用仍需满足链接要求。
+
 显式指定 `-DDN2CPP_RUNTIME_EXPORT=/path/to/dn2cpp-targets.cmake` 可以在多个工程间复用同一次构建的运行库。新导出记录目标系统、处理器、指针宽度、字节序，以及 `dn2cpp_core.h`、`dn2cpp_metadata.h` 和 `dn2cpp_cpu_features.h` 的摘要。CMake 配置阶段拒绝已知不匹配的组合，支持迁移源目录和切换 LF/CRLF。旧导出缺少构建时记录时，CMake 会检查能找到的头文件并给出警告。更新运行库后请同时重建静态库和导出文件。配置检查无法确认手工替换的二进制与记录一致。
 
 可运行 `python evaluation/check_runtime_export.py --out <新目录>` 验证导入检查。该测试只配置构建目录，实际链接与运行由各平台的回归用例覆盖。
@@ -522,7 +524,11 @@ Windows 可用 `CheckRuntime.ps1 -Cases ServiceProjection,ServiceConstructors,Se
 
 `CultureCalendars` 检查这些方法保留的 IL、格式提供程序返回的对象、可写格式与只读副本、闰日和跨年周数。日历目前使用公历。
 
-Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短日期、长日期、月份名称和用户覆盖设置。缺少所需 Windows 接口、指定不变模式、无法取得文化记录或默认使用非公历时沿用不变文化的日期数据。其他目标和未指定目标系统的导出也保留原有路径。ILDiet 和 C++ 后端使用同一目标系统设置。
+Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短日期、长日期、月份名称和用户覆盖设置。缺少所需 Windows 接口、指定不变模式、无法取得文化记录或默认使用非公历时沿用不变文化的日期数据。
+
+Linux 目标使用带有 Unix 日历导入的 CoreLib 时，首次读取命名区域日期数据前会检查目标全球化库和 ICU。两者可用时由 CoreLib 读取公历的日期和时间模式、月份名称、星期名称和周规则。缺少任一依赖或默认日历不受支持时使用不变文化的日期数据。启用 `InvariantGlobalization` 后不会因该路径链接全球化库。其他目标和未指定目标系统的导出保留原有路径。ILDiet 和 C++ 后端使用同一目标系统设置。
+
+`UnixDateData` 在多个线程上同步首次读取不同区域，比较装箱日期、格式化、解析和修改克隆后的结果。建议在系统 ICU 版本一致的环境中对照 CoreCLR 和 NativeAOT。
 
 `WindowsDateData` 将对照程序的 `System.Globalization.UseNls` 设为 `true`，验证相同数据源下的日期、解析和格式提供程序。系统默认 ICU 与 NLS 的模式和名称可能不同，尤其是长日期。
 
