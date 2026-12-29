@@ -98,10 +98,18 @@ function(windaot_check_deployment target)
     else()
         set(_script CheckElf.cmake)
     endif()
+    # A failed POST_BUILD can leave the linked image on disk. Ninja may
+    # otherwise reuse it when link options revert to the last successful ones.
+    set(_checked "${CMAKE_BINARY_DIR}/CMakeFiles/windaot-${target}-$<CONFIG>.verified")
+    add_custom_command(TARGET ${target} PRE_LINK
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "${_checked}"
+        VERBATIM)
     add_custom_command(TARGET ${target} POST_BUILD
+        BYPRODUCTS "${_checked}"
         COMMAND "${CMAKE_COMMAND}" "-DWINDAOT_IMAGE=$<TARGET_FILE:${target}>"
             "-DWINDAOT_READELF=${CMAKE_READELF}" "-DWINDAOT_DUMPBIN=${WINDAOT_DUMPBIN}"
             "-DWINDAOT_PLATFORM=${_platform}" "-DWINDAOT_CPU=${_arch}" "-DWINDAOT_ABI=${_abi}"
             "-DWINDAOT_MIN_OS=${WINDAOT_MIN_OS}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_script}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${_checked}"
         VERBATIM)
 endfunction()
