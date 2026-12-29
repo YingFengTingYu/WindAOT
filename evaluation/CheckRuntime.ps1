@@ -974,14 +974,14 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -eq 'MiddlewareDispatch') {
-        # A framework reference leaves the HTTP implementation outside the output directory.
+    if ($name -in 'MiddlewareDispatch','ServiceProjection') {
+        # With a framework reference these implementations live outside the output directory.
         $shared = @(dotnet --list-runtimes | ForEach-Object {
             if ($_ -match '^Microsoft\.AspNetCore\.App (11\.0\.\d+) \[(.+)\]$') {
                 [pscustomobject]@{ Version=[version]$Matches[1]; Path=(Join-Path $Matches[2] $Matches[1]) }
             }
         } | Sort-Object Version -Descending)
-        if (!$shared) { throw 'MiddlewareDispatch needs the ASP.NET Core 11.0 shared framework.' }
+        if (!$shared) { throw "$name needs the ASP.NET Core 11.0 shared framework." }
         $conversion += @('-r', $shared[0].Path)
     }
     if ($name -in 'BindingSignatures','PropertyAttributes','InterfaceVersions','MethodVersions','NullablePromises','ManagedWaits','ParallelBatch','ExecutionFlow','SchedulerContexts','HandleSlots','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing','CultureOrdering','IntegerFormats','FloatingFormats','FloatingSpanFormats','NumericFactories','WindowsStringOwnership','OpenAttributes','ReceiverLookups',

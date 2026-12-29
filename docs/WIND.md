@@ -449,6 +449,10 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 Windows 用 `CheckRuntime.ps1 -Cases ConstructorFlow,ServiceActivation,ServiceRequests,ParameterLookup,MiddlewareDispatch`，Linux x64 用 `check_linux.py --cases ConstructorFlow ServiceActivation ServiceRequests ParameterLookup MiddlewareDispatch`。其中 `ServiceActivation`、`ServiceRequests` 使用依赖注入包 11.0.1，`MiddlewareDispatch` 需要 ASP.NET Core 11.0。用例覆盖标注、作用域、带键服务、工厂、泛型请求和继承的中间件。Linux 额外检查请求对应的构造函数集合和参数特性的保留范围。两个接收动态类型的枚举调用仍会产生官方 NativeAOT 的 IL3050 警告。
 
+如果服务类型来自反射参数，`ServiceProjection` 检查带有 `DynamicallyAccessedMembers(PublicMethods)` 的类型参数、按名称查找和按位置读取参数。对 `GetMethods` 结果逐个比较 `MemberInfo.Name` 时，分析可以在 `String.Equals` 使用常量和 `Ordinal` 的相等分支缩小候选范围。其余分支继续保留可能的来源，合流时再取并集。指定签名的查找与仅有名称的歧义查找分别处理。
+
+Windows 可运行 `CheckRuntime.ps1 -Cases ServiceProjection`，Linux x64 可运行 `check_linux.py --cases ServiceProjection`。两者都需要 ASP.NET Core 11.0 共享框架。参数数组经过未知实例字段传递后仍可能失去来源，因此这里保留中间件绑定处的依赖分析。
+
 ### 泛型特性
 
 用开放泛型定义查询特性时，编译器保留匹配的封闭特性及实际调用的构造函数。匹配沿特性基类检查，不改变一般的 `Type.IsAssignableFrom`。`OpenAttributes` 检查 `IsDefined` 不执行构造、继承与歧义，以及通过 COM 描述特性调用静态接口实现。Windows x64 上 .NET 11.0.1 的 CoreCLR 返回 `Attribute[]`，NativeAOT 返回 `object[]`。两者返回相同的特性内容。`--typed` 另行验证 WindAOT 的数组类型与 CoreCLR 相同。

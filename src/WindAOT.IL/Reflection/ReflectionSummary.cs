@@ -2578,11 +2578,10 @@ internal sealed class SummaryInterpreter
             case ILOpCode.Ldnull:
                 Push(Known(NullTerm()));
                 break;
-            case ILOpCode.Ldc_i4_m1 or ILOpCode.Ldc_i4_0 or ILOpCode.Ldc_i4_1 or ILOpCode.Ldc_i4_2 or ILOpCode.Ldc_i4_3
-                or ILOpCode.Ldc_i4_4 or ILOpCode.Ldc_i4_5 or ILOpCode.Ldc_i4_6 or ILOpCode.Ldc_i4_7 or ILOpCode.Ldc_i4_8:
-                Push(IntValue((int)op - (int)ILOpCode.Ldc_i4_0));
+            case >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4:
+                Push(IntValue(ILDecoder.Int32Constant(insn)!.Value));
                 break;
-            case ILOpCode.Ldc_i4_s or ILOpCode.Ldc_i4 or ILOpCode.Ldc_i8:
+            case ILOpCode.Ldc_i8:
                 Push(IntValue(insn.Operand));
                 break;
             case ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8 or ILOpCode.Sizeof:
@@ -2729,6 +2728,15 @@ internal sealed class SummaryInterpreter
                 return Flow.Branched;
             case ILOpCode.Brtrue or ILOpCode.Brtrue_s or ILOpCode.Brfalse or ILOpCode.Brfalse_s:
                 Pop();
+                if (TryFilterMethod(i, out int filteredLocal, out var selected))
+                {
+                    int target = IndexOf((int)insn.Operand);
+                    bool onTrue = ILDecoder.CanonicalBranch(op) == ILOpCode.Brtrue;
+                    FlowTo(onTrue ? i + 1 : target);
+                    _locals[filteredLocal] = selected;
+                    FlowTo(onTrue ? target : i + 1);
+                    return Flow.Branched;
+                }
                 FlowTo(IndexOf((int)insn.Operand));
                 FlowTo(i + 1);
                 return Flow.Branched;
@@ -2808,6 +2816,65 @@ internal sealed class SummaryInterpreter
                 return Flow.Stop;
         }
         return Flow.Next;
+    }
+
+    // On the equality edge only, narrow the tested local, never the array or
+    // the GetMethods site. Other predecessors still contribute at a merge.
+    // Require a single basic block and an unaliased local throughout the test.
+    private bool TryFilterMethod(int i, out int local, out RValue selected)
+    {
+        local = -1;
+        selected = default;
+        if (i < 5) return false;
+        int start = _blockStart[_blockOf[i]];
+        Instruction Previous()
+        {
+            while (--i >= start && _code[i].OpCode == ILOpCode.Nop) { }
+            return i >= start ? _code[i] : default;
+        }
+
+        var comparison = Previous();
+        if (comparison.OpCode != ILOpCode.Call || ILDecoder.Int32Constant(Previous()) != (int)StringComparison.Ordinal
+            || _s.Call(comparison.Token) is not { Name: "Equals", HasThis: false,
+                Parameters: ["System.String", "System.String", "System.StringComparison"] }
+            || !_s.IsCoreCall(comparison.Token, "String"))
+            return false;
+
+        // Equals is symmetric. One operand must be a literal, the other the
+        // actual MemberInfo.Name of the same local that flows to the branch.
+        var second = Previous();
+        bool literalLast = second.OpCode == ILOpCode.Ldstr;
+        var getter = literalLast ? Previous() : second;
+        var receiver = Previous();
+        var literal = literalLast ? second : Previous();
+        if (literal.OpCode != ILOpCode.Ldstr || getter.OpCode != ILOpCode.Callvirt
+            || receiver.OpCode is not (ILOpCode.Ldloc or ILOpCode.Ldloc_s or >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3)
+            || _s.Call(getter.Token) is not { Name: "get_Name", HasThis: true, Parameters.Length: 0 }
+            || !_s.IsCoreCall(getter.Token, "MemberInfo", "System.Reflection"))
+            return false;
+
+        local = ILDecoder.LocalIndex(receiver)!.Value;
+        var value = LoadLocal(local);
+        if (!value.IsKnown) return false;
+        string name = _r.GetUserString(SRME.UserStringHandle(literal.Token & 0x00FFFFFF));
+        foreach (var id in value.Alternatives!)
+        {
+            // Never drop an unrecognized input at a join. A previous equality
+            // on the same element may already have excluded this edge.
+            if (Terms[id] is not { Kind: TermKind.Element, Children: [var list] } element || list < 0
+                || Terms[list] is not { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetMethods,
+                    Children: [var owner, var flags, var prior] } methods)
+                return false;
+            if (prior >= 0)
+            {
+                if (Terms[prior] is not { Kind: TermKind.Str } previous) return false;
+                if (!string.Equals(previous.Text, name, StringComparison.Ordinal)) continue;
+            }
+            var filtered = Term(TermKind.Enumeration, methods.Token, null, methods.Number,
+                [owner, flags, Term(TermKind.Str, 0, name)]);
+            selected = Join(selected, Known(Term(TermKind.Element, 0, null, element.Number, [filtered])));
+        }
+        return !selected.IsEmpty;
     }
 
     // The object a box makes. A box token that is a generic parameter or a class
@@ -4896,8 +4963,8 @@ internal sealed class ReflectionCoreContracts
     {
         var readers = modules.Where(m => m.IsAssembly).ToArray();
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
-        foreach (string name in new[] { "Object", "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
-                                       "Func`2", "ConcurrentDictionary`2", "Delegate", "MethodBase", "MethodInfo", "MethodInvoker", "PropertyInfo" })
+        foreach (string name in new[] { "Object", "String", "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
+                                       "Func`2", "ConcurrentDictionary`2", "Delegate", "MemberInfo", "MethodBase", "MethodInfo", "MethodInvoker", "PropertyInfo" })
         {
             var candidates = new List<(MetadataReader, TypeDefinitionHandle)>();
             foreach (var reader in readers)
@@ -4909,7 +4976,7 @@ internal sealed class ReflectionCoreContracts
                         {
                             "TaskScheduler" => "System.Threading.Tasks",
                             "ConcurrentDictionary`2" => "System.Collections.Concurrent",
-                            "MethodBase" or "MethodInfo" or "MethodInvoker" or "PropertyInfo" => "System.Reflection",
+                            "MemberInfo" or "MethodBase" or "MethodInfo" or "MethodInvoker" or "PropertyInfo" => "System.Reflection",
                             _ => "System",
                         }))
                         candidates.Add((reader, handle));

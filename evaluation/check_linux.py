@@ -104,6 +104,7 @@ PROBE_REFERENCES = {
     "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
     "ServiceActivation": DI,
     "ServiceRequests": DI,
+    "ServiceProjection": DI,
     "ParameterLookup": {"Microsoft.Extensions.DependencyInjection.Abstractions"},
     "ParameterOverrides": {"ParameterSource"},
     "MiddlewareDispatch": DI | {
@@ -115,6 +116,8 @@ PROBE_REFERENCES = {
         "Microsoft.Net.Http.Headers"},
 }
 SERVICE_CONSTRUCTORS = {
+    "ServiceProjection": {f"Item`1[{argument}]" for argument in (
+        "Named", "Inherited", "TruePath", "FalsePath", "First", "Second", "Reversed", "MixedCase", "Specific")},
     "ServiceRequests": {
         "Consumer`1[First]", "Item`1[First]", "Other`1[Second]", "Tag`1[Third]",
         "Item`1[Fourth]", "Tag`1[Fifth]", "Item`1[Sixth]", "Item`1[Seventh]",
@@ -153,7 +156,20 @@ def check_activation(name, project):
             constructed.add(owners[row["id"]])
     invoked = {owners[r["owner"]] for r in rows("members.tsv")
                if r["owner"] in owners and r["kind"] == "constructor" and r["invoke"] == "1"}
-    for label, actual in (("constructed", constructed), ("invokable", invoked)):
+    checks = {"constructed": constructed, "invokable": invoked}
+    if name == "ServiceProjection":
+        require({"Item`1[Cold]", "Item`1[Ignored]"} <= set(owners.values()), "Missing metadata controls")
+        # All selected arguments are reference types. Their shared body is
+        # reachable too, but does not identify another concrete service.
+        ctors = [r for r in rows("methods.tsv")
+                 if r["owner"] in owners and r["name"] == ".ctor" and r["reachable"] == "1"]
+        concrete = [r for r in ctors if r["canonical"] == "0"]
+        bodies = [r for r in ctors if r["canonical"] == "1"]
+        checks["reachable"] = {owners[r["owner"]] for r in concrete}
+        require(len(bodies) == 1 and bodies[0]["body"] == "1"
+                and all(r["sharedImpl"] == bodies[0]["id"] and r["body"] == "0" for r in concrete),
+                "Expected one shared implementation for the selected service constructors")
+    for label, actual in checks.items():
         require(actual == expected,
                 f"{name} {label} missing {sorted(expected - actual)}, extra {sorted(actual - expected)}")
 

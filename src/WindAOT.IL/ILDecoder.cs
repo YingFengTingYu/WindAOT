@@ -107,6 +107,13 @@ internal static class ILDecoder
         return null;
     }
 
+    internal static int? Int32Constant(Instruction insn) => insn.OpCode switch
+    {
+        >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4_8 => (int)insn.OpCode - (int)ILOpCode.Ldc_i4_0,
+        ILOpCode.Ldc_i4_s or ILOpCode.Ldc_i4 => (int)insn.Operand,
+        _ => null,
+    };
+
     public static bool IsStoreLocal(ILOpCode op) => op is ILOpCode.Stloc_0 or ILOpCode.Stloc_1 or ILOpCode.Stloc_2
         or ILOpCode.Stloc_3 or ILOpCode.Stloc_s or ILOpCode.Stloc;
 
