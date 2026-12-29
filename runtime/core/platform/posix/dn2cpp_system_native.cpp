@@ -1782,15 +1782,28 @@ void SystemNative_LowLevelMonitor_Signal_Release(void* monitor)
 // A wait is advisory: the managed caller re-reads *address after every return
 // and loops, so EAGAIN (the value already changed), EINTR and a stolen wake all
 // read as an ordinary wake and none is an error here.
+// Newer 32-bit Linux ABIs (notably RISC-V32) expose only the
+// time64 futex syscall. These two operations pass no timeout, so their
+// argument convention is identical; a timed wait would need the appropriate
+// native timespec representation rather than this simple alias.
+#if defined(SYS_futex)
+#define DN2CPP_FUTEX_SYSCALL SYS_futex
+#elif defined(SYS_futex_time64)
+#define DN2CPP_FUTEX_SYSCALL SYS_futex_time64
+#else
+#error Linux PAL requires a futex syscall number
+#endif
+
 void SystemNative_LowLevelFutex_WaitOnAddress(int32_t* address, int32_t comparand)
 {
-    ::syscall(SYS_futex, address, FUTEX_WAIT_PRIVATE, comparand, nullptr, nullptr, 0);
+    ::syscall(DN2CPP_FUTEX_SYSCALL, address, FUTEX_WAIT_PRIVATE, comparand, nullptr, nullptr, 0);
 }
 
 void SystemNative_LowLevelFutex_WakeByAddressSingle(int32_t* address)
 {
-    ::syscall(SYS_futex, address, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
+    ::syscall(DN2CPP_FUTEX_SYSCALL, address, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
 }
+#undef DN2CPP_FUTEX_SYSCALL
 #endif // __linux__
 
 } // extern "C"

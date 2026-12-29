@@ -51,6 +51,9 @@
 #elif defined(__riscv) && __riscv_xlen == 64
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_RISCV64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv64"
+#elif defined(__riscv) && __riscv_xlen == 32
+// .NET 11 has no RISC-V32 Architecture enum member. Retain the RID.
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv32"
 #endif
 
 // .NET has no value for big-endian PPC64. An unmapped value keeps the
