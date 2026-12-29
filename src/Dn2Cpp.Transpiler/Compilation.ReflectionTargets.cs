@@ -1708,7 +1708,7 @@ internal sealed partial class Compilation
                         SelectTemplateMember(e, lookup, ReflectionAccessor.None, construct: true, -1, app);
                 if (ctors.Unknown is not null)
                     RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.Execution,
-                        "ConstructorInfo comes from " + ctors.Unknown + " — no constructor retained", null, null, ".ctor");
+                        "ConstructorInfo comes from " + ctors.Unknown + UnknownBodySuffix(ctors), null, null, ".ctor");
                 return;
             }
             case ReflectionOp.GetUninitializedObject:
@@ -4931,6 +4931,56 @@ internal sealed partial class Compilation
         return result;
     }
 
+    // GetMemberWithSameMetadataDefinitionAs searches declared rows on the receiver
+    // and its bases. Match the original MethodDef, since substitution can make
+    // distinct overloads look identical on a closed type.
+    private void ResolveMappedMember(ReflectionApplication app, RResolved receivers, RResolved sources, RResolved result)
+    {
+        result.Unknown = sources.Unknown;
+        foreach (var item in sources.Items)
+        {
+            var source = item.Metadata ?? item;
+            if (source.Kind == REntityKind.Null)
+                continue;
+            if (source.Method is not { Name: ".ctor", IsStatic: false } ctor || ctor.Handle.IsNil)
+            {
+                result.Unknown ??= "the result of System.Type::GetMemberWithSameMetadataDefinitionAs";
+                continue;
+            }
+            var definition = ctor.DeclaringClass;
+            var module = definition.Module;
+            var handle = definition.Handle;
+            foreach (var receiver in ClassesOf(receivers))
+                foreach (var level in BaseChain(receiver))
+                    if (level.Module == module && level.Handle == handle)
+                    {
+                        Add(level);
+                        break;
+                    }
+            if (OwnerUnknown(receivers) is not null)
+            {
+                // A helper accepting Type can use a cached definition. Follow
+                // only concrete instantiations already formed by the program,
+                // including ones discovered later in the reachability fixpoint.
+                if (definition.GenericArity == 0)
+                    Add(definition);
+                else
+                {
+                    NoteGrowingSelection(app, module.Index, SRME.GetToken(handle));
+                    foreach (var instance in InstancesFor(module, handle).Values.ToList())
+                        Add(instance);
+                }
+            }
+
+            void Add(ClassInfo cls)
+            {
+                if (!ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls)
+                    && MethodOf(cls, ctor.Handle) is { } mapped)
+                    result.Add(new REntity { Kind = REntityKind.Method, Method = mapped, Owner = cls });
+            }
+        }
+    }
+
     private RResolved Child(ReflectionApplication app, RTerm t, int slot) =>
         slot < t.Children.Length && t.Children[slot] >= 0 ? Resolve(app, app.Summary.ValueOf(t.Children[slot])) : RResolved.Empty;
 
@@ -5200,6 +5250,9 @@ internal sealed partial class Compilation
             }
             case TermKind.Set:
                 result.Merge(Resolve(app, app.Summary.ValueOf(id)));
+                break;
+            case TermKind.MappedMember:
+                ResolveMappedMember(app, Child(app, t, 0), Child(app, t, 1), result);
                 break;
             case TermKind.ScopedField:
                 result.Merge(ResolveScopedField(Child(app, t, 0), Child(app, t, 1)));

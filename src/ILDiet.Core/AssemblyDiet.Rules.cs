@@ -758,6 +758,11 @@ internal sealed partial class AssemblyDiet
                 else result.Unknown = true;
                 break;
             }
+            case TermKind.MappedMember:
+                // A member projected to another instantiation keeps its original
+                // definition token. Let its consumer decide if the body is needed.
+                result.Add(Child(1));
+                break;
             case TermKind.ScopedField:
                 // The closed owner changes the substituted type, not the retained FieldDef.
                 result.Add(Child(0));

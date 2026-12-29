@@ -124,6 +124,8 @@ internal enum TermKind : byte
     FieldArray,
     /// <summary>GetFieldFromHandle with a field handle (child 0) and declaring type (child 1).</summary>
     ScopedField,
+    /// <summary>GetMemberWithSameMetadataDefinitionAs: child 0 the receiver, child 1 the source member.</summary>
+    MappedMember,
 }
 
 /// <summary>Why a value is not known.</summary>
@@ -617,8 +619,9 @@ internal sealed class SummaryRenderer
             case TermKind.Set:
                 Value(text, _summary.ValueOf(id), depth, flags);
                 break;
+            case TermKind.MappedMember:
             case TermKind.ScopedField:
-                text.Append("scoped-field(");
+                text.Append(t.Kind == TermKind.MappedMember ? "mapped-member(" : "scoped-field(");
                 Child(text, c[0], d);
                 text.Append(", ");
                 Child(text, c[1], d);
@@ -3305,6 +3308,8 @@ internal sealed class SummaryInterpreter
                 }
                 return TypeOfObject(target, token, ReceiverTypeToken(at));
             }
+            case ReflectionOp.GetMemberWithSameMetadataDefinitionAs:
+                return Known(Term(TermKind.MappedMember, 0, null, 0, new[] { Child(target), Child(Op(0)) }));
             case ReflectionOp.ScopedFieldFromHandle:
                 return Known(Term(TermKind.ScopedField, 0, null, 0, new[] { Child(target), Child(Op(1)) }));
             case ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle or ReflectionOp.TypeInfoView

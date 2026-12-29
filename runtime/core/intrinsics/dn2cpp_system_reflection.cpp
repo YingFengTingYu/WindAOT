@@ -11483,8 +11483,8 @@ Dn2CppObject* dn2cpp_type_get_member_same_metadata(Dn2CppType* t, Dn2CppObject* 
     dn2cpp_type_require(t);
     if (member == nullptr)
         dn2cpp_throw_argument_null_param("member");
-    // A query path: the answer is a member OF `t`, so its reflected type is `t`
-    // whatever base-chain level the row was found at, as on .NET.
+    // A constructor found while walking the base chain is a declared member
+    // of that base type. Constructors are never inherited by the receiver.
     if (dn2cpp_is_methodref_header(member->type))
     {
         Dn2CppMetadataHandle<Dn2CppMethodInfo> m = reinterpret_cast<Dn2CppMethodRef*>(member)->method;
@@ -11495,19 +11495,33 @@ Dn2CppObject* dn2cpp_type_get_member_same_metadata(Dn2CppType* t, Dn2CppObject* 
             ? memberRow->declaringType->reflection().assemblyName : nullptr;
         for (const Dn2CppTypeInfo* ti = t->typeInfo; ti != nullptr; ti = dn2cpp_reflection_base(ti))
         {
-            dn2cpp_require_metadata(ti);
-            if (constructor)
-                dn2cpp_require_metadata(ti, Dn2CppMetadataRows::Constructors);
-            const auto reflection = rankedConstructor ? dn2cpp_constructor_metadata(ti) : ti->reflection();
-            for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
+            // Constructor rows have their own retention policy. Mapping a
+            // constructor from a generic definition to a constructed type
+            // needs no ordinary member table, and vice versa.
+            if (!constructor)
             {
-                const auto mi = *rows;
-                if (mi == m || dn2cpp_same_metadata_def(
-                        mi->metadataToken, reflection.assemblyName, memberRow->metadataToken, assembly))
-                    return reinterpret_cast<Dn2CppObject*>(
-                        mi->genericParamCount > 0 ? dn2cpp_make_methodref_defview(mi, t->typeInfo)
-                            : dn2cpp_make_methodref(mi, t->typeInfo));
+                dn2cpp_require_metadata(ti);
+                const auto reflection = ti->reflection();
+                for (auto rows = reflection.methods.scan(reflection.methodCount); rows; ++rows)
+                {
+                    const auto mi = *rows;
+                    if (mi == m || dn2cpp_same_metadata_def(
+                            mi->metadataToken, reflection.assemblyName, memberRow->metadataToken, assembly))
+                        return reinterpret_cast<Dn2CppObject*>(
+                            mi->genericParamCount > 0 ? dn2cpp_make_methodref_defview(mi, t->typeInfo)
+                                : dn2cpp_make_methodref(mi, t->typeInfo));
+                }
+                continue;
             }
+            // A MethodDef belongs to one TypeDef. A different, known
+            // definition cannot be the answer even if all its constructor
+            // rows were trimmed. Keep walking for a matching base definition.
+            if (!rankedConstructor && dn2cpp_recorded_type_definition(dn2cpp_metadata_type_definition(ti))
+                && dn2cpp_recorded_type_definition(dn2cpp_metadata_type_definition(memberRow->declaringType))
+                && !dn2cpp_same_type_metadata_definition(ti, memberRow->declaringType))
+                continue;
+            dn2cpp_require_metadata(ti, Dn2CppMetadataRows::Constructors);
+            const auto reflection = rankedConstructor ? dn2cpp_constructor_metadata(ti) : ti->reflection();
             for (auto rows = reflection.ctors.scan(reflection.ctorCount); rows; ++rows)
             {
                 const auto ci = *rows;
@@ -11519,7 +11533,7 @@ Dn2CppObject* dn2cpp_type_get_member_same_metadata(Dn2CppType* t, Dn2CppObject* 
                         memberRow->metadataToken, assembly);
                 if (ci == m || same)
                     return reinterpret_cast<Dn2CppObject*>(
-                        dn2cpp_make_methodref(ci, t->typeInfo));
+                        dn2cpp_make_methodref(ci, ti));
             }
         }
     }
