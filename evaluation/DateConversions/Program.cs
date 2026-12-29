@@ -27,9 +27,28 @@ static class Program
             Check(ConvertDate(date, route, provider) == expected, "conversion " + route);
     }
 
+    static void CheckLazyFormat(object date, string name)
+    {
+        // The first conversion must see the same calendar as a later call,
+        // even on a target with no native calendar service.
+        for (int route = 0; route < 5; ++route)
+        {
+            var fresh = new CultureInfo(name, false);
+            string? first = ConvertDate(date, route, fresh);
+            var format = fresh.DateTimeFormat;
+            Check(first == ConvertDate(date, route, fresh), "reading DateTimeFormat changed conversion");
+            Check(first == ((DateTime)date).ToString(format), "inconsistent calendar");
+            format.ShortDatePattern = "dd'!'MM'!'yyyy";
+            Check(ConvertDate(date, route, fresh) == ((DateTime)date).ToString(format), "modified calendar");
+        }
+    }
+
     static void Main()
     {
         object date = Box();
+        CheckLazyFormat(date, "en-US");
+        CheckLazyFormat(date, "fr-FR");
+        CheckLazyFormat(date, "zh-CN");
         var culture = new CultureInfo("fr-FR", false);
         var format = culture.DateTimeFormat;
         format.ShortDatePattern = "yyyy/MM/dd";

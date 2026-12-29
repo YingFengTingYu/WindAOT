@@ -13,7 +13,8 @@ internal static partial class CoreIntrinsics
 
     // Only the locale data providers use the OS-specific date path. Parsing,
     // casing and comparisons keep their existing folds.
-    internal static bool FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback)
+    // A null result keeps both CoreLib branches for the optional Windows NLS probe.
+    internal static bool? FoldCultureQuery(MethodInfo caller, string owner, string name, bool fallback)
     {
         // The SDK invariant switch is a target decision. In particular the
         // named-culture and CompareInfo exemptions below must not enable ICU.
@@ -28,20 +29,29 @@ internal static partial class CoreIntrinsics
         {
             if (compilation.UseWindowsDateData && name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureInfo"
                 && caller.Name == "GetUserDefaultLocaleName") return false;
-            if (compilation.UseLinuxDateData && name == "get_Invariant" && caller.Name == "get_OptionalCalendars"
-                && IsCultureIdentityBody(caller)) return false;
+            // DefaultCalendar queries the OS even for CultureData.Invariant.
+            // Keep its original Gregorian branch when the old system lacks NLS.
+            if (name == "get_Invariant" && (caller.Name == "get_OptionalCalendars" && IsCultureIdentityBody(caller)
+                || caller.Name == "get_DefaultCalendar" && caller.DeclaringClass.FullName == "System.Globalization.CultureData"
+                    && IsDateTimeFormatInfoCalendarDecodedSignature(caller.Signature, caller.Module)))
+                return compilation.UseWindowsDateData ? null : false;
+            // Two-digit date parsing uses the selected calendar's OS cutoff.
+            // Invariant.iTwoDigitYearMax is expressed in Gregorian years.
+            if (compilation.UseWindowsDateData && name == "get_Invariant"
+                && caller.DeclaringClass.FullName == "System.Globalization.CalendarData"
+                && caller.Name == "GetTwoDigitYearMax" && caller.Signature.Header.RawValue == 0
+                && caller.Signature.ParameterTypes is [{ Class: { FullName: "System.Globalization.CalendarId" } id }]
+                && id.Module == caller.Module && caller.Signature.ReturnType.Primitive == PrimitiveTypeCode.Int32)
+                return null;
             if (name == "get_Invariant" && caller.DeclaringClass.FullName == "System.Globalization.CultureData"
                 && (caller.Name is "GetCultureData" or "CreateCultureData" or "GetCalendar" or "DateSeparator" or "get_LongTimes"
                     or "get_ShortTimes" or "get_FirstDayOfWeek" or "get_TimeSeparator"
-                    or "GetLocaleInfoCoreUserOverride" or "GetLocaleInfoCore"
-                    || compilation.UseLinuxDateData && (caller.Name == "get_CalendarIds"
-                        || caller.Name == "get_DefaultCalendar"
-                            && IsDateTimeFormatInfoCalendarDecodedSignature(caller.Signature, caller.Module))))
+                    or "GetLocaleInfoCoreUserOverride" or "GetLocaleInfoCore" or "get_CalendarIds"))
                 return false;
             if (compilation.UseWindowsDateData && name == "get_UseNls" && (caller.DeclaringClass.FullName, caller.Name) is
                 ("System.Globalization.CultureData", "GetCultureData" or "InitCultureDataCore" or "get_ShouldUseUserOverrideNlsData"
                     or "GetTimeFormatsCore" or "GetLocaleInfoCore")
-                or ("System.Globalization.CalendarData", "LoadCalendarDataFromSystemCore"))
+                or ("System.Globalization.CalendarData", "LoadCalendarDataFromSystemCore" or "GetCalendarsCore"))
                 return true;
         }
         return name == "get_Invariant" && owner == "System.Globalization.GlobalizationMode"
@@ -182,8 +192,7 @@ internal sealed partial class MethodCompiler
                     m => m.Module == owner.Module && m.Signature.ParameterTypes.Length == 0 && m.Signature.ReturnType.Class == field.Type.Class);
                 string payload = Payload();
                 string result = DirectCall(data, new List<string>());
-                if (!dateFormat && (Comp.UseNamedDateData && _method.Name == "get_DateTimeFormat"
-                    || Comp.UseLinuxDateData && CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(_method.Name)))
+                if (!dateFormat && Comp.UseNamedDateData)
                 {
                     result = NamedDateData(field.Type.Class, payload, result);
                 }
@@ -250,22 +259,17 @@ internal sealed partial class MethodCompiler
                 + $"if (auto* value = {named}) return value; "
                 + $"return {invariant}; }}())";
         }
-        var getNumber = Comp.ReachIntrinsicStaticMethod(data.FullName, "GetLocaleInfoExInt",
-            m => m.Module == data.Module && m.Signature.ParameterTypes is [{ IsString: true }, { Primitive: PrimitiveTypeCode.UInt32 }]
-                && m.Signature.ReturnType.Primitive == PrimitiveTypeCode.Int32);
         var forceInvariant = Comp.ReachIntrinsicStaticMethod("System.Globalization.GlobalizationMode", "get_InvariantNoLoad",
             m => m.Module == data.Module && m.Signature.ParameterTypes.Length == 0
                 && m.Signature.ReturnType.Primitive == PrimitiveTypeCode.Boolean);
-        // LOCALE_ICALENDARTYPE, LOCALE_NOUSEROVERRIDE. Only Gregorian is
-        // supported by the existing Calendar getter on this backend.
-        string id = DirectCall(getNumber, ["name", "use ? 0x1009u : 0x80001009u"]);
+        // NlsGetLocaleInfo and NlsGetCalendars apply the override flag from this same CultureData.
         string disabled = DirectCall(forceInvariant, []);
         Comp.NeedsCalendarNlsProbe = true;
         return $"([&]() -> {CppTypes.Of(factory.Signature.ReturnType)} {{ "
             + $"auto* culture = {payload}; auto* name = dn2cpp_culture_name(culture); "
             + $"if (!name->length || {disabled} || !dn2cpp_calendar_nls_available()) return {invariant}; "
             + "bool use = dn2cpp_culture_use_user_override(culture); "
-            + $"if ({id} == 1) {{ if (auto* value = {named}) return value; }} "
+            + $"if (auto* value = {named}) return value; "
             + $"return {invariant}; }}())";
     }
 

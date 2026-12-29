@@ -1890,7 +1890,13 @@ internal sealed partial class MethodCompiler
     {
         if (_c.ConstFoldedGetterValue(callee) is bool value)
         {
-            EmitFoldedBoolean(CoreIntrinsics.FoldCultureQuery(Method, callee.DeclaringClass.FullName, callee.Name, value));
+            if (CoreIntrinsics.FoldCultureQuery(Method, callee.DeclaringClass.FullName, callee.Name, value) is bool folded)
+                EmitFoldedBoolean(folded);
+            else
+            {
+                _c.NeedsCalendarNlsProbe = true;
+                Push(StackKind.I4, "int32_t", "!dn2cpp_calendar_nls_available()");
+            }
             return true;
         }
         return false;

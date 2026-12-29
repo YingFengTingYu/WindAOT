@@ -524,7 +524,7 @@ Windows 可用 `CheckRuntime.ps1 -Cases ServiceProjection,ServiceConstructors,Se
 
 `CultureCalendars` 检查这些方法保留的 IL、格式提供程序返回的对象、可写格式与只读副本、闰日和跨年周数。
 
-Windows 目标通过 CoreLib 的 NLS 路径读取公历日期数据，包括短日期、长日期、月份名称和用户覆盖设置。缺少所需 Windows 接口、指定不变模式、无法取得文化记录或默认使用非公历时沿用不变文化的日期数据。
+Windows 目标通过 CoreLib 的 NLS 路径读取区域的默认日历、可选日历、日期模式、月份名称和用户覆盖设置。解析两位年份时，会查询所选日历的年份上限。启用不变模式、缺少可选日历接口或无法取得文化记录时，日期格式使用不变文化的数据。日历接口的可用性检查不保证程序能在缺少其他系统导入的旧版 Windows 上启动。
 
 Linux 目标使用带有 Unix 日历导入的 CoreLib 时，首次读取命名区域日期数据前会检查目标全球化库和 ICU。两者可用时，CoreLib 根据区域的日历列表选择默认日历，读取日期和时间模式、月份名称、星期名称和周规则。缺少任一依赖时使用不变文化的日期数据。启用 `InvariantGlobalization` 后不会因该路径链接全球化库。其他目标和未指定目标系统的导出保留原有路径。ILDiet 和 C++ 后端使用同一目标系统设置。
 
@@ -532,7 +532,7 @@ Linux 目标使用带有 Unix 日历导入的 CoreLib 时，首次读取命名�
 
 `UnixDateData` 在多个线程上同步首次读取不同区域，比较装箱日期、格式化、解析和修改克隆后的结果。建议在系统 ICU 版本一致的环境中对照 CoreCLR 和 NativeAOT。
 
-`WindowsDateData` 将对照程序的 `System.Globalization.UseNls` 设为 `true`，验证相同数据源下的日期、解析和格式提供程序。系统默认 ICU 与 NLS 的模式和名称可能不同，尤其是长日期。
+`WindowsDateData` 和 `WindowsCalendars` 将对照程序的 `System.Globalization.UseNls` 设为 `true`，验证相同数据源下的日期、解析和格式提供程序。后者还比较用户覆盖设置、日历对象的只读状态、可选日历列表和日期往返结果。系统默认 ICU 与 NLS 的模式和名称可能不同，尤其是长日期。
 
 `DateTime.ToString`、长短日期和时间字符串、`GetDateTimeFormats` 以及向 `Span<char>` 和 `Span<byte>` 写入的 `TryFormat` 重载复用 CoreLib 格式化方法。`DateFormatProviders` 覆盖直接调用、受泛型约束的接口调用、委托、多字节文本、缓冲区不足和非法格式。
 
@@ -540,7 +540,7 @@ Linux 目标使用带有 Unix 日历导入的 CoreLib 时，首次读取命名�
 
 装箱后的 `DateTime` 通过 `Object.ToString()` 读取调用时的 `CurrentCulture`。编译器同时看到日期装箱和文本调用后，会保留 CoreLib 的日期格式化方法。文本调用包括 `String.Concat`、`String.Join` 和 `StringBuilder` 在原生代码中调用对象的 `ToString()`。`ConcatBoxes` 单独验证只有 `String.Concat(object)` 时的依赖。`BoxedDates` 验证同一对象在更换区域前后的输出，以及接口调用、复合格式、对象转换和两种字符编码的缓冲区写入。
 
-`Convert.ToString`、`Convert.ChangeType` 的字符串目标及 `IConvertible.ToType` 通过日期格式器读取当前区域、修改后的 `DateTimeFormatInfo` 和自定义提供程序。没有系统日历数据源且没有托管格式对象时，命名区域仍可使用内置转换表。`DateConversions` 检查格式替换、提供程序调用次数和异常身份。`DateChangeReach` 单独验证仅调用 `ChangeType` 时的依赖。
+`Convert.ToString`、`Convert.ChangeType` 的字符串目标及 `IConvertible.ToType` 和 `DateTime.ToString` 共用 CoreLib 的日期格式器。缺少系统日历数据源时，默认日期格式回退到不变文化，显式修改的格式和自定义提供程序仍然生效。`DateConversions` 检查读取 `DateTimeFormat` 前后结果是否一致、格式替换、提供程序调用次数和异常身份。`DateChangeReach` 单独验证仅调用 `ChangeType` 时的依赖。
 
 `ConvertObject` 对照两种 `ChangeType` 重载的对象身份与无效转换。对已经装箱的可转换值，目标为 `object` 时返回原对象。直接调用内置值类型的 `IConvertible.ToType` 可能再次装箱。
 

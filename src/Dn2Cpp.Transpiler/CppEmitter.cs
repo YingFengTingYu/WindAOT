@@ -3624,10 +3624,6 @@ internal sealed partial class CppEmitter
             };
             sb.AppendLine($"    {slot} = []({date.IntrinsicCppName} value, Dn2CppString* format, Dn2CppObject* provider) {{ return {text.Emittable.CppName}(&value, format, provider); }};");
         }
-        if (_c.NeedsCalendarIcuProbe)
-            sb.AppendLine("    dn2cpp_calendar_data_available = &dn2cpp_calendar_icu_available;");
-        else if (_c.NeedsCalendarNlsProbe)
-            sb.AppendLine("    dn2cpp_calendar_data_available = &dn2cpp_calendar_nls_available;");
         if (_c.DateToChars is { } chars)
             EmitDateSpanFormatter(chars, "chars", "Dn2CppItfCharSpan");
         if (_c.DateToBytes is { } bytes)

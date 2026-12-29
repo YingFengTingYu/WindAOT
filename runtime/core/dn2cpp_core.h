@@ -10682,7 +10682,6 @@ using Dn2CppDateToString = Dn2CppDateText<Dn2CppDateTime>;
 using Dn2CppDateToChars = int32_t (*)(Dn2CppDateTime, Dn2CppItfCharSpan, int32_t*, Dn2CppItfCharSpan, Dn2CppObject*);
 using Dn2CppDateToBytes = int32_t (*)(Dn2CppDateTime, Dn2CppItfByteSpan, int32_t*, Dn2CppItfCharSpan, Dn2CppObject*);
 extern Dn2CppDateToString dn2cpp_date_to_string;
-extern bool (*dn2cpp_calendar_data_available)();
 extern Dn2CppDateText<Dn2CppDateTimeOffset> dn2cpp_datetimeoffset_text;
 extern Dn2CppDateText<Dn2CppDateOnly> dn2cpp_dateonly_text;
 extern Dn2CppDateText<Dn2CppTimeOnly> dn2cpp_timeonly_text;

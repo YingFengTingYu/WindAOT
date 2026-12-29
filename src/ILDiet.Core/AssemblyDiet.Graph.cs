@@ -520,8 +520,7 @@ internal sealed partial class AssemblyDiet
                                 MarkMethod(m);
                 }
                 if (!_request.IsInvariant && _request.TargetOS is ("windows" or "win" or "linux")
-                    && (method.Name == "get_DateTimeFormat" || _request.TargetOS == "linux"
-                        && CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(method.Name))
+                    && (method.Name == "get_DateTimeFormat" || CoreIntrinsicTypeMaps.IsCultureCalendarGetterName(method.Name))
                     && IsCopiedCultureIdentityBody(method, method.DeclaringType.FullName)
                     && method.Module.GetType("System.Globalization.CultureData") is { } dateData
                     && method.Module.GetType("System.Globalization.GlobalizationMode") is { } mode)
@@ -533,11 +532,8 @@ internal sealed partial class AssemblyDiet
                     foreach (var m in dateData.Methods)
                         if ((windows || unix) && m.IsStatic && !m.HasGenericParameters && m.HasBody
                             && m.Parameters.Count == 2 && m.Parameters[0].ParameterType.MetadataType == MetadataType.String
-                            && (m.Name == "GetCultureData" && m.ReturnType == dateData
-                                && m.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean
-                                || windows && m.Name == "GetLocaleInfoExInt"
-                                && m.Parameters[1].ParameterType.MetadataType == MetadataType.UInt32
-                                && m.ReturnType.MetadataType == MetadataType.Int32))
+                            && m.Name == "GetCultureData" && m.ReturnType == dateData
+                            && m.Parameters[1].ParameterType.MetadataType == MetadataType.Boolean)
                             MarkMethod(m);
                     if (windows)
                     {
