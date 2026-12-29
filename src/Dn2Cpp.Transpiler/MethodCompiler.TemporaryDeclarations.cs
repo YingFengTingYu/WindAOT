@@ -144,7 +144,7 @@ internal sealed partial class MethodCompiler
         // awaiter, builder or any other class still ends the current window.
         return element is "void" or "Dn2CppObject" or "Dn2CppString" or "Dn2CppType" or "Dn2CppTypeInfo"
             or "Dn2CppArray" or "Dn2CppArrayN" or "Dn2CppArrayRef" or "Dn2CppArrayI4"
-            or "Dn2CppDelegate" or "Dn2CppTask" or "Dn2CppTaskAwaiter" or "Dn2CppConfiguredTaskAwaiter"
+            or "Dn2CppDelegate" or "Dn2CppTask" or "Dn2CppTaskAwaiter" or "Dn2CppValueTask" or "Dn2CppConfiguredTaskAwaiter"
             or "Dn2CppAsyncBuilder" or "Dn2CppStringBuilder" or "Dn2CppISB" || Scalar(element);
 
         static bool Scalar(ReadOnlySpan<char> type) => type is "bool" or "char" or "char16_t" or "float" or "double"

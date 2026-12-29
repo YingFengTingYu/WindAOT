@@ -4429,8 +4429,8 @@ internal sealed partial class CppEmitter
                         "int64_t p = (int64_t)dn2cpp_timespan_total(period, 10000LL); " +
                         "dn2cpp_timer_require_span(d, p); return dn2cpp_timer_change(o, d, p); }",
                     Compilation.IntrinsicInterfaceThunkKind.TimerDisposeAsync =>
-                        $"static Dn2CppTaskAwaiter {row.ThunkSym}(Dn2CppObject* o) " +
-                        "{ dn2cpp_timer_dispose(o); return Dn2CppTaskAwaiter{ nullptr }; }",
+                        $"static Dn2CppValueTask {row.ThunkSym}(Dn2CppObject* o) " +
+                        "{ dn2cpp_timer_dispose(o); return Dn2CppValueTask{}; }",
                     _ => throw new InvalidOperationException(
                         $"unknown intrinsic interface thunk kind {row.ThunkKind}"),
                 };

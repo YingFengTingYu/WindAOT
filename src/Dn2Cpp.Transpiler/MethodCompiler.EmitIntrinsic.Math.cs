@@ -1013,7 +1013,7 @@ internal sealed partial class MethodCompiler
                 string resultTi = TypeInfoExpr(resultType)
                     ?? throw new NotSupportedException(
                         $"{Method.DeclaringClass.FullName}.{Method.Name}: ValueTask<{resultType}> result has no emitted type-info");
-                return $"dn2cpp_valuetask_tostring((Dn2CppTaskAwaiter*)(&{tmp}), {resultTi})";
+                return $"dn2cpp_valuetask_tostring((Dn2CppValueTask*)(&{tmp}), {resultTi})";
             }
             // ValueType/Object.ToString on an intrinsic with no declaration depends only
             // on exact CLR identity. This also covers intrinsic reference types represented

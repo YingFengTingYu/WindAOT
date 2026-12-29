@@ -187,7 +187,7 @@ internal sealed partial class MethodCompiler
             ?? throw new InvalidOperationException(
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: {returnType} has no backing Task type");
         string task = StampTask("dn2cpp_asyncbuilder_task(&__ab)", backing, 0);
-        body.Exposed = returnType.Class!.IntrinsicCppName == "Dn2CppTask*" ? task : $"Dn2CppTaskAwaiter{{ {task} }}";
+        body.Exposed = returnType.Class!.IntrinsicCppName == "Dn2CppTask*" ? task : $"Dn2CppValueTask::from_builder({task})";
     }
 
     /// <summary>Whether a slot of this type keeps its value across a suspension. A byref

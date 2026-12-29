@@ -823,7 +823,7 @@ internal sealed partial class MethodCompiler
             {
                 var o = Pop();
                 Emit($"dn2cpp_timer_dispose((Dn2CppObject*)({o.Expr}));");
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter", "Dn2CppTaskAwaiter{ nullptr }");
+                Push(StackKind.Struct, "Dn2CppValueTask", "Dn2CppValueTask{}");
                 return true;
             }
             // ---- System.Threading.ThreadLocal<T> (per-instance, per-thread storage) ----

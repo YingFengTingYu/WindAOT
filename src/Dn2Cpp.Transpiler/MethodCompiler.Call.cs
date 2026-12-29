@@ -3557,7 +3557,7 @@ internal sealed partial class MethodCompiler
                 ?? throw new NotSupportedException(
                     $"{_method.DeclaringClass.FullName}.{_method.Name}: ValueTask<{resultType}> result has no emitted type-info");
             Push(StackKind.Ref, "Dn2CppString*",
-                $"dn2cpp_valuetask_tostring((Dn2CppTaskAwaiter*)({receiver.Expr}), {resultTi})");
+                $"dn2cpp_valuetask_tostring((Dn2CppValueTask*)({receiver.Expr}), {resultTi})");
             return;
         }
         // An adopted third-party task type (GDTask<T>, its builder, its
@@ -4662,7 +4662,7 @@ internal sealed partial class MethodCompiler
                         ?? throw new NotSupportedException(
                             $"{_method.DeclaringClass.FullName}.{_method.Name}: ValueTask<{resultType}> result has no emitted type-info");
                     Push(StackKind.Ref, "Dn2CppString*",
-                        $"dn2cpp_valuetask_tostring((Dn2CppTaskAwaiter*)({receiver.Expr}), {resultTi})");
+                        $"dn2cpp_valuetask_tostring((Dn2CppValueTask*)({receiver.Expr}), {resultTi})");
                     return true;
                 }
                 if (!_c.DeclaresIntrinsicToStringOverride(ivc))

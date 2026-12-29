@@ -132,7 +132,7 @@ static int32_t dn2cpp_task_next_id()
     return next.fetch_add(1, std::memory_order_relaxed);
 }
 
-static void dn2cpp_vts_arm(Dn2CppTask* t);
+static bool dn2cpp_vts_arm(Dn2CppTask* t);
 
 static std::mutex& g_task_mtx = dn2cpp_never_destroyed<std::mutex>();
 static Dn2CppWaitCondition& g_task_completed = dn2cpp_never_destroyed<Dn2CppWaitCondition>();
@@ -781,7 +781,7 @@ static Dn2CppString* dn2cpp_task_result_tostring(Dn2CppTask* task,
 
 // ValueTask<T>.ToString reads Result once IsCompletedSuccessfully holds, which consumes a
 // source-backed operation as it does on the CLR.
-Dn2CppString* dn2cpp_valuetask_tostring(Dn2CppTaskAwaiter* valueTask,
+Dn2CppString* dn2cpp_valuetask_tostring(Dn2CppValueTask* valueTask,
                                         const Dn2CppTypeInfo* resultType)
 {
     Dn2CppTask* task = dn2cpp_vtask(valueTask != nullptr ? valueTask->task : nullptr);
@@ -797,20 +797,7 @@ Dn2CppString* dn2cpp_valuetask_box_tostring(Dn2CppObject* valueTaskBox)
     const Dn2CppTypeInfo* resultType = valueTaskType != nullptr
         && valueTaskType->genericArgCount == 1 ? valueTaskType->genericArgs[0] : nullptr;
     return dn2cpp_valuetask_tostring(
-        reinterpret_cast<Dn2CppTaskAwaiter*>(valueTaskBox + 1), resultType);
-}
-
-// A source-backed task's completion signal: every continuation registration, blocking
-// wait and AsTask over it arms the bridge first (the bridge section, end of file).
-static void dn2cpp_vts_arm(Dn2CppTask* t);
-
-Dn2CppTask* dn2cpp_vtask_as_task(Dn2CppTask* task, const Dn2CppTypeInfo* type, bool cacheDefault)
-{
-    if (task == nullptr || task == &dn2cpp_task_default_completed)
-        return dn2cpp_task_stamp(dn2cpp_task_from_result(0, cacheDefault), type);
-    if (task->vtsBridge != nullptr)
-        dn2cpp_vts_arm(task);
-    return task;
+        reinterpret_cast<Dn2CppValueTask*>(valueTaskBox + 1), resultType);
 }
 
 Dn2CppTaskCompletionSource* dn2cpp_tcs_alloc(const Dn2CppTypeInfo* type,
@@ -4830,12 +4817,12 @@ void dn2cpp_cts_unregister(Dn2CppCancelReg* reg)
         g_cts_send_done.wait(lock);
 }
 
-Dn2CppTaskAwaiter dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg)
+Dn2CppValueTask dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg)
 {
-    if (reg == nullptr || dn2cpp_ctr_unregister(reg)) return {nullptr};
+    if (reg == nullptr || dn2cpp_ctr_unregister(reg)) return {};
     {
         std::lock_guard<std::mutex> lock(g_cts_mtx);
-        if (!dn2cpp_ctr_wait_required_locked(reg, true)) return {nullptr};
+        if (!dn2cpp_ctr_wait_required_locked(reg, true)) return {};
     }
     auto* waiter = static_cast<Dn2CppCancelWaiter*>(dn2cpp_alloc(sizeof(Dn2CppCancelWaiter)));
     auto* task = dn2cpp_task_alloc();
@@ -4847,11 +4834,11 @@ Dn2CppTaskAwaiter dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg)
         // Allocation was outside the lock. Recheck before linking so an
         // intervening callback exit cannot strand this waiter.
         std::lock_guard<std::mutex> lock(g_cts_mtx);
-        if (!dn2cpp_ctr_wait_required_locked(reg, true)) return {nullptr};
+        if (!dn2cpp_ctr_wait_required_locked(reg, true)) return {};
         dn2cpp_gc_store_ref(&waiter->next, reg->waiters);
         dn2cpp_gc_store_ref(&reg->waiters, waiter);
     }
-    return {task};
+    return {task, Dn2CppValueTask::Task};
 }
 
 Dn2CppCancelToken dn2cpp_ctr_token(Dn2CppCancelReg* reg)
@@ -8667,6 +8654,27 @@ struct Dn2CppVtsBridge
 };
 
 extern const Dn2CppType dn2cpp_vts_bridge_type_obj;
+
+// The bridge is private to each construction. Equality observes only the
+// original source and token and must never arm it or consume its result.
+bool Dn2CppValueTask::same_backing(Dn2CppValueTask other) const
+{
+    if (storage != other.storage) return false;
+    if (storage == Result) return true; // generic callers compare the results separately
+    if (storage == Task) return task == other.task;
+    auto* a = reinterpret_cast<Dn2CppVtsBridge*>(task->vtsBridge);
+    auto* b = reinterpret_cast<Dn2CppVtsBridge*>(other.task->vtsBridge);
+    return a->vts == b->vts && a->version == b->version;
+}
+
+// AsTask uses Task.FromResult for an inline value or a source that was
+// already successful. A pending source keeps the bridge's promise even if
+// it completes during registration. Query the status only once.
+bool Dn2CppValueTask::materialize_result() const
+{
+    return storage == Result || (storage == Source && dn2cpp_vts_arm(task));
+}
+
 static const Dn2CppTypeInfo dn2cpp_vts_bridge_type =
     dn2cpp_ti_with_typeobject({ "dn2cpp.ValueTaskSourceBridge", nullptr, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppVtsBridge), 0, 0, 0, 0, 0, nullptr }, &dn2cpp_vts_bridge_type_obj);
 const Dn2CppType dn2cpp_vts_bridge_type_obj = { { &dn2cpp_type_type }, &dn2cpp_vts_bridge_type };
@@ -8870,11 +8878,11 @@ static void dn2cpp_vts_continuation(Dn2CppObject* target, Dn2CppObject* /*state*
 }
 
 // Gives the task its completion signal; a no-op once armed or consumed.
-static void dn2cpp_vts_arm(Dn2CppTask* t)
+static bool dn2cpp_vts_arm(Dn2CppTask* t)
 {
     auto* b = reinterpret_cast<Dn2CppVtsBridge*>(t->vtsBridge);
     if (!dn2cpp_vts_hold(b))
-        return;
+        return false;
     int32_t sourceStatus;
     Dn2CppDelegate* del = nullptr;
     try
@@ -8893,7 +8901,7 @@ static void dn2cpp_vts_arm(Dn2CppTask* t)
     if (sourceStatus != DN2CPP_TASK_PENDING)
     {
         b->state.store(DN2CPP_VTS_CONSUMED, std::memory_order_release);
-        return;
+        return t->status.load(std::memory_order_acquire) == DN2CPP_TASK_SUCCEEDED;
     }
     del->type = b->actionTi;
     dn2cpp_gc_store_ref(&del->target, &b->header);
@@ -8919,6 +8927,7 @@ static void dn2cpp_vts_arm(Dn2CppTask* t)
             dn2cpp_principal_left(g_inflight_async_tasks);
         throw;
     }
+    return false;
 }
 
 int32_t dn2cpp_vtask_status(Dn2CppTask* t)

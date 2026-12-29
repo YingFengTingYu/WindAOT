@@ -9224,6 +9224,32 @@ struct Dn2CppTaskAwaiter
     Dn2CppTask* task;
 };
 
+// ValueTask can reuse a cached task for storage without exposing that task as
+// its managed identity. An awaiter only needs the task. The value itself must
+// distinguish an inline result, a Task, and an IValueTaskSource operation.
+struct Dn2CppValueTask
+{
+    enum Storage : uint8_t { Result, Task, Source };
+    Dn2CppTask* task;
+    Storage storage;
+
+    static Dn2CppValueTask from_task(Dn2CppTask* task)
+    {
+        if (!task) dn2cpp_throw_argument_null_param("task");
+        return {task, Task};
+    }
+    static Dn2CppValueTask from_builder(Dn2CppTask* task)
+    {
+        // SetResult before the first suspension publishes a precompleted
+        // result. A promise that completes before get_Task is still a promise.
+        const bool sync = task->startKind.load(std::memory_order_relaxed) == DN2CPP_TASK_ORIGIN_PRECOMPLETED
+            && task->status.load(std::memory_order_acquire) == DN2CPP_TASK_SUCCEEDED;
+        return {task, sync ? Result : Task};
+    }
+    bool same_backing(Dn2CppValueTask other) const;
+    bool materialize_result() const;
+};
+
 enum : uint32_t
 {
     DN2CPP_AWAIT_CONTINUE_ON_CONTEXT = 1,
@@ -9427,11 +9453,10 @@ inline bool dn2cpp_task_default_result_bits(const void* value, size_t size)
 // Stamp the closed managed Task identity at the producer mouth that knows it. A
 // default(ValueTask)'s shared sentinel is cloned before stamping.
 Dn2CppTask* dn2cpp_task_stamp(Dn2CppTask* task, const Dn2CppTypeInfo* type);
-Dn2CppTask* dn2cpp_vtask_as_task(Dn2CppTask* task, const Dn2CppTypeInfo* type, bool cacheDefault = true);
 // ValueTask<T>.ToString is a non-consuming observation: only a successful task
 // formats its result; pending/faulted/canceled tasks return an empty string without
 // waiting or rethrowing. The boxed mouth discovers T from the ValueTask<T> type-info.
-Dn2CppString* dn2cpp_valuetask_tostring(Dn2CppTaskAwaiter* valueTask,
+Dn2CppString* dn2cpp_valuetask_tostring(Dn2CppValueTask* valueTask,
                                         const Dn2CppTypeInfo* resultType);
 Dn2CppString* dn2cpp_valuetask_box_tostring(Dn2CppObject* valueTaskBox);
 Dn2CppTaskCompletionSource* dn2cpp_tcs_alloc(const Dn2CppTypeInfo* type,
@@ -9825,7 +9850,7 @@ void dn2cpp_tokenthread_invoke(Dn2CppObject* del, Dn2CppObject* arg, Dn2CppCance
 // Dispose and DisposeAsync detach a pending registration, or wait for an
 // executing callback on another thread. Unregister only attempts detachment.
 void dn2cpp_cts_unregister(Dn2CppCancelReg* reg);
-Dn2CppTaskAwaiter dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg);
+Dn2CppValueTask dn2cpp_ctr_dispose_async(Dn2CppCancelReg* reg);
 int32_t dn2cpp_ctr_unregister(Dn2CppCancelReg* reg);
 // The token associated with a registration remains observable after the callback fires
 // or Dispose detaches it. A default registration returns CancellationToken.None.

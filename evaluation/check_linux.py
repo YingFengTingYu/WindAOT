@@ -381,7 +381,8 @@ def main():
         "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
-        "UnixCrypto", "VectorMasks", "VectorConversions"), default=CASES)
+        "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync",
+        "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

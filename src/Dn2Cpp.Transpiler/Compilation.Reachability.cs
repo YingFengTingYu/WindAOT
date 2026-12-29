@@ -3551,6 +3551,8 @@ internal sealed partial class Compilation
             ReachCancellationException();
         if (name == ".ctor" && ownerDefinition == "System.Threading.Tasks.ValueTask")
             ReachValueTaskSourceBridge(target.Signature);
+        if (cls.IntrinsicCppName == "Dn2CppValueTask")
+            ReachValueTaskEquality(cls, name);
     }
 
     private static bool IsMinMaxThrow(string? owner, string name) =>
@@ -3611,6 +3613,14 @@ internal sealed partial class Compilation
             ReachDefaultComparerClass(comparer);
             break;
         }
+    }
+
+    // Only the inline result case compares T. A source or Task uses identity.
+    private void ReachValueTaskEquality(ClassInfo owner, string name)
+    {
+        if (name is "op_Equality" or "op_Inequality" or "Equals"
+            && owner.Context.TypeArgs is [var resultType])
+            ReachValueKeyEquality(resultType, includeHash: false);
     }
 
     // A dispatch through (I)EqualityComparer<T> devirtualizes to the key's own equality.
@@ -7498,6 +7508,8 @@ internal sealed partial class Compilation
                             if (cmpParent is { Kind: TypeKind.Class, Class: { } cmpCls })
                             {
                                 ReachComparerKeyEquality(cmpCls);
+                                if (cmpCls.IntrinsicCppName == "Dn2CppValueTask")
+                                    ReachValueTaskEquality(cmpCls, module.Reader.GetString(cmpRef.Name));
                                 if (module.Reader.StringComparer.Equals(cmpRef.Name, "get_Default"))
                                     ReachStringEqualityComparer(cmpCls);
                             }
@@ -7557,7 +7569,7 @@ internal sealed partial class Compilation
                             && TaskCombinatorEnumerableElement(module, handle, m.Context) is { } tc)
                             ReachTaskCombinatorEnumeration(tc);
                         if (insn.OpCode is ILOpCode.Call or ILOpCode.Ldftn
-                            || insn.OpCode == ILOpCode.Callvirt && CallTargetMethodName(module, handle) == "CancelAsync")
+                            || insn.OpCode == ILOpCode.Callvirt && CallTargetMethodName(module, handle) is "CancelAsync" or "AsTask" or "Preserve")
                             NoteCompletedTaskRuntimeType(module, handle);
                         // A program touching CancellationTokenSource / CancellationToken
                         // can produce a CANCELED task / ThrowIfCancellationRequested,

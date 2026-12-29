@@ -154,7 +154,7 @@ internal sealed class RawAsyncAdoption
 
         // A struct task type is modeled on ValueTask, a reference one on Task. The kind
         // drives all three keys TOGETHER: get_Task's C++ shape differs between the two
-        // builder switches (a Dn2CppTask* by reference vs a Dn2CppTaskAwaiter by value),
+        // builder switches (a Dn2CppTask* by reference vs a Dn2CppValueTask by value),
         // so a mismatched pair would not even compile. The struct arm is also the
         // semantically right one — a zeroed `default(GDTask)` is a null task pointer, and
         // dn2cpp_vtask normalizes null to a pre-completed sentinel, which is exactly what
@@ -163,7 +163,7 @@ internal sealed class RawAsyncAdoption
         var rows = new List<(RawAsyncModule, TypeDefinitionHandle, (string, string), AdoptedRole)>(3)
         {
             (module, tdh, isStruct
-                ? ("Dn2CppTaskAwaiter", "System.Threading.Tasks.ValueTask")
+                ? ("Dn2CppValueTask", "System.Threading.Tasks.ValueTask")
                 : ("Dn2CppTask*", "System.Threading.Tasks.Task"), AdoptedRole.TaskType),
             (b.Module, b.Handle, ("Dn2CppAsyncBuilder", isStruct
                 ? "System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder"

@@ -6,19 +6,17 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
-    private string TaskDefaultResultDisposal(TypeDesc taskType)
+    // Used for both Task.FromResult and ValueTask.AsTask. Only the Task form
+    // exposes cached identity to managed code.
+    private string CompletedTaskForValue(StackEntry value, TypeDesc resultType, TypeDesc taskType)
     {
-        if (taskType is not { Kind: TypeKind.Class, Class.Context.TypeArgs: [{ } resultType] })
-            return "true";
-        if (CppTypes.KindOf(resultType) == StackKind.Ref)
-            return "true";
-        TaintIfCanonical(resultType, "task-default-result-cache");
-        if (resultType is { Kind: TypeKind.Class, Class: { } cls }
-                && Comp.GenericDefFullName(cls) == "System.Nullable")
-            return "true";
-        if (!TaskResultCacheLayoutAllowed(resultType))
-            return "false";
-        return $"dn2cpp_task_default_result_bits(nullptr, sizeof({CppTypes.Of(resultType)}))";
+        string result = EmitTaskResultStore(value);
+        var (cached, usesDefaultField, settled) = TaskResultCacheCondition(value, resultType);
+        string task = StampTask($"dn2cpp_task_from_result({result}, "
+            + $"{(usesDefaultField ? "false" : cached)}{(settled is null ? "" : $", {settled}")})", taskType);
+        return usesDefaultField
+            ? $"({cached} ? *dn2cpp_task_default_result_field({TaskTypeInfo(taskType)}) : {task})"
+            : task;
     }
 
     /// <summary>A completed task carrying <paramref name="value"/>, before it is stamped

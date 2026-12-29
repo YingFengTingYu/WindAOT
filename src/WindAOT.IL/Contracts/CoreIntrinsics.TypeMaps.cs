@@ -683,7 +683,7 @@ internal static class CoreIntrinsicTypeMaps
         ["System.Runtime.CompilerServices.TaskAwaiter"] = "Dn2CppTaskAwaiter",
         // ValueTask family — modeled on the Task structs (a ValueTask is a {task}
         // struct, its builder reuses Dn2CppAsyncBuilder, its awaiter is {task}).
-        ["System.Threading.Tasks.ValueTask"] = "Dn2CppTaskAwaiter",
+        ["System.Threading.Tasks.ValueTask"] = "Dn2CppValueTask",
         ["System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder"] = "Dn2CppAsyncBuilder",
         // The pooling variant lowers identically — pooling is a CLR allocation
         // optimization dn2cpp's task model doesn't need (see s_intrinsicTypes).

@@ -1078,7 +1078,7 @@ internal sealed partial class MethodCompiler
             return;
         }
         // new ValueTask<T>(T result) / new ValueTask<T>(Task<T>) / new ValueTask(Task)
-        // — ValueTask is intrinsic (a {task} struct), so its ctor would not resolve to
+        // — ValueTask is intrinsic, so its ctor would not resolve to
         // a transpilable method. A Task operand is carried directly; a sync result
         // becomes a pre-completed task.
         if (handle.Kind == HandleKind.MemberReference
@@ -1090,12 +1090,11 @@ internal sealed partial class MethodCompiler
         {
             var vsig = vmr.DecodeMethodSignature(_c.SigProvider, vcls.Context);
             var arg = Pop();
-            bool fromTask = vsig.ParameterTypes is [{ Kind: TypeKind.Class, Class: { } pcl }]
-                && _c.GenericDefFullName(pcl) == "System.Threading.Tasks.Task";
+            bool fromTask = ValueTaskWrapsTask(vsig, handle);
             string task = fromTask
                 ? $"(Dn2CppTask*)({arg.Expr})"
                 : StampTask(TaskFromResult(arg, vcls.Context.TypeArgs[0]), TaskTypeForResult(vcls.Context.TypeArgs[0]));
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+            Push(StackKind.Struct, "Dn2CppValueTask", ValueTaskConstruction(task, fromTask));
             return;
         }
         // The same `new ValueTask(Task)` reached intra-assembly (CoreLib's own code,
@@ -1109,12 +1108,11 @@ internal sealed partial class MethodCompiler
             && vmd.DeclaringClass.FullName == "System.Threading.Tasks.ValueTask")
         {
             var arg = Pop();
-            bool fromTask = vmd.Signature.ParameterTypes is [{ Kind: TypeKind.Class, Class: { } pcl }]
-                && _c.GenericDefFullName(pcl) == "System.Threading.Tasks.Task";
+            bool fromTask = ValueTaskWrapsTask(vmd.Signature, handle);
             string task = fromTask
                 ? $"(Dn2CppTask*)({arg.Expr})"
                 : $"dn2cpp_task_from_result({EmitTaskResultStore(arg)})";
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+            Push(StackKind.Struct, "Dn2CppValueTask", ValueTaskConstruction(task, fromTask));
             return;
         }
         // The same `new ValueTask(Task)` written by a non-CoreLib assembly is a
@@ -1132,7 +1130,7 @@ internal sealed partial class MethodCompiler
             && _c.GenericDefFullName(vrcl) == "System.Threading.Tasks.Task")
         {
             var varg = Pop();
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ (Dn2CppTask*)({varg.Expr}) }}");
+            Push(StackKind.Struct, "Dn2CppValueTask", $"Dn2CppValueTask::from_task((Dn2CppTask*)({varg.Expr}))");
             return;
         }
 
@@ -2576,16 +2574,16 @@ internal sealed partial class MethodCompiler
     /// <summary>The IValueTaskSource-backed <c>new ValueTask(&lt;T&gt;)(source,
     /// token)</c> lowering: pop (source, token), resolve the closed interface's
     /// GetStatus/GetResult/OnCompleted implementations through the source's interface table,
-    /// and push a {task} struct over the pending task dn2cpp_vts_task returns
+    /// and push a ValueTask over the pending task dn2cpp_vts_task returns
     /// (settled by a direct read or by the continuation the runtime registers via
     /// OnCompleted once the task is needed; the result kind tells the runtime how to
     /// read GetResult's return into the task's 8-byte result slot). Reach twin:
     /// <c>Compilation.ReachValueTaskSourceBridge</c>.</summary>
     private void EmitValueTaskSourceCtor(ClassInfo itf) =>
-        Push(StackKind.Struct, "Dn2CppTaskAwaiter", ValueTaskSourceAwaiter(itf));
+        Push(StackKind.Struct, "Dn2CppValueTask", ValueTaskSourceAwaiter(itf));
 
     /// <summary>The shared body of <see cref="EmitValueTaskSourceCtor"/>: pops (source,
-    /// token) and returns the {task}-struct expression, leaving the caller to place it —
+    /// token) and returns the ValueTask expression, leaving the caller to place it —
     /// the <c>newobj</c> form pushes it, the <c>ldloca</c> + <c>call .ctor</c> form
     /// stores it through the receiver address.</summary>
     private string ValueTaskSourceAwaiter(ClassInfo itf)
@@ -2633,7 +2631,7 @@ internal sealed partial class MethodCompiler
                $"{slots}[{members.GetStatus.VtableSlot}], {slots}[{members.GetResult.VtableSlot}], " +
                $"{slots}[{members.OnCompleted.VtableSlot}], " +
                $"&{actionCls.CppTypeInfoName}, {kind}, {structResult})";
-        return $"Dn2CppTaskAwaiter{{ {StampTask(bridge, taskType)} }}";
+        return $"Dn2CppValueTask{{ {StampTask(bridge, taskType)}, Dn2CppValueTask::Source }}";
     }
 
     // newobj and base .ctor share validation, snapshot inputs and enumerable materialization.

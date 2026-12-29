@@ -89,6 +89,79 @@ internal sealed partial class MethodCompiler
             PushTaskResult(taskExpr, returnType);
     }
 
+    private static string ValueTaskConstruction(string task, bool fromTask) => fromTask
+        ? $"Dn2CppValueTask::from_task({task})"
+        : $"Dn2CppValueTask{{ {task}, Dn2CppValueTask::Result }}";
+
+    private bool ValueTaskWrapsTask(MethodSignature<TypeDesc> sig, EntityHandle constructor)
+    {
+        if (sig.ParameterTypes is not [{ Kind: TypeKind.Class, Class: { } parameter }]
+            || Comp.GenericDefFullName(parameter) != "System.Threading.Tasks.Task")
+            return false;
+        // For ValueTask<Task<T>> a Task<T> is an inline result. Consult the
+        // declaration before substituting !0, for both call and newobj.
+        return constructor.Kind != HandleKind.MemberReference
+            || _reader.GetMemberReference((MemberReferenceHandle)constructor)
+                .DecodeMethodSignature(RawSignatureProvider.Instance, null).ParameterTypes is not ["!0"];
+    }
+
+    // CoreLib compares source/token or Task identity when either value has
+    // an object. Only two inline results run EqualityComparer<TResult>.Default.
+    private void EmitValueTaskEquality(string name, TypeDesc valueType)
+    {
+        var other = Pop();
+        var receiver = Pop();
+        string left = NewTemp("Dn2CppValueTask");
+        string right = NewTemp("Dn2CppValueTask");
+        string same = NewTemp("bool");
+        string first = name == "Equals" ? $"*(Dn2CppValueTask*)({receiver.Expr})" : receiver.Expr;
+        Emit($"{left} = {first};");
+        Emit($"{right} = {other.Expr};");
+        Emit($"{same} = {left}.same_backing({right});");
+        if (valueType.Class?.Context.TypeArgs is [var resultType])
+        {
+            Emit($"if ({same} && {left}.storage == Dn2CppValueTask::Result) {{");
+            PushTaskResult($"dn2cpp_vtask({left}.task)", resultType);
+            var a = Pop();
+            PushTaskResult($"dn2cpp_vtask({right}.task)", resultType);
+            var b = Pop();
+            Emit($"{same} = {EqualityEqualsExpr(resultType, a, b)};");
+            Emit("}");
+        }
+        Push(StackKind.I4, "int32_t", name == "op_Inequality" ? $"(int32_t)!{same}" : $"(int32_t){same}");
+    }
+
+    private void EmitValueTaskAsTask(TypeDesc taskType, bool preserve)
+    {
+        string value = NewTemp("Dn2CppValueTask");
+        Emit($"{value} = *(Dn2CppValueTask*)({Pop().Expr});");
+        if (preserve)
+            Emit($"if ({value}.storage == Dn2CppValueTask::Source) {{");
+        Emit($"if ({value}.materialize_result()) {{");
+        string completed;
+        if (taskType.Class?.Context.TypeArgs is [var resultType])
+        {
+            PushTaskResult($"dn2cpp_vtask({value}.task)", resultType);
+            completed = CompletedTaskForValue(Pop(), resultType, taskType);
+        }
+        else
+        {
+            var site = _callSiteToken == 0 ? Method.Handle : SRME.EntityHandle(_callSiteToken);
+            Comp.RequireCompletedTaskAccessor(Module, site);
+            completed = Compilation.CompletedTaskAccessor + "()";
+        }
+        Emit($"{value}.task = {completed};");
+        Emit("}");
+        if (preserve)
+        {
+            Emit($"{value}.storage = Dn2CppValueTask::Task;");
+            Emit("}");
+            Push(StackKind.Struct, "Dn2CppValueTask", value);
+        }
+        else
+            Push(StackKind.Ref, "Dn2CppTask*", $"{value}.task");
+    }
+
     private bool TryEmitAwaitersTasksIntrinsic(string declType, string name, MethodSignature<TypeDesc> sig)
     {
         switch (declType, name)
@@ -201,7 +274,7 @@ internal sealed partial class MethodCompiler
                 var capture = Pop();
                 var v = Pop(); // ref this (ValueTask = {task} struct)
                 Push(StackKind.Struct, "Dn2CppConfiguredTaskAwaiter",
-                    $"Dn2CppConfiguredTaskAwaiter{{ ((Dn2CppTaskAwaiter*)({v.Expr}))->task, ({capture.Expr}) != 0 }}");
+                    $"Dn2CppConfiguredTaskAwaiter{{ ((Dn2CppValueTask*)({v.Expr}))->task, ({capture.Expr}) != 0 }}");
                 return true;
             }
             // A ValueTask-derived awaiter may carry a NULL task — default(ValueTask)
@@ -250,9 +323,8 @@ internal sealed partial class MethodCompiler
                 return true;
 
             // ---- ValueTask / ValueTask<T> ----
-            // A ValueTask is the same {task} struct as a TaskAwaiter (always backed by a
-            // Dn2CppTask) and its builder reuses Dn2CppAsyncBuilder, so the whole
-            // await/suspend/resume + fault path is the Task machinery.
+            // ValueTask uses the Task machinery for suspension and completion.
+            // The value also carries the origin of its backing storage for equality.
             // PoolingAsyncValueTaskMethodBuilder(<T>) shares every case: pooling is a CLR
             // state-machine-box allocation optimization this task model has no equivalent
             // of, so it lowers exactly like the non-pooling builder.
@@ -263,12 +335,12 @@ internal sealed partial class MethodCompiler
             case ("System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder", "get_Task"):
             case ("System.Runtime.CompilerServices.PoolingAsyncValueTaskMethodBuilder", "get_Task"):
             {
-                // get_Task returns a ValueTask<T> — the {task} struct over the builder's task.
+                // A successful synchronous result retains its inline identity.
                 var b = Pop();
                 string task = BuilderTask(b, sig.ReturnType);
                 if (TaskBackingType(sig.ReturnType) is { } taskType)
                     task = StampTask(task, taskType);
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+                Push(StackKind.Struct, "Dn2CppValueTask", $"Dn2CppValueTask::from_builder({task})");
                 return true;
             }
             case ("System.Runtime.CompilerServices.AsyncValueTaskMethodBuilder", "SetResult"):
@@ -347,7 +419,7 @@ internal sealed partial class MethodCompiler
                 {
                     string awaiter = ValueTaskSourceAwaiter(vtsItf);
                     var vtsSelf = Pop(); // ref this (address of the ValueTask being initialized)
-                    Emit(StoreThrough(vtsSelf, "Dn2CppTaskAwaiter", awaiter, release: true));
+                    Emit(StoreThrough(vtsSelf, "Dn2CppValueTask", awaiter, release: true));
                     Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({vtsSelf.Expr}));");
                     return true;
                 }
@@ -357,55 +429,53 @@ internal sealed partial class MethodCompiler
                         $"({sig.ParameterTypes.Length} args) has no intrinsic mapping");
                 var arg = Pop();
                 var self = Pop(); // ref this (address of the ValueTask being initialized)
-                bool fromTask = sig.ParameterTypes is [{ Kind: TypeKind.Class, Class: { } pcl }]
-                    && Comp.GenericDefFullName(pcl) == "System.Threading.Tasks.Task";
+                bool fromTask = ValueTaskWrapsTask(sig, SRME.EntityHandle(_callSiteToken));
                 string task = fromTask
                     ? $"(Dn2CppTask*)({arg.Expr})"
                     : StampTask(TaskFromResult(arg, sig.ParameterTypes[0]), TaskTypeForResult(sig.ParameterTypes[0]));
-                Emit(StoreThrough(self, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}", release: true));
+                Emit(StoreThrough(self, "Dn2CppValueTask", ValueTaskConstruction(task, fromTask), release: true));
                 Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({self.Expr}));");
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "GetAwaiter"):
             {
-                var v = Pop(); // ref ValueTask (a {task} struct) -> ValueTaskAwaiter (same struct)
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"(*(Dn2CppTaskAwaiter*)({v.Expr}))");
+                var v = Pop();
+                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ ((Dn2CppValueTask*)({v.Expr}))->task }}");
                 return true;
             }
+            case ("System.Threading.Tasks.ValueTask", "op_Equality" or "op_Inequality")
+                when !sig.Header.IsInstance && sig.ParameterTypes.Length == 2:
+            case ("System.Threading.Tasks.ValueTask", "Equals")
+                when sig.Header.IsInstance && sig.ParameterTypes is [{ Class.IntrinsicCppName: "Dn2CppValueTask" }]:
+                EmitValueTaskEquality(name, sig.ParameterTypes[0]);
+                return true;
             // The ValueTask read paths normalize a possibly-NULL task through
             // dn2cpp_vtask: default(ValueTask) is the BCL's "completed successfully"
             // encoding (`_obj == null`), produced by e.g. MemoryStream.WriteAsync's
             // synchronous-completion `return default`.
             case ("System.Threading.Tasks.ValueTask", "Preserve")
-                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0 && CppTypes.Of(sig.ReturnType) == "Dn2CppTaskAwaiter":
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0 && CppTypes.Of(sig.ReturnType) == "Dn2CppValueTask":
             {
-                // Task-backed and inline results can be copied. Arm the
-                // one-shot source now so all copies observe the same task.
-                string task = NewTemp("Dn2CppTask*");
-                Emit($"{task} = ((Dn2CppTaskAwaiter*)({Pop().Expr}))->task;");
-                Emit($"if ({task} && {task}->vtsBridge) dn2cpp_vtask_as_task({task}, {task}->type, false);");
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+                EmitValueTaskAsTask(TaskBackingType(sig.ReturnType)
+                    ?? throw new InvalidOperationException($"No backing task for {sig.ReturnType}"), preserve: true);
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "AsTask"):
             {
-                var v = Pop();
-                Push(StackKind.Ref, "Dn2CppTask*",
-                    $"dn2cpp_vtask_as_task(((Dn2CppTaskAwaiter*)({v.Expr}))->task, "
-                    + $"{TaskTypeInfo(sig.ReturnType)}, {TaskDefaultResultDisposal(sig.ReturnType)})");
+                EmitValueTaskAsTask(sig.ReturnType, preserve: false);
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "get_IsCompleted"):
             {
                 var v = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"(dn2cpp_vtask_status(((Dn2CppTaskAwaiter*)({v.Expr}))->task) != DN2CPP_TASK_PENDING ? 1 : 0)");
+                    $"(dn2cpp_vtask_status(((Dn2CppValueTask*)({v.Expr}))->task) != DN2CPP_TASK_PENDING ? 1 : 0)");
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "get_Result"):
             {
                 var v = Pop();
-                EmitAwaitedTaskResult($"dn2cpp_vtask(((Dn2CppTaskAwaiter*)({v.Expr}))->task)", sig.ReturnType);
+                EmitAwaitedTaskResult($"dn2cpp_vtask(((Dn2CppValueTask*)({v.Expr}))->task)", sig.ReturnType);
                 return true;
             }
             // ValueTask.FromCanceled(CancellationToken) -> a pre-completed CANCELED
@@ -420,7 +490,7 @@ internal sealed partial class MethodCompiler
                 string canceled = EmitFromCanceledTask(sig.ParameterTypes, allowCapturedException: false);
                 string task = TaskBackingType(sig.ReturnType) is { } taskType
                     ? StampTask(canceled, taskType) : canceled;
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+                Push(StackKind.Struct, "Dn2CppValueTask", $"Dn2CppValueTask::from_task({task})");
                 return true;
             }
             // ValueTask.FromException(Exception) -> a pre-completed faulted ValueTask;
@@ -431,40 +501,34 @@ internal sealed partial class MethodCompiler
                 string task = $"dn2cpp_task_from_exception({Cast(ex, "Dn2CppObject*")})";
                 if (TaskBackingType(sig.ReturnType) is { } taskType)
                     task = StampTask(task, taskType);
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter",
-                    $"Dn2CppTaskAwaiter{{ {task} }}");
+                Push(StackKind.Struct, "Dn2CppValueTask", $"Dn2CppValueTask::from_task({task})");
                 return true;
             }
-            // ValueTask.CompletedTask -> a pre-completed successful ValueTask; the
-            // mirror of Task.CompletedTask wrapped in the {task} struct. Reached as
-            // OSFileStreamStrategy.DisposeAsync's nothing-to-flush arm.
+            // CoreLib ValueTask.CompletedTask is default(ValueTask).
             case ("System.Threading.Tasks.ValueTask", "get_CompletedTask"):
             {
-                string task = TaskBackingType(sig.ReturnType) is { } taskType
-                    ? StampTask("dn2cpp_task_settled()", taskType)
-                    : "dn2cpp_task_completed()";
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter", $"Dn2CppTaskAwaiter{{ {task} }}");
+                Push(StackKind.Struct, "Dn2CppValueTask", "Dn2CppValueTask{}");
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "get_IsFaulted"):
             {
                 var v = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"(dn2cpp_vtask_status(((Dn2CppTaskAwaiter*)({v.Expr}))->task) == DN2CPP_TASK_FAULTED ? 1 : 0)");
+                    $"(dn2cpp_vtask_status(((Dn2CppValueTask*)({v.Expr}))->task) == DN2CPP_TASK_FAULTED ? 1 : 0)");
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "get_IsCanceled"):
             {
                 var v = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"(dn2cpp_vtask_status(((Dn2CppTaskAwaiter*)({v.Expr}))->task) == DN2CPP_TASK_CANCELED ? 1 : 0)");
+                    $"(dn2cpp_vtask_status(((Dn2CppValueTask*)({v.Expr}))->task) == DN2CPP_TASK_CANCELED ? 1 : 0)");
                 return true;
             }
             case ("System.Threading.Tasks.ValueTask", "get_IsCompletedSuccessfully"):
             {
                 var v = Pop();
                 Push(StackKind.I4, "int32_t",
-                    $"(dn2cpp_vtask_status(((Dn2CppTaskAwaiter*)({v.Expr}))->task) == DN2CPP_TASK_SUCCEEDED ? 1 : 0)");
+                    $"(dn2cpp_vtask_status(((Dn2CppValueTask*)({v.Expr}))->task) == DN2CPP_TASK_SUCCEEDED ? 1 : 0)");
                 return true;
             }
             case ("System.Runtime.CompilerServices.ValueTaskAwaiter", "get_IsCompleted"):
@@ -794,7 +858,7 @@ internal sealed partial class MethodCompiler
                     && sig.ReturnType.Class?.FullName == "System.Threading.Tasks.ValueTask":
             {
                 var t = Pop();
-                Push(StackKind.Struct, "Dn2CppTaskAwaiter",
+                Push(StackKind.Struct, "Dn2CppValueTask",
                     $"dn2cpp_ctr_dispose_async(*((Dn2CppCancelReg**)({t.Expr})))");
                 return true;
             }

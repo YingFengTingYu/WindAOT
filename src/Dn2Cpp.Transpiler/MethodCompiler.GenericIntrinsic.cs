@@ -1646,14 +1646,7 @@ internal sealed partial class MethodCompiler
         if (declType == "System.Threading.Tasks.Task" && name == "FromResult")
         {
             var tsig = MethodSpecSig(msh, methodArgs);
-            var v = Pop();
-            string result = EmitTaskResultStore(v);
-            var (cached, usesDefaultField, settled) = TaskResultCacheCondition(v, methodArgs[0]);
-            string task = StampTask($"dn2cpp_task_from_result({result}, "
-                + $"{(usesDefaultField ? "false" : cached)}{(settled is null ? "" : $", {settled}")})", tsig.ReturnType);
-            if (usesDefaultField)
-                task = $"({cached} ? *dn2cpp_task_default_result_field({TaskTypeInfo(tsig.ReturnType)}) : {task})";
-            Push(StackKind.Ref, "Dn2CppTask*", task);
+            Push(StackKind.Ref, "Dn2CppTask*", CompletedTaskForValue(Pop(), methodArgs[0], tsig.ReturnType));
             return;
         }
 
@@ -1701,8 +1694,8 @@ internal sealed partial class MethodCompiler
         {
             var tsig = MethodSpecSig(msh, methodArgs);
             string canceled = EmitFromCanceledTask(tsig.ParameterTypes, allowCapturedException: false);
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter",
-                $"Dn2CppTaskAwaiter{{ {StampTask(canceled, TaskTypeForResult(methodArgs[0]))} }}");
+            Push(StackKind.Struct, "Dn2CppValueTask",
+                $"Dn2CppValueTask::from_task({StampTask(canceled, TaskTypeForResult(methodArgs[0]))})");
             return;
         }
 
@@ -1713,8 +1706,8 @@ internal sealed partial class MethodCompiler
         if (declType == "System.Threading.Tasks.ValueTask" && name == "FromException")
         {
             var ex = Pop();
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter",
-                $"Dn2CppTaskAwaiter{{ {StampTask($"dn2cpp_task_from_exception({Cast(ex, "Dn2CppObject*")})", TaskTypeForResult(methodArgs[0]))} }}");
+            Push(StackKind.Struct, "Dn2CppValueTask",
+                $"Dn2CppValueTask::from_task({StampTask($"dn2cpp_task_from_exception({Cast(ex, "Dn2CppObject*")})", TaskTypeForResult(methodArgs[0]))})");
             return;
         }
 
@@ -1725,8 +1718,8 @@ internal sealed partial class MethodCompiler
         if (declType == "System.Threading.Tasks.ValueTask" && name == "FromResult")
         {
             var v = Pop();
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter",
-                $"Dn2CppTaskAwaiter{{ {StampTask(TaskFromResult(v, methodArgs[0]), TaskTypeForResult(methodArgs[0]))} }}");
+            Push(StackKind.Struct, "Dn2CppValueTask",
+                $"Dn2CppValueTask{{ {StampTask(TaskFromResult(v, methodArgs[0]), TaskTypeForResult(methodArgs[0]))}, Dn2CppValueTask::Result }}");
             return;
         }
 
@@ -1737,7 +1730,7 @@ internal sealed partial class MethodCompiler
         if (declType == "System.Threading.Tasks.ValueTask" && name == "DangerousCreateFromTypedValueTask")
         {
             var vt = Pop();
-            Push(StackKind.Struct, "Dn2CppTaskAwaiter", vt.Expr);
+            Push(StackKind.Struct, "Dn2CppValueTask", vt.Expr);
             return;
         }
 

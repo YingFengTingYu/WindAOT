@@ -812,13 +812,11 @@ internal sealed partial class MethodCompiler
                     + "type is adopted into dn2cpp's intrinsic Task family and so has no static "
                     + "storage; only its CompletedTask constant is modeled");
             bool byRef = fld.DeclaringClass.IntrinsicCppName == "Dn2CppTask*";
-            cppType = byRef ? "Dn2CppTask*" : "Dn2CppTaskAwaiter";
+            cppType = byRef ? "Dn2CppTask*" : "Dn2CppValueTask";
             TypeDesc declaredTask = TypeDesc.MakeClass(fld.DeclaringClass);
             expr = byRef
                 ? StampTask("dn2cpp_task_completed()", declaredTask, token)
-                : TaskBackingType(declaredTask) is { } taskType
-                    ? $"Dn2CppTaskAwaiter{{ {StampTask("dn2cpp_task_completed()", taskType, token)} }}"
-                    : "Dn2CppTaskAwaiter{ dn2cpp_task_completed() }";
+                : "Dn2CppValueTask{}";
             if (wantAddress)
             {
                 string t = NewTemp(cppType);
