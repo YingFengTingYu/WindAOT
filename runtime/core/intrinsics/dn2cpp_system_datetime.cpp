@@ -15,7 +15,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
-#include <ctime>   // std::tm / std::time_t (broken-down time types)
+#include <ctime>   // std::tm
 #include <chrono>
 #include <mutex>
 #include <unordered_map>
@@ -576,9 +576,9 @@ static int64_t dn2cpp_dt_local_offset_from_utc(int64_t utcTicks, bool* ambiguous
         ambiguousDaylight != nullptr ? ambiguousDaylight : &unused);
 #else
     int64_t whole = utcTicks - utcTicks % DN2CPP_TPS;
-    std::time_t secs = (std::time_t)((whole - DN2CPP_UNIX_EPOCH_TICKS) / DN2CPP_TPS);
+    int64_t secs = (whole - DN2CPP_UNIX_EPOCH_TICKS) / DN2CPP_TPS;
     std::tm lt{};
-    dn2cpp_pal_localtime((int64_t)secs, &lt);
+    dn2cpp_pal_localtime(secs, &lt);
     int64_t zone = dn2cpp_dt_binary_zone_offset(dn2cpp_dt_tm_ticks(lt) - whole);
     bool ambiguous = false;
     int64_t offset = dn2cpp_dt_range_end_utc_offset(utcTicks, secs, zone, &ambiguous);

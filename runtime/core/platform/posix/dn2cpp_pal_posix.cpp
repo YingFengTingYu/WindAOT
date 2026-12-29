@@ -33,6 +33,10 @@
 #include <sys/mman.h> // mmap / mprotect (membarrier fallback)
 #include <sys/stat.h> // stat / S_ISREG / S_ISDIR
 
+#if defined(__ANDROID__) && !defined(__LP64__)
+#include <time64.h> // Bionic keeps time_t at 32 bits on armeabi-v7a and x86.
+#endif
+
 // macOS exposes malloc_size; glibc/musl/BSD expose malloc_usable_size.
 #if defined(__APPLE__)
 #include <execinfo.h> // backtrace
@@ -476,13 +480,25 @@ void dn2cpp_pal_membarrier_processwide(void)
 
 void dn2cpp_pal_localtime(int64_t unixSeconds, std::tm* out)
 {
+#if defined(__ANDROID__) && !defined(__LP64__)
+    ::localtime64_r(&unixSeconds, out);
+#else
     std::time_t secs = static_cast<std::time_t>(unixSeconds);
     localtime_r(&secs, out);
+#endif
 }
 
 int64_t dn2cpp_pal_mktime_local(std::tm* localTm)
 {
+#if defined(__ANDROID__) && !defined(__LP64__)
+    // mktime64 takes a const tm. Restore mktime's in-place normalization,
+    // including tm_isdst, from the resolved instant.
+    const time64_t secs = ::mktime64(localTm);
+    ::localtime64_r(&secs, localTm);
+    return secs;
+#else
     return static_cast<int64_t>(std::mktime(localTm));
+#endif
 }
 
 size_t dn2cpp_pal_malloc_usable_size(void* ptr)
@@ -697,10 +713,18 @@ int32_t dn2cpp_pal_backtrace(void** buf, int32_t max)
 // byte-identical, and deliberately so: the seam is for the targets that have no
 // stdout, not a behaviour change for the ones that do.
 
+#if defined(DN2CPP_ANDROID_JNI)
+extern "C" bool windaot_android_console(int stream, const char* bytes, size_t byteCount);
+#endif
+
 void dn2cpp_pal_console_write(int stream, const char* bytes, size_t byteCount)
 {
     if (bytes == nullptr || byteCount == 0)
         return;
+#if defined(DN2CPP_ANDROID_JNI)
+    if (windaot_android_console(stream, bytes, byteCount))
+        return;
+#endif
     std::fwrite(bytes, 1, byteCount, stream == DN2CPP_PAL_CONSOLE_ERR ? stderr : stdout);
 }
 

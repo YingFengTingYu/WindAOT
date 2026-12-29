@@ -64,6 +64,10 @@
 #include <syslog.h>
 #include <unistd.h>
 
+#if defined(__ANDROID__)
+#include <sys/system_properties.h>
+#endif
+
 #if defined(__APPLE__)
 #include <copyfile.h>
 #include <objc/message.h> // objc_msgSend — the SearchPath section's Foundation sends
@@ -1011,15 +1015,40 @@ int32_t SystemNative_FChMod(intptr_t fd, int32_t mode)
     return result;
 }
 
+static bool convert_file_times(const Dn2CppPalTimeSpec* times, struct timespec* native)
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        int64_t seconds = times[i].tv_sec;
+        const int64_t nanos = times[i].tv_nsec;
+#if defined(__ANDROID__) && !defined(__LP64__)
+        // Bionic's file APIs still take time32. Never wrap an out-of-range
+        // timestamp into a different year. POSIX ignores seconds for these flags.
+        if (nanos == UTIME_NOW || nanos == UTIME_OMIT)
+            seconds = 0;
+        else if (nanos < 0 || nanos >= 1000000000)
+        {
+            errno = EINVAL;
+            return false;
+        }
+        else if (seconds < INT32_MIN || seconds > INT32_MAX)
+        {
+            errno = EOVERFLOW;
+            return false;
+        }
+#endif
+        native[i].tv_sec = static_cast<time_t>(seconds);
+        native[i].tv_nsec = static_cast<long>(nanos);
+    }
+    return true;
+}
+
 // pal_time.c SystemNative_UTimensat (HAVE_UTIMENSAT arm — macOS >= 10.13 and
 // Linux both have utimensat; the lutimes/utimes fallback is not needed here).
 int32_t SystemNative_UTimensat(const char* path, Dn2CppPalTimeSpec* times)
 {
     struct timespec updatedTimes[2];
-    updatedTimes[0].tv_sec = (time_t)times[0].tv_sec;
-    updatedTimes[0].tv_nsec = (long)times[0].tv_nsec;
-    updatedTimes[1].tv_sec = (time_t)times[1].tv_sec;
-    updatedTimes[1].tv_nsec = (long)times[1].tv_nsec;
+    if (!convert_file_times(times, updatedTimes)) return -1;
     int32_t result;
     while ((result = ::utimensat(AT_FDCWD, path, updatedTimes, AT_SYMLINK_NOFOLLOW)) < 0
            && errno == EINTR)
@@ -1131,10 +1160,7 @@ int32_t SystemNative_GetGroups(int32_t ngroups, uint32_t* groups)
 int32_t SystemNative_FUTimens(intptr_t fd, Dn2CppPalTimeSpec* times)
 {
     struct timespec updatedTimes[2];
-    updatedTimes[0].tv_sec = (time_t)times[0].tv_sec;
-    updatedTimes[0].tv_nsec = (long)times[0].tv_nsec;
-    updatedTimes[1].tv_sec = (time_t)times[1].tv_sec;
-    updatedTimes[1].tv_nsec = (long)times[1].tv_nsec;
+    if (!convert_file_times(times, updatedTimes)) return -1;
     int32_t result;
     while ((result = ::futimens((int)fd, updatedTimes)) < 0 && errno == EINTR)
     {
@@ -1616,22 +1642,27 @@ int32_t SystemNative_GetOSArchitecture(void)
     return -1;
 }
 
-// pal_runtimeinformation.h SystemNative_GetUnixRelease: uname(2)'s `release`
-// field, or null on failure. Ownership passes to the caller — the managed
+// SystemNative_GetUnixRelease passes ownership to the caller. The managed
 // declaration marshals it with Utf8StringMarshaller, whose Free reaches
 // NativeMemory.Free, the same convention SystemNative_SearchPath above
 // documents. So the allocation must be malloc-compatible: handing back
 // utsname's own storage would have the caller free a stack address.
-//
-// The PAL's TARGET_ANDROID arm (which answers the Android API level instead) is
-// deliberately absent: dn2cpp transpiles a DESKTOP-flavor CoreLib on that target
-// too, and GetOperatingSystem parses what it is given as a kernel release.
 char* SystemNative_GetUnixRelease(void)
 {
+#if defined(__ANDROID__)
+    // Match .NET's Android PAL. Preserve the full API level for CoreLib and
+    // fall back to the original property on devices that predate sdk_full.
+    char level[PROP_VALUE_MAX];
+    if (::__system_property_get("ro.build.version.sdk_full", level) > 0 ||
+        ::__system_property_get("ro.build.version.sdk", level) > 0)
+        return ::strdup(level);
+    return nullptr;
+#else
     struct utsname name;
     if (::uname(&name) == -1)
         return nullptr;
     return ::strdup(name.release);
+#endif
 }
 
 // ===================== low-level monitor ===================================

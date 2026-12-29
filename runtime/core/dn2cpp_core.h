@@ -115,10 +115,10 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 #define DN2CPP_LIST_VERSION_ALIGN
 #endif
 
-// SysV i386 gives native wide fields four-byte alignment. Raise the
-// alignment only for managed storage there. An unconditional alignas(8)
+// SysV i386 (including Android x86) gives native wide fields four-byte
+// alignment. Raise it only for managed storage. An unconditional alignas(8)
 // would override the packing of enclosing explicit-layout arms on MSVC.
-#if defined(__linux__) && defined(__i386__) && !defined(__ANDROID__)
+#if defined(__linux__) && defined(__i386__)
 #define DN2CPP_MANAGED_WIDE_ALIGN alignas(8)
 #else
 #define DN2CPP_MANAGED_WIDE_ALIGN

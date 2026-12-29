@@ -507,10 +507,13 @@ int32_t SystemNative_ForkAndExecProcess(const char* path, char* const* arguments
     int error = ::pthread_sigmask(SIG_SETMASK, nullptr, &request.mask);
     if (error)
         return error_result(error);
+#if !defined(__ANDROID__)
+    // Bionic has no pthread cancellation or cancellation state to suppress.
     int previous;
     error = ::pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &previous);
     if (error)
         return error_result(error);
+#endif
     if (request.parentDeath)
     {
         static ParentThread parent;
@@ -518,9 +521,11 @@ int32_t SystemNative_ForkAndExecProcess(const char* path, char* const* arguments
     }
     else
         *childPid = launch(request);
+#if !defined(__ANDROID__)
     error = errno;
     ::pthread_setcancelstate(previous, nullptr);
     errno = error;
+#endif
     return *childPid < 0 ? -1 : 0;
 }
 

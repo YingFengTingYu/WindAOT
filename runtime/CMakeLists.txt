@@ -1048,6 +1048,10 @@ else()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
         set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
             COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64 _TIME_BITS=64)
+    elseif(ANDROID AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+        # Bionic supports large file offsets but retains its ILP32 time_t.
+        set_property(SOURCE ${DN2CPP_PLATFORM_SRCS} APPEND PROPERTY
+            COMPILE_DEFINITIONS _FILE_OFFSET_BITS=64)
     endif()
     if("${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_file_write_posix.cpp" IN_LIST DN2CPP_PLATFORM_SRCS)
         set_property(SOURCE "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_system_io.cpp"
@@ -2184,5 +2188,9 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     if(NOT DN2CPP_STRIP AND MSVC)
         target_link_options(${DN2CPP_APP_NAME} PRIVATE
             "/MAP:$<TARGET_FILE_DIR:${DN2CPP_APP_NAME}>/$<TARGET_FILE_BASE_NAME:${DN2CPP_APP_NAME}>.map")
+    endif()
+    # POST_BUILD must be registered in the directory that owns the target.
+    if(COMMAND windaot_check_deployment)
+        windaot_check_deployment(${DN2CPP_APP_NAME})
     endif()
 endif()
