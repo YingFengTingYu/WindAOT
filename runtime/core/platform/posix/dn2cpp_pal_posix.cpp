@@ -9,10 +9,13 @@
 #include "platform/dn2cpp_locale_id.h"
 #include "platform/dn2cpp_console_errors.h"
 #include "dn2cpp_file_write_posix.h"
+#if defined(__ANDROID__) && __ANDROID_API__ < 17
+#include "dn2cpp_android_aligned.h"
+#endif
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
-#include <pthread.h>
+#include "dn2cpp_posix_signals.h"
 
 #include <cerrno>
 #include <spawn.h>
@@ -505,6 +508,9 @@ size_t dn2cpp_pal_malloc_usable_size(void* ptr)
 {
 #if defined(__APPLE__)
     return malloc_size(ptr);
+#elif defined(__ANDROID__) && __ANDROID_API__ < 17
+    // The sole caller is NativeMemory.AlignedRealloc, for aligned blocks only.
+    return ptr ? dn2cpp_android_aligned_block(ptr).size : 0;
 #else
     return malloc_usable_size(ptr);
 #endif
@@ -814,7 +820,7 @@ public:
         sigset_t current{};
         sigpending(&current);
         pending = sigismember(&current, SIGPIPE) != 0;
-        pthread_sigmask(SIG_BLOCK, &pipe, &previous);
+        dn2cpp_posix::pthread_sigmask(SIG_BLOCK, &pipe, &previous);
     }
     ~Dn2CppConsolePipeSignal()
     {
@@ -825,7 +831,7 @@ public:
             int signal;
             sigwait(&pipe, &signal);
         }
-        pthread_sigmask(SIG_SETMASK, &previous, nullptr);
+        dn2cpp_posix::pthread_sigmask(SIG_SETMASK, &previous, nullptr);
     }
 };
 

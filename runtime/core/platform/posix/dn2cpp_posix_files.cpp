@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <fcntl.h>
 #include <grp.h>
@@ -25,6 +26,9 @@
 #if defined(__linux__)
 #include <mntent.h>
 #include <sys/inotify.h>
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+#include <sys/syscall.h>
+#endif
 #include <sys/statfs.h>
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__)
 #include <sys/param.h>
@@ -99,7 +103,11 @@ static_assert(offsetof(inotify_event, wd) == 0 && offsetof(inotify_event, mask) 
 
 intptr_t SystemNative_INotifyInit(void)
 {
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+    return ::syscall(SYS_inotify_init1, IN_CLOEXEC);
+#else
     return ::inotify_init1(IN_CLOEXEC);
+#endif
 }
 
 int32_t SystemNative_INotifyAddWatch(intptr_t fd, const char* path, uint32_t mask)
@@ -311,15 +319,38 @@ int32_t SystemNative_GetAllMountPoints(void (*onFound)(void*, const char*), void
         return -1;
     }
 #if defined(__linux__)
+#if defined(__ANDROID__) && __ANDROID_API__ < 23
+    std::unique_ptr<FILE, decltype(&std::fclose)> file(std::fopen("/proc/mounts", "r"), std::fclose);
+#else
     std::unique_ptr<FILE, decltype(&::endmntent)> file(::setmntent("/proc/mounts", "r"), ::endmntent);
+#endif
     if (!file) return -1;
     // This PAL also runs on small worker stacks.
     constexpr int capacity = 8192;
     std::unique_ptr<char, decltype(&std::free)> scratch(static_cast<char*>(std::malloc(capacity)), std::free);
     if (!scratch) return -1;
+#if defined(__ANDROID__) && __ANDROID_API__ < 23
+    // Bionic's getmntent and then getmntent_r were stubs through API 22.
+    // Parse all six fields and preserve the escaped directory as Bionic does.
+    while (std::fgets(scratch.get(), capacity, file.get()))
+    {
+        if (!std::strchr(scratch.get(), '\n') && !std::feof(file.get()))
+        {
+            errno = ERANGE;
+            return -1;
+        }
+        int start = 0, end = 0, frequency, pass;
+        if (std::sscanf(scratch.get(), "%*s %n%*s%n %*s %*s %d %d", &start, &end, &frequency, &pass) == 2)
+        {
+            scratch.get()[end] = '\0';
+            onFound(context, scratch.get() + start);
+        }
+    }
+#else
     struct mntent entry{};
     while (::getmntent_r(file.get(), &entry, scratch.get(), capacity))
         onFound(context, entry.mnt_dir);
+#endif
     if (::ferror(file.get())) return -1;
     return 0;
 #elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__DragonFly__) || defined(__NetBSD__)

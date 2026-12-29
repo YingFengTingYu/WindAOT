@@ -15,7 +15,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <grp.h>
-#include <pthread.h>
+#include "dn2cpp_posix_signals.h"
 #include <signal.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -330,7 +330,7 @@ int launch(const Launch& request)
 
     sigset_t all, saved;
     ::sigfillset(&all);
-    int error = ::pthread_sigmask(SIG_SETMASK, &all, &saved);
+    int error = dn2cpp_posix::pthread_sigmask(SIG_SETMASK, &all, &saved);
     pid_t pid = -1;
     int reader = -1;
     if (!error)
@@ -343,7 +343,7 @@ int launch(const Launch& request)
                 error = errno;
             ::pthread_mutex_unlock(&launchGate);
         }
-        ::pthread_sigmask(SIG_SETMASK, &saved, nullptr);
+        dn2cpp_posix::pthread_sigmask(SIG_SETMASK, &saved, nullptr);
     }
     std::free(current);
     if (pid < 0)
@@ -504,7 +504,7 @@ int32_t SystemNative_ForkAndExecProcess(const char* path, char* const* arguments
     Launch request = { path, arguments, environment, directory, setCredentials != 0, uid, gid,
         groups, groupCount, { input, output, errorOutput }, inherited, inheritCount, detached != 0,
         parentDeath != 0, {}, -1, 0 };
-    int error = ::pthread_sigmask(SIG_SETMASK, nullptr, &request.mask);
+    int error = dn2cpp_posix::pthread_sigmask(SIG_SETMASK, nullptr, &request.mask);
     if (error)
         return error_result(error);
 #if !defined(__ANDROID__)

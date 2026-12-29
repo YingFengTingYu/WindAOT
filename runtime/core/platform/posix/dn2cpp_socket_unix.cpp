@@ -23,6 +23,10 @@
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <sys/un.h>
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 
 int dn2cpp_gc_kernel_write_unsafe(const void* p);
 
@@ -211,7 +215,16 @@ int32_t queryAddress(int fd, uint8_t* address, int32_t* length, AddressQuery que
     int result;
     if (query == AddressQuery::Accept)
     {
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+        // Do not open an inheritable fd even briefly on a concurrent exec.
+#if defined(SYS_accept4)
+        do result = static_cast<int>(::syscall(SYS_accept4, fd, name, &size, SOCK_CLOEXEC));
+#else
+        do { errno = ENOSYS; result = -1; }
+#endif
+#else
         do result = accept4(fd, name, &size, SOCK_CLOEXEC);
+#endif
         while (result < 0 && errno == EINTR);
         *accepted = result;
     }

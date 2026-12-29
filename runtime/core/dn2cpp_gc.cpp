@@ -49,6 +49,9 @@
 // Allocation-size query for NativeMemory.AlignedRealloc routes through the PAL
 // (malloc_size on macOS, malloc_usable_size on glibc/musl/BSD).
 #include "platform/dn2cpp_pal.h"
+#if defined(__ANDROID__) && __ANDROID_API__ < 17
+#include "platform/posix/dn2cpp_android_aligned.h"
+#endif
 
 #include "dn2cpp_runtime_internal.h" // cross-TU internals of the split runtime unit
 
@@ -1407,6 +1410,10 @@ void* dn2cpp_native_aligned_alloc(size_t byteCount, size_t alignment)
     // Round to the EFFECTIVE alignment: C11 aligned_alloc wants a size that is a
     // multiple of the alignment it is actually handed, so rounding to the
     // caller's smaller value would hand it a size it may reject.
+#if defined(__ANDROID__) && __ANDROID_API__ < 17
+    if (byteCount > SIZE_MAX - (effAlign - 1))
+        dn2cpp_fail("OutOfMemoryException");
+#endif
     size_t rounded = dn2cpp_align_up(byteCount, effAlign);
     if (rounded == 0)
         rounded = effAlign;  // AlignedAlloc(0, a) returns a valid pointer in .NET
@@ -1416,6 +1423,8 @@ void* dn2cpp_native_aligned_alloc(size_t byteCount, size_t alignment)
     // (mixing the two allocator families corrupts the heap on Windows).
 #if defined(_WIN32)
     void* p = _aligned_malloc(rounded, effAlign);
+#elif defined(__ANDROID__) && __ANDROID_API__ < 17
+    void* p = dn2cpp_android_aligned_alloc(effAlign, rounded);
 #elif defined(__ANDROID__) || __cplusplus < 201703L
     // Bionic's own aligned_alloc requires API 28+; posix_memalign is available
     // from a much lower API and is freed with plain free() just like
@@ -1468,7 +1477,7 @@ void* dn2cpp_native_aligned_realloc(void* ptr, size_t byteCount, size_t alignmen
         if (newRounded == 0)
             newRounded = alignment;
         std::memcpy(fresh, ptr, oldSize < newRounded ? oldSize : newRounded);
-        std::free(ptr);
+        dn2cpp_native_aligned_free(ptr);
     }
     return fresh;
 #endif
@@ -1478,6 +1487,9 @@ void dn2cpp_native_aligned_free(void* ptr)
 {
 #ifdef _WIN32
     _aligned_free(ptr); // _aligned_free(nullptr) is a no-op too
+#elif defined(__ANDROID__) && __ANDROID_API__ < 17
+    if (ptr)
+        std::free(dn2cpp_android_aligned_block(ptr).base);
 #else
     // macOS/Linux release aligned_alloc memory with plain free; free(nullptr) is
     // a no-op, matching NativeMemory.AlignedFree(null).

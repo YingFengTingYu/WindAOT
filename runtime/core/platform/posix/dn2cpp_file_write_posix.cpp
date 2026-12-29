@@ -2,6 +2,9 @@
 #define _FILE_OFFSET_BITS 64
 #endif
 #include "dn2cpp_file_write_posix.h"
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+#include <sys/syscall.h>
+#endif
 
 #include <cerrno>
 #include <sys/socket.h>
@@ -120,7 +123,7 @@ int dn2cpp_console_set_no_sigpipe(int stream, int fd)
     return Dn2CppPipeWriteGuard::protect_console(stream, fd);
 }
 #else
-#include <pthread.h>
+#include "dn2cpp_posix_signals.h"
 #include <signal.h>
 #include <time.h>
 
@@ -130,7 +133,7 @@ static ssize_t transfer_no_sigpipe(size_t count, Transfer perform)
     sigset_t pipe, previous, pending;
     sigemptyset(&pipe);
     sigaddset(&pipe, SIGPIPE);
-    int error = pthread_sigmask(SIG_BLOCK, &pipe, &previous);
+    int error = dn2cpp_posix::pthread_sigmask(SIG_BLOCK, &pipe, &previous);
     if (error != 0)
     {
         errno = error;
@@ -161,7 +164,7 @@ static ssize_t transfer_no_sigpipe(size_t count, Transfer perform)
     }
     else
         error = errno;
-    pthread_sigmask(SIG_SETMASK, &previous, nullptr);
+    dn2cpp_posix::pthread_sigmask(SIG_SETMASK, &previous, nullptr);
     errno = error;
     return written;
 }
@@ -197,7 +200,12 @@ extern "C" int32_t SystemNative_SendFile(intptr_t output, intptr_t input, int64_
     size_t requested = static_cast<size_t>(count);
     ssize_t n = transfer_no_sigpipe(requested, [&] {
         ssize_t result;
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+        // Bionic exposes only 32-bit sendfile until API 21.
+        do result = ::syscall(SYS_sendfile64, static_cast<int>(output), static_cast<int>(input), &position, requested);
+#else
         do result = ::sendfile(static_cast<int>(output), static_cast<int>(input), &position, requested);
+#endif
         while (result < 0 && errno == EINTR);
         return result;
     });

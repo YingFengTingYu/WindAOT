@@ -40,6 +40,9 @@
 #include "platform/dn2cpp_unix_abi.h"
 #include "platform/dn2cpp_unix_errno.h"
 #include "dn2cpp_file_write_posix.h"
+#if defined(__ANDROID__) && __ANDROID_API__ < 17
+#include "dn2cpp_android_aligned.h"
+#endif
 
 #include <cerrno>
 #include <climits> // IOV_MAX, INT_MAX
@@ -258,7 +261,9 @@ void SystemNative_Free(void* ptr)
 // OutOfMemoryException.
 void* SystemNative_AlignedAlloc(uintptr_t alignment, uintptr_t size)
 {
-#if defined(__ANDROID__) || __cplusplus < 201703L
+#if defined(__ANDROID__) && __ANDROID_API__ < 17
+    return dn2cpp_android_aligned_alloc(alignment, size);
+#elif defined(__ANDROID__) || __cplusplus < 201703L
     void* result = nullptr; // aligned_alloc needs API 28
     return ::posix_memalign(&result, alignment, size) == 0 ? result : nullptr;
 #else
@@ -667,6 +672,17 @@ uint32_t SystemNative_FileSystemSupportsLocking(intptr_t fd, int32_t lockOperati
 #endif
 }
 
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+// Android ILP32 uses little-endian pairs. Explicit words avoid the extra
+// alignment hole a variadic 64-bit argument can introduce after the syscall id.
+struct Dn2CppOffsetWords
+{
+    uint32_t low, high;
+    explicit Dn2CppOffsetWords(int64_t value)
+        : low(static_cast<uint32_t>(value)), high(static_cast<uint32_t>(static_cast<uint64_t>(value) >> 32)) {}
+};
+#endif
+
 // Advisory readahead hint; macOS has no posix_fadvise, and the managed caller
 // only debug-asserts success, so "unsupported" reports clean success like the
 // real PAL. Returns the error number directly (posix_fadvise convention).
@@ -675,6 +691,28 @@ int32_t SystemNative_PosixFAdvise(intptr_t fd, int64_t offset, int64_t length, i
 #if defined(__APPLE__)
     (void)fd; (void)offset; (void)length; (void)advice;
     return 0;
+#elif defined(__ANDROID__) && __ANDROID_API__ < 21
+    // posix_fadvise returns errno directly without changing the caller's errno.
+#if defined(SYS_arm_fadvise64_64) || defined(SYS_fadvise64_64)
+    const Dn2CppOffsetWords off(offset), len(length);
+    const int saved = errno;
+    long r;
+    do
+    {
+#if defined(SYS_arm_fadvise64_64)
+        r = ::syscall(SYS_arm_fadvise64_64, static_cast<int>(fd), advice, off.low, off.high, len.low, len.high);
+#else
+        r = ::syscall(SYS_fadvise64_64, static_cast<int>(fd), off.low, off.high, len.low, len.high, advice);
+#endif
+    } while (r == -1 && errno == EINTR);
+    const int result = r == 0 ? 0 : errno;
+    errno = saved;
+    return result;
+#else
+    // MIPS O32 needs seven argument words, but Bionic's syscall forwards six.
+    (void)fd; (void)offset; (void)length; (void)advice;
+    return ENOTSUP;
+#endif
 #else
     int r;
     while ((r = ::posix_fadvise((int)fd, (off_t)offset, (off_t)length, advice)) == EINTR)
@@ -717,7 +755,13 @@ int32_t SystemNative_FAllocate(intptr_t fd, int64_t offset, int64_t length)
     return r;
 #elif defined(__linux__) && defined(FALLOC_FL_KEEP_SIZE)
     int r;
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+    const Dn2CppOffsetWords off(offset), len(length);
+    while ((r = static_cast<int>(::syscall(SYS_fallocate, static_cast<int>(fd), FALLOC_FL_KEEP_SIZE,
+                                          off.low, off.high, len.low, len.high))) < 0
+#else
     while ((r = ::fallocate((int)fd, FALLOC_FL_KEEP_SIZE, (off_t)offset, (off_t)length)) < 0
+#endif
            && errno == EINTR)
     {
     }
@@ -1048,7 +1092,12 @@ int32_t SystemNative_UTimensat(const char* path, Dn2CppPalTimeSpec* times)
     struct timespec updatedTimes[2];
     if (!convert_file_times(times, updatedTimes)) return -1;
     int32_t result;
+#if defined(__ANDROID__) && defined(__arm__) && __ANDROID_API__ < 19
+    // Legacy ARM Bionic advertises utimensat but lacks it in static libc.
+    while ((result = static_cast<int>(::syscall(SYS_utimensat, AT_FDCWD, path, updatedTimes, AT_SYMLINK_NOFOLLOW))) < 0
+#else
     while ((result = ::utimensat(AT_FDCWD, path, updatedTimes, AT_SYMLINK_NOFOLLOW)) < 0
+#endif
            && errno == EINTR)
     {
     }
@@ -1154,13 +1203,23 @@ int32_t SystemNative_GetGroups(int32_t ngroups, uint32_t* groups)
     return ::getgroups(ngroups, (gid_t*)groups);
 }
 
+static int dn2cpp_futimens(int fd, const struct timespec* times)
+{
+#if defined(__ANDROID__) && __ANDROID_API__ < 19
+    // The Linux futimens ABI is utimensat with a null pathname.
+    return static_cast<int>(::syscall(SYS_utimensat, fd, nullptr, times, 0));
+#else
+    return ::futimens(fd, times);
+#endif
+}
+
 // pal_time.c SystemNative_FUTimens (HAVE_FUTIMENS arm).
 int32_t SystemNative_FUTimens(intptr_t fd, Dn2CppPalTimeSpec* times)
 {
     struct timespec updatedTimes[2];
     if (!convert_file_times(times, updatedTimes)) return -1;
     int32_t result;
-    while ((result = ::futimens((int)fd, updatedTimes)) < 0 && errno == EINTR)
+    while ((result = dn2cpp_futimens((int)fd, updatedTimes)) < 0 && errno == EINTR)
     {
     }
     return result;
@@ -1238,7 +1297,11 @@ int32_t SystemNative_CopyFile(intptr_t sourceFd, intptr_t destinationFd, int64_t
     while (remaining > 0)
     {
         size_t chunk = remaining > (1 << 20) ? (size_t)(1 << 20) : (size_t)remaining;
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+        ssize_t sent = ::syscall(SYS_sendfile64, outFd, inFd, nullptr, chunk);
+#else
         ssize_t sent = ::sendfile(outFd, inFd, nullptr, chunk);
+#endif
         if (sent < 0)
         {
             if (errno == EINTR)
@@ -1252,7 +1315,7 @@ int32_t SystemNative_CopyFile(intptr_t sourceFd, intptr_t destinationFd, int64_t
     if (::fchmod(outFd, st.st_mode & 07777) != 0)
         return -1;
     struct timespec times[2] = { st.st_atim, st.st_mtim };
-    (void)::futimens(outFd, times); // best-effort, like the PAL
+    (void)dn2cpp_futimens(outFd, times); // best-effort, like the PAL
     return 0;
 #endif
 }
@@ -1509,7 +1572,11 @@ int32_t SystemNative_GetPid(void)
 // sets it anyway.
 int32_t SystemNative_GetSid(int32_t pid)
 {
+#if defined(__ANDROID__) && __ANDROID_API__ < 17
+    return static_cast<int32_t>(::syscall(SYS_getsid, static_cast<pid_t>(pid)));
+#else
     return (int32_t)::getsid((pid_t)pid);
+#endif
 }
 
 // pal_process.c SystemNative_Kill: kill(2) as is — 0 on success, -1 with errno.

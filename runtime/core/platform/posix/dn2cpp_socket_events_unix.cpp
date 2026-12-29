@@ -9,6 +9,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <sys/epoll.h>
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+#include <fcntl.h>
+#include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 namespace
@@ -56,7 +60,12 @@ extern "C" {
 int32_t SystemNative_CreateSocketEventPort(intptr_t* port)
 {
     if (!port) return dn2cpp_pal_error_from_platform(EFAULT);
+#if defined(__ANDROID__) && __ANDROID_API__ < 21
+    // EPOLL_CLOEXEC is O_CLOEXEC. The NDK hides the alias before API 21.
+    int fd = static_cast<int>(::syscall(SYS_epoll_create1, O_CLOEXEC));
+#else
     int fd = ::epoll_create1(EPOLL_CLOEXEC);
+#endif
     *port = fd;
     return fd < 0 ? dn2cpp_pal_error_from_platform(errno) : 0;
 }
