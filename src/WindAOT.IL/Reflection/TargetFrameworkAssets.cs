@@ -241,7 +241,7 @@ internal static class TargetFrameworkAssets
         return !empty;
     }
 
-    private static string? FileVersion(MetadataReader reader, AssemblyDefinition assembly) =>
+    internal static string? FileVersion(MetadataReader reader, AssemblyDefinition assembly) =>
         ReadVersionAttribute(reader, assembly, "AssemblyFileVersionAttribute");
 
     private static string? ReadVersionAttribute(MetadataReader reader, AssemblyDefinition assembly, string attributeName)
