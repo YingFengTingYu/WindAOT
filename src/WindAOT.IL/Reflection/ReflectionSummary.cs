@@ -89,7 +89,9 @@ internal enum TermKind : byte
     /// attribute type filter; child 2 is the optional member name or attribute inherit
     /// operand. A nonzero token identifies GetConstructors on a runtime Type.</summary>
     Enumeration,
-    /// <summary>Element <see cref="RTerm.Number"/> (-1: any) of the sequence child 0.</summary>
+    /// <summary>Element <see cref="RTerm.Number"/> (-1: any) of sequence child 0.
+    /// A parameter-list loop also names its capture field in Token and the
+    /// first visited index in child 1. The list may remain unknown.</summary>
     Element,
     /// <summary>The <see cref="ReflectionAccessor"/> <see cref="RTerm.Number"/> of member
     /// child 0; child 1 the binding flags.</summary>
@@ -231,10 +233,10 @@ internal readonly struct RSite
 // Return and ref/out parameter masks are local to this method. A field token
 // may refer to another assembly and is resolved by the consumer.
 internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValue Value,
-    DynamicallyAccessedMemberTypes Declared, int ConstructorOutput = -1);
+    DynamicallyAccessedMemberTypes Declared, int ConstructorOutput = -1, bool ParameterArray = false);
 
 internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument,
-    bool Callvirt, bool MemberInput = false, bool ByReference = false);
+    bool Callvirt, bool MemberInput = false, bool ByReference = false, int ReceiverOffset = -1);
 
 internal sealed class RTerm
 {
@@ -974,10 +976,18 @@ internal sealed class ReflectionSummarizer
             return tracks;
         var handle = SRME.EntityHandle(token);
         if (handle.Kind == HandleKind.FieldDefinition)
-            tracks = FieldMembers((FieldDefinitionHandle)handle) != DynamicallyAccessedMemberTypes.None;
+        {
+            var field = Reader.GetFieldDefinition((FieldDefinitionHandle)handle);
+            tracks = FieldMembers((FieldDefinitionHandle)handle) != DynamicallyAccessedMemberTypes.None
+                || IsDisplayClass(SRME.GetToken(field.GetDeclaringType()))
+                    && field.DecodeSignature(RawSignatureProvider.Instance, null) == "System.Reflection.ParameterInfo[]";
+        }
         else if (handle.Kind == HandleKind.MemberReference)
-            tracks = TypeCarrier(Reader.GetMemberReference((MemberReferenceHandle)handle)
-                .DecodeFieldSignature(RawSignatureProvider.Instance, null));
+        {
+            var type = Reader.GetMemberReference((MemberReferenceHandle)handle)
+                .DecodeFieldSignature(RawSignatureProvider.Instance, null);
+            tracks = TypeCarrier(type) || type == "System.Reflection.ParameterInfo[]";
+        }
         _typeStores.Add(token, tracks);
         return tracks;
     }
@@ -1063,7 +1073,7 @@ internal sealed class ReflectionSummarizer
 
     internal static bool MemberParameter(string type) =>
         type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase" or "System.Reflection.PropertyInfo"
-            or "System.Reflection.ConstructorInfo";
+            or "System.Reflection.ConstructorInfo" or "System.Reflection.ParameterInfo[]";
 
     internal CallInfo? Call(int token)
     {
@@ -2092,6 +2102,8 @@ internal sealed class SummaryInterpreter
     private readonly bool _malformed;
     private readonly int _maxVisits;
     private readonly HashSet<int> _escaped = new();
+    private Dictionary<int, int>? _parameterTransfers;
+    private Dictionary<int, int>? _receiverOffsets;
     private readonly HashSet<int> _repeatedArrays = new();
     // Allocations stored into an array field of the table being built: other bodies write
     // them through the field, so a read through any other alias is unknown.
@@ -2404,6 +2416,7 @@ internal sealed class SummaryInterpreter
         _typeArguments = null;
         _typeCallbacks = null;
         _typeWrites = null;
+        _receiverOffsets = null;
         _fieldReads = new Dictionary<string, RValue>();
         _sink?.Clear();
         _newEscape = false;
@@ -2733,7 +2746,17 @@ internal sealed class SummaryInterpreter
                 or ILOpCode.Ldelem_r4 or ILOpCode.Ldelem_r8 or ILOpCode.Ldelem_ref or ILOpCode.Ldelem:
             {
                 var index = Pop();
-                Push(LoadElement(Pop(), index, op, insn.Token));
+                var array = Pop();
+                var element = LoadElement(array, index, op, insn.Token);
+                if (_sink is null && op == ILOpCode.Ldelem_ref && i >= 3 && _blockOf[i - 3] == _blockOf[i]
+                    && _code[i - 3].OpCode == ILOpCode.Ldarg_0
+                    && _code[i - 2] is { OpCode: ILOpCode.Ldfld, Token: var field }
+                    && ILDecoder.LocalIndex(_code[i - 1]) is int local
+                    && _s.ShapeOf(field) is { Model: ReflectionSummarizer.FieldModel.Compiler, Type: "System.Reflection.ParameterInfo[]" }
+                    && TryParameterLoop(i, local, field, out int first))
+                    element = Join(element, Known(Term(TermKind.Element, field, null, -1,
+                        [Child(array), Term(TermKind.Int, 0, null, first)])));
+                Push(element);
                 break;
             }
             case ILOpCode.Ldelema:
@@ -2849,7 +2872,10 @@ internal sealed class SummaryInterpreter
             {
                 var value = Pop();
                 Pop();
-                if (_sink is null && _s.TracksStore(insn.Token)) RecordTypeWrite(i, value);
+                if (_sink is null && value.MemberParameters is not null
+                    && _s.ShapeOf(insn.Token) is { Model: ReflectionSummarizer.FieldModel.Compiler, Type: "System.Reflection.ParameterInfo[]" })
+                    (_typeWrites ??= new())[i] = new(insn.Offset, insn.Token, value, default, ParameterArray: true);
+                else if (_sink is null && _s.TracksStore(insn.Token)) RecordTypeWrite(i, value);
                 StoreField(insn.Token, value);
                 break;
             }
@@ -3087,7 +3113,7 @@ internal sealed class SummaryInterpreter
         if (call.TypeCallback && _sink is null)
             (_typeCallbacks ??= new())[i] = (call.Name == "Invoke" ? receiver : args[1], args[0]);
         else
-            RecordTypeArguments(i, call, args);
+            RecordTypeArguments(i, call, args, receiver);
         var result = Invoke(i, insn, call, receiver, args);
         if (!call.ReturnsVoid)
             Push(result);
@@ -3111,7 +3137,7 @@ internal sealed class SummaryInterpreter
             return;
         }
         foreach (var arg in args)
-            Escape(arg);
+            Escape(arg, i);
         if (_s.IsDisplayClass(call.DefinitionType))
             Push(Known(Term(TermKind.Closure, call.DefinitionType)));
         else if (call.DeclaringType != 0)
@@ -3142,7 +3168,7 @@ internal sealed class SummaryInterpreter
     private RValue Invoke(int i, Instruction insn, ReflectionSummarizer.CallInfo call, RValue receiver, RValue[] args)
     {
         if (call.Api is not { } api)
-            return Unclassified(insn.Token, call, receiver, args);
+            return Unclassified(i, insn.Token, call, receiver, args);
         if (!api.Recognized)
         {
             Escape(receiver);
@@ -3166,7 +3192,7 @@ internal sealed class SummaryInterpreter
     }
 
     // Calls outside the table that produce a value a reflection call consumes.
-    private RValue Unclassified(int token, ReflectionSummarizer.CallInfo call, RValue receiver, RValue[] args)
+    private RValue Unclassified(int i, int token, ReflectionSummarizer.CallInfo call, RValue receiver, RValue[] args)
     {
         if (call.DefaultScheduler)
             return Known(Term(TermKind.ObjectOfType, 0, null, 0,
@@ -3187,12 +3213,16 @@ internal sealed class SummaryInterpreter
         }
         Escape(receiver);
         foreach (var arg in args)
-            Escape(arg);
+            Escape(arg, i);
         if (call.ReturnedTypeField != 0 && _sink is null && LoadField(call.ReturnedTypeField, false).MemberParameters is { } sources)
             return new RValue(null, UnknownIndex(UnknownReason.CallResult, token, 0), memberParameters: sources);
         if (call.ReturnedTypeArgument >= 0 && args[call.ReturnedTypeArgument] is { } selected
             && (selected.Count > 0 || selected.TypeParameters is not null || selected.MemberParameters is not null))
             return selected;
+        // Keep the producer of a receiver returned by an instance call
+        // with one Type input. Index zero denotes an unknown call site.
+        if (call.HasThis && !call.ReturnsVoid && !call.ReturnsString && call.Parameters is ["System.Type"])
+            return Unknown(UnknownReason.CallResult, token, _code[i].Offset + 1);
         return Unknown(call.ReturnsString ? UnknownReason.NonConstantString : UnknownReason.CallResult, token);
     }
 
@@ -3603,7 +3633,21 @@ internal sealed class SummaryInterpreter
             operands, TypeArgument(insn.Token));
     }
 
-    private void RecordTypeArguments(int i, ReflectionSummarizer.CallInfo call, RValue[] args)
+    private RValue ParameterArrayInput(int call, RValue array)
+    {
+        var snapshot = Snapshot(array);
+        // Only the receiving call made this unwritten array escape.
+        // Propagate the producer without suppressing the unknown snapshot.
+        if (_parameterTransfers is not null)
+            foreach (int id in array.Alternatives ?? [])
+                if (Terms[id] is { Kind: TermKind.Allocation, Number: var site }
+                    && _parameterTransfers.TryGetValue((int)site, out int target) && target == call
+                    && _allocations.TryGetValue((int)site, out var a))
+                    snapshot = Join(snapshot, a.Source);
+        return snapshot;
+    }
+
+    private void RecordTypeArguments(int i, ReflectionSummarizer.CallInfo call, RValue[] args, RValue receiver = default)
     {
         // Only a single direct, nonaliased out local is tracked. It now
         // refers to the value written by the callee, not the incoming slot.
@@ -3619,7 +3663,8 @@ internal sealed class SummaryInterpreter
                     && (args[k].Count > 0 || args[k].TypeParameters is not null || args[k].MemberParameters is not null)
                 || ReflectionSummarizer.MemberParameter(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].MemberParameters is not null))
-                (types ??= new RValue[args.Length])[k] = Snapshot(args[k]);
+                (types ??= new RValue[args.Length])[k] = call.Parameters[k] == "System.Reflection.ParameterInfo[]"
+                    ? ParameterArrayInput(i, args[k]) : Snapshot(args[k]);
         if (_typeAddresses is not null && _typeAddresses.TryGetValue(i, out var inputs))
         {
             // Two parameters may alias one variable. Read every input before
@@ -3635,8 +3680,15 @@ internal sealed class SummaryInterpreter
             if (_inTry[i]) ToHandlers(i);
             if (_filterOf[i] >= 0) FromFilter(_filterOf[i], accepted: false);
         }
+        _receiverOffsets?.Remove(i);
         if (types is not null)
+        {
             (_typeArguments ??= new Dictionary<int, RValue[]>())[i] = types;
+            if (_code[i].OpCode == ILOpCode.Callvirt && receiver is
+                    { Count: 0, Unknown: >= 0, TypeParameters: null, MemberParameters: null }
+                && _unknowns[receiver.Unknown] is { Reason: UnknownReason.CallResult, Index: > 0, MultipleOrigins: false } source)
+                (_receiverOffsets ??= new())[i] = source.Index - 1;
+        }
         else
             _typeArguments?.Remove(i);
     }
@@ -3693,7 +3745,8 @@ internal sealed class SummaryInterpreter
                         (typeArgumentSites ??= new List<RTypeArgumentSite>())
                             .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter],
                                 insn.OpCode == ILOpCode.Callvirt, ReflectionSummarizer.MemberParameter(call.Parameters[parameter]),
-                                ReflectionSummarizer.ByRefTypeCarrier(call.Parameters[parameter])));
+                                ReflectionSummarizer.ByRefTypeCarrier(call.Parameters[parameter]),
+                                _receiverOffsets?.GetValueOrDefault(i, -1) ?? -1));
             if (call.ArraySearch)
             {
                 RValue types = _budget ? Unknown(UnknownReason.Budget)
@@ -4025,7 +4078,11 @@ internal sealed class SummaryInterpreter
         var u = source._unknowns[unknown];
         if (u.Reason == UnknownReason.Parameter)
             return UnknownIndex(u.Reason, u.Token != 0 ? u.Token : source._method, u.Index, u.MultipleOrigins);
-        return u.Reason is UnknownReason.CallResult or UnknownReason.NonConstantString or UnknownReason.StaticField
+        // A call token belongs to the module, but its offset belongs only
+        // to the producer's method and cannot identify a consumer's call.
+        if (u.Reason == UnknownReason.CallResult)
+            return UnknownIndex(u.Reason, u.Token, 0, u.MultipleOrigins);
+        return u.Reason is UnknownReason.NonConstantString or UnknownReason.StaticField
             or UnknownReason.InstanceField or UnknownReason.Budget or UnknownReason.ResolverDelegate
             or UnknownReason.NonNullBinder or UnknownReason.UnsupportedOpcode or UnknownReason.CaughtException
             or UnknownReason.VirtualTarget or UnknownReason.ArrayDefault
@@ -4175,6 +4232,8 @@ internal sealed class SummaryInterpreter
                     StoredElement(value, op, token, _s.ShapeOf(t.Token).Type), this);
                 continue;
             }
+            if (t.Kind == TermKind.Allocation && _parameterTransfers?.Remove((int)t.Number) == true)
+                _newEscape = true;
             if (t.Kind != TermKind.Allocation || _escaped.Contains((int)t.Number)
                 || !_allocations.TryGetValue((int)t.Number, out var allocation))
                 continue;
@@ -4287,6 +4346,50 @@ internal sealed class SummaryInterpreter
         allocation.Slots[index] = value;
         if (allocation.Read)
             _heapChanged = true;
+    }
+
+    // Prove a contiguous suffix of a captured parameter list. Require the
+    // initializer, the sole increment and the array-length test to agree on
+    // the index. No other control transfer may bypass initialization.
+    private bool TryParameterLoop(int read, int index, int field, out int first)
+    {
+        first = -1;
+        if (_code.Count > 256 || (uint)index >= (uint)_localPin.Length
+            || _localPin[index] != 0 || _regions.Length != 0)
+            return false;
+        int init = -1, step = -1;
+        for (int i = 0; i < _code.Count; i++)
+        {
+            if (_code[i].OpCode == ILOpCode.Switch) return false;
+            if (!ILDecoder.IsStoreLocal(_code[i].OpCode) || ILDecoder.LocalIndex(_code[i]) != index) continue;
+            if (init < 0) init = i;
+            else if (step < 0) step = i;
+            else return false;
+        }
+        int body = init + 2, test = step + 1, end = test + 5;
+        if (init < 1 || body > read - 3 || step < read + 4 || end >= _code.Count
+            || _blockOf[read] != _blockOf[body]
+            || ILDecoder.Int32Constant(_code[init - 1]) is not int start || start < 0
+            || ILDecoder.CanonicalBranch(_code[init + 1].OpCode) != ILOpCode.Br
+            || _code[init + 1].Operand != _code[test].Offset
+            || ILDecoder.LocalIndex(_code[step - 3]) != index || ILDecoder.Int32Constant(_code[step - 2]) != 1
+            || _code[step - 1].OpCode != ILOpCode.Add || ILDecoder.LocalIndex(_code[test]) != index
+            || _code[test + 1].OpCode != ILOpCode.Ldarg_0 || _code[test + 2].OpCode != ILOpCode.Ldfld
+            || _code[test + 2].Token != field || _code[test + 3].OpCode != ILOpCode.Ldlen
+            || _code[test + 4].OpCode != ILOpCode.Conv_i4 || ILDecoder.CanonicalBranch(_code[end].OpCode) != ILOpCode.Blt
+            || _code[end].Operand != _code[body].Offset)
+            return false;
+        for (int i = 0; i < _code.Count; i++)
+        {
+            var insn = _code[i];
+            if (!ILDecoder.IsBranch(insn.OpCode) || i == init + 1 || i == end) continue;
+            if (insn.Operand >= _code[init].Offset && insn.Operand <= _code[end].Offset
+                && (i < read || i >= step || insn.Operand <= _code[read].Offset
+                    || insn.Operand > _code[step - 3].Offset))
+                return false;
+        }
+        first = start;
+        return true;
     }
 
     private RValue LoadElement(RValue array, RValue index, ILOpCode load = ILOpCode.Nop, int token = 0)
@@ -4657,13 +4760,29 @@ internal sealed class SummaryInterpreter
         }
     }
 
-    private void Escape(RValue value)
+    private void Escape(RValue value, int call = -1)
     {
         for (int k = 0; k < value.Count; k++)
         {
             var t = Terms[value.Alternatives![k]];
-            if (t.Kind == TermKind.Allocation && _escaped.Add((int)t.Number))
-                _newEscape = true;
+            if (t.Kind == TermKind.Allocation)
+            {
+                int site = (int)t.Number;
+                if (_escaped.Add(site))
+                {
+                    _newEscape = true;
+                    if (call >= 0 && _sink is null && !_repeatedArrays.Contains(site)
+                        && _allocations.TryGetValue(site, out var a) && a.Slots.Count == 0
+                        && a.Source.Alternatives is [var source]
+                        && Terms[source] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetParameters })
+                        (_parameterTransfers ??= new())[site] = call;
+                }
+                else if (_parameterTransfers != null && _parameterTransfers.TryGetValue(site, out int other) && other != call)
+                {
+                    _parameterTransfers.Remove(site);
+                    _newEscape = true;
+                }
+            }
             else if (t.Kind == TermKind.FieldArray)
                 _sink!.Escape(_sink.Table.Keys[(int)t.Number]);
         }

@@ -5,6 +5,10 @@ using Microsoft.Extensions.DependencyInjection;
 var services = new ServiceCollection();
 services.AddSingleton(typeof(ILeaf<>), typeof(Leaf<>));
 services.AddKeyedScoped(typeof(IKeyedLeaf<>), "request", typeof(KeyedLeaf<>));
+services.AddScoped<IMiddlewareFactory, MiddlewareFactory>();
+services.AddScoped<InterfacePath>();
+services.AddScoped<IRegisteredPath, RegisteredPath>();
+services.AddScoped<UnusedInterfacePath>();
 using var provider = services.BuildServiceProvider();
 
 if (args.Length == 0 || args[0] == "generic")
@@ -22,8 +26,22 @@ if (args.Length == 0 || args[0] == "typed")
     Console.WriteLine("Inherited keyed Invoke OK");
 }
 
+if (args.Length == 0 || args[0] == "factory")
+{
+    var app = new ApplicationBuilder(provider);
+    app.UseMiddleware<InterfacePath>();
+    Check(app, 213);
+    Console.WriteLine("Explicit interface OK");
+
+    var service = new ApplicationBuilder(provider);
+    service.UseMiddleware<IRegisteredPath>();
+    Check(service, 214);
+    Console.WriteLine("Registered interface OK");
+}
+
 // Metadata identities alone must not request these services.
 Console.WriteLine(typeof(Leaf<Unrelated>) != typeof(Leaf<NeverUsed>)
+    && typeof(Leaf<UnusedDependency>) != typeof(Leaf<Unrelated>)
     && typeof(UnusedPath) != typeof(TypePath));
 
 static void Check(ApplicationBuilder app, int expected)
@@ -82,4 +100,37 @@ public abstract class KeyedBase(RequestDelegate next)
 public sealed class UnusedPath(RequestDelegate next)
 {
     public Task InvokeAsync(HttpContext context, ILeaf<NeverUsed> unused) => next(context);
+}
+
+public sealed class InterfaceDependency;
+public sealed class RegisteredDependency;
+public sealed class UnusedDependency;
+
+public sealed class InterfacePath(ILeaf<InterfaceDependency> service) : IMiddleware
+{
+    Task IMiddleware.InvokeAsync(HttpContext context, RequestDelegate next)
+    {
+        if (service.Kind != typeof(InterfaceDependency)) throw new InvalidOperationException();
+        context.Response.StatusCode = 213;
+        return next(context);
+    }
+}
+
+// The service identity has no constructors. Its factory must request the
+// registered implementation before that constructor can require a leaf.
+public interface IRegisteredPath : IMiddleware;
+public sealed class RegisteredPath(ILeaf<RegisteredDependency> service) : IRegisteredPath
+{
+    Task IMiddleware.InvokeAsync(HttpContext context, RequestDelegate next)
+    {
+        if (service.Kind != typeof(RegisteredDependency)) throw new InvalidOperationException();
+        context.Response.StatusCode = 214;
+        return next(context);
+    }
+}
+
+public sealed class UnusedInterfacePath(ILeaf<UnusedDependency> service) : IMiddleware
+{
+    Task IMiddleware.InvokeAsync(HttpContext context, RequestDelegate next)
+        => throw new InvalidOperationException(service.Kind.Name);
 }

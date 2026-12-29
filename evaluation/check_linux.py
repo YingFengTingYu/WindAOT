@@ -124,6 +124,8 @@ PROBE_REFERENCES = {
     "ServiceRequests": DI,
     "ServiceProjection": DI,
     "ServiceConstructors": DI,
+    "ServiceSlices": DI,
+    "ServiceReceivers": DI,
     "ParameterLookup": {"Microsoft.Extensions.DependencyInjection.Abstractions"},
     "ParameterOverrides": {"ParameterSource"},
     "MiddlewareDispatch": DI | {
@@ -144,7 +146,11 @@ SERVICE_CONSTRUCTORS = {
         "Consumer`1[First]", "Item`1[First]", "Other`1[Second]", "Tag`1[Third]",
         "Item`1[Fourth]", "Tag`1[Fifth]", "Item`1[Sixth]", "Item`1[Seventh]",
         "Tag`1[Eighth]", "Item`1[Ninth]"},
-    "MiddlewareDispatch": {"Leaf`1[GenericPath]", "Leaf`1[Constructor]", "KeyedLeaf`1[TypePath]"},
+    "MiddlewareDispatch": {
+        "Leaf`1[GenericPath]", "Leaf`1[Constructor]", "KeyedLeaf`1[TypePath]",
+        "Leaf`1[InterfaceDependency]", "Leaf`1[RegisteredDependency]"},
+    "ServiceSlices": {"Color`1[Back]", "Color`1[Poster]", "Shade`1[Ink]", "Color`1[Red]", "Color`1[Blue]"},
+    "ServiceReceivers": {"Color`1[Hot]", "Color`1[Late]"},
 }
 
 
@@ -179,10 +185,21 @@ def check_activation(name, project):
     invoked = {owners[r["owner"]] for r in rows("members.tsv")
                if r["owner"] in owners and r["kind"] == "constructor" and r["invoke"] == "1"}
     checks = {"constructed": constructed, "invokable": invoked}
+    controls = {
+        "ServiceProjection": {"Item`1[Cold]", "Item`1[Ignored]"},
+        "ServiceConstructors": {"Leaf`1[Cold]", "Leaf`1[Ignored]", "Leaf`1[Unused]"},
+        "MiddlewareDispatch": {"Leaf`1[NeverUsed]", "Leaf`1[Unrelated]", "Leaf`1[UnusedDependency]"},
+        "ServiceSlices": {"Color`1[Supplied]", "Color`1[Unselected]", "Color`1[StaticOnly]", "Color`1[NotPublic]"},
+        "ServiceReceivers": {"Color`1[Cold]", "Color`1[ManualInput]"},
+    }
+    if name == "ServiceReceivers":
+        receiver_types = {row["id"]: row["definition"] for row in rows("types.tsv")}
+        targets = {receiver_types[row["receiver"]] for row in rows("dispatch.tsv") if row["kind"] == "interface"}
+        require({"Reader", "ManualReader", "Silent", "SilentReader", "Other"} <= targets, "Missing interface dispatch controls")
+    if name in controls:
+        missing = controls[name] - set(owners.values())
+        require(not missing, f"{name} missing metadata controls {sorted(missing)}")
     if name in ("ServiceProjection", "ServiceConstructors"):
-        cold = ({"Leaf`1[Cold]", "Leaf`1[Ignored]", "Leaf`1[Unused]"} if name == "ServiceConstructors"
-                else {"Item`1[Cold]", "Item`1[Ignored]"})
-        require(cold <= set(owners.values()), f"Missing metadata controls {sorted(cold - set(owners.values()))}")
         # All selected arguments are reference types. Their shared body is
         # reachable too, but does not identify another concrete service.
         ctors = [r for r in rows("methods.tsv")
@@ -219,7 +236,7 @@ def probe_references(app):
     return refs
 
 
-def isolated_coreclr(directory, app, version, expected):
+def isolated_coreclr(directory, app, version, expected, *args, label="CoreCLR"):
     # CoreCLR prefers shared ReadyToRun images over same-version local IL.
     # Use an isolated host for the oracle and verify the actual bindings.
     source = Path(shutil.which("dotnet")).resolve().parent
@@ -236,10 +253,10 @@ def isolated_coreclr(directory, app, version, expected):
         shutil.copy2(source / "dotnet", host / "dotnet")
         shutil.copytree(source / "host/fxr", host / "host/fxr")
         shutil.copytree(source / shared, host / shared, copy_function=copy_runtime)
-        trace = directory / "CoreCLR.host.log"
+        trace = directory / (label + ".host.log")
         env = dict(os.environ, DOTNET_ROOT=tmp, DOTNET_HOST_TRACE="1", DOTNET_HOST_TRACE_VERBOSITY="4",
                    DOTNET_HOST_TRACEFILE=str(trace))
-        output = check_run(directory, "CoreCLR", [host / "dotnet", app], env=env)
+        output = check_run(directory, label, [host / "dotnet", app, *args], env=env)
         prefix = "Property TRUSTED_PLATFORM_ASSEMBLIES = "
         paths = next((s[len(prefix):] for s in trace.read_text().splitlines() if s.startswith(prefix)), "")
         bound = {p.stem: digest(p) for p in map(Path, paths.split(":")) if p.stem in expected}
@@ -347,7 +364,12 @@ def probe(options, name, version, runtime):
         check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env)
         for i in range(options.repeat):
             check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference, env=env)
-        if name == "UnixWaitHandles":
+        if name == "ServiceReceivers":
+            other = isolated_coreclr(directory, app, version, expected, "reverse", label="CoreCLR-reverse")
+            require(other != reference, "Reversing service registrations must change the selected implementation")
+            for engine in ("NativeAOT", "WindAOT"):
+                check_run(directory, engine + "-reverse", [*modes[engine], "reverse"], other)
+        elif name == "UnixWaitHandles":
             named_waits(directory, modes)
         elif name == "ProcessExitEvents":
             check_process_exit(directory, modes)

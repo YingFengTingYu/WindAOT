@@ -11,7 +11,7 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
     internal TMethod? Owner(TMethod caller, MemberSource source) =>
         source.MethodToken == 0 ? caller : localDefinition(caller, source.MethodToken);
 
-    private sealed class Parameter
+    internal sealed class Parameter
     {
         public AccessedMembers Members;
         public List<Parameter>? Sources;
@@ -228,8 +228,11 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
 
     private void ObserveInput(TMethod caller, ReflectionSummary summary, TMethod exactTarget, int position,
         RValue value, AccessedMembers declared, bool member)
+        => ObserveInput(caller, summary, At(exactTarget, position), value, declared, member);
+
+    internal void ObserveInput(TMethod caller, ReflectionSummary summary, Parameter target, RValue value,
+        AccessedMembers declared, bool member)
     {
-        var target = At(exactTarget, position);
         // A private readonly Type getter can forward an argument of the
         // constructor that populated the field, across a method boundary.
         foreach (var origin in value.MemberParameters ?? [])
@@ -255,12 +258,15 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
             foreach (var observer in target.Observers) observer(input);
     }
 
+    internal bool ObservedBy(TMethod method, int position, HashSet<Action<Input>> observers) =>
+        _parameters.TryGetValue((method, position), out var p) && p.Observers is { } uses && uses.Any(observers.Contains);
+
     // Consumers that need the actual type can arrive before or after an input.
     // Propagate subscriptions through the same direct edges as member contracts.
     internal void Watch(TMethod method, int position, Action<Input> observer) =>
         Watch(At(method, position), observer);
 
-    private static void Watch(Parameter parameter, Action<Input> observer)
+    internal static void Watch(Parameter parameter, Action<Input> observer)
     {
         var pending = new Queue<Parameter>();
         pending.Enqueue(parameter);

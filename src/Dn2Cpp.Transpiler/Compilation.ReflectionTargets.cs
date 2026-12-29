@@ -847,6 +847,12 @@ internal sealed partial class Compilation
                 continue;
             try
             {
+                if (site.ParameterArray)
+                {
+                    var field = ServiceArrayField(method, site.FieldToken);
+                    _typeParameterFlow.ObserveInput(method, summary, field, site.Value, default, true);
+                    continue;
+                }
                 if (_typeParameterFlow.ObserveOutput(method, summary, site)) continue;
                 var members = site.FieldToken == 0 ? site.Declared : FieldWriteMembers(method, site.FieldToken);
                 _typeParameterFlow.Require(method, site.Value, members);

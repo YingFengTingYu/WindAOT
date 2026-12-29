@@ -978,7 +978,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'MiddlewareDispatch','ServiceProjection','ServiceConstructors') {
+    if ($name -in 'MiddlewareDispatch','ServiceProjection','ServiceConstructors','ServiceSlices','ServiceReceivers') {
         # With a framework reference these implementations live outside the output directory.
         $shared = @(dotnet --list-runtimes | ForEach-Object {
             if ($_ -match '^Microsoft\.AspNetCore\.App (11\.0\.\d+) \[(.+)\]$') {
@@ -1362,6 +1362,7 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'GeneratedComCalls') { $modes += 'instances' }
     if ($name -eq 'WindowsRuntime') { $modes += 'exit' }
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
+    if ($name -eq 'ServiceReceivers') { $modes += 'reverse' }
     if ($name -eq 'OpenAttributes') { $modes += 'typed' }
     if ($name -eq 'MethodHandleIdentity') { $modes += 'strict' }
     if ($name -eq 'FieldHandles') { $modes += 'invalid' }
@@ -1387,7 +1388,7 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'messages') { $options += '--messages' }
         if ($mode -eq 'foreign') { $options += '--foreign' }
         if ($mode -eq 'instances') { $options += '--instances' }
-        if ($mode -eq 'alternate') { $options += $mode }
+        if ($mode -in 'alternate','reverse') { $options += $mode }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options
         if ($name -eq 'AppContextStore') {

@@ -132,9 +132,7 @@ internal sealed partial class Compilation
                 BindRegistration(call.Caller, new(service, implementation));
     }
 
-    private enum ServiceUse { None, Resolve, Middleware }
-
-    private static ServiceUse ServiceUseFor(MethodInfo method) =>
+    private static bool ResolvesService(MethodInfo method) =>
         (method.Module.AssemblyName, method.DeclaringClass.FullName, method.Name) switch
         {
             // Follow Type through the actual forwarding calls. Stop at the service
@@ -144,37 +142,43 @@ internal sealed partial class Compilation
             (DiAssembly, DiNamespace + "IKeyedServiceProvider", "GetKeyedService" or "GetRequiredKeyedService") or
             ("System.ComponentModel", "System.IServiceProvider", "GetService") or
             ("Microsoft.Extensions.DependencyInjection", DiNamespace + "ServiceProvider", "GetService" or "GetKeyedService" or "GetRequiredKeyedService")
-                when method.IsPublic && !method.IsStatic => ServiceUse.Resolve,
-            // The middleware binder stores its Type in a field before calling
-            // ActivatorUtilities. The public call still has the exact owner.
-            ("Microsoft.AspNetCore.Http.Abstractions", "Microsoft.AspNetCore.Builder.UseMiddlewareExtensions", "UseMiddleware")
-                => ServiceUse.Middleware,
-            _ => ServiceUse.None,
+                when method.IsPublic && !method.IsStatic => true,
+            _ => false,
         };
 
     private readonly record struct ServiceSignature(MethodInfo Method, ReflectionSummary Summary, int Types);
     // Constructor lists have no member name. A nonconstant parameter
     // index selects any slot, an exact index selects just that argument.
-    private readonly record struct ServiceParameter(string? Name, int Flags, int Index, bool Single, int Arity, ServiceSignature? Signature);
-    private readonly record struct ServiceDemand(ServiceUse Use, ServiceOwner? Wrapper = null, ServiceParameter? Member = null,
-        int? ConstructorSlot = null);
+    private readonly record struct ServiceParameter(string? Name, int Flags, int Index, bool Single,
+        int Arity, ServiceSignature? Signature, int First = 0);
+    private readonly record struct ServiceDemand(ServiceOwner? Wrapper = null, ServiceParameter? Member = null,
+        int? ConstructorSlot = null, int? ParameterStart = null);
     private readonly HashSet<(MethodInfo Method, int Parameter, ServiceDemand Demand)> _serviceParameters = new();
     private readonly Queue<(ServiceDemand Demand, TypeParameterFlow<MethodInfo>.Input Input)> _serviceInputs = new();
-    private readonly HashSet<ClassInfo> _middlewareTypes = new();
+    // The creation method and its delegate body can have different generic
+    // contexts. Connect their reads and writes by the closed field identity.
+    private readonly Dictionary<(ClassInfo, FieldInfo), TypeParameterFlow<MethodInfo>.Parameter> _serviceArrays = new();
+    private readonly HashSet<(TypeParameterFlow<MethodInfo>.Parameter, int)> _serviceArrayReads = new();
 
-    private void NoteServiceUse(ServiceUse use, ClassInfo type)
+    private TypeParameterFlow<MethodInfo>.Parameter ServiceArrayField(MethodInfo method, int token)
     {
-        if (type.Handle.IsNil || ContainsCanonPlaceholder(type) || ContainsGenericVar(type)) return;
-        RequestService(type);
-        if (use == ServiceUse.Resolve || type.IsInterface || type.IsAbstract) return;
-        if (use == ServiceUse.Middleware) _middlewareTypes.Add(type);
-        _pendingServiceCalls.Enqueue((new(type), new(type, null)));
+        var key = RgctxResolveField(method.Module, System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token),
+            method.Context, method.DeclaringClass);
+        if (!_serviceArrays.TryGetValue(key, out var input))
+            _serviceArrays.Add(key, input = new());
+        return input;
     }
+
+    private readonly HashSet<Action<TypeParameterFlow<MethodInfo>.Input>> _serviceConsumers = new();
+    private readonly Dictionary<(MethodInfo, int), ClassInfo> _resolvedReceivers = new();
+    private readonly List<(MethodInfo Slot, MethodInfo Caller, ReflectionSummary Summary, RTypeArgumentSite Site)> _serviceCalls = new();
 
     private void WatchServiceInput(MethodInfo method, int parameter, ServiceDemand demand)
     {
-        if (_serviceParameters.Add((method, parameter, demand)))
-            _typeParameterFlow.Watch(method, parameter, input => _serviceInputs.Enqueue((demand, input)));
+        if (!_serviceParameters.Add((method, parameter, demand))) return;
+        Action<TypeParameterFlow<MethodInfo>.Input> observer = input => _serviceInputs.Enqueue((demand, input));
+        if (demand == default) _serviceConsumers.Add(observer);
+        _typeParameterFlow.Watch(method, parameter, observer);
     }
 
     // A name-only lookup can hide an inherited method with the same
@@ -206,7 +210,7 @@ internal sealed partial class Compilation
         var terms = summary.Terms;
         foreach (var origin in constructors.MemberParameters ?? [])
             if (_typeParameterFlow.Owner(app.Method, origin) is { } method)
-                WatchServiceInput(method, origin.Position, new(ServiceUse.Resolve, ConstructorSlot: index));
+                WatchServiceInput(method, origin.Position, new(ConstructorSlot: index));
 
         foreach (int id in constructors.Alternatives ?? [])
         {
@@ -242,7 +246,7 @@ internal sealed partial class Compilation
                 if ((mask & ReflectionApis.NonPublic) != 0) needed |= AccessedMembers.NonPublicConstructors;
                 if (needed == AccessedMembers.None) continue;
                 var member = new ServiceParameter(null, mask, index, signature is not null, -1, signature);
-                var demand = new ServiceDemand(ServiceUse.Resolve, Member: member);
+                var demand = new ServiceDemand(Member: member);
                 NoteServiceInputs(app, summary.ValueOf(receiver), demand);
                 foreach (int position in lookup.OwnerParameters ?? [])
                     if ((AttributeParameterMembers(app.Method, position) & needed) == needed)
@@ -262,69 +266,98 @@ internal sealed partial class Compilation
             if (terms[id] is not { Kind: TermKind.TypeOfMember, Number: (long)ReflectionOp.ParameterType,
                     Children: [var parameter] } || parameter < 0)
                 continue;
-            var slot = terms[parameter];
-            int source;
-            if (slot is { Kind: TermKind.Parameter, Number: >= 0 and <= int.MaxValue, Children: [var ownerId] })
-                source = ownerId;
-            else if (slot is { Kind: TermKind.Element, Children: [var sequence] } && sequence >= 0
-                && terms[sequence] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetParameters,
-                    Children: [var memberInput, ..] })
-                source = memberInput;
-            else continue;
-            if (source < 0) continue;
-            var candidates = summary.ValueOf(source);
-            ObserveConstructorServices(app, new RValue(candidates.Alternatives, candidates.Unknown,
-                memberParameters: terms[source].MemberSources), (int)slot.Number);
-            if (slot.Kind != TermKind.Parameter) continue;
-            foreach (int method in candidates.Alternatives ?? [])
+            // A captured list can have a known constructor source as well as
+            // a loop field. A join keeps both, just like conditional reads
+            // from two different parameter lists.
+            var slots = summary.ValueOf(parameter);
+            foreach (int read in slots.Alternatives ?? [])
             {
-                int owner, name, flags, signature = -1, arity = -1;
-                bool single = terms[method].Kind == TermKind.Lookup;
-                if (terms[method] is { Kind: TermKind.Lookup, Number: (long)ReflectionOp.GetMethod,
-                        Children: [var subject, var text, var mask, var types, var count, < 0, < 0] })
-                    (owner, name, flags, signature, arity) = (subject, text, mask, types, count);
-                else if (terms[method] is { Kind: TermKind.Element, Children: [var list] } && list >= 0
-                    && terms[list] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetMethods,
-                        Children: [var receiver, var options, var filter] })
-                    (owner, name, flags) = (receiver, filter, options);
-                else continue;
-                if (owner < 0 || name < 0 || flags < 0 || terms[name] is not { Kind: TermKind.Str, Text: { } literal })
+                var slot = terms[read];
+                if (slot is { Kind: TermKind.Element, Token: not 0, Children: [_, var start] }
+                    && start >= 0 && terms[start] is { Kind: TermKind.Int, Number: >= 0 and <= int.MaxValue } first)
+                {
+                    var field = ServiceArrayField(app.Method, slot.Token);
+                    if (_serviceArrayReads.Add((field, (int)first.Number)))
+                    {
+                        var demand = new ServiceDemand(ParameterStart: (int)first.Number);
+                        TypeParameterFlow<MethodInfo>.Watch(field, input => _serviceInputs.Enqueue((demand, input)));
+                    }
                     continue;
-                var masks = FlagAlternatives(ResolveTerm(app, flags), ReflectionApis.DefaultLookup, out bool flagsKnown);
-                if (!flagsKnown) continue;
-                // Only a single definite lookup can rule out the entire request.
-                // Retain the ordinary union if another arm can return a method.
-                if (single && signature < 0 && masks.Count == 1
-                    && value is { IsKnown: true, Count: 1 } && candidates is { IsKnown: true, Count: 1 }
-                    && terms[owner] is { Kind: TermKind.TypeToken, Number: 0 }
-                    && ResolveTerm(app, owner) is { Unknown: null, Items: [{ Type.Class: not null, Inherited: false }] }
-                    && ResolveTerm(app, method) is { Unknown: null } lookup
-                    && AmbiguousServiceMethod(lookup.Items))
+                }
+                int source;
+                if (slot is { Kind: TermKind.Parameter, Number: >= 0 and <= int.MaxValue, Children: [var ownerId] })
+                    source = ownerId;
+                else if (slot is { Kind: TermKind.Element, Children: [var sequence] } && sequence >= 0
+                    && terms[sequence] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetParameters,
+                        Children: [var memberInput, ..] })
+                    source = memberInput;
+                else continue;
+                if (source < 0) continue;
+                var candidates = summary.ValueOf(source);
+                ObserveConstructorServices(app, new RValue(candidates.Alternatives, candidates.Unknown,
+                    memberParameters: terms[source].MemberSources), (int)slot.Number);
+                if (slot.Kind != TermKind.Parameter) continue;
+                bool soleArgument = value is { IsKnown: true, Count: 1 } && slots is { IsKnown: true, Count: 1 };
+                if (!ObserveMethodServices(app, candidates, (int)slot.Number, 0, soleArgument))
                     return false;
-                if (terms[owner] is not { Kind: TermKind.Set, OwnerParameters: { } origins }) continue;
-                ServiceSignature? operand = null;
-                if (signature >= 0)
-                {
-                    ArgumentTuples(ResolveTerm(app, signature), out bool known);
-                    if (!known) continue;
-                    operand = new(app.Method, summary, signature);
-                }
-                if (arity >= 0 && terms[arity].Kind != TermKind.Int) continue;
-                // Preserve each complete mask. Combining Instance and Static
-                // from separate alternatives can invent a lookup ambiguity.
-                foreach (int option in masks)
-                {
-                    var needed = AccessedMembers.None;
-                    if ((option & ReflectionApis.Public) != 0) needed |= AccessedMembers.PublicMethods;
-                    if ((option & ReflectionApis.NonPublic) != 0) needed |= AccessedMembers.NonPublicMethods;
-                    if (needed == AccessedMembers.None || (option & (ReflectionApis.Instance | ReflectionApis.Static)) == 0)
-                        continue;
-                    var member = new ServiceParameter(literal, option, (int)slot.Number, single,
-                        arity < 0 ? -1 : (int)terms[arity].Number, operand);
-                    foreach (int position in origins)
-                        if ((AttributeParameterMembers(app.Method, position) & needed) == needed)
-                            WatchServiceInput(app.Method, position, new(ServiceUse.Resolve, Member: member));
-                }
+            }
+        }
+        return true;
+    }
+
+    private bool ObserveMethodServices(ReflectionApplication app, RValue candidates, int index, int first,
+        bool soleArgument)
+    {
+        var summary = app.Summary;
+        var terms = summary.Terms;
+        foreach (int method in candidates.Alternatives ?? [])
+        {
+            int owner, name, flags, signature = -1, arity = -1;
+            bool single = terms[method].Kind == TermKind.Lookup;
+            if (terms[method] is { Kind: TermKind.Lookup, Number: (long)ReflectionOp.GetMethod,
+                    Children: [var subject, var text, var mask, var types, var count, < 0, < 0] })
+                (owner, name, flags, signature, arity) = (subject, text, mask, types, count);
+            else if (terms[method] is { Kind: TermKind.Element, Children: [var list] } && list >= 0
+                && terms[list] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetMethods,
+                    Children: [var receiver, var options, var filter] })
+                (owner, name, flags) = (receiver, filter, options);
+            else continue;
+            if (owner < 0 || name < 0 || flags < 0 || terms[name] is not { Kind: TermKind.Str, Text: { } literal })
+                continue;
+            var masks = FlagAlternatives(ResolveTerm(app, flags), ReflectionApis.DefaultLookup, out bool flagsKnown);
+            if (!flagsKnown) continue;
+            // Only a single definite lookup can rule out the entire request.
+            // Retain the ordinary union if another arm can return a method.
+            if (single && signature < 0 && masks.Count == 1
+                && soleArgument && candidates is { IsKnown: true, Count: 1 }
+                && terms[owner] is { Kind: TermKind.TypeToken, Number: 0 }
+                && ResolveTerm(app, owner) is { Unknown: null, Items: [{ Type.Class: not null, Inherited: false }] }
+                && ResolveTerm(app, method) is { Unknown: null } lookup
+                && AmbiguousServiceMethod(lookup.Items))
+                return false;
+            if (terms[owner] is not { Kind: TermKind.Set, OwnerParameters: { } origins }) continue;
+            ServiceSignature? operand = null;
+            if (signature >= 0)
+            {
+                ArgumentTuples(ResolveTerm(app, signature), out bool known);
+                if (!known) continue;
+                operand = new(app.Method, summary, signature);
+            }
+            if (arity >= 0 && terms[arity].Kind != TermKind.Int) continue;
+            // Preserve each complete mask. Combining Instance and Static
+            // from separate alternatives can invent a lookup ambiguity.
+            foreach (int option in masks)
+            {
+                var needed = AccessedMembers.None;
+                if ((option & ReflectionApis.Public) != 0) needed |= AccessedMembers.PublicMethods;
+                if ((option & ReflectionApis.NonPublic) != 0) needed |= AccessedMembers.NonPublicMethods;
+                if (needed == AccessedMembers.None || (option & (ReflectionApis.Instance | ReflectionApis.Static)) == 0)
+                    continue;
+                var member = new ServiceParameter(literal, option, index, single,
+                    arity < 0 ? -1 : (int)terms[arity].Number, operand, first);
+                foreach (int position in origins)
+                    if ((AttributeParameterMembers(app.Method, position) & needed) == needed)
+                        WatchServiceInput(app.Method, position, new(Member: member));
             }
         }
         return true;
@@ -332,7 +365,15 @@ internal sealed partial class Compilation
 
     private void NoteServiceInputs(ReflectionApplication app, RValue value, ServiceDemand demand)
     {
-        var (use, wrapper, member, constructorSlot) = demand;
+        var (wrapper, member, constructorSlot, parameterStart) = demand;
+        if (parameterStart is { } first)
+        {
+            foreach (int id in value.Alternatives ?? [])
+                if (app.Summary.Terms[id] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetParameters,
+                        Children: [var source, ..] } && source >= 0)
+                    ObserveMethodServices(app, app.Summary.ValueOf(source), -1, first, false);
+            return;
+        }
         if (constructorSlot is { } index)
         {
             ObserveConstructorServices(app, value, index);
@@ -341,7 +382,7 @@ internal sealed partial class Compilation
         // Helpers can forward e.g. typeof(IEnumerable<>).MakeGenericType(serviceType).
         // Keep the definition with its own argument; the element alone would miss
         // registrations for the closed wrapper itself.
-        if (use == ServiceUse.Resolve && wrapper is null && member is null && value.Count != 0)
+        if (wrapper is null && member is null && value.Count != 0)
         {
             if (!ObserveServiceParameters(app, value)) return;
             foreach (var shape in GenericActivation.For(app.Summary, value))
@@ -351,7 +392,7 @@ internal sealed partial class Compilation
                 if (ResolveTypeTokenForScan(app.Method.Module, token, app.Method.Context)
                     is { Kind: TypeKind.Template, TemplateModule: { } module } template
                     && module.Reader.GetTypeDefinition(template.TemplateHandle).GetGenericParameters().Count == 1)
-                    WatchServiceInput(app.Method, shape.Parameter, new(use, new ServiceOwner(module, template.TemplateHandle)));
+                    WatchServiceInput(app.Method, shape.Parameter, new(new ServiceOwner(module, template.TemplateHandle)));
             }
         }
         foreach (var item in Resolve(app, value).Items)
@@ -371,7 +412,7 @@ internal sealed partial class Compilation
             if (type?.Class is not { } owner) continue;
             if (member is not { } selected)
             {
-                NoteServiceUse(use, owner);
+                RequestService(owner);
                 continue;
             }
             if (owner.Handle.IsNil || ContainsCanonPlaceholder(owner) || ContainsGenericVar(owner)) continue;
@@ -394,8 +435,8 @@ internal sealed partial class Compilation
                 var parameters = target.EnsureSignature().Signature.ParameterTypes;
                 if (selected.Index < 0)
                 {
-                    foreach (var argument in parameters)
-                        if (argument.Class is { } itemType) RequestService(itemType);
+                    for (int i = selected.First; i < parameters.Length; i++)
+                        if (parameters[i].Class is { } itemType) RequestService(itemType);
                 }
                 else if (selected.Index < parameters.Length && parameters[selected.Index].Class is { } service)
                     RequestService(service);
@@ -403,9 +444,9 @@ internal sealed partial class Compilation
         }
     }
 
-    private void ObserveServiceInput(ReflectionApplication app, RValue value, ServiceUse use)
+    private void ObserveServiceInput(ReflectionApplication app, RValue value)
     {
-        var demand = new ServiceDemand(use);
+        var demand = new ServiceDemand();
         NoteServiceInputs(app, value, demand);
         foreach (var parameter in value.TypeParameters ?? [])
             WatchServiceInput(app.Method, parameter, demand);
@@ -416,12 +457,19 @@ internal sealed partial class Compilation
 
     private void NoteServiceTypeArgument(ReflectionApplication app, MethodInfo method, RTypeArgumentSite site)
     {
-        var use = ServiceUseFor(method);
-        if (use != ServiceUse.None)
+        if (ResolvesService(method))
         {
-            ObserveServiceInput(app, site.Argument, use);
+            ObserveServiceInput(app, site.Argument);
+            if (site.Parameter == 0 && method.Signature.ParameterTypes.Length == 1
+                && app.Summary.TypeArgumentSites.Any(s => s.ReceiverOffset == site.Offset)
+                && Resolve(app, site.Argument) is { Unknown: null, Items: [{ Type.Class: { IsInterface: true } itf, Inherited: false }] })
+                _resolvedReceivers[(app.Method, site.Offset)] = itf;
             return;
         }
+        if (site.ReceiverOffset >= 0 && site.Callvirt && !site.MemberInput && !site.ByReference
+            && method.IsAbstract && method.Context.MethodArgs.Length == 0
+            && _resolvedReceivers.GetValueOrDefault((app.Method, site.ReceiverOffset)) == method.DeclaringClass)
+            _serviceCalls.Add((method, app.Method, app.Summary, site));
         if (site.Parameter != 0 || method.Module.AssemblyName != DiAssembly ||
             method.DeclaringClass.FullName != DiNamespace + "ServiceDescriptor" || method.Name != ".ctor")
             return;
@@ -433,11 +481,47 @@ internal sealed partial class Compilation
             BindRegistration(method, new(new(0), new(impl)));
     }
 
+    // A receiver returned by service resolution can forward a Type through
+    // an interface. Require its actual registration and dispatch target and
+    // proof that this parameter forwards to another unprojected request.
+    // The implementation supplies no additional DAM contract for the slot.
+    private void ReplayServiceReceivers()
+    {
+        for (int i = _serviceCalls.Count - 1; i >= 0; i--)
+        {
+            var (slot, caller, summary, site) = _serviceCalls[i];
+            var service = slot.DeclaringClass;
+            if (!_usedVirtualDecls.Contains(slot)
+                || !_serviceSlots.TryGetValue(new ServiceOwner(service), out var registration)
+                || !registration.Requests.ContainsKey(service))
+                continue;
+            // Single-service resolution selects the last registration at
+            // runtime. This set has no registration order. Any possible
+            // forwarding target requires the same argument, so replay once.
+            foreach (var implementation in registration.Implementations)
+            {
+                if (implementation.Closed is not { } owner
+                    || !_activatedServices.Contains(owner) || !_allocatedRefTypes.Contains(owner)
+                    || !ImplementsInterface(owner, service)
+                    || ResolveItfImplOrNull(owner, slot) is not { } target || !Reachable.Contains(target)
+                    || !_typeParameterFlow.ObservedBy(target, site.Parameter, _serviceConsumers))
+                    continue;
+                _serviceCalls.RemoveAt(i);
+                ObserveServiceInput(new ReflectionApplication
+                {
+                    Method = caller, Summary = summary, Canonical = ContextIsCanonical(caller.Context),
+                }, site.Argument);
+                break;
+            }
+        }
+    }
+
     private bool ApplyPendingServiceCalls()
     {
         bool changed = false;
         while (_registrationCalls.TryDequeue(out var registration))
             ForwardRegistration(registration.Binding, registration.Call);
+        ReplayServiceReceivers();
         while (_serviceInputs.TryDequeue(out var forwarded))
         {
             var (demand, input) = forwarded;
@@ -457,21 +541,6 @@ internal sealed partial class Compilation
                 continue;
             var owner = closed ?? StaticReflectionType(module, definition, tuple);
             if (owner is null) continue;
-            if (_middlewareTypes.Remove(owner))
-            {
-                // The first Invoke parameter is supplied by the request pipeline.
-                // Further parameters are services resolved for each request.
-                // Match Type.GetMethods(Public | Instance), including inherited
-                // methods with their declaring type's closed parameter types.
-                foreach (var entry in SelectMembers(owner, LookupMemberKind.Method, null,
-                             ReflectionApis.PublicInstance, null, -1))
-                {
-                    if (entry.Method is not { Name: "Invoke" or "InvokeAsync" } method) continue;
-                    var parameters = method.EnsureSignature().Signature.ParameterTypes;
-                    for (int i = 1; i < parameters.Length; i++)
-                        if (parameters[i].Class is { } service) RequestService(service, call.Request);
-                }
-            }
             if (!_activatedServices.Add(owner)) continue;
             changed = true;
             // The closed input's DAM contract already preserves constructors.
