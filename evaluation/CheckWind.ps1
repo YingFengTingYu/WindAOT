@@ -32,7 +32,7 @@ Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','NativeTextMismatch','ExplicitLayoutMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
     'TypeGuards','ObjectTypeHandles','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
-    'NamedAttributes','ReadOnlyDispatch','ForwardedMethods') {
+    'NamedAttributes','ReadOnlyDispatch','ForwardedMethods','DependencyAssets') {
     & dotnet build "$PSScriptRoot/$project" -c Release -m:1 -p:NuGetAudit=false -o "$Out/$project" *> "$Out/$project.log"
     if ($LASTEXITCODE) { throw "Cannot build $project." }
 }
@@ -96,6 +96,36 @@ Invoke-WindCheck 'overwrite' @($dll,'-o',$dll) 2
 Invoke-WindCheck 'nesting' @($dll,'--content',"$Out/Portability",'-o',"$Out/Portability/recursive") 2
 if ((Get-FileHash -LiteralPath $dll).Hash -ne $before) { throw 'Input changed.' }
 Write-Output 'PASS static analysis, diagnostic status, report location and output protection'
+
+# Exercise manifest-only discovery while excluding unrelated files, targeting
+# assemblies, native libraries, runtime packs and the inactive target.
+$assets = "$Out/DependencyAssets"
+$entry = "$assets/DependencyAssets.dll"
+$deps = "$assets/DependencyAssets.deps.json"
+$selection = Get-Content -Raw -LiteralPath $deps | ConvertFrom-Json -AsHashtable
+$target = $selection.targets[$selection.runtimeTarget.name]
+$target['Other/1.0.0'] = @{ compile = @{ 'ref/Decoy.dll' = @{} }; native = @{ 'Decoy.dll' = @{} } }
+$target['Pack/1.0.0'] = @{ runtime = @{ 'lib/Pack.dll' = @{} } }
+$selection.libraries['Other/1.0.0'] = @{ type = 'package' }
+$selection.libraries['Pack/1.0.0'] = @{ type = 'runtimepack' }
+$selection.targets['other'] = @{ 'Other/1.0.0' = @{ runtime = @{ 'lib/Decoy.dll' = @{} } } }
+foreach ($item in 'Decoy','Pack','Neighbor') {
+    [IO.File]::WriteAllText("$assets/$item.dll", 'Not an assembly')
+}
+$selection | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $deps -Encoding utf8NoBOM
+Invoke-WindCheck 'assets' @($entry,'--check','--report',"$Out/assets")
+$loaded = (Get-Content -Raw -LiteralPath "$Out/assets/summary.json" | ConvertFrom-Json).inputs
+if ($loaded.Count -ne 2 -or $loaded[1].name -ne 'RuntimeProvider' -or
+    $loaded[1].sha256 -ne (Get-FileHash -LiteralPath "$assets/RuntimeProvider.dll").Hash) {
+    throw 'Unexpected runtime assets.'
+}
+$target['Other/1.0.0'].runtime = @{ '../Decoy.dll' = @{} }
+$selection | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath $deps -Encoding utf8NoBOM
+Invoke-WindCheck 'invalid-asset' @($entry,'--check') 2
+if (!(Select-String -LiteralPath "$Out/invalid-asset.log" -SimpleMatch 'Invalid runtime asset' -Quiet)) {
+    throw 'Expected a diagnostic for a malformed runtime asset.'
+}
+Write-Output 'PASS application runtime assets'
 
 $dispatch = "$Out/DispatchReachability/DispatchReachability.dll"
 foreach ($mode in 'trimmed','untrimmed') {

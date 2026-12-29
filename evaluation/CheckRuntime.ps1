@@ -17,7 +17,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts',
-        'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','ConsoleRouting','ConsoleWriters','ConnectionStrings',
+        'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows',
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',

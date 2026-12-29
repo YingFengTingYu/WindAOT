@@ -1,6 +1,7 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
+using System.Text.Json;
 
 namespace WindAOT;
 
@@ -54,8 +55,18 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
                 directories.Add(Path.GetDirectoryName(path)!);
             }
         }
-        // Load only explicit references and actual AssemblyRef edges. Neighboring
-        // plug-ins, native libraries and unrelated executables are not roots.
+        // SDK projects can supply a runtime implementation that is only named
+        // by a reflection string. An AssemblyRef walk alone cannot discover it.
+        // Make these files available to the trimmer without rooting their members.
+        foreach (string file in LocalRuntimeAssets(options))
+        {
+            string name = Path.GetFileNameWithoutExtension(file);
+            if (images.ContainsKey(name) || !File.Exists(file)) continue;
+            var next = ImageInfo.Read(file);
+            if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
+                throw new BadImageFormatException($"'{file}' defines '{next.Name}', expected '{name}'.");
+            Add(next);
+        }
         while (pending.TryDequeue(out var caller))
         {
             foreach (string name in caller.References)
@@ -76,6 +87,64 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries)
             }
         }
         return new(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray());
+    }
+
+    // Use the SDK-selected runtime target. Never enumerate neighboring DLLs,
+    // resolve package-relative paths outside the app, or import entire runtime
+    // packs. The framework resolver and explicit -r files keep their precedence.
+    private static List<string> LocalRuntimeAssets(Arguments options)
+    {
+        string manifest = Path.ChangeExtension(options.Input, ".deps.json");
+        string directory = Path.GetDirectoryName(options.Input)!;
+        var result = new List<string>();
+        try
+        {
+            using var stream = File.OpenRead(manifest);
+            using var document = JsonDocument.Parse(stream);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("runtimeTarget", out var runtimeTarget)
+                || !runtimeTarget.TryGetProperty("name", out var name)
+                || name.GetString() is not { } target
+                || !root.TryGetProperty("targets", out var targets)
+                || !targets.TryGetProperty(target, out var assets)
+                || !root.TryGetProperty("libraries", out var libraries))
+                throw new JsonException("Missing the selected runtime target or library list.");
+
+            int slash = target.LastIndexOf('/');
+            if (slash >= 0)
+            {
+                string rid = target[(slash + 1)..];
+                string os = options.Platform == "windows" ? "win" : "linux";
+                string arch = options.Target == "arm32" ? "arm" : options.Target;
+                if (!rid.StartsWith(os + "-", StringComparison.OrdinalIgnoreCase)
+                    || arch != "auto" && !rid.EndsWith("-" + arch, StringComparison.OrdinalIgnoreCase))
+                    return result;
+            }
+
+            foreach (var entry in assets.EnumerateObject())
+            {
+                if (!entry.Value.TryGetProperty("runtime", out var runtime)
+                    || !libraries.TryGetProperty(entry.Name, out var library)
+                    || !library.TryGetProperty("type", out var type)
+                    || type.GetString() is not ("package" or "project" or "reference")) continue;
+                foreach (var asset in runtime.EnumerateObject())
+                {
+                    string path = asset.Name.Replace('\\', '/');
+                    if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)
+                        || path.EndsWith(".resources.dll", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (path.StartsWith('/') || path.IndexOfAny([':', '\0']) >= 0
+                        || path.Split('/').Contains(".."))
+                        throw new JsonException($"Invalid runtime asset '{path}'.");
+                    result.Add(Path.Combine(directory, Path.GetFileName(path)));
+                }
+            }
+        }
+        catch (FileNotFoundException) { } // A standalone DLL needs no dependency manifest.
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            throw new InvalidDataException($"Invalid dependency manifest '{manifest}': {error.Message}", error);
+        }
+        return result;
     }
 
     internal void Verify()

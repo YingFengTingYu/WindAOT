@@ -97,6 +97,7 @@ CONFIG_NETCORE = {"Microsoft.Extensions." + suffix for suffix in (
     "Configuration.Abstractions", "FileProviders.Abstractions", "Primitives")}
 PROBE_REFERENCES = {
     "MethodVersions": {"MethodClient", "MethodContracts"},
+    "DependencyAssets": {"RuntimeProvider"},
     "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
     "ServiceActivation": {"Microsoft.Extensions.DependencyInjection",
                           "Microsoft.Extensions.DependencyInjection.Abstractions"},
@@ -179,11 +180,21 @@ def probe(options, name, version, runtime):
     app = capture(directory, name, version, options.jobs)
     before = digest(app)
     refs = probe_references(app)
+    export_input = app
+    if name == "DependencyAssets":
+        # ILC uses a self-contained SDK manifest. Give that manifest to the exporter,
+        # keeping its runtime pack separate from our framework-dependent CoreCLR host.
+        manifests = list((directory / "build/bin" / name).glob("*/DependencyAssets.deps.json"))
+        require(len(manifests) == 1, "Expected the application dependency manifest")
+        export_input = directory / "deployment" / app.name
+        export_input.parent.mkdir()
+        for source in (app, app.with_suffix(".runtimeconfig.json"), app.parent / "RuntimeProvider.dll", manifests[0]):
+            shutil.copyfile(source, export_input.parent / source.name)
     expected = {name: before, **refs}
     official = directory / "official" / name
     project = directory / "project"
     tool = ["dotnet", options.tool] if options.tool.suffix == ".dll" else [options.tool]
-    run(directory, "export", [*tool, app, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs),
+    run(directory, "export", [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs),
                               "-o", project])
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
     require(manifest["app"] == name and manifest["platform"] == "linux" and manifest["target"] == "x64"
