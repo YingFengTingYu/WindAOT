@@ -73,6 +73,15 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine(returnsInt
             ? $"        __rc = {ep.CppName}({callArgs});"
             : $"        {ep.CppName}({callArgs});\n        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
+        if (emitter.HasProcessExit)
+        {
+            // As in NativeAOT, the returning entry thread becomes a background
+            // thread before shutdown. A shared host still owns its process.
+            sb.AppendLine("#ifndef DN2CPP_SHARED");
+            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
+            sb.AppendLine("#endif");
+        }
         sb.AppendLine("    } catch (Dn2CppException& __ex) {");
         sb.AppendLine("        dn2cpp_report_unhandled_exception(__ex.obj);");
         sb.AppendLine("        dn2cpp_main_abort();");

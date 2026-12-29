@@ -50,6 +50,24 @@ def check_run(directory, name, command, expected=None, env=None):
     return result.stdout
 
 
+def check_process_exit(directory, modes):
+    # The thread that invokes ProcessExit and the effect of changing ExitCode
+    # differ between CoreCLR and NativeAOT. Use the native oracle for both.
+    for mode in ("return", "change", "exit", "exit-change", "worker", "thread-info", "worker-info", "nested"):
+        expected = None
+        for engine in ("NativeAOT", "WindAOT"):
+            p = subprocess.run([*modes[engine], mode], cwd=directory, capture_output=True,
+                               input=b"", timeout=20)
+            (directory / f"{engine}-{mode}.out").write_bytes(p.stdout)
+            (directory / f"{engine}-{mode}.err").write_bytes(p.stderr)
+            require(p.returncode > 0 and p.stdout and not p.stderr,
+                    f"Unexpected {engine} exit for {mode} in {directory}")
+            result = (p.returncode, p.stdout)
+            require(expected is None or result == expected,
+                    f"Exit code or notification mismatch for {mode} in {directory}")
+            expected = result
+
+
 def check_archive(directory, command, expected):
     # A round trip through one implementation can hide a shared byte-order bug.
     path = directory / "interop.zip"
@@ -320,6 +338,8 @@ def probe(options, name, version, runtime):
             check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference, env=env)
         if name == "UnixWaitHandles":
             named_waits(directory, modes)
+        elif name == "ProcessExitEvents":
+            check_process_exit(directory, modes)
         elif name == "ArchiveFiles":
             check_archive(directory, modes["WindAOT"], reference)
         elif name == "ParameterOverrides":
@@ -381,7 +401,7 @@ def main():
         "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
-        "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync",
+        "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
         "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")

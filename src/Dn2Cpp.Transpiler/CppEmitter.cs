@@ -1266,6 +1266,7 @@ internal sealed partial class CppEmitter
                     MethodCompiler.InliningOf(m) == MethodInlining.Default);
         }
         declarations?.AppendGroups(o.Header);
+        EmitProcessExit(o);
         if (_c.CalledArrayEnumerators.Count != 0)
         {
             // Keep the typed function pointer in a data object. An rgctx slot

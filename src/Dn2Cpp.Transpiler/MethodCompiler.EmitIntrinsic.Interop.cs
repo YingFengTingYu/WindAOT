@@ -2603,7 +2603,7 @@ internal sealed partial class MethodCompiler
             case "Exit" when ps is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }]:
             {
                 var code = Pop();
-                Emit($"dn2cpp_environment_exit({Cast(code, "int32_t")});");
+                Emit($"dn2cpp_environment_exit(dn2cpp_notify_process_exit({Cast(code, "int32_t")}));");
                 return true;
             }
             // Environment.FailFast — an immediate, uncatchable process abort (no

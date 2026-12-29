@@ -22,6 +22,8 @@ internal sealed partial class Compilation
                 $"{m.DeclaringClass.FullName}.{m.Name}: [ConstEval] methods cannot be used at runtime");
         if (m.Name == "GetData")
             NoteAppContextReader(m);
+        if (m.Name == "add_ProcessExit")
+            NoteProcessExit(m);
         if (m.Name == "NewHandle")
             NoteUnixWaitFactory(m);
         if (CoreIntrinsics.IsManagedTaskEvent(m))
