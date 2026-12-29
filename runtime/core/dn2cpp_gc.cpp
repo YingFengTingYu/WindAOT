@@ -19,6 +19,9 @@
 #include <mach-o/loader.h>  // mach_header_64
 #elif defined(DN2CPP_USE_BOEHM_GC) && defined(__linux__)
 #include <link.h>           // dl_iterate_phdr — the segments of that image
+#if defined(__ANDROID__) && defined(__arm__) && __ANDROID_API__ < 21
+#include <signal.h>
+#endif
 #endif
 #include <cstdio>   // File read/write (fopen/fread/fwrite)
 #include <cerrno>   // File.Delete errno/ENOENT
@@ -435,9 +438,35 @@ static int dn2cpp_gc_register_if_own_image(struct dl_phdr_info* info, size_t, vo
     return 1;
 }
 
+#if defined(__ANDROID__) && defined(__arm__) && __ANDROID_API__ < 21
+// ARM Bionic did not expose dl_iterate_phdr before Lollipop. Both old
+// GNU linkers provide the local header when the ELF header is mapped.
+extern "C" const ElfW(Ehdr) __ehdr_start __attribute__((visibility("hidden")));
+#endif
+
 static bool dn2cpp_gc_register_own_image_roots()
 {
+#if defined(__ANDROID__) && defined(__arm__) && __ANDROID_API__ < 21
+    const ElfW(Ehdr)& hdr = __ehdr_start;
+    if (hdr.e_phentsize != sizeof(ElfW(Phdr)) || hdr.e_phnum == 0)
+        return false;
+    const ElfW(Addr) base = reinterpret_cast<ElfW(Addr)>(&hdr);
+    dl_phdr_info info = {};
+    info.dlpi_phdr = reinterpret_cast<const ElfW(Phdr)*>(base + hdr.e_phoff);
+    info.dlpi_phnum = hdr.e_phnum;
+    for (unsigned i = 0; i < hdr.e_phnum; ++i)
+    {
+        const auto& ph = info.dlpi_phdr[i];
+        if (ph.p_type == PT_LOAD && ph.p_offset == 0 && ph.p_filesz >= sizeof(hdr))
+        {
+            info.dlpi_addr = base - ph.p_vaddr;
+            return dn2cpp_gc_register_if_own_image(&info, sizeof(info), nullptr) != 0;
+        }
+    }
+    return false;
+#else
     return dl_iterate_phdr(&dn2cpp_gc_register_if_own_image, nullptr) != 0;
+#endif
 }
 #endif
 #endif
@@ -486,6 +515,16 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     // The collector allocates a fraction of the live data and roots before it runs again.
     // Without a floor, a small heap would spend its time in the fixed cost of collections.
     GC_set_min_bytes_allocd(4 * 1024 * 1024);
+#if defined(__ANDROID__) && defined(__arm__) && __ANDROID_API__ < 21 && defined(GC_THREADS)
+    // Legacy ARM Bionic's pthread_sigmask may give rt_sigprocmask a
+    // four-byte sigset_t. Use the corresponding libc operation on the
+    // two non-realtime GC signals, leaving all other bits unchanged.
+    sigset_t stop;
+    if (sigemptyset(&stop) || sigaddset(&stop, GC_get_suspend_signal()) ||
+        sigaddset(&stop, GC_get_thr_restart_signal()) ||
+        sigprocmask(SIG_UNBLOCK, &stop, nullptr))
+        dn2cpp_fail("GC: could not unblock the suspend and restart signals");
+#endif
     GC_INIT();
     // Managed finalizers are unordered, but their object graphs must remain
     // readable until the body runs. Without this post-pass, no-order registration
@@ -1474,11 +1513,11 @@ constexpr uint64_t kFinalizerRingCapacity = 1u << 16;
 // clears it back to null once drained, so a wrapped physical slot can't be
 // mistaken for a fresh entry. GC_MALLOC_UNCOLLECTABLE zero-fills, so a freshly
 // allocated ring is all-null (all "empty").
-static_assert(ATOMIC_POINTER_LOCK_FREE == 2,
+static_assert(Dn2CppWordLockFree<Dn2CppObject*>::value,
     "finalizer ring relies on lock-free atomic pointer slots");
-static_assert(sizeof(std::atomic<Dn2CppObject*>) == sizeof(Dn2CppObject*),
+static_assert(sizeof(Dn2CppAtomicWord<Dn2CppObject*>) == sizeof(Dn2CppObject*),
     "atomic slot must match a raw pointer so zero-filled GC memory reads as all-null");
-std::atomic<Dn2CppObject*>* g_finalizer_ring = nullptr;
+Dn2CppAtomicWord<Dn2CppObject*>* g_finalizer_ring = nullptr;
 std::atomic<uint64_t> g_finalizer_head{0}; // count enqueued (slot each producer claims)
 std::atomic<uint64_t> g_finalizer_tail{0}; // count drained by the finalizer thread
 // True only on the dedicated finalizer thread. WaitForPendingFinalizers called
@@ -2115,7 +2154,7 @@ void dn2cpp_finalizer_thread_main()
     bool ranSinceIdle = false;
     for (;;)
     {
-        std::atomic<Dn2CppObject*>& slot = g_finalizer_ring[tail % kFinalizerRingCapacity];
+        Dn2CppAtomicWord<Dn2CppObject*>& slot = g_finalizer_ring[tail % kFinalizerRingCapacity];
         Dn2CppObject* obj = slot.load(std::memory_order_acquire);
         if (obj == nullptr)
         {
@@ -2179,8 +2218,13 @@ void dn2cpp_ensure_finalizer_thread()
     // GC_MALLOC that could invoke the callback that writes into it.
     static std::once_flag& once = dn2cpp_never_destroyed<std::once_flag>();
     std::call_once(once, [] {
-        g_finalizer_ring = static_cast<std::atomic<Dn2CppObject*>*>(
-            GC_MALLOC_UNCOLLECTABLE(sizeof(std::atomic<Dn2CppObject*>) * kFinalizerRingCapacity));
+        g_finalizer_ring = static_cast<Dn2CppAtomicWord<Dn2CppObject*>*>(
+            GC_MALLOC_UNCOLLECTABLE(sizeof(Dn2CppAtomicWord<Dn2CppObject*>) * kFinalizerRingCapacity));
+        if (!g_finalizer_ring)
+            dn2cpp_fail("out of memory (finalizer ring)");
+        // Start each atomic object's lifetime before the collector can publish to it.
+        for (size_t i = 0; i < kFinalizerRingCapacity; ++i)
+            ::new (g_finalizer_ring + i) Dn2CppAtomicWord<Dn2CppObject*>(nullptr);
     });
     // Manual-drain mode (Godot): no background thread — the ring is drained
     // on the calling thread via dn2cpp_gc_drain_finalizers(). The GC callback
@@ -2571,7 +2615,7 @@ static void dn2cpp_gc_drain_finalizers_impl(bool shutdown)
     bool ranAny = false;
     while (tail < target)
     {
-        std::atomic<Dn2CppObject*>& slot = g_finalizer_ring[tail % kFinalizerRingCapacity];
+        Dn2CppAtomicWord<Dn2CppObject*>& slot = g_finalizer_ring[tail % kFinalizerRingCapacity];
         Dn2CppObject* obj = slot.load(std::memory_order_acquire);
         if (obj == nullptr)
         {

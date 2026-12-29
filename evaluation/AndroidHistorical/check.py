@@ -57,6 +57,8 @@ def build(ndk, out, gc=False):
         for name in ("dn2cpp_posix_stat.cpp", "dn2cpp_posix_stat.h"):
             info["inputs"][name] = digest(pal / name)
     if gc:
+        core = HERE.parents[1] / "runtime/core"
+        info["inputs"]["dn2cpp_atomic_word.h"] = digest(core / "dn2cpp_atomic_word.h")
         vendor = HERE.parents[1] / "third_party/bdwgc"
         info["collector"] = {p.relative_to(vendor).as_posix(): digest(p)
                              for p in sorted(vendor.rglob("*")) if p.suffix in (".c", ".h")}
@@ -96,6 +98,7 @@ def build(ndk, out, gc=False):
                    "-DUSE_COMPILER_TLS", "-DANDROID", *options, *compat,
                    *sysheaders,
                    "-isystem", headers / triple, "-c", vendor / "extra/gc.c", "-o", "gc.o")
+            options += ["-I", core]
             objects, cpp, startup = ["gc", "collector"], ["collector"], []
         else:
             options = ["-I", pal.parents[1], "-DDN2CPP_EXPERIMENTAL_ANDROID_ARCH=" + str(ARCH_IDS[abi])]

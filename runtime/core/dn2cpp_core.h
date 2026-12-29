@@ -20,6 +20,7 @@
 #include <type_traits>
 #include <limits>
 #include <string>
+#include "dn2cpp_atomic_word.h"
 #include "dn2cpp_metadata.h"
 #include "dn2cpp_wide_product.h"
 #include "dn2cpp_process_architecture.h"
@@ -5620,8 +5621,10 @@ inline void dn2cpp_gc_store_ref(T** slot, T* value)
 }
 
 // Release publishes the referent's fields to readers that acquire the pointer.
-template <typename T>
-inline void dn2cpp_gc_store_ref(std::atomic<T*>* slot, T* value)
+template <typename T, typename Slot>
+inline typename std::enable_if<std::is_same<Slot, std::atomic<T*>>::value
+    || std::is_same<Slot, Dn2CppAtomicWord<T*>>::value>::type
+dn2cpp_gc_store_ref(Slot* slot, T* value)
 {
     slot->store(value, std::memory_order_release);
     dn2cpp_gc_write_ref_barrier(slot, value);
@@ -9127,7 +9130,7 @@ struct Dn2CppTask : Dn2CppObject
     // all of them a plain `->status`, hence a seq_cst load, generated code included
     // — acquires `result` and `exception` with it. Atomic in the struct, because a
     // drain-only accessor would leave the generated and intrinsic readers racing.
-    std::atomic<int32_t> status; // DN2CPP_TASK_*
+    Dn2CppAtomicWord<int32_t> status; // DN2CPP_TASK_*
     int32_t id;                // Task.Id — positive, minted at alloc (fills the pad after status)
     Dn2CppObject* exception;   // captured fault/cancellation exception; null for synthetic cancellation
     // Task.Exception cache: the AggregateException wrapper, minted on first
@@ -9135,7 +9138,7 @@ struct Dn2CppTask : Dn2CppObject
     // await/Wait re-raise the bare fault. Atomic because that mint happens AFTER the
     // settle, so unlike every other field here it rides no publication edge of its
     // own; readers hold no lock (they allocate, which must not run under one).
-    std::atomic<Dn2CppObject*> exceptionAggregate;
+    Dn2CppAtomicWord<Dn2CppObject*> exceptionAggregate;
     uint64_t result;           // Task<T> result, reinterpreted by T (0 for Task)
     Dn2CppCont* continuations; // resumptions waiting on this task (fired on complete)
     void* workerKeepAlive; // pool work or a waiting continuation's state
@@ -9149,21 +9152,21 @@ struct Dn2CppTask : Dn2CppObject
     Dn2CppObject* vtsBridge;
     // Distinguishes cold tasks from promise and continuation tasks after their
     // delegate has been claimed. Start and RunSynchronously use different errors.
-    std::atomic<int32_t> startKind; // DN2CPP_TASK_ORIGIN_*
-    std::atomic<int32_t> execution; // scheduling is independent of task origin and completion
+    Dn2CppAtomicWord<int32_t> startKind; // DN2CPP_TASK_ORIGIN_*
+    Dn2CppAtomicWord<int32_t> execution; // scheduling is independent of task origin and completion
     Dn2CppObject* asyncState;
     Dn2CppObject* completionWaitHandle;
     int32_t disposed; // negative: cached-task Dispose is a no-op
-    std::atomic<int32_t> creationOptions; // public flags; cancellation can add async continuations
-    std::atomic<Dn2CppCancelSource*> cancellationSource; // associated token, independent of registrations
-    std::atomic<Dn2CppObject*> exceptionHolder; // task-owned, installed once
+    Dn2CppAtomicWord<int32_t> creationOptions; // public flags; cancellation can add async continuations
+    Dn2CppAtomicWord<Dn2CppCancelSource*> cancellationSource; // associated token, independent of registrations
+    Dn2CppAtomicWord<Dn2CppObject*> exceptionHolder; // task-owned, installed once
     int32_t exceptionHolderState; // guarded while pending, published with terminal status
     bool nativeFaultObserved; // protected by the task mutex, before holder installation
     std::atomic<uint8_t> finishProvenance; // actual attachment history and exclusive Finish ownership
     bool hasTaskAwait; // the first registered Task await may inline on completion
     uint8_t workerDispatch; // published with terminal status, including for racing await registrations
-    std::atomic<Dn2CppTimer*> delayTimer; // published before returning a finite Task.Delay
-    std::atomic<Dn2CppObject*> scheduler; // assigned once, independently of the lifetime of queued work
+    Dn2CppAtomicWord<Dn2CppTimer*> delayTimer; // published before returning a finite Task.Delay
+    Dn2CppAtomicWord<Dn2CppObject*> scheduler; // assigned once, independently of the lifetime of queued work
     Dn2CppObject* executionContext = nullptr; // captured at delegate construction or registration
 };
 
@@ -9176,12 +9179,12 @@ struct Dn2CppTaskCompletionSource : Dn2CppObject
 // the scalar it replaces moves every field after it, and a lock-backed one puts a
 // mutex inside the struct. Pointer-shaped is also what keeps the conservative
 // collector able to see a referent through the slot.
-static_assert(sizeof(std::atomic<int32_t>) == sizeof(int32_t)
-                  && alignof(std::atomic<int32_t>) == alignof(int32_t)
-                  && std::is_same<int32_t, int>::value && ATOMIC_INT_LOCK_FREE == 2
-                  && sizeof(std::atomic<void*>) == sizeof(void*)
-                  && alignof(std::atomic<void*>) == alignof(void*)
-                  && ATOMIC_POINTER_LOCK_FREE == 2,
+static_assert(sizeof(Dn2CppAtomicWord<int32_t>) == sizeof(int32_t)
+                  && alignof(Dn2CppAtomicWord<int32_t>) == alignof(int32_t)
+                  && std::is_same<int32_t, int>::value && Dn2CppWordLockFree<int>::value
+                  && sizeof(Dn2CppAtomicWord<void*>) == sizeof(void*)
+                  && alignof(Dn2CppAtomicWord<void*>) == alignof(void*)
+                  && Dn2CppWordLockFree<void*>::value,
               "Dn2CppTask's atomic fields must keep the ABI of the plain scalars");
 
 // AsyncTaskMethodBuilder / AsyncTaskMethodBuilder<T> — value type. `task` is null

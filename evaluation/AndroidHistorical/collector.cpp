@@ -1,5 +1,5 @@
 // The actual bundled collector, exercised from a manually registered C++ thread.
-#include <atomic>
+#include "dn2cpp_atomic_word.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -15,15 +15,18 @@
 
 namespace {
 struct Node { int id; unsigned char* data; };
-int finalized[3];
-void** root;
+using Root = Dn2CppAtomicWord<Node*>;
+static_assert(Dn2CppWordLockFree<Node*>::value && sizeof(Root) == sizeof(Node*), "GC pointer slot");
+static_assert(Dn2CppWordLockFree<unsigned>::value, "GC counters require lock-free words");
+Dn2CppAtomicWord<unsigned> finalized[3];
+Root* root;
 void** weak;
-std::atomic<int> phase(0);
+Dn2CppAtomicWord<unsigned> phase{0};
 
 void GC_CALLBACK finish(void* object, void*) {
     Node* n = static_cast<Node*>(object);
     CHECK(n->id >= 0 && n->id < 3 && n->data && *n->data == 42 + n->id);
-    ++finalized[n->id];
+    finalized[n->id].fetch_add(1, std::memory_order_relaxed);
 }
 
 Node* make(int id) {
@@ -44,14 +47,14 @@ void worker() {
     CHECK(GC_register_my_thread(&stack) == GC_SUCCESS && GC_thread_is_registered());
     const auto bytes = GC_get_thread_requested_bytes();
     Node* volatile local = make(1);
-    *root = make(2);
+    root->store(make(2), std::memory_order_release);
     *weak = make(0);
     CHECK(GC_general_register_disappearing_link(weak, *weak) == GC_SUCCESS);
     for (int i = 1; i < 48; ++i) make(0);
     CHECK(GC_get_thread_requested_bytes() > bytes);
-    phase.store(1);
-    while (phase.load() == 1) sched_yield();
-    CHECK(*local->data == 43 && *static_cast<Node*>(*root)->data == 44);
+    phase.store(1, std::memory_order_release);
+    while (phase.load(std::memory_order_acquire) == 1) sched_yield();
+    CHECK(*local->data == 43 && *root->load(std::memory_order_acquire)->data == 44);
     local = nullptr;
     CHECK(GC_unregister_my_thread() == GC_SUCCESS && !GC_thread_is_registered());
 }
@@ -79,13 +82,13 @@ extern "C" __attribute__((visibility("default"))) int historical_gc_probe(bool i
     if (incremental) GC_enable_incremental();
     CHECK(!!GC_is_incremental_mode() == incremental && GC_thread_is_registered());
 
-    root = static_cast<void**>(std::calloc(1, sizeof(void*)));
+    root = new Root(nullptr);
     weak = static_cast<void**>(GC_malloc_atomic(sizeof(void*)));
     CHECK(root && weak);
     GC_add_roots(root, root + 1);
     GC_add_roots(&weak, &weak + 1);
     std::thread thread(worker);
-    while (!phase.load()) sched_yield();
+    while (!phase.load(std::memory_order_acquire)) sched_yield();
     const GC_word before = GC_get_gc_no();
     if (incremental) {
         GC_start_incremental_collection();
@@ -94,8 +97,9 @@ extern "C" __attribute__((visibility("default"))) int historical_gc_probe(bool i
     }
     collect();
     CHECK(GC_get_gc_no() > before && !finalized[1] && !finalized[2]);
-    phase.store(2);
+    CHECK(phase.fetch_or(2) == 1);
     thread.join();
+    CHECK(phase.exchange(0) == 3);
     for (int i = 0; i < 4; ++i) collect();
     CHECK(!*weak && finalized[0] == 48 && finalized[1] == 1 && !finalized[2]);
     // Leave the pointer in the slot. Only registration should keep it alive.
@@ -104,7 +108,7 @@ extern "C" __attribute__((visibility("default"))) int historical_gc_probe(bool i
     CHECK(finalized[2] == 1);
     GC_remove_roots(&weak, &weak + 1);
     GC_free(weak);
-    std::free(root);
+    delete root;
     std::printf("PASS gc %s ptr=%zu thread tls weak roots finalized=48+1+1\n",
                 incremental ? "incremental" : "full", sizeof(void*));
     return 0;

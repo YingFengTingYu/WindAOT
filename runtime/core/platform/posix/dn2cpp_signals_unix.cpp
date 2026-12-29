@@ -49,18 +49,20 @@ bool childConsolePending;
 // The managed child and console callbacks run only on registered threads.
 using NativeChild = void (*)(int);
 using NativeChildInfo = void (*)(int, siginfo_t*, void*);
-static_assert(ATOMIC_POINTER_LOCK_FREE == 2, "Chaining SIGCHLD needs lock-free pointers");
-std::atomic<NativeChild> previousChild{nullptr};
-std::atomic<NativeChildInfo> previousChildInfo{nullptr};
+static_assert(Dn2CppWordLockFree<NativeChild>::value && Dn2CppWordLockFree<NativeChildInfo>::value,
+              "Chaining SIGCHLD needs lock-free pointers");
+Dn2CppAtomicWord<NativeChild> previousChild{nullptr};
+Dn2CppAtomicWord<NativeChildInfo> previousChildInfo{nullptr};
 
 // One wake byte per distinct pending signal, even when the worker is blocked
 // in a managed callback. Count repeat deliveries without blocking a thread
 // that may own a lock needed by the callback.
-static_assert(ATOMIC_INT_LOCK_FREE == 2, "Signal delivery needs lock-free int atomics");
+static_assert(Dn2CppWordLockFree<int>::value && Dn2CppWordLockFree<unsigned>::value,
+              "Signal delivery needs lock-free int atomics");
 static_assert(NSIG <= UCHAR_MAX + 1 && NSIG <= _POSIX_PIPE_BUF, "Signal pipe capacity");
-std::atomic<unsigned> pending[NSIG];
-std::atomic<int> owner{0}, writer{-1};
-std::atomic<unsigned> inHandler{0};
+Dn2CppAtomicWord<unsigned> pending[NSIG];
+Dn2CppAtomicWord<int> owner{0}, writer{-1};
+Dn2CppAtomicWord<unsigned> inHandler{0};
 std::atomic<bool> exited{false};
 pthread_t worker;
 int reader = -1, output = -1;

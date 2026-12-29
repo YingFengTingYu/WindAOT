@@ -2090,8 +2090,8 @@ int32_t dn2cpp_culture_is_neutral(const Dn2CppNumberFormatInfo* c)
 // allocates, which must not happen before the GC is up, and a program that never
 // formats anything never asks. `std::call_once` because two threads may reach
 // the first read together.
-using Dn2CppCultureSlot = std::atomic<const Dn2CppNumberFormatInfo*>;
-static_assert(ATOMIC_POINTER_LOCK_FREE == 2
+using Dn2CppCultureSlot = Dn2CppAtomicWord<const Dn2CppNumberFormatInfo*>;
+static_assert(Dn2CppWordLockFree<const Dn2CppNumberFormatInfo*>::value
     && sizeof(Dn2CppCultureSlot) == sizeof(const Dn2CppNumberFormatInfo*)
     && alignof(Dn2CppCultureSlot) == alignof(const Dn2CppNumberFormatInfo*),
     "culture roots must be lock-free, pointer-sized slots");

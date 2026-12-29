@@ -576,6 +576,21 @@ else()
             # USE_SPIN_LOCK keeps the allocator lock, which threads still share for
             # refills, from becoming a pthread mutex.
             target_compile_definitions(dn2cpp_gc PUBLIC THREAD_LOCAL_ALLOC PRIVATE USE_SPIN_LOCK)
+            if(ANDROID)
+                # r16b's unified link.h declares link_map and r_debug at every API.
+                if(ANDROID_PLATFORM_LEVEL LESS 21)
+                    target_compile_definitions(dn2cpp_gc PRIVATE GC_DONT_DEFINE_LINK_MAP)
+                    if(CMAKE_ANDROID_ARCH_ABI MATCHES "^armeabi")
+                        # The runtime unmasks these signals before GC_INIT instead.
+                        target_compile_definitions(dn2cpp_gc PRIVATE NO_SIGNALS_UNBLOCK_IN_MAIN)
+                    endif()
+                endif()
+                if(CMAKE_ANDROID_ARCH_ABI STREQUAL "mips64")
+                    # r16b's MIPS64 Bionic setjmp and unified jmp_buf disagree.
+                    # Let the compiler spill the actual callee-saved registers.
+                    target_compile_definitions(dn2cpp_gc PRIVATE HAVE_BUILTIN_UNWIND_INIT)
+                endif()
+            endif()
             if(NOT WIN32)
                 # Apple and Android would get a pthread key instead, whose destructor
                 # outlives an unloaded library. Windows compilers select their own kind.
