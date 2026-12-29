@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 /** One native application per process. A recreated Activity only observes that run. */
-public final class MainActivity extends Activity {
+public class MainActivity extends Activity {
     private static final Handler UI = new Handler(Looper.getMainLooper());
     private static final int MAX_CHARS = 65536;
     private static final StringBuilder OUTPUT = new StringBuilder();
@@ -163,5 +163,9 @@ public final class MainActivity extends Activity {
                 ? R.string.console_empty : R.string.console_hint);
         console.setText(text);
         if (follow) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        programStatus(current, result);
     }
+
+    // Delivered on the UI thread, including after Activity recreation.
+    protected void programStatus(int state, int code) {}
 }

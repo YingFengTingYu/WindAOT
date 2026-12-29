@@ -14,6 +14,7 @@ internal sealed class AndroidProject
     private readonly int _compile, _target;
     private readonly string _id, _ndk;
     internal TargetProfile[] Profiles { get; }
+    internal int CompileSdk => _compile;
 
     internal AndroidProject(string? architecture, string? abi, string? minimum,
         string? compile, string? target, string? id, string? ndk, bool explicitPack)
@@ -93,6 +94,8 @@ internal sealed class AndroidProject
         string root = Path.GetDirectoryName(template)!;
         string entryTemplate = options.Activity == null ? "entry-console.md" : "entry-activity.md";
         string instructions = File.ReadAllText(Path.Combine(root, entryTemplate)).TrimEnd();
+        if (options.AndroidWindow)
+            instructions += "\n\n" + File.ReadAllText(Path.Combine(root, "entry-window.md")).TrimEnd();
         foreach (string path in Directory.EnumerateFiles(template, "*", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(template, path);
@@ -116,6 +119,8 @@ internal sealed class AndroidProject
         }
         if (options.Activity != null)
             AndroidActivityHost.Write(options.Activity, root, stage);
+        else if (options.AndroidWindow)
+            AndroidWindowHost.Write(options.AndroidPermissions, root, stage);
         // A raw JSON resource keeps user strings out of Java and Gradle source.
         // The resource is shared by every ABI and cannot be changed by an Intent.
         if (options.AndroidArguments.Count != 0)
@@ -136,6 +141,13 @@ internal sealed class AndroidProject
             json.WriteString("app", app);
             json.WriteString("inputSha256", inputs[0].Main.Sha256);
             json.WriteString("applicationId", _id);
+            if (options.AndroidWindow)
+            {
+                json.WriteStartObject("window");
+                json.WriteNumber("abiVersion", 1);
+                ReportJson.Strings(json, "permissions", options.AndroidPermissions);
+                json.WriteEndObject();
+            }
             if (options.Activity is { } activity)
             {
                 json.WriteStartObject("activity");

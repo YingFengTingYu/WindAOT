@@ -77,6 +77,7 @@ internal static class Program
                 FeatureSwitches = options.FeatureSwitches,
                 TargetOS = options.Platform,
                 TargetFrameworkPaths = inputs.Framework?.Assemblies,
+                DirectPInvokes = options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : null,
                 UseFrameworkHttp = options.FrameworkHttp,
                 ShowILDietOutputPath = false,
                 ILDietTokenMap = tokenMap,

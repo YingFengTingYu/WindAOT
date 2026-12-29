@@ -115,6 +115,12 @@ if(ANDROID)
     target_sources(program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/AndroidHost.cpp")
     set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AndroidHost.cpp" TARGET_DIRECTORY program
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    if("@ANDROID_WINDOW@" STREQUAL "ON")
+        target_sources(program PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/AndroidWindow.cpp")
+        set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/AndroidWindow.cpp" TARGET_DIRECTORY program
+            PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+        target_link_libraries(program PRIVATE android)
+    endif()
     target_link_options(program PRIVATE "-Wl,--no-undefined")
 else()
     set_target_properties(program PROPERTIES OUTPUT_NAME "@APP_NAME@"

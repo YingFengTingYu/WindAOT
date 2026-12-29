@@ -58,6 +58,7 @@ internal static class Project
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
+            .Replace("@ANDROID_WINDOW@", options.AndroidWindow ? "ON" : "OFF")
             .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
@@ -74,6 +75,8 @@ internal static class Project
         {
             string host = File.ReadAllText(Path.Combine(local, "templates", "AndroidHost.cpp"));
             File.WriteAllText(Path.Combine(folder, "AndroidHost.cpp"), host.Replace("@APP_NAME@", app));
+            if (options.AndroidWindow)
+                files.Add(Path.Combine(local, "templates", "window", "AndroidWindow.cpp"), "AndroidWindow.cpp");
         }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{options.Platform}.md"));

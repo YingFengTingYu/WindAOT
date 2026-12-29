@@ -34,6 +34,8 @@ internal sealed class Arguments
     internal string? RuntimePack { get; private set; }
     internal AndroidProject? Android { get; private set; }
     internal AndroidActivityInput? Activity { get; private set; }
+    internal bool AndroidWindow { get; private set; }
+    internal List<string> AndroidPermissions { get; } = [];
     internal string? MemberDestination { get; private set; }
     internal string Target => Profile.Architecture;
     internal string Platform => Profile.Platform;
@@ -58,6 +60,8 @@ internal sealed class Arguments
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
         --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
+        --android-window                  Host Main with a SurfaceView and input events (project or check).
+        --android-permission <name>       Declare one android.permission.* for the window host. Repeatable.
         --application-id <id>             Android Studio application ID (default org.windaot.app).
         --android-argument <arg>          Package one fixed Main argument. Repeat to preserve order.
         --compile-sdk <api>               Android SDK used at build time (default 36).
@@ -155,6 +159,14 @@ internal sealed class Arguments
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
                 case "--android-activity" when activity == null: activity = Path.GetFullPath(Next()); break;
+                case "--android-window" when !result.AndroidWindow: result.AndroidWindow = true; break;
+                case "--android-permission":
+                    string permission = Next();
+                    AndroidWindowHost.ValidatePermission(permission);
+                    if (result.AndroidPermissions.Contains(permission))
+                        throw new ArgumentException($"Duplicate --android-permission '{permission}'.");
+                    result.AndroidPermissions.Add(permission);
+                    break;
                 case "--min-os" when minimum == null: minimum = Next(); break;
                 case "--runtime-pack" when result.RuntimePack == null: result.RuntimePack = Path.GetFullPath(Next()); break;
                 case "--cpp-standard":
@@ -185,6 +197,14 @@ internal sealed class Arguments
                     break;
             }
         }
+        if (result.AndroidWindow)
+        {
+            if (activity != null || !(android || result.Check) || platform is not (null or "android"))
+                throw new ArgumentException("--android-window requires a Main executable and an Android project or --check.");
+            platform = "android";
+        }
+        else if (result.AndroidPermissions.Count != 0)
+            throw new ArgumentException("--android-permission requires --android-window.");
         if (activity != null)
         {
             if (result.Input.Length != 0 || !(android || result.Check) || platform is not (null or "android"))
@@ -229,6 +249,13 @@ internal sealed class Arguments
         if (result.Profile.Experimental)
             throw new NotSupportedException($"The historical {result.Profile.Abi} ABI requires a matching experimental " +
                 "BCL and PAL. There is no official .NET 11 implementation pack for this target.");
+        if (result.AndroidWindow)
+        {
+            if (result.Profile.AndroidApi < 24)
+                throw new ArgumentException("--android-window requires --min-os 24 or later.");
+            if (result.Android is { CompileSdk: < 30 })
+                throw new ArgumentException("--android-window requires --compile-sdk 30 or later.");
+        }
         if (result.Activity is { } app)
         {
             foreach (var profile in result.Android?.Profiles ?? [result.Profile])

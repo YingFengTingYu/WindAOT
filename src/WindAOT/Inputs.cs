@@ -7,7 +7,7 @@ namespace WindAOT;
 
 internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha256, string[] References, bool Gui, bool Entry)
 {
-    internal static ImageInfo Read(string file)
+    internal static ImageInfo Read(string file, Arguments options)
     {
         using var stream = System.IO.File.OpenRead(file);
         string hash = Convert.ToHexString(SHA256.HashData(stream));
@@ -16,6 +16,8 @@ internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha
         if (!pe.HasMetadata) throw new BadImageFormatException($"Not a managed assembly: {file}");
         var md = pe.GetMetadataReader();
         if (!md.IsAssembly) throw new BadImageFormatException($"Expected an assembly: {file}");
+        if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
+            AndroidWindowHost.ValidateImports(md, file, options.AndroidWindow);
         string Name(StringHandle handle) => md.GetString(handle);
         var refs = md.AssemblyReferences.Select(r => Name(md.GetAssemblyReference(r).Name)).ToArray();
         return new(file, Name(md.GetAssemblyDefinition().Name), md.GetGuid(md.GetModuleDefinition().Mvid),
@@ -28,7 +30,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
 {
     internal static Inputs Resolve(Arguments options)
     {
-        var main = ImageInfo.Read(options.Input);
+        var main = ImageInfo.Read(options.Input, options);
         if (options.Activity is { } activity)
         {
             if (main.Mvid != activity.ModuleVersionId || main.Name != activity.AssemblyName || main.Entry)
@@ -68,7 +70,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
             if (Directory.Exists(path)) directories.Add(path);
             else
             {
-                Add(ImageInfo.Read(path));
+                Add(ImageInfo.Read(path, options));
                 directories.Add(Path.GetDirectoryName(path)!);
             }
         }
@@ -79,7 +81,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
         {
             string name = Path.GetFileNameWithoutExtension(file);
             if (pack?.Assemblies.ContainsKey(name) == true || images.ContainsKey(name) || !File.Exists(file)) continue;
-            var next = ImageInfo.Read(file);
+            var next = ImageInfo.Read(file, options);
             if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
                 throw new BadImageFormatException($"'{file}' defines '{next.Name}', expected '{name}'.");
             Add(next);
@@ -95,7 +97,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
                 {
                     string path = Path.Combine(dir, name + ".dll");
                     if (!File.Exists(path)) continue;
-                    var next = ImageInfo.Read(path);
+                    var next = ImageInfo.Read(path, options);
                     if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
                         throw new BadImageFormatException($"'{path}' defines '{next.Name}', expected '{name}'.");
                     Add(next);
