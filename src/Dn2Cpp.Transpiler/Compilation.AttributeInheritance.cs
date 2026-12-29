@@ -36,9 +36,32 @@ internal sealed partial class Compilation
         return flags;
     }
 
-    // A base row needed by an inherited read is not an independent lookup.
-    // Do not feed it back into the set of opaque parameter providers.
-    private readonly HashSet<MethodInfo> _parameterBaseRows = new();
+    // GetBaseDefinition and inherited attributes walk the same declarations.
+    // These rows are neither new lookup sites nor callable body roots. Use
+    // definition identity since the emitter recreates open method views.
+    private readonly HashSet<(ClassInfo Owner, MethodDefinitionHandle Handle)> _reflectionBaseRows = new();
+
+    private void KeepReflectionBaseRow(MethodInfo level)
+    {
+        if (level.Handle.IsNil || !_reflectionBaseRows.Add((level.DeclaringClass, level.Handle)))
+            return;
+        NoteReflectionMetadataOwner(level.DeclaringClass);
+        EmitRowOwnerInFull(level.DeclaringClass);
+    }
+
+    private void KeepReflectionBaseChain(MethodInfo method)
+    {
+        if (!method.IsVirtual || method.IsStatic || method.IsNewSlot || method.Handle.IsNil
+            || method.DeclaringClass.IsInterface)
+            return;
+        if (method.Context.MethodArgs.Length != 0)
+            method = GenericMethodDefinition(method.DeclaringClass, method.Handle);
+        while (ReflectionBaseMethod(method) is { } parent)
+        {
+            KeepReflectionBaseRow(parent);
+            method = parent;
+        }
+    }
 
     // ECMA sequence 0 is the return parameter. A null sequence denotes all
     // ordinary parameters when an array has crossed a field or opaque call.
@@ -48,14 +71,11 @@ internal sealed partial class Compilation
         // Suppression of an inherited attribute is per position, not per method.
         var seen = inherit ? new Dictionary<int, HashSet<ClassInfo>>() : null;
         for (MethodInfo? level = method; level is { Handle.IsNil: false };
-            level = inherit ? AttributeBaseMethod(level) : null)
+            level = inherit ? ReflectionBaseMethod(level) : null)
         {
             bool declared = level == method;
-            if (!declared && _parameterBaseRows.Add(level))
-            {
-                NoteReflectionMetadataOwner(level.DeclaringClass);
-                EmitRowOwnerInFull(level.DeclaringClass);
-            }
+            if (!declared)
+                KeepReflectionBaseRow(level);
             var reader = level.Module.Reader;
             foreach (var handle in reader.GetMethodDefinition(level.Handle).GetParameters())
             {
@@ -72,20 +92,21 @@ internal sealed partial class Compilation
         }
     }
 
-    private MethodInfo? AttributeBaseMethod(MethodInfo method)
+    private MethodInfo? ReflectionBaseMethod(MethodInfo method)
     {
-        if (!method.IsVirtual || method.IsNewSlot || method.DeclaringClass.IsInterface)
+        if (!method.IsVirtual || method.IsStatic || method.IsNewSlot || method.DeclaringClass.IsInterface)
             return null;
-        string signature = ReflectionOverrideSignature(method);
-        for (var level = EnsureShape(method.DeclaringClass).BaseClass; level is not null;
-            level = EnsureShape(level).BaseClass)
+        string? signature = null;
+        for (var level = CompleteReflectionDefinitionOwner(method.DeclaringClass).BaseClass; level is not null;
+            level = CompleteReflectionDefinitionOwner(level).BaseClass)
         {
+            if (level.Handle.IsNil) continue;
             EnsureCompleted(level);
             foreach (var candidate in LookupMethods(level))
-                if (candidate.IsVirtual && candidate.Name == method.Name
+                if (candidate.IsVirtual && !candidate.IsStatic && candidate.Name == method.Name
                     && (method.VtableSlot >= 0 && candidate.VtableSlot >= 0
                         ? candidate.VtableSlot == method.VtableSlot
-                        : ReflectionOverrideSignature(candidate) == signature))
+                        : ReflectionOverrideSignature(candidate) == (signature ??= ReflectionOverrideSignature(method))))
                     return candidate;
         }
         return null;

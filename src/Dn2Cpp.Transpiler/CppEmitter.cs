@@ -1030,6 +1030,8 @@ internal sealed partial class CppEmitter
         NoteRuntimeExceptionAncestors();
         _emit = ComputeEmitted(final: true);
         _emittedCache = null;
+        if (UseStructuralTypeNames)
+            _applicationTypeNames = _c.ApplicationNameSeeds();
         // A delegate invoker names its Invoke signature types by value or pointer; ensure
         // any class type there is at least opaquely emitted even when it is otherwise only
         // referenced through the delegate. LOOK THROUGH A BYREF: a `ref T` / `out T`
@@ -6831,6 +6833,23 @@ internal sealed partial class CppEmitter
     // Standalone console images need names only for definitions and ordinary types.
     private bool UseStructuralTypeNames => !_hotUpdateBase && _backend is ConsoleBackend;
 
+    private HashSet<ClassInfo>? _applicationTypeNames;
+    private readonly Dictionary<ClassInfo, HashSet<ClassInfo>> _signatureNames = new();
+
+    private void NoteSignatureName(ClassInfo? owner, ClassInfo type)
+    {
+        if (_applicationTypeNames is null || type.Module != _c.AppModule)
+            return;
+        if (owner is null || owner.Module != _c.AppModule)
+        {
+            _applicationTypeNames.Add(type);
+            return;
+        }
+        if (!_signatureNames.TryGetValue(owner, out var names))
+            _signatureNames.Add(owner, names = new());
+        names.Add(type);
+    }
+
     private readonly HashSet<string> _namelessTypeInfos = new(StringComparer.Ordinal);
     // Positions in the runtime's dn2cpp_type_registry_handle order: named rows, then
     // the identity index.
@@ -6911,11 +6930,19 @@ internal sealed partial class CppEmitter
         // load, and eh_catch_matches aborts the process the first time it is tested.
         foreach (var (name, handle) in CoreIntrinsics.RuntimeTypeInfoRows())
             Add(name, handle, CoreIntrinsics.RuntimeTypeInfoAssemblyName(name), runtimeSeed: true);
+        var appNames = _applicationTypeNames;
+        if (appNames is not null)
+            _c.CloseApplicationNames(appNames, _signatureNames, _genericDefSyms.Keys);
         // A runtime-template level is not a CLR type. Its synthesized clones
         // are interned separately by definition and ordered arguments.
         foreach (var cls in EmittedClasses.Where(c => !c.IsEnum && !IsCanonicalWorld(c)
                      && !IsRuntimeTemplateLevel(c)))
-            Add(Compilation.ReflectionTypeName(cls), TypeInfoRef(cls, "type-name registry row"), cls.Module.AssemblyName);
+        {
+            bool named = appNames is null || cls.Module != _c.AppModule || cls.Context.TypeArgs.Length != 0
+                || cls.Handle.IsNil || cls.Name == "<Module>" || appNames.Contains(cls);
+            Add(named ? Compilation.ReflectionTypeName(cls) : null,
+                TypeInfoRef(cls, "type-name registry row"), cls.Module.AssemblyName);
+        }
         foreach (var en in _c.ReferencedTypes.Where(c => c.IsEnum))
             Add(Compilation.ReflectionTypeName(en), TypeInfoRef(en, "type-name registry row (enum)"), en.Module.AssemblyName);
         // The minimal type-infos of the referenced intrinsics (StringBuilder, CultureInfo,

@@ -567,6 +567,7 @@ internal sealed partial class Compilation
         if (!_reflectionListedRows.Add(m))
             return;
         _reflectionListedRowOrder.Add(m);
+        KeepReflectionBaseChain(m);
         // Listing the overload needs the exact parameter identity, not its enumeration bodies.
         if (CoreIntrinsics.IsTaskExceptionSetterName(m.Name)
             && CoreIntrinsics.IsTaskCompletionSourceOwner(m.DeclaringClass)
@@ -578,9 +579,10 @@ internal sealed partial class Compilation
     /// definition: each metadata view of a definition is its own object.</summary>
     private readonly HashSet<(ClassInfo Owner, MethodDefinitionHandle Handle)> _reflectionListedDefinitions = new();
 
-    internal bool IsReflectionListedRow(MethodInfo m) => _reflectionListedRows.Contains(m) || _parameterBaseRows.Contains(m)
-        || m.Context.MethodArgs.Length == 0 && !m.Handle.IsNil && _reflectionListedDefinitions.Count > 0
-            && _reflectionListedDefinitions.Contains((m.DeclaringClass, m.Handle));
+    internal bool IsReflectionListedRow(MethodInfo m) => _reflectionListedRows.Contains(m)
+        || m.Context.MethodArgs.Length == 0 && !m.Handle.IsNil
+            && (_reflectionListedDefinitions.Contains((m.DeclaringClass, m.Handle))
+                || _reflectionBaseRows.Contains((m.DeclaringClass, m.Handle)));
 
     /// <summary>Whether a recognized lookup selects <paramref name="m"/> on an owner whose
     /// calls lower through its intrinsic dispatch. Such an owner's tables list registry rows
@@ -722,6 +724,10 @@ internal sealed partial class Compilation
     /// would, whether or not a later site reads the element.</summary>
     private void NoteListedGenericDefinitions(RResolved owners)
     {
+        // Keep assembly enumeration and round trips through Type.FullName consistent.
+        if (owners.Unknown is not null || owners.Items.Count == 0
+            || owners.Items.Any(e => e.Kind == REntityKind.Assembly && e.Assembly == AppModule))
+            _listsApplicationTypes = true;
         foreach (var e in owners.Items)
             if (e.Kind == REntityKind.Assembly && e.Assembly is { } module)
                 foreach (var h in module.Reader.TypeDefinitions)
@@ -741,8 +747,9 @@ internal sealed partial class Compilation
             {
                 if (GenericParameterCount(method) == 0)
                     ListReflectionRow(method);
-                else if (IsOpenGenericMethod(method))
-                    _reflectionListedDefinitions.Add((method.DeclaringClass, method.Handle));
+                else if (IsOpenGenericMethod(method)
+                    && _reflectionListedDefinitions.Add((method.DeclaringClass, method.Handle)))
+                    KeepReflectionBaseChain(method);
             }
             else if (e.Kind == REntityKind.Property && e.Text == "IsCollectible")
             {
@@ -2441,7 +2448,7 @@ internal sealed partial class Compilation
             {
                 var seen = new HashSet<ClassInfo>();
                 bool declared = true;
-                for (MethodInfo? level = method; level is not null; level = inherit ? AttributeBaseMethod(level) : null)
+                for (MethodInfo? level = method; level is not null; level = inherit ? ReflectionBaseMethod(level) : null)
                 {
                     ReachAttributeRows(level.Module, level.Module.Reader.GetMethodDefinition(level.Handle).GetCustomAttributes(),
                         admitted, construct, declared, seen);

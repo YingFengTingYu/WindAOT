@@ -166,6 +166,27 @@ def check_activation(name, project):
         with (project / "generated" / "closure" / table).open(encoding="utf-8-sig", newline="") as data:
             yield from csv.DictReader(data, delimiter="\t")
 
+    if name == "DeclaredOverrides":
+        owners = {r["id"]: r["owner"].removeprefix("[DeclaredOverrides]") for r in rows("types.tsv")
+                  if r["owner"].startswith("[DeclaredOverrides]")}
+        selected = [(owners[r["owner"]], r["name"]) for r in rows("members.tsv")
+                    if r["kind"] == "method" and r["owner"] in owners and r["name"] in ("Read", "Echo")]
+        require(sorted(selected) == sorted(itertools.product(("Scope", "Middle", "Last"), ("Read", "Echo"))),
+                f"Expected both override chains to stop at their new slots: {selected}")
+        return
+
+    if name == "DependencyMethods":
+        # GetMethods must expose the selected generic definition even though
+        # it cannot be invoked until closed. Match overloads by signature.
+        targets = {(r["module"], r["token"]): (r["name"], r["signature"]) for r in rows("definitions.tsv")
+                   if r["kind"] == "method" and r["definition"] == "Operations"}
+        visible = [(*targets[r["module"], r["token"]], r["invoke"]) for r in rows("members.tsv")
+                   if r["kind"] == "method" and (r["module"], r["token"]) in targets]
+        integer = "[System.Private.CoreLib]System.Int32"
+        require(sorted(visible) == [("Fold", "!!0(!!0)", "0"), ("Select", f"{integer}({integer})", "1")],
+                f"Unexpected methods selected by DynamicDependency: {visible}")
+        return
+
     if name == "TypeNameFlow":
         prefix = f"[{name}]"
         concrete = {"FieldItem", "PropertyItem", "LiteralItem", "Items+Box`1[Items+Red]", "Items+Box`1[Items+Blue]"}
@@ -335,7 +356,7 @@ def probe(options, name, version, runtime):
     export = [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs), "-o", project]
     if options.portable_http:
         export.append("--portable-http")
-    check_closure = name in SERVICE_CONSTRUCTORS or name in ("ParameterLookup", "TypeNameFlow")
+    check_closure = name in SERVICE_CONSTRUCTORS or name in ("ParameterLookup", "TypeNameFlow", "DependencyMethods", "DeclaredOverrides")
     if check_closure:
         export.append("--closure")
     run(directory, "export", export)
@@ -386,12 +407,40 @@ def probe(options, name, version, runtime):
             # additional checks for the thread state of a detached native thread.
             for command in modes.values():
                 command.append("--promises")
+        if name == "DependencyMethods":
+            for command in modes.values():
+                command.append("Operations")
+        if name == "NameVisibility":
+            for command in modes.values():
+                command.extend(["TokenOnly", "TokenOnly, NameVisibility", "TokenOnly, WrongAssembly",
+                                "ByLiteral", "Parent", "Parent+Nested", "Child", "Base", "Box`1",
+                                "Box`1[[Argument, NameVisibility]], NameVisibility", "Argument", "ByDependency", "Program"])
         reference = (isolated_coreclr(directory, app, version, expected) if refs
                      else check_run(directory, "CoreCLR", modes["CoreCLR"], env=env))
-        check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env)
+        if name == "DeclaredOverrides":
+            # With only DeclaredOnly queries, NativeAOT 11 may omit ancestor
+            # metadata. Record its answer, then require the full CoreCLR chain.
+            native = check_run(directory, "NativeAOT", modes["NativeAOT"]).splitlines()
+            require(reference == b"Scope\nScope\nScope\nTrue\nTrue\nTrue\nFalse\n",
+                    "Unexpected override baseline")
+            require(len(native) == 7 and native[0] == native[1]
+                    and set(native[:3]) <= {b"Last", b"Middle", b"Scope"}
+                    and native[3:5] == [b"True", b"True"] and native[6] == b"False",
+                    "Unexpected native override shape")
+        else:
+            check_run(directory, "NativeAOT", modes["NativeAOT"], reference, env=env)
         for i in range(options.repeat):
             check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference, env=env)
-        if name == "ServiceReceivers":
+        if name == "NameVisibility":
+            # CoreCLR can resolve all four definitions. In a native image,
+            # executing a static method alone need not expose its owner by name.
+            extra = ["Called", "Dead", "PublicDead", "Unreached"]
+            full = check_run(directory, "CoreCLR-names", [*modes["CoreCLR"], *extra])
+            trimmed = check_run(directory, "NativeAOT-names", [*modes["NativeAOT"], *extra])
+            require(full != trimmed and all((n + " missing").encode() in trimmed.splitlines() for n in extra),
+                    "Expected the native compiler to omit unrequested names")
+            check_run(directory, "WindAOT-names", [*modes["WindAOT"], *extra], trimmed)
+        elif name == "ServiceReceivers":
             other = isolated_coreclr(directory, app, version, expected, "reverse", label="CoreCLR-reverse")
             require(other != reference, "Reversing service registrations must change the selected implementation")
             for engine in ("NativeAOT", "WindAOT"):
@@ -461,8 +510,8 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CallableEnvironment", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
-        *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions", "TypeNameFlow",
-        "FieldHandles", "MethodLookupBinder", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
+        *PROBE_REFERENCES, "ExpressionOperators", "ExpressionMembers", "PropertyExpressions", "TypeNameFlow", "DependencyMethods", "NameVisibility",
+        "FieldHandles", "MethodLookupBinder", "DeclaredOverrides", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
         "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",

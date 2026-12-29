@@ -20,14 +20,14 @@ param(
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts','ValueTaskEquality',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
-        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow','TypeNameFlow',
+        'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow','TypeNameFlow','DependencyMethods','NameVisibility',
         'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','MethodLookupBinder','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','FieldHandles','ExpressionMembers','ExpressionOperators','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','ParameterOverrides','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','StreamApm','RuntimeAsyncAwaiters','MetadataUpdates',
         'ConsoleEncoding','ConsoleDirect','ParameterDefaults','ParallelContracts','JsonReflection','GenericDispatch','GvmFactories','GvmCalls',
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
-        'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','JsonCollections',
+        'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','DeclaredOverrides','JsonCollections',
         'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SocketEvents','AsyncFiles','SyncFileCancellation','ProcessTimes','FileWatch',
         'WindowsImagePaths','WindowsFilePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','BitCastContracts','GeneratedIdentifiers')
 )
@@ -1340,6 +1340,14 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'ReceiverLookups') {
         $null = Invoke-Probe "$dir/check-trimming" $exe @('--check-trimming') 0
     }
+    if ($name -eq 'NameVisibility') {
+        $unlisted = @('Called','Dead','PublicDead','Unreached')
+        $null = Invoke-Probe "$dir/check-names" $exe $unlisted 0
+        $rows = [IO.File]::ReadAllLines("$dir/check-names.out")
+        foreach ($type in $unlisted) {
+            if ("$type missing" -cnotin $rows) { throw "Unexpected name for $type" }
+        }
+    }
     if ($name -eq 'HttpLoopback' -and $PortableHttp) {
         $null = Invoke-Probe "$dir/portable" $exe @('--portable-contract') 0
         if ([IO.File]::ReadAllText("$dir/portable.err") -or
@@ -1389,6 +1397,12 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'foreign') { $options += '--foreign' }
         if ($mode -eq 'instances') { $options += '--instances' }
         if ($mode -in 'alternate','reverse') { $options += $mode }
+        if ($name -eq 'DependencyMethods') { $options += 'Operations' }
+        if ($name -eq 'NameVisibility') {
+            $options += 'TokenOnly','TokenOnly, NameVisibility','TokenOnly, WrongAssembly','ByLiteral',
+                'Parent','Parent+Nested','Child','Base','Box`1','Box`1[[Argument, NameVisibility]], NameVisibility',
+                'Argument','ByDependency','Program'
+        }
         if ($name -eq 'WindowsOverlappedFiles') { $options += $scratch }
         $managedOptions = @($dll) + $options
         if ($name -eq 'AppContextStore') {

@@ -728,8 +728,11 @@ internal sealed partial class CppEmitter
         if (ctor ? !_c.KeepsConstructorRows(cls)
             : !_c.KeepsReflectionMetadata(cls) || !HasReflectableMethodArguments(method))
             return false;
-        // Only final emission applies reference-row trimming to opaque application owners.
-        if (cls.Module != _c.AppModule && !_hotUpdateBase && CanTrimMethodRow(method, propertyAccessors))
+        // A dependency on one method must not expose every overload of its
+        // declaring type. A listed open definition or metadata-only lookup
+        // still has a row even when there is no directly callable body.
+        if (!_hotUpdateBase && (cls.Module != _c.AppModule || !ctor && _c.TrimsApplicationMethods(cls))
+            && CanTrimMethodRow(method, propertyAccessors))
             return false;
         return CanDescribeReflectionDefinition(method);
     }
@@ -1275,7 +1278,7 @@ internal sealed partial class CppEmitter
         /// member rows can name the same static handle as the runtime array interner.
         /// A cross-assembly name is promoted as FieldTypeInfoExpr promotes it. Additional definitions
         /// record concrete intrinsic signature identities for the minimal type-info pass.</summary>
-        private void NoteReflectedType(TypeDesc t, bool definitionSignature = false)
+        private void NoteReflectedType(TypeDesc t, bool definitionSignature = false, ClassInfo? owner = null)
         {
             if (t is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.TypedReference })
             {
@@ -1299,11 +1302,13 @@ internal sealed partial class CppEmitter
             // A by-ref or pointer member names its element (CppEmitter.ReflectionPass).
             if (t is { Kind: TypeKind.ByRef or TypeKind.Pointer, Element: { } element })
             {
-                NoteReflectedType(element, definitionSignature);
+                NoteReflectedType(element, definitionSignature, owner);
                 return;
             }
             if (t.Kind == TypeKind.External && _c.ResolveExternalClass(t) is { } xc)
                 t = TypeDesc.MakeClass(xc);
+            if (t is { Kind: TypeKind.Class, Class: { } named })
+                _e.NoteSignatureName(owner, named);
             if (t is { Kind: TypeKind.Class, Class: { } signatureClass }
                 && (signatureClass.IntrinsicCppName is not null || signatureClass.IsByRefLike)
                 && !Compilation.ContainsGenericVar(t) && !Compilation.ContainsCanonPlaceholder(t))
@@ -1343,7 +1348,7 @@ internal sealed partial class CppEmitter
                 return;
             if (TryNoteSignatureIdentity(el))
                 _c.NoteArrayElementType(el);
-            NoteReflectedType(el, definitionSignature);
+            NoteReflectedType(el, definitionSignature, owner);
         }
 
         private void NoteReflectedMethodTypes(MethodInfo m)
@@ -1356,15 +1361,15 @@ internal sealed partial class CppEmitter
                 if (definitionOnly && (Compilation.ContainsGenericVar(type) || Compilation.ContainsCanonPlaceholder(type)))
                     return;
                 bool addedDefinition = definitionOnly && _e._metadataOnlyDefinitions.Contains(m);
-                NoteReflectedType(type, addedDefinition);
+                NoteReflectedType(type, addedDefinition, m.DeclaringClass);
                 if (HasReflectionSignatureShape(type) && binding is not null)
-                    _e.NoteReflectionSignatureLeaves(binding, leaf => NoteReflectedType(leaf, addedDefinition));
+                    _e.NoteReflectionSignatureLeaves(binding, leaf => NoteReflectedType(leaf, addedDefinition, m.DeclaringClass));
             }
             NoteSignatureType(m.Signature.ReturnType, decodedSignature?.ReturnType.Binding);
             for (int i = 0; i < m.Signature.ParameterTypes.Length; i++)
                 NoteSignatureType(m.Signature.ParameterTypes[i], decodedSignature?.ParameterTypes[i].Binding);
             foreach (var ga in m.Context.MethodArgs)
-                NoteReflectedType(ga);
+                NoteReflectedType(ga, owner: m.DeclaringClass);
             if (CustomModifiers(m) is { } modifiers)
             {
                 NoteModifierTypes(modifiers.ReturnType);
@@ -1401,16 +1406,16 @@ internal sealed partial class CppEmitter
                 if (ReflectedFieldRows(cls) is { } fieldRows)
                     foreach (var f in fieldRows)
                     {
-                        NoteReflectedType(f.Type);
+                        NoteReflectedType(f.Type, owner: cls);
                         if (HasReflectionSignatureShape(f.Type))
-                            _e.NoteReflectionSignatureLeaves(_e.ReflectionFieldSignature(f).Binding, leaf => NoteReflectedType(leaf));
+                            _e.NoteReflectionSignatureLeaves(_e.ReflectionFieldSignature(f).Binding, leaf => NoteReflectedType(leaf, owner: cls));
                     }
                 // RenderTypeInfo's generic-argument vector gate (its _genericDefSyms
                 // lookup succeeds exactly when GenericDefInfo is non-null).
                 if (!_e.IsCanonicalWorld(cls) && !_e.SkipsCanonicalMetadata(cls)
                     && _e.GenericDefInfo(cls) is not null)
                     foreach (var a in cls.Context.TypeArgs)
-                        NoteReflectedType(a);
+                        NoteReflectedType(a, owner: cls);
                 // RenderMemberTables' guard + BuildMemberTable's row trim.
                 if (_e.IsCanonicalWorld(cls)
                     || _e.IsOpaque(cls) && !_c.RuntimeInterfaceMetadata.Contains(cls)
@@ -1452,7 +1457,7 @@ internal sealed partial class CppEmitter
                             && (acc.Setter.IsNil || !accessorRows.Contains(acc.Setter)))
                             continue;
                         NoteReflectedType(
-                            reader.GetPropertyDefinition(ph).DecodeSignature(_c.SigProvider, cls.Context).ReturnType);
+                            reader.GetPropertyDefinition(ph).DecodeSignature(_c.SigProvider, cls.Context).ReturnType, owner: cls);
                     }
                 }
                 catch (Exception e) when (!Compilation.IsMustEscape(e))

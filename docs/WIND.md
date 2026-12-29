@@ -435,13 +435,21 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `InterpreterDelegates` 覆盖值类型复制、可空值、无返回值、引用写回、带 `out` 的字典查询、异常传播和纯查询的保留边界，`PropertyExpressions` 验证属性变化和泛型访问器。还可以在下文给出的 `CheckRuntime.ps1` 命令中指定 `-Cases ReactiveAutoRefresh`，该用例需要还原 DynamicData 9.5.0 与 System.Reactive 7.0.0，验证数据绑定的添加、筛选、排序、移除和取消订阅。
 
-### 依赖注入
+### 反射标注与成员查找
 
 `DynamicallyAccessedMembers(PublicConstructors)` 决定哪些已知类型需要保留公开构造函数。ILDiet 与 C++ 后端共用类型流分析，跟踪 `Type`、`TypeInfo` 和 `IReflect` 的参数、字段、属性及返回值。对能确定来源的直接 `ref` 传参，分析先读取传入的类型，再使可能被改写的值失效。纯 `out` 参数只按被调用方的写入处理。复杂别名仍会使分析失去具体类型。
 
-带有该标注的 `string` 也可以传递类型名。编译器按实际参数位置、字段、属性和返回值上的标注解析已知字符串。外层类型和各级泛型实参都需要指定程序集。[TypeNameFlow](../evaluation/TypeNameFlow/Program.cs) 覆盖两个封闭泛型各自的静态状态、未标注的字符串、缺失类型和不应保留的构造函数重载。运行时才产生的任意名称仍需显式保留其反射目标。
+带有该标注的 `string` 也可以传递类型名。编译器按实际参数位置、字段、属性和返回值上的标注解析已知字符串。按照 [ILLink 的字符串解析规则](https://github.com/dotnet/runtime/blob/v11.0.1/src/tools/illink/src/ILLink.Shared/TrimAnalysis/RequireDynamicallyAccessedMembersAction.cs#L60-L69)，外层类型和各级泛型实参都需要指定程序集。[TypeNameFlow](../evaluation/TypeNameFlow/Program.cs) 覆盖两个封闭泛型各自的静态状态、未标注的字符串、缺失类型和不应保留的构造函数重载。运行时才产生的任意名称仍需显式保留其反射目标。
 
-`DynamicDependency` 从可达的方法或字段引入依赖。传入 `typeof(T[][])` 或 `typeof(T[,])` 时，成员查找作用于元素类型的定义。传入 `typeof(Cell<int>)` 时，依赖作用于 `Cell<>` 的定义，适用于实际出现的封闭类型。仅在标注中出现的 `Cell<int>` 不会因此单独实例化。这项规则只用于解析 `DynamicDependency` 的类型参数，普通反射仍保留原始的数组和泛型身份。
+`DynamicDependency` 从可达的方法或字段引入依赖。传入 `typeof(T[][])` 或 `typeof(T[,])` 时，成员查找作用于元素类型的定义。传入 `typeof(Cell<int>)` 时，依赖作用于 `Cell<>` 的定义，适用于实际出现的封闭类型。仅在标注中出现的 `Cell<int>` 不会因此单独实例化。这项[定义查找规则](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DynamicDependencyAttributesOnEntityNode.cs#L79-L85)只用于解析 `DynamicDependency` 的类型参数，普通反射仍保留原始的数组和泛型身份。
+
+默认的 `aggressive` 模式按需保留入口程序集的方法记录。只标注一个重载，不会连带公开其他未使用的重载。按名称查找和方法句柄仍可要求保留元数据。比如 [DependencyMethods](../evaluation/DependencyMethods/Program.cs) 中的 `Select(int)` 可以直接调用，开放泛型 `Fold<T>(T)` 可以枚举，直接调用时抛出 `InvalidOperationException`。需要按运行时输入发现整个类型的方法时，可以使用 `--reflection-root` 明确保留该类型的成员表。保留成员表本身不能保证任意方法都有可执行代码。
+
+在独立程序的 `aggressive` 模式下，入口程序集为对象布局保留的类型句柄不一定能通过 `Type.GetType` 查到。[NameVisibility](../evaluation/NameVisibility/Program.cs) 验证了类型字面量、嵌套类型、基类、泛型实参和可达标注，也检查了仅调用静态方法的情形。程序枚举入口程序集中的类型、使用热更新或选择 `conservative` 和 `none` 时，保留更完整的名称表。
+
+只查询派生类声明的虚方法时，`GetBaseDefinition()` 和继承特性仍会沿重写链读取基类声明。[DeclaredOverrides](../evaluation/DeclaredOverrides/Program.cs) 检查普通虚方法和开放泛型虚方法。WindAOT 让选中的声明保留对应基类的元数据，遇到新虚槽时停止。此处以 CoreCLR 的完整继承结果为准。官方 [NativeAOT 的查找实现](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/MethodInfos/RuntimeMethodInfo.cs#L94-L112) 也沿链查找，但裁剪后父类记录可能缺失，Linux 测试会单独记录它的实际结果。
+
+### 依赖注入
 
 返回值标注只能说明调用方可以使用哪些成员。若同一模块内的静态方法直接返回某个同类型参数，分析还会把该参数的具体类型传给调用方。例如 `static Type Select(Type ignored, Type selected) => selected` 只传递第二个参数。当前识别范围是没有异常处理的短方法，忽略填充用的 `nop` 后必须只剩 `ldarg` 和 `ret`。调用其他方法或变换参数的代码不会据此推断类型身份。
 

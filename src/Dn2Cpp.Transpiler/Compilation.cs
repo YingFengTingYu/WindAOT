@@ -1311,6 +1311,7 @@ internal sealed partial class Compilation
     /// trimming is off — in which case <see cref="KeepsReflectionMetadata"/> answers true
     /// for everything.</summary>
     private HashSet<ClassInfo>? _reflectionKeep;
+    private HashSet<ClassInfo>? _wholeMethodOwners;
 
     /// <summary>Whether <paramref name="cls"/> keeps its reflection member metadata.
     /// True for every class when reflection trimming is off; a stripped
@@ -1339,6 +1340,11 @@ internal sealed partial class Compilation
         _reflectionCtorKeep is null || _reflectionCtorKeep.Contains(cls);
 
     public bool TrimsReflection => _reflectionTrimLevel != ReflectionTrimLevel.None;
+
+    // Until the aggressive keep-set is complete (and in conservative or
+    // untrimmed mode), leave the application's lookup surface intact.
+    internal bool TrimsApplicationMethods(ClassInfo owner) =>
+        _wholeMethodOwners is { } whole && !whole.Contains(owner);
 
     /// <summary>Whether the emit closure leaves out an interface definition that only
     /// implementers' interface lists name: no instantiation of it gets a type-info, so no
@@ -1470,13 +1476,16 @@ internal sealed partial class Compilation
             keep.UnionWith(_reflectionMetadataOwners);
         else
         {
-            // A Type identity query can succeed without keeping the owner's member table.
-            keep.UnionWith(_reflectionMemberMetadataOwners);
             if (_backend is not null)
                 keep.UnionWith(_backend.ReflectionMemberMetadataRoots);
             // Boxed built-ins use the interface's method rows as their dispatch
             // slot schema, e.g. IConvertible. This is not a reflective lookup.
             keep.UnionWith(RuntimeInterfaceMetadata);
+            // Explicit roots and backend tables include inherited methods.
+            // A specific lookup or annotation, on the other hand, requests
+            // individual rows. Do not promote it to a whole-table root.
+            _wholeMethodOwners = new(keep);
+            keep.UnionWith(_reflectionMemberMetadataOwners);
         }
         // A root matching no loaded type is a hard error: a typo silently becoming a no-op
         // root would surface as a PlatformNotSupportedException in a shipped game, which is
@@ -1507,7 +1516,12 @@ internal sealed partial class Compilation
         // Runtime instances copy their member tables from the typeof-named definition's template.
         foreach (var (defName, template, _) in EligibleRuntimeTemplates)
             if (TypeofOpenGenericDefs.ContainsKey(defName))
+            {
                 keep.Add(template);
+                _wholeMethodOwners?.Add(template);
+            }
+        if (_wholeMethodOwners is { } whole)
+            CloseOverAncestry(whole, whole);
         // Observe the contribution of Delegate.Method without changing the
         // published sets. The extra walk follows the exact same ancestry edges
         // and never resolves another type or admits another method.
