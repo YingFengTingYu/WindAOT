@@ -342,6 +342,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 编译器还会跟踪通过参数、非泛型闭包及只读字段传递的已知 `PropertyInfo` 和 `MethodInfo`。[`ForwardedProperties`](../evaluation/ForwardedMethods/ForwardedProperties.cs) 测试直接读写属性，[`ForwardedAccessors`](../evaluation/ForwardedMethods/ForwardedAccessors.cs) 测试先取得访问器再调用。只读属性值时保留 getter，只写时保留 setter。`GetGetMethod()` 的公开性限制仍然生效。无法确定所有调用方的参数仍会报告未知来源。
 
+[`LoadMessages`](../evaluation/LoadMessages/TypeLookup.cs) 检查 `Type.GetType` 和 `Assembly.GetType` 查找失败时的异常类型、参数名、`TypeLoadException.TypeName` 及错误码。普通模式对照 CoreCLR 的共同语义。添加 `--messages` 后还会输出完整消息，嵌套类型和不存在的程序集按同版本官方 NativeAOT 的格式核对。
+
 这条分析覆盖单个泛型实参、固定方法名及默认或固定的 `BindingFlags`。调用方提供运行时类型或方法名时，仍需检查反射诊断和保留范围。
 
 ### 方法句柄

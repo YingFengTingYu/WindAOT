@@ -2798,6 +2798,10 @@ constexpr const char* DN2CPP_SR_OUT_OF_MEMORY = "Arg_OutOfMemoryException";
 constexpr const char* DN2CPP_SR_INVALID_CAST = "Arg_InvalidCastException";
 constexpr const char* DN2CPP_SR_ARRAY_TYPE_MISMATCH = "Arg_ArrayTypeMismatchException";
 constexpr const char* DN2CPP_SR_TYPE_LOAD = "Arg_TypeLoadException";
+constexpr const char* DN2CPP_SR_TYPE_LOAD_EMPTY = "Arg_TypeLoadNullStr";
+constexpr const char* DN2CPP_SR_RESOLVE_TYPE = "TypeLoad_ResolveTypeFromAssembly";
+constexpr const char* DN2CPP_SR_RESOLVE_NESTED_TYPE = "TypeLoad_ResolveNestedType";
+constexpr const char* DN2CPP_SR_RESOLVE_ASSEMBLY = "FileNotFound_ResolveAssembly";
 constexpr const char* DN2CPP_SR_NOT_SUPPORTED = "Arg_NotSupportedException";
 constexpr const char* DN2CPP_SR_PLATFORM_NOT_SUPPORTED = "Arg_PlatformNotSupported";
 constexpr const char* DN2CPP_SR_FORMAT = "Arg_FormatException";
@@ -4456,6 +4460,7 @@ template <typename T>
 // for why the allocator's own failures deliberately do not come here.
 [[noreturn]] void dn2cpp_throw_out_of_memory();
 [[noreturn]] void dn2cpp_throw_type_load();
+Dn2CppObject* dn2cpp_type_load_exception_new(Dn2CppString* name, Dn2CppString* message);
 void dn2cpp_set_type_load_name_store(void (*store)(Dn2CppObject*, Dn2CppString*));
 [[noreturn]] void dn2cpp_throw_invalid_initializer(const char* typeName, const char* assemblyName, bool isEnum);
 [[noreturn]] void dn2cpp_throw_not_supported();

@@ -43,3 +43,5 @@ Probe("missing-custom", new FileNotFoundException("explicit", name, inner));
 Probe("image", new BadImageFormatException());
 Probe("image-file", new BadImageFormatException(null, name), true);
 Probe("image-custom", new BadImageFormatException("explicit", name, inner));
+
+TypeLookup.Run(verbatim);

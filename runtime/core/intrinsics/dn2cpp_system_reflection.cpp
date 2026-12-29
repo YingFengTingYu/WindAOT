@@ -1883,15 +1883,44 @@ static const Dn2CppTypeInfo* dn2cpp_type_registry_find_scoped(const char* name, 
             "System.Private.CoreLib", parentName, parentAssembly, 0, canonicalParentsOnly);
 }
 
+// NativeAOT's TypeNameResolver formats the failing component before constructing
+// TypeLoadException. A missing assembly fails even before its type is searched.
+static Dn2CppObject* dn2cpp_type_lookup_error(const char* name, size_t len,
+    const char* callerAssembly, const char* requestedAssembly)
+{
+    const char* assembly = callerAssembly;
+    if (requestedAssembly != nullptr)
+    {
+        assembly = nullptr;
+        for (int32_t i = 0; i < dn2cpp_assembly_registry_count; i++)
+            if (dn2cpp_type_assembly_eq(dn2cpp_assembly_registry[i].name, requestedAssembly))
+            {
+                assembly = dn2cpp_assembly_registry[i].name;
+                break;
+            }
+        if (assembly == nullptr)
+        {
+            // .NET 11 NativeAOT passes AssemblyNameInfo to SR.Format(object).
+            // It inherits Object.ToString(), which returns the managed type name.
+            static constexpr char info[] = "System.Reflection.Metadata.AssemblyNameInfo";
+            auto* arg = dn2cpp_string_from_utf8(info, sizeof(info) - 1);
+            return dn2cpp_exception_new(&dn2cpp_file_not_found_exception_type,
+                dn2cpp_sr_message(DN2CPP_SR_RESOLVE_ASSEMBLY, &arg, 1), nullptr);
+        }
+    }
+    auto* typeName = dn2cpp_string_from_utf8(name, static_cast<int32_t>(len));
+    Dn2CppString* args[] = { typeName, dn2cpp_assembly_full_name(assembly) };
+    return dn2cpp_type_load_exception_new(typeName, dn2cpp_sr_message(DN2CPP_SR_RESOLVE_TYPE, args, 2));
+}
+
 static const Dn2CppTypeInfo* dn2cpp_type_registry_find_nested(const char* name, size_t len,
-    int32_t ignoreCase, const char* callerAssembly, const char* requestedAssembly)
+    int32_t ignoreCase, const char* callerAssembly, const char* requestedAssembly, Dn2CppObject** failure)
 {
     if (callerAssembly == nullptr || std::memchr(name, '[', len) != nullptr)
         return dn2cpp_type_registry_find_scoped(name, len, ignoreCase, callerAssembly, requestedAssembly);
     const char* plus = static_cast<const char*>(std::memchr(name, '+', len));
-    if (plus == nullptr)
-        return dn2cpp_type_registry_find_scoped(name, len, ignoreCase, callerAssembly, requestedAssembly);
-    size_t cut = static_cast<size_t>(plus - name);
+    size_t cut = plus == nullptr ? len : static_cast<size_t>(plus - name);
+    size_t parentStart = 0, childStart = 0;
     const Dn2CppTypeInfo* chosen = dn2cpp_type_registry_find_scoped(
         name, cut, ignoreCase, callerAssembly, requestedAssembly);
     while (chosen != nullptr && cut < len)
@@ -1905,16 +1934,32 @@ static const Dn2CppTypeInfo* dn2cpp_type_registry_find_nested(const char* name, 
             }
         if (parentName == nullptr)
             return nullptr;
-        const char* next = static_cast<const char*>(std::memchr(name + cut + 1, '+', len - cut - 1));
+        parentStart = childStart;
+        childStart = cut + 1;
+        const char* next = static_cast<const char*>(std::memchr(name + childStart, '+', len - childStart));
         cut = next == nullptr ? len : static_cast<size_t>(next - name);
         const char* definingAssembly = dn2cpp_ti_assembly_name(chosen);
         chosen = dn2cpp_type_registry_find_scoped(name, cut, ignoreCase,
             callerAssembly, definingAssembly, parentName, definingAssembly);
     }
-    if (chosen != nullptr)
-        return chosen;
-    return dn2cpp_type_registry_find_scoped(name, len, ignoreCase,
-        callerAssembly, requestedAssembly, nullptr, nullptr, ignoreCase != 0);
+    if (chosen == nullptr && plus != nullptr)
+        chosen = dn2cpp_type_registry_find_scoped(name, len, ignoreCase,
+            callerAssembly, requestedAssembly, nullptr, nullptr, ignoreCase != 0);
+    if (chosen == nullptr && failure != nullptr)
+    {
+        if (childStart == 0)
+            *failure = dn2cpp_type_lookup_error(name, cut, callerAssembly, requestedAssembly);
+        else
+        {
+            Dn2CppString* args[] = {
+                dn2cpp_string_from_utf8(name + childStart, static_cast<int32_t>(cut - childStart)),
+                dn2cpp_string_from_utf8(name + parentStart, static_cast<int32_t>(childStart - parentStart - 1))
+            };
+            *failure = dn2cpp_type_load_exception_new(dn2cpp_string_from_utf8(name, static_cast<int32_t>(len)),
+                dn2cpp_sr_message(DN2CPP_SR_RESOLVE_NESTED_TYPE, args, 2));
+        }
+    }
+    return chosen;
 }
 
 // The linked image publishes failures hidden by an open definition's erased base
@@ -2009,7 +2054,7 @@ const Dn2CppTypeInfo* dn2cpp_validate_type_load(const Dn2CppTypeInfo* ti)
 static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len, int depth = 0,
     int32_t ignoreCase = 0, const char* callerAssembly = nullptr,
     const char* forcedAssembly = nullptr, const char* argumentAssembly = nullptr,
-    const char* owningAssembly = nullptr)
+    const char* owningAssembly = nullptr, Dn2CppObject** failure = nullptr)
 {
     // The nesting a REAL name can carry is the type graph's, which is shallow; the
     // string is caller-supplied, so cap the recursion rather than the input.
@@ -2059,7 +2104,7 @@ static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len,
     if (leafEnd != len)
     {
         const Dn2CppTypeInfo* shape = dn2cpp_resolve_type_name(
-            s, leafEnd, depth + 1, ignoreCase, callerAssembly, requested, argumentAssembly, owningAssembly);
+            s, leafEnd, depth + 1, ignoreCase, callerAssembly, requested, argumentAssembly, owningAssembly, failure);
         for (size_t at = leafEnd; shape != nullptr && at < len;)
         {
             size_t close = at + 1;
@@ -2078,7 +2123,7 @@ static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len,
     // Plain names look up definitions and ordinary types. A constructed generic
     // resolves its definition and arguments, then reuses the retained type handle.
     if (const Dn2CppTypeInfo* direct = dn2cpp_type_registry_find_nested(
-            s, len, ignoreCase, callerAssembly, requested))
+            s, len, ignoreCase, callerAssembly, requested, failure))
         return dn2cpp_check_loaded_type(direct, owningAssembly);
     if (leafEnd != len)
         return nullptr;
@@ -2092,7 +2137,7 @@ static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len,
         return nullptr;
     // Resolving the definition can fail before any argument (even a missing one).
     const Dn2CppTypeInfo* def = dn2cpp_check_loaded_type(
-        dn2cpp_type_registry_find_nested(s, p, ignoreCase, callerAssembly, requested), owningAssembly);
+        dn2cpp_type_registry_find_nested(s, p, ignoreCase, callerAssembly, requested, failure), owningAssembly);
     if (def == nullptr || (def->flags & DN2CPP_TF_GENERICDEF) == 0)
         return nullptr;
     const Dn2CppTypeInfo* args[32];
@@ -2111,7 +2156,7 @@ static const Dn2CppTypeInfo* dn2cpp_resolve_type_name(const char* s, size_t len,
         // argument's assembly display name inside them.
         if (alen >= 2 && a[0] == '[' && a[alen - 1] == ']') { a++; alen -= 2; }
         const Dn2CppTypeInfo* at = dn2cpp_resolve_type_name(a, alen, depth + 1, ignoreCase,
-            callerAssembly, argumentAssembly, argumentAssembly);
+            callerAssembly, argumentAssembly, argumentAssembly, nullptr, failure);
         if (at == nullptr)
             return nullptr;
         args[argc++] = at;
@@ -2185,12 +2230,19 @@ Dn2CppType* dn2cpp_type_get_by_name(Dn2CppString* name, int32_t throwOnError,
 {
     if (name == nullptr)
         dn2cpp_throw_argument_null_param("typeName");
+    if (name->length == 0 && throwOnError)
+        dn2cpp_throw_sr0(&dn2cpp_type_load_exception_type, DN2CPP_SR_TYPE_LOAD_EMPTY);
+    // Retain the component error until the structural and direct lookups both fail.
+    Dn2CppObject* failure = nullptr;
     Dn2CppTypeLookupNameBuffer buffer;
     const auto key = buffer.encode(name);
     if (key.data() != nullptr)
         if (const Dn2CppTypeInfo* ti =
-                dn2cpp_resolve_type_name(key.data(), key.size(), 0, ignoreCase, callerAssembly))
+                dn2cpp_resolve_type_name(key.data(), key.size(), 0, ignoreCase, callerAssembly,
+                    nullptr, nullptr, nullptr, throwOnError ? &failure : nullptr))
             return dn2cpp_get_type_from_handle(ti);
+    if (failure != nullptr)
+        dn2cpp_throw(failure);
     if (throwOnError)
         dn2cpp_throw_type_load();
     return nullptr;
@@ -12163,8 +12215,13 @@ Dn2CppString* dn2cpp_type_assembly_qualified_name(Dn2CppType* t)
 Dn2CppType* dn2cpp_assembly_get_type(const char* asmName, Dn2CppString* name,
     int32_t throwOnError, int32_t ignoreCase)
 {
+    if (name == nullptr)
+        dn2cpp_throw_argument_null_param("name");
+    if (name->length == 0)
+        dn2cpp_throw_argument_param(DN2CPP_SR_EMPTY_STRING, "name");
     if (asmName == nullptr)
         asmName = "System.Private.CoreLib";
+    Dn2CppObject* failure = nullptr;
     Dn2CppTypeLookupNameBuffer buffer;
     const auto key = buffer.encode(name);
     if (key.data() != nullptr)
@@ -12189,10 +12246,13 @@ Dn2CppType* dn2cpp_assembly_get_type(const char* asmName, Dn2CppString* name,
         // name; unqualified definitions and arguments stay in the receiver assembly.
         // An argument's explicit assembly qualification overrides that scope.
         if (const Dn2CppTypeInfo* ti = dn2cpp_resolve_type_name(
-                key.data(), key.size(), 0, ignoreCase, asmName, asmName, asmName, asmName))
+                key.data(), key.size(), 0, ignoreCase, asmName, asmName, asmName, asmName,
+                throwOnError ? &failure : nullptr))
             if (owned(ti))
                 return dn2cpp_get_type_from_handle(ti);
     }
+    if (failure != nullptr)
+        dn2cpp_throw(failure);
     if (throwOnError)
         dn2cpp_throw_type_load();
     return nullptr;

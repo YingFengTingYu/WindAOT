@@ -925,19 +925,23 @@ void dn2cpp_set_type_load_name_store(void (*store)(Dn2CppObject*, Dn2CppString*)
     g_type_load_name_store = store;
 }
 
+Dn2CppObject* dn2cpp_type_load_exception_new(Dn2CppString* name, Dn2CppString* message)
+{
+    // The managed getter expects a formatted message whenever _className is set.
+    Dn2CppObject* e = dn2cpp_exception_new(&dn2cpp_type_load_exception_type, message, nullptr);
+    if (message != nullptr && g_type_load_name_store != nullptr)
+        g_type_load_name_store(e, name);
+    return e;
+}
+
 void dn2cpp_throw_invalid_initializer(const char* typeName, const char* assemblyName, bool isEnum)
 {
     std::string text = isEnum ? "Method in an Enum."
         : std::string("Could not load type '") + typeName + "' from assembly '"
             + dn2cpp_assembly_display_name_utf8(assemblyName) + "'.";
     Dn2CppString* message = dn2cpp_string_from_utf8(text.data(), static_cast<int32_t>(text.size()));
-    Dn2CppObject* e = dn2cpp_exception_new(&dn2cpp_type_load_exception_type, message, nullptr);
-    if (g_type_load_name_store != nullptr)
-    {
-        auto* name = dn2cpp_string_from_utf8(typeName, static_cast<int32_t>(std::strlen(typeName)));
-        g_type_load_name_store(e, name);
-    }
-    dn2cpp_throw(e);
+    auto* name = dn2cpp_string_from_utf8(typeName, static_cast<int32_t>(std::strlen(typeName)));
+    dn2cpp_throw(dn2cpp_type_load_exception_new(name, message));
 }
 void dn2cpp_throw_not_supported() { dn2cpp_throw_of(&dn2cpp_not_supported_exception_type); }
 void dn2cpp_throw_key_not_found() { dn2cpp_throw_of(&dn2cpp_key_not_found_exception_type); }
