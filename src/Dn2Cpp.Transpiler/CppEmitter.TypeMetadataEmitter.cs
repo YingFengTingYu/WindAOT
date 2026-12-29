@@ -4495,7 +4495,8 @@ internal sealed partial class CppEmitter
                         $"{cls.FullName}.{f.Name}: a backend named this field for an exact-name lookup, but the image cannot read its value");
                 (string Expr, int Count) ca = ("nullptr", 0);
                 int fldToken = 0;
-                if (fieldHandles.TryGetValue(f.Name, out var fdh))
+                var fdh = f.Handle;
+                if (!fdh.IsNil || fieldHandles.TryGetValue(f.Name, out fdh))
                 {
                     if (fieldAttributes)
                         ca = _e.BuildAttrTable(_sb, $"{cls.CppName}_fld{rows.Count}", cls.Module,

@@ -312,6 +312,8 @@ cmake --build App-build --target app --parallel 2
 
 部分 .NET 11 框架程序集在构建时已经折叠了指针宽度或字节序判断。对于识别出的 CoreLib 方法，WindAOT 按目标指针宽度处理原生整数位运算和 `SpanHelpers` 的字节、字符比较步长。读取 Unicode 表时复原小端索引和数值，普通 `Unsafe.ReadUnaligned` 仍然遵循目标字节序。更换框架版本时可用 `NativeBitWidths`、`SpanWordWidths`、`OrdinalBlocks` 和 `UnicodeTables` 复核这些路径。
 
+`IntPtr` 和 [`UIntPtr`](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/UIntPtr.cs) 的构造函数按源参数的有符号性扩展整数。在 32 位目标上，64 位参数超出范围时，创建新值和原地调用构造函数都会抛出 `OverflowException`。普通 `unchecked` 转换仍允许截断。
+
 `SpanCopyLengths` 覆盖 `Span<T>` 和 `ReadOnlySpan<T>` 的 `CopyTo`、`TryCopyTo`。容量比较和元素计数按 CoreLib IL 使用无符号语义。测试包含双向重叠、空区间、目标过短和含托管引用的元素，并在复制后触发 GC。
 
 ### Windows 桌面线程
@@ -335,6 +337,14 @@ P/Invoke 对 `SafeHandle` 参数按实际继承关系处理。调用期间通过
 `SafeHandleCalls` 在 Windows 原生等待中途释放包装对象，检查句柄何时关闭。它还会令第二个参数的获取失败，检查第一个参数能否正常释放。传入空句柄对象的用例在 Windows x64 的 .NET 11.0.1 上有一个差异。WindAOT 和 CoreCLR 抛出 `ArgumentNullException`，NativeAOT 抛出 `NullReferenceException`。`ConnectionStrings` 检查连接字符串解析和框架诊断提供程序的对象身份。没有启用跟踪侦听器时，提供程序仍执行自己的托管初始化和方法。底层事件传输没有启用。
 
 Windows 上的 `MemoryMappedFile`、视图流和访问器使用框架程序集中的原始 IL。请保留对 `System.IO.MemoryMappedFiles` 的引用。`MappedFiles` 创建一个独立的命名映射，测试再次打开、只读视图、非对齐偏移和文件流所有权。POSIX 目标保留已有的文件映射实现。
+
+### 结构体与数组封送
+
+通过 `ref`、`out` 或一维数组传入原生函数时，部分顺序布局和显式布局的结构体需要逐字段转换。例如，托管的 `bool` 占一个字节，原生的 `BOOL` 占四个字节。编译器分别计算原生偏移与数组步长，按字段声明顺序处理重叠区域，按参数顺序写回输出。显式指定的 `Size` 与字段末端取较大值。按值传入的结构体仍需满足目标平台的寄存器和栈传参规则。
+
+[NativeUnionMarshalling](../evaluation/NativeUnionMarshalling/Program.cs) 覆盖嵌套联合体、非对齐字段、输出数组、共用同一缓冲区的多个参数及最后错误码。新增的逐字段缓冲区只处理无需管理对象引用或额外分配的记录。结构体字段的 `CharSet.Auto` 按 [NativeAOT 的封送规则](https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/tools/Common/TypeSystem/IL/Stubs/StructMarshallingThunk.cs) 使用 UTF-16。Linux x64 的 .NET 11.0.1 CoreCLR 在这项测试中使用单字节字符，`--layout-details` 单独记录差异。
+
+[MarshalDirectives](../evaluation/MarshalDirectives/Program.cs) 检查声明导入的程序集是否禁用运行时封送。禁用时，按引用或数组参数在查找入口点前抛出 `MarshalDirectiveException`。普通标量调用仍可用。需要运行时封送的自动布局结构体按引用传递时也会被拒绝。自动布局结构体数组仍不支持。
 
 ### Windows 互操作
 
@@ -387,6 +397,12 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 `ldtoken` 的方法操作数会保留对应的反射记录和可调用方法体。构造函数还会保留类型的分配路径。即使多个实例共用一份代码，`MethodBase.GetMethodFromHandle` 仍使用元数据声明和实际泛型参数解析目标。泛型类型上的成员应传入声明类型句柄。句柄的 `Value` 仅表示当前进程内的身份，不能作为调用地址。
 
 `ExpressionMembers` 用编译器生成的表达式树检查属性、重载、构造和封闭泛型调用。`MethodHandleIdentity` 检查句柄往返、继承成员和泛型声明。`--strict` 额外按 CoreCLR 行为验证同一反射对象和无效句柄抛出的异常。Windows x64 的 .NET 11.0.1 NativeAOT 在这两项上有所不同，返回的访问器可以是等价的新对象，传入空句柄时观察到 `NullReferenceException`。
+
+### 字段句柄
+
+字段的 `ldtoken` 和 `FieldInfo.FieldHandle` 使用声明类型及字段定义标识成员。通过派生类型查到的继承字段仍使用原声明类型。泛型声明上的字段需要传入类型句柄。共享代码的兼容引用类型实例可以重新绑定实例字段，静态字段仍属于各自的封闭类型。用于数组初始化的 RVA 数据继续走原有数据路径。
+
+[FieldHandles](../evaluation/FieldHandles/Program.cs) 检查闭包中的表达式树、字段读写、句柄装箱和整数往返。`--invalid` 单独对照 CoreCLR 的异常类型。传入默认字段句柄时，WindAOT 与 CoreCLR 抛出 `ArgumentException`，实测 .NET 11.0.1 NativeAOT 抛出 `NullReferenceException`。
 
 ### 表达式树
 

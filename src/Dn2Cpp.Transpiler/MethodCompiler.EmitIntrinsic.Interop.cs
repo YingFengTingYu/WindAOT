@@ -1238,6 +1238,11 @@ internal sealed partial class MethodCompiler
             Push(StackKind.I8, "int64_t", "0LL");
             return;
         }
+        if (CoreIntrinsics.IsFieldHandleAccess(callee))
+        {
+            EmitFieldHandleAccess(callee);
+            return;
+        }
         if (CoreIntrinsics.IsMethodHandleAccess(callee))
         {
             var argument = Pop();

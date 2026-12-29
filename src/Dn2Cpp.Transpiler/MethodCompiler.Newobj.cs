@@ -173,6 +173,8 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (TryEmitMarshalDirectiveFailure(callee, pinv)) return;
+
         string Where(string what) =>
             $"{_method.DeclaringClass.FullName}.{_method.Name}: P/Invoke {callee.DeclaringClass.FullName}.{callee.Name} {what}";
 
@@ -238,36 +240,19 @@ internal sealed partial class MethodCompiler
         if (direct)
             _c.PInvokeCalls.Add(callee);
 
-        // P/Invoke methods are always static (no `this`). Pop args right-to-left and
-        // marshal each: a string -> a GC-allocated NUL-terminated UTF-8 buffer cast to
-        // void*; a blittable array -> a pointer to element 0 (null array -> null); a
-        // blittable value -> a precise native-ABI-width cast.
-        // A StringBuilder is a caller-allocated [In,Out] buffer the native fills; record
-        // (builder, buffer, unicode) here so the content is read back after the call.
-        // A byref/[Out] string records (slot, temp, in-buffer, unicode) so
-        // the native's pointer is decoded back into the ByRef slot. Other
-        // shapes don't post-process their args.
-        var sbWritebacks = new List<(string sb, string buf, bool unicode)>();
-        var byrefStrWritebacks = new List<(string slot, string tmp, string inbuf, int enc)>();
-        // An Ansi char[] marshalled to an [In,Out]/[Out] native buffer records (array,
-        // buffer) so the buffer is decoded back into the array after the call.
-        var charArrWritebacks = new List<(string arr, string buf)>();
-        // A string[] marshalled [In,Out]/[Out] records (array, pointer-buffer, pre-call
-        // pointer snapshot, unicode) so each slot's (possibly native-replaced) pointer is
-        // decoded back into a managed string after the call — and only a replaced slot
-        // (its pointer differs from the snapshot) is freed, never our GC-allocated buffers.
-        var strArrWritebacks = new List<(string arr, string buf, string inbuf, bool unicode)>();
-        // A by-ref non-blittable struct marshalled [In,Out]/[Out] records (struct C++ name,
-        // native local, managed pointer, IN snapshot) so the native struct is marshalled
-        // back into the managed location after the call — string fields decoded with the
-        // free-only-if-replaced discipline (via the snapshot), blittable fields copied.
-        var structMarshalWritebacks = new List<(string name, string nloc, string mptr, string insnap)>();
-        var booleanWritebacks = new List<(string Slot, string Value)>();
+        // Read the IL stack right-to-left, then marshal and write back in
+        // declaration order. Two parameters can refer to the same storage,
+        // even with different marshallers (an array and a ref to its element).
+        List<string>? writebacks = null;
+        void WriteBack(string line) => (writebacks ??= new()).Add(line);
         List<HandleBorrow>? handles = null;
         var args = new string[pts.Length + (!pinv.PreserveSig && !ret.IsVoid ? 1 : 0)];
+        var values = new StackEntry[pts.Length];
         for (int i = pts.Length - 1; i >= 0; i--)
+            values[i] = Pop();
+        for (int i = 0; i < pts.Length; i++)
         {
-            var e = Pop();
+            var e = values[i];
             var ma = Ma(i);
             if (CppTypes.IsBorrowedHandle(pts[i]))
             {
@@ -325,6 +310,15 @@ internal sealed partial class MethodCompiler
                         $"((void*)dn2cpp_pinvoke_str_to_ansi({Cast(e, "Dn2CppString*")}))",
                 };
             }
+            else if (PInvokeStructBuffer.Element(pts[i], ma) is { } structure)
+            {
+                bool array = pts[i].Kind == TypeKind.SZArray;
+                // For non-blittable records the actual element type selects
+                // the field marshaller, including for an explicit ArraySubType.
+                var (input, output) = PInvokeParamInOut(callee, i);
+                args[i] = MarshalStructBuffer(structure, e, array, input || !output,
+                    output || (!array && !input), ref writebacks);
+            }
             else if (pts[i].Kind == TypeKind.SZArray && pts[i].Element!.IsString)
             {
                 // A by-value array uses its managed length for both directions,
@@ -361,7 +355,7 @@ internal sealed partial class MethodCompiler
                     // native-replaced slot from one still holding our GC-allocated buffer.
                     string inbuf = NewTemp("void**");
                     Emit($"{inbuf} = dn2cpp_pinvoke_ptrarr_dup({buf}, {arr} != nullptr ? {arr}->length : 0);");
-                    strArrWritebacks.Add((arr, buf, inbuf, unicode));
+                    WriteBack($"{(unicode ? "dn2cpp_pinvoke_strarr_from_utf16" : "dn2cpp_pinvoke_strarr_from_ansi")}({arr}, {buf}, {inbuf});");
                 }
             }
             else if (pts[i].Kind == TypeKind.SZArray
@@ -383,7 +377,7 @@ internal sealed partial class MethodCompiler
                 Emit($"{buf} = dn2cpp_pinvoke_chararr_to_ansi({arr}, {(copyIn ? 1 : 0)});");
                 args[i] = buf;
                 if (hasOut)
-                    charArrWritebacks.Add((arr, buf));
+                    WriteBack($"dn2cpp_pinvoke_chararr_from_ansi({arr}, {buf});");
             }
             else if (pts[i].Kind == TypeKind.SZArray)
                 //.NET pins the blittable array (no copy) and passes the element pointer,
@@ -414,7 +408,7 @@ internal sealed partial class MethodCompiler
                 Emit($"{slot} = {Cast(e, pointer)};");
                 Emit(input || !output ? $"{tmp} = ({slot} && *{slot}) ? 1 : 0;" : $"{tmp} = 0;");
                 args[i] = $"({slot} ? &{tmp} : nullptr)";
-                if (output || !input) booleanWritebacks.Add((slot, tmp));
+                if (output || !input) WriteBack($"if ({slot}) *{slot} = {tmp} != 0 ? 1 : 0;");
             }
             else if (CppTypes.IsBlittableStruct(pts[i]))
                 // A blittable value struct is passed by value: its C++ value already has
@@ -464,7 +458,7 @@ internal sealed partial class MethodCompiler
                 string buf = NewTemp("void*");
                 Emit($"{buf} = dn2cpp_pinvoke_sb_to_buffer({sbTmp}, {(charUnicode ? 1 : 0)});");
                 args[i] = buf;
-                sbWritebacks.Add((sbTmp, buf, charUnicode));
+                WriteBack($"dn2cpp_pinvoke_sb_from_buffer({sbTmp}, {buf}, {(charUnicode ? 1 : 0)});");
             }
             else if (pts[i].Kind == TypeKind.ByRef && pts[i].Element!.IsString)
             {
@@ -490,7 +484,8 @@ internal sealed partial class MethodCompiler
                 string tmp = NewTemp("void*");
                 Emit($"{tmp} = {inbuf};");
                 args[i] = $"(void**)&{tmp}";
-                byrefStrWritebacks.Add((slot, tmp, inbuf, (int)strEnc));
+                WriteBack($"dn2cpp_store_release({slot}, dn2cpp_pinvoke_byref_str_result({tmp}, {inbuf}, {(int)strEnc})); "
+                    + $"dn2cpp_gc_write_barrier_if_heap((void*)({slot}));");
             }
             else if (pts[i].Kind == TypeKind.ByRef
                 && CppTypes.PInvokeByRefNativeType(pts[i].Element!) is { } brt)
@@ -527,7 +522,7 @@ internal sealed partial class MethodCompiler
                 Emit($"{insnap} = {nloc};");
                 args[i] = referenceType ? $"({mptr} ? &{nloc} : nullptr)" : $"&{nloc}";
                 if (writeBack)
-                    structMarshalWritebacks.Add((sc.CppName, nloc, mptr, insnap));
+                    WriteBack($"if ({mptr}) dn2cpp_marshalout_{sc.CppName}(&{nloc}, {mptr}, &{insnap});");
             }
             else
                 // A blittable scalar at its precise native width. (An integer/enum
@@ -600,28 +595,12 @@ internal sealed partial class MethodCompiler
         bool setLastError = (pinv.ImportAttributes
             & System.Reflection.MethodImportAttributes.SetLastError) != 0;
 
-        // Post-call write-backs run right after the native call (and after the last-error
-        // capture, since they allocate/free and would perturb errno/GetLastError): each
-        // StringBuilder buffer is read back into its builder, and each byref/[Out]
-        // string's native pointer is decoded + conditionally freed into its ByRef slot.
+        // Saving the last error must precede any conversion or free.
         void EmitPostCallWritebacks()
         {
-            foreach (var (slot, value) in booleanWritebacks)
-                Emit($"if ({slot}) *{slot} = {value} != 0 ? 1 : 0;");
-            foreach (var (sb, buf, uni) in sbWritebacks)
-                Emit($"dn2cpp_pinvoke_sb_from_buffer({sb}, {buf}, {(uni ? 1 : 0)});");
-            foreach (var (slot, tmp, inbuf, enc) in byrefStrWritebacks)
-            {
-                Emit($"dn2cpp_store_release({slot}, dn2cpp_pinvoke_byref_str_result({tmp}, {inbuf}, {enc}));");
-                Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({slot}));");
-            }
-            foreach (var (arr, buf) in charArrWritebacks)
-                Emit($"dn2cpp_pinvoke_chararr_from_ansi({arr}, {buf});");
-            foreach (var (arr, buf, inbuf, uni) in strArrWritebacks)
-                Emit($"{(uni ? "dn2cpp_pinvoke_strarr_from_utf16" : "dn2cpp_pinvoke_strarr_from_ansi")}({arr}, {buf}, {inbuf});");
-            // Marshal each by-ref non-blittable struct back into its managed location.
-            foreach (var (name, nloc, mptr, insnap) in structMarshalWritebacks)
-                Emit($"if ({mptr}) dn2cpp_marshalout_{name}(&{nloc}, {mptr}, &{insnap});");
+            if (writebacks is not null)
+                foreach (string line in writebacks)
+                    Emit(line);
         }
 
         if (handles is not null || CppTypes.IsOwnedHandle(ret) || swappedResult is not null)
@@ -631,9 +610,7 @@ internal sealed partial class MethodCompiler
             if (ret.IsVoid)
                 return;
         }
-        else if (setLastError || sbWritebacks.Count > 0 || byrefStrWritebacks.Count > 0
-            || charArrWritebacks.Count > 0 || strArrWritebacks.Count > 0
-            || structMarshalWritebacks.Count > 0 || booleanWritebacks.Count > 0)
+        else if (setLastError || writebacks is not null)
         {
             if (ret.IsVoid)
             {
@@ -1762,17 +1739,16 @@ internal sealed partial class MethodCompiler
             Push(StackKind.Ref, "const Dn2CppNumberFormatInfo*", "dn2cpp_nfi_new()");
             return;
         }
-        // new IntPtr(int/long/void*) / new UIntPtr(...) — native ints are primitives
-        // (intptr_t/uintptr_t) in dn2cpp, so the ctor is a width cast, never a struct
-        // construction (without this the newobj lowers to a t_System_IntPtr temp + a
-        // transpiled .ctor call, and the value can't convert back to intptr_t).
-        // Reached intra-corelib from SafeFileHandle..ctor's `new IntPtr(-1)`.
-        if (NewobjTypeName(handle) is "System.IntPtr" or "System.UIntPtr")
+        // Native integers use primitive stack storage. A UInt32 operand may
+        // occupy a signed I4 slot, and the target can be narrower than the host.
+        if (NewobjTypeName(handle) is "System.IntPtr" or "System.UIntPtr"
+            && DecodeCtorSignature(handle).ParameterTypes is [var source])
         {
-            bool unsNative = NewobjTypeName(handle) == "System.UIntPtr";
-            string nativeCt = unsNative ? "uintptr_t" : "intptr_t";
-            var nv = Pop();
-            Push(StackKind.I8, nativeCt, $"(({nativeCt})({nv.Expr}))");
+            bool unsigned = NewobjTypeName(handle) == "System.UIntPtr";
+            if (source is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 })
+                CheckedConv("intptr_t", StackKind.I8, unsigned ? "uintptr_t" : "intptr_t", unsigned);
+            else
+                ConvertWiden(unsigned, native: true);
             return;
         }
         // new decimal(...) — Decimal is intrinsic (Dn2CppDecimal value type), so its

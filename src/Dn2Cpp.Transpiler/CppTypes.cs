@@ -265,6 +265,8 @@ internal static class CppTypes
     {
         if (!isReturn && ByRefBoolStorage(t, marshalAs) is { } boolean)
             return boolean + "*";
+        if (!isReturn && PInvokeStructBuffer.Element(t, marshalAs) is not null)
+            return "void*";
         // An explicit [MarshalAs(UnmanagedType.*)] overrides the native width / shape for
         // this parameter or return, taking precedence over the type + CharSet
         // default below. Only the supported subset yields a non-null type; any other
@@ -484,7 +486,7 @@ internal static class CppTypes
     public static bool IsBlittableStruct(TypeDesc t)
     {
         if (t.Kind != TypeKind.Class
-            || t.Class is not { IsValueType: true, IsEnum: false,
+            || t.Class is not { IsValueType: true, IsEnum: false, IsAutoLayout: false,
                                 InlineArrayLength: 0, IntrinsicCppName: null } cls)
             return false;
         if (cls.IsByRefLike && t.ContainsGcReferences())
@@ -591,7 +593,7 @@ internal static class CppTypes
     public static bool IsMarshalableNonBlittableStruct(TypeDesc t)
     {
         if (t.Kind != TypeKind.Class
-            || t.Class is not { IsValueType: true, IsEnum: false, IsByRefLike: false,
+            || t.Class is not { IsValueType: true, IsEnum: false, IsByRefLike: false, IsAutoLayout: false,
                                 InlineArrayLength: 0, IntrinsicCppName: null } cls)
             return false;
         // A blittable struct is passed/returned directly (the blittable path); only a

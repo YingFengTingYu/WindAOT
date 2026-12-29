@@ -12,7 +12,7 @@ param(
     [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff','Text')]
     [string]$Globalization,
     [string[]]$Cases = @('ExceptionSource','LoadMessages','NumericFactories','NativeBitWidths','RuntimePlatform','Utf8Words','SpanWordWidths','VectorMasks','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
-        'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
+        'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','NativeUnionMarshalling','MarshalDirectives','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups',
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
@@ -20,7 +20,7 @@ param(
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow',
-        'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
+        'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','FieldHandles','ExpressionMembers','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','StreamApm','RuntimeAsyncAwaiters','MetadataUpdates',
@@ -886,6 +886,7 @@ $results = foreach ($name in $Cases) {
         'ThreadCallbacks' { 'ThreadProbe' }
         'ComWrapperCalls' { 'ComThreadProbe' }
         'StringArrayMarshalling' { 'array_text' }
+        'NativeUnionMarshalling' { 'native_union' }
     }
     if ($ManagedFrom) {
         $prior = @($reference.results | Where-Object { $_.case -ceq $name -and $_.mode -ceq 'default' })
@@ -1335,6 +1336,16 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'ObjectOverrides') { $modes += 'sparse' }
     if ($name -eq 'OpenAttributes') { $modes += 'typed' }
     if ($name -eq 'MethodHandleIdentity') { $modes += 'strict' }
+    if ($name -eq 'FieldHandles') { $modes += 'invalid' }
+    if ($name -eq 'ThreadCallbacks') {
+        # Only WindAOT diagnoses waits with no remaining source of progress.
+        $null = Invoke-Probe "$dir/empty" $exe @('--empty') 0
+        $empty = [IO.File]::ReadAllText("$dir/empty.err")
+        if ([IO.File]::ReadAllText("$dir/empty.out").Trim() -cne 'empty waits detected' -or
+            [regex]::Matches($empty, 'dn2cpp: async: deadlock').Count -ne 9) {
+            throw "Unexpected diagnostics for empty waits. See $dir"
+        }
+    }
     if ($name -in 'ReflectionCaches','ReflectionFlows') { $modes += 'alternate' }
     foreach ($mode in $modes) {
         $options = @()
@@ -1343,6 +1354,7 @@ $results = foreach ($name in $Cases) {
         if ($mode -eq 'sparse') { $options += '--sparse' }
         if ($mode -eq 'typed') { $options += '--typed' }
         if ($mode -eq 'strict') { $options += '--strict' }
+        if ($mode -eq 'invalid') { $options += '--invalid' }
         if ($mode -eq 'foreign') { $options += '--foreign' }
         if ($mode -eq 'instances') { $options += '--instances' }
         if ($mode -eq 'alternate') { $options += $mode }

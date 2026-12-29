@@ -758,6 +758,10 @@ internal sealed partial class AssemblyDiet
                 else result.Unknown = true;
                 break;
             }
+            case TermKind.ScopedField:
+                // The closed owner changes the substituted type, not the retained FieldDef.
+                result.Add(Child(0));
+                break;
             case TermKind.MemberToken:
             {
                 if (SummaryToken(caller, term.Token) is Mono.Cecil.MemberReference member && ResolveMember(member) is { } definition)
@@ -2077,7 +2081,7 @@ internal sealed partial class AssemblyDiet
                 ? Demand.DefaultCtorAnyVisibility : Demand.DefaultCtor;
         return api.Op is ReflectionOp.ActivatorCreateGeneric or ReflectionOp.RuntimeTypeCreateInstanceOfT
             or ReflectionOp.RuntimeTypeDefaultStructCtor ? Demand.DefaultCtor
-            : api.Op == ReflectionOp.FieldGet ? Demand.FieldRead
+            : api.Op is ReflectionOp.FieldGet or ReflectionOp.FieldHandle ? Demand.FieldRead
             : api.Op == ReflectionOp.FieldSet ? Demand.Runtime
             : api.Kind == ReflectionOpKind.Construct || api.Op == ReflectionOp.CtorInvoke ? Demand.Ctors
             : api.Op is ReflectionOp.PropertyGet or ReflectionOp.PropertySet or ReflectionOp.EventAdd or ReflectionOp.EventRemove

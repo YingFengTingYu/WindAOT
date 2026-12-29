@@ -1189,6 +1189,8 @@ internal sealed partial class Compilation
             case ReflectionOpKind.OwnerMetadata:
             {
                 var owner = Op(api.Target);
+                if (api.Op == ReflectionOp.ScopedFieldFromHandle)
+                    ReachScopedField(owner, Op(1));
                 foreach (var cls in ClassesOf(owner))
                     NoteReflectionMetadataOwner(cls, identityOnly: api.Kind == ReflectionOpKind.TypeIdentity);
                 if (api.Kind != ReflectionOpKind.TypeIdentity)
@@ -1414,6 +1416,11 @@ internal sealed partial class Compilation
                             + " — a static field's type initializer is not retained",
                         null, new List<string> { ".cctor" }, "method");
                 }
+                break;
+            case ReflectionOp.FieldHandle:
+                foreach (var entry in target.Items)
+                    if (entry.Field is { } field)
+                        ReachFieldHandle(field);
                 break;
             case ReflectionOp.MethodHandle:
                 foreach (var entry in target.Items)
@@ -5103,6 +5110,9 @@ internal sealed partial class Compilation
             case TermKind.Set:
                 result.Merge(Resolve(app, app.Summary.ValueOf(id)));
                 break;
+            case TermKind.ScopedField:
+                result.Merge(ResolveScopedField(Child(app, t, 0), Child(app, t, 1)));
+                break;
             case TermKind.MemberToken:
                 AddMemberToken(result, module, t.Token, m);
                 break;
@@ -5338,21 +5348,11 @@ internal sealed partial class Compilation
         switch (handle.Kind)
         {
             case HandleKind.FieldDefinition:
-            {
-                var fd = module.Reader.GetFieldDefinition((FieldDefinitionHandle)handle);
-                if (module.ClassMap.TryGetValue(fd.GetDeclaringType(), out var owner))
-                    foreach (var f in owner.Fields)
-                        if (f.Handle == (FieldDefinitionHandle)handle)
-                            result.Add(new REntity { Kind = REntityKind.Field, Field = f, Owner = owner });
-                return;
-            }
             case HandleKind.MemberReference
                 when module.Reader.GetMemberReference((MemberReferenceHandle)handle).GetKind() == MemberReferenceKind.Field:
-            {
-                var (owner, field) = ResolveMemberRefField(module, (MemberReferenceHandle)handle, context.Context);
-                result.Add(new REntity { Kind = REntityKind.Field, Field = field, Owner = owner });
+                if (ResolveFieldToken(context, handle, out _) is { } field)
+                    result.Add(new REntity { Kind = REntityKind.Field, Field = field, Owner = field.DeclaringClass });
                 return;
-            }
             case HandleKind.MethodDefinition or HandleKind.MemberReference or HandleKind.MethodSpecification:
             {
                 var method = ResolveMethodHandle(module, handle, context.Context, context.DeclaringClass);

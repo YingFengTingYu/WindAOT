@@ -368,25 +368,10 @@ internal sealed partial class Compilation
             if (a > maxAlign) maxAlign = a;
         }
 
-        int size = AlignUp(end, maxAlign);
-        // An empty struct or class marshals as one byte.
-        if (size == 0)
-            size = 1;
-        // An explicit [StructLayout(Size = N)] floors the size and never shrinks it: Size=64
-        // over one int is 64, Size=2 over one int is 4. It is deliberately NOT rounded up to
-        // the alignment — a Size=3 one-byte struct measures 3, and Size=6 over an int
-        // measures 6 even though 6 is not a multiple of the alignment 4. On real .NET that
-        // same 6 is what sizeof, Unsafe.SizeOf and the ARRAY STRIDE read, i.e. .NET keeps
-        // size 6 with alignment 4, which no C++ type can express (sizeof is always a
-        // multiple of alignof). The representation side therefore refuses those shapes
-        // loudly at emission (CppEmitter.SequentialSizePadding and ExplicitLayoutExtent,
-        // both on max(Size, field end)), so this floor's non-multiple arm is only ever
-        // consulted for a type the transpile is about to reject; the member arithmetic
-        // below stays live where the member IS representable (N a multiple of a smaller
-        // alignment — after a Size=3 byte struct a byte field sits at offset 3 and the
-        // container measures 4).
-        if (cls.LayoutSize > size)
-            size = cls.LayoutSize;
+        // An explicit size suppresses tail padding. The last field is still
+        // fully included. The unmanaged stride can differ from the managed
+        // one, e.g. a BOOL followed by a byte with Size=5.
+        int size = cls.LayoutSize > 0 ? Math.Max(end, cls.LayoutSize) : Math.Max(1, AlignUp(end, maxAlign));
         return new MarshalLayoutInfo
         {
             Extent = MarshalExtent.Ok(size, maxAlign),
@@ -522,9 +507,8 @@ internal sealed partial class Compilation
         // { byte, bool } struct puts the bool at offset 4 and is 8 bytes. This is the row no
         // sizeof could produce; the representation is 1 byte.
         PrimitiveTypeCode.Boolean => MarshalExtent.Ok(4, 4),
-        // A char follows the declaring type's CharSet: 1 byte under Ansi (and under Auto on
-        // a POSIX target), 2 under Unicode. Again the opposite direction from the
-        // representation, which is 2 bytes always.
+        // NativeAOT field layout uses one byte for Ansi and two for Unicode
+        // and Auto. The managed representation is always two bytes.
         PrimitiveTypeCode.Char => unicode ? MarshalExtent.Ok(2, 2) : MarshalExtent.Ok(1, 1),
         // A string field with no descriptor marshals as a pointer to a buffer.
         PrimitiveTypeCode.String => MarshalExtent.Ok(ptr, ptr),

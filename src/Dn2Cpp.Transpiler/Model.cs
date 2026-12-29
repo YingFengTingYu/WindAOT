@@ -1141,8 +1141,8 @@ internal sealed class ClassInfo
     /// also carried by compiler-generated fixed-buffer structs). 0 = none.</summary>
     public int LayoutSize;
     /// <summary>The field marshaller and Marshal.SizeOf both use the
-    /// declaring type's StringFormat. Auto selects UTF-16 on Windows and
-    /// narrow storage on Unix, independently of the importing method.</summary>
+    /// declaring type's StringFormat. NativeAOT treats Auto fields as
+    /// Unicode, independently of the importing method.</summary>
     public bool LayoutCharSetUnicode;
     public bool IsEnum;                     // base is System.Enum
     /// <summary>An enum's underlying integer type code (the <c>value__</c> field's

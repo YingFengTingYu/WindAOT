@@ -8645,6 +8645,73 @@ static Dn2CppMetadataHandle<Dn2CppMethodInfo> dn2cpp_delegate_find_method(
     return {};
 }
 
+// A field handle is the pinned reflection object for its declaring type and
+// FieldDef. ReflectedType can vary for an inherited lookup, the handle cannot.
+Dn2CppFieldRef* dn2cpp_fieldref_for_token(const Dn2CppTypeInfo* owner, int32_t token)
+{
+    if (!owner || !token)
+        dn2cpp_throw_argument();
+    dn2cpp_require_metadata(owner);
+    const auto reflection = owner->reflection();
+    for (auto rows = reflection.fields.scan(reflection.fieldCount); rows; ++rows)
+    {
+        const auto field = *rows;
+        if (field->metadataToken == token)
+            return dn2cpp_make_fieldref(field, nullptr);
+    }
+    dn2cpp_throw_argument_msg("The field handle and type handle are incompatible.");
+}
+
+Dn2CppFieldRef* dn2cpp_fieldref_handle(Dn2CppFieldRef* member)
+{
+    if (!member)
+        dn2cpp_throw_null_reference();
+    if (member->type != &dn2cpp_fieldinfo_type)
+        dn2cpp_throw_not_supported_msg("A field handle requires a runtime reflection member.");
+    return dn2cpp_make_fieldref(dn2cpp_fieldref_require(member), nullptr);
+}
+
+Dn2CppFieldRef* dn2cpp_fieldref_from_intptr(intptr_t value)
+{
+    if (value == 0)
+        dn2cpp_throw_argument_null();
+    // Never dereference a caller-supplied integer.
+    {
+        std::lock_guard<std::mutex> lk(g_memberref_intern_mtx);
+        for (const auto& item : g_fieldref_intern)
+            if (reinterpret_cast<intptr_t>(item.second) == value)
+                return item.second;
+    }
+    dn2cpp_throw_argument_msg("The field handle is invalid.");
+}
+
+Dn2CppFieldRef* dn2cpp_fieldref_from_handle(Dn2CppFieldRef* member, const Dn2CppTypeInfo* owner, int32_t scoped)
+{
+    if (!member)
+        dn2cpp_throw_argument_msg("The field handle is invalid.");
+    const Dn2CppFieldInfo field = *member->field;
+    const auto* declaration = field.declaringType;
+    if ((!scoped || !owner) && (declaration->genericDef || declaration->genericArgCount
+        || (declaration->flags & DN2CPP_TF_GENERICDEF)))
+        dn2cpp_throw_argument_msg("A field declared on a generic type requires the declaring type handle.");
+    if (!owner || owner == declaration)
+        return member;
+
+    // Different instantiations can share an instance FieldDesc only for
+    // canonically equivalent arguments. Rebind the row, never the storage.
+    if ((field.attrs & DN2CPP_FLDA_STATIC) != 0 || !declaration->genericDef
+        || owner->genericDef != declaration->genericDef || owner->genericArgCount != declaration->genericArgCount)
+        dn2cpp_throw_argument_msg("The field handle and type handle are incompatible.");
+    for (int32_t i = 0; i < declaration->genericArgCount; ++i)
+    {
+        const auto* a = declaration->genericArgs[i];
+        const auto* b = owner->genericArgs[i];
+        if (!a || !b || (a != b && ((a->flags | b->flags) & DN2CPP_TF_VALUETYPE)))
+            dn2cpp_throw_argument_msg("The field handle and type handle are incompatible.");
+    }
+    return dn2cpp_fieldref_for_token(owner, field.metadataToken);
+}
+
 Dn2CppMethodRef* dn2cpp_methodref_for_token(Dn2CppMetadataHandle<Dn2CppMethodInfo> method, int32_t definition)
 {
     if (!method)

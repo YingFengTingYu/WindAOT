@@ -55,7 +55,7 @@ internal enum ReflectionOp : byte
     CreateDelegate, CreateDelegateNamed, DynamicInvoke, DelegateMethod,
     GetCustomAttributes, IsDefined, GetCustomAttributesData,
     RunClassConstructor, TypeInfoView, SequenceElement, TypeHandle, GetUninitializedObject,
-    MarshalPtrToStructure, TypeDescriptorGetConverter, GetMemberWithSameMetadataDefinitionAs, MethodHandle, ExpressionCall,
+    MarshalPtrToStructure, TypeDescriptorGetConverter, GetMemberWithSameMetadataDefinitionAs, MethodHandle, ExpressionCall, FieldHandle, ScopedFieldFromHandle,
 }
 
 /// <summary>Which accessor an <see cref="ReflectionOp.Accessor"/> call selects.</summary>
@@ -197,7 +197,7 @@ internal static class ReflectionApis
     /// a kind other than <see cref="ReflectionOpKind.Transfer"/>. A body whose call
     /// tokens all fail it holds no reflection site.</summary>
     internal static bool IsCandidateName(string name) => name is
-        "GetType" or "GetTypeFromHandle" or "GetMethodFromHandle" or "GetFieldFromHandle" or "get_MethodHandle"
+        "GetType" or "GetTypeFromHandle" or "GetMethodFromHandle" or "GetFieldFromHandle" or "get_MethodHandle" or "get_FieldHandle"
         or "GetMethod" or "GetConstructor" or "GetProperty" or "GetField" or "GetEvent" or "GetMember"
         or "GetNestedType" or "GetInterface" or "get_TypeInitializer" or "GetMemberWithSameMetadataDefinitionAs"
         or "GetMethods" or "GetConstructors" or "GetProperties" or "GetFields" or "GetEvents" or "GetMembers"
@@ -741,12 +741,15 @@ internal static class ReflectionApis
                     return api with { Flags = 2, Binder = 3 };
                 return Unrecognized(api);
             }
+            case "get_FieldHandle":
+                return OnReceiver(ReflectionOp.FieldHandle, ReflectionOpKind.Execute, ps, plain);
             case "get_FieldType":
                 return OnReceiver(ReflectionOp.FieldType, ReflectionOpKind.TypeIdentity, ps, plain);
             case "GetFieldFromHandle":
+                if (!hasThis && arity == 0 && Sig(ps, "System.RuntimeFieldHandle", "System.RuntimeTypeHandle"))
+                    return OnOperand(ReflectionOp.ScopedFieldFromHandle, ReflectionOpKind.TypeIdentity, 0);
                 return Shape(OnOperand(ReflectionOp.MemberFromHandle, ReflectionOpKind.TypeIdentity, 0),
-                    !hasThis && arity == 0 && (Sig(ps, "System.RuntimeFieldHandle")
-                        || Sig(ps, "System.RuntimeFieldHandle", "System.RuntimeTypeHandle")));
+                    !hasThis && arity == 0 && Sig(ps, "System.RuntimeFieldHandle"));
         }
         return null;
     }

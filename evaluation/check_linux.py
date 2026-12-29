@@ -96,6 +96,7 @@ CONFIG_ASPNET = {"Microsoft.Extensions." + suffix for suffix in (
 CONFIG_NETCORE = {"Microsoft.Extensions." + suffix for suffix in (
     "Configuration.Abstractions", "FileProviders.Abstractions", "Primitives")}
 PROBE_REFERENCES = {
+    "MarshalDirectives": {"Disabled"},
     "MethodVersions": {"MethodClient", "MethodContracts"},
     "DependencyAssets": {"RuntimeProvider"},
     "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
@@ -225,7 +226,8 @@ def probe(options, name, version, runtime):
                                            app, official, image], timeout=120)
     else:
         env = None
-        library = {"StringArrayMarshalling": "array_text", "ThreadCallbacks": "ThreadProbe"}.get(name)
+        library = {"StringArrayMarshalling": "array_text", "ThreadCallbacks": "ThreadProbe",
+                   "NativeUnionMarshalling": "native_union"}.get(name)
         if library:
             run(directory, "native-helper", [os.environ.get("CXX", "c++"), "-std=c++11", "-pedantic-errors",
                                               "-shared", "-fPIC", "-pthread", ROOT / name / (library + ".cpp"),
@@ -251,6 +253,26 @@ def probe(options, name, version, runtime):
             # Require the native toolchains to agree on the full message text.
             native = check_run(directory, "NativeAOT-messages", [*modes["NativeAOT"], "--messages"])
             check_run(directory, "WindAOT-messages", [*modes["WindAOT"], "--messages"], native)
+        elif name == "NativeUnionMarshalling":
+            # NativeAOT and CoreCLR differ on CharSet.Auto and overlapping
+            # nested writes. Record both, then require NativeAOT's layout.
+            check_run(directory, "CoreCLR-layout", [*modes["CoreCLR"], "--layout-details"], env=env)
+            native = check_run(directory, "NativeAOT-layout", [*modes["NativeAOT"], "--layout-details"], env=env)
+            check_run(directory, "WindAOT-layout", [*modes["WindAOT"], "--layout-details"], native, env)
+        elif name == "FieldHandles":
+            # NativeAOT 11.0.1 dereferences a null handle before validating
+            # it. Compare the exception contracts separately with CoreCLR.
+            invalid = check_run(directory, "CoreCLR-invalid", [*modes["CoreCLR"], "--invalid"])
+            check_run(directory, "WindAOT-invalid", [*modes["WindAOT"], "--invalid"], invalid)
+        elif name == "ThreadCallbacks":
+            # Running this mode under CoreCLR or NativeAOT would block forever.
+            empty = subprocess.run([image, "--empty"], cwd=directory, env=env, capture_output=True,
+                                   input=b"", timeout=30)
+            (directory / "WindAOT-empty.out").write_bytes(empty.stdout)
+            (directory / "WindAOT-empty.err").write_bytes(empty.stderr)
+            require(empty.returncode == 0 and empty.stdout.strip() == b"empty waits detected"
+                    and empty.stderr.count(b"dn2cpp: async: deadlock") == 9,
+                    f"Unexpected empty-wait diagnostics in {directory}")
     require(all(digest(app.parent / (key + ".dll")) == value for key, value in expected.items()),
             f"Input changed for {name}")
     print("PASS", name, before, flush=True)
@@ -270,8 +292,9 @@ def main():
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
-        *PROBE_REFERENCES, "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
-        "StringArrayMarshalling", "TaskContracts", "ThreadCallbacks", "TypeGuids", "UnixCrypto"), default=CASES)
+        *PROBE_REFERENCES, "FieldHandles", "RegistrationInterfaces", "SharedTypeQueries", "SocketEvents",
+        "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "ThreadCallbacks", "TypeGuids",
+        "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

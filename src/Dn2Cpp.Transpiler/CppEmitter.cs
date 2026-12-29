@@ -1236,6 +1236,7 @@ internal sealed partial class CppEmitter
         // names tn_<Name>): emit the native marshalling structs (-> header) + their
         // field-by-field marshal-in/out helpers (-> data).
         EmitPInvokeMarshalStructs(o);
+        EmitPInvokeStructBuffers(o);
         EmitPInvokeDeclarations(o.Header);
         // Every symbol declared from here to the end of the header is defined by this
         // image's own translation units, so its declaration is hidden: -fvisibility=hidden

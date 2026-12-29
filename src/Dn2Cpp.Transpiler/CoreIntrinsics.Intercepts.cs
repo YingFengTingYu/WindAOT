@@ -1016,6 +1016,7 @@ internal static partial class CoreIntrinsics
             || IsCoreClrIntroducedMethodEnumeration(mi)
             || IsCoreClrMethodDescQuery(mi)
             || IsMethodHandleAccess(mi)
+            || IsFieldHandleAccess(mi)
             || IsCoreClrJitCounter(mi)
             || IsCachedReflectionInvoker(mi)
             || IsRuntimeConstructorInvokerMember(mi)

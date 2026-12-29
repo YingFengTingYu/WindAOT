@@ -118,6 +118,8 @@ internal enum TermKind : byte
     /// <see cref="RTerm.Number"/> is the field's index in that table. Interpretation state
     /// only, like <see cref="Allocation"/>.</summary>
     FieldArray,
+    /// <summary>GetFieldFromHandle with a field handle (child 0) and declaring type (child 1).</summary>
+    ScopedField,
 }
 
 /// <summary>Why a value is not known.</summary>
@@ -610,6 +612,13 @@ internal sealed class SummaryRenderer
             }
             case TermKind.Set:
                 Value(text, _summary.ValueOf(id), depth, flags);
+                break;
+            case TermKind.ScopedField:
+                text.Append("scoped-field(");
+                Child(text, c[0], d);
+                text.Append(", ");
+                Child(text, c[1], d);
+                text.Append(')');
                 break;
             case TermKind.MemberToken:
                 text.Append("member(").Append(Member(t.Token)).Append(')');
@@ -3058,8 +3067,10 @@ internal sealed class SummaryInterpreter
                 }
                 return TypeOfObject(target, token, ReceiverTypeToken(at));
             }
+            case ReflectionOp.ScopedFieldFromHandle:
+                return Known(Term(TermKind.ScopedField, 0, null, 0, new[] { Child(target), Child(Op(1)) }));
             case ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle or ReflectionOp.TypeInfoView
-                or ReflectionOp.TypeHandle or ReflectionOp.MethodHandle:
+                or ReflectionOp.TypeHandle or ReflectionOp.MethodHandle or ReflectionOp.FieldHandle:
                 return target;
             case ReflectionOp.SequenceElement:
                 // A sequence view reads its source: an array it wraps is not escaped. A copy is

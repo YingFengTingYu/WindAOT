@@ -41,8 +41,81 @@ static class Program
         Console.WriteLine(right(1, 1) == high);
     }
 
+    // A uint array load leaves an I4 stack slot. Constructing a UIntPtr
+    // must still zero-extend it before the checked round-trip to UInt32.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void Constructors(uint[] source)
+    {
+        var values = new UIntPtr[source.Length];
+        for (int i = 0; i < source.Length; i++)
+            values[i] = new UIntPtr(source[i]);
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i].ToUInt64() != source[i] || values[i].ToUInt32() != source[i])
+                throw new Exception("UIntPtr(uint)");
+            int signed = unchecked((int)source[i]);
+            if (new IntPtr(signed).ToInt64() != signed)
+                throw new Exception("IntPtr(int)");
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static IntPtr Signed(long value) => new IntPtr(value);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static UIntPtr Unsigned(ulong value) => new UIntPtr(value);
+
+    // Using the address of a local forces a direct call to the constructor.
+    static long Read(ref IntPtr value) => value.ToInt64();
+    static ulong Read(ref UIntPtr value) => value.ToUInt64();
+
+    static void WideConstructors(bool inPlace)
+    {
+        foreach (long value in new long[] { long.MinValue, (long)int.MinValue - 1, int.MinValue, int.MaxValue, (long)int.MaxValue + 1, long.MaxValue })
+        {
+            bool fits = IntPtr.Size == 8 || (value >= int.MinValue && value <= int.MaxValue);
+            try
+            {
+                long actual;
+                if (inPlace)
+                {
+                    var local = new IntPtr(value);
+                    actual = Read(ref local);
+                }
+                else actual = Signed(value).ToInt64();
+                if (actual != value || !fits)
+                    throw new Exception("IntPtr(long)");
+            }
+            catch (OverflowException) { if (fits) throw; }
+        }
+        foreach (ulong value in new ulong[] { uint.MaxValue, (ulong)uint.MaxValue + 1, ulong.MaxValue })
+        {
+            bool fits = UIntPtr.Size == 8 || value <= uint.MaxValue;
+            try
+            {
+                ulong actual;
+                if (inPlace)
+                {
+                    var local = new UIntPtr(value);
+                    actual = Read(ref local);
+                }
+                else actual = Unsigned(value).ToUInt64();
+                if (actual != value || !fits)
+                    throw new Exception("UIntPtr(ulong)");
+            }
+            catch (OverflowException) { if (fits) throw; }
+        }
+    }
+
     static void Main()
     {
+        Constructors([0U, 0x7fffffffU, 0x80000000U, 0xff123456U, uint.MaxValue]);
+        WideConstructors(inPlace: false);
+        WideConstructors(inPlace: true);
+        long signed = long.MinValue;
+        ulong unsigned = ulong.MaxValue;
+        if (unchecked((nint)signed) != (IntPtr.Size == 8 ? signed : 0) || unchecked((nuint)unsigned) != nuint.MaxValue)
+            throw new Exception("unchecked pointer cast");
         int bits = IntPtr.Size * 8;
         nuint high = (nuint)1 << (bits - 1);
         Console.WriteLine(BitOperations.LeadingZeroCount((nuint)1) == bits - 1);

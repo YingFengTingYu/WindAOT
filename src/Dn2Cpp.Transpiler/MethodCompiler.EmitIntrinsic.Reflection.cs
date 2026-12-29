@@ -313,14 +313,12 @@ internal sealed partial class MethodCompiler
             case ("System.Reflection.MethodBase", "GetMethodFromHandle") when sig.ParameterTypes.Length is 1 or 2:
                 MethodFromHandle(sig.ParameterTypes.Length == 2);
                 return true;
-            case ("System.Reflection.FieldInfo", "GetFieldFromHandle"):
-            {
-                for (int i = 0; i < sig.ParameterTypes.Length; i++)
-                    Pop();
-                Emit("dn2cpp_throw_platform_not_supported(\"FieldInfo.GetFieldFromHandle is not available in AOT-compiled code\");");
-                Push(StackKind.Ref, "Dn2CppObject*", "nullptr"); // unreachable; stack typing only
+            case ("System.Reflection.FieldInfo", "GetFieldFromHandle") when sig.ParameterTypes.Length is 1 or 2:
+                FieldFromHandle(sig.ParameterTypes.Length == 2);
                 return true;
-            }
+            case ("System.Reflection.FieldInfo", "get_FieldHandle") when sig.ParameterTypes.Length == 0:
+                PushFieldHandle($"dn2cpp_fieldref_handle((Dn2CppFieldRef*)({Pop().Expr}))");
+                return true;
             // The protected Type constructor only chains through MemberInfo to Object.
             // Managed Type subclasses own their fields and never allocate a native Type payload.
             case ("System.Type", ".ctor") when sig.Header.RawValue == 0x20 && sig.GenericParameterCount == 0

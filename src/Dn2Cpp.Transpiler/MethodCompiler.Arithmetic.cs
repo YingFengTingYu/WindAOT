@@ -305,6 +305,16 @@ internal sealed partial class MethodCompiler
     // The native forms truncate a wider source to the target's pointer width.
     private void ConvertWiden(bool unsigned, bool native = false)
     {
+        // An in-place call executes the constructor's IL. A 64-bit CoreLib
+        // uses conv.i/u here, but the 32-bit constructor must check the range.
+        if (native && _method.Name == ".ctor" && _module.AssemblyName == "System.Private.CoreLib"
+            && _method.Signature.ParameterTypes is [{ Kind: TypeKind.Primitive, Primitive: var input }]
+            && (_method.DeclaringClass.FullName, unsigned, input) is
+                ("System.IntPtr", false, PrimitiveTypeCode.Int64) or ("System.UIntPtr", true, PrimitiveTypeCode.UInt64))
+        {
+            CheckedConv("intptr_t", StackKind.I8, unsigned ? "uintptr_t" : "intptr_t", unsigned);
+            return;
+        }
         var a = Pop();
         string result = native ? "intptr_t" : "int64_t";
         string target = unsigned ? (native ? "uintptr_t" : "uint64_t") : result;

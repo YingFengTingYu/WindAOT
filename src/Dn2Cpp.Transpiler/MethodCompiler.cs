@@ -4231,7 +4231,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 // A non-RVA field has a separate RuntimeFieldHandle contract.
                 if (tokenHandle.Kind is HandleKind.FieldDefinition)
                 {
-                    Push(StackKind.Ptr, "void*", "nullptr");
+                    LoadFieldToken(tokenHandle);
                     break;
                 }
                 if (tokenHandle.Kind == HandleKind.MemberReference)
@@ -4247,7 +4247,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                     if (memberKind != SignatureKind.Field)
                         throw new NotSupportedException(
                             $"ldtoken MemberReference signature kind {memberKind} is not supported");
-                    Push(StackKind.Ptr, "void*", "nullptr");
+                    LoadFieldToken(tokenHandle);
                     break;
                 }
                 // ResolveCastTarget, not ResolveTypeToken: a cross-assembly

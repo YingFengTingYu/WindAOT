@@ -6357,8 +6357,9 @@ internal sealed partial class Compilation
         cls.LayoutPack = typeLayout.PackingSize;
         cls.LayoutSize = typeLayout.Size;
         var characterSet = td.Attributes & TypeAttributes.StringFormatMask;
-        cls.LayoutCharSetUnicode = characterSet == TypeAttributes.UnicodeClass
-            || characterSet == TypeAttributes.AutoClass && cls.Module.Owner.UseWindowsMarshalling;
+        // NativeAOT StructMarshallingThunk uses Unicode for AutoClass fields
+        // on every target. Import names and parameter CharSet are separate.
+        cls.LayoutCharSetUnicode = characterSet is TypeAttributes.UnicodeClass or TypeAttributes.AutoClass;
     }
 
     // FieldInfo.Type uses the declaring class's context on first read. Decoding
@@ -7020,18 +7021,10 @@ internal sealed partial class Compilation
                             || handle.Kind == HandleKind.MemberReference
                             && reader.GetMemberReference((MemberReferenceHandle)handle).GetKind() == MemberReferenceKind.Method)
                             ReachMethodHandle(m, handle);
-                        else if ((handle.Kind == HandleKind.FieldDefinition
-                                || handle.Kind == HandleKind.MemberReference
-                                && reader.GetMemberReference((MemberReferenceHandle)handle).GetKind() == MemberReferenceKind.Field)
-                            && ResolveFieldClass(m, handle) is { } fieldOwner)
-                        {
-                            string fieldName = handle.Kind == HandleKind.FieldDefinition
-                                ? reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name)
-                                : reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name);
-                            if (IsUserModule(fieldOwner.Module)
-                                && EnsureShape(fieldOwner).Fields.FirstOrDefault(f => f.Name == fieldName) is { } field)
-                                NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
-                        }
+                        else if (handle.Kind == HandleKind.FieldDefinition
+                            || handle.Kind == HandleKind.MemberReference
+                            && reader.GetMemberReference((MemberReferenceHandle)handle).GetKind() == MemberReferenceKind.Field)
+                            ReachFieldHandle(m, handle);
                         continue;
                     case ILOpCode.Castclass:
                     case ILOpCode.Isinst:
