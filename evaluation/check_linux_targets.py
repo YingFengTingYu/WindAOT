@@ -35,6 +35,7 @@ TARGETS = {
     "ppc64le": (64, "little", 21, "Ppc64le", "ppc64le"),
     "riscv64": (64, "little", 243, "RiscV64", "riscv64"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
+    "armv6": (32, "little", 40, "Armv6", "armv6"),
 }
 
 
