@@ -2206,8 +2206,8 @@ internal sealed partial class Compilation
                     if (filter.Closed is null)
                         NoteBoundAttributeFilter(filter with { MetadataOnly = !construct });
         }
-        if (construct && (filters is null || !open))
-            ObserveMethodAttributeRead(app, site, inherit, known);
+        if (filters is null ? construct : known is { Count: > 0 })
+            ObserveMethodAttributeRead(app, site, inherit, known, construct);
         RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.AttributeInstances,
             "attribute owner comes from " + ownerUnknown,
             null, null, null);
@@ -2287,15 +2287,18 @@ internal sealed partial class Compilation
         }
     }
 
-    // A Type parameter can supply the provider itself or a lookup's owner.
-    // Only the latter needs the method retention contract.
+    // Attribute readers can receive a Type directly, or a member selected by
+    // the caller. Keep the original kind of read across both boundaries:
+    // IsDefined needs the row but must not activate the attribute constructor.
+    private enum AttributeSource { Type, Definition, Member, Lookup }
     private readonly record struct MethodAttributeRead(MethodInfo Method, ReflectionSummary Summary,
-        RTerm? Lookup, bool Inherit, List<AttributeFilter>? Filter, bool Definition = false);
+        AttributeSource Source, bool Inherit, List<AttributeFilter>? Filter, bool Construct, RTerm? Lookup = null);
 
     private readonly HashSet<(MethodInfo, int)> _methodAttributeReads = new();
     private readonly Queue<(MethodAttributeRead Read, TypeParameterFlow<MethodInfo>.Input Input)> _methodAttributeInputs = new();
 
-    private void ObserveMethodAttributeRead(ReflectionApplication app, RSite site, bool inherit, List<AttributeFilter>? filter)
+    private void ObserveMethodAttributeRead(ReflectionApplication app, RSite site, bool inherit,
+        List<AttributeFilter>? filter, bool construct)
     {
         if (!_methodAttributeReads.Add((app.Method, site.Offset))) return;
         var target = site.Api.Target;
@@ -2303,26 +2306,47 @@ internal sealed partial class Compilation
             : target >= 0 && target < site.Operands.Length ? site.Operands[target] : default;
         foreach (var (parameter, definition) in app.Summary.AttributeOwnerParameters(value))
         {
-            var read = new MethodAttributeRead(app.Method, app.Summary, null, inherit, filter, definition);
+            var read = new MethodAttributeRead(app.Method, app.Summary,
+                definition ? AttributeSource.Definition : AttributeSource.Type, inherit, filter, construct);
             _typeParameterFlow.Watch(app.Method, parameter, input => _methodAttributeInputs.Enqueue((read, input)));
         }
+        foreach (var source in value.MemberParameters ?? [])
+            if (_typeParameterFlow.Owner(app.Method, source) is { } method)
+            {
+                var read = new MethodAttributeRead(app.Method, app.Summary, AttributeSource.Member, inherit, filter, construct);
+                _typeParameterFlow.Watch(method, source.Position, input => _methodAttributeInputs.Enqueue((read, input)));
+            }
+        ObserveAttributeLookups(app, value, inherit, filter, construct);
+    }
+
+    private void ObserveAttributeLookups(ReflectionApplication app, RValue value, bool inherit,
+        List<AttributeFilter>? filter, bool construct)
+    {
         foreach (int id in value.Alternatives ?? Array.Empty<int>())
         {
             var lookup = app.Summary.Terms[id];
-            if (lookup.Kind != TermKind.Lookup || (ReflectionOp)lookup.Number != ReflectionOp.GetMethod
-                || lookup.OwnerParameters is not { } parameters)
+            if (lookup is { Kind: TermKind.Element, Children: [var list] } && list >= 0
+                && app.Summary.Terms[list] is { Kind: TermKind.Enumeration, Number: (long)ReflectionOp.GetConstructors } enumeration)
+                lookup = enumeration;
+            else if (lookup.Kind != TermKind.Lookup
+                || (ReflectionOp)lookup.Number is not (ReflectionOp.GetMethod or ReflectionOp.GetConstructor))
                 continue;
-            var flags = FlagAlternatives(Child(app, lookup, ReflectionSummary.LookupFlags), ReflectionApis.DefaultLookup,
-                out bool known);
+            if (lookup.OwnerParameters is not { } parameters) continue;
+            bool constructor = (ReflectionOp)lookup.Number != ReflectionOp.GetMethod;
+            int flagIndex = lookup.Kind == TermKind.Enumeration ? 1 : ReflectionSummary.LookupFlags;
+            var flags = FlagAlternatives(Child(app, lookup, flagIndex),
+                constructor ? ReflectionApis.PublicInstance : ReflectionApis.DefaultLookup, out bool known);
             if (!known) continue;
             var needed = AccessedMembers.None;
             foreach (int option in flags)
             {
-                if ((option & ReflectionApis.Public) != 0) needed |= AccessedMembers.PublicMethods;
-                if ((option & ReflectionApis.NonPublic) != 0) needed |= AccessedMembers.NonPublicMethods;
+                if ((option & ReflectionApis.Public) != 0)
+                    needed |= constructor ? AccessedMembers.PublicConstructors : AccessedMembers.PublicMethods;
+                if ((option & ReflectionApis.NonPublic) != 0)
+                    needed |= constructor ? AccessedMembers.NonPublicConstructors : AccessedMembers.NonPublicMethods;
             }
             if (needed == AccessedMembers.None) continue;
-            var read = new MethodAttributeRead(app.Method, app.Summary, lookup, inherit, filter);
+            var read = new MethodAttributeRead(app.Method, app.Summary, AttributeSource.Lookup, inherit, filter, construct, lookup);
             void Enqueue(TypeParameterFlow<MethodInfo>.Input input) => _methodAttributeInputs.Enqueue((read, input));
             foreach (int parameter in parameters)
                 if ((AttributeParameterMembers(app.Method, parameter) & needed) == needed)
@@ -2345,13 +2369,23 @@ internal sealed partial class Compilation
                     Method = input.Caller, Summary = input.Summary, Canonical = ContextIsCanonical(input.Caller.Context),
                 };
                 var resolved = Resolve(origin, input.Argument);
+                if (read.Source == AttributeSource.Member)
+                {
+                    // A caller may pass a concrete member, or an element of
+                    // GetConstructors() on its own annotated Type argument.
+                    foreach (var member in resolved.Items)
+                        if (!member.Inherited)
+                            ReachOwnerAttributes(member, read.Inherit, read.Filter, read.Construct);
+                    ObserveAttributeLookups(origin, input.Argument, read.Inherit, read.Filter, read.Construct);
+                    continue;
+                }
                 if (read.Lookup is null)
                 {
-                    var types = read.Definition ? GenericDefinitionOwners(resolved) : resolved;
+                    var types = read.Source == AttributeSource.Definition ? GenericDefinitionOwners(resolved) : resolved;
                     NoteReflectionDefinitionOwners(types, members: true);
                     foreach (var type in types.Items)
                         if (!type.Inherited && type.Kind is REntityKind.Type or REntityKind.Definition or REntityKind.Template)
-                            ReachOwnerAttributes(type, read.Inherit, read.Filter, construct: true);
+                            ReachOwnerAttributes(type, read.Inherit, read.Filter, read.Construct);
                     continue;
                 }
                 var owners = new RResolved();
@@ -2365,10 +2399,13 @@ internal sealed partial class Compilation
                     Method = read.Method, Summary = read.Summary, Canonical = ContextIsCanonical(read.Method.Context),
                 };
                 var selected = new RResolved();
-                ResolveLookup(app, read.Lookup, selected, owners);
+                if (read.Lookup.Kind == TermKind.Enumeration)
+                    ResolveEnumeration(app, read.Lookup, selected, owners);
+                else
+                    ResolveLookup(app, read.Lookup, selected, owners);
                 foreach (var member in selected.Items)
                     if (!member.Inherited)
-                        ReachOwnerAttributes(member, read.Inherit, read.Filter, construct: true);
+                        ReachOwnerAttributes(member, read.Inherit, read.Filter, read.Construct);
             }
             catch (NotSupportedException e) when (!IsMustEscape(e))
             {
@@ -6186,10 +6223,10 @@ internal sealed partial class Compilation
         return ResolveTypeTokenForScan(module, handle, GenericContext.Empty) is { Kind: TypeKind.Class, Class: { } cls } ? cls : null;
     }
 
-    private void ResolveEnumeration(ReflectionApplication app, RTerm t, RResolved result)
+    private void ResolveEnumeration(ReflectionApplication app, RTerm t, RResolved result, RResolved? knownOwners = null)
     {
         var op = (ReflectionOp)t.Number;
-        var owners = Child(app, t, 0);
+        var owners = knownOwners ?? Child(app, t, 0);
         result.Unknown = OwnerUnknown(owners) is { } ownerUnknown ? op + "() on a value that comes from " + ownerUnknown : null;
         result.UnknownFromAnnotatedField = IsAnnotatedOwner(owners);
         if (op is ReflectionOp.GetCustomAttributes or ReflectionOp.GetCustomAttributesData)

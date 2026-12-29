@@ -21,7 +21,7 @@ param(
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow','TypeNameFlow','DependencyMethods','NameVisibility',
-        'MethodAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','MethodLookupBinder','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','FieldHandles','ExpressionMembers','ExpressionOperators','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
+        'MethodAttributes','ConstructorAttributes','PropertyAttributes','AssemblyAttributes','AssemblySurface','BindingSignatures','MethodLookupBinder','DefinitionTokens','ObjectTypeHandles','TypeHandleTables','TypeGuids','FieldHandles','ExpressionMembers','ExpressionOperators','MethodHandleIdentity','InterpreterDelegates','PropertyExpressions',
         'AttributeEnums','NamedAttributes','OpenAttributes','ParameterOverrides','NamedOnly','AttributeReadRace','DynamicConverters',
         'SharedThreadStatics','SharedTypeQueries','NullContext','SharedTypeSinks','ClosedDelegateEntries','SharedAsync','GenericConstruction',
         'ClosedConstruction','ReadOnlyDispatch','SpanCovariance','StreamGaps','StreamApm','RuntimeAsyncAwaiters','MetadataUpdates',

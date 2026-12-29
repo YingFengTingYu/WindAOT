@@ -119,6 +119,7 @@ PROBE_REFERENCES = {
     "MarshalDirectives": {"Disabled"},
     "MethodVersions": {"MethodClient", "MethodContracts"},
     "DependencyAssets": {"RuntimeProvider"},
+    "ConstructorAttributes": {"System.ConstructorProbe.Tests"},
     "ConfigReload": CONFIG_ASPNET | CONFIG_NETCORE,
     "ServiceActivation": DI,
     "ServiceRequests": DI,

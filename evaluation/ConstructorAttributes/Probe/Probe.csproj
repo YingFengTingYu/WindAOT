@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- Keep the attribute filter on the framework side of the assembly boundary. -->
+    <AssemblyName>System.ConstructorProbe.Tests</AssemblyName>
+  </PropertyGroup>
+</Project>

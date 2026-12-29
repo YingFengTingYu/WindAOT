@@ -4,7 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 var services = new ServiceCollection();
 services.AddTransient(typeof(ILeaf<>), typeof(Leaf<>));
+services.AddSingleton(new Ink("plain"));
+services.AddKeyedSingleton("accent", new Ink("jade"));
 using var provider = services.BuildServiceProvider();
+CheckPreferred(provider, typeof(Preferred));
+CheckDuplicate(provider, typeof(Duplicate));
 var factory = ActivatorUtilities.CreateFactory<Consumer<Factory>>(Type.EmptyTypes);
 Check(factory(provider, null).Leaf, typeof(Factory));
 // The factory-only path uses a different set of helpers than CreateInstance.
@@ -23,6 +27,25 @@ Console.WriteLine("Constructor service selection OK");
 static void Check(object value, Type expected)
 {
     if (((IValue)value).Kind != expected) throw new InvalidOperationException();
+}
+
+// Only the library reads the marker, after passing the ConstructorInfo
+// returned by GetConstructors to a separate method.
+static void CheckPreferred(IServiceProvider provider,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type)
+{
+    var instance = (Preferred)ActivatorUtilities.CreateInstance(provider, type, "I");
+    var factory = ActivatorUtilities.CreateFactory(type, [typeof(string)]);
+    if (instance.Value != "jade:I:plain" || ((Preferred)factory(provider, ["F"])).Value != "jade:F:plain")
+        throw new InvalidOperationException("Expected the marked constructor and its keyed argument");
+}
+
+static void CheckDuplicate(IServiceProvider provider,
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type)
+{
+    try { ActivatorUtilities.CreateInstance(provider, type, "I"); }
+    catch (InvalidOperationException) { return; }
+    throw new InvalidOperationException("Two marked constructors must be rejected");
 }
 
 static void ReadOne(IServiceProvider provider,
@@ -142,3 +165,19 @@ public sealed class Cached;
 public sealed class Cold;
 public sealed class Ignored;
 public sealed class Factory;
+public sealed class Ink(string name) { public string Name => name; }
+public sealed class Preferred
+{
+    public string Value { get; }
+
+    [ActivatorUtilitiesConstructor]
+    public Preferred([FromKeyedServices("accent")] Ink keyed, string tag, Ink plain)
+        => Value = keyed.Name + ":" + tag + ":" + plain.Name;
+
+    public Preferred(Ink first, string tag, Ink second, Ink third) => Value = "longer";
+}
+public sealed class Duplicate
+{
+    [ActivatorUtilitiesConstructor] public Duplicate(string tag) { }
+    [ActivatorUtilitiesConstructor] public Duplicate(string tag, Ink ink) { }
+}
