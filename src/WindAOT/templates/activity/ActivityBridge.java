@@ -14,6 +14,7 @@ public final class ActivityBridge {
 
     public static native void start();
     public static native void create(Activity activity, Bundle state);
+    public static native void lifecycle(Activity activity, int event);
     public static native void destroy(Activity activity);
 
     public static void setContentView(Activity activity, int id) {

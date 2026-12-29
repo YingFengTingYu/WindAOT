@@ -25,11 +25,14 @@ s0-bodies.tsv。原始程序集和资源只读。测试会临时编译一个小�
 
 基础组检查原始和重写后未改变行为的程序集，确认构造函数和 OnCreate 都有 IL。
 反例包括架构或 API 不符、额外引用、清单和资源冲突、程序集版本不符、
-JLO 和 typemap 错配、JNI 方法签名错误、额外的 OnPause 回调、将 Activity 或 Bundle
-保存到静态字段。只有退出码和预期诊断同时符合才算通过。扩展生命周期支持时，
+JLO 和 typemap 错配、JNI 方法签名错误、缺少注册的 OnPause 回调、调用两次基类、
+调用错误的基类方法，以及将 Activity 或 Bundle 保存到字段。只有退出码和预期诊断同时符合才算通过。扩展生命周期支持时，
 请同步调整相应的反例，并另行验证设备上的回调次序和对象寿命。
 
 ## 可选的正例
+
+- `--lifecycle <目录>` 使用[生命周期样例](LifecycleProbe/README.md)的捕获目录，
+  核对 OnCreate 和另外六个生命周期回调均有原始 IL 方法体。
 
 - `--anycpu <目录>` 使用同一个平台中立输入依次检查四个 Android ABI。可以在另一份
   未改动的模板上按 [捕获说明](README.md) 构建，额外传入 `-p:PlatformTarget=AnyCPU`，

@@ -73,13 +73,18 @@ Java 和托管类型及 SDK 布局编号。APK 的资源链接器可以重新分
 
 - 一个直接继承 Android.App.Activity 的公开启动类，公开无参构造函数及
   `OnCreate(Bundle)`。每条返回路径都要将原 Bundle 传给基类，再设置可验证的布局。
-  支持简单的整数运算、分支和同模块静态辅助函数。
+  支持简单的整数运算、分支、同模块静态辅助函数，以及当前实例上的 Int32、UInt32 和
+  Boolean 字段。实例字段不能用于保存 Java 引用。
+- 允许按需重写 OnStart、OnResume、OnPause、OnStop、OnRestart 和 OnDestroy。
+  每个重写都必须与 SDK 的 JNI 注册和 Java 包装类匹配，且每条返回路径必须调用一次
+  对应基类方法。没有重写的事件按 Android 默认行为处理。
+  [生命周期样例](LifecycleProbe/README.md)通过实例字段观察冷启动、后台恢复和带状态重建。
 - Java 先创建 Activity。托管构造函数绑定当前实例，基类 onCreate 经 JNI 非虚调用。
   宿主为活跃实例保留 JNI 全局引用和托管强句柄，在 onDestroy 或创建失败时释放。
   Bundle 只在回调内借用。未处理的 Java 异常返回原调用者。
 - 仅将经检查的 SDK 原生接口投影到本次编译的临时目录。构造函数、OnCreate 和应用辅助函数
   都来自输入 DLL。此入口不包含通用 Java.Interop 运行库，也不支持跨堆对象图。
-  额外生命周期重写、将对象存入静态字段、自定义 Application、任意 Java 回调及 XML
+  上述范围之外的重写、将对象存入静态字段、自定义 Application、任意 Java 回调及 XML
   onClick 都会被拒绝。请使用 SDK 资源，控制台参数和 `--content` 在此入口不可用。
 
 通过[导入回归](TESTING.md)检查托管分析和拒绝路径。再用[APK 检查工具](../AndroidProject/README.md)

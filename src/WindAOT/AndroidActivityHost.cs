@@ -49,8 +49,26 @@ internal static class AndroidActivityHost
         int separator = input.JavaClass.LastIndexOf('.');
         string package = input.JavaClass[..separator];
         string activity = input.JavaClass[(separator + 1)..];
+        var lifecycle = new StringBuilder();
+        string destroy = "super.onDestroy();";
+        foreach (var item in input.Lifecycle)
+        {
+            string dispatch = $"org.windaot.host.ActivityBridge.lifecycle(this, {item.Code});";
+            if (item.JavaName == "onDestroy")
+            {
+                destroy = dispatch;
+                continue;
+            }
+            lifecycle.AppendLine("    @android.annotation.SuppressLint(\"MissingSuperCall\")")
+                .AppendLine("    @Override")
+                .AppendLine($"    protected void {item.JavaName}() {{")
+                .AppendLine($"        {dispatch}")
+                .AppendLine("    }")
+                .AppendLine();
+        }
         WriteJava(java, package, activity, Template("Activity.java")
-            .Replace("@PACKAGE@", package).Replace("@ACTIVITY@", activity));
+            .Replace("@PACKAGE@", package).Replace("@ACTIVITY@", activity)
+            .Replace("@LIFECYCLE@", lifecycle.ToString()).Replace("@DESTROY@", destroy));
 
         // AGP can reassign IDs and generate non-final R fields. Only the old
         // SDK constants are switch labels. Look up the linked fields by name.

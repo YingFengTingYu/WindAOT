@@ -57,6 +57,15 @@ python $test check $out "$out/app/build/outputs/apk/debug/app-debug.apk" --expor
 ~~~
 
 检查器从 windaot.json 识别 Activity，核对各 ABI 的入口程序集 MVID、启动类、权限、
-DEX 生命周期调用和三个 JNI 导出。报告中的 layouts 是 SDK 原始 ID 到布局名的映射，
+DEX 生命周期调用和 JNI 导出。报告中的 layouts 是 SDK 原始 ID 到布局名的映射，
 linkedLayouts 是布局名到打包后 ID 的映射。两组 ID 可以不同。检查器核对当前模板经
 D8 生成的分支、R.layout 字段和 APK 资源表。界面显示、屏幕旋转和恢复仍需上机验收。
+
+旧版工程没有 `activity.lifecycle`，桥接类只导出 `start`、`create` 和 `destroy`。
+新版工程即使该字段为空对象，也必须提供 `lifecycle(Activity, int)` 及其 JNI 导出。
+清单只列出托管类型重写的回调。检查器逐项比对 DEX 中的接收实例和事件编号。
+`onStart`、`onResume`、`onPause`、`onStop`、`onRestart`、`onDestroy` 依次对应 1 到 6。
+
+Java 宿主始终实现 `onDestroy`。存在托管重写时它转发事件 6，否则调用基类。
+检查器核对正常返回和异常重抛两条路径，确保各自恰好调用一次 `ActivityBridge.destroy`。
+可用 [生命周期样例](../AndroidActivity/LifecycleProbe/README.md) 进一步验证设备上的状态变化。

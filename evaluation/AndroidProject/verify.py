@@ -64,9 +64,20 @@ def require(condition, message):
 
 
 PAL = "libSystem.Globalization.Native.so"
+LIFECYCLE = {"onStart": 1, "onResume": 2, "onPause": 3, "onStop": 4, "onRestart": 5, "onDestroy": 6}
+BRIDGE = "Lorg/windaot/host/ActivityBridge;"
 
 
-def check_library(abi, data, readelf, exported, pal=False, activity=False):
+def bridge_methods(activity):
+    methods = {"start": "()V", "create": "(Landroid/app/Activity;Landroid/os/Bundle;)V",
+               "destroy": "(Landroid/app/Activity;)V"}
+    # An empty map still uses the new bridge. Older exports omit the key.
+    if "lifecycle" in activity:
+        methods["lifecycle"] = "(Landroid/app/Activity;I)V"
+    return methods
+
+
+def check_library(abi, data, readelf, exported, pal=False, activity=None):
     require(len(data) >= 20 and data[:4] == b"\x7fELF" and data[5] == 1, f"{abi}: not a little-endian ELF")
     kind, machine = struct.unpack_from("<HH", data, 16)
     require(kind == 3 and (data[4], machine) == ARCH[abi], f"{abi}: incorrect ELF architecture")
@@ -83,9 +94,10 @@ def check_library(abi, data, readelf, exported, pal=False, activity=False):
         symbols = set(re.findall(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+(\w+)", report))
         console = "Java_org_windaot_host_MainActivity_nativeMain"
         if activity:
-            for name in ("start", "create", "destroy"):
-                require("Java_org_windaot_host_ActivityBridge_" + name in symbols,
-                        f"{abi}: missing JNI ActivityBridge.{name}")
+            prefix = "Java_org_windaot_host_ActivityBridge_"
+            exports = {s[len(prefix):] for s in symbols if s.startswith(prefix)}
+            expected = bridge_methods(activity).keys()
+            require(exports == expected, f"{abi}: unexpected JNI ActivityBridge export set {exports ^ expected}")
             require(not {console, "windaot_main"} & symbols, f"{abi}: unexpected console entry point")
         else:
             require(console in symbols, f"{abi}: JNI entry point not exported")
@@ -171,10 +183,54 @@ def check_layout_switch(view, dex, layouts):
     require(cases == layouts, "DEX SDK layout switch differs from the exported map")
 
 
+def check_callbacks(body, activity):
+    events = activity.get("lifecycle", {})
+    require(isinstance(events, dict) and all(type(code) is int and LIFECYCLE.get(name) == code
+                                            for name, code in events.items()), "Invalid lifecycle event map")
+    names = re.findall(r"name\s+:\s+'(on\w+)'", body)
+    require(sorted(names) == sorted({"onCreate", "onDestroy", *events}), "DEX lifecycle overrides differ")
+    methods = bridge_methods(activity)
+    for name in names:
+        create = name == "onCreate"
+        method = dex_method(body, name, "(Landroid/os/Bundle;)V" if create else "()V", "PROTECTED")
+        # Instance arguments occupy the last registers. Check both receiver
+        # and event, including the register fed by the constant instruction.
+        registers = int(re.search(r"registers\s+:\s+(\d+)", method)[1])
+        receiver = f"v{registers - (2 if create else 1)}"
+        ops = [(int(pc, 16), op.partition(" //")[0]) for pc, op in re.findall(
+            r"\|([0-9a-f]+): ([^\n]+)", method) if not op.startswith("nop")]
+        require(len(ops) >= 2, f"Incomplete DEX callback {name}")
+        if create:
+            call = f"invoke-static {{{receiver}, v{registers - 1}}}, {BRIDGE}.create:{methods['create']}"
+        elif name in events:
+            constant = re.fullmatch(r"const(?:/4|/16)? (v\d+), #int (\d+)", ops.pop(0)[1])
+            require(constant and constant[1] != receiver and int(constant[2]) == events[name],
+                    f"Wrong DEX event code for {name}")
+            call = f"invoke-static {{{receiver}, {constant[1]}}}, {BRIDGE}.lifecycle:{methods['lifecycle']}"
+        else:
+            call = f"invoke-super {{{receiver}}}, Landroid/app/Activity;.onDestroy:()V"
+        require(ops[0][1] == call, f"Wrong DEX dispatch for {name}")
+        if name != "onDestroy":
+            require(len(ops) == 2 and ops[1][1] == "return-void" and re.search(r"catches\s+:\s+\(none\)", method),
+                    f"Unexpected DEX control flow after {name}")
+            continue
+
+        # D8 emits separate finally copies. Only the dispatch is protected,
+        # so a failing cleanup cannot re-enter the handler and release twice.
+        cleanup = f"invoke-static {{{receiver}}}, {BRIDGE}.destroy:{methods['destroy']}"
+        handler = re.search(r"catches\s+:\s+1\s+0x(\w+) - 0x(\w+)\s+<any> -> 0x(\w+)", method)
+        require(len(ops) == 6 and handler, "Missing DEX onDestroy finally block")
+        start, end, target = (int(n, 16) for n in handler.groups())
+        require((start, end, target) == (ops[0][0], ops[1][0], ops[3][0]), "Invalid DEX onDestroy exception region")
+        caught = re.fullmatch(r"move-exception (v\d+)", ops[3][1])
+        require(caught and caught[1] != receiver and [op for _, op in ops[1:]] ==
+                [cleanup, "return-void", caught[0], cleanup, f"throw {caught[1]}"],
+                "Expected one ActivityBridge.destroy on each onDestroy exit")
+
+
 def check_activity_dex(dexes, tools, activity):
     # A class reference may also appear in a DEX that does not define the class.
     launcher = "L" + activity["javaClass"].replace(".", "/") + ";"
-    bridge = "Lorg/windaot/host/ActivityBridge;"
     layout = "Lorg/windaot/host/R$layout;"
     bridge_dex = None
     classes = {}
@@ -183,26 +239,23 @@ def check_activity_dex(dexes, tools, activity):
             name = re.search(r"Class descriptor\s+:\s+'([^']+)'", body)[1]
             require(name not in classes, f"Duplicate DEX class {name}")
             classes[name] = body
-            if name == bridge:
+            if name == BRIDGE:
                 bridge_dex = dex
-    require({launcher, bridge, layout} <= classes.keys() and "Lmono/MonoRuntimeProvider;" not in classes,
+    require({launcher, BRIDGE, layout} <= classes.keys() and "Lmono/MonoRuntimeProvider;" not in classes,
             "Missing SDK Activity classes or unexpected Mono runtime")
     require(re.search(r"Superclass\s+:\s+'Landroid/app/Activity;'", classes[launcher]),
             "SDK launcher must extend android.app.Activity")
-    for name, signature in (("start", "()V"), ("create", "(Landroid/app/Activity;Landroid/os/Bundle;)V"),
-                            ("destroy", "(Landroid/app/Activity;)V")):
-        dex_method(classes[bridge], name, signature, "PUBLIC STATIC NATIVE")
-    init = dex_method(classes[bridge], "<clinit>", "()V", "STATIC CONSTRUCTOR")
+    bridge = classes[BRIDGE]
+    methods = bridge_methods(activity)
+    for name, signature in methods.items():
+        dex_method(bridge, name, signature, "PUBLIC STATIC NATIVE")
+    require(bridge.count("PUBLIC STATIC NATIVE") == len(methods), "Unexpected native bridge method")
+    init = dex_method(bridge, "<clinit>", "()V", "STATIC CONSTRUCTOR")
     require(0 <= init.find('"windaot_app"') < init.find("Ljava/lang/System;.loadLibrary:")
-            < init.find(bridge + ".start:()V"), "Missing native Activity startup")
-    create = dex_method(classes[launcher], "onCreate", "(Landroid/os/Bundle;)V", "PROTECTED")
-    destroy = dex_method(classes[launcher], "onDestroy", "()V", "PROTECTED")
-    require(bridge + ".create:" in create and "Landroid/app/Activity;.onCreate:" not in create,
-            "Java must delegate onCreate to the managed Activity")
-    require(0 <= destroy.find("Landroid/app/Activity;.onDestroy:") < destroy.find(bridge + ".destroy:"),
-            "Missing Java Activity cleanup")
+            < init.find(BRIDGE + ".start:()V"), "Missing native Activity startup")
+    check_callbacks(classes[launcher], activity)
 
-    view = dex_method(classes[bridge], "setContentView", "(Landroid/app/Activity;I)V", "PUBLIC STATIC")
+    view = dex_method(bridge, "setContentView", "(Landroid/app/Activity;I)V", "PUBLIC STATIC")
     check_layout_switch(view, bridge_dex, activity["layouts"])
     require("Landroid/app/Activity;.setContentView:(I)V" in view, "Missing DEX setContentView call")
 
@@ -372,7 +425,7 @@ def check(args):
             require(apk.read(packed[name]) == data, f"Incorrect asset {name}")
         for abi in abis:
             name = f"lib/{abi}/libwindaot_app.so"
-            library = check_library(abi, apk.read(name), args.readelf, args.exported, activity=bool(activity))
+            library = check_library(abi, apk.read(name), args.readelf, args.exported, activity=activity)
             require(library["nativeApi"] == args.min_sdk, f"{abi}: native API differs from manifest")
             library["stored"] = apk.getinfo(name).compress_type == zipfile.ZIP_STORED
             require(allow_compression or library["stored"], f"{abi}: compressed library without extraction")

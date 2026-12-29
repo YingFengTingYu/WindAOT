@@ -51,11 +51,11 @@ public static class TranspileDriver
 
     /// <summary>Compile an SDK launcher validated against the native Activity binding surface.</summary>
     public static int RunAndroidActivity(TranspileOptions options, string assembly, string launcher,
-        out string? runtimePackVersion)
+        IReadOnlyList<AndroidActivityCallback> lifecycle, out string? runtimePackVersion)
     {
         if (options.TargetOS != "android" || options.TargetFrameworkPaths == null)
             throw new ArgumentException("Android Activity export requires a target Android framework.");
-        return Run(options with { Backend = new AndroidActivityBackend(assembly, launcher) }, out runtimePackVersion);
+        return Run(options with { Backend = new AndroidActivityBackend(assembly, launcher, lifecycle) }, out runtimePackVersion);
     }
 
     /// <summary>The <c>--dump-isa-surface</c> report: one <c>family</c> line per

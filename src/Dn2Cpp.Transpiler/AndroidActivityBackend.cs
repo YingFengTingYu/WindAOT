@@ -3,9 +3,32 @@ using System.Text;
 
 namespace Dn2Cpp;
 
+// Shared by the importer, JNI host and managed emitter. The numbers belong
+// to the generated JNI bridge, not to any Android or managed metadata token.
+public sealed class AndroidActivityCallback
+{
+    public int Code { get; }
+    public string ManagedName { get; }
+    public string JavaName { get; }
+
+    private AndroidActivityCallback(int code, string name)
+    {
+        Code = code;
+        ManagedName = name;
+        JavaName = "o" + name[1..];
+    }
+
+    public static IReadOnlyList<AndroidActivityCallback> Supported { get; } =
+        Array.AsReadOnly<AndroidActivityCallback>([
+            new(1, "OnStart"), new(2, "OnResume"), new(3, "OnPause"),
+            new(4, "OnStop"), new(5, "OnRestart"), new(6, "OnDestroy")
+        ]);
+}
+
 // The Java launcher creates the native Activity first. Its managed constructor
-// and OnCreate override are independent roots with no managed Main or call site.
-internal sealed class AndroidActivityBackend(string assemblyName, string typeName) : IEmitBackend, ICallIntrinsics
+// and lifecycle overrides have no managed Main or call site.
+internal sealed class AndroidActivityBackend(string assemblyName, string typeName,
+    IReadOnlyList<AndroidActivityCallback> lifecycle) : IEmitBackend, ICallIntrinsics
 {
     private const string Platform = "Mono.Android";
     private const string Activity = "Android.App.Activity";
@@ -18,6 +41,8 @@ internal sealed class AndroidActivityBackend(string assemblyName, string typeNam
     {
         policy.MethodRoots.Add((assemblyName, typeName, ".ctor"));
         policy.MethodRoots.Add((assemblyName, typeName, "OnCreate"));
+        foreach (var callback in lifecycle)
+            policy.MethodRoots.Add((assemblyName, typeName, callback.ManagedName));
         policy.TypeRoots.Add((Platform, Bundle));
     }
 
@@ -34,6 +59,10 @@ internal sealed class AndroidActivityBackend(string assemblyName, string typeNam
         m.Name == "OnCreate" && m.IsVirtual && !m.IsStatic && m.Signature.ReturnType.IsVoid &&
         m.Signature.ParameterTypes is [{ Class: { FullName: Bundle, Module.AssemblyName: Platform } }]);
 
+    private static MethodInfo Override(ClassInfo type, AndroidActivityCallback callback) =>
+        type.Methods.Single(m => m.Name == callback.ManagedName && m.IsVirtual && !m.IsStatic &&
+            m.Signature.ReturnType.IsVoid && m.Signature.ParameterTypes.Length == 0);
+
     public IEnumerable<ClassInfo> ExternallyAllocatedClasses(Compilation c)
     {
         var launcher = Launcher(c.Classes).EnsureMembers();
@@ -46,6 +75,8 @@ internal sealed class AndroidActivityBackend(string assemblyName, string typeNam
         var launcher = Launcher(c.Classes);
         yield return Constructor(launcher);
         yield return Callback(launcher);
+        foreach (var callback in lifecycle)
+            yield return Override(launcher, callback);
     }
 
     public bool ShouldSkipMethodBody(ClassInfo cls, MethodInfo method) => false;
@@ -57,6 +88,11 @@ internal sealed class AndroidActivityBackend(string assemblyName, string typeNam
             || callee.IsStatic || !callee.Signature.ReturnType.IsVoid)
             return null;
         var args = callee.Signature.ParameterTypes;
+        if (!isCallvirt && args.Length == 0 &&
+            lifecycle.FirstOrDefault(c => c.ManagedName == callee.Name) is { } callback)
+        {
+            return mc => mc.Emit($"windaot_activity_base_event({Object(mc)}, {callback.Code}, \"{callback.JavaName}\");");
+        }
         switch (callee.Name)
         {
             case ".ctor" when !isCallvirt && args.Length == 0:
@@ -103,6 +139,14 @@ internal sealed class AndroidActivityBackend(string assemblyName, string typeNam
         sb.AppendLine("        windaot_activity_borrow_state((Dn2CppObject*)bundle);");
         sb.AppendLine("    }");
         sb.AppendLine($"    {Callback(launcher).CppName}(peer, bundle);");
+        sb.AppendLine("}");
+        sb.AppendLine("bool windaot_activity_dispatch(Dn2CppObject* peer, int event) {");
+        sb.AppendLine("    Dn2CppTaskEntryScope scope;");
+        sb.AppendLine("    switch (event) {");
+        foreach (var callback in lifecycle)
+            sb.AppendLine($"    case {callback.Code}: {Override(launcher, callback).CppName}(({launcher.CppStructName}*)peer); return true;");
+        sb.AppendLine("    default: return false;");
+        sb.AppendLine("    }");
         sb.AppendLine("}");
     }
 }

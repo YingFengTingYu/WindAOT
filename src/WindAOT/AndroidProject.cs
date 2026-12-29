@@ -145,6 +145,10 @@ internal sealed class AndroidProject
                 json.WriteString("originalPackage", activity.PackageName);
                 json.WriteNumber("minSdk", activity.MinSdk);
                 json.WriteNumber("targetSdk", activity.TargetSdk);
+                json.WriteStartObject("lifecycle");
+                foreach (var callback in activity.Lifecycle)
+                    json.WriteNumber(callback.JavaName, callback.Code);
+                json.WriteEndObject();
                 json.WriteStartObject("layouts");
                 foreach (var (id, name) in activity.Layouts.OrderBy(p => p.Key))
                     json.WriteString($"0x{id:x8}", name);

@@ -44,6 +44,7 @@ internal sealed class ProjectFiles
         if (!files.ContainsKey("native/runtime/CMakeLists.txt") ||
             !files.ContainsKey("native/runtime/core/dn2cpp_core.h") ||
             !files.ContainsKey("native/runtime/core/dn2cpp_atomic_word.h") ||
+            !files.ContainsKey("native/runtime/core/platform/android/dn2cpp_android_jni.h") ||
             !files.ContainsKey("native/runtime/core/platform/posix/dn2cpp_posix_signals.h") ||
             !files.ContainsKey("native/runtime/core/platform/posix/dn2cpp_android_aligned.h") ||
             !files.ContainsKey("native/LICENSE") ||

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
+using AndroidActivityCallback = Dn2Cpp.AndroidActivityCallback;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 
@@ -13,7 +14,7 @@ internal sealed record AndroidActivityInput(
     string ResourceDirectory, string AssemblyPath, string AssemblyName, string TypeName,
     string JavaClass, string PackageName, Guid ModuleVersionId, int MinSdk, int TargetSdk,
     IReadOnlyDictionary<int, string> Layouts,
-    string[] FrameworkPaths, string? Abi)
+    string[] FrameworkPaths, string? Abi, AndroidActivityCallback[] Lifecycle)
 {
     // Use this checked document for packaging without reopening the input.
     internal required XElement Manifest { get; init; }
@@ -130,9 +131,20 @@ internal sealed record AndroidActivityInput(
         var ctor = type.Methods.SingleOrDefault(m => m.IsConstructor && !m.IsStatic && !m.HasParameters
             && m.HasThis && !m.ExplicitThis && m.ReturnType.MetadataType == MetadataType.Void);
         var callback = type.Methods.SingleOrDefault(m => m.Name == "OnCreate" && IsCallback(m));
+        var lifecycle = new Dictionary<AndroidActivityCallback, MethodDefinition>();
+        foreach (var entry in AndroidActivityCallback.Supported)
+        {
+            var method = type.Methods.SingleOrDefault(m => m.Name == entry.ManagedName && m.IsVirtual && !m.HasParameters);
+            if (method == null) continue;
+            Check(method.HasThis && !method.ExplicitThis && method.IsFamily && !method.IsNewSlot && !method.HasOverrides
+                && !method.HasGenericParameters && method.ReturnType.MetadataType == MetadataType.Void
+                && !method.IsAbstract && !method.IsStatic && method.HasBody,
+                $"invalid lifecycle override {entry.ManagedName}");
+            lifecycle.Add(entry, method);
+        }
         if (ctor == null || !ctor.IsPublic || callback == null || !callback.IsVirtual || callback.IsNewSlot
             || !callback.IsFamily || callback.HasOverrides || type.Methods.Any(m => m != ctor && m != callback &&
-                (m.IsConstructor || m.IsVirtual || m.IsPInvokeImpl || m.IsInternalCall)))
+                !lifecycle.ContainsValue(m) && (m.IsConstructor || m.IsVirtual || m.IsPInvokeImpl || m.IsInternalCall)))
             throw Error("expected a public .ctor() and a single managed OnCreate(Bundle) override");
 
         string[] files = new[] { Platform, "Java.Interop", "Mono.Android.Runtime", Designer }
@@ -156,7 +168,8 @@ internal sealed record AndroidActivityInput(
         Reference(platform, runtime);
         Reference(runtime, interop);
         Check(interop.Assembly.Name.Version.Major == 11, "expected .NET 11 Java.Interop");
-        CheckMappings(root, java, owners[0], type, platform);
+        var entries = lifecycle.Keys.OrderBy(x => x.Code).ToArray();
+        CheckMappings(root, java, owners[0], type, platform, entries);
 
         string res = FileAt(root, "resources", "res");
         var resources = ReadResources(FileAt(root, "bindings", "R.txt"), res, designer);
@@ -174,9 +187,9 @@ internal sealed record AndroidActivityInput(
 
         var layouts = resources.Where(x => x.Key.StartsWith("layout/", StringComparison.Ordinal))
             .ToDictionary(x => x.Value, x => x.Key["layout/".Length..]);
-        new PeerFlow(module, layouts).CheckRoots(ctor, callback);
+        new PeerFlow(module, layouts).CheckRoots(ctor, callback, lifecycle.Values);
         return new(res, path, assembly, typeName, java, package, module.Mvid,
-            min, target, layouts, files, machine) { Manifest = doc };
+            min, target, layouts, files, machine, entries) { Manifest = doc };
     }
 
     private static ModuleDefinition Load(string file, string name)
@@ -221,7 +234,7 @@ internal sealed record AndroidActivityInput(
         IsAndroid(m.Parameters[0].ParameterType, Bundle);
 
     private static void CheckMappings(string root, string java, string managed, TypeDefinition type,
-        ModuleDefinition platform)
+        ModuleDefinition platform, AndroidActivityCallback[] lifecycle)
     {
         string assembly = type.Module.Assembly.Name.Name;
         var map = ReadXml(FileAt(root, "bindings", assembly + ".typemap.xml"));
@@ -251,7 +264,16 @@ internal sealed record AndroidActivityInput(
             "Java wrapper disagrees with the Activity base or type");
         Children(wrapper, "constructors", "methods");
         var ctor = Only(Only(wrapper, "constructors"), "constructor");
-        var callback = Only(Only(wrapper, "methods"), "method");
+        var methods = Only(wrapper, "methods");
+        Children(methods, "method");
+        Check(methods.Elements().Count() == lifecycle.Length + 1, "lifecycle wrapper count mismatch");
+        XElement GetWrapper(string name)
+        {
+            var matches = methods.Elements().Where(m => Attr(m, "name") == name).ToArray();
+            Check(matches.Length == 1, $"missing or duplicate lifecycle wrapper {name}");
+            return matches[0];
+        }
+        var callback = GetWrapper("onCreate");
         Check(!ctor.HasElements && !callback.HasElements && Attr(ctor, "name") == Attr(wrapper, "name")
             && Attr(ctor, "retval") == "void" && Attr(callback, "retval") == "void"
             && Attr(ctor, "jni_signature") == "()V" && Attr(ctor, "method") == "n_.ctor:()V:"
@@ -280,6 +302,17 @@ internal sealed record AndroidActivityInput(
                 && m.HasBody && m.ReturnType.FullName == "System.Delegate")
             && Attr(callback, "method") == $"n_onCreate:(Landroid/os/Bundle;)V:{handler}",
             "SDK Activity binding or callback registration mismatch");
+        foreach (var entry in lifecycle)
+        {
+            var element = GetWrapper(entry.JavaName);
+            Check(!element.HasElements && Attr(element, "retval") == "void" &&
+                Attr(element, "jni_signature") == "()V" && Attr(element, "is_dynamically_registered") == "True" &&
+                Binding(entry.ManagedName, null) is [var name, "()V", var method] && name == entry.JavaName &&
+                method.Length > 0 && activity.Methods.Any(m => m.Name == method && m.IsStatic && !m.HasParameters
+                    && m.HasBody && m.ReturnType.FullName == "System.Delegate") &&
+                Attr(element, "method") == $"n_{entry.JavaName}:()V:{method}",
+                $"SDK lifecycle binding mismatch for {entry.ManagedName}");
+        }
     }
 
     private static Dictionary<string, int> ReadResources(string symbols, string res, ModuleDefinition designer)
@@ -428,10 +461,11 @@ internal sealed record AndroidActivityInput(
         private readonly Dictionary<MethodDefinition, int> summaries = [];
         private readonly HashSet<MethodDefinition> active = [];
 
-        internal void CheckRoots(MethodDefinition ctor, MethodDefinition callback)
+        internal void CheckRoots(MethodDefinition ctor, MethodDefinition callback, IEnumerable<MethodDefinition> lifecycle)
         {
             Analyze(ctor);
             Analyze(callback);
+            foreach (var method in lifecycle) Analyze(method);
         }
 
         private static int Join(int a, int b)
@@ -564,6 +598,17 @@ internal sealed record AndroidActivityInput(
                         break;
                     }
                     case Code.Ldnull: stack.Add(Null); break;
+                    case Code.Ldfld: case Code.Stfld:
+                    {
+                        // Keep scalar state on the actual managed peer, but never
+                        // let a borrowed reference or an unproven layout escape.
+                        Check(!helper && ins.Operand is FieldDefinition field && !field.IsStatic &&
+                            field.DeclaringType == method.DeclaringType && IsInteger(field.FieldType), problem);
+                        if (code == Code.Stfld) state.Number();
+                        Check(state.Pop() == Receiver, problem);
+                        if (code == Code.Ldfld) stack.Add(Integer);
+                        break;
+                    }
                     case Code.Ldc_I4:
                         int value = (int)ins.Operand;
                         stack.Add(layouts.ContainsKey(value) ? Layout : Integer);
@@ -622,9 +667,8 @@ internal sealed record AndroidActivityInput(
                             called.ReturnType.MetadataType == MetadataType.Void, problem);
                         if (!state.BaseCalled)
                         {
-                            Check(code == Code.Call && (constructor
-                                ? called.Name == ".ctor" && !called.HasParameters
-                                : called.Name == "OnCreate" && IsCallback(called) && state.Pop() == SavedState)
+                            Check(code == Code.Call && called.Name == method.Name && (method.Name == "OnCreate"
+                                ? IsCallback(called) && state.Pop() == SavedState : !called.HasParameters)
                                 && state.Pop() == Receiver, $"expected original base callback in {problem}");
                             state.BaseCalled = true;
                         }
@@ -641,7 +685,7 @@ internal sealed record AndroidActivityInput(
                     }
                     case Code.Ret:
                         int tagValue = returns ? state.Number() : Integer;
-                        Check(stack.Count == 0 && (helper || state.BaseCalled && (constructor || state.ViewAssigned)),
+                        Check(stack.Count == 0 && (helper || state.BaseCalled && (method.Name != "OnCreate" || state.ViewAssigned)),
                             $"missing base call or layout in {problem}");
                         result = result is int current ? Join(current, tagValue) : tagValue;
                         continue;

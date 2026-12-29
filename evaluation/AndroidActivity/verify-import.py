@@ -38,17 +38,30 @@ Variant("binding-version", (m, _, _) =>
 Variant("designer-version", (m, _, _) =>
     m.AssemblyReferences.Single(a => a.Name == "_Microsoft.Android.Resource.Designer").Version = new Version(77, 0, 0, 0));
 Variant("hidden-oncreate", (_, _, method) => method.IsNewSlot = true);
-Variant("onpause", (m, type, _) => {
+foreach (var name in new[] { "onpause", "wrong-base", "twice" })
+Variant(name, (m, type, _) => {
     var pause = new MethodDefinition("OnPause", MethodAttributes.Family | MethodAttributes.Virtual |
         MethodAttributes.HideBySig, m.TypeSystem.Void);
     type.Methods.Add(pause);
     var il = pause.Body.GetILProcessor();
-    il.Emit(OpCodes.Ldarg_0);
-    il.Emit(OpCodes.Call, new MethodReference(pause.Name, pause.ReturnType, type.BaseType) { HasThis = true });
+    for (int i = 0; i < (name == "twice" ? 2 : 1); i++) {
+        il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Call, new MethodReference(name == "wrong-base" ? "OnStop" : pause.Name,
+            pause.ReturnType, type.BaseType) { HasThis = true });
+    }
     il.Emit(OpCodes.Ret);
 });
 Variant("null-bundle", (_, _, method) =>
     method.Body.Instructions.Single(i => i.OpCode == OpCodes.Ldarg_1).OpCode = OpCodes.Ldnull);
+Variant("store-bundle", (_, type, method) => {
+    var field = new FieldDefinition("State", FieldAttributes.Private, method.Parameters[0].ParameterType);
+    type.Fields.Add(field);
+    var il = method.Body.GetILProcessor();
+    var first = method.Body.Instructions.First();
+    il.InsertBefore(first, il.Create(OpCodes.Ldarg_0));
+    il.InsertBefore(first, il.Create(OpCodes.Ldarg_1));
+    il.InsertBefore(first, il.Create(OpCodes.Stfld, field));
+});
 Variant("unknown-layout", (_, _, method) => {
     var id = method.Body.Instructions.Single(i => i.Operand is MethodReference { Name: "SetContentView" }).Previous;
     if (id.OpCode != OpCodes.Ldc_I4) throw new InvalidDataException("Expected a literal layout ID.");
@@ -123,7 +136,7 @@ class Suite:
         self.output = output
         self.count = 0
 
-    def check(self, root, name, abi="x86_64", *, reject=None, flags=(), helper=None):
+    def check(self, root, name, abi="x86_64", *, reject=None, flags=(), methods_required=()):
         report = self.output / name
         cmd = self.command + ["--android-activity", str(root), "--abi", abi, "--check", "--jobs", "1", *flags]
         if not reject:
@@ -149,9 +162,7 @@ class Suite:
             with (report / "s0-bodies.tsv").open(encoding="utf-8-sig", newline="") as src:
                 methods = {r["method"] for r in csv.DictReader(src, delimiter="\t")
                            if r["assembly"] == assembly and r["type"] == activity and r["hasIL"] == "1"}
-            expected = {".ctor", "OnCreate"}
-            if helper:
-                expected.add(helper)
+            expected = {".ctor", "OnCreate", *methods_required}
             if not expected <= methods:
                 raise RuntimeError(f"{name}: missing IL bodies {expected - methods}")
         self.count += 1
@@ -218,7 +229,7 @@ class Suite:
         ):
             self.xml(root, name, path, node, lambda n: n.set(key, value), reason)
         self.xml(root, "extra-callback", jlo, "jcw-types/type/methods",
-                 lambda n: ET.SubElement(n, "method", {"name": "onPause"}), "expected exactly one method")
+                 lambda n: ET.SubElement(n, "method", {"name": "onPause"}), "lifecycle wrapper count mismatch")
 
         symbols = root / "bindings/R.txt"
         original = symbols.read_bytes()
@@ -236,13 +247,26 @@ class Suite:
             ("binding-version", "assembly reference mismatch"),
             ("designer-version", "assembly reference mismatch"),
             ("hidden-oncreate", "single managed OnCreate(Bundle) override"),
-            ("onpause", "single managed OnCreate(Bundle) override"),
+            ("onpause", "lifecycle wrapper count mismatch"),
+            ("store-bundle", "(stfld)"),
             ("null-bundle", "expected original base callback"),
             ("unknown-layout", "unproven layout or receiver"),
             ("escape-bundle", "(stsfld)"),
             ("escape-activity", "(stsfld)"),
         ):
             self.changed(root, name, app, (work / (name + ".dll")).read_bytes(), reason)
+
+        # A single registered override should not pull in unregistered events.
+        doc = ET.parse(root / jlo)
+        ET.SubElement(doc.find("jcw-types/type/methods"), "method", name="onPause", retval="void",
+                      method="n_onPause:()V:GetOnPauseHandler", jni_signature="()V", is_dynamically_registered="True")
+        doc.write(root / jlo)
+        for name, reason in (("wrong-base", "expected original base callback"), ("twice", "unsupported Android call")):
+            self.changed(root, name, app, (work / (name + ".dll")).read_bytes(), reason)
+        app.write_bytes((work / "onpause.dll").read_bytes())
+        self.check(root, "one-override", methods_required=("OnPause",))
+        self.xml(root, "wrong-registration", jlo, "jcw-types/type/methods/method[@name='onPause']",
+                 lambda n: n.set("method", "n_onPause:()V:GetOnStopHandler"), "SDK lifecycle binding mismatch")
 
 
 def main():
@@ -253,11 +277,12 @@ def main():
     parser.add_argument("--cecil", type=Path, help="Mono.Cecil.dll for the test fixture writer")
     parser.add_argument("--anycpu", type=Path, help="optional AnyCPU template capture for all four ABIs")
     parser.add_argument("--two-layout", type=Path, help="optional two-layout capture using a static Choose helper")
+    parser.add_argument("--lifecycle", type=Path, help="optional LifecycleProbe SDK capture")
     args = parser.parse_args()
     tool = Path(shutil.which(args.windaot) or args.windaot).resolve(strict=True)
     cecil = (args.cecil or tool.with_name("Mono.Cecil.dll")).resolve(strict=True)
     output = args.output.resolve()
-    for source in (args.template, args.anycpu, args.two_layout):
+    for source in (args.template, args.anycpu, args.two_layout, args.lifecycle):
         if source and output.is_relative_to(source.resolve(strict=True)):
             parser.error("choose an output outside the SDK captures")
     output.mkdir(parents=True)
@@ -268,7 +293,13 @@ def main():
         with tempfile.TemporaryDirectory(dir=output) as tmp:
             root = Path(tmp) / "two-layout"
             stage(args.two_layout.resolve(), root)
-            suite.check(root, "two-layout", helper="Choose")
+            suite.check(root, "two-layout", methods_required=("Choose",))
+    if args.lifecycle:
+        with tempfile.TemporaryDirectory(dir=output) as tmp:
+            root = Path(tmp) / "lifecycle"
+            stage(args.lifecycle.resolve(), root)
+            suite.check(root, "lifecycle", methods_required=(
+                "OnStart", "OnResume", "OnPause", "OnStop", "OnRestart", "OnDestroy"))
     if args.anycpu:
         with tempfile.TemporaryDirectory(dir=output) as tmp:
             root = Path(tmp) / "anycpu"

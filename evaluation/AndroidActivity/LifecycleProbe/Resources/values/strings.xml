@@ -1,0 +1,8 @@
+<resources>
+    <string name="title">Lifecycle probe</string>
+    <string name="starting">starting</string>
+    <string name="created">created</string>
+    <string name="restored">restored</string>
+    <string name="restarted">restarted</string>
+    <string name="error">error</string>
+</resources>

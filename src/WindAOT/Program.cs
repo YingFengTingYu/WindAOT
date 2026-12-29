@@ -147,7 +147,7 @@ internal static class Program
             Console.SetError(new ExportLog(stderr, job.OutDir, scratch, display));
             if (options.Activity is { } sdk)
                 return TranspileDriver.RunAndroidActivity(AndroidActivityBindings.Prepare(sdk, job, scratch),
-                    sdk.AssemblyName, sdk.TypeName, out runtimePackVersion);
+                    sdk.AssemblyName, sdk.TypeName, sdk.Lifecycle, out runtimePackVersion);
             return TranspileDriver.RunConsole(job, out runtimePackVersion);
         }
         finally

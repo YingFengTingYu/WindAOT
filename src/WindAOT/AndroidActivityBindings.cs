@@ -68,6 +68,8 @@ internal static class AndroidActivityBindings
         }
         Declare(".ctor", null);
         Declare("OnCreate", bundle);
+        foreach (var callback in app.Lifecycle)
+            Declare(callback.ManagedName, null);
         Declare("SetContentView", target.TypeSystem.Int32);
         string Write(AssemblyDefinition definition)
         {

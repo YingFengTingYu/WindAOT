@@ -8,10 +8,11 @@ public final class @ACTIVITY@ extends android.app.Activity {
         org.windaot.host.ActivityBridge.create(this, state);
     }
 
+@LIFECYCLE@    @android.annotation.SuppressLint("MissingSuperCall")
     @Override
     protected void onDestroy() {
         try {
-            super.onDestroy();
+            @DESTROY@
         } finally {
             org.windaot.host.ActivityBridge.destroy(this);
         }
