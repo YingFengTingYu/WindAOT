@@ -44,7 +44,14 @@ internal static partial class UnsafeAccessorBinding
         bool isStatic = kind == UnsafeAccessorKind.StaticMethod;
         bool field = kind == UnsafeAccessorKind.Field;
         if (!constructor && name is ".ctor" or ".cctor") return null;
-        string? marker = null;
+        // Parameter metadata uses slot 0 for the return (the constructed type
+        // for a .ctor). Other slots are independent, including the receiver.
+        var sig = reader.GetBlobReader(method.Signature);
+        if (sig.ReadByte() != 0) return null;
+        int parameterCount = sig.ReadCompressedInteger();
+        int count = parameterCount - (constructor ? 0 : 1);
+        if (count < 0 || count > sig.RemainingBytes || (field && count != 0)) return null;
+        Dictionary<int, TypeName>? markers = null;
         foreach (var handle in method.GetParameters())
         {
             var p = reader.GetParameter(handle);
@@ -52,25 +59,24 @@ internal static partial class UnsafeAccessorBinding
             {
                 var attr = reader.GetCustomAttribute(ca);
                 if (!isAttribute(attr, "UnsafeAccessorTypeAttribute")) continue;
-                if (p.SequenceNumber != 1 || marker != null || constructor) return null;
+                // A marked byref return is not a supported replacement.
+                if (p.SequenceNumber > parameterCount || (field && p.SequenceNumber == 0)) return null;
                 // The existing enum-field path verifies custom modifiers as well.
                 if (field && !FieldEnum(reader.GetBlobReader(method.Signature)).IsNil) return null;
                 var data = reader.GetBlobReader(attr.Value);
                 if (data.ReadUInt16() != 1) return null;
-                marker = data.ReadSerializedString();
-                if (string.IsNullOrEmpty(marker) || data.ReadUInt16() != 0 || data.RemainingBytes != 0) return null;
+                if (data.ReadSerializedString() is not { } text || data.ReadUInt16() != 0 || data.RemainingBytes != 0
+                    || !TypeName.TryParse(text, out var parsed) || !(markers ??= []).TryAdd(p.SequenceNumber, parsed))
+                    return null;
             }
         }
-        var sig = reader.GetBlobReader(method.Signature);
-        if (sig.ReadByte() != 0) return null;
-        int count = sig.ReadCompressedInteger() - (constructor ? 0 : 1);
-        if (count < 0 || count > sig.RemainingBytes || (field && count != 0)) return null;
         if (field && sig.ReadByte() != (byte)SignatureTypeCode.ByReference) return null;
 
         var identities = new Dictionary<(TModule, TypeDefinitionHandle), int>();
         var returnSig = sig;
         var ownerSig = sig;
-        string? result = constructor ? ((byte)SignatureTypeCode.Void).ToString() : TypeKey(source, ref sig);
+        var marker = markers?.GetValueOrDefault(constructor ? 0 : 1);
+        string? result = constructor ? ((byte)SignatureTypeCode.Void).ToString() : DeclarationKey(ref sig, 0, false);
         if (result == null) return null;
         if (!constructor) ownerSig = sig;
         var code = (SignatureTypeCode)ownerSig.ReadByte();
@@ -85,10 +91,8 @@ internal static partial class UnsafeAccessorBinding
         (TModule Module, TypeDefinitionHandle Type)? type;
         if (marker != null)
         {
-            if (code != SignatureTypeCode.Object) return null;
-            int comma = marker.IndexOf(',');
-            type = comma < 0 ? findOwner(null, marker.TrimStart())
-                : findOwner(marker[(comma + 1)..].Trim(), marker[..comma].TrimStart());
+            if (code != SignatureTypeCode.Object || !marker.IsSimple) return null;
+            type = findOwner(marker.AssemblyName?.FullName, marker.FullName);
         }
         else if (code == SignatureTypeCode.Object && !constructor)
             type = findOwner("System.Private.CoreLib", "System.Object");
@@ -131,8 +135,9 @@ internal static partial class UnsafeAccessorBinding
             if (constructor && (winner.Attributes & (MethodAttributes.SpecialName | MethodAttributes.RTSpecialName))
                 != (MethodAttributes.SpecialName | MethodAttributes.RTSpecialName)) return null;
             if (winner.RelativeVirtualAddress == 0 ||
-                (winner.Attributes & (MethodAttributes.Static | MethodAttributes.Abstract | MethodAttributes.PinvokeImpl |
-                    MethodAttributes.Virtual)) != (isStatic ? MethodAttributes.Static : 0) ||
+                (winner.Attributes & (MethodAttributes.Static | MethodAttributes.Abstract | MethodAttributes.PinvokeImpl)) !=
+                    (isStatic ? MethodAttributes.Static : 0) ||
+                ((isStatic || constructor) && (winner.Attributes & MethodAttributes.Virtual) != 0) ||
                 (winner.ImplAttributes & (MethodImplAttributes.CodeTypeMask | MethodImplAttributes.ManagedMask |
                     MethodImplAttributes.InternalCall)) != MethodImplAttributes.IL) return null;
             found = selected;
@@ -143,13 +148,13 @@ internal static partial class UnsafeAccessorBinding
         {
             ambiguous = false;
             var ret = returnSig;
-            var expectedReturn = precise && !constructor ? TypeKey(source, ref ret, true) : result;
+            var expectedReturn = precise && !constructor ? DeclarationKey(ref ret, 0, true) : result;
             if (expectedReturn == null) return default;
             var parameters = ownerSig;
             var args = new string[count];
             for (int i = 0; i < count; ++i)
             {
-                if (TypeKey(source, ref parameters, precise) is not { } arg) return default;
+                if (DeclarationKey(ref parameters, i + (constructor ? 1 : 2), precise) is not { } arg) return default;
                 args[i] = arg;
             }
             if (parameters.RemainingBytes != 0) return default;
@@ -172,6 +177,47 @@ internal static partial class UnsafeAccessorBinding
                 match = token;
             }
             return match;
+        }
+
+        string? DeclarationKey(ref BlobReader blob, int index, bool precise)
+        {
+            if (markers == null || !markers.TryGetValue(index, out var replacement))
+                return TypeKey(source, ref blob, precise);
+            // Only replace an object slot with a reference. A mismatched
+            // marker must not fall back to the physical object overload.
+            if (blob.ReadByte() != (byte)SignatureTypeCode.Object) return null;
+            return MarkerKey(replacement, 0);
+        }
+
+        // Use the same scoped definitions and signature keys as the target
+        // method. Resolve each generic argument in its own assembly scope.
+        string? MarkerKey(TypeName name, int depth)
+        {
+            if (depth > 32) return null;
+            if (name.IsSZArray)
+                return MarkerKey(name.GetElementType(), depth + 1) is { } item
+                    ? $"{(byte)SignatureTypeCode.SZArray}({item})" : null;
+            if (!name.IsSimple && !name.IsConstructedGenericType) return null;
+            string fullName = name.IsConstructedGenericType ? name.GetGenericTypeDefinition().FullName : name.FullName;
+            if (findOwner(name.AssemblyName?.FullName, fullName) is not { } named) return null;
+            var rr = read(named.Module);
+            var args = name.IsConstructedGenericType ? name.GetGenericArguments() : [];
+            if (rr.GetTypeDefinition(named.Type).GetGenericParameters().Count != args.Length) return null;
+            bool reference = shape(named.Module, named.Type) == TypeShape.Reference;
+            if (depth == 0 && !reference) return null;
+            if (rr.StringComparer.Equals(rr.GetAssemblyDefinition().Name, "System.Private.CoreLib")
+                && CoreIntrinsicTypeMaps.WellKnownPrimitiveCode(fullName) is { } primitive)
+                return ((byte)primitive).ToString();
+            var tag = reference ? SignatureTypeKind.Class : SignatureTypeKind.ValueType;
+            string key = $"{(byte)tag}:{Identity(named)}";
+            if (args.Length == 0) return key;
+            var parameters = new string[args.Length];
+            for (int i = 0; i < args.Length; ++i)
+            {
+                if (MarkerKey(args[i], depth + 1) is not { } arg) return null;
+                parameters[i] = arg;
+            }
+            return key + "<" + string.Join(",", parameters) + ">";
         }
 
         int Identity((TModule Module, TypeDefinitionHandle Type) named)

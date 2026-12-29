@@ -1979,16 +1979,37 @@ internal sealed partial class MethodCompiler : IEvalStack
     {
         if (_c.UnsafeAccessorTargets.TryGetValue(_method, out var accessor))
         {
+            // UnsafeAccessorType changes the member signature, not the stub
+            // ABI. Check replaced object slots in IL argument order before
+            // newobj/callvirt (including its null check) or ldflda.
+            void CheckArgument(int index, TypeDesc targetType)
+            {
+                var arg = _stack[index];
+                if (arg.StaticType?.IsObject != true || targetType.IsObject) return;
+                string ti = CastTargetTypeInfoExpr(targetType)
+                    ?? throw UnresolvedRuntimeType("UnsafeAccessorType", targetType, 0);
+                string cpp = CppTypes.Of(targetType);
+                string temp = NewTemp(cpp);
+                Emit($"{temp} = ({cpp}){TypeTest("castclass", targetType, arg.Expr, ti)};");
+                _stack[index] = new StackEntry(temp, StackKind.Ref, cpp, StaticType: targetType);
+            }
+
             if (accessor.Field is { } field)
                 return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
                 {
+                    CheckArgument(0, TypeDesc.MakeClass(field.DeclaringClass));
                     EmitLayoutFieldAddress(field.DeclaringClass, field);
                     return true;
                 }, "UnsafeAccessor instance field");
             var target = accessor.Method!;
             return SynthesizeWrapperBody(ReceiverCppType(_method.DeclaringClass), () =>
             {
-                if (target.Name == ".ctor")
+                bool constructor = target.Name == ".ctor";
+                if (!constructor && !target.IsStatic) CheckArgument(0, TypeDesc.MakeClass(target.DeclaringClass));
+                var parameters = target.Signature.ParameterTypes;
+                for (int i = 0; i < parameters.Length; i++)
+                    CheckArgument(i + (constructor ? 0 : 1), parameters[i]);
+                if (constructor)
                 {
                     if (CoreIntrinsics.IsDateTimeManagedBody(target))
                         EmitDateTimeManagedConstructor(target);

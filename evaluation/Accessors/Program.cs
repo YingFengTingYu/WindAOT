@@ -157,6 +157,7 @@ internal static class Program
     private static void Main()
     {
         InitAccessors.Run();
+        NamedAccessors.Run();
         ValueFields();
         var model = Make(41);
         Console.WriteLine(MakeItem(1234567890123).Value);

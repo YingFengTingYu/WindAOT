@@ -39,6 +39,7 @@ internal sealed partial class Compilation
                 else ReachAllocatedType(owner);
             }
             if (callee.IsStatic) ReachCctor(owner);
+            else if (callee.IsVirtual) ReachUsedVirtual(callee);
             UnsafeAccessorTargets.Add(accessor, (callee, null));
             if (ResolveCallTarget(callee.Module, callee.Handle, callee.Context) is { } body)
             {
@@ -53,15 +54,26 @@ internal sealed partial class Compilation
     private (Module Module, EntityHandle Member)? BindUnsafeAccessor(MethodInfo accessor) =>
         accessor.Rva == 0 && accessor.IsStatic && accessor.PInvoke is null && !accessor.Handle.IsNil
             ? UnsafeAccessorBinding.Bind(accessor.Module, accessor.Handle, static module => module.Reader, ResolveAccessorType,
-                (module, type) => EnsureShape(GetClass(module, type)) switch
-                {
-                    { IsEnum: true } => UnsafeAccessorBinding.TypeShape.Enum,
-                    { IsValueType: true } => UnsafeAccessorBinding.TypeShape.Value,
-                    _ => UnsafeAccessorBinding.TypeShape.Reference,
-                },
+                UnsafeAccessorShape,
                 (assembly, name) => AssemblyTypeResolver.ResolveNamed(accessor.Module, assembly, name, AccessorTypeCandidates),
                 (assembly, ns, name, definition) => AssemblyTypeResolver.ForwardsTo(assembly, ns, name, definition))
             : null;
+
+    private UnsafeAccessorBinding.TypeShape UnsafeAccessorShape(Module module, TypeDefinitionHandle type)
+    {
+        // A closed marker such as Task<T> names an open definition that
+        // has no ClassInfo. Only the constructed type gets one.
+        var definition = module.Reader.GetTypeDefinition(type);
+        if (definition.GetGenericParameters().Count != 0)
+            return IsValueTypeDef(module.Reader, definition)
+                ? UnsafeAccessorBinding.TypeShape.Value : UnsafeAccessorBinding.TypeShape.Reference;
+        return EnsureShape(GetClass(module, type)) switch
+        {
+            { IsEnum: true } => UnsafeAccessorBinding.TypeShape.Enum,
+            { IsValueType: true } => UnsafeAccessorBinding.TypeShape.Value,
+            _ => UnsafeAccessorBinding.TypeShape.Reference,
+        };
+    }
 
     private void ValidateUnsafeAccessorReference(Module caller, MemberReference reference, MethodInfo method, MethodSignature<TypeDesc> decoded)
     {

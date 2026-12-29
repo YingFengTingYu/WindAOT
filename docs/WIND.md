@@ -92,7 +92,7 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 ./evaluation/PackWind.ps1 -Tool artifacts/self/native/windaot.exe -Out artifacts/dist-native
 ```
 
-### Windows 套接字和 ASP.NET Core 回归
+### 套接字和 ASP.NET Core 回归
 
 Windows 目标保留 `System.Net.Sockets` 和 `System.Net.NameResolution` 的框架 IL。系统调用走 Winsock，重叠 I/O 复用现有的 Windows 完成回调。异步解析返回尚未完成的任务时，调度器会跟踪该任务直到它结束。应用的 `HttpClient` 传输仍走 DnHttp。
 
@@ -105,6 +105,8 @@ python -B evaluation/check_web_template.py --tool artifacts/managed/windaot.dll 
 ```
 
 脚本核对 ILC 选用的入口 DLL 和 ASP.NET Core 依赖，分别运行 CoreCLR、NativeAOT、WindAOT。每个进程只监听 `127.0.0.1` 上由系统分配的临时端口。脚本通过两条持久连接发送共 14 个 GET 请求，检查路由、JSON、400 和 404 响应及正常退出。同一天启动的三端还会比较响应正文的哈希。使用 `--baseline-only` 代替 `--tool` 可以仅验证两个官方运行方式。
+
+Linux x64 可用 `python3 -B evaluation/check_web_template.py --tool artifacts/managed/windaot.dll --out artifacts/web-linux --jobs 2`。即使只监听 HTTP，Kestrel 的可达代码也会引用完整的 OpenSSL 平台接口。脚本根据官方 ILC 响应文件定位同一运行时包中 CoreLib 旁的静态库，并把它的哈希写入结果。
 
 ### Linux x64 发布和验证
 
@@ -483,6 +485,8 @@ Windows 文件流会保留 `useAsync` 和 `FileOptions.Asynchronous`。使用重
 ### 插值字符串和字段引用
 
 `DefaultInterpolatedStringHandler` 使用 CoreLib 的字段布局和方法体。`string.Create` 的两个处理器重载也使用原始 IL。传入的栈缓冲区、扩容时租借的数组和当前写入位置由同一份处理器状态管理。`UnsafeAccessor` 对结构体实例字段要求按引用传入接收者，并校验字段类型。`Accessors` 覆盖字段别名、缓冲区扩容、数组归还、自定义格式化和普通插值混用。
+
+`UnsafeAccessorType` 可在构造函数返回值、方法返回值、接收者和其他 `object` 参数上分别指定引用类型。ILDiet 和生成器按替换后的签名选择成员，调用时按参数顺序检查转换，实例方法保留虚分派。回归见 [NamedAccessors.cs](../evaluation/Accessors/NamedAccessors.cs)。按名称替换值类型、按引用传递的参数和按引用返回值仍不支持。
 
 ILDiet 和转译器共用 [`UnsafeAccessor` 方法签名匹配规则](https://learn.microsoft.com/en-us/dotnet/api/system.runtime.compilerservices.unsafeaccessorattribute?view=net-11.0#remarks)。对受支持的方法，先按返回值和参数类型匹配，出现多个候选时再精确比较 `modreq` 与 `modopt`。这使源生成的访问器能定位带 `IsExternalInit` 修饰符的 [`init` 属性](../evaluation/Accessors/InitAccessors.cs)。无法唯一确定可执行目标时，当前工具在编译期报告不支持，尚未模拟运行时的 `AmbiguousMatchException`。
 

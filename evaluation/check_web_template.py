@@ -99,14 +99,24 @@ def export(options, version, app, web, assemblies, content):
             and "Microsoft.AspNetCore.Server.Kestrel.Core" in emitted
             and all(assemblies.get(n) == h for n, h in emitted.items()), "Unexpected application or dependency")
     flags = ["-DCMAKE_BUILD_TYPE=Release"]
+    pal = None
     if not WINDOWS:
-        flags.extend(["-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"])
+        # Kestrel brings in the full cryptography surface even for a plain HTTP
+        # endpoint. Pick the archive next to the exact CoreLib selected by ILC.
+        rsp = (app.parent / "ilc.rsp").read_text(encoding="utf-8-sig").splitlines()
+        corelib, = [Path(line[3:].strip('"')).resolve(strict=True) for line in rsp
+                    if line.startswith("-r:") and line.rstrip('"').endswith("/System.Private.CoreLib.dll")]
+        pal = corelib.with_name("libSystem.Security.Cryptography.Native.OpenSsl.a")
+        require(corelib.parent.parent.name == RID and pal.is_file(), f"Missing {RID} NativeAOT PAL at {pal}")
+        flags.extend(["-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors",
+                      f"-DDN2CPP_OPENSSL_PAL:FILEPATH={pal}"])
     if options.runtime_export:
         flags.append(f"-DDN2CPP_RUNTIME_EXPORT={options.runtime_export.resolve(strict=True)}")
     run(out, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags])
     run(out, "compile", ["cmake", "--build", build, "--target", "app", "--parallel", str(options.jobs)], timeout=1800)
     require(all(digest(build / "bin" / n) == h for n, h in content.items()), "Built content differs")
     return {"version": manifest["version"], "tool": digest(tool), "references": emitted,
+            **({"opensslPal": digest(pal)} if pal else {}),
             "manifest": digest(project / "SHA256SUMS")}
 
 
