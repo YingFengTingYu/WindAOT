@@ -99,7 +99,7 @@ internal sealed partial class AssemblyDiet
                 yield return type;
             yield break;
         }
-        var parsed = ReflectionTypeName.Parse(reference.TypeName!);
+        var parsed = ReflectionTypeName.Parse(reference.TypeName!)?.GetTypeDefinition();
         if (parsed is null)
             yield break;
         var result = new SummaryValue();

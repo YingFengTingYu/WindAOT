@@ -67,4 +67,20 @@ internal sealed class ReflectionTypeName
         TopLevelName = TypeName.Unescape(parsed.FullName);
         DefinitionName = NestedNames.Length == 0 ? TopLevelName : TopLevelName + "+" + string.Join('+', NestedNames);
     }
+
+    // DynamicDependency resolves the definition of the innermost element
+    // (ILC Linkerify, ILLink Resolve). Keep the parsed scope and name segments
+    // so escaped delimiters and nested types never need a text round trip.
+    public ReflectionTypeName GetTypeDefinition() =>
+        Modifiers.Length == 0 && GenericArguments.Length == 0 ? this : new(this);
+
+    private ReflectionTypeName(ReflectionTypeName source)
+    {
+        AssemblySimpleName = source.AssemblySimpleName;
+        TopLevelName = source.TopLevelName;
+        NestedNames = source.NestedNames;
+        DefinitionName = source.DefinitionName;
+        Modifiers = [];
+        GenericArguments = [];
+    }
 }

@@ -330,6 +330,11 @@ foreach ($mode in 'trimmed','untrimmed') {
         $bodies -match '^(Overwritten|Escaped|Opaque|Dead|VirtualOnly)\.Read$' -or 'Recursive.Unused' -in $bodies) {
         throw "Incorrect reflection parameter flow in $mode"
     }
+    if (@($bodies -eq 'Jagged.Read').Count -ne 1 -or 'Grid.Read' -notin $bodies -or
+        'Grid.Unused' -in $bodies -or 'Cell_String.Inspect' -notin $bodies -or
+        'Cell_Object.Inspect' -notin $bodies -or 'Cell_Int32.Inspect' -in $bodies) {
+        throw "Incorrect DynamicDependency element or generic definition in $mode"
+    }
     $warnings = @(Get-Content -LiteralPath "$report/reflection-unrecognized.tsv" |
         Where-Object { $_ -match '^Execution\tReflectionFlows\t' })
     if (!($warnings -match 'Program::Read\(System\.Type\).*DynamicallyAccessedMembers\(PublicMethods\)') -or

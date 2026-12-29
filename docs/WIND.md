@@ -441,6 +441,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 带有该标注的 `string` 也可以传递类型名。编译器按实际参数位置、字段、属性和返回值上的标注解析已知字符串。外层类型和各级泛型实参都需要指定程序集。[TypeNameFlow](../evaluation/TypeNameFlow/Program.cs) 覆盖两个封闭泛型各自的静态状态、未标注的字符串、缺失类型和不应保留的构造函数重载。运行时才产生的任意名称仍需显式保留其反射目标。
 
+`DynamicDependency` 从可达的方法或字段引入依赖。传入 `typeof(T[][])` 或 `typeof(T[,])` 时，成员查找作用于元素类型的定义。传入 `typeof(Cell<int>)` 时，依赖作用于 `Cell<>` 的定义，适用于实际出现的封闭类型。仅在标注中出现的 `Cell<int>` 不会因此单独实例化。这项规则只用于解析 `DynamicDependency` 的类型参数，普通反射仍保留原始的数组和泛型身份。
+
 返回值标注只能说明调用方可以使用哪些成员。若同一模块内的静态方法直接返回某个同类型参数，分析还会把该参数的具体类型传给调用方。例如 `static Type Select(Type ignored, Type selected) => selected` 只传递第二个参数。当前识别范围是没有异常处理的短方法，忽略填充用的 `nop` 后必须只剩 `ldarg` 和 `ret`。调用其他方法或变换参数的代码不会据此推断类型身份。
 
 `Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器从 [ServiceDescriptor 的类型构造函数](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/Microsoft.Extensions.DependencyInjection.Abstractions/src/ServiceDescriptor.cs#L21-L46) 追踪服务与实现的对应关系。实现参数由 `DynamicallyAccessedMembers` 的公开构造函数标注确定，另一项未标注的 `Type` 参数提供服务类型。封闭实现沿用原始标注指定的成员范围。标注本身无法表达两个类型将共用一组泛型实参，因此这里仍需要描述符的配对规则。

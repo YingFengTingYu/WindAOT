@@ -79,7 +79,7 @@ internal sealed partial class Compilation
             return TypeDesc.MakeClass(owner);
         if (spec.Target == DynamicDependencyTarget.TypeValue)
         {
-            var name = Dn2Cpp.ReflectionTypeName.Parse(spec.TypeName!);
+            var name = Dn2Cpp.ReflectionTypeName.Parse(spec.TypeName!)?.GetTypeDefinition();
             if (name is not null && ResolveParsedTypeName(name, owner.Module, null, false,
                     out _, metadataType: true) is { } type)
                 return type;

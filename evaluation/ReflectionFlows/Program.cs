@@ -5,6 +5,8 @@ using System.Runtime.CompilerServices;
 static class Program
 {
     [DynamicDependency(nameof(Independent.Read), typeof(Independent))]
+    [DynamicDependency("Read()", typeof(Jagged[][]))]
+    [DynamicDependency("Inspect()", typeof(Cell<int>))]
     static void Main(string[] args)
     {
         bool first = args.Length == 0;
@@ -55,12 +57,16 @@ static class Program
     static Type ThroughReturn(Type value) => value;
 
     [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, typeof(Grid[,]))]
     static Type? saved;
     static void Store(Type value) => saved = value;
 
     static object Make(Type value) => Activator.CreateInstance(value)!;
     static int Interfaces(Type value) => value.GetInterfaces().Length;
     static int Guard<T>(Type value) => typeof(T) == typeof(int) ? Forward(value) : 0;
+
+    [DynamicDependency(nameof(Dead.Read), typeof(Dead))]
+    static void NotCalled() { }
 
     static int ByRef(Type value)
     {
@@ -79,6 +85,9 @@ static class Cell<T>
 {
     static int count;
     public static int Read() => ++count;
+    // The dependency names Cell<int>, which never occurs in executable IL.
+    // Its method applies to the Cell<string> and Cell<object> owners above.
+    private static int Inspect() => count;
 }
 
 sealed class Constructed
@@ -104,3 +113,13 @@ static class Dead { public static int Read() => -2; }
 static class Escaped { public static int Read() => -3; }
 static class Opaque { public static int Read() => -4; }
 static class VirtualOnly { public static int Read() => -5; }
+sealed class Jagged
+{
+    public static int Read() => 47;
+    public static int Read(int unused) => -6;
+}
+sealed class Grid
+{
+    public static int Read() => 53;
+    private static int Unused() => -7;
+}
