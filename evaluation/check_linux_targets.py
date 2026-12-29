@@ -33,6 +33,7 @@ TARGETS = {
     "arm64": (64, "little", 183, "Arm64", "arm64"),
     "ppc64": (64, "big", 21, "-1", "ppc64"),
     "ppc64le": (64, "little", 21, "Ppc64le", "ppc64le"),
+    "riscv64": (64, "little", 243, "RiscV64", "riscv64"),
 }
 
 
