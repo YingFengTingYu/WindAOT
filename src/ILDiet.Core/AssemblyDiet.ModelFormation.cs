@@ -7,11 +7,20 @@ internal sealed partial class AssemblyDiet
     private readonly record struct ModelSource(TypeDefinition Owner, MethodDefinition? Member = null,
         MethodDefinition? Trigger = null);
 
-    private sealed class OriginalModel
+    // The sources of a parameter or projection apply to every binding.
+    // Record that relation once and follow it backwards when a generic
+    // model needs its forming signatures, including evidence added later.
+    private class ModelSources
+    {
+        internal HashSet<ModelSource>? Sites;
+        internal HashSet<ModelSources>? Inputs;
+        internal bool PreserveSources;
+    }
+
+    private sealed class OriginalModel : ModelSources
     {
         internal required TypeDefinition Type;
-        internal bool Formed, Shape, MembersRequested, Members, PreserveSources;
-        internal readonly HashSet<ModelSource> Sources = new();
+        internal bool Formed, Shape, MembersRequested, Members;
     }
 
     private sealed class OriginalModelMethodIndex
@@ -25,9 +34,11 @@ internal sealed partial class AssemblyDiet
     private readonly Dictionary<TypeDefinition, OriginalModelMethodIndex> _originalModelMethodIndexes = new();
     private readonly Queue<OriginalModel> _modelPending = new();
     private readonly HashSet<OriginalModel> _modelQueued = new();
-    private readonly HashSet<(TypeReference Reference, ModelSource? Source)> _modelReferences = new();
-    private readonly Dictionary<GenericParameter, HashSet<ModelSource?>> _modelParameterReferences = new();
-    private readonly Dictionary<ProjectionNode, HashSet<ModelSource?>> _modelProjectionReferences = new();
+    private readonly HashSet<(TypeReference Reference, ModelSource? Source, ModelSources? Input)>
+        _modelReferences = new();
+    private readonly Dictionary<TypeReference, ModelSources?> _modelSymbols = new();
+    private readonly Queue<ModelSources> _modelSourceQueue = new();
+    private bool _keepingModelSources;
     private readonly Dictionary<GenericParameter, HashSet<OriginalModel>> _modelBindingWaiters = new();
     private readonly Dictionary<ProjectionNode, HashSet<OriginalModel>> _modelProjectionWaiters = new();
     private readonly HashSet<(OriginalModel Model, MethodDefinition Method, MethodDefinition? Trigger)> _modelSignatures = new();
@@ -71,28 +82,21 @@ internal sealed partial class AssemblyDiet
         OriginalModelFor(type);
     }
 
-    private void ObserveModelReference(TypeReference? reference, ModelSource? source = null)
+    private void ObserveModelReference(TypeReference? reference, ModelSource? source = null, ModelSources? input = null)
     {
-        if (_modelActivation == ModelActivation.Dormant) return;
-        if (reference is null || !_modelReferences.Add((reference, source))) return;
-        Spend();
+        if (_modelActivation == ModelActivation.Dormant || reference is null) return;
         if (reference is GenericParameter parameter)
         {
-            if (!_modelParameterReferences.TryGetValue(parameter, out var sources))
-                _modelParameterReferences.Add(parameter, sources = new());
-            sources.Add(source);
-            if (_parameters.TryGetValue(parameter, out var node))
-                foreach (var bound in node.FormationBound.ToArray()) ObserveModelReference(bound, source);
+            ObserveModelSymbol(parameter, _parameters.GetValueOrDefault(parameter)?.FormationBound, source, input);
             return;
         }
         if (reference is ProjectedTypeReference projected)
         {
-            if (!_modelProjectionReferences.TryGetValue(projected.Node, out var sources))
-                _modelProjectionReferences.Add(projected.Node, sources = new());
-            sources.Add(source);
-            foreach (var target in projected.Node.Targets.ToArray()) ObserveModelReference(target, source);
+            ObserveModelSymbol(projected, projected.Node.Targets, source, input);
             return;
         }
+        if (!_modelReferences.Add((reference, source, input))) return;
+        Spend();
         if (reference is GenericInstanceType generic)
         {
             if (Resolve(generic) is { } definition)
@@ -108,31 +112,68 @@ internal sealed partial class AssemblyDiet
                         BindParameters(generic.ElementType.GenericParameters, generic.GenericArguments);
                 }
                 finally { _observingOriginalModel--; }
-                AddModelSource(OriginalModelFor(definition), source);
+                AddModelSource(OriginalModelFor(definition), source, input);
             }
-            foreach (var argument in generic.GenericArguments) ObserveModelReference(argument, source);
+            foreach (var argument in generic.GenericArguments) ObserveModelReference(argument, source, input);
             return;
         }
         if (reference is FunctionPointerType pointer)
         {
-            ObserveModelReference(pointer.ReturnType, source);
-            foreach (var argument in pointer.Parameters) ObserveModelReference(argument.ParameterType, source);
+            ObserveModelReference(pointer.ReturnType, source, input);
+            foreach (var argument in pointer.Parameters) ObserveModelReference(argument.ParameterType, source, input);
             return;
         }
         // Custom modifiers are metadata identities, not SigProvider formations.
         if (reference is TypeSpecification specification)
         {
-            ObserveModelReference(specification.ElementType, source);
+            ObserveModelReference(specification.ElementType, source, input);
             return;
         }
-        if (Resolve(reference) is { } type) AddModelSource(OriginalModelFor(type), source);
+        if (Resolve(reference) is { } type) AddModelSource(OriginalModelFor(type), source, input);
     }
 
-    private void AddModelSource(OriginalModel model, ModelSource? source)
+    private void ObserveModelSymbol(TypeReference symbol, List<TypeReference>? targets,
+        ModelSource? source, ModelSources? input)
     {
-        if (!model.Type.HasGenericParameters || source is not { } evidence || !model.Sources.Add(evidence)) return;
+        bool known = _modelSymbols.TryGetValue(symbol, out var sources);
+        if (source is null && input is null)
+        {
+            if (known) return;
+        }
+        else if (sources is not null)
+        {
+            AddModelSource(sources, source, input);
+            return;
+        }
+        else
+        {
+            sources = new();
+            AddModelSource(sources, source, input);
+        }
         Spend();
-        if (model.PreserveSources) KeepModelSource(evidence);
+        // Register before visiting recursive bindings. Source-free uses
+        // need only formation. Link the targets once when evidence arrives.
+        _modelSymbols[symbol] = sources;
+        // The lists are append-only. Callbacks handle additions, even
+        // those caused by observing an earlier target in this loop.
+        if (targets is not null)
+            for (int i = 0, end = targets.Count; i < end; i++)
+                ObserveModelReference(targets[i], input: sources);
+    }
+
+    private void AddModelSource(ModelSources target, ModelSource? source = null, ModelSources? input = null)
+    {
+        if (target is OriginalModel model && !model.Type.HasGenericParameters) return;
+        if (source is { } site && (target.Sites ??= new()).Add(site))
+        {
+            Spend();
+            if (target.PreserveSources) KeepModelSource(site);
+        }
+        if (input is not null && !ReferenceEquals(input, target) && (target.Inputs ??= new()).Add(input))
+        {
+            Spend();
+            if (target.PreserveSources) KeepModelSources(input);
+        }
     }
 
     private bool HasModelBinding(TypeReference reference, OriginalModel? waiter, HashSet<TypeReference> visiting)
@@ -184,8 +225,8 @@ internal sealed partial class AssemblyDiet
 
     private void ModelBindingChanged(GenericParameter parameter, TypeReference argument)
     {
-        if (_modelParameterReferences.TryGetValue(parameter, out var sources))
-            foreach (var source in sources.ToArray()) ObserveModelReference(argument, source);
+        if (_modelSymbols.TryGetValue(parameter, out var sources))
+            ObserveModelReference(argument, input: sources);
         if (_modelBindingWaiters.TryGetValue(parameter, out var waiters))
             foreach (var waiter in waiters.ToArray())
             {
@@ -196,8 +237,8 @@ internal sealed partial class AssemblyDiet
 
     private void ModelProjectionChanged(ProjectionNode projection, TypeReference target)
     {
-        if (_modelProjectionReferences.TryGetValue(projection, out var sources))
-            foreach (var source in sources.ToArray()) ObserveModelReference(target, source);
+        if (_modelSymbols.TryGetValue(projection.Reference, out var sources))
+            ObserveModelReference(target, input: sources);
         if (_modelProjectionWaiters.TryGetValue(projection, out var waiters))
             foreach (var waiter in waiters.ToArray())
             {
@@ -448,10 +489,31 @@ internal sealed partial class AssemblyDiet
 
     private void KeepOriginalModelSources(TypeDefinition type)
     {
-        if (!type.HasGenericParameters || !_originalModels.TryGetValue(type, out var model) || model.PreserveSources) return;
-        model.PreserveSources = true;
+        if (type.HasGenericParameters && _originalModels.TryGetValue(type, out var model))
+            KeepModelSources(model);
+    }
+
+    private void KeepModelSources(ModelSources sources)
+    {
+        if (sources.PreserveSources) return;
+        sources.PreserveSources = true;
         Spend();
-        foreach (var source in model.Sources.ToArray()) KeepModelSource(source);
+        _modelSourceQueue.Enqueue(sources);
+        if (_keepingModelSources) return;
+        _keepingModelSources = true;
+        try
+        {
+            while (_modelSourceQueue.TryDequeue(out var current))
+            {
+                // Mark before following a cycle. New edges on a marked node
+                // propagate immediately through AddModelSource.
+                if (current.Inputs is { } inputs)
+                    foreach (var input in inputs) KeepModelSources(input);
+                if (current.Sites is { } sites)
+                    foreach (var site in sites.ToArray()) KeepModelSource(site);
+            }
+        }
+        finally { _keepingModelSources = false; }
     }
 
     private void KeepModelSource(ModelSource source)
