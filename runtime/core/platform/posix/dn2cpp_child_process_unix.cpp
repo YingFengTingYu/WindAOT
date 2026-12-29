@@ -447,6 +447,12 @@ int32_t SystemNative_IsAtomicNonInheritablePipeCreationSupported()
     return 1; // Linux pipe2(O_CLOEXEC)
 }
 
+// ConsolePal in .NET 10 owns a duplicate of each standard descriptor.
+intptr_t SystemNative_Dup(intptr_t fd)
+{
+    return descriptor(static_cast<int>(fd), F_DUPFD_CLOEXEC);
+}
+
 int32_t SystemNative_FcntlSetIsNonBlocking(intptr_t fd, int32_t enable)
 {
     return change_nonblocking(static_cast<int>(fd), enable != 0);

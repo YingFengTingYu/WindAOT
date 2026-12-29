@@ -3753,7 +3753,8 @@ internal static partial class CoreIntrinsics
         IsBinaryIntegerEndianBody(method)
         || IsPrimitiveParseBody(method)
         || IsDecimalBinaryBody(method)
-        || IsPrimitiveWideConversionBody(method);
+        || IsPrimitiveWideConversionBody(method)
+        || IsFloatingPointTableGetter(method);
 
     // Site-specific newobj boundary. Only the two CoreLib PeriodicTimer
     // constructors immediately store this private backend as an ITimer.

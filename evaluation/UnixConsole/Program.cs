@@ -7,6 +7,21 @@ static class Program
 
         var stdout = Console.Out;
         var stderr = Console.Error;
+        if (stdout.Encoding.CodePage != Console.OutputEncoding.CodePage) return 8;
+
+        // Redirected output must not gain terminal control sequences.
+        try
+        {
+            Console.ForegroundColor = ConsoleColor.Green;
+            Console.BackgroundColor = ConsoleColor.DarkBlue;
+            try { Console.ForegroundColor = (ConsoleColor)16; return 9; }
+            catch (ArgumentException) { }
+        }
+        finally
+        {
+            Console.ResetColor();
+        }
+
         using var first = new StringWriter();
         using var second = new StringWriter();
         try

@@ -76,7 +76,11 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 在支持线程池且允许回调离开宿主线程的目标上，普通线程注册的 `Task` 等待可以由线程池接手。这也适用于由任务支撑的 `ValueTask`。只有没有绑定同步上下文或调度器的等待才走这条路径。等待方仍能在同步阻塞时自行取出回调，避免线程池满载时互相等待。[TaskAwaitProgress](../evaluation/TaskContracts/TaskAwaitProgress.cs) 仅轮询完成状态，确认回调不依赖调用方执行 `Wait`。
 
-这项改动保留了排队调度。回调在哪个线程上运行、是否在设置结果时立即执行，可能与 .NET 不同。仅轮询也不能保证 `Task.Yield`、尚未到期的计时器、`ContinueWith` 或自定义消息循环会自行推进。
+运行库会检查等待者捕获的上下文、调度器和宿主线程约束。允许就地运行时，完成任务的线程可以直接恢复等待者。指定 `RunContinuationsAsynchronously` 的任务通过队列恢复已登记的等待者。默认时钟上的 `Task.Delay` 和 `WaitAsync` 允许计时器独立到期。自定义消息循环仍须处理发给它的回调。[AwaitInlining](../evaluation/AwaitInlining/Program.cs) 和 [DelayDispatch](../evaluation/DelayDispatch/Program.cs) 分别检查这些行为。
+
+线程池工作线程同步等待未完成的 `Task` 时，运行库参考 [Task 的阻塞通知](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/Tasks/Task.cs#L2962-L2998) 和 [PortableThreadPool 的补偿机制](https://github.com/dotnet/runtime/blob/v11.0.1/src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.Blocking.cs#L17-L75) 登记等待。全局队列有工作且没有可用线程时，运行库按等待数临时增加工作线程。等待结束后，多出的线程保留到线程池关闭，仍可处理本地回调。工作项出队并执行完毕后，运行库会清空队列节点持有的引用，避免保守式 GC 从空闲线程的旧栈内容继续追踪已经完成的任务。
+
+设初始工作线程数为 N。WindAOT 最多立即增加 N 个线程，随后逐步增加，32 位目标最多再增加 16 个，64 位目标最多再增加 64 个。仅阻塞在原生调用或 `WaitOne` 上不会触发补偿。超过上限且解锁任务也排在同一线程池时，仍可能无法推进。[BlockingPool](../evaluation/BlockingPool/Program.cs) 覆盖混合等待、限时等待和嵌套任务。
 
 ### Windows 文件句柄
 

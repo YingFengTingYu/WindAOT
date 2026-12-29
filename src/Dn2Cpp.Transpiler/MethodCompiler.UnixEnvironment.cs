@@ -40,6 +40,10 @@ internal sealed partial class MethodCompiler
 
         const MethodImportAttributes native = MethodImportAttributes.ExactSpelling | MethodImportAttributes.CallingConventionWinApi;
         const MethodImportAttributes wide = native | MethodImportAttributes.CharSetUnicode;
+        // .NET 10's generated QCalls omit CharSetUnicode. Both versions
+        // already marshal to UTF-16 pointers, verified below.
+        bool wideImport = import.ImportAttributes == wide
+            || (import.ImportAttributes == native && reader.GetAssemblyDefinition().Version.Major == 10);
         static bool Scalar(TypeDesc t, PrimitiveTypeCode code) => t.Kind == TypeKind.Primitive && t.Primitive == code;
         static bool Pointer(TypeDesc t, PrimitiveTypeCode code) =>
             t is { Kind: TypeKind.Pointer, Element: { } element } && Scalar(element, code);
@@ -58,7 +62,7 @@ internal sealed partial class MethodCompiler
                 && reader.StringComparer.Equals(reader.GetTypeDefinition(flag.Handle).Name, "BOOL"):
                 Push(StackKind.I4, "int32_t", $"dn2cpp_env_free_block({Cast(Pop(), "void*")})");
                 break;
-            case "SetEnvironmentVariableW" when import.ImportAttributes == wide
+            case "SetEnvironmentVariableW" when wideImport
                 && callee.Name.StartsWith("<SetEnvironmentVariable>g____PInvoke|", StringComparison.Ordinal)
                 && ps is [var key, var value] && Pointer(key, PrimitiveTypeCode.UInt16)
                 && Pointer(value, PrimitiveTypeCode.UInt16) && Scalar(ret, PrimitiveTypeCode.Int32):
@@ -68,7 +72,7 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_env_set_wide({name}, {data})");
                 break;
             }
-            case "GetEnvironmentVariableW" when import.ImportAttributes == wide
+            case "GetEnvironmentVariableW" when wideImport
                 && callee.Name.StartsWith("<GetEnvironmentVariable>g____PInvoke|", StringComparison.Ordinal)
                 && ps is [var key, var buffer, var length] && Pointer(key, PrimitiveTypeCode.UInt16)
                 && Pointer(buffer, PrimitiveTypeCode.Char) && Scalar(length, PrimitiveTypeCode.UInt32)

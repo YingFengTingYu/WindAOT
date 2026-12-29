@@ -4273,7 +4273,7 @@ internal sealed partial class Compilation
                     WindowsConsoleWriters = true;
                     return;
                 }
-                if (_targetOS == "linux" && identity.Version.Major == 11
+                if (_targetOS == "linux" && identity.Version.Major is 10 or 11
                     && reader.StringComparer.Equals(type.Namespace, "System")
                     && reader.StringComparer.Equals(type.Name, "ConsolePal"))
                     foreach (var nested in type.GetNestedTypes())
