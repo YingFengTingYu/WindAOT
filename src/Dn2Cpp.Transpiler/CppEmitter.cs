@@ -2470,7 +2470,7 @@ internal sealed partial class CppEmitter
     /// replacing mouths it tries before the plain IL compile.</summary>
     private bool HasReplacedBody(ClassInfo cls, MethodInfo m) =>
         m.Rva == 0 || m.IsSynthetic
-        || CoreIntrinsics.BrHttpShim.Matches(cls.FullName, m.Name)
+        || _c.ReplacesHttpBody(m)
         || CoreIntrinsics.BrEnumStaticFormat.Matches(m)
         || CoreIntrinsics.BrEnumInstanceFormat.Matches(m)
         || CoreIntrinsics.BrEnumElementType.Matches(m)
@@ -2973,7 +2973,7 @@ internal sealed partial class CppEmitter
                             // (CompileHttpShimBody) in place of the real IL that reachability cut. Like
                             // the minted value-body arm above, normal planning skips this compile;
                             // measure validates it even though its output sink is null.
-                            if (CoreIntrinsics.BrHttpShim.Matches(cls.FullName, m.Name))
+                            if (_c.ReplacesHttpBody(m))
                             {
                                 if (emitBody is not null || diagnostics is not null)
                                 {

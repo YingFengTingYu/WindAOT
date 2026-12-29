@@ -402,7 +402,7 @@ def main():
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
         "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
-        "VectorMasks", "VectorConversions"), default=CASES)
+        "HttpCallback", "UnixHttpCallback", "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

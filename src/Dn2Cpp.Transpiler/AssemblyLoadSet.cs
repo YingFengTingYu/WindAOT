@@ -68,7 +68,7 @@ internal sealed class AssemblyLoadSet
             result.LoadReferenceClosure(frameworkDirectory);
         if (options.DefaultRefDir is { } dir)
         {
-            bool injected = result.InjectDefaultRefs(dir, options.NoDefaultRefs ?? Array.Empty<string>());
+            bool injected = result.InjectDefaultRefs(dir, options);
             if (injected && frameworkDirectory is not null)
                 result.LoadReferenceClosure(frameworkDirectory);
         }
@@ -122,12 +122,14 @@ internal sealed class AssemblyLoadSet
         }
     }
 
-    private bool InjectDefaultRefs(string directory, IReadOnlyList<string> suppressed)
+    private bool InjectDefaultRefs(string directory, TranspileOptions options)
     {
         var loaded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var assembly in _assemblies)
             loaded.Add(assembly.Name);
-        var off = new HashSet<string>(suppressed, StringComparer.OrdinalIgnoreCase);
+        var off = new HashSet<string>(options.NoDefaultRefs ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        if (options.UseFrameworkHttp)
+            off.Add("DnHttp");
         bool any = false;
         foreach (var (shim, trigger) in Compilation.DefaultReferences)
         {

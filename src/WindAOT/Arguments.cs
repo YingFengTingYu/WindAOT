@@ -18,6 +18,11 @@ internal sealed class Arguments
     internal bool Verbose { get; private set; }
     internal bool CompactConsole { get; private set; }
     internal bool CompactTypeof { get; private set; }
+    private bool PortableHttp { get; set; }
+    // The desktop BCL depends on the target's TLS and socket PALs. Keep
+    // portable Linux exports usable without a matching NativeAOT pack.
+    internal bool FrameworkHttp => !PortableHttp
+        && (Platform == "windows" || Target is "auto" or "x64" or "arm64");
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
@@ -42,6 +47,7 @@ internal sealed class Arguments
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
+        --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --closure                         Trace reachability and identities in the report or generated/closure.
         --jobs <n>                        Maximum parallel code generation jobs (default 2).
@@ -77,6 +83,7 @@ internal sealed class Arguments
                 case "--verbose": result.Verbose = true; break;
                 case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
+                case "--portable-http": result.PortableHttp = true; break;
                 case "--invariant-globalization":
                     invariant = GlobalizationSettings.CommandLine(flag, Next(), invariant);
                     break;

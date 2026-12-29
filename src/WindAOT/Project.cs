@@ -68,6 +68,7 @@ internal static class Project
                 json.WriteBoolean("gui", inputs.Main.Gui);
                 json.WriteNumber("win32Resources", resources?.Count ?? 0);
                 json.WriteBoolean("ilDiet", options.Trim);
+                json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
                 ReportJson.Globalization(json, options);
                 ReportJson.Reflection(json, options);
                 ReportJson.Strings(json, "content", content);

@@ -132,22 +132,9 @@ internal sealed partial class Compilation
             }
             return;
         }
-        // A System.Net.Http method whose body dn2cpp replaces: the SocketsHttpHandler transport
-        // overrides (Send/SendAsync/Dispose -> the SetupHandlerChain -> connection pool ->
-        // socket/DNS/TLS/QUIC subtree) and HttpClientHandler's ClientCertificateOptions
-        // accessors (the setter -> CertificateHelper -> X509Store -> keychain -> ASN.1 ->
-        // BigInteger; the getter so it answers the value the replaced setter accepted rather
-        // than the never-corrected Automatic default), and the system-proxy lookup behind
-        // HttpClient.DefaultProxy (MacProxy's two IWebProxy queries -> the CFNetwork
-        // P/Invokes; HttpWindowsProxy's ctor plus the same pair -> WinHttp/IpHlpApi/Advapi32
-        // and a ThreadPool registered wait — neither of which this build links; the queries
-        // answer "no proxy", which is what the transport actually does). Keep the
-        // method reachable — so RenderVtable gives a virtual slot a real pointer and the
-        // abstract HttpMessageHandler dispatch lands on an emitted body — but do NOT enqueue it
-        // for scanning, so the subtree under its real IL never enters the tree. cut ⟹ route:
-        // the emit route emits the synthesized body under this method's own symbol, so no cut
-        // edge is left dangling.
-        if (CoreIntrinsics.BrHttpShim.Matches(m.DeclaringClass.FullName, m.Name))
+        // Only the portable transport cuts these bodies. Keep the original
+        // slots and reach the managed symbols the replacement will call.
+        if (ReplacesHttpBody(m))
         {
             if (Admit(m))
             {

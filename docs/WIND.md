@@ -96,7 +96,11 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 
 ### 套接字和 ASP.NET Core 回归
 
-Windows 目标保留 `System.Net.Sockets` 和 `System.Net.NameResolution` 的框架 IL。系统调用走 Winsock，重叠 I/O 复用现有的 Windows 完成回调。异步解析返回尚未完成的任务时，调度器会跟踪该任务直到它结束。应用的 `HttpClient` 传输仍走 DnHttp。
+Windows 目标保留 `System.Net.Sockets` 和 `System.Net.NameResolution` 的框架 IL。系统调用走 Winsock，重叠 I/O 复用现有的 Windows 完成回调。异步解析返回尚未完成的任务时，调度器会跟踪该任务直到它结束。
+
+Windows 和 Linux 的 `auto`、`x64`、`arm64` 导出默认使用原版 `SocketsHttpHandler`。Windows x86 也使用这条路径。连接池、`ConnectCallback`、流筛选、代理和客户端证书配置由框架处理。Linux 上完整传输可能需要匹配的 NativeAOT 平台库，详见下文。支持这些配置的 IL 不代表已经验证所有代理、证书和协议组合。
+
+Linux 的 `x86`、`arm32`、`ppc64`、`ppc64le` 导出默认保留 DnHttp。需要兼容旧平台的通用导出也可以显式传 `--portable-http`。此模式使用随附的 libcurl，不能使用托管连接回调或明文流筛选器。指定这些回调时会抛出 `PlatformNotSupportedException`，避免将本地 IPC 请求发往 URI 中的主机。可从 `windaot.json` 或检查报告的 `httpTransport` 字段确认所选路径。
 
 `CheckRuntime.ps1 -Cases SocketEvents` 验证本机名称解析、IPv4 数据报、异步接受连接、取消、缓冲区复用与 EOF。Linux x64 的 `check_linux.py` 也接受 `--cases SocketEvents`。
 
@@ -152,7 +156,7 @@ python3 evaluation/check_linux.py --tool artifacts/self/native/windaot --out art
   --cases UnixCrypto --openssl-pal "$OPENSSL_PAL"
 ```
 
-Linux 的套接字、DNS 和命名管道沿用托管框架逻辑，底层使用系统套接字、名称解析和 epoll。测试使用本机回环、Unix 域套接字、临时管道和独立进程。HTTP 传输仍走独立的 DnHttp 路径。桌面应用运行时还需要应用自身的共享库和显示服务。
+Linux 的套接字、DNS 和命名管道沿用托管框架逻辑，底层使用系统套接字、名称解析和 epoll。测试使用本机回环、Unix 域套接字、临时管道和独立进程。桌面应用运行时还需要应用自身的共享库和显示服务。
 
 ### 整理 Windows 和 Linux 自举版
 

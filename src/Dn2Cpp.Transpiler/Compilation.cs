@@ -582,6 +582,9 @@ internal sealed partial class Compilation
             "win" => "windows",
             var value => value,
         };
+        if (options.UseFrameworkHttp && !SupportsSocketPal)
+            throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");
+        _useFrameworkHttp = options.UseFrameworkHttp;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
         _strippingLevel = options.StrippingLevel;
@@ -7617,6 +7620,13 @@ internal sealed partial class Compilation
     private readonly HashSet<MethodInfo> _intrinsicTypeTranspiled = new();
 
     // ── System.Net.Http transport intercept (DnHttp shim) ─────────────────────────
+    private readonly bool _useFrameworkHttp;
+
+    // Select the transport once for the whole image. The auxiliary certificate,
+    // proxy and gRPC overrides only make sense together with the portable send.
+    internal bool ReplacesHttpBody(MethodInfo m) =>
+        !_useFrameworkHttp && CoreIntrinsics.BrHttpShim.Matches(m.DeclaringClass.FullName, m.Name);
+
     // The DnHttp shim assembly (DnHttp.DnHttpBackend) is where an intercepted
     // SocketsHttpHandler.Send/SendAsync forwards. It is a CONDITIONAL DEFAULT REFERENCE
     // (see DefaultReferences / InjectDefaultRefs), not an optional -r: it ships beside the CLI

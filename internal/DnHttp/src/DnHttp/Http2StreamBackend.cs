@@ -41,10 +41,19 @@ internal static class Http2StreamBackend
     // bodyless modes still pass an array. The native side reads neither.
     private static readonly byte[] s_noBody = new byte[1];
 
+    private static void CheckStreamCallbacks(SocketsHttpHandler handler)
+    {
+        // A custom stream can target a different endpoint entirely. Never
+        // silently open a connection to the URI's host in its place.
+        if (handler.ConnectCallback is not null || handler.PlaintextStreamFilter is not null)
+            throw new PlatformNotSupportedException("Managed stream callbacks require the framework HTTP transport.");
+    }
+
     internal static async Task<HttpResponseMessage> SendAsync(
         SocketsHttpHandler handler, HttpRequestMessage req, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        CheckStreamCallbacks(handler);
 
         int mode = ClassifyBody(req);
         string[] lines = HeaderLines(req);
@@ -101,6 +110,7 @@ internal static class Http2StreamBackend
         SocketsHttpHandler handler, HttpRequestMessage req, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        CheckStreamCallbacks(handler);
 
         int mode = ClassifyBody(req);
         string[] lines = HeaderLines(req);

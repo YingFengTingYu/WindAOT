@@ -48,6 +48,7 @@ internal static class Inspection
         json.WriteString("platform", options.Platform);
         json.WriteString("target", options.Target);
         json.WriteBoolean("ilDiet", options.Trim);
+        json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
         ReportJson.Reflection(json, options);
         ReportJson.Globalization(json, options);
         json.WriteBoolean("passedStaticAnalysis", passed);

@@ -34,6 +34,10 @@ public sealed record TranspileOptions
     /// Omit it when the same generated sources target more than one OS.</summary>
     public string? TargetOS { get; init; }
 
+    /// <summary>Use System.Net.Http's own connection pool, stream callbacks,
+    /// proxy and TLS settings on targets that supply its native dependencies.</summary>
+    public bool UseFrameworkHttp { get; init; }
+
     /// <summary>Build the target application without culture-specific data or native collation.</summary>
     public bool? InvariantGlobalization
     {

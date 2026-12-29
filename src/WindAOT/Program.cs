@@ -68,6 +68,7 @@ internal static class Program
                 AutoRef = true,
                 UseILDiet = options.Trim,
                 TargetOS = options.Platform,
+                UseFrameworkHttp = options.FrameworkHttp,
                 ShowILDietOutputPath = false,
                 ILDietTokenMap = tokenMap,
                 TraceClosure = options.Closure,
