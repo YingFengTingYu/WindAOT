@@ -4,11 +4,14 @@ import argparse
 import hashlib
 import itertools
 import json
+import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import zipfile
@@ -36,8 +39,8 @@ def run(directory, stage, command, timeout=600):
         require(result.returncode == 0, f"{stage} exited {result.returncode}, see {log.name}")
 
 
-def check_run(directory, name, command, expected=None):
-    result = subprocess.run(command, cwd=directory, capture_output=True, input=b"", timeout=30)
+def check_run(directory, name, command, expected=None, env=None):
+    result = subprocess.run(command, cwd=directory, capture_output=True, input=b"", timeout=30, env=env)
     (directory / (name + ".out")).write_bytes(result.stdout)
     (directory / (name + ".err")).write_bytes(result.stderr)
     require(result.returncode == 0 and result.stdout and not result.stderr,
@@ -87,6 +90,55 @@ def named_waits(directory, modes):
         check_run(pair, "reuse", [*client, name], b"named mutex passed\n")
 
 
+def config_references(app):
+    # FrameworkReference is not copy-local. Use ILC's selected implementation
+    # files, including the three Microsoft.Extensions libraries in NETCore.App.
+    names = {"Microsoft.Extensions." + suffix for suffix in (
+        "Configuration", "Configuration.Abstractions", "Configuration.FileExtensions", "Configuration.Json",
+        "FileProviders.Abstractions", "FileProviders.Physical", "FileSystemGlobbing", "Primitives")}
+    refs = {}
+    for arg in (app.parent / "ilc.rsp").read_text(encoding="utf-8-sig").splitlines():
+        arg = arg.strip('"')
+        if not arg.startswith("-r:"):
+            continue
+        source = Path(arg[3:].strip('"'))
+        if source.suffix != ".dll" or source.stem not in names:
+            continue
+        require(source.is_absolute() and source.stem not in refs, f"Ambiguous ILC reference {source}")
+        refs[source.stem] = digest(source)
+        shutil.copyfile(source, app.parent / source.name)
+    require(refs.keys() == names, f"Missing ILC references: {sorted(names - refs.keys())}")
+    return refs
+
+
+def config_coreclr(directory, app, version, expected):
+    # CoreCLR prefers shared ReadyToRun images over same-version local IL.
+    # Use an isolated host for the oracle and verify the actual bindings.
+    source = Path(shutil.which("dotnet")).resolve().parent
+    shared = Path("shared/Microsoft.NETCore.App") / version
+
+    def copy_runtime(path, destination):
+        file = Path(path)
+        if file.suffix == ".dll" and file.stem in expected:
+            file = app.parent / file.name
+        return shutil.copy2(file, destination)
+
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        host = Path(tmp)
+        shutil.copy2(source / "dotnet", host / "dotnet")
+        shutil.copytree(source / "host/fxr", host / "host/fxr")
+        shutil.copytree(source / shared, host / shared, copy_function=copy_runtime)
+        trace = directory / "CoreCLR.host.log"
+        env = dict(os.environ, DOTNET_ROOT=tmp, DOTNET_HOST_TRACE="1", DOTNET_HOST_TRACE_VERBOSITY="4",
+                   DOTNET_HOST_TRACEFILE=str(trace))
+        output = check_run(directory, "CoreCLR", [host / "dotnet", app], env=env)
+        prefix = "Property TRUSTED_PLATFORM_ASSEMBLIES = "
+        paths = next((s[len(prefix):] for s in trace.read_text().splitlines() if s.startswith(prefix)), "")
+        bound = {p.stem: digest(p) for p in map(Path, paths.split(":")) if p.stem in expected}
+        require(bound == expected, "CoreCLR did not bind ConfigReload to the captured ILC inputs")
+        return output
+
+
 def capture(directory, name, version, jobs):
     target = ROOT / "NativeWorkload" / "CaptureInput.targets"
     inputs = directory / "captured"
@@ -113,6 +165,8 @@ def probe(options, name, version, runtime):
     directory.mkdir()
     app = capture(directory, name, version, options.jobs)
     before = digest(app)
+    refs = config_references(app) if name == "ConfigReload" else {}
+    expected = {name: before, **refs}
     official = directory / "official" / name
     project = directory / "project"
     tool = ["dotnet", options.tool] if options.tool.suffix == ".dll" else [options.tool]
@@ -121,8 +175,9 @@ def probe(options, name, version, runtime):
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
     require(manifest["app"] == name and manifest["platform"] == "linux" and manifest["target"] == "x64"
             and manifest["standard"] == "c++11" and manifest["ilDiet"] and not manifest["interpreter"]
-            and manifest["framework"] == version and len(manifest["assemblies"]) == 1
-            and manifest["assemblies"][0]["Sha256"].lower() == before, f"Unexpected export at {project}")
+            and manifest["framework"] == version and len(manifest["assemblies"]) == len(expected)
+            and {a["Name"]: a["Sha256"].lower() for a in manifest["assemblies"]} == expected,
+            f"Unexpected export at {project}")
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", "-DCMAKE_CXX_FLAGS=-pedantic-errors"]
     if options.openssl_pal:
@@ -145,7 +200,8 @@ def probe(options, name, version, runtime):
             run(directory, f"pipes-{i}", [sys.executable, "-I", "-B", ROOT / name / "check.py",
                                            app, official, image], timeout=120)
     else:
-        reference = check_run(directory, "CoreCLR", modes["CoreCLR"])
+        reference = (config_coreclr(directory, app, version, expected) if refs
+                     else check_run(directory, "CoreCLR", modes["CoreCLR"]))
         check_run(directory, "NativeAOT", modes["NativeAOT"], reference)
         for i in range(options.repeat):
             check_run(directory, f"WindAOT-{i}", modes["WindAOT"], reference)
@@ -158,11 +214,13 @@ def probe(options, name, version, runtime):
             # Require the native toolchains to agree on the full message text.
             native = check_run(directory, "NativeAOT-messages", [*modes["NativeAOT"], "--messages"])
             check_run(directory, "WindAOT-messages", [*modes["WindAOT"], "--messages"], native)
-    require(digest(app) == before, f"Input changed for {name}")
+    require(all(digest(app.parent / (key + ".dll")) == value for key, value in expected.items()),
+            f"Input changed for {name}")
     print("PASS", name, before, flush=True)
     return runtime or build / "dn2cpp-targets.cmake", {
         "name": name, "tool": manifest["version"], "input": before, "ilcResponse": digest(app.parent / "ilc.rsp"),
-        "official": digest(official), "image": digest(image), "manifest": digest(project / "SHA256SUMS")}
+        "official": digest(official), "image": digest(image), "manifest": digest(project / "SHA256SUMS"),
+        **({"references": refs} if refs else {})}
 
 
 def main():
@@ -173,7 +231,7 @@ def main():
     parser.add_argument("--openssl-pal", type=Path, help="SDK OpenSSL PAL archive for the target (required by UnixCrypto)")
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
-    parser.add_argument("--cases", nargs="+", choices=(*CASES, "ArchiveFiles", "UnixCrypto"), default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=(*CASES, "ArchiveFiles", "ConfigReload", "UnixCrypto"), default=CASES)
     options = parser.parse_args()
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")

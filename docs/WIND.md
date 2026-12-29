@@ -410,6 +410,8 @@ Linux 上的 [`UnixLinks`](../evaluation/UnixLinks/Program.cs) 覆盖硬链接�
 
 [`FileWatch`](../evaluation/FileWatch/Program.cs) 使用临时目录验证 `FileSystemWatcher` 的创建、写入、重命名、删除、文件名过滤、停用和恢复。Windows 使用 `ReadDirectoryChangesW`，Linux 使用 inotify。框架负责事件解析和分发。一次写入可能产生多条通知，测试按路径和事件类型匹配。
 
+[`ConfigReload`](../evaluation/ConfigReload/Program.cs) 通过 `Microsoft.Extensions.Configuration.Json` 监听两次文件替换，检查嵌套键、数组、中文值和内存配置的覆盖顺序。用例显式关闭轮询。在 Linux x64 对照命令中指定 `--cases ConfigReload`，脚本会从官方 ILC 的响应文件提取应用依赖，在临时目录运行隔离的 CoreCLR 副本，并核对三种宿主使用的应用和依赖程序集。需要安装 .NET 11 SDK 并能还原对应的 ASP.NET Core 运行时包。
+
 ### ZIP 与 Brotli
 
 [`ArchiveFiles`](../evaluation/ArchiveFiles/Program.cs) 检查 ZIP 创建、更新、覆盖解压、中文路径和空目录，并读取一份预先编码的 Brotli 数据和一份运行时生成的数据。DnZlib 按小端顺序处理 DEFLATE 位流和 CRC-32 分块，普通内存读写仍遵循目标字节序。
