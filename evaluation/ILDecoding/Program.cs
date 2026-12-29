@@ -73,7 +73,8 @@ Reject([0xfe, 0x19, 1]);
 Reject([0x45, 255, 255, 255, 255]);
 Reject([0x45, 0, 0, 0, 64]);
 CheckTypeNames();
-Console.WriteLine($"PASS {tested} opcodes, {rejected} invalid, unsupported or truncated encodings, and reflection type names");
+ModifiedAccessors.Check();
+Console.WriteLine($"PASS {tested} opcodes, {rejected} invalid, unsupported or truncated encodings, reflection type names and accessor modifiers");
 
 static void CheckTypeNames()
 {
