@@ -14,7 +14,7 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parent
-CASES = ("RuntimePlatform", "UnalignedVariants", "Utf8Words", "LoadMessages", "StringComparers", "HashSeeds", "ProcessEnvironment",
+CASES = ("RuntimePlatform", "UnalignedVariants", "BitCastContracts", "Utf8Words", "LoadMessages", "StringComparers", "HashSeeds", "ProcessEnvironment",
          "MappedOpenExisting", "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixWaitHandles", "UnixConsole",
          "UnixLibrary", "UnixProcess", "UnixSockets")
 

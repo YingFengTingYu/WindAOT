@@ -25,24 +25,31 @@ internal sealed partial class MethodCompiler
                 NoteBuiltStructLayout(ga[0]);
                 Push(StackKind.I4, "int32_t", $"(int32_t)sizeof({CppTypes.StorageOf(ga[0])})");
                 return true;
-            case "BitCast" when ga.Length == 2: // BitCast<TFrom,TTo>(TFrom) -> TTo (bit reinterpret, sizes match)
+            case "BitCast" when ga.Length == 2:
             {
-                // The real BCL requires sizeof(TFrom) == sizeof(TTo) (else NotSupportedException).
-                // Reinterpret the bits via memcpy: pin the source value in its storage type,
-                // copy the bytes into a TTo-storage temp, then promote to the TTo stack value.
                 var src = Pop();
+                string toCt = CppTypes.Of(ga[1]);
+                var toKind = CppTypes.KindOf(ga[1]);
+                NoteBuiltStructLayout(ga[1]);
+                // CoreLib checks IsValueType on the two arguments. A value type
+                // containing references (including a byref-like struct) is legal.
+                if (CppTypes.KindOf(ga[0]) == StackKind.Ref || toKind == StackKind.Ref)
+                {
+                    Emit("dn2cpp_throw_not_supported();");
+                    Push(toKind, toCt, CppTypes.ZeroInitExpr(toCt));
+                    return true;
+                }
+
+                // Compare target storage widths before the copy. The IL stack
+                // promotes small integers and the host may have wider pointers.
+                NoteBuiltStructLayout(ga[0]);
                 string fromSt = CppTypes.StorageOf(ga[0]);
                 string toSt = CppTypes.StorageOf(ga[1]);
-                string toCt = CppTypes.Of(ga[1]);
-                // The reinterpret builds a by-value TTo temp (and takes its sizeof), so TTo's
-                // full struct must be emitted even when nothing else reaches it — an arm
-                // dead for the concrete type argument still names it (NoteBuiltStructLayout).
-                NoteBuiltStructLayout(ga[1]);
                 string s = NewTemp(fromSt);
                 Emit($"{s} = {Cast(src, fromSt)};");
                 string d = NewTemp(toSt);
-                Emit($"std::memcpy(&{d}, &{s}, sizeof({toSt}));");
-                Push(CppTypes.KindOf(ga[1]), toCt, toSt == toCt ? d : $"({toCt})({d})");
+                Emit($"if (sizeof({s}) == sizeof({d})) std::memcpy(&{d}, &{s}, sizeof({d})); else dn2cpp_throw_not_supported();");
+                Push(toKind, toCt, toSt == toCt ? d : $"({toCt})({d})");
                 return true;
             }
             case "Add": // Add<T>(ref T source, {int|nint|nuint} off) -> ref T

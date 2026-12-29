@@ -20,7 +20,7 @@ import sys
 from check_linux import ROOT, check_run, digest, require, run
 
 
-CASES = ("UnalignedVariants", "RuntimePlatform", "Utf8Words", "StringComparers", "HashSeeds", "LoadMessages",
+CASES = ("UnalignedVariants", "BitCastContracts", "RuntimePlatform", "Utf8Words", "StringComparers", "HashSeeds", "LoadMessages",
          "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixSockets")
 
 

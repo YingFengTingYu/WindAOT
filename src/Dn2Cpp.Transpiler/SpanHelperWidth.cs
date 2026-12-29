@@ -9,6 +9,10 @@ internal static class SpanHelperWidth
 {
     internal static Dictionary<int, int>? NarrowResults(MethodInfo method, List<Instruction> code)
     {
+        if (method.Name is "IndexOfAnyInRange" or "IndexOfAnyExceptInRange"
+            or "LastIndexOfAnyInRange" or "LastIndexOfAnyExceptInRange")
+            return NativeRangeGuard(method, code);
+
         if (method.Name is not ("SequenceCompareTo" or "SequenceEqual")
             || !method.IsStatic || method.Signature.Header.RawValue != 0
             || method.Module.AssemblyName != "System.Private.CoreLib"
@@ -70,6 +74,43 @@ internal static class SpanHelperWidth
         foreach (int index in widths)
             results.Add(code[index].Offset, 4);
         return results;
+    }
+
+    // In the 64-bit CoreLib, the UInt32 arm has lost its IntPtr/UIntPtr tests:
+    // it jumps over that arm on 8 != 4. Retarget this comparison only when the
+    // missing type test would succeed. Rewriting it for all T would route e.g.
+    // long and arbitrary IComparable<T> instances through BitCast<T, uint>.
+    private static Dictionary<int, int>? NativeRangeGuard(MethodInfo method, List<Instruction> code)
+    {
+        if (!method.IsStatic || method.Module.AssemblyName != "System.Private.CoreLib"
+            || method.Context.MethodArgs is not [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr }]
+            || method.Signature.ParameterTypes.Length != 3
+            || method.Signature.ReturnType.Primitive != PrimitiveTypeCode.Int32
+            || !BinaryIntegerEndianContract.IsNamedType(method.Module.Reader, method.DeclaringClass.Handle, "System", "MemoryExtensions"))
+            return null;
+
+        bool IsTest(Instruction insn, string name) =>
+            insn.OpCode == ILOpCode.Isinst && SRME.EntityHandle(insn.Token).Kind == HandleKind.TypeDefinition
+            && BinaryIntegerEndianContract.IsNamedType(method.Module.Reader,
+                (TypeDefinitionHandle)SRME.EntityHandle(insn.Token), "System", name);
+
+        for (int i = 2; i + 3 < code.Count; i++)
+        {
+            if (code[i].OpCode != ILOpCode.Ldc_i4 || code[i].Operand != 8
+                || code[i + 1].OpCode != ILOpCode.Ldc_i4_4
+                || ILDecoder.CanonicalBranch(code[i + 2].OpCode) != ILOpCode.Bne_un
+                || !IsTest(code[i - 2], "UInt32")
+                || ILDecoder.CanonicalBranch(code[i - 1].OpCode) != ILOpCode.Brtrue
+                || code[i - 1].Operand != code[i + 3].Offset)
+                continue;
+
+            // Confirm the skipped block ends at the Int64/UInt64 dispatch.
+            int next = code.FindIndex(i + 3, x => x.Offset == code[i + 2].Operand);
+            if (next > i + 3 && next + 6 < code.Count && code[next - 1].OpCode == ILOpCode.Ret
+                && IsTest(code[next + 2], "Int64") && IsTest(code[next + 6], "UInt64"))
+                return new() { [code[i].Offset] = 4 };
+        }
+        return null;
     }
 
     private static bool WordLoad(MetadataReader reader, Instruction insn, bool chars)

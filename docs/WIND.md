@@ -308,6 +308,8 @@ Windows 上的 `MemoryMappedFile`、视图流和访问器使用框架程序集�
 
 `Marshal.GetDelegateForFunctionPointer<T>` 允许托管代码把数值数组和显式指定编码的字符串传给原生函数。反方向回调仍需要可直接传递的签名，不能从裸指针推断数组长度。`UnalignedVariants` 检查显式布局中偏移 4 的双精度值和不含 GC 引用的嵌套结构体，生成的 C++ 会在编译时检查偏移和总大小。
 
+[`Unsafe.BitCast<TFrom,TTo>`](../evaluation/BitCastContracts/Program.cs) 按目标平台的实际存储宽度检查大小。任一类型是引用类型或两者大小不同时，调用会抛出 `NotSupportedException`。大小相同的值类型可以包含托管引用或按引用字段。转换保留原始字节顺序。
+
 Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带后缀的入口点查找。声明了 `ExactSpelling` 时按原名查找。`WindowsStringOwnership` 验证 CoreLib 中的 `Marshal` 初始化、系统代码页、HGlobal 和 CoTaskMem 分配与释放。Windows 上由原生函数返回且要求托管端释放的字符串使用 `CoTaskMemFree`，由托管端传入且未被替换的缓冲区仍归 GC 管理。
 
 声明 `[DllImport(..., PreserveSig = false)]` 时，原生函数返回 32 位 HRESULT。非 void 的托管返回值通过最后一个输出指针传递。直接导入和运行时加载共用这份签名。负值触发异常，正数状态也属于成功。`WindowsHResults` 使用系统 GUID、COM 初始化和 WinRT 字符串例程验证这条路径。异常映射只覆盖运行库已识别的 HRESULT，其他负值保留错误码并使用 `COMException`。此处没有实现 COM `IErrorInfo` 的传递。
