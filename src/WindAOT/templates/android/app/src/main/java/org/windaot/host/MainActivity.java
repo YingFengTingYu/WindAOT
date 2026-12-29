@@ -8,7 +8,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.JsonReader;
 import android.util.Log;
-import android.view.View;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -162,7 +161,11 @@ public class MainActivity extends Activity {
         console.setHint(current == R.string.finished || current == R.string.failed
                 ? R.string.console_empty : R.string.console_hint);
         console.setText(text);
-        if (follow) scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+        // fullScroll also moves focus. A delayed console update can otherwise
+        // take the input connection away from the window's active editor.
+        if (follow) scroll.post(() -> {
+            if (scroll.isShown()) scroll.scrollTo(0, console.getBottom());
+        });
         programStatus(current, result);
     }
 
