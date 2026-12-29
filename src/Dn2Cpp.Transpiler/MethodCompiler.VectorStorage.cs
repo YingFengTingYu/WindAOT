@@ -54,7 +54,8 @@ internal sealed partial class MethodCompiler
     // A byref may denote another struct's storage even if both fields have
     // the same type. C++ also uses the enclosing struct for alias analysis.
     private bool NeedsFieldCopy(ClassInfo owner, FieldInfo field, StackEntry receiver) =>
-        owner.IntrinsicCppName is null && (_c.ContainsVectorStorage(field.Type)
+        owner.IntrinsicCppName is null && (field.HasAliasedObjectSlot
+            || _c.ContainsVectorStorage(field.Type)
             || _c.ContainsVectorStorage(TypeDesc.MakeClass(owner))
             || owner.IsValueType && receiver.Kind != StackKind.Struct && receiver.DirectStorage != owner.CppStructName
                 && CoreIntrinsicTypeMaps.WellKnownPrimitiveCode(owner.FullName) is null);
@@ -74,7 +75,10 @@ internal sealed partial class MethodCompiler
 
     private string? CopiedFieldRead(ClassInfo owner, FieldInfo field, StackEntry receiver)
     {
-        if (receiver.Kind == StackKind.Struct || !NeedsFieldCopy(owner, field, receiver))
+        // A different reference view may have been stored most recently. Read
+        // the pointer bytes without evaluating an inactive C++ union member.
+        if ((receiver.Kind == StackKind.Struct && !field.HasAliasedObjectSlot)
+            || !NeedsFieldCopy(owner, field, receiver))
             return null;
         string storage = LayoutFieldType(owner, field);
         return CopyFromAddress(storage, ByteFieldAddress(owner, field, receiver, storage));

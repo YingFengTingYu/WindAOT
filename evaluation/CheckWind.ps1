@@ -29,7 +29,7 @@ if ($LASTEXITCODE) {
 }
 Get-Content -LiteralPath "$Out/il-decoding.log" -Tail 1
 
-foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','NativeTextMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
+foreach ($project in 'Portability','UnmanagedReturn','AccessorMismatch','NativeTextMismatch','ExplicitLayoutMismatch','DispatchReachability','DispatchFamilies','GenericOwners',
     'ReflectionCaches','ReflectionFlows','MethodAttributes','ReflectedSZ','ReflectedVariants','FactoryArguments','ArrayArguments',
     'TypeGuards','ObjectTypeHandles','DeadExceptionRegions','TaskContracts','ValueTaskContexts','AppContextStore',
     'NamedAttributes','ReadOnlyDispatch','ForwardedMethods') {
@@ -78,6 +78,18 @@ foreach ($mode in 'trimmed','untrimmed') {
     }
 }
 Write-Output 'PASS incompatible native structure diagnostics'
+foreach ($mode in 'trimmed','untrimmed') {
+    $report = "$Out/explicit-fields-$mode"
+    $flags = @("$Out/ExplicitLayoutMismatch/ExplicitLayoutMismatch.dll",'--check','--report',$report)
+    if ($mode -eq 'untrimmed') { $flags += '--no-ildiet' }
+    Invoke-WindCheck "explicit-fields-$mode" $flags 1
+    foreach ($shape in 'NumericSlot','PartialSlot','UnalignedSlot') {
+        if (!(Select-String -LiteralPath "$report/s0-gaps.tsv" -Pattern "^layout\t.*$shape\." -Quiet)) {
+            throw "Missing explicit GC layout diagnostic for $shape."
+        }
+    }
+}
+Write-Output 'PASS incompatible explicit reference layouts'
 Invoke-WindCheck 'invalid' @($dll,'--jobs','0') 2
 Invoke-WindCheck 'trim-invalid' @($dll,'--reflection-trim-level','automatic') 2
 Invoke-WindCheck 'overwrite' @($dll,'-o',$dll) 2

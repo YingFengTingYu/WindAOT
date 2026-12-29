@@ -66,6 +66,7 @@ static class Program
 
     static void Main()
     {
+        ReferenceVariants.Check();
         // The managed extent model uses eight-byte alignment for a wide
         // field, but a declared pack still takes precedence.
         WideRow row = default;

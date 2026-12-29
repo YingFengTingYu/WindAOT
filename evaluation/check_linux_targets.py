@@ -22,6 +22,7 @@ from check_linux import ROOT, check_archive, check_run, digest, require, run
 
 CASES = ("UnalignedVariants", "BitCastContracts", "RuntimePlatform", "Utf8Words", "StringComparers", "HashSeeds", "LoadMessages",
          "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixSockets", "UnixLinks", "FileWatch")
+OPTIONAL_CASES = ("ArchiveFiles", "CancellationEvents", "SocketEvents", "Accessors")
 
 
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.
@@ -122,7 +123,7 @@ def main():
     parser.add_argument("--sysroot", required=True, type=Path, help="Guest loader prefix for qemu -L")
     parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime for this target and tool")
     parser.add_argument("--cpu", help="Optional QEMU CPU model")
-    parser.add_argument("--cases", nargs="+", choices=(*CASES, "ArchiveFiles"), default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=(*CASES, *OPTIONAL_CASES), default=CASES)
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17), metavar="N",
                         help="Build jobs (1 to 16, default 2)")
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65), metavar="N",

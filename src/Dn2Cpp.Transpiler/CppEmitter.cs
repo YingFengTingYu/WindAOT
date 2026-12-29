@@ -2837,7 +2837,9 @@ internal sealed partial class CppEmitter
                     // Preserve the attempted-body set while draining those new edges.
                     try
                     {
-                        ComputeEmitted();
+                        var layouts = ComputeEmitted();
+                        if (diagnostics is not null && !planning)
+                            CheckExplicitLayouts(layouts, diagnostics);
                     }
                     catch (Exception ex) when (diagnostics is not null && !Compilation.IsMustEscape(ex))
                     {
@@ -9788,25 +9790,12 @@ internal sealed partial class CppEmitter
     /// (<see cref="CppTypes.FieldOf"/>, as every field does), so overlapping arms pun
     /// bytes exactly like the CLR layout.
     /// Returns the rendered total size (the value-type caller pins sizeof to it).
-    /// Unrepresentable shapes (a GC reference field overlapping another field, an
+    /// Unrepresentable shapes (a GC reference overlapping non-reference data, an
     /// unsized field type, an offset misaligned for the field's C++ alignment, a total
     /// only one pointer width can express) throw with the type named.</summary>
     private ModeledSize EmitExplicitLayoutBody(StringBuilder sb, ClassInfo cls, List<FieldInfo> fields)
     {
-        // Unlike every other emitted body, this one FIXES the total size — the pad arm is
-        // what the union measures. So a size that leans on the pointer width must be
-        // written in sizeof(void*), or the struct is a 64-bit size on a 32-bit target and
-        // a copy of it walks off the end of the ABI's storage.
-        var size = PointerWidth.Model(ExplicitLayoutExtent(cls, fields, PointerWidth.Bytes64).Size,
-                                      TryExplicitLayoutSize(cls, fields, PointerWidth.Bytes32));
-        // The narrow reading refused the shape, so there is no second number to select
-        // between and nothing here to degrade to — a field-bearing type must get a body.
-        // Refusing is also what every other unrepresentable explicit shape does.
-        if (size.Guarded)
-            throw new NotSupportedException(
-                $"{cls.FullName}: the LayoutKind.Explicit total cannot be written in sizeof(void*) — "
-                + "the 32-bit reading of this layout is refused, and the emitted union FIXES the "
-                + "total, so the 64-bit size would become the type's size on a 32-bit target");
+        var size = ExplicitLayoutSize(cls, fields);
         if (fields.Count == 0)
         {
             sb.AppendLine($"    uint8_t __explicit_pad[{size.Text}];");
@@ -9842,6 +9831,41 @@ internal sealed partial class CppEmitter
             }
         }
         sb.AppendLine("    };");
+        return size;
+    }
+
+    // --check never writes the header. Apply its layout checks to the same
+    // concrete field-bearing types so a successful scan can diagnose bad IL
+    // before a large application reaches header emission.
+    private void CheckExplicitLayouts(HashSet<ClassInfo> layouts, List<MeasureGap> diagnostics)
+    {
+        foreach (var cls in layouts)
+        {
+            if (!cls.IsExplicitLayout || cls.IntrinsicCppName is not null || IsOpaque(cls)
+                || IsCanonicalWorld(cls) || cls.IsEnum || cls.IsInterface || cls.InlineArrayLength > 0)
+                continue;
+            try
+            {
+                ExplicitLayoutSize(cls, cls.Fields.Where(f => !f.IsStatic).ToList());
+            }
+            catch (NotSupportedException ex) when (!Compilation.IsMustEscape(ex))
+            {
+                diagnostics.Add(MeasureGap.From("layout", null, ex));
+            }
+        }
+    }
+
+    private ModeledSize ExplicitLayoutSize(ClassInfo cls, List<FieldInfo> fields)
+    {
+        // The pad determines the union size, so it must follow the target's
+        // pointer width even when generated on a different host.
+        var size = PointerWidth.Model(ExplicitLayoutExtent(cls, fields, PointerWidth.Bytes64).Size,
+                                      TryExplicitLayoutSize(cls, fields, PointerWidth.Bytes32));
+        if (size.Guarded)
+            throw new NotSupportedException(
+                $"{cls.FullName}: the LayoutKind.Explicit total cannot be written in sizeof(void*) — "
+                + "the 32-bit reading of this layout is refused, and the emitted union FIXES the "
+                + "total, so the 64-bit size would become the type's size on a 32-bit target");
         return size;
     }
 
@@ -9899,21 +9923,22 @@ internal sealed partial class CppEmitter
             if (f.ExplicitOffset + e.Size > end) end = f.ExplicitOffset + e.Size;
             placed.Add((f, f.ExplicitOffset, e.Size, f.Type.ContainsGcReferences()));
         }
-        // A GC-reference field may sit at its own offset but may NOT overlap another
-        // field. Boehm scans the object conservatively, so a non-overlapping
-        // reference is found and kept alive wherever it lands (the common interop /
-        // tagged-union-with-a-reference shape); but a reference sharing bytes with
-        // another arm has overlap semantics this union emission does not model.
-        // That includes compatible reference slots that CLR permits to alias.
+        // NativeAOT's ExplicitLayoutValidator tracks ORef, ByRef and plain
+        // storage separately. Two declared object references can describe
+        // the same aligned slot. A pointer-sized integer, interior pointer or
+        // a struct that merely contains references does not prove that shape.
         foreach (var (f, off, size, gc) in placed)
         {
             if (!gc) continue;
+            if (f.IsObjectSlot && (off % ptr != 0 || align < ptr))
+                throw new NotSupportedException(
+                    $"{cls.FullName}.{f.Name}: an explicit GC-reference slot must be pointer-aligned");
             foreach (var (g, goff, gsize, _) in placed)
             {
-                if (ReferenceEquals(f, g)) continue;
-                if (off < goff + gsize && goff < off + size)
-                    throw new NotSupportedException(
-                        $"{cls.FullName}.{f.Name}: a GC-reference field overlapping another field in a LayoutKind.Explicit type is not supported");
+                if (ReferenceEquals(f, g) || off >= goff + gsize || goff >= off + size) continue;
+                if (off == goff && size == ptr && gsize == ptr && f.IsObjectSlot && g.IsObjectSlot) continue;
+                throw new NotSupportedException(
+                    $"{cls.FullName}.{f.Name}: a GC-reference field overlapping incompatible storage in {g.Name} in a LayoutKind.Explicit type is not supported");
             }
         }
         int content = Math.Max(end, cls.LayoutSize);

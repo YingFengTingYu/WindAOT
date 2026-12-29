@@ -419,6 +419,14 @@ internal sealed class FieldInfo
     // Symbol names and native marshalling mirrors still use the flat identifier.
     public string CppAccess => !IsStatic && ExplicitOffset > 0 && DeclaringClass.IsExplicitLayout
         && DeclaringClass.IntrinsicCppName is null ? $"member_{CppName}.{CppName}" : CppName;
+    // One GC object slot can have several declared views. Interior pointers,
+    // structs containing pointers and unmanaged pointers are different layouts.
+    public bool IsObjectSlot => CppTypes.KindOf(Type) == StackKind.Ref
+        && Type.ContainsGcReferences() && CppTypes.IsGcRefCppType(CppTypes.FieldOf(this));
+
+    public bool HasAliasedObjectSlot => DeclaringClass.IsExplicitLayout && !IsStatic && IsObjectSlot
+        && DeclaringClass.Fields.Any(other => other != this && !other.IsStatic && other.ExplicitOffset == ExplicitOffset);
+
     private string? _cppStaticName;
     public string CppStaticName => _cppStaticName ??=
         "sf_" + DeclaringClass.CppName + "_" + CppNaming.StaticFieldComponent(CppName[2..]);
