@@ -47,15 +47,28 @@ static class DescriptorServices
         var created = ActivatorUtilities.CreateInstance<Created>(provider);
         var factory = MakeFactory(typeof(Product));
         var product = (Product)factory(provider, ["explicit"]);
+        var aliased = (Aliased)ActivatorUtilities.CreateInstance(provider,
+            Alias(typeof(Unused), typeof(Aliased)));
+        var through = (Through)ForwardedFactory(typeof(Through))(provider, null);
         var typed = ActivatorUtilities.CreateFactory<TypedProduct>(Type.EmptyTypes)(provider, null);
         var resolved = ActivatorUtilities.GetServiceOrCreateInstance<Resolved>(provider);
         var registered = ActivatorUtilities.GetServiceOrCreateInstance<ILeaf<Selected>>(provider);
         var forwarded = (Forwarded)Resolve(provider, typeof(Forwarded));
-        if (created.Kind != typeof(Created) || product.Kind != typeof(Product) || product.Value != "explicit"
+        if (aliased.Kind != typeof(Aliased) || through.Kind != typeof(Through)
+            || created.Kind != typeof(Created) || product.Kind != typeof(Product) || product.Value != "explicit"
             || typed.Kind != typeof(TypedProduct) || registered.Kind != typeof(Selected)
             || resolved.Kind != typeof(Resolved) || forwarded.Kind != typeof(Forwarded))
             throw new InvalidOperationException("Wrong ActivatorUtilities injection");
     }
+
+    // The second operand is a direct Type alias. The first must not request ILeaf<Cold>.
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
+    static Type Alias(Type ignored,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type selected) => selected;
+
+    static ObjectFactory ForwardedFactory(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type input)
+        => ActivatorUtilities.CreateFactory(Alias(typeof(RegisteredOnly), input), Type.EmptyTypes);
 
     static ObjectFactory MakeFactory([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type)
         => ActivatorUtilities.CreateFactory(type, [typeof(string)]);
@@ -87,6 +100,8 @@ sealed class Product(ILeaf<Product> leaf, string value)
 }
 sealed class Resolved(ILeaf<Resolved> leaf) { public Type Kind => leaf.Kind; }
 sealed class Forwarded(ILeaf<Forwarded> leaf) { public Type Kind => leaf.Kind; }
+sealed class Aliased(ILeaf<Aliased> leaf) { public Type Kind => leaf.Kind; }
+sealed class Through(ILeaf<Through> leaf) { public Type Kind => leaf.Kind; }
 sealed class TypedProduct(ILeaf<TypedProduct> leaf) { public Type Kind => leaf.Kind; }
 sealed class Selected;
 sealed class RegisteredOnly(ILeaf<Cold> leaf) { public Type Kind => leaf.Kind; }

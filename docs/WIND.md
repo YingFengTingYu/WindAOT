@@ -416,6 +416,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 `DynamicallyAccessedMembers(PublicConstructors)` 决定哪些已知类型需要保留公开构造函数。ILDiet 与 C++ 后端共用类型流分析，跟踪 `Type`、`TypeInfo` 和 `IReflect` 的参数、字段、属性及返回值。对能确定来源的直接 `ref` 传参，分析先读取传入的类型，再使可能被改写的值失效。纯 `out` 参数只按被调用方的写入处理。复杂别名仍会使分析失去具体类型。
 
+返回值标注只能说明调用方可以使用哪些成员。若同一模块内的静态方法直接返回某个同类型参数，分析还会把该参数的具体类型传给调用方。例如 `static Type Select(Type ignored, Type selected) => selected` 只传递第二个参数。当前识别范围是没有异常处理的短方法，忽略填充用的 `nop` 后必须只剩 `ldarg` 和 `ret`。调用其他方法或变换参数的代码不会据此推断类型身份。
+
 `Microsoft.Extensions.DependencyInjection` 注册开放泛型时，编译器按服务定义匹配可确定的服务请求。它能从 `AddSingleton`、`AddScoped`、`AddTransient`、相应的 `TryAdd` 与带键重载，以及 `ServiceDescriptor` 的构造函数和静态工厂中识别服务与实现的类型对。使用工厂委托或现成实例的重载不产生按类型构造的依赖。
 
 实现类型沿用请求的泛型参数顺序，保留公开实例构造函数，继续追踪构造参数所需的服务。`ActivatorUtilities` 和 ASP.NET Core 的 `UseMiddleware` 也能为可确定的类型引入注入依赖。分析可能合并不同容器、不同键中同一服务的候选实现，也可能保留构造后未加入容器的描述符。实际键匹配、生命周期及构造函数选择仍由框架 IL 处理。运行时动态产生的类型映射仍有限制。

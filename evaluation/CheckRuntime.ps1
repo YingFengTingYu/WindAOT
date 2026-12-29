@@ -778,7 +778,7 @@ function Test-GenericOutput([string]$Name, [string]$Dir) {
             'Report`1[Lifetime]', 'Report`1[Host]', 'Part`1[Lifetime]', 'Part`1[Host]',
             'Tree`1[Red]', 'Leaf`1[Red]', 'Tag`1[Blue]', 'Topic`1[Red]', 'Lease`1[Green]',
             'Leaf`1[Created]', 'Leaf`1[Product]', 'Leaf`1[Resolved]', 'Leaf`1[Forwarded]',
-            'Leaf`1[TypedProduct]', 'Leaf`1[Selected]')
+            'Leaf`1[TypedProduct]', 'Leaf`1[Selected]', 'Leaf`1[Aliased]', 'Leaf`1[Through]')
         if (!$constructed -or !$invoked -or (Compare-Object $expected @($constructed) -CaseSensitive) -or
             (Compare-Object $expected @($invoked) -CaseSensitive)) {
             throw "Unexpected DI constructors. Constructed $constructed. Invokable $invoked."

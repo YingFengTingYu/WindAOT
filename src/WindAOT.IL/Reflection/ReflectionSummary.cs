@@ -5,6 +5,8 @@ using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Text;
 using FieldAttributes = System.Reflection.FieldAttributes;
+using MethodAttributes = System.Reflection.MethodAttributes;
+using MethodImplAttributes = System.Reflection.MethodImplAttributes;
 using ParameterAttributes = System.Reflection.ParameterAttributes;
 using TypeAttributes = System.Reflection.TypeAttributes;
 using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
@@ -1046,6 +1048,7 @@ internal sealed class ReflectionSummarizer
         public ReflectionApi? Api;
         public bool ArraySearch;
         public int CopyDestination = -1;
+        public int ReturnedTypeArgument = -1;
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
@@ -1066,6 +1069,32 @@ internal sealed class ReflectionSummarizer
         var info = DecodeCall(token);
         _calls.Add(token, info);
         return info;
+    }
+
+    // A return annotation describes available members, not which type was returned.
+    // Carry identity only for a local static body equivalent to ldarg; ret.
+    private int ReturnedTypeArgument(MethodDefinition method, MethodSignature<string> signature)
+    {
+        const MethodAttributes shape = MethodAttributes.Static | MethodAttributes.Virtual
+            | MethodAttributes.Abstract | MethodAttributes.PinvokeImpl;
+        const MethodImplAttributes impl = MethodImplAttributes.CodeTypeMask | MethodImplAttributes.ManagedMask
+            | MethodImplAttributes.InternalCall | MethodImplAttributes.ForwardRef;
+        if (!TypeCarrier(signature.ReturnType) || signature.Header.IsInstance || signature.ParameterTypes.IsEmpty
+            || (method.Attributes & shape) != MethodAttributes.Static || (method.ImplAttributes & impl) != 0
+            || method.RelativeVirtualAddress == 0)
+            return -1;
+
+        var body = _pe.GetMethodBody(method.RelativeVirtualAddress);
+        // Roslyn can emit two padding nops after the four-byte ldarg instruction.
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 7
+            || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
+            return -1;
+        code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
+        if (code is not [var load, { OpCode: ILOpCode.Ret }]
+            || SummaryInterpreter.LoadArgIndex(load) is not int index
+            || (uint)index >= (uint)signature.ParameterTypes.Length || signature.ParameterTypes[index] != signature.ReturnType)
+            return -1;
+        return index;
     }
 
     private CallInfo? DecodeCall(int token)
@@ -1098,6 +1127,7 @@ internal sealed class ReflectionSummarizer
             info.DeclaringType = SRME.GetToken(declaring);
             info.DefinitionType = info.DeclaringType;
             signature = method.DecodeSignature(RawSignatureProvider.Instance, null);
+            info.ReturnedTypeArgument = ReturnedTypeArgument(method, signature);
         }
         else if (handle.Kind == HandleKind.MemberReference)
         {
@@ -2994,6 +3024,9 @@ internal sealed class SummaryInterpreter
         Escape(receiver);
         foreach (var arg in args)
             Escape(arg);
+        if (call.ReturnedTypeArgument >= 0 && args[call.ReturnedTypeArgument] is { } selected
+            && (selected.Count > 0 || selected.TypeParameters is not null))
+            return selected;
         return Unknown(call.ReturnsString ? UnknownReason.NonConstantString : UnknownReason.CallResult, token);
     }
 
@@ -4833,13 +4866,16 @@ internal sealed class SummaryInterpreter
         return true;
     }
 
-    private static int? ArgIndex(Instruction insn) => insn.OpCode switch
+    private static int? ArgIndex(Instruction insn) =>
+        insn.OpCode is ILOpCode.Starg_s or ILOpCode.Starg ? (int)insn.Operand : LoadArgIndex(insn);
+
+    internal static int? LoadArgIndex(Instruction insn) => insn.OpCode switch
     {
         ILOpCode.Ldarg_0 => 0,
         ILOpCode.Ldarg_1 => 1,
         ILOpCode.Ldarg_2 => 2,
         ILOpCode.Ldarg_3 => 3,
-        ILOpCode.Ldarg_s or ILOpCode.Ldarg or ILOpCode.Starg_s or ILOpCode.Starg => (int)insn.Operand,
+        ILOpCode.Ldarg_s or ILOpCode.Ldarg => (int)insn.Operand,
         _ => null,
     };
 }

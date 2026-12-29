@@ -1,6 +1,9 @@
 using System.Collections.Immutable;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using Dn2Cpp;
 
 // Generate expected operands from Reflection.Emit independently of ILC's
@@ -73,9 +76,40 @@ Reject([0xfe, 0x19, 1]);
 Reject([0x45, 255, 255, 255, 255]);
 Reject([0x45, 0, 0, 0, 64]);
 CheckTypeNames();
+CheckTypeAliases();
 ModifiedAccessors.Check();
 VersionedBindings.Check();
 Console.WriteLine($"PASS {tested} opcodes, {rejected} invalid, unsupported or truncated encodings, reflection type names and accessor modifiers");
+
+static void CheckTypeAliases()
+{
+    var fixture = new PersistedAssemblyBuilder(new AssemblyName("Aliases"), typeof(object).Assembly);
+    var owner = fixture.DefineDynamicModule("Aliases").DefineType("Helpers", TypeAttributes.Abstract | TypeAttributes.Sealed);
+    const MethodAttributes flags = MethodAttributes.Public | MethodAttributes.Static;
+    // Roslyn can pad a long ldarg operand with two nops.
+    var wide = owner.DefineMethod("Wide", flags, typeof(Type), Enumerable.Repeat(typeof(Type), 257).ToArray()).GetILGenerator();
+    wide.Emit(OpCodes.Ldarg, (short)256);
+    wide.Emit(OpCodes.Nop);
+    wide.Emit(OpCodes.Nop);
+    wide.Emit(OpCodes.Ret);
+    // Same length and return signature, but GetType changes the value.
+    var changed = owner.DefineMethod("Changed", flags, typeof(Type), [typeof(Type)]).GetILGenerator();
+    changed.Emit(OpCodes.Ldarg_0);
+    changed.Emit(OpCodes.Callvirt, typeof(object).GetMethod(nameof(object.GetType))!);
+    changed.Emit(OpCodes.Ret);
+    owner.CreateType();
+
+    using var image = new MemoryStream();
+    fixture.Save(image);
+    image.Position = 0;
+    using var pe = new PEReader(image);
+    var reader = pe.GetMetadataReader();
+    var summaries = new ReflectionSummarizer(reader, pe);
+    int? Alias(string name) => summaries.Call(MetadataTokens.GetToken(reader.MethodDefinitions.Single(
+        h => reader.StringComparer.Equals(reader.GetMethodDefinition(h).Name, name))))?.ReturnedTypeArgument;
+    if (Alias("Wide") != 256 || Alias("Changed") != -1)
+        throw new Exception("Lost a padded Type alias or inferred one through a call.");
+}
 
 static void CheckTypeNames()
 {
