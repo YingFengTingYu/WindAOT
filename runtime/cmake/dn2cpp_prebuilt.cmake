@@ -85,6 +85,107 @@ if(DN2CPP_EMIT_PREBUILT_KEY)
     file(WRITE "${DN2CPP_EMIT_PREBUILT_KEY}" "${_dn2cpp_key}")
 endif()
 
+# An explicit runtime export bypasses the bundle key and source stamp. The app
+# includes its own copy of these public layouts before the imported headers.
+# Capture what the producer saw, not a path back to its mutable source tree.
+function(_dn2cpp_runtime_headers out core)
+    set(key "")
+    # The CPU feature mask is shared by generated ISA checks and the detector.
+    foreach(header IN ITEMS dn2cpp_core.h dn2cpp_metadata.h dn2cpp_cpu_features.h)
+        set(path "${core}/${header}")
+        if(ARGV2 STREQUAL "LEGACY" AND NOT EXISTS "${path}")
+            continue()
+        endif()
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+        file(READ "${path}" text) # Text mode normalizes CRLF to LF.
+        string(SHA256 digest "${text}")
+        list(APPEND key "${header}=${digest}")
+    endforeach()
+    set(${out} "${key}" PARENT_SCOPE)
+endfunction()
+
+# Cross toolchains may put the host in CMAKE_SYSTEM_PROCESSOR. Prefer an
+# explicit target (notably ARM64 cl.exe with Ninja), and accept individual
+# slices of a universal Apple archive.
+function(_dn2cpp_runtime_targets out)
+    if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+        set(cpus ${CMAKE_OSX_ARCHITECTURES})
+    elseif(CMAKE_CXX_COMPILER_ARCHITECTURE_ID)
+        set(cpus "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
+    elseif(CMAKE_CXX_COMPILER_TARGET)
+        string(REGEX REPLACE "-.*" "" cpus "${CMAKE_CXX_COMPILER_TARGET}")
+    else()
+        set(cpus "${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
+    if(NOT cpus)
+        set(cpus unknown)
+    endif()
+    set(abis "")
+    foreach(cpu IN LISTS cpus)
+        string(TOLOWER "${cpu}" cpu)
+        if(cpu MATCHES "^(amd64|x86_64|x64|x86|i[3-6]86|win32)$")
+            set(cpu x86)
+            if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+                set(cpu x64)
+            endif()
+        elseif(cpu STREQUAL "aarch64")
+            set(cpu arm64)
+        elseif(cpu MATCHES "^powerpc64")
+            string(REPLACE powerpc ppc cpu "${cpu}")
+        endif()
+        list(APPEND abis "${CMAKE_SYSTEM_NAME}/${cpu}/${CMAKE_SIZEOF_VOID_P}/${CMAKE_CXX_BYTE_ORDER}")
+    endforeach()
+    set(${out} "${abis}" PARENT_SCOPE)
+endfunction()
+
+function(dn2cpp_runtime_abi target)
+    _dn2cpp_runtime_headers(headers "${DN2CPP_ROOT}/runtime/core")
+    _dn2cpp_runtime_targets(abi)
+    get_target_property(imported ${target} IMPORTED)
+    if(NOT imported)
+        set_target_properties(${target} PROPERTIES
+            DN2CPP_RUNTIME_ABI "${abi}" DN2CPP_RUNTIME_HEADERS "${headers}")
+        set_property(TARGET ${target} APPEND PROPERTY EXPORT_PROPERTIES
+            DN2CPP_RUNTIME_ABI DN2CPP_RUNTIME_HEADERS)
+        return()
+    endif()
+
+    set(hint "Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
+    get_property(recorded TARGET ${target} PROPERTY DN2CPP_RUNTIME_ABI)
+    foreach(slice IN LISTS abi)
+        if(recorded AND NOT slice IN_LIST recorded)
+            message(FATAL_ERROR "Imported runtime target ABI ${recorded} does not support ${slice}. ${hint}")
+        endif()
+    endforeach()
+
+    get_property(manifest TARGET ${target} PROPERTY DN2CPP_RUNTIME_HEADERS)
+    if(manifest)
+        set(required "${headers}")
+        set(available "${manifest}")
+    else()
+        set(required "")
+        set(available "${headers}")
+        # Old exports carry an include directory. Compare all available headers
+        # but don't claim that the archive was built from their current contents.
+        get_target_property(includes ${target} INTERFACE_INCLUDE_DIRECTORIES)
+        foreach(dir IN LISTS includes)
+            if(EXISTS "${dir}/dn2cpp_core.h")
+                _dn2cpp_runtime_headers(required "${dir}" LEGACY)
+                break()
+            endif()
+        endforeach()
+    endif()
+    foreach(item IN LISTS required)
+        if(NOT item IN_LIST available)
+            string(REGEX REPLACE "=.*" "" header "${item}")
+            message(FATAL_ERROR "Imported runtime header ${header} differs from this application. ${hint}")
+        endif()
+    endforeach()
+    if(NOT recorded OR NOT manifest)
+        message(WARNING "Legacy DN2CPP_RUNTIME_EXPORT lacks a build-time ABI record. Rebuild the runtime to verify compatibility.")
+    endif()
+endfunction()
+
 # dn2cpp_use_prebuilt_runtime — point DN2CPP_RUNTIME_EXPORT at the bundle's
 # prebuilt when it describes this configure, and say which way it went either
 # way: a silent fallback reads as "the bundle shipped no prebuilt".

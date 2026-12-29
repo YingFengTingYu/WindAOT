@@ -479,7 +479,10 @@ endfunction()
 # An explicit -DDN2CPP_RUNTIME_EXPORT (every gate build) wins; otherwise a
 # toolchain bundle carrying prebuilt/ supplies one (runtime/cmake/).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_prebuilt.cmake")
-if(NOT DN2CPP_RUNTIME_EXPORT AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL)
+set(_dn2cpp_explicit_runtime OFF)
+if(DN2CPP_RUNTIME_EXPORT)
+    set(_dn2cpp_explicit_runtime ON)
+elseif(NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
@@ -501,6 +504,9 @@ if(DN2CPP_RUNTIME_EXPORT)
         set(DN2CPP_AOT_ONLY ON)
     elseif(DN2CPP_AOT_ONLY)
         message(FATAL_ERROR "The imported runtime was built without DN2CPP_AOT_ONLY. Rebuild the runtime with that flag.")
+    endif()
+    if(_dn2cpp_explicit_runtime)
+        dn2cpp_runtime_abi(dn2cpp::dn2cpp_runtime)
     endif()
     # GNU/Windows curl exports a reference to its scoped Winsock alias.
     # Recreate the alias for the static consumer without changing link order.
@@ -1215,6 +1221,7 @@ else()
     # Export the runtime targets to the build tree so a per-app configure can import
     # them (with their INTERFACE deps) via -DDN2CPP_RUNTIME_EXPORT, instead of
     # recompiling the runtime for every gate.
+    dn2cpp_runtime_abi(dn2cpp_runtime)
     export(TARGETS ${_rt_export_targets} NAMESPACE dn2cpp:: FILE "${CMAKE_BINARY_DIR}/dn2cpp-targets.cmake")
 endif()
 

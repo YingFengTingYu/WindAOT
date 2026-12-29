@@ -127,6 +127,10 @@ Linux 自举中，Mono.Cecil 的签名路径需要完整的 OpenSSL 接口。脚
 
 一般应用默认沿用内置的可移植摘要实现。需要上述接口的 Linux 工程可在 CMake 配置时指定 `-DDN2CPP_OPENSSL_PAL:FILEPATH=/absolute/path/to/libSystem.Security.Cryptography.Native.OpenSsl.a`。这样会排除内置实现，避免两种实现交换不兼容的句柄。使用 `DN2CPP_RUNTIME_EXPORT` 时，预编译运行时也必须选择同一实现和路径。
 
+显式指定 `-DDN2CPP_RUNTIME_EXPORT=/path/to/dn2cpp-targets.cmake` 可以在多个工程间复用同一次构建的运行库。新导出记录目标系统、处理器、指针宽度、字节序，以及 `dn2cpp_core.h`、`dn2cpp_metadata.h` 和 `dn2cpp_cpu_features.h` 的摘要。CMake 配置阶段拒绝已知不匹配的组合，支持迁移源目录和切换 LF/CRLF。旧导出缺少构建时记录时，CMake 会检查能找到的头文件并给出警告。更新运行库后请同时重建静态库和导出文件。配置检查无法确认手工替换的二进制与记录一致。
+
+可运行 `python evaluation/check_runtime_export.py --out <新目录>` 验证导入检查。该测试只配置构建目录，实际链接与运行由各平台的回归用例覆盖。
+
 在同一台 Linux x64 主机上使用 Python 3.12 或更新版本运行以下回归。
 
 ```sh
