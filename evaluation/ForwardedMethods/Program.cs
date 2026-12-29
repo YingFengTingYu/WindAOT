@@ -111,5 +111,6 @@ static class Program
             || ScaleFor(typeof(Counter), 3) != 27 || NameFor(typeof(Reflected)) != "MetadataOnly")
             throw new Exception("Wrong reflected generic owner or static storage");
         Console.WriteLine("Closed methods OK");
+        ForwardedProperties.Run();
     }
 }

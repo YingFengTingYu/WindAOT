@@ -807,7 +807,8 @@ internal sealed partial class Compilation
         ApplyTypeContracts(m, summary, liveness);
     }
 
-    private readonly TypeParameterFlow<MethodInfo> _typeParameterFlow = new();
+    private readonly TypeParameterFlow<MethodInfo> _typeParameterFlow =
+        new(static (caller, token) => caller.Module.MethodMap.GetValueOrDefault((MethodDefinitionHandle)SRME.EntityHandle(token)));
 
     private void ApplyTypeContracts(MethodInfo method, ReflectionSummary summary, BranchLiveness? liveness)
     {
@@ -855,7 +856,7 @@ internal sealed partial class Compilation
                 // The original unknown activation still carries its diagnostic.
             }
         }
-        while (_typeParameterFlow.TryReadMethod(out var invocation))
+        while (_typeParameterFlow.TryReadMember(out var invocation))
         {
             var input = invocation.Source;
             var original = new ReflectionApplication
@@ -869,6 +870,14 @@ internal sealed partial class Compilation
                 _selectingBindTargets = invocation.Api.Kind == ReflectionOpKind.Bind;
                 foreach (var entity in Resolve(original, input.Argument).Items)
                 {
+                    if (invocation.Api.Op is ReflectionOp.PropertyGet or ReflectionOp.PropertySet)
+                    {
+                        if (entity.Kind == REntityKind.Property ||
+                            entity is { Kind: REntityKind.TemplateMember, Lookup.Kind: LookupMemberKind.Property })
+                            InvokeSelected(entity, original, invocation.Api.Op == ReflectionOp.PropertyGet
+                                ? ReflectionAccessor.Getter : ReflectionAccessor.Setter);
+                        continue;
+                    }
                     if (entity is { Kind: REntityKind.Method, Method: { } target }
                         && (!_selectingBindTargets || target.Name is not (".ctor" or ".cctor")))
                         InvokeTarget(target);
@@ -916,7 +925,7 @@ internal sealed partial class Compilation
         var callee = ResolveMethodHandle(caller.Module, SRME.EntityHandle(argument.Token), caller.Context, caller.DeclaringClass);
         if (callee is null || callee.Handle.IsNil)
             return;
-        var members = argument.MethodInput ? AccessedMembers.None
+        var members = argument.MemberInput ? AccessedMembers.None
             : GetReflectionSummarizer(callee.Module).GetDynamicallyAccessedMemberTypes(callee.Handle, argument.Parameter);
         bool direct = callee.Rva != 0 && (!argument.Callvirt || !callee.IsVirtual
             || (callee.Attributes & MethodAttributes.Final) != 0 || callee.DeclaringClass.IsSealed);

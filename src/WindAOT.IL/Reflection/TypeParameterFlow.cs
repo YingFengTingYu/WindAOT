@@ -5,9 +5,12 @@ namespace Dn2Cpp;
 // Each consumer supplies its own method identity. ILDiet binds a Cecil definition and
 // later projects its symbolic types. Admission binds the exact closed MethodInfo.
 // Only a reachable use can demand members of a Type argument, or turn a
-// MethodInfo lookup into an invocation. Their parameter origins are distinct.
-internal sealed class TypeParameterFlow<TMethod> where TMethod : class
+// member lookup into an invocation. Their parameter origins are distinct.
+internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> localDefinition) where TMethod : class
 {
+    private TMethod? Owner(TMethod caller, MemberSource source) =>
+        source.MethodToken == 0 ? caller : localDefinition(caller, source.MethodToken);
+
     private sealed class Parameter
     {
         public AccessedMembers Members;
@@ -43,6 +46,12 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
     internal void NoteIntrinsic(TMethod caller, ReflectionSummarizer module, ReflectionSummary summary, RSite site)
     {
         if (!site.Api.Recognized) return;
+        if (site.Api.Op is ReflectionOp.PropertyGet or ReflectionOp.PropertySet)
+        {
+            if (module.IsCoreCall(site.Token, "PropertyInfo", "System.Reflection"))
+                WatchMembers(caller, site.Receiver, site.Api);
+            return;
+        }
         if (site.Api.Op is ReflectionOp.MethodInvoke or ReflectionOp.CreateDelegate or ReflectionOp.ExpressionCall)
         {
             var position = site.Api.Target;
@@ -55,14 +64,7 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
                  || module.IsCoreCall(site.Token, "Delegate")))
                 return;
             NoteGenericMethods(caller, summary, target, site.Api.Kind);
-            if (target.MethodParameters is { } positions)
-                foreach (var source in positions)
-                    if ((_methodObservers ??= new()).Add((caller, source, site.Api)))
-                        Watch(caller, source, input =>
-                        {
-                            NoteGenericMethods(input.Caller, input.Summary, input.Argument, site.Api.Kind);
-                            (_methodInputs ??= new()).Enqueue((site.Api, input));
-                        });
+            WatchMembers(caller, target, site.Api);
             return;
         }
         if (site.Api.Op == ReflectionOp.GetMethod && site.Api.Target == ReflectionApi.Receiver
@@ -89,6 +91,20 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
             Require(caller, type, AccessedMembers.PublicParameterlessConstructor);
             NoteGenericOwner(caller, summary, type, null);
         }
+    }
+
+    private void WatchMembers(TMethod caller, RValue target, ReflectionApi api)
+    {
+        if (target.MemberParameters is not { } positions) return;
+        foreach (var source in positions)
+            if (Owner(caller, source) is { } method
+                && (_memberObservers ??= new()).Add((method, source.Position, api)))
+                Watch(method, source.Position, input =>
+                {
+                    if (api.Op is not (ReflectionOp.PropertyGet or ReflectionOp.PropertySet))
+                        NoteGenericMethods(input.Caller, input.Summary, input.Argument, api.Kind);
+                    (_memberInputs ??= new()).Enqueue((api, input));
+                });
     }
 
     // Follow only GetMethod(string[, BindingFlags]). A typed overload must
@@ -119,23 +135,30 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
         TMethod? exactTarget, AccessedMembers declared)
     {
         var value = site.Argument;
-        if (!site.MethodInput)
+        if (!site.MemberInput)
             Require(caller, value, declared);
         // Virtual and unresolved calls still apply the declared contract. A body
         // selected at run time cannot supply an inferred contract for its slot.
         if (exactTarget is null) return;
 
         var target = At(exactTarget, site.Parameter);
-        if ((site.MethodInput ? value.MethodParameters : value.TypeParameters) is { } parameters)
-            foreach (int position in parameters)
-            {
-                var source = At(caller, position);
-                if (source == target || (target.Sources ??= new()).Contains(source)) continue;
-                target.Sources.Add(source);
-                Grow(source, target.Members);
-                if (target.Observers is not null)
-                    foreach (var observer in target.Observers) Watch(source, observer);
-            }
+        if (site.MemberInput)
+        {
+            foreach (var origin in value.MemberParameters ?? [])
+                if (Owner(caller, origin) is { } method)
+                    Forward(At(method, origin.Position));
+        }
+        else if (value.TypeParameters is { } parameters)
+            foreach (int position in parameters) Forward(At(caller, position));
+
+        void Forward(Parameter source)
+        {
+            if (source == target || (target.Sources ??= new()).Contains(source)) return;
+            target.Sources.Add(source);
+            Grow(source, target.Members);
+            if (target.Observers is not null)
+                foreach (var observer in target.Observers) Watch(source, observer);
+        }
 
         if (value.Count == 0) return;
         var input = new Input(caller, summary, value, declared);
@@ -197,13 +220,13 @@ internal sealed class TypeParameterFlow<TMethod> where TMethod : class
 
     private HashSet<(TMethod, GenericActivation)>? _watchedFactories;
     private Queue<(TMethod Method, GenericActivation Factory, Input Source)>? _factoryInputs;
-    private HashSet<(TMethod Method, int Position, ReflectionApi Api)>? _methodObservers;
-    private Queue<(ReflectionApi Api, Input Source)>? _methodInputs;
-    internal bool HasPending => _ready.Count != 0 || _factoryInputs is { Count: > 0 } || _methodInputs is { Count: > 0 };
-    internal bool TryReadMethod(out (ReflectionApi Api, Input Source) input)
+    private HashSet<(TMethod Method, int Position, ReflectionApi Api)>? _memberObservers;
+    private Queue<(ReflectionApi Api, Input Source)>? _memberInputs;
+    internal bool HasPending => _ready.Count != 0 || _factoryInputs is { Count: > 0 } || _memberInputs is { Count: > 0 };
+    internal bool TryReadMember(out (ReflectionApi Api, Input Source) input)
     {
         input = default;
-        return _methodInputs is not null && _methodInputs.TryDequeue(out input);
+        return _memberInputs is not null && _memberInputs.TryDequeue(out input);
     }
     internal bool TryReadActivation(out (TMethod Method, GenericActivation Factory, Input Source) input)
     {

@@ -188,6 +188,12 @@ foreach ($mode in 'trimmed','untrimmed') {
     if ('MetadataOnly' -in $bodies -or 'Unused' -in $bodies) {
         throw "Reading a name or a declaring type alone retained a method body in $mode."
     }
+    foreach ($called in 'get_ReadOnlyPath','set_WriteOnlyPath','get_CachedValue','get_InitializedValue','get_CapturedValue') {
+        if ($called -notin $bodies) { throw "Missing forwarded property accessor $called in $mode." }
+    }
+    foreach ($unused in 'set_ReadOnlyPath','get_WriteOnlyPath','get_OnlyNamed','get_Unrelated') {
+        if ($unused -in $bodies) { throw "A property argument kept an unused accessor $unused in $mode." }
+    }
     $owners = @{}
     foreach ($row in (Import-Csv "$report/closure/types.tsv" -Delimiter ([char]9))) {
         if ($row.module -eq '0' -and $row.definition -eq 'Program+Cache`1') { $owners[$row.id] = $row.owner }
@@ -203,7 +209,7 @@ foreach ($mode in 'trimmed','untrimmed') {
         throw "Forwarding a reflected generic method selected the wrong owner in $mode."
     }
 }
-Write-Output 'PASS forwarded MethodInfo execution and metadata-only reads'
+Write-Output 'PASS forwarded methods, property accessors and metadata-only reads'
 
 Invoke-WindCheck 'scheduling' @("$Out/ValueTaskContexts/ValueTaskContexts.dll",'--check','--report',"$Out/scheduling")
 $owner = 'System.Threading.Tasks.Sources.ManualResetValueTaskSourceCoreShared'

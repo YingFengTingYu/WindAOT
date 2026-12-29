@@ -1671,7 +1671,7 @@ internal sealed partial class AssemblyDiet
         {
             Spend();
             if (SummaryToken(caller, site.Token) is not MethodReference target) continue;
-            var demand = site.MethodInput ? Demand.None : AccessedMemberDemand(target, site.Parameter);
+            var demand = site.MemberInput ? Demand.None : AccessedMemberDemand(target, site.Parameter);
             _typeParameterFlow.Observe(caller, summary, site, ForwardingTarget(target, site.Callvirt), AccessedMask(demand));
             if (demand == Demand.None) continue;
             foreach (var type in SummaryValueOf(caller, summary, site.Argument).Types)
@@ -1680,10 +1680,10 @@ internal sealed partial class AssemblyDiet
         ReplayTypeParameters();
         while (_typeParameterFlow.TryReadActivation(out var activation))
             ActivateFactory(activation.Method, activation.Factory, activation.Source);
-        while (_typeParameterFlow.TryReadMethod(out var invocation))
+        while (_typeParameterFlow.TryReadMember(out var invocation))
         {
             // Lookup terms are local to the caller's summary, even when the
-            // MethodInfo has crossed several direct calls before execution.
+            // member has crossed several direct calls before execution.
             Spend();
             var input = invocation.Source;
             _summaryValues.Clear();
@@ -1831,6 +1831,12 @@ internal sealed partial class AssemblyDiet
         }
         foreach (var member in target.Members)
         {
+            if (forwarded && api.Op is ReflectionOp.PropertyGet or ReflectionOp.PropertySet)
+            {
+                if (member is PropertyDefinition property)
+                    MarkProperty(property, api.Op == ReflectionOp.PropertyGet, api.Op == ReflectionOp.PropertySet);
+                continue;
+            }
             if (forwarded && (member is not MethodDefinition method || method.IsConstructor && api.Op != ReflectionOp.MethodInvoke))
                 continue;
             if (api.Op == ReflectionOp.MethodInvoke && member is MethodDefinition initializer && IsRuntimeStaticCtor(initializer)

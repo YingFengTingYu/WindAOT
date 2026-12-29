@@ -162,6 +162,14 @@ internal enum UnknownReason : byte
     Unreached,
 }
 
+// A direct argument belongs to the exact caller (token zero). An argument
+// captured by a field belongs to a non-generic MethodDef in the same module.
+internal readonly record struct MemberSource(int MethodToken, int Position) : IComparable<MemberSource>
+{
+    public int CompareTo(MemberSource other) => MethodToken != other.MethodToken
+        ? MethodToken.CompareTo(other.MethodToken) : Position.CompareTo(other.Position);
+}
+
 /// <summary>A union of terms. <see cref="Unknown"/> is an index into
 /// <see cref="ReflectionSummary.Unknowns"/> when the value may also be something the
 /// summary does not know, or -1; a known value has at least one alternative. The default
@@ -175,12 +183,12 @@ internal readonly struct RValue
     // Identity flow is independent of the diagnostic reason. GetType() or a derived
     // member type can have the same unknown origin without denoting this argument.
     public readonly int[]? TypeParameters;
-    public readonly int[]? MethodParameters;
+    public readonly MemberSource[]? MemberParameters;
 
-    public RValue(int[]? alternatives, int unknown, int[]? typeParameters = null, int[]? methodParameters = null)
+    public RValue(int[]? alternatives, int unknown, int[]? typeParameters = null, MemberSource[]? memberParameters = null)
     {
         TypeParameters = typeParameters;
-        MethodParameters = methodParameters;
+        MemberParameters = memberParameters;
         Alternatives = alternatives;
         _unknownPlusOne = unknown < 0 ? 0 : unknown + 1;
     }
@@ -218,7 +226,7 @@ internal readonly struct RSite
 internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValue Value);
 
 internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument,
-    bool Callvirt, bool MethodInput = false);
+    bool Callvirt, bool MemberInput = false);
 
 internal sealed class RTerm
 {
@@ -1000,8 +1008,8 @@ internal sealed class ReflectionSummarizer
         Call(token) is { DeclaringType: not 0 } call
         && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type, ns) == true;
 
-    internal static bool MethodParameter(string type) =>
-        type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase";
+    internal static bool MemberParameter(string type) =>
+        type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase" or "System.Reflection.PropertyInfo";
 
     internal CallInfo? Call(int token)
     {
@@ -1115,7 +1123,7 @@ internal sealed class ReflectionSummarizer
             && (info.Name == "Invoke" && info.Parameters is ["!0"] && IsTypeCallback(info.DeclaringType, false)
                 || info.Name == "GetOrAdd" && info.Parameters is ["!0", "System.Func`2<!0,!1>"]
                    && IsTypeCallback(info.DeclaringType, true));
-        info.TracksTypeArguments = info.TypeCallback || Array.Exists(info.Parameters, MethodParameter)
+        info.TracksTypeArguments = info.TypeCallback || Array.Exists(info.Parameters, MemberParameter)
             || Array.IndexOf(info.Parameters, "System.Type") >= 0
             && !(info.Api is { Recognized: true, Op: ReflectionOp.ActivatorCreate }
                 && _contracts?.IsCoreType(Reader, SRME.EntityHandle(info.DeclaringType), "Activator") == true);
@@ -1404,8 +1412,8 @@ internal sealed class ReflectionSummarizer
         /// <summary>A field of a compiler class: every store anywhere in the nest of the
         /// class's declaring type contributes.</summary>
         Compiler,
-        /// <summary>A static reflection cache with writes confined to one type initializer.</summary>
-        StaticCache,
+        /// <summary>A readonly reflection cache written only by initializers of its declaring type.</summary>
+        Cache,
     }
 
     /// <summary>How the summary models the field a token names.</summary>
@@ -1414,8 +1422,7 @@ internal sealed class ReflectionSummarizer
         public FieldModel Model;
         /// <summary>The TypeDef whose nest table holds the field.</summary>
         public int Root;
-        /// <summary>The only type whose initializer can write a static cache.</summary>
-        public TypeDefinitionHandle StaticOwner;
+        public TypeDefinitionHandle CacheOwner;
         public string Key = "";
         public bool Static;
         public string Type = "";
@@ -1457,7 +1464,7 @@ internal sealed class ReflectionSummarizer
             return Unmodeled;
         var field = Reader.GetFieldDefinition(handle);
         if (CompilerClass(owner) == 0)
-            return StaticCacheShape(ownerHandle, ownerType, name, field);
+            return CacheShape(ownerHandle, ownerType, name, field);
         return new FieldShape
         {
             Model = FieldModel.Compiler, Root = SRME.GetToken(ownerType.GetDeclaringType()),
@@ -1473,11 +1480,10 @@ internal sealed class ReflectionSummarizer
     // field on a private nested class is accessible from the enclosing nest.
     // Scan that full scope for address escapes in addition to initializer
     // stores. Avoid rebinding type variables from another generic owner.
-    private static FieldShape StaticCacheShape(TypeDefinitionHandle owner, TypeDefinition type,
+    private static FieldShape CacheShape(TypeDefinitionHandle owner, TypeDefinition type,
         string name, FieldDefinition field)
     {
-        const FieldAttributes required = FieldAttributes.Static | FieldAttributes.InitOnly;
-        if ((field.Attributes & required) != required || type.GetGenericParameters().Count != 0)
+        if ((field.Attributes & FieldAttributes.InitOnly) == 0 || type.GetGenericParameters().Count != 0)
             return Unmodeled;
         var root = (field.Attributes & FieldAttributes.FieldAccessMask) switch
         {
@@ -1488,14 +1494,17 @@ internal sealed class ReflectionSummarizer
         };
         if (root.IsNil) return Unmodeled;
         string fieldType = field.DecodeSignature(RawSignatureProvider.Instance, null);
+        bool isStatic = (field.Attributes & FieldAttributes.Static) != 0;
+        if (!isStatic && fieldType != "System.Reflection.PropertyInfo")
+            return Unmodeled;
         if (fieldType is not ("System.Type" or "System.Reflection.MethodInfo" or "System.Reflection.FieldInfo"
             or "System.Reflection.PropertyInfo" or "System.Reflection.ConstructorInfo")
             || SummaryInterpreter.FieldDefault(field) != SummaryInterpreter.CliDefault.Null)
             return Unmodeled;
         return new FieldShape
         {
-            Model = FieldModel.StaticCache, Root = SRME.GetToken(root), StaticOwner = owner,
-            Key = ClosureKey(SRME.GetToken(owner), name), Static = true, Type = fieldType,
+            Model = FieldModel.Cache, Root = SRME.GetToken(root), CacheOwner = owner,
+            Key = ClosureKey(SRME.GetToken(owner), name), Static = isStatic, Type = fieldType,
             Default = SummaryInterpreter.CliDefault.Null,
         };
     }
@@ -1648,9 +1657,10 @@ internal sealed class ReflectionSummarizer
                         continue;
                     table.IndexOf(shape.Key);
                     bool interpret;
-                    bool unexpectedAccess = shape.Model == FieldModel.StaticCache && insn.OpCode != ILOpCode.Ldsfld
-                        && (insn.OpCode != ILOpCode.Stsfld || shape.StaticOwner != type
-                            || !Reader.StringComparer.Equals(method.Name, ".cctor"));
+                    bool unexpectedAccess = shape.Model == FieldModel.Cache
+                        && insn.OpCode != (shape.Static ? ILOpCode.Ldsfld : ILOpCode.Ldfld)
+                        && (insn.OpCode != (shape.Static ? ILOpCode.Stsfld : ILOpCode.Stfld) || shape.CacheOwner != type
+                            || !Reader.StringComparer.Equals(method.Name, shape.Static ? ".cctor" : ".ctor"));
                     if (insn.OpCode is ILOpCode.Ldflda or ILOpCode.Ldsflda || unexpectedAccess)
                     {
                         table.Pinned.Add(shape.Key);
@@ -1946,6 +1956,7 @@ internal sealed class SummaryInterpreter
     private readonly bool _initLocals;
     private readonly byte[] _argPin;
     private readonly int _method;
+    private readonly bool _canCaptureProperty;
     private readonly bool _hasThis;
     // The TypeDef this is a closure of, or an exact object of (IsExactClass); 0 otherwise.
     private readonly int _thisClosure, _thisExact;
@@ -2003,6 +2014,8 @@ internal sealed class SummaryInterpreter
         _method = SRME.GetToken(method);
         var definition = _r.GetMethodDefinition(method);
         var signature = definition.DecodeSignature(RawSignatureProvider.Instance, null);
+        _canCaptureProperty = _sink is not null && signature.GenericParameterCount == 0
+            && _r.GetTypeDefinition(definition.GetDeclaringType()).GetGenericParameters().Count == 0;
         _hasThis = signature.Header.IsInstance;
         _parameterTypes = signature.ParameterTypes;
         int declaring = SRME.GetToken(definition.GetDeclaringType());
@@ -2726,7 +2739,9 @@ internal sealed class SummaryInterpreter
     private RValue InitialArgument(int position) =>
         new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
             _sink is null && _parameterTypes[position] == "System.Type" ? [position] : null,
-            _sink is null && ReflectionSummarizer.MethodParameter(_parameterTypes[position]) ? [position] : null);
+            _sink is null && ReflectionSummarizer.MemberParameter(_parameterTypes[position]) ? [new(0, position)]
+                : _canCaptureProperty && _parameterTypes[position] == "System.Reflection.PropertyInfo"
+                    ? [new(_method, position)] : null);
 
     private RValue LoadArg(int arg)
     {
@@ -3294,8 +3309,8 @@ internal sealed class SummaryInterpreter
         RValue[]? types = null;
         for (int k = 0; k < args.Length; k++)
             if (call.Parameters[k] == "System.Type" && (args[k].Count > 0 || args[k].TypeParameters is not null)
-                || ReflectionSummarizer.MethodParameter(call.Parameters[k])
-                    && (args[k].Count > 0 || args[k].MethodParameters is not null))
+                || ReflectionSummarizer.MemberParameter(call.Parameters[k])
+                    && (args[k].Count > 0 || args[k].MemberParameters is not null))
                 (types ??= new RValue[args.Length])[k] = Snapshot(args[k]);
         if (types is not null)
             (_typeArguments ??= new Dictionary<int, RValue[]>())[i] = types;
@@ -3351,7 +3366,7 @@ internal sealed class SummaryInterpreter
                     if (!typesAtCall[parameter].IsEmpty)
                         (typeArgumentSites ??= new List<RTypeArgumentSite>())
                             .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter],
-                                insn.OpCode == ILOpCode.Callvirt, ReflectionSummarizer.MethodParameter(call.Parameters[parameter])));
+                                insn.OpCode == ILOpCode.Callvirt, ReflectionSummarizer.MemberParameter(call.Parameters[parameter])));
             if (call.ArraySearch)
             {
                 RValue types = _budget ? Unknown(UnknownReason.Budget)
@@ -3418,7 +3433,7 @@ internal sealed class SummaryInterpreter
             if (building)
                 value = Known(Term(TermKind.FieldArray, token, null, table.IndexOf(shape.Key)));
             if (table.Done is { } states && states.TryGetValue(shape.Key, out var state) && !state.Opaque
-                && (shape.Model != ReflectionSummarizer.FieldModel.StaticCache || state.Values.Count > 0))
+                && (shape.Model != ReflectionSummarizer.FieldModel.Cache || state.Values.Count > 0))
             {
                 foreach (var c in state.Values)
                     value = Join(value, Import(c.Source, c.Value, token, reason));
@@ -3441,8 +3456,8 @@ internal sealed class SummaryInterpreter
         // For an unresolved alternative, keep the contract of the field
         // actually read. A source field's annotation cannot be transferred
         // to another field just because its initializer copies the value.
-        if (shape.Model == ReflectionSummarizer.FieldModel.StaticCache && value.Unknown >= 0 && !IsBudget(value))
-            value = new RValue(value.Alternatives, UnknownIndex(reason, token, 0));
+        if (shape.Model == ReflectionSummarizer.FieldModel.Cache && value.Unknown >= 0 && !IsBudget(value))
+            value = new RValue(value.Alternatives, UnknownIndex(reason, token, 0), memberParameters: value.MemberParameters);
         _fieldReads[shape.Key] = value;
         return value;
     }
@@ -3456,7 +3471,7 @@ internal sealed class SummaryInterpreter
             return;
         }
         int self = shape.Array ? _sink.Table.IndexOf(shape.Key) : -1;
-        var kept = new RValue(null, value.Unknown);
+        var kept = new RValue(null, value.Unknown, memberParameters: value.MemberParameters);
         for (int k = 0; k < value.Count; k++)
         {
             int id = value.Alternatives![k];
@@ -3673,7 +3688,8 @@ internal sealed class SummaryInterpreter
         for (int k = 0; k < value.Count; k++)
             result = Join(result, ValueOf(ImportTerm(source, value.Alternatives![k], memo, field, reason)));
         if (value.Unknown >= 0)
-            result = Join(result, new RValue(null, ImportUnknown(source, value.Unknown, field, reason)));
+            result = Join(result, new RValue(null, ImportUnknown(source, value.Unknown, field, reason),
+                memberParameters: value.MemberParameters));
         return result;
     }
 
@@ -3730,6 +3746,9 @@ internal sealed class SummaryInterpreter
         }
         if (value.Unknown >= 0)
             CanonicalUnknown(text, value.Unknown);
+        if (value.MemberParameters is { } members)
+            foreach (var p in members)
+                text.Append('p').Append(p.MethodToken).Append(':').Append(p.Position);
         text.Append('}');
     }
 
@@ -3912,7 +3931,7 @@ internal sealed class SummaryInterpreter
         };
         if (conversion != ILOpCode.Nop)
             return Convert(conversion, value);
-        var result = new RValue(null, value.Unknown);
+        var result = new RValue(null, value.Unknown, memberParameters: value.MemberParameters);
         for (int k = 0; k < value.Count; k++)
         {
             int id = value.Alternatives![k];
@@ -4575,9 +4594,9 @@ internal sealed class SummaryInterpreter
         }
         var sources = a.TypeParameters is null ? b.TypeParameters
             : b.TypeParameters is null ? a.TypeParameters : MergeSorted(a.TypeParameters, b.TypeParameters);
-        var methods = a.MethodParameters is null ? b.MethodParameters
-            : b.MethodParameters is null ? a.MethodParameters : MergeSorted(a.MethodParameters, b.MethodParameters);
-        return new RValue(alternatives, unknown, sources, methods);
+        var members = a.MemberParameters is null ? b.MemberParameters
+            : b.MemberParameters is null ? a.MemberParameters : MergeSorted(a.MemberParameters, b.MemberParameters);
+        return new RValue(alternatives, unknown, sources, members);
     }
 
     private bool IsBudget(RValue value) =>
@@ -4603,7 +4622,7 @@ internal sealed class SummaryInterpreter
     {
         if (a.Unknown != b.Unknown || a.Count != b.Count
             || !a.TypeParameters.AsSpan().SequenceEqual(b.TypeParameters)
-            || !a.MethodParameters.AsSpan().SequenceEqual(b.MethodParameters))
+            || !a.MemberParameters.AsSpan().SequenceEqual(b.MemberParameters))
             return false;
         for (int k = 0; k < a.Count; k++)
             if (a.Alternatives![k] != b.Alternatives![k])
@@ -4611,17 +4630,17 @@ internal sealed class SummaryInterpreter
         return true;
     }
 
-    private static int[] MergeSorted(int[]? a, int[]? b)
+    private static T[] MergeSorted<T>(T[]? a, T[]? b) where T : IComparable<T>
     {
-        a ??= Array.Empty<int>();
-        b ??= Array.Empty<int>();
-        var merged = new List<int>(a.Length + b.Length);
+        a ??= Array.Empty<T>();
+        b ??= Array.Empty<T>();
+        var merged = new List<T>(a.Length + b.Length);
         int i = 0, j = 0;
         while (i < a.Length || j < b.Length)
         {
-            if (j >= b.Length || i < a.Length && a[i] < b[j])
+            if (j >= b.Length || i < a.Length && a[i].CompareTo(b[j]) < 0)
                 merged.Add(a[i++]);
-            else if (i >= a.Length || b[j] < a[i])
+            else if (i >= a.Length || b[j].CompareTo(a[i]) < 0)
                 merged.Add(b[j++]);
             else
             {
@@ -4717,7 +4736,7 @@ internal sealed class ReflectionCoreContracts
         var readers = modules.Where(m => m.IsAssembly).ToArray();
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
         foreach (string name in new[] { "Object", "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
-                                       "Func`2", "ConcurrentDictionary`2", "Delegate", "MethodBase", "MethodInfo", "MethodInvoker" })
+                                       "Func`2", "ConcurrentDictionary`2", "Delegate", "MethodBase", "MethodInfo", "MethodInvoker", "PropertyInfo" })
         {
             var candidates = new List<(MetadataReader, TypeDefinitionHandle)>();
             foreach (var reader in readers)
@@ -4729,7 +4748,7 @@ internal sealed class ReflectionCoreContracts
                         {
                             "TaskScheduler" => "System.Threading.Tasks",
                             "ConcurrentDictionary`2" => "System.Collections.Concurrent",
-                            "MethodBase" or "MethodInfo" or "MethodInvoker" => "System.Reflection",
+                            "MethodBase" or "MethodInfo" or "MethodInvoker" or "PropertyInfo" => "System.Reflection",
                             _ => "System",
                         }))
                         candidates.Add((reader, handle));

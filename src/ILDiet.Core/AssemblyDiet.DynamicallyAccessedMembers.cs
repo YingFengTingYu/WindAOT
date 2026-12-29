@@ -72,7 +72,8 @@ internal sealed partial class AssemblyDiet
             if (!owner.HasGenericParameters) NoteTypeContractUse(owner);
     }
 
-    private readonly TypeParameterFlow<MethodDefinition> _typeParameterFlow = new();
+    private readonly TypeParameterFlow<MethodDefinition> _typeParameterFlow =
+        new(static (caller, token) => caller.Module.LookupToken(token) as MethodDefinition);
 
     private MethodDefinition? ForwardingTarget(MethodReference reference, bool callvirt)
     {
