@@ -283,11 +283,16 @@ def probe(options, name, version, runtime):
     project = directory / "project"
     tool = ["dotnet", options.tool] if options.tool.suffix == ".dll" else [options.tool]
     export = [*tool, export_input, "--platform", "linux", "--target", "x64", "--jobs", str(options.jobs), "-o", project]
+    if options.portable_http:
+        export.append("--portable-http")
     check_closure = name in SERVICE_CONSTRUCTORS or name == "ParameterLookup"
     if check_closure:
         export.append("--closure")
     run(directory, "export", export)
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
+    if name in ("HttpCallback", "UnixHttpCallback", "HttpLoopback"):
+        require(manifest["httpTransport"] == ("portable" if options.portable_http else "framework"),
+                f"Unexpected HTTP transport in {project}")
     require(manifest["app"] == name and manifest["platform"] == "linux" and manifest["target"] == "x64"
             and manifest["standard"] == "c++11" and manifest["ilDiet"] and not manifest["interpreter"]
             and manifest["framework"] == version and len(manifest["assemblies"]) == len(expected)
@@ -340,6 +345,9 @@ def probe(options, name, version, runtime):
             named_waits(directory, modes)
         elif name == "ProcessExitEvents":
             check_process_exit(directory, modes)
+        elif name == "HttpLoopback" and options.portable_http:
+            check_run(directory, "WindAOT-portable", [image, "--portable-contract"],
+                      b"stream callbacks rejected before connecting\n", env)
         elif name == "ArchiveFiles":
             check_archive(directory, modes["WindAOT"], reference)
         elif name == "ParameterOverrides":
@@ -394,6 +402,7 @@ def main():
     parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime from the same tool")
     parser.add_argument("--openssl-pal", type=Path, help="SDK OpenSSL PAL archive for the target (required by UnixCrypto)")
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17))
+    parser.add_argument("--portable-http", action="store_true", help="Exercise the bundled HTTP transport")
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65))
     parser.add_argument("--cases", nargs="+", choices=(
         *CASES, "Accessors", "ArchiveFiles", "AsyncWaits", "CallableEnvironment", "CancellationEvents", "CancellationDisposeAsync", "ConstructorFlow",
@@ -402,8 +411,10 @@ def main():
         "StringArrayMarshalling", "NativeUnionMarshalling", "NativeBitWidths", "TaskContracts", "DelayDispatch",
         "AwaitInlining", "BlockingPool", "ThreadIds", "ThreadCallbacks", "TypeGuids", "RoundDigits",
         "UnixCrypto", "ValueTaskContexts", "ValueTaskEquality", "ParallelBatch", "SharedAsync", "ProcessExitEvents",
-        "HttpCallback", "UnixHttpCallback", "VectorMasks", "VectorConversions"), default=CASES)
+        "HttpCallback", "UnixHttpCallback", "HttpLoopback", "VectorMasks", "VectorConversions"), default=CASES)
     options = parser.parse_args()
+    if options.portable_http and {"UnixHttpCallback", "HttpCallback"}.intersection(options.cases):
+        parser.error("Managed HTTP callbacks require framework HTTP. Use --cases HttpLoopback for portable HTTP.")
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     require(len(set(options.cases)) == len(options.cases), "Duplicate case")
     if "UnixCrypto" in options.cases and not options.openssl_pal:
@@ -425,6 +436,8 @@ def main():
         runtime, info = probe(options, name, version, runtime)
         results.append(info)
     report = {"framework": version, "target": "linux-x64", "repeat": options.repeat, "results": results}
+    if options.portable_http:
+        report["httpTransport"] = "portable"
     if options.openssl_pal:
         require(digest(options.openssl_pal) == pal_digest, "OpenSSL PAL changed during the test")
         report["openSslPalSha256"] = pal_digest

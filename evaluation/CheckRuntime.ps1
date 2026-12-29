@@ -9,12 +9,13 @@ param(
     [ValidateRange(1,64)][int]$Repeat = 3,
     [switch]$CompactTypeof,
     [switch]$NoILDiet,
+    [switch]$PortableHttp,
     [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff','Text')]
     [string]$Globalization,
     [string[]]$Cases = @('ExceptionSource','LoadMessages','NumericFactories','NativeBitWidths','RuntimePlatform','Utf8Words','SpanWordWidths','VectorMasks','VectorConversions','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','NativeUnionMarshalling','MarshalDirectives','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
-        'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback',
+        'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback','HttpLoopback',
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','DateFormatProviders','BoxedDates','DateParsing',
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts','ValueTaskEquality',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
@@ -32,6 +33,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
+if ($PortableHttp -and $Cases -contains 'HttpCallback') {
+    throw 'Managed HTTP callbacks require framework HTTP. Use -Cases HttpLoopback for portable HTTP.'
+}
 $Tool = (Resolve-Path -LiteralPath $Tool).ProviderPath
 if ($ManagedFrom) {
     $ManagedFrom = (Resolve-Path -LiteralPath $ManagedFrom).ProviderPath
@@ -995,6 +999,7 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'TypeHandleTables') { $conversion += @('--cpp-unit-kib','128') }
     if ($CompactTypeof) { $conversion += '--compact-typeof' }
     if ($NoILDiet) { $conversion += '--no-ildiet' }
+    if ($PortableHttp) { $conversion += '--portable-http' }
     if ($name -eq 'InvariantCultures') { $conversion += '--closure' }
     $priorSharedAssert = $env:DN2CPP_SHARED_ASSERT
     try {
@@ -1006,6 +1011,10 @@ $results = foreach ($name in $Cases) {
     $manifest = Get-Content -LiteralPath "$dir/project/windaot.json" -Raw | ConvertFrom-Json
     if ([bool]$manifest.compactTypeof -ne [bool]$CompactTypeof) { throw 'Unexpected typeof metadata selection.' }
     if ($manifest.ilDiet -ne !$NoILDiet) { throw 'Unexpected ILDiet mode.' }
+    if ($name -in 'HttpCallback','HttpLoopback') {
+        $transport = if ($PortableHttp) { 'portable' } else { 'framework' }
+        if ($manifest.httpTransport -cne $transport) { throw "Expected $transport HTTP." }
+    }
     if ($Globalization -and ($manifest.invariantGlobalization -ne ($Globalization -in 'Strict','Names','Text') -or
         $manifest.predefinedCulturesOnly -ne ($Globalization -in 'Strict','Only'))) {
         throw "Incorrect settings for $Globalization"
@@ -1331,6 +1340,13 @@ $results = foreach ($name in $Cases) {
     if ($name -eq 'ReceiverLookups') {
         $null = Invoke-Probe "$dir/check-trimming" $exe @('--check-trimming') 0
     }
+    if ($name -eq 'HttpLoopback' -and $PortableHttp) {
+        $null = Invoke-Probe "$dir/portable" $exe @('--portable-contract') 0
+        if ([IO.File]::ReadAllText("$dir/portable.err") -or
+            [IO.File]::ReadAllText("$dir/portable.out") -cne "stream callbacks rejected before connecting`n") {
+            throw 'Unexpected portable callback result.'
+        }
+    }
     if ($name -eq 'WindowsOverlappedFiles') {
         $scratch = (New-Item -ItemType Directory -Path "$dir/file tests").FullName
     }
@@ -1397,7 +1413,7 @@ $results = foreach ($name in $Cases) {
             throw 'An overlapped file test left data in the test directory.'
         }
         Write-Host "PASS $name $mode $($expected.lines) lines, $Repeat native runs"
-        [ordered]@{ case=$name; mode=$mode; repeat=$Repeat; expected=$expected
+        [ordered]@{ case=$name; mode=$mode; repeat=$Repeat; expected=$expected; httpTransport=$manifest.httpTransport
             input=(Get-FileHash $dll).Hash; managedFiles=$managedFiles; image=(Get-FileHash $exe).Hash }
     }
 }
