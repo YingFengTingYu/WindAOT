@@ -357,6 +357,19 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_type_require({Cast(a, "Dn2CppType*")})", a.TypeToken);
                 return true;
             }
+            // Mono's Type.GetUnderlyingNativeHandle returns _impl.Value. A
+            // RuntimeTypeHandle here is the exact type-info pointer; the GC
+            // wrapper and Mono's own object layout are not interchangeable.
+            case ("System.Type", "GetUnderlyingNativeHandle")
+                when Comp.TargetsAndroid && sig.Header.RawValue == 0x20 && sig.GenericParameterCount == 0
+                    && sig.ParameterTypes.Length == 0
+                    && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }:
+            {
+                var receiver = Pop();
+                TaintPoisonedTypeEscape(receiver);
+                Push(StackKind.I8, "intptr_t", $"(intptr_t)dn2cpp_type_require({Cast(receiver, "Dn2CppType*")})");
+                return true;
+            }
             // RuntimeTypeHandle is the type-info pointer itself; its CoreLib struct
             // fields are an implementation detail of CoreCLR, not emitted storage.
             case ("System.RuntimeTypeHandle", "get_Value") when sig.ParameterTypes.Length == 0:

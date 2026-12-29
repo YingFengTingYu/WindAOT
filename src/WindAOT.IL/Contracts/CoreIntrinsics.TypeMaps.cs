@@ -1067,8 +1067,10 @@ internal static class CoreIntrinsicTypeMaps
         bool isStatic, int genericArity, int attributes, int implAttributes) =>
         assembly == "System.Private.CoreLib" && owner == "System.Enum" && genericArity == 0
         && (name, isStatic, attributes, implAttributes) is
-            ("InternalGetCorElementType", false, 0x0081, 0x0100)
-            or ("InternalGetCorElementType", true, 0x0091, 0x0100)
+            // CoreCLR marks these IL wrappers AggressiveInlining. Mono forwards
+            // the same signatures to a QCallTypeHandle InternalCall without it.
+            ("InternalGetCorElementType", false, 0x0081, 0 or 0x0100)
+            or ("InternalGetCorElementType", true, 0x0091, 0 or 0x0100)
             or ("InternalGetUnderlyingType", true, 0x0093, 0x0100)
             or ("GetName", true, 0x0093, 0);
 

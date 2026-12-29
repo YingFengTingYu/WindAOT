@@ -2358,10 +2358,16 @@ internal static partial class CoreIntrinsics
             || method.DeclaringClass.FullName != "System.RuntimeTypeHandle" || method.Name != "GetAttributes"
             || method.Attributes != (System.Reflection.MethodAttributes.Assembly | System.Reflection.MethodAttributes.Static
                 | System.Reflection.MethodAttributes.HideBySig)
-            || method.Rva != 0 || method.PInvoke is not null
-            || (method.ImplAttributes & (System.Reflection.MethodImplAttributes.CodeTypeMask
+            || method.PInvoke is not null)
+            return false;
+        // CoreCLR uses an InternalCall. Mono's managed RuntimeType overload
+        // forwards through its RuntimeType cache to a QCallTypeHandle overload.
+        // Both read the flags of the exact runtime type, never the cache layout.
+        if (method.Rva == 0
+            ? (method.ImplAttributes & (System.Reflection.MethodImplAttributes.CodeTypeMask
                 | System.Reflection.MethodImplAttributes.ManagedMask | System.Reflection.MethodImplAttributes.InternalCall))
-                != System.Reflection.MethodImplAttributes.InternalCall)
+                != System.Reflection.MethodImplAttributes.InternalCall
+            : method.ImplAttributes != System.Reflection.MethodImplAttributes.IL)
             return false;
         var signature = method.Signature;
         return signature.Header.RawValue == 0 && signature.GenericParameterCount == 0
