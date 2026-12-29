@@ -123,6 +123,7 @@ PROBE_REFERENCES = {
     "ServiceActivation": DI,
     "ServiceRequests": DI,
     "ServiceProjection": DI,
+    "ServiceConstructors": DI,
     "ParameterLookup": {"Microsoft.Extensions.DependencyInjection.Abstractions"},
     "ParameterOverrides": {"ParameterSource"},
     "MiddlewareDispatch": DI | {
@@ -137,6 +138,8 @@ SERVICE_CONSTRUCTORS = {
     "ServiceProjection": {f"Item`1[{argument}]" for argument in (
         "Named", "Inherited", "TruePath", "FalsePath", "First", "Second", "Reversed", "MixedCase", "Specific",
         "Exact", "Generic", "Local", "Hidden", "Lifted", "Ordinal", "Folded", "Nested")},
+    "ServiceConstructors": {f"Leaf`1[{arg}]" for arg in (
+        "Factory", "Delayed", "First", "Loop", "Cached", "Chosen", "Secret")},
     "ServiceRequests": {
         "Consumer`1[First]", "Item`1[First]", "Other`1[Second]", "Tag`1[Third]",
         "Item`1[Fourth]", "Tag`1[Fifth]", "Item`1[Sixth]", "Item`1[Seventh]",
@@ -176,8 +179,10 @@ def check_activation(name, project):
     invoked = {owners[r["owner"]] for r in rows("members.tsv")
                if r["owner"] in owners and r["kind"] == "constructor" and r["invoke"] == "1"}
     checks = {"constructed": constructed, "invokable": invoked}
-    if name == "ServiceProjection":
-        require({"Item`1[Cold]", "Item`1[Ignored]"} <= set(owners.values()), "Missing metadata controls")
+    if name in ("ServiceProjection", "ServiceConstructors"):
+        cold = ({"Leaf`1[Cold]", "Leaf`1[Ignored]", "Leaf`1[Unused]"} if name == "ServiceConstructors"
+                else {"Item`1[Cold]", "Item`1[Ignored]"})
+        require(cold <= set(owners.values()), f"Missing metadata controls {sorted(cold - set(owners.values()))}")
         # All selected arguments are reference types. Their shared body is
         # reachable too, but does not identify another concrete service.
         ctors = [r for r in rows("methods.tsv")

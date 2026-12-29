@@ -8,7 +8,7 @@ namespace Dn2Cpp;
 // member lookup into an invocation. Their parameter origins are distinct.
 internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> localDefinition) where TMethod : class
 {
-    private TMethod? Owner(TMethod caller, MemberSource source) =>
+    internal TMethod? Owner(TMethod caller, MemberSource source) =>
         source.MethodToken == 0 ? caller : localDefinition(caller, source.MethodToken);
 
     private sealed class Parameter
@@ -174,7 +174,7 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
         {
             // A projected accessor can itself cross a MethodInfo parameter.
             // Follow the original property slot only for the selected accessor.
-            if (terms[id] is { Kind: TermKind.Accessor, AccessorSources: { } sources,
+            if (terms[id] is { Kind: TermKind.Accessor, MemberSources: { } sources,
                     Children: [_, var visibility] } accessor && visibility >= 0
                 && terms[visibility] is { Kind: TermKind.Int } mask)
             {
@@ -214,15 +214,29 @@ internal sealed class TypeParameterFlow<TMethod>(Func<TMethod, int, TMethod?> lo
         // A ref input is a snapshot, not a stable binding for a later read.
         if (exactTarget is null || site.ByReference) return;
 
-        var target = At(exactTarget, site.Parameter);
-        if (site.MemberInput)
-        {
-            foreach (var origin in value.MemberParameters ?? [])
-                if (Owner(caller, origin) is { } method)
-                    Forward(At(method, origin.Position));
-        }
-        else if (value.TypeParameters is { } parameters)
-            foreach (int position in parameters) Forward(At(caller, position));
+        ObserveInput(caller, summary, exactTarget, site.Parameter, value, declared, site.MemberInput);
+    }
+
+    // An out parameter receives the value stored by the callee. Its input
+    // belongs to that method, independently of the caller's prior local.
+    internal bool ObserveOutput(TMethod method, ReflectionSummary summary, RTypeWriteSite site)
+    {
+        if (site.ConstructorOutput < 0) return false;
+        ObserveInput(method, summary, method, site.ConstructorOutput, site.Value, default, true);
+        return true;
+    }
+
+    private void ObserveInput(TMethod caller, ReflectionSummary summary, TMethod exactTarget, int position,
+        RValue value, AccessedMembers declared, bool member)
+    {
+        var target = At(exactTarget, position);
+        // A private readonly Type getter can forward an argument of the
+        // constructor that populated the field, across a method boundary.
+        foreach (var origin in value.MemberParameters ?? [])
+            if (Owner(caller, origin) is { } method)
+                Forward(At(method, origin.Position));
+        if (!member && value.TypeParameters is { } parameters)
+            foreach (int source in parameters) Forward(At(caller, source));
 
         void Forward(Parameter source)
         {

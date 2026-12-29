@@ -231,7 +231,7 @@ internal readonly struct RSite
 // Return and ref/out parameter masks are local to this method. A field token
 // may refer to another assembly and is resolved by the consumer.
 internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValue Value,
-    DynamicallyAccessedMemberTypes Declared);
+    DynamicallyAccessedMemberTypes Declared, int ConstructorOutput = -1);
 
 internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument,
     bool Callvirt, bool MemberInput = false, bool ByReference = false);
@@ -247,9 +247,9 @@ internal sealed class RTerm
     // Type parameters reaching the subject of a lookup or a composite child.
     // UnknownReason.Parameter alone does not prove identity after a projection.
     public int[]? OwnerParameters;
-    // A getter or setter projects a PropertyInfo argument to a method. The
-    // projection is a demand on the property only if this method is invoked.
-    public MemberSource[]? AccessorSources;
+    // A projected accessor or parameter list can originate in a member
+    // argument. Only consumers of the projection demand the input.
+    public MemberSource[]? MemberSources;
 }
 
 internal readonly struct RUnknown
@@ -992,11 +992,12 @@ internal sealed class ReflectionSummarizer
 
     internal static bool TypeArgument(string type) => TypeCarrier(type) || ByRefTypeCarrier(type);
 
-    private bool HasAnnotatedOutput(MethodDefinitionHandle method)
+    private bool HasTrackedOutput(MethodDefinitionHandle method)
     {
         var args = Reader.GetMethodDefinition(method).DecodeSignature(RawSignatureProvider.Instance, null).ParameterTypes;
         for (int i = 0; i < args.Length; i++)
-            if (ByRefTypeCarrier(args[i]) && GetDynamicallyAccessedMemberTypes(method, i) != DynamicallyAccessedMemberTypes.None)
+            if (args[i] == "System.Reflection.ConstructorInfo&"
+                || ByRefTypeCarrier(args[i]) && GetDynamicallyAccessedMemberTypes(method, i) != DynamicallyAccessedMemberTypes.None)
                 return true;
         return false;
     }
@@ -1007,12 +1008,12 @@ internal sealed class ReflectionSummarizer
     {
         List<int>? sites = null;
         var returnMembers = ReturnMembers(method);
-        bool? annotatedOutput = null;
+        bool? trackedOutput = null;
         for (int i = 0; i < code.Count; i++)
         {
             var op = code[i].OpCode;
             if (op == ILOpCode.Ret && returnMembers != DynamicallyAccessedMemberTypes.None
-                || op is ILOpCode.Stind_ref or ILOpCode.Stobj && (annotatedOutput ??= HasAnnotatedOutput(method))
+                || op is ILOpCode.Stind_ref or ILOpCode.Stobj && (trackedOutput ??= HasTrackedOutput(method))
                 || op is ILOpCode.Stfld or ILOpCode.Stsfld && TracksStore(code[i].Token))
             {
                 (sites ??= new List<int>()).Add(i);
@@ -1049,6 +1050,7 @@ internal sealed class ReflectionSummarizer
         public bool ArraySearch;
         public int CopyDestination = -1;
         public int ReturnedTypeArgument = -1;
+        public int ReturnedTypeField;
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
@@ -1060,7 +1062,8 @@ internal sealed class ReflectionSummarizer
         && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type, ns) == true;
 
     internal static bool MemberParameter(string type) =>
-        type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase" or "System.Reflection.PropertyInfo";
+        type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase" or "System.Reflection.PropertyInfo"
+            or "System.Reflection.ConstructorInfo";
 
     internal CallInfo? Call(int token)
     {
@@ -1071,17 +1074,21 @@ internal sealed class ReflectionSummarizer
         return info;
     }
 
-    // A return annotation describes available members, not which type was returned.
-    // Carry identity only for a local static body equivalent to ldarg; ret.
-    private int ReturnedTypeArgument(MethodDefinition method, MethodSignature<string> signature)
+    private static bool HasLocalBody(MethodDefinition method, bool isStatic)
     {
         const MethodAttributes shape = MethodAttributes.Static | MethodAttributes.Virtual
             | MethodAttributes.Abstract | MethodAttributes.PinvokeImpl;
         const MethodImplAttributes impl = MethodImplAttributes.CodeTypeMask | MethodImplAttributes.ManagedMask
             | MethodImplAttributes.InternalCall | MethodImplAttributes.ForwardRef;
+        return (method.Attributes & shape) == (isStatic ? MethodAttributes.Static : 0)
+            && (method.ImplAttributes & impl) == 0 && method.RelativeVirtualAddress != 0;
+    }
+
+    // Carry identity only for a local static body equivalent to ldarg; ret.
+    private int ReturnedTypeArgument(MethodDefinition method, MethodSignature<string> signature)
+    {
         if (!TypeCarrier(signature.ReturnType) || signature.Header.IsInstance || signature.ParameterTypes.IsEmpty
-            || (method.Attributes & shape) != MethodAttributes.Static || (method.ImplAttributes & impl) != 0
-            || method.RelativeVirtualAddress == 0)
+            || !HasLocalBody(method, isStatic: true))
             return -1;
 
         var body = _pe.GetMethodBody(method.RelativeVirtualAddress);
@@ -1095,6 +1102,40 @@ internal sealed class ReflectionSummarizer
             || (uint)index >= (uint)signature.ParameterTypes.Length || signature.ParameterTypes[index] != signature.ReturnType)
             return -1;
         return index;
+    }
+
+    // The arguments of a cached parameter context can be forwarded through
+    // a readonly Type field. Only transparent, non-virtual local getters
+    // qualify, and the field table still has to admit the actual stores.
+    private int ReturnedTypeField(MethodDefinition method, MethodSignature<string> signature)
+    {
+        if (signature.ReturnType != "System.Type" || !signature.Header.IsInstance || !signature.ParameterTypes.IsEmpty
+            || signature.GenericParameterCount != 0 || !HasLocalBody(method, isStatic: false))
+            return 0;
+        var body = _pe.GetMethodBody(method.RelativeVirtualAddress);
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length != 7
+            || ILDecoder.TryDecode(body.GetILContent()) is not
+                [{ OpCode: ILOpCode.Ldarg_0 }, { OpCode: ILOpCode.Ldfld } load, { OpCode: ILOpCode.Ret }]
+            || ShapeOf(load.Token) is not { Model: FieldModel.Cache, Static: false, Type: "System.Type" })
+            return 0;
+        return load.Token;
+    }
+
+    internal bool IsConstructorOutput(int token, int index)
+    {
+        if (SRME.EntityHandle(token).Kind != HandleKind.MethodDefinition) return false;
+        var method = Reader.GetMethodDefinition((MethodDefinitionHandle)SRME.EntityHandle(token));
+        if (!HasLocalBody(method, isStatic: true)
+            || method.GetGenericParameters().Count != 0
+            || Reader.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count != 0)
+            return false;
+        foreach (var handle in method.GetParameters())
+        {
+            var arg = Reader.GetParameter(handle);
+            if (arg.SequenceNumber == index + 1)
+                return (arg.Attributes & (ParameterAttributes.Out | ParameterAttributes.In)) == ParameterAttributes.Out;
+        }
+        return false;
     }
 
     private CallInfo? DecodeCall(int token)
@@ -1128,6 +1169,7 @@ internal sealed class ReflectionSummarizer
             info.DefinitionType = info.DeclaringType;
             signature = method.DecodeSignature(RawSignatureProvider.Instance, null);
             info.ReturnedTypeArgument = ReturnedTypeArgument(method, signature);
+            info.ReturnedTypeField = ReturnedTypeField(method, signature);
         }
         else if (handle.Kind == HandleKind.MemberReference)
         {
@@ -1563,26 +1605,32 @@ internal sealed class ReflectionSummarizer
     {
         if ((field.Attributes & FieldAttributes.InitOnly) == 0 || type.GetGenericParameters().Count != 0)
             return Unmodeled;
-        var root = (field.Attributes & FieldAttributes.FieldAccessMask) switch
+        bool nested = (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate;
+        var access = field.Attributes & FieldAttributes.FieldAccessMask;
+        var root = access switch
         {
             FieldAttributes.Private => owner,
-            FieldAttributes.Assembly when (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate
-                => type.GetDeclaringType(),
+            FieldAttributes.Assembly or FieldAttributes.Public when nested => type.GetDeclaringType(),
             _ => default,
         };
         if (root.IsNil) return Unmodeled;
         string fieldType = field.DecodeSignature(RawSignatureProvider.Instance, null);
         bool isStatic = (field.Attributes & FieldAttributes.Static) != 0;
-        if (!isStatic && fieldType is not ("System.Reflection.PropertyInfo" or "System.Reflection.MethodInfo"))
+        // A private, non-generic cache may expose a readonly parameter list
+        // to its containing type. The normal write and escape rules apply.
+        bool parameters = nested && !isStatic && fieldType == "System.Reflection.ParameterInfo[]";
+        if (access == FieldAttributes.Public && !parameters) return Unmodeled;
+        if (!isStatic && !parameters && !(nested && fieldType == "System.Type")
+            && fieldType is not ("System.Reflection.PropertyInfo" or "System.Reflection.MethodInfo"))
             return Unmodeled;
-        if (fieldType is not ("System.Type" or "System.Reflection.MethodInfo" or "System.Reflection.FieldInfo"
-            or "System.Reflection.PropertyInfo" or "System.Reflection.ConstructorInfo")
+        if ((!parameters && fieldType is not ("System.Type" or "System.Reflection.MethodInfo" or "System.Reflection.FieldInfo"
+            or "System.Reflection.PropertyInfo" or "System.Reflection.ConstructorInfo"))
             || SummaryInterpreter.FieldDefault(field) != SummaryInterpreter.CliDefault.Null)
             return Unmodeled;
         return new FieldShape
         {
             Model = FieldModel.Cache, Root = SRME.GetToken(root), CacheOwner = owner,
-            Key = ClosureKey(SRME.GetToken(owner), name), Static = isStatic, Type = fieldType,
+            Key = ClosureKey(SRME.GetToken(owner), name), Static = isStatic, Type = fieldType, Array = parameters,
             Default = SummaryInterpreter.CliDefault.Null,
         };
     }
@@ -2027,6 +2075,7 @@ internal sealed class SummaryInterpreter
     private readonly int[] _filterOf;
     private readonly bool[] _receiverOnly;
     private Dictionary<int, List<(int Parameter, int Slot, bool Argument)>>? _typeAddresses;
+    private Dictionary<int, (int Slot, MemberSource Source)>? _constructorOutputs;
     private readonly byte[] _localPin;
     private readonly ImmutableArray<CliDefault> _localDefaults;
     private readonly ImmutableArray<string> _localTypes;
@@ -2036,6 +2085,7 @@ internal sealed class SummaryInterpreter
     private readonly byte[] _argPin;
     private readonly int _method;
     private readonly bool _canCaptureMember;
+    private readonly bool _canCaptureType;
     private readonly bool _hasThis;
     // The TypeDef this is a closure of, or an exact object of (IsExactClass); 0 otherwise.
     private readonly int _thisClosure, _thisExact;
@@ -2096,6 +2146,9 @@ internal sealed class SummaryInterpreter
         _canCaptureMember = _sink is not null && signature.GenericParameterCount == 0
             && _r.GetTypeDefinition(definition.GetDeclaringType()).GetGenericParameters().Count == 0;
         _hasThis = signature.Header.IsInstance;
+        _canCaptureType = _canCaptureMember && _hasThis && _r.StringComparer.Equals(definition.Name, ".ctor")
+            && (_r.GetTypeDefinition(definition.GetDeclaringType()).Attributes & TypeAttributes.VisibilityMask)
+                == TypeAttributes.NestedPrivate;
         _parameterTypes = signature.ParameterTypes;
         int declaring = SRME.GetToken(definition.GetDeclaringType());
         _thisClosure = _hasThis && _s.IsDisplayClass(declaring) ? declaring : 0;
@@ -2198,7 +2251,7 @@ internal sealed class SummaryInterpreter
             _receiverOnly[i] = j < n && code[j].OpCode is ILOpCode.Call or ILOpCode.Callvirt
                 && _s.Call(code[j].Token) is { HasThis: true, Parameters.Length: 0 };
             int slot = (int)code[i].Operand;
-            if (_receiverOnly[i] || _sink is null && TrackTypeAddress(i, j, slot))
+            if (_receiverOnly[i] || TrackTypeAddress(i, j, slot))
                 continue;
             if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
                 _localPin[slot] = AddressPin;
@@ -2216,15 +2269,26 @@ internal sealed class SummaryInterpreter
         bool argument = _code[address].OpCode is ILOpCode.Ldarga or ILOpCode.Ldarga_s;
         var types = argument ? _parameterTypes : _localTypes;
         int index = slot - (argument && _hasThis ? 1 : 0);
-        if ((uint)index >= (uint)types.Length || !ReflectionSummarizer.TypeCarrier(types[index]))
-            return false;
+        if ((uint)index >= (uint)types.Length) return false;
+        bool ctor = !argument && types[index] == "System.Reflection.ConstructorInfo";
+        if (!ctor && (_sink is not null || !ReflectionSummarizer.TypeCarrier(types[index]))) return false;
+        int arguments = 0;
         for (int i = next; i < _code.Count && _blockOf[i] == _blockOf[address]; i++)
         {
             var op = _code[i].OpCode;
             if (op is ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)
             {
                 if (_s.Call(_code[i].Token) is not { } call) return false;
-                int parameter = call.Parameters.Length - (i - next) - 1;
+                int parameter = call.Parameters.Length - arguments - 1;
+                if (ctor)
+                {
+                    if (parameter < 0 || op != ILOpCode.Call || call.Parameters[parameter] != "System.Reflection.ConstructorInfo&"
+                        || !_s.IsConstructorOutput(_code[i].Token, parameter)
+                        || call.Parameters.Count(static p => p == "System.Reflection.ConstructorInfo&") != 1)
+                        return false;
+                    (_constructorOutputs ??= new())[i] = (slot, new(_code[i].Token, parameter));
+                    return true;
+                }
                 if (parameter < 0 || !ReflectionSummarizer.ByRefTypeCarrier(call.Parameters[parameter]))
                     return false;
                 if (!(_typeAddresses ??= new()).TryGetValue(i, out var inputs))
@@ -2232,6 +2296,8 @@ internal sealed class SummaryInterpreter
                 inputs.Add((parameter, slot, argument));
                 return true;
             }
+            if (ctor && arguments != 0 && op == ILOpCode.Ldflda) continue;
+            arguments++;
             if (op is ILOpCode.Ldnull or ILOpCode.Ldstr or ILOpCode.Ldarga or ILOpCode.Ldarga_s
                 || (int)op >= (int)ILOpCode.Ldc_i4_m1 && (int)op <= (int)ILOpCode.Ldc_r8
                 || ILDecoder.LocalIndex(_code[i]) is not null && !ILDecoder.IsStoreLocal(op)
@@ -2697,6 +2763,12 @@ internal sealed class SummaryInterpreter
             {
                 var value = Pop();
                 var address = Pop();
+                if (_sink is null && op is ILOpCode.Stind_ref or ILOpCode.Stobj
+                    && address.MemberParameters is [{ MethodToken: 0 } output]
+                    && (uint)output.Position < (uint)_parameterTypes.Length
+                    && _parameterTypes[output.Position] == "System.Reflection.ConstructorInfo&"
+                    && _s.IsConstructorOutput(_method, output.Position))
+                    (_typeWrites ??= new())[i] = new(_code[i].Offset, 0, Snapshot(value), default, output.Position);
                 if (op is ILOpCode.Stind_ref or ILOpCode.Stobj && address.TypeParameters is { } origins)
                 {
                     // The contract is on the destination. The stored type, not
@@ -2954,9 +3026,10 @@ internal sealed class SummaryInterpreter
     private RValue InitialArgument(int position) =>
         new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
             _sink is null && ReflectionSummarizer.TypeArgument(_parameterTypes[position]) ? [position] : null,
-            _sink is null && ReflectionSummarizer.MemberParameter(_parameterTypes[position]) ? [new(0, position)]
+            _sink is null && (ReflectionSummarizer.MemberParameter(_parameterTypes[position])
+                || _parameterTypes[position] == "System.Reflection.ConstructorInfo&") ? [new(0, position)]
                 : _canCaptureMember && ReflectionSummarizer.MemberParameter(_parameterTypes[position])
-                    ? [new(_method, position)] : null);
+                    || _canCaptureType && _parameterTypes[position] == "System.Type" ? [new(_method, position)] : null);
 
     private RValue LoadArg(int arg)
     {
@@ -3115,8 +3188,10 @@ internal sealed class SummaryInterpreter
         Escape(receiver);
         foreach (var arg in args)
             Escape(arg);
+        if (call.ReturnedTypeField != 0 && _sink is null && LoadField(call.ReturnedTypeField, false).MemberParameters is { } sources)
+            return new RValue(null, UnknownIndex(UnknownReason.CallResult, token, 0), memberParameters: sources);
         if (call.ReturnedTypeArgument >= 0 && args[call.ReturnedTypeArgument] is { } selected
-            && (selected.Count > 0 || selected.TypeParameters is not null))
+            && (selected.Count > 0 || selected.TypeParameters is not null || selected.MemberParameters is not null))
             return selected;
         return Unknown(call.ReturnsString ? UnknownReason.NonConstantString : UnknownReason.CallResult, token);
     }
@@ -3220,7 +3295,7 @@ internal sealed class SummaryInterpreter
                 {
                     Child(target), Optional(api.Name), Child(Flags(api, Op)), Optional(api.Types),
                     Optional(api.Arity), Optional(api.ReturnType), Optional(api.MemberTypes),
-                }, api.Op == ReflectionOp.GetMethod ? target.TypeParameters : null));
+                }, api.Op == ReflectionOp.GetMethod || call.CoreTypeConstructorLookup ? target.TypeParameters : null));
                 return api.Op == ReflectionOp.GetMember ? FreshArray(offset, lookup) : lookup;
             }
             case ReflectionOp.Accessor:
@@ -3229,7 +3304,7 @@ internal sealed class SummaryInterpreter
                     && api.Accessor is ReflectionAccessor.Getter or ReflectionAccessor.Setter
                     && _s.IsCoreCall(token, "PropertyInfo", "System.Reflection") ? target.MemberParameters : null;
                 var accessor = Known(Term(TermKind.Accessor, 0, null, (long)api.Accessor,
-                    new[] { Child(target), Child(Flags(api, Op)) }, accessorSources: sources));
+                    new[] { Child(target), Child(Flags(api, Op)) }, memberSources: sources));
                 // GetAccessors returns an array of its own the body may write.
                 return api.Accessor == ReflectionAccessor.All ? FreshArray(offset, accessor) : accessor;
             }
@@ -3239,8 +3314,11 @@ internal sealed class SummaryInterpreter
                 or ReflectionOp.AssemblyGetTypes or ReflectionOp.GetParameters or ReflectionOp.GetGenericArguments:
             case var _ when api.Kind == ReflectionOpKind.Enumerate && ReflectionApis.TryGetMemberKind(api.Op, out _):
                 return FreshArray(offset, Known(Term(TermKind.Enumeration, RuntimeConstructorLookupToken(), null, (long)api.Op,
-                    new[] { Child(target), api.Op is ReflectionOp.GetParameters or ReflectionOp.GetGenericArguments
-                        ? -1 : Child(Flags(api, Op)), Optional(api.Name) })));
+                    new[] { Child(target, api.Op == ReflectionOp.GetParameters
+                            && _s.IsCoreCall(token, "MethodBase", "System.Reflection")),
+                        api.Op is ReflectionOp.GetParameters or ReflectionOp.GetGenericArguments
+                            ? -1 : Child(Flags(api, Op)), Optional(api.Name) },
+                    ownerParameters: call.CoreTypeConstructorLookup ? target.TypeParameters : null)));
             case ReflectionOp.ReturnParameter:
                 return Known(Term(TermKind.Parameter, 0, null, -1, new[] { Child(target) }));
             case ReflectionOp.GetCustomAttributes:
@@ -3527,11 +3605,18 @@ internal sealed class SummaryInterpreter
 
     private void RecordTypeArguments(int i, ReflectionSummarizer.CallInfo call, RValue[] args)
     {
+        // Only a single direct, nonaliased out local is tracked. It now
+        // refers to the value written by the callee, not the incoming slot.
+        if (_constructorOutputs is not null && _constructorOutputs.TryGetValue(i, out var output)
+            && _localPin[output.Slot] == 0)
+            _locals[output.Slot] = new RValue(null, UnknownIndex(UnknownReason.AddressTaken, 0, output.Slot),
+                memberParameters: [output.Source]);
         if (!call.TracksTypeArguments || _sink is not null)
             return;
         RValue[]? types = null;
         for (int k = 0; k < args.Length; k++)
-            if (ReflectionSummarizer.TypeCarrier(call.Parameters[k]) && (args[k].Count > 0 || args[k].TypeParameters is not null)
+            if (ReflectionSummarizer.TypeCarrier(call.Parameters[k])
+                    && (args[k].Count > 0 || args[k].TypeParameters is not null || args[k].MemberParameters is not null)
                 || ReflectionSummarizer.MemberParameter(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].MemberParameters is not null))
                 (types ??= new RValue[args.Length])[k] = Snapshot(args[k]);
@@ -3968,7 +4053,7 @@ internal sealed class SummaryInterpreter
                     number = ImportUnknown(source, (int)number, field, reason);
                 children = SortDistinct(children);
             }
-            result = Term(t.Kind, t.Token, t.Text, number, children, accessorSources: t.AccessorSources);
+            result = Term(t.Kind, t.Token, t.Text, number, children, memberSources: t.MemberSources);
         }
         memo[id] = result;
         return result;
@@ -4015,7 +4100,7 @@ internal sealed class SummaryInterpreter
             text.Append(t.Number);
         if (t.Text is not null)
             text.Append('"').Append(t.Text.Length).Append(':').Append(t.Text);
-        AppendMembers(text, t.AccessorSources);
+        AppendMembers(text, t.MemberSources);
         if (t.Children.Length == 0)
             return;
         if (depth > ReflectionSummarizer.MaxAlternatives)
@@ -4742,7 +4827,7 @@ internal sealed class SummaryInterpreter
     }
 
     private int Term(TermKind kind, int token, string? text = null, long number = 0, int[]? children = null,
-        int[]? ownerParameters = null, MemberSource[]? accessorSources = null)
+        int[]? ownerParameters = null, MemberSource[]? memberSources = null)
     {
         children ??= Array.Empty<int>();
         var key = new StringBuilder();
@@ -4751,7 +4836,7 @@ internal sealed class SummaryInterpreter
             key.Append(',').Append(child);
         if (ownerParameters is not null)
             foreach (int parameter in ownerParameters) key.Append('@').Append(parameter);
-        AppendMembers(key, accessorSources);
+        AppendMembers(key, memberSources);
         if (text is not null)
             key.Append('"').Append(text);
         string k = key.ToString();
@@ -4759,7 +4844,7 @@ internal sealed class SummaryInterpreter
             return id;
         id = Terms.Count;
         Terms.Add(new RTerm { Kind = kind, Token = token, Text = text, Number = number, Children = children,
-            OwnerParameters = ownerParameters, AccessorSources = accessorSources });
+            OwnerParameters = ownerParameters, MemberSources = memberSources });
         _categories.Add(CategoryOf(kind, number, children));
         _termIds.Add(k, id);
         return id;
@@ -4812,12 +4897,15 @@ internal sealed class SummaryInterpreter
 
     /// <summary>The term id a composite term holds for a value: the one term itself, or a
     /// <see cref="TermKind.Set"/>.</summary>
-    private int Child(RValue value)
+    private int Child(RValue value) => Child(value, false);
+
+    private int Child(RValue value, bool captureMember)
     {
         value = Snapshot(value);
-        if (value.Count == 1 && value.Unknown < 0)
+        var members = captureMember ? value.MemberParameters : null;
+        if (value.Count == 1 && value.Unknown < 0 && members is null)
             return value.Alternatives![0];
-        return Term(TermKind.Set, 0, null, value.Unknown, value.Alternatives ?? Array.Empty<int>(), value.TypeParameters);
+        return Term(TermKind.Set, 0, null, value.Unknown, value.Alternatives ?? Array.Empty<int>(), value.TypeParameters, members);
     }
 
     internal RValue JoinValues(RValue a, RValue b) => Join(a, b);

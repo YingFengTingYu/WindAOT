@@ -978,7 +978,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
-    if ($name -in 'MiddlewareDispatch','ServiceProjection') {
+    if ($name -in 'MiddlewareDispatch','ServiceProjection','ServiceConstructors') {
         # With a framework reference these implementations live outside the output directory.
         $shared = @(dotnet --list-runtimes | ForEach-Object {
             if ($_ -match '^Microsoft\.AspNetCore\.App (11\.0\.\d+) \[(.+)\]$') {

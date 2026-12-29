@@ -847,6 +847,7 @@ internal sealed partial class Compilation
                 continue;
             try
             {
+                if (_typeParameterFlow.ObserveOutput(method, summary, site)) continue;
                 var members = site.FieldToken == 0 ? site.Declared : FieldWriteMembers(method, site.FieldToken);
                 _typeParameterFlow.Require(method, site.Value, members);
                 ApplyAccessedValue(app, site.Value, members);
@@ -1215,14 +1216,6 @@ internal sealed partial class Compilation
                     NoteListedSiteRows(app, site, owner);
                 if (api.Op == ReflectionOp.GetMethod)
                     ObserveReceiverMethodLookup(app, site);
-                // Follow constructor discovery back to the original Type,
-                // including typeof(T) forwarded by a generic factory. Keep
-                // constructor inspection outside the activation boundary from
-                // requesting services for every examined parameter.
-                if (api.Op == ReflectionOp.GetConstructors && m.Module.AssemblyName == DiAssembly
-                    && m.DeclaringClass.FullName == DiNamespace + "ActivatorUtilities"
-                    && GetReflectionSummarizer(m.Module).IsCoreCall(site.Token, "Type"))
-                    ObserveServiceInput(app, site.Receiver, ServiceUse.Activate);
                 if (api.Op == ReflectionOp.GetProperties && m.Module.AssemblyName == ReflectionApis.ComponentModelAssembly
                     && GetReflectionSummarizer(m.Module).IsCoreCall(site.Token, "Type"))
                     _enumeratesDescriptorProperties = true;
@@ -4030,10 +4023,11 @@ internal sealed partial class Compilation
         bool prefix = false;
         if (name is not null)
             name = ReflectionLookupRules.LookupName(name, allowPrefix, out prefix);
-        // NativeAOT's QualifiesBasedOnParameterCount checks exact types
-        // before DefaultBinder.SelectMethod, except for InvokeMethod.
-        bool exact = kind == LookupMemberKind.Method
-            && ((BindingFlags)flags & (BindingFlags.ExactBinding | BindingFlags.InvokeMethod)) == BindingFlags.ExactBinding;
+        // NativeAOT's GetConstructorImpl still calls ExactBinding when
+        // InvokeMethod is present, while GetMethodImpl uses SelectMethod.
+        bool exact = ((BindingFlags)flags & BindingFlags.ExactBinding) != 0
+            && (kind == LookupMemberKind.Constructor
+                || kind == LookupMemberKind.Method && ((BindingFlags)flags & BindingFlags.InvokeMethod) == 0);
         var seenSlots = new HashSet<int>();
         var overridden = new HashSet<string>(StringComparer.Ordinal);
         var seenNames = new HashSet<string>(StringComparer.Ordinal);

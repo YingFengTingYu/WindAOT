@@ -1664,6 +1664,7 @@ internal sealed partial class AssemblyDiet
         foreach (var site in summary.TypeWrites)
         {
             Spend();
+            if (_typeParameterFlow.ObserveOutput(caller, summary, site)) continue;
             var demand = site.FieldToken == 0 ? (Demand)((ulong)(uint)site.Declared << AccessedMembersShift)
                 : SummaryToken(caller, site.FieldToken) is FieldReference field ? FieldMemberDemand(field) : Demand.None;
             if (demand == Demand.None) continue;
