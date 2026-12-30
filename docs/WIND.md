@@ -104,7 +104,7 @@ Windows 目标保留 `System.Net.Sockets` 和 `System.Net.NameResolution` 的框
 
 Windows 和 Linux 的 `auto`、`x64`、`arm64` 导出默认使用原版 `SocketsHttpHandler`。Windows x86 也使用这条路径。连接池、`ConnectCallback`、流筛选、代理和客户端证书配置由框架处理。Linux 上完整传输可能需要匹配的 NativeAOT 平台库，详见下文。支持这些配置的 IL 不代表已经验证所有代理、证书和协议组合。
 
-Linux 的 `x86`、`arm32`、`ppc64`、`ppc64le` 导出默认保留 DnHttp。需要兼容旧平台的通用导出也可以显式传 `--portable-http`。此模式使用随附的 libcurl，不能使用托管连接回调或明文流筛选器。指定这些回调时会抛出 `PlatformNotSupportedException`，避免将本地 IPC 请求发往 URI 中的主机。可从 `windaot.json` 或检查报告的 `httpTransport` 字段确认所选路径。
+Linux 的 `x86`、`arm32`、`ppc64`、`ppc64le` 和[实验目标](LINUX-ARCHITECTURE-MATRIX.md)导出默认保留 DnHttp。需要兼容旧平台的通用导出也可以显式传 `--portable-http`。此模式使用随附的 libcurl，不能使用托管连接回调或明文流筛选器。指定这些回调时会抛出 `PlatformNotSupportedException`，避免将本地 IPC 请求发往 URI 中的主机。可从 `windaot.json` 或检查报告的 `httpTransport` 字段确认所选路径。
 
 `CheckRuntime.ps1 -Cases SocketEvents` 验证本机名称解析、IPv4 数据报、异步接受连接、取消、缓冲区复用与 EOF。Linux x64 的 `check_linux.py` 也接受 `--cases SocketEvents`。
 
@@ -207,7 +207,9 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 | ppc64 | powerpc64-linux-gnu | qemu-ppc64 | power8 |
 | ppc64le | powerpc64le-linux-gnu | qemu-ppc64le | power9 |
 
-`--sysroot` 指向 QEMU 查找目标动态加载器与共享库的目录。编译器和链接器的搜索路径由工具链文件配置。CPU 必须同时满足应用及系统库的指令集要求。i386 和 ARM EABI 的文件接口要求 64 位偏移与时间戳。大端 PPC64 在 .NET 11 中没有对应的 `Architecture` 枚举名，测试分别检查枚举数值、字节序和运行时标识。
+`--sysroot` 指向 QEMU 查找目标动态加载器与共享库的目录。编译器和链接器的搜索路径由工具链文件配置。CPU 必须同时满足应用及系统库的指令集要求。32 位 Linux 的文件接口要求 64 位偏移与时间戳。大端 PPC64 在 .NET 11 中没有对应的 `Architecture` 枚举名，测试分别检查枚举数值、字节序和运行时标识。
+
+更多架构、工具链前缀和复用同一份程序集的命令见 [Linux 架构与运行验证](LINUX-ARCHITECTURE-MATRIX.md)。`--inputs` 指向包含各测试 `input` 目录的旧输出根目录。`--export-only` 仅导出和校验工程，省略编译和执行。
 
 每个目标使用新的 `--out` 目录。默认检查结构体布局、进程架构、UTF-8、字符串比较器、文件加载异常、流的异步读写和回环套接字，每个程序运行三次。除平台信息按目标修正外，输出均与主机 CoreCLR 对照。脚本在同一目标内复用首次编译的运行库，记录输入哈希、ELF 头、动态依赖和输出摘要到 `targets.json`。QEMU 用户模式共用宿主内核，硬件和特定版本内核的行为还需实机验证。
 
@@ -314,7 +316,9 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 | --- | --- | --- |
 | Windows x64、x86、ARM64 | Windows | `--target x64`、`x86` 或 `arm64`，可由 `Build.ps1` 直接读取目标 |
 | Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 运行 `./windaot` 或 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
+| Linux 实验目标 | Linux 或 WSL | `armv6`、`ppc32`、`mips32`、`mips32le`、`riscv32`、`riscv64`、`s390x`、`loongarch64`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
 | Android armeabi-v7a、arm64-v8a、x86、x86_64 | Windows 或 Linux | [使用目标实现包导出 Gradle 工程](ANDROID.md)，由 NDK 分 ABI 构建 |
+| Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要私有实现包，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
 
 在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 项目可由同一套 C++ 源码分别生成多个架构的程序。
 

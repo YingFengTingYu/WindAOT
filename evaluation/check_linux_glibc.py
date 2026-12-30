@@ -15,11 +15,9 @@ import subprocess
 import sys
 
 from check_linux_package import digest, require
-from check_linux_targets import TARGETS
+from check_linux_targets import ARCH, elf_target
 
 
-ARCH = {name: spec[:3] for name, spec in TARGETS.items()}
-ARCH["x64"] = (64, "little", 62)
 VERSION = re.compile(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?")
 
 
@@ -88,22 +86,19 @@ def inspect_elf(image, target=None, max_glibc=None):
     image = image.resolve(strict=True)
     require(image.is_file(), f"Expected a regular file: {image}")
     with image.open("rb") as stream:
-        header = stream.read(20)
-    require(len(header) == 20 and header[:4] == b"\x7fELF" and header[4] in (1, 2)
-            and header[5] in (1, 2) and header[6] == 1, f"Not a supported ELF: {image}")
-    order = "little" if header[5] == 1 else "big"
-    bits = header[4] * 32
-    machine = int.from_bytes(header[18:20], order)
-    require(int.from_bytes(header[16:18], order) in (2, 3), "Expected an executable or shared object")
-    actual = next((k for k, v in ARCH.items() if v == (bits, order, machine)), None)
-    require(actual, f"Unsupported ELF machine {machine} ({bits}-bit {order}-endian)")
+        header = stream.read(64)
+    require(header[:4] == b"\x7fELF" and len(header) >= 52, f"Invalid ELF: {image}")
     sha = digest(image)
-    proc = subprocess.run(["readelf", "-W", "-d", "--dyn-syms", "-V", "--", image],
+    proc = subprocess.run(["readelf", "-W", "-d", "--dyn-syms", "-V", "-A", "--", image],
                           env={**os.environ, "LC_ALL": "C"}, capture_output=True, timeout=60,
                           stdin=subprocess.DEVNULL, encoding="utf-8")
     require(proc.returncode == 0 and not proc.stderr, f"readelf exit {proc.returncode}: {proc.stderr.strip()}")
     require(digest(image) == sha, "ELF changed during inspection")
-    needed, glibc = requirements(proc.stdout)
+    actual, flags = elf_target(header, proc.stdout)
+    bits, order, machine = ARCH[actual]
+    # GNU readelf can append -A directly after the last version record.
+    # Retain strict row counts while separating this additional section.
+    needed, glibc = requirements(proc.stdout.replace("\nAttribute Section: ", "\n\nAttribute Section: "))
     errors = []
     if target and target != actual:
         errors.append(f"Expected {target}, found {actual}")
@@ -122,7 +117,7 @@ def inspect_elf(image, target=None, max_glibc=None):
         if row["exceedsLimit"]:
             names = ", ".join(sym["name"] for sym in row["symbols"]) or "version need only"
             errors.append(f"{row['library']} {row['version']} exceeds {max_glibc}: {names}")
-    return dict(image=str(image), sha256=sha, target=actual, bits=bits, byteOrder=order, machine=machine,
+    return dict(image=str(image), sha256=sha, target=actual, bits=bits, byteOrder=order, machine=machine, flags=flags,
                 needed=needed, glibcNeeds=glibc, highestNumericGlibc=max(versions, key=version_key, default=None),
                 maxGlibc=max_glibc, errors=errors, passed=not errors)
 
