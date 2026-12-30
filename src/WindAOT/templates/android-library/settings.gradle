@@ -1,0 +1,15 @@
+import org.gradle.util.GradleVersion
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+if (GradleVersion.current() != GradleVersion.version('9.3.1')) {
+    throw new GradleException('Use Gradle 9.3.1 for this WindAOT export. See BUILD.md.')
+}
+
+rootProject.name = 'WindAOT'
+include ':library'

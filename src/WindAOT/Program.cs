@@ -149,6 +149,8 @@ internal static class Program
             if (options.Activity is { } sdk)
                 return TranspileDriver.RunAndroidActivity(AndroidActivityBindings.Prepare(sdk, job, scratch),
                     sdk.AssemblyName, sdk.TypeName, sdk.Lifecycle, out runtimePackVersion);
+            if (options.AndroidLibrary != null)
+                return TranspileDriver.RunAndroidLibrary(job, out runtimePackVersion);
             return TranspileDriver.RunConsole(job, out runtimePackVersion);
         }
         finally

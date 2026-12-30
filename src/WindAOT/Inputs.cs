@@ -36,6 +36,11 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
             if (main.Mvid != activity.ModuleVersionId || main.Name != activity.AssemblyName || main.Entry)
                 throw new InvalidDataException("The managed Activity changed after SDK import.");
         }
+        else if (options.AndroidLibrary != null)
+        {
+            if (main.Entry)
+                throw new ArgumentException("--android-library requires a managed library without Main.");
+        }
         else if (!main.Entry)
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;

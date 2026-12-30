@@ -3341,6 +3341,13 @@ internal sealed partial class CppEmitter
         // byte of both would be built, retained for the length of the pass, and dropped
         // unread.
         CompileReachableBodies(new LiteralPool(), null, compiledMethods, diagnostics);
+        if (_backend is AndroidLibraryBackend)
+        {
+            // --check does not emit the metadata TU. Check the same native
+            // boundary here, including duplicates and a missing export.
+            try { CollectUnmanagedExports(compiledMethods); }
+            catch (NotSupportedException e) { diagnostics.Add(MeasureGap.From("export", null, e)); }
+        }
         Timing.Mark("measure-bodies-layout");
         // Planning and emission can discover more failed scans. Do not omit those
         // failures just because the initial reachability drain already finished.
@@ -3393,22 +3400,22 @@ internal sealed partial class CppEmitter
         return new MeasureResult(attempted, compiledMethods.Count, diagnostics, namedCount);
     }
 
-    /// <summary>Emits an <c>extern "C"</c> wrapper with default visibility for every
-    /// compiled <c>[UnmanagedCallersOnly(EntryPoint = ...)]</c> method, so a native
+    /// <summary>Collect compiled <c>[UnmanagedCallersOnly(EntryPoint = ...)]</c>
+    /// methods requiring a default-visible <c>extern "C"</c> wrapper, so a native
     /// host can <c>dlsym</c>/link the entry point from a shared-library build. The CLR
     /// restricts such methods to blittable parameter/return types, so the wrapper is a
     /// direct passthrough of the method's C++ signature. Two methods exporting the
     /// same entry-point name are a hard error here (the alternative is a linker
     /// duplicate-symbol failure with a far less actionable message).</summary>
-    private void EmitUnmanagedExports(StringBuilder sb, List<MethodInfo> compiledMethods)
+    private List<MethodInfo> CollectUnmanagedExports(List<MethodInfo> compiledMethods)
     {
         var exports = compiledMethods
             .Where(m => m is { IsUnmanagedCallersOnly: true, UnmanagedEntryPoint: not null }
                 && !_backend.ShouldSkipMethodBody(m.DeclaringClass, m))
             .OrderBy(m => m.UnmanagedEntryPoint, StringComparer.Ordinal)
             .ToList();
-        if (exports.Count == 0)
-            return;
+        if (_backend is AndroidLibraryBackend library)
+            library.ValidateExports(exports);
 
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
@@ -3425,6 +3432,17 @@ internal sealed partial class CppEmitter
             }
         }
 
+        return exports;
+    }
+
+    private void EmitUnmanagedExports(StringBuilder sb, List<MethodInfo> compiledMethods)
+    {
+        var exports = CollectUnmanagedExports(compiledMethods);
+        if (exports.Count == 0)
+            return;
+        var library = _backend as AndroidLibraryBackend;
+        if (library != null)
+            sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int32_t windaot_runtime_init(void);");
         sb.AppendLine("// ---- [UnmanagedCallersOnly] exports ----");
         // Default visibility keeps the symbol exported even under a host build that
         // compiles with -fvisibility=hidden; the Windows arm uses dllexport instead
@@ -3447,6 +3465,11 @@ internal sealed partial class CppEmitter
             // an exception from the body does; the body's own prologue is then a no-op.
             string guard = InitializerGuard(m) is { } ensure
                 ? $"dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope; {ensure}(); " : "";
+            if (library != null)
+            {
+                library.EmitExport(sb, m, ret, string.Join(", ", ps), guard, call);
+                continue;
+            }
             sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)}) "
                 + (m.Signature.ReturnType.IsVoid ? $"{{ {guard}{call}; }}" : $"{{ {guard}return {call}; }}"));
         }
@@ -9403,7 +9426,7 @@ internal sealed partial class CppEmitter
     /// that is not, and is out of scope under either compiler: it would need
     /// <c>GetProcAddress</c>-by-ordinal dynamic binding, not a link-time
     /// declaration.</summary>
-    private static bool IsBareCIdentifier(string s)
+    internal static bool IsBareCIdentifier(string s)
     {
         // Indexed loop, not string LINQ — this body runs natively in the
         // self-hosted transpiler and per P/Invoke decl, so it stays

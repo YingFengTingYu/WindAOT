@@ -49,6 +49,18 @@ public static class TranspileDriver
     public static int RunConsole(TranspileOptions options, out string? runtimePackVersion)
         => Run(options, out runtimePackVersion);
 
+    /// <summary>Export a library with named unmanaged entry points and no application host.</summary>
+    public static int RunAndroidLibrary(TranspileOptions options, out string? runtimePackVersion)
+    {
+        if (options.TargetOS != "android" || options.TargetFrameworkPaths == null)
+            throw new ArgumentException("Android library export requires a target Android framework.");
+        var backend = new AndroidLibraryBackend();
+        int status = Run(options with { Backend = backend }, out runtimePackVersion);
+        if (status == 0 && !options.Measure)
+            backend.WriteExportMap(options.OutDir);
+        return status;
+    }
+
     /// <summary>Compile an SDK launcher validated against the native Activity binding surface.</summary>
     public static int RunAndroidActivity(TranspileOptions options, string assembly, string launcher,
         IReadOnlyList<AndroidActivityCallback> lifecycle, out string? runtimePackVersion)

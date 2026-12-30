@@ -26,6 +26,13 @@ SDK_FILES = (
 FRAMEWORK_FILES = (CORELIB, "framework/System.Runtime.dll",
                    "framework/LICENSE.TXT", "framework/THIRD-PARTY-NOTICES.TXT")
 ANDROID_HOST = "templates/AndroidHost.cpp"
+CMAKE_TEMPLATE = "templates/CMakeLists.txt"
+LIBRARY_FILES = (
+    "templates/build-android-library.md", "templates/android-library/BUILD.md",
+    "templates/android-library/gradle.properties", "templates/android-library/settings.gradle",
+    "templates/android-library/build.gradle", "templates/android-library/library/build.gradle",
+    "templates/android-library/library/src/main/AndroidManifest.xml",
+)
 DEPLOYMENT_FILES = (
     "templates/Deployment.cmake", "templates/CheckElf.cmake", "templates/CheckWindows.cmake",
     ANDROID_HOST, "templates/build-android.md", "templates/android/BUILD.md",
@@ -54,14 +61,17 @@ def digest(file):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_sdk(actual, native, android_host):
+def check_sdk(actual, native, android_host, cmake=b""):
     # A matching manifest alone cannot detect a file omitted during packaging.
     empty = hashlib.sha256(b"").hexdigest()
     # Older desktop-only archives have no deployment scripts. Once present,
     # the complete host templates must travel with the command line tool.
     # Each Android capability depends on all groups shipped before it.
     deployment = ()
-    required = b'"AndroidHost.h"' in android_host
+    required = b"@ANDROID_LIBRARY@" in cmake or any(k in actual for k in LIBRARY_FILES)
+    if required:
+        deployment += LIBRARY_FILES
+    required = required or b'"AndroidHost.h"' in android_host
     for group in (("templates/AndroidHost.h",), ENTRY_FILES, ACTIVITY_FILES, (ARGUMENTS,), DEPLOYMENT_FILES):
         if required or any(k in actual for k in group):
             deployment += group
@@ -83,7 +93,8 @@ def verify(path, *, sdk=False):
     require(actual == expected, f"Incomplete or modified tree at {path}")
     if sdk:
         host = (path / ANDROID_HOST).read_bytes() if ANDROID_HOST in actual else b""
-        check_sdk(actual, "windaot.dll" not in actual, host)
+        cmake = (path / CMAKE_TEMPLATE).read_bytes() if CMAKE_TEMPLATE in actual else b""
+        check_sdk(actual, "windaot.dll" not in actual, host, cmake)
     return digest(manifest)
 
 

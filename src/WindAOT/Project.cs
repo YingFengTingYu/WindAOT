@@ -58,6 +58,7 @@ internal static class Project
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
+            .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_WINDOW@", options.AndroidWindow ? "ON" : "OFF")
             .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
@@ -71,7 +72,7 @@ internal static class Project
             files.Add(Path.Combine(activity, "AndroidHost.cpp"), "AndroidHost.cpp");
             files.Add(Path.Combine(activity, "windaot_activity.h"), "generated/windaot_activity.h");
         }
-        else if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
+        else if (options.Profile.System == Dn2Cpp.TargetSystem.Android && options.AndroidLibrary == null)
         {
             Template("AndroidHost.h");
             string host = File.ReadAllText(Path.Combine(local, "templates", "AndroidHost.cpp"));
@@ -80,8 +81,10 @@ internal static class Project
                 files.Add(Path.Combine(local, "templates", "window", "AndroidWindow.cpp"), "AndroidWindow.cpp");
         }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
-        string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{options.Platform}.md"));
+        string help = options.AndroidLibrary == null ? options.Platform : "android-library";
+        string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
+            .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
         if (!shared) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows")
@@ -98,6 +101,8 @@ internal static class Project
                 json.WriteString("standard", "c++11");
                 json.WriteBoolean("interpreter", false);
                 json.WriteString("app", app);
+                if (options.AndroidLibrary != null)
+                    json.WriteString("library", options.AndroidLibrary);
                 json.WriteBoolean("gui", inputs.Main.Gui);
                 json.WriteNumber("win32Resources", resources?.Count ?? 0);
                 json.WriteBoolean("ilDiet", options.Trim);

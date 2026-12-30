@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.library'
+}
+
+def nativeJobs = providers.environmentVariable('CMAKE_BUILD_PARALLEL_LEVEL').orNull
+
+android {
+    namespace = 'org.windaot.library.lib@APP_NAME@'
+    compileSdk = @COMPILE_SDK@
+    ndkVersion = '@NDK_VERSION@'
+
+    packaging {
+        jniLibs {
+            keepDebugSymbols.add('**/libSystem.Globalization.Native.so')
+        }
+    }
+    defaultConfig {
+        minSdk = @MIN_SDK@
+        ndk { abiFilters.addAll('@ABIS@'.split(',').toList()) }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'
+                // AGP invokes Ninja directly. Limit its compile and link jobs too.
+                if (nativeJobs) {
+                    if (!(nativeJobs ==~ /[1-9][0-9]*/)) {
+                        throw new GradleException('CMAKE_BUILD_PARALLEL_LEVEL must be a positive integer.')
+                    }
+                    arguments "-DCMAKE_JOB_POOLS=androidNative=$nativeJobs",
+                              '-DCMAKE_JOB_POOL_COMPILE=androidNative',
+                              '-DCMAKE_JOB_POOL_LINK=androidNative'
+                }
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake { path = file('../CMakeLists.txt') }
+    }
+}

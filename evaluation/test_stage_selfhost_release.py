@@ -154,6 +154,24 @@ class StageTests(unittest.TestCase):
                 self.rejected("template inventories differ")
         release.stage(self.win, self.lin, self.out)
 
+    def test_android_library_requires_a_complete_consumer_project(self):
+        sdk = {key: b"data" for key in (*package_check.DEPLOYMENT_FILES, package_check.ARGUMENTS,
+                                       *package_check.ACTIVITY_FILES, *package_check.ENTRY_FILES,
+                                       "templates/AndroidHost.h")}
+        sdk[package_check.CMAKE_TEMPLATE] = b'set(_android_library "@ANDROID_LIBRARY@")'
+        self.package("windows", changes=sdk)
+        self.rejected("Missing SDK file " + package_check.LIBRARY_FILES[0])
+        for name in package_check.LIBRARY_FILES:
+            sdk[name] = b"data"
+        for platform in ("windows", "linux"):
+            self.package(platform, changes=sdk)
+        for name in package_check.LIBRARY_FILES:
+            with self.subTest(missing=name):
+                self.package("linux", changes={k: v for k, v in sdk.items() if k != name})
+                self.rejected("Missing SDK file " + name)
+        self.package("linux", changes=sdk)
+        release.stage(self.win, self.lin, self.out)
+
     def test_linux_installation_requires_notices_even_for_managed_tool(self):
         package = self.area / "sdk"
         for name in (*package_check.SDK_FILES, "windaot.dll"):

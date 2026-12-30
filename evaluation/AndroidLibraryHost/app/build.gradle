@@ -1,0 +1,48 @@
+import java.util.zip.ZipFile
+
+plugins {
+    id 'com.android.application' version '9.1.1'
+}
+
+def input = providers.gradleProperty('windAar').orNull
+if (!input) throw new GradleException('Pass -PwindAar=<path to game.aar>')
+def aar = rootProject.file(input)
+def abis = []
+new ZipFile(aar).withCloseable { zip ->
+    zip.entries().each { entry ->
+        def match = entry.name =~ /^jni\/([^\/]+)\/libgame\.so$/
+        if (match.matches()) abis.add(match.group(1))
+    }
+}
+if (abis.empty) throw new GradleException("No jni/<abi>/libgame.so in $aar")
+def nativeAot = providers.gradleProperty('nativeAot').getOrElse('false').toBoolean()
+
+android {
+    namespace = 'org.windaot.libraryhost'
+    compileSdk = 36
+    ndkVersion = '27.3.13750724'
+    defaultConfig {
+        applicationId = 'org.windaot.libraryhost'
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1
+        versionName = '1.0'
+        ndk { abiFilters.addAll(abis) }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=none', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                          "-DNATIVE_AOT=${nativeAot ? 'ON' : 'OFF'}"
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake { path = file('src/main/cpp/CMakeLists.txt') }
+    }
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+}
+
+dependencies {
+    implementation files(aar)
+}

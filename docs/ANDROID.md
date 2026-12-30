@@ -8,6 +8,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | --- | --- | --- |
 | 有 `Main` 的普通程序集 | `--android-project` | 在工作线程运行一次，Activity 显示控制台输出和退出状态 |
 | 使用自有宿主的普通程序集 | `--platform android --abi <ABI> -o <目录>` | 生成单个 ABI 的原生工程，由应用选择 Java 或 C 入口 |
+| 无 `Main` 的托管库 | `--android-library game` 配合 `--android-project` 或 `-o` | 生成 AAR 工程或单 ABI 的 `libgame.so` 工程，供外部宿主调用 |
 | 需要持续绘制和输入的普通程序集 | 再加 `--android-window` | 同一个工作线程读取事件、提交 RGBA 画面、操作输入法和请求权限 |
 | 已用 .NET Android SDK 构建的受支持 Activity | `--android-activity` 指定[捕获目录](../evaluation/AndroidActivity/README.md) | 使用原始 IL、资源和已核对的生命周期绑定 |
 
@@ -21,6 +22,23 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 - 自有 Activity 可在应用的 JNI 初始化代码中用 `RegisterNatives` 将 `windaot_android_run` 注册为任意类的静态原生方法，例如 `static native int launch(String directory, String[] args)`。方法签名为 `(Ljava/lang/String;[Ljava/lang/String;)I`。同一个类需定义 `static void onOutput(String text)`。启用 R8 时保留 JNI 使用的名称。回调可能来自后台线程，应用负责切回 UI 线程。首个参数为绝对目录，第二个参数不含程序名。调用期间进程工作目录会变化，其他线程应使用绝对路径。可参考[注册代码](../evaluation/AndroidJni/Console/console.cpp)和[独立 Java 类](../evaluation/AndroidJni/Console/Embedded.java)。
 - NativeActivity 或其他原生宿主可直接调用 `windaot_main(argc, argv)`。使用 UTF-8，提供程序名 `argv[0]`，令 `argv[argc] == nullptr`。宿主自行管理当前目录与标准输出，可参考[原生启动器](../evaluation/AndroidLauncher/README.md)。
+
+## 导出共享库
+
+此功能在 `0.3.0-preview.1` 发布后加入。在主机上使用开发版工具和 .NET 11 的目标实现包。
+以下示例为一个没有 `Main` 的托管类库生成 Gradle 工程。库名只填 `game`。
+
+```sh
+windaot Game.dll --android-library game --abi x86_64 --min-os 24 --check
+windaot Game.dll --android-library game --android-project sdk --abi x86_64,arm64-v8a --min-os 24
+gradle -p sdk --max-workers=1 :library:assembleDebug
+```
+
+应用可引入 `sdk/library/build/outputs/aar/library-debug.aar`，自行选择 Java、NativeActivity 或其他宿主。只需原生工程时用 `--android-library game --abi x86_64 --min-os 24 -o native/x86_64`。应用负责权限、资源、JNI 注册及生命周期。不要将同一进程中的多份运行时混用，也不要卸载已初始化的库。
+
+- 用 `[UnmanagedCallersOnly(EntryPoint = "game_event")]` 公开静态非泛型方法。导出名使用 C 标识符。参数及返回值限可直接按原生布局传递的数值、指针、枚举和结构体。宿主与托管端应约定相同的宽度、布局和调用约定。
+- 在应用主线程加载库，可先调用 `int32_t windaot_runtime_init(void)`。返回 `0` 表示初始化完成，`-1` 表示启动失败且不会重试，`-2` 表示同一线程在启动期间重入。重复调用会返回已经记录的结果。首次直接进入导出函数也会初始化运行时，未处理的异常或初始化失败会终止进程。导出函数应在托管侧捕获并转换错误。
+- `generated/windaot.exports` 列出 C ABI 符号。每个应用进程独立初始化。参考[最小宿主和验证步骤](../evaluation/AndroidLibraryHost/README.md)验证模块初始化、GC 与回调顺序。
 
 ## 选用目标和工具链
 

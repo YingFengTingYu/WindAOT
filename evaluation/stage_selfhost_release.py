@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from check_linux_package import ANDROID_HOST, CORELIB, check_sdk, digest, require
+from check_linux_package import ANDROID_HOST, CMAKE_TEMPLATE, CORELIB, check_sdk, digest, require
 
 
 NOT_FILE = stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT
@@ -83,7 +83,7 @@ def verify(path, info, seeds, compilers):
     launcher = "windaot.exe" if windows else "windaot"
     paths, actual = {}, {}
     manifest = version = None
-    android_host = b""
+    android_host = cmake = b""
     for name, stream in entries(path, windows):
         check_path(name, paths)
         if name == "SHA256SUMS":
@@ -95,6 +95,9 @@ def verify(path, info, seeds, compilers):
         elif name == ANDROID_HOST:
             android_host = stream.read()
             checksum = hashlib.sha256(android_host).hexdigest()
+        elif name == CMAKE_TEMPLATE:
+            cmake = stream.read()
+            checksum = hashlib.sha256(cmake).hexdigest()
         else:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
             if name == launcher:
@@ -110,7 +113,7 @@ def verify(path, info, seeds, compilers):
     require(version == (info["version"] + "\n").encode(), f"Wrong version.txt in {path.name}")
     require(actual.get(launcher) == info["compilerSha256"], f"Wrong self-built launcher in {path.name}")
     require(actual.get(CORELIB) == info["coreLibSha256"], f"Wrong CoreLib in {path.name}")
-    check_sdk(actual, native=True, android_host=android_host)
+    check_sdk(actual, native=True, android_host=android_host, cmake=cmake)
     # A list retains duplicate manifest lines, unlike a dictionary or set.
     expected = sorted(f"{checksum}  {name}".encode() for name, checksum in actual.items())
     require(manifest and sorted(manifest) == expected, f"Incomplete or modified SHA256SUMS in {path.name}")

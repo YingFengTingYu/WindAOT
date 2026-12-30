@@ -34,6 +34,7 @@ internal sealed class Arguments
     internal string? RuntimePack { get; private set; }
     internal AndroidProject? Android { get; private set; }
     internal AndroidActivityInput? Activity { get; private set; }
+    internal string? AndroidLibrary { get; private set; }
     internal bool AndroidWindow { get; private set; }
     internal List<string> AndroidPermissions { get; } = [];
     internal string? MemberDestination { get; private set; }
@@ -51,6 +52,7 @@ internal sealed class Arguments
         windaot <app.dll> -o <new directory> [--content <directory or file>]
         windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
         windaot <app.dll> --android-project <new directory> [--abi <comma-separated ABIs>]
+        windaot <library.dll> --android-library <name> --android-project <new directory>
         windaot --android-activity <SDK capture> --android-project <new directory>
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
@@ -60,6 +62,7 @@ internal sealed class Arguments
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
         --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
+        --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
         --android-window                  Host Main with a SurfaceView and input events (project or check).
         --android-permission <name>       Declare one android.permission.* for the window host. Repeatable.
         --application-id <id>             Android Studio application ID (default org.windaot.app).
@@ -159,6 +162,7 @@ internal sealed class Arguments
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
                 case "--android-activity" when activity == null: activity = Path.GetFullPath(Next()); break;
+                case "--android-library" when result.AndroidLibrary == null: result.AndroidLibrary = Next(); break;
                 case "--android-window" when !result.AndroidWindow: result.AndroidWindow = true; break;
                 case "--android-permission":
                     string permission = Next();
@@ -196,6 +200,16 @@ internal sealed class Arguments
                     result.Input = Path.GetFullPath(flag);
                     break;
             }
+        }
+        if (result.AndroidLibrary is { } library)
+        {
+            if (!char.IsAsciiLetter(library[0]) || library.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
+                throw new ArgumentException("--android-library expects a name starting with a letter, followed by letters, digits or underscores.");
+            if (platform is not (null or "android") || result.Archive || activity != null ||
+                result.AndroidWindow || result.AndroidPermissions.Count != 0 || id != null || target != null ||
+                result.AndroidArguments.Count != 0 || result.Content.Count != 0)
+                throw new ArgumentException("--android-library requires an Android target without an application host, arguments, assets, permissions, --application-id or --target-sdk.");
+            platform = "android";
         }
         if (result.AndroidWindow)
         {
@@ -235,7 +249,9 @@ internal sealed class Arguments
         {
             if (platform is not (null or "android"))
                 throw new ArgumentException("--android-project requires an Android target.");
-            result.Android = new AndroidProject(architecture, abi, minimum, compile, target, id, ndk, result.RuntimePack != null);
+            // A library does not impose a targetSdk on its consuming application.
+            result.Android = new AndroidProject(architecture, abi, minimum, compile,
+                result.AndroidLibrary == null ? target : compile, id, ndk, result.RuntimePack != null);
             result.Profile = result.Android.Profiles[0];
         }
         else

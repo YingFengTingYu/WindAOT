@@ -5,11 +5,10 @@ using Dn2Cpp;
 
 namespace WindAOT;
 
-// One application and one set of runfiles. Each ABI has its own compilation,
+// One module and one set of runfiles. Each ABI has its own compilation,
 // implementation pack, generated sources, manifest and native build directory.
 internal sealed class AndroidProject
 {
-    private const string Assets = "app/src/main/assets/windaot";
     private const int DefaultSdk = 36;
     private readonly int _compile, _target;
     private readonly string _id, _ndk;
@@ -86,19 +85,33 @@ internal sealed class AndroidProject
         }
     }
 
+    private static IEnumerable<(string Path, string Relative)> Templates(string root, bool library)
+    {
+        string template = Path.Combine(root, "android");
+        if (library)
+        {
+            // Both modules use the same ABI/API checks and Gradle distribution.
+            foreach (string file in new[] { "CMakeLists.txt", "gradle/wrapper/gradle-wrapper.properties" })
+                yield return (Path.Combine(template, file), file);
+            template = Path.Combine(root, "android-library");
+        }
+        foreach (string path in Directory.EnumerateFiles(template, "*", SearchOption.AllDirectories))
+            yield return (path, Path.GetRelativePath(template, path));
+    }
+
     private void Write(string stage, Arguments options, Inputs[] inputs)
     {
-        string template = Path.Combine(AppContext.BaseDirectory, "templates", "android");
-        string app = Project.ApplicationName(options.Input);
+        string root = Path.Combine(AppContext.BaseDirectory, "templates");
+        string? library = options.AndroidLibrary;
+        string app = library ?? Project.ApplicationName(options.Input);
+        string assets = (library == null ? "app" : "library") + "/src/main/assets/windaot";
         string abis = string.Join(',', Profiles.Select(p => p.Abi));
-        string root = Path.GetDirectoryName(template)!;
         string entryTemplate = options.Activity == null ? "entry-console.md" : "entry-activity.md";
-        string instructions = File.ReadAllText(Path.Combine(root, entryTemplate)).TrimEnd();
+        string instructions = library == null ? File.ReadAllText(Path.Combine(root, entryTemplate)).TrimEnd() : "";
         if (options.AndroidWindow)
             instructions += "\n\n" + File.ReadAllText(Path.Combine(root, "entry-window.md")).TrimEnd();
-        foreach (string path in Directory.EnumerateFiles(template, "*", SearchOption.AllDirectories))
+        foreach (var (path, relative) in Templates(root, library != null))
         {
-            string relative = Path.GetRelativePath(template, path);
             if (options.Activity != null && relative.Replace('\\', '/').StartsWith("app/src/", StringComparison.Ordinal))
                 continue;
             string destination = Path.Combine(stage, relative);
@@ -138,9 +151,9 @@ internal sealed class AndroidProject
             json.WriteString("generator", "WindAOT with dn2cpp");
             json.WriteString("version", Program.Version);
             json.WriteString("platform", "android");
-            json.WriteString("app", app);
+            json.WriteString(library == null ? "app" : "library", app);
             json.WriteString("inputSha256", inputs[0].Main.Sha256);
-            json.WriteString("applicationId", _id);
+            if (library == null) json.WriteString("applicationId", _id);
             if (options.AndroidWindow)
             {
                 json.WriteStartObject("window");
@@ -167,11 +180,14 @@ internal sealed class AndroidProject
                 json.WriteEndObject();
                 json.WriteEndObject();
             }
-            json.WriteStartArray("arguments");
-            foreach (string arg in options.AndroidArguments) json.WriteStringValue(arg);
-            json.WriteEndArray();
+            if (library == null)
+            {
+                json.WriteStartArray("arguments");
+                foreach (string arg in options.AndroidArguments) json.WriteStringValue(arg);
+                json.WriteEndArray();
+            }
             json.WriteNumber("minSdk", Profiles[0].AndroidApi);
-            json.WriteNumber("targetSdk", _target);
+            if (library == null) json.WriteNumber("targetSdk", _target);
             json.WriteNumber("compileSdk", _compile);
             json.WriteString("ndkVersion", _ndk);
             json.WriteStartArray("targets");
@@ -192,11 +208,11 @@ internal sealed class AndroidProject
         var files = new ProjectFiles();
         string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
         using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
-        files.AddRuntime(runtime, options.InvariantGlobalization, Assets);
+        files.AddRuntime(runtime, options.InvariantGlobalization, assets);
         if (!options.InvariantGlobalization)
-            files.AddPackNotices(inputs.Select(input => input.Framework!), Assets);
+            files.AddPackNotices(inputs.Select(input => input.Framework!), assets);
         foreach (string entry in options.Content)
-            files.Add(entry, Assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));
+            files.Add(entry, assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));
         files.Add(stage, "");
         files.Write(stage, null);
     }
