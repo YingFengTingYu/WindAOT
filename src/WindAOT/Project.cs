@@ -30,8 +30,9 @@ internal static class Project
         if (globalization != null)
         {
             files.Add(globalization.GlobalizationLibrary, "pal/libSystem.Globalization.Native.so");
-            if (!shared) files.AddPackNotices([globalization], "runfiles");
         }
+        if (!shared && (globalization != null || options.LegacyAndroid))
+            files.AddPackNotices([inputs.Framework!], "runfiles");
 
         var content = new List<string>();
         foreach (var entry in options.Content)
@@ -59,6 +60,7 @@ internal static class Project
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
+            .Replace("@ANDROID_LEGACY@", options.LegacyAndroid ? "ON" : "OFF")
             .Replace("@ANDROID_WINDOW@", options.AndroidWindow ? "ON" : "OFF")
             .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
@@ -66,6 +68,7 @@ internal static class Project
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
+        if (options.LegacyAndroid) Template("AndroidLegacy.cmake");
         Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
         if (options.Activity != null)
         {
@@ -86,6 +89,7 @@ internal static class Project
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
+            .Replace("@ANDROID_TOOLCHAIN@", options.LegacyAndroid ? "NDK r16b (16.1.4479499)" : "NDK r27 or later")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
         if (!shared && options.Sdk == null) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows")
@@ -99,6 +103,7 @@ internal static class Project
                 json.WriteString("version", Program.Version);
                 json.WriteString("framework", runtimePackVersion ?? "unknown");
                 ReportJson.Target(json, options.Profile);
+                if (options.LegacyAndroid) json.WriteString("ndkVersion", AndroidProject.LegacyRevision);
                 json.WriteString("standard", "c++11");
                 json.WriteBoolean("interpreter", false);
                 json.WriteString("app", app);

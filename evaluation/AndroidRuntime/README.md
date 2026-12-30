@@ -20,8 +20,11 @@ Set `work` to an absolute scratch path and use a fresh report directory for
 each check. The host run checks the shared application logic. Static analysis
 checks each target pack. To verify the native result, run the exported
 library using the [Android launcher](../AndroidLauncher/README.md) or pass
-the same arguments through the Android host. The first argument must be
-the actual ABI. The second is a single string ending in U+1F331.
+the same arguments through the Android host. The first argument is the ABI.
+For a multi-ABI APK use `auto`, then check the printed process, RID and pointer
+width independently against the loaded library. The second argument is a
+single string ending in U+1F331. The historical builds also check the private
+architecture numbers and RIDs for armeabi, mips and mips64.
 
 ```sh
 ./launcher ./libapp.so arm64-v8a '中文🌱'

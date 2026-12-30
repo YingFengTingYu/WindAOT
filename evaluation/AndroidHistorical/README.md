@@ -1,7 +1,10 @@
 # Historical Android native ABI probes
 
 These experiments cover C++11 and Bionic on three little-endian targets removed in NDK r17. [Android ABI guide](https://developer.android.com/ndk/guides/abis)
-They require no .NET runtime pack. WindAOT still lacks a matching official .NET 11 BCL for these ABIs.
+The standalone C++ probes here require no managed pack. For ordinary managed applications,
+see the [Legacy export](../../docs/ANDROID.md), [target pack](Pack/README.md),
+[toolchain tests](Toolchain/README.md) and [import checks](Imports/README.md).
+The three historical ABIs have no official .NET 11 RID. Their CoreLibs are experimental builds.
 
 | ABI | Target API | Instruction set and calling convention | QEMU model |
 | --- | --- | --- | --- |

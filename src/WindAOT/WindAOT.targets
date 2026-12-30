@@ -76,10 +76,10 @@
            Text="Each WindAOTAndroidPermission must be unique." />
     <Error Condition="'$(_WindAOTPlatform)' != 'android' and ('$(WindAOTAndroidProject)' != '' or '$(WindAOTAbi)' != '' or '$(WindAOTRuntimePack)' != '')"
            Text="WindAOTAndroidProject, WindAOTAbi and WindAOTRuntimePack require Android." />
-    <Error Condition="'$(WindAOTAbi)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTAbi)', '\A(armeabi-v7a|arm64-v8a|x86|x86_64)(,(armeabi-v7a|arm64-v8a|x86|x86_64))*\z'))"
-           Text="Use armeabi-v7a, arm64-v8a, x86 or x86_64 for WindAOTAbi. A Gradle project accepts a comma-separated list." />
-    <Error Condition="'$(WindAOTAndroidProject)' == '' and ('$(WindAOTCompileSdk)' != '' or '$(WindAOTTargetSdk)' != '' or '$(WindAOTApplicationId)' != '' or '$(WindAOTNdkVersion)' != '')"
-           Text="Set WindAOTAndroidProject to use WindAOTCompileSdk, WindAOTTargetSdk, WindAOTApplicationId or WindAOTNdkVersion." />
+    <Error Condition="'$(WindAOTAbi)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTAbi)', '\A(armeabi-v7a|arm64-v8a|x86|x86_64|armeabi|mips|mips64)(,(armeabi-v7a|arm64-v8a|x86|x86_64|armeabi|mips|mips64))*\z'))"
+           Text="Use armeabi-v7a, arm64-v8a, x86 or x86_64 for WindAOTAbi. NDK r16b also accepts armeabi, mips and mips64. A Gradle project accepts a comma-separated list." />
+    <Error Condition="'$(WindAOTAndroidProject)' == '' and ('$(WindAOTCompileSdk)' != '' or '$(WindAOTTargetSdk)' != '' or '$(WindAOTApplicationId)' != '' or ('$(WindAOTNdkVersion)' != '' and '$(WindAOTNdkVersion)' != '16.1.4479499'))"
+           Text="Set WindAOTAndroidProject to use WindAOTCompileSdk, WindAOTTargetSdk, WindAOTApplicationId or a modern WindAOTNdkVersion." />
     <Error Condition="('$(WindAOTCompileSdk)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTCompileSdk)', '\A[1-9][0-9]{0,2}\z'))) or
                       ('$(WindAOTTargetSdk)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTargetSdk)', '\A[1-9][0-9]{0,2}\z')))"
            Text="Set WindAOTCompileSdk and WindAOTTargetSdk to Android API levels." />

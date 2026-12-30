@@ -60,6 +60,9 @@ internal sealed class TargetProfile
     // Do not invent a Microsoft runtime identifier for an experimental ABI.
     internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || Experimental ? null : RidOS + "-" + RidArch;
 
+    // Experimental CoreLib builds have private identities outside the RID graph.
+    internal string? ImplementationIdentifier => Experimental ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
+
     private TargetProfile(TargetSystem system, TargetCpu cpu, string abi, string isa,
                           string? minOS, int api = 0)
     {

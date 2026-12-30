@@ -117,7 +117,7 @@ internal static class ReportJson
         json.WriteString("target", profile.Architecture);
         json.WriteStartObject("targetProfile");
         json.WriteString("abi", profile.Abi);
-        json.WriteString("runtimeIdentifier", profile.RuntimeIdentifier);
+        json.WriteString("runtimeIdentifier", profile.ImplementationIdentifier);
         if (profile.PointerBits is int bits) json.WriteNumber("pointerBits", bits);
         else json.WriteNull("pointerBits");
         json.WriteString("byteOrder", profile.Endian switch

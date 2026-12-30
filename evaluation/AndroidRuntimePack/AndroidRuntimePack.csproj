@@ -10,5 +10,6 @@
   <ItemGroup>
     <Compile Include="../../src/WindAOT/Targets/AndroidRuntimePack.cs;../../src/WindAOT/Targets/AndroidPack*.cs" />
     <Compile Include="../../src/WindAOT.IL/Reflection/TargetFrameworkAssets.cs" />
+    <Compile Include="../../src/WindAOT.IL/Targets/TargetProfile.cs" />
   </ItemGroup>
 </Project>

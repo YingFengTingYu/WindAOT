@@ -1,0 +1,288 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.transform.TransformerFactory
+import javax.xml.transform.dom.DOMSource
+import javax.xml.transform.stream.StreamResult
+
+// Current AGP no longer accepts armeabi, mips or mips64. Use the SDK tools
+// directly with the same host sources and per-ABI CMake projects.
+plugins { id 'base' }
+defaultTasks 'assembleRelease'
+
+def check = { ok, message -> if (!ok) throw new GradleException(message.toString()) }
+def library = '@LEGACY_MODULE@' == 'library'
+def soname = library ? 'lib@APP_NAME@.so' : 'libwindaot_app.so'
+def namespace = library ? 'org.windaot.library.lib@APP_NAME@' : 'org.windaot.host'
+def src = file('@LEGACY_MODULE@/src/main')
+def abis = '@ABIS@'.split(',').toList()
+def minApi = @MIN_SDK@
+def targetApi = @TARGET_SDK@
+def compileApi = @COMPILE_SDK@
+def symbols = providers.gradleProperty('windaotSymbols').getOrElse('strip')
+def jobs = System.getenv('CMAKE_BUILD_PARALLEL_LEVEL') ?: '1'
+def buildRoot = layout.buildDirectory.get().asFile
+def local = new Properties()
+if (file('local.properties').isFile()) file('local.properties').withInputStream { local.load(it) }
+def android = local['sdk.dir'] ?: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+check(android, 'Set sdk.dir in local.properties or ANDROID_HOME.')
+def sdk = file(android)
+def ndk = file(local['ndk.dir'] ?: System.getenv('ANDROID_NDK_HOME') ?: new File(sdk, 'ndk/@NDK_VERSION@'))
+def tools = new File(sdk, 'build-tools/37.0.0')
+def exe = File.separator == '\\' ? '.exe' : ''
+def jdk = new File(System.getProperty('java.home'), 'bin')
+def cmake = local['cmake.dir'] ? new File(local['cmake.dir'], "bin/cmake$exe") : "cmake$exe"
+def ninja = local['cmake.dir'] ? new File(local['cmake.dir'], "bin/ninja$exe") : null
+def toolchain = new File(ndk, 'build/cmake/android.toolchain.cmake')
+def aapt = new File(tools, "aapt2$exe")
+def align = new File(tools, "zipalign$exe")
+def javaTool = new File(jdk, "java$exe")
+
+// ELF class and little-endian e_machine. The two ARM32 targets also differ in CPU attributes.
+def machines = ['armeabi':[1,40], 'armeabi-v7a':[1,40], 'arm64-v8a':[2,183],
+                'x86':[1,3], 'x86_64':[2,62], 'mips':[1,8], 'mips64':[2,8]]
+check(abis && abis.toSet().size() == abis.size() && abis.every { machines[it] }, 'Invalid Legacy ABI list.')
+check(minApi >= 16 && minApi <= targetApi && targetApi <= compileApi, 'Expected 16 <= minSdk <= targetSdk <= compileSdk.')
+check(minApi >= 21 || abis.every { machines[it][0] == 1 }, '64-bit ABIs require minSdk >= 21.')
+check(symbols in ['strip', 'keep', 'separate'], 'Use -PwindaotSymbols=strip, keep or separate.')
+check(jobs ==~ /[1-9][0-9]*/, 'CMAKE_BUILD_PARALLEL_LEVEL must be a positive integer.')
+
+def run = { List args, Map environment = [:] ->
+    def command = new ProcessBuilder(args.collect { it.toString() }).directory(rootDir).redirectErrorStream(true)
+    command.environment().put('LC_ALL', 'C')
+    command.environment().putAll(environment)
+    def process = command.start()
+    if (args.contains('--build')) {
+        process.inputStream.eachLine('UTF-8') { println it }
+        check(process.waitFor() == 0, 'CMake build failed.')
+        return
+    }
+    def output = process.inputStream.getText('UTF-8')
+    if (process.waitFor() != 0) throw new GradleException("${args[0]} failed:\n$output")
+    output
+}
+
+tasks.register('verifyToolchain') {
+    doLast {
+        def revision = new Properties()
+        check(toolchain.isFile(), "Set ndk.dir or ANDROID_NDK_HOME to NDK r16b: $ndk")
+        new File(ndk, 'source.properties').withInputStream { revision.load(it) }
+        check(revision['Pkg.Revision'] == '16.1.4479499' && revision['Pkg.Revision'] == '@NDK_VERSION@',
+              "Expected NDK r16b (16.1.4479499), found $ndk")
+        check(new File(ndk, "platforms/android-$minApi").isDirectory(),
+              "No matching NDK r16b platform android-$minApi. Select an explicit available minSdk.")
+    }
+}
+
+def verifyElf = { File lib, String abi, File reader, boolean primary ->
+    check(lib.isFile(), "Missing library: $lib")
+    def bytes = lib.withInputStream { it.readNBytes(20) }
+    def expected = machines[abi]
+    check(bytes.size() == 20 && bytes.encodeHex().toString().startsWith('7f454c46') &&
+          bytes[4] == expected[0] && bytes[5] == 1 && bytes[16] == 3 && bytes[17] == 0 &&
+          (bytes[18] & 255) == expected[1] && bytes[19] == 0, "Expected an Android $abi shared object: $lib")
+    def info = run([reader, '-W', '-d', '-A', '--dyn-syms', '-x', '.note.android.ident', lib])
+    check(info.contains("Library soname: [$lib.name]"), "Unexpected SONAME: $lib")
+    if (abi == 'armeabi' || abi == 'armeabi-v7a') {
+        def cpu = abi == 'armeabi' ? 'v5TE' : 'v7'
+        check(info.contains("Tag_CPU_arch: $cpu") && !info.contains('Tag_ABI_VFP_args: VFP registers'),
+              "Unexpected ARM CPU or calling convention: $lib")
+    }
+    def note = info =~ /6f696400\s+([0-9a-fA-F]{8})/
+    check(note.find(), "Missing Android API note: $lib")
+    def api = Integer.reverseBytes(Integer.parseUnsignedInt(note.group(1), 16))
+    check(primary ? api == minApi : api <= minApi, "Unexpected native API $api for minSdk $minApi in $lib")
+    if (primary) {
+        def exports = info.readLines().collect { it.tokenize() }.findAll {
+            it.size() >= 8 && it[3] == 'FUNC' && it[4] == 'GLOBAL' && it[5] == 'DEFAULT' && it[6] != 'UND'
+        }.collect { it[7].split('@')[0] }
+        def required = library ? ['windaot_runtime_init'] : ['windaot_android_run', 'Java_org_windaot_host_MainActivity_nativeMain']
+        required.each { check(it in exports, "Missing $it in $lib") }
+    }
+    println "Verified $abi ELF${expected[0] * 32} API $api $lib.name"
+}
+
+def compileHost = { File work, boolean debug ->
+    // The shared AGP manifest omits the package. Supply it on a private copy.
+    def factory = DocumentBuilderFactory.newInstance()
+    factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+    def doc = factory.newDocumentBuilder().parse(new File(src, 'AndroidManifest.xml'))
+    def root = doc.documentElement
+    root.setAttribute('package', library ? namespace : '@APPLICATION_ID@')
+    root.setAttribute('xmlns:android', 'http://schemas.android.com/apk/res/android')
+    def uses = doc.createElement('uses-sdk')
+    uses.setAttribute('android:minSdkVersion', minApi.toString())
+    if (!library) uses.setAttribute('android:targetSdkVersion', targetApi.toString())
+    root.insertBefore(uses, root.firstChild)
+    def manifest = new File(work, 'AndroidManifest.xml')
+    TransformerFactory.newInstance().newTransformer().transform(new DOMSource(doc), new StreamResult(manifest))
+    if (library) return
+
+    def platform = ["android-$compileApi", "android-$compileApi.0"].collect {
+        new File(sdk, "platforms/$it/android.jar")
+    }.find { it.isFile() }
+    check(platform, "Missing SDK platform $compileApi")
+    def resources = new File(work, 'res.zip')
+    def generated = new File(work, 'generated')
+    def classes = new File(work, 'classes')
+    def dex = new File(work, 'dex')
+    [generated, classes, dex].each { it.mkdirs() }
+    run([aapt, 'compile', '--dir', new File(src, 'res'), '-o', resources])
+    def linked = new File(work, 'base.apk')
+    def link = [aapt, 'link', '-I', platform, '--manifest', manifest, '--java', generated, '--custom-package', namespace,
+                '--version-code', '1', '--version-name', '1.0', '-o', linked, resources]
+    if (debug) link.add('--debug-mode')
+    run(link)
+    def sources = new File(work, 'sources.txt')
+    sources.withWriter('UTF-8') { writer ->
+        [new File(src, 'java'), generated].each { dir ->
+            dir.eachFileRecurse(groovy.io.FileType.FILES) { path ->
+                if (path.name.endsWith('.java')) writer.println('"' + path.path.replace('\\', '/') + '"')
+            }
+        }
+    }
+    run([new File(jdk, "javac$exe"), '-encoding', 'UTF-8', '-source', '8', '-target', '8',
+         debug ? '-g' : '-g:none', '-bootclasspath', [platform, new File(tools, 'core-lambda-stubs.jar')].join(File.pathSeparator), '-d', classes, "@$sources"])
+    def jar = new File(work, 'classes.jar')
+    run([new File(jdk, "jar$exe"), '--create', '--file', jar, '-C', classes, '.'])
+    run([javaTool, '-cp', new File(tools, 'lib/d8.jar'), 'com.android.tools.r8.D8',
+         debug ? '--debug' : '--release', '--min-api', minApi, '--lib', platform, '--output', dex, jar])
+    check(new File(dex, 'classes.dex').isFile(), 'D8 did not produce classes.dex')
+}
+
+def bundle = { File work, File output, Map libraries ->
+    new ZipOutputStream(output.newOutputStream()).withCloseable { zip ->
+        def add = { String entryName, File path, boolean store ->
+            def entry = new ZipEntry(entryName)
+            if (store) {
+                def crc = new CRC32()
+                path.withInputStream { new java.util.zip.CheckedInputStream(it, crc).transferTo(OutputStream.nullOutputStream()) }
+                entry.method = ZipEntry.STORED
+                entry.size = path.length()
+                entry.crc = crc.value
+            }
+            zip.putNextEntry(entry)
+            path.withInputStream { it.transferTo(zip) }
+            zip.closeEntry()
+        }
+        if (library) {
+            add('AndroidManifest.xml', new File(work, 'AndroidManifest.xml'), false)
+        } else {
+            new ZipFile(new File(work, 'base.apk')).withCloseable { base ->
+                base.entries().each { source ->
+                    def entry = new ZipEntry(source)
+                    if (source.method == ZipEntry.DEFLATED) entry.compressedSize = -1
+                    zip.putNextEntry(entry)
+                    base.getInputStream(source).withCloseable { it.transferTo(zip) }
+                    zip.closeEntry()
+                }
+            }
+            new File(work, 'dex').eachFileMatch(~/classes[0-9]*\.dex/) { add(it.name, it, false) }
+        }
+        // Preserve runfiles including dotfiles that aapt2 normally filters out.
+        def assets = new File(src, 'assets')
+        if (assets.isDirectory()) assets.eachFileRecurse(groovy.io.FileType.FILES) {
+            add(src.toPath().relativize(it.toPath()).toString().replace('\\', '/'), it, false)
+        }
+        libraries.each { path, lib -> add(path, lib, !library) }
+    }
+}
+
+def signDebug = { File aligned, File signed ->
+    def signer = [javaTool, '-jar', new File(tools, 'lib/apksigner.jar')]
+    def keys = Files.createTempDirectory('windaot-test-key')
+    def key = keys.resolve('debug.p12')
+    def env = ['WINDAOT_DEBUG_PASS': UUID.randomUUID().toString()]
+    try {
+        run([new File(jdk, "keytool$exe"), '-genkeypair', '-keystore', key, '-storetype', 'PKCS12',
+             '-storepass:env', 'WINDAOT_DEBUG_PASS', '-keyalg', 'RSA', '-alias', 'debug',
+             '-dname', 'CN=WindAOT Debug', '-validity', '30'], env)
+        run(signer + ['sign', '--ks', key, '--ks-pass', 'env:WINDAOT_DEBUG_PASS', '--v4-signing-enabled', 'false',
+                      '--out', signed, aligned], env)
+    } finally {
+        Files.deleteIfExists(key)
+        Files.deleteIfExists(keys)
+    }
+    println run(signer + ['verify', '--verbose', signed])
+}
+
+['Release', 'Debug'].each { variant ->
+    def debug = variant == 'Debug'
+    def mode = variant.toLowerCase(Locale.ROOT)
+    def work = new File(buildRoot, "intermediates/$mode")
+    def output = library ? "aar/library-${mode}.aar" : "apk/$mode/" + (debug ? 'app-debug.apk' : 'app-release-unsigned.apk')
+    def artifact = new File(buildRoot, "outputs/$output")
+
+    tasks.register("compileNative$variant") {
+        dependsOn 'verifyToolchain'
+        doLast {
+            abis.each { abi ->
+                def dir = new File(buildRoot, "native/$mode/$abi")
+                def args = [cmake, '-G', 'Ninja', '-S', file("native/$abi"), '-B', dir,
+                            "-DCMAKE_TOOLCHAIN_FILE=$toolchain", "-DANDROID_ABI=$abi",
+                            "-DANDROID_PLATFORM=android-$minApi", '-DANDROID_STL=c++_static',
+                            "-DCMAKE_BUILD_TYPE=$variant", "-DWINDAOT_SYMBOLS=$symbols",
+                            "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=$dir/lib"]
+                if (ninja?.isFile()) args.add("-DCMAKE_MAKE_PROGRAM=$ninja")
+                run(args)
+                run([cmake, '--build', dir, '--target', 'app', '--parallel', jobs])
+                if (!debug && symbols == 'separate') {
+                    def dbg = new File(dir, "symbols/${soname}.dbg")
+                    check(dbg.isFile() && dbg.length() > 0, "Missing debug symbols: $dbg")
+                }
+            }
+        }
+    }
+
+    tasks.register("assemble$variant") {
+        group = 'build'
+        dependsOn "compileNative$variant"
+        doLast {
+            def libraries = [:]
+            abis.each { abi ->
+                def dir = new File(buildRoot, "native/$mode/$abi")
+                def reader = new File(dir, 'CMakeCache.txt').readLines('UTF-8').find { it.startsWith('CMAKE_READELF:') }
+                check(reader, "CMake did not select readelf for $abi")
+                def lib = new File(dir, "lib/$soname")
+                def pal = file("native/$abi/pal/libSystem.Globalization.Native.so")
+                def folder = library ? 'jni' : 'lib'
+                (pal.isFile() ? [lib, pal] : [lib]).each { path ->
+                    verifyElf(path, abi, new File(reader.split('=', 2)[1]), path == lib)
+                    libraries["$folder/$abi/$path.name".toString()] = path
+                }
+            }
+            delete(work)
+            work.mkdirs()
+            compileHost(work, debug)
+            def result = new File(work, library ? 'library.aar' : 'unsigned.apk')
+            bundle(work, result, libraries)
+            if (!library) {
+                def aligned = new File(work, 'aligned.apk')
+                run([align, '-f', '-P', '16', '4', result, aligned])
+                result = aligned
+                if (debug) {
+                    result = new File(work, 'signed.apk')
+                    signDebug(aligned, result)
+                }
+                run([align, '-c', '-P', '16', '4', result])
+                def info = run([aapt, 'dump', 'badging', result])
+                check(info.contains("package: name='@APPLICATION_ID@'") && info.contains("minSdkVersion:'$minApi'") &&
+                      info.contains("targetSdkVersion:'$targetApi'"), 'Unexpected manifest or API levels.')
+            }
+            new ZipFile(result).withCloseable { archive ->
+                libraries.each { path, lib ->
+                    def entry = archive.getEntry(path)
+                    check(entry && entry.size == lib.length(), "Missing library in $output: $path")
+                }
+            }
+            artifact.parentFile.mkdirs()
+            Files.copy(result.toPath(), artifact.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            println "Built $artifact"
+        }
+    }
+}
+tasks.named('assemble') { dependsOn 'assembleRelease' }

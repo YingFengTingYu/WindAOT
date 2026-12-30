@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using Dn2Cpp;
 using WindAOT;
 
 static void Require(bool condition, string reason)
@@ -124,4 +126,75 @@ try
 finally
 {
     temp.Delete(recursive: true);
+}
+
+// Optional argument: audited evaluation/AndroidHistorical/Pack collection.
+// Exercise the same pack resolution used by --check and project generation.
+if (args.Length != 0)
+{
+    Require(args.Length == 1, "Use a single historical Android pack collection.");
+    var root = Path.GetFullPath(args[0]);
+    foreach (string abi in new[] { "armeabi-v7a", "arm64-v8a", "x86", "x86_64", "armeabi", "mips", "mips64" })
+    {
+        var profile = TargetProfile.Resolve("android", null, abi, "21");
+        var pack = AndroidRuntimePack.ResolveLegacy(profile, profile.Experimental ? root : null);
+        Require(pack.Rid == profile.ImplementationIdentifier && pack.Flavor == "Mono" &&
+            pack.NativeLibraries.Count == 0 && pack.GlobalizationLibrary.Length == 0, "Legacy target " + abi);
+        if (profile.Experimental)
+        {
+            Require(profile.RuntimeIdentifier == null && pack.Assemblies.Count == 179 &&
+                    !pack.Assemblies.ContainsKey("System.Runtime.Numerics") &&
+                    !pack.Assemblies.ContainsKey("System.Runtime.InteropServices.JavaScript"),
+                "Unexpected common framework for " + abi);
+            Reject(() => AndroidRuntimePack.ResolveLegacy(profile, null), "--runtime-pack");
+            Reject(() => AndroidRuntimePack.ResolveLegacy(profile, x86.FrameworkDirectory), abi);
+        }
+        pack.Verify();
+        Console.WriteLine($"{abi} {pack.Rid} {pack.Version} {pack.Assemblies.Count} assemblies");
+    }
+    var armv5 = TargetProfile.Resolve("android", null, "armeabi", "16");
+    var x64Target = TargetProfile.Resolve("android", null, "x86_64", "21");
+    Reject(() => AndroidRuntimePack.ResolveLegacy(x64Target, x64.Root), "android-x64");
+    var dir = Directory.CreateTempSubdirectory("WindAOT-LegacyPack-");
+    try
+    {
+        string armDir = Path.Combine(root, "armeabi", "framework");
+        string mipsDir = Path.Combine(root, "mips", "framework");
+        Reject(() => AndroidRuntimePack.ResolveLegacy(armv5, mipsDir), "armeabi");
+        string test = Directory.CreateDirectory(Path.Combine(dir.FullName, "framework")).FullName;
+        foreach (var path in Directory.EnumerateFiles(armDir))
+            File.Copy(path, Path.Combine(test, Path.GetFileName(path)));
+        var original = AndroidRuntimePack.ResolveLegacy(armv5, test);
+        void RejectPack(string why) => Reject(() => AndroidRuntimePack.ResolveLegacy(armv5, test), why);
+        string manifest = Path.Combine(test, "windaot-pack.json");
+        string json = File.ReadAllText(manifest);
+        File.WriteAllText(manifest, "{\"schemaVersion\":1," + json[1..]);
+        RejectPack("schemaVersion");
+        File.Copy(Path.Combine(armDir, "windaot-pack.json"), manifest, true);
+        // A plausible hash and an I386 IL-only PE are insufficient. Try a
+        // different 32-bit target, and a different common DLL under a valid name.
+        foreach (var (file, wrong, diagnostic) in new[]
+        {
+            ("System.Private.CoreLib.dll", Path.Combine(mipsDir, "System.Private.CoreLib.dll"), "CoreLib"),
+            ("System.Runtime.dll", Path.Combine(armDir, "System.Console.dll"), "common IL")
+        })
+        {
+            string dest = Path.Combine(test, file);
+            string Digest(string p) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(p)));
+            File.WriteAllText(manifest, json.Replace(Digest(dest), Digest(wrong), StringComparison.Ordinal));
+            File.Copy(wrong, dest, true);
+            RejectPack(diagnostic);
+            Reject(original.Verify, "windaot-pack.json");
+            File.Copy(Path.Combine(armDir, file), dest, true);
+            File.Copy(Path.Combine(armDir, "windaot-pack.json"), manifest, true);
+            original.Verify();
+        }
+        File.Copy(x86.Assemblies["System.Runtime.Numerics"], Path.Combine(test, "System.Runtime.Numerics.dll"));
+        RejectPack("common IL");
+        Console.WriteLine("Legacy pack checks passed");
+    }
+    finally
+    {
+        dir.Delete(recursive: true);
+    }
 }

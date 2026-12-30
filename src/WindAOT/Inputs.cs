@@ -45,13 +45,18 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;
         var pack = profile.System == Dn2Cpp.TargetSystem.Android
-            ? AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack, options.Sdk?.BclVersion)
+            ? options.LegacyAndroid
+                ? AndroidRuntimePack.ResolveLegacy(profile, options.RuntimePack)
+                : AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack, options.Sdk?.BclVersion)
             : null;
         var images = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);
         var directories = new List<string> { Path.GetDirectoryName(options.Input)! };
         var pending = new Queue<ImageInfo>();
         void Add(ImageInfo item)
         {
+            if (profile.Experimental && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
+                    item.Name.Equals("System.Runtime.InteropServices.JavaScript", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException($"'{item.Name}' is not verified for {profile.Abi} and cannot be supplied from the host.");
             if (pack != null && pack.Assemblies.TryGetValue(item.Name, out string? asset))
             {
                 if (item == main || !string.Equals(item.File, asset, OperatingSystem.IsWindows()
@@ -142,10 +147,14 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
                 string rid = target[(slash + 1)..];
                 string os = options.Profile.RidOS;
                 string arch = options.Profile.RidArch;
-                if (options.Profile.System == Dn2Cpp.TargetSystem.Android &&
-                    !rid.Equals(options.Profile.RuntimeIdentifier, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"Dependency target '{rid}' does not match {options.Profile.RuntimeIdentifier}.");
-                if (!rid.StartsWith(os + "-", StringComparison.OrdinalIgnoreCase)
+                if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
+                {
+                    // Private Android identities are not os-arch RIDs. Once
+                    // matched, they must keep the selected runtime assets too.
+                    if (!rid.Equals(options.Profile.ImplementationIdentifier, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException($"Dependency target '{rid}' does not match {options.Profile.ImplementationIdentifier}.");
+                }
+                else if (!rid.StartsWith(os + "-", StringComparison.OrdinalIgnoreCase)
                     || arch != "auto" && !rid.EndsWith("-" + arch, StringComparison.OrdinalIgnoreCase))
                     return result;
             }

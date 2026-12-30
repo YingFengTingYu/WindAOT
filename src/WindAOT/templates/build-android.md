@@ -1,4 +1,4 @@
-Build one Android shared library with Android NDK r27 or later. Set
+Build one Android shared library with Android @ANDROID_TOOLCHAIN@. Set
 ANDROID_NDK_HOME to the NDK directory. Use a separate build directory for
 each ABI. For example, in a POSIX shell with CMake and Ninja installed, run
 

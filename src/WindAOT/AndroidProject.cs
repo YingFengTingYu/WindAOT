@@ -10,6 +10,21 @@ namespace WindAOT;
 internal sealed class AndroidProject
 {
     private const int DefaultSdk = 36;
+    internal const string LegacyRevision = "16.1.4479499";
+    private bool Legacy => _ndk == LegacyRevision;
+    internal bool UsesPrivatePacks => Profiles.Any(p => p.Experimental);
+
+    internal static void ValidateToolchain(TargetProfile profile, bool legacy)
+    {
+        if (profile.Experimental && !legacy)
+            throw new NotSupportedException($"The historical {profile.Abi} ABI requires --ndk-version {LegacyRevision}, " +
+                "a matching experimental BCL and PAL. There is no official .NET 11 implementation pack for this target.");
+        if (legacy && (profile.System != TargetSystem.Android ||
+                profile.AndroidApi is < 16 or > 27 or 20 or 25))
+            throw new NotSupportedException("Android NDK r16b requires an installed native API level " +
+                "(16-19, 21-24 or 26-27, starting at 21 for 64-bit ABIs). API aliases are not accepted.");
+    }
+
     private readonly int _compile, _target;
     private readonly string _id, _ndk;
     internal TargetProfile[] Profiles { get; }
@@ -23,12 +38,14 @@ internal sealed class AndroidProject
             : ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"];
         if (abis.Length != abis.Distinct(StringComparer.Ordinal).Count())
             throw new ArgumentException("Each Android ABI can be exported only once.");
-        if (explicitPack && abis.Length != 1)
-            throw new ArgumentException("--runtime-pack needs a single Android ABI. Use installed packs for multi-ABI projects.");
+        _ndk = ndk ?? "27.3.13750724";
         Profiles = abis.Select(name => TargetProfile.Resolve("android", architecture, name, minimum)).ToArray();
         foreach (var profile in Profiles)
-            if (profile.Experimental)
-                throw new NotSupportedException($"Build historical ABI '{profile.Abi}' separately with an experimental toolchain and BCL.");
+            ValidateToolchain(profile, Legacy);
+        if (explicitPack && abis.Length != 1 && !UsesPrivatePacks)
+            throw new ArgumentException("--runtime-pack needs a single Android ABI. Use installed packs for multi-ABI projects.");
+        if (UsesPrivatePacks && !explicitPack)
+            throw new ArgumentException("Use --runtime-pack with the private Android pack collection containing <abi>/framework.");
 
         _compile = compile == null ? DefaultSdk : Sdk(compile);
         _target = target == null ? Math.Min(_compile, DefaultSdk) : Sdk(target);
@@ -39,10 +56,9 @@ internal sealed class AndroidProject
             _id.Split('.').Any(s => s.Length == 0 || !char.IsAsciiLetter(s[0]) ||
                 s.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_')))
             throw new ArgumentException("Use a dotted Android --application-id, for example org.example.app.");
-        _ndk = ndk ?? "27.3.13750724";
-        if (!Version.TryParse(_ndk, out var revision) || revision.Major < 27 || revision.Build < 0 ||
+        if (!Version.TryParse(_ndk, out var revision) || (!Legacy && revision.Major < 27) || revision.Build < 0 ||
             revision.Revision != -1 || revision.ToString() != _ndk)
-            throw new ArgumentException("Use a stable --ndk-version from r27 or later, for example 27.3.13750724.");
+            throw new ArgumentException("Use Android NDK r16b (16.1.4479499) or a stable --ndk-version from r27 or later, for example 27.3.13750724.");
     }
 
     private static int Sdk(string text)
@@ -85,10 +101,20 @@ internal sealed class AndroidProject
         }
     }
 
-    private static IEnumerable<(string Path, string Relative)> Templates(string root, bool library)
+    private IEnumerable<(string Path, string Relative)> Templates(string root, bool library)
     {
         string template = Path.Combine(root, "android");
-        if (library)
+        if (Legacy)
+        {
+            const string wrapper = "gradle/wrapper/gradle-wrapper.properties";
+            yield return (Path.Combine(template, wrapper), wrapper);
+            string host = library ? Path.Combine(root, "android-library") : template;
+            string source = Path.Combine(host, library ? "library" : "app", "src");
+            foreach (var path in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                yield return (path, Path.GetRelativePath(host, path));
+            template = Path.Combine(root, "android-legacy");
+        }
+        else if (library)
         {
             // Both modules use the same ABI/API checks and Gradle distribution.
             foreach (string file in new[] { "CMakeLists.txt", "gradle/wrapper/gradle-wrapper.properties" })
@@ -130,6 +156,7 @@ internal sealed class AndroidProject
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             string contents = File.ReadAllText(path)
                 .Replace("@HOST_INSTRUCTIONS@", instructions)
+                .Replace("@LEGACY_MODULE@", library == null ? "app" : "library")
                 .Replace("@VERSION_CONFIG@", options.Activity == null ? "versionCode = 1\n        versionName = '1.0'" : "// Supplied by the SDK manifest.")
                 .Replace("@JNI_PACKAGING@", options.Activity?.ExtractNativeLibs is bool extract
                     ? "useLegacyPackaging = " + (extract ? "true" : "false") : "// Use AGP packaging defaults.")
@@ -161,7 +188,7 @@ internal sealed class AndroidProject
         string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
         using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         files.AddRuntime(runtime, options.InvariantGlobalization, assets);
-        if (!options.InvariantGlobalization)
+        if (!options.InvariantGlobalization || Legacy)
             files.AddPackNotices(inputs.Select(input => input.Framework!), assets);
         foreach (string entry in options.Content)
             files.Add(entry, assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));

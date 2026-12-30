@@ -38,6 +38,19 @@ and files in a temporary fixture. They include an O32-for-ARM mix-up, a
 substituted CoreLib with a recomputed hash, wrong ABI properties, wrong
 version, missing and damaged DLLs, excluded libraries and a foreign PAL.
 
+Run the compiler-side acceptance checks against the completed collection from
+the repository root. The optional argument enables seven ABI lookups and
+rejection tests in addition to the standard Android pack suite.
+
+```powershell
+dotnet run --project evaluation/AndroidRuntimePack -c Release -- "$env:WIND_QA_DIR/packs"
+```
+
+Pass the collection to the [Legacy exporter](../../../docs/ANDROID.md) with
+`--runtime-pack` and `--ndk-version 16.1.4479499`. A single historical ABI
+can also use its own `<abi>/framework` directory. Each normal Android ABI in
+the same project resolves its own installed Mono implementation.
+
 ## Files and contract
 
 * `<out>/<abi>/framework` is the implementation directory. Keep the adjacent

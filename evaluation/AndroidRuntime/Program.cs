@@ -50,12 +50,25 @@ internal static class Program
             return Environment.Is64BitProcess ? 8 : 4;
         }
 
+        // A multi-ABI APK contains one shared argument resource. Its runner
+        // must independently check the printed target against the loaded ELF.
+        if (abi == "auto")
+            abi = (int)process switch
+            {
+                (int)Architecture.Arm64 => "arm64-v8a", (int)Architecture.Arm => "armeabi-v7a",
+                (int)Architecture.X64 => "x86_64", (int)Architecture.X86 => "x86",
+                100 => "armeabi", 101 => "mips", 102 => "mips64",
+                _ => throw new InvalidOperationException("unsupported Android process")
+            };
         (Architecture architecture, string expectedRid, int width) = abi switch
         {
             "arm64-v8a" => (Architecture.Arm64, "android-arm64", 8),
             "armeabi-v7a" => (Architecture.Arm, "android-arm", 4),
             "x86_64" => (Architecture.X64, "android-x64", 8),
             "x86" => (Architecture.X86, "android-x86", 4),
+            "armeabi" => ((Architecture)100, "windaot-experimental-android-armeabi", 4),
+            "mips" => ((Architecture)101, "windaot-experimental-android-mips", 4),
+            "mips64" => ((Architecture)102, "windaot-experimental-android-mips64", 8),
             _ => throw new ArgumentException("unknown Android ABI")
         };
         Require(OperatingSystem.IsAndroid(), "IsAndroid");
@@ -128,7 +141,7 @@ internal static class Program
         string step = "arguments";
         try
         {
-            Require(args.Length == 2 && args[1] == "中文\U0001F331", "expected <ABI|host> 中文🌱");
+            Require(args.Length == 2 && args[1] == "中文\U0001F331", "expected <ABI|host|auto> 中文🌱");
             step = "target";
             int width = CheckTarget(args[0]);
             step = "layout";

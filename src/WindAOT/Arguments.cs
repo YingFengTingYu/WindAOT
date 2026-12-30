@@ -32,6 +32,7 @@ internal sealed class Arguments
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
     internal string? RuntimePack { get; private set; }
+    internal bool LegacyAndroid { get; private set; }
     internal AndroidProject? Android { get; private set; }
     internal AndroidActivityInput? Activity { get; private set; }
     internal AndroidSdkInput? Sdk { get; private set; }
@@ -62,7 +63,7 @@ internal sealed class Arguments
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
-        --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
+        --runtime-pack <directory>        Android .NET 11 pack or private r16b pack collection for historical ABIs.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
         --android-sdk <directory>         Experimental .NET Android SDK project, one captured ABI. Also accepts --check.
         --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
@@ -73,6 +74,7 @@ internal sealed class Arguments
         --compile-sdk <api>               Android SDK used at build time (default 36).
         --target-sdk <api>                Android runtime behavior target (default up to 36).
         --ndk-version <revision>          Android Studio NDK revision (default 27.3.13750724).
+                                         Experimental 16.1.4479499 adds armeabi, mips and mips64 (invariant only).
         --invariant-globalization <bool>  Override System.Globalization.Invariant (true or false).
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
         --feature <name> <bool>           Fold FeatureSwitchDefinition getters. Repeatable. Leaves AppContext unchanged.
@@ -98,6 +100,10 @@ internal sealed class Arguments
     {
         var job = (Arguments)MemberwiseClone();
         job.Profile = profile;
+        // Mixed exports use one collection for the three private ABIs.
+        // The other targets resolve their own installed Microsoft packs.
+        if (Android?.UsesPrivatePacks == true && !profile.Experimental)
+            job.RuntimePack = null;
         job.MemberDestination = Path.Combine(Output!, "native", profile.Abi);
         job.Output = Path.Combine(stage, "native", profile.Abi);
         return job;
@@ -288,6 +294,9 @@ internal sealed class Arguments
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
         string host = OperatingSystem.IsWindows() ? "windows" : "linux";
+        result.LegacyAndroid = ndk == AndroidProject.LegacyRevision;
+        if (result.LegacyAndroid && (result.Sdk != null || result.Activity != null || result.AndroidWindow))
+            throw new NotSupportedException("Android NDK r16b currently supports the console and external library hosts.");
         if (android)
         {
             if (platform is not (null or "android"))
@@ -301,13 +310,11 @@ internal sealed class Arguments
         {
             if (result.AndroidArguments.Count != 0)
                 throw new ArgumentException("--android-argument requires --android-project.");
-            if (compile != null || target != null || id != null || ndk != null)
-                throw new ArgumentException("--compile-sdk, --target-sdk, --application-id and --ndk-version require --android-project.");
+            if (compile != null || target != null || id != null || (ndk != null && !result.LegacyAndroid))
+                throw new ArgumentException("--compile-sdk, --target-sdk, --application-id and modern --ndk-version require --android-project.");
             result.Profile = TargetProfile.Resolve(platform ?? host, architecture, abi, minimum);
+            AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
-        if (result.Profile.Experimental)
-            throw new NotSupportedException($"The historical {result.Profile.Abi} ABI requires a matching experimental " +
-                "BCL and PAL. There is no official .NET 11 implementation pack for this target.");
         if (result.AndroidWindow)
         {
             if (result.Profile.AndroidApi < 24)
@@ -344,6 +351,9 @@ internal sealed class Arguments
         if (!result.Check && result.Output == null)
             result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
         result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined);
+        if (result.LegacyAndroid && !result.InvariantGlobalization)
+            throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +
+                "Use InvariantGlobalization=true or --invariant-globalization true.");
         return result;
     }
 }

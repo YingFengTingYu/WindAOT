@@ -67,6 +67,14 @@ Test-Arguments subset @($gradle, '-p:WindAOTAbi=arm64-v8a%2Cx86_64', '-p:WindAOT
     '-p:WindAOTTargetSdk=36', '-p:WindAOTApplicationId=org.example.app', '-p:WindAOTNdkVersion=27.3.13750724') @(
     '--android-project', "$path/.", '--platform', 'android', '--min-os', '24', '--abi', 'arm64-v8a,x86_64',
     '--compile-sdk', '36', '--target-sdk', '36', '--application-id', 'org.example.app', '--ndk-version', '27.3.13750724')
+$r16 = '-p:WindAOTNdkVersion=16.1.4479499'
+$private = "-p:WindAOTRuntimePack=$path/"
+Test-Arguments legacy @($gradle, $r16, $private, '-p:WindAOTAbi=armeabi%2Cmips%2Cmips64%2Cx86', '-p:WindAOTMinOS=21') @(
+    '--android-project', "$path/.", '--platform', 'android', '--min-os', '21', '--abi', 'armeabi,mips,mips64,x86',
+    '--ndk-version', '16.1.4479499', '--runtime-pack', "$path/.")
+Test-Arguments legacyRaw @($output, $r16, $private, '-p:WindAOTPlatform=android', '-p:WindAOTAbi=mips') @(
+    '-o', $path, '--platform', 'android', '--abi', 'mips', '--ndk-version', '16.1.4479499', '--runtime-pack', "$path/.")
+Test-Arguments legacyInvalid @($gradle, $r16, '-p:WindAOTAbi=mips%2Cmipseb') -Diagnostic 'for WindAOTAbi'
 Test-Arguments conflict @($gradle, $output)
 Test-Arguments misplaced @($output, '-p:WindAOTCompileSdk=36')
 Test-Arguments invalid @($gradle, '-p:WindAOTMinOS=24 --check')

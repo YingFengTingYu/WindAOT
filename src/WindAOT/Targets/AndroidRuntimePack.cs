@@ -7,7 +7,7 @@ namespace WindAOT;
 
 // A target pack is one versioned installation. Never complete a partial pack
 // with the compiler's own framework, a desktop RID, or a second installation.
-internal sealed class AndroidRuntimePack
+internal sealed partial class AndroidRuntimePack
 {
     private const string Package = "Microsoft.NETCore.App.Runtime.";
     private const string CoreLib = "System.Private.CoreLib.dll";
@@ -36,7 +36,8 @@ internal sealed class AndroidRuntimePack
         }
     }
 
-    internal static AndroidRuntimePack Resolve(string rid, int minApi, string? explicitPack, string? sdkVersion = null)
+    internal static AndroidRuntimePack Resolve(string rid, int minApi, string? explicitPack, string? sdkVersion = null,
+        bool managedOnly = false)
     {
         var arch = rid switch
         {
@@ -47,11 +48,13 @@ internal sealed class AndroidRuntimePack
             _ => throw new NotSupportedException($"No .NET 11 Android runtime pack for '{rid}'.")
         };
         if (minApi <= 0) throw new ArgumentOutOfRangeException(nameof(minApi));
-        string? flavor = null;
+        if (managedOnly && sdkVersion != null)
+            throw new ArgumentException("The Android SDK capture requires a complete runtime pack.");
+        string? flavor = managedOnly ? "Mono" : null;
         if (explicitPack is null)
         {
             // .NET 11 ships Android CoreCLR for Arm, Arm64 and x64, but not x86.
-            if (arch != Architecture.X86)
+            if (!managedOnly && arch != Architecture.X86)
             {
                 explicitPack = Find(Package + rid, sdkVersion);
                 flavor = "CoreCLR";
@@ -72,7 +75,7 @@ internal sealed class AndroidRuntimePack
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(explicitPack));
         try
         {
-            return new AndroidRuntimePack(root, rid, arch, minApi, flavor);
+            return new AndroidRuntimePack(root, rid, arch, minApi, flavor, managedOnly);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException
             or IOException or BadImageFormatException or InvalidDataException or OverflowException)
@@ -119,7 +122,7 @@ internal sealed class AndroidRuntimePack
         return bestPath;
     }
 
-    private AndroidRuntimePack(string root, string rid, Architecture arch, int minApi, string? expectedFlavor)
+    private AndroidRuntimePack(string root, string rid, Architecture arch, int minApi, string? expectedFlavor, bool managedOnly)
     {
         Root = root;
         Rid = rid;
@@ -179,6 +182,14 @@ internal sealed class AndroidRuntimePack
             || File.Exists(Path.Combine(Flavor == "Mono" ? FrameworkDirectory : native, CoreLib)))
             throw new InvalidDataException("The managed files do not match the Android runtime catalogue.");
 
+        if (managedOnly)
+        {
+            // The r16b path builds its own Bionic PAL. No modern native
+            // counterpart of this IL may enter the older deployment.
+            GlobalizationLibrary = string.Empty;
+            _native = [];
+            return;
+        }
         GlobalizationLibrary = Path.Combine(native, "libSystem.Globalization.Native.so");
         _native = [Path.Combine(native, "libSystem.Native.so"), GlobalizationLibrary];
         foreach (string file in _native)

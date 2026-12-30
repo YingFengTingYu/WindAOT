@@ -69,12 +69,12 @@ internal static class AndroidPackMetadata
         if (!core) return;
         if (readyToRun != (flavor == "CoreCLR") || TargetFrameworkAssets.RuntimePackVersion(md) != version)
             throw new BadImageFormatException($"Expected {flavor} CoreLib version {version}.");
-        CheckCoreLib(pe, md, arch, flavor == "Mono");
+        CheckCoreLib(pe, md, (int)arch, arch is Architecture.X86 or Architecture.Arm ? 4 : 8, flavor == "Mono");
     }
 
-    private static void CheckCoreLib(PEReader pe, MetadataReader md, Architecture arch, bool mono)
+    internal static void CheckCoreLib(PEReader pe, MetadataReader md, int arch, int pointerBytes, bool mono)
     {
-        // Mono uses the same IL-only I386 header on all four targets.
+        // Mono uses the same IL-only I386 header on all targets.
         int facts = 0;
         bool hasMonoRuntime = false;
         foreach (var handle in md.TypeDefinitions)
@@ -89,11 +89,11 @@ internal static class AndroidPackMetadata
                     Expect(type, "IsWindows", 0);
                 }
                 else if (md.StringComparer.Equals(type.Name, "IntPtr"))
-                    Expect(type, "get_Size", arch is Architecture.X86 or Architecture.Arm ? 4 : 8);
+                    Expect(type, "get_Size", pointerBytes);
             }
             else if (md.StringComparer.Equals(type.Name, "RuntimeInformation") &&
                      md.StringComparer.Equals(type.Namespace, "System.Runtime.InteropServices"))
-                Expect(type, "get_ProcessArchitecture", (int)arch);
+                Expect(type, "get_ProcessArchitecture", arch);
             else if (md.StringComparer.Equals(type.Name, "RuntimeClassHandle") &&
                      md.StringComparer.Equals(type.Namespace, "Mono"))
                 hasMonoRuntime = true;

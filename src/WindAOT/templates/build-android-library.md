@@ -1,4 +1,4 @@
-Build the shared library with Android NDK Clang and a matching API level.
+Build the shared library with Clang from Android @ANDROID_TOOLCHAIN@ and a matching API level.
 Use a separate build directory for each ABI. In a POSIX shell run
 
     cmake -S . -B build-@ABI@ -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI=@ABI@ -DANDROID_PLATFORM=android-@MIN_OS@

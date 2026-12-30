@@ -69,7 +69,49 @@ gradle -p sdk --max-workers=1 :library:assembleRelease
 | `--target-sdk` | 指定应用采用的 Android 行为规则，必须在最低和编译 API 之间。 |
 | `--compile-sdk` | 指定 Java 编译和资源处理用的 Android SDK。窗口模式至少 30，运行时最低 API 24。 |
 
-历史 ABI `armeabi`、`mips`、`mips64` 采用[独立实验](../evaluation/AndroidHistorical/README.md)。官方 .NET 11 实现包和现代 NDK 无法直接用于这些目标。动态加载与 QEMU 用户态回归的范围见实验记录。
+## Android Legacy 实验路径
+
+从当前 main 构建 WindAOT。已发布的 0.3.0-preview.1 不含此功能。选择 NDK
+r16b 时请显式指定 `--ndk-version 16.1.4479499`。控制台与外部共享库沿用上文的
+入口和 JNI 契约。这条路径要求 Invariant 全球化，暂不接受 SDK 项目捕获、
+Activity 捕获或可选窗口宿主。
+
+| ABI | 最低可选原生 API | .NET 11 托管实现 |
+| --- | ---: | --- |
+| armeabi-v7a、x86 | 16 | 对应 RID 的微软 Android Mono 包 |
+| arm64-v8a、x86_64 | 21 | 对应 RID 的微软 Android Mono 包 |
+| armeabi、mips | 16 | 按目标从微软源码构建的实验性 Mono CoreLib 和已验证的公共 IL |
+| mips64 | 21 | MIPS64r6 N64、NaN2008 的实验性实现 |
+
+先按 [CoreLib](../evaluation/AndroidHistorical/CoreLib/README.md) 和
+[框架目录](../evaluation/AndroidHistorical/Pack/README.md) 的说明构建历史 ABI 的输入。
+这三个 ABI 使用 WindAOT 私有标识。每个目录有自己的 CoreLib 和 178 份公共程序集。
+四种常规 ABI 直接从已安装的实现包中读取 IL。旧版构建使用面向所选 API 编译的
+WindAOT PAL，避免把现代 Android 的原生库带到旧系统。项目不依赖安装在设备上的 Mono。
+
+以下命令使用同一份普通 `net11.0` 输入导出一个七 ABI 工程。
+`$packs` 指向上一步生成的集合根目录，其中包含 `armeabi/framework`、
+`mips/framework` 和 `mips64/framework`。只选常规 ABI 时去掉
+`--runtime-pack`。使用 MSBuild 时设置 `WindAOTNdkVersion`、`WindAOTAbi`、
+`WindAOTMinOS`、`WindAOTRuntimePack` 和 `InvariantGlobalization`。
+
+```powershell
+& $tool $app --android-project $out --ndk-version 16.1.4479499 `
+    --abi 'armeabi-v7a,arm64-v8a,x86,x86_64,armeabi,mips,mips64' `
+    --min-os 21 --invariant-globalization true --runtime-pack $packs
+gradle --offline -p $out assembleRelease
+```
+
+Gradle 根工程直接调用 CMake、NDK 和 Android SDK 工具。历史 ABI 不经过现代
+AGP 的 ABI 选择器。在导出的 `BUILD.md` 中查看 JDK、Build Tools 和签名设置。
+同一 APK 的 ABI 共用一个最低 API。要部署到 Android 4.x，请单独导出 32 位工程。
+仅接受 r16b 实际提供的 API 16–19、21–24 和 26–27，64 位从 21 开始。
+构建阶段会检查 Clang 目标、Bionic 头文件、指针位宽、CPU 指令基线、ELF
+及其 Android API 注记。可用[导入检查工具](../evaluation/AndroidHistorical/Imports/README.md)
+单独核对系统库符号。运行时动态加载的库仍需在目标环境中验证。
+
+[历史平台实验记录](../evaluation/AndroidHistorical/README.md) 区分源码构建、APK 打包、
+模拟器运行和 Bionic 用户态测试。仅能编译或在用户态启动的组合仍须真机验收。
 
 ## 导出和运行窗口样例
 
