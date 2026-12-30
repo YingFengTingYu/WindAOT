@@ -16,6 +16,14 @@ PREFIX = f"runtime-{COMMIT}/src/tests/nativeaot/SmokeTests/"
 # Explicitly supported project setup; never run a source with omitted requirements.
 PROJECTS = {
     "FrameworkStrings/Baseline": ["FrameworkStrings/Baseline.csproj", "FrameworkStrings/Program.cs"],
+    "AttributeTrimming/AttributeTrimming": ["AttributeTrimming/AttributeTrimming.csproj",
+                                            "AttributeTrimming/AttributeTrimming.cs"],
+    "Exceptions/Exceptions": ["Exceptions/Exceptions.csproj", "Exceptions/Exceptions.cs"],
+    "Reflection/Reflection": ["Reflection/Reflection.csproj", "Reflection/Reflection.cs"],
+    "UnitTests/UnitTests": ["UnitTests/" + n for n in (
+        "UnitTests.csproj", "BasicThreading.cs", "Delegates.cs", "Devirtualization.cs",
+        "Generics.cs", "Interfaces.cs", "MiscTests.cs", "Ordering.cs", "Threading.cs",
+        "StackTraces.cs", "Main.cs", "order.txt")],
 }
 EXPECTED_EXIT = 100
 
@@ -54,14 +62,20 @@ def main():
     source.mkdir()
     # Read only selected exact upstream files, not arbitrary archive paths.
     provenance = {}
-    with tarfile.open(args.archive, "r:gz") as archive:
-        for relative in PROJECTS[args.project]:
-            target = source / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(archive.extractfile(PREFIX + relative).read())
-            provenance[relative] = sha(target)
-        for name in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"):
-            (source/name).write_bytes(archive.extractfile(f"runtime-{COMMIT}/{name}").read())
+    paths = {PREFIX + relative: relative for relative in PROJECTS[args.project]}
+    paths.update({f"runtime-{COMMIT}/{n}": n for n in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")})
+    with tarfile.open(args.archive, "r|gz") as archive:
+        for member in archive:
+            relative = paths.pop(member.name, None)
+            if relative is not None:
+                target = source / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(archive.extractfile(member).read())
+                provenance[relative] = sha(target)
+                if not paths:
+                    break
+    if paths:
+        raise ValueError(f"Missing pinned archive members: {paths}")
     project = source / (args.project + ".csproj")
     name = project.stem
     managed, generated, native = [out / item for item in ("managed", "generated", "native")]
@@ -110,6 +124,8 @@ def main():
     report["native_sha256"] = sha(exe)
     result = step("native", [exe], wind, 120)
     report["native_matches_expected"] = result == EXPECTED_EXIT
+    if args.project == "Exceptions/Exceptions" and result == 42:
+        return finish("native-server-gc-prerequisite-unavailable")
     return finish("pass" if result == EXPECTED_EXIT else "native-execution-failed")
 
 if __name__ == "__main__":

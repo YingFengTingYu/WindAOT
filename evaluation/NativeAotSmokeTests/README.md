@@ -63,3 +63,38 @@ Only this one of the upstream projects has been attempted at this checkpoint.
 keys; Exceptions needs the server-GC prerequisite under its specific conditions;
 DynamicGenerics requires its original rd.xml; PInvoke requires its native companion.
 These are not passed tests and have not been silently dropped from a denominator.
+
+## Second checkpoint: independent reflection and exception tests
+
+The same tool, source pack and unchanged upstream archive were used.
+
+| Original project | Managed restore/build | CoreCLR | WindAOT export | Native run |
+| --- | --- | --- | --- | --- |
+| AttributeTrimming/AttributeTrimming | Pass | Throws Method as untrimmed | Fail (2) | Not reached |
+| Exceptions/Exceptions | Pass | Pass (100) | Pass | Prerequisite unavailable (42) |
+
+AttributeTrimming intentionally checks removal of an attribute from the entry method in
+Release: the untrimmed CoreCLR control throws its original Method assertion. The locked-BCL
+WindAOT export instead fails earlier on an unrelated reflection coverage gap:
+
+```text
+error: Program.Main: call to System.Reflection.MethodBase::GetCurrentMethod() has no intrinsic mapping yet [chain: Program.Main]
+```
+
+Exceptions preserves the original server-GC configuration, first-chance and unhandled
+exception checks, filters, unwind and stacktrace assertions. CoreCLR returned 100.
+WindAOT generated 2,769 reachable methods across eight C++ source units and built a
+3,483,408-byte stripped Linux x86-64 ELF through 479 Ninja steps in 264.96 s. The generated
+manifest explicitly recorded the source runtime pack origin, linux-x64, CoreCLR 11.0.1,
+and exact locked CoreLib hash quoted above. Actual native execution returned 42 because
+the unchanged first assertion requires Server GC when there is more than one processor.
+That is a missing runtime prerequisite, **not** evidence that the later exception
+semantics passed or failed. No assertion, processor count, or GC precondition was changed.
+
+The runner now recognizes this particular upstream prerequisite result and supports
+extracting the original Reflection and UnitTests project files (including original
+`order.txt`); their results are pending. UnitTests contains an ILC-specific method ordering
+check and its original runtime-async setting. The ordering file is preserved but mapping
+ILC's code-order directive to WindAOT remains unimplemented; the harness must not silently
+claim an equivalent configuration. CoreCLR is not a suitable oracle for all the
+NativeAOT-specific assertions in these projects.

@@ -1,0 +1,50 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "Exceptions/Exceptions",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "Exceptions/Exceptions.cs": "67da2309bf0fed23fe047e993287a3274c031f78709ce07d5e629582af0e8ae1",
+    "Exceptions/Exceptions.csproj": "dcf9a1dd96a7803f40bbbfa4b8514a583f01c0531b10c8e494009cdd7fb0128d"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 3.22
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 27.28
+    },
+    "coreclr": {
+      "exit": 100,
+      "seconds": 0.22
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 25.33
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 25.05
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 264.96
+    },
+    "native": {
+      "exit": 42,
+      "seconds": 0.01
+    }
+  },
+  "managed_sha256": "b050b17744d3888823f305cc5fb9217ffea209b0ea58f6b1d8f088393a1cb4e2",
+  "coreclr_matches_expected": true,
+  "native_sha256": "5132e85215fbd1547d8c8974c2174bbadf084421ec2b48654237fd0b144dbd99",
+  "native_matches_expected": false,
+  "classification": "native-server-gc-prerequisite-unavailable",
+  "original_sources_unchanged": true
+}
