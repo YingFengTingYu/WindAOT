@@ -1,0 +1,17 @@
+PASS CoreCLR boundary before-notBefore
+CORECLR before-notBefore 1798634382 0 NotTimeValid 1
+PASS CoreCLR boundary at-notBefore
+CORECLR at-notBefore 1798634383 1 NoError 1
+PASS CoreCLR boundary after-notBefore
+CORECLR after-notBefore 1798634384 1 NoError 1
+PASS CoreCLR boundary before-notAfter
+CORECLR before-notAfter 1798807182 1 NoError 1
+PASS CoreCLR boundary at-notAfter
+CORECLR at-notAfter 1798807183 0 NotTimeValid 1
+PASS CoreCLR boundary after-notAfter
+CORECLR after-notAfter 1798807184 0 NotTimeValid 1
+PASS CoreCLR parallel distinct explicit caller times
+CORECLR tampered-root 1 NoError 3
+DIFFERENCE explicit trust anchor self-signature not rejected by stock default policy
+PASS CoreCLR out-of-range Unix instant rejected
+CoreCLR clock: 8 checks
