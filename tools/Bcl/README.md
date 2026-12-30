@@ -115,7 +115,9 @@ Linux 导入还会检查文件头中与调用约定冲突的标志。ARM 动态�
 
 [托管策略](../../src/WindAOT.IL/Targets/CryptoProvider.cs) 分开处理证书链和流式 TLS。只在已验证的框架模块上选择 PAL。真实 OpenSSL 保留上游 [GetVersionLookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/X509Certificates/OpenSslX509ChainProcessor.cs#L1468-L1487) 的静态版本检查。`--tls-provider`（`WindAOTTlsProvider`）可显式选择 `system`、`openssl`、`mbedtls` 或 `disabled`。Windows 与 Android 使用平台密钥时可单独选择 Mbed TLS。Linux 还需指定相应的原语后端。适配器在托管链与流入口检查支持的策略，不伪造 OpenSSL 版本。详见[组合、依赖与实测范围](../../docs/MANAGED-TLS.md)。
 
-后续正式接入以[证书链契约](../../evaluation/PortableTLS/Chain/provider-chain-contract.md)、[原版对照](../../evaluation/PortableTLS/Chain/stock-bcl-contract.md)、[客户端](../../evaluation/PortableTLS/TLS/tls-contract.md)、[服务端](../../evaluation/PortableTLS/TLS/tls-server-contract.md)和[跨提供方互操作](../../evaluation/PortableTLS/TLS/tls-wire-contract.md)为测试输入。公共 C++11 实现只负责密码对象、所有权、链状态和 TLS 状态机。各 OS 单独适配安全随机源、证书库、时间与 I/O。Windows 需要用户、计算机和不信任库，Linux 需要系统及用户信任源，Android 需要按 API 和应用策略解析信任源。托管层保留主机名、有效期、用途、系统与自定义信任、吊销、策略标志、取消、ALPN 和关闭语义。不能实现的策略必须明确失败。只在真实正反例和跨提供方握手都通过后，才能为相应平台和 ABI 单独开放能力。
+[证书链契约](../../evaluation/PortableTLS/Chain/provider-chain-contract.md)、[原版对照](../../evaluation/PortableTLS/Chain/stock-bcl-contract.md)、[客户端](../../evaluation/PortableTLS/TLS/tls-contract.md)、[服务端](../../evaluation/PortableTLS/TLS/tls-server-contract.md)和[跨提供方互操作](../../evaluation/PortableTLS/TLS/tls-wire-contract.md)保留原生实验结果。当前以[公开托管 API 回归](../../evaluation/PortableTLS/Managed/README.md)判定集成进度。Mbed TLS 路径已经在 Windows x64 和 Android x86_64 模拟器上验证显式离线自定义根、主机名和用途检查。Linux 的新托管适配目前仅核对静态分派。系统信任、吊销检查和 ALPN 等未实现的策略会明确失败。
+
+扩展时，公共 C++11 实现负责密码对象、所有权、链状态和 TLS 状态机。各 OS 单独适配安全随机源、证书库、时间与 I/O。接入系统信任时，Windows 需要用户、计算机和不信任库，Linux 需要系统及用户信任源，Android 需要按 API 和应用策略解析信任源。新增能力需在对应平台和 ABI 运行正反例及跨提供方握手。
 
 ## 维护与准入
 
@@ -164,6 +166,6 @@ python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/ppc64 --i
 | 新增特殊 ABI | 独立验证指令集、端序、异常、GC、原生布局和系统适配 | 8–20 |
 | 更新 .NET 补丁 | 比较两套审计报告、重建、跑矩阵、复核 PAL | 2–5 |
 | 升级大版本 | 适配运行时私有布局、裁剪器、元数据和新内部调用 | 15–30 |
-| 后续正式接入链与 TLS | 先 Linux x64 托管链、双方握手、错误映射、I/O 和安全回归，再分别适配其他系统 | 首个平台 25–50，后续每个平台 8–20 |
+| 证书链与 TLS 的初始集成估算 | 托管链、双方握手、错误映射、I/O 和安全回归。当前覆盖范围见[托管 TLS](../../docs/MANAGED-TLS.md) | 首个平台 25–50，后续每个平台 8–20 |
 
 先让持续集成保存工具、锁、清单、目标和入参摘要，保留旧版本目录作为人工回退点。旧 Android 工程和 SDK 捕获单独迁移。待每个目标通过相应门槛后再移除历史适配。回退时整体切回上一套工具与包，不混合两次产物。

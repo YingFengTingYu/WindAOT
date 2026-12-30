@@ -23,10 +23,14 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发。**本
 
 ## 从源码试用
 
-在 Windows x64 上安装 .NET 11 SDK、C++ 桌面工具链、CMake 和 Ninja。以下示例在仓库根目录用 PowerShell 7 运行，仅使用仓库内的 [Portability](evaluation/Portability/Program.cs)。
+以下示例从仓库根目录构建 [Portability](evaluation/Portability/Program.cs)。为便于首次试用，工具只带当前目标的微软官方 CoreCLR 11.0.1 包。`pack.py` 需要 Python 3.11+，会先检查本地 NuGet 缓存。`--download` 允许将缺少的锁定文件下载到指定目录，离线时可以去掉。已有[完整目标包](tools/Bcl/README.md)时可跳过创建步骤，将 `WindAOTBclBundle` 指向其根目录。工具和 `packs/` 可一起移动。
+
+Windows x64 需要 .NET 11 SDK、C++ 桌面工具链、CMake 和 Ninja。使用 PowerShell 7 运行以下命令。
 
 ```powershell
-dotnet publish src/WindAOT -c Release -o artifacts/tool
+python -B tools/Bcl/pack.py create --target win-x64 --download artifacts/bcl/packages --out artifacts/example-bcl
+dotnet build src/WindAOT -c Release -o artifacts/tool "-p:WindAOTBclBundle=$((Resolve-Path artifacts/example-bcl).ProviderPath)"
+python -B tools/Bcl/pack.py verify artifacts/tool/packs
 dotnet build evaluation/Portability -c Release -o artifacts/example
 ./artifacts/tool/windaot.exe ./artifacts/example/Portability.dll --check --report artifacts/check
 ./artifacts/tool/windaot.exe ./artifacts/example/Portability.dll --target x64 -o artifacts/cpp
@@ -37,7 +41,9 @@ pwsh -NoProfile -File artifacts/cpp/Build.ps1 -Arch x64 -Jobs 2
 在 Linux x64 或 WSL 安装 .NET 11 SDK、GCC、CMake 和 Ninja 后，可在仓库根目录运行同一个示例。已有 Linux 工具包时请参阅[解压与运行说明](evaluation/TOOL-linux.md)。
 
 ```sh
-dotnet publish src/WindAOT -c Release -o artifacts/tool
+python3 -B tools/Bcl/pack.py create --target linux-x64 --download artifacts/bcl/packages --out artifacts/example-bcl
+dotnet build src/WindAOT -c Release -o artifacts/tool "-p:WindAOTBclBundle=$PWD/artifacts/example-bcl"
+python3 -B tools/Bcl/pack.py verify artifacts/tool/packs
 dotnet build evaluation/Portability -c Release -o artifacts/example
 ./artifacts/tool/windaot ./artifacts/example/Portability.dll --target x64 -o artifacts/cpp
 cmake -S artifacts/cpp -B artifacts/build -G Ninja -DCMAKE_BUILD_TYPE=Release
