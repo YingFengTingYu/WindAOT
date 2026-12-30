@@ -118,6 +118,16 @@ runtime acceptance. CMake correctly rejected a shared runtime missing the
 required OpenSSL PAL. Configuration with independent, locked OpenSSL,
 System.Native and Globalization PALs succeeded.
 
+The full original generated Desktop project independently built and linked
+successfully, with 1,003 Ninja tasks, zero compilation/link errors, and
+5700.467 seconds elapsed (four build jobs, including the locked PAL runtime).
+The native stripped x86-64 ELF is 162,456,144 bytes (154.9 MiB),
+SHA-256 `beccffd4704709307eb1bcce046e0f8c35290c61d62979f4a8795a61281c7409`.
+Every input DLL hash was rechecked after the build. The exact native application
+was run with the upstream native libraries and reached
+`Avalonia.X11.AvaloniaX11Platform.Initialize`, then reported the same
+`System.Exception: XOpenDisplay failed` and exit status 134 as stock CoreCLR.
+
 GUI acceptance is not claimed: the isolated cloud environment disallows
 AF_UNIX socket creation (PermissionError 1), so Xvfb cannot establish a
 listener. The stock CoreCLR desktop app reports `XOpenDisplay failed`.
