@@ -1,0 +1,90 @@
+# Experimental managed implementations for historical Android
+
+Use this offline experiment to assemble a separate framework directory for
+`armeabi`, `mips` and `mips64`. Each contains the matching source-built
+Mono CoreLib and a verified subset of the Microsoft Android Mono libraries.
+These private target identifiers are outside the Microsoft RID graph. The
+directories contain no native runtime, PAL, Android SDK bindings or APK.
+
+## Reproduce
+
+1. Build the three [CoreLib candidates](../CoreLib/README.md) together.
+   Retain the outer DLLs, audits, experimental.json, notices and tools/Mono.Cecil.dll.
+2. Use Python 3.11+, .NET SDK 11.0.101, the host runtime and reference pack
+   11.0.1, and the four installed Microsoft.NETCore.App.Runtime.Mono.android-*
+   packs at 11.0.1. The required suffixes are arm, arm64, x86 and x64.
+   The scripts use the installed SDK compiler directly. There is no restore,
+   workload update, network access or execution of target assemblies.
+3. From this directory run the following in PowerShell with DOTNET_ROOT and
+   WIND_QA_DIR set. Choose a fresh output directory outside the inputs.
+
+```powershell
+$opts = @('--dotnet-root', $env:DOTNET_ROOT,
+          '--input', "$env:WIND_QA_DIR/corelib", '--out', "$env:WIND_QA_DIR/packs")
+python -B ./pack.py build @opts
+if ($LASTEXITCODE) { throw 'Assembly failed' }
+python -B ./pack.py verify @opts
+if ($LASTEXITCODE) { throw 'Recheck failed' }
+python -B ./negative.py @opts
+if ($LASTEXITCODE) { throw 'Rejection probes failed' }
+```
+
+For a separate offline workload tree, append `--packs <directory>` to both
+pack.py commands. The directory should contain the four case-preserved pack
+directories in the same layout as DOTNET_ROOT/packs. To build or verify only
+one ABI append e.g. `--abi mips64` to both commands. The negative probes
+use the complete three-ABI set. They change comparison records in memory
+and files in a temporary fixture. They include an O32-for-ARM mix-up, a
+substituted CoreLib with a recomputed hash, wrong ABI properties, wrong
+version, missing and damaged DLLs, excluded libraries and a foreign PAL.
+
+## Files and contract
+
+* `<out>/<abi>/framework` is the implementation directory. Keep the adjacent
+  license and notices. Its only entries are 179 DLLs and `windaot-pack.json`.
+* The UTF-8 JSON manifest uses integer `schemaVersion` 1, `version` 11.0.1,
+  `targetOS` android and `byteOrder` little. `runtimeIdentifier` is
+  `windaot-experimental-android-<abi>`. `files` maps exact DLL basenames to
+  lowercase SHA-256 of unmodified file bytes, including the delay-signed
+  CoreLib. `runtimeCommit` and `vmrCommit` refer to the CoreLib build.
+* `controls` pins the four original sets. Each digest covers the concatenation
+  of UTF-8 basename, NUL byte and raw SHA-256 for all 181 DLLs in ordinal
+  basename order. Applying the same rule to the 178 common DLLs in the output
+  gives `9feac219b5682523a70a97d88e26eae89e00e980805edf7706c1c11cf8721786`.
+* `<out>/comparison.json` contains per-file measurements for 724 inputs,
+  content differences, direct interop and unresolved AssemblyRefs.
+  The verify command regenerates the measurements and manifests from the
+  source inputs and checks the exact framework inventory and hashes.
+
+| abi | pointerBits | architectureCode | isa | floatAbi |
+| --- | ---: | ---: | --- | --- |
+| armeabi | 32 | 100 | ARMv5TE AAPCS | soft |
+| mips | 32 | 101 | MIPS32r1 O32 | hard |
+| mips64 | 64 | 102 | MIPS64r6 N64 NaN2008 | hard |
+
+## Evidence and limits
+
+All 181 names have different whole-file hashes across the four packs.
+Inspect.cs compares CLI metadata after clearing just the module MVID slot
+in memory, raw method bodies with exception sections in MethodDef order,
+managed resources and the section tail starting at the first FieldRVA.
+For the 178 matching names the script copies one original PE from
+`commonSource` (android-arm). Its MVID and signature remain intact. No
+official CoreLib, RID-specific runtime configuration or native library is
+copied. The script reruns the [CoreLib audit](../CoreLib/CoreLibTools.cs)
+for each source-built candidate.
+
+System.Runtime.InteropServices.JavaScript has different metadata.
+System.Runtime.Numerics differs in metadata, method bodies and field data.
+Both are excluded. System.Data.Common, System.Formats.Asn1, System.Numerics,
+System.Security.Cryptography and netstandard still reference
+System.Runtime.Numerics. Other unresolved references
+include optional assemblies also absent from the original four packs.
+An AssemblyRef alone does not establish a reachable call. Resolve reachable
+dependencies against verified target inputs and report gaps without falling
+back to host implementations.
+
+Twenty common DLLs declare P/Invokes or internal calls. Indirect references
+can also depend on runtime services. Equal IL provides no guarantee of
+native availability, Bionic ABI correctness, OS API level or device support.
+Check those separately for each reachable program.
