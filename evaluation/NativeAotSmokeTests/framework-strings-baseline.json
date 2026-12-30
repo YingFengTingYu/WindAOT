@@ -1,0 +1,34 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "FrameworkStrings/Baseline",
+  "source_sha256": {
+    "FrameworkStrings/Baseline.csproj": "c7f17915af9cf504104ad43ccfc0275f5f8022d62f1628f79e36529fd1a82d4c",
+    "FrameworkStrings/Program.cs": "fb408bc05025a6978d36a6258dd9be8afc297a76d5f146bc5e63bd5b0b7dce7f"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 3.06
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 26.32
+    },
+    "coreclr": {
+      "exit": 100,
+      "seconds": 0.12
+    },
+    "export": {
+      "exit": 2,
+      "seconds": 20.57
+    }
+  },
+  "managed_sha256": "97df5b1f63612f19b9ef45fba49baa28294467c2e72b6f1b25a83bbd4cfb0c50",
+  "coreclr_matches_expected": true,
+  "classification": "windaot-export-failed",
+  "original_sources_unchanged": true
+}

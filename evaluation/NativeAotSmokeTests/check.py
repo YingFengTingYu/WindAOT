@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Standalone Linux harness for unchanged, pinned dotnet/runtime SmokeTests."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import resource
+import subprocess
+import tarfile
+import time
+
+COMMIT = "ee358105ac01d75539f3b08a5afd8230664af4ff"
+ARCHIVE_SHA256 = "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86"
+PREFIX = f"runtime-{COMMIT}/src/tests/nativeaot/SmokeTests/"
+# Explicitly supported project setup; never run a source with omitted requirements.
+PROJECTS = {
+    "FrameworkStrings/Baseline": ["FrameworkStrings/Baseline.csproj", "FrameworkStrings/Program.cs"],
+}
+EXPECTED_EXIT = 100
+
+def sha(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+def run(args, log, env, cwd, timeout):
+    started = time.monotonic()
+    print(f"{log.name}: {' '.join(map(str, args))}", flush=True)
+    with log.open("wb") as stdout, log.with_suffix(".err").open("wb") as stderr:
+        try:
+            p = subprocess.run([str(x) for x in args], stdout=stdout, stderr=stderr,
+                               cwd=cwd, env=env, timeout=timeout, check=False)
+            status = p.returncode
+        except subprocess.TimeoutExpired:
+            status = 124
+    return {"exit": status, "seconds": round(time.monotonic()-started, 2)}
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", required=True, type=Path)
+    parser.add_argument("--tool", required=True, type=Path)
+    parser.add_argument("--runtime-pack", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--project", default="FrameworkStrings/Baseline", choices=PROJECTS)
+    parser.add_argument("--jobs", default=4, type=int)
+    args = parser.parse_args()
+    for field in ("archive", "tool", "runtime_pack", "out"):
+        setattr(args, field, getattr(args, field).resolve())
+    if sha(args.archive) != ARCHIVE_SHA256:
+        parser.error("archive SHA256 mismatch; use the pinned runtime source tarball")
+    out = args.out
+    out.mkdir(parents=True, exist_ok=False)
+    source = out / "src"
+    source.mkdir()
+    # Read only selected exact upstream files, not arbitrary archive paths.
+    provenance = {}
+    with tarfile.open(args.archive, "r:gz") as archive:
+        for relative in PROJECTS[args.project]:
+            target = source / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(archive.extractfile(PREFIX + relative).read())
+            provenance[relative] = sha(target)
+        for name in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"):
+            (source/name).write_bytes(archive.extractfile(f"runtime-{COMMIT}/{name}").read())
+    project = source / (args.project + ".csproj")
+    name = project.stem
+    managed, generated, native = [out / item for item in ("managed", "generated", "native")]
+    host = os.environ.copy()
+    for label in ("host-home", "host-nuget", "empty-home", "empty-nuget", "empty-feed"):
+        (out / label).mkdir()
+    host.update(DOTNET_CLI_HOME=str(out/"host-home"), NUGET_PACKAGES=str(out/"host-nuget"),
+                DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_CLI_USE_MSBUILD_SERVER="0")
+    wind = host.copy()
+    wind.update(HOME=str(out/"empty-home"), DOTNET_CLI_HOME=str(out/"empty-home"),
+                NUGET_PACKAGES=str(out/"empty-nuget"))
+    report = {"upstream_commit": COMMIT, "archive_sha256": ARCHIVE_SHA256,
+              "project": args.project, "source_sha256": provenance, "expected_exit": EXPECTED_EXIT,
+              "tool_sha256": sha(args.tool), "target": "linux-x64", "steps": {}}
+    props = ["-p:TargetFramework=net11.0", "-p:EnableDefaultCompileItems=false",
+             "-p:EnableAggressiveTrimming=true", "-p:PublishAot=false", "-p:NuGetAudit=false"]
+    def step(label, command, environment=host, timeout=1800):
+        result = run(command, out/(label+".log"), environment, out, timeout)
+        report["steps"][label] = result
+        return result["exit"]
+    def finish(result):
+        report["classification"] = result
+        current = {p: sha(source/p) for p in provenance}
+        report["original_sources_unchanged"] = current == provenance
+        (out/"report.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+        print(result, flush=True)
+        return 0 if result == "pass" and current == provenance else 1
+    if step("restore", ["dotnet", "restore", project, *props, "--source", out/"empty-feed"]):
+        return finish("managed-restore-failed")
+    if step("build", ["dotnet", "build", project, *props, "-c", "Release", "--no-restore",
+                      "-o", managed, "-m:1", "-nodeReuse:false"]):
+        return finish("managed-build-failed")
+    dll = managed/(name+".dll")
+    report["managed_sha256"] = sha(dll)
+    # NativeAOT SmokeTests' success convention is 100, not shell exit 0.
+    report["coreclr_matches_expected"] = step("coreclr", ["dotnet", dll], timeout=120) == EXPECTED_EXIT
+    if step("export", [args.tool, dll, "--platform", "linux", "--target", "x64",
+                       "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, "-o", generated], wind, 7200):
+        return finish("windaot-export-failed")
+    if step("configure", ["cmake", "-S", generated, "-B", native, "-G", "Ninja",
+                          "-DCMAKE_BUILD_TYPE=Release"], wind):
+        return finish("native-configure-failed")
+    if step("compile", ["cmake", "--build", native, "--target", "app", "--parallel", args.jobs], wind, 14400):
+        return finish("native-compile-failed")
+    exe = native/"bin"/name
+    report["native_sha256"] = sha(exe)
+    result = step("native", [exe], wind, 120)
+    report["native_matches_expected"] = result == EXPECTED_EXIT
+    return finish("pass" if result == EXPECTED_EXIT else "native-execution-failed")
+
+if __name__ == "__main__":
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    raise SystemExit(main())
