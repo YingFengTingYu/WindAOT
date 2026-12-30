@@ -5499,7 +5499,16 @@ void dn2cpp_free_pinned(void* p);
 // re-dirties an already-marked one depends on where the compiler kept the
 // pointer — and stops happening at all under GC_ALL_INTERIOR_POINTERS.
 #if defined(DN2CPP_USE_BOEHM_GC) && !defined(GC_DISABLE_INCREMENTAL)
-void dn2cpp_gc_write_barrier(void* heapAddress);
+// Set once during runtime startup, before any managed reference stores.
+// Keep the mode check at the store so non-incremental builds can avoid
+// a call and the associated spill of registers across it.
+extern bool dn2cpp_gc_tracks_dirty_pages;
+void dn2cpp_gc_write_barrier_slow(void* heapAddress);
+inline void dn2cpp_gc_write_barrier(void* heapAddress)
+{
+    if (dn2cpp_gc_tracks_dirty_pages && heapAddress != nullptr)
+        dn2cpp_gc_write_barrier_slow(heapAddress);
+}
 inline void dn2cpp_gc_write_barrier_if_heap(void* address)
 {
 #if defined(__GNUC__) || defined(__clang__)

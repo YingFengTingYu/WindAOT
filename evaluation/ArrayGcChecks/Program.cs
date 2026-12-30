@@ -1,0 +1,145 @@
+using System.Runtime.CompilerServices;
+
+internal static class Program
+{
+    private static int checks;
+    private static int effects;
+
+    private static void Check(bool result)
+    {
+        if (!result) throw new InvalidOperationException($"Check {checks + 1} failed");
+        checks++;
+    }
+
+    private static void Throws<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T) { checks++; return; }
+        throw new InvalidOperationException($"Expected {typeof(T).Name} at check {checks + 1}");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Bump(ref long slot) => ++slot;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Effect(int value)
+    {
+        effects++;
+        return value;
+    }
+
+    private static void Indexes()
+    {
+        int[] keys = [0, 2, -1, 3, int.MinValue, int.MaxValue];
+        int[] small = [3, 4, 5];
+        long[] wide = [11, 12, 13];
+        double[] real = [3.5, 4.25, -7.125];
+        byte[] narrow = [0, 127, 255];
+        string[] words = ["a", "b", "c"];
+        object[] covariant = words;
+        for (int i = 0; i < 2; i++)
+        {
+            int j = keys[i];
+            Check(small[keys[i]] == j + 3);
+            Check(real[keys[i]] == (i == 0 ? 3.5 : -7.125));
+            Check(narrow[keys[i]] == i * 255);
+            Check(ReferenceEquals(words[j], covariant[keys[i]]));
+            Bump(ref wide[keys[i]]);
+            small[keys[i]] *= 2;
+            covariant[keys[i]] = "ok";
+        }
+        Check(wide[0] == 12 && wide[1] == 12 && wide[2] == 14 && small[0] == 6 && small[2] == 10);
+        Check(words[0] == "ok" && words[1] == "b" && words[2] == "ok");
+        Throws<ArrayTypeMismatchException>(() => covariant[keys[1]] = new object());
+        for (int i = 2; i < keys.Length; i++)
+        {
+            int p = i;
+            Throws<IndexOutOfRangeException>(() => _ = small[keys[p]]);
+            Throws<IndexOutOfRangeException>(() => small[keys[p]] = 7);
+            Throws<IndexOutOfRangeException>(() => _ = real[keys[p]]);
+            Throws<IndexOutOfRangeException>(() => real[keys[p]] = -1);
+            Throws<IndexOutOfRangeException>(() => _ = narrow[keys[p]]);
+            Throws<IndexOutOfRangeException>(() => Bump(ref wide[keys[p]]));
+            Throws<IndexOutOfRangeException>(() => _ = covariant[keys[p]]);
+            Throws<IndexOutOfRangeException>(() => covariant[keys[p]] = "outside");
+        }
+        int[]? missing = null;
+        double[]? absent = null;
+        Throws<NullReferenceException>(() => _ = missing![keys[2]]);
+        Throws<NullReferenceException>(() => absent![keys[4]] = Effect(88));
+        Check(effects == 1);
+        Throws<IndexOutOfRangeException>(() => _ = absent![keys[Effect(keys.Length)]]);
+        Check(effects == 2);
+        Throws<IndexOutOfRangeException>(() => _ = Array.Empty<int>()[keys[0]]);
+        Check(small[0] == 6 && words[1] == "b" && real[2] == -7.125);
+    }
+
+    private sealed class Link(int id, Link? previous)
+    {
+        public readonly int Id = id;
+        public readonly Link? Previous = previous;
+    }
+    private struct Slot { public Link? Item; }
+    private sealed class Root
+    {
+        public Link? Head;
+        public readonly Link?[] Entries = new Link?[2048];
+        public readonly Slot[] Slots = new Slot[2048];
+    }
+    private static readonly Root Kept = new();
+    private static long requested;
+    private static Link? pressure;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Populate()
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Link? head = null;
+        for (int i = 0; i < 65536; ++i)
+        {
+            head = new Link(i, head);
+            if (i % 32 == 0) Kept.Entries[i / 32] = new Link(-1 - i, null);
+            if (i % 32 == 1) Kept.Slots[i / 32].Item = new Link(i + 100000, null);
+        }
+        Kept.Head = head;
+        requested = GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Churn()
+    {
+        for (int i = 0; i < 1024 * 1024; i++)
+            pressure = new Link(i, (i & 127) == 0 ? null : pressure);
+    }
+
+    private static void Retention()
+    {
+        // Age the containers first. The allocating thread exits before the
+        // churn so its stack cannot be the remaining root of the young links.
+        Check(Kept.Head == null && Kept.Entries[0] == null && Kept.Slots[0].Item == null);
+        GC.Collect();
+        var worker = new Thread(Populate);
+        worker.Start();
+        worker.Join();
+        Check(requested >= 65536L * IntPtr.Size);
+        Churn();
+        GC.Collect();
+        int expected = 65536;
+        for (var p = Kept.Head; p != null; p = p.Previous)
+            if (p.Id != --expected) throw new InvalidOperationException("Broken heap link");
+        Check(expected == 0 && pressure!.Id == 1024 * 1024 - 1);
+        for (int i = 0; i < Kept.Entries.Length; i++)
+        {
+            if (Kept.Entries[i]!.Id != -1 - 32 * i || Kept.Slots[i].Item!.Id != 100001 + 32 * i)
+                throw new InvalidOperationException("Missing stored reference");
+        }
+        Check(Kept.Head!.Id == 65535);
+    }
+
+    private static void Main()
+    {
+        Indexes();
+        Retention();
+        Console.WriteLine($"PASS {checks} checks, 65536 links, 4096 stored references, {requested} requested bytes");
+    }
+}

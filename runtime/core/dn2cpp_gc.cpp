@@ -271,7 +271,7 @@ static int g_gc_incremental_startup_override = -1;
 #if defined(DN2CPP_USE_BOEHM_GC) && !defined(GC_DISABLE_INCREMENTAL)
 // Whether the collector consumes dirty pages. dn2cpp_runtime_init sets it with the
 // mode, before any managed reference is stored.
-static bool g_gc_tracks_dirty_pages = false;
+bool dn2cpp_gc_tracks_dirty_pages = false;
 #endif
 
 void dn2cpp_gc_set_incremental_default(int on)
@@ -620,7 +620,7 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
         GC_enable_incremental();
     }
 #ifndef GC_DISABLE_INCREMENTAL
-    g_gc_tracks_dirty_pages = GC_is_incremental_mode() != 0;
+    dn2cpp_gc_tracks_dirty_pages = GC_is_incremental_mode() != 0;
 #endif
     // Pauses are measured from runtime startup, not from the first query or
     // only when diagnostics happen to be enabled.
@@ -1214,15 +1214,14 @@ void* dn2cpp_alloc_atomic(size_t size)
 // The collector records the page of the address. A small object never leaves its page
 // and a large block is rescanned when any of its pages is recorded, so an interior
 // address needs no lookup, and recording a page outside the heap is harmless.
-void dn2cpp_gc_write_barrier(void* heapAddress)
+void dn2cpp_gc_write_barrier_slow(void* heapAddress)
 {
-    if (g_gc_tracks_dirty_pages && heapAddress != nullptr)
-        GC_end_stubborn_change(heapAddress);
+    GC_end_stubborn_change(heapAddress);
 }
 
 void dn2cpp_gc_write_ref_barrier(void* heapAddress, const void* referent)
 {
-    if (!g_gc_tracks_dirty_pages)
+    if (!dn2cpp_gc_tracks_dirty_pages)
         return;
     // Keep the referent live through dirtying without a shared GC root.
 #if defined(__GNUC__)
