@@ -14,8 +14,11 @@ managed DnBrotli replacement is disabled. The BCL's P/Invoke entry points name
 - Archive SHA-256:
   `98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f`.
 
-Every vendored source file and `LICENSE` is byte-identical to the release
-archive. `DN2CPP-VENDORED.md` is the local provenance record.
+The single source change in `c/common/platform.h` backports the
+[LoongArch target guard from google/brotli#1369](https://github.com/google/brotli/pull/1369).
+LoongArch64 uses the default addressing model because the compiler
+can recognize `model` while rejecting `model("small")`. The other vendored
+sources and `LICENSE` are byte-identical to the release archive.
 
 The native library and the managed port under `internal/DnBrotli/` must both
 receive applicable upstream fixes. Updating this tree alone does not update
