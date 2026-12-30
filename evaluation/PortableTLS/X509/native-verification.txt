@@ -1,0 +1,77 @@
+PASS valid DER
+PASS initialization only
+PASS unsupported purpose fails closed
+PASS truncated DER rejected
+PASS null DER rejected
+PASS trailing DER rejected
+PASS DER roundtrip
+PASS version 3
+PASS thumbprint query/read
+PASS RSA OID
+PASS SHA256-RSA OID
+PASS RSA params DER
+PASS serial DER
+PASS UTC time fields
+PASS issuer and subject DER
+PASS critical BasicConstraints extension
+PASS extension index bounds
+PASS extract independently owned RSA public key
+PASS reference increment
+PASS duplicate survives original disposal
+PASS public key survives certificate disposal
+PASS memory BIO write
+PASS BIO seek bounds
+PASS PEM read
+PASS BIO rewind
+PASS BIO read
+PASS PEM certificate survives BIO disposal
+Native X509: 27 checks
+--- EC regression ---
+PASS: EC key generation
+PASS: EC second key
+PASS: EC PKCS8 size
+PASS: EC PKCS8 export
+PASS: EC SPKI size
+PASS: EC SPKI export
+PASS: EC DER roundtrip
+PASS: EC export parameters
+PASS: EC parameter binary export
+PASS: EC parameter import
+PASS: ECDSA sign
+PASS: ECDSA verify
+PASS: ECDSA tamper reject
+PASS: ECDH raw shared secret
+PASS: ECDSA public-only signing reject
+PASS: reject inconsistent EC private/public point
+PASS: EC key generation
+PASS: EC second key
+PASS: EC PKCS8 size
+PASS: EC PKCS8 export
+PASS: EC SPKI size
+PASS: EC SPKI export
+PASS: EC DER roundtrip
+PASS: EC export parameters
+PASS: EC parameter binary export
+PASS: EC parameter import
+PASS: ECDSA sign
+PASS: ECDSA verify
+PASS: ECDSA tamper reject
+PASS: ECDH raw shared secret
+PASS: ECDSA public-only signing reject
+PASS: reject inconsistent EC private/public point
+PASS: EC key generation
+PASS: EC second key
+PASS: EC PKCS8 size
+PASS: EC PKCS8 export
+PASS: EC SPKI size
+PASS: EC SPKI export
+PASS: EC DER roundtrip
+PASS: EC export parameters
+PASS: EC parameter binary export
+PASS: EC parameter import
+PASS: ECDSA sign
+PASS: ECDSA verify
+PASS: ECDSA tamper reject
+PASS: ECDH raw shared secret
+PASS: ECDSA public-only signing reject
+PASS: reject inconsistent EC private/public point
