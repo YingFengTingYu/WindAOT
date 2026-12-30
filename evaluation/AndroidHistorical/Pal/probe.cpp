@@ -20,7 +20,11 @@ struct WEvent
 };
 extern "C"
 {
+    void* SystemNative_Calloc(uintptr_t, uintptr_t);
+    void* SystemNative_Realloc(void*, uintptr_t);
+    void SystemNative_Free(void*);
     void* SystemNative_AlignedAlloc(uintptr_t, uintptr_t);
+    void* SystemNative_AlignedRealloc(void*, uintptr_t, uintptr_t);
     void SystemNative_AlignedFree(void*);
     int32_t SystemNative_GetAllMountPoints(void (*)(void*, const char*), void*);
     intptr_t SystemNative_INotifyInit();
@@ -56,6 +60,27 @@ static bool cloexec(int fd)
 
 static void allocations()
 {
+    auto p = static_cast<unsigned char*>(SystemNative_Calloc(7, 5));
+    TEST(p);
+    for (int i = 0; i < 35; ++i)
+    {
+        TEST(p[i] == 0);
+        p[i] = static_cast<unsigned char>(i + 1);
+    }
+    p = static_cast<unsigned char*>(SystemNative_Realloc(p, 97));
+    TEST(p);
+    for (int i = 0; i < 35; ++i)
+        TEST(p[i] == i + 1);
+    p = static_cast<unsigned char*>(SystemNative_Realloc(p, 13));
+    TEST(p);
+    for (int i = 0; i < 13; ++i)
+        TEST(p[i] == i + 1);
+    SystemNative_Free(p);
+    void* initial = SystemNative_Realloc(nullptr, 21);
+    TEST(initial);
+    SystemNative_Free(initial);
+    TEST(!SystemNative_Calloc(SIZE_MAX, 2));
+
     for (size_t a : {size_t(4), size_t(8), size_t(32), size_t(256), size_t(4096)})
     {
         if (a < sizeof(void*))
@@ -66,6 +91,10 @@ static void allocations()
         q = static_cast<unsigned char*>(dn2cpp_native_aligned_realloc(q, 200, 128));
         TEST(q && !(uintptr_t(q) % 128));
         for (int i = 0; i < 127; ++i)
+            TEST(q[i] == 0xa5);
+        q = static_cast<unsigned char*>(SystemNative_AlignedRealloc(q, 64, 64));
+        TEST(q && !(uintptr_t(q) % 64));
+        for (int i = 0; i < 64; ++i)
             TEST(q[i] == 0xa5);
         q = static_cast<unsigned char*>(dn2cpp_native_aligned_realloc(q, 9, 32));
         TEST(q && !(uintptr_t(q) % 32));
@@ -81,6 +110,10 @@ static void allocations()
     SystemNative_AlignedFree(a);
     SystemNative_AlignedFree(b);
     SystemNative_AlignedFree(nullptr);
+    void* c = SystemNative_AlignedRealloc(nullptr, 32, 96);
+    TEST(c && !(uintptr_t(c) % 32));
+    TEST(!SystemNative_AlignedRealloc(c, 3, 96));
+    SystemNative_AlignedFree(c);
 #if __ANDROID_API__ < 17
     TEST(!SystemNative_AlignedAlloc(0, 4) && !SystemNative_AlignedAlloc(2, 64));
     TEST(!SystemNative_AlignedAlloc(12, 4) && !SystemNative_AlignedAlloc(16, SIZE_MAX - 14));

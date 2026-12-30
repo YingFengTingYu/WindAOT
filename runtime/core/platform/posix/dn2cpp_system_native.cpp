@@ -37,6 +37,7 @@
 // platform/wasm/dn2cpp_system_native_wasm.cpp — adding one here adds it nowhere else.
 
 #include "dn2cpp_core.h" // dn2cpp_gc_kernel_write_unsafe (the incremental-GC bounce)
+#include "platform/dn2cpp_pal.h"
 #include "platform/dn2cpp_unix_abi.h"
 #include "platform/dn2cpp_unix_errno.h"
 #include "dn2cpp_file_write_posix.h"
@@ -247,6 +248,18 @@ void* SystemNative_Malloc(uintptr_t size)
     return std::malloc(size == 0 ? 1 : size); // malloc(0) may return NULL; .NET expects a pointer
 }
 
+// Keep failures visible to the managed NativeMemory body. It normalizes
+// zero-byte requests and translates null to OutOfMemoryException.
+void* SystemNative_Calloc(uintptr_t count, uintptr_t size)
+{
+    return std::calloc(count, size);
+}
+
+void* SystemNative_Realloc(void* ptr, uintptr_t newSize)
+{
+    return std::realloc(ptr, newSize);
+}
+
 void SystemNative_Free(void* ptr)
 {
     std::free(ptr);
@@ -274,6 +287,18 @@ void* SystemNative_AlignedAlloc(uintptr_t alignment, uintptr_t size)
 void SystemNative_AlignedFree(void* ptr)
 {
     dn2cpp_native_aligned_free(ptr);
+}
+
+void* SystemNative_AlignedRealloc(void* ptr, uintptr_t alignment, uintptr_t newSize)
+{
+    void* fresh = SystemNative_AlignedAlloc(alignment, newSize);
+    if (fresh != nullptr && ptr != nullptr)
+    {
+        const size_t oldSize = dn2cpp_pal_malloc_usable_size(ptr);
+        std::memcpy(fresh, ptr, newSize < oldSize ? newSize : oldSize);
+        SystemNative_AlignedFree(ptr);
+    }
+    return fresh;
 }
 
 // ============================ file descriptors =============================
