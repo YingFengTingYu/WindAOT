@@ -117,6 +117,21 @@ class GlibcTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     check.inspect_elf(self.image, target=name)
 
+    def test_linux_mips_n64(self):
+        for name in ("mips64", "mips64le"):
+            with self.subTest(name=name):
+                self.header(name, 0x20000007)
+                self.result.stdout = INFO + "\n\nMIPS ABI Flags Version: 0\nFP ABI: Hard float (double precision)\n"
+                self.assertEqual(check.inspect_elf(self.image)["target"], name)
+                for flags in (0x20000027, 0x20001007, 0x20002007):
+                    self.header(name, flags)
+                    with self.assertRaisesRegex(RuntimeError, "MIPS N64"):
+                        check.inspect_elf(self.image)
+                self.header(name, 0x20000007)
+                self.result.stdout = INFO + "\n\nMIPS ABI Flags Version: 0\nFP ABI: Soft float\n"
+                with self.assertRaisesRegex(RuntimeError, "MIPS N64 hard float"):
+                    check.inspect_elf(self.image)
+
     def test_debuglink_byte_order_and_mismatched_symbols(self):
         debug = self.image.with_name("test.dbg")
         sections = "[29] .gnu_debuglink PROGBITS 0000 000004 000010 00 0 0 4"

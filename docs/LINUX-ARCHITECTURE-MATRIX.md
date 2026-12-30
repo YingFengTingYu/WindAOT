@@ -19,6 +19,8 @@
 | ppc32 | 32 大端 | powerpc-linux-gnu | 750 | 实验 |
 | mips32 | 32 大端 | mips-linux-gnu | 24Kf | 实验，O32 |
 | mips32le | 32 小端 | mipsel-linux-gnu | 24Kf | 实验，O32 |
+| mips64 | 64 大端 | mips64-unknown-linux-gnu | 5Kf | 实验，N64 硬浮点，见后续验收 |
+| mips64le | 64 小端 | mips64el-unknown-linux-gnu | 5Kf | 实验，N64 硬浮点，见后续验收 |
 | riscv32 | 32 小端 | riscv32-buildroot-linux-gnu | rv32 | 实验，ILP32D |
 | riscv64 | 64 小端 | riscv64-linux-gnu | rv64 | 实验，LP64D |
 | s390x | 64 大端 | s390x-linux-gnu | max | 实验 |
@@ -107,6 +109,64 @@ python3 "$test" --tool "$tool" --target armv5 --min-os 2.39 \
   --emulator qemu-arm --cpu arm926 --sysroot "$sysroot" --repeat 2 --out "$out/armv5"
 ```
 
+## 后续验收：MIPS64 N64 两种端序
+
+2026-12-30 在 Linux x64 云端顺序使用开源构建项目
+[cross-tools/gnu-cross 的 20261001 release](https://github.com/cross-tools/gnu-cross/releases/tag/20261001)
+（GCC 16.2.0，glibc 2.44）和 Debian QEMU 10.0.13 用户模式 `-cpu 5Kf`；
+两个下载包均与该 release 公布的 SHA-256 一致。
+
+| 目标 | 编译器压缩包 SHA-256 | 实际程序 |
+| --- | --- | --- |
+| mips64 | `ef21c62b4308c7d6d93f6ca65662dd8984866accab87087e878addaa726fb1f8` | ELF64 大端，N64，MIPS III |
+| mips64le | `48fca0813fb032adb2254d37276d82a32688d197417cf8c9e102cb26882b9c74` | ELF64 小端，N64，MIPS III |
+
+两者显式 `-mabi=64`，原生预检实际验证 `_MIPS_SIM == _ABI64`、
+指针及 long 为 8 字节，内存字节顺序分别为 01 和 04，glibc 2.44，硬浮点双精度。
+动态加载器为 `/lib64/ld.so.1`。ELF gate 要求 64 位和正确端序，
+拒绝 N32/O32/O64 等不匹配 ABI flags 与软浮点；两种真实产物还分别
+作为相反端序和 O32 进行拒绝测试。Linux 的 `mips64` 与旧版 Android 的同名选择
+由目标 OS 区分：历史 Android 的 MIPS64 仍为小端私有实现包，不受本改动影响。
+
+六个实际 C++11 Release 产物均符合 N64（flags `0x20000007`）且 GNU_STACK RW；
+各自的三个托管探针均使用上文 ARMv5 验收列出的同版本、相同 SHA-256 的原始 DLL，
+每程序运行两次（12 次匹配）：
+
+- RuntimePlatform：`process=-1`、`os=-1`（.NET 11 无 MIPS64 Architecture 成员）、
+  width=8、process64/system64=True、RID 为 `linux-mips64` 或 `linux-mips64le`。
+- Portability：运行期 layout/大小端、RVA、泛型、宽整数和通过 GC 保留内部根全部匹配；
+  每架构另外运行 STW 和 incremental 各一次，Unity GC 7.7.0 均实际回收 6 次。
+- LinuxFileTime64：大文件和 2042 时间戳测试全通过。
+
+每架构原生 GC 探针再进行 3 次 STW + 3 次 incremental（共 12 次），
+四个登记线程、内部根、弱引用、终结器、线程局部分配统计通过。
+整数/指针/64 位原子、futex 及 512 次定向信号各验证通过（信号测试各 3 次），
+无需为 N64 写新的锁自由原子实现。六个 ELF 最高直接 GLIBC 要求均为 **2.42**，
+动态依赖全部可解析，不含 CoreCLR/JIT。该值只是 glibc 2.44 sysroot 的实际链接结果，
+不是旧版 MIPS 系统兼容承诺。应使用较老且匹配的 sysroot 才能测试更低 glibc 基线。
+没有物理硬件、旧内核、完整应用验收；Linux 两个 N64 选择均保持实验标记。
+
+复现时也可以使用 Debian 的 `mips64-linux-gnuabi64` / `mips64el-linux-gnuabi64`，
+注意不能拿只支持 N32 的编译器代替。本次工具链 prefix：
+
+```bash
+set -eu
+tool="$PWD/artifacts/tool/windaot"
+out=$(mktemp -d)
+test=evaluation/check_linux_targets.py
+for pair in mips64:mips64 mips64le:mips64el; do
+    target=${pair%:*}
+    prefix=${pair#*:}-unknown-linux-gnu
+    export CC="$prefix-gcc"
+    export CXX="$prefix-g++"
+    export PATH="$(dirname "$(command -v "$CC")"):$PATH"
+    python3 "$test" --tool "$tool" --target "$target" --min-os 2.44 \
+      --cases RuntimePlatform Portability LinuxFileTime64 \
+      --emulator "qemu-${pair#*:}" --cpu 5Kf --sysroot "$("$CC" -print-sysroot)" \
+      --repeat 2 --out "$out/$target"
+done
+```
+
 ## 尚未验收的 Linux 目标
 
 [此前的架构实验](https://github.com/YingFengTingYu/WindAOT/blob/0e600725d1f54fac0e353c5fa86392f3ec1f51f3/docs/LINUX-ARCHITECTURE-MATRIX.md) 为移植提供了线索。以下目标本轮没有加入 Linux 选择器。
@@ -114,7 +174,6 @@ python3 "$test" --tool "$tool" --target armv5 --min-os 2.39 \
 | 目标 | 仍需验证 |
 | --- | --- |
 | LoongArch32 | 匹配的 LA32 编译器、glibc 加载器和执行环境 |
-| MIPS64 N64 大端与小端 | ELF64 N64 的编译器和加载器。此前的大端样本实际使用 ELF32 N32 |
 | SH4 | 早期 QEMU 下原生 `getcontext` 非法指令及备用路径首次 GC 停滞 |
 
 Android 的历史 ABI 使用另一套 NDK、Bionic 和实现程序集，验收情况见 [Android](ANDROID.md)。

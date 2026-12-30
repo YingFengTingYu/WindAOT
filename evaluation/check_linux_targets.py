@@ -52,6 +52,8 @@ TARGETS = {
     "ppc32": (32, "big", 20, "-1", "ppc32"),
     "mips32": (32, "big", 8, "-1", "mips32"),
     "mips32le": (32, "little", 8, "-1", "mips32le"),
+    "mips64": (64, "big", 8, "-1", "mips64"),
+    "mips64le": (64, "little", 8, "-1", "mips64le"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
     "loongarch64": (64, "little", 258, "LoongArch64", "loongarch64"),
     "sparc64": (64, "big", 43, "-1", "sparc64"),
@@ -59,6 +61,7 @@ TARGETS = {
 ABIS = {"x86": "sysv-i386", "arm32": "aapcs32", "arm64": "aapcs64", "ppc64": "ppc64", "ppc64le": "ppc64le"}
 EXPERIMENTAL = {"armv5": ("aapcs32-soft", "armv5te"), "armv6": ("aapcs32-soft", "armv6"), "riscv32": ("ilp32d", "riscv32"), "riscv64": ("lp64d", "riscv64"),
                 "ppc32": ("ppc32", "powerpc"), "mips32": ("o32", "mips32"), "mips32le": ("o32", "mips32"),
+                "mips64": ("n64", "mips64"), "mips64le": ("n64", "mips64"),
                 "s390x": ("s390x", "z/Architecture"), "loongarch64": ("lp64d", "loongarch64"),
                 "sparc64": ("sparcv9", "sparcv9")}
 
@@ -118,6 +121,9 @@ def elf_target(header, attributes):
         require(flags & 6 == 4, "Expected the RISC-V double-float ABI")
     elif target.startswith("mips32"):
         require(flags & 0xf060 == 0x1000, "Expected MIPS O32")
+    elif target.startswith("mips64"):
+        require(flags & 0xf060 == 0, "Expected MIPS N64")
+        require(re.search(r"FP ABI:\s+Hard float", attributes), "Expected MIPS N64 hard float")
     return target, flags
 
 

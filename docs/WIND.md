@@ -316,7 +316,7 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 | --- | --- | --- |
 | Windows x64、x86、ARM64 | Windows | `--target x64`、`x86` 或 `arm64`，可由 `Build.ps1` 直接读取目标 |
 | Linux x64、x86、ARM32、ARM64、PPC64、PPC64LE | Linux 或 WSL | 运行 `./windaot` 或 `dotnet windaot.dll`，选择目标并指定 CMake 工具链 |
-| Linux 实验目标 | Linux 或 WSL | `armv5`、`armv6`、`ppc32`、`mips32`、`mips32le`、`riscv32`、`riscv64`、`s390x`、`loongarch64`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
+| Linux 实验目标 | Linux 或 WSL | `armv5`、`armv6`、`ppc32`、`mips32`、`mips32le`、`mips64`、`mips64le`、`riscv32`、`riscv64`、`s390x`、`loongarch64`、`sparc64`，见[测试矩阵](LINUX-ARCHITECTURE-MATRIX.md) |
 | Android armeabi-v7a、arm64-v8a、x86、x86_64 | Windows 或 Linux | [使用目标实现包导出 Gradle 工程](ANDROID.md)，由 NDK 分 ABI 构建 |
 | Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要私有实现包，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
 

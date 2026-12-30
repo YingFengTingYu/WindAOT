@@ -6,7 +6,7 @@ internal enum TargetSystem { Windows, Linux, Android }
 internal enum TargetCpu
 {
     Auto, X86, X64, Arm32, Arm64, Ppc64, Ppc64le, Armv5, Mips, Mips64,
-    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, S390x, LoongArch64, Sparc64
+    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, Mips64le, S390x, LoongArch64, Sparc64
 }
 internal enum ByteOrder { Toolchain, Little, Big }
 
@@ -27,7 +27,7 @@ internal sealed class TargetProfile
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
     internal bool Experimental => UsesPrivateAndroidPack || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
-        or TargetCpu.Mips32le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64;
+        or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64;
     internal string Platform => System switch
     {
         TargetSystem.Windows => "windows",
@@ -44,7 +44,7 @@ internal sealed class TargetProfile
         TargetCpu.Armv6 => "armv6", TargetCpu.RiscV32 => "riscv32", TargetCpu.RiscV64 => "riscv64",
         TargetCpu.Mips32 => "mips32", TargetCpu.Mips32le => "mips32le", TargetCpu.S390x => "s390x",
         TargetCpu.LoongArch64 => "loongarch64", TargetCpu.Sparc64 => "sparc64",
-        TargetCpu.Armv5 => "armv5", TargetCpu.Mips => "mips", TargetCpu.Mips64 => "mips64",
+        TargetCpu.Armv5 => "armv5", TargetCpu.Mips => "mips", TargetCpu.Mips64 => "mips64", TargetCpu.Mips64le => "mips64le",
         _ => throw new InvalidOperationException()
     };
     internal int? PointerBits => Cpu switch
@@ -57,6 +57,7 @@ internal sealed class TargetProfile
     internal ByteOrder Endian => Cpu switch
     {
         TargetCpu.Auto => ByteOrder.Toolchain,
+        TargetCpu.Mips64 when System == TargetSystem.Linux => ByteOrder.Big,
         TargetCpu.Ppc64 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.S390x or TargetCpu.Sparc64 => ByteOrder.Big,
         _ => ByteOrder.Little
     };
@@ -113,6 +114,8 @@ internal sealed class TargetProfile
             "ppc32" when !windows => (TargetCpu.Ppc32, "ppc32", "powerpc"),
             "mips32" when !windows => (TargetCpu.Mips32, "o32", "mips32"),
             "mips32le" when !windows => (TargetCpu.Mips32le, "o32", "mips32"),
+            "mips64" when !windows => (TargetCpu.Mips64, "n64", "mips64"),
+            "mips64le" when !windows => (TargetCpu.Mips64le, "n64", "mips64"),
             "s390x" when !windows => (TargetCpu.S390x, "s390x", "z/Architecture"),
             "loongarch64" when !windows => (TargetCpu.LoongArch64, "lp64d", "loongarch64"),
             "sparc64" when !windows => (TargetCpu.Sparc64, "sparcv9", "sparcv9"),
