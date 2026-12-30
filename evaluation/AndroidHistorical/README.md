@@ -6,6 +6,10 @@ see the [Legacy export](../../docs/ANDROID.md), [target pack](Pack/README.md),
 [toolchain tests](Toolchain/README.md) and [import checks](Imports/README.md).
 The three historical ABIs have no official .NET 11 RID. Their CoreLibs are experimental builds.
 
+For end-to-end checks, start with [the installed APK](Gradle/APK.md).
+The [Bionic launcher](Gradle/DYNAMIC.md) exercises the packaged shared
+object independently of Android package installation and Activity startup.
+
 | ABI | Target API | Instruction set and calling convention | QEMU model |
 | --- | --- | --- | --- |
 | armeabi | 16 | ARMv5TE, EABI5 soft float | arm926 |

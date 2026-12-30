@@ -110,8 +110,10 @@ AGP 的 ABI 选择器。在导出的 `BUILD.md` 中查看 JDK、Build Tools 和�
 及其 Android API 注记。可用[导入检查工具](../evaluation/AndroidHistorical/Imports/README.md)
 单独核对系统库符号。运行时动态加载的库仍需在目标环境中验证。
 
-[历史平台实验记录](../evaluation/AndroidHistorical/README.md) 区分源码构建、APK 打包、
-模拟器运行和 Bionic 用户态测试。仅能编译或在用户态启动的组合仍须真机验收。
+[完整 APK 验收](../evaluation/AndroidHistorical/Gradle/APK.md)记录了同一份七 ABI 包的
+安装、托管程序输出、后台恢复与退出。另有[按 ABI 加载 APK 内原生库](../evaluation/AndroidHistorical/Gradle/DYNAMIC.md)
+的 Bionic 用户态检查。[历史平台实验记录](../evaluation/AndroidHistorical/README.md)
+说明各架构的底层约束。用户态检查不能证明 Android 应用可安装或在真机上正常运行。
 
 ## 导出和运行窗口样例
 

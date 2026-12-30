@@ -37,3 +37,6 @@ layout independently of the host. Both runs check big-endian serialization,
 generic virtual dispatch, a 2040 local time round trip, thread coordination
 across an explicit collection, and UTF-8 file contents. Neither requires the
 Android property service.
+
+For the r16b configuration, see [APK installation and lifecycle tests](../AndroidHistorical/Gradle/APK.md)
+and [direct Bionic execution from a packaged build](../AndroidHistorical/Gradle/DYNAMIC.md).
