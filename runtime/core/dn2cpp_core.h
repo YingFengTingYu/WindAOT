@@ -1090,7 +1090,7 @@ struct Dn2CppExcTrace
     int32_t kind;     // 0 = entries, 1 = shadow names, 2 = GC-scanned serialized trace wrapper
     int32_t dropped;  // kind 1: innermost frames lost to shadow-stack capacity at capture
     int32_t count;
-    void* entries[1]; // trailing array: dn2cpp_alloc_atomic'd at count entries, innermost first
+    void* entries[1]; // count entries innermost first. Kind 1 appends count static diagnostic pointers.
 };
 
 // A message-carrying managed exception object: the object header plus message,
@@ -5094,23 +5094,34 @@ bool dn2cpp_type_is_exception(const Dn2CppTypeInfo* ti);
 void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly = nullptr);
 Dn2CppString* dn2cpp_exception_source(Dn2CppExceptionObject* exception);
 
-// Opt-in shadow stack: --shadow-stack plants a Dn2CppShadowFrame guard in the prologue
+// The compiler plants a Dn2CppShadowFrame guard in the prologue
 // of every managed body, and dn2cpp_exc_stamp_trace prefers the recorded names over a
 // PC walk — names survive -O2 inlining (which deletes physical frames out from under
 // the kind-0 backtrace) and exist on WASM (where the PAL backtrace reports nothing).
 // With no guards planted the stack stays empty and everything here is inert.
 //
-// `frames` holds only process-lifetime strings (rodata literals, or image-lifetime
+// `frames` holds only process-lifetime metadata (rodata literals, or image-lifetime
 // interpreter frame names hung off the never-freed patch image) and never GC pointers,
 // so the buffer is plain malloc memory the collector need not scan, owned and freed by
 // a thread-local owner on thread exit. `depth` keeps counting past `cap` — an honest
 // overflow record — and a failed buffer allocation degrades to cap == 0 (count-only
 // mode) rather than losing the throw.
+struct Dn2CppTraceMethod
+{
+    const char* name;
+    const char* declaring;
+    const char* assembly;
+};
+struct Dn2CppShadowEntry
+{
+    const char* text;
+    const Dn2CppTraceMethod* diagnostic;
+};
 struct Dn2CppShadowStack
 {
     int32_t depth;        // logical depth — keeps counting past cap (honest overflow record)
     int32_t cap;          // allocated capacity (0 if allocation failed: count-only mode)
-    const char** frames;  // rodata literals or image-lifetime interp frame names — never GC-scanned, malloc-managed
+    Dn2CppShadowEntry* frames; // never GC-scanned, malloc-managed
 };
 DN2CPP_CONSTINIT extern thread_local Dn2CppShadowStack* dn2cpp_shadow_tls;
 Dn2CppShadowStack* dn2cpp_shadow_stack_acquire();
@@ -5134,13 +5145,13 @@ bool dn2cpp_shadow_stack_is_enabled();
 struct Dn2CppShadowFrame
 {
     Dn2CppShadowStack* s;
-    explicit Dn2CppShadowFrame(const char* name)
+    explicit Dn2CppShadowFrame(const char* name, const Dn2CppTraceMethod* diagnostic = nullptr)
     {
         Dn2CppShadowStack* st = dn2cpp_shadow_tls;
         if (st == nullptr)
             st = dn2cpp_shadow_stack_acquire();
         if (st->depth < st->cap)
-            st->frames[st->depth] = name;
+            st->frames[st->depth] = { name, diagnostic };
         st->depth++;
         s = st;
     }
@@ -5318,18 +5329,10 @@ void dn2cpp_aggregate_set_inner_wrapper(Dn2CppObject* ex, Dn2CppObject* wrapper)
 Dn2CppObject* dn2cpp_aggregate_exception_flatten(Dn2CppObject* ex);
 
 // ---- managed stack traces (degraded when nothing real is available) ----
-// System.Diagnostics.StackTrace / StackFrame are degraded intrinsics answering what
-// the binary actually has (a native binary carries no CLR stack walker); the doctrine
-// is docs/ARCHITECTURE.md §4-B ("Degrade or fail loud?"). Where a REAL frame source
-// exists the answer is the real thing:
-//   - the current stack: a --shadow-stack transpile plants frame guards, so the
-//     capturing ctors materialize the live shadow stack's names. Flag-off they answer
-//     zero frames.
-//   - a thrown exception's stack: dn2cpp_throw stamps a trace in EVERY build (kind 0
-//     PCs; kind 1 shadow names under --shadow-stack), so new StackTrace(Exception)
-//     materializes it UNCONDITIONALLY — ex.StackTrace already renders it flag-off, and
-//     answering "unavailable" beside that would be a silent inconsistency. An UNTHROWN
-//     exception's trace is null and its StackTrace stays null.
+// With stack trace support enabled, live StackTrace / StackFrame captures use
+// shadow guards. Exceptions preserve those names and diagnostic descriptors or
+// capture native PCs when no guards are live. Disabling the target switch skips
+// both paths. A diagnostic descriptor cannot be invoked as a MethodBase.
 // A zero-frame StackTrace.ToString() returns "   at <stack trace unavailable in AOT>\n"
 // and never "" — the self-naming obligation. That and the materialized frame format are
 // deliberate divergences, so a gate covering them must be a freeze gate, not a diff one.
@@ -5338,6 +5341,7 @@ Dn2CppObject* dn2cpp_aggregate_exception_flatten(Dn2CppObject* ex);
 // so growing them needs no LayoutPolicyVersion bump.
 struct Dn2CppStackFrame : Dn2CppObject
 {
+    const Dn2CppTraceMethod* diagnostic;
     Dn2CppString* fileName;   // null unless a (fileName, line[, column]) ctor supplied one
     int32_t lineNumber;       // 0 when unknown
     int32_t columnNumber;     // 0 when unknown
@@ -5358,6 +5362,23 @@ struct Dn2CppStackTrace : Dn2CppObject
 };
 extern const Dn2CppTypeInfo dn2cpp_stacktrace_type;
 extern const Dn2CppTypeInfo dn2cpp_stackframe_type;
+struct Dn2CppDiagnosticMethodInfo : Dn2CppObject
+{
+    Dn2CppString* name;
+    Dn2CppString* declaring;
+    Dn2CppString* assembly;
+};
+struct Dn2CppDelegateDiagnostic
+{
+    const Dn2CppTypeInfo* owner;
+    int32_t token;
+    Dn2CppTraceMethod diagnostic;
+};
+extern const Dn2CppTypeInfo dn2cpp_diagnostic_method_type;
+void dn2cpp_set_delegate_diagnostics(const Dn2CppDelegateDiagnostic* rows, int32_t count);
+Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_frame(Dn2CppStackFrame* frame);
+Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_delegate(Dn2CppDelegate* d);
+Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames);
 // new StackTrace() / (bool) / (int) / (int, bool) — the current-stack capture. With no
 // live shadow frames (flag-off, or a thread that has run no guarded body): the
 // degraded zero-frame object. Otherwise the live shadow stack's names, innermost first;

@@ -1393,8 +1393,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         // The name is a raw C string literal, NOT a LiteralPool entry: the pool
         // is numbered during the planning pass, and pooling the name would perturb
         // that numbering.
-        if (_c.ShadowStackEnabled)
-            sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame(\"{ShadowFrameName()}\");");
+        AppendShadowFrame(sb);
         // Only a native reflection handle, which has no vtable, is rejected; a
         // managed subclass keeps its override and this body's own behavior.
         if (CoreIntrinsics.ReflectionNativeReceiverUnsupported(_method) is { } unsupported)
@@ -1518,8 +1517,20 @@ internal sealed partial class MethodCompiler : IEvalStack
         {
             typeName = Compilation.ReflectionTypeName(cls);
         }
-        return (typeName + "." + _method.Name + "()" + mark)
-            .Replace("\\", "\\\\").Replace("\"", "\\\"");
+        return CppEmitter.CppUtf8Literal(typeName + "." + _method.Name + "()" + mark);
+    }
+
+    private void AppendShadowFrame(StringBuilder sb)
+    {
+        if (!_c.ShadowStackEnabled)
+            return;
+        string detail = "";
+        if (_c.NeedsDiagnosticMethods && !_method.Handle.IsNil && !_method.DeclaringClass.Handle.IsNil)
+        {
+            sb.AppendLine($"    static const Dn2CppTraceMethod __traceMethod = {CppEmitter.DiagnosticMethodLiteral(_method)};");
+            detail = ", &__traceMethod";
+        }
+        sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame({ShadowFrameName()}{detail});");
     }
 
     /// <summary>Compiles a synthesized body for a method whose managed body is

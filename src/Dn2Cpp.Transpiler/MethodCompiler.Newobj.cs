@@ -2806,13 +2806,9 @@ internal sealed partial class MethodCompiler
     /// raw struct allocation plus a call to a ctor whose body reachability cut, failing at
     /// link time.
     ///
-    /// <para>The current-stack forms — () / (bool) / (int) / (int, bool) — materialize the
-    /// live shadow stack's frame names under <c>--shadow-stack</c> and degrade to the
-    /// zero-frame trace flag-off. The StackTrace(Exception, ...) forms reuse the trace
-    /// stamped into the exception at throw UNCONDITIONALLY of the flag, because that stamp
-    /// exists flag-off too and ex.StackTrace already renders it — answering "unavailable"
-    /// beside it is the silent inconsistency docs/ARCHITECTURE.md §4-B forbids.
-    /// fNeedFileInfo is discarded (no debug map); skipFrames forwards to the runtime.</para>
+    /// <para>Current captures use the live shadow stack. Exception constructors use the
+    /// saved trace. A disabled target has neither. The file-info flag has no source
+    /// map to consult. skipFrames is forwarded to the runtime.</para>
     ///
     /// <para>The non-capturing ctors carry exactly what the caller gave them.
     /// StackTrace(IEnumerable&lt;StackFrame&gt;) is the one shape the runtime cannot serve
@@ -2899,11 +2895,12 @@ internal sealed partial class MethodCompiler
             Push(StackKind.Ref, "Dn2CppStackFrame*", $"dn2cpp_stackframe_new({file}, {line}, {col})");
             return;
         }
-        // StackFrame() / (bool) / (int) / (int, bool): every capturing overload — a real
-        // object with nothing in it (no method, no file, no line).
-        for (int i = 0; i < ps.Length; i++)
+        // StackFrame() / (bool) / (int) / (int, bool). No source map is available.
+        if (ps.Length > 0 && ps[^1] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
             Pop();
-        Push(StackKind.Ref, "Dn2CppStackFrame*", "dn2cpp_stackframe_new(nullptr, 0, 0)");
+        string skipFrames = ps.Length > 0 && ps[0] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }
+            ? Cast(Pop(), "int32_t") : "0";
+        Push(StackKind.Ref, "Dn2CppStackFrame*", $"dn2cpp_stackframe_capture({skipFrames})");
     }
 
     /// <summary>Register a struct for P/Invoke field-by-field marshalling, and note the

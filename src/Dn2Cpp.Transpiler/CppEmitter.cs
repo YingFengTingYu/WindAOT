@@ -3737,6 +3737,8 @@ internal sealed partial class CppEmitter
         sb.AppendLine($"    dn2cpp_set_attrdata_constructor_slot({_c.CustomAttributeDataConstructorSlot()});");
         if (_delegateMethodCatalog is { } delegateMethods)
             sb.AppendLine($"    dn2cpp_set_delegate_method_catalog({delegateMethods.Sym}, {delegateMethods.Count});");
+        if (_delegateDiagnosticCount > 0)
+            sb.AppendLine($"    dn2cpp_set_delegate_diagnostics(delegate_diagnostics, {_delegateDiagnosticCount});");
         if (_dateTimeTryAddTicksRow is not null || _dateTimeTryCreateRow is not null || _dateTimeLocalConstructorRow is not null)
             sb.AppendLine($"    dn2cpp_set_datetime_parser_rows(Dn2CppMetadataHandle<Dn2CppMethodInfo>::from_raw({_dateTimeTryAddTicksRow ?? "nullptr"}), Dn2CppMetadataHandle<Dn2CppMethodInfo>::from_raw({_dateTimeTryCreateRow ?? "nullptr"}), Dn2CppMetadataHandle<Dn2CppMethodInfo>::from_raw({_dateTimeLocalConstructorRow ?? "nullptr"}));");
         if (_threadNameChangedRow is not null || _lockShouldStopPreemptingWaitersRow is not null
@@ -4681,6 +4683,7 @@ internal sealed partial class CppEmitter
     private readonly List<string> _runtimeHandleObjectRows = [];
     private (string Sym, int Count)? _objectVirtualInheritance;
     private (string Sym, int Count)? _delegateMethodCatalog;
+    private int _delegateDiagnosticCount;
     private readonly Dictionary<string, MethodInfo> _namedRuntimeMethodRows = new(StringComparer.Ordinal);
     private string? _dateOnlyDeconstructRow;
     private string? _resourceManagerDefaultTypeRow;

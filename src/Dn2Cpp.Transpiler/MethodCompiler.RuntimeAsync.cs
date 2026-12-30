@@ -279,8 +279,7 @@ internal sealed partial class MethodCompiler
             sb.AppendLine(prototype);
             sb.AppendLine("{");
         }
-        if (_c.ShadowStackEnabled)
-            sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame(\"{ShadowFrameName()}\");");
+        AppendShadowFrame(sb);
         AppendRgctxAnchor(sb, rgctxAnchor);
         AppendLocalDeclarations(sb);
         foreach (var (type, name) in body.Slots)

@@ -326,14 +326,15 @@ internal sealed partial class Compilation
     /// <summary>The resolved positive body-compilation worker limit.</summary>
     internal int BodyCompileJobs { get; }
 
-    /// <summary>Opt-in shadow stack (<c>--shadow-stack</c>): every body
+    /// <summary>Enabled by an explicit option or a reachable StackTrace/StackFrame
+    /// constructor when the target supports stack traces. Every body
     /// compiled through <c>MethodCompiler.Compile</c> opens with a
     /// <c>Dn2CppShadowFrame</c> RAII guard baking its frame name, so
     /// <c>dn2cpp_exc_stamp_trace</c> records exact throw traces (kind 1) that
-    /// survive -O2 inlining and exist on WASM. Off by default — the guard is a
-    /// per-call cost and the flag changes the emitted C++, which is why it is
-    /// a CLI flag and never an environment variable (self-host fixpoint).</summary>
-    public bool ShadowStackEnabled { get; }
+    /// survive -O2 inlining and exist on WASM. This is a compile-time decision,
+    /// independent of the environment at run time.</summary>
+    public bool ShadowStackEnabled { get; private set; }
+    internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
     internal bool EmitWebGcLiveness { get; }
 

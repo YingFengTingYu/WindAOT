@@ -798,6 +798,7 @@ internal static partial class CoreIntrinsics
         // object with a hand-written layout stamped with a hand-written handle.
         ["System.Diagnostics.StackTrace"] = "&dn2cpp_stacktrace_type",
         ["System.Diagnostics.StackFrame"] = "&dn2cpp_stackframe_type",
+        ["System.Diagnostics.DiagnosticMethodInfo"] = "&dn2cpp_diagnostic_method_type",
         ["System.Globalization.CultureInfo"] = "&dn2cpp_cultureinfo_type",
         ["System.Globalization.NumberFormatInfo"] = "&dn2cpp_numberformatinfo_type",
         ["System.Globalization.TextInfo"] = "&dn2cpp_textinfo_type",
@@ -1489,6 +1490,7 @@ internal static partial class CoreIntrinsics
         // IntrinsicCppName — mirrored from that source, not restated.
         ["System.Diagnostics.StackTrace"] = SpecialTypeMirror("System.Diagnostics.StackTrace"),
         ["System.Diagnostics.StackFrame"] = SpecialTypeMirror("System.Diagnostics.StackFrame"),
+        ["System.Diagnostics.DiagnosticMethodInfo"] = SpecialTypeMirror("System.Diagnostics.DiagnosticMethodInfo"),
         ["System.Threading.Tasks.ParallelLoopResult"] =
             SpecialTypeMirror("System.Threading.Tasks.ParallelLoopResult"),
     };

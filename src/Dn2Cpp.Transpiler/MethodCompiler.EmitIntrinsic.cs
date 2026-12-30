@@ -104,6 +104,7 @@ internal sealed partial class MethodCompiler
     private static readonly string[] s_stackDiagnosticsTypes =
     [
         "System.Diagnostics.StackTrace", "System.Diagnostics.StackFrame",
+        "System.Diagnostics.DiagnosticMethodInfo",
     ];
 
     /// <summary>The declaring-type-keyed arms of the intrinsic funnel, IN CHAIN ORDER.

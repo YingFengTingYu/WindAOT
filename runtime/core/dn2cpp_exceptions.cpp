@@ -249,8 +249,8 @@ Dn2CppShadowStack* dn2cpp_shadow_stack_acquire()
     Dn2CppShadowStack* st = &owner.st;
     if (dn2cpp_shadow_tls == nullptr)
     {
-        st->frames = static_cast<const char**>(
-            std::malloc(sizeof(const char*) * static_cast<size_t>(kShadowStackCap)));
+        st->frames = static_cast<Dn2CppShadowEntry*>(
+            std::malloc(sizeof(Dn2CppShadowEntry) * static_cast<size_t>(kShadowStackCap)));
         st->cap = st->frames != nullptr ? kShadowStackCap : 0; // 0: count-only mode
         dn2cpp_shadow_tls = st;
     }
@@ -354,12 +354,16 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
     {
         int32_t stored = ss->depth < ss->cap ? ss->depth : ss->cap;
         auto* t = static_cast<Dn2CppExcTrace*>(dn2cpp_alloc_atomic(
-            offsetof(Dn2CppExcTrace, entries) + sizeof(void*) * static_cast<size_t>(stored)));
+            offsetof(Dn2CppExcTrace, entries) + 2 * sizeof(void*) * static_cast<size_t>(stored)));
         t->kind = 1;
         t->dropped = ss->depth > ss->cap ? ss->depth - ss->cap : 0;
         t->count = stored;
         for (int32_t i = 0; i < stored; i++)
-            t->entries[i] = const_cast<char*>(ss->frames[stored - 1 - i]);
+        {
+            const auto& entry = ss->frames[stored - 1 - i];
+            t->entries[i] = const_cast<char*>(entry.text);
+            t->entries[stored + i] = const_cast<Dn2CppTraceMethod*>(entry.diagnostic);
+        }
         dn2cpp_capture_frames(obj, t);
         return;
     }
@@ -1961,6 +1965,76 @@ const Dn2CppTypeInfo dn2cpp_stackframe_type =
                               &dn2cpp_stackframe_type_obj);
 const Dn2CppType dn2cpp_stackframe_type_obj = { { &dn2cpp_type_type }, &dn2cpp_stackframe_type };
 
+extern const Dn2CppType dn2cpp_diagnostic_method_type_obj;
+const Dn2CppTypeInfo dn2cpp_diagnostic_method_type =
+    dn2cpp_ti_with_typeobject({ "System.Diagnostics.DiagnosticMethodInfo", nullptr, nullptr, nullptr, nullptr,
+        0, 0, 0, 0, 0, 0, (int32_t)sizeof(Dn2CppDiagnosticMethodInfo), 0, DN2CPP_TF_SEALED, 0, 0, 0, {} },
+        &dn2cpp_diagnostic_method_type_obj);
+const Dn2CppType dn2cpp_diagnostic_method_type_obj = { { &dn2cpp_type_type }, &dn2cpp_diagnostic_method_type };
+
+static Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_method(const Dn2CppTraceMethod& method)
+{
+    auto* info = static_cast<Dn2CppDiagnosticMethodInfo*>(dn2cpp_alloc(sizeof(Dn2CppDiagnosticMethodInfo)));
+    info->type = &dn2cpp_diagnostic_method_type;
+    auto text = [](const char* p) { return dn2cpp_string_from_utf8(p, static_cast<int32_t>(std::strlen(p))); };
+    dn2cpp_gc_store_ref(&info->name, text(method.name));
+    dn2cpp_gc_store_ref(&info->declaring, text(method.declaring));
+    dn2cpp_gc_store_ref(&info->assembly, text(method.assembly));
+    return info;
+}
+
+Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_frame(Dn2CppStackFrame* frame)
+{
+    if (!frame)
+        dn2cpp_throw_argument_null_param("frame");
+    return g_stack_traces_supported && frame->diagnostic ? dn2cpp_diagnostic_method(*frame->diagnostic) : nullptr;
+}
+
+// Installed once before managed code starts. These are definition keys independent
+// of the invocation table. Looking up a diagnostic must never force a reflection bind.
+static const Dn2CppDelegateDiagnostic* g_delegate_diagnostics = nullptr;
+static int32_t g_delegate_diagnostic_count = 0;
+
+void dn2cpp_set_delegate_diagnostics(const Dn2CppDelegateDiagnostic* rows, int32_t count)
+{
+    g_delegate_diagnostics = rows;
+    g_delegate_diagnostic_count = count;
+}
+
+Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_delegate(Dn2CppDelegate* d)
+{
+    if (!d)
+        dn2cpp_throw_argument_null_param("@delegate"); // CallerArgumentExpression in CoreLib
+    if (!g_stack_traces_supported || !g_delegate_diagnostics)
+        return nullptr;
+
+    // A multicast head holds the last invocation. A reflection-bound delegate
+    // carries its own MethodDef, while ldvirtftn needs the selected implementation.
+    const Dn2CppTypeInfo* owner = nullptr;
+    int32_t token = 0;
+    auto* target = d->target;
+    if (target != nullptr && target->type == &dn2cpp_reflbind_type)
+    {
+        auto bound = static_cast<Dn2CppReflBind*>(target)->method;
+        if (!bound)
+            return nullptr;
+        owner = bound->declaringType;
+        token = bound->metadataToken;
+    }
+    else if (!d->identity || !dn2cpp_delegate_selected_key(d->identity,
+        target ? target->type : nullptr, owner, token))
+        return nullptr;
+    if (owner && (owner->flags & DN2CPP_TF_RUNTIME_SYNTH) != 0)
+        owner = dn2cpp_runtime_template_of(owner);
+    for (int32_t i = 0; i < g_delegate_diagnostic_count; i++)
+    {
+        const auto& entry = g_delegate_diagnostics[i];
+        if (entry.token == token && entry.owner == owner)
+            return dn2cpp_diagnostic_method(entry.diagnostic);
+    }
+    return nullptr;
+}
+
 extern const Dn2CppType dn2cpp_stacktrace_type_obj;
 DN2CPP_NATIVE_TYPE_REFLECTION(dn2cpp_stacktrace_type_reflection, dn2cpp_ownflds_stacktrace, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, nullptr, nullptr, {}, 0, DN2CPP_TA_OMITTED_PUBLIC_DEFAULT_CTOR | DN2CPP_TA_DECLARED_NONPUBLIC_CCTOR);
 static constexpr Dn2CppObjectOverrides dn2cpp_stacktrace_overrides = {
@@ -1974,6 +2048,7 @@ Dn2CppStackFrame* dn2cpp_stackframe_new(Dn2CppString* fileName, int32_t line, in
 {
     auto* f = static_cast<Dn2CppStackFrame*>(dn2cpp_alloc(sizeof(Dn2CppStackFrame)));
     f->type = &dn2cpp_stackframe_type;
+    f->diagnostic = nullptr;
     dn2cpp_gc_store_ref(&f->fileName, fileName);
     f->lineNumber = line;
     f->columnNumber = column;
@@ -1984,12 +2059,29 @@ Dn2CppStackFrame* dn2cpp_stackframe_new(Dn2CppString* fileName, int32_t line, in
 // One materialized frame of a captured trace: the rendered method text
 // and nothing else — a captured frame never carries a fileName (dn2cpp emits no
 // debug map), which is what keeps the render arms below exclusive.
-static Dn2CppStackFrame* dn2cpp_stackframe_of_text(const char* text, size_t len)
+static Dn2CppStackFrame* dn2cpp_stackframe_of_text(const char* text, size_t len,
+                                                  const Dn2CppTraceMethod* diagnostic = nullptr)
 {
     Dn2CppStackFrame* f = dn2cpp_stackframe_new(nullptr, 0, 0);
+    f->diagnostic = diagnostic;
     dn2cpp_gc_store_ref(&f->methodDesc,
         dn2cpp_string_from_utf8(text, static_cast<int32_t>(len)));
     return f;
+}
+
+Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames)
+{
+    const auto* ss = dn2cpp_shadow_tls;
+    if (g_stack_traces_supported && ss != nullptr && skipFrames >= 0 && skipFrames < ss->depth)
+    {
+        int32_t index = ss->depth - 1 - skipFrames;
+        if (index < ss->cap)
+        {
+            const auto& entry = ss->frames[index];
+            return dn2cpp_stackframe_of_text(entry.text, std::strlen(entry.text), entry.diagnostic);
+        }
+    }
+    return dn2cpp_stackframe_new(nullptr, 0, 0);
 }
 
 // One rendered frame line, without the "   at " prefix the trace adds.
@@ -2075,9 +2167,9 @@ static DN2CPP_FORCE_INLINE Dn2CppStackTrace* dn2cpp_stacktrace_shadow(
     auto* frames = count > 0 ? dn2cpp_newarr_ref_t(count, frameArrTi) : dn2cpp_array_empty_ref(frameArrTi);
     for (int32_t i = 0; i < count; ++i)
     {
-        const char* name = nameAt(skipStored + i);
+        const auto entry = nameAt(skipStored + i);
         dn2cpp_gc_store_ref(&frames->data[i],
-            reinterpret_cast<Dn2CppObject*>(dn2cpp_stackframe_of_text(name, std::strlen(name))));
+            reinterpret_cast<Dn2CppObject*>(dn2cpp_stackframe_of_text(entry.text, std::strlen(entry.text), entry.diagnostic)));
     }
     return dn2cpp_stacktrace_wrap(frames, dropped - skipDropped);
 }
@@ -2119,7 +2211,9 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
     {
         // The stamp already stores names innermost first.
         return dn2cpp_stacktrace_shadow(frameArrTi, trace->count, trace->dropped, skipFrames,
-            [trace](int32_t i) { return static_cast<const char*>(trace->entries[i]); });
+            [trace](int32_t i) { return Dn2CppShadowEntry{
+                static_cast<const char*>(trace->entries[i]),
+                static_cast<const Dn2CppTraceMethod*>(trace->entries[trace->count + i]) }; });
     }
     const int32_t skip = skipFrames < 0 ? 0 : skipFrames;
     // Kind 0: resolve each entry through the same helper the render uses, dropping

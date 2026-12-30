@@ -5369,7 +5369,7 @@ Slot interp_call(const Dn2CppInterpImage* img, uint32_t methodIdx, const Slot* a
         if (st == nullptr)
             st = dn2cpp_shadow_stack_acquire();
         if (st->depth < st->cap)
-            st->frames[st->depth] = img->frameNames[methodIdx];
+            st->frames[st->depth] = { img->frameNames[methodIdx], nullptr };
         st->depth++;
         __shadowFrame.s = st;
     }

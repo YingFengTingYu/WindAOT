@@ -2,6 +2,17 @@ namespace Dn2Cpp;
 
 internal sealed partial class CppEmitter
 {
+    // NativeAOT diagnostic identities describe a definition, never the representative
+    // generic instantiation, an ICF winner or a reflection row kept for invocation.
+    internal static string DiagnosticMethodLiteral(MethodInfo method)
+    {
+        var owner = method.DeclaringClass;
+        var module = owner.Module;
+        string assembly = module.AssemblyName + ", Version=" + module.Reader.GetAssemblyDefinition().Version;
+        string name = module.Reader.GetString(module.Reader.GetMethodDefinition(method.Handle).Name);
+        return $"{{ {CppUtf8Literal(name)}, {CppUtf8Literal(TypeDefinitionDiagnosticName(owner))}, {CppUtf8Literal(assembly)} }}";
+    }
+
     private readonly HashSet<(string Body, ClassInfo Owner, string Method)> _strippedStackNames = new();
 
     // Names the frames of `members`, whose metadata rows trimming dropped.

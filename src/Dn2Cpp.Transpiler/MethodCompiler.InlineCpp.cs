@@ -31,8 +31,7 @@ internal sealed partial class MethodCompiler
         sb.AppendLine("{");
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
-        if (_c.ShadowStackEnabled)
-            sb.AppendLine($"    Dn2CppShadowFrame __shadowFrame(\"{ShadowFrameName()}\");");
+        AppendShadowFrame(sb);
         // A parameter emitted at another type becomes a natural-typed local, an lvalue that
         // behaves like the C# parameter: pointer and byref copies address the same storage.
         // Only a referenced one is declared, since an unused local warns under -Wall.

@@ -7169,6 +7169,9 @@ internal sealed partial class Compilation
                             mrName = module.Reader.GetString(module.Reader.GetMemberReference((MemberReferenceHandle)handle).Name);
                             if (CoreIntrinsics.ScanNeedsParentTypeName(mrName))
                                 mrParent = MemberRefParentTypeName(module, (MemberReferenceHandle)handle);
+                            if (StackTraceSupported && mrName == "Create"
+                                && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Diagnostics.DiagnosticMethodInfo")
+                                NeedsDiagnosticMethods = true;
                             if (mrName == "GetCurrentMethod" && insn.OpCode == ILOpCode.Call
                                 && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Reflection.MethodBase")
                                 ReachCurrentMethod(m);
@@ -7180,6 +7183,9 @@ internal sealed partial class Compilation
                         {
                             var target = (MethodDefinitionHandle)handle;
                             var methodName = reader.GetMethodDefinition(target).Name;
+                            if (StackTraceSupported && reader.StringComparer.Equals(methodName, "Create")
+                                && MethodDefParentTypeName(module, target) == "System.Diagnostics.DiagnosticMethodInfo")
+                                NeedsDiagnosticMethods = true;
                             if (insn.OpCode == ILOpCode.Call && reader.StringComparer.Equals(methodName, "GetCurrentMethod")
                                 && MethodDefParentTypeName(module, target) == "System.Reflection.MethodBase")
                                 ReachCurrentMethod(m);
@@ -7750,6 +7756,19 @@ internal sealed partial class Compilation
                     {
                         NoteObfuscationCall(module, handle, m.Context);
                         var ctor = ResolveCallTarget(module, handle, m.Context);
+                        // The PC walk can recover a thrown exception's text, but current
+                        // captures need the live managed call chain even after C++ inlining.
+                        if (StackTraceSupported && !ShadowStackEnabled)
+                        {
+                            string? parent = handle.Kind switch
+                            {
+                                HandleKind.MemberReference => MemberRefParentTypeName(module, (MemberReferenceHandle)handle),
+                                HandleKind.MethodDefinition => MethodDefParentTypeName(module, (MethodDefinitionHandle)handle),
+                                _ => null,
+                            };
+                            if (parent is "System.Diagnostics.StackFrame" or "System.Diagnostics.StackTrace")
+                                ShadowStackEnabled = true;
+                        }
                         if (ctor is not null && RejectRecursiveImport(m, handle, ctor, insn.Offset, allocation: true))
                             return;
                         if (handle.Kind == HandleKind.MethodDefinition && ctor is not null

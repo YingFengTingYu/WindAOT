@@ -430,6 +430,7 @@ internal static class CoreIntrinsicTypeMaps
         // docs/ARCHITECTURE.md §4-B.
         "System.Diagnostics.StackTrace",
         "System.Diagnostics.StackFrame",
+        "System.Diagnostics.DiagnosticMethodInfo",
         // The lookup half is served from the assembly's carried `<BaseName>.resources`
         // blob by runtime/core/intrinsics/dn2cpp_system_resources.cpp. Intrinsic because
         // the real body cannot run here rather than because it is large:
@@ -913,6 +914,7 @@ internal static class CoreIntrinsicTypeMaps
         // Object.ToString on one held as `object` reports the honest text too.
         ["System.Diagnostics.StackTrace"] = "Dn2CppStackTrace*",
         ["System.Diagnostics.StackFrame"] = "Dn2CppStackFrame*",
+        ["System.Diagnostics.DiagnosticMethodInfo"] = "Dn2CppDiagnosticMethodInfo*",
         // ResourceManager lowers to (base name, assembly handle); the lookup reads the
         // assembly's carried .resources blob. See s_intrinsicTypes for why the real
         // body cannot be transpiled at all.

@@ -2838,12 +2838,8 @@ internal sealed partial class MethodCompiler
     /// unmapped one throws loudly (no silent carve-out); the ctors are in
     /// <see cref="EmitStackDiagnosticNewobj"/>.
     ///
-    /// The current-stack ctors materialize the live shadow stack's frame names under
-    /// <c>--shadow-stack</c> (zero frames flag-off — there is no CLR stack walker in a
-    /// native binary), and StackTrace(Exception) reuses the trace stamped at throw in
-    /// every build. The degradation doctrine — a zero-frame trace names itself rather
-    /// than answering "", the frame format is declared-divergent — is stated in
-    /// docs/ARCHITECTURE.md §4-B; this table implements it.
+    /// Reachable current-stack constructors request live shadow frames when supported.
+    /// StackTrace(Exception) reuses the capture stamped by the throw path.
     ///
     /// Not covered here, deliberately: Exception.StackTrace renders the trace stamped at
     /// throw and stays null for an UNTHROWN exception — EXACT. Environment.StackTrace
@@ -2855,6 +2851,24 @@ internal sealed partial class MethodCompiler
         var ps = sig.ParameterTypes;
         switch (declType, name)
         {
+            // Diagnostic names are independent of reflection retention. In particular,
+            // Create(Delegate) must not root Delegate.Method or its invoker.
+            case ("System.Diagnostics.DiagnosticMethodInfo", "Create") when ps.Length == 1:
+            {
+                bool frame = IsStackFrameParam(ps[0]);
+                string value = Cast(Pop(), frame ? "Dn2CppStackFrame*" : "Dn2CppDelegate*");
+                string source = frame ? "frame" : "delegate";
+                Push(StackKind.Ref, "Dn2CppDiagnosticMethodInfo*", $"dn2cpp_diagnostic_from_{source}({value})");
+                return true;
+            }
+            case ("System.Diagnostics.DiagnosticMethodInfo", "get_Name" or "get_DeclaringTypeName" or "get_DeclaringAssemblyName")
+                when ps.Length == 0:
+            {
+                string info = Cast(Pop(), "Dn2CppDiagnosticMethodInfo*");
+                string field = name switch { "get_Name" => "name", "get_DeclaringTypeName" => "declaring", _ => "assembly" };
+                Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_null_check({info})->{field}");
+                return true;
+            }
             // ---- System.Diagnostics.StackTrace ----
             case ("System.Diagnostics.StackTrace", "get_IsSupported") when ps.Length == 0:
             {
@@ -2919,20 +2933,9 @@ internal sealed partial class MethodCompiler
             // on every degraded trace, so a null frame reports exactly what a degraded
             // frame would. See runtime/core/dn2cpp.h.
             //
-            // GetMethod() stays null even for a frame materialized from a shadow-stack /
-            // exception capture: a captured frame is a baked RENDERED STRING, and minting
-            // a MethodBase from it would need a name→method-row lookup that lies three
-            // ways:
-            //   1. a canonical shared body's frame names its REPRESENTATIVE instantiation
-            //      — the minted MethodBase could describe a method that never executed;
-            //   2. the string carries no signature — overloads are ambiguous, and any
-            //      pick is a plausible wrong answer;
-            //   3. under reflection trimming the method tables are stripped, and the
-            //      honesty rule there (a stripped type must throw, not answer empty)
-            //      would turn every trace-formatting logger into a thrower.
-            // On the CLR this never returns null, so callers do not check — which is why
-            // the null must behave like the degraded frame's answer rather than trap; the
-            // name itself stays reachable through ToString().
+            // DiagnosticMethodInfo describes a definition without a signature,
+            // closed generic arguments or an invoker. GetMethod cannot manufacture a
+            // MethodBase from that projection or a rendered string.
             case ("System.Diagnostics.StackFrame", "GetMethod") when ps.Length == 0:
             {
                 Pop(); // receiver: deliberately unread — see above

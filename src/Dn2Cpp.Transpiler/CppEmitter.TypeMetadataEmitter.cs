@@ -2346,6 +2346,7 @@ internal sealed partial class CppEmitter
             _sb.AppendLine();
             EmitOpaqueObjectVirtualInheritance();
             EmitDelegateIdentities();
+            EmitDelegateDiagnostics();
             EmitDelegateCloneBinding();
             EmitGvmRowDispatch();
             EmitVirtualMethodTargets();
@@ -2864,6 +2865,35 @@ internal sealed partial class CppEmitter
         /// method rows spell their declaring type and generic arguments so the runtime can
         /// match a row by pointer identity. An owner with no defined type-info has no rows
         /// either, and answers through a null declaring type.</summary>
+        // Reuse the selected implementation key, including explicit interface
+        // methods. Never retain a MethodInfo just to discover a delegate's name.
+        private readonly Dictionary<(ClassInfo, int), MethodInfo> _delegateDiagnostics = new();
+
+        private void NoteDelegateDiagnostic(MethodInfo method)
+        {
+            if (!_c.NeedsDiagnosticMethods || method.Handle.IsNil || method.DeclaringClass.Handle.IsNil)
+                return;
+            _delegateDiagnostics.TryAdd((method.DeclaringClass, DelegateIdentityToken(method)), method);
+        }
+
+        private void EmitDelegateDiagnostics()
+        {
+            if (_delegateDiagnostics.Count == 0)
+                return;
+            foreach (var ((owner, token), method) in _delegateDiagnostics
+                .OrderBy(pair => pair.Key.Item1.CppTypeInfoName, StringComparer.Ordinal).ThenBy(pair => pair.Key.Item2))
+            {
+                if (!_e.TypeInfoSymbolDefined(owner.CppTypeInfoName))
+                    continue;
+                if (_e._delegateDiagnosticCount++ == 0)
+                    _sb.AppendLine("static const Dn2CppDelegateDiagnostic delegate_diagnostics[] = {");
+                string ownerExpr = _e.TypeInfoRef(owner, "diagnostic method owner");
+                _sb.AppendLine($"    {{ {ownerExpr}, {token}, {DiagnosticMethodLiteral(method)} }},");
+            }
+            if (_e._delegateDiagnosticCount > 0)
+                _sb.AppendLine("};");
+        }
+
         private void EmitDelegateIdentities()
         {
             var identities = _c.FreezeDelegateIdentities();
@@ -2883,6 +2913,7 @@ internal sealed partial class CppEmitter
             int detailIndex = 0;
             foreach (var (sym, m, isVirtual) in identities)
             {
+                NoteDelegateDiagnostic(m);
                 var owner = m.DeclaringClass;
                 string ownerExpr = _e.TypeInfoSymbolDefined(owner.CppTypeInfoName)
                     ? _e.TypeInfoRef(owner, "delegate method identity's declaring type")
@@ -3030,6 +3061,9 @@ internal sealed partial class CppEmitter
                             targets.Add((null, arrayTarget, true));
                     }
                     selectedTargetCount = EmitDelegateTargets(targets, sym + "_selected_targets");
+                    if (_c.NeedsDiagnosticMethods)
+                        foreach (var (_, target, _) in targets)
+                            NoteDelegateDiagnostic(target);
                     if (selectedTargetCount > 0)
                         selectedTargetsExpr = sym + "_selected_targets";
                 }
@@ -4872,6 +4906,8 @@ internal sealed partial class CppEmitter
                 // compiled call site to run the initializer the entry triggers.
                 string initializer = !symbolic && invoker != "nullptr" && _e.InitializerGuard(m, bodyRow) is { } ensure
                     ? "&" + ensure : "nullptr";
+                if (_c.NeedsReflectionDelegateBind && !symbolic && invoker != "nullptr")
+                    NoteDelegateDiagnostic(m);
                 // The null-receiver run modes and a template level's
                 // DN2CPP_MTHA_NULLLOOKUP_* masks: only a CreateDelegate binding called
                 // with a null receiver (closed over null, or open over a non-virtual row)
