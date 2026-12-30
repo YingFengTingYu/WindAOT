@@ -116,9 +116,13 @@ internal sealed partial class RuntimePack
         var files = names.Order(StringComparer.Ordinal).ToArray();
         var capabilities = new List<string> { profile.Libc };
         if (files.Length == 0) return capabilities.ToArray();
-        if (profile.System == TargetSystem.Android && !profile.UsesPrivateAndroidPack &&
-            files.SequenceEqual(["libSystem.Globalization.Native.so", "libSystem.Native.so"]))
-            return [profile.Libc, "globalization", "system"];
+        if (profile.System == TargetSystem.Android && !profile.UsesPrivateAndroidPack)
+        {
+            string[] basic = ["libSystem.Globalization.Native.so", "libSystem.Native.so"];
+            if (files.SequenceEqual(basic)) return [profile.Libc, "globalization", "system"];
+            if (files.SequenceEqual([.. basic, AndroidPackPal.CryptoJar, AndroidPackPal.CryptoLibrary]))
+                return [profile.Libc, "globalization", "system", "android-crypto"];
+        }
         if (profile.System != TargetSystem.Linux)
             throw new InvalidDataException($"Unsupported external PAL for {profile.ImplementationIdentifier}.");
         foreach (string file in files)

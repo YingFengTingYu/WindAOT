@@ -2,6 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
+@CRYPTO_DEPENDENCY@
+
 // AGP invokes Ninja directly, so the usual cmake --build job limit needs a Ninja pool.
 def nativeJobs = providers.environmentVariable('CMAKE_BUILD_PARALLEL_LEVEL').orNull
 def releaseSymbols = providers.gradleProperty('windaotSymbols').getOrElse('strip')
@@ -26,6 +28,7 @@ android {
             @JNI_PACKAGING@
             keepDebugSymbols.add('**/libwindaot_app.so')
             keepDebugSymbols.add('**/libSystem.Globalization.Native.so')
+            keepDebugSymbols.add('**/libSystem.Security.Cryptography.Native.Android.so')
         }
     }
 

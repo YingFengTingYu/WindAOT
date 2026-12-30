@@ -61,6 +61,7 @@ public final class WindowActivity extends MainActivity implements SurfaceHolder.
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        @CRYPTO_LOAD@
         System.loadLibrary("windaot_app");
         token = attachWindow(state != null);
         if (token <= 0) throw new IllegalStateException("Could not bind the Android window");

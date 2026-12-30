@@ -7,7 +7,7 @@ namespace WindAOT;
 // The managed callback chooses the original layout ID at run time.
 internal static class AndroidActivityHost
 {
-    internal static void Write(AndroidActivityInput input, string templateRoot, string projectRoot)
+    internal static void Write(AndroidActivityInput input, string templateRoot, string projectRoot, string cryptoLoad)
     {
         CheckPath(projectRoot);
         var main = Folder(Folder(Folder(projectRoot, "app"), "src"), "main");
@@ -76,7 +76,8 @@ internal static class AndroidActivityHost
         foreach (var (id, name) in input.Layouts.OrderBy(p => p.Key))
             cases.Append($"            case 0x{id:x8}: activity.setContentView(R.layout.{name}); return;\n");
         WriteJava(java, "org.windaot.host", "ActivityBridge",
-            Template("ActivityBridge.java").Replace("@LAYOUT_CASES@", cases.ToString().TrimEnd()));
+            Template("ActivityBridge.java").Replace("@CRYPTO_LOAD@", cryptoLoad)
+                .Replace("@LAYOUT_CASES@", cases.ToString().TrimEnd()));
     }
 
     private static void WriteJava(string root, string package, string name, string source)

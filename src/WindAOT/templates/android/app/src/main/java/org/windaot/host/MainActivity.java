@@ -67,6 +67,7 @@ public class MainActivity extends Activity {
         try {
             File root = new File(app.getFilesDir().getCanonicalFile(), "windaot");
             copyAssets(app.getAssets(), "windaot", root, root, new byte[32768]);
+            @CRYPTO_LOAD@
             System.loadLibrary("windaot_app");
             setPhase(R.string.running, 0);
             int result = nativeMain(root.getPath(), readArguments(app));

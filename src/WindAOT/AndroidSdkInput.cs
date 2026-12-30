@@ -174,6 +174,15 @@ internal sealed class AndroidSdkInput
             VerifyLinkInputs(input.Archives, ".a");
             Require(input.Archives.Contains(prefix + "lib" + CryptoPal + ".a") &&
                 input.Archives.Contains(prefix + "libnaot-android.release-static-release.a"), "missing SDK native archive");
+            string cryptoArchive = "lib" + CryptoPal + ".a";
+            string[] cryptoJars = Strings(data, "jars").Where(p => Path.GetFileName(p) == AndroidPackPal.CryptoJar).ToArray();
+            Require(string.Equals(input._files[prefix + cryptoArchive], RuntimeBaseline.Package("nativeaot." + input.Rid)
+                .GetProperty("native").GetProperty(cryptoArchive).GetString(), StringComparison.OrdinalIgnoreCase),
+                "cryptography archive does not match the locked Android NativeAOT host");
+            Require(cryptoJars is [var cryptoJar] && input._files.TryGetValue(cryptoJar, out string? jarHash) &&
+                string.Equals(jarHash, RuntimeBaseline.Package(input.Rid).GetProperty("native")
+                    .GetProperty(AndroidPackPal.CryptoJar).GetString(), StringComparison.OrdinalIgnoreCase),
+                "cryptography Java classes do not match the locked Android host");
             // Older captures could include a previous publish's main ELF
             // in FrameworkNativeLibrary. It cannot coexist with our output.
             var libraryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { $"lib{module}.so" };

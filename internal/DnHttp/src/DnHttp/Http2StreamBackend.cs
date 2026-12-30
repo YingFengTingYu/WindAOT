@@ -41,19 +41,30 @@ internal static class Http2StreamBackend
     // bodyless modes still pass an array. The native side reads neither.
     private static readonly byte[] s_noBody = new byte[1];
 
-    private static void CheckStreamCallbacks(SocketsHttpHandler handler)
+    private static void CheckTransportPolicy(SocketsHttpHandler handler)
     {
         // A custom stream can target a different endpoint entirely. Never
         // silently open a connection to the URI's host in its place.
         if (handler.ConnectCallback is not null || handler.PlaintextStreamFilter is not null)
             throw new PlatformNotSupportedException("Managed stream callbacks require the framework HTTP transport.");
+        // curl owns TLS for this transport, including redirects. Never
+        // silently discard a requested SslStream policy or callback.
+        var ssl = handler.SslOptions;
+        if (ssl.RemoteCertificateValidationCallback != null || ssl.LocalCertificateSelectionCallback != null ||
+            ssl.CertificateChainPolicy != null || ssl.ClientCertificateContext != null || ssl.ClientCertificates?.Count > 0 ||
+            ssl.CertificateRevocationCheckMode != System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck ||
+            ssl.EncryptionPolicy != System.Net.Security.EncryptionPolicy.RequireEncryption ||
+            ssl.EnabledSslProtocols != System.Security.Authentication.SslProtocols.None || ssl.CipherSuitesPolicy != null ||
+            ssl.ApplicationProtocols?.Count > 0 || !string.IsNullOrEmpty(ssl.TargetHost) ||
+            !ssl.AllowTlsResume || !ssl.AllowRenegotiation || !ssl.AllowRsaPssPadding || !ssl.AllowRsaPkcs1Padding)
+            throw new PlatformNotSupportedException("Custom TLS policies require the framework HTTP transport.");
     }
 
     internal static async Task<HttpResponseMessage> SendAsync(
         SocketsHttpHandler handler, HttpRequestMessage req, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        CheckStreamCallbacks(handler);
+        CheckTransportPolicy(handler);
 
         int mode = ClassifyBody(req);
         string[] lines = HeaderLines(req);
@@ -110,7 +121,7 @@ internal static class Http2StreamBackend
         SocketsHttpHandler handler, HttpRequestMessage req, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        CheckStreamCallbacks(handler);
+        CheckTransportPolicy(handler);
 
         int mode = ClassifyBody(req);
         string[] lines = HeaderLines(req);

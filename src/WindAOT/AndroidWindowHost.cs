@@ -75,7 +75,7 @@ internal static class AndroidWindowHost
             throw new ArgumentException("Use --android-permission android.permission.NAME with uppercase ASCII letters, digits or underscores.");
     }
 
-    internal static void Write(List<string> permissions, string templates, string stage)
+    internal static void Write(List<string> permissions, string templates, string stage, string cryptoLoad)
     {
         string main = Path.Combine(stage, "app", "src", "main");
         string path = Path.Combine(main, "AndroidManifest.xml");
@@ -94,6 +94,6 @@ internal static class AndroidWindowHost
         string java = File.ReadAllText(Path.Combine(templates, "window", "WindowActivity.java"));
         string values = string.Join(", ", permissions.Select(p => "\"" + p + "\""));
         File.WriteAllText(Path.Combine(main, "java", "org", "windaot", "host", "WindowActivity.java"),
-            java.Replace("@WINDOW_PERMISSIONS@", values));
+            java.Replace("@CRYPTO_LOAD@", cryptoLoad).Replace("@WINDOW_PERMISSIONS@", values));
     }
 }

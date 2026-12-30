@@ -45,7 +45,10 @@ dependencies {
 `packaging.jniLibs.keepDebugSymbols.add('**/lib@APP_NAME@.so')`。
 应用开发者负责最终 APK 的签名。
 
-应用自行提供入口、权限和生命周期管理，并选择 AAR 包含的 ABI。加载
+应用自行提供入口、权限和生命周期管理，并选择 AAR 包含的 ABI。若包含
+`libSystem.Security.Cryptography.Native.Android.so`，请保留对应的 Java 类，
+并在加载应用库前由 Java 调用
+`System.loadLibrary("System.Security.Cryptography.Native.Android")`。加载
 `lib@APP_NAME@.so` 后，先调用 `int32_t windaot_runtime_init(void)`。返回 0 后
 才可调用托管代码通过 `UnmanagedCallersOnly(EntryPoint = "...")` 导出的 C 函数。
 初始化可以重复调用。请在整个进程期间保留库引用。

@@ -1,10 +1,14 @@
 # Portable TLS / crypto experiment (Linux x64)
 
+This is a historical Linux experiment log. For current managed X509Chain,
+SslStream, platform coverage and opt-in policy, see [managed TLS](MANAGED-TLS.md)
+and the [integration tests](../evaluation/PortableTLS/Managed/README.md).
+
 The Linux crypto backends are experimental and opt-in. `AUTO` remains the
 default. The integrated checkpoint through `7e01b3cc` covers selected
 cryptography operations, certificate inspection and the curl/Mbed TLS
-HttpClient transport. The Portable provider still lacks managed X509Chain
-trust processing and direct SslStream. The native chain and streaming prototypes through `d3fb21f5` remain
+HttpClient transport. That checkpoint did not include managed X509Chain
+trust processing or direct SslStream. The native chain and streaming prototypes through `d3fb21f5` remain
 under evaluation. The [chain](../evaluation/PortableTLS/Chain/provider-chain-contract.md),
 [client](../evaluation/PortableTLS/TLS/tls-contract.md), [server](../evaluation/PortableTLS/TLS/tls-server-contract.md)
 and [wire](../evaluation/PortableTLS/TLS/tls-wire-contract.md) tests are independent
@@ -339,9 +343,9 @@ foreign status codes as OpenSSL errors.
 
 [Managed provider selection](../src/WindAOT.IL/Targets/CryptoProvider.cs)
 routes chain construction and streaming authentication independently.
-The verified framework methods `ChainPal.BuildChain`, `ChainPal.FlushStores`
-and `SslStream.ProcessAuthenticationAsync` throw `PlatformNotSupportedException`
-for PORTABLE and DISABLED until their respective contracts are implemented.
+Portable primitives alone and explicit DISABLED reject managed chain building
+and TLS authentication. Selecting `--tls-provider mbedtls` uses the runtime
+PAL through a verified managed overlay with explicit policy checks.
 Upstream OpenSSL dispatch still reaches the genuine version mapping.
 See the [static checks](../evaluation/RuntimePacks/check_crypto.py) and
 [native negative probe](../evaluation/BclPalPolicy/Program.cs). Each provider must own its

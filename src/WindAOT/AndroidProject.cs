@@ -153,6 +153,14 @@ internal sealed class AndroidProject
         }
         string assets = (library == null ? "app" : "library") + "/src/main/assets/windaot";
         string abis = string.Join(',', Profiles.Select(p => p.Abi));
+        string[] jars = Profiles.Select(p => Path.Combine(stage, "native", p.Abi!, "pal", AndroidPackPal.CryptoJar))
+            .Where(File.Exists).ToArray();
+        if (jars.Length != 0 && (jars.Length != inputs.Length ||
+            jars.Select(f => AndroidPackPal.JavaIdentity(File.ReadAllBytes(f))).Distinct(StringComparer.Ordinal).Count() != 1))
+            throw new InvalidDataException("All Android ABIs must supply the same cryptography Java classes.");
+        string cryptoLoad = jars.Length == 0 ? "" : "System.loadLibrary(\"System.Security.Cryptography.Native.Android\");";
+        string cryptoDependency = jars.Length == 0 ? "" :
+            $"dependencies {{ implementation files('../native/{Profiles[0].Abi}/pal/{AndroidPackPal.CryptoJar}') }}";
         string entryTemplate = options.Activity == null ? "entry-console.md" : "entry-activity.md";
         string instructions = library == null ? File.ReadAllText(Path.Combine(root, entryTemplate)).TrimEnd() : "";
         if (options.AndroidWindow)
@@ -164,6 +172,8 @@ internal sealed class AndroidProject
             string destination = Path.Combine(stage, relative);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             string contents = File.ReadAllText(path)
+                .Replace("@CRYPTO_LOAD@", cryptoLoad)
+                .Replace("@CRYPTO_DEPENDENCY@", cryptoDependency)
                 .Replace("@HOST_INSTRUCTIONS@", instructions)
                 .Replace("@LEGACY_MODULE@", library == null ? "app" : "library")
                 .Replace("@VERSION_CONFIG@", options.Activity == null ? "versionCode = 1\n        versionName = '1.0'" : "// Supplied by the SDK manifest.")
@@ -179,9 +189,9 @@ internal sealed class AndroidProject
             text.Write(contents);
         }
         if (options.Activity != null)
-            AndroidActivityHost.Write(options.Activity, root, stage);
+            AndroidActivityHost.Write(options.Activity, root, stage, cryptoLoad);
         else if (options.AndroidWindow)
-            AndroidWindowHost.Write(options.AndroidPermissions, root, stage);
+            AndroidWindowHost.Write(options.AndroidPermissions, root, stage, cryptoLoad);
         // A raw JSON resource keeps user strings out of Java and Gradle source.
         // The resource is shared by every ABI and cannot be changed by an Intent.
         if (options.AndroidArguments.Count != 0)

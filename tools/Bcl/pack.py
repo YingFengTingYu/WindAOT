@@ -18,6 +18,8 @@ PREFIX = "microsoft.netcore.app.runtime."
 CORE = "System.Private.CoreLib.dll"
 NOTICES = ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")
 ANDROID = ("libSystem.Native.so", "libSystem.Globalization.Native.so")
+ANDROID_CRYPTO = ("libSystem.Security.Cryptography.Native.Android.so",
+                  "libSystem.Security.Cryptography.Native.Android.jar")
 LINUX = ("libSystem.Native.a", "libSystem.Globalization.Native.a",
          "libSystem.Security.Cryptography.Native.OpenSsl.a")
 SOURCES = {"win": "win-x64", "linux": "linux-x64", "android": "android-arm64"}
@@ -118,6 +120,10 @@ def payload(nupkg, lock, suffix):
         require((CORE in libraries) != aot and len(libraries) == (180 if aot else 181),
                 f"Unexpected library inventory: {suffix}")
         pal = ANDROID if rid.startswith("android-") else ()
+        if pal:
+            # The XA host uses the NativeAOT archive. Standalone exports load
+            # the CoreCLR shared library only after its Java classes are present.
+            pal += ("libSystem.Security.Cryptography.Native.Android.a",) if aot else ANDROID_CRYPTO
         if rid.startswith("linux-"):
             # OPENSSL is a separately deployed, lazy PAL. Pin it to the CoreCLR
             # runtime package. AUTO archives come from the NativeAOT package.

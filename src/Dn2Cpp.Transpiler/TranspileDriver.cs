@@ -145,6 +145,15 @@ public static class TranspileDriver
             File.Delete(path);
     }
 
+    private static void WriteAndroidCryptoImports(Compilation compilation, string outDir, TranspileOptions options)
+    {
+        if (options.VerifiedFramework?.Platform != "android") return;
+        var imports = compilation.AndroidCryptoImports.Order(StringComparer.Ordinal).ToArray();
+        if (imports.Any(name => name.Length == 0 || !name.All(c => c == '_' || char.IsAsciiLetterOrDigit(c))))
+            throw new InvalidDataException("Invalid Android cryptography PAL symbol.");
+        File.WriteAllLines(Path.Combine(outDir, "android-crypto-imports.txt"), imports);
+    }
+
     private static int Run(TranspileOptions options, out string? runtimePackVersion)
     {
         runtimePackVersion = null;
@@ -235,8 +244,10 @@ public static class TranspileDriver
                     Path.GetFileName(p).Equals("Dn2Cpp.Runtime.dll", StringComparison.OrdinalIgnoreCase)))
                 paths.Add(runtimeShim);
             options = options with { DefaultRefDir = AppContext.BaseDirectory };
+            using var security = SecurityOverlay.Prepare(options.VerifiedFramework, paths);
             Timing.Mark("setup");
             var loadSet = AssemblyLoadSet.Resolve(paths, options, allowHostCoreLib: options.TargetFrameworkPaths == null);
+            security?.Apply(loadSet);
             if ((!measure || options.AutoRef) && options.IsaSurfaceDump is null && loadSet.CoreLibPath is null)
             {
                 Console.Error.WriteLine("error: AOT transpilation requires System.Private.CoreLib. "
@@ -290,6 +301,7 @@ public static class TranspileDriver
                 MeasureReport.Write(result, outDir);
                 if (options.VerifiedFramework?.Platform == "linux")
                     WriteLinuxPalImports(compilation, outDir, true);
+                WriteAndroidCryptoImports(compilation, outDir, options);
                 File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
                     string.Concat(compilation.DependencyCounts().Select(row =>
                         $"{row.Name}\t{row.Count}{Environment.NewLine}").ToArray()));
@@ -436,6 +448,7 @@ public static class TranspileDriver
             // Preserve only their direct imports so the native build can select
             // the matching target implementation without scanning generated C++.
             WriteLinuxPalImports(compilation, outDir, options.VerifiedFramework?.Platform == "linux");
+            WriteAndroidCryptoImports(compilation, outDir, options);
             ReportReflectionDiagnostics(compilation, outDir, options.Verbose);
             Timing.Mark("write-files");
             // Second census, so the pair brackets emission: whatever grew between

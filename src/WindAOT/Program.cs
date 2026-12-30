@@ -82,7 +82,7 @@ internal static class Program
                 FeatureSwitches = options.FeatureSwitches,
                 TargetOS = options.Platform,
                 TargetFrameworkPaths = framework.Assemblies,
-                VerifiedFramework = framework.Selection(options.Profile, options.Crypto),
+                VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider),
                 DirectPInvokes = options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : null,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
@@ -114,6 +114,8 @@ internal static class Program
             inputs.Verify();
             if (options.Profile.System == TargetSystem.Linux && framework.Bundled)
                 LinuxPalRequirements.Validate(work, framework, options);
+            if (options.Profile.System == TargetSystem.Android && framework.Origin != "legacy")
+                framework.ValidateAndroidCrypto(work, options.Profile);
             if (options.Check)
             {
                 var report = File.ReadLines(Path.Combine(work, "s0-measure.tsv"))

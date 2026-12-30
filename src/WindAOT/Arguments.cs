@@ -25,6 +25,8 @@ internal sealed class Arguments
     private bool PortableHttp { get; set; }
     internal CryptoProvider Crypto { get; private set; }
     internal string CryptoBackend => Crypto.NativeBackend();
+    internal string? TlsProvider { get; private set; }
+    internal ManagedCryptoRoute Tls => Crypto.TlsRoute(Platform, TlsProvider);
 
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
@@ -92,7 +94,8 @@ internal sealed class Arguments
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
-        --crypto-backend <mode>           Linux experimental: auto, openssl, portable (mbedtls), disabled.
+        --crypto-backend <mode>           auto/system, or Linux openssl, portable (mbedtls), disabled.
+        --tls-provider <mode>             X509Chain and SslStream PAL: system, openssl, mbedtls or disabled.
 
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --closure                         Trace reachability and identities in the report or generated/closure.
@@ -142,6 +145,10 @@ internal sealed class Arguments
                 case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
                 case "--portable-http": result.PortableHttp = true; break;
+                case "--tls-provider":
+                    if (result.TlsProvider != null) throw new ArgumentException("Duplicate --tls-provider.");
+                    result.TlsProvider = Next();
+                    break;
                 case "--crypto-backend":
                     if (cryptoSpecified) throw new ArgumentException("Duplicate --crypto-backend.");
                     cryptoSpecified = true;
@@ -376,8 +383,7 @@ internal sealed class Arguments
         if (!result.InvariantGlobalization && (result.Android?.UsesPrivatePacks ?? result.Profile.UsesPrivateAndroidPack))
             throw new NotSupportedException("Experimental Android riscv64 has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
-        if (result.CryptoBackend != "AUTO" && result.Profile.System != TargetSystem.Linux)
-            throw new ArgumentException("Explicit --crypto-backend is currently Linux only.");
+        _ = result.Tls;
         return result;
     }
 }

@@ -4,13 +4,13 @@ namespace Dn2Cpp;
 // certificate parsing or curl transport grants neither of these operations.
 internal enum CryptoProvider { Platform, OpenSsl, MbedTls, Disabled }
 internal enum ManagedCryptoOperation { CertificateChain, StreamTls }
-internal enum ManagedCryptoRoute { Framework, OpenSsl, Unavailable }
+internal enum ManagedCryptoRoute { Framework, OpenSsl, MbedTls, Unavailable, Disabled }
 
 internal static class CryptoPolicy
 {
     internal static CryptoProvider Parse(string option) => option.ToLowerInvariant() switch
     {
-        "auto" => CryptoProvider.Platform,
+        "auto" or "system" => CryptoProvider.Platform,
         "openssl" => CryptoProvider.OpenSsl,
         "portable" or "mbedtls" => CryptoProvider.MbedTls,
         "disabled" => CryptoProvider.Disabled,
@@ -26,13 +26,33 @@ internal static class CryptoPolicy
         _ => throw new ArgumentOutOfRangeException(nameof(provider))
     };
 
-    internal static ManagedCryptoRoute Route(this CryptoProvider provider, ManagedCryptoOperation operation) =>
-        (provider, operation) switch
+    // Primitive/key storage and the chain/stream PAL have different platform
+    // boundaries. In particular, Windows key handles must stay in the system PAL.
+    internal static ManagedCryptoRoute TlsRoute(this CryptoProvider provider, string platform, string? choice)
+    {
+        if (platform != "linux" && provider != CryptoProvider.Platform)
+            throw new ArgumentException("--crypto-backend selects an alternate primitive provider only for a Linux target. Use --tls-provider for X509Chain and SslStream.");
+        return (provider, choice?.ToLowerInvariant()) switch
         {
-            (CryptoProvider.Platform, _) => ManagedCryptoRoute.Framework,
-            (CryptoProvider.OpenSsl, ManagedCryptoOperation.CertificateChain or ManagedCryptoOperation.StreamTls) =>
-                ManagedCryptoRoute.OpenSsl,
-            // A future provider must opt in separately for each managed contract.
-            _ => ManagedCryptoRoute.Unavailable
+            (_, "disabled") or (CryptoProvider.Disabled, null) => ManagedCryptoRoute.Disabled,
+            (CryptoProvider.Platform, null or "system") => ManagedCryptoRoute.Framework,
+            (CryptoProvider.OpenSsl, null or "openssl") => ManagedCryptoRoute.OpenSsl,
+            (CryptoProvider.Platform, "mbedtls") when platform is "windows" or "android" => ManagedCryptoRoute.MbedTls,
+            (CryptoProvider.MbedTls, "mbedtls") => ManagedCryptoRoute.MbedTls,
+            // Existing portable primitive builds did not opt into a managed TLS PAL.
+            (CryptoProvider.MbedTls, null) => ManagedCryptoRoute.Unavailable,
+            _ => throw new ArgumentException($"Unsupported --tls-provider '{choice}' for {platform} with --crypto-backend {provider.NativeBackend()}. " +
+                "On Linux choose --crypto-backend openssl or portable for the corresponding TLS provider.")
         };
+    }
+
+    internal static string NativeTls(this ManagedCryptoRoute route) => route switch
+    {
+        ManagedCryptoRoute.Framework => "SYSTEM",
+        ManagedCryptoRoute.OpenSsl => "OPENSSL",
+        ManagedCryptoRoute.MbedTls => "MBEDTLS",
+        ManagedCryptoRoute.Unavailable => "UNAVAILABLE",
+        ManagedCryptoRoute.Disabled => "DISABLED",
+        _ => throw new ArgumentOutOfRangeException(nameof(route))
+    };
 }

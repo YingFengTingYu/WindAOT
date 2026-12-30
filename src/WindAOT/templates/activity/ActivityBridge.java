@@ -6,6 +6,7 @@ import android.os.Bundle;
 
 public final class ActivityBridge {
     static {
+        @CRYPTO_LOAD@
         System.loadLibrary("windaot_app");
         start();
     }

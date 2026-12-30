@@ -1,8 +1,8 @@
 using System.Net.Security;
 using System.Security.Cryptography.X509Certificates;
 
-// Exercise the public BCL through real managed entry points. The portable
-// provider can parse a certificate but has no production chain or TLS engine.
+// Exercise the fail-closed primitive-only configuration through public BCL
+// entry points. A TLS provider has not been selected for this image.
 if (ChainPal.BuildChain() != 42)
     throw new InvalidOperationException("Application type mistaken for a framework PAL.");
 

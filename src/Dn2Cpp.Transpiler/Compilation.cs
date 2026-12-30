@@ -601,7 +601,7 @@ internal sealed partial class Compilation
         if (options.UseFrameworkHttp && !SupportsSocketPal)
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");
         _useFrameworkHttp = options.UseFrameworkHttp;
-        _cryptoProvider = options.VerifiedFramework?.Crypto ?? CryptoProvider.Platform;
+        _tlsRoute = options.VerifiedFramework?.Tls ?? ManagedCryptoRoute.Framework;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
         ConfigureTypeMappings(assemblyPaths, options);
@@ -1789,6 +1789,9 @@ internal sealed partial class Compilation
     /// delegate or function pointer over an import that was already called, or the
     /// reverse, does not run the resolver again.</summary>
     public HashSet<string> LazyPInvokeCaches { get; } = new(StringComparer.Ordinal);
+    // The Android SDK binds this PAL directly. Normal hosts load the same
+    // API through JNI and lazy P/Invoke. Both need the export inventory.
+    internal HashSet<string> AndroidCryptoImports { get; } = new(StringComparer.Ordinal);
 
     public string NoteLazyPInvokeCall(MethodInfo method)
     {
@@ -1797,7 +1800,11 @@ internal sealed partial class Compilation
         return name;
     }
 
-    internal void ResetLazyPInvokeCallsForEmission() => LazyPInvokeCaches.Clear();
+    internal void ResetLazyPInvokeCallsForEmission()
+    {
+        LazyPInvokeCaches.Clear();
+        AndroidCryptoImports.Clear();
+    }
 
     /// <summary>Managed implementations of native P/Invoke entry points, keyed by the
     /// <c>[DllImport]</c> (module, entry point) they replace: static methods carrying
@@ -7297,7 +7304,7 @@ internal sealed partial class Compilation
             // are exported by the always-linked libSystem, and `-lproc` would at best find
             // the SDK's libproc.tbd re-export. Nothing to link, so no token.
             "" or "c" or "system" or "__internal" or "system.native" or "proc"
-                or "system.io.compression.native" or "dn2cpp_http"
+                or "system.io.compression.native" or "dn2cpp_http" or "dn2cpp_security"
                 or "system.security.cryptography.native.apple"
                 // CMake selects a single CryptoNative_* provider for Linux.
                 // Use the portable digest subset unless the direct imports
@@ -7352,6 +7359,8 @@ internal sealed partial class Compilation
         // above still wins, as it does for any other platform import.
         if (UseWindowsDateData && assembly == "System.Private.CoreLib" && pinv.ModuleName == "kernel32.dll"
             && (pinv.RawEntryPoint == "LCIDToLocaleName" || CoreIntrinsics.CalendarImports.Contains(pinv.RawEntryPoint))) return false;
+        if (pinv.ModuleName == "dn2cpp_security")
+            return _tlsRoute == ManagedCryptoRoute.MbedTls && assembly == "DnSecurity";
         bool framework = IsFrameworkAssemblyName(assembly)
             || assembly is "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp";
         return framework && (IsRuntimeProvidedPInvokeModule(pinv.ModuleName)
@@ -7724,7 +7733,7 @@ internal sealed partial class Compilation
     /// Everything else on an intrinsic type keeps the cut.</summary>
     private readonly HashSet<MethodInfo> _intrinsicTypeTranspiled = new();
 
-    private readonly CryptoProvider _cryptoProvider;
+    private readonly ManagedCryptoRoute _tlsRoute;
 
     // Keep the public BCL entry points, including their argument validation. Stop
     // at the verified framework's dispatch boundary before the OpenSSL-specific
@@ -7732,19 +7741,27 @@ internal sealed partial class Compilation
     // streaming or chain implementation from a working cipher or HTTP transport.
     internal ManagedCryptoOperation? UnavailableCryptoOperation(MethodInfo m)
     {
-        if (_cryptoProvider is CryptoProvider.Platform or CryptoProvider.OpenSsl ||
+        if (_tlsRoute is ManagedCryptoRoute.Framework or ManagedCryptoRoute.OpenSsl ||
             !m.DeclaringClass.Module.IsTargetFramework)
             return null;
 
         ManagedCryptoOperation? operation = (m.DeclaringClass.Module.AssemblyName, m.DeclaringClass.FullName, m.Name) switch
         {
+            ("System.Security.Cryptography", "System.Security.Cryptography.X509Certificates.X509Chain", "Build")
+                when _tlsRoute is ManagedCryptoRoute.Unavailable or ManagedCryptoRoute.Disabled => ManagedCryptoOperation.CertificateChain,
+            ("System.Net.Security", "System.Net.Security.SslStream",
+                "AuthenticateAsClient" or "AuthenticateAsClientAsync" or "AuthenticateAsServer" or "AuthenticateAsServerAsync"
+                or "BeginAuthenticateAsClient" or "BeginAuthenticateAsServer" or "NegotiateClientCertificateAsync")
+                when _tlsRoute is ManagedCryptoRoute.Unavailable or ManagedCryptoRoute.Disabled => ManagedCryptoOperation.StreamTls,
             ("System.Security.Cryptography", "System.Security.Cryptography.X509Certificates.ChainPal",
                 "BuildChain" or "FlushStores") => ManagedCryptoOperation.CertificateChain,
             ("System.Net.Security", "System.Net.Security.SslStream", "ProcessAuthenticationAsync") =>
                 ManagedCryptoOperation.StreamTls,
             _ => null
         };
-        return operation is { } op && _cryptoProvider.Route(op) == ManagedCryptoRoute.Unavailable ? op : null;
+        // The portable adapter owns its own contexts. Never enter another
+        // provider's native path if an additional framework call reaches here.
+        return operation;
     }
 
     // ── System.Net.Http transport intercept (DnHttp shim) ─────────────────────────

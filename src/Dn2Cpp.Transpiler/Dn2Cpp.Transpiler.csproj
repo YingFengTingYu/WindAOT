@@ -12,11 +12,19 @@
     <ProjectReference Include="../../internal/ILCompiler.DependencyAnalysisFramework/ILCompiler.DependencyAnalysisFramework.csproj" />
     <ProjectReference Include="../WindAOT.IL/WindAOT.IL.csproj" />
     <ProjectReference Include="../ILDiet.Core/ILDiet.Core.csproj" />
+    <ProjectReference Include="../../internal/DnSecurity/DnSecurity.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="SecurityAdapter" />
     <!-- The target backends and the CLI composition root drive the core's
          internal model directly. -->
     <InternalsVisibleTo Include="Dn2Cpp.Godot" />
     <InternalsVisibleTo Include="Dn2Cpp.DotnetModule" />
     <InternalsVisibleTo Include="dn2cpp" />
   </ItemGroup>
+  <!-- Never search the input directory or load a user assembly for a provider. -->
+  <Target Name="EmbedSecurityAdapter" AfterTargets="ResolveProjectReferences" BeforeTargets="PrepareResourceNames">
+    <ItemGroup>
+      <EmbeddedResource Include="@(SecurityAdapter)" LogicalName="WindAOT.Security.Adapter" />
+    </ItemGroup>
+  </Target>
 
 </Project>

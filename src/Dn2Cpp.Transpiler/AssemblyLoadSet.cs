@@ -23,6 +23,7 @@ internal sealed class AssemblyLoadSet
     }
 
     private readonly List<AssemblyReferences> _assemblies = new();
+    internal string AssemblyName(int index) => _assemblies[index].Name;
 
     private AssemblyReferences Add(string path)
     {

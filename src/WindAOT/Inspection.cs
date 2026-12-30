@@ -163,13 +163,13 @@ internal static class ReportJson
     {
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
-        if (options.CryptoBackend != "AUTO")
+        if (options.CryptoBackend != "AUTO" || options.TlsProvider != null)
         {
             json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
             json.WriteStartObject("cryptoPolicy");
             json.WriteString("provider", options.Crypto.ToString().ToLowerInvariant());
-            json.WriteString("chainPal", options.Crypto.Route(ManagedCryptoOperation.CertificateChain).ToString().ToLowerInvariant());
-            json.WriteString("sslStreamPal", options.Crypto.Route(ManagedCryptoOperation.StreamTls).ToString().ToLowerInvariant());
+            json.WriteString("chainPal", options.Tls.ToString().ToLowerInvariant());
+            json.WriteString("sslStreamPal", options.Tls.ToString().ToLowerInvariant());
             json.WriteEndObject();
         }
         json.WriteBoolean("predefinedCulturesOnly", options.PredefinedCulturesOnly);

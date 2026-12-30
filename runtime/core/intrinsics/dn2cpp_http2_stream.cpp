@@ -870,7 +870,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
         return FailedCall(c, "The request URI is null or empty.");
 
     bool isHttps = IsHttpsUrl(url);
-#if defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
+#if defined(DN2CPP_TLS_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
     if (isHttps)
         return FailedCall(c, "HTTPS is unavailable in the portable HTTP transport with the selected WindAOT crypto backend.");
 #endif
@@ -908,7 +908,7 @@ Dn2CppHttp2Call* dn2cpp_http2_call_open(
         curl_easy_setopt(c->easy, CURLOPT_PIPEWAIT, 1L);
 
     curl_easy_setopt(c->easy, CURLOPT_URL, url);
-#if defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
+#if defined(DN2CPP_TLS_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
     // Also reject redirected HTTPS and other schemes. Do not silently change
     // an encrypted request to plaintext.
     curl_easy_setopt(c->easy, CURLOPT_PROTOCOLS_STR, "http");

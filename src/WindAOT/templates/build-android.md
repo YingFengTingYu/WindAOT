@@ -18,6 +18,10 @@ The native output is libwindaot_app.so. Keep the application minSdk equal to
 @MIN_OS@. The Android Studio project export includes a Java activity and stages
 the runfiles. A standalone library needs a host and its application assets.
 Package the matching pal/libSystem.Globalization.Native.so if present.
+When pal/libSystem.Security.Cryptography.Native.Android.so is present, include
+it and the matching JAR in the application. From Java, call
+`System.loadLibrary("System.Security.Cryptography.Native.Android")` before
+loading the application library so the cryptography JNI entry points are ready.
 
 AndroidHost.h declares two alternative entries. Choose one worker per
 process and keep the library loaded. A native host can call windaot_main

@@ -113,6 +113,8 @@ internal sealed partial class RuntimePack
         }
         GlobalizationLibrary = Path.Combine(native, "libSystem.Globalization.Native.so");
         _native = [Path.Combine(native, "libSystem.Native.so"), GlobalizationLibrary];
+        if (Flavor == "CoreCLR")
+            _native = [.. _native, Path.Combine(native, AndroidPackPal.CryptoLibrary), Path.Combine(native, AndroidPackPal.CryptoJar)];
         foreach (string file in _native)
         {
             string name = Path.GetFileName(file);

@@ -1,0 +1,49 @@
+# 原版 .NET 11 证书链与流式 TLS
+
+适用于从当前源码构建的 WindAOT。系统实现是默认选项。新 Mbed TLS 适配使用运行时源文件，必须由用户显式选择，当前只覆盖下表和策略小节列出的范围。
+
+## 选择
+
+| 目标与用途 | 命令行 | 托管行为 |
+| --- | --- | --- |
+| 已验证的平台包 | 省略两个选项，或 `--tls-provider system` | 原版框架与该目标的平台实现，仍需要目标原生依赖 |
+| Linux，独立动态 OpenSSL PAL | `--crypto-backend openssl --tls-provider openssl` | 原版 OpenSSL 链处理器和流实现，保留上游版本检查 |
+| Windows、具备加密 PAL 的 Android | `--tls-provider mbedtls` | 平台证书对象和密钥，实现链与流的 Mbed TLS PAL |
+| Linux，显式便携实现 | `--crypto-backend portable --tls-provider mbedtls` | 便携密钥接口和 Mbed TLS PAL。当前只完成静态分派检查 |
+| Linux，已有便携加密调用 | 只写 `--crypto-backend portable` | 保留已有独立 curl 传输，未选择托管链和 TLS，调用明确失败 |
+| 禁用 | `--tls-provider disabled` | 拒绝托管链与认证，禁止内置 curl 使用 HTTPS，含重定向。Linux 还可用 `--crypto-backend disabled` 禁用该组密码调用 |
+
+MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。选择后重新导出到新目录。清单中的 `cryptoPolicy` 记录选择结果。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+
+## 支持的策略
+
+* `X509Chain` 要求 `CustomRootTrust`、明确的 `NoCheck`、`DisableCertificateDownloads = true`、`NoFlag`，且没有额外的应用策略或证书策略。可用 `ExtraStore` 提供中间证书。只有显式提供的可信自签 CA 可以作为根。检查签名、有效期、CA 和路径约束，保留路径顺序、证书副本和每个元素的状态。支持当前时间及原生时间类型可表示的指定时间，结束时刻按排他边界处理。
+* 客户端必须给出可验证的 ASCII DNS 主机名和上述离线自定义根策略，使用当前时间和对端提供的中间证书。要求 SAN、有效的服务器用途及真实证书链。IP 身份、系统根库、额外下载、用户回调、请求吊销检查及未覆盖的扩展不予放行。
+* 客户端和服务端均须指定 TLS 1.2、TLS 1.3 或两者，要求加密，关闭 `AllowRenegotiation` 和 `AllowTlsResume`。使用库提供的 AES-GCM 套件，TLS 1.2 限 ECDHE。服务端使用带可导出 RSA 或 ECDSA 私钥的 `X509Certificate2`，本轮验证了直接由受信根签发的服务端证书。禁止通过该路径使用客户端证书认证、证书选择回调、证书上下文、ALPN、自定义密码套件或签名策略。协商结果使用 `NegotiatedCipherSuite`，旧密码算法属性和通道绑定会抛出不支持异常。
+* 无法执行所选策略时使用 `PlatformNotSupportedException` 或拒绝认证。请求系统信任、在线或离线吊销时应使用真正具备该能力的后端。不得为适配此实现而关闭应用原有验证。TLS 数据只在认证后交付，收到 `close_notify` 才视为正常结束。底层流意外终止会使会话失败。
+* curl 的 HTTPS 与托管流有独立生命周期。使用便携 HTTP 传输时，无法执行的托管证书策略、客户端证书或流回调在发送前报错。需要这些策略时选择能执行策略的框架传输。
+
+## 实现与目标包
+
+[选择器](../src/WindAOT.IL/Targets/CryptoProvider.cs) 在目标包核验后决定分派。[适配器](../src/Dn2Cpp.Transpiler/SecurityOverlay.cs) 仅在选择 Mbed TLS 后才提取编译器内嵌的 [DnSecurity](../internal/DnSecurity) 并验证原版框架的私有签名、字段与构造逻辑。Cecil 只在本次导出的私有目录写入修改过的 IL，更新 MVID 并清除强名称签名标志。包内 DLL 不变。启用和关闭 ILDiet 走同一入口。外部包也必须通过这组契约，禁止应用替换适配程序集。更新 .NET 时须重新核对这组私有接口。
+
+[原生接口](../runtime/core/security/security_pal.h) 使用不透明上下文和带边界的字节缓冲区。托管侧持有底层 Stream、取消与对象寿命，原生侧执行链检查、TLS 状态机和证书配对。底层 I/O 期间不固定托管缓冲区。Windows 使用线程锁回调，Unix 使用 pthread，指定验证时间仅对当前线程的同步链验证生效。原生库不链接 evaluation 下任何实验源文件。真实 OpenSSL 路径保持 [GetVersionLookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/X509Certificates/OpenSslX509ChainProcessor.cs#L1468-L1487) 的版本要求。便携密钥接口返回的版本零表示没有使用 OpenSSL。
+
+Android 的静态导入和延迟导入共同写入 `generated/android-crypto-imports.txt`。内置包当前提供 armeabi-v7a、arm64-v8a、x86_64 三个对应实现。独立宿主需要同时打包 `libSystem.Security.Cryptography.Native.Android.so` 和对应 JAR，并在加载应用前由 Java 执行 `System.loadLibrary("System.Security.Cryptography.Native.Android")`。生成的 Activity 自动处理。多 ABI 使用一份经逐类比对的 Java 支持。SDK 捕获走原有 XA 初始化和锁定的 NativeAOT 静态归档，禁止双重加载。重建旧版内置包以获得新清单所需的 PAL 文件。
+
+## 验证范围
+
+Windows x64 使用 MSVC Release。开启和关闭 ILDiet 时均通过下表的 Windows Mbed TLS 测试。Android 15 API 35 使用 WHPX x86_64 模拟器，应用库用 NDK r27d、API 24 编译。下表的数字为用例数，多个配置之间存在重复输入。
+
+| 已执行的测试 | Windows x64 | Android x86_64 |
+| --- | ---: | ---: |
+| Mbed TLS 托管证书链 | 27/27 | 27/27 |
+| TLS 选项、取消和拒绝 | 27/27 | 27/27 |
+| 密钥导入、导出与证书匹配 | 4/4 | 4/4 |
+| Mbed TLS 与 Windows 原版 .NET 双向、两端 WindAOT | 112/112 | 112/112 |
+| 系统链与系统流对照 | 18/18、96/96 | 未测 |
+| 独立 Activity 冷启动及链验证 | 不适用 | 27/27，退出码 0 |
+
+每组 112 项包含 24 项成功互传、64 项客户端证书拒绝、8 项服务端因自身证书用途不符拒绝握手、16 项截断拒绝。同步和异步都使用分片传输及跨记录负载。Android shell 测试为避免 Windows adb 的文本转换，仅在测试管道上对密文做可逆十六进制编码。Windows 禁用模式另验证了 4 项链和认证拒绝，以及本机 HTTP 直连、跳转和自定义策略。Android ARM32/ARM64 已检查导出和依赖，未验证设备运行。Linux 新适配仅核对转译和分派，旧实验结果单独保留。
+
+[复现步骤与测试代码](../evaluation/PortableTLS/Managed/README.md) 使用临时测试证书，不安装任何系统信任根。

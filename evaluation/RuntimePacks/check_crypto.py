@@ -32,11 +32,12 @@ def main():
         require(rc == (2 if reject else 0) and (reject is None or reject in text), f"{name} failed ({rc})\n{text[-600:]}")
         print("PASS", name, flush=True)
 
-    def check(name, app, backend, bundle, *, trim=False, reject=None):
+    def check(name, app, backend, bundle, *, trim=False, tls=None, reject=None):
         mode = "--runtime-pack" if bundle == locked else "--external-runtime-pack"
         report = out / name
         run(name, [*command, app, "--platform", "linux", "--target", "x64", "--jobs", "2",
                    "--crypto-backend", backend, mode, bundle, "--invariant-globalization", "true",
+                   *(["--tls-provider", tls] if tls else []),
                    "--check", "--report", report, *([] if trim else ["--no-ildiet"])], reject)
         if reject:
             require(not report.exists(), "Published failed report as success")
@@ -47,16 +48,24 @@ def main():
         require(any(s.startswith("CryptoNative_") for s in imports), f"Missing crypto calls for {name}")
         if app == guard:
             route = summary["cryptoPolicy"]
-            openssl = backend == "openssl"
-            want = "openssl" if openssl else "unavailable"
+            openssl = backend == "openssl" and tls != "disabled"
+            portable = tls == "mbedtls"
+            disabled = backend == "disabled" or tls == "disabled"
+            want = "openssl" if openssl else "mbedtls" if portable else "disabled" if disabled else "unavailable"
             require(route["chainPal"] == route["sslStreamPal"] == want, f"Wrong provider for {name}")
             bodies = (report / "s0-bodies.tsv").read_text(encoding="utf-8")
             require(("OpenSslX509ChainProcessor\tGetVersionLookup" in bodies) == openssl and
-                    "SslStream\tProcessAuthenticationAsync" in bodies and "X509Chain\tBuild" in bodies,
+                    ("SslStream\tProcessAuthenticationAsync" in bodies) == openssl and
+                    ("DnSecurity\tWindAOT.Security.StreamPal\tAuthenticateAsClient\t" in bodies) == portable and
+                    ("DnSecurity\tWindAOT.Security.ChainPal\tBuild\t" in bodies) == portable and
+                    "X509Chain\tBuild" in bodies,
                     f"Unexpected managed PAL dispatch in {name}")
 
     for provider in ("mbedtls", "disabled", "openssl"):
         check("managed-" + provider, guard, provider, locked, trim=provider == "mbedtls")
+    check("stream-mbedtls", guard, "portable", locked, trim=True, tls="mbedtls")
+    check("stream-disabled", guard, "openssl", locked, tls="disabled")
+    check("stream-mismatch", guard, "portable", locked, tls="openssl", reject="tls-provider")
 
     custom = out / "custom"
     run("stage", [*producer, "stage", locked, custom, "linux-x64"])
@@ -69,6 +78,7 @@ def main():
         run(name, [*producer, "seal", custom, "example.crypto", "11.0.1"])
 
     seal("seal")
+    check("external-mbedtls", guard, "portable", custom, tls="mbedtls")
     check("static-available", policy, "auto", custom)
     if args.openssl_pal:
         check("dynamic-available", policy, "openssl", custom)

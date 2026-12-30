@@ -86,13 +86,21 @@ Require(ExternalLinuxPal.MatchesFlags(TargetCpu.Arm32, 0x05000000, false) &&
     !ExternalLinuxPal.MatchesFlags(TargetCpu.Arm32, 0x04000400, true), "ARM EABI5 relocatable vs shared");
 Require(CryptoPolicy.Parse("MbedTLS") == CryptoPolicy.Parse("portable"), "Mbed TLS alias");
 Reject(() => CryptoPolicy.Parse("unregistered"), "crypto-backend");
-foreach (var op in Enum.GetValues<ManagedCryptoOperation>())
+foreach (string os in new[] { "windows", "linux", "android" })
 {
-    Require(CryptoProvider.Platform.Route(op) == ManagedCryptoRoute.Framework, "Framework PAL");
-    Require(CryptoProvider.OpenSsl.Route(op) == ManagedCryptoRoute.OpenSsl, "Real OpenSSL PAL");
-    Require(CryptoProvider.MbedTls.Route(op) == ManagedCryptoRoute.Unavailable, "No implicit TLS or chain PAL");
-    Require(CryptoProvider.Disabled.Route(op) == ManagedCryptoRoute.Unavailable, "Disabled provider");
+    Require(CryptoProvider.Platform.TlsRoute(os, null) == ManagedCryptoRoute.Framework, "Framework PAL");
+    Require(CryptoProvider.Platform.TlsRoute(os, "disabled") == ManagedCryptoRoute.Disabled, "Explicit disabled PAL");
+    CryptoProvider primitives = os == "linux" ? CryptoProvider.MbedTls : CryptoProvider.Platform;
+    Require(primitives.TlsRoute(os, "MbedTLS") == ManagedCryptoRoute.MbedTls, "Explicit portable PAL");
+    Reject(() => primitives.TlsRoute(os, "openssl"), "tls-provider");
 }
+Require(CryptoProvider.OpenSsl.TlsRoute("linux", "openssl") == ManagedCryptoRoute.OpenSsl, "Real OpenSSL PAL");
+Require(CryptoProvider.MbedTls.TlsRoute("linux", null) == ManagedCryptoRoute.Unavailable, "No implicit TLS or chain PAL");
+Require(CryptoProvider.Disabled.TlsRoute("linux", null) == ManagedCryptoRoute.Disabled, "Disabled provider");
+Require(CryptoProvider.MbedTls.TlsRoute("linux", "disabled") == ManagedCryptoRoute.Disabled, "Disable TLS independently");
+Reject(() => CryptoProvider.Disabled.TlsRoute("linux", "mbedtls"), "tls-provider");
+Reject(() => CryptoProvider.OpenSsl.TlsRoute("linux", "mbedtls"), "tls-provider");
+Reject(() => CryptoProvider.MbedTls.TlsRoute("linux", "system"), "tls-provider");
 foreach (string root in args.Select(Path.GetFullPath))
 {
     var json = File.ReadAllText(Path.Combine(root, Manifest));
@@ -127,7 +135,7 @@ foreach (string root in args.Select(Path.GetFullPath))
         Require(pack.Rid == rid && pack.Flavor == "CoreCLR" && pack.SourceBuilt == source && pack.Bundled, rid);
         Require(pack.Assemblies.Count == 181 && pack.NativeNotices().All(File.Exists), rid);
         Require(pack.NativeLibraries.Count == (!RuntimeBaseline.HasOfficial(rid) || p.System == TargetSystem.Windows
-            ? 0 : p.System == TargetSystem.Linux ? 3 : 2), "Wrong PAL " + rid);
+            ? 0 : p.System == TargetSystem.Linux ? 3 : 4), "Wrong PAL " + rid);
         Require(pack.Assemblies.ContainsKey("System.Runtime.Numerics"), "Missing numerics " + rid);
         foreach (string path in pack.Assemblies.Values)
             if (path != pack.CoreLibPath) layerPaths.Add(Path.GetDirectoryName(path)!);

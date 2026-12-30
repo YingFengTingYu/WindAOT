@@ -236,6 +236,9 @@ internal sealed partial class MethodCompiler
         }
 
         bool direct = _c.IsDirectPInvoke(callee);
+        if (callee.Module.IsTargetFramework &&
+            pinv.ModuleName is "libSystem.Security.Cryptography.Native.Android" or "System.Security.Cryptography.Native.Android")
+            _c.AndroidCryptoImports.Add(pinv.EntryPoint);
         _c.NoteBoundary(Method, direct ? "native-direct" : "native-lazy", pinv.ModuleName, pinv.EntryPoint);
         // Only static-link imports need an extern declaration and link manifest.
         if (direct)

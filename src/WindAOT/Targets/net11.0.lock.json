@@ -165,7 +165,9 @@
       "managed": "5f5e87f2f9760a4368091279adcdfa89d726f43578d150cefaa169a675194305",
       "native": {
         "libSystem.Globalization.Native.so": "c20d0524a7150b837885485f95917580852498d26278866840c510560cda0dbc",
-        "libSystem.Native.so": "19531694acb5584c7f68e56bec8d0acb537d130b0141ae3894bf316d80e28fbd"
+        "libSystem.Native.so": "19531694acb5584c7f68e56bec8d0acb537d130b0141ae3894bf316d80e28fbd",
+        "libSystem.Security.Cryptography.Native.Android.jar": "63bb552086a70a8059864f9e208092b920c79dc437866582fd0d484057584dd7",
+        "libSystem.Security.Cryptography.Native.Android.so": "bc2ff50fbb0597ecfdea22176669f6f58cc7a2afc44930468a9c44510c3e6e04"
       },
       "notices": {
         "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
@@ -178,7 +180,9 @@
       "managed": "55bedc76a81733e458a6c0a87e00ec8e4d5f9b1c12ab63cd4257228abee8f029",
       "native": {
         "libSystem.Globalization.Native.so": "addd4e342f27631f328dbd17f8b1b62ba6204e9c89c2529811b209afb07edc45",
-        "libSystem.Native.so": "2e1366cddb4b3ae5db5b04fa3874ed948b2aa750e207943565fdd70da03bce41"
+        "libSystem.Native.so": "2e1366cddb4b3ae5db5b04fa3874ed948b2aa750e207943565fdd70da03bce41",
+        "libSystem.Security.Cryptography.Native.Android.jar": "d1c512e494186107c1fa5e942340cf3303d908a3e9077472c021c8e8768312f4",
+        "libSystem.Security.Cryptography.Native.Android.so": "2ac8d8c3f2e7328e20b7f7fa95c236ab2cb96ece6c902efb27207823b8a991d5"
       },
       "notices": {
         "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
@@ -191,7 +195,9 @@
       "managed": "f2740f1ea714b1d26dba3383eaef4cc7a625a6e0f66ff7392bd1de3ac4c7a39e",
       "native": {
         "libSystem.Globalization.Native.so": "474d8aa5e4aafb0dbf8afd5eb1242644c7b4a4130dacc39374e72d0c58136819",
-        "libSystem.Native.so": "cc53d97f8cf9b85f998df367bca1eef44e5bd316c9feb2be1a166c033ac6d516"
+        "libSystem.Native.so": "cc53d97f8cf9b85f998df367bca1eef44e5bd316c9feb2be1a166c033ac6d516",
+        "libSystem.Security.Cryptography.Native.Android.jar": "7ee450fda6d8863e57a7d79e8f22d10535d8486e45b228ed21f69d66ac770fe4",
+        "libSystem.Security.Cryptography.Native.Android.so": "6c06ce81f925b8c089b5597748a32f78f34305446d3a66f9120832043cc4cb17"
       },
       "notices": {
         "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
@@ -239,7 +245,8 @@
       "managed": "b4facf9eb8951b13f8dae0bb1c7235128395197dbde6ecef380aa2f2e645d870",
       "native": {
         "libSystem.Globalization.Native.so": "c20d0524a7150b837885485f95917580852498d26278866840c510560cda0dbc",
-        "libSystem.Native.so": "19531694acb5584c7f68e56bec8d0acb537d130b0141ae3894bf316d80e28fbd"
+        "libSystem.Native.so": "19531694acb5584c7f68e56bec8d0acb537d130b0141ae3894bf316d80e28fbd",
+        "libSystem.Security.Cryptography.Native.Android.a": "f586781a91078021bb306ccab8bdc44ebca613a2e96fd51cf18968f58e02f3cf"
       },
       "notices": {
         "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
@@ -251,7 +258,8 @@
       "managed": "f79fc490b5fc4d19eb9741326638e8e63ea080dea94029e044a799c679bd4c04",
       "native": {
         "libSystem.Globalization.Native.so": "addd4e342f27631f328dbd17f8b1b62ba6204e9c89c2529811b209afb07edc45",
-        "libSystem.Native.so": "2e1366cddb4b3ae5db5b04fa3874ed948b2aa750e207943565fdd70da03bce41"
+        "libSystem.Native.so": "2e1366cddb4b3ae5db5b04fa3874ed948b2aa750e207943565fdd70da03bce41",
+        "libSystem.Security.Cryptography.Native.Android.a": "4608d28d50c9831f541cdd83db2d06e04f6666e0dc39d936ac3d257321bd6bc0"
       },
       "notices": {
         "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
@@ -263,7 +271,8 @@
       "managed": "e71cfb7c81749b8b7d49a8eb2850a3e754ecc07f4971947e9ac037684970cb0c",
       "native": {
         "libSystem.Globalization.Native.so": "474d8aa5e4aafb0dbf8afd5eb1242644c7b4a4130dacc39374e72d0c58136819",
-        "libSystem.Native.so": "cc53d97f8cf9b85f998df367bca1eef44e5bd316c9feb2be1a166c033ac6d516"
+        "libSystem.Native.so": "cc53d97f8cf9b85f998df367bca1eef44e5bd316c9feb2be1a166c033ac6d516",
+        "libSystem.Security.Cryptography.Native.Android.a": "16b4355344f91f115e96f42bbab94ad44fa9b34878d51d83c23e00bce8f72441"
       },
       "notices": {
         "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",

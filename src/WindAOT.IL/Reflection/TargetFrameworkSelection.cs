@@ -12,12 +12,12 @@ public sealed class TargetFrameworkSelection
     internal string Identity { get; }
     internal string Platform { get; }
     internal CryptoProvider Crypto { get; }
+    internal ManagedCryptoRoute Tls { get; }
 
     internal TargetFrameworkSelection(string platform, string identity, IReadOnlyDictionary<string, string> assemblies,
-        IReadOnlyDictionary<string, string> hashes, CryptoProvider crypto)
+        IReadOnlyDictionary<string, string> hashes, CryptoProvider crypto, string? tlsProvider = null)
     {
-        if (crypto != CryptoProvider.Platform && platform != "linux")
-            throw new ArgumentException("Explicit crypto providers currently require a Linux target.");
+        Tls = crypto.TlsRoute(platform, tlsProvider);
         Crypto = crypto;
         Platform = platform;
         Identity = identity;

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using Dn2Cpp;
 
 namespace WindAOT;
 
@@ -31,6 +32,18 @@ internal static class Project
         if (globalization != null)
         {
             files.Add(globalization.GlobalizationLibrary, "pal/libSystem.Globalization.Native.so", globalization.GlobalizationHash);
+        }
+        string cryptoHash = "", javaHash = "";
+        string imports = Path.Combine(generated, "android-crypto-imports.txt");
+        if (options.Sdk == null && options.Profile.System == TargetSystem.Android &&
+            File.Exists(imports) && File.ReadLines(imports).Any())
+        {
+            string so = inputs.Framework.AndroidCryptoAsset(AndroidPackPal.CryptoLibrary);
+            string jar = inputs.Framework.AndroidCryptoAsset(AndroidPackPal.CryptoJar);
+            cryptoHash = inputs.Framework.AssetHash(so).ToLowerInvariant();
+            javaHash = inputs.Framework.AssetHash(jar).ToLowerInvariant();
+            files.Add(so, "pal/" + AndroidPackPal.CryptoLibrary, cryptoHash);
+            files.Add(jar, "pal/" + AndroidPackPal.CryptoJar, javaHash);
         }
         if (options.Profile.System == Dn2Cpp.TargetSystem.Linux)
             foreach (string file in inputs.Framework.NativeLibraries)
@@ -65,9 +78,12 @@ internal static class Project
             .Replace("@C_LONG_BITS@", options.Profile.CLongBits!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
             .Replace("@CRYPTO_BACKEND@", options.CryptoBackend)
+            .Replace("@TLS_PROVIDER@", options.Tls.NativeTls())
             .Replace("@OPENSSL_PAL_SHA256@", options.Crypto == Dn2Cpp.CryptoProvider.OpenSsl
                 ? inputs.Framework.OpenSslLibrarySha256! : "")
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
+            .Replace("@ANDROID_CRYPTO_SHA256@", cryptoHash)
+            .Replace("@ANDROID_CRYPTO_JAR_SHA256@", javaHash)
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_LEGACY@", options.LegacyAndroid ? "ON" : "OFF")
             .Replace("@ANDROID_WINDOW@", options.AndroidWindow ? "ON" : "OFF")

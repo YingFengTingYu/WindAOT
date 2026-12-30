@@ -59,7 +59,11 @@ internal static class ExternalLinuxPal
         }
         if (Path.GetFileName(file) == RuntimePack.OpenSslLibrary)
         {
-            if (!Elf(image, 3) || !HasOpenSslExports(image, wide, big, missing)) throw Invalid();
+            missing.Add("CryptoNative_OpenSslAvailable");
+            missing.Add("CryptoNative_OpenSslVersionNumber");
+            if (!Elf(image, 3) || !ElfExports.Match(image, wide, big, missing) ||
+                missing.Contains("CryptoNative_OpenSslAvailable") || missing.Contains("CryptoNative_OpenSslVersionNumber"))
+                throw Invalid();
             CheckMissing();
             return;
         }
@@ -112,9 +116,13 @@ internal static class ExternalLinuxPal
         CheckMissing();
     }
 
+}
+
+internal static class ElfExports
+{
     // External providers must retain the dynamic symbol table. Validate actual
     // exported functions, not coincidental strings in code or debug sections.
-    private static bool HasOpenSslExports(byte[] image, bool wide, bool big, HashSet<string> missing)
+    internal static bool Match(byte[] image, bool wide, bool big, HashSet<string> missing)
     {
         int U16(int i) => big ? BinaryPrimitives.ReadUInt16BigEndian(image.AsSpan(i)) :
             BinaryPrimitives.ReadUInt16LittleEndian(image.AsSpan(i));
@@ -137,7 +145,6 @@ internal static class ExternalLinuxPal
             var (names, length) = Range(strings);
             if (start < 0 || size <= 0 || start > image.Length - size || size % entry != 0 ||
                 names < 0 || length <= 0 || names > image.Length - length) return false;
-            bool probe = false, version = false;
             for (int s = start; s < start + size; s += entry)
             {
                 int info = s + (wide ? 4 : 12);
@@ -151,10 +158,8 @@ internal static class ExternalLinuxPal
                     if (end < 0) return false;
                     missing.Remove(Encoding.ASCII.GetString(text[..end]));
                 }
-                probe |= text.StartsWith("CryptoNative_OpenSslAvailable\0"u8);
-                version |= text.StartsWith("CryptoNative_OpenSslVersionNumber\0"u8);
             }
-            return probe && version;
+            return true;
         }
         return false;
     }

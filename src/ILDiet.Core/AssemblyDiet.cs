@@ -219,7 +219,7 @@ internal sealed partial class AssemblyDiet : IDisposable
 
     private static bool IsProtected(string name) =>
         name is "mscorlib" or "netstandard" or "GodotSharp" or "GodotSharpEditor"
-            or "Dn2Cpp.Runtime" or "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp"
+            or "Dn2Cpp.Runtime" or "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp" or "DnSecurity"
         || name.StartsWith("System.", StringComparison.Ordinal)
         || name.StartsWith("Microsoft.", StringComparison.Ordinal);
 

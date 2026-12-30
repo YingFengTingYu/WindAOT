@@ -30,6 +30,19 @@ internal sealed partial class RuntimePack
     internal string GlobalizationLibrary { get; }
     internal string GlobalizationHash => _hashes[GlobalizationLibrary];
     internal string AssetHash(string path) => _hashes[path];
+
+    internal string AndroidCryptoAsset(string name) =>
+        _native.SingleOrDefault(path => Path.GetFileName(path) == name)
+        ?? throw new InvalidDataException($"The selected {Rid} pack lacks the Android cryptography PAL ({name}).");
+
+    internal void ValidateAndroidCrypto(string directory, TargetProfile profile)
+    {
+        string[] imports = File.ReadAllLines(Path.Combine(directory, "android-crypto-imports.txt"));
+        if (imports.Length == 0) return;
+        AndroidCryptoAsset(AndroidPackPal.CryptoJar);
+        AndroidPackPal.CheckCrypto(File.ReadAllBytes(AndroidCryptoAsset(AndroidPackPal.CryptoLibrary)),
+            profile.PointerBits == 64, imports);
+    }
     internal string Origin => External ? "external" : Flavor == "Mono" ? "legacy" : SourceBuilt ? "source" : "official";
     internal string BaseVersion { get; } = RuntimeBaseline.Version;
     internal bool External => ExternalSource != null;
@@ -67,15 +80,24 @@ internal sealed partial class RuntimePack
     internal bool Bundled { get; }
     internal string CoreLibSha256 => _hashes[CoreLibPath];
     internal string ManagedSha256 => Inventory(_assemblies.Values);
-    internal TargetFrameworkSelection? Selection(TargetProfile profile, CryptoProvider crypto = CryptoProvider.Platform)
+    internal TargetFrameworkSelection? Selection(TargetProfile profile, CryptoProvider crypto = CryptoProvider.Platform,
+        string? tlsProvider = null)
     {
         if (profile.ImplementationIdentifier != Rid)
             throw new InvalidDataException($"Framework {Rid} cannot be used for target {profile.ImplementationIdentifier}.");
         if (crypto == CryptoProvider.OpenSsl && profile.System == TargetSystem.Linux && OpenSslLibrarySha256 == null)
             throw new InvalidDataException($"The {Rid} runtime pack lacks a declared dynamic OpenSSL PAL ({OpenSslLibrary}).");
+        var tls = crypto.TlsRoute(profile.Platform, tlsProvider);
+        if (profile.System == TargetSystem.Android && tls == ManagedCryptoRoute.MbedTls)
+        {
+            AndroidCryptoAsset(AndroidPackPal.CryptoLibrary);
+            AndroidCryptoAsset(AndroidPackPal.CryptoJar);
+        }
+        if (Origin == "legacy" && tlsProvider != null)
+            throw new InvalidDataException("Explicit TLS providers require a verified CoreCLR pack.");
         return Origin == "legacy" ? null :
-            new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}",
-                _assemblies, _hashes, crypto);
+            new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}",
+                _assemblies, _hashes, crypto, tlsProvider);
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);
 

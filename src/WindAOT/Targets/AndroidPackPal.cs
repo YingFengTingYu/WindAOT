@@ -1,15 +1,56 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace WindAOT;
 
 internal static class AndroidPackPal
 {
+    internal const string CryptoLibrary = "libSystem.Security.Cryptography.Native.Android.so";
+    internal const string CryptoJar = "libSystem.Security.Cryptography.Native.Android.jar";
+
+    // Different RIDs may ship differently signed containers with identical
+    // Java classes. Only one set of matching classes can go into an APK.
+    internal static string JavaIdentity(byte[] bytes)
+    {
+        using var archive = new ZipArchive(new MemoryStream(bytes, writable: false), ZipArchiveMode.Read);
+        var entries = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var item in archive.Entries)
+        {
+            if (!item.FullName.EndsWith(".class", StringComparison.Ordinal)) continue;
+            if (item.Length is <= 0 or > 4194304 || entries.Count >= 1024 || item.FullName.Contains("..") ||
+                item.FullName.StartsWith('/') || item.FullName.Contains('\\'))
+                throw new InvalidDataException("Invalid Android cryptography Java class.");
+            using var stream = item.Open();
+            byte[] data = new byte[item.Length];
+            stream.ReadExactly(data);
+            if (stream.ReadByte() != -1 || data.Length < 8 || BinaryPrimitives.ReadUInt32BigEndian(data) != 0xcafebabe ||
+                !entries.TryAdd(item.FullName, Convert.ToHexString(SHA256.HashData(data))))
+                throw new InvalidDataException($"Invalid Android cryptography class {item.FullName}.");
+        }
+        foreach (string name in new[] { "DotnetProxyTrustManager", "DotnetX509KeyManager", "PalPbkdf2" })
+            if (!entries.ContainsKey($"net/dot/android/crypto/{name}.class"))
+                throw new InvalidDataException($"Missing Android cryptography class {name}.");
+        return string.Join("\n", entries.Select(p => $"{p.Key} {p.Value}"));
+    }
+
+    internal static void CheckCrypto(byte[] bytes, bool wide, IEnumerable<string> imports)
+    {
+        var missing = new HashSet<string>(imports, StringComparer.Ordinal)
+            { "JNI_OnLoad", "AndroidCryptoNative_X509Decode", "AndroidCryptoNative_X509Encode" };
+        if (!ElfExports.Match(bytes, wide, big: false, missing))
+            throw new InvalidDataException($"Invalid dynamic symbols in {CryptoLibrary}.");
+        if (missing.Count != 0)
+            throw new InvalidDataException($"Missing export {missing.Order(StringComparer.Ordinal).First()} in {CryptoLibrary}.");
+    }
+
     // Read the ELF program headers. The loader does not need section names or
     // debug sections, which may have been stripped from a runtime pack.
     internal static void Check(byte[] bytes, string name, Architecture arch, int? minApi)
     {
+        if (name == CryptoJar) { JavaIdentity(bytes); return; }
         bool wide = arch is Architecture.Arm64 or Architecture.X64;
         int machine = arch switch
         {
@@ -93,7 +134,11 @@ internal static class AndroidPackPal
             if (relative < 0 || relative > Word(header + (wide ? 32 : 16)) - stringSize) continue;
             int start = Word(header + (wide ? 8 : 4)) + relative + soname;
             if (stringSize - soname > name.Length &&
-                Slice(start, name.Length + 1).SequenceEqual(Encoding.ASCII.GetBytes(name + "\0"))) return;
+                Slice(start, name.Length + 1).SequenceEqual(Encoding.ASCII.GetBytes(name + "\0")))
+            {
+                if (name == CryptoLibrary) CheckCrypto(bytes, wide, []);
+                return;
+            }
         }
         throw new InvalidDataException($"Missing or incorrect Android SONAME for {name}.");
     }
