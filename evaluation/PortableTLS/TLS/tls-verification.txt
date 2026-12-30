@@ -1,0 +1,51 @@
+PASS local test trust anchors present
+PASS plaintext unavailable before authenticated handshake
+PASS TLS 1.2 secure handshake
+PASS segmented client to server exact payload
+PASS bounded backpressure and retry contract
+PASS segmented server to client exact payload
+PASS client close_notify received by server
+PASS server close_notify received; read closed
+PASS plaintext unavailable before authenticated handshake
+PASS TLS 1.3 secure handshake
+PASS segmented client to server exact payload
+PASS bounded backpressure and retry contract
+PASS segmented server to client exact payload
+PASS client close_notify received by server
+PASS server close_notify received; read closed
+PASS wrong DNS identity rejected
+PASS wrong trust anchor rejected
+PASS authenticated truncation test handshake
+PASS transport EOF is sticky failure, not clean close
+PASS wrong DNS identity rejected
+PASS wrong trust anchor rejected
+PASS authenticated truncation test handshake
+PASS transport EOF is sticky failure, not clean close
+PASS missing trust cannot configure
+PASS missing hostname cannot configure
+PASS IP hostname policy unsupported
+PASS unspecified policy cannot configure
+PASS invalid explicit root self-signature rejected
+PASS neutral transport contract configured
+PASS invalid transport progress count rejected and sticky
+Native authenticated memory TLS: 30 checks
+PASS CoreCLR authenticated Tls12
+PASS CoreCLR segmented client to server Tls12
+PASS CoreCLR segmented server to client Tls12
+PASS CoreCLR close_notify server read EOF Tls12
+PASS CoreCLR wrong hostname Tls12
+PASS CoreCLR wrong root Tls12
+PASS CoreCLR authenticated Tls12
+CORECLR abrupt EOF Tls12: read returned 0
+PASS CoreCLR authenticated Tls13
+PASS CoreCLR segmented client to server Tls13
+PASS CoreCLR segmented server to client Tls13
+PASS CoreCLR close_notify server read EOF Tls13
+PASS CoreCLR wrong hostname Tls13
+PASS CoreCLR wrong root Tls13
+PASS CoreCLR authenticated Tls13
+CORECLR abrupt EOF Tls13: read returned 0
+Stock CoreCLR SslStream: 14 checked, two abrupt EOF observations
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
