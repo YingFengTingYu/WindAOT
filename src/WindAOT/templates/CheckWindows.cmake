@@ -103,19 +103,26 @@ function(minimum dll version)
 endfunction()
 minimum(advapi32.dll 5.1 CryptAcquireContextW CryptCreateHash CryptDestroyHash CryptDestroyKey
     CryptExportKey CryptGenKey CryptGetDefaultProviderW CryptGetHashParam CryptGetKeyParam
-    CryptGetUserKey CryptImportKey CryptReleaseContext CryptSetHashParam CryptSetProvParam
-    CryptSignHashW RegCloseKey RegEnumKeyExW RegOpenKeyExW RegQueryValueExW)
+    CryptGetProvParam CryptGetUserKey CryptImportKey CryptReleaseContext CryptSetHashParam
+    CryptSetProvParam CryptSignHashW GetTokenInformation ImpersonateLoggedOnUser LsaClose
+    LsaFreeMemory LsaLookupNames2 LsaLookupSids LsaNtStatusToWinError LsaOpenPolicy
+    OpenProcessToken OpenThreadToken RegCloseKey RegEnumKeyExW RegNotifyChangeKeyValue
+    RegOpenKeyExW RegQueryValueExW RevertToSelf)
 minimum(api-ms-win-core-synch-l1-2-0.dll 6.2 WaitOnAddress WakeByAddressAll WakeByAddressSingle)
 minimum(api-ms-win-core-version-l1-2-3.dll 10.0 GetSystemTimeAdjustmentPrecise)
 minimum(bcrypt.dll 10.0 BCryptHash)
-minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDestroyHash
-    BCryptDestroyKey BCryptExportKey BCryptFinalizeKeyPair BCryptFinishHash BCryptGenRandom
-    BCryptGenerateKeyPair BCryptGetProperty BCryptHashData BCryptImportKeyPair
-    BCryptOpenAlgorithmProvider BCryptSignHash)
+minimum(bcrypt.dll 6.2 BCryptKeyDerivation)
+minimum(bcrypt.dll 6.0 BCryptCloseAlgorithmProvider BCryptCreateHash BCryptDecrypt
+    BCryptDestroyHash BCryptDestroyKey BCryptEncrypt BCryptExportKey BCryptFinalizeKeyPair
+    BCryptFinishHash BCryptGenRandom BCryptGenerateKeyPair BCryptGenerateSymmetricKey
+    BCryptGetProperty BCryptHashData BCryptImportKey BCryptImportKeyPair BCryptOpenAlgorithmProvider
+    BCryptSetProperty BCryptSignHash)
+minimum(iphlpapi.dll 5.1 GetAdaptersAddresses GetNetworkParams GetPerAdapterInfo)
+minimum(iphlpapi.dll 6.0 ConvertInterfaceLuidToIndex ConvertInterfaceNameToLuidW)
 minimum(kernel32.dll 10.0 GetTempPath2W GetThreadDescription QueryInterruptTime
     QueryInterruptTimePrecise QueryUnbiasedInterruptTimePrecise SetThreadDescription VirtualAlloc2)
 minimum(kernel32.dll 5.1 BindIoCompletionCallback CloseHandle CompareStringW CopyFileExW
-    CreateDirectoryW CreateEventW CreateFileA CreateFileMappingW CreateFileW CreateThread
+    CreateDirectoryW CreateEventW CreateFileA CreateFileMappingW CreateFileW CreateIoCompletionPort CreateThread
     DecodePointer DeleteCriticalSection DeleteFileW DeleteVolumeMountPointW DeviceIoControl
     DuplicateHandle EncodePointer EnterCriticalSection EnumSystemLocalesW ExitProcess ExitThread
     ExpandEnvironmentStringsW FindClose FindFirstFileExW FindNextFileW FlushFileBuffers
@@ -139,12 +146,13 @@ minimum(kernel32.dll 5.1 BindIoCompletionCallback CloseHandle CompareStringW Cop
     VirtualProtect VirtualQuery WaitForMultipleObjects WaitForSingleObject WaitForSingleObjectEx
     WideCharToMultiByte WriteConsoleW WriteFile lstrcmpiW)
 minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo CancelThreadpoolIo
-    CloseThreadpoolIo CreateThreadpoolIo FlsAlloc FlsFree FlsGetValue FlsSetValue
+    CloseThreadpoolIo CloseThreadpoolWait CreateThreadpoolIo FlsAlloc FlsFree FlsGetValue FlsSetValue
     GetDynamicTimeZoneInformation GetFileInformationByHandleEx GetFinalPathNameByHandleW
     GetLocaleInfoEx GetTimeZoneInformationForYear GetUserDefaultLocaleName
     GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitializeCriticalSectionEx
-    LCMapStringEx ReleaseSRWLockExclusive SetFileInformationByHandle SleepConditionVariableSRW
-    StartThreadpoolIo WakeAllConditionVariable WakeConditionVariable)
+    LCMapStringEx ReleaseSRWLockExclusive SetFileCompletionNotificationModes SetFileInformationByHandle
+    SetThreadpoolWait SleepConditionVariableSRW StartThreadpoolIo WaitForThreadpoolWaitCallbacks
+    WakeAllConditionVariable WakeConditionVariable)
 minimum(kernel32.dll 6.1 GetCurrentProcessorNumberEx GetEnabledXStateFeatures
     GetLogicalProcessorInformationEx QueryUnbiasedInterruptTime SetThreadErrorMode
     TryAcquireSRWLockExclusive TryAcquireSRWLockShared)
@@ -152,10 +160,12 @@ minimum(kernel32.dll 6.2 AddDllDirectory CreateFile2 GetCurrentThreadStackLimits
     GetOverlappedResultEx GetProcessInformation GetSystemTimePreciseAsFileTime RemoveDllDirectory
     SetDefaultDllDirectories SetProcessInformation)
 minimum(kernel32.dll 6.3 DiscardVirtualMemory)
-minimum(ntdll.dll 5.1 RtlNtStatusToDosError)
+minimum(ntdll.dll 5.1 RtlInitUnicodeString RtlNtStatusToDosError)
 minimum(ole32.dll 5.1 CoCreateGuid CoInitializeEx CoTaskMemAlloc CoTaskMemFree CoUninitialize
     CoWaitForMultipleHandles)
 minimum(user32.dll 5.1 MessageBoxA)
+minimum(ws2_32.dll 6.0 FreeAddrInfoExW)
+minimum(ws2_32.dll 6.2 GetAddrInfoExCancel)
 
 # Major.minor cannot describe service pack or build prerequisites.
 set(note_DecodePointer "XP SP2")

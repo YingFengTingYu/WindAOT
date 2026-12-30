@@ -9,8 +9,8 @@ cmake "-DOUT=$PWD/artifacts/windows-pe" -P evaluation/DeploymentWindows/Check.cm
 ```
 
 The fixtures cover PE32+ architecture, OS and subsystem versions, an object file,
-a program with no imports, direct imports, a delay-loaded DLL, an API set,
-an ordinal and a private DLL exporting a familiar function name. The test also checks
+a program with no imports, direct and delay imports, an API set, an ordinal and
+a private DLL exporting a familiar function name. The test also checks
 the installed template's import table against [Sources.tsv](Sources.tsv) offline.
 
 To check an existing executable in PowerShell, pass whole `-D` arguments in quotes.
@@ -46,6 +46,15 @@ A similarly named import from another module remains unverified.
 [RemoveDllDirectory](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-removedlldirectory)
 and related DLL search functions require Windows 8 for the ordinary link contract.
 Microsoft describes a separate runtime lookup path on older systems with KB2533623.
+
+The async fixture tests different requirements within one DLL. The desktop API
+[FreeAddrInfoExW](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-freeaddrinfoexw)
+is available from Vista, while
+[GetAddrInfoExCancel](https://learn.microsoft.com/en-us/windows/win32/api/ws2tcpip/nf-ws2tcpip-getaddrinfoexcancel)
+requires Windows 8. The latter blocks a Windows 7 build even on a path the application
+rarely calls. The fixture checks both direct and delay imports, and verifies the
+Windows 8 floor for
+[BCryptKeyDerivation](https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptkeyderivation).
 
 Unknown imports, ordinal-only imports and unresolved version qualifications produce
 warnings. For example, Microsoft documents

@@ -77,6 +77,17 @@ expect(direct.exe x64 10.0 pass "delay 0")
 expect(delayed.exe x64 6.2 fail "delay bcrypt.dll!BCryptHash requires Windows 10.0")
 expect(delayed.exe x64 10.0 pass "delay 1")
 
+# The DNS cancellation and key derivation entry points have a higher
+# floor than the other imports from the same two modules.
+link_probe(async ASYNC_IMPORTS /NODEFAULTLIB /ENTRY:main kernel32.lib bcrypt.lib ws2_32.lib iphlpapi.lib)
+expect(async.exe x64 6.1 fail "direct ws2_32.dll!GetAddrInfoExCancel requires Windows 6.2"
+    "direct bcrypt.dll!BCryptKeyDerivation requires Windows 6.2")
+expect(async.exe x64 6.2 pass "direct 6, delay 0, unverified 0")
+link_probe(async_delay ASYNC_IMPORTS kernel32.lib bcrypt.lib ws2_32.lib iphlpapi.lib
+    delayimp.lib /DELAYLOAD:ws2_32.dll)
+expect(async_delay.exe x64 6.1 fail "delay ws2_32.dll!GetAddrInfoExCancel requires Windows 6.2")
+expect(async_delay.exe x64 6.2 pass "delay 2")
+
 # Importing a familiar name from an unrelated DLL must not assign an OS floor.
 file(WRITE "${OUT}/private.def" "LIBRARY PrivateFixture.dll\nEXPORTS\n BCryptHash\n ByOrdinal @12 NONAME\n")
 execute_process(COMMAND "${lib}" /NOLOGO /DEF:private.def /OUT:private.lib /MACHINE:X64
