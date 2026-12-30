@@ -1,4 +1,4 @@
-"""Run rejection probes against a verified three-ABI build without changing the inputs."""
+"""Run rejection probes against a verified schema 1 build without changing the inputs."""
 import argparse
 from pathlib import Path
 import shutil
@@ -20,6 +20,27 @@ def reject(label, reason, fn, *args):
     raise AssertionError(f"Accepted {label}")
 
 
+def check_riscv64(source, out, common, run, tmp):
+    abi = "riscv64"
+    expected = pack.manifest(source, abi, common, run, tmp)
+    pack.verify(out / abi / "framework", expected)
+    core = source / abi / pack.CORE
+    reject("legacy architecture code", "Architecture", run, "CoreLibTools.dll", "audit", core, abi, "102", "8")
+    reject("MIPS64 metadata", "ABI metadata", run, "CoreLibTools.dll", "audit", core, "mips64", "102", "8")
+
+    fake = tmp / "input"
+    (fake / abi).mkdir(parents=True)
+    for file in (pack.CORE, "audit.json"):
+        shutil.copyfile(source / abi / file, fake / abi / file)
+    lock = pack.read(source / "experimental.json")
+    row, = (r for r in lock["targets"] if r["abi"] == abi)
+    for key, value in (("patch", "0" * 64), ("defines", [*row["defines"], "TARGET_MIPS64EL"])):
+        saved, row[key] = row[key], value
+        (fake / "experimental.json").write_bytes(pack.encode(lock))
+        reject("legacy " + key, "Expected upstream RISC-V", pack.manifest, fake, abi, common, run, tmp)
+        row[key] = saved
+
+
 def check(args):
     host, source, out = (p.resolve() for p in (args.dotnet_root, args.input, args.out))
     controls = pack.read(out / "comparison.json")["controls"]
@@ -35,7 +56,10 @@ def check(args):
     with TemporaryDirectory(dir=out.parent, prefix="negative-") as work:
         tmp = Path(work)
         run = pack.tools(host, source, tmp)
-        expected = pack.manifest(source, "armeabi", {n: r["sha256"] for n, r in common.items()}, run, tmp)
+        hashes = {n: r["sha256"] for n, r in common.items()}
+        if args.abi == "riscv64":
+            return check_riscv64(source, out, hashes, run, tmp)
+        expected = pack.manifest(source, "armeabi", hashes, run, tmp)
         pack.verify(out / "armeabi/framework", expected)
         reject("O32 pack as ARM32", "Manifest does not match", pack.verify, out / "mips/framework", expected)
 
@@ -80,4 +104,5 @@ def check(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     pack.paths(parser)
+    parser.add_argument("--abi", choices=["riscv64"], help="Run the RISC-V checks instead of the three r16b checks")
     check(parser.parse_args())

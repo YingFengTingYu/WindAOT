@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "CoreLib"))
-from build import INPUTS, NAME, REV, TARGETS, VMR, sha
+from build import INPUTS, NAME, PACK_TARGETS, REV, TARGETS, VMR, sha
 sys.path.insert(0, str(HERE.parent / "Numerics"))
 import numerics
 
@@ -115,7 +115,7 @@ def inspect(packs, run):
 
 
 def manifest(source, abi, common, run, tmp):
-    cpu, bits, name, number, isa, fp = TARGETS[abi]
+    cpu, bits, name, number, isa, fp = PACK_TARGETS[abi]
     rid = "windaot-experimental-android-" + abi
     lock = read(source / "experimental.json")
     row, = (r for r in lock["targets"] if r["abi"] == abi)
@@ -125,6 +125,10 @@ def manifest(source, abi, common, run, tmp):
             row["sources"] != INPUTS[bits] or sha(core) != row["sha256"] or sha(audit) != row["audit"] or
             "TARGET_" + cpu.upper() not in row["defines"]):
         raise ValueError(f"CoreLib build or hash mismatch for {abi}")
+    if abi == "riscv64" and (row["patch"] is not None or "BIGENDIAN" in row["defines"] or
+            {s for s in row["defines"] if s.startswith("TARGET_")} !=
+            {"TARGET_ANDROID", "TARGET_UNIX", "TARGET_LINUX", "TARGET_64BIT", "TARGET_RISCV64"}):
+        raise ValueError("Expected upstream RISC-V CoreLib without a historical overlay")
     run("CoreLibTools.dll", "audit", core, abi, str(number), str(bits // 8))
     data = read(tmp / "audit.json")
     meta = data["metadata"]
@@ -232,7 +236,7 @@ if __name__ == "__main__":
     paths(parser)
     parser.add_argument("--packs", type=Path, help="Mono workload pack root (default DOTNET_ROOT/packs)")
     parser.add_argument("--numerics", type=Path, help="Add re-audited private Numerics outputs (schema 2)")
-    parser.add_argument("--abi", nargs="+", choices=TARGETS, default=list(TARGETS))
+    parser.add_argument("--abi", nargs="+", choices=PACK_TARGETS, default=list(TARGETS))
     try:
         process(parser.parse_args())
     except subprocess.CalledProcessError as ex:

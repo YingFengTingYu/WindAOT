@@ -51,6 +51,48 @@ Pass the collection to the [Legacy exporter](../../../docs/ANDROID.md) with
 can also use its own `<abi>/framework` directory. Each normal Android ABI in
 the same project resolves its own installed Mono implementation.
 
+## Experimental RISC-V
+
+The private `riscv64` pack uses the stock Mono architecture branch and
+`windaot-experimental-android-riscv64`. Each command requires explicit
+`--abi riscv64`. The three r16b targets remain the default. This experiment
+uses the same pinned inputs and control DLLs as above.
+
+From `evaluation/AndroidHistorical`, use a fresh directory for `$work`.
+Set `$runtime` to the pinned dotnet/runtime checkout and `$linker` to the
+ILLink tools/net directory. If the checkout contains only CoreLib inputs,
+use the pinned [source archive](../Numerics/README.md#offline-inputs-and-commands)
+for the Numerics step.
+
+```powershell
+$build = @('--abi', 'riscv64', '--dotnet-root', $env:DOTNET_ROOT, '--illink-dir', $linker)
+python -B CoreLib/build.py @build --runtime-source $runtime --out "$work/corelib"
+if ($LASTEXITCODE) { throw 'CoreLib build failed' }
+$pack = @('--abi', 'riscv64', '--dotnet-root', $env:DOTNET_ROOT, '--input', "$work/corelib")
+python -B Pack/pack.py build @pack --out "$work/packs"
+if ($LASTEXITCODE) { throw 'Pack build failed' }
+python -B Pack/pack.py verify @pack --out "$work/packs"
+if ($LASTEXITCODE) { throw 'Pack verification failed' }
+python -B Pack/negative.py @pack --out "$work/packs"
+if ($LASTEXITCODE) { throw 'Rejection checks failed' }
+
+# Optional schema 2
+python -B Numerics/numerics.py @build --runtime-source $runtime --frameworks "$work/packs" --out "$work/numerics"
+if ($LASTEXITCODE) { throw 'Numerics build failed' }
+python -B Pack/pack.py build @pack --numerics "$work/numerics" --out "$work/packs-v2"
+if ($LASTEXITCODE) { throw 'Schema 2 build failed' }
+python -B Pack/pack.py verify @pack --numerics "$work/numerics" --out "$work/packs-v2"
+if ($LASTEXITCODE) { throw 'Schema 2 verification failed' }
+```
+
+The managed manifest describes `RV64GC LP64D`, hard float, 64-bit
+little-endian pointers and architecture code 9. The negative tests also
+reject a historical patch record, a second CPU define, a legacy architecture
+code and a mismatched ABI. Android API 35 and the native compiler's actual
+ISA requirements are separate deployment checks. Neither schema contains
+native libraries. Building and verifying the IL alone cannot establish
+NDK, emulator or device compatibility.
+
 ## Optional System.Runtime.Numerics
 
 Build the [Numerics candidates](../Numerics/README.md) against the collection
@@ -99,6 +141,7 @@ builds and keep the audit results. Delay signing does not authenticate a file.
 | armeabi | 32 | 100 | ARMv5TE AAPCS | soft |
 | mips | 32 | 101 | MIPS32r1 O32 | hard |
 | mips64 | 64 | 102 | MIPS64r6 N64 NaN2008 | hard |
+| riscv64 | 64 | 9 | RV64GC LP64D | hard |
 
 ## Evidence and limits
 

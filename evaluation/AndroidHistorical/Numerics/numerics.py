@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "CoreLib"))
-from build import REV, VMR, TARGETS, sha, source_digest, write_json
+from build import PACK_TARGETS, REV, VMR, TARGETS, sha, source_digest, write_json
 
 NAME = "System.Runtime.Numerics"
 CORE = "System.Private.CoreLib.dll"
@@ -141,7 +141,7 @@ def build(args):
 
     records = []
     for abi in ([args.abi] if args.abi else TARGETS):
-        cpu, bits, arch, number, isa, fp = TARGETS[abi]
+        cpu, bits, arch, number, isa, fp = PACK_TARGETS[abi]
         rid = "windaot-experimental-android-" + abi
         framework = frameworks / abi / "framework"
         core = framework / CORE
@@ -197,5 +197,5 @@ if __name__ == "__main__":
     for option in ("dotnet-root", "illink-dir", "frameworks", "runtime-source", "out"):
         parser.add_argument("--" + option, type=Path, required=True)
     parser.add_argument("--packs", type=Path)
-    parser.add_argument("--abi", choices=TARGETS)
+    parser.add_argument("--abi", choices=PACK_TARGETS)
     build(parser.parse_args())

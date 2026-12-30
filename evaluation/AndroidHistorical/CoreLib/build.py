@@ -1,4 +1,4 @@
-"""Build private Mono CoreLib IL for the three historical Android ABI experiments."""
+"""Build private Android Mono CoreLib IL. RISC-V is opt-in and uses upstream platform selection."""
 import argparse
 import difflib
 import hashlib
@@ -19,6 +19,8 @@ TARGETS = {
     "mips": ("mipsel", 32, "WindMipsO32", 101, "MIPS32r1 O32", "hard"),
     "mips64": ("mips64el", 64, "WindMipsN64", 102, "MIPS64r6 N64 NaN2008", "hard"),
 }
+# Keep TARGETS as the legacy overlay and the default for the r16b tools.
+PACK_TARGETS = {**TARGETS, "riscv64": ("riscv64", 64, "RiscV64", 9, "RV64GC LP64D", "hard")}
 # SHA-256 over sorted repository paths and their LF-normalized content digests.
 INPUTS = {
     32: "83eea0c566a7663e448e7fefead147ac7c0bf81e753f93d51ef406ef18235b10",
@@ -128,10 +130,16 @@ def build(args):
     suppressions = core / "ILLink/ILLink.Suppressions.LibraryBuild.xml"
     probe_refs = [f"-r:{ref / ('System.' + n + '.dll')}" for n in
                   ("Runtime", "Console", "Runtime.Intrinsics", "Runtime.InteropServices", "Threading")]
-    compile_cs(base, "LegacyAbiProbe", ["-target:exe", *probe_refs, HERE / "LegacyAbiProbe.cs"])
+    probes = {}
+    if any(abi in TARGETS for abi in args.abi):
+        probes["probe"] = "LegacyAbiProbe"
+    if "riscv64" in args.abi:
+        probes["riscv64Probe"] = "RiscV64AbiProbe"
+    for probe in probes.values():
+        compile_cs(base, probe, ["-target:exe", *probe_refs, HERE / (probe + ".cs")])
     records = []
     for abi in args.abi:
-        cpu, bits, name, number, isa, fp = TARGETS[abi]
+        cpu, bits, name, number, isa, fp = PACK_TARGETS[abi]
         print(f"Evaluating {abi} ({bits}-bit little-endian)", flush=True)
         final = base / abi
         work = final / "build"
@@ -156,16 +164,22 @@ def build(args):
         if digest != INPUTS[bits]:
             raise ValueError(f"{abi} source set differs from {REV}, got {digest}")
         defines = plan["Properties"]["DefineConstants"].split(";")
-        if {s for s in defines if s.startswith("TARGET_")} != {
-                "TARGET_UNIX", "TARGET_LINUX", "TARGET_ANDROID", f"TARGET_{bits}BIT"} or "BIGENDIAN" in defines:
+        expected = {"TARGET_UNIX", "TARGET_LINUX", "TARGET_ANDROID", f"TARGET_{bits}BIT"}
+        if abi == "riscv64":
+            # The pinned Mono project must select the CPU itself.
+            expected.add("TARGET_RISCV64")
+        if {s for s in defines if s.startswith("TARGET_")} != expected or "BIGENDIAN" in defines:
             raise ValueError(f"Unexpected platform definitions {defines}")
-        defines.append("TARGET_" + cpu.upper())
         if not records:
             compile_cs(tools, "CoreLibGenerators", ["-target:library", "-define:STABILIZE_PACKAGE_VERSION", *refs,
                        f"-r:{roslyn / 'Microsoft.CodeAnalysis.dll'}", f"-r:{roslyn / 'Microsoft.CodeAnalysis.CSharp.dll'}",
                        *generators])
         sources = items["Compile"]
-        overlay(src, sources, work)
+        patch = None
+        if abi in TARGETS:
+            defines.append("TARGET_" + cpu.upper())
+            overlay(src, sources, work)
+            patch = sha(work / "historical.patch")
         version = f"11.0.1-windaot.experimental.{abi}+{VMR}"
         metadata = dict(Experimental="true", RuntimeIdentifier=f"windaot-experimental-android-{abi}", AndroidABI=abi,
                         PointerBits=bits, ByteOrder="little", ISA=isa, FloatABI=fp, Architecture=name,
@@ -207,19 +221,20 @@ def build(args):
             "--action", "skip", "--action", "link", NAME, "-x", library_roots, "--link-attributes", suppressions,
             "--deterministic")
         run(final, "audit.log", helper, "audit", final / dll, abi, str(number), str(bits // 8))
-        records.append(dict(abi=abi, sources=digest, patch=sha(work / "historical.patch"), defines=defines,
+        records.append(dict(abi=abi, sources=digest, patch=patch, defines=defines,
                             raw=sha(work / dll), sha256=sha(final / dll), imports=sha(final / "imports.txt"),
                             audit=sha(final / "audit.json")))
         print(abi, records[-1]["sha256"], flush=True)
     for license_name in ["LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"]:
         shutil.copyfile(src / license_name, base / license_name)
     write_json(base / "experimental.json", dict(runtime=REV, vmr=VMR, delaySigned=True, sdk="11.0.101",
-               compiler=sha(roslyn / "csc.dll"), illink=sha(il), targets=records, probe=sha(base / "LegacyAbiProbe.dll")))
+               compiler=sha(roslyn / "csc.dll"), illink=sha(il), targets=records,
+               **{key: sha(base / (name + ".dll")) for key, name in probes.items()}))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for option in ("runtime-source", "dotnet-root", "illink-dir", "out"):
         parser.add_argument("--" + option, type=Path, required=True)
-    parser.add_argument("--abi", nargs="+", choices=TARGETS, default=list(TARGETS))
+    parser.add_argument("--abi", nargs="+", choices=PACK_TARGETS, default=list(TARGETS))
     build(parser.parse_args())

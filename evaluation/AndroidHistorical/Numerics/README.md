@@ -24,7 +24,11 @@ python -B ./numerics.py --dotnet-root $env:DOTNET_ROOT `
   --frameworks "$env:WIND_QA_DIR/packs" --out "$env:WIND_QA_DIR/numerics"
 ~~~
 
-Append `--abi armeabi`, `--abi mips` or `--abi mips64` for one build.
+Append `--abi armeabi`, `--abi mips` or `--abi mips64` for one historical build.
+The experimental [RISC-V build](../Pack/README.md#experimental-risc-v)
+requires `--abi riscv64` and its own schema 1 pack. It uses the same Mono
+control, audits and host semantic checks. The default remains the three
+historical targets.
 Use `--packs` to locate installed official Mono packs outside DOTNET_ROOT/packs.
 The script invokes Roslyn and ILLink directly, with no restore. Keep the
 notices with the results. Use the **outer** DLL under each ABI directory.

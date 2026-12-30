@@ -77,6 +77,12 @@ static class CoreLibTools
         var arch = Get("System.Runtime.InteropServices.RuntimeInformation", "get_ProcessArchitecture");
         var field = module.GetType("System.Runtime.InteropServices.Architecture").Fields.Single(f => f.Name == metadata["WindAOT.Architecture"]);
         Check(Literal(arch) == architecture && Convert.ToInt32(field.Constant) == architecture, "Architecture");
+        if (abi == "riscv64")
+        {
+            Check(architecture == 9 && bytes == 8 && field.Name == "RiscV64" && metadata["WindAOT.ArchitectureCode"] == "9" &&
+                metadata["WindAOT.ISA"] == "RV64GC LP64D" && metadata["WindAOT.FloatABI"] == "hard", "RISC-V target metadata");
+            Check(!field.DeclaringType.Fields.Any(f => f.Name.StartsWith("Wind", StringComparison.Ordinal)), "Unexpected legacy overlay");
+        }
         Check(Literal(Get("System.IntPtr", "get_Size")) == bytes && Literal(Get("System.UIntPtr", "get_Size")) == bytes, "Pointer size");
         var endian = Get("System.BitConverter", ".cctor").Body.Instructions;
         Check(endian.Count == 3 && endian[0].OpCode.Code == Code.Ldc_I4_1 && endian[1].OpCode.Code == Code.Stsfld &&
