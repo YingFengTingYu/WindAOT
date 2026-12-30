@@ -124,7 +124,9 @@ internal sealed partial class MethodCompiler
                     $"({length} ? std::memset({destination}, (int)({value.Expr}), {length}) : {destination})");
                 return;
             }
-            if (pinv.RawEntryPoint == "MarshalNative_GetHRForException"
+            bool callback = pinv.RawEntryPoint == "MarshalNative_GetFunctionPointerForDelegateInternal"
+                && Compilation.IsCoreLibDelegatePointerQCall(callee);
+            if (callback || pinv.RawEntryPoint == "MarshalNative_GetHRForException"
                 && Compilation.IsCoreLibExceptionHResultQCall(callee))
             {
                 var handle = callee.Signature.ParameterTypes[0].Class!;
@@ -133,9 +135,12 @@ internal sealed partial class MethodCompiler
                     throw new NotSupportedException(Where("unexpected ObjectHandleOnStack layout"));
                 _c.NoteBoundary(Method, "intrinsic", pinv.ModuleName, pinv.EntryPoint);
                 string slot = Pop().Expr;
-                string ex = NewTemp("Dn2CppObject*");
-                Emit($"std::memcpy(&{ex}, ({slot}).{pointer.CppAccess}, sizeof({ex}));");
-                Push(StackKind.I4, "int32_t", $"({ex} ? dn2cpp_exception_hresult({ex}) : 0)");
+                string obj = NewTemp("Dn2CppObject*");
+                Emit($"std::memcpy(&{obj}, ({slot}).{pointer.CppAccess}, sizeof({obj}));");
+                if (callback)
+                    EmitRuntimeDelegatePointer(obj);
+                else
+                    Push(StackKind.I4, "int32_t", $"({obj} ? dn2cpp_exception_hresult({obj}) : 0)");
                 return;
             }
             if (pinv.RawEntryPoint == "MarshalNative_IsBuiltInComSupported"

@@ -338,9 +338,14 @@ internal sealed partial class MethodCompiler
                 // same pointer (the .NET identity guarantee). Requires a concrete delegate
                 // type with a fully blittable Invoke signature — under shared generics a
                 // canonical TDelegate taints the body so each instantiation compiles its own.
-                // The non-generic GetFunctionPointerForDelegate(Delegate) overload is not
-                // intercepted and stays a loud carve-out.
+                // TDelegate can also be the abstract Delegate base. Share the
+                // actual-type lookup with the non-generic CoreLib overload.
                 {
+                    if (t.Class?.FullName is "System.Delegate" or "System.MulticastDelegate")
+                    {
+                        EmitRuntimeDelegatePointer(Cast(Pop(), "Dn2CppObject*"));
+                        return;
+                    }
                     var dgCls = MarshalFnPtrDelegateClass(t);
                     var dgArg = Pop();
                     Push(StackKind.I8, "intptr_t",

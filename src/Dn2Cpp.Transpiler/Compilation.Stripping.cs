@@ -518,17 +518,22 @@ internal sealed partial class Compilation
     // Only the managed two-argument HRESULT worker has a numeric lowering. Its
     // CoreCLR out-handle import needs no callable body from the type-wide sweep.
     internal static bool IsCoreLibMarshalHResultQCall(MethodInfo method) =>
-        IsMarshalHResultImport(method, toHResult: false);
+        IsMarshalStackHandleImport(method, "GetExceptionForHRInternal", "MarshalNative_GetExceptionForHR",
+            SignatureTypeCode.Void);
 
     // Keep CoreLib's managed GetHRForException wrapper, including its stack
     // handle. Only the private, bodyless VM import reads the exception payload.
     internal static bool IsCoreLibExceptionHResultQCall(MethodInfo method) =>
-        IsMarshalHResultImport(method, toHResult: true);
+        IsMarshalStackHandleImport(method, "GetHRForException", "MarshalNative_GetHRForException",
+            SignatureTypeCode.Int32);
 
-    private static bool IsMarshalHResultImport(MethodInfo method, bool toHResult)
+    internal static bool IsCoreLibDelegatePointerQCall(MethodInfo method) =>
+        IsMarshalStackHandleImport(method, "GetFunctionPointerForDelegateInternal",
+            "MarshalNative_GetFunctionPointerForDelegateInternal", SignatureTypeCode.IntPtr);
+
+    private static bool IsMarshalStackHandleImport(MethodInfo method, string name, string entry,
+        SignatureTypeCode result)
     {
-        string name = toHResult ? "GetHRForException" : "GetExceptionForHRInternal";
-        string entry = toHResult ? "MarshalNative_GetHRForException" : "MarshalNative_GetExceptionForHR";
         const MethodAttributes expected = MethodAttributes.Private | MethodAttributes.Static
             | MethodAttributes.HideBySig | MethodAttributes.PinvokeImpl;
         const MethodImportAttributes binding = MethodImportAttributes.ExactSpelling
@@ -555,11 +560,11 @@ internal sealed partial class Compilation
             return false;
 
         var raw = reader.GetBlobReader(definition.Signature);
-        if (raw.RemainingBytes < (toHResult ? 5 : 7) || raw.ReadByte() != 0)
+        if (raw.RemainingBytes < (result == SignatureTypeCode.Void ? 7 : 5) || raw.ReadByte() != 0)
             return false;
-        if (toHResult)
+        if (result != SignatureTypeCode.Void)
         {
-            if (raw.ReadByte() != 1 || raw.ReadByte() != (byte)SignatureTypeCode.Int32)
+            if (raw.ReadByte() != 1 || raw.ReadByte() != (byte)result)
                 return false;
         }
         else if (raw.ReadByte() != 3 || raw.ReadByte() != (byte)SignatureTypeCode.Void

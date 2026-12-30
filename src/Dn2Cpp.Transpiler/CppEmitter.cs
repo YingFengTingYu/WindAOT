@@ -1433,6 +1433,7 @@ internal sealed partial class CppEmitter
         // call sites reference the pool helpers). Every delegate → native function
         // pointer conversion — explicit or a P/Invoke parameter marshal — goes through
         // this one persistent, GC-rooted pool.
+        EmitRuntimeDelegatePointers(o);
         EmitMarshalFnPtrThunks(o);
         EmitMarshalOffsetLookups(o);
 
