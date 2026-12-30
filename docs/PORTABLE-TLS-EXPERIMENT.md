@@ -1,0 +1,118 @@
+# Portable TLS / crypto experiment (Linux x64)
+
+Status: native feasibility experiment; **not** a complete .NET OpenSSL PAL
+replacement. This branch intentionally does not alter main or change the
+production backend selection.
+
+## What is already present
+
+- WindAOT vendors Mbed TLS 3.6.7 (see
+  [provenance](../third_party/mbedtls/DN2CPP-VENDORED.md)). CMake builds it
+  with vendored curl for HTTP/HTTPS, with the OpenSSL curl backend disabled.
+- WindAOT's portable `CryptoNative_*` digest/HMAC/RNG subset
+  (`runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp`) also does
+  not link OpenSSL.
+- The generated Linux PAL imports manifest, used by
+  `runtime/cmake/dn2cpp_linux_pal.cmake`, requests the matching official
+  NativeAOT OpenSSL PAL when code reaches imports beyond that subset. Full
+  signing / key import is one example (`evaluation/UnixCrypto`).
+  Its opaque OpenSSL objects are not interchangeable with portable digest
+  handles. The existing rule to select exactly one provider is necessary.
+- The HTTP transport shim cuts the managed SocketsHttpHandler/SslStream
+  path. The curl TLS implementation does not establish that direct managed
+  SslStream, server TLS, client certificates or the cryptographic PAL are
+  implemented. The original Android SDK separately uses Java security
+  and native Android PALs; this Linux experiment does not change it.
+
+Mbed TLS is a sensible first candidate because it is already vendored and
+provides TLS 1.2/1.3, X.509, RSA, ECDSA, authenticated encryption and
+configurable build options. It can be built with its Apache-2.0 license
+option; retain the vendor notices. wolfSSL (GPL/commercial) and BearSSL
+(TLS 1.2 only) are not evaluated here. A bundled, supported OpenSSL build
+remains another valid platform-specific alternative. A direct OpenSSL
+binary compatibility library is **not** assumed.
+
+## Reproduce the native capability proof
+
+From the repository root, on Linux with GCC/G++, binutils and OpenSSL command
+line tooling installed:
+
+```sh
+JOBS=4 ./evaluation/PortableTLS/run.sh
+```
+
+The script compiles the existing vendored C sources, links a C++11
+program, creates disposable local test certificates with the OpenSSL
+**CLI** and runs the probe three times. The probe itself does not link
+OpenSSL, examine public network traffic or require a network listener.
+It deliberately fragments and bounds an in-memory transport, exercises
+WANT_READ/WANT_WRITE, checks hostname and certificate chain, and rejects
+wrong hostname, untrusted CA and incompatible protocol versions. No
+credentials or private keys are persisted in the repository. The AES-GCM
+probe checks the published zero-key/zero-IV known-answer and rejects a
+modified authentication tag; RSA/ECDSA checks reject a modified message.
+
+Results on Debian glibc 2.41 x86_64, GCC/G++ 14.2.0, vendored Mbed TLS
+3.6.7, base WindAOT commit `a0255aaede0d9494239aa0cfd78dfc207c0e65f1`:
+
+| Native test | Result (3 runs) |
+| --- | --- |
+| TLS 1.2 RSA certificate | PASS |
+| TLS 1.3 ECDSA certificate | PASS |
+| ALPN h2, 131,073 bytes bidirectional, orderly close, nonblocking flow per positive case | PASS |
+| Wrong hostname, unknown CA, incompatible protocol | Rejected as expected |
+| RSA and ECDSA sign/verify with mutated input | PASS, invalid signatures rejected |
+| AES-128-GCM known-answer, invalid tag | PASS |
+
+Static vendor archive: 2,036,648 bytes (not the linked payload size).
+Stripped native test executable: 633,600 bytes (618.75 KiB). ELF
+`DT_NEEDED`: libstdc++.so.6, libgcc_s.so.1, libc.so.6. No libssl.so or
+libcrypto.so. These numbers are for the probe, **not** a published WindAOT
+application, Windows/Android package, or performance comparison.
+Older OS and other architectures are unverified.
+
+## Design direction
+
+Native primitives are available but the .NET PAL is the hard part, not
+implementing the protocol. Avoid a name-only substitution of
+`libSystem.Security.Cryptography.Native.OpenSsl` or mixing its existing
+opaque handles with a third-party provider. Preserve .NET's real BCL IL
+and define provider selection at target configuration / generated import
+manifest level, not per app or per invocation.
+
+1. Inventory reachable native imports from managed probes (digest,
+   AES-GCM/AES-CBC, RSA, ECDSA, X509Chain, SslStream client and server,
+   HTTPS) on the pinned framework. Design typed object ownership and
+   lifetime for each family. Treat handle graphs as inseparable.
+2. Add an explicit experimental provider with a complete, versioned
+   allowlist of implemented imports. Deny unimplemented imports during
+   generation/configuration with a clear diagnostic; no silent success,
+   fake cryptographic error, mixed provider handles or certificate bypass.
+   Existing default OpenSSL and portable digest behavior stay unchanged.
+3. Implement and compare each crypto family against the original framework
+   with known answers, error codes, malformed input, key import/export,
+   concurrent lifetime and disposal validation. Use X.509 chain and trust
+   semantics, hostname validation, time/entropy sources, and supported
+   signature algorithms appropriate to each OS. Mbed TLS native handles
+   cannot be exposed as OpenSSL handles directly.
+4. Implement the SslStream-specific PAL contract: memory BIO-like
+   asynchronous byte flow, TLS error mapping, SNI/ALPN, handshake
+   states, negotiated protocol/cipher, certificate callbacks and
+   verification, mutual TLS, session lifetime, shutdown and
+   cancellation. Compare against CoreCLR with external TLS peers as
+   well as intra-library tests. An OpenSSL-free HttpClient via curl
+   does not validate these contracts.
+5. Only advertise old-system compatibility after auditing all OS and
+   loader imports, the actual NDK/CRT baseline, and testing on that
+   OS. Fail safely when the OS cannot supply cryptographic entropy or
+   trust roots. Requiring certificate verification remains mandatory;
+   package an explicitly maintained trust store only with defined
+   update and revocation behavior. Do not weaken security to reach an
+   older deployment target.
+
+The first native feasibility step deliberately has no CMake provider switch.
+Incremental integration should add that switch only once all imports for
+at least one useful managed API group have a real replacement and end-to-end
+tests. Unsupported use must fail at build time rather than silently fall back
+to an incompatible or insecure implementation. The present branch is useful
+as reference evidence for that work.
