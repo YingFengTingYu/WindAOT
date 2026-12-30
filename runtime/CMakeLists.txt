@@ -533,6 +533,28 @@ if(DN2CPP_RUNTIME_EXPORT)
         set_property(TARGET CURL::win32_winsock PROPERTY INTERFACE_LINK_LIBRARIES ws2_32)
     endif()
 else()
+    # The vendored Highway headers do not recognize every Linux compiler
+    # target. Let those targets use the existing scalar vector implementation.
+    if(DN2CPP_USE_HIGHWAY AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        include(CMakePushCheckState)
+        cmake_push_check_state(RESET)
+        set(CMAKE_REQUIRED_INCLUDES "${DN2CPP_ROOT}/third_party/highway")
+        if(NOT EXISTS "${CMAKE_REQUIRED_INCLUDES}/hwy/detect_compiler_arch.h")
+            message(FATAL_ERROR "Missing vendored Highway target header.")
+        endif()
+        set(CMAKE_REQUIRED_FLAGS "${DN2CPP_HIGHWAY_ARCH}")
+        unset(DN2CPP_HIGHWAY_ARCH_SUPPORTED CACHE)
+        check_cxx_source_compiles("#include <hwy/detect_compiler_arch.h>\nint main(){return 0;}" DN2CPP_HIGHWAY_ARCH_SUPPORTED)
+        cmake_pop_check_state()
+        if(NOT DN2CPP_HIGHWAY_ARCH_SUPPORTED)
+            if(DN2CPP_HIGHWAY_ARCH)
+                message(FATAL_ERROR "Cannot compile Highway for the requested DN2CPP_HIGHWAY_ARCH flags.")
+            endif()
+            message(STATUS "Highway target probe failed. Using scalar SIMD.")
+            set(DN2CPP_USE_HIGHWAY OFF)
+        endif()
+    endif()
+
     # 64-bit atomic link requirement (mirrors gates/_common.sh::_resolve_atomic_flags):
     # the Interlocked/Volatile/async int64 atomics lower to native lock-free ops on a
     # 64-bit target (no extra lib) but to out-of-line __atomic_*_8 (libatomic) on a
@@ -546,6 +568,8 @@ else()
         unset(CMAKE_REQUIRED_LIBRARIES)
         if(DN2CPP_ATOMIC_NEEDS_LIBATOMIC)
             set(DN2CPP_ATOMIC_LIBS atomic)
+        elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            message(FATAL_ERROR "The target must link 64-bit atomic operations, either directly or with libatomic.")
         endif()
     endif()
 
@@ -560,6 +584,17 @@ else()
             set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
         endif()
         add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
+        # Both collectors keep SPARC register-window flushing and stack
+        # clearing in a separate assembly file. Probe the collector compiler
+        # so that auto exports also work with an alias for the target CPU.
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            include(CheckCSourceCompiles)
+            check_c_source_compiles("#if !defined(__sparc__) && !defined(sparc)\n#error not SPARC\n#endif\nint main(void){return 0;}" DN2CPP_GC_SPARC)
+            if(DN2CPP_GC_SPARC)
+                enable_language(ASM)
+                target_sources(dn2cpp_gc PRIVATE "${_dn2cpp_gc_root}/sparc_mach_dep.S")
+            endif()
+        endif()
         if(EMSCRIPTEN)
             # No GC_THREADS — the wasm build is single-threaded; upstream's
             # EMSCRIPTEN arm #errors under it, the Unity fork's does not, but

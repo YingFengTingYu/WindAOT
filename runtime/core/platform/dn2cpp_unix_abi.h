@@ -13,10 +13,11 @@
 // Bionic keeps time_t at 32 bits on ILP32 even with large-file support.
 static_assert(sizeof(void*) == 4 && sizeof(off_t) == 8 && sizeof(time_t) == 4,
               "32-bit Android requires _FILE_OFFSET_BITS=64 and Bionic time32");
-#elif defined(__linux__) && !defined(__ANDROID__) \
-    && ((defined(__arm__) && defined(__ARM_EABI__)) || defined(__i386__))
-static_assert(sizeof(void*) == 4 && sizeof(off_t) == 8 && sizeof(time_t) == 8,
-              "Linux ARM EABI and i386 require 32-bit pointers and 64-bit file offsets and timestamps");
+#elif defined(__linux__) && !defined(__ANDROID__)
+// Linux ILP32 uses _FILE_OFFSET_BITS=64 and _TIME_BITS=64 where required.
+// Some ABIs already have 64-bit off_t and time_t with 32-bit pointers.
+static_assert(sizeof(void*) == 4 || sizeof(void*) == 8, "Linux requires 32- or 64-bit pointers");
+static_assert(sizeof(off_t) == 8 && sizeof(time_t) == 8, "Linux requires 64-bit file offsets and timestamps");
 #elif !defined(__EMSCRIPTEN__)
 static_assert(sizeof(void*) == 8, "The native Unix PAL requires 64-bit pointers");
 #endif

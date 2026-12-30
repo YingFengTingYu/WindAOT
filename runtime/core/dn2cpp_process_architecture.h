@@ -81,13 +81,27 @@
 #elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "ppc64"
 #endif
+#elif defined(__linux__) && !defined(__ANDROID__) && (defined(__powerpc__) || defined(__ppc__) || defined(_ARCH_PPC))
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "ppc32"
+#endif
+#elif defined(__linux__) && !defined(__ANDROID__) && defined(__mips__) && defined(_MIPS_SIM) && defined(_ABIO32) && _MIPS_SIM == _ABIO32
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips32le"
+#elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips32"
+#endif
+#elif defined(__sparc__) && (defined(__arch64__) || defined(__sparcv9) || defined(__sparc_v9__)) && defined(__LP64__)
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "sparc64"
 #elif defined(__riscv) && __riscv_xlen == 64
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_RISCV64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv64"
+#elif defined(__riscv) && __riscv_xlen == 32
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv32"
 #endif
 
-// .NET has no value for big-endian PPC64. An unmapped value keeps the
-// query usable without reporting Ppc64le or defining another enum member.
+// .NET 11 lacks Architecture values for several Linux targets, including
+// big-endian PPC64. Retain the process identifier and return an unmapped value.
 #ifndef DN2CPP_PROCESS_ARCHITECTURE_ID
 #define DN2CPP_PROCESS_ARCHITECTURE_ID (-1)
 #endif

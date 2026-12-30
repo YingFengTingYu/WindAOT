@@ -94,8 +94,7 @@ extern "C" void objc_autoreleasePoolPop(void* pool);
 #endif
 
 #if defined(__linux__)
-#include <linux/futex.h> // FUTEX_WAIT_PRIVATE / FUTEX_WAKE_PRIVATE
-#include <sys/syscall.h> // SYS_futex
+#include "dn2cpp_futex_linux.h"
 #endif
 
 // ================ kernel writes into a managed buffer ======================
@@ -1945,12 +1944,12 @@ void SystemNative_LowLevelMonitor_Signal_Release(void* monitor)
 // read as an ordinary wake and none is an error here.
 void SystemNative_LowLevelFutex_WaitOnAddress(int32_t* address, int32_t comparand)
 {
-    ::syscall(SYS_futex, address, FUTEX_WAIT_PRIVATE, comparand, nullptr, nullptr, 0);
+    dn2cpp_futex_untimed(address, FUTEX_WAIT_PRIVATE, comparand);
 }
 
 void SystemNative_LowLevelFutex_WakeByAddressSingle(int32_t* address)
 {
-    ::syscall(SYS_futex, address, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
+    dn2cpp_futex_untimed(address, FUTEX_WAKE_PRIVATE, 1);
 }
 #endif // __linux__
 
