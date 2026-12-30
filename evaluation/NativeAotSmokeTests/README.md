@@ -157,3 +157,64 @@ exports failed, one complete native executable returned an explicit unmet prereq
 No complete native smoke project has yet returned 100. These figures count whole projects,
 not individual assertions in their bodies. The official NativeAOT SDK binary control has
 not been established; do not compare these results to a claimed Microsoft pass count.
+
+## Fourth checkpoint: late-bound generic code, no-metadata-trim policy, GC handles
+
+| Original project | Managed restore/build | CoreCLR | WindAOT export | Native run |
+| --- | --- | --- | --- | --- |
+| StackTraceMetadata/StackTraceMetadata | Pass | Fails original regression assertion | Pass | Fail (signal 6) |
+| Reflection/Reflection_FromUsage | Pass | Fails original field metadata assertion | Fail (2) | Not reached |
+| Preinitialization/Preinitialization | Pass | Fails original preinitialization assertion | Fail (2) | Not reached |
+| DynamicGenerics/DynamicGenerics | Pass | 17 of 77 internal checks pass; 60 fail | Not attempted: rd.xml contract unmapped | Not reached |
+
+StackTraceMetadata preserves its original InvariantGlobalization project setting; WindAOT
+correctly reads the resulting runtimeconfig. The source-pack manifest is recorded in the
+new machine-readable report. Actual C++ generation and native compilation succeeded
+(478 Ninja steps, 248.68 seconds, nine translation units, 3,299,576-byte ELF), but the unchanged
+runtime test aborts on a late-bound generic static-interface method:
+
+```text
+Unhandled exception. System.PlatformNotSupportedException:
+BodyFoldingTest+IStaticInterfaceTargets::Test[BodyFoldingTest+StaticInterfaceImplementedTargetsClass2]
+in StackTraceMetadata: this closed generic instantiation has no compiled code
+```
+
+The code calls two statically known generic instantiations, then performs
+`GetMethod(...).MakeGenericMethod(GetStaticInterfaceImplementedTargetsClass2()).Invoke(null, [])`.
+The argument helper returns a static typeof, but the reflection flow does not retain
+the needed closed body/dispatch. The conversion warnings already identify this unrecognized
+flow. The generalized fix should retain the discovered instantiation or ensure generic
+sharing; do not add a static reference to the official test. The remaining stacktrace
+assertions were not reached in this native run.
+
+Reflection_FromUsage and Preinitialization specify IlcTrimMetadata=false, represented in
+these WindAOT invocations by `--reflection-trim-level none` (metadata policy only, not a
+claim to implement every ILC feature). Reflection_FromUsage still fails at GetCurrentMethod
+during export. Preinitialization has a separate early general runtime gap:
+
+```text
+error: TestGCInteraction.Run: DependentHandle::.ctor is not modeled
+```
+
+The original exercises GC handles in addition to compiler-time static initialization.
+CoreCLR does not preinitialize the tested type, so its assertion in this test is not
+a WindAOT failure reference. No claim is made that WindAOT implements ILC preinitialization.
+
+DynamicGenerics retains the entire original source project including excluded source files,
+its nested Internal directory, and original rd.xml. That descriptor requires closed
+generic method instantiations as well as reflection type/member roots. WindAOT has no
+verified equivalent rd.xml adapter: the harness intentionally stops after managed
+build and independent control instead of testing a silently weakened configuration.
+The 17/77 CoreCLR count applies only to that stock run, not native WindAOT.
+
+Cumulative: ten original projects' managed source builds succeeded; seven WindAOT exports
+failed, two produced real native executables (one explicit unavailable Server GC prerequisite,
+one actual runtime reflection/generic failure), and one descriptor prerequisite prevented
+an equivalent native attempt. Zero complete native projects have returned 100 so far.
+The two explicit SDK NativeAOT publish attempts, including the standard self-contained
+linux-x64 publish settings, failed NETSDK1207: the SDK control remains unavailable.
+
+The runner additionally lists resource-key, stripped-stacktrace, and baseline-intrinsics
+projects; their distinct configuration prerequisites/contrast are explicit and results
+are pending at this checkpoint. All results remain pinned to the same b9fe2c8c tool base,
+not any subsequently updated main.

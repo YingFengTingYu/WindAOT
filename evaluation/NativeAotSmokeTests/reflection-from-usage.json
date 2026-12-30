@@ -1,0 +1,40 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "Reflection/Reflection_FromUsage",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "Reflection/Reflection.cs": "b02540a143379e838de379fa74029e18151840aa9c2b16254f85aedf9a641ace",
+    "Reflection/Reflection_FromUsage.csproj": "9e9761bb6f67c64a0b6e5481cee3eccbdaad35fa64ba823787577a046c503d44"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 5.4
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 29.99
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.22
+    },
+    "export": {
+      "exit": 2,
+      "seconds": 32.33
+    }
+  },
+  "managed_sha256": "bfa991714d8daf5124728b7d0ff6bd5f46542103a98073e87bb1b08709a86765",
+  "coreclr_matches_expected": false,
+  "converter_options": [
+    "--reflection-trim-level",
+    "none"
+  ],
+  "classification": "windaot-export-failed",
+  "original_sources_unchanged": true
+}

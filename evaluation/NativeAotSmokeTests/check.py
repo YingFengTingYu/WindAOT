@@ -16,10 +16,59 @@ PREFIX = f"runtime-{COMMIT}/src/tests/nativeaot/SmokeTests/"
 # Explicitly supported project setup; never run a source with omitted requirements.
 PROJECTS = {
     "FrameworkStrings/Baseline": ["FrameworkStrings/Baseline.csproj", "FrameworkStrings/Program.cs"],
+    "FrameworkStrings/UseSystemResourceKeys": ["FrameworkStrings/UseSystemResourceKeys.csproj",
+                                                "FrameworkStrings/Program.cs"],
+    "HardwareIntrinsics/X64Baseline": ["HardwareIntrinsics/X64Baseline.csproj",
+                                        "HardwareIntrinsics/Program.cs"],
     "AttributeTrimming/AttributeTrimming": ["AttributeTrimming/AttributeTrimming.csproj",
                                             "AttributeTrimming/AttributeTrimming.cs"],
+    "DynamicGenerics/DynamicGenerics": ["DynamicGenerics/" + n for n in (
+        'Assertion.cs',
+        'B279085.cs',
+        'B282745.cs',
+        'DynamicGenerics.csproj',
+        'DynamicGenerics.main.cs',
+        'GenericVirtualMethods.cs',
+        'GitHub21379.cs',
+        'Github118072.cs',
+        'Internal/ClassInfo.cs',
+        'Internal/Runner.cs',
+        'Internal/TestInfo.cs',
+        'Logger.cs',
+        'MetadataAttribs.cs',
+        'TypeOfRepo.cs',
+        'UniversalConstrainedCalls.cs',
+        'activation.cs',
+        'arrays.cs',
+        'blockedtypes.cs',
+        'constraints.cs',
+        'dictionaries.cs',
+        'expressions.cs',
+        'fieldlayout.cs',
+        'fieldreflection.cs',
+        'genericmethods.cs',
+        'interfaces.cs',
+        'list.cs',
+        'methodconstraints.cs',
+        'partial_universal_generics.cs',
+        'rd.xml',
+        'rdexperience.cs',
+        'statics.cs',
+        'threadstatics.cs',
+        'universal_generics.cs',
+    )],
     "Exceptions/Exceptions": ["Exceptions/Exceptions.csproj", "Exceptions/Exceptions.cs"],
     "Reflection/Reflection": ["Reflection/Reflection.csproj", "Reflection/Reflection.cs"],
+    "Reflection/Reflection_FromUsage": ["Reflection/Reflection_FromUsage.csproj",
+                                         "Reflection/Reflection.cs"],
+    "StackTraceMetadata/StackTraceMetadata": ["StackTraceMetadata/StackTraceMetadata.csproj",
+                                               "StackTraceMetadata/StackTraceMetadata.cs",
+                                               "StackTraceMetadata/BodyFoldingTest.cs"],
+    "StackTraceMetadata/StackTraceMetadata_Stripped": ["StackTraceMetadata/StackTraceMetadata_Stripped.csproj",
+                                                        "StackTraceMetadata/StackTraceMetadata.cs",
+                                                        "StackTraceMetadata/BodyFoldingTest.cs"],
+    "Preinitialization/Preinitialization": ["Preinitialization/Preinitialization.csproj",
+                                              "Preinitialization/Preinitialization.cs"],
     "PInvoke/PInvoke": ["PInvoke/PInvoke.csproj", "PInvoke/PInvoke.cs",
                         "PInvoke/CMakeLists.txt", "PInvoke/PInvokeNative.cpp"],
     "UnitTests/UnitTests": ["UnitTests/" + n for n in (
@@ -133,8 +182,34 @@ def main():
             env["LD_LIBRARY_PATH"] = str(library.parent) + (os.pathsep+existing if existing else "")
     # NativeAOT SmokeTests' success convention is 100, not shell exit 0.
     report["coreclr_matches_expected"] = step("coreclr", ["dotnet", dll], timeout=120) == EXPECTED_EXIT
+    if args.project == "DynamicGenerics/DynamicGenerics":
+        # Official rd.xml includes closed generic method instantiations, not just type roots.
+        # There is no verified equivalent in WindAOT's reflection-root CLI. Preserve the
+        # file intact and record the unsupported contract rather than run a weakened test.
+        return finish("nativeaot-rdxml-contract-not-mapped")
+    if args.project == "FrameworkStrings/UseSystemResourceKeys":
+        # The locked BCL is the ordinary resource-bearing pack, not Microsoft’s
+        # special resource-key build. Folding a switch cannot establish that its
+        # resource manifest is empty.
+        return finish("nativeaot-resource-key-pack-not-available")
+    if args.project == "StackTraceMetadata/StackTraceMetadata_Stripped":
+        # The project deliberately disables stack-trace support; no corresponding
+        # tested WindAOT option exists. Keep the original assertion and stop here.
+        return finish("nativeaot-stacktrace-stripping-contract-not-mapped")
+    converter_options = []
+    if args.project == "HardwareIntrinsics/X64Baseline":
+        report["configuration_warning"] = (
+            "The original NativeAOT baseline and file-size bounds are not the "
+            "WindAOT portable x86-64 instruction policy: this run is a policy contrast "
+            "and converter diagnostic, not equivalent compiler configuration.")
+    if args.project in ("Reflection/Reflection_FromUsage", "Preinitialization/Preinitialization"):
+        # Their original project disables ILC metadata trimming. Use the corresponding
+        # WindAOT reflection-metadata policy, not an assertion/source change.
+        converter_options.extend(["--reflection-trim-level", "none"])
+    report["converter_options"] = converter_options
     if step("export", [args.tool, dll, "--platform", "linux", "--target", "x64",
-                       "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, "-o", generated], wind, 7200):
+                       "--runtime-pack", args.runtime_pack, "--jobs", args.jobs,
+                       *converter_options, "-o", generated], wind, 7200):
         return finish("windaot-export-failed")
     emitted = json.loads((generated/"windaot.json").read_text())
     report["runtime_pack"] = emitted["runtimePack"]

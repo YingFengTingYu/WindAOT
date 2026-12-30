@@ -1,0 +1,90 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "StackTraceMetadata/StackTraceMetadata",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "StackTraceMetadata/BodyFoldingTest.cs": "ccffd4a06b349da575bfcdfc2936ad31cb4382787737ef20c4e5320b149ac615",
+    "StackTraceMetadata/StackTraceMetadata.cs": "4196315f1c786d868be6344570f67a800290ae6232b4465a7e21ae85256c4df5",
+    "StackTraceMetadata/StackTraceMetadata.csproj": "1cbe7a42251b5cc09b42541fb1aa4689e1b1a3dc65453ec98f4d6a46cce21868"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 3.59
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 26.84
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.12
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 29.64
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 27.59
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 248.68
+    },
+    "native": {
+      "exit": -6,
+      "seconds": 0.07
+    }
+  },
+  "managed_sha256": "6755f03fd10a36ebd7b31b557853712e7c6972c91b7afc7380493cee5ce7a8e3",
+  "coreclr_matches_expected": false,
+  "converter_options": [],
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "generated_translation_units": 9,
+  "native_sha256": "a96698e4350def895a92e8b4caf70100c0f9fe3b80d0982a70c554eecc21f3e0",
+  "native_bytes": 3299576,
+  "native_matches_expected": false,
+  "classification": "native-execution-failed",
+  "original_sources_unchanged": true
+}
