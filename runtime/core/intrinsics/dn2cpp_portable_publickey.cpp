@@ -201,6 +201,121 @@ bool rsa_padding(mbedtls_rsa_context* ctx, int32_t padding, const void* digest)
     if (padding != 1 || !mbedtls_md_info_from_type(md)) return false;
     return mbedtls_rsa_set_padding(ctx, MBEDTLS_RSA_PKCS_V21, md) == 0;
 }
+// Map the documented named curves, not arbitrary explicit groups. These NIDs
+// are ABI constants from OpenSSL's obj_mac.h and are used only by the .NET PAL
+// (not by Mbed TLS). No algorithm identity or version spoofing.
+struct CurveInfo { mbedtls_ecp_group_id id; int32_t nid; const char* oid; const char* name; const char* alias; };
+const CurveInfo kCurves[] = {
+    { MBEDTLS_ECP_DP_SECP192R1, 409, "1.2.840.10045.3.1.1", "prime192v1", "nistP192" },
+    { MBEDTLS_ECP_DP_SECP224R1, 713, "1.3.132.0.33", "secp224r1", "nistP224" },
+    { MBEDTLS_ECP_DP_SECP256R1, 415, "1.2.840.10045.3.1.7", "prime256v1", "nistP256" },
+    { MBEDTLS_ECP_DP_SECP384R1, 715, "1.3.132.0.34", "secp384r1", "nistP384" },
+    { MBEDTLS_ECP_DP_SECP521R1, 716, "1.3.132.0.35", "secp521r1", "nistP521" },
+    { MBEDTLS_ECP_DP_SECP256K1, 714, "1.3.132.0.10", "secp256k1", nullptr },
+    { MBEDTLS_ECP_DP_BP256R1, 927, "1.3.36.3.3.2.8.1.1.7", "brainpoolP256r1", nullptr },
+    { MBEDTLS_ECP_DP_BP384R1, 931, "1.3.36.3.3.2.8.1.1.11", "brainpoolP384r1", nullptr },
+    { MBEDTLS_ECP_DP_BP512R1, 933, "1.3.36.3.3.2.8.1.1.13", "brainpoolP512r1", nullptr }
+};
+bool same_name(const char* a, const char* b)
+{
+    if (!a || !b) return false;
+    while (*a && *b) {
+        unsigned char aa = static_cast<unsigned char>(*a++), bb = static_cast<unsigned char>(*b++);
+        if (aa >= 'A' && aa <= 'Z') aa += 'a' - 'A';
+        if (bb >= 'A' && bb <= 'Z') bb += 'a' - 'A';
+        if (aa != bb) return false;
+    }
+    return !*a && !*b;
+}
+const CurveInfo* curve_by_name(const char* name)
+{
+    if (!name) return nullptr;
+    for (const auto& c : kCurves) {
+        if (same_name(name, c.oid) || same_name(name, c.name) || same_name(name, c.alias))
+            return mbedtls_ecp_curve_info_from_grp_id(c.id) ? &c : nullptr;
+    }
+    if (same_name(name, "secp256r1")) return curve_by_name("prime256v1");
+    if (same_name(name, "secp192r1")) return curve_by_name("prime192v1");
+    return nullptr;
+}
+const CurveInfo* curve_by_id(mbedtls_ecp_group_id id)
+{
+    for (const auto& c : kCurves) if (c.id == id) return &c;
+    return nullptr;
+}
+const CurveInfo* curve_by_nid(int32_t nid)
+{
+    for (const auto& c : kCurves) if (c.nid == nid) return &c;
+    return nullptr;
+}
+const CurveInfo* curve_of(PublicKey* k)
+{
+    auto* ec = as_ec(k);
+    return ec ? curve_by_id(mbedtls_ecp_keypair_get_group_id(ec)) : nullptr;
+}
+struct Mpi {
+    mbedtls_mpi value;
+    Mpi() { mbedtls_mpi_init(&value); }
+    ~Mpi() { mbedtls_mpi_free(&value); }
+    Mpi(const Mpi&) = delete; Mpi& operator=(const Mpi&) = delete;
+};
+struct Group {
+    mbedtls_ecp_group value;
+    Group() { mbedtls_ecp_group_init(&value); }
+    ~Group() { mbedtls_ecp_group_free(&value); }
+};
+struct Point {
+    mbedtls_ecp_point value;
+    Point() { mbedtls_ecp_point_init(&value); }
+    ~Point() { mbedtls_ecp_point_free(&value); }
+};
+struct EcPair {
+    mbedtls_ecp_keypair value;
+    EcPair() { mbedtls_ecp_keypair_init(&value); }
+    ~EcPair() { mbedtls_ecp_keypair_free(&value); }
+};
+struct EcdsaContext {
+    mbedtls_ecdsa_context value;
+    EcdsaContext() { mbedtls_ecdsa_init(&value); }
+    ~EcdsaContext() { mbedtls_ecdsa_free(&value); }
+};
+int32_t ec_field_bits(PublicKey* p)
+{
+    auto c = curve_of(p);
+    const auto* info = c ? mbedtls_ecp_curve_info_from_grp_id(c->id) : nullptr;
+    return info ? static_cast<int32_t>(info->bit_size) : 0;
+}
+int32_t import_named_ec(PublicKey* p, const CurveInfo* c,
+    const uint8_t* x, int32_t xn, const uint8_t* y, int32_t yn, const uint8_t* d, int32_t dn)
+{
+    auto* ec = as_ec(p);
+    const auto* info = c ? mbedtls_ecp_curve_info_from_grp_id(c->id) : nullptr;
+    if (!ec || !info || xn < 0 || yn < 0 || dn < 0 || (xn && !x) || (yn && !y) || (dn && !d)) return 0;
+    const size_t bytes = (info->bit_size + 7) / 8;
+    if (static_cast<size_t>(xn) > bytes || static_cast<size_t>(yn) > bytes || static_cast<size_t>(dn) > bytes ||
+        (xn == 0) != (yn == 0) || (!xn && !dn)) return 0;
+    EcPair public_part;
+    if (xn) {
+        uint8_t wire[2 * MBEDTLS_ECP_MAX_BYTES + 1] = {4}; // SEC1 uncompressed point format
+        std::memcpy(wire + 1 + bytes - static_cast<size_t>(xn), x, static_cast<size_t>(xn));
+        std::memcpy(wire + 1 + 2 * bytes - static_cast<size_t>(yn), y, static_cast<size_t>(yn));
+        Group group;
+        Point point;
+        if (mbedtls_ecp_group_load(&group.value, c->id) != 0 ||
+            mbedtls_ecp_point_read_binary(&group.value, &point.value, wire, 1 + 2 * bytes) != 0 ||
+            mbedtls_ecp_check_pubkey(&group.value, &point.value) != 0 ||
+            mbedtls_ecp_set_public_key(c->id, &public_part.value, &point.value) != 0) return 0;
+        if (!dn) return mbedtls_ecp_set_public_key(c->id, ec, &point.value) == 0 ? 1 : 0;
+    }
+    // Private scalar only is permitted. Derive Q using the vetted primitive.
+    // If the caller also supplied Q, check it matches instead of silently
+    // replacing an inconsistent or attacker-controlled public point.
+    if (mbedtls_ecp_read_key(c->id, ec, d, static_cast<size_t>(dn)) != 0 ||
+        mbedtls_ecp_keypair_calc_public(ec, secure_rng, nullptr) != 0 ||
+        (xn && mbedtls_ecp_check_pub_priv(&public_part.value, ec, secure_rng, nullptr) != 0)) return 0;
+    p->has_private = true;
+    return 1;
+}
 } // namespace
 
 extern "C" {
@@ -341,6 +456,179 @@ int32_t CryptoNative_RsaVerifyHash(void* ptr, void* extra, int32_t padding, cons
         ? mbedtls_rsa_rsassa_pkcs1_v15_verify(ctx, md, static_cast<unsigned int>(hash_len), hash, sig)
         : mbedtls_rsa_rsassa_pss_verify_ext(ctx, md, static_cast<unsigned int>(hash_len), hash, md, hash_len, sig);
     return rc == 0 ? 1 : 0;
+}
+
+int32_t CryptoNative_EvpPKeyGenerateByEcCurveOid(void** dest, const char* oid, int32_t* key_size)
+{
+    if (!dest) return 0;
+    *dest = nullptr;
+    if (key_size) *key_size = 0;
+    const auto* c = curve_by_name(oid);
+    if (!c) return 2;
+    auto p = new_key(MBEDTLS_PK_ECKEY);
+    if (!p || mbedtls_ecp_gen_key(c->id, as_ec(p.get()), secure_rng, nullptr) != 0) return 0;
+    p->has_private = true;
+    if (key_size) *key_size = ec_field_bits(p.get());
+    *dest = p.release();
+    return 1;
+}
+int32_t CryptoNative_EvpPKeyCreateByEcParameters(void** dest, const char* oid,
+    const uint8_t* x, int32_t xn, const uint8_t* y, int32_t yn,
+    const uint8_t* d, int32_t dn, int32_t* key_size)
+{
+    if (!dest) return 0;
+    *dest = nullptr;
+    if (key_size) *key_size = 0;
+    const auto* c = curve_by_name(oid);
+    if (!c) return 2;
+    auto p = new_key(MBEDTLS_PK_ECKEY);
+    if (!p || !import_named_ec(p.get(), c, x, xn, y, yn, d, dn)) return 0;
+    if (key_size) *key_size = ec_field_bits(p.get());
+    *dest = p.release();
+    return 1;
+}
+int32_t CryptoNative_EvpPKeyGetEcGroupNid(void* ptr, int32_t* nid)
+{
+    if (!nid) return 0;
+    const auto* c = curve_of(as_key(ptr));
+    *nid = c ? c->nid : 0;
+    return c ? 1 : 0;
+}
+int32_t CryptoNative_EvpPKeyGetEcKeySize(void* ptr)
+{
+    return ec_field_bits(as_key(ptr));
+}
+int32_t CryptoNative_EvpPKeyEcHasExplicitEncoding(void* ptr)
+{
+    // Only named curves represented by this provider; explicit curves are
+    // intentionally not admitted to the portable PAL.
+    return curve_of(as_key(ptr)) ? 0 : -1;
+}
+int32_t CryptoNative_EvpPKeyGetEcKeyParameters(void* ptr, int32_t include_private,
+    void** x, int32_t* sx, void** y, int32_t* sy, void** d, int32_t* sd)
+{
+    if (!x || !sx || !y || !sy || !d || !sd) return 0;
+    *x = *y = *d = nullptr; *sx = *sy = *sd = 0;
+    auto* p = as_key(ptr);
+    auto* ec = as_ec(p);
+    if (!curve_of(p) || !ec) return 0;
+    if (include_private && !p->has_private) return -1;
+    std::lock_guard<std::mutex> guard(p->lock);
+    uint8_t point[2 * MBEDTLS_ECP_MAX_BYTES + 1];
+    size_t written = 0;
+    const size_t bytes = (static_cast<size_t>(ec_field_bits(p)) + 7) / 8;
+    if (mbedtls_ecp_write_public_key(ec, MBEDTLS_ECP_PF_UNCOMPRESSED, &written, point, sizeof(point)) != 0 ||
+        written != 1 + 2 * bytes || point[0] != 4) return 0;
+    std::unique_ptr<Mpi> px(new (std::nothrow) Mpi), py(new (std::nothrow) Mpi), pd;
+    if (!px || !py || mbedtls_mpi_read_binary(&px->value, point + 1, bytes) != 0 ||
+        mbedtls_mpi_read_binary(&py->value, point + 1 + bytes, bytes) != 0) return 0;
+    if (include_private) {
+        pd.reset(new (std::nothrow) Mpi);
+        if (!pd || mbedtls_ecp_export(ec, nullptr, &pd->value, nullptr) != 0) return 0;
+        *sd = static_cast<int32_t>(mbedtls_mpi_size(&pd->value));
+        *d = pd.release();
+    }
+    *sx = static_cast<int32_t>(mbedtls_mpi_size(&px->value));
+    *sy = static_cast<int32_t>(mbedtls_mpi_size(&py->value));
+    *x = px.release(); *y = py.release();
+    return 1;
+}
+void CryptoNative_BigNumDestroy(void* p)
+{
+    delete static_cast<Mpi*>(p);
+}
+int32_t CryptoNative_GetBigNumBytes(const void* p)
+{
+    return p ? static_cast<int32_t>(mbedtls_mpi_size(&static_cast<const Mpi*>(p)->value)) : 0;
+}
+int32_t CryptoNative_BigNumToBinary(const void* p, uint8_t* dst)
+{
+    if (!p || !dst) return 0;
+    const auto* v = &static_cast<const Mpi*>(p)->value;
+    const size_t size = mbedtls_mpi_size(v);
+    return mbedtls_mpi_write_binary(v, dst, size) == 0 ? static_cast<int32_t>(size) : 0;
+}
+const void* CryptoNative_GetObjectDefinitionByName(const char* name)
+{
+    return curve_by_name(name);
+}
+int32_t CryptoNative_LookupFriendlyNameByOid(const char* oid, const char** name)
+{
+    if (!name) return -1;
+    *name = nullptr;
+    const auto* c = curve_by_name(oid);
+    if (!c || !same_name(oid, c->oid)) return 0;
+    *name = c->name;
+    return 1;
+}
+const void* CryptoNative_ObjNid2Obj(int32_t nid)
+{
+    return curve_by_nid(nid);
+}
+int32_t CryptoNative_ObjObj2Txt(char* buf, int32_t len, const void* obj)
+{
+    // Only accept a static, known curve OID from this portable provider.
+    const CurveInfo* c = nullptr;
+    for (const auto& item : kCurves) if (obj == &item) { c = &item; break; }
+    if (!c || len < 0) return -1;
+    const size_t size = std::strlen(c->oid);
+    if (buf && len > 0) {
+        const size_t n = static_cast<size_t>(len - 1) < size ? static_cast<size_t>(len - 1) : size;
+        std::memcpy(buf, c->oid, n); buf[n] = 0;
+    }
+    return static_cast<int32_t>(size);
+}
+int32_t CryptoNative_EcDsaSignHash(void* ptr, void* extra, const uint8_t* hash,
+    int32_t hash_len, uint8_t* dst, int32_t dst_len)
+{
+    auto* p = as_key(ptr);
+    auto* ec = as_ec(p);
+    if (!curve_of(p) || !ec || !p->has_private || extra || !hash || hash_len <= 0 || !dst || dst_len < 0) return -1;
+    std::lock_guard<std::mutex> guard(p->lock);
+    // SignHash does not carry the original message algorithm. Use a vetted
+    // random-nonce ECDSA primitive, then encode r,s with Mbed TLS ASN.1.
+    Group group; Mpi d, r, s;
+    if (mbedtls_ecp_export(ec, &group.value, &d.value, nullptr) != 0 ||
+        mbedtls_ecdsa_sign(&group.value, &r.value, &s.value, &d.value,
+                           hash, static_cast<size_t>(hash_len), secure_rng, nullptr) != 0) return -1;
+    uint8_t der[MBEDTLS_ECDSA_MAX_LEN];
+    auto* cursor = der + sizeof(der);
+    if (mbedtls_asn1_write_mpi(&cursor, der, &s.value) < 0 ||
+        mbedtls_asn1_write_mpi(&cursor, der, &r.value) < 0 ||
+        mbedtls_asn1_write_len(&cursor, der, static_cast<size_t>(der + sizeof(der) - cursor)) < 0 ||
+        mbedtls_asn1_write_tag(&cursor, der, MBEDTLS_ASN1_CONSTRUCTED | MBEDTLS_ASN1_SEQUENCE) < 0) return -1;
+    const size_t written = static_cast<size_t>(der + sizeof(der) - cursor);
+    if (written > static_cast<size_t>(dst_len)) return -1;
+    std::memcpy(dst, cursor, written);
+    return static_cast<int32_t>(written);
+}
+int32_t CryptoNative_EcDsaVerifyHash(void* ptr, void* extra, const uint8_t* hash,
+    int32_t hash_len, const uint8_t* sig, int32_t sig_len)
+{
+    auto* p = as_key(ptr);
+    auto* ec = as_ec(p);
+    if (!curve_of(p) || !ec || extra || !hash || hash_len <= 0 || !sig || sig_len < 0) return -1;
+    std::lock_guard<std::mutex> guard(p->lock);
+    EcdsaContext ctx;
+    if (mbedtls_ecdsa_from_keypair(&ctx.value, ec) != 0) return -1;
+    return mbedtls_ecdsa_read_signature(&ctx.value, hash, static_cast<size_t>(hash_len), sig, static_cast<size_t>(sig_len)) == 0 ? 1 : 0;
+}
+int32_t CryptoNative_EvpPKeyDeriveSecretAgreement(void* key, void* extra, void* peer, uint8_t* secret, uint32_t size)
+{
+    auto* p = as_key(key); auto* q = as_key(peer);
+    auto* ec = as_ec(p); auto* other = as_ec(q);
+    const auto* c = curve_of(p);
+    if (!c || c != curve_of(q) || !ec || !other || !p->has_private || extra || !secret || !size) return 0;
+    std::unique_lock<std::mutex> a(p->lock, std::defer_lock), b(q->lock, std::defer_lock);
+    if (p == q) a.lock(); else std::lock(a, b);
+    Group group; Mpi d, shared; Point point;
+    const size_t bytes = (static_cast<size_t>(ec_field_bits(p)) + 7) / 8;
+    if (size < bytes || mbedtls_ecp_export(ec, &group.value, &d.value, nullptr) != 0 ||
+        mbedtls_ecp_export(other, nullptr, nullptr, &point.value) != 0 ||
+        mbedtls_ecp_check_pubkey(&group.value, &point.value) != 0 ||
+        mbedtls_ecdh_compute_shared(&group.value, &shared.value, &point.value, &d.value, secure_rng, nullptr) != 0 ||
+        mbedtls_mpi_write_binary(&shared.value, secret, bytes) != 0) return 0;
+    return static_cast<int32_t>(bytes);
 }
 
 } // extern "C"

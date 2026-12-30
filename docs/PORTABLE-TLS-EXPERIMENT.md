@@ -274,3 +274,13 @@ baseline and WindAOT export. The managed native build and cross-provider
 fixture exchange remain to be rerun; the previous 19-case policy report
 reflects the preceding digest-only implementation. See the recovery checkpoint
 under `evaluation/PortableTLS/PublicKey/`.
+
+### Named-curve EC PAL checkpoint
+
+Portable's public-key PAL now adds P-256/P-384/P-521 ECDSA signature and
+raw ECDH agreement, named-curve parameter import/export and key encoding.
+Fresh rebuilt native tests passed all 48 EC checks and all 24 RSA checks
+under the combined provider. Managed CoreCLR reference tests and WindAOT
+export passed; final managed interoperability remains pending after the
+cloud reset. Explicit curves and other unverified public-key features
+remain unsupported. See `evaluation/PortableTLS/Ec/README.md`.
