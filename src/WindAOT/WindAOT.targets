@@ -57,8 +57,8 @@
          combinations, version ranges and pack compatibility. -->
     <Error Condition="'$(_WindAOTPlatform)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTPlatform)', '\A(windows|linux|android)\z'))"
            Text="Set WindAOTPlatform to windows, linux or android." />
-    <Error Condition="'$(WindAOTTarget)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTarget)', '\A(auto|x64|x86|arm64|arm32|ppc64|ppc64le)\z'))"
-           Text="Set WindAOTTarget to auto, x64, x86, arm64, arm32, ppc64 or ppc64le." />
+    <Error Condition="'$(WindAOTTarget)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTarget)', '\A(auto|x64|x86|arm64|arm32|ppc64|ppc64le|armv6|riscv32|riscv64|ppc32|mips32|mips32le|s390x|loongarch64|sparc64)\z'))"
+           Text="Set WindAOTTarget to auto, x64, x86, arm64, arm32, ppc64, ppc64le, armv6, riscv32, riscv64, ppc32, mips32, mips32le, s390x, loongarch64 or sparc64." />
     <Error Condition="'$(_WindAOTMinOS)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTMinOS)', '\A[0-9]+([.][0-9]+)?\z'))"
            Text="Set WindAOTMinOS to a Windows version, glibc version or integer Android API level." />
     <!-- MSBuild's boolean comparison also accepts aliases such as yes and on. -->

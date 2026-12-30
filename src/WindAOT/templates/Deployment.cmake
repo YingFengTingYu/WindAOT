@@ -102,6 +102,11 @@ function(windaot_check_deployment target)
         target_link_options(${target} PRIVATE "/SUBSYSTEM:${_subsystem},${WINDAOT_MIN_OS}")
         set(_script CheckWindows.cmake)
     else()
+        if(_platform STREQUAL "linux" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+            # WindAOT emits no stack trampolines. Some GNU sysroots (MIPS O32)
+            # still default to an executable stack through their startup objects.
+            target_link_options(${target} PRIVATE "LINKER:-z,noexecstack")
+        endif()
         set(_script CheckElf.cmake)
     endif()
     # A failed POST_BUILD can leave the linked image on disk. Ninja may

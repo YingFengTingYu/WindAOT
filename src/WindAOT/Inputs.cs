@@ -62,7 +62,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
                 // The driver adds target framework files on demand.
                 return;
             }
-            if (profile.Experimental && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
+            if (profile.UsesPrivateAndroidPack && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
                     item.Name.Equals("System.Runtime.InteropServices.JavaScript", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException($"'{item.Name}' is not verified for {profile.Abi} and cannot be supplied from the host.");
             if (images.TryGetValue(item.Name, out var previous))

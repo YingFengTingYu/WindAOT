@@ -3,7 +3,11 @@ using System.Globalization;
 namespace Dn2Cpp;
 
 internal enum TargetSystem { Windows, Linux, Android }
-internal enum TargetCpu { Auto, X86, X64, Arm32, Arm64, Ppc64, Ppc64le, Armv5, Mips, Mips64 }
+internal enum TargetCpu
+{
+    Auto, X86, X64, Arm32, Arm64, Ppc64, Ppc64le, Armv5, Mips, Mips64,
+    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, S390x, LoongArch64, Sparc64
+}
 internal enum ByteOrder { Toolchain, Little, Big }
 
 /// <summary>
@@ -19,7 +23,10 @@ internal sealed class TargetProfile
     internal string InstructionSet { get; }
     internal string? MinOS { get; }
     internal int AndroidApi { get; }
-    internal bool Experimental => Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64;
+    internal bool UsesPrivateAndroidPack => Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64;
+    internal bool Experimental => UsesPrivateAndroidPack || Cpu is
+        TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
+        or TargetCpu.Mips32le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64;
     internal string Platform => System switch
     {
         TargetSystem.Windows => "windows",
@@ -32,20 +39,24 @@ internal sealed class TargetProfile
         TargetCpu.Auto => "auto",
         TargetCpu.X86 => "x86", TargetCpu.X64 => "x64",
         TargetCpu.Arm32 => "arm32", TargetCpu.Arm64 => "arm64",
-        TargetCpu.Ppc64 => "ppc64", TargetCpu.Ppc64le => "ppc64le",
+        TargetCpu.Ppc64 => "ppc64", TargetCpu.Ppc64le => "ppc64le", TargetCpu.Ppc32 => "ppc32",
+        TargetCpu.Armv6 => "armv6", TargetCpu.RiscV32 => "riscv32", TargetCpu.RiscV64 => "riscv64",
+        TargetCpu.Mips32 => "mips32", TargetCpu.Mips32le => "mips32le", TargetCpu.S390x => "s390x",
+        TargetCpu.LoongArch64 => "loongarch64", TargetCpu.Sparc64 => "sparc64",
         TargetCpu.Armv5 => "armv5", TargetCpu.Mips => "mips", TargetCpu.Mips64 => "mips64",
         _ => throw new InvalidOperationException()
     };
     internal int? PointerBits => Cpu switch
     {
         TargetCpu.Auto => null,
-        TargetCpu.X86 or TargetCpu.Arm32 or TargetCpu.Armv5 or TargetCpu.Mips => 32,
+        TargetCpu.X86 or TargetCpu.Arm32 or TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Armv6
+            or TargetCpu.RiscV32 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.Mips32le => 32,
         _ => 64
     };
     internal ByteOrder Endian => Cpu switch
     {
         TargetCpu.Auto => ByteOrder.Toolchain,
-        TargetCpu.Ppc64 => ByteOrder.Big,
+        TargetCpu.Ppc64 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.S390x or TargetCpu.Sparc64 => ByteOrder.Big,
         _ => ByteOrder.Little
     };
     internal string BaselineKind => System switch
@@ -57,11 +68,11 @@ internal sealed class TargetProfile
     };
     internal string RidOS => System == TargetSystem.Windows ? "win" : Platform;
     internal string RidArch => Cpu == TargetCpu.Arm32 ? "arm" : Architecture;
-    // Do not invent a Microsoft runtime identifier for an experimental ABI.
-    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || Experimental ? null : RidOS + "-" + RidArch;
+    // Linux process identifiers describe the target even when Microsoft ships no runtime pack.
+    internal string? RuntimeIdentifier => Cpu == TargetCpu.Auto || UsesPrivateAndroidPack ? null : RidOS + "-" + RidArch;
 
     // Experimental CoreLib builds have private identities outside the RID graph.
-    internal string? ImplementationIdentifier => Experimental ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
+    internal string? ImplementationIdentifier => UsesPrivateAndroidPack ? "windaot-experimental-android-" + Abi : RuntimeIdentifier;
 
     private TargetProfile(TargetSystem system, TargetCpu cpu, string abi, string isa,
                           string? minOS, int api = 0)
@@ -94,6 +105,15 @@ internal sealed class TargetProfile
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
             "ppc64" when !windows => (TargetCpu.Ppc64, "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),
+            "armv6" when !windows => (TargetCpu.Armv6, "aapcs32-soft", "armv6"),
+            "riscv32" when !windows => (TargetCpu.RiscV32, "ilp32d", "riscv32"),
+            "riscv64" when !windows => (TargetCpu.RiscV64, "lp64d", "riscv64"),
+            "ppc32" when !windows => (TargetCpu.Ppc32, "ppc32", "powerpc"),
+            "mips32" when !windows => (TargetCpu.Mips32, "o32", "mips32"),
+            "mips32le" when !windows => (TargetCpu.Mips32le, "o32", "mips32"),
+            "s390x" when !windows => (TargetCpu.S390x, "s390x", "z/Architecture"),
+            "loongarch64" when !windows => (TargetCpu.LoongArch64, "lp64d", "loongarch64"),
+            "sparc64" when !windows => (TargetCpu.Sparc64, "sparcv9", "sparcv9"),
             _ => throw new ArgumentException($"Unsupported {platform} target '{architecture}'.")
         };
         if (minOS != null)

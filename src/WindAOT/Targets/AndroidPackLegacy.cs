@@ -23,7 +23,7 @@ internal sealed partial class AndroidRuntimePack
     {
         if (profile.System != TargetSystem.Android)
             throw new ArgumentException("Android NDK r16b requires an Android target.");
-        if (!profile.Experimental)
+        if (!profile.UsesPrivateAndroidPack)
             return Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, selection, managedOnly: true);
         if (string.IsNullOrWhiteSpace(selection))
             throw new ArgumentException($"Use --runtime-pack with a private pack collection for {profile.Abi}.");

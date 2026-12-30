@@ -12,11 +12,11 @@ internal sealed class AndroidProject
     private const int DefaultSdk = 36;
     internal const string LegacyRevision = "16.1.4479499";
     private bool Legacy => _ndk == LegacyRevision;
-    internal bool UsesPrivatePacks => Profiles.Any(p => p.Experimental);
+    internal bool UsesPrivatePacks => Profiles.Any(p => p.UsesPrivateAndroidPack);
 
     internal static void ValidateToolchain(TargetProfile profile, bool legacy)
     {
-        if (profile.Experimental && !legacy)
+        if (profile.UsesPrivateAndroidPack && !legacy)
             throw new NotSupportedException($"The historical {profile.Abi} ABI requires --ndk-version {LegacyRevision}, " +
                 "a matching experimental BCL and PAL. There is no official .NET 11 implementation pack for this target.");
         if (legacy && (profile.System != TargetSystem.Android ||
