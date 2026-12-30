@@ -55,6 +55,7 @@ TARGETS = {
     "mips64": (64, "big", 8, "-1", "mips64"),
     "mips64le": (64, "little", 8, "-1", "mips64le"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
+    "loongarch32": (32, "little", 258, "-1", "loongarch32"),
     "loongarch64": (64, "little", 258, "LoongArch64", "loongarch64"),
     "sh4": (32, "little", 42, "-1", "sh4"),
     "sparc64": (64, "big", 43, "-1", "sparc64"),
@@ -63,7 +64,7 @@ ABIS = {"x86": "sysv-i386", "arm32": "aapcs32", "arm64": "aapcs64", "ppc64": "pp
 EXPERIMENTAL = {"armv5": ("aapcs32-soft", "armv5te"), "armv6": ("aapcs32-soft", "armv6"), "riscv32": ("ilp32d", "riscv32"), "riscv64": ("lp64d", "riscv64"),
                 "ppc32": ("ppc32", "powerpc"), "mips32": ("o32", "mips32"), "mips32le": ("o32", "mips32"),
                 "mips64": ("n64", "mips64"), "mips64le": ("n64", "mips64"),
-                "s390x": ("s390x", "z/Architecture"), "loongarch64": ("lp64d", "loongarch64"),
+                "s390x": ("s390x", "z/Architecture"), "loongarch32": ("ilp32d", "loongarch32"), "loongarch64": ("lp64d", "loongarch64"),
                 "sparc64": ("sparcv9", "sparcv9"), "sh4": ("sh4-linux", "sh4")}
 
 
@@ -116,7 +117,7 @@ def elf_target(header, attributes):
         return "arm32", flags
     require(len(matches) == 1, f"Unsupported ELF machine {machine} ({bits}-bit {order}-endian)")
     target = matches[0]
-    if target == "loongarch64":
+    if target in ("loongarch32", "loongarch64"):
         require(flags & 7 == 3, "Expected the LoongArch double-float ABI")
     elif target.startswith("riscv"):
         require(flags & 6 == 4, "Expected the RISC-V double-float ABI")

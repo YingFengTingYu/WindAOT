@@ -105,7 +105,7 @@ class GlibcTests(unittest.TestCase):
             check.inspect_elf(self.image)
 
     def test_linux_abis(self):
-        for name, valid, invalid in (("loongarch64", 0x43, 0x41), ("riscv32", 0x5, 0x1),
+        for name, valid, invalid in (("loongarch32", 0x43, 0x41), ("loongarch64", 0x43, 0x41), ("riscv32", 0x5, 0x1),
                                      ("riscv64", 0x5, 0x3), ("mips32", 0x70001007, 0x80000027),
                                      ("mips32le", 0x70001007, 0x70002007)):
             with self.subTest(name=name):

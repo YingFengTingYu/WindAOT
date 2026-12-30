@@ -74,6 +74,8 @@
 #elif defined(__s390x__)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_S390X
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "s390x"
+#elif defined(__linux__) && !defined(__ANDROID__) && defined(__loongarch__) && __loongarch_grlen == 32 && defined(__loongarch_ilp32) && defined(__loongarch_double_float)
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "loongarch32"
 #elif defined(__loongarch64) || (defined(__loongarch_grlen) && __loongarch_grlen == 64)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_LOONGARCH64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "loongarch64"

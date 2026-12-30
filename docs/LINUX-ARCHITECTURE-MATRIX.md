@@ -202,12 +202,63 @@ python3 evaluation/check_linux_targets.py --tool artifacts/tool/windaot \
   --repeat 2 --out "$(mktemp -d)/sh4"
 ```
 
-## 尚未验收的 Linux 目标
+## 后续验收：LoongArch32 ILP32D（LA32S）
 
-[此前的架构实验](https://github.com/YingFengTingYu/WindAOT/blob/0e600725d1f54fac0e353c5fa86392f3ec1f51f3/docs/LINUX-ARCHITECTURE-MATRIX.md) 为移植提供了线索。以下目标本轮没有加入 Linux 选择器。
+GCC 16 已[正式支持 LA32/LA32R](https://gcc.gnu.org/gcc-16/changes.html)，
+glibc 2.44 [加入 LoongArch32](https://sourceware.org/pipermail/libc-alpha/2026-July/179159.html)。
+但 2026-12-30 使用 cross-tools/gnu-cross 20261001 的
+`loongarch32-unknown-linux-gnu.tar.xz`（GCC 16.2.0、glibc 2.44，
+SHA-256 `d562c63e60041f571afdb3e5b980f7b888d5e88ba412fac99fa28e556c8a6f14`，
+发布校验值匹配）导出的真正 ELF32 ILP32D 在 QEMU LA32 用户模式启动时即 SIGILL，
+普通 C hello world 及原生静态/动态程序均在进入 main 前失败。
+glibc 的 setjmp 实现包含不适用于 LA32 的 64 位指令，上游的
+[2026-08-24 patch review](https://sourceware.org/pipermail/libc-alpha/2026-August/179958.html)
+也记载 LA32 pointer guard 支持有待维护者审查。未修改/禁用指针保护，
+也不把该正式工具链记为已通过。
 
-| 目标 | 仍需验证 |
-| --- | --- |
-| LoongArch32 | 匹配的 LA32 编译器、glibc 加载器和执行环境 |
+改用 Loongson 社区 LA32 相关项目的 [Yongbao-Embedded 0.15 release](https://github.com/sunhaiyong1978/Yongbao-Embedded/releases/tag/0.15)，
+与其 [CLFS LA32 文档](https://github.com/sunhaiyong1978/CLFS-for-LoongArch32/blob/main/Qemu_For_LoongArch32-Simple.md)
+提供的模拟器配套的社区工具链，实测版本 GCC 16.0.0 20251201 experimental、
+带 LA32 移植的 glibc 2.42、QEMU LoongArch32 9.2.94（`-cpu max32`）。
+下载文件的实际 SHA-256（记录本次实验使用的字节，不是签名认证）：
+
+- `loongarch32-unknown-linux-gnu-gcc-libc.x86_64.tar.xz`：
+  `23dd5bc68058fcea72d3e88bd1960a5189359e329872153bec1b2cc0a25f1a0c`
+- `qemu-x86_64-to-loongarch32`：
+  `844a968e8977c779b10a96067e1fdbbd3d432f4665ffedfad1b1004ce221ec22`
+
+原生 hello world、setjmp/getcontext、int/pointer lock-free、
+futex_time64 422 次、定向信号 512 次均成功。Unity GC 原生 4 线程探针
+全停顿 3 次、增量 3 次全部通过，内根/弱引用/终结器/线程局部分配统计均正确，
+无需修改现用 GC。Brotli 的原有模型属性排除规则只覆盖 LA64；此处扩展到 LA32，
+以免传给编译器不支持的 `model("small")` 优化属性。LA32 和 Linux x64 原生编码解码往返
+均通过（2048 -> 79 -> 2048 字节，内容匹配）。
+
+选项 `loongarch32` 显式要求 `__loongarch_grlen == 32`、ILP32D 双浮点、小端。
+同一组原始 .NET 11.0.1 DLL 分别经 ILDiet + C++11 Release 导出并实际运行：
+RuntimePlatform、Portability、LinuxFileTime64 各两次（6 次匹配）。
+每个 ELF32 EM_LOONGARCH flags `0x43`，GNU_STACK RW，
+动态加载器 `/lib32/ld-linux-loongarch-ilp32d.so.1`。
+RuntimePlatform = width 4、linux-loongarch32 RID、标准 Architecture 枚举缺失时返回 -1；
+Portability 每种 GC 模式额外匹配一次，各发生真实 6 次 GC，
+大文件/2042 时间戳匹配。最高直接 GLIBC 要求均为 2.38，仅说明这次社区 sysroot 的 ELF 属性；
+并不是 glibc 2.38 已支持 LA32，也不是 glibc 2.44 正式发行或物理硬件验证。
+LA32R/ILP32S 无 FPU 软浮点变体未运行，不应按 LA32S 通过宣称支持，
+该目标仍为实验标记。
+
+```bash
+export CC=loongarch32-unknown-linux-gnu-gcc
+export CXX=loongarch32-unknown-linux-gnu-g++
+python3 evaluation/check_linux_targets.py --tool artifacts/tool/windaot \
+  --target loongarch32 --min-os 2.42 --cases RuntimePlatform Portability LinuxFileTime64 \
+  --emulator /path/to/qemu-x86_64-to-loongarch32 --cpu max32 \
+  --sysroot "$("$CC" -print-sysroot)" --repeat 2 --out "$(mktemp -d)/loongarch32"
+```
+
+## 尚未验收的边界
+
+上述 LA32S 实测只覆盖社区工具链，正式 glibc 2.44 启动问题、LA32R/ILP32S、
+物理硬件、旧系统及大规模应用尚未验收。其余 glibc Linux 目标的实验适配
+已覆盖前述 CPU/ABI 矩阵；实验验证不代表产品正式支持。
 
 Android 的历史 ABI 使用另一套 NDK、Bionic 和实现程序集，验收情况见 [Android](ANDROID.md)。
