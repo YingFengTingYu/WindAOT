@@ -1,0 +1,36 @@
+Linux x64 native evaluation-only context, actual vendored Mbed TLS 3.6.7 and Portable X509/publickey/stack source.
+Candidate source and probe compiled C++11 with -Wall -Wextra -Werror -Wframe-larger-than=4096.
+Native run and readelf no SSL/Crypto PAL dependency grep: process exited 0.
+Exact source hashes:
+chain-context.h a51556067b2584395158fbcb2572ecab3f1b95ce
+chain-context.cpp 03c7efeed200c9a9e00061f9ceda60222171ab8e
+chain-context-probe.cpp 1a0c219bc6ec910314fbc2902e57eb03b506b8f8
+PASS fixture certificate handles parsed
+PASS no supplied trust stack rejected
+PASS explicit empty trust stack rejected
+PASS malformed DER rejected
+PASS store retained explicit root
+PASS null leaf rejected
+PASS context created with independently held root/leaf/extra
+PASS valid chain after caller store and every original reference released
+PASS actual selected chain leaf/intermediate/root order and per-element flags
+PASS chain index bounds
+PASS repeat verification clears previous path
+PASS independent element reference survives context destruction
+PASS wrong trust root rejected
+PASS missing intermediate rejected
+PASS non-CA leaf anchor rejected
+PASS non-CA intermediate rejected
+PASS expired certificate rejected with real library flag
+PASS modified signature structurally parseable
+PASS modified signature rejected by verifier
+PASS multiple roots and irrelevant extras return actual selected path
+PASS system/user trust explicitly unsupported
+PASS arbitrary verification time explicitly unsupported
+PASS required revocation explicitly unsupported
+PASS certificate downloads explicitly unsupported
+PASS explicit purpose or certificate policy unsupported
+PASS ignored verification errors unsupported
+PASS invalid context fails closed
+Chain context: 27 checks
+This verifies the bounded evaluation API, not stock BCL X509Chain.Build, OpenSSL status-code ABI, trust-store discovery or SslStream.
