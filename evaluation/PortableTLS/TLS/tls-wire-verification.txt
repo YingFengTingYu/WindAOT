@@ -1,0 +1,88 @@
+PASS stock client authenticates portable server leaf Tls12
+PASS stock client/portable server bidirectional wire payload leaf Tls12
+PASS stock client receives native close_notify Tls12
+WIRE server leaf Tls12 exit=0
+NEGOTIATED server 303 TLS-ECDHE-RSA-WITH-AES-128-GCM-SHA256
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify server leaf Tls12
+PASS portable client authenticates stock server leaf Tls12
+PASS stock server receives portable client wire payload leaf Tls12
+PASS stock server receives native close_notify Tls12
+WIRE client leaf Tls12 exit=0
+NEGOTIATED client 303
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify client leaf Tls12
+PASS stock client authenticates portable server leaf Tls13
+PASS stock client/portable server bidirectional wire payload leaf Tls13
+PASS stock client receives native close_notify Tls13
+WIRE server leaf Tls13 exit=0
+NEGOTIATED server 304 TLS1-3-AES-256-GCM-SHA384
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify server leaf Tls13
+PASS portable client authenticates stock server leaf Tls13
+PASS stock server receives portable client wire payload leaf Tls13
+PASS stock server receives native close_notify Tls13
+WIRE client leaf Tls13 exit=0
+NEGOTIATED client 304
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify client leaf Tls13
+PASS stock client authenticates portable server ec Tls12
+PASS stock client/portable server bidirectional wire payload ec Tls12
+PASS stock client receives native close_notify Tls12
+WIRE server ec Tls12 exit=0
+NEGOTIATED server 303 TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify server ec Tls12
+PASS portable client authenticates stock server ec Tls12
+PASS stock server receives portable client wire payload ec Tls12
+PASS stock server receives native close_notify Tls12
+WIRE client ec Tls12 exit=0
+NEGOTIATED client 303
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify client ec Tls12
+PASS stock client authenticates portable server ec Tls13
+PASS stock client/portable server bidirectional wire payload ec Tls13
+PASS stock client receives native close_notify Tls13
+WIRE server ec Tls13 exit=0
+NEGOTIATED server 304 TLS1-3-AES-256-GCM-SHA384
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify server ec Tls13
+PASS portable client authenticates stock server ec Tls13
+PASS stock server receives portable client wire payload ec Tls13
+PASS stock server receives native close_notify Tls13
+WIRE client ec Tls13 exit=0
+NEGOTIATED client 304
+PASS native wire peer complete
+PASS native confirms exact wire bytes and mutual close_notify client ec Tls13
+PASS stock client rejects portable server wrong hostname Tls12
+WIRE server leaf Tls12 exit=3
+REJECT handshake -30592 flags 0
+PASS cross-provider wrong-host handshake rejected by wire peer server Tls12
+WIRE client leaf Tls12 exit=3
+REJECT handshake -9984 flags 4
+PASS cross-provider wrong-host handshake rejected by wire peer client Tls12
+PASS stock client rejects portable server wrong root Tls12
+WIRE server leaf Tls12 exit=3
+REJECT handshake -27648 flags 0
+PASS cross-provider wrong-root handshake rejected by wire peer server Tls12
+WIRE client leaf Tls12 exit=3
+REJECT handshake -9984 flags 8
+PASS cross-provider wrong-root handshake rejected by wire peer client Tls12
+PASS stock client rejects portable server wrong hostname Tls13
+WIRE server leaf Tls13 exit=3
+REJECT handshake -27648 flags 0
+PASS cross-provider wrong-host handshake rejected by wire peer server Tls13
+WIRE client leaf Tls13 exit=3
+REJECT handshake -9984 flags 4
+PASS cross-provider wrong-host handshake rejected by wire peer client Tls13
+PASS stock client rejects portable server wrong root Tls13
+WIRE server leaf Tls13 exit=3
+REJECT handshake -27648 flags 0
+PASS cross-provider wrong-root handshake rejected by wire peer server Tls13
+WIRE client leaf Tls13 exit=3
+REJECT handshake -9984 flags 8
+PASS cross-provider wrong-root handshake rejected by wire peer client Tls13
+Cross-provider authenticated wire: 44 checks; no network
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
