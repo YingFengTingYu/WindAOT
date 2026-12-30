@@ -564,10 +564,9 @@ else()
             set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
         endif()
         add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
-        # Upstream BDWGC's SPARC register-window flush and stack clearing
+        # BDWGC's SPARC register-window flush and stack clearing
         # live outside the C amalgamation; include their original assembly.
-        if(DN2CPP_GC_BACKEND STREQUAL "upstream" AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
-           AND CMAKE_SYSTEM_PROCESSOR MATCHES "^sparc")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^sparc")
             enable_language(ASM)
             target_sources(dn2cpp_gc PRIVATE "${_dn2cpp_gc_root}/sparc_mach_dep.S")
         endif()

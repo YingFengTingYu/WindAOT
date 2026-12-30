@@ -80,3 +80,22 @@ vendored fork's `README.md`. Source files retain their individual notices.
 Replace the same subset from a pinned Unity fork commit, reapply the local
 modifications, update this provenance, and run the regression gates. The gate
 cache hashes the contents of the complete vendored third-party tree.
+
+### Linux architecture reference backports
+
+- LoongArch Linux machine identification and pointer alignment/data- and
+  stack-region configuration adapted from the vendored BDWGC 8.2.8
+  `include/private/gcconfig.h`, with the existing Unity Linux definitions
+  kept explicit. Both GCC's pointer-width macro and Clang's pointer-size
+  macro are handled.
+- `sparc_mach_dep.S` imported from the vendored BDWGC 8.2.8 snapshot, with
+  its existing GNU-stack note. It flushes register windows for root
+  discovery and clears dead stack slots. Linux builds include this for
+  either collector.
+- The GNU/Clang test-and-set wrapper now maps the builtin's boolean return
+  to `AO_TS_SET`/`AO_TS_CLEAR`, as upstream does. On SPARC, GCC's stored
+  true byte is 255; comparing the raw bool return (1) to 255 previously
+  allowed multiple threads to enter collector critical sections.
+- Thread-local allocation, compiler TLS, spin-lock selection, manual dirty
+  tracking, and existing Unity allocation/accounting modifications remain
+  enabled.

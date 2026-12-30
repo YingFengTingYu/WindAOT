@@ -376,6 +376,11 @@ EXTERN_C_BEGIN
 #    define M68K
 #    define mach_type_known
 # endif
+/* LoongArch Linux target detection adapted from BDWGC 8.2.8. */
+# if defined(LINUX) && defined(__loongarch__)
+#    define LOONGARCH
+#    define mach_type_known
+# endif
 # if defined(LINUX) && (defined(sparc) || defined(__sparc__))
 #    define SPARC
 #    define mach_type_known
@@ -1757,6 +1762,31 @@ EXTERN_C_BEGIN
                               /* ld options were passed through.        */
 #   define STACKBOTTOM ((ptr_t)0xfffff000) /* for Encore */
 # endif
+
+/* LoongArch Linux layout adapted from BDWGC 8.2.8; retain the Unity
+ * fork's per-OS definitions, as in its RISC-V/MIPS Linux cases.
+ * GCC defines _LOONGARCH_SZPTR; other compilers can provide pointer size.
+ */
+# ifdef LOONGARCH
+#   define MACH_TYPE "LoongArch"
+#   ifdef LINUX
+#     define OS_TYPE "LINUX"
+#     pragma weak __data_start
+      extern int __data_start[];
+#     define DATASTART ((ptr_t)(__data_start))
+#     if defined(_LOONGARCH_SZPTR)
+#       define CPP_WORDSZ _LOONGARCH_SZPTR
+#       define ALIGNMENT (_LOONGARCH_SZPTR/8)
+#     elif defined(__SIZEOF_POINTER__)
+#       define CPP_WORDSZ (__SIZEOF_POINTER__ * 8)
+#       define ALIGNMENT __SIZEOF_POINTER__
+#     else
+#       error Missing LoongArch pointer-size definition
+#     endif
+#     define LINUX_STACKBOTTOM
+#     define DYNAMIC_LOADING
+#   endif
+# endif /* LOONGARCH */
 
 # ifdef MIPS
 #   define MACH_TYPE "MIPS"
