@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from build import ARCH, BIG_ENDIAN, CORECLR_CPU, DLL, HERE, REV, TARGETS, VMR, VM_EH, VM_ROOTS, require, sha
+from build import (ARCH, BIG_ENDIAN, CORECLR_CPU, DLL, HERE, REV, TARGETS, VMR, VM_EH, VM_ROOTS,
+                   architecture_key, needs_overlay, require, sha)
 
 
 def read(path):
@@ -16,8 +17,7 @@ def verify(root, rid):
     folder = root / rid
     record = read(folder / "corelib.json")
     audit = read(folder / "audit.json")
-    cpu = rid.split("-")[-1]
-    cpu = {"armeabi": "armv5te", "mips": "mipsel", "mips64": "mips64el"}.get(cpu, cpu)
+    cpu = architecture_key(rid)
     bits, _, arch = ARCH[cpu]
     model = "ILP32" if bits == 32 else "LLP64" if rid.startswith("win-") else "LP64"
     require(record["target"] == rid and record["runtimeCommit"] == REV and record["vmrCommit"] == VMR
@@ -33,7 +33,7 @@ def verify(root, rid):
             f"{rid}: VM context exclusions")
     work = root / "build" / rid
     require(record["rawSha256"] == sha(work / DLL), f"{rid}: raw IL")
-    patch = sha(work / "architecture.patch") if arch < 0 or arch >= 100 else None
+    patch = sha(work / "architecture.patch") if needs_overlay(cpu) else None
     require(record["patchSha256"] == patch, f"{rid}: architecture overlay")
     for file, key in [("signatures", "signatures"), ("imports", "imports"), ("icalls", "internalCalls")]:
         require(audit[key + "Sha256"] == sha(folder / (file + ".txt")), f"{rid}: {file}")

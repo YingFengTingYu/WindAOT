@@ -52,7 +52,7 @@ dotnet $tool $app --platform linux --target x64 --external-runtime-pack D:/my-pa
 
 官方对照包保留每个 RID 的完整 181 个原文件，独立于上述四个共享目录。两套都使用 `windaot-runtime.json`。每层在 `layers/<sha256>/` 存一次，目标自有文件在 `targets/<rid>/`。集合摘要按文件名序数排序，依次输入 UTF-8 文件名、单个 NUL 和文件的 32 字节 SHA-256，再取 SHA-256。清单没有本机绝对路径。整包验证拒绝重复 JSON 属性、未登记文件、链接和额外目录。
 
-按这份锁生成的 26 目标源码包，逐目标平铺托管文件需 664,882,016 字节，共享后为 209,708,408 字节，减少 68.46%。加上 PAL、清单和许可证共 219,906,401 字节。这里计算文件内容的未压缩长度。
+按这份锁生成的 31 目标源码包，逐目标平铺托管文件需 791,941,840 字节，共享后为 239,006,072 字节，减少 69.82%。加上 PAL、清单和许可证共 249,696,133 字节。这里计算文件内容的未压缩长度。
 
 从仓库根目录使用 Python 3.11+。先按 [CoreLib 构建说明](CoreLib/README.md) 准备固定的源码、SDK、ILLink、生成器和平台工具链。输出只能作为 WindAOT 的输入。目标 CoreLib 使用上游公钥身份和延迟签名，不具有微软发布签名。已有完整内置包的使用者可以直接跳过生产步骤。
 
@@ -86,7 +86,7 @@ dotnet artifacts/tool/windaot.dll $app --platform linux --target x64 --external-
 ```
 
 * `targets/<rid>/managed/` 包含全部必需的实现 DLL。`seal` 读取真实的程序集元数据和产品版本，记录 `source`、`version`、`implementationVersion`、编译器契约、固定位宽、字节序、C ABI、架构码和文件清单。外部基线允许同一 `11.0.x` 的自有补丁和实现标签。换包时请在新目录重新封装。
-* CoreLib 要求 `System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e`，以及匹配的 `System.Runtime` 和 CoreCLR 布局。检查实现 IL 中的 OS、架构、指针、端序、Int128、NFloat、CLong、CULong、MethodTable 偏移及程序集引用闭包。六个无上游枚举的目标还需 `WindAOT.Target`。检查不覆盖任意自定义代码的语义，外部实现须自己运行后面的门槛测试。
+* CoreLib 要求 `System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e`，以及匹配的 `System.Runtime` 和 CoreCLR 布局。检查实现 IL 中的 OS、架构、指针、端序、Int128、NFloat、CLong、CULong、MethodTable 偏移及程序集引用闭包。十个无上游枚举的目标及与 ARMv7 共用架构码的 Linux armv5 还需 `WindAOT.Target`。检查不覆盖任意自定义代码的语义，外部实现须自己运行后面的门槛测试。
 * `targets/<rid>/native/` 可声明平台能力。Linux 允许 `libSystem.Native.a`、`libSystem.Globalization.Native.a`、`libSystem.Security.Cryptography.Native.OpenSsl.a` 和独立部署的 `libSystem.Security.Cryptography.Native.OpenSsl.so`。校验存档成员 ELF、导出符号、机器类型、位宽、端序和实际使用的导入。Android v1 允许一对匹配的 `libSystem.Native.so` 与 `libSystem.Globalization.Native.so`，检查 SONAME、架构及 API。Windows 使用内置的系统适配。无额外原生文件时省略目录。能力缺失就报错，不从其他包补齐。
 * `targets/<rid>/notices/` 可放 `LICENSE.TXT` 和 `THIRD-PARTY-NOTICES.TXT`。使用上游资产时保留适用的许可。清单摘要可侦测漂移，**无法认证发布者**。接收方应通过受信渠道核对发布方和清单摘要，CI 固定该摘要并存档。接受任意用户修改的 BCL 等同于信任这套代码。
 
@@ -100,10 +100,10 @@ Linux 导入还会检查文件头中与调用约定冲突的标志。ARM 动态�
 | 64 位 Linux、Android | 8 | 8 | 8，double | LP64 |
 | 64 位 Windows | 8 | 4 | 8，double | LLP64 |
 
-* 大端目标为 Linux s390x、ppc64、ppc32、mips32 和 sparc64。除整数读写之外，需核对非对齐访问、Decimal、Int128/UInt128 字段顺序、RVA 初始化和 SIMD 元素编号。仅改 `IsLittleEndian` 或转换 `sizeof` 无法修复错误的字段类型。
-* `TargetProfile` 固定 OS、CPU、指令集、ABI、libc、架构码和最低系统版本。生成的 CMake 验证编译器、指针宽度、字节序、C long 和处理器宏。例如 Linux arm32 为 ARMv7 硬浮点，armv6 为软浮点，ppc64 和 ppc64le 分别采用 ELFv1 和 ELFv2。原生布局仍需实测结构体对齐、P/Invoke、回调、返回寄存器和系统调用。Windows 需区分 UTF-16、句柄和 Win32 调用约定，Linux 关注 glibc 和 time64，Android 关注 Bionic、JNI、SDK API 与 NDK。
-* [CoreLib 生成器](CoreLib/build.py) 从上游实际项目项编译。12 个目标缺少该版本 CoreCLR 私有异常上下文，剔除四个私有 VM 展开文件及相应的四个链接根。WindAOT 自己负责异常展开、对象头、GC 根、写屏障、固定、终结器、反射、内部调用和 ISA 分派。禁用 GC 或用默认值吞掉异常都不属于验收。`Marshal.Copy` 保留原版参数检查及 `Span.CopyTo` 的重叠语义。
-* Windows 覆盖 x86、x64、arm64。Linux 覆盖 x86、x64、arm32、arm64、armv6、ppc32、ppc64、ppc64le、s390x、riscv32、riscv64、mips32、mips32le、loongarch64、sparc64。没有公开 Architecture 枚举的六个 Linux RID 保留精确目标标识，枚举值为 -1。
+* 大端目标为 Linux s390x、ppc64、ppc32、mips32、mips64 和 sparc64。除整数读写之外，需核对非对齐访问、Decimal、Int128/UInt128 字段顺序、RVA 初始化和 SIMD 元素编号。仅改 `IsLittleEndian` 或转换 `sizeof` 无法修复错误的字段类型。
+* `TargetProfile` 固定 OS、CPU、指令集、ABI、libc、架构码和最低系统版本。生成的 CMake 验证编译器、指针宽度、字节序、C long 和处理器宏。例如 Linux arm32 为 ARMv7 硬浮点，armv5 和 armv6 为软浮点，ppc64 和 ppc64le 分别采用 ELFv1 和 ELFv2。原生布局仍需实测结构体对齐、P/Invoke、回调、返回寄存器和系统调用。Windows 需区分 UTF-16、句柄和 Win32 调用约定，Linux 关注 glibc 和 time64，Android 关注 Bionic、JNI、SDK API 与 NDK。
+* [CoreLib 生成器](CoreLib/build.py) 从上游实际项目项编译。17 个目标缺少该版本 CoreCLR 私有异常上下文，剔除四个私有 VM 展开文件及相应的四个链接根。WindAOT 自己负责异常展开、对象头、GC 根、写屏障、固定、终结器、反射、内部调用和 ISA 分派。禁用 GC 或用默认值吞掉异常都不属于验收。`Marshal.Copy` 保留原版参数检查及 `Span.CopyTo` 的重叠语义。
+* Windows 覆盖 x86、x64、arm64。Linux 覆盖 x86、x64、arm32、arm64、armv5、armv6、ppc32、ppc64、ppc64le、s390x、riscv32、riscv64、mips32、mips32le、mips64、mips64le、sh4、loongarch32、loongarch64、sparc64。没有公开 Architecture 枚举的十个 Linux RID 保留精确目标标识，枚举值为 -1。Linux mips64 和 mips64le 分别是大端和小端 N64，不能混用 Android 的小端 mips64。实验性 loongarch32 限 LA32S ILP32D，配套社区工具链、glibc 和 QEMU 的限制见[验证记录](../../docs/LINUX-ARCHITECTURE-MATRIX.md)。
 * Android 现代工程覆盖 armeabi-v7a、arm64-v8a、x86、x86_64 和显式 riscv64。r16b 的七 ABI 工程包含前四个和 armeabi、mips、mips64。合计八个。历史三项架构码依次为 100、101、102，RISC-V64 为 9。现代 RISC-V64 需要 API 35+。当前默认包的 Android x86、实验目标和 r16b 使用显式 Invariant 全球化。`--android-sdk` 支持已锁定的源码包和官方原包，须匹配捕获的 RID、补丁版本、原生 PAL 和 SDK 的 JNI 绑定。外部 v1 清单尚无 SDK 启动契约，不能用于该入口。
 
 ### 证书链和 TLS

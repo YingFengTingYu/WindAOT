@@ -60,7 +60,7 @@ cmake --build artifacts/build --target app --parallel 2
 - [原生编译器发布、自举与打包](docs/WIND.md#原生编译器与托管版对照)
 - [Windows 多架构验证](evaluation/CheckWindowsTargets.ps1) 与 [运行时回归](evaluation/CheckRuntime.ps1)
 - [Linux 同一份 IL 的三方对照](evaluation/check_linux.py) 与 [Linux 工具包验收](evaluation/check_linux_package.py)
-- [Linux 交叉编译和 QEMU 运行验证](docs/WIND.md#linux-交叉编译与运行) 与 [15 个 Linux 目标的验证记录及限制](docs/LINUX-ARCHITECTURE-MATRIX.md)
+- [Linux 交叉编译和 QEMU 运行验证](docs/WIND.md#linux-交叉编译与运行) 与 [20 个 Linux 目标的验证记录及限制](docs/LINUX-ARCHITECTURE-MATRIX.md)
 - [Android Studio 工程和 APK 验收](evaluation/AndroidProject/README.md) 与 [导入单个 SDK Activity](evaluation/AndroidActivity/README.md)
 - [从现有 .NET Android 项目导出 Gradle 工程](evaluation/AndroidSdk/PROJECT.md) 与 [Java 回调和对象身份测试](evaluation/AndroidSdkPeer/README.md)（主线实验功能，晚于 0.3.0-preview.1）
 - [Android 目标配置与窗口宿主](docs/ANDROID.md) 和 [绘制、触摸、输入法与后台恢复样例](evaluation/AndroidWindow/README.md)

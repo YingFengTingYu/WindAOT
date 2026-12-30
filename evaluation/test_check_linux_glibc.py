@@ -90,13 +90,14 @@ class GlibcTests(unittest.TestCase):
         self.image.write_bytes(data)
 
     def test_arm_cpu_and_calling_convention(self):
-        for name, flags, arch in (("arm32", 0x5000400, "v7"), ("armv6", 0x5000200, "v6")):
+        for name, flags, arch in (("arm32", 0x5000400, "v7"), ("armv6", 0x5000200, "v6"),
+                                  ("armv5", 0x5000200, "v5TE"), ("armv5", 0x5000200, "v5TEJ")):
             with self.subTest(name=name):
                 self.header(name, flags)
                 self.result.stdout = INFO + f"Attribute Section: aeabi\n  Tag_CPU_arch: {arch}\n"
                 self.assertEqual(check.inspect_elf(self.image)["target"], name)
                 self.header(name, flags ^ 0x600)
-                with self.assertRaisesRegex(RuntimeError, "ARMv6"):
+                with self.assertRaisesRegex(RuntimeError, "ARMv5TE/ARMv6"):
                     check.inspect_elf(self.image)
         self.header("armv6", 0x5000200)
         self.result.stdout = INFO
@@ -104,7 +105,7 @@ class GlibcTests(unittest.TestCase):
             check.inspect_elf(self.image)
 
     def test_linux_abis(self):
-        for name, valid, invalid in (("loongarch64", 0x43, 0x41), ("riscv32", 0x5, 0x1),
+        for name, valid, invalid in (("loongarch32", 0x43, 0x41), ("loongarch64", 0x43, 0x41), ("riscv32", 0x5, 0x1),
                                      ("riscv64", 0x5, 0x3), ("mips32", 0x70001007, 0x80000027),
                                      ("mips32le", 0x70001007, 0x70002007)):
             with self.subTest(name=name):
@@ -115,6 +116,34 @@ class GlibcTests(unittest.TestCase):
                 self.header(name, invalid)
                 with self.assertRaises(RuntimeError):
                     check.inspect_elf(self.image, target=name)
+
+    def test_linux_mips_n64(self):
+        for name in ("mips64", "mips64le"):
+            with self.subTest(name=name):
+                self.header(name, 0x20000007)
+                self.result.stdout = INFO + "\n\nMIPS ABI Flags Version: 0\nFP ABI: Hard float (double precision)\n"
+                self.assertEqual(check.inspect_elf(self.image)["target"], name)
+                for flags in (0x20000027, 0x20001007, 0x20002007):
+                    self.header(name, flags)
+                    with self.assertRaisesRegex(RuntimeError, "MIPS N64"):
+                        check.inspect_elf(self.image)
+                self.header(name, 0x20000007)
+                self.result.stdout = INFO + "\n\nMIPS ABI Flags Version: 0\nFP ABI: Soft float\n"
+                with self.assertRaisesRegex(RuntimeError, "MIPS N64 hard float"):
+                    check.inspect_elf(self.image)
+
+    def test_sh4_elf_class_machine_and_byte_order(self):
+        # GNU SH can emit shared ISA flags; CMake separately checks __SH4__.
+        for flags in (0x2, 0x9, 0x17):
+            self.header("sh4", flags)
+            self.assertTrue(check.inspect_elf(self.image, target="sh4")["passed"])
+        data = bytearray(self.image.read_bytes())
+        data[5] = 2
+        data[16:18] = (3).to_bytes(2, "big")
+        data[18:20] = (42).to_bytes(2, "big")
+        self.image.write_bytes(data)
+        with self.assertRaisesRegex(RuntimeError, "Unsupported ELF machine"):
+            check.inspect_elf(self.image, target="sh4")
 
     def test_debuglink_byte_order_and_mismatched_symbols(self):
         debug = self.image.with_name("test.dbg")

@@ -161,7 +161,8 @@ internal static class ExternalManagedAssets
                 il.ReadByte() == (byte)ILOpCode.Stsfld && il.ReadInt32() == MetadataTokens.GetToken(flag) &&
                 il.ReadByte() == (byte)ILOpCode.Ret, "BitConverter.IsLittleEndian");
         }
-        // Private ports sharing Architecture(-1) must still be distinguishable.
+        // Several ports share Architecture(-1). Linux armv5 also shares
+        // Architecture.Arm with the hard-float arm target.
         var metadata = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var handle in md.GetAssemblyDefinition().GetCustomAttributes())
         {
@@ -171,7 +172,8 @@ internal static class ExternalManagedAssets
             if (r.ReadUInt16() == 1 && r.ReadSerializedString() is { } key && key.StartsWith("WindAOT.", StringComparison.Ordinal))
                 metadata.Add(key, r.ReadSerializedString());
         }
-        if (p.ArchitectureCode < 0 || metadata.ContainsKey("WindAOT.Target"))
+        if (p.ArchitectureCode < 0 || p is { System: TargetSystem.Linux, Cpu: TargetCpu.Armv5 } ||
+            metadata.ContainsKey("WindAOT.Target"))
             Require(metadata.GetValueOrDefault("WindAOT.Target") == p.ImplementationIdentifier, "WindAOT.Target");
     }
 }

@@ -18,12 +18,13 @@ internal static class ExternalLinuxPal
     {
         TargetCpu.Arm32 => (flags & 0xff000600) == 0x05000400 ||
             !shared && (flags & 0xff000600) == 0x05000000,
-        TargetCpu.Armv6 => (flags & 0xff000600) is 0x05000000 or 0x05000200,
+        TargetCpu.Armv5 or TargetCpu.Armv6 => (flags & 0xff000600) is 0x05000000 or 0x05000200,
         TargetCpu.Ppc64 => (flags & 3) is 0 or 1,
         TargetCpu.Ppc64le => (flags & 3) is 0 or 2,
         TargetCpu.RiscV32 or TargetCpu.RiscV64 => (flags & 0xe) == 4,
         TargetCpu.Mips32 or TargetCpu.Mips32le => (flags & 0xf060) == 0x1000,
-        TargetCpu.LoongArch64 => (flags & 7) == 3,
+        TargetCpu.Mips64 or TargetCpu.Mips64le => (flags & 0xf060) == 0,
+        TargetCpu.LoongArch32 or TargetCpu.LoongArch64 => (flags & 7) == 3,
         _ => true
     };
 
@@ -31,10 +32,11 @@ internal static class ExternalLinuxPal
     {
         int machine = profile.Cpu switch
         {
-            TargetCpu.X86 => 3, TargetCpu.X64 => 62, TargetCpu.Arm32 or TargetCpu.Armv6 => 40,
+            TargetCpu.X86 => 3, TargetCpu.X64 => 62, TargetCpu.Arm32 or TargetCpu.Armv5 or TargetCpu.Armv6 => 40,
             TargetCpu.Arm64 => 183, TargetCpu.Ppc32 => 20, TargetCpu.Ppc64 or TargetCpu.Ppc64le => 21,
             TargetCpu.RiscV32 or TargetCpu.RiscV64 => 243, TargetCpu.S390x => 22,
-            TargetCpu.Mips32 or TargetCpu.Mips32le => 8, TargetCpu.Sparc64 => 43, TargetCpu.LoongArch64 => 258,
+            TargetCpu.Mips32 or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le => 8,
+            TargetCpu.Sh4 => 42, TargetCpu.Sparc64 => 43, TargetCpu.LoongArch32 or TargetCpu.LoongArch64 => 258,
             _ => throw new InvalidDataException($"No Linux ELF contract for {profile.ImplementationIdentifier}.")
         };
         bool big = profile.Endian == ByteOrder.Big, wide = profile.PointerBits == 64;

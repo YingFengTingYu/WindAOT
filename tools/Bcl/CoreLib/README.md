@@ -16,7 +16,7 @@ $out = "artifacts/bcl-corelib/results"
 python -B tools/Bcl/CoreLib/build.py --runtime-source $archive --dotnet-root $dotnet --illink-dir $linker --out $out --targets android-arm64 android-x86 linux-s390x win-x64
 ```
 
-Use a new output directory for each build. Replace `--targets ...` with `--all` for the 26-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
+Use a new output directory for each build. Replace `--targets ...` with `--all` for the 31-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
 
 The script evaluates the pinned [CoreCLR project](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/System.Private.CoreLib/System.Private.CoreLib.csproj) and its shared project items. Android activates Android, Linux and Unix build conditions. It then builds the upstream generators, emits resources and compiles CoreLib without any reference assembly. SDK references are used only to compile the generators and the audit helper. The helper reads the public identity of the matching host CoreLib. Mono.Cecil reads metadata without loading the candidate DLL. No Mono runtime or Mono CoreLib is involved.
 
@@ -26,14 +26,15 @@ The upstream VM headers produce linker roots through `CreateRuntimeRootILLinkDes
 
 | CPU family | Selection and exceptions |
 | --- | --- |
-| x86, x64, Arm, Arm64, LoongArch64, RISC-V64 | The upstream CoreCLR project selects the CPU. The experimental Android RISC-V64 identifier still selects upstream `Architecture.RiscV64` (9). |
+| x86, x64, Armv7, Arm64, LoongArch64, RISC-V64 | The upstream CoreCLR project selects the CPU. The experimental Android RISC-V64 identifier still selects upstream `Architecture.RiscV64` (9). |
 | s390x, ppc64le, armv6 | Explicit `TARGET_S390X`, `TARGET_POWERPC64` or `TARGET_ARMV6` enables an existing shared-source branch. |
 | Android armeabi, mips, mips64 | Each target adds only its own historical enum member (100, 101 or 102) and `ProcessArchitecture` branch. |
-| Linux ppc64, ppc32, riscv32, mips32, mips32le, sparc64 | The public enum lacks a matching member. `ProcessArchitecture` returns WindAOT's unknown value `(Architecture)(-1)`. The exact target stays in assembly metadata. |
+| Linux armv5 | The soft-float ARMv5TE port reports `Architecture.Arm` (2). It has its own target metadata and does not select the upstream ARMv7 VM context. |
+| Linux ppc64, ppc32, riscv32, mips32, mips32le, mips64, mips64le, sh4, loongarch32, sparc64 | The public enum lacks a matching member. `ProcessArchitecture` returns WindAOT's unknown value `(Architecture)(-1)`. The exact target stays in assembly metadata. |
 
 Only CPUs in the first row have upstream CoreCLR exception-context offsets for this build. For all other rows the script excludes the four private VM unwinder files and their four matching linker roots. Shared exception handling remains present. WindAOT must handle unwinding independently. Revisit these exclusions when upstream adds a native port. This output cannot replace CoreLib in a stock runtime.
 
-Windows x64 and Arm64 use LLP64. Other 64-bit profiles use LP64. Every 32-bit profile uses ILP32. Big-endian profiles are Linux s390x, ppc64, ppc32, mips32 and sparc64. The managed architecture enum cannot establish a native calling convention. For example, upstream documents `Armv6` as hard-float while WindAOT's Linux ARMv6 target requests soft-float. Verify native flags, argument passing and linked objects separately.
+Windows x64 and Arm64 use LLP64. Other 64-bit profiles use LP64. Every 32-bit profile uses ILP32. Big-endian profiles are Linux s390x, ppc64, ppc32, mips32, mips64 and sparc64. The managed architecture enum cannot establish a native calling convention. For example, upstream documents `Armv6` as hard-float while WindAOT's Linux ARMv6 target requests soft-float. Verify native flags, argument passing and linked objects separately.
 
 ## Evidence and controls
 
@@ -49,7 +50,7 @@ $reference = "$HOME/.nuget/packages/microsoft.netcore.app.runtime.$rid/11.0.1/ru
 & "$dotnet/dotnet.exe" exec --fx-version 11.0.1 "$out/tools/CoreLibTools.dll" compare "$out/$rid/System.Private.CoreLib.dll" $reference
 ```
 
-Use [verify.py](verify.py) on trusted local build directories. It checks all 26 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
+Use [verify.py](verify.py) on trusted local build directories. It checks all 31 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
 
 ```powershell
 python -B tools/Bcl/CoreLib/verify.py --out $out --repeat artifacts/bcl-corelib/repeat --targets android-arm64

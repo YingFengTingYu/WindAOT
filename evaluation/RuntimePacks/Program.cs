@@ -28,7 +28,8 @@ static void Reject(Action action, string expected)
 
 static TargetProfile Desktop(string os, string cpu) => TargetProfile.Resolve(os, cpu, null, null);
 static TargetProfile Android(string abi) => TargetProfile.Resolve("android", null, abi, null);
-static bool Legacy(TargetProfile p) => p.Cpu is TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.Armv5;
+static bool Legacy(TargetProfile p) => p.System == TargetSystem.Android &&
+    p.Cpu is TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.Armv5;
 static RuntimePack Open(TargetProfile p, string dir) =>
     RuntimePack.ResolveTarget(p, dir, legacy: Legacy(p), invariant: true);
 
@@ -54,7 +55,8 @@ Reject(() => Requested($$"""{"frameworks":[{{reference}},{{reference}}]}"""), "D
 var profiles = new List<TargetProfile>();
 foreach (string cpu in new[] { "x86", "x64", "arm64" }) profiles.Add(Desktop("windows", cpu));
 foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le", "ppc64", "ppc32",
-    "s390x", "riscv64", "riscv32", "mips32", "mips32le", "loongarch64", "sparc64" })
+    "s390x", "riscv64", "riscv32", "mips32", "mips32le", "loongarch64", "sparc64",
+    "armv5", "mips64", "mips64le", "sh4", "loongarch32" })
     profiles.Add(Desktop("linux", cpu));
 foreach (string abi in new[] { "arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64" })
     profiles.Add(Android(abi));
@@ -69,7 +71,9 @@ foreach (var (cpu, good, bad) in new (TargetCpu, uint, uint)[]
     (TargetCpu.Ppc64, 1, 2), (TargetCpu.Ppc64le, 2, 1),
     (TargetCpu.RiscV32, 5, 0xd), (TargetCpu.RiscV64, 4, 2),
     (TargetCpu.Mips32, 0x70001007, 0x70001027), (TargetCpu.Mips32le, 0x1000, 0x2000),
-    (TargetCpu.LoongArch64, 0x43, 0x42)
+    (TargetCpu.LoongArch64, 0x43, 0x42), (TargetCpu.LoongArch32, 0x43, 0x42),
+    (TargetCpu.Armv5, 0x05000200, 0x05000400), (TargetCpu.Mips64, 0x80000007, 0x80001007),
+    (TargetCpu.Mips64le, 0x80000007, 0x80000027)
 })
 {
     foreach (bool shared in new[] { true, false })
@@ -95,7 +99,7 @@ foreach (string root in args.Select(Path.GetFullPath))
     var doc = JsonNode.Parse(json)!.AsObject();
     var targets = doc["targets"]!.AsObject();
     bool source = targets["win-x64"]!["origin"]!.GetValue<string>() == "source";
-    Require(targets.Count == (source ? 26 : 9), "Expected a complete locked target collection");
+    Require(targets.Count == (source ? profiles.Count : 9), "Expected a complete locked target collection");
     var linuxPack = Open(linux, root);
     var contractVersion = new Version(11, 0, 0, 0);
     linuxPack.RequireReference("app", "System.Runtime", contractVersion, 0xb03f5f7f11d50a3a, true);

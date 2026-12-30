@@ -66,8 +66,22 @@ foreach (string cpu in new[] { "x64", "arm64", "x86" })
     Require(linux.PointerBits == bits && linux.CLongBits == bits && linux.NFloatBits == bits);
     Require(linux.DataModel == (bits == 64 ? "LP64" : "ILP32") && linux.Libc == "glibc");
 }
-foreach (string cpu in new[] { "s390x", "ppc64", "ppc32", "mips32", "sparc64" })
+foreach (string cpu in new[] { "s390x", "ppc64", "ppc32", "mips32", "mips64", "sparc64" })
     Require(TargetProfile.Resolve("linux", cpu, null, null).Endian == ByteOrder.Big);
+foreach (var (cpu, bits, abi, arch) in new[]
+{
+    ("armv5", 32, "aapcs32-soft", 2), ("mips64", 64, "n64", -1), ("mips64le", 64, "n64", -1),
+    ("sh4", 32, "sh4-linux", -1), ("loongarch32", 32, "ilp32d", -1)
+})
+{
+    var p = TargetProfile.Resolve("linux", cpu, null, "2.42");
+    Require(p.Experimental && p.Abi == abi && p.ArchitectureCode == arch && p.PointerBits == bits &&
+        p.CLongBits == bits && p.NFloatBits == bits && p.ImplementationIdentifier == "linux-" + cpu &&
+        p.Endian == (cpu == "mips64" ? ByteOrder.Big : ByteOrder.Little) && p.MinOS == "2.42");
+    Reject("windows", cpu, null, null);
+}
+Require(TargetProfile.Resolve("android", null, "mips64", null) is
+    { ArchitectureCode: 102, Endian: ByteOrder.Little, ImplementationIdentifier: "windaot-experimental-android-mips64" });
 Require(TargetProfile.Resolve("linux", "ppc64", null, null).ArchitectureCode == -1);
 Require(TargetProfile.Resolve("linux", "armv6", null, null) is { ArchitectureCode: 7, Abi: "aapcs32-soft" });
 Require(TargetProfile.Resolve("android", null, "armeabi", null).ArchitectureCode == 100);

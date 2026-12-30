@@ -40,7 +40,17 @@ def main():
             machine = int.from_bytes(header[18:20], "little" if little else "big")
             require(machine == {"x64": 62, "x86": 3, "arm": 40, "armv6": 40, "arm64": 183, "ppc32": 20,
                                 "ppc64": 21, "ppc64le": 21, "riscv32": 243, "riscv64": 243, "loongarch64": 258,
-                                "s390x": 22, "sparc64": 43, "mips32": 8, "mips32le": 8}[cpu], "Wrong ELF machine")
+                                "s390x": 22, "sparc64": 43, "mips32": 8, "mips32le": 8, "mips64": 8,
+                                "mips64le": 8, "armv5": 40, "loongarch32": 258, "sh4": 42}[cpu], "Wrong ELF machine")
+            flags = int.from_bytes(header[36:40] if ptr == 4 else header[48:52], "little" if little else "big")
+            if cpu in ("mips64", "mips64le"):
+                require(ptr == 8 and little == (cpu == "mips64le") and flags & 0xf060 == 0, "Expected MIPS N64")
+            elif cpu in ("armv5", "armv6"):
+                require(ptr == 4 and little and flags & 0xff000600 == 0x05000200, "Expected ARM EABI5 soft float")
+            elif cpu == "loongarch32":
+                require(ptr == 4 and little and flags & 7 == 3, "Expected LoongArch ILP32D")
+            elif cpu == "sh4":
+                require(ptr == 4 and little, "Expected little-endian SH32")
     clong = 4 if os_name == "win" else ptr
     require(profile["pointerBits"] == profile["nFloatBits"] == ptr * 8 and profile["cLongBits"] == clong * 8
             and profile["byteOrder"] == ("little" if little else "big"), "ABI or endianness mismatch")

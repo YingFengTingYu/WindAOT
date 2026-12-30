@@ -55,7 +55,10 @@
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_X64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "x64"
 #elif defined(_M_ARM) || defined(__arm__)
-#if (defined(__ARM_ARCH) && __ARM_ARCH == 6) || (defined(_M_ARM) && _M_ARM == 6)
+#if defined(__linux__) && !defined(__ANDROID__) && defined(__ARM_ARCH) && __ARM_ARCH == 5
+#define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARM
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "armv5"
+#elif (defined(__ARM_ARCH) && __ARM_ARCH == 6) || (defined(_M_ARM) && _M_ARM == 6)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARMV6
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "armv6"
 #else
@@ -71,6 +74,8 @@
 #elif defined(__s390x__)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_S390X
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "s390x"
+#elif defined(__linux__) && !defined(__ANDROID__) && defined(__loongarch__) && __loongarch_grlen == 32 && defined(__loongarch_ilp32) && defined(__loongarch_double_float)
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "loongarch32"
 #elif defined(__loongarch64) || (defined(__loongarch_grlen) && __loongarch_grlen == 64)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_LOONGARCH64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "loongarch64"
@@ -91,6 +96,14 @@
 #elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips32"
 #endif
+#elif defined(__linux__) && !defined(__ANDROID__) && defined(__mips__) && defined(_MIPS_SIM) && defined(_ABI64) && _MIPS_SIM == _ABI64
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips64le"
+#elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips64"
+#endif
+#elif defined(__linux__) && !defined(__ANDROID__) && defined(__sh__) && defined(__SH4__) && defined(__SH_FPU_DOUBLE__)
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "sh4"
 #elif defined(__sparc__) && (defined(__arch64__) || defined(__sparcv9) || defined(__sparc_v9__)) && defined(__LP64__)
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "sparc64"
 #elif defined(__riscv) && __riscv_xlen == 64

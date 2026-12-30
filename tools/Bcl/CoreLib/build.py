@@ -24,7 +24,8 @@ TARGETS = (
     PRIVATE + "armeabi", PRIVATE + "mips", PRIVATE + "mips64",
     "linux-arm", "linux-arm64", "linux-riscv64", "linux-loongarch64", "linux-armv6",
     "linux-ppc64le", "linux-ppc64", "linux-riscv32", "linux-ppc32", "linux-mips32",
-    "linux-mips32le", "linux-sparc64",
+    "linux-mips32le", "linux-sparc64", "linux-armv5", "linux-mips64",
+    "linux-mips64le", "linux-sh4", "linux-loongarch32",
 )
 # CPU -> (pointer bits, System.Runtime.InteropServices.Architecture member, value).
 # -1 is WindAOT's unknown Architecture, never substituted with a different CPU.
@@ -37,8 +38,10 @@ ARCH = {
     "mips64el": (64, "WindMipsN64", 102),
     "ppc64": (64, "", -1), "ppc32": (32, "", -1), "riscv32": (32, "", -1),
     "mips32": (32, "", -1), "mips32le": (32, "", -1), "sparc64": (64, "", -1),
+    "armv5": (32, "Arm", 2), "mips64": (64, "", -1), "mips64le": (64, "", -1),
+    "sh4": (32, "", -1), "loongarch32": (32, "", -1),
 }
-BIG_ENDIAN = {"s390x", "ppc64", "ppc32", "mips32", "sparc64"}
+BIG_ENDIAN = {"s390x", "ppc64", "ppc32", "mips32", "mips64", "sparc64"}
 CORECLR_CPU = {"x86", "x64", "arm", "arm64", "loongarch64", "riscv64"}
 # CoreCLR VM-only exception unwinding depends on native CONTEXT offsets. Never
 # guess them on unported architectures. Keep public/shared exception handling.
@@ -108,11 +111,24 @@ def extract(archive, src, digest):
                         shutil.copyfileobj(contents, f)
 
 
+def architecture_key(target):
+    # Only the historical Android ABIs use private Architecture members.
+    # Linux mips64 is big-endian N64. Android mips64 is little-endian r6.
+    cpu = target.split("-")[-1]
+    return ({"armeabi": "armv5te", "mips": "mipsel", "mips64": "mips64el"}.get(cpu, cpu)
+            if target.startswith(PRIVATE) else cpu)
+
+
+def needs_overlay(cpu):
+    code = ARCH[cpu][2]
+    return code < 0 or code >= 100 or cpu == "armv5"
+
+
 def overlay(src, sources, work, symbol, name, number):
     # Retain the private ABI enum values used by the historical Android packs.
     code = "Architecture." + name if name else "(Architecture)(-1)"
     changes = {"RuntimeInformation.cs": ("#if TARGET_X86", f"#if {symbol}\n            => {code}\n#elif TARGET_X86")}
-    if name:
+    if number >= 100:
         changes["Architecture.cs"] = ("        RiscV64,", f"        RiscV64,\n        {name} = {number},")
     patch = []
     for filename, (old, new) in changes.items():
@@ -253,7 +269,7 @@ def build(args):
 
     for target in args.targets or TARGETS:
         platform, cpu = target.removeprefix("windaot-experimental-").split("-")
-        cpu = {"armeabi": "armv5te", "mips": "mipsel", "mips64": "mips64el"}.get(cpu, cpu)
+        cpu = architecture_key(target)
         bits, name, number = ARCH[cpu]
         windows = platform == "win"
         android = platform == "android"
@@ -304,7 +320,7 @@ def build(args):
             defines.append(symbol)
             for path in exclusions:
                 sources.remove(src / path)
-        patch = overlay(src, sources, work, symbol, name, number) if number < 0 or number >= 100 else None
+        patch = overlay(src, sources, work, symbol, name, number) if needs_overlay(cpu) else None
         assembly, config = identity(work, metadata)
         resources = [strings, descriptor(msbuild, work, project, core, linker, windows, defines, roots)]
         for key in xml_names:

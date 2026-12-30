@@ -6,7 +6,7 @@ internal enum TargetSystem { Windows, Linux, Android }
 internal enum TargetCpu
 {
     Auto, X86, X64, Arm32, Arm64, Ppc64, Ppc64le, Armv5, Mips, Mips64,
-    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, S390x, LoongArch64, Sparc64
+    Armv6, RiscV32, RiscV64, Ppc32, Mips32, Mips32le, Mips64le, S390x, LoongArch64, Sparc64, Sh4, LoongArch32
 }
 internal enum ByteOrder { Toolchain, Little, Big }
 
@@ -26,8 +26,8 @@ internal sealed class TargetProfile
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
     internal bool Experimental => UsesPrivateAndroidPack || Cpu is
-        TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
-        or TargetCpu.Mips32le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64;
+        TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
+        or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
     {
         TargetSystem.Windows => "windows",
@@ -43,20 +43,21 @@ internal sealed class TargetProfile
         TargetCpu.Ppc64 => "ppc64", TargetCpu.Ppc64le => "ppc64le", TargetCpu.Ppc32 => "ppc32",
         TargetCpu.Armv6 => "armv6", TargetCpu.RiscV32 => "riscv32", TargetCpu.RiscV64 => "riscv64",
         TargetCpu.Mips32 => "mips32", TargetCpu.Mips32le => "mips32le", TargetCpu.S390x => "s390x",
-        TargetCpu.LoongArch64 => "loongarch64", TargetCpu.Sparc64 => "sparc64",
-        TargetCpu.Armv5 => "armv5", TargetCpu.Mips => "mips", TargetCpu.Mips64 => "mips64",
+        TargetCpu.LoongArch32 => "loongarch32", TargetCpu.LoongArch64 => "loongarch64", TargetCpu.Sparc64 => "sparc64", TargetCpu.Sh4 => "sh4",
+        TargetCpu.Armv5 => "armv5", TargetCpu.Mips => "mips", TargetCpu.Mips64 => "mips64", TargetCpu.Mips64le => "mips64le",
         _ => throw new InvalidOperationException()
     };
     internal int? PointerBits => Cpu switch
     {
         TargetCpu.Auto => null,
         TargetCpu.X86 or TargetCpu.Arm32 or TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Armv6
-            or TargetCpu.RiscV32 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.Mips32le => 32,
+            or TargetCpu.RiscV32 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.Mips32le or TargetCpu.Sh4 or TargetCpu.LoongArch32 => 32,
         _ => 64
     };
     internal ByteOrder Endian => Cpu switch
     {
         TargetCpu.Auto => ByteOrder.Toolchain,
+        TargetCpu.Mips64 when System == TargetSystem.Linux => ByteOrder.Big,
         TargetCpu.Ppc64 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.S390x or TargetCpu.Sparc64 => ByteOrder.Big,
         _ => ByteOrder.Little
     };
@@ -79,7 +80,11 @@ internal sealed class TargetProfile
         TargetCpu.X86 => 0, TargetCpu.X64 => 1, TargetCpu.Arm32 => 2, TargetCpu.Arm64 => 3,
         TargetCpu.S390x => 5, TargetCpu.LoongArch64 => 6, TargetCpu.Armv6 => 7,
         TargetCpu.Ppc64le => 8, TargetCpu.RiscV64 => 9,
-        TargetCpu.Armv5 => 100, TargetCpu.Mips => 101, TargetCpu.Mips64 => 102, _ => -1
+        TargetCpu.Armv5 when System == TargetSystem.Linux => 2,
+        TargetCpu.Armv5 when System == TargetSystem.Android => 100,
+        TargetCpu.Mips when System == TargetSystem.Android => 101,
+        TargetCpu.Mips64 when System == TargetSystem.Android => 102,
+        _ => -1
     };
     internal string BaselineKind => System switch
     {
@@ -127,14 +132,19 @@ internal sealed class TargetProfile
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
             "ppc64" when !windows => (TargetCpu.Ppc64, "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),
+            "armv5" when !windows => (TargetCpu.Armv5, "aapcs32-soft", "armv5te"),
             "armv6" when !windows => (TargetCpu.Armv6, "aapcs32-soft", "armv6"),
             "riscv32" when !windows => (TargetCpu.RiscV32, "ilp32d", "riscv32"),
             "riscv64" when !windows => (TargetCpu.RiscV64, "lp64d", "riscv64"),
             "ppc32" when !windows => (TargetCpu.Ppc32, "ppc32", "powerpc"),
             "mips32" when !windows => (TargetCpu.Mips32, "o32", "mips32"),
             "mips32le" when !windows => (TargetCpu.Mips32le, "o32", "mips32"),
+            "mips64" when !windows => (TargetCpu.Mips64, "n64", "mips64"),
+            "mips64le" when !windows => (TargetCpu.Mips64le, "n64", "mips64"),
             "s390x" when !windows => (TargetCpu.S390x, "s390x", "z/Architecture"),
+            "loongarch32" when !windows => (TargetCpu.LoongArch32, "ilp32d", "loongarch32"),
             "loongarch64" when !windows => (TargetCpu.LoongArch64, "lp64d", "loongarch64"),
+            "sh4" when !windows => (TargetCpu.Sh4, "sh4-linux", "sh4"),
             "sparc64" when !windows => (TargetCpu.Sparc64, "sparcv9", "sparcv9"),
             _ => throw new ArgumentException($"Unsupported {platform} target '{architecture}'.")
         };

@@ -45,21 +45,27 @@ TARGETS = {
     "arm64": (64, "little", 183, "Arm64", "arm64"),
     "ppc64": (64, "big", 21, "-1", "ppc64"),
     "ppc64le": (64, "little", 21, "Ppc64le", "ppc64le"),
+    "armv5": (32, "little", 40, "Arm", "armv5"),
     "armv6": (32, "little", 40, "Armv6", "armv6"),
     "riscv32": (32, "little", 243, "-1", "riscv32"),
     "riscv64": (64, "little", 243, "RiscV64", "riscv64"),
     "ppc32": (32, "big", 20, "-1", "ppc32"),
     "mips32": (32, "big", 8, "-1", "mips32"),
     "mips32le": (32, "little", 8, "-1", "mips32le"),
+    "mips64": (64, "big", 8, "-1", "mips64"),
+    "mips64le": (64, "little", 8, "-1", "mips64le"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
+    "loongarch32": (32, "little", 258, "-1", "loongarch32"),
     "loongarch64": (64, "little", 258, "LoongArch64", "loongarch64"),
+    "sh4": (32, "little", 42, "-1", "sh4"),
     "sparc64": (64, "big", 43, "-1", "sparc64"),
 }
 ABIS = {"x86": "sysv-i386", "arm32": "aapcs32", "arm64": "aapcs64", "ppc64": "ppc64", "ppc64le": "ppc64le"}
-EXPERIMENTAL = {"armv6": ("aapcs32-soft", "armv6"), "riscv32": ("ilp32d", "riscv32"), "riscv64": ("lp64d", "riscv64"),
+EXPERIMENTAL = {"armv5": ("aapcs32-soft", "armv5te"), "armv6": ("aapcs32-soft", "armv6"), "riscv32": ("ilp32d", "riscv32"), "riscv64": ("lp64d", "riscv64"),
                 "ppc32": ("ppc32", "powerpc"), "mips32": ("o32", "mips32"), "mips32le": ("o32", "mips32"),
-                "s390x": ("s390x", "z/Architecture"), "loongarch64": ("lp64d", "loongarch64"),
-                "sparc64": ("sparcv9", "sparcv9")}
+                "mips64": ("n64", "mips64"), "mips64le": ("n64", "mips64"),
+                "s390x": ("s390x", "z/Architecture"), "loongarch32": ("ilp32d", "loongarch32"), "loongarch64": ("lp64d", "loongarch64"),
+                "sparc64": ("sparcv9", "sparcv9"), "sh4": ("sh4-linux", "sh4")}
 
 
 def platform_output(bits, arch, suffix):
@@ -106,19 +112,24 @@ def elf_target(header, attributes):
     matches = [name for name, spec in ARCH.items() if spec == (bits, order, machine)]
     if "arm32" in matches:
         require(flags >> 24 == 5, "Expected ARM EABI5")
+        if flags & 0x600 == 0x200 and re.search(r"Tag_CPU_arch:\s+v5TEJ?\b", attributes):
+            return "armv5", flags
         if flags & 0x600 == 0x200 and re.search(r"Tag_CPU_arch:\s+v6(?:KZ?|T2)?\b", attributes):
             return "armv6", flags
         require(flags & 0x600 == 0x400 and re.search(r"Tag_CPU_arch:\s+v[78]\b", attributes),
-                "Expected ARMv6 soft-float or ARMv7+ hard-float CPU attributes")
+                "Expected ARMv5TE/ARMv6 soft-float or ARMv7+ hard-float CPU attributes")
         return "arm32", flags
     require(len(matches) == 1, f"Unsupported ELF machine {machine} ({bits}-bit {order}-endian)")
     target = matches[0]
-    if target == "loongarch64":
+    if target in ("loongarch32", "loongarch64"):
         require(flags & 7 == 3, "Expected the LoongArch double-float ABI")
     elif target.startswith("riscv"):
         require(flags & 6 == 4, "Expected the RISC-V double-float ABI")
     elif target.startswith("mips32"):
         require(flags & 0xf060 == 0x1000, "Expected MIPS O32")
+    elif target.startswith("mips64"):
+        require(flags & 0xf060 == 0, "Expected MIPS N64")
+        require(re.search(r"FP ABI:\s+Hard float", attributes), "Expected MIPS N64 hard float")
     return target, flags
 
 
@@ -171,16 +182,17 @@ def inspect_elf(directory, image, target, emulator, readelf, symbols):
 
 
 def check_arm_mismatch(directory, image, target, readelf):
-    # EM_ARM is shared. In both directions the opposite profile must fail
+    # EM_ARM is shared. Every other ARM profile must fail
     # on the CPU attribute even when there is no glibc version ceiling.
-    other = "armv6" if target == "arm32" else "arm32"
-    diagnostic = "Expected ARMv6" if other == "armv6" else "Expected ARMv7"
-    result = subprocess.run(["cmake", "-DWINDAOT_PLATFORM=linux", f"-DWINDAOT_CPU={other}",
+    for other, diagnostic in (("armv5", "Expected ARMv5TE"), ("armv6", "Expected ARMv6"), ("arm32", "Expected ARMv7")):
+        if target == other:
+            continue
+        result = subprocess.run(["cmake", "-DWINDAOT_PLATFORM=linux", f"-DWINDAOT_CPU={other}",
                              f"-DWINDAOT_READELF={readelf}", f"-DWINDAOT_IMAGE={image}",
                              "-P", directory / "project/CheckElf.cmake"], cwd=directory, text=True,
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
-    (directory / "arm-mismatch.log").write_text(result.stdout + result.stderr, encoding="utf-8")
-    require(result.returncode != 0 and diagnostic in result.stderr, f"Expected rejection of {target} as {other}")
+        (directory / f"arm-mismatch-{other}.log").write_text(result.stdout + result.stderr, encoding="utf-8")
+        require(result.returncode != 0 and diagnostic in result.stderr, f"Expected rejection of {target} as {other}")
 
 
 def check_gc_modes(directory, command, expected):
@@ -320,7 +332,7 @@ def probe(options, name, runtime):
         emulator += ["-cpu", options.cpu]
     readelf = cache.get("CMAKE_READELF", "readelf")
     elf = inspect_elf(directory, image, options.target, emulator, readelf, options.symbols)
-    if options.target in ("armv6", "arm32") and name == "RuntimePlatform":
+    if options.target in ("armv5", "armv6", "arm32") and name == "RuntimePlatform":
         check_arm_mismatch(directory, image, options.target, readelf)
     for i in range(options.repeat):
         check_run(directory, f"WindAOT-{i}", [*emulator, image], expected)
@@ -377,6 +389,8 @@ def main():
         emulator = shutil.which(options.emulator)
         require(options.sysroot.is_dir() and emulator, "Check --sysroot and --emulator")
         options.emulator = Path(emulator).resolve(strict=True)
+        if options.target == "armv5" and not options.cpu:
+            options.cpu = "arm926"
         if options.target == "armv6" and not options.cpu:
             # A newer default CPU can expose an ARMv7 uname to RuntimePlatform.
             options.cpu = "arm1176"

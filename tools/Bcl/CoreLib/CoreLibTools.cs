@@ -125,7 +125,10 @@ static class CoreLibTools
         Check(module.Resources.Count == 4 && module.Resources.All(r => r.IsPublic), "Manifest resources");
         var roots = (EmbeddedResource)module.Resources.Single(r => r.Name == "ILLink.Descriptors.xml");
         var descriptors = XDocument.Load(roots.GetResourceStream());
-        bool hasNativeContext = architecture is 0 or 1 or 2 or 3 or 6 or 9;
+        // Architecture.Arm is also reported by Linux ARMv5TE. The private VM
+        // unwind context is available only for upstream CoreCLR CPU ports.
+        bool hasNativeContext = target.Split('-')[^1] is "x86" or "x64" or "arm" or "arm64"
+            or "loongarch64" or "riscv64";
         foreach (string type in new[] { "System.Runtime.EH", "System.Runtime.EH/ExInfo",
                   "System.Runtime.ExceptionServices.InternalCalls", "System.Runtime.StackFrameIterator" })
         {
