@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>windaot</AssemblyName>
-    <Version>0.3.0-preview.1</Version>
+    <Version>0.3.0-preview.2</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Description>Build C++11 AOT applications from .NET executable assemblies with dn2cpp.</Description>
   </PropertyGroup>
