@@ -157,6 +157,13 @@ def descriptor(msbuild, work, project, core, linker, windows, defines, exclusion
     for k, v in props.items():
         ET.SubElement(group, k).text = v
     ET.SubElement(root, "Target", Name="ResolveProjectReferences")
+    # The offline build uses the locked, host-compatible ILLink.Tasks.dll.
+    # On Linux the standalone MSBuild task host can fail to connect (MSB4216);
+    # use the same tasks in-process without changing their rooted inputs or XML.
+    if os.name != "nt":
+        for name in ("CombineLinkerXmlFiles", "CreateRuntimeRootILLinkDescriptorFile"):
+            ET.SubElement(root, "UsingTask", TaskName=name,
+                          AssemblyFile="$(ILLinkTasksAssembly)", Override="true")
     ET.SubElement(root, "Import", Project=str(project.parent / "CreateRuntimeRootILLinkDescriptorFile.targets"))
     proj = work / "descriptor.proj"
     ET.ElementTree(root).write(proj, encoding="utf-8")
