@@ -96,6 +96,15 @@
 #elif defined(__riscv) && __riscv_xlen == 64
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_RISCV64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv64"
+#if defined(__ANDROID__)
+// The architecture value is standard. This Android implementation pack has
+// a private identity so it cannot be confused with a Microsoft Android RID.
+#if __ANDROID_API__ < 35 || __SIZEOF_POINTER__ != 8 || !defined(__riscv_float_abi_double) || \
+    __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
+#error Expected little-endian Android riscv64 LP64D at API 35 or later
+#endif
+#define DN2CPP_PROCESS_RID(prefix) "windaot-experimental-" prefix DN2CPP_PROCESS_ARCHITECTURE_NAME
+#endif
 #elif defined(__riscv) && __riscv_xlen == 32
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "riscv32"
 #endif

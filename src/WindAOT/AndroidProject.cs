@@ -16,7 +16,9 @@ internal sealed class AndroidProject
 
     internal static void ValidateToolchain(TargetProfile profile, bool legacy)
     {
-        if (profile.UsesPrivateAndroidPack && !legacy)
+        if (legacy && profile.Cpu == TargetCpu.RiscV64)
+            throw new NotSupportedException("Android riscv64 requires an NDK with the API 35 riscv64 sysroot, such as r27d. NDK r16b cannot target it.");
+        if (!legacy && profile.UsesPrivateAndroidPack && profile.Cpu != TargetCpu.RiscV64)
             throw new NotSupportedException($"The historical {profile.Abi} ABI requires --ndk-version {LegacyRevision}, " +
                 "a matching experimental BCL and PAL. There is no official .NET 11 implementation pack for this target.");
         if (legacy && (profile.System != TargetSystem.Android ||
@@ -42,6 +44,8 @@ internal sealed class AndroidProject
         Profiles = abis.Select(name => TargetProfile.Resolve("android", architecture, name, minimum)).ToArray();
         foreach (var profile in Profiles)
             ValidateToolchain(profile, Legacy);
+        if (Profiles.Any(p => p.AndroidApi != Profiles[0].AndroidApi))
+            throw new ArgumentException("Specify a common --min-os of 35 or later when combining riscv64 with other Android ABIs.");
         if (explicitPack && abis.Length != 1 && !UsesPrivatePacks)
             throw new ArgumentException("--runtime-pack needs a single Android ABI. Use installed packs for multi-ABI projects.");
         if (UsesPrivatePacks && !explicitPack)
@@ -188,7 +192,7 @@ internal sealed class AndroidProject
         string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
         using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         files.AddRuntime(runtime, options.InvariantGlobalization, assets);
-        if (!options.InvariantGlobalization || Legacy)
+        if (!options.InvariantGlobalization || Legacy || UsesPrivatePacks)
             files.AddPackNotices(inputs.Select(input => input.Framework!), assets);
         foreach (string entry in options.Content)
             files.Add(entry, assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));

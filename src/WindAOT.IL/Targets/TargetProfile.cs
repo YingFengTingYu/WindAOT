@@ -23,7 +23,8 @@ internal sealed class TargetProfile
     internal string InstructionSet { get; }
     internal string? MinOS { get; }
     internal int AndroidApi { get; }
-    internal bool UsesPrivateAndroidPack => Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64;
+    internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
+        Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
     internal bool Experimental => UsesPrivateAndroidPack || Cpu is
         TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64;
@@ -137,6 +138,7 @@ internal sealed class TargetProfile
         abi ??= architecture switch
         {
             "x86" => "x86", "x64" => "x86_64", "arm32" => "armeabi-v7a", "arm64" => "arm64-v8a",
+            "riscv64" => "riscv64",
             _ => throw new ArgumentException("Android requires an explicit --abi or --target architecture.")
         };
         (TargetCpu cpu, string isa) = abi switch
@@ -148,12 +150,16 @@ internal sealed class TargetProfile
             "armeabi" => (TargetCpu.Armv5, "armv5te"),
             "mips" => (TargetCpu.Mips, "mips32"),
             "mips64" => (TargetCpu.Mips64, "mips64r6"),
+            // r27d Clang defaults to RVV 1.0 (VLEN >= 128) and these bit-manipulation extensions.
+            "riscv64" => (TargetCpu.RiscV64, "rv64gcv_zba_zbb_zbs"),
             _ => throw new ArgumentException($"Unknown Android ABI '{abi}'.")
         };
-        minOS ??= "24";
+        minOS ??= cpu == TargetCpu.RiscV64 ? "35" : "24";
         if (!Number(minOS, out int api) || api < 1 || api > 999 ||
             (cpu is TargetCpu.Arm64 or TargetCpu.X64 or TargetCpu.Mips64 && api < 21))
             throw new ArgumentException($"Invalid Android --min-os '{minOS}' for {abi}. Use a supported integer API level.");
+        if (cpu == TargetCpu.RiscV64 && api < 35)
+            throw new ArgumentException("Experimental Android riscv64 requires --min-os 35 or later.");
         var profile = new TargetProfile(TargetSystem.Android, cpu, abi, isa, minOS, api);
         if (architecture != null && architecture != profile.Architecture)
             throw new ArgumentException($"Android {abi} requires --target {profile.Architecture}, got '{architecture}'.");

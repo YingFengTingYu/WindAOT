@@ -16,7 +16,8 @@ from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE.parents[1] / "src" / "WindAOT" / "templates" / "android"
-ARCH = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62)}
+MODERN = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62)}
+ARCH = {**MODERN, "riscv64": (2, 243)}
 ASSETS = {
     "content/message.txt": b"Android fixture OK\n",
     "content/_more/empty.dat": b"",
@@ -31,6 +32,8 @@ def stage(args):
     abis = args.abis.split(",")
     if not set(abis) <= ARCH.keys() or len(abis) != len(set(abis)):
         raise ValueError(f"Choose distinct Android ABIs from {list(ARCH)}")
+    if "riscv64" in abis and args.min_sdk < 35:
+        raise ValueError("Experimental riscv64 requires --min-sdk 35 or later")
     tokens = {
         "MIN_SDK": str(args.min_sdk), "TARGET_SDK": "36", "COMPILE_SDK": "36",
         "APPLICATION_ID": APP_ID, "ABIS": args.abis, "NDK_VERSION": "27.3.13750724",
@@ -92,6 +95,8 @@ def check_library(abi, data, readelf, exported, pal=False, activity=None, window
     require(len(data) >= 20 and data[:4] == b"\x7fELF" and data[5] == 1, f"{abi}: not a little-endian ELF")
     kind, machine = struct.unpack_from("<HH", data, 16)
     require(kind == 3 and (data[4], machine) == ARCH[abi], f"{abi}: incorrect ELF architecture")
+    if abi == "riscv64":
+        require(struct.unpack_from("<I", data, 48)[0] == 5, "riscv64: expected LP64D and RVC")
     with tempfile.TemporaryDirectory() as tmp:
         lib = Path(tmp) / (PAL if pal else "libwindaot_app.so")
         lib.write_bytes(data)
@@ -481,7 +486,7 @@ def exported_project(args, abis):
         require(not (main / "java/org/windaot/host/WindowActivity.java").exists()
                 and len(activities) == 1 and activities[0].get(ANDROID + "name") == launcher_name(project),
                 "Unexpected launcher in console export")
-    rid_arch = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "x86": "x86", "x86_64": "x64"}
+    rid_arch = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "x86": "x86", "x86_64": "x64", "riscv64": "riscv64"}
     pals = {}
     headers = [(args.project / "native" / abi / "AndroidHost.h").is_file() for abi in abis]
     require(not any(headers) or ("activity" not in project and all(headers)), "Inconsistent Android host headers")
@@ -498,6 +503,12 @@ def exported_project(args, abis):
                 and member["standard"] == "c++11",
                 f"{abi}: inconsistent profile")
         rid = "android-" + rid_arch[abi]
+        if abi == "riscv64":
+            rid = "windaot-experimental-" + rid
+            require(args.min_sdk >= 35 and profile["experimental"] is True
+                    and profile["instructionSet"] == "rv64gcv_zba_zbb_zbs"
+                    and member["invariantGlobalization"] and target["flavor"] == "Mono",
+                    "riscv64: invalid experimental profile or framework")
         require(profile["runtimeIdentifier"] == rid and member["runtimePack"]["rid"] == rid,
                 f"{abi}: wrong framework RID")
         require(member["assemblies"][0]["Sha256"] == project["inputSha256"],
@@ -518,6 +529,7 @@ def exported_project(args, abis):
     require("licenses/dn2cpp.txt" in assets, "Missing dn2cpp notice")
     if pals:
         require(len(pals) == len(abis), "Inconsistent globalization modes")
+    if pals or "riscv64" in abis:
         for notice in ["LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"]:
             require(any(path.startswith("licenses/dotnet/") and path.endswith("/" + notice) for path in assets),
                     f"Missing .NET pack notice {notice}")
@@ -618,7 +630,8 @@ def compiled_targets(args, abis, window):
     sources = {"generated/generated.cpp", "AndroidHost.cpp"} if args.exported else {"fixture.cpp"}
     if window:
         sources.add("AndroidWindow.cpp")
-    arches = {"arm64-v8a": "aarch64", "armeabi-v7a": "armv7", "x86": "i686", "x86_64": "x86_64"}
+    arches = {"arm64-v8a": "aarch64", "armeabi-v7a": "armv7", "x86": "i686", "x86_64": "x86_64",
+              "riscv64": "riscv64"}
     targets = {}
     native = args.project.resolve() / "native"
     for path in (args.project / "app/.cxx").rglob("compile_commands.json"):
@@ -656,7 +669,7 @@ def main():
     for command in (prepare, export, inspect):
         command.add_argument("project", type=Path)
         command.add_argument("--min-sdk", default=24, type=int)
-        command.add_argument("--abis", default=",".join(ARCH))
+        command.add_argument("--abis", default=",".join(MODERN))
     inspect.add_argument("apk", type=Path)
     inspect.add_argument("--tools", required=True, type=Path, help="Android SDK build-tools directory")
     inspect.add_argument("--readelf", required=True, type=Path, help="NDK llvm-readelf executable")

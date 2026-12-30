@@ -45,8 +45,8 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;
         var pack = profile.System == Dn2Cpp.TargetSystem.Android
-            ? options.LegacyAndroid
-                ? AndroidRuntimePack.ResolveLegacy(profile, options.RuntimePack)
+            ? options.LegacyAndroid || profile.UsesPrivateAndroidPack
+                ? AndroidRuntimePack.ResolveManagedOnly(profile, options.RuntimePack)
                 : AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack, options.Sdk?.BclVersion)
             : null;
         var images = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);

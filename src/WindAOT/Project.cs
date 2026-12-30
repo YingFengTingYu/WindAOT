@@ -31,7 +31,7 @@ internal static class Project
         {
             files.Add(globalization.GlobalizationLibrary, "pal/libSystem.Globalization.Native.so");
         }
-        if (!shared && (globalization != null || options.LegacyAndroid))
+        if (!shared && (globalization != null || options.LegacyAndroid || options.Profile.UsesPrivateAndroidPack))
             files.AddPackNotices([inputs.Framework!], "runfiles");
 
         var content = new List<string>();

@@ -19,10 +19,10 @@ internal sealed partial class AndroidRuntimePack
     private const string VmrRevision = "d203efbcc95e6e682202de9bfe890a1bfd20a3f9";
     private const string CommonIL = "9FEAC219B5682523A70A97D88E26EAE89E00E980805EDF7706C1C11CF8721786";
 
-    internal static AndroidRuntimePack ResolveLegacy(TargetProfile profile, string? selection)
+    internal static AndroidRuntimePack ResolveManagedOnly(TargetProfile profile, string? selection)
     {
         if (profile.System != TargetSystem.Android)
-            throw new ArgumentException("Android NDK r16b requires an Android target.");
+            throw new ArgumentException("An Android implementation pack requires an Android target.");
         if (!profile.UsesPrivateAndroidPack)
             return Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, selection, managedOnly: true);
         if (string.IsNullOrWhiteSpace(selection))
@@ -56,7 +56,8 @@ internal sealed partial class AndroidRuntimePack
             TargetCpu.Armv5 => (100, "WindArmV5TE", "ARMv5TE AAPCS", "soft"),
             TargetCpu.Mips => (101, "WindMipsO32", "MIPS32r1 O32", "hard"),
             TargetCpu.Mips64 => (102, "WindMipsN64", "MIPS64r6 N64 NaN2008", "hard"),
-            _ => throw new ArgumentException("Expected a historical Android ABI.")
+            TargetCpu.RiscV64 => ((int)Architecture.RiscV64, nameof(Architecture.RiscV64), "RV64GC LP64D", "hard"),
+            _ => throw new ArgumentException("Expected an experimental Android ABI.")
         };
         int bits = profile.PointerBits!.Value;
         using var doc = JsonDocument.Parse(Capture(Path.Combine(framework, LegacyManifest)),

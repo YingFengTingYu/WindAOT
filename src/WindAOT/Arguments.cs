@@ -64,8 +64,9 @@ internal sealed class Arguments
                                          mips32, mips32le, s390x, loongarch64 and sparc64.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
-        --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
-        --runtime-pack <directory>        Android .NET 11 pack or private r16b pack collection for historical ABIs.
+                                         Experimental riscv64 uses an explicit private pack, invariant mode and API 35+.
+        --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24, riscv64 35).
+        --runtime-pack <directory>        Android .NET 11 pack or private implementation pack collection.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
         --android-sdk <directory>         Experimental .NET Android SDK project, one captured ABI. Also accepts --check.
         --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
@@ -102,7 +103,7 @@ internal sealed class Arguments
     {
         var job = (Arguments)MemberwiseClone();
         job.Profile = profile;
-        // Mixed exports use one collection for the three private ABIs.
+        // Mixed exports use one collection for the private ABIs.
         // The other targets resolve their own installed Microsoft packs.
         if (Android?.UsesPrivatePacks == true && !profile.UsesPrivateAndroidPack)
             job.RuntimePack = null;
@@ -355,6 +356,9 @@ internal sealed class Arguments
         result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined);
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +
+                "Use InvariantGlobalization=true or --invariant-globalization true.");
+        if (!result.InvariantGlobalization && (result.Android?.UsesPrivatePacks ?? result.Profile.UsesPrivateAndroidPack))
+            throw new NotSupportedException("Experimental Android riscv64 has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
         return result;
     }

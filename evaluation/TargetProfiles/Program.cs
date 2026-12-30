@@ -31,6 +31,17 @@ foreach (var (abi, cpu, width, rid) in new (string, string, int, string?)[]
     if (!p.Experimental) Require(TargetProfile.Resolve("android", cpu, null, "26").Abi == abi);
     Reject("android", cpu == "x86" ? "arm64" : "x86", abi, "24");
 }
+var rvAndroid = TargetProfile.Resolve("android", "riscv64", null, null);
+Require(rvAndroid is { Cpu: TargetCpu.RiscV64, Abi: "riscv64", AndroidApi: 35, PointerBits: 64,
+    Endian: ByteOrder.Little, Experimental: true, UsesPrivateAndroidPack: true, RuntimeIdentifier: null,
+    ImplementationIdentifier: "windaot-experimental-android-riscv64", InstructionSet: "rv64gcv_zba_zbb_zbs" });
+Require(TargetProfile.Resolve("android", null, "riscv64", "36").AndroidApi == 36);
+Require(TargetProfile.Resolve("linux", "riscv64", null, "2.39") is
+    { UsesPrivateAndroidPack: false, RuntimeIdentifier: "linux-riscv64", Abi: "lp64d" });
+Reject("android", null, "riscv64", "34");
+Reject("android", "arm64", "riscv64", "35");
+Reject("android", "riscv64", "x86_64", "35");
+Reject("android", null, "riscv32", "35");
 foreach (string os in new[] { "windows", "linux" })
 {
     var p = TargetProfile.Resolve(os, null, null, null);

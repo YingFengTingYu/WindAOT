@@ -57,6 +57,7 @@ internal static class Program
             {
                 (int)Architecture.Arm64 => "arm64-v8a", (int)Architecture.Arm => "armeabi-v7a",
                 (int)Architecture.X64 => "x86_64", (int)Architecture.X86 => "x86",
+                (int)Architecture.RiscV64 => "riscv64",
                 100 => "armeabi", 101 => "mips", 102 => "mips64",
                 _ => throw new InvalidOperationException("unsupported Android process")
             };
@@ -66,6 +67,7 @@ internal static class Program
             "armeabi-v7a" => (Architecture.Arm, "android-arm", 4),
             "x86_64" => (Architecture.X64, "android-x64", 8),
             "x86" => (Architecture.X86, "android-x86", 4),
+            "riscv64" => (Architecture.RiscV64, "windaot-experimental-android-riscv64", 8),
             "armeabi" => ((Architecture)100, "windaot-experimental-android-armeabi", 4),
             "mips" => ((Architecture)101, "windaot-experimental-android-mips", 4),
             "mips64" => ((Architecture)102, "windaot-experimental-android-mips64", 8),

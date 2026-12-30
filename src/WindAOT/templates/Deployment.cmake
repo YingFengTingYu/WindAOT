@@ -9,6 +9,13 @@ else()
 endif()
 
 if(_platform STREQUAL "android")
+    # Read the caller's original cache entry as well as the effective API.
+    # The NDK can silently raise e.g. riscv64 android-34 to android-35.
+    if("$CACHE{ANDROID_PLATFORM}" MATCHES "^(android-)?([0-9]+)$")
+        if(NOT "${CMAKE_MATCH_2}" STREQUAL "${WINDAOT_MIN_OS}")
+            message(FATAL_ERROR "ANDROID_PLATFORM=$CACHE{ANDROID_PLATFORM} conflicts with the exported Android API ${WINDAOT_MIN_OS}.")
+        endif()
+    endif()
     if(NOT ANDROID_ABI STREQUAL _abi OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
        OR NOT ANDROID_STL STREQUAL "c++_static")
         message(FATAL_ERROR "Use Android NDK Clang with ANDROID_ABI=${_abi} and ANDROID_STL=c++_static.")
@@ -39,6 +46,21 @@ if(_platform STREQUAL "android")
             set(_isa "defined(__i386__) && defined(__SSSE3__) && !defined(__AVX__)")
         elseif(_arch STREQUAL "x64")
             set(_isa "defined(__x86_64__) && defined(__SSE4_2__) && defined(__POPCNT__) && !defined(__AVX__)")
+        elseif(_arch STREQUAL "riscv64")
+            # The NDK-wide API range includes levels that have no riscv64 CRT.
+            # Avoid Clang's silent API promotion and a mismatched manifest.
+            file(READ "${_ndk}/meta/abis.json" _abis)
+            string(JSON _rv_min ERROR_VARIABLE _error GET "${_abis}" riscv64 min_os_version)
+            if(_error OR WINDAOT_MIN_OS LESS 35 OR WINDAOT_MIN_OS LESS _rv_min)
+                message(FATAL_ERROR "Use an NDK with the experimental riscv64 sysroot at API 35 or later (e.g. r27d).")
+            endif()
+            if(NOT EXISTS "${CMAKE_SYSROOT}/usr/lib/riscv64-linux-android/${WINDAOT_MIN_OS}/crtbegin_so.o")
+                message(FATAL_ERROR "Missing riscv64 Android CRT for API ${WINDAOT_MIN_OS} in ${CMAKE_SYSROOT}.")
+            endif()
+            string(CONCAT _isa "defined(__riscv) && __riscv_xlen == 64 && defined(__riscv_float_abi_double)"
+                " && defined(__riscv_m) && defined(__riscv_a) && defined(__riscv_f) && defined(__riscv_d)"
+                " && defined(__riscv_c) && __riscv_v >= 1000000 && __riscv_v_min_vlen >= 128"
+                " && __riscv_zba >= 1000000 && __riscv_zbb >= 1000000 && __riscv_zbs >= 1000000")
         else()
             message(FATAL_ERROR "Unknown Android architecture: ${_arch}")
         endif()
@@ -90,6 +112,7 @@ endif()
 
 # Called by the runtime subdirectory after declaring the native app target.
 function(windaot_check_deployment target)
+    set(_image_checks "")
     if(_platform STREQUAL "windows")
         if("${WINDAOT_MIN_OS}" STREQUAL "")
             return()
@@ -106,6 +129,15 @@ function(windaot_check_deployment target)
             # WindAOT emits no stack trampolines. Some GNU sysroots (MIPS O32)
             # still default to an executable stack through their startup objects.
             target_link_options(${target} PRIVATE "LINKER:-z,noexecstack")
+        elseif(_platform STREQUAL "android" AND WINDAOT_MIN_OS GREATER_EQUAL 23)
+            # ART can dlclose a JNI library after Main returns. Finalizers,
+            # workers and GC callbacks can still run in the process. Bionic
+            # honors DF_1_NODELETE from Android M. Pin only the runtime DSO.
+            get_target_property(_kind ${target} TYPE)
+            if(_kind STREQUAL "SHARED_LIBRARY" OR _kind STREQUAL "MODULE_LIBRARY")
+                target_link_options(${target} PRIVATE "LINKER:-z,nodelete")
+                set(_image_checks "-DWINDAOT_REQUIRE_NODELETE=ON")
+            endif()
         endif()
         set(_script CheckElf.cmake)
     endif()
@@ -120,7 +152,8 @@ function(windaot_check_deployment target)
         COMMAND "${CMAKE_COMMAND}" "-DWINDAOT_IMAGE=$<TARGET_FILE:${target}>"
             "-DWINDAOT_READELF=${CMAKE_READELF}" "-DWINDAOT_DUMPBIN=${WINDAOT_DUMPBIN}"
             "-DWINDAOT_PLATFORM=${_platform}" "-DWINDAOT_CPU=${_arch}" "-DWINDAOT_ABI=${_abi}"
-            "-DLEGACY=${_legacy_android}" "-DWINDAOT_MIN_OS=${WINDAOT_MIN_OS}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_script}"
+            "-DLEGACY=${_legacy_android}" "-DWINDAOT_MIN_OS=${WINDAOT_MIN_OS}" ${_image_checks}
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${_script}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${_checked}"
         VERBATIM)
 endfunction()

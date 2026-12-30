@@ -9,7 +9,8 @@ from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
-ARCH = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62)}
+ARCH = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86": (1, 3), "x86_64": (2, 62),
+        "riscv64": (2, 243)}
 EXPORTS = {
     "game": {"windaot_runtime_init", "game_event"},
     "host": {"ANativeActivity_onCreate", "Java_org_windaot_libraryhost_MainActivity_dispatch"},
@@ -20,6 +21,8 @@ def check(path, abi, name, data, nm):
     if (data[:4] != b"\x7fELF" or data[5] != 1 or
             (data[4], struct.unpack_from("<H", data, 18)[0]) != ARCH[abi]):
         raise ValueError(f"{abi}: invalid ELF for {name}")
+    if abi == "riscv64" and struct.unpack_from("<I", data, 48)[0] != 5:
+        raise ValueError(f"{abi}: expected LP64D and RVC for {name}")
     path.write_bytes(data)
     listing = subprocess.check_output([nm, "--dynamic", "--defined-only", path], text=True)
     symbols = {line.split()[-1] for line in listing.splitlines() if line.strip()}
