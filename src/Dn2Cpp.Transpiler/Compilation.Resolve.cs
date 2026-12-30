@@ -1041,6 +1041,10 @@ internal sealed partial class Compilation
             && !CoreIntrinsics.IntrinsicImplDiffersFromDefault(scc.FullName, callee.Name))
             return null;
 
+        if (!sccIntrinsic && !scc.IsInterface && callee is { IsStatic: true, IsVirtual: true, DeclaringClass.IsInterface: true }
+            && !callee.Handle.IsNil && GenericVarianceMask(callee.DeclaringClass) is int mask and not 0)
+            return ResolveVariantStaticImpl(scc, callee, mask, out ambiguous);
+
         // Non-generic static-abstract member: name+params+return resolves it directly.
         if (callee.Context.MethodArgs.Length == 0)
         {
@@ -1096,6 +1100,78 @@ internal sealed partial class Compilation
         return StaticVirtualTemplate(scc, callee, callee.Context.MethodArgs.Length, sccIntrinsic, out ambiguous) is { } match
             ? InstantiateMethodOnClass(match.Owner, match.Owner.Module, match.Body, callee.Context.MethodArgs)
             : null;
+    }
+
+    // MetadataVirtualMethodAlgorithm searches each class level in turn. A
+    // derived MethodImpl for a variant interface beats even an exact base
+    // MethodImpl. A same-named static overload alone never implements a slot.
+    private MethodInfo? ResolveVariantStaticImpl(ClassInfo receiver, MethodInfo slot, int mask, out bool ambiguous)
+    {
+        ambiguous = false;
+        var want = slot.DeclaringClass;
+        var args = slot.Context.MethodArgs;
+        var ordered = new List<ClassInfo>();
+        var visited = new HashSet<ClassInfo>();
+        // RuntimeInterfaces uses base-first, post-order interface traversal.
+        // GetInterfaceClosure's stack order differs for sibling interfaces.
+        void Visit(ClassInfo type)
+        {
+            if (!visited.Add(type)) return;
+            if (type.BaseClass is { } parent) Visit(parent);
+            foreach (var itf in type.Interfaces) Visit(itf);
+            if (type.IsInterface) ordered.Add(type);
+        }
+        Visit(receiver);
+
+        var variants = new List<MethodInfo>();
+        foreach (var have in ordered)
+        {
+            if (have == want || !VariantMatches(have, want, mask)) continue;
+            have.EnsureMembers();
+            // Rebind the same typical definition. Names and closed parameter
+            // signatures cannot distinguish slots that collapse on substitution.
+            if (args.Length != 0)
+                variants.Add(InstantiateMethodOnClass(have, slot.Module, slot.Handle, args));
+            else if (have.Methods.FirstOrDefault(m => m.Handle == slot.Handle) is { } rebound)
+                variants.Add(rebound);
+        }
+
+        MethodInfo? Implementation(ClassInfo level, MethodInfo declaration)
+        {
+            if (args.Length != 0)
+                return FindInterfaceGenericMethodImpl(level, declaration) is { } handle
+                    ? InstantiateMethodOnClass(level, level.Module, handle, args) : null;
+            return ExplicitInterfaceImplOrNull(level, declaration) is { IsStatic: true } body ? body : null;
+        }
+        for (var level = receiver; level != null; level = level.BaseClass)
+        {
+            if (Implementation(level, slot) is { } exact) return exact;
+            foreach (var variant in variants)
+                if (Implementation(level, variant) is { } body) return body;
+        }
+
+        // Look for an exact default before considering variant defaults. Keep
+        // the actual implemented interface as the owner of a default body.
+        var candidates = new List<(ClassInfo Interface, MethodInfo Body)>();
+        void Collect(MethodInfo declaration)
+        {
+            foreach (var itf in ordered)
+            {
+                if (itf == declaration.DeclaringClass)
+                {
+                    if (!declaration.IsAbstract) candidates.Add((itf, declaration));
+                }
+                else if (ImplementsInterface(itf, declaration.DeclaringClass))
+                {
+                    itf.EnsureMembers();
+                    if (Implementation(itf, declaration) is { } body) candidates.Add((itf, body));
+                }
+            }
+        }
+        Collect(slot);
+        if (candidates.Count == 0)
+            foreach (var variant in variants) Collect(variant);
+        return SelectMostSpecificInterfaceOverride(candidates, out ambiguous)?.Body;
     }
 
     private (ClassInfo Owner, MethodDefinitionHandle Body)? StaticVirtualTemplate(
