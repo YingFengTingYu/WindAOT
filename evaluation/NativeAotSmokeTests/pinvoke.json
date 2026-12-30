@@ -1,0 +1,47 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "PInvoke/PInvoke",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "PInvoke/CMakeLists.txt": "152ae3e8cc866919f4ffc9a43b37219055ad0a0a8f363a5650824022979ca7b4",
+    "PInvoke/PInvoke.cs": "74e9a6bd2c517f15247446770e6403ea8bca9b70f0c43c7fde94ca8fa1d5714e",
+    "PInvoke/PInvoke.csproj": "f55a7603f81437b0cecafaed55c68cc8f8d3e9aa6836d5eb2fe88dc5f281a7b7",
+    "PInvoke/PInvokeNative.cpp": "da619243857fc3e64c8288ae2c86cc565c85358cd5e8cbcd97d4d29e8997a918"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 2.89
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 30.02
+    },
+    "companion-configure": {
+      "exit": 0,
+      "seconds": 1.36
+    },
+    "companion-build": {
+      "exit": 0,
+      "seconds": 1.13
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.22
+    },
+    "export": {
+      "exit": 2,
+      "seconds": 18.66
+    }
+  },
+  "managed_sha256": "cbf1759324038f30276a1594da440104dd311f26a36d303f68299e967c32f7e1",
+  "native_companion_sha256": "5c9520aa1016b73a3883ff7197df9d85a199c452095e326093d94747475671b5",
+  "coreclr_matches_expected": false,
+  "classification": "windaot-export-failed",
+  "original_sources_unchanged": true
+}

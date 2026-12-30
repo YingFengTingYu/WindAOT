@@ -98,3 +98,62 @@ check and its original runtime-async setting. The ordering file is preserved but
 ILC's code-order directive to WindAOT remains unimplemented; the harness must not silently
 claim an equivalent configuration. CoreCLR is not a suitable oracle for all the
 NativeAOT-specific assertions in these projects.
+
+## Third checkpoint: Reflection, UnitTests and PInvoke
+
+| Original project | Managed restore/build | CoreCLR | WindAOT export | Native run |
+| --- | --- | --- | --- | --- |
+| Reflection/Reflection | Pass | Fails first delegate reflection assertion | Fail (2) | Not reached |
+| UnitTests/UnitTests | Pass | 5 of 9 internal groups pass; exit 1 | Fail (2) | Not reached |
+| PInvoke/PInvoke | Pass | Aborts during string marshalling | Fail (2) | Not reached |
+
+Reflection uses original source, with no changes to custom attributes or reflection tests.
+The converter fails on the same missing general intrinsic observed in AttributeTrimming:
+
+```text
+error: TestIsValueTypeWithoutTypeHandle.Run: call to System.Reflection.MethodBase::GetCurrentMethod() has no intrinsic mapping yet
+```
+
+UnitTests includes original `order.txt`, all ten listed C# files, and its project-specified
+runtime-async feature setting; the ILC-specific method ordering option is not implemented
+in this harness. The nine internal groups in the unmodified CoreCLR control were BasicThreading,
+Delegates, Generics, Interfaces, Threading, Devirtualization, StackTraces, Ordering and MiscTests.
+Delegates, Interfaces, Threading, Devirtualization and MiscTests passed. That control is not
+the NativeAOT reference for its ILC-specific ordering, generic expansion and stacktrace assertions.
+WindAOT stops before native generation on the recursive generic method:
+
+```text
+generic instantiation nested 33 deep while instantiating TestSimpleGenericRecursion::RecurseOverStruct<...>: past the 32-level limit
+```
+
+The original deliberately exercises two recursion levels and also 100 levels (expecting
+a runtime TypeLoadException at excessive depth), so unconditionally increasing the
+compile-time bound does not solve the growing generic-instantiation cycle. The suite
+does not require infinite specialized code generation. A general treatment of recursive
+generics and bounded runtime loading/sharing is the relevant compiler capability gap.
+No depth override, test substitution, or early-runtime exception workaround was used.
+
+PInvoke required a standalone CMake project wrapper: the original upstream child CMakeLists
+does not have a top-level minimum-version directive because the normal upstream test runner
+supplies it. The adapter adds a separate parent project and uses add_subdirectory with the
+unchanged original PInvoke/CMakeLists.txt and PInvokeNative.cpp. Its real shared library
+builds/links successfully, and is loaded via its local directory for the original C# tests.
+The initial isolated child-configure attempt failed before this wrapper, which is an
+infrastructure failure, not a WindAOT defect. The original CoreCLR control reached string
+marshalling after six earlier logged groups, then aborted with `munmap_chunk(): invalid pointer`.
+No claims are made about the reason or official NativeAOT control without further evidence.
+The actual WindAOT converter reported:
+
+```text
+error: PInvokeTests.Program.TestUnichar: P/Invoke PInvokeTests.Program.GetNextChar parameter 0 of type Char& is not marshallable — non-blittable array/struct or object marshalling is not supported yet
+```
+
+This is a general Unicode by-reference marshalling coverage gap. The companion is not
+missing; its SHA-256 and the original source hashes are in the machine-readable report.
+The selected project source, native source and upstream CMake file all remained unchanged.
+
+Cumulative executed original projects: 6. All six managed builds succeeded; five WindAOT
+exports failed, one complete native executable returned an explicit unmet prerequisite (42).
+No complete native smoke project has yet returned 100. These figures count whole projects,
+not individual assertions in their bodies. The official NativeAOT SDK binary control has
+not been established; do not compare these results to a claimed Microsoft pass count.

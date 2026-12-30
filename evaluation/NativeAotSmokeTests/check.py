@@ -20,6 +20,8 @@ PROJECTS = {
                                             "AttributeTrimming/AttributeTrimming.cs"],
     "Exceptions/Exceptions": ["Exceptions/Exceptions.csproj", "Exceptions/Exceptions.cs"],
     "Reflection/Reflection": ["Reflection/Reflection.csproj", "Reflection/Reflection.cs"],
+    "PInvoke/PInvoke": ["PInvoke/PInvoke.csproj", "PInvoke/PInvoke.cs",
+                        "PInvoke/CMakeLists.txt", "PInvoke/PInvokeNative.cpp"],
     "UnitTests/UnitTests": ["UnitTests/" + n for n in (
         "UnitTests.csproj", "BasicThreading.cs", "Delegates.cs", "Devirtualization.cs",
         "Generics.cs", "Interfaces.cs", "MiscTests.cs", "Ordering.cs", "Threading.cs",
@@ -110,11 +112,34 @@ def main():
         return finish("managed-build-failed")
     dll = managed/(name+".dll")
     report["managed_sha256"] = sha(dll)
+    if args.project == "PInvoke/PInvoke":
+        companion = out / "companion"
+        # Preserve the original native CMake project; standalone SDK lacks the repo-level CMake runner.
+        wrapper = out / "companion-wrapper"
+        wrapper.mkdir()
+        (wrapper/"CMakeLists.txt").write_text(
+            'cmake_minimum_required(VERSION 3.16)\nproject(NativeAotSmokeCompanion LANGUAGES CXX)\n'
+            'add_subdirectory("../src/PInvoke" native)\n', encoding="utf-8")
+        if step("companion-configure", ["cmake", "-S", wrapper, "-B", companion,
+                                       "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release"]):
+            return finish("native-companion-configure-failed")
+        if step("companion-build", ["cmake", "--build", companion,
+                                   "--target", "PInvokeNative", "--parallel", args.jobs]):
+            return finish("native-companion-build-failed")
+        library = companion/"native"/"libPInvokeNative.so"
+        report["native_companion_sha256"] = sha(library)
+        for env in (host, wind):
+            existing = env.get("LD_LIBRARY_PATH")
+            env["LD_LIBRARY_PATH"] = str(library.parent) + (os.pathsep+existing if existing else "")
     # NativeAOT SmokeTests' success convention is 100, not shell exit 0.
     report["coreclr_matches_expected"] = step("coreclr", ["dotnet", dll], timeout=120) == EXPECTED_EXIT
     if step("export", [args.tool, dll, "--platform", "linux", "--target", "x64",
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, "-o", generated], wind, 7200):
         return finish("windaot-export-failed")
+    emitted = json.loads((generated/"windaot.json").read_text())
+    report["runtime_pack"] = emitted["runtimePack"]
+    report["target_profile"] = emitted["targetProfile"]
+    report["generated_translation_units"] = emitted["translationUnits"]
     if step("configure", ["cmake", "-S", generated, "-B", native, "-G", "Ninja",
                           "-DCMAKE_BUILD_TYPE=Release"], wind):
         return finish("native-configure-failed")
@@ -122,6 +147,7 @@ def main():
         return finish("native-compile-failed")
     exe = native/"bin"/name
     report["native_sha256"] = sha(exe)
+    report["native_bytes"] = exe.stat().st_size
     result = step("native", [exe], wind, 120)
     report["native_matches_expected"] = result == EXPECTED_EXIT
     if args.project == "Exceptions/Exceptions" and result == 42:
