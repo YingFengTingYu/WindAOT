@@ -147,6 +147,18 @@ internal static class ReportJson
     internal static void Reflection(Utf8JsonWriter json, Arguments options)
     {
         Strings(json, "reflectionRoots", options.ReflectionRoots);
+        json.WriteStartArray("runtimeDirectives");
+        foreach (var file in options.RuntimeDirectives)
+        {
+            json.WriteStartObject();
+            json.WriteString("name", file.FileName);
+            json.WriteString("sha256", file.Sha256);
+            json.WriteNumber("assemblies", file.AssemblyCount);
+            json.WriteNumber("types", file.TypeCount);
+            json.WriteNumber("methods", file.MethodCount);
+            json.WriteEndObject();
+        }
+        json.WriteEndArray();
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteString("reflectionDiscovery", options.DiscoverRetainedMembers ? "retained" : "strict");
         json.WriteBoolean("compactConsole", options.CompactConsole);

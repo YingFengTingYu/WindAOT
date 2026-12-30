@@ -638,6 +638,7 @@ internal sealed partial class Compilation
         _cutMethodsValidated = options.CutMethodsValidated;
         _linkFeatures = new HashSet<string>(options.LinkFeatures, StringComparer.Ordinal);
         _featureSwitches = new Dictionary<string, bool>(options.FeatureSwitches, StringComparer.Ordinal);
+        _runtimeDirectives = options.RuntimeDirectives;
         foreach (var (name, value) in _featureSwitches)
             FeatureGuardMetadata.ValidateSwitch(name, value);
         _noManifestResources = new HashSet<string>(
@@ -5827,6 +5828,7 @@ internal sealed partial class Compilation
         _dependencyGraph.ResetPendingScans();
 
         SeedPreservedMembers();
+        SeedRuntimeDirectives();
         SeedLowInputTypes();
 
         // The roots: the entry point, the members preservation keeps, a hot-update base's

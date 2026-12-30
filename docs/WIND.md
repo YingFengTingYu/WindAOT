@@ -63,6 +63,8 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 `--reflection-trim-level` 选择运行时保留的反射成员表。`aggressive` 是默认值，`conservative` 保留更多查询信息，`none` 关闭这一层的表裁剪。`--no-ildiet` 控制的是更早的托管程序集预裁剪。这两个开关相互独立，单独保留类型名称不能保证某个方法有可执行代码。应使用实际输入验证反射创建、泛型实例化和回调。
 
+`--rdxml <文件>` 可重复指定 NativeAOT 运行时指令。每份文件的 SHA-256 和指令数记入 `windaot.json`。支持 `Directives` 下的单个 `Application` 或 `Library`、按名称选择的 `Assembly` 和 `Type`、`Dynamic="Required All"`，以及方法的 `GenericArgument` 和 `Parameter`。参数列表为空时，选择名称和泛型元数匹配的重载。预裁剪保留候选 IL，转译时再按目标类型和实参选择。`Browse="All"` 仅解析类型。需要特定泛型实例时应写出闭合类型和方法，开放泛型的自动实例化目前只尝试满足约束的 `object` 组合。未支持的指令（包括封送指令）和找不到的目标会使导出失败。
+
 `--reflection-discovery strict` 是默认查询策略。查询需要已裁剪的元数据时，运行时会报告缺失，并提示怎样保留相应成员。需要按裁剪后实际可见的成员查询时，可显式指定 `--reflection-discovery retained`。此时 `Type.GetMethod` 等查找和枚举仅查看保留的行，查不到的成员可能返回空值或空数组。查询依然遵守可见性、继承、签名和重载歧义规则。该选项不会增加可调用的代码、恢复已删除的元数据或关闭签名及句柄校验。两种策略均记录在 `windaot.json` 的 `reflectionDiscovery` 中。
 
 目标项目的 `StackTraceSupport` 和 `UseSystemResourceKeys` 通过入口程序集旁的 `.runtimeconfig.json` 或 SDK 捕获传入。对应键为 `System.Diagnostics.StackTrace.IsSupported` 和 `System.Resources.UseSystemResourceKeys`，默认分别为 `true` 和 `false`。显式 `--feature` 与目标配置冲突会中止导出。只有目标运行时配置会写入 `AppContext`。

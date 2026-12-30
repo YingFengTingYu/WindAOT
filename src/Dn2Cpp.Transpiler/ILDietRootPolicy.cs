@@ -28,9 +28,10 @@ internal sealed class ILDietRootPolicy
         internal bool PublicApp;
     }
 
-    internal IEnumerable<(string Assembly, string Type)> Resolve(IReadOnlyList<string> paths)
+    internal IEnumerable<(string Assembly, string Type)> Resolve(IReadOnlyList<string> paths,
+        IReadOnlyList<RuntimeDirectiveFile> directives, DietRequest request)
     {
-        if (BaseTypes.Count == 0 && !PreservePublicAppTypes)
+        if (BaseTypes.Count == 0 && !PreservePublicAppTypes && directives.Count == 0)
             yield break;
         var rows = new List<TypeRow>();
         var types = new Dictionary<(string Assembly, string Name), TypeRow>();
@@ -59,6 +60,10 @@ internal sealed class ILDietRootPolicy
                 forwarders.TryAdd((assembly, target.Name), target);
             }
         }
+        if (directives.Count != 0)
+            SeedDirectiveDefinitions(directives, request, types, forwarders);
+        if (BaseTypes.Count == 0 && !PreservePublicAppTypes)
+            yield break;
         foreach (var row in rows)
         {
             if (ExcludedAssemblies.Contains(row.Identity.Assembly))
@@ -76,6 +81,74 @@ internal sealed class ILDietRootPolicy
             }
             if (preserve)
                 yield return (row.Identity.Assembly, row.Identity.Name);
+        }
+    }
+
+    // This pass operates on TypeDefs and open MethodDefs. Keep the IL of
+    // candidate overloads here. Native rooting matches closed signatures later.
+    private static void SeedDirectiveDefinitions(IReadOnlyList<RuntimeDirectiveFile> files,
+        DietRequest request, Dictionary<(string Assembly, string Name), TypeRow> types,
+        Dictionary<(string Assembly, string Name), (string Assembly, string Name)> forwarders)
+    {
+        var assemblies = types.Keys.Select(k => k.Assembly).Distinct().ToDictionary(
+            a => a, StringComparer.OrdinalIgnoreCase);
+        var all = new HashSet<(string, string)>();
+        var names = new HashSet<(string, string)>();
+        var methods = new HashSet<(string, string, string)>();
+        TypeRow? Lookup((string Assembly, string Name) key)
+        {
+            for (int i = 0; i <= assemblies.Count; i++)
+            {
+                if (assemblies.TryGetValue(key.Assembly, out var assembly))
+                    key.Assembly = assembly;
+                else if (key.Assembly is "System.Runtime" or "mscorlib" or "netstandard")
+                    key.Assembly = "System.Private.CoreLib";
+                if (types.TryGetValue(key, out var row))
+                    return row;
+                if (!forwarders.TryGetValue(key, out var next))
+                {
+                    int nested = key.Name.IndexOf('+');
+                    if (nested < 0 || !forwarders.TryGetValue((key.Assembly, key.Name[..nested]), out next))
+                        break;
+                    next.Name += key.Name[nested..];
+                }
+                key = next;
+            }
+            return null;
+        }
+
+        foreach (var file in files)
+        foreach (var assembly in file.Assemblies)
+        {
+            TypeRow Resolve(ReflectionTypeName type, bool owner = false)
+            {
+                var row = Lookup((type.AssemblySimpleName ?? assembly.Name, type.DefinitionName));
+                if (row == null && !owner && type.AssemblySimpleName == null)
+                    row = Lookup(("System.Private.CoreLib", type.DefinitionName));
+                if (row == null)
+                    throw new NotSupportedException($"{file.FileName}: rd.xml cannot resolve '{type.DefinitionName}' in '{type.AssemblySimpleName ?? assembly.Name}'.");
+                if (names.Add(row.Identity))
+                    request.TypeRoots.Add(row.Identity);
+                foreach (var argument in type.GenericArguments)
+                    Resolve(argument);
+                return row;
+            }
+
+            foreach (var type in assembly.Types)
+            {
+                var row = Resolve(type.Name, owner: true);
+                if (type.Dynamic)
+                    for (TypeRow? level = row; level != null && all.Add(level.Identity); level = Lookup(level.Base))
+                        request.Roots.Add(level.Identity);
+                foreach (var method in type.Methods)
+                {
+                    var item = (row.Identity.Assembly, row.Identity.Name, method.Name);
+                    if (methods.Add(item))
+                        request.MethodRoots.Add(item);
+                    foreach (var arg in method.Parameters.Concat(method.Arguments))
+                        Resolve(arg);
+                }
+            }
         }
     }
 }

@@ -96,6 +96,7 @@ internal static class Program
                 TraceClosure = options.Closure,
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
                 ReflectionRoots = options.ReflectionRoots,
+                RuntimeDirectives = options.RuntimeDirectives,
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 DiscoverRetainedMembers = options.DiscoverRetainedMembers,
                 CompactConsole = options.CompactConsole,

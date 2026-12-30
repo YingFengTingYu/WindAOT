@@ -60,6 +60,7 @@ internal sealed class Arguments
     internal List<string> Content { get; } = [];
     internal List<string> AndroidArguments { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
+    internal List<RuntimeDirectiveFile> RuntimeDirectives { get; } = new();
 
     internal const string Usage = """
         WindAOT 0.3 | dn2cpp | C++11
@@ -97,6 +98,7 @@ internal sealed class Arguments
         --predefined-cultures-only <bool> Override System.Globalization.PredefinedCulturesOnly.
         --feature <name> <bool>           Fold FeatureSwitchDefinition getters. Repeatable. Leaves AppContext unchanged.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
+        --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
@@ -237,6 +239,7 @@ internal sealed class Arguments
                     result.CppUnitKiB = size;
                     break;
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
+                case "--rdxml": result.RuntimeDirectives.Add(new RuntimeDirectiveFile(Path.GetFullPath(Next()))); break;
                 case "--reference" or "-r": result.References.Add(Path.GetFullPath(Next())); break;
                 case "--content": result.Content.Add(Path.GetFullPath(Next())); break;
                 case "--android-argument":

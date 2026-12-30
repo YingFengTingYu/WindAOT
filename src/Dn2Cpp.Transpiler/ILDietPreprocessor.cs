@@ -39,9 +39,11 @@ internal static class ILDietPreprocessor
         for (int i = 1; i < paths.Count; i++)
             request.References.Add(Path.GetFullPath(paths[i]));
         request.UnmanagedEntryPointAssemblies.AddRange(options.UnmanagedEntryPointAssemblies);
-        if (options.RootAssemblies.Count != 0)
+        var rootAssemblies = options.RootAssemblies.Concat(options.RuntimeDirectives
+            .SelectMany(file => file.Assemblies).Where(a => a.Dynamic).Select(a => a.Name)).ToArray();
+        if (rootAssemblies.Length != 0)
         {
-            var remaining = new HashSet<string>(options.RootAssemblies, StringComparer.OrdinalIgnoreCase);
+            var remaining = new HashSet<string>(rootAssemblies, StringComparer.OrdinalIgnoreCase);
             foreach (string path in paths)
             {
                 using var pe = new PEReader(File.OpenRead(path));
@@ -80,7 +82,7 @@ internal static class ILDietPreprocessor
         request.SuppressedSeedTypes.AddRange(policy.SuppressedSeedTypes);
         request.RegistrationAttributes.AddRange(policy.RegistrationAttributes);
         request.ConstructorRegistries.AddRange(policy.ConstructorRegistries);
-        request.Roots.AddRange(policy.Resolve(paths));
+        request.Roots.AddRange(policy.Resolve(paths, options.RuntimeDirectives, request).ToArray());
 
         DietResult result;
         try

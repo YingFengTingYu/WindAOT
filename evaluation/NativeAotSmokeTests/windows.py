@@ -158,8 +158,13 @@ def execute(args, key, files):
     options = report["converter_options"] = ["--reflection-discovery", args.reflection_discovery]
     if cfg["IlcTrimMetadata"].lower() == "false":
         options.extend(["--reflection-trim-level", "none"])
-    if items["RdXmlFile"]:
-        return finish("nativeaot-rdxml-contract-not-mapped")
+    directives = []
+    for item in items["RdXmlFile"]:
+        path = (project.parent / item).resolve()
+        if not path.is_relative_to(src) or inputs.get(path.relative_to(src).as_posix()) != sha(path):
+            return finish("rdxml-input-mismatch")
+        options.extend(["--rdxml", str(path)])
+        directives.append(sha(path))
     if "BASELINE_INTRINSICS" in cfg["DefineConstants"].split(";"):
         report["configuration_warning"] = "ILC executable size and instruction set policy contrast"
     cli = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
@@ -168,6 +173,9 @@ def execute(args, key, files):
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
         return finish("windaot-export-failed")
     emitted = json.loads((gen / "windaot.json").read_bytes())
+    report["runtime_directives"] = emitted.get("runtimeDirectives", [])
+    if [f["sha256"] for f in report["runtime_directives"]] != directives:
+        return finish("rdxml-input-mismatch")
     report["reflection_discovery"] = emitted.get("reflectionDiscovery")
     if report["reflection_discovery"] != args.reflection_discovery:
         return finish("reflection-discovery-policy-mismatch")

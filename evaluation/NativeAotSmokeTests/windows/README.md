@@ -4,6 +4,8 @@
 
 ## Reproduce
 
+Each evaluated `RdXmlFile` must be in the pinned input set. The runner supplies it through `--rdxml` and checks the SHA-256 in `windaot.json`. To verify a standalone DirectiveRoots export, run `python evaluation/DirectiveRoots/verify.py --tool <windaot.exe> --runtime-pack <pack> --il <DirectiveRoots.dll> --project <export-directory>`.
+
 The runner requests `--reflection-discovery retained` across all projects and verifies the generated setting. This makes discovery search the members left after trimming, as in NativeAOT's RuntimeTypeInfo queries. Use `--reflection-discovery strict` on the runner to compare WindAOT's normal diagnostic for incomplete tables. Trimming warnings remain visible in both runs. The baseline predates this option and used strict discovery.
 
 Use an x64 MSVC developer PowerShell with CMake, Ninja, Python 3.11+, .NET SDK 11.0.101, the [locked source pack](../../../tools/Bcl/README.md) and a WindAOT build. Use fresh directories. The optional Microsoft NativeAOT control requires the 11.0.1 Windows x64 runtime and ILCompiler packages in an offline NuGet cache.
