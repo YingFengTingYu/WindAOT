@@ -360,6 +360,26 @@ def dump_apk(args, kind, *options):
     return subprocess.check_output([args.tools / "aapt2", "dump", kind, args.apk, *options], encoding="utf-8")
 
 
+def resource_files(apk, table, name):
+    # AAPT2 may shorten ZIP paths in Release, while the table still uses
+    # the original resource name. Check the actual file for every variant.
+    current = False
+    files = {}
+    for line in table.splitlines():
+        header = re.match(r"\s*resource 0x[\da-fA-F]{8} (\S+)", line)
+        if header:
+            current = header[1] == name
+        elif current:
+            item = re.fullmatch(r"\s*\(([^)]*)\) \(file\) (\S+)(?: type=\S+)?\s*", line)
+            if item:
+                config, path = item.groups()
+                require(config not in files and path.startswith("res/") and path in apk.namelist(),
+                        f"Duplicate or missing {name} resource for ({config})")
+                files[config] = path
+    require(files, f"Missing packaged resource {name}")
+    return files
+
+
 def manifest_attrs(xml, tag):
     sections = re.findall(rf"E: {tag} [^\n]*\n((?:[ \t]+A: [^\n]*\n)*)", xml)
     require(len(sections) == 1, f"Expected one {tag} in the APK")
@@ -390,9 +410,10 @@ def check_activity_apk(args, apk, activity):
     linked = {name[7:]: uid for name, uid in resources.items() if name.startswith("layout/")}
     require(linked.keys() == set(activity["layouts"].values()), "Unexpected packaged layout names")
     for name in linked:
-        require(any(re.fullmatch(rf"res/layout(?:-[^/]+)?/{name}\.xml", path) for path in apk.namelist()),
-                f"Missing packaged layout XML for {name}")
-    require("res/raw/windaot_arguments.json" not in apk.namelist(), "Unexpected console arguments")
+        variants = resource_files(apk, table, "layout/" + name)
+        require(all(p.endswith(".xml") for p in variants.values()), f"Expected layout XML for {name}")
+    require("raw/windaot_arguments" not in resources and "res/raw/windaot_arguments.json" not in apk.namelist(),
+            "Unexpected console arguments")
 
     xml = dump_apk(args, "xmltree", "--file", "AndroidManifest.xml")
     require("mono.MonoRuntimeProvider" not in xml, "Unexpected Mono runtime provider")
@@ -542,7 +563,9 @@ def check(args):
                 check_window_apk(args, project)
             check_host(classes, window)
             if "arguments" in project:
-                args_resource = json.loads(apk.read("res/raw/windaot_arguments.json"))
+                variants = resource_files(apk, dump_apk(args, "resources"), "raw/windaot_arguments")
+                require(variants.keys() == {""}, "Expected only default arguments for all configurations")
+                args_resource = json.loads(apk.read(variants[""]))
                 require(args_resource == project["arguments"] and all(isinstance(v, str) for v in args_resource),
                         "Packaged program arguments differ from the project")
         allow_compression = args.min_sdk < 23 or (activity and activity["extractNativeLibs"])

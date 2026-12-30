@@ -31,6 +31,18 @@ python $test check $out "$out/app/build/outputs/apk/release/app-release-unsigned
 
 ## 验证转译后的应用
 
+Release 构建可能缩短 APK 内的资源路径。校验器通过 `aapt2 dump resources`
+查找 `raw/windaot_arguments` 以及 Activity 的布局，再核对包内文件。
+仅在 ZIP 里发现同名文件无法证明 Android 能用资源 ID 读取它。
+
+使用 [AndroidRuntime](../AndroidRuntime/README.md) 可对照现代四 ABI 与
+[旧版 NDK 的完整 APK 验收](../AndroidHistorical/Gradle/APK.md)。
+对现代工程使用 `--ndk-version 27.3.13750724 --min-os 24`，选择
+`--abi armeabi-v7a,arm64-v8a,x86,x86_64`，保留相同的两个参数。
+现代 APK 位于 `app/build/outputs/apk/release/`。清单标记
+`extractNativeLibs=false` 时，检查已安装 APK 内对齐的非压缩 ELF、
+系统选择的 ABI 和实际托管输出。安装目录可以没有独立解压的库。
+
 也可以跳过 stage，直接检查 WindAOT 导出的工程。使用已安装的四套 Android
 目标运行包和一个新的输出目录，构建完成后运行检查。此例沿用上面的环境变量。
 
