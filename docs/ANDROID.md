@@ -20,7 +20,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 以上宿主互斥。窗口宿主无需引用 Mono.Android。`--android-activity` 仅支持[列出的类型和方法](../evaluation/AndroidActivity/README.md)。
 
-`--android-sdk` 为实验功能。0.3.0-preview.2 工具包在 `tools/AndroidSdk` 下提供[项目捕获脚本](../evaluation/AndroidSdk/PROJECT.md)。源码开发时可从 `evaluation/AndroidSdk` 执行同一脚本。请使用项目副本。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
+`--android-sdk` 为主线实验功能。请使用项目副本，从 `evaluation/AndroidSdk` 执行[项目捕获脚本](../evaluation/AndroidSdk/PROJECT.md)。包含该功能的工具包将脚本放在 `tools/AndroidSdk`。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
 
 ## 接入已有的 Android 宿主
 
@@ -33,7 +33,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 ## 导出共享库
 
-使用 0.3.0-preview.2 或更新的工具和匹配目标的 .NET 11 实现包。
+使用当前主线源码构建的工具和匹配目标的 .NET 11 实现包。
 以下示例为一个没有 `Main` 的托管类库生成 Gradle 工程。库名只填 `game`。
 
 ```sh
@@ -44,13 +44,17 @@ gradle -p sdk --max-workers=1 :library:assembleRelease
 
 应用可引入 `sdk/library/build/outputs/aar/library-release.aar`，自行选择 Java、NativeActivity 或其他宿主。只需原生工程时用 `--android-library game --abi x86_64 --min-os 24 -o native/x86_64`。应用负责权限、资源、JNI 注册及生命周期。不要将同一进程中的多份运行时混用，也不要卸载已初始化的库。
 
+托管入口返回后，终结器、工作线程和 GC 回调可能继续执行。最低 API 为 23 或以上时，
+生成的 CMake 工程对含运行时的共享库使用 `-Wl,-z,nodelete`，并在链接后核对
+`DF_1_NODELETE`。更早的系统上，宿主必须自行保留库引用直到进程退出。
+
 - 用 `[UnmanagedCallersOnly(EntryPoint = "game_event")]` 公开静态非泛型方法。导出名使用 C 标识符。参数及返回值限可直接按原生布局传递的数值、指针、枚举和结构体。宿主与托管端应约定相同的宽度、布局和调用约定。
 - 在应用主线程加载库，可先调用 `int32_t windaot_runtime_init(void)`。返回 `0` 表示初始化完成，`-1` 表示启动失败且不会重试，`-2` 表示同一线程在启动期间重入。重复调用会返回已经记录的结果。首次直接进入导出函数也会初始化运行时，未处理的异常或初始化失败会终止进程。导出函数应在托管侧捕获并转换错误。
 - `generated/windaot.exports` 列出 C ABI 符号。每个应用进程独立初始化。参考[最小宿主和验证步骤](../evaluation/AndroidLibraryHost/README.md)验证模块初始化、GC 与回调顺序。
 
 ## 选用目标和工具链
 
-普通的 AnyCPU 应用可用同一组 DLL 一次导出四个 ABI。带特定架构约束的 SDK 输入应选择对应架构。每个 ABI 都需要本机已安装的 .NET 11.0 实现包。
+普通的 AnyCPU 应用默认用同一组 DLL 一次导出下列四个 ABI。带特定架构约束的 SDK 输入应选择对应架构。下列每个 ABI 都需要本机已安装的 .NET 11.0 实现包。
 
 | ABI | RID | 首选包名 |
 | --- | --- | --- |
@@ -69,9 +73,32 @@ gradle -p sdk --max-workers=1 :library:assembleRelease
 | `--target-sdk` | 指定应用采用的 Android 行为规则，必须在最低和编译 API 之间。 |
 | `--compile-sdk` | 指定 Java 编译和资源处理用的 Android SDK。窗口模式至少 30，运行时最低 API 24。 |
 
+## 可选的 riscv64 实验目标
+
+此目标仅在主线显式选择。[Android RISC-V 项目](https://github.com/google/android-riscv64)
+仍将 NDK 支持列为暂定方案。此目标使用独立的
+[`riscv64/framework` 实现包](../evaluation/AndroidHistorical/Pack/README.md#experimental-risc-v)
+和 Invariant 全球化。使用普通 `net11.0` 程序集。当前没有对应的微软 Android SDK
+捕获 RID。NDK r16b 不支持此目标。
+
+```powershell
+& $tool $app --android-project $out --abi riscv64 --min-os 35 `
+    --runtime-pack $packs --invariant-globalization true
+gradle -p $out --max-workers=1 :app:assembleRelease
+```
+
+单独选择 `riscv64` 时默认最低 API 为 35。与常规 ABI 合包时，需显式指定共同的
+`--min-os 35`，这也会提高其他 ABI 的最低系统版本。需要兼容旧设备时请单独导出。
+已验证的 NDK r27d 按 API 35、LP64D、RVV 1.0、Zba、Zbb 和 Zbs 编译。构建时会
+核对工具链、CRT、指令集和最终 ELF 的 API 注记。仅提高清单版本无法满足这些要求。
+
+[复验步骤和结果](../evaluation/AndroidRiscv64/README.md)涵盖 APK、AAR、Bionic 和
+ART 用户态运行。混合 APK 在 Android 16 上实际运行的是 x86_64。RISC-V 整机的
+安装、Activity 生命周期和 API 35 运行尚未验证。
+
 ## Android Legacy 实验路径
 
-使用 0.3.0-preview.2 或更新的工具。选择 NDK
+使用当前主线源码构建的工具。选择 NDK
 r16b 时请显式指定 `--ndk-version 16.1.4479499`。控制台与外部共享库沿用上文的
 入口和 JNI 契约。这条路径要求 Invariant 全球化，暂不接受 SDK 项目捕获、
 Activity 捕获或可选窗口宿主。

@@ -48,7 +48,7 @@ cmake --build artifacts/build --target app --parallel 2
 | 较早的 C++ 工具链 | C++11 语法、无原生 128 位整数时的算术、可移植的浮点格式化 |
 | 32 位目标 | 指针宽度、结构体布局、原生调用约定和系统接口 |
 | 大端目标 | 静态初始化数据、窄整数取址、序列化和字节顺序 |
-| Android | 按 ABI 匹配 .NET 11 实现包、Bionic 和 NDK，导出共享资源的 Gradle 工程 |
+| Android | 默认四种 ABI，r16b 可选七种。主线另有[实验性 riscv64](evaluation/AndroidRiscv64/README.md)，要求单独的 .NET 11 实现包与 API 35 工具链 |
 
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
 

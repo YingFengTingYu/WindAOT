@@ -41,9 +41,9 @@ def elf(image, exports=None):
     else:
         require("INTERP" not in listing and "libc.so" in needed <= libs and exports <= symbols,
                 f"Unexpected imports or missing exports {needed}, {exports - symbols}")
-        require(re.search(r"\(FLAGS_1\)[^\n]*\bNODELETE\b", listing),
-                "The runtime DSO can be unmapped while its worker threads are still running")
-    return dict(sha256=digest(image), needed=sorted(needed), isa=features[1], exports=sorted(symbols))
+    nodelete = bool(re.search(r"\(FLAGS_1\)[^\n]*\bNODELETE\b", listing))
+    return dict(sha256=digest(image), needed=sorted(needed), isa=features[1], exports=sorted(symbols),
+                nodelete=nodelete)
 
 
 def build(args):
@@ -81,6 +81,7 @@ def extract(args):
             shutil.copyfileobj(src, dst)
     exports = {"windaot_main"} if args.apk else {"windaot_runtime_init", "game_event"}
     native = elf(image, exports)
+    require(native["nodelete"], "The runtime DSO can be unmapped while its worker threads are still running")
     if args.native:
         require(digest(args.native) == native["sha256"], "Packaged library differs from the build")
     project = args.project / "windaot.json"
