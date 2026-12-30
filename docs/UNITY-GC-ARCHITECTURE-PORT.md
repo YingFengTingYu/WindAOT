@@ -40,3 +40,17 @@ that a target-matched managed BCL is supplied. Other architectures already
 worked in Feature/Linux; ARMv5, MIPS64 variants, LoongArch32 and SH4 remain
 separate toolchain/runtime/GC work items. No GC disabling or unsafe assertion
 suppression was used.
+
+## Existing Linux x64 fast path
+
+Compiled the complete Unity collector amalgamation from the unmodified
+Feature/Linux parent and this branch with the same native GCC 14.2 flags
+(`-O2 -std=gnu11 -pthread -DGC_THREADS -DGC_BUILTIN_ATOMIC
+-DNO_EXECUTE_PERMISSION -DTHREAD_LOCAL_ALLOC -DUSE_SPIN_LOCK
+-DUSE_COMPILER_TLS`). After removing debug/comment sections, both x64
+objects are byte-for-byte identical (SHA-256
+`c236ff0b599d9faa544de64a6e04d9b76b5c33cf69b0d21662a7804899cfd7f3`).
+The `.text` sections are also identical. This proves the backport does not
+change the machine code of this tested x64 compiler/configuration, rather
+than relying on noisy timing measurements. All other platform/compiler
+combinations require their own regression tests.
