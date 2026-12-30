@@ -36,7 +36,7 @@ Match filenames and hashes to the `assemblies` entries in `capture.json`.
 
 ## Exercise each APK
 
-Use a disposable x86_64 Android guest at API 24 or higher. Both APKs use
+Use a disposable Android guest matching the captured RID at API 24 or higher. Both APKs use
 `org.windaot.samples.sdkpeer`. Use a fresh install for each build if signing
 keys differ. Record the official NativeAOT result first. Compare the screen
 after each action, including any unexpected values, exceptions or stalls.

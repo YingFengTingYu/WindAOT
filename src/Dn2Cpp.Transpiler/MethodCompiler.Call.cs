@@ -1478,19 +1478,25 @@ internal sealed partial class MethodCompiler
         // to scan for, so mark this body's facts directly. No-op unless recording is armed.
         _c.NoteHotIndirectCall(_method);
 
+        // Managed callees use our promoted evaluation-stack convention. An
+        // unmanaged target may only write the low byte or word of its return
+        // register. Call it at the declared width, then extend the result.
+        bool unmanaged = sig.Header.CallingConvention != SignatureCallingConvention.Default;
+        string AbiType(TypeDesc type) => unmanaged ? CppTypes.StorageOf(type) : CppTypes.Of(type);
+
         var ftn = Pop(); // ECMA-335 III.3.20: the function pointer is on top, args below.
         var ps = sig.ParameterTypes;
         var args = new string[ps.Length];
         for (int i = ps.Length - 1; i >= 0; i--)
-            args[i] = CoerceTo(Pop(), ps[i], CppTypes.Of(ps[i]));
+            args[i] = CoerceTo(Pop(), ps[i], AbiType(ps[i]));
 
         string retC = sig.ReturnType.IsVoid ? "void" : CppTypes.Of(sig.ReturnType);
         // The pointer must be spelled with the callee's ABI return, which the backend
         // may know to be narrower than the declaration (IEmitBackend.CalliAbiType).
         string abiRetC = sig.ReturnType.IsVoid ? "void"
-            : _backend?.CalliAbiType(_method, sig.ReturnType) ?? retC;
+            : _backend?.CalliAbiType(_method, sig.ReturnType) ?? AbiType(sig.ReturnType);
         string convention = CalliConvention(site, sig.Header.CallingConvention);
-        string fnPtrType = $"{abiRetC} ({convention}*)({string.Join(", ", ps.Select(CppTypes.Of))})";
+        string fnPtrType = $"{abiRetC} ({convention}*)({string.Join(", ", ps.Select(AbiType))})";
         string call = $"(({fnPtrType})({Cast(ftn, "void*")}))({string.Join(", ", args)})";
         // A plain cast, so the widening takes its direction from the narrow type's
         // signedness rather than from the declaration's.
