@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import resource
 import subprocess
 import tarfile
 import time
@@ -232,5 +231,6 @@ def main():
     return finish("pass" if result == EXPECTED_EXIT else "native-execution-failed")
 
 if __name__ == "__main__":
+    import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     raise SystemExit(main())

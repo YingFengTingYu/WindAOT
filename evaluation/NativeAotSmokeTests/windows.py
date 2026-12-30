@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Exercise unchanged NativeAOT SmokeTests using the Windows x64 SDK and WindAOT CLI."""
+import argparse
+import ctypes
+import json
+import os
+from pathlib import Path
+import shutil
+import tarfile
+
+from check import ARCHIVE_SHA256, COMMIT, EXPECTED_EXIT, PREFIX, PROJECTS, run, sha
+
+WINDOWS = {**PROJECTS, "Win32Resources/Win32Resources":
+           ["Win32Resources/" + n for n in ("Win32Resources.csproj", "Win32Resources.cs", "test.res")]}
+PROPERTIES = ("AssemblyName", "TargetFramework", "TargetArchitecture", "TargetsWindows",
+              "CLRTestTargetUnsupported", "DefineConstants", "AllowUnsafeBlocks", "Features",
+              "ServerGarbageCollection", "UseSystemResourceKeys", "InvariantGlobalization",
+              "IlcTrimMetadata", "StackTraceSupport", "StackTraceLineNumberSupport",
+              "IlcOrderFile", "Win32Resource", "EnableAggressiveTrimming", "Optimize",
+              "EmbedUntrackedSources", "DebugType")
+ITEMS = ("Compile", "CMakeProjectReference", "RdXmlFile", "IlcArg")
+
+
+def read_sources(archive, names):
+    if sha(archive) != ARCHIVE_SHA256:
+        raise ValueError("Wrong runtime archive digest")
+    paths = {PREFIX + item: item for name in names for item in WINDOWS[name]}
+    paths.update({f"runtime-{COMMIT}/{n}": n for n in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")})
+    files = {}
+    with tarfile.open(archive, "r|gz") as stream:
+        for member in stream:
+            key = paths.pop(member.name, None)
+            if key:
+                if not member.isfile():
+                    raise ValueError(member.name)
+                files[key] = stream.extractfile(member).read()
+                if not paths:
+                    break
+    if paths:
+        raise ValueError(f"Missing original inputs: {sorted(paths)}")
+    return files
+
+
+def execute(args, key, files):
+    out = args.out / Path(key).name
+    out.mkdir()
+    folders = ("src", "managed", "host", "packages", "feed", "empty-home", "empty-packages")
+    for d in folders:
+        (out / d).mkdir()
+    src, managed = out / "src", out / "managed"
+    project = src / (key + ".csproj")
+    inputs = {}
+    for name in [*WINDOWS[key], "LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"]:
+        source = src / name
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_bytes(files[name])
+        inputs[name] = sha(source)
+    report = dict(upstream_commit=COMMIT, archive_sha256=ARCHIVE_SHA256, project=key,
+                  expected_exit=EXPECTED_EXIT, source_sha256=inputs, target="win-x64",
+                  tool_sha256=sha(args.tool), steps={})
+    if args.tool.with_suffix(".dll").is_file():
+        report["compiler_assembly_sha256"] = sha(args.tool.with_suffix(".dll"))
+    host = dict(os.environ, DOTNET_CLI_HOME=str(out / "host"), NUGET_PACKAGES=str(out / "packages"),
+                DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_CLI_UI_LANGUAGE="en-US", DOTNET_NOLOGO="1",
+                DOTNET_CLI_USE_MSBUILD_SERVER="0", VSLANG="1033")
+    wind = dict(host, DOTNET_CLI_HOME=str(out / "empty-home"), NUGET_PACKAGES=str(out / "empty-packages"))
+
+    def step(label, command, env=host, timeout=900):
+        status = run(command, out / (label + ".log"), env, out, timeout)
+        report["steps"][label] = status
+        return status["exit"]
+
+    def finish(result):
+        report["original_sources_unchanged"] = all((src / n).is_file() and sha(src / n) == h
+                                                    for n, h in inputs.items())
+        if not report["original_sources_unchanged"]:
+            result = "upstream-input-changed"
+        report["classification"] = result
+        (out / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        print(key, result, flush=True)
+        return result
+
+    # Standalone replacements for missing repository-wide build infrastructure.
+    # Evaluate Compile Include/Remove, flags, descriptors and resources in the original csproj.
+    # A checkout containing the scratch directory otherwise asks Roslyn to
+    # embed even virtual #line documents. Preserve the portable PDB mappings.
+    common = ["-p:TargetFramework=net11.0", "-p:EnableDefaultCompileItems=false",
+              "-p:EmbedUntrackedSources=false", f"-p:PathMap={src}=/_/SmokeTests",
+              "-p:EnableAggressiveTrimming=true", "-p:NuGetAudit=false", "-p:Configuration=Release",
+              "-p:TargetArchitecture=x64", "-p:TargetsWindows=true", "-p:TargetOS=windows",
+              "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false"]
+    props = [*common, "-p:PublishAot=false"]
+    if step("restore", ["dotnet", "restore", project, *props, "--source", out / "feed"]):
+        return finish("managed-restore-failed")
+    evaluated = out / "evaluated.json"
+    if step("build", ["dotnet", "msbuild", project, *props, "-t:Build", "-m:1", "-nr:false",
+                      "-p:OutputPath=" + str(managed), "-p:AppendTargetFrameworkToOutputPath=false",
+                      "-getProperty:" + ",".join(PROPERTIES), "-getItem:" + ",".join(ITEMS),
+                      "-getResultOutputFile:" + str(evaluated)]):
+        return finish("managed-build-failed")
+    evaluation = json.loads(evaluated.read_bytes())
+    cfg = report["properties"] = evaluation["Properties"]
+    items = report["items"] = {k: [v["Identity"] for v in evaluation["Items"][k]] for k in ITEMS}
+    if cfg["CLRTestTargetUnsupported"].lower() == "true":
+        return finish("unsupported-upstream-target")
+    name = cfg["AssemblyName"]
+    dll = managed / (name + ".dll")
+    report["managed_sha256"] = sha(dll)
+    runtime_config = managed / (name + ".runtimeconfig.json")
+    report["runtime_config"] = json.loads(runtime_config.read_bytes())["runtimeOptions"]
+    if items["CMakeProjectReference"]:
+        wrapper = out / "companion-wrapper"
+        wrapper.mkdir()
+        # The upstream native test host provides these two platform definitions.
+        original = project.parent / items["CMakeProjectReference"][0]
+        if len(items["CMakeProjectReference"]) != 1 or original.name != "CMakeLists.txt":
+            return finish("unsupported-native-companion")
+        (wrapper / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.16)\nproject(SmokeCompanion LANGUAGES CXX)\n"
+            "set(CLR_CMAKE_HOST_WIN32 ON)\nadd_compile_definitions(TARGET_WINDOWS)\n"
+            'add_subdirectory("' + original.parent.as_posix() + '" native)\n', encoding="utf-8")
+        dep = out / "companion"
+        if step("companion-configure", ["cmake", "-G", "Ninja", "-S", wrapper, "-B", dep,
+                                        "-DCMAKE_BUILD_TYPE=Release"]):
+            return finish("native-companion-configure-failed")
+        if step("companion-build", ["cmake", "--build", dep, "--parallel", args.jobs]):
+            return finish("native-companion-build-failed")
+        libs = sorted((dep / "native").glob("*.dll"))
+        if not libs:
+            return finish("native-companion-missing")
+        report["companion"] = {p.name: sha(p) for p in libs}
+        for env in (host, wind):
+            env["PATH"] = str(dep / "native") + os.pathsep + env["PATH"]
+
+    # The apphost (not dotnet.exe) owns the main module's Win32 resources.
+    code = step("coreclr", [managed / (name + ".exe")], timeout=180)
+    report["coreclr_matches_expected"] = code == EXPECTED_EXIT
+    if args.nativeaot_packages:
+        # The SDK removes the global TargetFramework property while evaluating
+        # the outer restore graph. The runtime repo normally supplies its TFM
+        # from Directory.Build.props. Supply the same default for that graph.
+        sdk = dict(host, NUGET_PACKAGES=str(args.nativeaot_packages), TargetFramework="net11.0")
+        sdk_props = [p for p in common if not p.startswith("-p:TargetFramework=")]
+        control = out / "sdk-control"
+        if not step("nativeaot-build", ["dotnet", "publish", project, *sdk_props, "-p:PublishAot=true",
+                                         "-p:RuntimeFrameworkVersion=11.0.1", "-r", "win-x64", "-m:1",
+                                         "--source", out / "feed", "-o", control], sdk, timeout=3600):
+            image = control / (name + ".exe")
+            report["nativeaot_sha256"] = sha(image)
+            code = step("nativeaot", [image], sdk, 180)
+            report["nativeaot_matches_expected"] = code == EXPECTED_EXIT
+    if args.controls_only:
+        expected = "nativeaot_matches_expected" if args.nativeaot_packages else "coreclr_matches_expected"
+        return finish("controls-only" if report.get(expected) else "control-failed")
+
+    options = report["converter_options"] = []
+    if cfg["IlcTrimMetadata"].lower() == "false":
+        options.extend(["--reflection-trim-level", "none"])
+    if items["RdXmlFile"]:
+        return finish("nativeaot-rdxml-contract-not-mapped")
+    if cfg["UseSystemResourceKeys"].lower() == "true":
+        return finish("nativeaot-resource-key-pack-not-available")
+    if cfg["StackTraceSupport"].lower() == "false":
+        return finish("nativeaot-stacktrace-stripping-contract-not-mapped")
+    if "BASELINE_INTRINSICS" in cfg["DefineConstants"].split(";"):
+        report["configuration_warning"] = "ILC executable size and instruction set policy contrast"
+    cli = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
+    gen, native = out / "generated", out / "native"
+    if step("export", [*cli, dll, "--platform", "windows", "--target", "x64",
+                       "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
+        return finish("windaot-export-failed")
+    emitted = json.loads((gen / "windaot.json").read_bytes())
+    report.update(runtime_pack=emitted["runtimePack"], target_profile=emitted["targetProfile"],
+                  tool_version=emitted["version"], generated_translation_units=emitted["translationUnits"])
+    if (emitted["assemblies"][0]["Sha256"].lower() != report["managed_sha256"] or
+            report["runtime_pack"]["manifestSha256"].lower() != sha(args.runtime_pack / "windaot-runtime.json") or
+            report["runtime_pack"]["rid"] != "win-x64"):
+        return finish("windaot-input-mismatch")
+    if args.export_only:
+        return finish("export-only")
+    if step("configure", ["cmake", "-S", gen, "-B", native, "-G", "Ninja",
+                          "-DCMAKE_BUILD_TYPE=Release", "-DWINDAOT_BUILD_ARCH=x64"], wind):
+        return finish("native-configure-failed")
+    if step("compile", ["cmake", "--build", native, "--target", "app", "--parallel", args.jobs], wind, 7200):
+        return finish("native-compile-failed")
+    exe = native / "bin" / (name + ".exe")
+    report.update(native_sha256=sha(exe), native_bytes=exe.stat().st_size)
+    result = step("native", [exe], wind, 180)
+    report["native_matches_expected"] = result == EXPECTED_EXIT
+    if cfg["ServerGarbageCollection"].lower() == "true" and result == 42:
+        return finish("native-server-gc-prerequisite-unavailable")
+    if "configuration_warning" in report:
+        return finish("native-policy-contrast")
+    return finish("pass" if result == EXPECTED_EXIT else "native-execution-failed")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    for key in ("archive", "tool", "runtime-pack", "out"):
+        ap.add_argument("--" + key, type=Path, required=True)
+    ap.add_argument("--nativeaot-packages", type=Path, help="Offline .NET 11.0.1 SDK NativeAOT control cache")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--project", action="append", choices=WINDOWS)
+    modes = ap.add_mutually_exclusive_group()
+    modes.add_argument("--export-only", action="store_true")
+    modes.add_argument("--controls-only", action="store_true")
+    args = ap.parse_args()
+    if os.name != "nt" or os.environ.get("VSCMD_ARG_TGT_ARCH") not in ("x64", "amd64"):
+        ap.error("Use a Windows x64 VS developer shell")
+    if not 1 <= args.jobs <= 64:
+        ap.error("--jobs must be between 1 and 64")
+    for key in ("archive", "tool", "runtime_pack", "out", "nativeaot_packages"):
+        if path := getattr(args, key):
+            setattr(args, key, path.resolve())
+    keys = args.project or list(WINDOWS)
+    if len(keys) != len(set(keys)):
+        ap.error("Duplicate project selection")
+    args.out.mkdir(parents=True)
+    ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002)  # no interactive crash dialogs for child tests
+    files = read_sources(args.archive, keys)
+    summary = {}
+    for key in keys:
+        summary[key] = execute(args, key, files)
+        (args.out / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    expected = "controls-only" if args.controls_only else "export-only" if args.export_only else "pass"
+    return 0 if all(v == expected for v in summary.values()) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

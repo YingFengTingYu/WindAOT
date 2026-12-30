@@ -1,5 +1,7 @@
 # Upstream NativeAOT smoke checks (Linux x64)
 
+For the separate Windows x64 harness, SDK NativeAOT control and results, see [Windows tests](windows/README.md).
+
 This is a standalone WindAOT consumer harness, not a substitute for the Microsoft native test
 runner or a claim that the full NativeAOT suite passes. It uses the original projects and C#
 sources from [dotnet/runtime](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests),
