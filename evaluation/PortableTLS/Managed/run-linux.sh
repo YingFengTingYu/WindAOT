@@ -25,7 +25,7 @@ done
 portable="$work/PORTABLE/bin/PolicyProbe"
 "$portable" hash
 "$portable" rng
-"$portable" rsa unavailable
+"$portable" rsa
 for cmd in hash rng rsa; do "$work/DISABLED/bin/PolicyProbe" "$cmd" unavailable; done
 openssl="$work/OPENSSL/bin/PolicyProbe"
 # No PAL in the app directory: ordinary startup works, crypto fails on use.

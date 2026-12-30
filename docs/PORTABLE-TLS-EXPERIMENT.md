@@ -263,3 +263,14 @@ confirmed authentication rejection. The expanded positive CCM and ChaCha
 managed regression was interrupted by cloud environment reset and is
 pending. Ambiguous CCM empty-span decryption fails closed, so some valid
 zero-length calls remain unsupported. See `evaluation/PortableTLS/Aes/README.md`.
+
+### RSA PAL checkpoint
+
+A separate Portable-only key adapter introduces Mbed TLS RSA operations and
+provider-owned key handles, with PKCS#1/PSS signing, PKCS#1/OAEP encryption
+and DER SPKI/PKCS#8 import/export. Strict C++11 compilation and 24 native
+boundary checks passed before the cloud reset, as did the original CoreCLR
+baseline and WindAOT export. The managed native build and cross-provider
+fixture exchange remain to be rerun; the previous 19-case policy report
+reflects the preceding digest-only implementation. See the recovery checkpoint
+under `evaluation/PortableTLS/PublicKey/`.
