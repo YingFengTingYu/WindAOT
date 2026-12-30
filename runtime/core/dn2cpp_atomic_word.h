@@ -4,12 +4,14 @@
 #include <type_traits>
 
 // Only for slots whose contract requires an always lock-free scalar.
-// Android's armeabi compiler reports "sometimes" even for aligned words.
-// The r16b ARMv5TE __sync routines use Linux's kuser_cmpxchg and
-// kuser_memory_barrier. Unlike a generic libatomic fallback, neither may
+// ARMv5 GCC reports "sometimes" even for aligned words. The verified
+// Bionic r16b and GNU/Linux EABI toolchains lower their ARMv5 __sync
+// routines to Linux's kuser_cmpxchg and kuser_memory_barrier, which the
+// target libc also relies on. Unlike a generic libatomic fallback, neither may
 // take a lock held by a suspended thread or an interrupted signal handler.
-#if defined(__ANDROID__) && defined(__BIONIC__) && defined(__arm__) && defined(__ARM_ARCH_5TE__) \
-    && defined(__ARM_EABI__) && defined(__ARMEL__) && defined(__GNUC__)
+#if defined(__linux__) && (defined(__BIONIC__) || defined(__GLIBC__)) && defined(__arm__) \
+    && (defined(__ARM_ARCH_5TE__) || defined(__ARM_ARCH_5TEJ__)) && defined(__ARM_EABI__) \
+    && defined(__ARMEL__) && defined(__GNUC__) && !defined(__ARM_PCS_VFP)
 template<class T>
 struct Dn2CppWordLockFree : std::integral_constant<bool,
     (std::is_pointer<T>::value || std::is_same<T, int>::value || std::is_same<T, unsigned>::value)
@@ -26,6 +28,7 @@ public:
     constexpr Dn2CppAtomicWord(T value) noexcept : value_(value) {}
     Dn2CppAtomicWord(const Dn2CppAtomicWord&) = delete;
     Dn2CppAtomicWord& operator=(const Dn2CppAtomicWord&) = delete;
+    constexpr bool is_lock_free() const noexcept { return true; }
 
     // Single-copy aligned word accesses. The low register constraint also
     // works in Thumb-1. Never split the slot or turn a load into a write.
