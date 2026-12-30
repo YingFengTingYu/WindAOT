@@ -5438,6 +5438,15 @@ struct Dn2CppNamedMethodLookup
     }
 };
 
+// A packed handle decodes a temporary method row on operator->. Keep a
+// single frame for the prefilter even when the compiler cannot reuse those
+// temporaries across the independent lookups below (r16b MIPS64).
+DN2CPP_NOINLINE static bool dn2cpp_named_method_matches(Dn2CppMetadataHandle<Dn2CppMethodInfo> method,
+    Dn2CppString* name, int32_t bindingFlags)
+{
+    return method != nullptr && dn2cpp_member_name_matches(method->name, name, bindingFlags, false);
+}
+
 // The named-lookup hook: appends the rows a lookup on `queried` finds after the
 // emitted candidates, so dn2cpp_resolve_method_candidates lets an emitted override
 // hide the Object or ValueType member it overrides and reports an overload beside one
@@ -5466,37 +5475,28 @@ static void dn2cpp_meta_lookup(const Dn2CppTypeInfo* queried, Dn2CppString* name
             namedTypeMethods.push_back(method);
     }
     const auto dateOnly = g_dateonly_deconstruct_row;
-    const bool dateOnlyNamed = dateOnly != nullptr
-        && dn2cpp_member_name_matches(dateOnly->name, name, bindingFlags, false);
+    const bool dateOnlyNamed = dn2cpp_named_method_matches(dateOnly, name, bindingFlags);
     const auto cultureCompareInfo = g_culture_compare_info_row;
-    const bool cultureCompareInfoNamed = cultureCompareInfo != nullptr
-        && dn2cpp_member_name_matches(cultureCompareInfo->name, name, bindingFlags, false);
+    const bool cultureCompareInfoNamed = dn2cpp_named_method_matches(cultureCompareInfo, name, bindingFlags);
     const auto cultureNameValidator = g_culture_name_validator_row;
-    const bool cultureNameValidatorNamed = cultureNameValidator != nullptr
-        && dn2cpp_member_name_matches(cultureNameValidator->name, name, bindingFlags, false);
+    const bool cultureNameValidatorNamed = dn2cpp_named_method_matches(cultureNameValidator, name, bindingFlags);
     const auto resourceManager = g_resourcemanager_default_type_row;
-    const bool resourceManagerNamed = resourceManager != nullptr
-        && dn2cpp_member_name_matches(resourceManager->name, name, bindingFlags, false);
+    const bool resourceManagerNamed = dn2cpp_named_method_matches(resourceManager, name, bindingFlags);
     bool taskPrivateNamed[4];
     for (int32_t i = 0; i < 4; i++)
-        taskPrivateNamed[i] = g_task_private_rows[i] != nullptr
-            && dn2cpp_member_name_matches(g_task_private_rows[i]->name, name, bindingFlags, false);
+        taskPrivateNamed[i] = dn2cpp_named_method_matches(g_task_private_rows[i], name, bindingFlags);
     bool taskSchedulerNamed[2];
     for (int32_t i = 0; i < 2; i++)
-        taskSchedulerNamed[i] = g_task_scheduler_rows[i] != nullptr
-            && dn2cpp_member_name_matches(g_task_scheduler_rows[i]->name, name, bindingFlags, false);
+        taskSchedulerNamed[i] = dn2cpp_named_method_matches(g_task_scheduler_rows[i], name, bindingFlags);
     bool named = namedTypeMethods.size() != 0 || dateOnlyNamed || cultureCompareInfoNamed || cultureNameValidatorNamed
         || resourceManagerNamed || taskPrivateNamed[0] || taskPrivateNamed[1] || taskPrivateNamed[2] || taskPrivateNamed[3]
         || taskSchedulerNamed[0] || taskSchedulerNamed[1];
     for (int32_t i = 0; i < 2 && !named; i++)
-        named = g_string_private_rows[i] != nullptr
-            && dn2cpp_member_name_matches(g_string_private_rows[i]->name, name, bindingFlags, false);
+        named = dn2cpp_named_method_matches(g_string_private_rows[i], name, bindingFlags);
     for (int32_t i = 0; i < 2 && !named; i++)
-        named = g_datetime_parser_rows[i] != nullptr
-            && dn2cpp_member_name_matches(g_datetime_parser_rows[i]->name, name, bindingFlags, false);
+        named = dn2cpp_named_method_matches(g_datetime_parser_rows[i], name, bindingFlags);
     for (int32_t i = 0; i < 6 && !named; i++)
-        named = g_threading_private_rows[i] != nullptr
-            && dn2cpp_member_name_matches(g_threading_private_rows[i]->name, name, bindingFlags, false);
+        named = dn2cpp_named_method_matches(g_threading_private_rows[i], name, bindingFlags);
     for (int32_t k = 0; k < g_meta_member_count && !named; k++)
         named = dn2cpp_member_name_matches(g_meta_members[k].methodName, name, bindingFlags, false);
     if (!named)
@@ -13303,18 +13303,19 @@ Dn2CppMethodRef* dn2cpp_methodref_make_generic(Dn2CppMethodRef* m, Dn2CppArrayRe
     Dn2CppMetadataHandle<Dn2CppMethodInfo> def = dn2cpp_methodref_require(m);
     if (types == nullptr)
         dn2cpp_throw_argument_null_param("methodInstantiation");
-    if ((def->attrs & DN2CPP_MTHA_GENERIC) == 0 || m->isGenericDefView == 0)
+    const auto definition = def.operator->();
+    if ((definition->attrs & DN2CPP_MTHA_GENERIC) == 0 || m->isGenericDefView == 0)
         dn2cpp_throw_invalid_operation();
     int32_t argc = types->length;
     // .NET rejects a null element, without naming a parameter, before the arity.
     for (int32_t i = 0; i < argc; i++)
         if (types->data[i] == nullptr)
             dn2cpp_throw_argument_null();
-    if (argc != def->genericParamCount)
+    if (argc != definition->genericParamCount)
         dn2cpp_throw_sr2(&dn2cpp_argument_exception_type, DN2CPP_SR_NOT_ENOUGH_GEN_ARGUMENTS,
             dn2cpp_format_int(argc, 4, nullptr),
-            dn2cpp_format_int(def->genericParamCount, 4, nullptr));
-    const auto* declaring = dn2cpp_invoke_declaring(def->declaringType, m->reflectedType);
+            dn2cpp_format_int(definition->genericParamCount, 4, nullptr));
+    const auto* declaring = dn2cpp_invoke_declaring(definition->declaringType, m->reflectedType);
     bool open = dn2cpp_type_contains_generic_parameters(declaring);
     bool metadataOnly = false;
     std::vector<const Dn2CppTypeInfo*> arguments;
@@ -13337,20 +13338,20 @@ Dn2CppMethodRef* dn2cpp_methodref_make_generic(Dn2CppMethodRef* m, Dn2CppArrayRe
         if (argument == &dn2cpp_void_type)
             dn2cpp_throw_sr1(&dn2cpp_argument_exception_type, DN2CPP_SR_NEVER_VALID_GENERIC_ARGUMENT,
                 dn2cpp_type_tostring(argument));
-    if (def->genericParameters != nullptr)
+    if (definition->genericParameters != nullptr)
     {
         std::lock_guard<std::recursive_mutex> lock(g_formal_types_mtx);
         std::vector<const Dn2CppTypeInfo*> types;
         if (declaring->genericArgs != nullptr)
             types.assign(declaring->genericArgs, declaring->genericArgs + declaring->genericArgCount);
-        dn2cpp_validate_generic_arguments(def->genericParameters, arguments, types, arguments, m);
+        dn2cpp_validate_generic_arguments(definition->genericParameters, arguments, types, arguments, m);
     }
     if (metadataOnly)
         dn2cpp_throw_platform_not_supported("Reflection: generic method argument has no runtime layout");
     // A metadata-answerable member has no compiled instantiations to resolve
     // against: its answer is a function of a concrete type argument, including
     // one no static call site named.
-    if ((def->attrs & DN2CPP_MTHA_METAANSWER) != 0)
+    if ((definition->attrs & DN2CPP_MTHA_METAANSWER) != 0)
     {
         const Dn2CppMetaMember* d = dn2cpp_meta_desc_of(def);
         if (d != nullptr)
@@ -13359,15 +13360,15 @@ Dn2CppMethodRef* dn2cpp_methodref_make_generic(Dn2CppMethodRef* m, Dn2CppArrayRe
                 dn2cpp_throw_argument();
             // MakeGenericMethod PROPAGATES the receiver's reflected type, as .NET
             // does — here and in the in-image arm below.
-            return dn2cpp_make_methodref(dn2cpp_meta_row(d, def->declaringType, arguments.data(), argc),
+            return dn2cpp_make_methodref(dn2cpp_meta_row(d, definition->declaringType, arguments.data(), argc),
                                          m->reflectedType);
         }
     }
-    const Dn2CppTypeInfo* ti = def->declaringType;
-    if (const auto selected = dn2cpp_delegate_find_method(ti, def->metadataToken, argc,
+    const Dn2CppTypeInfo* ti = definition->declaringType;
+    if (const auto selected = dn2cpp_delegate_find_method(ti, definition->metadataToken, argc,
             [&arguments](int32_t i) { return arguments[static_cast<size_t>(i)]; }))
         return dn2cpp_make_methodref(selected, m->reflectedType);
-    std::string closed = def->name != nullptr ? def->name : "?";
+    std::string closed = definition->name != nullptr ? definition->name : "?";
     closed += "[";
     for (int32_t i = 0; i < argc; i++)
     {

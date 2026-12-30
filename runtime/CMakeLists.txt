@@ -442,6 +442,9 @@ function(_dn2cpp_stack_frame_limit target)
         # Clang promotes the warning by its group name.
         if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
             set(_werror_frame "-Werror=frame-larger-than=${DN2CPP_MAX_STACK_FRAME}")
+        elseif(ANDROID AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 6)
+            # The Clang shipped by r16b includes '=' in the diagnostic name.
+            set(_werror_frame "-Werror=frame-larger-than=")
         else()
             set(_werror_frame "-Werror=frame-larger-than")
         endif()
@@ -734,13 +737,17 @@ else()
         file(GLOB DN2CPP_MBEDTLS_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/third_party/mbedtls/library/*.c")
         add_library(dn2cpp_mbedtls STATIC ${DN2CPP_MBEDTLS_SRCS})
         _dn2cpp_compile_options_silent(dn2cpp_mbedtls)
-        if(ANDROID AND ANDROID_ABI STREQUAL "x86" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
-           AND CMAKE_C_COMPILER_VERSION VERSION_LESS 6)
-            # The r16b Clang frontend cannot apply mbedTLS's function target
-            # pragma on i686. Only its CPUID-dispatched AES-NI implementation
-            # needs these ISA flags. Keep the rest of the process at SSSE3.
-            set_property(SOURCE "${DN2CPP_ROOT}/third_party/mbedtls/library/aesni.c"
-                         APPEND PROPERTY COMPILE_OPTIONS -maes -mpclmul)
+        if(ANDROID AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_LESS 6)
+            # r16b cannot apply mbedTLS's function target pragmas. Enable
+            # extensions only on the implementation it selects after CPUID
+            # or getauxval. No other translation unit inherits these flags.
+            if(ANDROID_ABI STREQUAL "x86")
+                set_property(SOURCE "${DN2CPP_ROOT}/third_party/mbedtls/library/aesni.c"
+                             APPEND PROPERTY COMPILE_OPTIONS -maes -mpclmul)
+            elseif(ANDROID_ABI STREQUAL "arm64-v8a")
+                set_property(SOURCE "${DN2CPP_ROOT}/third_party/mbedtls/library/aesce.c"
+                             APPEND PROPERTY COMPILE_OPTIONS -march=armv8-a+crypto)
+            endif()
         endif()
         target_include_directories(dn2cpp_mbedtls PUBLIC "${DN2CPP_ROOT}/third_party/mbedtls/include")
         list(APPEND _rt_export_targets dn2cpp_mbedtls)
