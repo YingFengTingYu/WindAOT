@@ -1,0 +1,125 @@
+{
+  "fft": {
+    "sha256": "70e6ee2f7c0c25cb888f86690af0da723e2e41e080a2aa2e76527c6df05ce37b",
+    "samples": 4599,
+    "symbols": {
+      "Numeric_Transform": 4564,
+      "<outside executable>": 14,
+      "Numeric_Fft": 7,
+      "cos": 7,
+      "fabs": 4,
+      "__remainder_piby2_fma3_bdl": 2,
+      "sin": 1
+    },
+    "addresses": {
+      "Numeric_Transform+21f 000000014002545f": 244,
+      "Numeric_Transform+1c7 0000000140025407": 227,
+      "Numeric_Transform+1f1 0000000140025431": 215,
+      "Numeric_Transform+1e6 0000000140025426": 213,
+      "Numeric_Transform+218 0000000140025458": 197,
+      "Numeric_Transform+2ff 000000014002553f": 162,
+      "Numeric_Transform+241 0000000140025481": 154,
+      "Numeric_Transform+1ff 000000014002543f": 141,
+      "Numeric_Transform+251 0000000140025491": 134,
+      "Numeric_Transform+1ed 000000014002542d": 127
+    }
+  },
+  "lu": {
+    "sha256": "70e6ee2f7c0c25cb888f86690af0da723e2e41e080a2aa2e76527c6df05ce37b",
+    "samples": 4649,
+    "symbols": {
+      "Numeric_Decompose": 4265,
+      "Numeric_Factor": 250,
+      "fabs": 56,
+      "memcpy": 28,
+      "<outside executable>": 25,
+      "dn2cpp_stelem_ref_unchecked": 8,
+      "dn2cpp_array_copy_dyn_impl": 6,
+      "dn2cpp_array_get_lower_bound_dyn": 6,
+      "dn2cpp_array_copy_all_dyn": 3,
+      "dn2cpp_gc_memmove_refs": 2
+    },
+    "addresses": {
+      "Numeric_Decompose+1f2 0000000140024602": 941,
+      "Numeric_Decompose+1c8 00000001400245d8": 455,
+      "Numeric_Decompose+1e8 00000001400245f8": 440,
+      "Numeric_Decompose+1d1 00000001400245e1": 407,
+      "Numeric_Decompose+1ec 00000001400245fc": 387,
+      "Numeric_Decompose+1e2 00000001400245f2": 305,
+      "Numeric_Decompose+1fa 000000014002460a": 282,
+      "Numeric_Decompose+1a6 00000001400245b6": 186,
+      "Numeric_Factor+190 0000000140024820": 182,
+      "Numeric_Decompose+1c0 00000001400245d0": 136
+    }
+  },
+  "sor": {
+    "sha256": "70e6ee2f7c0c25cb888f86690af0da723e2e41e080a2aa2e76527c6df05ce37b",
+    "samples": 4461,
+    "symbols": {
+      "Numeric_Relax": 4445,
+      "<outside executable>": 16
+    },
+    "addresses": {
+      "Numeric_Relax+f2 0000000140024ea2": 988,
+      "Numeric_Relax+ea 0000000140024e9a": 950,
+      "Numeric_Relax+128 0000000140024ed8": 784,
+      "Numeric_Relax+10d 0000000140024ebd": 715,
+      "Numeric_Relax+109 0000000140024eb9": 470,
+      "Numeric_Relax+12f 0000000140024edf": 455,
+      "Numeric_Relax+116 0000000140024ec6": 14,
+      "Numeric_Relax+ac 0000000140024e5c": 9,
+      "Numeric_Relax+a0 0000000140024e50": 9,
+      "Numeric_Relax+ee 0000000140024e9e": 8
+    }
+  },
+  "sparse": {
+    "sha256": "70e6ee2f7c0c25cb888f86690af0da723e2e41e080a2aa2e76527c6df05ce37b",
+    "samples": 4613,
+    "symbols": {
+      "Numeric_Sparse": 4601,
+      "<outside executable>": 12
+    },
+    "addresses": {
+      "Numeric_Sparse+1ca 000000014002517a": 1285,
+      "Numeric_Sparse+1bd 000000014002516d": 961,
+      "Numeric_Sparse+1c6 0000000140025176": 642,
+      "Numeric_Sparse+1e6 0000000140025196": 401,
+      "Numeric_Sparse+176 0000000140025126": 288,
+      "Numeric_Sparse+1a9 0000000140025159": 212,
+      "Numeric_Sparse+1b7 0000000140025167": 178,
+      "Numeric_Sparse+1a0 0000000140025150": 165,
+      "Numeric_Sparse+193 0000000140025143": 160,
+      "Numeric_Sparse+18a 000000014002513a": 100
+    }
+  },
+  "trees": {
+    "sha256": "70e6ee2f7c0c25cb888f86690af0da723e2e41e080a2aa2e76527c6df05ce37b",
+    "samples": 5926,
+    "symbols": {
+      "GC_malloc": 1357,
+      "GC_mark_from": 1160,
+      "<outside executable>": 727,
+      "GC_build_fl": 647,
+      "Node_Count": 532,
+      "GC_allochblk_nth": 413,
+      "Node__ctor": 378,
+      "dn2cpp_alloc": 197,
+      "memset": 69,
+      "memset_repstos": 55,
+      "GC_allochblk": 52,
+      "GC_mark_some_inner": 38
+    },
+    "addresses": {
+      "GC_malloc+5d 000000014009ad4d": 552,
+      "GC_mark_from+124 000000014009b254": 457,
+      "GC_build_fl+c8 0000000140095a68": 447,
+      "Node_Count+d 0000000140013dad": 233,
+      "GC_malloc+88 000000014009ad78": 160,
+      "dn2cpp_alloc+0 0000000140080af0": 151,
+      "Node_Count+0 0000000140013da0": 139,
+      "GC_malloc+39 000000014009ad29": 133,
+      "GC_malloc+0 000000014009acf0": 131,
+      "GC_malloc+65 000000014009ad55": 128
+    }
+  }
+}

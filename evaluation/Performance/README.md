@@ -1,5 +1,9 @@
 # Fixed-work Windows x64 comparisons
 
+The [12-round results and 24-order GC checks](results/win-x64/README.md)
+compare the original baseline with the full set of changes. The earlier
+tables below isolate intermediate builds.
+
 The ten kernels are a local, single-threaded workload set. They use the problem
 descriptions for [binary trees](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/binarytrees.html),
 [N-body](https://benchmarksgame-team.pages.debian.net/benchmarksgame/description/nbody.html),
@@ -42,6 +46,9 @@ precompiled header. MSVC reports D9025 for that override. The generated
 units therefore use strict semantics. No fast math, extra HotPath ISA or
 skipped checks are requested. The unused curl transport is left out.
 
+The runner sets `DN2CPP_GC_INCREMENTAL=0` unless `--incremental 1` is
+specified. The generated project's CMake default is incremental. The
+regular timing tables below explicitly measure stop-the-world collection.
 The runner gets the two expected digests per workload from stock .NET first.
 Every process runs one warm-up unit, reconstructs the inputs and measures
 the specified work. The measured region includes data generation, computation
@@ -54,6 +61,21 @@ rounds. It records elapsed ticks and frequency, wall time, allocation requests
 on the current thread and the change in `GC.CollectionCount(0)`. GC counters
 and object sizes have different definitions across collectors. Compare those
 counters within the same runtime.
+
+## Check saved timings
+
+Run `python -B evaluation/Performance/verify.py` from the repository root.
+It reads the saved CSV and JSON pairs, checks engine order, sample counts,
+work, answers and tick conversions, and recomputes the medians. A group
+of receipts must agree on the managed input, CoreLib, NativeAOT executable,
+affinity and compiler options. Each variant label must identify one build.
+The checker also accepts one or more paths to fresh `summary.json` files.
+It checks internal consistency. Rebuild and rerun the inputs to independently
+verify the binaries and outputs.
+
+For the four-engine test, add a third WindAOT build and run
+`measure.py` with the three variant names and `--cases trees lru --rounds 24`.
+Use `--incremental 1` in a separate output directory to exercise dirty tracking.
 
 ## Sample separately
 
@@ -81,7 +103,7 @@ before drawing conclusions. No profiling runs enter the timing table.
 [Reference receipts](results/win-x64/pre.json), [all 100 timings](results/win-x64/pre.csv)
 and [five sample histograms](results/win-x64/baseline-profiles.json) come
 from ddec7582 on a Core Ultra 7 258V, Windows 11 build 26300, MSVC 19.52.37032,
-CMake 4.3.1, mask 8, default non-incremental Unity GC. All five two-way
+CMake 4.3.1, mask 8, non-incremental Unity GC. All five two-way
 rounds matched stock .NET 11.0.1. Rebuilding the frozen input in an independent
 directory containing a space produced the same SHA-256.
 
@@ -143,7 +165,7 @@ has [36 timings](results/win-x64/incremental.csv). Binary trees changed
 from 661.64 to 645.91 ms and LRU from 600.86 to 572.83 ms. Their paired
 changes were -2.52% and -2.38%. The earlier run isolating just the store
 guard at `a0536df0` found paired changes of -5.28% and -10.17% with
-[default GC](results/win-x64/barrier_default.json)
+[stop-the-world GC](results/win-x64/barrier_default.json)
 ([timings](results/win-x64/barrier_default.csv)) and -0.61% and +1.04% with
 [incremental GC](results/win-x64/barrier_incremental.json)
 ([timings](results/win-x64/barrier_incremental.csv)). An incremental speedup
@@ -164,6 +186,6 @@ The FFT and SOR hot instruction sequences matched after ignoring link
 addresses. LU had the same instruction count with some register changes.
 No floating-point flags were relaxed. The
 [array and GC checks](../ArrayGcChecks/README.md) cover bounds, exception
-ordering, native-sized lengths, covariance and live references. All 91
-checks passed on stock .NET and in both collector modes on Windows x86 and
+ordering, native-sized lengths, covariance and live references. The 91
+checks at this stage passed on stock .NET and in both collector modes on Windows x86 and
 x64 with Unity GC, plus x64 with upstream GC 8.2.8 and ILDiet disabled.
