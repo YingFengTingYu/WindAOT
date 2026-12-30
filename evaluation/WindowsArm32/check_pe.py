@@ -206,14 +206,21 @@ def main():
     app = meta["app"]
     require(app in ("BclAbi", "WindowsArm32"), "Expected the ABI or interop probe")
     image = inspect(args.build / "bin" / (app + (".dll" if store else ".exe")), store, store)
-    result = dict(verified="static", executed=False, input=digest, target=target, pack=pack, image=image)
+    policy = meta["cryptoPolicy"]
+    require(meta["cryptoBackend"] == "auto" and policy["provider"] == "platform",
+            "Expected the Windows cryptography provider")
+    result = dict(verified="static", executed=False, input=digest, target=target, pack=pack,
+                  cryptoPolicy=policy, image=image)
     if store:
-        policy = meta["cryptoPolicy"]
-        require(meta["invariantGlobalization"] and policy["chainPal"] == policy["sslStreamPal"] == "disabled",
+        require(meta["invariantGlobalization"] and
+                policy["chainPal"] == policy["sslStreamPal"] == policy["nativeTls"] == "disabled",
                 "Expected explicit invariant and TLS-disabled settings")
         require({"direct:msvcp140_app.dll", "direct:vcruntime140_app.dll"} <= image["imports"].keys(),
                 "Missing Store CRT dependencies")
         result["appContainer"] = True
+    else:
+        require(policy["chainPal"] == policy["sslStreamPal"] == "framework" and policy["nativeTls"] == "system",
+                "Expected the default desktop TLS provider")
     if app == "WindowsArm32":
         result["library"] = inspect(args.build / "bin/WindArmProbe.dll", True, store)
         table = (args.build / "program.map").read_text(errors="replace")

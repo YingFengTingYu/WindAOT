@@ -52,7 +52,8 @@ def main():
             portable = tls == "mbedtls"
             disabled = backend == "disabled" or tls == "disabled"
             want = "openssl" if openssl else "mbedtls" if portable else "disabled" if disabled else "unavailable"
-            require(route["chainPal"] == route["sslStreamPal"] == want, f"Wrong provider for {name}")
+            require(route["chainPal"] == route["sslStreamPal"] == route["nativeTls"] == want,
+                    f"Wrong provider for {name}")
             bodies = (report / "s0-bodies.tsv").read_text(encoding="utf-8")
             require(("OpenSslX509ChainProcessor\tGetVersionLookup" in bodies) == openssl and
                     ("SslStream\tProcessAuthenticationAsync" in bodies) == openssl and

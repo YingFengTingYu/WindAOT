@@ -1,6 +1,7 @@
 """Verify Android cryptography imports, APK inputs and independent pack capabilities."""
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -36,8 +37,14 @@ def main():
     project = out / "app"
     run("locked", [*cli, "--runtime-pack", source, "--abi", ",".join(profiles), "--android-project", project])
     classes = []
+    policies = {}
     for abi, rid in profiles.items():
         native = project / "native" / abi
+        policy = json.loads((native / "windaot.json").read_bytes())["cryptoPolicy"]
+        policies[abi] = policy
+        require(policy["provider"] == "platform" and
+                policy["chainPal"] == policy["sslStreamPal"] == policy["nativeTls"] == "mbedtls",
+                f"Wrong Android crypto route for {abi}")
         for name in (jar, library):
             require(digest(native / "pal" / name) == digest(source / "targets" / rid / "native" / name),
                     f"Wrong Android PAL {name} for {abi}")
@@ -64,6 +71,8 @@ def main():
     root.rename(moved)
     check = [*cli, "--external-runtime-pack", moved, "--platform", "android", "--abi", "x86_64", "--check"]
     run("external", [*check, "--no-ildiet", "--report", out / "report"])
+    require(json.loads((out / "report/summary.json").read_bytes())["cryptoPolicy"] == policies["x86_64"],
+            "Moved external pack changed the Android crypto route")
     pal = moved / "targets/android-x64/native"
     (pal / jar).rename(out / "held.jar")
     run("missing-jar", check, jar)

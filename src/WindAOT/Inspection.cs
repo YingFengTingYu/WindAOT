@@ -50,7 +50,7 @@ internal static class Inspection
         json.WriteBoolean("ilDiet", options.Trim);
         json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
         ReportJson.Reflection(json, options);
-        ReportJson.Globalization(json, options);
+        ReportJson.TargetOptions(json, options);
         json.WriteBoolean("passedStaticAnalysis", passed);
         json.WriteStartObject("measurement");
         foreach (var (name, value) in counts) json.WriteString(name, value);
@@ -159,19 +159,21 @@ internal static class ReportJson
         }
     }
 
-    internal static void Globalization(Utf8JsonWriter json, Arguments options)
+    internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
-        if (options.CryptoBackend != "AUTO" || options.TlsProvider != null)
-        {
-            json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
-            json.WriteStartObject("cryptoPolicy");
-            json.WriteString("provider", options.Crypto.ToString().ToLowerInvariant());
-            json.WriteString("chainPal", options.Tls.ToString().ToLowerInvariant());
-            json.WriteString("sslStreamPal", options.Tls.ToString().ToLowerInvariant());
-            json.WriteEndObject();
-        }
+        // Record the target decision even when no switch was specified. The
+        // framework route and the native SYSTEM setting describe the same choice.
+        var route = options.Tls;
+        string managed = route.ToString().ToLowerInvariant();
+        json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
+        json.WriteStartObject("cryptoPolicy");
+        json.WriteString("provider", options.Crypto.ToString().ToLowerInvariant());
+        json.WriteString("chainPal", managed);
+        json.WriteString("sslStreamPal", managed);
+        json.WriteString("nativeTls", route.NativeTls().ToLowerInvariant());
+        json.WriteEndObject();
         json.WriteBoolean("predefinedCulturesOnly", options.PredefinedCulturesOnly);
         json.WriteString("invariantGlobalizationSource", options.InvariantGlobalizationSource);
         json.WriteString("predefinedCulturesOnlySource", options.PredefinedCulturesOnlySource);

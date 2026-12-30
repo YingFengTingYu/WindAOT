@@ -13,7 +13,9 @@
 | Linux，已有便携加密调用 | 只写 `--crypto-backend portable` | 保留已有独立 curl 传输，未选择托管链和 TLS，调用明确失败 |
 | 禁用 | `--tls-provider disabled` | 拒绝托管链与认证，禁止内置 curl 使用 HTTPS，含重定向。Linux 还可用 `--crypto-backend disabled` 禁用该组密码调用 |
 
-MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。选择后重新导出到新目录。清单中的 `cryptoPolicy` 记录选择结果。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+MSBuild 属性为 `WindAOTCryptoBackend` 和 `WindAOTTlsProvider`。选择后重新导出到新目录。目标不匹配、未审核的依赖及与导出不同的 CMake 值会中止处理。独立第三方网络库由各自的使用方配置。
+
+检查报告 `summary.json` 和每个目标的 `windaot.json` 都记录解析结果，包含未传选项时的默认值。`cryptoBackend` 记录原生加密配置，`cryptoPolicy.provider` 记录密钥和密码运算的提供方。`chainPal` 与 `sslStreamPal` 记录证书链和流的托管分派，`nativeTls` 对应生成工程中的 `DN2CPP_TLS_PROVIDER`。例如系统默认值为 `auto`、`platform`、`framework`、`framework`、`system`。这些字段描述构建选择，实际部署仍需验证原生依赖和目标设备行为。
 
 ## 支持的策略
 

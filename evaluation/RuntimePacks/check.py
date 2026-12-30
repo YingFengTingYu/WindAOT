@@ -75,6 +75,10 @@ def main():
         require(result.returncode == 0, f"Conversion failed for {rid}, see {rid}.log")
         report = json.loads((directory / "summary.json").read_bytes())
         pack, profile = report["runtimePack"], report["targetProfile"]
+        route = report["cryptoPolicy"]
+        require(report["cryptoBackend"] == "auto" and route["provider"] == "platform"
+                and route["chainPal"] == route["sslStreamPal"] == "framework"
+                and route["nativeTls"] == "system", f"Wrong default provider for {rid}")
         require(pack["origin"] == origin and pack["flavor"] == "CoreCLR" and pack["manifestSha256"].lower() == stamp
                 and pack["rid"] == profile["runtimeIdentifier"] == rid and pack["contract"] == lock["contract"]
                 and pack["coreLibSha256"].lower() == expected[rid], f"Selection drift for {rid}")

@@ -138,7 +138,7 @@ internal static class Project
                 json.WriteNumber("win32Resources", resources?.Count ?? 0);
                 json.WriteBoolean("ilDiet", options.Trim);
                 json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");
-                ReportJson.Globalization(json, options);
+                ReportJson.TargetOptions(json, options);
                 if (globalization != null)
                     json.WriteString("globalizationPalSha256", globalization.GlobalizationHash);
                 ReportJson.Reflection(json, options);
