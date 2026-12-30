@@ -27,6 +27,11 @@ snapshot as a development-only alternate backend, selected with
   alignment and data start from BDWGC 8.2.8. It uses the fork's explicit
   Linux stack and dynamic loading settings. The compiler can supply the
   pointer width in bits or its size in bytes.
+- Android RISC-V uses the existing Bionic data segment discovery in
+  `os_dep.c` and declares the `_end` fallback for Android Clang in
+  `include/private/gcconfig.h`. The `misc.c` guard from BDWGC 8.2.8 avoids a
+  fault-based search when `dl_iterate_phdr` already covers the main image.
+  Linux RISC-V keeps its original symbols.
 - Linux SPARC builds also compile `sparc_mach_dep.S` from
   [BDWGC 8.2.8](https://github.com/bdwgc/bdwgc/blob/v8.2.8/sparc_mach_dep.S)
   for register-window flushing and stack clearing. The LF-normalized source SHA-256 is

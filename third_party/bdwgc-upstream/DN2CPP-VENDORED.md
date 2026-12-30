@@ -22,6 +22,9 @@ suspected.
   `__GCC_ATOMIC_*` builtins, which the GNU/Clang arm below it relies on.
 - `include/private/gcconfig.h` falls back to `__SIZEOF_POINTER__` for
   LoongArch compilers that do not supply `_LOONGARCH_SZPTR`.
+- Android RISC-V uses the existing Bionic data segment discovery in
+  `os_dep.c` and declares the `_end` fallback for Android Clang in
+  `include/private/gcconfig.h`. Linux RISC-V keeps its original symbols.
 - Linux SPARC builds also compile
   [`sparc_mach_dep.S` from 8.2.8](https://github.com/bdwgc/bdwgc/blob/v8.2.8/sparc_mach_dep.S)
   to flush register windows and clear stack slots. The LF-normalized source SHA-256 is
@@ -84,5 +87,5 @@ verbatim copy of the "Copyright & Warranty" section of the upstream
 
 1. Download the new release tarball and replace this tree with the same subset
    (root `*.c`, `extra/gc.c`, `sparc_mach_dep.S`, `include/`, the license/attribution files).
-2. Reapply the MSVC atomics, LoongArch and SPARC modifications above if still needed.
+2. Reapply the MSVC atomics, LoongArch, Android RISC-V and SPARC modifications above if still needed.
 3. Update the version and confirmed flags if upstream changes them.

@@ -2948,8 +2948,16 @@ EXTERN_C_BEGIN
 #   define ALIGNMENT (CPP_WORDSZ/8)
 #   ifdef LINUX
 #     define OS_TYPE "LINUX"
-      extern int __data_start[];
-#     define DATASTART ((ptr_t)__data_start)
+#     ifdef HOST_ANDROID
+        /* Bionic DSOs need not define __data_start.  Use the Android  */
+        /* discovery path and the Clang DATAEND fallback below.        */
+#       define SEARCH_FOR_DATA_START
+        extern int _end[];
+#       define DATAEND ((ptr_t)(_end))
+#     else
+        extern int __data_start[];
+#       define DATASTART ((ptr_t)__data_start)
+#     endif
 #     define LINUX_STACKBOTTOM
 #     define DYNAMIC_LOADING
 #   endif

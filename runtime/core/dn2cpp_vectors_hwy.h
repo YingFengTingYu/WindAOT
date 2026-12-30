@@ -513,7 +513,18 @@ static inline uint64_t vec_extract_msb(const Dn2CppVec<N>& v) {
     for (size_t i = 0; i < total; i += step) {
         auto vv = hn::LoadU(d, reinterpret_cast<const U*>(v.b) + i);
         auto sign = hn::BroadcastSignBit(hn::BitCast(di, vv));
+#if HWY_HAVE_SCALABLE
+        // Scalable targets such as RVV can have masks wider than a word
+        // and need not provide BitsFromMask. The capped tag limits this
+        // slice to 64 lanes. StoreMaskBits places lane zero in byte 0.
+        static_assert(N / sizeof(T) <= 64, "vector mask exceeds 64 bits");
+        uint8_t bytes[8];
+        const size_t count = hn::StoreMaskBits(di, hn::MaskFromVec(sign), bytes);
+        for (size_t j = 0; j < count; ++j)
+            mask |= static_cast<uint64_t>(bytes[j]) << (i + j * 8);
+#else
         mask |= (uint64_t)hn::BitsFromMask(di, hn::MaskFromVec(sign)) << i;
+#endif
     }
     return mask;
 }

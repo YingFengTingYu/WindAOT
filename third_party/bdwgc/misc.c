@@ -1174,7 +1174,12 @@ GC_API void GC_CALL GC_init(void)
         /* maximum size, and is generally not desirable.                */
 #   endif
 #   if defined(SEARCH_FOR_DATA_START)
-        GC_init_linux_data_start();
+#     if defined(HOST_ANDROID) && defined(RISCV)
+        /* As in BDWGC 8.2.8, skip the fault-based fallback when
+           dl_iterate_phdr already registers the main image. */
+        if (GC_REGISTER_MAIN_STATIC_DATA())
+#     endif
+          GC_init_linux_data_start();
 #   endif
 #   if defined(NETBSD) && defined(__ELF__)
         GC_init_netbsd_elf();
