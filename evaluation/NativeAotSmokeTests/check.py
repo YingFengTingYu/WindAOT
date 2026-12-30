@@ -225,6 +225,8 @@ def main():
     report["native_bytes"] = exe.stat().st_size
     result = step("native", [exe], wind, 120)
     report["native_matches_expected"] = result == EXPECTED_EXIT
+    if args.project == "HardwareIntrinsics/X64Baseline" and result == EXPECTED_EXIT:
+        return finish("native-policy-contrast-passed-not-equivalent")
     if args.project == "Exceptions/Exceptions" and result == 42:
         return finish("native-server-gc-prerequisite-unavailable")
     return finish("pass" if result == EXPECTED_EXIT else "native-execution-failed")

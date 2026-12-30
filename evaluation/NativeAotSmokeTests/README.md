@@ -218,3 +218,36 @@ The runner additionally lists resource-key, stripped-stacktrace, and baseline-in
 projects; their distinct configuration prerequisites/contrast are explicit and results
 are pending at this checkpoint. All results remain pinned to the same b9fe2c8c tool base,
 not any subsequently updated main.
+
+## Final pinned baseline checkpoint: resource-key and stripped-stack contracts, hardware policy contrast
+
+| Original project | Managed restore/build | CoreCLR | WindAOT export | Native run |
+| --- | --- | --- | --- | --- |
+| FrameworkStrings/UseSystemResourceKeys | Pass | Keys match, resources-not-empty assertion fails | Not attempted: resource-key pack unavailable | Not reached |
+| StackTraceMetadata/StackTraceMetadata_Stripped | Pass | Stack trace still present, exit 1 | Not attempted: stacktrace-stripping contract unmapped | Not reached |
+| HardwareIntrinsics/X64Baseline | Pass | Size assertion fails | Pass | Size-policy contrast, exit 1 |
+
+UseSystemResourceKeys has both original RESOURCE_KEYS define and UseSystemResourceKeys=true.
+The stock run emits matching `Arg_NullReferenceException` and `Argument_ArrayGetInterfaceMap`,
+then fails because four resource names remain in CoreLib. A true resource-keys framework build
+must also remove such resources; the locked ordinary source pack is not that build.
+
+StackTraceMetadata_Stripped specifies StackTraceSupport=false and STRIPPED. The unchanged
+stock control still prints stacktrace metadata and returns 1. The equivalent WindAOT
+configuration has not been mapped; neither project has been weakened to run.
+
+The original HardwareIntrinsics/X64Baseline compiles/exports/links with the portable
+WindAOT x86-64 policy. The SDK NativeAOT baseline policy differs (and the original
+test also imposes an ILC binary-size range). Actual 3,533,008-byte stripped ELF ran
+and returned 1 at its first unchanged size assertion: 3,450 kB, vs required 1,116,160
+to 1,536,000 bytes. Native C++ build completed 480 Ninja steps in 293.17 seconds.
+None of the later hardware/SIMD assertions ran. This is **not a SIMD correctness
+failure** and does not establish an equivalent instruction-set configuration.
+An exact-size target was not imposed on the generator and no Debug define or stripped
+source workaround was used to skip the original Release assertion.
+
+See [COVERAGE.md](COVERAGE.md) for the complete 29-project source inventory, distinction
+between executable test projects and their library dependencies, final counts, and
+prioritized general implementation work. Run `python3 evaluation/NativeAotSmokeTests/summarize.py`
+to audit the 13 machine-readable reports and summarize stages. All results describe
+the frozen compiler base b9fe2c8c, not the latest main.
