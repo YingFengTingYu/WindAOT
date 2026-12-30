@@ -284,3 +284,23 @@ under the combined provider. Managed CoreCLR reference tests and WindAOT
 export passed; final managed interoperability remains pending after the
 cloud reset. Explicit curves and other unverified public-key features
 remain unsupported. See `evaluation/PortableTLS/Ec/README.md`.
+
+### Recovered Linux x64 managed cipher and RSA regressions
+
+After rebuilding the cloud tool, all five deterministic AES/AEAD/KW
+managed reference groups matched CoreCLR byte-for-byte (72 output lines):
+classic 13, GCM 19, positive CCM 31, ChaCha 7, and KW/KWP 2. The independent
+CCM empty-span fail-closed guard also passed. The ELF had no mandatory
+OpenSSL dependency. The 40-case RSA probe on the combined EC/RSA native
+provider matched the CoreCLR result, and cross-provider PKCS#1/PSS
+signature verification and OAEP encryption/decryption passed both
+directions. Native 24 RSA/48 EC boundary checks also passed. All unsupported
+CCM empty-span forms continue to fail closed, and this is not a complete
+certificate/TLS PAL or cryptographic certification.
+
+The final managed EC execution also passed 36/36 checks on both CoreCLR
+and WindAOT. P-256, P-384 and P-521 ECDSA/ECDH, DER/P1363 signatures,
+SPKI/PKCS#8 and parameter exchange, raw shared secret and SHA256 KDF all
+passed. The bidirectional key/signature fixture exchange passed six
+interop checks and two writes. Neither generated ELF depended on OpenSSL.
+Direct SslStream and X.509 certificate PAL support remain separate work.
