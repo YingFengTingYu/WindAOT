@@ -31,3 +31,15 @@ pwsh -NoProfile -File ./MyAppCpp/Build.ps1 -Arch x64 -Jobs 2
 Windows 默认使用系统控制台编码。`--compact-console` 适用于愿意换取更小程序、仅需简单 UTF‑8 写入的场景。该模式支持的重载较少。
 
 若要生成 Linux 工程，请在 Linux 或 WSL 中解压对应的 Linux 工具包，运行 `./windaot`，使用 `-o` 生成普通目录。更多选项见 `--help`，其余步骤见生成工程中的 `BUILD.md`。只编译可信输入。
+
+生成的 Windows 工程默认以 Release 构建。`Build.ps1 -Symbols separate` 可将 PDB 单独保存到构建目录的 `symbols/Release` 下。调试原生代码可用 `-Configuration Debug`。
+
+## 从 .NET Android 项目导出 Gradle 工程
+
+在独立副本中构建可信的 `net11.0-android` 应用。除本工具外，这一步还需 Python 3.11+、.NET 11 SDK 和 Android 工作负载、JDK、Android SDK、NDK 和目标 RID 的 .NET 实现包。从解压目录运行以下示例，把项目路径改为自己的副本。捕获目录与导出目录都应选用副本之外的新路径。
+
+~~~text
+python -B tools/AndroidSdk/capture_project.py --project-copy D:/test/copy/App.csproj --rid android-x64 --windaot ./windaot.exe --android-project gradle-out sdk-inputs
+~~~
+
+脚本执行项目还原、生成 SDK 输入并调用 WindAOT。每次只处理一个 RID。Gradle 构建和签名步骤见导出目录的 `BUILD.md`。已安装的工作负载决定可用 RID。原版 .NET Android SDK 项目接入仍属实验功能，详见包内的 `tools/AndroidSdk/PROJECT.md`。普通 DLL 的 Gradle 工程、共享库和历史 ABI 走单独的[Android 导出流程](https://github.com/YingFengTingYu/WindAOT/blob/main/docs/ANDROID.md)。

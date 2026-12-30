@@ -34,8 +34,27 @@ ANDROID_SDK_FILES = (
     "templates/android-sdk/BUILD.md", "templates/android-sdk/settings.gradle",
     "templates/android-sdk/build.gradle", "templates/android-sdk/gradle/wrapper/gradle-wrapper.properties",
 )
+CAPTURE_FILES = (
+    "tools/AndroidSdk/capture_project.py", "tools/AndroidSdk/capture.py",
+    "tools/AndroidSdk/Capture.targets", "tools/AndroidSdk/Inspect.cs",
+    "tools/AndroidSdk/verify_project.py", "tools/AndroidSdk/PROJECT.md", "tools/AndroidSdk/README.md",
+)
+LEGACY_FILES = (
+    "templates/AndroidLegacy.cmake", "templates/android-legacy/BUILD.md",
+    "templates/android-legacy/settings.gradle", "templates/android-legacy/build.gradle",
+)
+CONSOLE_STYLES = ("templates/android/app/src/main/res/values/styles.xml",
+                  "templates/android/app/src/main/res/values-v21/styles.xml")
 RUNTIME_CMAKE = "runtime/CMakeLists.txt"
 JAVA_MARSHAL_FILES = ("runtime/core/dn2cpp_java_marshal.h", "runtime/core/dn2cpp_java_marshal.cpp")
+BUILD_MODULES = ("runtime/cmake/WindConfiguration.cmake", "runtime/cmake/WindSymbols.cmake")
+SPARC_FILES = ("third_party/bdwgc/sparc_mach_dep.S", "third_party/bdwgc-upstream/sparc_mach_dep.S")
+POSIX_HEADERS = {
+    "runtime/core/platform/posix/dn2cpp_system_native.cpp": "runtime/core/platform/posix/dn2cpp_futex_linux.h",
+    "runtime/core/dn2cpp_marshal.cpp": "runtime/core/platform/posix/dn2cpp_library_names.h",
+}
+RUNTIME_FILES = (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES, *BUILD_MODULES, *SPARC_FILES,
+                 *POSIX_HEADERS, *POSIX_HEADERS.values())
 LIBRARY_FILES = (
     "templates/build-android-library.md", "templates/android-library/BUILD.md",
     "templates/android-library/gradle.properties", "templates/android-library/settings.gradle",
@@ -72,13 +91,13 @@ def digest(file):
 
 def android_runtime(source):
     # The Windows and Linux packers can spell ZIP paths with different separators.
-    # Only read the source files needed to check this capability, without extraction.
+    # Only read the build rules and their selected dependencies, without extraction.
     files = {}
     try:
         with zipfile.ZipFile(source) as payload:
             for entry in payload.infolist():
                 name = entry.filename.replace("\\", "/")
-                if name not in (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES):
+                if name not in RUNTIME_FILES:
                     continue
                 require(name not in files, f"Duplicate runtime file {name}")
                 require(stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
@@ -95,7 +114,7 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
     empty = hashlib.sha256(b"").hexdigest()
     # Older desktop-only archives have no deployment scripts. Once present,
     # the complete host templates must travel with the command line tool.
-    # Each Android capability depends on all groups shipped before it.
+    # The newer Android entry points share the earlier host templates.
     # The SDK host uses the existing library template. Its opt-in switch
     # lives inside the runtime ZIP, so even omission of all four SDK templates
     # can be detected without rejecting older packages that predate the host.
@@ -104,7 +123,18 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
     sdk = (any(k.startswith("templates/android-sdk/") for k in actual)
            or any(k in runtime for k in JAVA_MARSHAL_FILES) or b"DN2CPP_JAVA_MARSHAL" in build)
     deployment = ANDROID_SDK_FILES if sdk else ()
-    required = sdk or b"@ANDROID_LIBRARY@" in cmake or any(k in actual for k in LIBRARY_FILES)
+    # Earlier development packages used the wrapper from a separate checkout.
+    if any(k.startswith("tools/AndroidSdk/") for k in actual):
+        require(sdk, "Android SDK capture tools require the SDK exporter")
+        deployment += CAPTURE_FILES
+    # Legacy reuses the console and library hosts. The themed console also
+    # shipped independently, so styles alone do not imply the r16b exporter.
+    legacy = b"@ANDROID_LEGACY@" in cmake or any(k in actual for k in LEGACY_FILES)
+    if legacy:
+        deployment += LEGACY_FILES
+    if legacy or any(k in actual for k in CONSOLE_STYLES):
+        deployment += CONSOLE_STYLES
+    required = sdk or legacy or b"@ANDROID_LIBRARY@" in cmake or any(k in actual for k in LIBRARY_FILES)
     if required:
         deployment += LIBRARY_FILES
     required = required or b'"AndroidHost.h"' in android_host
@@ -115,12 +145,29 @@ def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
     for name in SDK_FILES + deployment + (FRAMEWORK_FILES if native else ()):
         require(name in actual, f"Missing SDK file {name}")
         require(actual[name] != empty, f"Empty SDK file {name}")
-    if sdk:
-        for name in (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES):
+
+    def check_runtime(*names):
+        for name in names:
             require(name in runtime, f"Missing runtime file {name}")
             require(runtime[name], f"Empty runtime file {name}")
+
+    if sdk:
+        check_runtime(RUNTIME_CMAKE, *JAVA_MARSHAL_FILES)
         require(b"DN2CPP_JAVA_MARSHAL" in build and b"dn2cpp_java_marshal.cpp" in build,
                 f"Missing JavaMarshal build rules in {RUNTIME_CMAKE}")
+    # The same source ZIP serves all targets on both hosts. Follow the
+    # packaged rules and includes, independently of the compiler version.
+    for module in BUILD_MODULES:
+        dependency = Path(module).name.encode()
+        if dependency in build or dependency in cmake:
+            check_runtime(module)
+    if b"sparc_mach_dep.S" in build:
+        for assembly in SPARC_FILES:
+            if assembly.encode() in build or Path(assembly).parent.as_posix().encode() + b'"' in build:
+                check_runtime(assembly)
+    for source, header in POSIX_HEADERS.items():
+        if header in runtime or Path(header).name.encode() in runtime.get(source, b""):
+            check_runtime(source, header)
 
 
 def verify(path, *, sdk=False):

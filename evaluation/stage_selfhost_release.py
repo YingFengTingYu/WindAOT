@@ -112,6 +112,7 @@ def verify(path, info, seeds, compilers):
                 require(checksum != hashlib.sha256(b"").hexdigest(), f"Empty {name}")
         leaf = name.rsplit("/", 1)[-1].lower()
         if name != launcher:
+            require(not leaf.endswith((".pdb", ".dbg")), f"Unexpected debug symbols in {path.name} at {name}")
             require(leaf not in COMPILER_FILES and not leaf.endswith(".exe")
                     and not (leaf.startswith("mono.cecil.") and leaf.endswith(".dll"))
                     and checksum not in compilers, f"Unexpected compiler entry: {name}")
@@ -125,7 +126,7 @@ def verify(path, info, seeds, compilers):
     # A list retains duplicate manifest lines, unlike a dictionary or set.
     expected = sorted(f"{checksum}  {name}".encode() for name, checksum in actual.items())
     require(manifest and sorted(manifest) == expected, f"Incomplete or modified SHA256SUMS in {path.name}")
-    return {name for name in actual if name.startswith("templates/")}
+    return {name for name in actual if name.startswith(("templates/", "tools/AndroidSdk/"))}
 
 
 def stage(windows, linux, out):

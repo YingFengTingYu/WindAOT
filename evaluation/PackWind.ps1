@@ -81,6 +81,16 @@ foreach ($name in $payload) {
 $guide = if ($IsWindows) { 'TOOL.md' } else { 'TOOL-linux.md' }
 Copy-Item -LiteralPath "$root/LICENSE" -Destination $bundle
 Copy-Item -LiteralPath "$PSScriptRoot/$guide" -Destination "$bundle/TOOL.md"
+# Export an SDK project from an installed kit without a source checkout.
+# Include only the capture and validation tools, never local captures or build trees.
+$captureDir = [IO.Directory]::CreateDirectory("$bundle/tools/AndroidSdk").FullName
+foreach ($name in 'capture_project.py','capture.py','Capture.targets','Inspect.cs','verify_project.py','PROJECT.md','README.md') {
+    $file = Get-Item -LiteralPath "$PSScriptRoot/AndroidSdk/$name"
+    if (!$file.Length -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Expected a nonempty Android SDK capture file: $name"
+    }
+    [IO.File]::Copy($file.FullName, "$captureDir/$name")
+}
 $notices = [IO.Directory]::CreateDirectory("$bundle/notices").FullName
 Get-ChildItem -LiteralPath "$root/src/WindAOT/notices" -File -Filter '*.txt' | Copy-Item -Destination $notices
 [IO.File]::WriteAllText("$bundle/version.txt", "$version`n")

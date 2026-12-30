@@ -9,14 +9,16 @@ It stops before ILC, native linking, DEX, signing or installation.
 
 ## Build with WindAOT
 
-This experimental path is on the development branch after 0.3.0-preview.1.
-Use a current source build of the tool. Run the [project wrapper](PROJECT.md)
-to capture a trusted project copy or follow the individual MSBuild steps below.
-A live capture can be reused without changing the input project.
+The 0.3.0-preview.2 kit includes the experimental capture tools under
+`tools/AndroidSdk`. Run the [project wrapper](PROJECT.md) from there or
+from `evaluation/AndroidSdk` in a source checkout. The commands below
+assume the native launcher is on PATH. A managed development build can
+use `dotnet /tools/windaot.dll` instead. Keep the capture separate so
+you can export it again without rebuilding the project.
 
 ~~~text
-dotnet /tools/windaot.dll --android-sdk /work/live --check --report /work/report
-dotnet /tools/windaot.dll --android-sdk /work/live --android-project /work/gradle
+windaot --android-sdk /work/live --check --report /work/report
+windaot --android-sdk /work/live --android-project /work/gradle
 gradle -p /work/gradle --offline --no-daemon --max-workers=1 assembleRelease
 python -B verify_project.py /work/live /work/gradle --report /work/report --apk /work/gradle/build/outputs/apk/release/app-release-unsigned.apk
 ~~~
@@ -37,7 +39,7 @@ supply the same value with `--symbols`. Use `--configuration debug` for a
 renamed debug APK. A separate .dbg belongs in the native build's symbols
 directory and must stay out of the APK.
 
-The [build instructions](../../src/WindAOT/templates/android-sdk/BUILD.md)
+The build instructions in the exported project's `BUILD.md`
 cover tool locations, native symbols and signing. Release APKs need a developer
 signature before installation. Use `assembleDebug` for a disposable test key. Use one SDK inner build per
 project and ABI. The SDK 37.2.31 path accepts android-x64, android-arm64
@@ -47,7 +49,7 @@ NativeAOT reference for this workload. Captured archives without native
 link inputs can be used with `--check` only. A successful analysis does
 not establish that binding, packaging or runtime behavior is correct.
 
-See the [Android SDK peer test](../AndroidSdkPeer/README.md) for a small
+See the [Android SDK peer test](https://github.com/YingFengTingYu/WindAOT/blob/main/evaluation/AndroidSdkPeer/README.md) for a small
 executable comparison. On an API 24 x86_64 emulator the SDK template showed
 the same UI after launch, resize and restart. With the separate peer test,
 both the official APK and the WindAOT APK preserved the Java/managed peer
@@ -169,7 +171,7 @@ crypto PAL handles direct framework imports and the JNI initializer. Custom JNI 
 require their own matching native definitions. A strict linker should reject
 any unresolved handler.
 
-The [Gradle template](../../src/WindAOT/templates/android-sdk/BUILD.md) uses
+The [Gradle template](https://github.com/YingFengTingYu/WindAOT/blob/main/src/WindAOT/templates/android-sdk/BUILD.md) uses
 the original compiled resource archive and builds the wrappers without R8.
 Its debug signature is disposable. A packaging smoke test with an existing
 official shared library checks the package path only.
@@ -186,6 +188,7 @@ extra jars are retained separately as reference material.
 
 ~~~powershell
 python capture.py --reference path/to/reference --abi x86_64 path/to/new-output
+# In the source checkout under evaluation/AndroidSdk
 python -B -m unittest discover
 ~~~
 

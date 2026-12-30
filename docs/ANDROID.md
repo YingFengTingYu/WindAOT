@@ -20,7 +20,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 以上宿主互斥。窗口宿主无需引用 Mono.Android。`--android-activity` 仅支持[列出的类型和方法](../evaluation/AndroidActivity/README.md)。
 
-`--android-sdk` 是 0.3.0-preview.1 发布后的主线实验功能。请用源码构建当前工具，在项目副本中运行[捕获和导出命令](../evaluation/AndroidSdk/README.md)。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
+`--android-sdk` 为实验功能。0.3.0-preview.2 工具包在 `tools/AndroidSdk` 下提供[项目捕获脚本](../evaluation/AndroidSdk/PROJECT.md)。源码开发时可从 `evaluation/AndroidSdk` 执行同一脚本。请使用项目副本。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
 
 ## 接入已有的 Android 宿主
 
@@ -33,7 +33,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 ## 导出共享库
 
-此功能在 `0.3.0-preview.1` 发布后加入。在主机上使用开发版工具和 .NET 11 的目标实现包。
+使用 0.3.0-preview.2 或更新的工具和匹配目标的 .NET 11 实现包。
 以下示例为一个没有 `Main` 的托管类库生成 Gradle 工程。库名只填 `game`。
 
 ```sh
@@ -71,7 +71,7 @@ gradle -p sdk --max-workers=1 :library:assembleRelease
 
 ## Android Legacy 实验路径
 
-从当前 main 构建 WindAOT。已发布的 0.3.0-preview.1 不含此功能。选择 NDK
+使用 0.3.0-preview.2 或更新的工具。选择 NDK
 r16b 时请显式指定 `--ndk-version 16.1.4479499`。控制台与外部共享库沿用上文的
 入口和 JNI 契约。这条路径要求 Invariant 全球化，暂不接受 SDK 项目捕获、
 Activity 捕获或可选窗口宿主。

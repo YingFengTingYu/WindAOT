@@ -7,7 +7,8 @@ in the supplied copy. MSBuild executes the project's build logic and writes
 its normal intermediate outputs there. Keep the capture and Gradle outputs
 outside the copy and use new, separate directory names on each run.
 
-From this directory, with the SDK, NDK and JDK configured, run
+Use the `tools/AndroidSdk` directory in the extracted kit or
+`evaluation/AndroidSdk` in a checkout. With the SDK, NDK and JDK configured, run
 
 ~~~text
 python -B capture_project.py --project-copy /work/copy/App.csproj --rid android-x64 -p AndroidSdkBuildToolsVersion=37.0.0 -p AndroidSdkBuildToolsVersionForCompile=37.0.0 /work/live
@@ -24,7 +25,7 @@ python -B capture_project.py --project-copy /work/copy/App.csproj --rid android-
   application restore when the same configuration has already been restored.
   The metadata inspector still uses the .NET SDK to run its own C# file.
 * For one-step Gradle export append
-  `--windaot /tools/windaot.dll --android-project /work/gradle`.
+  `--windaot /tools/windaot --android-project /work/gradle`.
   For analysis only append `--windaot /tools/windaot --check`.
   Both accept a managed DLL or a native executable path. Pass
   `--runtime-pack /path/to/microsoft.netcore.app.runtime.android-x64/11.0.1`

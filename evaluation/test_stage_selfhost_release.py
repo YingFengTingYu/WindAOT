@@ -194,10 +194,76 @@ class StageTests(unittest.TestCase):
         files = {name: (root / "src/WindAOT" / name).read_bytes() for name in (
             *package_check.DEPLOYMENT_FILES, package_check.ARGUMENTS, *package_check.ACTIVITY_FILES,
             *package_check.ENTRY_FILES, "templates/AndroidHost.h", *package_check.LIBRARY_FILES,
-            *package_check.ANDROID_SDK_FILES, package_check.CMAKE_TEMPLATE)}
-        runtime = {name: (root / name).read_bytes()
-                   for name in (package_check.RUNTIME_CMAKE, *package_check.JAVA_MARSHAL_FILES)}
+            *package_check.ANDROID_SDK_FILES, *package_check.LEGACY_FILES, *package_check.CONSOLE_STYLES,
+            package_check.CMAKE_TEMPLATE)}
+        runtime = {name: (root / name).read_bytes() for name in package_check.RUNTIME_FILES}
         return files, runtime
+
+    def test_sdk_capture_tools(self):
+        files, runtime = self.android_sdk()
+        base = {**files, package_check.RUNTIME: runtime_zip(runtime)}
+        source = Path(__file__).resolve().parent / "AndroidSdk"
+        tools = {key: (source / Path(key).name).read_bytes() for key in package_check.CAPTURE_FILES}
+        for platform in ("windows", "linux"):
+            self.package(platform, changes=base)
+        release.stage(self.win, self.lin, self.area / "before-capture-tools")
+        for platform in ("windows", "linux"):
+            for name in tools:
+                with self.subTest(platform=platform, missing=name):
+                    self.package(platform, changes={**base, **{k: v for k, v in tools.items() if k != name}})
+                    self.rejected("Missing SDK file " + name)
+                    self.package(platform, changes={**base, **tools, name: b""})
+                    self.rejected("Empty SDK file " + name)
+            self.package(platform, changes={**base, **tools})
+            if platform == "windows":
+                self.rejected("template inventories differ")
+        release.stage(self.win, self.lin, self.out)
+
+    def test_release_excludes_debug_files(self):
+        for platform, name in (("windows", "windaot.PDB"), ("linux", "symbols/windaot.dbg")):
+            with self.subTest(platform=platform):
+                self.package(platform, additional=[(name, b"debug")])
+                self.rejected("Unexpected debug symbols")
+                self.package(platform)
+
+    def test_legacy_console_and_library_templates(self):
+        files, runtime = self.android_sdk()
+        complete = {**files, package_check.RUNTIME: runtime_zip(runtime)}
+        for platform in ("windows", "linux"):
+            for name in (*package_check.LEGACY_FILES, *package_check.CONSOLE_STYLES):
+                with self.subTest(platform=platform, template=name):
+                    self.package(platform, changes={k: v for k, v in complete.items() if k != name})
+                    self.rejected("Missing SDK file " + name)
+                    self.package(platform, changes={**complete, name: b""})
+                    self.rejected("Empty SDK file " + name)
+            # The CMake token still identifies the capability if the whole group is gone.
+            self.package(platform, changes={k: v for k, v in complete.items() if k not in package_check.LEGACY_FILES})
+            self.rejected("Missing SDK file templates/AndroidLegacy.cmake")
+            self.package(platform, changes=complete)
+        release.stage(self.win, self.lin, self.out)
+
+    def test_pre_legacy_and_unrelated_runtime_payloads(self):
+        # 61ca770c had AndroidHost.h and both collector selections, but no
+        # library, Legacy Gradle templates, SPARC assembly or new POSIX includes.
+        files = {name: b"data" for name in (*package_check.DEPLOYMENT_FILES, package_check.ARGUMENTS,
+                 *package_check.ACTIVITY_FILES, *package_check.ENTRY_FILES, "templates/AndroidHost.h")}
+        files[package_check.ANDROID_HOST] = b'#include "AndroidHost.h"'
+        runtime = {package_check.RUNTIME_CMAKE: b'set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc-upstream")',
+                   "runtime/core/platform/posix/dn2cpp_system_native.cpp": b"#include <linux/futex.h>",
+                   "runtime/core/dn2cpp_marshal.cpp": b'#include "dn2cpp.h"'}
+        for platform in ("windows", "linux"):
+            self.package(platform, changes={**files, package_check.RUNTIME: runtime_zip(runtime)})
+        release.stage(self.win, self.lin, self.area / "previous")
+        # A console theme or one independent source include must not require
+        # a JavaMarshal implementation or the other native capabilities.
+        files.update(dict.fromkeys(package_check.CONSOLE_STYLES, b"theme"))
+        header = "runtime/core/platform/posix/dn2cpp_futex_linux.h"
+        runtime["runtime/core/platform/posix/dn2cpp_system_native.cpp"] = b'#include "dn2cpp_futex_linux.h"'
+        for platform in ("windows", "linux"):
+            self.package(platform, changes={**files, package_check.RUNTIME: runtime_zip(runtime)})
+            self.rejected("Missing runtime file " + header)
+            self.package(platform, changes={**files, package_check.RUNTIME: runtime_zip({**runtime, header: b"data"})})
+        release.stage(self.win, self.lin, self.out)
 
     def test_android_sdk_templates_and_runtime_are_one_capability(self):
         files, runtime = self.android_sdk()

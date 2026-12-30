@@ -20,3 +20,15 @@ cmake --build ./build --target app --parallel 2
 ```
 
 部署生成的应用时，请复制整个 `build/bin` 目录，保留其中的 `licenses/`。转换自己的应用时，换用入口 DLL，保留同目录下的依赖。资源可通过 `--content` 传入。为每次检查和导出指定新的输出路径。仅处理可信输入。
+
+默认 Release 会剥离非必要调试符号。可在配置时加 `-DWINDAOT_SYMBOLS=separate`，把符号另存到 `build/symbols`。生成旧系统应用时，使用匹配目标的编译器和 sysroot。`--min-os` 检查直接引用的 glibc 版本上限，详见 [Linux 目标矩阵](https://github.com/YingFengTingYu/WindAOT/blob/main/docs/LINUX-ARCHITECTURE-MATRIX.md)。
+
+## 从 .NET Android 项目导出 Gradle 工程
+
+在独立副本中构建可信的 `net11.0-android` 应用。除本工具外，这一步还需 Python 3.11+、.NET 11 SDK 和 Android 工作负载、JDK、Android SDK、NDK 和目标 RID 的 .NET 实现包。从解压目录运行以下示例，把项目路径改为自己的副本。捕获目录与导出目录都应选用副本之外的新路径。
+
+~~~text
+python3 -B tools/AndroidSdk/capture_project.py --project-copy /work/copy/App.csproj --rid android-x64 --windaot ./windaot --android-project gradle-out sdk-inputs
+~~~
+
+脚本执行项目还原、生成 SDK 输入并调用 WindAOT。每次只处理一个 RID。Gradle 构建和签名步骤见导出目录的 `BUILD.md`。已安装的工作负载决定可用 RID。原版 .NET Android SDK 项目接入仍属实验功能，详见包内的 `tools/AndroidSdk/PROJECT.md`。普通 DLL 的 Gradle 工程、共享库和历史 ABI 走单独的[Android 导出流程](https://github.com/YingFengTingYu/WindAOT/blob/main/docs/ANDROID.md)。
