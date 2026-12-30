@@ -8170,9 +8170,8 @@ internal sealed partial class CppEmitter
                 : $"argv[k] = dn2cpp_box(mp[k]->paramType, &a{i}, sizeof(a{i})); k++;";
             if (i == 0)
             {
-                // Open-instance: the first delegate argument is the receiver. The
-                // binder rejects value-typed receiver shapes, so a value-classified
-                // first argument never sees that mode.
+                // An open receiver is either a reference or a managed ref T
+                // to a struct. Both are pointers, never a struct by value.
                 sb.AppendLine(ptr
                     ? $"    if (ctx->mode == DN2CPP_DGBIND_OPEN_INSTANCE) self = (Dn2CppObject*)a0; else {{ {box} }}"
                     : $"    {box}");

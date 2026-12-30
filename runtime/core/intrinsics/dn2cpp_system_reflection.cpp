@@ -7252,7 +7252,7 @@ struct Dn2CppInvokeArguments
 
 static Dn2CppObject* dn2cpp_invoke_row(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
     const Dn2CppInvokePlan& row, Dn2CppObject* obj, Dn2CppObject** args, int32_t argc, bool wrapExceptions,
-    Dn2CppInvokeMode mode, const Dn2CppTypeInfo* reflected)
+    Dn2CppInvokeMode mode, const Dn2CppTypeInfo* reflected, bool unboxedReceiver = false)
 {
     bool invoke = mode != Dn2CppInvokeMode::Bound;
     bool isStatic = (row.attrs & DN2CPP_MTHA_STATIC) != 0;
@@ -7300,7 +7300,14 @@ static Dn2CppObject* dn2cpp_invoke_row(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi
     const bool objectVirtualInvoker = row.invoker == reinterpret_cast<void*>(&dn2cpp_delegate_object_virtual_invoker)
         || row.invoker == reinterpret_cast<void*>(&dn2cpp_delegate_interface_invoker)
         || row.invoker == reinterpret_cast<void*>(&dn2cpp_attrdata_constructor_invoker);
-    if (obj != nullptr && row.vtableSlot >= 0 && !objectVirtualInvoker && (declaring->flags & DN2CPP_TF_PATCH) == 0)
+    // A ref T first argument of an open struct delegate is already the
+    // method's managed this pointer. It has no object header or vtable.
+    if (unboxedReceiver)
+    {
+        if (invoke || isStatic || objectVirtualInvoker || (declaring->flags & DN2CPP_TF_VALUETYPE) == 0)
+            dn2cpp_throw_invoke_unavailable(mi, reflected);
+    }
+    else if (obj != nullptr && row.vtableSlot >= 0 && !objectVirtualInvoker && (declaring->flags & DN2CPP_TF_PATCH) == 0)
     {
         if ((declaring->flags & DN2CPP_TF_INTERFACE) != 0)
         {
@@ -7326,7 +7333,7 @@ static Dn2CppObject* dn2cpp_invoke_row(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi
         dn2cpp_throw_invoke_unavailable(mi, reflected);
     }
     Dn2CppObject* self = obj;
-    if (!isStatic && obj != nullptr && (declaring->flags & DN2CPP_TF_VALUETYPE) != 0 && !objectVirtualInvoker)
+    if (!unboxedReceiver && !isStatic && obj != nullptr && (declaring->flags & DN2CPP_TF_VALUETYPE) != 0 && !objectVirtualInvoker)
         self = reinterpret_cast<Dn2CppObject*>(reinterpret_cast<char*>(obj) + sizeof(Dn2CppObject));
     if ((row.attrs & DN2CPP_MTHA_CONTEXTARG) != 0)
         self = dn2cpp_invoke_context_arg(declaring, reflected);
@@ -7336,7 +7343,7 @@ static Dn2CppObject* dn2cpp_invoke_row(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi
         dn2cpp_throw_invoke_unallocated_box(mi, row, dn2cpp_invoke_declaring(declaring, reflected));
     Dn2CppObject* result;
     {
-        Dn2CppReflectiveSlotScope entered(fn, obj != nullptr ? obj->type : nullptr, mi);
+        Dn2CppReflectiveSlotScope entered(fn, unboxedReceiver ? declaring : obj != nullptr ? obj->type : nullptr, mi);
         result = dn2cpp_invoke_target(row.invoker, fn, self, arguments.values, row.returnType, wrapExceptions,
             &entered.slot, row.initializer);
     }
@@ -7367,7 +7374,7 @@ static const Dn2CppInvokePlan& dn2cpp_invoke_plan_of(Dn2CppMetadataHandle<Dn2Cpp
 // row on the instantiation it runs on.
 static Dn2CppObject* dn2cpp_invoke_mi(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
     Dn2CppObject* obj, Dn2CppObject** args, int32_t argc, bool wrapExceptions,
-    const Dn2CppTypeInfo* reflected, Dn2CppInvokeMode mode = Dn2CppInvokeMode::Invoke)
+    const Dn2CppTypeInfo* reflected, Dn2CppInvokeMode mode = Dn2CppInvokeMode::Invoke, bool unboxedReceiver = false)
 {
     if (mi == nullptr)
         dn2cpp_throw_invalid_operation();
@@ -7379,11 +7386,13 @@ static Dn2CppObject* dn2cpp_invoke_mi(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
     // The plan carries the row's attrs, so only a metadata-answered row is read again.
     if ((plan.attrs & DN2CPP_MTHA_METAANSWER) != 0)
     {
+        if (unboxedReceiver)
+            dn2cpp_throw_invoke_unavailable(mi, reflected);
         const Dn2CppMethodInfo* row = mi.native();
         if (const Dn2CppMetaMember* d = row != nullptr ? dn2cpp_invoke_answerer(mi, *row) : nullptr)
             return dn2cpp_invoke_answer(mi, *row, d, obj, args, argc, wrapExceptions, mode, reflected);
     }
-    return dn2cpp_invoke_row(mi, plan, obj, args, argc, wrapExceptions, mode, reflected);
+    return dn2cpp_invoke_row(mi, plan, obj, args, argc, wrapExceptions, mode, reflected, unboxedReceiver);
 }
 
 [[noreturn]] static void dn2cpp_throw_initializer_member_access(const Dn2CppTypeInfo* ti)
@@ -7576,8 +7585,10 @@ Dn2CppObject* dn2cpp_reflbind_invoke(Dn2CppReflBind* ctx, Dn2CppObject* self, Dn
         return dn2cpp_invoke_mi(ctx->method, nullptr, argv, 0, false, ctx->declaring,
                                 Dn2CppInvokeMode::Bound);
     }
+    const bool unboxedReceiver = ctx->mode == DN2CPP_DGBIND_OPEN_INSTANCE
+        && (ctx->declaring->flags & DN2CPP_TF_VALUETYPE) != 0;
     return dn2cpp_invoke_mi(ctx->method, self, argv, 0, false, ctx->declaring,
-                            Dn2CppInvokeMode::Bound);
+                            Dn2CppInvokeMode::Bound, unboxedReceiver);
 }
 
 // The row serves every call on the thread's last delegate type, so a repeated
@@ -7966,14 +7977,20 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
     if (mode == DN2CPP_DGBIND_CLOSED_INSTANCE && target != nullptr
         && !dn2cpp_dgbind_instance_of(target, declTi))
         return fail();
+    bool unknown = false;
     if (mode == DN2CPP_DGBIND_OPEN_INSTANCE)
     {
-        // A value-type receiver would need a byref first argument (real .NET's
-        // open-instance-over-struct shape) — not modeled.
         if ((declTi->flags & DN2CPP_TF_VALUETYPE) != 0)
-            dn2cpp_throw_platform_not_supported(
-                "CreateDelegate: an open-instance delegate over a value-type receiver is not supported");
-        if (inv->parameters[0]->passKind != 0
+        {
+            // The referent is invariant even if two generic instantiations
+            // have the same layout. Use the normal closed binding signature.
+            Dn2CppParamInfo receiver{};
+            receiver.passKind = DN2CPP_PASS_BYREF;
+            receiver.paramType = receiver.passType = declTi;
+            if (!dn2cpp_dgbind_parameter(*inv->parameters[0], receiver, false, unknown, dti, declTi))
+                return fail();
+        }
+        else if (inv->parameters[0]->passKind != 0
             || !dn2cpp_dgbind_widens(inv->parameters[0]->paramType, declTi))
             return fail();
     }
@@ -7992,7 +8009,6 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
     // (j - dgFirst) + mFirst; contravariant reference widening allowed.
     int32_t dgFirst = (mode == DN2CPP_DGBIND_OPEN_INSTANCE) ? 1 : 0;
     int32_t mFirst = (mode == DN2CPP_DGBIND_CLOSED_STATIC) ? 1 : 0;
-    bool unknown = false;
     for (int32_t j = dgFirst; j < dgArity; j++)
         if (!dn2cpp_dgbind_parameter(*inv->parameters[j],
             *row.parameters[mFirst + (j - dgFirst)], true, unknown, dti, declTi))
