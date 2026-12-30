@@ -1,0 +1,50 @@
+Linux x64. Exact source hashes:
+a51556067b2584395158fbcb2572ecab3f1b95ce
+5985a252357dd658ed91d37ec8d390cbffa12566
+5ddcc34f348474430788751a519e9475ff1e4799
+
+Strict C++11 context/probe; vendored Mbed TLS actual X509/publickey/stack objects. Exit 0.
+PASS fixture certificate handles parsed
+PASS no supplied trust stack rejected
+PASS explicit empty trust stack rejected
+PASS malformed DER rejected
+PASS store retained explicit root
+PASS null leaf rejected
+PASS context created with independently held root/leaf/extra
+PASS valid chain after caller store and every original reference released
+PASS actual selected chain leaf/intermediate/root order and per-element flags
+PASS chain index bounds
+PASS repeat verification clears previous path
+PASS independent element reference survives context destruction
+PASS wrong trust root rejected
+PASS missing intermediate rejected
+PASS non-CA leaf anchor rejected
+PASS non-CA intermediate rejected
+PASS expired certificate rejected with real library flag
+PASS modified signature structurally parseable
+PASS modified signature rejected by verifier
+PASS modified trusted root signature structurally parseable
+PASS modified trust anchor self-signature rejected
+PASS multiple roots and irrelevant extras return actual selected path
+PASS system/user trust explicitly unsupported
+PASS arbitrary verification time explicitly unsupported
+PASS required revocation explicitly unsupported
+PASS certificate downloads explicitly unsupported
+PASS explicit purpose or certificate policy unsupported
+PASS ignored verification errors unsupported
+PASS invalid context fails closed
+Chain context: 29 checks
+
+Independent OpenSSL CLI, local test certificates only, CHECK_SS_SIGNATURE equivalent:
+leaf.pem: OK
+Tampered root exit: 2
+CN=root test-only
+error 7 at 2 depth lookup: certificate signature failure
+error leaf.pem: verification failed
+
+Native ELF dependencies:
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+
+Evaluation only. No BCL ChainPal integration or trust-store changes.
