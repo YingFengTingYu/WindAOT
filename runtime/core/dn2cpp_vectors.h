@@ -34,8 +34,16 @@ template<class T> using Dn2CppLaneBits = typename Dn2CppUnsignedLane<T>::type;
 // Representation (LOCKED)
 // ---------------------------------------------------------------------------
 
+// Windows ARMNT has 8-byte stack alignment. MSVC rejects over-aligned
+// by-value parameters (C2719). This also matches CoreLib's TARGET_ARM
+// alignment for Vector64, Vector128, Vector256 and Vector512.
+#if defined(_M_ARM)
+constexpr int dn2cpp_vec_alignment_limit = 8;
+#else
+constexpr int dn2cpp_vec_alignment_limit = 16;
+#endif
 template <int N>
-struct alignas(N <= 16 ? N : 16) Dn2CppVec {
+struct alignas(N <= dn2cpp_vec_alignment_limit ? N : dn2cpp_vec_alignment_limit) Dn2CppVec {
     unsigned char b[N];
 };
 

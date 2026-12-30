@@ -51,6 +51,15 @@ endif()
 if(machine EQUAL 0x14c AND magic EQUAL 0x10b)
     set(cpu x86)
     set(directory 120)
+elseif(machine EQUAL 0x1c4 AND magic EQUAL 0x10b)
+    set(cpu arm32)
+    set(directory 120)
+    read_uint(entry 40 4)
+    math(EXPR thumb "${entry} & 1")
+    math(EXPR word32 "${flags} & 0x100")
+    if(NOT thumb OR NOT word32)
+        message(FATAL_ERROR "Expected a PE32 ARMNT executable with a Thumb entry point.")
+    endif()
 elseif(machine EQUAL 0x8664 AND magic EQUAL 0x20b)
     set(cpu x64)
     set(directory 136)
@@ -77,6 +86,15 @@ read_uint(delay_directory ${delay_offset} 4)
 if(count LESS 14)
     message(FATAL_ERROR "Cannot verify both PE import directories.")
 endif()
+if(cpu STREQUAL "arm32")
+    # Non-leaf ARMNT functions in the runtime require 8-byte .pdata records.
+    read_uint(unwind_rva 144 4)
+    read_uint(unwind_size 148 4)
+    math(EXPR remainder "${unwind_size} % 8")
+    if(NOT unwind_rva OR NOT unwind_size OR remainder)
+        message(FATAL_ERROR "Missing or malformed ARMNT exception directory.")
+    endif()
+endif()
 
 set(os "${os_major}.${os_minor}")
 set(sub "${sub_major}.${sub_minor}")
@@ -87,7 +105,7 @@ endif()
 if(sub VERSION_GREATER WINDAOT_MIN_OS)
     list(APPEND blockers "PE subsystem version ${sub}")
 endif()
-if(cpu STREQUAL "arm64" AND WINDAOT_MIN_OS VERSION_LESS 10.0)
+if(cpu MATCHES "^arm(32|64)$" AND WINDAOT_MIN_OS VERSION_LESS 10.0)
     list(APPEND blockers "Windows on Arm requires 10.0 or newer")
 elseif(cpu STREQUAL "x64" AND WINDAOT_MIN_OS VERSION_LESS 5.2)
     list(APPEND blockers "Windows x64 requires 5.2 or newer")
@@ -135,7 +153,8 @@ minimum(kernel32.dll 5.1 BindIoCompletionCallback CloseHandle CompareStringW Cop
     GetNativeSystemInfo GetOEMCP GetOverlappedResult GetProcAddress GetProcessHeap GetStartupInfoW
     GetStdHandle GetStringTypeW GetSystemInfo GetSystemTimeAsFileTime GetThreadContext
     GetUserDefaultLCID GlobalAlloc GlobalMemoryStatusEx HeapAlloc HeapFree HeapQueryInformation
-    HeapReAlloc HeapSize InitializeCriticalSection InitializeSListHead IsDebuggerPresent
+    HeapReAlloc HeapSize InitializeCriticalSection InitializeCriticalSectionAndSpinCount
+    InitializeSListHead IsDebuggerPresent
     IsProcessorFeaturePresent IsValidCodePage IsValidLocale IsWow64Process LCMapStringW
     LeaveCriticalSection LoadLibraryExA LoadLibraryExW LocalAlloc LocalFree MapViewOfFile MoveFileExW
     MultiByteToWideChar OpenThread QueryPerformanceCounter QueryPerformanceFrequency RaiseException
@@ -149,7 +168,7 @@ minimum(kernel32.dll 6.0 AcquireSRWLockExclusive CancelIoEx CancelSynchronousIo 
     CloseThreadpoolIo CloseThreadpoolWait CreateThreadpoolIo FlsAlloc FlsFree FlsGetValue FlsSetValue
     GetDynamicTimeZoneInformation GetFileInformationByHandleEx GetFinalPathNameByHandleW
     GetLocaleInfoEx GetTimeZoneInformationForYear GetUserDefaultLocaleName
-    GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitializeCriticalSectionEx
+    GetTickCount64 GetUserPreferredUILanguages InitOnceBeginInitialize InitOnceComplete InitializeCriticalSectionEx
     LCMapStringEx ReleaseSRWLockExclusive SetFileCompletionNotificationModes SetFileInformationByHandle
     SetThreadpoolWait SleepConditionVariableSRW StartThreadpoolIo WaitForThreadpoolWaitCallbacks
     WakeAllConditionVariable WakeConditionVariable)

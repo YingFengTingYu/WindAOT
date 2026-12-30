@@ -53,7 +53,7 @@ Reject(() => Requested($$"""{"includedFrameworks":[{{reference}}]}"""), "selecte
 Reject(() => Requested($$"""{"frameworks":[{{reference}},{{reference}}]}"""), "Duplicate");
 
 var profiles = new List<TargetProfile>();
-foreach (string cpu in new[] { "x86", "x64", "arm64" }) profiles.Add(Desktop("windows", cpu));
+foreach (string cpu in new[] { "x86", "x64", "arm64", "arm32" }) profiles.Add(Desktop("windows", cpu));
 foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le", "ppc64", "ppc32",
     "s390x", "riscv64", "riscv32", "mips32", "mips32le", "loongarch64", "sparc64",
     "armv5", "mips64", "mips64le", "sh4", "loongarch32" })

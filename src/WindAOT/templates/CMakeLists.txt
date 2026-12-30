@@ -91,6 +91,10 @@ if(NOT _arch STREQUAL "auto")
         set(_match "(defined(_M_X64) || defined(__x86_64__)) && !defined(_M_ARM64) && !defined(_M_ARM64EC)")
     elseif(_arch STREQUAL "x86")
         set(_match "defined(_M_IX86) || defined(__i386__)")
+    elseif(_arch STREQUAL "arm32" AND _platform STREQUAL "windows")
+        # The Windows ARMNT ABI is Thumb-2 with VFPv3 and NEON. Do not
+        # silently raise the baseline to VFPv4 or ARMv7VE.
+        set(_match "defined(_WIN32) && defined(_MSC_VER) && !defined(_WIN64) && _M_ARM == 7 && _M_ARMT == 7 && _M_ARM_FP >= 30 && _M_ARM_FP < 40 && !defined(_M_ARM_ARMV7VE)")
     elseif(_arch STREQUAL "arm32" AND _platform STREQUAL "linux")
         set(_match "defined(__arm__) && defined(__ARM_EABI__) && __ARM_ARCH >= 7 && defined(__ARM_PCS_VFP)")
     elseif(_arch STREQUAL "armv5" AND _platform STREQUAL "linux")

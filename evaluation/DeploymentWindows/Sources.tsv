@@ -158,6 +158,7 @@ kernel32.dll	GetSystemTimePreciseAsFileTime	6.2	https://learn.microsoft.com/en-u
 kernel32.dll	GetTempPath2W	10.0	https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-gettemppath2w
 kernel32.dll	GetThreadContext	5.1	https://learn.microsoft.com/en-us/windows/desktop/api/processthreadsapi/nf-processthreadsapi-getthreadcontext
 kernel32.dll	GetThreadDescription	10.0	https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getthreaddescription
+kernel32.dll	GetTickCount64	6.0	https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-gettickcount64
 kernel32.dll	GetTimeZoneInformationForYear	6.0	https://learn.microsoft.com/en-us/windows/win32/api/timezoneapi/nf-timezoneapi-gettimezoneinformationforyear
 kernel32.dll	GetUserDefaultLCID	5.1	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserdefaultlcid
 kernel32.dll	GetUserDefaultLocaleName	6.0	https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getuserdefaultlocalename
@@ -170,6 +171,7 @@ kernel32.dll	HeapQueryInformation	5.1	https://learn.microsoft.com/en-us/windows/
 kernel32.dll	HeapReAlloc	5.1	https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heaprealloc
 kernel32.dll	HeapSize	5.1	https://learn.microsoft.com/en-us/windows/win32/api/heapapi/nf-heapapi-heapsize
 kernel32.dll	InitializeCriticalSection	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializecriticalsection
+kernel32.dll	InitializeCriticalSectionAndSpinCount	5.1	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializecriticalsectionandspincount
 kernel32.dll	InitializeCriticalSectionEx	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initializecriticalsectionex
 kernel32.dll	InitializeSListHead	5.1	https://learn.microsoft.com/en-us/windows/win32/api/interlockedapi/nf-interlockedapi-initializeslisthead
 kernel32.dll	InitOnceBeginInitialize	6.0	https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-initoncebegininitialize

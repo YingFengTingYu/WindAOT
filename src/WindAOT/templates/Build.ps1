@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('x64','x86','arm64')][string] $Arch = 'x64',
+    [ValidateSet('x64','x86','arm64','arm32')][string] $Arch = 'x64',
     [ValidateRange(1,64)][int] $Jobs = 2,
     [ValidateSet('Release','Debug')][string] $Configuration = 'Release',
     [ValidateSet('strip','keep','separate')][string] $Symbols = 'strip',
@@ -13,7 +13,7 @@ $manifest = Join-Path $PSScriptRoot 'windaot.json'
 if (Test-Path -LiteralPath $manifest -PathType Leaf) {
     $project = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
     $target = $project.target
-    if ($target -in 'x64','x86','arm64') {
+    if ($target -in 'x64','x86','arm64','arm32') {
         if ($PSBoundParameters.ContainsKey('Arch') -and $Arch -ne $target) {
             throw "This project targets $target. Use -Arch $target."
         }
@@ -29,38 +29,57 @@ if (Test-Path -LiteralPath $manifest -PathType Leaf) {
     }
 }
 $Arch = $Arch.ToLowerInvariant()
-if (($Arch -eq 'x64' -and $MinOS -eq '5.1') -or ($Arch -eq 'arm64' -and $MinOS -and $MinOS -ne '10.0')) {
+if (($Arch -eq 'x64' -and $MinOS -eq '5.1') -or ($Arch -in 'arm64','arm32' -and $MinOS -and $MinOS -ne '10.0')) {
     throw "Windows $MinOS does not support $Arch."
 }
 if (!$BuildDirectory) { $BuildDirectory = Join-Path $PSScriptRoot "build-$Arch" }
 $BuildDirectory = [IO.Path]::GetFullPath($BuildDirectory)
 if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport).ProviderPath }
-if ($env:VSCMD_ARG_TGT_ARCH -ne $Arch -or !(Get-Command cl.exe -ErrorAction SilentlyContinue)) {
+# MSVC, vcvars and the SDK call 32-bit ARM "arm", WindAOT calls it "arm32".
+$vcArch = if ($Arch -eq 'arm32') { 'arm' } else { $Arch }
+if ($env:VSCMD_ARG_TGT_ARCH -ne $vcArch -or !(Get-Command cl.exe -ErrorAction SilentlyContinue)) {
     $finder = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
     $components = @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64')
     if ($Arch -eq 'arm64') { $components += 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' }
+    if ($Arch -eq 'arm32') { $components += 'Microsoft.VisualStudio.Component.VC.Tools.ARM' }
     if (!(Get-Command cmake.exe -ErrorAction SilentlyContinue) -or !(Get-Command ninja.exe -ErrorAction SilentlyContinue)) {
         $components += 'Microsoft.VisualStudio.Component.VC.CMake.Project'
     }
-    $vs = & $finder -latest -products '*' -requires @components -property installationPath
+    $versionFilter = @()
+    if ($Arch -eq 'arm32') { $versionFilter = @('-version','[17.0,18.0)') }
+    $vs = & $finder -latest -products '*' @versionFilter -requires @components -property installationPath
+    if (!$vs -and $Arch -eq 'arm32') {
+        throw 'Use a v143 x64-to-ARM developer shell with an ARM32 Windows SDK such as 10.0.22621.0, or install the VS 2022 C++ ARM tools.'
+    }
     if (!$vs) { throw "Install the Visual Studio C++ build tools for $Arch and CMake tools for Windows." }
     if ($env:PATH.Length -gt 7000) { $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$PSHOME" }
-    $target = if ($Arch -eq 'x64') { 'amd64' } else { $Arch }
+    $target = if ($Arch -eq 'x64') { 'amd64' } else { $vcArch }
     & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch $target -HostArch amd64 -SkipAutomaticLocation
 }
-if (!(Get-Command rc.exe -ErrorAction SilentlyContinue)) {
+$needSdk = !(Get-Command rc.exe -ErrorAction SilentlyContinue)
+if ($Arch -eq 'arm32') {
+    # A newer installed kit may provide rc.exe and headers but omit ARM libs.
+    foreach ($lib in 'libucrt.lib','kernel32.lib') {
+        if (!($env:LIB -split ';' | Where-Object { $_ -and (Test-Path -LiteralPath "$_\$lib" -PathType Leaf) })) {
+            $needSdk = $true
+        }
+    }
+}
+if ($needSdk) {
     $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
     $sdk = Get-ChildItem "$kits\bin" -Directory -Filter '10.*' |
         Where-Object {
             (Test-Path -LiteralPath "$($_.FullName)\x64\rc.exe") -and
-            (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\ucrt\$Arch\libucrt.lib") -and
-            (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\um\$Arch\kernel32.lib")
+            (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\ucrt\$vcArch\libucrt.lib") -and
+            (Test-Path -LiteralPath "$kits\Lib\$($_.Name)\um\$vcArch\kernel32.lib")
         } |
         Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
-    if (!$sdk) { throw 'Install the Windows SDK.' }
+    if (!$sdk) { throw "Install a Windows SDK with $vcArch libraries." }
     $env:PATH = "$kits\bin\$sdk\x64;$env:PATH"
-    $env:INCLUDE += ";$kits\Include\$sdk\ucrt;$kits\Include\$sdk\shared;$kits\Include\$sdk\um;$kits\Include\$sdk\winrt;$kits\Include\$sdk\cppwinrt"
-    $env:LIB += ";$kits\Lib\$sdk\ucrt\$Arch;$kits\Lib\$sdk\um\$Arch"
+    $sdkInclude = "$kits\Include\$sdk\ucrt;$kits\Include\$sdk\shared;$kits\Include\$sdk\um;$kits\Include\$sdk\winrt;$kits\Include\$sdk\cppwinrt"
+    $sdkLib = "$kits\Lib\$sdk\ucrt\$vcArch;$kits\Lib\$sdk\um\$vcArch"
+    $env:INCLUDE = "$sdkInclude;$env:INCLUDE"
+    $env:LIB = "$sdkLib;$env:LIB"
 }
 foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }

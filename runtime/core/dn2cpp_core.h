@@ -249,7 +249,7 @@ inline bool __builtin_mul_overflow(int64_t a, int64_t b, int64_t* res)
 
 inline int __builtin_clz(uint32_t x) { unsigned long i; _BitScanReverse(&i, x); return 31 - (int)i; }
 inline int __builtin_ctz(uint32_t x) { unsigned long i; _BitScanForward(&i, x); return (int)i; }
-#if defined(_M_IX86)
+#if defined(_M_IX86) || defined(_M_ARM)
 inline int __builtin_clzll(uint64_t x)
 {
     uint32_t high = (uint32_t)(x >> 32);
@@ -6770,8 +6770,8 @@ int8_t dn2cpp_interlocked_and_i1(int8_t* loc, int8_t value);     // fetch_and: r
 int16_t dn2cpp_interlocked_and_i2(int16_t* loc, int16_t value);
 int32_t dn2cpp_interlocked_and_i4(int32_t* loc, int32_t value);
 int64_t dn2cpp_interlocked_and_i8(int64_t* loc, int64_t value);
-#if defined(_MSC_VER) && !defined(__clang__) && defined(_M_IX86)
-// Fences alone do not prevent a 64-bit volatile access tearing on IA-32.
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_IX86) || defined(_M_ARM))
+// Fences alone do not prevent a 64-bit volatile access tearing on 32-bit MSVC targets.
 // Integer Volatile.Read/Write emit int64_t* for both signednesses.
 inline int64_t __atomic_load_n(int64_t* p, int)
 {

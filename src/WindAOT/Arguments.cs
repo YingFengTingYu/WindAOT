@@ -66,7 +66,8 @@ internal sealed class Arguments
         windaot --android-sdk <NativeAOT SDK capture> --android-project <new directory>
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
-        --target <architecture>           x64 (desktop default and auto), x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
+        --target <architecture>           x64 (desktop default and auto), x86, arm64, arm32. Linux also accepts ppc64, ppc64le.
+                                          Windows arm32 is experimental (win-arm, Windows 10.0 Win32 ABI, MSVC v143).
                                          Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.

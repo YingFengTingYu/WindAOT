@@ -50,6 +50,11 @@ if(MSVC)
     # would otherwise decide behind this file's back (a Debug config's -MDd),
     # which is the same failure the forced Release above exists to prevent.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    # CMake's Windows-MSVC platform defaults omit C++ unwinding for ARM32.
+    # The runtime and generated methods use C++ exceptions and RAII cleanup.
+    if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^ARM(V7|32)?$")
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/EHsc>")
+    endif()
     # Several runtime sources hold real non-ASCII characters in u"..."/u'...'
     # literals (currency symbols, infinity, per-mille — CultureInfo data,
     # numeric formatting). MSVC's default source/execution charset is the
@@ -1307,20 +1312,9 @@ else()
     if(WIN32)
         # Expose rand_s before the first CRT include, including in precompiled headers.
         target_compile_definitions(dn2cpp_runtime PRIVATE _CRT_RAND_S)
-        # The win-x64 System.Net.NameResolution's Interop.Winsock P/Invokes
-        # ws2_32.dll directly (gethostname / WSAStartup / WSACleanup —
-        # Dns.GetHostName's primitive, the Windows counterpart of the POSIX PAL's
-        # SystemNative_GetHostName). ws2_32 is NOT in CMake's default Windows link
-        # set (Windows-MSVC.cmake / Windows-GNU.cmake set
-        # CMAKE_C_STANDARD_LIBRARIES_INIT to kernel32 user32 gdi32 winspool shell32
-        # ole32 oleaut32 uuid comdlg32 advapi32 — so kernel32/ole32/advapi32 need no
-        # explicit link, but ws2_32, iphlpapi and secur32 do), and without these the lowered
-        # call sites fail at link time with unresolved imports and nothing naming
-        # the owning library as the cause. ntdll and BCrypt are outside that
-        # default set too: they are on IsRuntimeProvidedPInvokeModule's allowlist
-        # (Compilation.cs) but no corpus program reaches a call to one, so nothing
-        # has needed the link yet — a reachable one would fail here exactly as
-        # winsock did.
+        # Windows-MSVC can supply only kernel32 and user32 on ARM32. The
+        # apartment, STA wait and marshaling helpers call ole32 directly.
+        # System.Net.NameResolution also requires ws2_32 for gethostname.
         # PUBLIC so the app's generated*.cpp — whose lowered P/Invoke call sites
         # reference the platform symbols directly — inherit the link. secur32 supplies
         # CoreLib's Environment.UserName primitive GetUserNameExW. iphlpapi is
@@ -1330,7 +1324,7 @@ else()
         # LowLevelFutex imports from the api-ms-win-core-synch-l1-2-0 API set. The
         # set has no import library of its own name, so no pinvoke-libs.txt token
         # can carry it (Compilation.IsRuntimeProvidedPInvokeEntry).
-        target_link_libraries(dn2cpp_runtime PUBLIC ws2_32 iphlpapi secur32 synchronization)
+        target_link_libraries(dn2cpp_runtime PUBLIC ole32 ws2_32 iphlpapi secur32 synchronization)
     endif()
     if(DN2CPP_USE_GC)
         # PUBLIC so the app's generated*.cpp inherit the GC define + gc.h include too.
@@ -2057,20 +2051,7 @@ if(DN2CPP_APP_DIR)
                                 "dn2cpp: pinvoke-symbols.txt contains no exports for ${_dn2cpp_pinvoke_lib}")
                         endif()
                         file(WRITE "${_dn2cpp_delay_def}" "${_dn2cpp_delay_def_text}")
-                        # Ninja can report the x64 host in CMAKE_SYSTEM_PROCESSOR for an ARM64 cl.exe.
-                        set(_dn2cpp_windows_arch "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}")
-                        if(NOT _dn2cpp_windows_arch)
-                            set(_dn2cpp_windows_arch "${CMAKE_GENERATOR_PLATFORM}")
-                        endif()
-                        if(NOT _dn2cpp_windows_arch)
-                            set(_dn2cpp_windows_arch "${CMAKE_SYSTEM_PROCESSOR}")
-                        endif()
-                        set(_dn2cpp_windows_lib_machine x64)
-                        if(_dn2cpp_windows_arch MATCHES "^[Aa][Rr][Mm]64$")
-                            set(_dn2cpp_windows_lib_machine arm64)
-                        elseif(CMAKE_SIZEOF_VOID_P EQUAL 4)
-                            set(_dn2cpp_windows_lib_machine x86)
-                        endif()
+                        _dn2cpp_windows_delay_machine(_dn2cpp_windows_lib_machine "${_dn2cpp_matching_asset}")
                         execute_process(COMMAND "${CMAKE_AR}" /nologo
                             "/def:${_dn2cpp_delay_def}" "/out:${_dn2cpp_delay_lib}"
                             "/machine:${_dn2cpp_windows_lib_machine}"
@@ -2146,6 +2127,7 @@ if(DN2CPP_APP_DIR)
                 set(_dn2cpp_delay_hook_text [=[
 #include <windows.h>
 #include <delayimp.h>
+#include <stdlib.h> // _countof without the application PCH
 #include <cstring>
 
 static FARPROC WINAPI dn2cpp_delay_hook(unsigned notification, PDelayLoadInfo info)

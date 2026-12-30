@@ -25,7 +25,7 @@ TARGETS = (
     "linux-arm", "linux-arm64", "linux-riscv64", "linux-loongarch64", "linux-armv6",
     "linux-ppc64le", "linux-ppc64", "linux-riscv32", "linux-ppc32", "linux-mips32",
     "linux-mips32le", "linux-sparc64", "linux-armv5", "linux-mips64",
-    "linux-mips64le", "linux-sh4", "linux-loongarch32",
+    "linux-mips64le", "linux-sh4", "linux-loongarch32", "win-arm",
 )
 # CPU -> (pointer bits, System.Runtime.InteropServices.Architecture member, value).
 # -1 is WindAOT's unknown Architecture, never substituted with a different CPU.

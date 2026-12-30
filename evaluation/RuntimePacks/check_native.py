@@ -30,9 +30,11 @@ def main():
             require(header[:2] == b"MZ", "Missing DOS header")
             handle.seek(struct.unpack_from("<I", header, 60)[0])
             signature, machine = struct.unpack("<4sH", handle.read(6))
-            require(signature == b"PE\0\0" and machine == {"x64": 0x8664, "x86": 0x14c, "arm64": 0xaa64}[cpu],
+            require(signature == b"PE\0\0" and machine == {"x64": 0x8664, "x86": 0x14c, "arm64": 0xaa64, "arm": 0x1c4}[cpu],
                     "Wrong PE machine")
-            ptr, little = (4 if cpu == "x86" else 8), True
+            ptr, little = (4 if cpu in ("x86", "arm") else 8), True
+            handle.seek(18, 1)
+            require(struct.unpack("<H", handle.read(2))[0] == (0x10b if ptr == 4 else 0x20b), "Wrong PE width")
         else:
             require(os_name == "linux" and header[:4] == b"\x7fELF" and header[4] in (1, 2) and header[5] in (1, 2),
                     "Expected a Linux ELF image")

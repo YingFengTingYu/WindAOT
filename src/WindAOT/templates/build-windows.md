@@ -2,11 +2,13 @@
 
 安装 Visual Studio 的 C++ 桌面开发组件、Windows SDK 和适用于 Windows 的 C++ CMake 工具。使用 x64 主机交叉编译 ARM64 时，还需安装对应版本的 MSVC ARM64/ARM64EC 生成工具。
 
-在新的 PowerShell 进程运行下列命令。脚本从 `windaot.json` 读取导出时选定的 CPU。更换目标架构时先重新导出。也可以用 `-Arch x64`、`-Arch x86` 或 `-Arch arm64` 选择匹配的工具链。
+在新的 PowerShell 进程运行下列命令。脚本从 `windaot.json` 读取导出时选定的 CPU。更换目标架构时先重新导出。也可以用 `-Arch x64`、`-Arch x86`、`-Arch arm32` 或 `-Arch arm64` 选择匹配的工具链。
 
 ```powershell
 pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 ```
+
+实验性 `win-arm` 使用 Windows 10.0 ARMNT 小端 ABI。请在 VS 2022 v143 的 x64 到 ARM 开发者环境中使用含 ARM32 库的 SDK（例如 10.0.22621.0），保留编译器的默认 ARMv7 Thumb-2 和 VFPv3 设置。需要匹配的 `um/arm` 和 `ucrt/arm` 库。默认生成的 Win32 程序需要支持 ARM32 和所用 API 的系统，不能通过调整 PE 版本部署到 Windows RT 或 UWP。
 
 默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
 发布构建使用 `-Symbols keep` 或 `-Symbols separate` 都会让 MSVC 生成独立的 PDB。

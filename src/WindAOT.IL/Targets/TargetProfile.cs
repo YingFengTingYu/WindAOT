@@ -25,7 +25,7 @@ internal sealed class TargetProfile
     internal int AndroidApi { get; }
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
-    internal bool Experimental => UsesPrivateAndroidPack || Cpu is
+    internal bool Experimental => UsesPrivateAndroidPack || (System == TargetSystem.Windows && Cpu == TargetCpu.Arm32) || Cpu is
         TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.Mips64 or TargetCpu.Mips64le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64 or TargetCpu.Sh4 or TargetCpu.LoongArch32;
     internal string Platform => System switch
@@ -129,6 +129,7 @@ internal sealed class TargetProfile
             "x86" => (TargetCpu.X86, windows ? "win32" : "sysv-i386", "x86"),
             "x64" => (TargetCpu.X64, windows ? "win64" : "sysv-amd64", "x86-64"),
             "arm64" => (TargetCpu.Arm64, windows ? "windows-arm64" : "aapcs64", "armv8-a"),
+            "arm32" when windows => (TargetCpu.Arm32, "windows-armnt", "armv7-thumb2-vfpv3-d32-neon"),
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
             "ppc64" when !windows => (TargetCpu.Ppc64, "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),
@@ -148,6 +149,14 @@ internal sealed class TargetProfile
             "sparc64" when !windows => (TargetCpu.Sparc64, "sparcv9", "sparcv9"),
             _ => throw new ArgumentException($"Unsupported {platform} target '{architecture}'.")
         };
+        if (windows && cpu == TargetCpu.Arm32)
+        {
+            // ARMNT denotes an ABI, not a deployment entitlement. The Win32
+            // PAL does not implement the restricted Windows RT app model.
+            minOS ??= "10.0";
+            if (minOS != "10.0")
+                throw new ArgumentException("Experimental win-arm requires --min-os 10.0. Windows RT 8.x needs a separate app model.");
+        }
         if (minOS != null)
         {
             if (windows)

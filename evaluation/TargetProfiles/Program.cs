@@ -53,6 +53,10 @@ foreach (string os in new[] { "windows", "linux" })
 }
 Require(TargetProfile.Resolve("windows", "x86", null, "6.1").RuntimeIdentifier == "win-x86");
 Require(TargetProfile.Resolve("windows", "arm64", null, "10.0").PointerBits == 64);
+Require(TargetProfile.Resolve("windows", "arm32", null, null) is
+    { Experimental: true, RuntimeIdentifier: "win-arm", ArchitectureCode: 2, Abi: "windows-armnt",
+      InstructionSet: "armv7-thumb2-vfpv3-d32-neon", MinOS: "10.0", Endian: ByteOrder.Little,
+      Libc: "windows-crt", DataModel: "ILP32", PointerBits: 32, CLongBits: 32, NFloatBits: 32 });
 Require(TargetProfile.Resolve("linux", "arm32", null, "2.17").RuntimeIdentifier == "linux-arm");
 Require(TargetProfile.Resolve("linux", "ppc64", null, null).Endian == ByteOrder.Big);
 Require(TargetProfile.Resolve("linux", "ppc64le", null, null).Endian == ByteOrder.Little);
@@ -94,7 +98,8 @@ Reject("android", null, "android-x86", null);
 Reject("linux", "mips", null, null);
 Reject("linux", "arm32", null, "24");
 Reject("linux", "x64", null, "2.017");
-Reject("windows", "arm32", null, null);
+Reject("windows", "arm32", null, "6.3");
+Reject("windows", "arm32", "armeabi-v7a", "10.0");
 Reject("windows", "arm64", null, "6.1");
 Reject("windows", "x64", null, "5.1");
 Reject("windows", "x86", null, "2.17");
