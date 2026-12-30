@@ -16,6 +16,9 @@ from zipfile import BadZipFile, ZipFile
 
 # The 37.2.31 NativeAOT SDK has no android-x86 runtime pack.
 ABIS = {"arm64-v8a": ("arm64", 2, 183), "armeabi-v7a": ("arm", 1, 40), "x86_64": ("x64", 2, 62)}
+# An APK input can include x86 libraries even though this workload cannot
+# generate the main NativeAOT image for x86. Validate them before filtering.
+ELF_ABIS = {abi: info[1:] for abi, info in ABIS.items()} | {"x86": (1, 3)}
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
@@ -190,7 +193,7 @@ def item_list(path):
 
 
 def check_elf(header, abi, kind, path):
-    bits, machine = ABIS[abi][1:]
+    bits, machine = ELF_ABIS[abi]
     require(len(header) >= 20 and header[:6] == b"\x7fELF" + bytes([bits, 1]) and
             struct.unpack_from("<HH", header, 16) == (kind, machine), f"Wrong ELF type or ABI: {path}")
     if abi == "armeabi-v7a":
@@ -218,25 +221,40 @@ def check_archive(path, abi):
         require(count, f"Empty SDK archive: {path}")
 
 
-def native_dependencies(items, app_outputs, soname):
+def native_dependencies(items, app_outputs, soname, abi):
     # _IncludeNativeSystemLibraries promotes a previous SDK publish's .so to
     # FrameworkNativeLibrary. Only the SDK-declared output of this RID can be
-    # discarded. Older captures mixed all inputs under "native" and have no
-    # reliable provenance for a collision.
+    # discarded. Preserve explicit inputs even if the physical path is equal.
     output = Path(single(app_outputs, "SDK application output")) if app_outputs else None
     if output is not None:
         require(output.is_absolute() and output.name == soname, f"Wrong SDK application output: {output}")
-    result = []
+    selected = {}
     for kind in ("native", "frameworkNative"):
-        for raw in items.get(kind, []):
-            path = Path(raw)
-            if kind == "frameworkNative" and path == output and path.name == soname:
+        for raw in dict.fromkeys(items.get(kind, [])):
+            # Older SDK captures stored only a path. Such inputs still have
+            # to match the selected ABI, never infer a different ABI from ELF.
+            declared, archive, source = raw.split("|", 2) if "|" in raw else (abi, "", raw)
+            path = Path(source)
+            name = archive or path.name
+            require(declared in ELF_ABIS, f"Unknown SDK library ABI {declared}: {path}")
+            require(path.is_absolute() and path.suffix == ".so" and name.endswith(".so")
+                    and not any(c in name for c in "/\\:|"), f"Unsupported native input: {raw}")
+            if kind == "frameworkNative" and path == output and declared == abi and name == soname:
                 continue
-            require(path.name.casefold() != soname.casefold(),
-                    f"Native input {path} conflicts with application library {soname}. "
-                    "Check explicit JNI dependencies and regenerate SDK inputs in a clean copy.")
-            result.append(raw)
-    return result
+            if declared == abi:
+                require(name.casefold() != soname.casefold() and path != output,
+                        f"Native input {path} conflicts with application library {soname}. "
+                        "Check explicit JNI dependencies and regenerate SDK inputs in a clean copy.")
+            # AndroidNativeLibrary collects all ABI directories. Reject mislabeled
+            # or malformed libraries even if another ABI would normally omit them.
+            with path.open("rb") as stream:
+                check_elf(stream.read(40), declared, 3, path)
+            if declared != abi:
+                continue
+            key = name.casefold()
+            require(selected.setdefault(key, (path, name)) == (path, name),
+                    f"Duplicate APK library {name}: {selected[key][0]} and {path}")
+    return list(selected.values())
 
 
 def native_link(data, paths, root, items):
@@ -331,15 +349,14 @@ def collect(args):
         data["resourcePackage"] = "resources/packaged_resources"
         paths[data["resourcePackage"]] = package
         native = item_list(root / "windaot-native.txt")
-        items["native"] = native_dependencies(items, native["appOutput"], data["soname"])
-        for kind, key in (("jar", "jars"), ("referenceJar", "referenceJars"), ("native", "nativeLibraries"),
-                          ("source", "additionalJava")):
+        libraries = native_dependencies(items, native["appOutput"], data["soname"], args.abi)
+        for index, (path, name) in enumerate(libraries):
+            dest = f"nativeLibraries/{index}/{name}"
+            paths[dest] = path
+            data["nativeLibraries"].append(dest)
+        for kind, key in (("jar", "jars"), ("referenceJar", "referenceJars"), ("source", "additionalJava")):
             for index, raw in enumerate(dict.fromkeys(items[kind])):
                 path = project / raw
-                if kind == "native":
-                    require(path.suffix == ".so", f"Unsupported native input: {path}")
-                    with path.open("rb") as stream:
-                        check_elf(stream.read(40), args.abi, 3, path)
                 dest = f"{key}/{index}/{path.name}"
                 paths[dest] = path
                 data.setdefault(key, []).append(dest)

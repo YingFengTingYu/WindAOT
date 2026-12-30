@@ -1,4 +1,26 @@
 <Project>
+  <!-- Resolve ABI from the original SDK items, including Abi, Link and RID
+       metadata. Flattening the paths first loses the SDK's archive selection. -->
+  <UsingTask TaskName="WindAOTResolveAndroidLibraries" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Libraries ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <Resolved ParameterType="Microsoft.Build.Framework.ITaskItem[]" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(_XamarinAndroidMSBuildDirectory)Microsoft.Android.Build.BaseTasks.dll" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        foreach (var item in Libraries) {
+            string abi = Microsoft.Android.Build.Tasks.AndroidRidAbiHelper.GetNativeLibraryAbi(item);
+            if (string.IsNullOrWhiteSpace(abi))
+                Log.LogError("Cannot determine Android ABI for '{0}'. Set Abi or use an ABI directory.", item.ItemSpec);
+            else
+                item.SetMetadata("WindAOTAbi", abi);
+        }
+        Resolved = Libraries;
+      ]]></Code>
+    </Task>
+  </UsingTask>
   <!-- Also imported by the Android SDK's per-RID inner build. Never invoke the
        official compiler, linker, Java shrinker or APK publisher in capture mode. -->
   <Target Name="_WindAOTBlockNativeBuild" BeforeTargets="IlcCompile;LinkNative;_AndroidLinkNativeAotSharedLibrary;_CompileToDalvik;_Sign">
@@ -45,9 +67,14 @@
       <_WindAOTInput Include="@(_ReferenceJavaLibs->'referenceJar|%(FullPath)')" />
       <_WindAOTInput Include="@(_JavaSource->'source|%(FullPath)')" />
       <!-- Preserve explicit inputs even if a framework item has the same path. -->
-      <_WindAOTNative Include="@(AndroidNativeLibrary);@(_AdditionalNativeLibraryReferences)" />
-      <_WindAOTInput Include="@(_WindAOTNative->'native|%(FullPath)')" />
-      <_WindAOTInput Include="@(FrameworkNativeLibrary->'frameworkNative|%(FullPath)')" />
+      <_WindAOTNative Include="@(AndroidNativeLibrary);@(_AdditionalNativeLibraryReferences)" WindAOTRole="native" />
+      <_WindAOTNative Include="@(FrameworkNativeLibrary)" WindAOTRole="frameworkNative" />
+    </ItemGroup>
+    <WindAOTResolveAndroidLibraries Libraries="@(_WindAOTNative)" Condition="'@(_WindAOTNative)' != ''">
+      <Output TaskParameter="Resolved" ItemName="_WindAOTResolved" />
+    </WindAOTResolveAndroidLibraries>
+    <ItemGroup>
+      <_WindAOTInput Include="@(_WindAOTResolved->'%(WindAOTRole)|%(WindAOTAbi)|%(ArchiveFileName)|%(FullPath)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(IntermediateOutputPath)windaot-sdk.txt"
                       Lines="@(_WindAOTInput)" Encoding="UTF-8" Overwrite="true" />

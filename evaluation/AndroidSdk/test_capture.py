@@ -78,16 +78,50 @@ obj\Sample.dll
             with self.subTest(path=path), self.assertRaises(ValueError):
                 classify(path)
 
+    def write_library(self, folder, name, bits=2, machine=62):
+        path = Path(folder).resolve() / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\x7fELF" + bytes([bits, 1]) + bytes(10) + bytes([3, 0, machine, 0]) + bytes(20))
+        return path
+
     def test_only_the_framework_application_output_is_replaced(self):
-        soname = "libExample.so"
-        folder = Path.cwd() / "custom native output"
-        output = str(folder / soname)
-        dependency = str(folder / "libExtra.so")
-        explicit = str(Path.cwd() / "jni" / "libWidget.so")
-        items = {"native": [explicit], "frameworkNative": [output, dependency]}
-        self.assertEqual([explicit, dependency], capture.native_dependencies(items, [output], soname))
-        self.assertEqual([explicit], capture.native_dependencies({"native": [explicit]}, [], soname))
-        self.assertEqual([], capture.native_dependencies({}, [output], soname))
+        with tempfile.TemporaryDirectory() as folder:
+            soname = "libExample.so"
+            output = str(Path(folder).resolve() / soname)
+            dep = self.write_library(folder, "libExtra.so")
+            explicit = self.write_library(folder, "jni/libWidget.so")
+            items = {"native": [str(explicit)], "frameworkNative": ["x86_64||" + output, str(dep)]}
+            self.assertEqual([(explicit, explicit.name), (dep, dep.name)],
+                             capture.native_dependencies(items, [output], soname, "x86_64"))
+            self.assertEqual([], capture.native_dependencies({}, [output], soname, "x86_64"))
+
+    def test_sdk_native_library_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            arm = self.write_library(folder, "arm64-v8a/libWidget.so", machine=183)
+            x64 = self.write_library(folder, "linked/libWidget.so")
+            x86 = self.write_library(folder, "x86/libWidget.so", bits=1, machine=3)
+            foreign = [f"arm64-v8a||{arm}", f"x86||{x86}"]
+            items = {"native": foreign + [f"x86_64||{x64}"]}
+            self.assertEqual([(x64, x64.name)], capture.native_dependencies(items, [], "libApp.so", "x86_64"))
+            self.assertEqual([(arm, arm.name)], capture.native_dependencies(items, [], "libApp.so", "arm64-v8a"))
+            # The SDK selects zero items for a single ABI missing from the project.
+            self.assertEqual([], capture.native_dependencies({"native": foreign}, [], "libApp.so", "x86_64"))
+            alias = f"x86_64|libRenamed.so|{x64}"
+            self.assertEqual([(x64, "libRenamed.so")], capture.native_dependencies(
+                {"native": [alias], "frameworkNative": [alias]}, [], "libApp.so", "x86_64"))
+
+    def test_invalid_native_inputs_do_not_disappear_during_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_library(folder, "libWidget.so")
+            other = self.write_library(folder, "other/libWidget.so")
+            for rows in ([f"arm64-v8a||{path}"], [f"unknown||{path}"], [f"x86_64|libApp.so|{path}"],
+                         [f"x86_64||{path}", f"x86_64||{other}"], [f"x86_64|sub/libAlias.so|{path}"],
+                         [f"x86_64||{path}", f"x86_64|libWidget.so|{other}"]):
+                with self.subTest(rows=rows), self.assertRaises(ValueError):
+                    capture.native_dependencies({"native": rows}, [], "libApp.so", "x86_64")
+            path.write_bytes(b"bad")
+            with self.assertRaisesRegex(ValueError, "Wrong ELF"):
+                capture.native_dependencies({"native": [f"arm64-v8a||{path}"]}, [], "libApp.so", "x86_64")
 
     def test_ambiguous_application_library_is_never_dropped(self):
         soname = "libExample.so"
@@ -101,10 +135,10 @@ obj\Sample.dll
             ({"native": [output], "frameworkNative": [output]}, [output]),
         ):
             with self.subTest(items=items), self.assertRaisesRegex(ValueError, "conflicts with application library"):
-                capture.native_dependencies(items, outputs, soname)
+                capture.native_dependencies(items, outputs, soname, "x86_64")
         for outputs in ([soname], [output, other], [str(Path.cwd() / "libOther.so")]):
             with self.subTest(outputs=outputs), self.assertRaisesRegex(ValueError, "SDK application output"):
-                capture.native_dependencies({}, outputs, soname)
+                capture.native_dependencies({}, outputs, soname, "x86_64")
 
     def test_native_objects(self):
         # A relocatable ELF must match the captured ABI. A dynamic library is

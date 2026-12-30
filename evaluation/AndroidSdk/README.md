@@ -122,8 +122,11 @@ are relative to that directory. The format is windaot-android-sdk-v1.
   Android callable wrapper map. res/ contains processed SDK project resources.
   resourcePackage points to the compiled base resource archive with assets.
   jars, referenceJars, optional additionalJava and nativeLibraries list SDK
-  build inputs. Only matching shared ELF libraries are accepted. Do not feed
-  reference-only jars to the DEX compiler or assign a new resource ID table.
+  build inputs. SDK native items retain the workload's ABI selection, including
+  Abi, Link and RuntimeIdentifier metadata. Only libraries for the current ABI
+  are packaged. ArchiveFileName determines the APK basename when provided.
+  Mislabeled ELF files and distinct inputs with the same destination are errors.
+  Do not feed reference-only jars to the DEX compiler or assign a new resource ID table.
 
 ## Native inputs
 

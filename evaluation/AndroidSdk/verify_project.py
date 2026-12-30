@@ -92,6 +92,9 @@ def validate(project, source, report=None, apk=None, activity=None):
             pal = native / "pal" / "libSystem.Globalization.Native.so"
             if pal.is_file():
                 libraries.append(pal)
+            expected = {f"lib/{abi}/{file.name}" for file in libraries}
+            check({name for name in names if name.startswith("lib/") and not name.endswith("/")} == expected,
+                  "Unexpected ABI or native library in APK")
             for file in libraries:
                 with app.open(f"lib/{abi}/{file.name}") as bundled, file.open("rb") as compiled:
                     check(digest(compiled) == digest(bundled), f"Wrong library {file.name}")
