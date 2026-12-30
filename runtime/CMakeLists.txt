@@ -734,6 +734,14 @@ else()
         file(GLOB DN2CPP_MBEDTLS_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/third_party/mbedtls/library/*.c")
         add_library(dn2cpp_mbedtls STATIC ${DN2CPP_MBEDTLS_SRCS})
         _dn2cpp_compile_options_silent(dn2cpp_mbedtls)
+        if(ANDROID AND ANDROID_ABI STREQUAL "x86" AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+           AND CMAKE_C_COMPILER_VERSION VERSION_LESS 6)
+            # The r16b Clang frontend cannot apply mbedTLS's function target
+            # pragma on i686. Only its CPUID-dispatched AES-NI implementation
+            # needs these ISA flags. Keep the rest of the process at SSSE3.
+            set_property(SOURCE "${DN2CPP_ROOT}/third_party/mbedtls/library/aesni.c"
+                         APPEND PROPERTY COMPILE_OPTIONS -maes -mpclmul)
+        endif()
         target_include_directories(dn2cpp_mbedtls PUBLIC "${DN2CPP_ROOT}/third_party/mbedtls/include")
         list(APPEND _rt_export_targets dn2cpp_mbedtls)
 

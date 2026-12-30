@@ -3,7 +3,7 @@
     <application
         android:allowBackup="false"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/WindConsoleTheme">
         <activity
             android:name="org.windaot.host.MainActivity"
             android:exported="true">

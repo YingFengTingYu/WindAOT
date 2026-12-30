@@ -17,7 +17,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.ref.WeakReference;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 
 /** One native application per process. A recreated Activity only observes that run. */
@@ -82,7 +81,7 @@ public class MainActivity extends Activity {
     private static String[] readArguments(Context app) throws IOException {
         ArrayList<String> args = new ArrayList<>();
         try (InputStream in = app.getResources().openRawResource(R.raw.windaot_arguments);
-             JsonReader reader = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+             JsonReader reader = new JsonReader(new InputStreamReader(in, "UTF-8"))) {
             reader.beginArray();
             while (reader.hasNext()) args.add(reader.nextString());
             reader.endArray();

@@ -8918,7 +8918,7 @@ internal sealed partial class CppEmitter
             {
                 string part = key.TypeMask == 0 ? "const char*" : "const void*";
                 string ifaceDecl = key.HasInterface ? $", {part} itf" : "";
-                header.AppendLine($"DN2CPP_MAYBE_UNUSED [[noreturn]] DN2CPP_NOINLINE static void {name}"
+                header.AppendLine($"[[noreturn]] DN2CPP_NOINLINE DN2CPP_MAYBE_UNUSED static void {name}"
                     + $"({part} owner{ifaceDecl}, const void* slotFn) {{ {body}; }}");
             }
         }

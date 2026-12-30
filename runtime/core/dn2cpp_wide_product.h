@@ -27,15 +27,13 @@ static inline Dn2CppWideProduct dn2cpp_signed_product(int64_t a, int64_t b)
     return product;
 }
 
-// NDK r16b Clang emits __mulodi4 for signed 64-bit multiplication on MIPS
-// O32 and ARMv5. Their libgcc lacks it. The product fits if and only if
-// its high word is the sign extension of its low word.
+// NDK r16b uses libgcc, which lacks the __mulodi4 helper that Clang
+// can emit for 32-bit targets. The product fits if and only if its high
+// word is the sign extension of its low word.
 static inline bool dn2cpp_mul_overflow_i64(int64_t a, int64_t b, int64_t* result)
 {
 #if defined(DN2CPP_PORTABLE_WIDE) || (defined(_MSC_VER) && !defined(__clang__)) || \
-    (defined(__ANDROID__) && defined(__clang__) && __clang_major__ <= 5 && \
-     ((defined(__mips__) && defined(_ABIO32) && _MIPS_SIM == _ABIO32) || \
-      (defined(__arm__) && __ARM_ARCH == 5)))
+    (defined(__ANDROID__) && defined(__clang__) && __clang_major__ <= 5 && __SIZEOF_POINTER__ == 4)
     const auto product = dn2cpp_signed_product(a, b);
     std::memcpy(result, &product.low, sizeof(product.low));
     return product.high != ((product.low >> 63) ? UINT64_MAX : 0);
