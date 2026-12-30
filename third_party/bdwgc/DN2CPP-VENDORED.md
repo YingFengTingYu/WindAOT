@@ -48,8 +48,11 @@ snapshot as a development-only alternate backend, selected with
   `STACK_NOT_SCANNED` setting would leave those roots unmarked.
 - `thread_local_alloc.c` takes an object from a nonempty per-thread list before
   any other work, and counts the bytes a thread requests in the record that
-  holds its lists (`GC_get_thread_requested_bytes` in `gc.h`). A small
-  allocation then saves no registers and makes one thread-local access.
+  holds its lists (`GC_get_thread_requested_bytes` in `gc.h`). The fast
+  path checks the byte limit of the largest list before rounding, including
+  the optional extra byte for interior pointers. This avoids a saturating
+  addition on normal requests. Larger requests still use the original
+  slow path, including its overflow handling.
 - `thread_local_alloc.c` records the page of a new object as changed. Collections
   mark the free objects on the per-thread lists, so a new object may already
   carry a mark, and the next partial collection would not look at what was

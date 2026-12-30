@@ -151,6 +151,55 @@ internal static class Program
     private static long requested;
     private static Link? pressure;
 
+    private static void SmallAllocations()
+    {
+        // Exercise both sides of every tiny-list cutoff on x86 and x64.
+        // Leave one set alive while we dirty, drop and refill the rest.
+        var bytes = new byte[513][];
+        var refs = new Link?[129][];
+        for (int pass = 0; pass < 96; ++pass)
+        {
+            for (int i = 0; i < bytes.Length; ++i)
+            {
+                byte[] data = new byte[i];
+                if (i != 0)
+                {
+                    if (data[0] != 0 || data[i - 1] != 0)
+                        throw new InvalidOperationException("Uncleared byte array");
+                    data[0] = (byte)pass;
+                    data[i - 1] = (byte)i;
+                }
+                if (pass == 0 || (i & 1) == 0) bytes[i] = data;
+            }
+            for (int i = 0; i < refs.Length; ++i)
+            {
+                var data = new Link?[i];
+                if (i != 0)
+                {
+                    if (data[0] != null || data[i - 1] != null)
+                        throw new InvalidOperationException("Uncleared reference array");
+                    data[i - 1] = new Link(pass * 1000 + i, null);
+                }
+                if (pass == 0 || (i & 1) == 0) refs[i] = data;
+            }
+            if ((pass & 15) == 15) GC.Collect();
+        }
+        for (int i = 0; i < bytes.Length; ++i)
+        {
+            int pass = (i & 1) == 0 ? 95 : 0;
+            if (bytes[i].Length != i || (i > 0 && bytes[i][i - 1] != (byte)i)
+                || (i > 1 && bytes[i][0] != pass))
+                throw new InvalidOperationException("Corrupt byte array");
+        }
+        for (int i = 0; i < refs.Length; ++i)
+        {
+            int pass = (i & 1) == 0 ? 95 : 0;
+            if (refs[i].Length != i || (i > 0 && refs[i][i - 1]!.Id != pass * 1000 + i))
+                throw new InvalidOperationException("Corrupt reference array");
+        }
+        Check(bytes[0].Length == 0 && refs[0].Length == 0);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Populate()
     {
@@ -201,6 +250,7 @@ internal static class Program
     {
         Indexes();
         NativeOperands();
+        SmallAllocations();
         Retention();
         Console.WriteLine($"PASS {checks} checks, 65536 links, 4096 stored references, {requested} requested bytes");
     }

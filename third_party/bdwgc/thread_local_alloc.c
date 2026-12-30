@@ -203,10 +203,16 @@ GC_API GC_ATTR_MALLOC void * GC_CALL GC_malloc_kind(size_t bytes, int kind)
 {
 #   if defined(USE_COMPILER_TLS) || defined(USE_WIN32_COMPILER_TLS)
       GC_tlfs tsd = (GC_tlfs)GC_thread_key;
-      size_t granules = ROUNDED_UP_GRANULES(bytes);
+      const size_t extra = EXTRA_BYTES;
 
+      /* Modified by dn2cpp: a request fits if the rounded size, including
+         interior-pointer padding, is at most TINY_FREELISTS - 1 granules.
+         Test the byte count before adding the rounding term so even a
+         near-SIZE_MAX request goes to the original slow path. */
       if (EXPECT(tsd != NULL && kind < THREAD_FREELISTS_KINDS
-                 && granules < TINY_FREELISTS, TRUE)) {
+                 && bytes <= GRANULES_TO_BYTES(TINY_FREELISTS - 1) - extra,
+                 TRUE)) {
+        size_t granules = BYTES_TO_GRANULES(bytes + extra + GRANULE_BYTES - 1);
         void **my_fl = &tsd -> _freelists[kind][granules];
         void *result = *my_fl;
 
