@@ -96,7 +96,48 @@ highest direct GLIBC_2.42 for all eight, tested on glibc 2.44 only.
 Use the ARMv5 command above with target `mips64` or `mips64le`, min-os
 2.44 and the respective N64 compiler, sysroot and emulator (`-cpu 5Kf`).
 
-## Remaining native acceptance
+## SH4 and LoongArch32 ILP32D: native acceptance
 
-SH4 and LA32S ILP32D: source pack verified; actual new BCL ELF/QEMU
-regression pending. Old BCL evidence does not satisfy this gate.
+SH4: GCC 16.2/glibc2.44 default SH4 double-float multilib (not a mismatching
+explicit multilib), QEMU10.0.13 `qemu-sh4 -cpu sh7751r`. ELF32 little-endian
+EM_SH, flags 0x17 (shared SH2A-or-SH4 flag; the compiler architecture probe
+ensures SH4). BclAbi verified ptr/long/nfloat 4 bytes. Highest direct
+GLIBC_2.38, actual glibc2.44. RuntimePlatform `process=-1`,
+`rid=linux-sh4`. Four original DLLs each run twice, all passed.
+
+LA32S: same matching Yongbao experimental GCC16.0.0 / glibc2.42 and
+LA32 QEMU9.2.94 `-cpu max32` documented in the previous matrix. Actual
+ELF32 little-endian EM_LOONGARCH ILP32D flags 0x43, ABI measurements 4 bytes
+and little-endian. Highest direct GLIBC_2.38, actual community glibc2.42.
+RuntimePlatform `process=-1`, `rid=linux-loongarch32`.
+All four original DLLs ran twice, all passed. The previously observed upstream
+glibc2.44 startup defect and LA32R/ILP32S admission remain distinct and
+unverified; no claim of formal released glibc or soft-float LA32R support.
+
+Both Portability implementations also ran each GC mode once, six real
+collections per mode. Layout, RVA, generics, wide arithmetic, internal roots,
+large file offsets and year 2042 times matched. All eight exported manifests
+verified `origin=source` and the exact locked per-ABI CoreLib hashes above.
+
+| Case | SH4 ELF SHA-256 | LA32S ELF SHA-256 |
+| --- | --- | --- |
+| BclAbi | `bcc784f84ebbb1cb6b243adba1d731dadc2344917bcc3e7be7ab969f9ac2752a` | `7f27be55d82ff3fcdf25f6d6d48c64419ed9a8e683ccd3bff99ad0921d50f8da` |
+| RuntimePlatform | `93f970d08cffa5e081c03853e0ba7d19457e2927ba30f5220342c30a2f9826fc` | `eac486efc52e2a8dc9e2ad7be870f289ef65e039f445966ae6e1c938d181fd87` |
+| Portability | `79b8880abcc11e8ea95995be3d54b5b197dd505521b78aaaf7d013558f26b6e5` | `0c7c5d5693adda11a9fdb8133132a4d1a24d8847c7f14314412d2f2d01e1b392` |
+| LinuxFileTime64 | `299fd93823bc48dacd630870c2bfb3fc5539595b299f70b09b134c8b8fa24e69` | `be4f106c4879a1a35e9d43ba5712fae2b44ab1320c38c32a692e9afab0d9fb8c` |
+
+Use the ARMv5 command above with `--target sh4 --min-os 2.44` and
+`qemu-sh4 --cpu sh7751r` or `--target loongarch32 --min-os 2.42`
+and community `qemu-x86_64-to-loongarch32 --cpu max32`.
+Use the corresponding compiler and sysroot documented in the previous matrix.
+
+## Summary and limits
+
+Five new locked source BCL targets: 20 actual generated native ELF images,
+40 expected-output matching runs, 10 additional GC-mode runs, and 5 BclAbi
+native-architecture check_native.py reruns, all passed. The pack and all 20
+export manifests were also checked; the empty host NuGet cache remained
+empty. No changes to target lock, app IL, GC or BCL implementation were
+needed. This is not a new run of the 15 pre-existing Linux ABIs under the
+new source BCL, nor a physical-hardware or large-application acceptance on
+any of these five experimental guest targets.
