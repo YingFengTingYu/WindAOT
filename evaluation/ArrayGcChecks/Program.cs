@@ -22,6 +22,9 @@ internal static class Program
     private static void Bump(ref long slot) => ++slot;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Replace(ref object slot) => slot = "changed";
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int Effect(int value)
     {
         effects++;
@@ -72,6 +75,20 @@ internal static class Program
         Check(effects == 2);
         Throws<IndexOutOfRangeException>(() => _ = Array.Empty<int>()[keys[0]]);
         Check(small[0] == 6 && words[1] == "b" && real[2] == -7.125);
+
+        short[] offsets = [-1, 0, 1, 3];
+        uint[] unsigned = [1u, uint.MaxValue];
+        small[offsets[2]] = 35;
+        real[unsigned[0]] = 21.5;
+        Check(small[unsigned[0]] == 35 && real[offsets[2]] == 21.5);
+        Throws<IndexOutOfRangeException>(() => _ = small[offsets[0]]);
+        Throws<IndexOutOfRangeException>(() => small[offsets[3]]++);
+        Throws<IndexOutOfRangeException>(() => real[unsigned[1]] = 123);
+        Throws<IndexOutOfRangeException>(() => Replace(ref covariant[keys[2]]));
+        Throws<ArrayTypeMismatchException>(() => Replace(ref covariant[keys[1]]));
+        object[] exact = ["waiting"];
+        Replace(ref exact[keys[0]]);
+        Check((string)exact[0] == "changed" && words[2] == "ok");
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

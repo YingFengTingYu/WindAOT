@@ -8161,11 +8161,17 @@ inline int32_t dn2cpp_sz_operand(uintptr_t value)
 // dn2cpp_fail would end the process. [HotPath] opts the check out entirely
 // (MethodInfo.SkipBoundsChecks), which is unchanged: this is the throw taken
 // when the check is present and fires.
+template <bool Indirect = false>
 inline void dn2cpp_bounds_check(Dn2CppArray* arr, int32_t index)
 {
     if (arr == nullptr)
         dn2cpp_throw_null_reference();
-    if (index < 0 || index >= arr->length)
+    // A subscript just fetched from another array may have either sign.
+    // SZ lengths are nonnegative, so a single unsigned comparison catches
+    // both extremes. Keep signed guards for loop counters so the optimizer
+    // can reuse a preceding signed comparison against the same length.
+    if (Indirect ? static_cast<uint32_t>(index) >= static_cast<uint32_t>(arr->length)
+                 : index < 0 || index >= arr->length)
         dn2cpp_throw_index_out_of_range();
 }
 
@@ -8461,21 +8467,24 @@ inline T dn2cpp_rem_unsigned(T a, T b)
     return (T)(a % b);
 }
 
+template <bool Indirect = false>
 inline int32_t dn2cpp_ldelem_i4(Dn2CppArrayI4* arr, int32_t index)
 {
-    dn2cpp_bounds_check(arr, index);
+    dn2cpp_bounds_check<Indirect>(arr, index);
     return arr->data[index];
 }
 
+template <bool Indirect = false>
 inline void dn2cpp_stelem_i4(Dn2CppArrayI4* arr, int32_t index, int32_t value)
 {
-    dn2cpp_bounds_check(arr, index);
+    dn2cpp_bounds_check<Indirect>(arr, index);
     arr->data[index] = value;
 }
 
+template <bool Indirect = false>
 inline Dn2CppObject* dn2cpp_ldelem_ref(Dn2CppArrayRef* arr, int32_t index)
 {
-    dn2cpp_bounds_check(arr, index);
+    dn2cpp_bounds_check<Indirect>(arr, index);
     return arr->data[index];
 }
 
@@ -8510,9 +8519,10 @@ inline void dn2cpp_stelem_ref_unchecked(Dn2CppArrayRef* arr, int32_t index, Dn2C
     dn2cpp_gc_store_ref(&arr->data[index], value);
 }
 
+template <bool Indirect = false>
 inline void dn2cpp_stelem_ref(Dn2CppArrayRef* arr, int32_t index, Dn2CppObject* value)
 {
-    dn2cpp_bounds_check(arr, index);
+    dn2cpp_bounds_check<Indirect>(arr, index);
     dn2cpp_stelem_ref_unchecked(arr, index, value);
 }
 
@@ -8529,10 +8539,10 @@ inline void* dn2cpp_elem_addr_unchecked(Dn2CppArrayN* arr, int32_t index)
     return arr->data + static_cast<size_t>(index) * stride;
 }
 
-template <size_t Size>
+template <size_t Size, bool Indirect = false>
 inline void* dn2cpp_elem_addr(Dn2CppArrayN* arr, int32_t index)
 {
-    dn2cpp_bounds_check(arr, index);
+    dn2cpp_bounds_check<Indirect>(arr, index);
     return dn2cpp_elem_addr_unchecked<Size>(arr, index);
 }
 

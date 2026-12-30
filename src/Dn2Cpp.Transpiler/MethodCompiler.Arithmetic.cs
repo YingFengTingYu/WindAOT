@@ -1728,27 +1728,40 @@ internal sealed partial class MethodCompiler
     /// stable and side-effect-free.</summary>
     private bool SkipElementChecks(bool memberRef) => !memberRef && _method.SkipBoundsChecks;
 
+    private static string IndexMode(StackEntry idx) => idx.ArrayLoad ? "<true>" : "";
+
+    private void PushLoadedElement(StackKind kind, string type, string expression)
+    {
+        Push(kind, type, expression);
+        if (kind == StackKind.I4)
+            Top = Top with { ArrayLoad = true };
+    }
+
     private string LdelemI4(StackEntry arr, StackEntry idx, bool memberRef = false) => SkipElementChecks(memberRef)
         ? $"(({Cast(arr, "Dn2CppArrayI4*")})->data[{idx.Expr}])"
-        : $"dn2cpp_ldelem_i4(({Cast(arr, "Dn2CppArrayI4*")}), {idx.Expr})";
+        : $"dn2cpp_ldelem_i4{IndexMode(idx)}(({Cast(arr, "Dn2CppArrayI4*")}), {idx.Expr})";
 
     private string LdelemRef(StackEntry arr, StackEntry idx, bool memberRef = false) => SkipElementChecks(memberRef)
         ? $"(({Cast(arr, "Dn2CppArrayRef*")})->data[{idx.Expr}])"
-        : $"dn2cpp_ldelem_ref(({Cast(arr, "Dn2CppArrayRef*")}), {idx.Expr})";
+        : $"dn2cpp_ldelem_ref{IndexMode(idx)}(({Cast(arr, "Dn2CppArrayRef*")}), {idx.Expr})";
 
     private string StelemI4(StackEntry arr, StackEntry idx, string valExpr, bool memberRef = false) => SkipElementChecks(memberRef)
         ? $"({Cast(arr, "Dn2CppArrayI4*")})->data[{idx.Expr}] = {valExpr};"
-        : $"dn2cpp_stelem_i4(({Cast(arr, "Dn2CppArrayI4*")}), {idx.Expr}, {valExpr});";
+        : $"dn2cpp_stelem_i4{IndexMode(idx)}(({Cast(arr, "Dn2CppArrayI4*")}), {idx.Expr}, {valExpr});";
 
     private string StelemRef(StackEntry arr, StackEntry idx, string valExpr, bool memberRef = false) => SkipElementChecks(memberRef)
         ? $"dn2cpp_stelem_ref_unchecked(({Cast(arr, "Dn2CppArrayRef*")}), {idx.Expr}, {valExpr});"
-        : $"dn2cpp_stelem_ref(({Cast(arr, "Dn2CppArrayRef*")}), {idx.Expr}, {valExpr});";
+        : $"dn2cpp_stelem_ref{IndexMode(idx)}(({Cast(arr, "Dn2CppArrayRef*")}), {idx.Expr}, {valExpr});";
 
     // An array of value types is created with the size of the storage type, so the address of an
     // element needs no load of it.
-    private string ElemAddr(StackEntry arr, StackEntry idx, string storageType, bool memberRef = false) =>
-        $"dn2cpp_elem_addr{(SkipElementChecks(memberRef) ? "_unchecked" : "")}<sizeof({storageType})>("
+    private string ElemAddr(StackEntry arr, StackEntry idx, string storageType, bool memberRef = false)
+    {
+        bool skip = SkipElementChecks(memberRef);
+        string mode = !skip && idx.ArrayLoad ? ", true" : "";
+        return $"dn2cpp_elem_addr{(skip ? "_unchecked" : "")}<sizeof({storageType}){mode}>("
             + $"({Cast(arr, "Dn2CppArrayN*")}), {idx.Expr})";
+    }
 
     // Get/Set resolve Of even for erased reference slots. For N they also
     // use that spelling for the slot, including promoted narrow integers.
@@ -1763,7 +1776,7 @@ internal sealed partial class MethodCompiler
         switch (RepOf(element))
         {
             case ArrRep.I4:
-                Push(StackKind.I4, "int32_t", LdelemI4(arr, idx, memberRef));
+                PushLoadedElement(StackKind.I4, "int32_t", LdelemI4(arr, idx, memberRef));
                 break;
             case ArrRep.Ref:
             {
@@ -1782,7 +1795,7 @@ internal sealed partial class MethodCompiler
             {
                 var (ct, st) = ArrayValueTypes(element, memberType);
                 string addr = ElemAddr(arr, idx, SizeofStorageType(element), memberRef);
-                Push(CppTypes.KindOf(element), ct,
+                PushLoadedElement(CppTypes.KindOf(element), ct,
                     st == ct ? $"*({ct}*){addr}" : $"({ct})(*({st}*){addr})");
                 break;
             }
@@ -1861,7 +1874,7 @@ internal sealed partial class MethodCompiler
             arr = arr with { Expr = receiver, CppType = "Dn2CppArrayRef*" };
             // ldelema checks bounds before type; the Address method reverses them.
             if (!addressCall && !_method.SkipBoundsChecks)
-                Emit($"dn2cpp_bounds_check({receiver}, {idx.Expr});");
+                Emit($"dn2cpp_bounds_check{IndexMode(idx)}({receiver}, {idx.Expr});");
             if (!_readonlyAddress)
             {
                 // Promote loaded external identity without changing the slot's ABI.
@@ -1870,7 +1883,7 @@ internal sealed partial class MethodCompiler
                 Emit($"dn2cpp_sz_require_address_element({receiver}, {expectedElement});");
             }
             if (addressCall && !_method.SkipBoundsChecks)
-                Emit($"dn2cpp_bounds_check({receiver}, {idx.Expr});");
+                Emit($"dn2cpp_bounds_check{IndexMode(idx)}({receiver}, {idx.Expr});");
         }
         string ct = CppTypes.Of(element);
         // The N-path address points at the packed slot, so its type is the storage
@@ -1889,7 +1902,7 @@ internal sealed partial class MethodCompiler
         string ptrType = RepOf(element) == ArrRep.N ? st + "*" : ct + "*";
         // The N path checks inside dn2cpp_elem_addr; Ref was checked above.
         if (RepOf(element) == ArrRep.I4 && !_method.SkipBoundsChecks)
-            Emit($"dn2cpp_bounds_check((Dn2CppArray*)({arr.Expr}), {idx.Expr});");
+            Emit($"dn2cpp_bounds_check{IndexMode(idx)}((Dn2CppArray*)({arr.Expr}), {idx.Expr});");
         Push(StackKind.Ptr, ptrType, addr);
         Top = Top with { StaticType = TypeDesc.MakeByRef(element), DirectStorage = st };
     }
@@ -1898,9 +1911,8 @@ internal sealed partial class MethodCompiler
     {
         var idx = PopArrayOperand(_method.SkipBoundsChecks);
         var arr = Pop();
-        if (!_method.SkipBoundsChecks)
-            Emit($"dn2cpp_bounds_check((Dn2CppArray*)({arr.Expr}), {idx.Expr});");
-        Push(kind, stackType, $"({stackType})(*({memType}*){ElemAddr(arr, idx, memType)})");
+        // ElemAddr performs the checked access, including the null check.
+        PushLoadedElement(kind, stackType, $"({stackType})(*({memType}*){ElemAddr(arr, idx, memType)})");
     }
 
     private void EmitStelemPrim(string memType)

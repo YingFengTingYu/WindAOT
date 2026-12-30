@@ -55,6 +55,10 @@ internal sealed record StackEntry(string Expr, StackKind Kind, string CppType, T
     // Interior references, offset arithmetic and control-flow joins have no bound.
     public string? WholeSlotStorage { get; init; }
 
+    // Selects between equivalent checked subscript forms. This carries
+    // no range proof and cannot suppress an exception.
+    public bool ArrayLoad { get; init; }
+
     // The IL F kind is shared; a join may store a known binary32 value in the common double slot.
     public bool IsSinglePrecision => Kind == StackKind.R8 && (CppType == "float" || SpilledSingle);
     public bool IsNativeWidth => Kind == StackKind.Ptr || CppType is "intptr_t" or "uintptr_t";
@@ -3737,7 +3741,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             {
                 var idx = PopArrayOperand(_method.SkipBoundsChecks);
                 var arr = Pop();
-                Push(StackKind.I4, "int32_t", LdelemI4(arr, idx));
+                PushLoadedElement(StackKind.I4, "int32_t", LdelemI4(arr, idx));
                 break;
             }
             case ILOpCode.Stelem_i4:

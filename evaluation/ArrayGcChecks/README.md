@@ -18,7 +18,7 @@ foreach ($mode in '0','1') {
 }
 ```
 
-Require all 84 checks, 65,536 links and 4,096 separately stored references in
+Require all 91 checks, 65,536 links and 4,096 separately stored references in
 both modes. Check stderr for the actual collector and mode. The allocating
 thread terminates before the pressure phase. Only live heap paths should
 retain its list and entries. Requested bytes depend on pointer size and
