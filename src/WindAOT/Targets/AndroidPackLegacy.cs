@@ -62,7 +62,9 @@ internal sealed partial class AndroidRuntimePack
         using var doc = JsonDocument.Parse(Capture(Path.Combine(framework, LegacyManifest)),
             new JsonDocumentOptions { AllowDuplicateProperties = false });
         var m = doc.RootElement;
-        if (m.GetProperty("schemaVersion").GetInt32() != 1 || m.GetProperty("version").GetString() != "11.0.1" ||
+        int schema = m.GetProperty("schemaVersion").GetInt32();
+        if (schema is not (1 or 2) || (schema == 2 && !m.GetProperty("numericsDelaySigned").GetBoolean()) ||
+            m.GetProperty("version").GetString() != "11.0.1" ||
             m.GetProperty("targetOS").GetString() != "android" || m.GetProperty("abi").GetString() != profile.Abi ||
             m.GetProperty("runtimeIdentifier").GetString() != Rid || m.GetProperty("pointerBits").GetInt32() != bits ||
             m.GetProperty("byteOrder").GetString() != "little" || m.GetProperty("architectureCode").GetInt32() != code ||
@@ -70,6 +72,8 @@ internal sealed partial class AndroidRuntimePack
             m.GetProperty("runtimeCommit").GetString() != RuntimeRevision ||
             m.GetProperty("vmrCommit").GetString() != VmrRevision || !m.GetProperty("coreLibDelaySigned").GetBoolean())
             throw new InvalidDataException($"Expected the audited Android {profile.Abi} pack for {isa}.");
+        const string numerics = "System.Runtime.Numerics";
+        byte[]? numbers = null;
         using var common = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         foreach (var asset in m.GetProperty("files").EnumerateObject().OrderBy(x => x.Name, StringComparer.Ordinal))
         {
@@ -84,32 +88,44 @@ internal sealed partial class AndroidRuntimePack
                 throw new InvalidDataException($"Duplicate or changed assembly '{file}'.");
             if (file == CoreLib)
             {
-                CheckPrivateCoreLib(bytes, code, bits, name, isa, fp, profile.Abi);
+                CheckPrivateAssembly(bytes, code, bits, name, isa, fp, profile.Abi, coreHash: null);
+                continue;
+            }
+            if (schema == 2 && file == numerics + ".dll")
+            {
+                numbers = bytes;
                 continue;
             }
             common.AppendData(Encoding.UTF8.GetBytes(file + "\0"));
             common.AppendData(Convert.FromHexString(_hashes[path]));
         }
-        if (!_assemblies.ContainsKey("System.Private.CoreLib") || _assemblies.Count != 179 ||
+        if (!_assemblies.ContainsKey("System.Private.CoreLib") || (numbers != null) != (schema == 2) ||
+            _assemblies.Count != (schema == 2 ? 180 : 179) ||
             Directory.GetFileSystemEntries(framework).Length != _assemblies.Count + 1 ||
             Convert.ToHexString(common.GetHashAndReset()) != CommonIL)
             throw new InvalidDataException("Expected the verified .NET 11 Android common IL subset and a matching CoreLib.");
+        if (numbers != null)
+            CheckPrivateAssembly(numbers, code, bits, name, isa, fp, profile.Abi, _hashes[CoreLibPath]);
     }
 
-    private void CheckPrivateCoreLib(byte[] bytes, int code, int bits, string name, string isa, string fp, string abi)
+    private void CheckPrivateAssembly(byte[] bytes, int code, int bits, string name, string isa, string fp,
+        string abi, string? coreHash)
     {
+        bool core = coreHash == null;
+        string assembly = core ? "System.Private.CoreLib" : "System.Runtime.Numerics";
+        ulong token = core ? 0x7cec85d7bea7798eUL : 0xb03f5f7f11d50a3aUL;
         using var pe = new PEReader(ImmutableCollectionsMarshal.AsImmutableArray(bytes));
         if (!pe.HasMetadata || pe.PEHeaders.CoffHeader.Machine != Machine.I386 ||
             pe.PEHeaders.CorHeader is not { } cor || cor.Flags != CorFlags.ILOnly ||
             cor.ManagedNativeHeaderDirectory.Size != 0 || cor.StrongNameSignatureDirectory.Size <= 0)
-            throw new BadImageFormatException("Expected an IL-only, delay-signed Android Mono CoreLib.");
+            throw new BadImageFormatException($"Expected an IL-only, delay-signed Android Mono {assembly}.");
         var md = pe.GetMetadataReader();
         var def = md.GetAssemblyDefinition();
-        if (!md.StringComparer.Equals(def.Name, "System.Private.CoreLib") || !def.Culture.IsNil ||
-            (def.Flags & AssemblyFlags.PublicKey) == 0 || TargetFrameworkAssets.PublicKeyToken(md, def) != 0x7cec85d7bea7798eUL ||
+        if (!md.StringComparer.Equals(def.Name, assembly) || !def.Culture.IsNil ||
+            (def.Flags & AssemblyFlags.PublicKey) == 0 || TargetFrameworkAssets.PublicKeyToken(md, def) != token ||
             def.Version.ToString() != "11.0.0.0" || TargetFrameworkAssets.FileVersion(md, def) != "11.0.1.0" ||
-            TargetFrameworkAssets.RuntimePackVersion(md) != Version)
-            throw new BadImageFormatException($"Expected experimental CoreLib version {Version}.");
+            (core && TargetFrameworkAssets.RuntimePackVersion(md) != Version))
+            throw new BadImageFormatException($"Unexpected {assembly} identity for {Version}.");
         var expected = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["WindAOT.Experimental"] = "true", ["WindAOT.RuntimeIdentifier"] = Rid, ["WindAOT.AndroidABI"] = abi,
@@ -118,22 +134,26 @@ internal sealed partial class AndroidRuntimePack
             ["WindAOT.ArchitectureCode"] = code.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["WindAOT.RuntimeCommit"] = RuntimeRevision, ["WindAOT.VmrCommit"] = VmrRevision
         };
+        if (coreHash != null)
+        {
+            expected.Add("WindAOT.CoreLibSHA256", coreHash.ToLowerInvariant());
+            if (md.AssemblyReferences.Count != 1 ||
+                !TargetFrameworkAssets.IsCoreLibReference(md, md.AssemblyReferences.Single()))
+                throw new BadImageFormatException($"Unexpected dependencies for {assembly}.");
+        }
         foreach (var handle in def.GetCustomAttributes())
         {
             var attribute = md.GetCustomAttribute(handle);
-            if (attribute.Constructor.Kind != HandleKind.MethodDefinition) continue;
-            var owner = md.GetTypeDefinition(md.GetMethodDefinition((MethodDefinitionHandle)attribute.Constructor).GetDeclaringType());
-            if (!md.StringComparer.Equals(owner.Namespace, "System.Reflection") ||
-                !md.StringComparer.Equals(owner.Name, "AssemblyMetadataAttribute")) continue;
+            if (!TargetFrameworkAssets.IsReflectionAttribute(md, attribute, "AssemblyMetadataAttribute")) continue;
             var value = md.GetBlobReader(attribute.Value);
             if (value.ReadUInt16() != 1 || value.ReadSerializedString() is not { } key)
-                throw new BadImageFormatException("Malformed CoreLib assembly metadata.");
+                throw new BadImageFormatException($"Malformed {assembly} metadata.");
             if (!key.StartsWith("WindAOT.", StringComparison.Ordinal)) continue;
             if (!expected.Remove(key, out string? required) || value.ReadSerializedString() != required ||
                 value.RemainingBytes != 2 || value.ReadUInt16() != 0)
-                throw new BadImageFormatException($"CoreLib metadata mismatch for {key}.");
+                throw new BadImageFormatException($"{assembly} metadata mismatch for {key}.");
         }
-        if (expected.Count != 0) throw new BadImageFormatException("Missing experimental CoreLib metadata.");
-        AndroidPackMetadata.CheckCoreLib(pe, md, code, bits / 8, mono: true);
+        if (expected.Count != 0) throw new BadImageFormatException($"Missing experimental {assembly} metadata.");
+        if (core) AndroidPackMetadata.CheckCoreLib(pe, md, code, bits / 8, mono: true);
     }
 }

@@ -1,4 +1,4 @@
-"""Run the AndroidRuntime shared object from a Legacy Release APK under Bionic/QEMU."""
+"""Run a probe shared object from a Legacy Release APK under Bionic/QEMU."""
 import argparse
 import json
 import os
@@ -54,7 +54,7 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def extract(project, root, abi, api, ptr, il_hash, apk_hash):
+def extract(project, root, abi, api, ptr, il_hash, apk_hash, probe):
     manifest = project / "windaot.json"
     target = project / "native" / abi / "windaot.json"
     export, native = read(manifest), read(target)
@@ -67,13 +67,13 @@ def extract(project, root, abi, api, ptr, il_hash, apk_hash):
     require(rows[0]["targetProfile"] == profile and profile["runtimeIdentifier"] == rid
             and int(profile["minOS"]) == api and profile["pointerBits"] == 8 * ptr
             and profile["byteOrder"] == "little" and profile["experimental"], "Unexpected target profile")
-    require(export["app"] == native["app"] == "AndroidRuntime" and not export.get("library")
+    require(export["app"] == native["app"] == probe and not export.get("library")
             and export["platform"] == native["platform"] == "android" and native["invariantGlobalization"]
             and export["ndkVersion"] == native["ndkVersion"] == NDK and native["standard"] == "c++11"
-            and native["runtimePack"]["rid"] == rid, "Expected a Legacy AndroidRuntime Invariant app")
+            and native["runtimePack"]["rid"] == rid, f"Expected a Legacy {probe} Invariant app")
     require(re.fullmatch("[0-9a-f]{64}", il_hash) and il_hash == export["inputSha256"].lower()
-            and [a["Sha256"].lower() for a in native["assemblies"] if a["Name"] == "AndroidRuntime"] == [il_hash],
-            "AndroidRuntime input SHA-256 mismatch")
+            and [a["Sha256"].lower() for a in native["assemblies"] if a["Name"] == probe] == [il_hash],
+            f"{probe} input SHA-256 mismatch")
     apk = project / "build/outputs/apk/release/app-release-unsigned.apk"
     before = digest(apk)
     require(not apk_hash or before == apk_hash.lower(), "APK SHA-256 mismatch")
@@ -102,7 +102,7 @@ def extract(project, root, abi, api, ptr, il_hash, apk_hash):
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf.stdout)
     require("INTERP" not in elf.stdout and set(needed) <= {"libdl.so", "libc.so", "libm.so"} and
             re.search(r"FUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+windaot_main\b", elf.stdout), "Unexpected exports or dependencies")
-    return dict(abi=abi, api=api, profile=profile, entry=entry, sha256=sha, needed=needed, elf=check.strip(),
+    return dict(abi=abi, api=api, probe=probe, profile=profile, entry=entry, sha256=sha, needed=needed, elf=check.strip(),
                 readelfDiagnostics=elf.stderr.splitlines(), arguments=export.get("arguments", []),
                 exportSha256=digest(manifest), targetSha256=digest(target), apkSha256=before, inputSha256=il_hash)
 
@@ -127,7 +127,7 @@ def run(args):
     out.mkdir(parents=True)
     with TemporaryDirectory(dir=out) as temp:
         root = Path(temp)
-        report = extract(args.project, root, abi, api, ptr, il_hash, args.apk_sha256)
+        report = extract(args.project, root, abi, api, ptr, il_hash, args.apk_sha256, args.probe)
         files = {LIB: report["sha256"]}
         for name in (linker, libs + "/libc.so", libs + "/libm.so", launcher):
             src = args.launchers / abi / "launch" if name == launcher else args.sysroots / abi / name
@@ -161,6 +161,8 @@ def run(args):
                       environment=env, allowMissingTzdata=args.allow_missing_tzdata, runs={})
         expected = (f"target={abi} process={TARGETS[abi][2]} rid={report['profile']['runtimeIdentifier']} width={ptr}\n"
                     f"AndroidRuntime PASS {abi} {TEXT}\n").encode()
+        if args.probe == "IntegerProbe":
+            expected = f"{ptr}\ninteger-ok\n".encode()
         cases = ["run1", "run2", "run3", "missing"]
         if args.trace:
             cases.append("trace")
@@ -214,9 +216,10 @@ if __name__ == "__main__":
     for name in ("project", "launchers", "sysroots", "out"):
         runner.add_argument("--" + name, required=True, type=Path)
     runner.add_argument("--abi", required=True, choices=ABIS)
+    runner.add_argument("--probe", choices=("AndroidRuntime", "IntegerProbe"), default="AndroidRuntime")
     inputs = runner.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("--input", type=Path, help="Original AndroidRuntime.dll")
-    inputs.add_argument("--input-sha256", help="Pinned AndroidRuntime.dll SHA-256")
+    inputs.add_argument("--input", type=Path, help="Original managed probe DLL")
+    inputs.add_argument("--input-sha256", help="Pinned managed probe DLL SHA-256")
     runner.add_argument("--apk-sha256", help="Optional independent APK pin")
     runner.add_argument("--trace", action="store_true", help="Add a run tracing opens of APK library, libc and libm")
     runner.add_argument("--no-vfp", action="store_true", help="Add an arm926,vfp=off run")

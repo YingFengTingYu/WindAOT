@@ -51,11 +51,36 @@ Pass the collection to the [Legacy exporter](../../../docs/ANDROID.md) with
 can also use its own `<abi>/framework` directory. Each normal Android ABI in
 the same project resolves its own installed Mono implementation.
 
+## Optional System.Runtime.Numerics
+
+Build the [Numerics candidates](../Numerics/README.md) against the collection
+above. Keep that first collection as the build input. Use a new directory
+for a schema 2 pack. Run these commands from the repository root.
+
+```powershell
+$opts = @('--dotnet-root', $env:DOTNET_ROOT,
+          '--input', "$env:WIND_QA_DIR/corelib", '--out', "$env:WIND_QA_DIR/packs-v2",
+          '--numerics', "$env:WIND_QA_DIR/numerics")
+python -B evaluation/AndroidHistorical/Pack/pack.py build @opts
+if ($LASTEXITCODE) { throw 'Assembly failed' }
+python -B evaluation/AndroidHistorical/Pack/pack.py verify @opts
+if ($LASTEXITCODE) { throw 'Recheck failed' }
+dotnet run --project evaluation/AndroidRuntimePack -c Release -- "$env:WIND_QA_DIR/packs-v2" --numerics
+```
+
+The packer compares the candidate again with the Mono control and resolves
+its references against the selected CoreLib. The compiler checks its public
+identity, source and ABI annotations, delay-signing flag and embedded CoreLib
+hash. It also checks the SHA-256 of every manifest entry. Use local, trusted
+builds and keep the audit results. Delay signing does not authenticate a file.
+
 ## Files and contract
 
 * `<out>/<abi>/framework` is the implementation directory. Keep the adjacent
-  license and notices. Its only entries are 179 DLLs and `windaot-pack.json`.
-* The UTF-8 JSON manifest uses integer `schemaVersion` 1, `version` 11.0.1,
+  license and notices. It contains `windaot-pack.json` and 179 DLLs for schema 1.
+  Schema 2 adds the ABI-specific Numerics DLL, for a total of 180 DLLs, and
+  sets `numericsDelaySigned` to true.
+* The UTF-8 JSON manifest uses integer `schemaVersion` 1 or 2, `version` 11.0.1,
   `targetOS` android and `byteOrder` little. `runtimeIdentifier` is
   `windaot-experimental-android-<abi>`. `files` maps exact DLL basenames to
   lowercase SHA-256 of unmodified file bytes, including the delay-signed
@@ -88,10 +113,14 @@ copied. The script reruns the [CoreLib audit](../CoreLib/CoreLibTools.cs)
 for each source-built candidate.
 
 System.Runtime.InteropServices.JavaScript has different metadata.
-System.Runtime.Numerics differs in metadata, method bodies and field data.
-Both are excluded. System.Data.Common, System.Formats.Asn1, System.Numerics,
-System.Security.Cryptography and netstandard still reference
-System.Runtime.Numerics. Other unresolved references
+System.Runtime.Numerics differs in metadata, method bodies and the section
+tail hashed above. A separate comparison of individual field initializers
+found identical bytes. Neither DLL is in the common subset.
+System.Data.Common, System.Formats.Asn1, System.Numerics,
+System.Security.Cryptography and netstandard reference System.Runtime.Numerics.
+Schema 2 supplies the source-built Numerics implementation. JavaScript remains
+excluded. The comparison report describes the common subset before any
+private implementations are added. Other unresolved references
 include optional assemblies also absent from the original four packs.
 An AssemblyRef alone does not establish a reachable call. Resolve reachable
 dependencies against verified target inputs and report gaps without falling

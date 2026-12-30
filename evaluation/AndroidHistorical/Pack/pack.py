@@ -12,11 +12,14 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "CoreLib"))
 from build import INPUTS, NAME, REV, TARGETS, VMR, sha
+sys.path.insert(0, str(HERE.parent / "Numerics"))
+import numerics
 
 VERSION = "11.0.1"
 CORE = NAME + ".dll"
 MANIFEST = "windaot-pack.json"
-EXCLUDED = ["System.Runtime.InteropServices.JavaScript.dll", "System.Runtime.Numerics.dll"]
+NUMERICS = numerics.NAME + ".dll"
+EXCLUDED = ["System.Runtime.InteropServices.JavaScript.dll", NUMERICS]
 # SHA-256 over (UTF-8 file name + NUL + raw SHA-256) in ordinal file name order.
 # Each control includes all 180 lib DLLs and the native directory's managed CoreLib.
 CONTROLS = {
@@ -52,7 +55,7 @@ def tools(host, source, tmp):
         raise ValueError("Expected Mono.Cecil from Microsoft.NET.ILLink.Tasks 11.0.1")
     compiler = host / "sdk/11.0.101/Roslyn/bincore/csc.dll"
     refs = sorted((host / "packs/Microsoft.NETCore.App.Ref" / VERSION / "ref/net11.0").glob("*.dll"))
-    for src in (HERE / "Inspect.cs", HERE.parent / "CoreLib/CoreLibTools.cs"):
+    for src in (HERE / "Inspect.cs", HERE.parent / "CoreLib/CoreLibTools.cs", HERE.parent / "Numerics/NumericsTools.cs"):
         rsp = tmp / "compile.rsp"
         rsp.write_text("".join(f'-r:"{dll}"\n' for dll in [*refs, cecil]), encoding="utf-8")
         run(compiler, "-nologo", "-noconfig", "-nostdlib", "-parallel-", "-nullable:enable",
@@ -136,6 +139,30 @@ def manifest(source, abi, common, run, tmp):
                 controls=CONTROLS, excluded=EXCLUDED, files={**common, CORE: row["sha256"]})
 
 
+def include_numerics(expected, source, candidate, packs, run):
+    abi = expected["abi"]
+    core = source / abi / CORE
+    digest = expected["files"][CORE]
+    lock = read(candidate / "numerics.json")
+    row, = (r for r in lock["targets"] if r["abi"] == abi)
+    dll = candidate / abi / NUMERICS
+    audit = candidate / abi / "audit.json"
+    if (lock["runtime"] != REV or lock["vmr"] != VMR or lock["delaySigned"] is not True or
+            lock["sources"] != numerics.INPUTS or lock["controls"] != numerics.CONTROLS or
+            row["core"] != digest or row["sha256"] != sha(dll) or row["audit"] != sha(audit) or
+            any(row[k] != v for k, v in expected.items() if k not in ("files", "commonSource", "controls", "excluded"))):
+        raise ValueError(f"Numerics build or CoreLib mismatch for {abi}")
+    control = packs / "Microsoft.NETCore.App.Runtime.Mono.android-x86" / VERSION / "runtimes/android-x86/lib/net11.0" / NUMERICS
+    # This is the only control with the MONO conversion path. Verify the
+    # candidate against it again, including references to the selected CoreLib.
+    if (sha(control) != numerics.CONTROLS["android-x86"] or
+            json.loads(run("NumericsTools.dll", "audit", control, core, dll, digest)) != read(audit)):
+        raise ValueError(f"Numerics audit mismatch for {abi}")
+    expected.update(schemaVersion=2, numericsDelaySigned=True, excluded=[n for n in EXCLUDED if n != NUMERICS])
+    expected["files"][NUMERICS] = row["sha256"]
+    return dll
+
+
 def verify(folder, expected):
     mismatch = {p.name for p in folder.iterdir()} ^ {*expected["files"], MANIFEST}
     if mismatch:
@@ -151,7 +178,8 @@ def verify(folder, expected):
 def process(args):
     host, source, out = (p.resolve() for p in (args.dotnet_root, args.input, args.out))
     packs = (args.packs or host / "packs").resolve()
-    if any(out.is_relative_to(p) for p in (host, source, packs, HERE)):
+    candidate = args.numerics.resolve() if args.numerics else None
+    if any(out.is_relative_to(p) for p in (host, source, packs, HERE, candidate) if p):
         raise ValueError("Use an output directory outside all inputs")
     building = args.action == "build"
     if building and out.exists():
@@ -170,12 +198,16 @@ def process(args):
             raise ValueError("Comparison report differs from the current controls")
         for abi in args.abi:
             expected = manifest(source, abi, common, run, tmp)
+            if candidate:
+                dll = include_numerics(expected, source, candidate, packs, run)
             folder = result / abi / "framework"
             if building:
                 folder.mkdir(parents=True)
                 for name in common:
                     shutil.copyfile(donor / name, folder / name)
                 shutil.copyfile(source / abi / CORE, folder / CORE)
+                if candidate:
+                    shutil.copyfile(dll, folder / NUMERICS)
                 (folder / MANIFEST).write_bytes(encode(expected))
             for notice in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"):
                 copy = folder.parent / notice
@@ -199,6 +231,7 @@ if __name__ == "__main__":
     parser.add_argument("action", choices=("build", "verify"))
     paths(parser)
     parser.add_argument("--packs", type=Path, help="Mono workload pack root (default DOTNET_ROOT/packs)")
+    parser.add_argument("--numerics", type=Path, help="Add re-audited private Numerics outputs (schema 2)")
     parser.add_argument("--abi", nargs="+", choices=TARGETS, default=list(TARGETS))
     try:
         process(parser.parse_args())

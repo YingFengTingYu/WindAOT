@@ -176,6 +176,16 @@ internal static class TargetFrameworkAssets
         return expected != 0 && identity.Culture.IsNil && PublicKeyToken(reader, identity) == expected;
     }
 
+    internal static bool IsCoreLibReference(MetadataReader reader, AssemblyReferenceHandle handle)
+    {
+        var reference = reader.GetAssemblyReference(handle);
+        if (!reader.StringComparer.Equals(reference.Name, "System.Private.CoreLib") || !reference.Culture.IsNil ||
+            (reference.Flags & AssemblyFlags.PublicKey) != 0) return false;
+        var token = reader.GetBlobReader(reference.PublicKeyOrToken);
+        return token.Length == sizeof(ulong) &&
+            System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(token.ReadUInt64()) == CoreLibKey;
+    }
+
     internal static ulong PublicKeyToken(MetadataReader reader, AssemblyDefinition definition)
     {
         byte[] key = reader.GetBlobBytes(definition.PublicKey);
@@ -244,30 +254,34 @@ internal static class TargetFrameworkAssets
     internal static string? FileVersion(MetadataReader reader, AssemblyDefinition assembly) =>
         ReadVersionAttribute(reader, assembly, "AssemblyFileVersionAttribute");
 
+    internal static bool IsReflectionAttribute(MetadataReader reader, CustomAttribute attribute, string attributeName)
+    {
+        EntityHandle owner = attribute.Constructor.Kind switch
+        {
+            HandleKind.MethodDefinition => reader.GetMethodDefinition(
+                (MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
+            HandleKind.MemberReference => reader.GetMemberReference(
+                (MemberReferenceHandle)attribute.Constructor).Parent,
+            _ => default,
+        };
+        var (ns, name) = owner.Kind switch
+        {
+            HandleKind.TypeDefinition => (reader.GetTypeDefinition((TypeDefinitionHandle)owner).Namespace,
+                reader.GetTypeDefinition((TypeDefinitionHandle)owner).Name),
+            HandleKind.TypeReference => (reader.GetTypeReference((TypeReferenceHandle)owner).Namespace,
+                reader.GetTypeReference((TypeReferenceHandle)owner).Name),
+            _ => default,
+        };
+        return reader.StringComparer.Equals(ns, "System.Reflection") && reader.StringComparer.Equals(name, attributeName);
+    }
+
     private static string? ReadVersionAttribute(MetadataReader reader, AssemblyDefinition assembly, string attributeName)
     {
         string? version = null;
         foreach (var handle in assembly.GetCustomAttributes())
         {
             var attribute = reader.GetCustomAttribute(handle);
-            EntityHandle owner = attribute.Constructor.Kind switch
-            {
-                HandleKind.MethodDefinition => reader.GetMethodDefinition(
-                    (MethodDefinitionHandle)attribute.Constructor).GetDeclaringType(),
-                HandleKind.MemberReference => reader.GetMemberReference(
-                    (MemberReferenceHandle)attribute.Constructor).Parent,
-                _ => default,
-            };
-            var (ns, name) = owner.Kind switch
-            {
-                HandleKind.TypeDefinition => (reader.GetTypeDefinition((TypeDefinitionHandle)owner).Namespace,
-                    reader.GetTypeDefinition((TypeDefinitionHandle)owner).Name),
-                HandleKind.TypeReference => (reader.GetTypeReference((TypeReferenceHandle)owner).Namespace,
-                    reader.GetTypeReference((TypeReferenceHandle)owner).Name),
-                _ => default,
-            };
-            if (!reader.StringComparer.Equals(ns, "System.Reflection")
-                || !reader.StringComparer.Equals(name, attributeName)) continue;
+            if (!IsReflectionAttribute(reader, attribute, attributeName)) continue;
             var value = reader.GetBlobReader(attribute.Value);
             if (version is not null || value.RemainingBytes < 5 || value.ReadUInt16() != 1) return null;
             version = value.ReadSerializedString();

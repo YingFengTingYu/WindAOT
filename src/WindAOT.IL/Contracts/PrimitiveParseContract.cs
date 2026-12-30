@@ -216,8 +216,12 @@ internal static class PrimitiveParseContract
             || !reader.StringComparer.Equals(ctor.Name, ".ctor")) return false;
         var type = reader.GetTypeReference((TypeReferenceHandle)ctor.Parent);
         var signature = reader.GetBlobReader(ctor.Signature);
-        return type.ResolutionScope.Kind == HandleKind.AssemblyReference && !type.ResolutionScope.IsNil
-            && reader.StringComparer.Equals(reader.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope).Name, "System.Runtime")
+        if (type.ResolutionScope.Kind != HandleKind.AssemblyReference || type.ResolutionScope.IsNil) return false;
+        var scope = (AssemblyReferenceHandle)type.ResolutionScope;
+        // Libraries built against the implementation can reference FormatException
+        // directly. Reference-pack builds use the System.Runtime forwarder.
+        return (reader.StringComparer.Equals(reader.GetAssemblyReference(scope).Name, "System.Runtime")
+                || TargetFrameworkAssets.IsCoreLibReference(reader, scope))
             && reader.StringComparer.Equals(type.Namespace, "System") && reader.StringComparer.Equals(type.Name, "FormatException")
             && signature.RemainingBytes == 4 && signature.ReadByte() == 0x20 && signature.ReadByte() == 1
             && signature.ReadByte() == (byte)SignatureTypeCode.Void && signature.ReadByte() == (byte)SignatureTypeCode.String;

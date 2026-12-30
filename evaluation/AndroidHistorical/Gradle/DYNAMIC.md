@@ -86,6 +86,11 @@ empty stdout. The optional trace also requires successful guest opens of the
 library, libc, libm and any provided tzdata. See `report.json` and each run's
 raw stdout and stderr. Host readelf diagnostics are recorded separately.
 
+Use `--probe IntegerProbe` with the [Numerics test](../Numerics/README.md)
+and its original DLL instead of AndroidRuntime. This additional mode
+checks the printed native pointer size and `integer-ok`. It uses the same
+launcher, ELF checks and negative control.
+
 An API 16 MIPS32 binary on API 17 Bionic leaves API 16 execution unverified.
 The VFP-disabled ARM run covers only paths reached by this test. It does not
 establish VFP-free exception handling throughout the runtime.

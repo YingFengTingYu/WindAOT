@@ -54,9 +54,6 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
         var pending = new Queue<ImageInfo>();
         void Add(ImageInfo item)
         {
-            if (profile.Experimental && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
-                    item.Name.Equals("System.Runtime.InteropServices.JavaScript", StringComparison.OrdinalIgnoreCase)))
-                throw new InvalidDataException($"'{item.Name}' is not verified for {profile.Abi} and cannot be supplied from the host.");
             if (pack != null && pack.Assemblies.TryGetValue(item.Name, out string? asset))
             {
                 if (item == main || !string.Equals(item.File, asset, OperatingSystem.IsWindows()
@@ -65,6 +62,9 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
                 // The driver adds target framework files on demand.
                 return;
             }
+            if (profile.Experimental && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
+                    item.Name.Equals("System.Runtime.InteropServices.JavaScript", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidDataException($"'{item.Name}' is not verified for {profile.Abi} and cannot be supplied from the host.");
             if (images.TryGetValue(item.Name, out var previous))
             {
                 if (item.Sha256 != previous.Sha256)

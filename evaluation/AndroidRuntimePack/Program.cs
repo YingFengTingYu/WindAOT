@@ -132,7 +132,9 @@ finally
 // Exercise the same pack resolution used by --check and project generation.
 if (args.Length != 0)
 {
-    Require(args.Length == 1, "Use a single historical Android pack collection.");
+    Require(args.Length == 1 || (args.Length == 2 && args[1] == "--numerics"),
+        "Use a historical Android pack collection and optionally --numerics for schema 2.");
+    bool numbers = args.Length == 2;
     var root = Path.GetFullPath(args[0]);
     foreach (string abi in new[] { "armeabi-v7a", "arm64-v8a", "x86", "x86_64", "armeabi", "mips", "mips64" })
     {
@@ -142,8 +144,8 @@ if (args.Length != 0)
             pack.NativeLibraries.Count == 0 && pack.GlobalizationLibrary.Length == 0, "Legacy target " + abi);
         if (profile.Experimental)
         {
-            Require(profile.RuntimeIdentifier == null && pack.Assemblies.Count == 179 &&
-                    !pack.Assemblies.ContainsKey("System.Runtime.Numerics") &&
+            Require(profile.RuntimeIdentifier == null && pack.Assemblies.Count == (numbers ? 180 : 179) &&
+                    pack.Assemblies.ContainsKey("System.Runtime.Numerics") == numbers &&
                     !pack.Assemblies.ContainsKey("System.Runtime.InteropServices.JavaScript"),
                 "Unexpected common framework for " + abi);
             Reject(() => AndroidRuntimePack.ResolveLegacy(profile, null), "--runtime-pack");
@@ -173,11 +175,18 @@ if (args.Length != 0)
         File.Copy(Path.Combine(armDir, "windaot-pack.json"), manifest, true);
         // A plausible hash and an I386 IL-only PE are insufficient. Try a
         // different 32-bit target, and a different common DLL under a valid name.
-        foreach (var (file, wrong, diagnostic) in new[]
+        var mismatches = new List<(string, string, string)>
         {
             ("System.Private.CoreLib.dll", Path.Combine(mipsDir, "System.Private.CoreLib.dll"), "CoreLib"),
             ("System.Runtime.dll", Path.Combine(armDir, "System.Console.dll"), "common IL")
-        })
+        };
+        const string numericFile = "System.Runtime.Numerics.dll";
+        if (numbers)
+        {
+            mismatches.Add((numericFile, Path.Combine(mipsDir, numericFile), "Numerics"));
+            mismatches.Add((numericFile, x86.Assemblies["System.Runtime.Numerics"], "Numerics"));
+        }
+        foreach (var (file, wrong, diagnostic) in mismatches)
         {
             string dest = Path.Combine(test, file);
             string Digest(string p) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(p)));
@@ -189,8 +198,18 @@ if (args.Length != 0)
             File.Copy(Path.Combine(armDir, "windaot-pack.json"), manifest, true);
             original.Verify();
         }
-        File.Copy(x86.Assemblies["System.Runtime.Numerics"], Path.Combine(test, "System.Runtime.Numerics.dll"));
-        RejectPack("common IL");
+        if (numbers)
+        {
+            File.WriteAllText(manifest, json.Replace("\"numericsDelaySigned\": true", "\"numericsDelaySigned\": false"));
+            RejectPack("audited");
+            File.WriteAllText(manifest, json.Replace("\"schemaVersion\": 2", "\"schemaVersion\": 1"));
+            RejectPack("common IL");
+        }
+        else
+        {
+            File.Copy(x86.Assemblies["System.Runtime.Numerics"], Path.Combine(test, numericFile));
+            RejectPack("common IL");
+        }
         Console.WriteLine("Legacy pack checks passed");
     }
     finally
