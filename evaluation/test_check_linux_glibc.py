@@ -90,13 +90,14 @@ class GlibcTests(unittest.TestCase):
         self.image.write_bytes(data)
 
     def test_arm_cpu_and_calling_convention(self):
-        for name, flags, arch in (("arm32", 0x5000400, "v7"), ("armv6", 0x5000200, "v6")):
+        for name, flags, arch in (("arm32", 0x5000400, "v7"), ("armv6", 0x5000200, "v6"),
+                                  ("armv5", 0x5000200, "v5TE"), ("armv5", 0x5000200, "v5TEJ")):
             with self.subTest(name=name):
                 self.header(name, flags)
                 self.result.stdout = INFO + f"Attribute Section: aeabi\n  Tag_CPU_arch: {arch}\n"
                 self.assertEqual(check.inspect_elf(self.image)["target"], name)
                 self.header(name, flags ^ 0x600)
-                with self.assertRaisesRegex(RuntimeError, "ARMv6"):
+                with self.assertRaisesRegex(RuntimeError, "ARMv5TE/ARMv6"):
                     check.inspect_elf(self.image)
         self.header("armv6", 0x5000200)
         self.result.stdout = INFO

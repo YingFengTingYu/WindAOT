@@ -86,7 +86,7 @@ elseif(cpu MATCHES "^mips32(le)?$" AND NOT WINDAOT_CPU STREQUAL "auto")
         message(FATAL_ERROR "Expected the Linux MIPS O32 ABI.")
     endif()
 endif()
-if(NOT WINDAOT_READELF AND (WINDAOT_PLATFORM STREQUAL "android" OR WINDAOT_CPU STREQUAL "armv6" OR NOT "${WINDAOT_MIN_OS}" STREQUAL ""))
+if(NOT WINDAOT_READELF AND (WINDAOT_PLATFORM STREQUAL "android" OR WINDAOT_CPU MATCHES "^armv[56]$" OR NOT "${WINDAOT_MIN_OS}" STREQUAL ""))
     message(FATAL_ERROR "Specify GNU readelf or llvm-readelf in CMAKE_READELF for deployment checks.")
 endif()
 set(ENV{LC_ALL} C)
@@ -94,7 +94,7 @@ set(ENV{LC_ALL} C)
 # Use AEABI attributes and the calling convention to disambiguate them.
 # Explicit Linux arm32 is ARMv7 or newer. Check in both directions when
 # readelf is available, even for a build without a glibc version ceiling.
-if(cpu STREQUAL "arm32" AND (WINDAOT_PLATFORM STREQUAL "android" OR WINDAOT_CPU STREQUAL "armv6"
+if(cpu STREQUAL "arm32" AND (WINDAOT_PLATFORM STREQUAL "android" OR WINDAOT_CPU MATCHES "^armv[56]$"
                              OR (WINDAOT_CPU STREQUAL "arm32" AND WINDAOT_READELF)))
     execute_process(COMMAND "${WINDAOT_READELF}" -W -A "${image}"
         OUTPUT_VARIABLE attributes ERROR_VARIABLE error RESULT_VARIABLE status)
@@ -104,7 +104,15 @@ if(cpu STREQUAL "arm32" AND (WINDAOT_PLATFORM STREQUAL "android" OR WINDAOT_CPU 
     # GNU prints one line per tag. LLVM prints TagName and Description separately.
     if(attributes MATCHES "(Tag_CPU_arch:[ \t]*|TagName: CPU_arch[ \t\r\n]+Description: ARM )(v[0-9A-Za-z.-]+)")
         set(arm_arch "${CMAKE_MATCH_2}")
-        if(WINDAOT_CPU STREQUAL "armv6")
+        if(WINDAOT_CPU STREQUAL "armv5" AND WINDAOT_PLATFORM STREQUAL "linux")
+            string(SUBSTRING "${header}" 78 2 eabi)
+            string(SUBSTRING "${header}" 74 2 flags)
+            math(EXPR float_abi "0x${flags} & 6")
+            if(NOT eabi STREQUAL "05" OR NOT arm_arch MATCHES "^v5TEJ?$" OR NOT float_abi EQUAL 2)
+                message(FATAL_ERROR "Expected ARMv5TE soft-float EABI, got ${arm_arch} and flag byte 0x${flags}.")
+            endif()
+            set(cpu armv5)
+        elseif(WINDAOT_CPU STREQUAL "armv6")
             string(SUBSTRING "${header}" 78 2 eabi)
             string(SUBSTRING "${header}" 74 2 flags)
             math(EXPR float_abi "0x${flags} & 6")
@@ -122,7 +130,7 @@ if(cpu STREQUAL "arm32" AND (WINDAOT_PLATFORM STREQUAL "android" OR WINDAOT_CPU 
         elseif(NOT arm_arch STREQUAL "v7")
             message(FATAL_ERROR "Unexpected Android ARM CPU attribute: ${arm_arch}.")
         endif()
-    elseif(LEGACY OR WINDAOT_CPU STREQUAL "armv6")
+    elseif(LEGACY OR WINDAOT_CPU MATCHES "^armv[56]$")
         message(FATAL_ERROR "Missing ARM CPU attribute for ${WINDAOT_CPU}.")
     endif()
 endif()

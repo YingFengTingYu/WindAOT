@@ -55,7 +55,10 @@
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_X64
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "x64"
 #elif defined(_M_ARM) || defined(__arm__)
-#if (defined(__ARM_ARCH) && __ARM_ARCH == 6) || (defined(_M_ARM) && _M_ARM == 6)
+#if defined(__linux__) && !defined(__ANDROID__) && defined(__ARM_ARCH) && __ARM_ARCH == 5
+#define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARM
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "armv5"
+#elif (defined(__ARM_ARCH) && __ARM_ARCH == 6) || (defined(_M_ARM) && _M_ARM == 6)
 #define DN2CPP_PROCESS_ARCHITECTURE_ID DN2CPP_ARCH_ARMV6
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "armv6"
 #else

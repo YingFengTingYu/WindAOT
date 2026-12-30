@@ -26,7 +26,7 @@ internal sealed class TargetProfile
     internal bool UsesPrivateAndroidPack => System == TargetSystem.Android &&
         Cpu is TargetCpu.Armv5 or TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.RiscV64;
     internal bool Experimental => UsesPrivateAndroidPack || Cpu is
-        TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
+        TargetCpu.Armv5 or TargetCpu.Armv6 or TargetCpu.RiscV32 or TargetCpu.RiscV64 or TargetCpu.Ppc32 or TargetCpu.Mips32
         or TargetCpu.Mips32le or TargetCpu.S390x or TargetCpu.LoongArch64 or TargetCpu.Sparc64;
     internal string Platform => System switch
     {
@@ -106,6 +106,7 @@ internal sealed class TargetProfile
             "arm32" when !windows => (TargetCpu.Arm32, "aapcs32", "arm"),
             "ppc64" when !windows => (TargetCpu.Ppc64, "ppc64", "powerpc64"),
             "ppc64le" when !windows => (TargetCpu.Ppc64le, "ppc64le", "powerpc64le"),
+            "armv5" when !windows => (TargetCpu.Armv5, "aapcs32-soft", "armv5te"),
             "armv6" when !windows => (TargetCpu.Armv6, "aapcs32-soft", "armv6"),
             "riscv32" when !windows => (TargetCpu.RiscV32, "ilp32d", "riscv32"),
             "riscv64" when !windows => (TargetCpu.RiscV64, "lp64d", "riscv64"),

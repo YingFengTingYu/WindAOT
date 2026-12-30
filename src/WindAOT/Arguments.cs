@@ -62,7 +62,7 @@ internal sealed class Arguments
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
-                                         Experimental Linux targets include armv6, riscv32, riscv64, ppc32,
+                                         Experimental Linux targets include armv5, armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, s390x, loongarch64 and sparc64.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
