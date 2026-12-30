@@ -133,6 +133,27 @@ class StageTests(unittest.TestCase):
                     self.rejected("Missing SDK file " + name)
             self.package(platform)
 
+    def test_android_host_dependencies_and_platform_parity(self):
+        sdk = {key: b"data" for key in (*package_check.DEPLOYMENT_FILES, package_check.ARGUMENTS,
+                                       *package_check.ACTIVITY_FILES, *package_check.ENTRY_FILES)}
+        # Existing exports placed the whole JNI bridge in the .cpp template.
+        for platform in ("windows", "linux"):
+            self.package(platform, changes=sdk)
+        release.stage(self.win, self.lin, self.area / "previous")
+
+        sdk[package_check.ANDROID_HOST] = b'#include "AndroidHost.h"'
+        sdk["templates/AndroidHost.h"] = b"declarations"
+        for platform in ("windows", "linux"):
+            for name in ("templates/AndroidHost.h", "templates/window/AndroidWindow.cpp",
+                         "templates/activity/ActivityBridge.java", package_check.ARGUMENTS):
+                with self.subTest(platform=platform, missing=name):
+                    self.package(platform, changes={key: value for key, value in sdk.items() if key != name})
+                    self.rejected("Missing SDK file " + name)
+            self.package(platform, changes=sdk)
+            if platform == "windows":
+                self.rejected("template inventories differ")
+        release.stage(self.win, self.lin, self.out)
+
     def test_linux_installation_requires_notices_even_for_managed_tool(self):
         package = self.area / "sdk"
         for name in (*package_check.SDK_FILES, "windaot.dll"):

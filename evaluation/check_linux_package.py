@@ -25,9 +25,10 @@ SDK_FILES = (
 )
 FRAMEWORK_FILES = (CORELIB, "framework/System.Runtime.dll",
                    "framework/LICENSE.TXT", "framework/THIRD-PARTY-NOTICES.TXT")
+ANDROID_HOST = "templates/AndroidHost.cpp"
 DEPLOYMENT_FILES = (
     "templates/Deployment.cmake", "templates/CheckElf.cmake", "templates/CheckWindows.cmake",
-    "templates/AndroidHost.cpp", "templates/build-android.md", "templates/android/BUILD.md",
+    ANDROID_HOST, "templates/build-android.md", "templates/android/BUILD.md",
     "templates/android/CMakeLists.txt", "templates/android/settings.gradle",
     "templates/android/build.gradle", "templates/android/gradle.properties",
     "templates/android/gradle/wrapper/gradle-wrapper.properties", "templates/android/app/build.gradle",
@@ -36,6 +37,11 @@ DEPLOYMENT_FILES = (
     "templates/android/app/src/main/res/layout/activity_main.xml",
     "templates/android/app/src/main/res/values/strings.xml",
 )
+ARGUMENTS = "templates/android/app/src/main/res/raw/windaot_arguments.json"
+ACTIVITY_FILES = ("templates/activity/Activity.java", "templates/activity/ActivityBridge.java",
+                  "templates/activity/AndroidHost.cpp", "templates/activity/windaot_activity.h")
+ENTRY_FILES = ("templates/entry-console.md", "templates/entry-window.md", "templates/entry-activity.md",
+               "templates/window/AndroidWindow.cpp", "templates/window/WindowActivity.java")
 
 
 def require(ok, reason):
@@ -48,12 +54,18 @@ def digest(file):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_sdk(actual, native):
+def check_sdk(actual, native, android_host):
     # A matching manifest alone cannot detect a file omitted during packaging.
     empty = hashlib.sha256(b"").hexdigest()
     # Older desktop-only archives have no deployment scripts. Once present,
     # the complete host templates must travel with the command line tool.
-    deployment = DEPLOYMENT_FILES if any(k in actual for k in DEPLOYMENT_FILES) else ()
+    # Each Android capability depends on all groups shipped before it.
+    deployment = ()
+    required = b'"AndroidHost.h"' in android_host
+    for group in (("templates/AndroidHost.h",), ENTRY_FILES, ACTIVITY_FILES, (ARGUMENTS,), DEPLOYMENT_FILES):
+        if required or any(k in actual for k in group):
+            deployment += group
+            required = True
     for name in SDK_FILES + deployment + (FRAMEWORK_FILES if native else ()):
         require(name in actual, f"Missing SDK file {name}")
         require(actual[name] != empty, f"Empty SDK file {name}")
@@ -70,7 +82,8 @@ def verify(path, *, sdk=False):
               if f.is_file() and f != manifest}
     require(actual == expected, f"Incomplete or modified tree at {path}")
     if sdk:
-        check_sdk(actual, "windaot.dll" not in actual)
+        host = (path / ANDROID_HOST).read_bytes() if ANDROID_HOST in actual else b""
+        check_sdk(actual, "windaot.dll" not in actual, host)
     return digest(manifest)
 
 

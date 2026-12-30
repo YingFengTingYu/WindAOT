@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 import zipfile
 
-from check_linux_package import CORELIB, check_sdk, digest, require
+from check_linux_package import ANDROID_HOST, CORELIB, check_sdk, digest, require
 
 
 NOT_FILE = stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT
@@ -83,6 +83,7 @@ def verify(path, info, seeds, compilers):
     launcher = "windaot.exe" if windows else "windaot"
     paths, actual = {}, {}
     manifest = version = None
+    android_host = b""
     for name, stream in entries(path, windows):
         check_path(name, paths)
         if name == "SHA256SUMS":
@@ -91,6 +92,9 @@ def verify(path, info, seeds, compilers):
         if name == "version.txt":
             version = stream.read()
             checksum = hashlib.sha256(version).hexdigest()
+        elif name == ANDROID_HOST:
+            android_host = stream.read()
+            checksum = hashlib.sha256(android_host).hexdigest()
         else:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
             if name == launcher:
@@ -106,10 +110,11 @@ def verify(path, info, seeds, compilers):
     require(version == (info["version"] + "\n").encode(), f"Wrong version.txt in {path.name}")
     require(actual.get(launcher) == info["compilerSha256"], f"Wrong self-built launcher in {path.name}")
     require(actual.get(CORELIB) == info["coreLibSha256"], f"Wrong CoreLib in {path.name}")
-    check_sdk(actual, native=True)
+    check_sdk(actual, native=True, android_host=android_host)
     # A list retains duplicate manifest lines, unlike a dictionary or set.
     expected = sorted(f"{checksum}  {name}".encode() for name, checksum in actual.items())
     require(manifest and sorted(manifest) == expected, f"Incomplete or modified SHA256SUMS in {path.name}")
+    return {name for name in actual if name.startswith("templates/")}
 
 
 def stage(windows, linux, out):
@@ -129,11 +134,14 @@ def stage(windows, linux, out):
     # execute package contents.
     with tempfile.TemporaryDirectory(dir=out.parent) as area:
         sums = []
+        templates = None
         for source, info, suffix in ((linux[0], lin, "linux-x64-selfhost.tar.gz"),
                                      (windows[0], win, "win-x64-selfhost.zip")):
             target = Path(area) / f"{prefix}-{suffix}"
             shutil.copyfile(source, target)
-            verify(target, info, seeds, compilers)
+            inventory = verify(target, info, seeds, compilers)
+            require(templates is None or templates == inventory, "SDK template inventories differ between platforms")
+            templates = inventory
             checksum = digest(target)
             require(checksum == digest(source), f"Archive changed during staging: {source}")
             sums.append(f"{checksum}  {target.name}\n")
