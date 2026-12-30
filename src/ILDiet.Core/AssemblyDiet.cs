@@ -78,6 +78,7 @@ internal sealed partial class AssemblyDiet : IDisposable
         ValidateRoots();
         ConfigureBackendPolicy();
         InitializeBudget();
+        InitializeTypeMappings();
         if (_request.CopyAll || !_cutsValidated)
         {
             _fallback = _request.CopyAll ? "hot-update" : "generic-cut";
@@ -113,6 +114,7 @@ internal sealed partial class AssemblyDiet : IDisposable
                 mixedMode.Remove(assembly);
                 assembly.Copy = true;
             }
+        FinishTypeMappings();
         if (mixedMode.Count != 0) throw UnsupportedMixedMode(mixedMode[0]);
         _originalPreservationText = EffectivePreservation();
         var plan = BuildPlan();
@@ -454,12 +456,13 @@ internal sealed partial class AssemblyDiet : IDisposable
             bool traversedCopy = assembly.Copy && assembly.Assembly.MainModule.AssemblyReferences.Any(r => stripped.Contains(r.Name));
             if (assembly.Copy && !traversedCopy)
             {
-                if (!PreservationReader.IsFrameworkAssemblyName(assembly.Assembly.Name.Name))
+                if (!PreservationReader.IsFrameworkAssemblyName(assembly.Assembly.Name.Name)
+                    || _maps?.ExportAssemblies.Contains(assembly.Assembly.Name.Name) == true)
                     foreach (var type in AllTypes(assembly.Assembly.MainModule.Types))
                     {
                         if (type.Name == "<Module>") MarkType(type);
                         foreach (var method in type.Methods)
-                            if (HasAttribute(method, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"))
+                            if (IsUnmanagedEntryPointSeed(method))
                                 MarkMethod(method);
                     }
                 continue;
@@ -475,9 +478,10 @@ internal sealed partial class AssemblyDiet : IDisposable
                     if (traversedCopy
                         || ((assembly.Index == 0 && !_suppressDefaultSeeds.Contains(type) || type.Name == "<Module>")
                             && IsRuntimeStaticCtor(method))
-                        || HasAttribute(method, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute")
+                        || IsUnmanagedEntryPointSeed(method)
                         || HasAttribute(method, "Dn2Cpp.Runtime.NativeImplementationAttribute")
                         || assembly.Index == 0 && app.EntryPoint is null && PublicType(type)
+                            && (_maps is null || !HasAttribute(method, "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"))
                             && !_suppressDefaultSeeds.Contains(type) && (method.IsPublic || IsRuntimeCtor(method)))
                         MarkMethod(method);
             }
@@ -717,6 +721,15 @@ internal sealed partial class AssemblyDiet : IDisposable
     private void MarkAttribute(CustomAttribute attribute, ICustomAttributeProvider provider, bool signatureOnly)
     {
         if (UsesSelectedAttributeRetention(attribute, provider)) return;
+        // Generated map targets may be self-attributed. A passive type listing
+        // must not turn every such marker into an executed proxy constructor.
+        if (_maps is not null && provider is TypeDefinition owner && _maps.Targets.Contains(owner)
+            && Resolve(attribute.AttributeType) == owner && !_runtimeTypes.Contains(owner))
+        {
+            AttributeRowFor(provider, attribute).RetentionRequested = true;
+            KeepSelectedAttributeMetadata(attribute);
+            return;
+        }
         if (DeferFrameworkAttribute(attribute, provider)) return;
         MarkMethod(attribute.Constructor);
         try

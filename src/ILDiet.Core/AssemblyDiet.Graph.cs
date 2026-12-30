@@ -310,6 +310,7 @@ internal sealed partial class AssemblyDiet
             pending |= ApplySelectedAttributeSites();
             pending |= ApplyAttributeIdentities();
             pending |= ApplyMediumTypes();
+            pending |= ApplyTypeMappings();
             pending |= _modelPending.Count != 0 || _attributeInventoryPending.Count != 0 || _attributeMetadataPending.Count != 0 || _copiedLayoutsPending.Count != 0
                 || _attributeIdentityPending.Count != 0;
             if (!pending) break;
@@ -741,6 +742,7 @@ internal sealed partial class AssemblyDiet
                         break;
                     }
                     if (dep.Op == Code.Newobj) NoteAttributeAllocation(target.DeclaringType);
+                    if (dep.Op == Code.Call) NoteTypeMapRequest(target);
                     if (!_registryFactories.ContainsKey(dep.Instruction)) MarkMethod(target);
                     NoteDelegateInvokeCapability(target);
                     NoteImplicitDispatchOperation(target, body, dep.Instruction.Offset);
@@ -750,8 +752,18 @@ internal sealed partial class AssemblyDiet
                 case FieldReference field: MarkField(field); break;
                 case TypeReference type:
                     NoteMediumType(type);
-                    if (dep.Op == Code.Newarr) NoteArrayElement(type);
-                    if (dep.Op == Code.Box) QueueDemand(type, Demand.Boxed);
+                    if (dep.Op == Code.Newarr)
+                    {
+                        NoteArrayElement(type);
+                        if (_maps is not null) NoteTypeMapAllocation(new ArrayType(type));
+                    }
+                    if (dep.Op == Code.Box)
+                    {
+                        QueueDemand(type, Demand.Boxed);
+                        if (_maps is not null && Resolve(type)?.IsValueType == true) NoteTypeMapAllocation(type);
+                    }
+                    if (dep.Op is Code.Ldtoken or Code.Isinst or Code.Castclass or Code.Newarr or Code.Unbox or Code.Unbox_Any)
+                        NoteTypeMapUse(type);
                     // A named ref struct token exposes metadata, not an instance's
                     // virtual bodies. Direct and constrained operands remain executable.
                     if (dep.Op == Code.Ldtoken && IsNamedByRefLikeToken(type)) NotePreservedReference(type);

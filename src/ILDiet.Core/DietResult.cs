@@ -23,10 +23,17 @@ public sealed class DietResult
     public IReadOnlyDictionary<string, long> Counters { get; }
     public IReadOnlyList<DietDiagnostic> Diagnostics { get; }
     public string ManifestText { get; }
+    public string? TypeMapEntryAssembly { get; }
+
+    /// <summary>Reads selected maps with final output tokens. Dispose the returned catalog after use.</summary>
+    public TypeMappingCatalog OpenTypeMappings() =>
+        TypeMappingCatalog.ReadFiles(Input, Assemblies.Skip(1).Select(a => a.Path),
+            TypeMapEntryAssembly ?? throw new InvalidOperationException("No type map entry assembly requested."));
 
     internal DietResult(IEnumerable<DietAssemblyResult> assemblies, string preservation, string generation,
         string contract, string fallback, bool cutsValidated, bool constructorRegistriesRewritten,
-        IEnumerable<KeyValuePair<string, long>> counters, IEnumerable<DietDiagnostic> diagnostics)
+        IEnumerable<KeyValuePair<string, long>> counters, IEnumerable<DietDiagnostic> diagnostics,
+        string? typeMapEntryAssembly)
     {
         Assemblies = Array.AsReadOnly(assemblies.ToArray());
         Preservation = preservation;
@@ -35,6 +42,7 @@ public sealed class DietResult
         Fallback = fallback;
         CutsValidated = cutsValidated;
         ConstructorRegistriesRewritten = constructorRegistriesRewritten;
+        TypeMapEntryAssembly = typeMapEntryAssembly;
         // The graph's enumeration order is part of the v2 manifest.
         Counters = new ReadOnlyDictionary<string, long>(new OrderedDictionary<string, long>(counters, StringComparer.Ordinal));
         Diagnostics = Array.AsReadOnly(diagnostics.OrderBy(item => item.Scope, StringComparer.Ordinal)

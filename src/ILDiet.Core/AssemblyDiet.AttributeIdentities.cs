@@ -84,6 +84,7 @@ internal sealed partial class AssemblyDiet
     {
         EnsureModelReference(reference);
         if (!_attributeAllocationReferences.Add(reference)) return;
+        NoteTypeMapAllocation(reference);
         Spend();
         if (reference is GenericParameter parameter)
         {

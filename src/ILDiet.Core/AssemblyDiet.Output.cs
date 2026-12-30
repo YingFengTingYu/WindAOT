@@ -134,7 +134,8 @@ internal sealed partial class AssemblyDiet
                 assembly.Copy ? "copied" : "rewritten", hashes[i], assembly.RegistryRewritten));
             var published = new DietResult(assemblies, Path.Combine(generationDirectory, "preservation.xml"),
                 generation, _request.Contract, _fallback, _cutsValidated, _constructorRegistriesRewritten,
-                GraphCounters(), _registryDiagnostics.Select(item => new DietDiagnostic("registry", item.Scope, item.Reason)));
+                GraphCounters(), _registryDiagnostics.Select(item => new DietDiagnostic("registry", item.Scope, item.Reason)),
+                _request.TypeMapEntryAssembly);
             pointerTemporary = pointer + "." + Guid.NewGuid().ToString("N") + ".tmp";
             WriteText(pointerTemporary, published.ManifestText);
             // Different spellings may name distinct files on a case-sensitive volume.

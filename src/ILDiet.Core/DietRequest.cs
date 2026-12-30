@@ -19,6 +19,13 @@ public sealed class DietRequest
     public StrippingLevel StrippingLevel { get; set; } = StrippingLevel.High;
     public long? WorkBudget { get; set; }
     public string? FrameworkAssets { get; set; }
+    /// <summary>Seed attribute traversal here and trim maps on demand. Null keeps the ordinary attribute policy.</summary>
+    public string? TypeMapEntryAssembly { get; set; }
+    /// <summary>
+    /// Additional assemblies exporting named UnmanagedCallersOnly methods. Selecting a type map entry or any
+    /// export assembly scopes exports to these names plus Input. Otherwise the legacy seed policy is unchanged.
+    /// </summary>
+    public List<string> UnmanagedEntryPointAssemblies { get; } = new();
 
     // Protocol v2 hashes the original spelling. Platform selection is case-insensitive.
     private string? _targetSpelling;
@@ -122,12 +129,14 @@ public sealed class DietRequest
             StrippingLevel = StrippingLevel,
             WorkBudget = WorkBudget,
             FrameworkAssets = FrameworkAssets,
+            TypeMapEntryAssembly = TypeMapEntryAssembly,
             TargetOS = _targetSpelling,
             InvariantGlobalization = InvariantGlobalization,
             PredefinedCulturesOnly = PredefinedCulturesOnly,
         };
         copy.ReflectionRoots.AddRange(ReflectionRoots);
         copy.References.AddRange(References);
+        copy.UnmanagedEntryPointAssemblies.AddRange(UnmanagedEntryPointAssemblies);
         copy.LinkXml.AddRange(LinkXml);
         copy.ProjectRoots.AddRange(ProjectRoots);
         copy.Features.AddRange(Features);
@@ -169,6 +178,8 @@ public sealed class DietRequest
         root.Attributes.Add("strippingLevel", StrippingLevel.OptionName());
         if (FrameworkAssets is { } assets) root.Attributes.Add("frameworkAssets", assets);
         if (_targetSpelling is { } target) root.Attributes.Add("targetOS", target);
+        if (TypeMapEntryAssembly is { } entry)
+            root.Attributes.Add("typeMapEntryAssembly", Required("ildiet", "typeMapEntryAssembly", entry));
         if (InvariantGlobalization is bool invariant)
             root.Attributes.Add("invariantGlobalization", invariant ? "true" : "false");
         if (PredefinedCulturesOnly is bool predefined)
@@ -182,6 +193,7 @@ public sealed class DietRequest
             root.Children.Add(node);
         }
         foreach (string item in Features) Entry("feature", ("name", item));
+        foreach (string name in UnmanagedEntryPointAssemblies) Entry("unmanagedEntryPointAssembly", ("name", name));
         foreach (var (name, value) in FeatureSwitches)
         {
             FeatureGuardMetadata.ValidateSwitch(name, value);
@@ -212,7 +224,7 @@ public sealed class DietRequest
     {
         var root = Dn2Cpp.LinkXml.Parse(path);
         Check(root, "ildiet", "version", "input", "output", "copyAll", "workBudget", "strippingLevel",
-            "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly");
+            "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly", "typeMapEntryAssembly");
         if (Required(root, "version") != "2")
             throw new NotSupportedException("unsupported ILDiet request version");
         bool? Flag(string name) => root.Attr(name) switch
@@ -231,6 +243,7 @@ public sealed class DietRequest
             StrippingLevel = ParseStrippingLevel(root.Attr("strippingLevel") ?? "high"),
             Contract = ILDietProtocol.ContractDigest(root),
             FrameworkAssets = root.Attr("frameworkAssets"),
+            TypeMapEntryAssembly = root.Attr("typeMapEntryAssembly"),
             TargetOS = root.Attr("targetOS"),
             InvariantGlobalization = invariant,
             PredefinedCulturesOnly = Flag("predefinedCulturesOnly"),
@@ -242,6 +255,10 @@ public sealed class DietRequest
             switch (child.Name)
             {
                 case "reference": Check(child, "reference", "path"); request.References.Add(Required(child, "path")); break;
+                case "unmanagedEntryPointAssembly":
+                    Check(child, "unmanagedEntryPointAssembly", "name");
+                    request.UnmanagedEntryPointAssemblies.Add(Required(child, "name"));
+                    break;
                 case "linkXml": Check(child, "linkXml", "path"); request.LinkXml.Add(Required(child, "path")); break;
                 case "projectRoot": Check(child, "projectRoot", "path"); request.ProjectRoots.Add(Required(child, "path")); break;
                 case "feature": Check(child, "feature", "name"); request.Features.Add(Required(child, "name")); break;

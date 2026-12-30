@@ -16,6 +16,13 @@ internal sealed partial class AssemblyDiet
     private void BindParameters(Mono.Collections.Generic.Collection<GenericParameter> parameters,
         Mono.Collections.Generic.Collection<TypeReference> arguments)
     {
+        if (_maps is not null && _observingOriginalModel == 0 && _passiveAttributeMetadataDepth == 0
+            && parameters.Count > 1 && parameters.Count == arguments.Count)
+        {
+            var owner = parameters[0].Owner;
+            if (!_maps.Bindings.TryGetValue(owner, out var bindings)) _maps.Bindings.Add(owner, bindings = new());
+            bindings.Add(arguments);
+        }
         for (int i = 0; i < parameters.Count && i < arguments.Count; i++) Bind(parameters[i], arguments[i]);
     }
 
@@ -44,6 +51,7 @@ internal sealed partial class AssemblyDiet
         try
         {
             if (_attributeAllocationParameters.Contains(node.Parameter)) NoteAttributeAllocation(argument);
+            if (_maps?.UsedParameters.Contains(node.Parameter) == true) NoteTypeMapUse(argument);
             ObserveArrayInitializerReference(argument);
             CopiedLayoutBindingChanged(node.Parameter);
             ReplayAttributeIdentityBinding(node.Parameter, argument);
@@ -1780,6 +1788,7 @@ internal sealed partial class AssemblyDiet
                     api.Kind != ReflectionOpKind.Construct && api.Name != ReflectionApi.Absent);
                 foreach (var reference in target.Types)
                 {
+                    if (executes && api.Kind == ReflectionOpKind.Construct) NoteTypeMapAllocation(reference);
                     if (IsSymbolic(reference) || api.Op == ReflectionOp.RuntimeTypeDefaultStructCtor)
                     {
                         var owner = api.Op == ReflectionOp.CreateDelegateNamed && MayNameConstructor(names)

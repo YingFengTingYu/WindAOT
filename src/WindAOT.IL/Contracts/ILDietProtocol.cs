@@ -33,7 +33,7 @@ internal static class ILDietProtocol
         foreach (var child in request.Children)
         {
             if (child.Name is not ("root" or "reflectionRoot" or "rewriteAssembly" or "skipAssembly" or "typeRoot"
-                or "methodRoot" or "conditionalMembers" or "suppressDefaultSeeds"
+                or "methodRoot" or "unmanagedEntryPointAssembly" or "conditionalMembers" or "suppressDefaultSeeds"
                 or "registrationAttribute" or "constructorRegistry" or "cut" or "feature" or "featureSwitch"))
                 continue;
             var clause = new StableHash();
@@ -53,6 +53,11 @@ internal static class ILDietProtocol
         {
             hash.AddText("targetOS");
             hash.AddText(target);
+        }
+        if (request.Attr("typeMapEntryAssembly") is { } mapEntry)
+        {
+            hash.AddText("typeMapEntryAssembly");
+            hash.AddText(mapEntry);
         }
         if (request.Attr("invariantGlobalization") is { } invariant)
         {
