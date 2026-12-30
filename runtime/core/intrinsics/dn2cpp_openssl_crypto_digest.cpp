@@ -46,6 +46,11 @@
 // Sha384=4, Sha512=5.
 
 #include "dn2cpp_hash_cores.h"
+#if defined(DN2CPP_CRYPTO_BACKEND_PORTABLE)
+#include <mbedtls/md.h>
+#include <new>
+#endif
+
 
 namespace
 {
@@ -62,6 +67,48 @@ inline int32_t handle_alg(void* md)
 {
     return md == nullptr ? PAL_Unknown : *static_cast<const int32_t*>(md);
 }
+
+#if defined(DN2CPP_CRYPTO_BACKEND_PORTABLE)
+// Preserve the BCL-facing stable algorithm selector IDs shared with the
+// existing HMAC subset. Only unkeyed EVP digest contexts use Mbed TLS;
+// HMAC retains its existing proven context and clone/reset implementation.
+const mbedtls_md_info_t* mbed_md(int32_t alg)
+{
+    switch (alg)
+    {
+        case PAL_Md5: return mbedtls_md_info_from_type(MBEDTLS_MD_MD5);
+        case PAL_Sha1: return mbedtls_md_info_from_type(MBEDTLS_MD_SHA1);
+        case PAL_Sha256: return mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+        case PAL_Sha384: return mbedtls_md_info_from_type(MBEDTLS_MD_SHA384);
+        case PAL_Sha512: return mbedtls_md_info_from_type(MBEDTLS_MD_SHA512);
+        default: return nullptr;
+    }
+}
+struct MbedDigest
+{
+    int32_t alg = PAL_Unknown;
+    mbedtls_md_context_t ctx;
+    MbedDigest() { mbedtls_md_init(&ctx); }
+    ~MbedDigest() { mbedtls_md_free(&ctx); }
+    MbedDigest(const MbedDigest&) = delete;
+    MbedDigest& operator=(const MbedDigest&) = delete;
+
+    bool reset(int32_t type)
+    {
+        auto info = mbed_md(type);
+        if (!info) return false;
+        if (alg != type)
+        {
+            mbedtls_md_free(&ctx);
+            mbedtls_md_init(&ctx);
+            alg = PAL_Unknown;
+            if (mbedtls_md_setup(&ctx, info, 0) != 0) return false;
+            alg = type;
+        }
+        return mbedtls_md_starts(&ctx) == 0;
+    }
+};
+#endif
 
 // OpenSSL HMAC context: the shared HmacCtx core plus the initial primed inner
 // state, so HmacReset can restore the keyed state without re-supplying the key
@@ -109,6 +156,66 @@ int32_t CryptoNative_GetMaxMdSize(void)
 
 // -- EVP digest context lifecycle --
 
+#if defined(DN2CPP_CRYPTO_BACKEND_PORTABLE)
+void* CryptoNative_EvpMdCtxCreate(void* type)
+{
+    auto* ctx = new (std::nothrow) MbedDigest;
+    if (!ctx || !ctx->reset(handle_alg(type))) { delete ctx; return nullptr; }
+    return ctx;
+}
+void CryptoNative_EvpMdCtxDestroy(void* ctx)
+{
+    delete static_cast<MbedDigest*>(ctx);
+}
+void* CryptoNative_EvpMdCtxCopyEx(void* ctx)
+{
+    auto* old = static_cast<MbedDigest*>(ctx);
+    if (!old) return nullptr;
+    auto* copy = new (std::nothrow) MbedDigest;
+    if (!copy || !copy->reset(old->alg) || mbedtls_md_clone(&copy->ctx, &old->ctx) != 0)
+    {
+        delete copy;
+        return nullptr;
+    }
+    return copy;
+}
+int32_t CryptoNative_EvpDigestReset(void* ctx, void* type)
+{
+    auto* d = static_cast<MbedDigest*>(ctx);
+    return d && d->reset(handle_alg(type)) ? 1 : 0;
+}
+int32_t CryptoNative_EvpDigestUpdate(void* ctx, uint8_t* data, int32_t cnt)
+{
+    if (!ctx || cnt < 0 || (cnt && !data)) return 0;
+    if (!cnt) return 1;
+    return mbedtls_md_update(&static_cast<MbedDigest*>(ctx)->ctx, data, static_cast<size_t>(cnt)) == 0 ? 1 : 0;
+}
+int32_t CryptoNative_EvpDigestFinalEx(void* ctx, uint8_t* md, uint32_t* s)
+{
+    auto* d = static_cast<MbedDigest*>(ctx);
+    if (!d || !md || !mbed_md(d->alg)) return 0;
+    if (mbedtls_md_finish(&d->ctx, md) != 0) return 0;
+    if (s) *s = mbedtls_md_get_size(mbed_md(d->alg));
+    return 1;
+}
+int32_t CryptoNative_EvpDigestCurrent(void* ctx, uint8_t* md, uint32_t* s)
+{
+    auto* copy = CryptoNative_EvpMdCtxCopyEx(ctx);
+    if (!copy) return 0;
+    int32_t ok = CryptoNative_EvpDigestFinalEx(copy, md, s);
+    CryptoNative_EvpMdCtxDestroy(copy);
+    return ok;
+}
+int32_t CryptoNative_EvpDigestOneShot(void* type, uint8_t* source, int32_t sourceSize,
+                                      uint8_t* md, uint32_t* mdSize)
+{
+    auto info = mbed_md(handle_alg(type));
+    if (!info || !md || !mdSize || sourceSize < 0 || (sourceSize && !source)) return 0;
+    if (mbedtls_md(info, source, static_cast<size_t>(sourceSize), md) != 0) return 0;
+    *mdSize = mbedtls_md_get_size(info);
+    return 1;
+}
+#else
 void* CryptoNative_EvpMdCtxCreate(void* type)
 {
     int32_t alg = handle_alg(type);
@@ -199,6 +306,8 @@ int32_t CryptoNative_EvpDigestOneShot(void* type, uint8_t* source, int32_t sourc
     *mdSize = (uint32_t)digest_size(alg);
     return 1;
 }
+
+#endif
 
 // -- HMAC --
 

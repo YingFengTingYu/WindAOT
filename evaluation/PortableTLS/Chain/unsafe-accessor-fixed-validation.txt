@@ -1,0 +1,47 @@
+Build:
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:34.44
+
+CoreCLR:
+PASS cross-assembly late-bound constructor and method
+PASS genuine framework Http constructor/getter/setter
+PASS valid three-certificate chain
+PASS valid DNS server identity
+PASS wrong trust root
+PASS missing intermediate
+PASS empty trust store
+PASS leaf not CA trust anchor
+PASS non-CA intermediate
+PASS expired certificate
+PASS modified signature
+PASS malformed DER
+PASS wrong DNS hostname
+PASS wrong server EKU
+12
+
+LateCaller export:
+dn2cpp: 63 assemblies, 11172 types, 2510 reachable methods -> /workspace/scratch/b2aa4140656f/unsafe-accessor-rebuild/qa/LateCaller-project/generated/generated.cpp (+7 split TUs, generated.h)
+C++11 AOT project: /workspace/scratch/b2aa4140656f/unsafe-accessor-rebuild/qa/LateCaller-project
+
+LateHttp export:
+dn2cpp: 62 assemblies, 11330 types, 2600 reachable methods -> /workspace/scratch/b2aa4140656f/unsafe-accessor-rebuild/qa/LateHttp-project/generated/generated.cpp (+7 split TUs, generated.h)
+C++11 AOT project: /workspace/scratch/b2aa4140656f/unsafe-accessor-rebuild/qa/LateHttp-project
+
+Missing assembly exit:
+1
+        1  Program::Create has an UnsafeAccessorType dependency absent from the selected assembly closure (LateTargets); supply the matching assembly with --reference [chain: Program.Main]
+
+Unmodified chain export:
+dn2cpp: 63 assemblies, 12692 types, 11715 reachable methods -> /workspace/scratch/b2aa4140656f/unsafe-accessor-rebuild/qa/chain-project/generated/generated.cpp (+23 split TUs, generated.h)
+C++11 AOT project: /workspace/scratch/b2aa4140656f/unsafe-accessor-rebuild/qa/chain-project
+
+Prior Accessors regression:
+dn2cpp --measure: 3049 compile-phase bodies attempted, 3049 compiled OK, 0 gaps total
+  dangling-symbol sweep: 2275 named symbols diffed, 0 dangling
+PASS static analysis
+
+Candidate scanner source hash:
+8f556b9bab2d313da00f1880c028b1e0b3a558a2

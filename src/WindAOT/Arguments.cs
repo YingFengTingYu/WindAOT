@@ -22,9 +22,11 @@ internal sealed class Arguments
     internal bool CompactConsole { get; private set; }
     internal bool CompactTypeof { get; private set; }
     private bool PortableHttp { get; set; }
+    internal string CryptoBackend { get; private set; } = "AUTO";
+
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
-    internal bool FrameworkHttp => !PortableHttp &&
+    internal bool FrameworkHttp => !PortableHttp && CryptoBackend is not ("PORTABLE" or "DISABLED") &&
         (Profile.System == TargetSystem.Windows ||
          Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
@@ -86,6 +88,8 @@ internal sealed class Arguments
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
+        --crypto-backend <mode>           Linux experimental: auto, openssl, portable, disabled.
+
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --closure                         Trace reachability and identities in the report or generated/closure.
         --jobs <n>                        Maximum parallel code generation jobs (default 2).
@@ -118,6 +122,7 @@ internal sealed class Arguments
         string? platform = null, architecture = null, abi = null, minimum = null;
         string? compile = null, target = null, id = null, ndk = null, activity = null, sdkPath = null;
         bool android = false;
+        bool cryptoSpecified = false;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
         {
@@ -137,6 +142,13 @@ internal sealed class Arguments
                 case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
                 case "--portable-http": result.PortableHttp = true; break;
+                case "--crypto-backend":
+                    if (cryptoSpecified) throw new ArgumentException("Duplicate --crypto-backend.");
+                    cryptoSpecified = true;
+                    result.CryptoBackend = Next().ToUpperInvariant();
+                    if (result.CryptoBackend is not ("AUTO" or "OPENSSL" or "PORTABLE" or "DISABLED"))
+                        throw new ArgumentException("Use --crypto-backend auto, openssl, portable or disabled.");
+                    break;
                 case "--feature":
                     string name = Next();
                     if (!bool.TryParse(Next(), out bool value))
@@ -360,6 +372,8 @@ internal sealed class Arguments
         if (!result.InvariantGlobalization && (result.Android?.UsesPrivatePacks ?? result.Profile.UsesPrivateAndroidPack))
             throw new NotSupportedException("Experimental Android riscv64 has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
+        if (result.CryptoBackend != "AUTO" && result.Profile.System != TargetSystem.Linux)
+            throw new ArgumentException("Explicit --crypto-backend is currently Linux only.");
         return result;
     }
 }

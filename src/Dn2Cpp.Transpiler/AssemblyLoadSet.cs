@@ -19,6 +19,7 @@ internal sealed class AssemblyLoadSet
         internal string Name = "";
         internal bool HasDefaultPrincipalAccessor;
         internal readonly List<string> References = new();
+        internal readonly HashSet<string> NamedAccessorReferences = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private readonly List<AssemblyReferences> _assemblies = new();
@@ -36,6 +37,8 @@ internal sealed class AssemblyLoadSet
             assembly.References.Add(reader.GetString(reader.GetAssemblyReference(handle).Name));
         if (assembly.HasDefaultPrincipalAccessor)
             assembly.References.Add(DefaultPrincipalContract.TargetAssembly);
+        assembly.NamedAccessorReferences.UnionWith(NamedAccessorDependencies.Read(reader));
+        assembly.References.AddRange(assembly.NamedAccessorReferences.OrderBy(name => name, StringComparer.Ordinal));
         Paths.Add(path);
         _assemblies.Add(assembly);
         if (assembly.Name == "System.Private.CoreLib" && CoreLibPath is null)
@@ -142,7 +145,8 @@ internal sealed class AssemblyLoadSet
                         throw new NotSupportedException("default principal dependency has an unexpected assembly identity");
                 }
                 var added = Add(path);
-                if (framework != null && !added.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                if ((framework != null || assembly.NamedAccessorReferences.Contains(name)) &&
+                    !added.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
                     throw new BadImageFormatException($"'{path}' defines '{added.Name}', expected '{name}'.");
                 loaded.Add(added.Name);
                 queue.Enqueue(added);

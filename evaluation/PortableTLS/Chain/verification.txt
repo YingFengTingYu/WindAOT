@@ -1,0 +1,34 @@
+Fresh vendored Mbed TLS C++11 build with strict warnings and 4 KiB frame limit; Linux x64.
+Stock .NET 11.0.1 reference and native experiment.
+PASS valid three-certificate chain
+PASS valid DNS server identity
+PASS wrong trust root
+PASS missing intermediate
+PASS empty trust store
+PASS leaf not CA trust anchor
+PASS non-CA intermediate
+PASS expired certificate
+PASS modified signature
+PASS malformed DER
+PASS wrong DNS hostname
+PASS wrong server EKU
+PASS required revocation unsupported
+13
+PASS valid three-certificate chain
+PASS valid DNS server identity
+PASS wrong trust root
+PASS missing intermediate
+PASS empty trust store
+PASS leaf not CA trust anchor
+PASS non-CA intermediate
+PASS expired certificate
+PASS modified signature
+PASS malformed DER
+PASS wrong DNS hostname
+PASS wrong server EKU
+12
+PASS native and stock CoreCLR shared cases match; required revocation remains unsupported.
+ELF direct dependencies:
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]

@@ -9370,12 +9370,38 @@ internal sealed partial class CppEmitter
                 ? Compilation.IsAndroidIcuLoader(m)
                     ? $"inline {ret} {alias}() {{ return dn2cpp_calendar_icu_available() ? 1 : 0; }}"
                     : EmitCalendarImport(pinv, alias, ret, ps)
-                : EmitPInvokeDecl(pinv, alias, ret, ps);
+                : _c.TargetsLinux && pinv.ModuleName == "libSystem.Security.Cryptography.Native.OpenSsl"
+                    && pinv.EntryPoint.StartsWith("CryptoNative_", StringComparison.Ordinal)
+                    && IsBareCIdentifier(pinv.EntryPoint)
+                    ? EmitCryptoProviderImport(pinv, alias, ret, ps)
+                    : EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             sb.AppendLine(kv.Value);
         sb.AppendLine();
+    }
+
+    // Choose at native-build time; a single IL export can exercise each provider.
+    // Direct symbols appear only in the appropriate preprocessor branch. The
+    // optional PAL is not an ELF DT_NEEDED dependency.
+    private static string EmitCryptoProviderImport(PInvokeInfo pinv, string alias, string ret, string[] parameters)
+    {
+        string signature = string.Join(", ", parameters.Select((p, i) => p + " arg" + i));
+        string args = string.Join(", ", parameters.Select((_, i) => "arg" + i));
+        string nativeTypes = string.Join(", ", parameters);
+        string openssl = pinv.EntryPoint == "CryptoNative_OpenSslAvailable" && parameters.Length == 0 && ret == "int32_t"
+            ? "return dn2cpp_crypto_openssl_available() ? 1 : 0;"
+            : $"return reinterpret_cast<{ret} (*)({nativeTypes})>(dn2cpp_crypto_openssl_resolve(\"{pinv.EntryPoint}\"))({args});";
+        string unsupported = pinv.EntryPoint == "CryptoNative_OpenSslAvailable" && parameters.Length == 0 && ret == "int32_t"
+            ? "return 0;"
+            : $"dn2cpp_throw_platform_not_supported(\"{pinv.EntryPoint} unavailable in the selected WindAOT crypto backend\");";
+        return "#if defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)\n"
+            + $"inline {ret} {alias}({signature}) {{ {openssl} }}\n"
+            + "#elif defined(DN2CPP_CRYPTO_BACKEND_DISABLED) || "
+            + $"(defined(DN2CPP_CRYPTO_BACKEND_PORTABLE) && !defined(DN2CPP_HAS_PORTABLE_{pinv.EntryPoint}))\n"
+            + $"inline {ret} {alias}({nativeTypes}) {{ {unsupported} }}\n"
+            + "#else\n" + EmitPInvokeDecl(pinv, alias, ret, parameters) + "\n#endif";
     }
 
     private static string EmitCalendarImport(PInvokeInfo pinv, string alias, string ret, string[] parameters)

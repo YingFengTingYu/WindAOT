@@ -1,0 +1,40 @@
+Linux x64: .NET 11.0.1 stock CoreCLR and WindAOT C++11 (same exact runtime sources).
+Managed tool build: 0 warnings, 0 errors.
+CoreCLR vs WindAOT positive results identical:
+PASS DER roundtrip
+PASS version
+PASS SHA1 thumbprint
+PASS serial number
+PASS subject
+PASS issuer DER
+PASS validity dates
+PASS no private key
+PASS extensions parsed
+PASS basic constraints
+PASS signature algorithm
+PASS RSA key algorithm
+PASS RSA parameters
+PASS RSA key size
+PASS certificate public key verification
+PASS certificate duplicate independent lifetime
+PASS PEM loader
+17
+Negative malformed DER: exit 134, unhandled expected CryptographicException
+Unhandled exception. System.Security.Cryptography.CryptographicException: ASN1 corrupted data.
+   at System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificatePal()
+   at System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate()
+   at Program.Main()
+Negative modified signature: exit 134, expected failed assertion; never accepted.
+Unhandled exception. System.Exception: certificate public key verification
+   at Program.Check()
+   at Program.Main()
+ELF dependencies:
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+Native regression:
+PublicKey: 24
+Ec: 48
+X509: 27

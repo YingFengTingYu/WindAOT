@@ -120,6 +120,23 @@ set(DN2CPP_APP_NAME       "app" CACHE STRING   "Name of the app target (and of t
 set(DN2CPP_APP_LINK_FLAGS ""    CACHE STRING   "Extra link flags for the app (e.g. -L<dir>)")
 set(DN2CPP_RUNTIME_EXPORT ""    CACHE FILEPATH "Prebuilt dn2cpp-targets.cmake to import the runtime from")
 set(DN2CPP_OPENSSL_PAL    ""    CACHE FILEPATH "Optional Linux target System.Security.Cryptography.Native.OpenSsl static archive")
+# Explicit alternative crypto policies are experimental Linux configurations.
+# AUTO preserves the original provider-selection behavior and build outputs.
+set(DN2CPP_CRYPTO_BACKEND "AUTO" CACHE STRING "Linux crypto provider: AUTO, OPENSSL, PORTABLE or DISABLED")
+set_property(CACHE DN2CPP_CRYPTO_BACKEND PROPERTY STRINGS AUTO OPENSSL PORTABLE DISABLED)
+string(TOUPPER "${DN2CPP_CRYPTO_BACKEND}" DN2CPP_CRYPTO_BACKEND)
+if(NOT DN2CPP_CRYPTO_BACKEND MATCHES "^(AUTO|OPENSSL|PORTABLE|DISABLED)$")
+    message(FATAL_ERROR "Unknown DN2CPP_CRYPTO_BACKEND: ${DN2CPP_CRYPTO_BACKEND}")
+endif()
+if(NOT DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO")
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "Explicit DN2CPP_CRYPTO_BACKEND is currently supported only on Linux.")
+    endif()
+    if(DN2CPP_OPENSSL_PAL)
+        message(FATAL_ERROR "Explicit crypto backend cannot be mixed with DN2CPP_OPENSSL_PAL (static AUTO provider).")
+    endif()
+endif()
+
 set(DN2CPP_NATIVEAOT_PAL_DIR "" CACHE PATH "Linux target NativeAOT runtimes/<rid>/native directory")
 option(DN2CPP_INVARIANT_GLOBALIZATION "Build without native culture services" OFF)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_APP_DIR AND EXISTS "${DN2CPP_APP_DIR}/linux-pal-imports.txt")
@@ -494,7 +511,7 @@ endif()
 set(_dn2cpp_explicit_runtime OFF)
 if(DN2CPP_RUNTIME_EXPORT)
     set(_dn2cpp_explicit_runtime ON)
-elseif(NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL
+elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO" AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL
        AND NOT DN2CPP_JAVA_MARSHAL AND NOT _dn2cpp_android_crypto)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
@@ -502,6 +519,13 @@ if(DN2CPP_RUNTIME_EXPORT)
     # Per-app configure: pull in dn2cpp::dn2cpp_runtime / _godot (with their
     # INTERFACE include dirs, compile defs and link deps) built once elsewhere.
     include("${DN2CPP_RUNTIME_EXPORT}")
+    get_property(_runtime_crypto_backend TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_CRYPTO_BACKEND)
+    if(NOT _runtime_crypto_backend)
+        set(_runtime_crypto_backend "AUTO")
+    endif()
+    if(NOT _runtime_crypto_backend STREQUAL DN2CPP_CRYPTO_BACKEND)
+        message(FATAL_ERROR "Imported runtime has a different DN2CPP_CRYPTO_BACKEND.")
+    endif()
     get_property(_runtime_pal TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_OPENSSL_PAL)
     if(NOT "${_runtime_pal}" STREQUAL "${DN2CPP_OPENSSL_PAL}")
         message(FATAL_ERROR "Imported runtime has a different DN2CPP_OPENSSL_PAL. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
@@ -751,8 +775,8 @@ else()
     # protocol, TLS from the vendored backend, and — the point of the "no external
     # dependency" design — nothing whatsoever linked in from the host.
     set(DN2CPP_CA_BUNDLE_SRC "")
-    if(DN2CPP_USE_CURL)
-        # ── Vendored Mbed TLS: curl's TLS backend ─────────────────────────────
+    if(DN2CPP_USE_CURL OR DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
+        # ── Vendored Mbed TLS: curl's TLS backend and optional crypto PAL ─────────────────────────────
         # One static library out of library/*.c — upstream's three-archive split
         # (mbedcrypto/mbedx509/mbedtls) is a strict dependency chain that all lands in
         # one binary here, so splitting buys nothing and a glob survives upstream moving
@@ -786,7 +810,8 @@ else()
         endif()
         target_include_directories(dn2cpp_mbedtls PUBLIC "${DN2CPP_ROOT}/third_party/mbedtls/include")
         list(APPEND _rt_export_targets dn2cpp_mbedtls)
-
+    endif()
+    if(DN2CPP_USE_CURL)
         # ── Handing that library to curl's find_package(MbedTLS MODULE REQUIRED) ──
         # curl's CMake/FindMbedTLS.cmake skips every search when the four input variables
         # are already defined, then defines the imported target CURL::mbedtls only
@@ -934,8 +959,16 @@ else()
         # the ones it disables: lib/protocol.c gates the https handler on USE_SSL alone.
         # So "HTTP only" and "TLS on" are orthogonal here, and both are wanted.
         set(HTTP_ONLY            ON  CACHE BOOL   "" FORCE)
-        set(CURL_ENABLE_SSL      ON  CACHE BOOL   "" FORCE)
-        set(CURL_USE_MBEDTLS     ON  CACHE BOOL   "" FORCE)
+        if(DN2CPP_CRYPTO_BACKEND MATCHES "^(OPENSSL|DISABLED)$")
+            # The vendored curl transport cannot switch to OpenSSL lazily.
+            # Keep plain HTTP available, refuse its HTTPS (including redirects).
+            # The default framework HTTP transport uses the selected PAL.
+            set(CURL_ENABLE_SSL  OFF CACHE BOOL "" FORCE)
+            set(CURL_USE_MBEDTLS OFF CACHE BOOL "" FORCE)
+        else()
+            set(CURL_ENABLE_SSL  ON  CACHE BOOL "" FORCE)
+            set(CURL_USE_MBEDTLS ON  CACHE BOOL "" FORCE)
+        endif()
         # CURL_USE_OPENSSL is forced OFF rather than left to its default, because its
         # default is not OFF: curl computes _openssl_default as "ON unless some other
         # backend is already selected", so turning CURL_ENABLE_SSL on without this line
@@ -1035,8 +1068,15 @@ else()
     file(GLOB DN2CPP_INTRINSIC_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/runtime/core/intrinsics/*.cpp")
     # Each platform PAL uses its own opaque handles. Select exactly
     # one provider for all CryptoNative_* calls, independent of link order.
-    if(DN2CPP_OPENSSL_PAL OR _dn2cpp_android_crypto)
+    if(DN2CPP_OPENSSL_PAL OR _dn2cpp_android_crypto OR DN2CPP_CRYPTO_BACKEND MATCHES "^(OPENSSL|DISABLED)$")
         list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp")
+    endif()
+    # Additional Mbed TLS PAL units are exclusive to the explicit Portable
+    # provider. AUTO must retain the old digest-only fallback contract.
+    file(GLOB DN2CPP_PORTABLE_CRYPTO_SRCS CONFIGURE_DEPENDS
+        "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_portable_*.cpp")
+    if(DN2CPP_PORTABLE_CRYPTO_SRCS AND NOT DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
+        list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS ${DN2CPP_PORTABLE_CRYPTO_SRCS})
     endif()
     if(DN2CPP_INVARIANT_GLOBALIZATION)
         list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_icu_locale.cpp")
@@ -1163,6 +1203,31 @@ else()
         "${DN2CPP_ROOT}/runtime/core"
         "${DN2CPP_ROOT}/third_party")
     target_link_libraries(dn2cpp_runtime PUBLIC ${_dn2cpp_threads} ${DN2CPP_ATOMIC_LIBS})
+    set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_CRYPTO_BACKEND "${DN2CPP_CRYPTO_BACKEND}")
+    set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_CRYPTO_BACKEND)
+    if(NOT DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO")
+        target_compile_definitions(dn2cpp_runtime PUBLIC "DN2CPP_CRYPTO_BACKEND_${DN2CPP_CRYPTO_BACKEND}=1")
+    endif()
+    if(DN2CPP_CRYPTO_BACKEND STREQUAL "OPENSSL")
+        target_link_libraries(dn2cpp_runtime PUBLIC ${CMAKE_DL_LIBS})
+    elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "PORTABLE")
+        target_link_libraries(dn2cpp_runtime PUBLIC dn2cpp_mbedtls)
+        # This portable subset owns its handles. No fallback to a second provider.
+        set(_portable_sources
+            "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp"
+            ${DN2CPP_PORTABLE_CRYPTO_SRCS})
+        set(_portable_symbols "")
+        foreach(_portable_source IN LISTS _portable_sources)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_portable_source}")
+            file(STRINGS "${_portable_source}" _portable_defs REGEX "^[A-Za-z0-9_* ]+ CryptoNative_[a-zA-Z0-9_]+[(]")
+            string(REGEX MATCHALL "CryptoNative_[a-zA-Z0-9_]+" _source_symbols "${_portable_defs}")
+            list(APPEND _portable_symbols ${_source_symbols})
+        endforeach()
+        list(REMOVE_DUPLICATES _portable_symbols)
+        foreach(_portable_symbol IN LISTS _portable_symbols)
+            target_compile_definitions(dn2cpp_runtime PUBLIC "DN2CPP_HAS_PORTABLE_${_portable_symbol}=1")
+        endforeach()
+    endif()
     if(DN2CPP_OPENSSL_PAL)
         target_link_libraries(dn2cpp_runtime PUBLIC "${DN2CPP_OPENSSL_PAL}" ${CMAKE_DL_LIBS})
         set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_OPENSSL_PAL "${DN2CPP_OPENSSL_PAL}")

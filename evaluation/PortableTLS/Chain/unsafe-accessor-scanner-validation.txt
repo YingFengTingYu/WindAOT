@@ -1,0 +1,10 @@
+Direct local Roslyn compile of exact source and actual TargetFrameworkAssets identity helper (.NET11.0.1). Exit 0.
+8f556b9bab2d313da00f1880c028b1e0b3a558a2
+Microsoft (R) Visual C# Compiler version 5.12.0-1.26569.104 (d203efbcc95e6e682202de9bfe890a1bfd20a3f9)
+Copyright (C) Microsoft Corporation. All rights reserved.
+
+LateCaller.dll: LateTargets
+LateHttp.dll: System.Net.Http
+Reference.dll:
+System.Security.Cryptography.dll: System.Net.Http, System.Private.Xml.Linq, System.Runtime
+System.Private.CoreLib.dll: System.ComponentModel.TypeConverter, System.Diagnostics.DiagnosticSource, System.Diagnostics.StackTrace, System.Reflection.Metadata, System.Runtime.Serialization.Formatters, System.Security.Claims

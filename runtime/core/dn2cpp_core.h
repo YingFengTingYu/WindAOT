@@ -6190,6 +6190,12 @@ void* dn2cpp_native_library_load_by_name(Dn2CppString* name, int32_t throwOnErro
 void* dn2cpp_native_library_load_name(const char* name, int32_t throwOnError,
     int32_t searchPathHasValue, int32_t searchPathValue);
 void dn2cpp_native_library_free(void* handle);
+// Explicit Linux OpenSSL mode: optional .NET PAL, bound only when used.
+#if defined(DN2CPP_CRYPTO_BACKEND_OPENSSL)
+bool dn2cpp_crypto_openssl_available();
+void* dn2cpp_crypto_openssl_resolve(const char* entry);
+#endif
+
 [[noreturn]] void dn2cpp_throw_dll_not_found(const char* moduleName);
 [[noreturn]] void dn2cpp_throw_entry_point_not_found(const char* entryPoint);
 [[noreturn]] void dn2cpp_throw_entry_point_not_found(Dn2CppString* entryPoint);

@@ -2333,9 +2333,17 @@ internal sealed partial class MethodCompiler
         // it as a precise, actionable error instead.
         if (callee.Rva == 0 && !(isCallvirt && callee.IsVirtual) && !_c.UnsafeAccessorTargets.ContainsKey(callee)
             && !(CoreIntrinsics.BrStreamRuntime.Matches(callee) && _c.IntrinsicFtnTargets.Contains(callee)))
+        {
+            var missing = NamedAccessorDependencies.Read(callee.Module.Reader, callee.Handle)
+                .Where(name => !_c.Modules.Any(module => module.AssemblyName.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                .ToArray();
+            string reason = missing.Length != 0
+                ? $"has an UnsafeAccessorType dependency absent from the selected assembly closure ({string.Join(", ", missing)}); supply the matching assembly with --reference"
+                : "is an InternalCall/extern method with no IL body and no intrinsic mapping";
             throw new NotSupportedException(
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: {callee.DeclaringClass.FullName}::{callee.Name} " +
-                $"is an InternalCall/extern method with no IL body and no intrinsic mapping [chain: {_c.ReachChain(_method)}]");
+                $"{reason} [chain: {_c.ReachChain(_method)}]");
+        }
 
         // A CancellationTokenSource-typed receiver can have a derived IDisposable
         // implementation or Dispose(bool) override. Keep its actual interface slot.
