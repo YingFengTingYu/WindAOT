@@ -2050,6 +2050,9 @@ internal sealed partial class CppEmitter
                 if (!en.Handle.IsNil && _c.KeepsTypeAttributeMetadata(en))
                     enumAttrs = _e.BuildAttrTable(_sb, en.CppName, en.Module,
                         en.Module.Reader.GetTypeDefinition(en.Handle).GetCustomAttributes());
+                else if (!en.Handle.IsNil && _c.ReadsFrameworkEnumFlags)
+                    enumAttrs = _e.BuildAttrTable(_sb, en.CppName, en.Module,
+                        en.Module.Reader.GetTypeDefinition(en.Handle).GetCustomAttributes(), Compilation.AttributeRows.EnumFlags);
                 string enFlags = "(DN2CPP_TF_ENUM | DN2CPP_TF_VALUETYPE | DN2CPP_TF_SEALED"
                     + (IsNestedType(en) ? " | " + NestedTypeFlags(en) : "")
                     + (EnumHasFlagsAttribute(en) ? " | DN2CPP_TF_FLAGS" : "")

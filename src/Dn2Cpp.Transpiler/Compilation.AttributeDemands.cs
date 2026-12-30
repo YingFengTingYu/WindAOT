@@ -9,7 +9,7 @@ internal sealed partial class Compilation
     private HashSet<(int Module, TypeDefinitionHandle Handle)>? _fieldNullabilityDefinitions;
     private Dictionary<string, (Module Module, TypeDefinitionHandle Handle)>? _nullableContextEnclosures;
 
-    internal enum AttributeRows { All, ReachedConstructors, FieldNullability, NullableContext, Bound, FieldNullabilityOrBound }
+    internal enum AttributeRows { All, ReachedConstructors, FieldNullability, NullableContext, Bound, FieldNullabilityOrBound, EnumFlags }
     private const string NullableContextAttributeName = "System.Runtime.CompilerServices.NullableContextAttribute";
 
     private static bool ReadsFieldNullability(MethodInfo method) =>
@@ -280,9 +280,32 @@ internal sealed partial class Compilation
         return true;
     }
 
+    // A runtime Type parameter may be a framework enum. The enum formatting
+    // flag cannot answer MemberInfo.GetCustomAttributes or IsDefined. Admit
+    // only the actual CoreLib FlagsAttribute row, once its type token is used.
+    internal bool ReadsFrameworkEnumFlags => IsUserTypeofNamedFrameworkType("System.FlagsAttribute");
+    private int _enumFlagsCursor;
+
+    private bool ReachFrameworkEnumFlags()
+    {
+        if (!ReadsFrameworkEnumFlags) return false;
+        int before = Reachable.Order.Count;
+        for (; _enumFlagsCursor < Classes.Count; _enumFlagsCursor++)
+        {
+            var cls = Classes[_enumFlagsCursor];
+            if (!cls.IsEnum || cls.Handle.IsNil || IsUserModule(cls.Module) || KeepsTypeAttributeMetadata(cls))
+                continue;
+            ReachAttributesOf(cls.Module, cls.Module.Reader.GetTypeDefinition(cls.Handle).GetCustomAttributes(),
+                reach: true, AttributeRows.EnumFlags);
+        }
+        if (before == Reachable.Order.Count) return false;
+        DrainReachability();
+        return true;
+    }
+
     private bool ReachBoundAttributeRows()
     {
-        bool parametersChanged = ReachParameterAttributeRows();
+        bool parametersChanged = ReachParameterAttributeRows() | ReachFrameworkEnumFlags();
         if (_boundAttributeFilters.Count == 0)
             return parametersChanged;
         bool changed = _appliedBoundAttributeFilters != _boundAttributeFilters.Count;

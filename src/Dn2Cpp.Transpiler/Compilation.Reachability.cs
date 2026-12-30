@@ -6007,6 +6007,8 @@ internal sealed partial class Compilation
     private DecodedAttribute? DecodeCustomAttribute(Module module, CustomAttributeHandle handle, AttributeRows filter)
     {
         var ca = module.Reader.GetCustomAttribute(handle);
+        if (filter == AttributeRows.EnumFlags && AttributeTypeName(module.Reader, ca) != "System.FlagsAttribute")
+            return null;
         bool fieldNullability = ReadsFieldNullabilityRow(module, ca);
         if (filter == AttributeRows.FieldNullability && !fieldNullability
             || filter == AttributeRows.NullableContext && (!fieldNullability || ca.Parent.Kind != HandleKind.TypeDefinition
@@ -6020,9 +6022,10 @@ internal sealed partial class Compilation
         // A bound filter is a CLR identity, not a full name. Its admission
         // and the eventual factory must resolve the same external declaration.
         MethodInfo? ctor = ResolveAttributeConstructor(module, ca.Constructor, fieldNullability, scopedFrameworkRow,
-            exactScope: _boundAttributeFilters.Count != 0 ||
+            exactScope: filter == AttributeRows.EnumFlags || _boundAttributeFilters.Count != 0 ||
                 ca.Parent.Kind == HandleKind.AssemblyDefinition && _assemblyAttributeFilters.Count != 0);
         if (ctor is null
+            || filter == AttributeRows.EnumFlags && ctor.DeclaringClass.Module.AssemblyName != "System.Private.CoreLib"
             || (IsFrameworkAssemblyName(ctor.DeclaringClass.Module.AssemblyName)
                 && !fieldNullability && !scopedFrameworkRow && !IsUserTypeofNamedFrameworkType(ctor.DeclaringClass.FullName))
             || filter == AttributeRows.ReachedConstructors && !Reachable.Contains(ctor)

@@ -20,8 +20,15 @@ static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Fields(Type enumType) => enumType.GetFields(BindingFlags.Public | BindingFlags.Static).Length;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool HasFlags(Type type) => type.IsDefined(typeof(FlagsAttribute), false)
+        && type.GetCustomAttributes(typeof(FlagsAttribute), true) is [FlagsAttribute];
+
     static void Main()
     {
+        if (!HasFlags(typeof(FileAttributes)) || !HasFlags(typeof(BindingFlags)) ||
+            HasFlags(typeof(FileMode)) || HasFlags(typeof(Tier)))
+            throw new Exception("Framework enum flags");
         var marker = typeof(Sample).GetCustomAttribute<MarkerAttribute>()!;
         if (marker.Value != Tier.Second || marker.Color != Tone.Blue || marker.Level != Grade.High)
             throw new Exception("Named attribute arguments");
