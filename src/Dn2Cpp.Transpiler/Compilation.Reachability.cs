@@ -2851,7 +2851,7 @@ internal sealed partial class Compilation
     /// follows: a MethodImpl at any level, then a listing level's own virtual,
     /// then a listing level's inherited public virtual; an override below the
     /// selected level takes its class slot.</summary>
-    private MethodInfo? InterfaceGvmClassImplOrNull(GvmDispatch disp, ClassInfo c)
+    private MethodInfo? InterfaceGvmClassImplOrNull(GvmDispatch disp, ClassInfo c, bool definitionOnly = false)
     {
         ClassInfo? level = null;
         MethodDefinitionHandle? tmpl = null;
@@ -2878,7 +2878,8 @@ internal sealed partial class Compilation
             }
         if (tmpl is not { } selected || level is null)
             return null;
-        var impl = InstantiateMethodOnClass(level, level.Module, selected, disp.MethodArgs);
+        var impl = definitionOnly ? GenericMethodDefinition(level, selected)
+            : InstantiateMethodOnClass(level, level.Module, selected, disp.MethodArgs);
         if (level == c || (impl.Attributes & MethodAttributes.Final) != 0)
             return impl;
         var classSlot = new GvmDispatch
@@ -2887,6 +2888,9 @@ internal sealed partial class Compilation
             Decl = level,
             MethodArgs = disp.MethodArgs,
         };
+        if (definitionOnly)
+            return ClassGvmOverrideTemplate(classSlot, c, out var declaring) is { } body
+                ? GenericMethodDefinition(declaring, body) : impl;
         return ClassGvmOverrideOrNull(classSlot, c) ?? impl;
     }
 

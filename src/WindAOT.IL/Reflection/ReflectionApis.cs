@@ -45,7 +45,7 @@ internal enum ReflectionOp : byte
     GetMethod, GetConstructor, GetProperty, GetField, GetEvent, GetMember, GetNestedType, GetInterface,
     TypeInitializer,
     GetMethods, GetConstructors, GetProperties, GetFields, GetEvents, GetMembers, GetNestedTypes,
-    GetInterfaces, GetDefaultMembers, AssemblyGetTypes,
+    GetInterfaces, GetInterfaceMap, GetDefaultMembers, AssemblyGetTypes,
     Accessor, GetParameters, ReturnParameter, ParameterType, FieldType, PropertyType, ReturnType,
     GetElementType, MakeArrayType, GetGenericTypeDefinition, GetGenericArguments, BaseType,
     MakeGenericType, MakeGenericMethod,
@@ -199,7 +199,7 @@ internal static class ReflectionApis
     internal static bool IsCandidateName(string name) => name is
         "GetType" or "GetTypeFromHandle" or "GetMethodFromHandle" or "GetFieldFromHandle" or "get_MethodHandle" or "get_FieldHandle"
         or "GetMethod" or "GetConstructor" or "GetProperty" or "GetField" or "GetEvent" or "GetMember"
-        or "GetNestedType" or "GetInterface" or "get_TypeInitializer" or "GetMemberWithSameMetadataDefinitionAs"
+        or "GetNestedType" or "GetInterface" or "GetInterfaceMap" or "get_TypeInitializer" or "GetMemberWithSameMetadataDefinitionAs"
         or "GetMethods" or "GetConstructors" or "GetProperties" or "GetFields" or "GetEvents" or "GetMembers"
         or "GetNestedTypes" or "GetInterfaces" or "GetDefaultMembers"
         or "GetTypes" or "GetExportedTypes" or "get_ExportedTypes" or "get_DefinedTypes"
@@ -338,6 +338,9 @@ internal static class ReflectionApis
                 // The native lookup searches existing rows by token/assembly, not name.
                 return Shape(OnReceiver(ReflectionOp.GetMemberWithSameMetadataDefinitionAs, ReflectionOpKind.OwnerMetadata),
                     plain && Sig(ps, "System.Reflection.MemberInfo"));
+            case "GetInterfaceMap":
+                return Shape(OnReceiver(ReflectionOp.GetInterfaceMap, ReflectionOpKind.OwnerMetadata),
+                    plain && Sig(ps, "System.Type"));
             case "GetInterface":
                 return Lookup(ReflectionOp.GetInterface, L, ps, plain, Slots(LookupSlot.Name, LookupSlot.Bool),
                     LookupSlot.Name, 0);

@@ -3242,6 +3242,76 @@ Dn2CppArrayRef* dn2cpp_type_get_methods(Dn2CppType* t, int32_t bindingFlags)
     return arr;
 }
 
+static const Dn2CppInterfaceMap* g_interface_maps;
+static int32_t g_interface_map_count;
+
+void dn2cpp_set_interface_maps(const Dn2CppInterfaceMap* maps, int32_t count)
+{
+    g_interface_maps = maps;
+    g_interface_map_count = count;
+}
+
+// A map identifies metadata definitions. A shared code address cannot distinguish
+// generic owners, overloads or explicit implementations.
+static Dn2CppObject* dn2cpp_map_method(const Dn2CppTypeInfo* owner, int32_t token,
+    const Dn2CppTypeInfo* reflected)
+{
+    if (owner == nullptr)
+        return nullptr; // An abstract class may have an unfilled slot.
+    dn2cpp_require_metadata(owner);
+    const auto& rows = owner->reflection();
+    for (int32_t i = 0; i < rows.methodCount; ++i)
+    {
+        const auto method = rows.methods[i];
+        const auto row = method.operator->();
+        if (row->metadataToken == token)
+            return reinterpret_cast<Dn2CppObject*>(row->genericParamCount > 0
+                ? dn2cpp_make_methodref_defview(method, reflected) : dn2cpp_make_methodref(method, reflected));
+    }
+    dn2cpp_throw_platform_not_supported("Missing method metadata for an interface map.");
+}
+
+void dn2cpp_type_get_interface_map(Dn2CppType* receiver, Dn2CppType* contract,
+    Dn2CppArrayRef** declarations, Dn2CppArrayRef** targets)
+{
+    const auto* type = dn2cpp_type_require(receiver);
+    if ((type->flags & DN2CPP_TF_GENERICPARAM) != 0)
+        dn2cpp_throw_sr0(&dn2cpp_invalid_operation_exception_type, DN2CPP_SR_GENERIC_PARAMETER);
+    if (contract == nullptr)
+        dn2cpp_throw_argument_null_param("interfaceType");
+    if (contract->type != &dn2cpp_type_type)
+        dn2cpp_throw_argument_param(DN2CPP_SR_MUST_BE_RUNTIME_TYPE, "interfaceType");
+    const auto* itf = dn2cpp_type_require(contract);
+    if (dn2cpp_type_is_interface(type))
+        dn2cpp_throw_sr0(&dn2cpp_argument_exception_type, DN2CPP_SR_INTERFACE_MAP);
+    if (!dn2cpp_type_is_interface(itf))
+        dn2cpp_throw_sr0(&dn2cpp_argument_exception_type, DN2CPP_SR_MUST_BE_INTERFACE);
+    for (int32_t i = 0; i < g_interface_map_count; ++i)
+    {
+        const auto& map = g_interface_maps[i];
+        // Non-generic collection and structural contracts are implemented by
+        // System.Array. The reflected type remains the concrete array type.
+        if (map.contract != itf || (map.receiver != type
+            && !((map.receiver->flags & DN2CPP_TF_SYSTEM_ARRAY) && (type->flags & DN2CPP_TF_ARRAY))))
+            continue;
+        *declarations = dn2cpp_newarr_ref(map.count);
+        *targets = dn2cpp_newarr_ref(map.count);
+        for (int32_t slot = 0; slot < map.count; ++slot)
+        {
+            const auto& pair = map.slots[slot];
+            dn2cpp_gc_store_ref(&(*declarations)->data[slot], dn2cpp_map_method(itf, pair.interfaceToken, itf));
+            const auto* reflected = pair.owner && dn2cpp_type_is_interface(pair.owner) ? pair.owner : type;
+            dn2cpp_gc_store_ref(&(*targets)->data[slot], dn2cpp_map_method(pair.owner, pair.targetToken, reflected));
+        }
+        return;
+    }
+    if (!dn2cpp_type_is_assignable_from(contract, receiver))
+        dn2cpp_throw_sr0(&dn2cpp_argument_exception_type, DN2CPP_SR_INTERFACE_NOT_FOUND);
+    if (dn2cpp_type_is_szarray(type) && dn2cpp_type_is_generic_type(itf))
+        dn2cpp_throw_sr0(&dn2cpp_argument_exception_type, DN2CPP_SR_ARRAY_INTERFACE_MAP);
+    dn2cpp_throw_platform_not_supported("The requested interface map was not retained.");
+}
+
 Dn2CppArrayRef* dn2cpp_type_get_declared_methods(Dn2CppType* t, Dn2CppString* name)
 {
     dn2cpp_type_require(t);

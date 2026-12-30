@@ -1220,6 +1220,8 @@ internal sealed partial class Compilation
             case ReflectionOpKind.OwnerMetadata:
             {
                 var owner = Op(api.Target);
+                if (api.Op == ReflectionOp.GetInterfaceMap)
+                    NoteInterfaceMaps(app, site.Receiver, site.Operands[0]);
                 if (api.Op == ReflectionOp.ScopedFieldFromHandle)
                     ReachScopedField(owner, Op(1));
                 if (api.Op is ReflectionOp.GetParameters or ReflectionOp.ReturnParameter)

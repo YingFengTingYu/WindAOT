@@ -1093,6 +1093,15 @@ internal sealed partial class Compilation
         // A static explicit body's dotted metadata name ("Ns.IItf<T>.Name") matches
         // too. Intrinsic-mapped TSelf suppresses the MethodImpl and dotted-name
         // lookups, as described above.
+        return StaticVirtualTemplate(scc, callee, callee.Context.MethodArgs.Length, sccIntrinsic, out ambiguous) is { } match
+            ? InstantiateMethodOnClass(match.Owner, match.Owner.Module, match.Body, callee.Context.MethodArgs)
+            : null;
+    }
+
+    private (ClassInfo Owner, MethodDefinitionHandle Body)? StaticVirtualTemplate(
+        ClassInfo scc, MethodInfo callee, int arity, bool sccIntrinsic, out bool ambiguous)
+    {
+        ambiguous = false;
         var openParams = callee.Module.Reader.GetMethodDefinition(callee.Handle)
             .DecodeSignature(SigProvider, GenericContext.Empty).ParameterTypes;
         string wantKey = ParameterIdentityKey(openParams);
@@ -1100,14 +1109,13 @@ internal sealed partial class Compilation
         {
             var tmpl = !sccIntrinsic ? FindInterfaceGenericMethodImpl(c, callee) : null;
             tmpl ??= FindGenericMethodTemplate(c.Module, c.Handle, callee.Name,
-                callee.Context.MethodArgs.Length, openParams.Length, wantKey,
+                arity, openParams.Length, wantKey,
                 sccIntrinsic ? null : callee.DeclaringClass, callee.IsStatic);
             if (tmpl is { } selected)
-                return InstantiateMethodOnClass(c, c.Module, selected, callee.Context.MethodArgs);
+                return (c, selected);
         }
         if (!sccIntrinsic && FindDerivedInterfaceGenericMethodTemplate(scc, callee, out ambiguous) is { } inherited)
-            return InstantiateMethodOnClass(inherited.Interface, inherited.Interface.Module,
-                inherited.Body, callee.Context.MethodArgs);
+            return (inherited.Interface, inherited.Body);
         return null;
     }
 

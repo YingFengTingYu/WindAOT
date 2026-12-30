@@ -3710,6 +3710,7 @@ internal sealed partial class CppEmitter
         sb.AppendLine($"    dn2cpp_set_interface_method_tables({(_interfaceMethodTables.Count == 0 ? "nullptr" : InterfaceMethodTablesSymbol)}, {_interfaceMethodTables.Count}, {_interfaceMethodImage});");
         if (_delegateInterfaceTargets is { } interfaceTargets)
             sb.AppendLine($"    dn2cpp_set_delegate_interface_targets({interfaceTargets.Sym}, {interfaceTargets.Count});");
+        EmitReflectionInterfaceMaps(sb);
         sb.AppendLine($"    dn2cpp_set_memberinfo_has_same_metadata_slot({_c.MemberMetadataDefinitionSlot()});");
         sb.AppendLine($"    dn2cpp_set_attrdata_constructor_slot({_c.CustomAttributeDataConstructorSlot()});");
         if (_delegateMethodCatalog is { } delegateMethods)

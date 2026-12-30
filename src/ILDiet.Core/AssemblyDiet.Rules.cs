@@ -1,5 +1,6 @@
 using Mono.Cecil;
 using System.Reflection.Metadata.Ecma335;
+using AccessedMembers = System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes;
 
 namespace Dn2Cpp;
 
@@ -1714,6 +1715,15 @@ internal sealed partial class AssemblyDiet
             if (!api.Recognized) { _summaryUnknown++; continue; }
             _reflectionRules++;
             var target = SummaryValueOf(caller, summary, SiteOperand(site, api.Target));
+            if (api.Op == ReflectionOp.GetInterfaceMap)
+            {
+                // Explicit implementations can be private, inherited or reachable
+                // only through the MethodInfo arrays returned by the map.
+                const AccessedMembers methods = AccessedMembers.PublicMethods | AccessedMembers.NonPublicMethods;
+                var demand = (Demand)((ulong)methods << AccessedMembersShift);
+                MarkAccessedValue(caller.Module, target, demand);
+                MarkAccessedValue(caller.Module, SummaryValueOf(caller, summary, SiteOperand(site, 0)), demand);
+            }
             // Formation contributes bindings even when its metadata result is discarded.
             if (api.Kind == ReflectionOpKind.Instantiate)
                 ApplyInstantiation(caller, site, target, SummaryValueOf(caller, summary, SiteOperand(site, api.Types)));

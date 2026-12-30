@@ -121,6 +121,7 @@ internal sealed partial class Compilation
         appliedDependencies |= ReplayMethodAttributeReads();
         appliedDependencies |= ReplayDescriptorAttributeReads();
         appliedDependencies |= ReplayReceiverMethodLookups();
+        appliedDependencies |= ReplayInterfaceMaps();
         appliedDependencies |= ApplyPendingServiceCalls();
         if (_pendingContractTypes.Count == 0 && _pendingGenericParameterContracts.Count == 0)
             return appliedDependencies;

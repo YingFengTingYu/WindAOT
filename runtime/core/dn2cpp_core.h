@@ -2833,6 +2833,11 @@ constexpr const char* DN2CPP_SR_FIELD_TARGET_MISMATCH = "Arg_FieldDeclTarget";
 constexpr const char* DN2CPP_SR_FIELD_CONSTANT = "Acc_ReadOnly";
 constexpr const char* DN2CPP_SR_FIELD_INITONLY_STATIC = "RFLCT_CannotSetInitonlyStaticField";
 constexpr const char* DN2CPP_SR_GENERIC_PARAMETER = "Arg_GenericParameter";
+constexpr const char* DN2CPP_SR_MUST_BE_RUNTIME_TYPE = "Argument_MustBeRuntimeType";
+constexpr const char* DN2CPP_SR_INTERFACE_MAP = "Argument_InterfaceMap";
+constexpr const char* DN2CPP_SR_MUST_BE_INTERFACE = "Arg_MustBeInterface";
+constexpr const char* DN2CPP_SR_INTERFACE_NOT_FOUND = "Arg_NotFoundIFace";
+constexpr const char* DN2CPP_SR_ARRAY_INTERFACE_MAP = "Argument_ArrayGetInterfaceMap";
 constexpr const char* DN2CPP_SR_NO_ACCESS_SPEC = "Arg_NoAccessSpec";
 constexpr const char* DN2CPP_SR_NAMED_PARAM_TOO_BIG = "Arg_NamedParamTooBig";
 constexpr const char* DN2CPP_SR_NAMED_PARAM_NULL = "Arg_NamedParamNull";
@@ -3098,6 +3103,22 @@ extern Dn2CppTypeReflection dn2cpp_runtimeconstructorinfo_reflection;
 extern const Dn2CppTypeInfo dn2cpp_parameterinfo_type;
 extern const Dn2CppTypeInfo dn2cpp_void_type;
 Dn2CppArrayRef* dn2cpp_type_get_methods(Dn2CppType* t, int32_t bindingFlags);
+struct Dn2CppInterfaceMapSlot
+{
+    int32_t interfaceToken;
+    const Dn2CppTypeInfo* owner;
+    int32_t targetToken;
+};
+struct Dn2CppInterfaceMap
+{
+    const Dn2CppTypeInfo* receiver;
+    const Dn2CppTypeInfo* contract;
+    const Dn2CppInterfaceMapSlot* slots;
+    int32_t count;
+};
+void dn2cpp_set_interface_maps(const Dn2CppInterfaceMap* maps, int32_t count);
+void dn2cpp_type_get_interface_map(Dn2CppType* receiver, Dn2CppType* contract,
+    Dn2CppArrayRef** declarations, Dn2CppArrayRef** targets);
 Dn2CppMethodRef* dn2cpp_type_get_method(Dn2CppType* t, Dn2CppString* name, int32_t bindingFlags);
 // The optional member-lookup parameters an overload declares, as the `declared` mask of
 // the lookup workers: a declared genericParameterCount rejects a negative count

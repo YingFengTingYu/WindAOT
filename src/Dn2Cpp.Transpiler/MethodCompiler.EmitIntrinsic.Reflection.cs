@@ -2080,6 +2080,9 @@ internal sealed partial class MethodCompiler
                 return true;
             }
             // Type/Enum reflection completion.
+            case ("System.Type", "GetInterfaceMap") when sig.ParameterTypes.Length == 1:
+                EmitGetInterfaceMap(sig.ReturnType);
+                return true;
             case ("System.Type", "GetInterfaces") when sig.ParameterTypes.Length == 0:
             {
                 var a = Pop();
