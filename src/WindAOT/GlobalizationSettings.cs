@@ -31,7 +31,7 @@ internal readonly record struct GlobalizationSettings(
     // Resolve each switch from the target application. The tool's own runtime
     // config and the host environment must never become target defaults.
     internal static GlobalizationSettings Resolve(string assembly, bool? invariant, bool? predefined,
-        out FrameworkRequest? requestedFramework)
+        out FrameworkRequest? requestedFramework, Dictionary<string, string> runtimeProperties)
     {
         requestedFramework = null;
         static string? Canonical(bool? flag) => flag switch { true => "true", false => "false", null => null };
@@ -52,9 +52,18 @@ internal readonly record struct GlobalizationSettings(
             if (Property(document.RootElement, "runtimeOptions") is { } runtime)
             {
                 requestedFramework = ReadRequest(runtime);
-                if ((!invariant.HasValue || !predefined.HasValue) &&
-                    Property(runtime, "configProperties") is { } properties)
+                if (Property(runtime, "configProperties") is { } properties)
                 {
+                    void NativeSwitch(string name)
+                    {
+                        if (Property(properties, name) is not { } element) return;
+                        string value = BooleanText(name, element);
+                        if (runtimeProperties.TryGetValue(name, out var existing)
+                            && (!bool.TryParse(existing, out bool old) || old != bool.Parse(value)))
+                            throw new JsonException($"'{name}' conflicts with the SDK capture.");
+                        runtimeProperties[name] = value;
+                    }
+                    NativeSwitch(Dn2Cpp.FeatureGuardMetadata.StackTraceSwitch);
                     if (!invariant.HasValue && Property(properties, InvariantKey) is { } mode)
                     {
                         modeText = BooleanText(InvariantKey, mode);

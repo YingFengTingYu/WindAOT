@@ -8,6 +8,22 @@ internal static class FeatureGuardMetadata
     private const string Diagnostics = "System.Diagnostics.CodeAnalysis.";
     internal const string AttributeName = Diagnostics + "FeatureGuardAttribute";
     internal const string SwitchAttributeName = Diagnostics + "FeatureSwitchDefinitionAttribute";
+    internal const string StackTraceSwitch = "System.Diagnostics.StackTrace.IsSupported";
+
+    // Only switches backed by a native implementation use this path. Do not
+    // turn arbitrary runtime properties into ILLink substitutions.
+    internal static bool NativeSetting(string name, bool fallback, IReadOnlyDictionary<string, bool> features,
+        IReadOnlyDictionary<string, string>? properties)
+    {
+        bool hasFeature = features.TryGetValue(name, out bool feature);
+        if (properties == null || !properties.TryGetValue(name, out string? text))
+            return hasFeature ? feature : fallback;
+        if (!bool.TryParse(text, out bool value))
+            throw new ArgumentException($"Use true or false for '{name}'.");
+        if (hasFeature && feature != value)
+            throw new ArgumentException($"--feature {name} conflicts with the target runtime property.");
+        return value;
+    }
     private const string ExpressionDelegateSwitch = "System.Linq.Expressions.CanEmitObjectArrayDelegate";
     private const string RequiresDynamicCode = Diagnostics + "RequiresDynamicCodeAttribute";
 

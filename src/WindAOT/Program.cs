@@ -87,7 +87,7 @@ internal static class Program
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : null,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
                 UnmanagedEntryPointAssemblies = options.Sdk?.Exports ?? [],
-                RuntimeProperties = options.Sdk?.RuntimeProperties,
+                RuntimeProperties = options.RuntimeProperties,
                 JavaMarshalEnabled = options.Sdk != null,
                 RootAssemblies = options.Sdk?.RootAssemblies ?? [],
                 UseFrameworkHttp = options.FrameworkHttp,

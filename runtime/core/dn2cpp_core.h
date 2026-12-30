@@ -5121,6 +5121,7 @@ Dn2CppShadowStack* dn2cpp_shadow_stack_acquire();
 // means every AOT body carries a frame guard, so interpreted frames must push onto the
 // same shadow stack or the mixed trace would silently skip them.
 void dn2cpp_shadow_stack_mark_enabled();
+void dn2cpp_disable_stack_traces();
 bool dn2cpp_shadow_stack_is_enabled();
 
 // The per-body RAII guard. RAII is load-bearing, not stylistic: managed

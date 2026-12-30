@@ -2858,7 +2858,7 @@ internal sealed partial class MethodCompiler
             // ---- System.Diagnostics.StackTrace ----
             case ("System.Diagnostics.StackTrace", "get_IsSupported") when ps.Length == 0:
             {
-                Push(StackKind.I4, "int32_t", "1");
+                Push(StackKind.I4, "int32_t", _c.StackTraceSupported ? "1" : "0");
                 return true;
             }
             case ("System.Diagnostics.StackTrace", "get_FrameCount") when ps.Length == 0:

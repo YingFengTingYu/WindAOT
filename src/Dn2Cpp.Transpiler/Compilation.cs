@@ -334,6 +334,7 @@ internal sealed partial class Compilation
     /// per-call cost and the flag changes the emitted C++, which is why it is
     /// a CLI flag and never an environment variable (self-host fixpoint).</summary>
     public bool ShadowStackEnabled { get; }
+    internal bool StackTraceSupported { get; }
     internal bool EmitWebGcLiveness { get; }
 
     // Generic support (shared across modules).
@@ -661,7 +662,9 @@ internal sealed partial class Compilation
         BodyCompileJobs = options.MaxDegreeOfParallelism == 0
             ? processorCount
             : System.Math.Min(options.MaxDegreeOfParallelism, processorCount);
-        ShadowStackEnabled = options.ShadowStack;
+        StackTraceSupported = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StackTraceSwitch,
+            true, options.FeatureSwitches, options.RuntimeProperties);
+        ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         // Otherwise select the console path lazily from the loaded reference pack.
         _compactConsole = options.CompactConsole;

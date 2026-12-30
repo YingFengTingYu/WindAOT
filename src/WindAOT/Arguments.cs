@@ -6,6 +6,9 @@ namespace WindAOT;
 internal sealed class Arguments
 {
     internal GlobalizationSettings Globalization { get; private set; }
+    internal Dictionary<string, string> RuntimeProperties { get; } = new(StringComparer.Ordinal);
+    internal bool StackTraceSupport => FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StackTraceSwitch,
+        true, FeatureSwitches, RuntimeProperties);
     internal FrameworkRequest? RequestedFramework { get; private set; }
     internal bool InvariantGlobalization => Globalization.Invariant;
     internal bool PredefinedCulturesOnly => Globalization.PredefinedOnly;
@@ -376,7 +379,12 @@ internal sealed class Arguments
             throw new ArgumentException("--check --closure requires --report.");
         if (!result.Check && result.Output == null)
             result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
-        result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined, out var requested);
+        if (result.Sdk is { } capture)
+            foreach (var (name, value) in capture.RuntimeProperties)
+                result.RuntimeProperties.Add(name, value);
+        result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined, out var requested,
+            result.RuntimeProperties);
+        _ = result.StackTraceSupport;
         result.RequestedFramework = requested;
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +

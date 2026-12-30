@@ -260,6 +260,13 @@ Dn2CppShadowStack* dn2cpp_shadow_stack_acquire()
 // Plain bool, no atomic: the only write is the generated init prologue, before
 // any managed code runs, and later thread creation synchronizes-with it.
 static bool g_shadow_stack_enabled = false;
+// Selected once during generated image initialization, before managed code.
+static bool g_stack_traces_supported = true;
+
+void dn2cpp_disable_stack_traces()
+{
+    g_stack_traces_supported = false;
+}
 
 void dn2cpp_shadow_stack_mark_enabled()
 {
@@ -333,6 +340,8 @@ void dn2cpp_exc_stamp_trace(Dn2CppObject* obj, Dn2CppString* assembly)
     if (obj->type == nullptr || !dn2cpp_type_is_exception(obj->type))
         return;
     dn2cpp_gc_store_ref(&static_cast<Dn2CppExceptionObject*>(obj)->throwAssembly, assembly);
+    if (!g_stack_traces_supported)
+        return;
     // Shadow stack first: when the transpiler planted frame guards and
     // any frame is live on this thread, the recorded names beat a PC walk —
     // they survive -O2 inlining and exist on WASM. Copy EVERY stored frame
@@ -2076,6 +2085,8 @@ static DN2CPP_FORCE_INLINE Dn2CppStackTrace* dn2cpp_stacktrace_shadow(
 // The caller's guard is the innermost live frame. This constructor pushes no frame.
 Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames)
 {
+    if (!g_stack_traces_supported)
+        return dn2cpp_stacktrace_empty(frameArrTi);
     // No live shadow frames (flag-off, or a thread that has run no guarded
     // body): the degraded zero-frame object, unchanged.
     const Dn2CppShadowStack* ss = dn2cpp_shadow_tls;

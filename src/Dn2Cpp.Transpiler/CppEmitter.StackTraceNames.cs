@@ -8,7 +8,7 @@ internal sealed partial class CppEmitter
     private void NoteStrippedStackNames(ClassInfo cls, IEnumerable<MethodInfo> members)
     {
         // Canonical instantiations have no name of their own; use their real method rows.
-        if (IsRuntimeTemplateLevel(cls))
+        if (!_c.StackTraceSupported || IsRuntimeTemplateLevel(cls))
             return;
         foreach (var m in members)
         {

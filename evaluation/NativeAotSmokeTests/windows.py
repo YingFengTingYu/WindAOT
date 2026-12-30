@@ -160,8 +160,6 @@ def execute(args, key, files):
         return finish("nativeaot-rdxml-contract-not-mapped")
     if cfg["UseSystemResourceKeys"].lower() == "true":
         return finish("nativeaot-resource-key-pack-not-available")
-    if cfg["StackTraceSupport"].lower() == "false":
-        return finish("nativeaot-stacktrace-stripping-contract-not-mapped")
     if "BASELINE_INTRINSICS" in cfg["DefineConstants"].split(";"):
         report["configuration_warning"] = "ILC executable size and instruction set policy contrast"
     cli = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
@@ -170,6 +168,11 @@ def execute(args, key, files):
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
         return finish("windaot-export-failed")
     emitted = json.loads((gen / "windaot.json").read_bytes())
+    report["stack_trace_support"] = emitted.get("stackTraceSupport")
+    if cfg["StackTraceSupport"].lower() == "false" and (
+            report["runtime_config"].get("configProperties", {}).get("System.Diagnostics.StackTrace.IsSupported") is not False
+            or report["stack_trace_support"] is not False):
+        return finish("nativeaot-stacktrace-stripping-contract-not-mapped")
     report.update(runtime_pack=emitted["runtimePack"], target_profile=emitted["targetProfile"],
                   tool_version=emitted["version"], generated_translation_units=emitted["translationUnits"])
     if (emitted["assemblies"][0]["Sha256"].lower() != report["managed_sha256"] or

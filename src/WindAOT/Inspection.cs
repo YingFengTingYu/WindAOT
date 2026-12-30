@@ -163,6 +163,7 @@ internal static class ReportJson
     {
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
+        json.WriteBoolean("stackTraceSupport", options.StackTraceSupport);
         // Record the target decision even when no switch was specified. The
         // framework route and the native SYSTEM setting describe the same choice.
         var route = options.Tls;
