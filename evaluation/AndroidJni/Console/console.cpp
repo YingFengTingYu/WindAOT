@@ -4,7 +4,7 @@
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
-#include <jni.h>
+#include "AndroidHost.h"
 #include <mutex>
 #include <string>
 #include <thread>
@@ -44,6 +44,17 @@ std::string cwd()
     TEST(getcwd(path, sizeof(path)) != nullptr);
     return path;
 }
+}
+
+// A separate app chooses the class and the method name. Its class loader
+// doesn't contain the generated MainActivity.
+extern "C" JNIEXPORT void JNICALL Java_example_embed_Embedded_bind(JNIEnv* env, jclass owner)
+{
+    TEST(env->GetJavaVM(&vm) == JNI_OK);
+    char name[] = "launch";
+    char signature[] = "(Ljava/lang/String;[Ljava/lang/String;)I";
+    JNINativeMethod method = { name, signature, reinterpret_cast<void*>(windaot_android_run) };
+    TEST(env->RegisterNatives(owner, &method, 1) == JNI_OK);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_org_windaot_host_MainActivity_live(JNIEnv*, jclass)

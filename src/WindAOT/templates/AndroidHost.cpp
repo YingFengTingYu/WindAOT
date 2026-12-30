@@ -1,5 +1,6 @@
 // One managed program per Android process. The activity can be recreated
 // while its worker thread and the managed runtime stay alive.
+#include "AndroidHost.h"
 #include "platform/android/dn2cpp_android_jni.h"
 #include <unistd.h>
 #include <fcntl.h>
@@ -9,8 +10,6 @@
 #include <mutex>
 #include <string>
 #include <vector>
-
-extern "C" int windaot_main(int argc, char** argv);
 
 using namespace dn2cpp_android;
 
@@ -218,10 +217,11 @@ extern "C" void windaot_android_callback_error(JNIEnv* env)
     env->ExceptionClear();
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_org_windaot_host_MainActivity_nativeMain(
+extern "C" JNIEXPORT jint JNICALL windaot_android_run(
     JNIEnv* env, jclass host, jstring directory, jobjectArray args)
 {
-    if (env->ExceptionCheck()) return -1;
+    if (!env || env->ExceptionCheck()) return -1;
+    if (!host) return fail(env, "Missing Android host class");
     if (entered.test_and_set()) return fail(env, "WindAOT already started in this process");
     try {
         Console console;
@@ -272,4 +272,10 @@ extern "C" JNIEXPORT jint JNICALL Java_org_windaot_host_MainActivity_nativeMain(
     catch (...) {
         return fail(env, "Uncaught native exception while running WindAOT");
     }
+}
+
+extern "C" JNIEXPORT jint JNICALL Java_org_windaot_host_MainActivity_nativeMain(
+    JNIEnv* env, jclass host, jstring directory, jobjectArray args)
+{
+    return windaot_android_run(env, host, directory, args);
 }

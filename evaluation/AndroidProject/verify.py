@@ -88,7 +88,7 @@ def bridge_methods(activity):
     return methods
 
 
-def check_library(abi, data, readelf, exported, pal=False, activity=None, window=None):
+def check_library(abi, data, readelf, exported, pal=False, activity=None, window=None, embedded=False):
     require(len(data) >= 20 and data[:4] == b"\x7fELF" and data[5] == 1, f"{abi}: not a little-endian ELF")
     kind, machine = struct.unpack_from("<HH", data, 16)
     require(kind == 3 and (data[4], machine) == ARCH[abi], f"{abi}: incorrect ELF architecture")
@@ -113,6 +113,7 @@ def check_library(abi, data, readelf, exported, pal=False, activity=None, window
         require(exports == expected, f"{abi}: unexpected JNI host exports {exports ^ expected}")
         if exported:
             require(("windaot_main" in symbols) == (activity is None), f"{abi}: wrong program entry point")
+            require(("windaot_android_run" in symbols) == embedded, f"{abi}: wrong embeddable JNI entry point")
     require("libc++_shared.so" not in report, f"{abi}: unexpected shared C++ runtime dependency")
     if exported:
         require("[libc.so]" in report and "GLIBC_" not in report, f"{abi}: expected Bionic")
@@ -418,6 +419,14 @@ def check_host_cmake(native, arch, window):
     require((native / "AndroidHost.cpp").is_file()
             and re.search(r'target_sources\(program PRIVATE "[^"]*/AndroidHost\.cpp"\)', text),
             f"{native.name}: missing Android host")
+    # SDK Activity and older console exports do not provide the embedding header.
+    host = (native / "AndroidHost.cpp").read_text(encoding="utf-8")
+    header = native / "AndroidHost.h"
+    require(header.is_file() == ('#include "AndroidHost.h"' in host), f"{native.name}: missing or extra host header")
+    if header.is_file():
+        declarations = header.read_text(encoding="utf-8")
+        require(all(entry in declarations and entry in host for entry in ("windaot_main(", "windaot_android_run(")),
+                f"{native.name}: incomplete native host entries")
     require((native / "AndroidWindow.cpp").is_file() == window,
             f"{native.name}: unexpected AndroidWindow.cpp selection")
     # Older console and SDK exports have no window block. New exports keep
@@ -453,6 +462,8 @@ def exported_project(args, abis):
                 "Unexpected launcher in console export")
     rid_arch = {"arm64-v8a": "arm64", "armeabi-v7a": "arm", "x86": "x86", "x86_64": "x64"}
     pals = {}
+    headers = [(args.project / "native" / abi / "AndroidHost.h").is_file() for abi in abis]
+    require(not any(headers) or ("activity" not in project and all(headers)), "Inconsistent Android host headers")
     for abi, target in zip(abis, project["targets"]):
         manifest = f"native/{abi}/windaot.json"
         require(abi in ARCH and target["manifest"] == manifest, f"{abi}: bad ABI manifest")
@@ -552,7 +563,9 @@ def check(args):
             require(apk.read(packed[name]) == data, f"Incorrect asset {name}")
         for abi in abis:
             name = f"lib/{abi}/libwindaot_app.so"
-            library = check_library(abi, apk.read(name), args.readelf, args.exported, activity=activity, window=window)
+            embedded = (args.project / "native" / abi / "AndroidHost.h").is_file()
+            library = check_library(abi, apk.read(name), args.readelf, args.exported,
+                                    activity=activity, window=window, embedded=embedded)
             require(library["nativeApi"] == args.min_sdk, f"{abi}: native API differs from manifest")
             library["stored"] = apk.getinfo(name).compress_type == zipfile.ZIP_STORED
             require(allow_compression or library["stored"], f"{abi}: compressed library without extraction")

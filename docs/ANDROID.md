@@ -7,10 +7,20 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | 输入 | 选项 | 运行方式 |
 | --- | --- | --- |
 | 有 `Main` 的普通程序集 | `--android-project` | 在工作线程运行一次，Activity 显示控制台输出和退出状态 |
+| 使用自有宿主的普通程序集 | `--platform android --abi <ABI> -o <目录>` | 生成单个 ABI 的原生工程，由应用选择 Java 或 C 入口 |
 | 需要持续绘制和输入的普通程序集 | 再加 `--android-window` | 同一个工作线程读取事件、提交 RGBA 画面、操作输入法和请求权限 |
 | 已用 .NET Android SDK 构建的受支持 Activity | `--android-activity` 指定[捕获目录](../evaluation/AndroidActivity/README.md) | 使用原始 IL、资源和已核对的生命周期绑定 |
 
 窗口宿主与 SDK Activity 是两个互斥的入口。窗口宿主不要求引用 Mono.Android。SDK 导入目前只覆盖[已列出的类型和方法](../evaluation/AndroidActivity/README.md)，未提供完整的 .NET for Android 绑定。
+
+## 接入已有的 Android 宿主
+
+例如，运行 `windaot App.dll --platform android --abi arm64-v8a --min-os 24 -o native/arm64-v8a`，按输出的 `BUILD.md` 编译。将 `libwindaot_app.so` 和同一 ABI 的 `pal/libSystem.Globalization.Native.so`（若有）一起打包。应用负责把运行所需的文件放入工作目录，并管理自己的生命周期、线程和渲染。无需引用默认的 Activity。
+
+普通 `Main` 工程通过 `AndroidHost.h` 提供两个入口。每个进程选择其一，在工作线程启动一次，保持库加载到进程退出。
+
+- 自有 Activity 可在应用的 JNI 初始化代码中用 `RegisterNatives` 将 `windaot_android_run` 注册为任意类的静态原生方法，例如 `static native int launch(String directory, String[] args)`。方法签名为 `(Ljava/lang/String;[Ljava/lang/String;)I`。同一个类需定义 `static void onOutput(String text)`。启用 R8 时保留 JNI 使用的名称。回调可能来自后台线程，应用负责切回 UI 线程。首个参数为绝对目录，第二个参数不含程序名。调用期间进程工作目录会变化，其他线程应使用绝对路径。可参考[注册代码](../evaluation/AndroidJni/Console/console.cpp)和[独立 Java 类](../evaluation/AndroidJni/Console/Embedded.java)。
+- NativeActivity 或其他原生宿主可直接调用 `windaot_main(argc, argv)`。使用 UTF-8，提供程序名 `argv[0]`，令 `argv[argc] == nullptr`。宿主自行管理当前目录与标准输出，可参考[原生启动器](../evaluation/AndroidLauncher/README.md)。
 
 ## 选用目标和工具链
 

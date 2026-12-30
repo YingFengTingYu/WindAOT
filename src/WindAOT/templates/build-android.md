@@ -8,3 +8,18 @@ each ABI. For example, in a POSIX shell with CMake and Ninja installed, run
 The native output is libwindaot_app.so. Keep the application minSdk equal to
 @MIN_OS@. The Android Studio project export includes a Java activity and stages
 the runfiles. A standalone library needs a host and its application assets.
+Package the matching pal/libSystem.Globalization.Native.so if present.
+
+AndroidHost.h declares two alternative entries. Choose one worker per
+process and keep the library loaded. A native host can call windaot_main
+with UTF-8 arguments, including a program name and argv[argc] == NULL.
+It supplies the working directory and handles output itself.
+
+A Java host can register windaot_android_run on its own class with
+RegisterNatives. Use a static native int method with JNI descriptor
+(Ljava/lang/String;[Ljava/lang/String;)I and define static void
+onOutput(String) on that same class. Preserve these names when shrinking.
+Pass an absolute app files directory and the arguments after the program
+name. The bridge changes the process working directory for the call.
+Callbacks can arrive on other threads. Dispatch UI work in the app.
+The host owns JNI_OnLoad, lifecycle events and any rendering.

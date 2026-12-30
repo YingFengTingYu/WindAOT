@@ -73,6 +73,7 @@ internal static class Project
         }
         else if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
         {
+            Template("AndroidHost.h");
             string host = File.ReadAllText(Path.Combine(local, "templates", "AndroidHost.cpp"));
             File.WriteAllText(Path.Combine(folder, "AndroidHost.cpp"), host.Replace("@APP_NAME@", app));
             if (options.AndroidWindow)
