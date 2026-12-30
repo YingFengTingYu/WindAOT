@@ -104,9 +104,11 @@ contract:
 - X509StoreCtxInit binds the store, leaf and shared mutable untrusted stack
   and requests CHECK_SS_SIGNATURE. A root's self-signature is therefore part
   of the stock verification behavior. Existing MbedTLS evaluation requires
-  trusted CA/self-issued identity and an explicit anchor but has not yet
-  separately tested/checkpointed the self-signature requirement; no equivalence
-  claim for this corner case.
+  trusted CA/self-issued identity and an explicit selected anchor. The
+  follow-up evaluation now also verifies the actual selected anchor's
+  self-signature with Mbed TLS and rejects the modified-root fixture; an
+  independent OpenSSL CLI CHECK_SS_SIGNATURE test agrees. This is not
+  yet a stock BCL status-code integration test.
 - GetChain returns independently retained owned path stack in leaf-to-root
   order; GetCurrentCert uprefs current error certificate; GetSharedUntrusted
   is borrowed; commit/reset/rebuild preserve the intended leaf/actual trusted
@@ -123,13 +125,19 @@ contract:
 
 Stock X509StoreSetVerifyTime receives the requested absolute Unix time
 (seconds) and refuses unrepresentable values on 32-bit time environments.
-Mbed TLS's default verifier uses host current time instead. A strict first
-subset may conservatively support current-time only while independently
-ensuring the caller's instant and every selected certificate's validity
-agree with that verification. Any explicit historical/future instant that
-cannot be faithfully validated must be Unsupported. A future deliberate
-library-level clock abstraction would need thread-safe isolation; never
-change system time or process-global time opportunistically.
+Mbed TLS's default verifier uses host current time instead. The isolated
+verification-clock experiment now builds the actual vendored library with a
+fixed compile-time clock macro dispatch, and uses a scoped thread-local
+caller instant (nested scopes restore, unrelated threads get real time).
+It validates representability in native time_t and the BCL year range.
+Real native chain tests passed at independent caller instants concurrently.
+Six exact notBefore/notAfter boundary results agree with independent
+OpenSSL -attime. In particular Mbed TLS accepts equality at notAfter,
+while OpenSSL rejects; the experiment adds an explicit rejection at that
+boundary without clearing any Mbed TLS flags. This is still evaluation
+only: the stock CoreCLR comparison and production provider integration
+remain pending. Unsupported time conversion must fail closed; do not
+change system time or mutate a process-global callback on each request.
 
 Mbed TLS's raw verification flags are not OpenSSL status codes. In
 particular NOT_TRUSTED can cover distinct causes including issuer discovery
@@ -150,14 +158,16 @@ and rejects all nonzero flags. Before exposing managed chain statuses:
 
 ## 5. Small next checkpoints
 
-1. Extend local context regression to verify the explicit root's self-signed
-   signature with Mbed TLS's verified pk/md API, and compare a tampered anchor
-   with independent stock verification. Add per-element negative status
-   fixtures and exact time-boundary tests; keep evaluation isolated.
-2. Implement/read actual system-root path configuration and user store
-   handling in independent tests; preserve Disallowed guard and PKCS12
-   public-cert selection semantics. Never touch host trust. Test absent,
-   unreadable, nonempty, malformed, mixed store inputs with test fixture paths.
+1. Root self-signature regression is now independently complete (29 native
+   context checks, including selected modified root rejection, compared with
+   OpenSSL CLI CHECK_SS_SIGNATURE). Independent verification-clock tests
+   now pass 17 native + 6 OpenSSL boundaries; actual stock CoreCLR time
+   comparison and integration remain. Add per-element negative status
+   fixtures; keep evaluation isolated.
+2. Read-only source/guard experiment now passes 21 checks, distinguishing
+   configured defaults vs environment overrides and actual missing/empty/
+   unreadable/PFX/Disallowed paths. Actual system PEM trust import and
+   PKCS12 public-cert selection remain pending; never touch host trust.
 3. Define a provider-neutral managed ChainPal implementation with complete
    policy admission contract and exact ownership, without OpenSSL version spoof.
    Narrow explicit-root + strict + no downloads/revocation/purpose first,
