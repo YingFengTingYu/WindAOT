@@ -729,7 +729,13 @@ internal sealed partial class AssemblyDiet
     private void ApplyBodyDeps(MethodDefinition method, BodyDeps body)
     {
         foreach (var type in body.Locals) MarkType(type);
-        foreach (var type in body.Catches) MarkType(type);
+        foreach (var type in body.Catches)
+        {
+            // Matching a handler needs the cast target even if its first
+            // instruction pops the exception. It does not construct the type.
+            MarkType(type);
+            NoteTypeMapUse(type);
+        }
         foreach (var dep in body.Operands)
         {
             Spend();

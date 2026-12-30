@@ -6990,6 +6990,12 @@ internal sealed partial class Compilation
             // Dead arms contribute no edges. Live, elided operands still participate in the scan.
             var liveness = GetBranchLiveness(m, insns, body);
             if (NoteVersionedImport(m, body, insns, liveness)) return;
+            // A typed handler tests the exception against its catch type.
+            // The CLR stores its type token in the exception table.
+            if (TypeMappingEnabled && liveness?.OmitExceptionRegions != true)
+                foreach (var region in body.ExceptionRegions)
+                    if (region.Kind == ExceptionRegionKind.Catch && !region.CatchType.IsNil)
+                        NoteTypeMappingUse(ResolveTypeTokenForScan(module, region.CatchType, m.Context));
             NoteStaticTypeofMetadata(m, insns, body, liveness);
             HashSet<int>? entries = null;
             List<ConstantFold>? folds = null;

@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string]$Output)
+param([Parameter(Mandatory)][string]$Output, [switch]$CompareNativeAot)
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).ProviderPath
@@ -26,7 +26,8 @@ if ($LASTEXITCODE) { throw 'WindAOT transpilation failed' }
 # unloaded keys, whereas the AOT table deliberately excludes those rows.
 $rows = Get-ChildItem -LiteralPath $generated -Filter 'generated*.cpp' |
     Select-String -Pattern '^\s*\{ &ti_(Group_Int32|Group_String|ProxyOnly), .* \},$'
-if ($rows.Count -ne 10 -or $rows.Line -match 'UnallocatedProxy' -or
+if ($rows.Count -ne 11 -or $rows.Line -match 'UnallocatedProxy' -or
+    !($rows.Line -match 'ti_CaughtProxy') -or
     !($rows.Line -match 'ti_Deferred, &ti_DeferredProxy')) {
     throw 'Unexpected type map entries'
 }
@@ -46,3 +47,7 @@ if (($actual -join "`n") -cne ($expected -join "`n")) {
 }
 Get-FileHash -LiteralPath $probe, $exe
 Write-Output 'PASS CoreCLR and WindAOT type maps'
+
+if ($CompareNativeAot) {
+    & (Join-Path $PSScriptRoot 'CompareCatch.ps1') -Output $work
+}

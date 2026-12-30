@@ -8,6 +8,6 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Driver/**/*.cs" />
+    <Compile Remove="Driver/**/*.cs;CatchOracle/**/*.cs" />
   </ItemGroup>
 </Project>

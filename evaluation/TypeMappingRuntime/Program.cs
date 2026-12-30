@@ -4,6 +4,8 @@ using System.Runtime.InteropServices;
 [assembly: TypeMap<Group<int>>("key", typeof(Second), typeof(Token))]
 [assembly: TypeMap<Group<int>>("雪", typeof(Box<int>))]
 [assembly: TypeMap<Group<int>>("", typeof(string[]))]
+[assembly: TypeMap<Group<int>>("catch", typeof(CaughtProxy), typeof(CatchOnlyException))]
+[assembly: TypeMapAssociation<Group<int>>(typeof(CatchOnlyException), typeof(UnallocatedProxy))]
 [assembly: TypeMap<Group<string>>("Key", typeof(Box<string>))]
 [assembly: TypeMapAssociation<Group<int>>(typeof(Parent<int>), typeof(First))]
 [assembly: TypeMapAssociation<Group<int>>(typeof(Child), typeof(Second))]
@@ -21,6 +23,17 @@ Check(external["Key"] == typeof(First));
 Check(external.TryGetValue("key", out var found) && found == typeof(Second));
 Check(external["雪"] == typeof(Box<int>));
 Check(external[""] == typeof(string[]));
+// The only IL use of the condition is an exception clause. It requires a
+// casting handle even when the handler discards the exception object.
+try
+{
+    Check(external.TryGetValue("catch", out var caught) &&
+        ((IRegister)Activator.CreateInstance(caught)!).Register() == 55);
+}
+catch (CatchOnlyException)
+{
+    throw new Exception("unexpected catch");
+}
 Check(Query<string>()["Key"] == typeof(Box<string>));
 Check(proxy[typeof(Parent<int>)] == typeof(First));
 Check(proxy.TryGetValue(typeof(Child), out var second) && second == typeof(Second));
@@ -72,6 +85,8 @@ sealed class First : IRegister
 }
 sealed class Second : IRegister { public int Register() => 22; }
 sealed class Box<T>;
+sealed class CatchOnlyException : Exception;
+sealed class CaughtProxy : IRegister { public int Register() => 55; }
 sealed class Deferred;
 sealed class DeferredProxy : IRegister { public int Register() => 33; }
 sealed class UnallocatedProxy : IRegister { public int Register() => 44; }
