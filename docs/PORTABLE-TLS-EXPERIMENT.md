@@ -304,3 +304,20 @@ SPKI/PKCS#8 and parameter exchange, raw shared secret and SHA256 KDF all
 passed. The bidirectional key/signature fixture exchange passed six
 interop checks and two writes. Neither generated ELF depended on OpenSSL.
 Direct SslStream and X.509 certificate PAL support remain separate work.
+
+### X.509 inspection PAL
+
+The explicit Portable provider now includes the bounded X.509 inspection
+subset. A real original .NET 11.0.1 certificate-loading application was
+exported as C++11, built and run on Linux x64. All 17 CoreCLR checks matched
+(including DER/PEM, thumbprint, names, dates, serial, extensions, algorithms,
+independent duplicate lifetime and verification with the certificate
+public key). Malformed DER and a corrupted signature were rejected in
+separate negative executions. Native rechecks passed 27 X.509, 24 RSA
+and 48 EC cases. ELF DT_NEEDED had no OpenSSL or OpenSSL PAL dependency.
+The tested sources are enabled only when Portable is selected.
+
+Certificate chain validation, stores, revocation, hostname/IP validation,
+PKCS#7/PKCS#12 and direct SslStream remain unsupported/unverified. Certificate
+inspection and verifying one supplied signature are not certificate trust.
+See `evaluation/PortableTLS/X509/`.

@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(realpath -m "$1")"
 repo="$(cd "$2" && pwd)"
-: "${PAL_DIR:?Set PAL_DIR to candidate X509 and publickey .cpp directory}"
+PAL_DIR="${PAL_DIR:-$repo/runtime/core/intrinsics}"
 test ! -e "$work"; mkdir -p "$work"; cd "$work"
 cat > rng.cpp <<'EOF'
 #include <cstdint>
@@ -26,6 +26,8 @@ add_executable(x509-native "${PROBE_DIR}/native-probe.cpp")
 target_link_libraries(x509-native PRIVATE pal)
 add_executable(ec-native "${REPO}/evaluation/PortableTLS/Ec/native-probe.cpp")
 target_link_libraries(ec-native PRIVATE pal)
+add_executable(rsa-native "${REPO}/evaluation/PortableTLS/PublicKey/native-probe.cpp")
+target_link_libraries(rsa-native PRIVATE pal)
 EOF
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DREPO="$repo" -DPAL_DIR="$PAL_DIR" -DPROBE_DIR="$here" >configure.log 2>&1
 cmake --build build --parallel "${JOBS:-2}" >build.log 2>&1
@@ -38,3 +40,4 @@ openssl dgst -sha256 -sign key.pem -out signature message
 rm -f key.pem
 build/x509-native cert.der cert.pem | tee native-x509.log
 build/ec-native | tee native-ec.log
+build/rsa-native | tee native-rsa.log

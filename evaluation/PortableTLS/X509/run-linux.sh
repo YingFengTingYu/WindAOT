@@ -25,12 +25,31 @@ printf '%s\n' '{"runtimeOptions":{"tfm":"net11.0","framework":{"name":"Microsoft
 args=("$work/cert.der" "$work/message" "$work/signature" "$work/cert.pem")
 "$DOTNET" "$work/managed/X509Probe.dll" "${args[@]}"
 "$DOTNET" "$WINDAOT_DLL" "$work/managed/X509Probe.dll" -o "$work/project" --platform linux --target x64 --crypto-backend portable --invariant-globalization true --jobs 2
-# Deliberately overlay the disabled experimental sources in this test project only.
-cp "$here/experimental/dn2cpp_portable_x509.cpp" "$work/project/native/runtime/core/intrinsics/"
-cp "$here/experimental/dn2cpp_portable_publickey.cpp" "$work/project/native/runtime/core/intrinsics/"
 cmake -S "$work/project" -B "$work/PORTABLE" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDN2CPP_USE_CURL=OFF -DDN2CPP_CRYPTO_BACKEND=PORTABLE
 cmake --build "$work/PORTABLE" --target app --parallel "${JOBS:-2}"
 portable="$work/PORTABLE/bin/X509Probe"
 readelf -d "$portable" > "$work/needed.txt"
 ! grep -Ei 'NEEDED.*(libssl|libcrypto|System.Security.Cryptography.Native.OpenSsl)' "$work/needed.txt"
 "$portable" "${args[@]}"
+
+# The probe asserts each positive condition. These two negative inputs must fail
+# without being accepted as valid certificates/signatures. No core dumps.
+ulimit -c 0
+printf '\x30\x02\x00\x00' > "$work/bad.der"
+python3 - "$work/signature" "$work/bad.sig" <<'PY2'
+from pathlib import Path
+import sys
+sig = bytearray(Path(sys.argv[1]).read_bytes())
+sig[0] ^= 1
+Path(sys.argv[2]).write_bytes(sig)
+PY2
+if "$portable" "$work/bad.der" "${args[@]:1}" > "$work/bad-der.log" 2>&1; then
+    echo 'FAIL: malformed DER accepted' >&2; exit 1
+fi
+grep -q 'CryptographicException' "$work/bad-der.log"
+if "$portable" "$work/cert.der" "$work/message" "$work/bad.sig" "$work/cert.pem" > "$work/bad-signature.log" 2>&1; then
+    echo 'FAIL: corrupt signature accepted' >&2; exit 1
+fi
+grep -q 'System.Exception: certificate public key verification' "$work/bad-signature.log"
+! grep -q '^PASS certificate public key verification$' "$work/bad-signature.log"
+echo 'PASS malformed DER and corrupted signature rejection'

@@ -129,7 +129,8 @@ Certificate* as_cert(void* p) { return static_cast<Certificate*>(p); }
 int32_t copy_bytes(Bytes b,uint8_t* buf,int32_t len) {
     if (len<0 || b.n>kMax || (!b.p && b.n)) return 0;
     if (!buf||static_cast<size_t>(len)<b.n) return -static_cast<int32_t>(b.n);
-    if (b.n) std::memcpy(buf,b.p,b.n); return 1;
+    if (b.n) std::memcpy(buf,b.p,b.n);
+    return 1;
 }
 int32_t encode_bytes(Bytes b,uint8_t* buf) {
     if (b.n>kMax||!b.p) return -1;
@@ -144,7 +145,8 @@ Certificate* read_bio_der(Bio* b) {
     Reader r(Bytes{b->data.data()+b->pos,b->data.size()-b->pos});
     if (!r.take(0x30,body,&full)||full.n>kMax) return nullptr;
     Certificate* c=parse_cert(full.p,static_cast<int32_t>(full.n));
-    if(c) b->pos+=full.n; return c;
+    if(c) b->pos+=full.n;
+    return c;
 }
 Certificate* read_bio_pem(Bio* b) {
     if(!b||b->pos>=b->data.size())return nullptr;
@@ -162,7 +164,8 @@ Certificate* read_bio_pem(Bio* b) {
             if(len<=kMax) cert=parse_cert(der,static_cast<int32_t>(len));
         }
         mbedtls_pem_free(&pem);
-        if(cert) b->pos+=consumed; return cert;
+        if(cert) b->pos+=consumed;
+        return cert;
     } catch (...) { return nullptr; }
 }
 } // namespace
@@ -262,7 +265,7 @@ void* CryptoNative_BioNewFile(const char* path,const char* mode)
     if(!file) return nullptr;
     try {
         std::unique_ptr<Bio> b(new Bio);
-        uint8_t data[8192]; size_t n;
+        uint8_t data[2048]; size_t n;
         while((n=std::fread(data,1,sizeof(data),file.get()))>0) {
             if(n>kMax-b->data.size()) return nullptr;
             b->data.insert(b->data.end(),data,data+n);
@@ -294,7 +297,9 @@ int32_t CryptoNative_BioRead(void* ptr,void* dst,int32_t len)
     if(!ptr||!dst||len<0)return -1;
     auto* b=as_bio(ptr);
     size_t n=std::min(static_cast<size_t>(len),b->data.size()-b->pos);
-    if(n)std::memcpy(dst,b->data.data()+b->pos,n);b->pos+=n;return static_cast<int32_t>(n);
+    if(n)std::memcpy(dst,b->data.data()+b->pos,n);
+    b->pos+=n;
+    return static_cast<int32_t>(n);
 }
 int32_t CryptoNative_BioGets(void* ptr,char* dst,int32_t len)
 {

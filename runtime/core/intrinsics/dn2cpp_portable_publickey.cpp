@@ -26,6 +26,7 @@
 #include <new>
 
 extern "C" int32_t CryptoNative_GetRandomBytes(uint8_t*, int32_t);
+int32_t dn2cpp_portable_x509_oid_text(char*, int32_t, const void*);
 
 namespace {
 // The existing portable digest selectors return stable PAL algorithm IDs.
@@ -570,7 +571,8 @@ int32_t CryptoNative_ObjObj2Txt(char* buf, int32_t len, const void* obj)
     // Only accept a static, known curve OID from this portable provider.
     const CurveInfo* c = nullptr;
     for (const auto& item : kCurves) if (obj == &item) { c = &item; break; }
-    if (!c || len < 0) return -1;
+    if (!c) return dn2cpp_portable_x509_oid_text(buf, len, obj);
+    if (len < 0) return -1;
     const size_t size = std::strlen(c->oid);
     if (buf && len > 0) {
         const size_t n = static_cast<size_t>(len - 1) < size ? static_cast<size_t>(len - 1) : size;
