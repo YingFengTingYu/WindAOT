@@ -104,7 +104,7 @@ Linux 导入还会检查文件头中与调用约定冲突的标志。ARM 动态�
 * `TargetProfile` 固定 OS、CPU、指令集、ABI、libc、架构码和最低系统版本。生成的 CMake 验证编译器、指针宽度、字节序、C long 和处理器宏。例如 Linux arm32 为 ARMv7 硬浮点，armv6 为软浮点，ppc64 和 ppc64le 分别采用 ELFv1 和 ELFv2。原生布局仍需实测结构体对齐、P/Invoke、回调、返回寄存器和系统调用。Windows 需区分 UTF-16、句柄和 Win32 调用约定，Linux 关注 glibc 和 time64，Android 关注 Bionic、JNI、SDK API 与 NDK。
 * [CoreLib 生成器](CoreLib/build.py) 从上游实际项目项编译。12 个目标缺少该版本 CoreCLR 私有异常上下文，剔除四个私有 VM 展开文件及相应的四个链接根。WindAOT 自己负责异常展开、对象头、GC 根、写屏障、固定、终结器、反射、内部调用和 ISA 分派。禁用 GC 或用默认值吞掉异常都不属于验收。`Marshal.Copy` 保留原版参数检查及 `Span.CopyTo` 的重叠语义。
 * Windows 覆盖 x86、x64、arm64。Linux 覆盖 x86、x64、arm32、arm64、armv6、ppc32、ppc64、ppc64le、s390x、riscv32、riscv64、mips32、mips32le、loongarch64、sparc64。没有公开 Architecture 枚举的六个 Linux RID 保留精确目标标识，枚举值为 -1。
-* Android 现代工程覆盖 armeabi-v7a、arm64-v8a、x86、x86_64 和显式 riscv64。r16b 的七 ABI 工程包含前四个和 armeabi、mips、mips64。合计八个。历史三项架构码依次为 100、101、102，RISC-V64 为 9。现代 RISC-V64 需要 API 35+。当前默认包的 Android x86、实验目标和 r16b 使用显式 Invariant 全球化。`--android-sdk` 捕获仍要求匹配的官方 CoreCLR 实现包和实际 SDK 原生绑定。
+* Android 现代工程覆盖 armeabi-v7a、arm64-v8a、x86、x86_64 和显式 riscv64。r16b 的七 ABI 工程包含前四个和 armeabi、mips、mips64。合计八个。历史三项架构码依次为 100、101、102，RISC-V64 为 9。现代 RISC-V64 需要 API 35+。当前默认包的 Android x86、实验目标和 r16b 使用显式 Invariant 全球化。`--android-sdk` 支持已锁定的源码包和官方原包，须匹配捕获的 RID、补丁版本、原生 PAL 和 SDK 的 JNI 绑定。外部 v1 清单尚无 SDK 启动契约，不能用于该入口。
 
 ### 证书链和 TLS
 

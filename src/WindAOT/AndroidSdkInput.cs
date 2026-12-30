@@ -31,6 +31,7 @@ internal sealed class AndroidSdkInput
     private const string CryptoPal = "System.Security.Cryptography.Native.Android";
     internal static readonly string[] DirectPInvokes = ["xa-internal-api", CryptoPal, "lib" + CryptoPal];
     private readonly Dictionary<string, (Guid Mvid, string Hash)> _assemblies = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _typeMaps = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _files = new(StringComparer.OrdinalIgnoreCase);
     internal string Input => FileAt($"managed/{Assembly}.dll");
     internal IEnumerable<string> References =>
@@ -133,6 +134,13 @@ internal sealed class AndroidSdkInput
         foreach (var item in data.GetProperty("assemblies").EnumerateArray())
         {
             string name = String(item, "name");
+            if (String(item, "kind") == "typeMap")
+            {
+                Require(name != input.Assembly && (name == input.TypeMapEntry ||
+                    name.StartsWith('_') && name.EndsWith(".TypeMap", StringComparison.Ordinal)),
+                    "unexpected SDK type map " + name);
+                input._typeMaps.Add(name);
+            }
             if (String(item, "kind") == "bcl")
             {
                 Require(!item.TryGetProperty("path", out _), "cannot bundle the ILC framework implementation");
@@ -146,6 +154,7 @@ internal sealed class AndroidSdkInput
         }
         foreach (string name in input.Exports.Concat(input.RootAssemblies).Append(input.TypeMapEntry).Append(input.Assembly))
             Require(input._assemblies.ContainsKey(name), "unresolved assembly " + name);
+        Require(input._typeMaps.Contains(input.TypeMapEntry), "missing SDK type map entry");
         if (hasLink)
         {
             int nativeApi = link.GetProperty("nativeApi").GetInt32();
@@ -184,9 +193,13 @@ internal sealed class AndroidSdkInput
         return input;
     }
 
+    internal bool IsTypeMap(ImageInfo image) =>
+        _typeMaps.Contains(image.Name) && _assemblies.TryGetValue(image.Name, out var expected) &&
+        image.Mvid == expected.Mvid && string.Equals(image.Sha256, expected.Hash, StringComparison.OrdinalIgnoreCase);
+
     internal void Validate(Inputs inputs)
     {
-        Require(inputs.Framework is { Flavor: "CoreCLR" } pack && pack.Version == BclVersion && pack.Rid == Rid,
+        Require(inputs.Framework.MatchesAndroidSdk(Rid, BclVersion),
             $"expected {Rid} CoreCLR implementation pack {BclVersion} for --runtime-pack");
         Require(inputs.Main.Name == Assembly && inputs.Libraries.Length + 1 == _assemblies.Count,
             "the captured application load set changed");

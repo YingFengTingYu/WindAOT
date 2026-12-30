@@ -20,7 +20,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 以上宿主互斥。窗口宿主无需引用 Mono.Android。`--android-activity` 仅支持[列出的类型和方法](../evaluation/AndroidActivity/README.md)。
 
-`--android-sdk` 为主线实验功能。请使用项目副本，从 `evaluation/AndroidSdk` 执行[项目捕获脚本](../evaluation/AndroidSdk/PROJECT.md)。包含该功能的工具包将脚本放在 `tools/AndroidSdk`。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
+`--android-sdk` 为主线实验功能。请使用项目副本，从 `evaluation/AndroidSdk` 执行[项目捕获脚本](../evaluation/AndroidSdk/PROJECT.md)。包含该功能的工具包将脚本放在 `tools/AndroidSdk`。该路径可用内置源码包或锁定的官方对照包，要求 CoreCLR 实现及 Android PAL 与捕获的目标 RID 和补丁版本完全一致，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
 
 ## 接入已有的 Android 宿主
 

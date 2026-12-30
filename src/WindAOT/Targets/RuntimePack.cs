@@ -95,6 +95,14 @@ internal sealed partial class RuntimePack
     }
     internal static bool IsBundle(string? path) => path != null && File.Exists(Path.Combine(path, Manifest));
 
+    // The SDK capture supplies XA and JNI bootstrap code tied to the exact
+    // product patch. Source CoreLib has a target suffix but uses that same
+    // locked Android PAL. External v1 does not yet declare an XA contract.
+    internal bool MatchesAndroidSdk(string rid, string version) =>
+        !External && Flavor == "CoreCLR" && Rid == rid && BaseVersion == version &&
+        RuntimeBaseline.HasOfficial(rid) && rid.StartsWith("android-", StringComparison.Ordinal) &&
+        GlobalizationLibrary.Length != 0 && NativeLibraries.Count != 0;
+
     internal static RuntimePack ResolveTarget(TargetProfile profile, string? selection, bool legacy = false,
         string? sdkVersion = null, bool invariant = false, bool external = false)
     {
@@ -121,8 +129,8 @@ internal sealed partial class RuntimePack
         try
         {
             var pack = external ? new RuntimePack(profile, root, legacy) : new RuntimePack(profile, root, bundle, legacy);
-            if (sdkVersion != null && (pack.SourceBuilt || pack.External || pack.Version != sdkVersion))
-                throw new InvalidDataException($"The Android SDK capture needs the official {rid} CoreCLR {sdkVersion}.");
+            if (sdkVersion != null && !pack.MatchesAndroidSdk(rid, sdkVersion))
+                throw new InvalidDataException($"The Android SDK capture needs the locked {rid} CoreCLR {sdkVersion} with its SDK PAL.");
             if (android && !invariant && pack.GlobalizationLibrary.Length == 0)
                 throw new InvalidDataException($"No audited globalization PAL for {rid}. Use --invariant-globalization true.");
             return pack;
@@ -338,7 +346,8 @@ internal sealed partial class RuntimePack
     // A DLL can arrive without a runtimeconfig, or a local dependency may have
     // been compiled against a newer contract than the entry point. Check the
     // actual target AssemblyDef. A servicing number is not an assembly version.
-    internal void RequireReference(string caller, string name, Version version, ulong? token, bool neutral)
+    internal void RequireReference(string caller, string name, Version version, ulong? token, bool neutral,
+        bool sdkTypeMap = false)
     {
         if (!_identities.TryGetValue(name, out var actual))
         {
@@ -348,6 +357,13 @@ internal sealed partial class RuntimePack
             actual = (definition.Version, TargetFrameworkAssets.PublicKeyToken(md, definition));
             _identities.Add(name, actual);
         }
+        // Android's type-map emitter serializes omitted build and revision
+        // components as unsigned -1. Do not normalize ordinary app references.
+        if (sdkTypeMap && Rid.StartsWith("android-", StringComparison.Ordinal) && !token.HasValue &&
+            name is "System.Runtime" or "System.Runtime.InteropServices" &&
+            version is { Build: ushort.MaxValue, Revision: ushort.MaxValue } &&
+            version.Major == actual.Version.Major && version.Minor == actual.Version.Minor)
+            version = new Version(version.Major, version.Minor, 0, 0);
         if (!neutral || actual.Version < version || token.HasValue && actual.Token != token.Value)
             throw new InvalidDataException($"Framework reference mismatch for {caller}: {name} {version} " +
                 $"(token {token:x16}, neutral {neutral}) cannot bind to {Rid} {actual.Version} (token {actual.Token:x16}).");

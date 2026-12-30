@@ -27,10 +27,14 @@ python -B capture_project.py --project-copy /work/copy/App.csproj --rid android-
 * For one-step Gradle export append
   `--windaot /tools/windaot --android-project /work/gradle`.
   For analysis only append `--windaot /tools/windaot --check`.
-  Both accept a managed DLL or a native executable path. Pass
+  Both accept a managed DLL or a native executable path. The installed locked
+  bundle can use a source-built CoreLib for the exact captured RID and product
+  patch, with its matching Android PAL. The SDK's own JNI bindings, generated
+  type maps and bootstrap tables stay bound to the capture. External v1 packs
+  have no SDK bootstrap contract. For a stock comparison, pass
   `--runtime-pack /path/to/microsoft.netcore.app.runtime.android-x64/11.0.1`
-  if the matching CoreCLR target pack lives outside the selected cache.
-  The path must match the captured RID and framework version.
+  or select the corresponding locked official bundle. The target must match
+  the captured RID and framework version.
 
 The wrapper runs Release restore, the response-only WindAOTCaptureAndroid
 target and the existing capture.py validator in order. It stops on the first

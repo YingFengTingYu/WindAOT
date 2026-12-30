@@ -157,9 +157,26 @@ foreach (string root in args.Select(Path.GetFullPath))
     }
     Require(identities.Count == targets.Count && layerPaths.Count == (source ? 4 : 9), "Layer or RID coverage");
     Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: "11.0.999"), "SDK");
+    var sdk = RuntimePack.ResolveTarget(arm, root, sdkVersion: RuntimeBaseline.Version);
+    Require(sdk.MatchesAndroidSdk("android-arm64", RuntimeBaseline.Version) &&
+        !sdk.MatchesAndroidSdk("android-x64", RuntimeBaseline.Version) &&
+        !linuxPack.MatchesAndroidSdk("linux-x64", RuntimeBaseline.Version), "SDK target and native PAL");
+    var emitted = new Version(11, 0, ushort.MaxValue, ushort.MaxValue);
+    const string mismatch = "Framework reference mismatch";
+    foreach (string name in new[] { "System.Runtime", "System.Runtime.InteropServices" })
+    {
+        sdk.RequireReference("map", name, emitted, null, true, sdkTypeMap: true);
+        Reject(() => sdk.RequireReference("app", name, emitted, null, true), mismatch);
+        Reject(() => linuxPack.RequireReference("map", name, emitted, null, true, true), mismatch);
+        Reject(() => sdk.RequireReference("map", name, emitted, null, false, true), mismatch);
+        Reject(() => sdk.RequireReference("map", name, emitted, 0x1234, true, true), mismatch);
+        Reject(() => sdk.RequireReference("map", name, new Version(12, 0, 65535, 65535), null, true, true), mismatch);
+        Reject(() => sdk.RequireReference("map", name, new Version(11, 0, 1, 65535), null, true, true), mismatch);
+    }
+    Reject(() => sdk.RequireReference("map", "System.Console", emitted, null, true, true), mismatch);
     if (source)
     {
-        Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: RuntimeBaseline.Version), "official");
+        Reject(() => RuntimePack.ResolveTarget(arm, root, legacy: true, sdkVersion: RuntimeBaseline.Version), "SDK");
         Reject(() => RuntimePack.ResolveTarget(Android("x86"), root), "globalization PAL");
     }
     else

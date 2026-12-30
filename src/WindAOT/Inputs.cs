@@ -112,7 +112,8 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack
                 string name = reference.Name;
                 if (pack.Assemblies.ContainsKey(name))
                 {
-                    pack.RequireReference(caller.Name, name, reference.Version, reference.Token, reference.Neutral);
+                    pack.RequireReference(caller.Name, name, reference.Version, reference.Token, reference.Neutral,
+                        sdkTypeMap: options.Sdk?.IsTypeMap(caller) == true);
                     continue;
                 }
                 if (images.ContainsKey(name)) continue;
