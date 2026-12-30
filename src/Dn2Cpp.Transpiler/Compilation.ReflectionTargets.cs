@@ -4921,6 +4921,12 @@ internal sealed partial class Compilation
         if (value.Unknown >= 0)
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
+            if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
+                && ReturnedTypeToken(app.Method, unknown.Token) is { } returned)
+            {
+                AddType(result, returned, app);
+                return result;
+            }
             bool annotated = IsAnnotatedFieldRead(app.Method.Module, unknown);
             if (result.Unknown is null)
             {
@@ -4931,6 +4937,41 @@ internal sealed partial class Compilation
                 result.UnknownFromAnnotatedField &= annotated;
         }
         return result;
+    }
+
+    // A static helper returning typeof(T) is a type source even when it cannot
+    // be inlined. Decode the token in the producer's module and closed context.
+    // Never execute the helper or assume a value from one of several paths.
+    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token)
+    {
+        var reader = caller.Module.Reader;
+        var operand = SRME.EntityHandle(token);
+        var method = operand.Kind == HandleKind.MethodSpecification
+            ? reader.GetMethodSpecification((MethodSpecificationHandle)operand).Method : operand;
+        MethodSignature<string> signature;
+        if (method.Kind == HandleKind.MethodDefinition)
+            signature = reader.GetMethodDefinition((MethodDefinitionHandle)method)
+                .DecodeSignature(RawSignatureProvider.Instance, null);
+        else if (method.Kind == HandleKind.MemberReference)
+            signature = reader.GetMemberReference((MemberReferenceHandle)method)
+                .DecodeMethodSignature(RawSignatureProvider.Instance, null);
+        else
+            return null;
+        if (signature.Header.IsInstance || signature.ReturnType != "System.Type"
+            || ResolveCallTarget(caller.Module, operand, caller.Context) is not
+                { IsStatic: true, IsVirtual: false, IsAbstract: false, Rva: not 0 } producer)
+            return null;
+        var body = producer.Module.PE.GetMethodBody(producer.Rva);
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 16
+            || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
+            return null;
+        code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
+        if (code is not [{ OpCode: ILOpCode.Ldtoken } load, { OpCode: ILOpCode.Call } call, { OpCode: ILOpCode.Ret }]
+            || ClassifyTypeIdentityCall(producer.Module, call.Token, verifyScope: true) != TypeIdentityCall.GetTypeFromHandle)
+            return null;
+        var handle = SRME.EntityHandle(load.Token);
+        return handle.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification
+            ? ResolveTypeTokenForScan(producer.Module, handle, producer.Context) : null;
     }
 
     // GetMemberWithSameMetadataDefinitionAs searches declared rows on the receiver
