@@ -1,0 +1,28 @@
+Native X509Stack ownership experiment, Linux x64.
+C++11 strict flags on stack-pal/probe and current Portable X509/publickey sources; vendored Mbed TLS 3.6.7 static library.
+PASS actual distinct DER certificate handles
+PASS certificate interior handles distinct
+PASS owned empty certificate stack
+PASS failed push retains caller reference
+PASS failed push did not free certificate
+PASS null certificate push rejected
+PASS push transfers two references
+PASS count after push
+PASS borrowed order and identity
+PASS index and null bounds
+PASS copy retains source references
+PASS null source is no-op
+PASS null destination rejected
+PASS copy survives source destruction
+PASS self-copy finite and retains references
+PASS self-copy order
+PASS independently upref'd cert survives stack destruction
+PASS last root reference released
+PASS separately owned leaf preserved
+PASS last leaf reference released
+Native stack: 20 checks
+ELF dependencies:
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+This is an evaluation-only ownership layer, not X509Chain.Build or trust verification.
