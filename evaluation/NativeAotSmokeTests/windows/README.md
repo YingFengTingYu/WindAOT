@@ -4,6 +4,8 @@
 
 ## Reproduce
 
+The runner requests `--reflection-discovery retained` across all projects and verifies the generated setting. This makes discovery search the members left after trimming, as in NativeAOT's RuntimeTypeInfo queries. Use `--reflection-discovery strict` on the runner to compare WindAOT's normal diagnostic for incomplete tables. Trimming warnings remain visible in both runs. The baseline predates this option and used strict discovery.
+
 Use an x64 MSVC developer PowerShell with CMake, Ninja, Python 3.11+, .NET SDK 11.0.101, the [locked source pack](../../../tools/Bcl/README.md) and a WindAOT build. Use fresh directories. The optional Microsoft NativeAOT control requires the 11.0.1 Windows x64 runtime and ILCompiler packages in an offline NuGet cache.
 
 ```powershell

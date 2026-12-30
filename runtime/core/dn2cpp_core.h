@@ -5133,6 +5133,7 @@ Dn2CppShadowStack* dn2cpp_shadow_stack_acquire();
 // same shadow stack or the mixed trace would silently skip them.
 void dn2cpp_shadow_stack_mark_enabled();
 void dn2cpp_disable_stack_traces();
+void dn2cpp_discover_retained_members();
 bool dn2cpp_shadow_stack_is_enabled();
 
 // The per-body RAII guard. RAII is load-bearing, not stylistic: managed

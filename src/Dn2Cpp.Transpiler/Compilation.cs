@@ -625,6 +625,7 @@ internal sealed partial class Compilation
         if (!reflectionTrimLevel.IsValid())
             throw new NotSupportedException("Unknown reflection trim level: " + reflectionTrimLevel);
         _reflectionTrimLevel = _hotUpdatePosture ? ReflectionTrimLevel.None : reflectionTrimLevel;
+        DiscoverRetainedMembers = options.DiscoverRetainedMembers;
         _reflectionRoots = (options.ReflectionRoots ?? Array.Empty<string>()).Distinct(StringComparer.Ordinal)
             .Select(text => (text, Dn2Cpp.ReflectionTypeName.Parse(text)
                 ?? throw new NotSupportedException("--reflection-root: invalid CLR type name " + text))).ToArray();
@@ -1334,6 +1335,7 @@ internal sealed partial class Compilation
     }
 
     private readonly ReflectionTrimLevel _reflectionTrimLevel;
+    internal bool DiscoverRetainedMembers { get; }
 
     /// <summary><c>--reflection-root</c>: the escape hatch. See
     /// <see cref="MatchesReflectionRoot"/> for what a root matches.</summary>

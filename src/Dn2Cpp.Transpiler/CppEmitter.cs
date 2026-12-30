@@ -3608,6 +3608,8 @@ internal sealed partial class CppEmitter
         // A --shadow-stack image tells the flag-independent runtime that AOT bodies
         // carry frame guards (the hot-update interpreter's reader); gated, so
         // flag-off output stays byte-identical.
+        if (_c.DiscoverRetainedMembers)
+            sb.AppendLine("    dn2cpp_discover_retained_members();");
         if (!_c.StackTraceSupported)
             sb.AppendLine("    dn2cpp_disable_stack_traces();");
         else if (_c.ShadowStackEnabled)

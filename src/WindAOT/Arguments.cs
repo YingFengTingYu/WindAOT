@@ -37,6 +37,7 @@ internal sealed class Arguments
         (Profile.System == TargetSystem.Windows ||
          Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
+    internal bool DiscoverRetainedMembers { get; private set; }
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
@@ -95,6 +96,7 @@ internal sealed class Arguments
         --feature <name> <bool>           Fold FeatureSwitchDefinition getters. Repeatable. Leaves AppContext unchanged.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
+        --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
@@ -171,6 +173,14 @@ internal sealed class Arguments
                     break;
                 case "--predefined-cultures-only":
                     predefined = GlobalizationSettings.CommandLine(flag, Next(), predefined);
+                    break;
+                case "--reflection-discovery":
+                    result.DiscoverRetainedMembers = Next() switch
+                    {
+                        "strict" => false,
+                        "retained" => true,
+                        _ => throw new ArgumentException("Use --reflection-discovery strict or retained.")
+                    };
                     break;
                 case "--reflection-trim-level":
                     result.ReflectionPolicy = Next() switch

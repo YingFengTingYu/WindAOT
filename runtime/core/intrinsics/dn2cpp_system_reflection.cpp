@@ -1682,6 +1682,23 @@ enum class Dn2CppMetadataRows
 };
 static void dn2cpp_require_metadata(const Dn2CppTypeInfo* ti,
     Dn2CppMetadataRows rows = Dn2CppMetadataRows::Members);
+
+// Selected once at image startup. Retained discovery searches the actual surviving
+// rows, including inherited members and partial named roots. It does not change the
+// binding filters or make an omitted body, handle or signature usable.
+static bool g_only_discover_retained_members = false;
+void dn2cpp_discover_retained_members()
+{
+    g_only_discover_retained_members = true;
+}
+
+static void dn2cpp_require_discovery_rows(const Dn2CppTypeInfo* ti,
+    Dn2CppMetadataRows rows = Dn2CppMetadataRows::Members)
+{
+    if (!g_only_discover_retained_members)
+        dn2cpp_require_metadata(ti, rows);
+}
+
 static bool dn2cpp_member_name_matches(const char* candidate, Dn2CppString* name, int32_t flags, bool pattern);
 
 static bool dn2cpp_nested_matches(const Dn2CppTypeInfo* nested, int32_t flags)
@@ -1693,7 +1710,7 @@ static bool dn2cpp_nested_matches(const Dn2CppTypeInfo* nested, int32_t flags)
 Dn2CppArrayRef* dn2cpp_type_get_nested_types(Dn2CppType* t, int32_t flags)
 {
     const Dn2CppTypeInfo* ti = dn2cpp_type_require(t);
-    dn2cpp_require_metadata(ti);
+    dn2cpp_require_discovery_rows(ti);
     const auto reflection = ti->reflection();
     int32_t count = 0;
     for (int32_t i = 0; i < reflection.nestedCount; i++)
@@ -1713,7 +1730,7 @@ Dn2CppType* dn2cpp_type_get_nested_type(Dn2CppType* t, Dn2CppString* name, int32
     const Dn2CppTypeInfo* ti = dn2cpp_type_require(t);
     if (name == nullptr)
         dn2cpp_throw_argument_null_param("name");
-    dn2cpp_require_metadata(ti);
+    dn2cpp_require_discovery_rows(ti);
     const auto reflection = ti->reflection();
     const Dn2CppTypeInfo* found = nullptr;
     for (int32_t i = 0; i < reflection.nestedCount; i++)
@@ -2306,7 +2323,7 @@ static void dn2cpp_reflection_check_binder(Dn2CppObject* binder)
 // for arity fidelity and discard it.
 
 // A type whose field/method/property metadata reflection trimming removed (see
-// DN2CPP_TF_METADATA_STRIPPED). Reading it must FAIL loudly: from the tables alone a
+// DN2CPP_TF_METADATA_STRIPPED). Complete metadata reads must fail loudly. From the tables alone a
 // stripped type is indistinguishable from a genuinely member-less one — both read
 // (nullptr, 0) — so the alternative is GetMethods() returning an empty array, a silent
 // wrong answer. Throws a catchable PlatformNotSupportedException naming the type and
@@ -2399,7 +2416,7 @@ static void dn2cpp_require_named_field_rows(const Dn2CppTypeInfo* ti,
             if (dn2cpp_member_name_matches(row->name, name, 0, false))
                 return;
         }
-    dn2cpp_require_metadata(ti);
+    dn2cpp_require_discovery_rows(ti);
 }
 
 // ---- reflected member-handle intern ----
@@ -2490,7 +2507,7 @@ static int32_t dn2cpp_collect_fields(const Dn2CppTypeInfo* type, int32_t flags, 
     int32_t n = 0;
     for (const Dn2CppTypeInfo* ti = type; ti != nullptr; ti = dn2cpp_reflection_base(ti))
     {
-        dn2cpp_require_metadata(ti);
+        dn2cpp_require_discovery_rows(ti);
         const auto reflection = ti->reflection();
         bool inherited = (ti != type);
         for (auto rows = reflection.fields.scan(reflection.fieldCount); rows; ++rows)
@@ -3180,7 +3197,7 @@ static DN2CPP_FORCE_INLINE int32_t dn2cpp_collect_method_rows(const Dn2CppTypeIn
     gvm.reflected = type;
     for (const Dn2CppTypeInfo* ti = type; ti != nullptr; ti = dn2cpp_reflection_base(ti))
     {
-        dn2cpp_require_metadata(ti);
+        dn2cpp_require_discovery_rows(ti);
         const auto reflection = ti->reflection();
         bool inherited = (ti != type);
         std::vector<int32_t> definitions;
@@ -3315,7 +3332,7 @@ void dn2cpp_type_get_interface_map(Dn2CppType* receiver, Dn2CppType* contract,
 Dn2CppArrayRef* dn2cpp_type_get_declared_methods(Dn2CppType* t, Dn2CppString* name)
 {
     dn2cpp_type_require(t);
-    dn2cpp_require_metadata(t->typeInfo);
+    dn2cpp_require_discovery_rows(t->typeInfo);
     if (name == nullptr)
         return dn2cpp_newarr_ref(0);
     constexpr int32_t flags = DN2CPP_BF_DECLAREDONLY | DN2CPP_BF_INSTANCE | DN2CPP_BF_STATIC
@@ -5299,7 +5316,7 @@ static int32_t dn2cpp_meta_collect_family(const Dn2CppTypeInfo* type, int32_t fl
     bool gatedOpen = true;
     for (const Dn2CppTypeInfo* ti = type; ti != nullptr; ti = dn2cpp_meta_next_level(ti))
     {
-        dn2cpp_require_metadata(ti);
+        dn2cpp_require_discovery_rows(ti);
         for (int32_t k = 0; k < g_meta_member_count; k++)
         {
             const Dn2CppMetaMember* d = &g_meta_members[k];
@@ -5680,7 +5697,7 @@ Dn2CppMethodRef* dn2cpp_type_get_method_full(Dn2CppType* t, Dn2CppString* name,
         {
             completeQuery = dn2cpp_has_receiver_method_query(t->typeInfo, name, bindingFlags);
             if (!completeQuery)
-                dn2cpp_require_metadata(ti);
+                dn2cpp_require_discovery_rows(ti);
         }
         const auto reflection = ti->reflection();
         bool inherited = (ti != t->typeInfo);
@@ -10287,7 +10304,7 @@ static int32_t dn2cpp_collect_ctors(const Dn2CppTypeInfo* ti, int32_t flags, Dn2
     // A mixed name search only needs the table for names a constructor can carry.
     if (name == nullptr || dn2cpp_member_name_matches(".ctor", name, flags, true)
         || dn2cpp_member_name_matches(".cctor", name, flags, true))
-        dn2cpp_require_metadata(ti, Dn2CppMetadataRows::Constructors);
+        dn2cpp_require_discovery_rows(ti, Dn2CppMetadataRows::Constructors);
     const auto reflection = dn2cpp_constructor_metadata(ti);
     for (auto rows = reflection.ctors.scan(reflection.ctorCount); rows; ++rows)
     {
@@ -10338,7 +10355,7 @@ Dn2CppMethodRef* dn2cpp_type_get_constructor_full(Dn2CppType* t, Dn2CppArrayRef*
         && dn2cpp_member_matches(localConstructor->attrs, bindingFlags, false)
         && dn2cpp_params_match_types(localConstructor, paramTypes, ti, matchFlags))
         return dn2cpp_make_methodref(localConstructor, ti);
-    dn2cpp_require_metadata(ti, Dn2CppMetadataRows::Constructors);
+    dn2cpp_require_discovery_rows(ti, Dn2CppMetadataRows::Constructors);
     const auto reflection = dn2cpp_constructor_metadata(ti);
     Dn2CppMethodCandidates candidates;
     for (auto rows = reflection.ctors.scan(reflection.ctorCount); rows; ++rows)
@@ -10360,7 +10377,7 @@ Dn2CppMethodRef* dn2cpp_type_get_constructor_full(Dn2CppType* t, Dn2CppArrayRef*
 Dn2CppMethodRef* dn2cpp_type_get_type_initializer(Dn2CppType* t)
 {
     const auto* ti = dn2cpp_type_require(t);
-    dn2cpp_require_metadata(ti, Dn2CppMetadataRows::Constructors);
+    dn2cpp_require_discovery_rows(ti, Dn2CppMetadataRows::Constructors);
     const auto reflection = ti->reflection();
     for (auto rows = reflection.ctors.scan(reflection.ctorCount); rows; ++rows)
     {
@@ -10667,7 +10684,7 @@ static int32_t dn2cpp_collect_props(const Dn2CppTypeInfo* type, int32_t flags, D
     Dn2CppWalkList<Dn2CppMetadataHandle<Dn2CppPropInfo>, 64> seen;
     for (const Dn2CppTypeInfo* ti = type; ti != nullptr; ti = dn2cpp_reflection_base(ti))
     {
-        dn2cpp_require_metadata(ti);
+        dn2cpp_require_discovery_rows(ti);
         const auto tables = dn2cpp_property_tables(ti);
         bool inherited = (ti != type);
         tables.for_each([&](Dn2CppMetadataHandle<Dn2CppPropInfo> p) {
@@ -10806,7 +10823,7 @@ Dn2CppPropRef* dn2cpp_type_get_property_full(Dn2CppType* t, Dn2CppString* name, 
     Dn2CppWalkList<Dn2CppMetadataHandle<Dn2CppPropInfo>, 16> cands;
     for (const Dn2CppTypeInfo* ti = t->typeInfo; ti != nullptr; ti = dn2cpp_reflection_base(ti))
     {
-        dn2cpp_require_metadata(ti);
+        dn2cpp_require_discovery_rows(ti);
         const auto tables = dn2cpp_property_tables(ti);
         bool inherited = (ti != t->typeInfo);
         tables.for_each([&](Dn2CppMetadataHandle<Dn2CppPropInfo> p) {
@@ -11075,7 +11092,7 @@ static int32_t dn2cpp_collect_events(const Dn2CppTypeInfo* type, Dn2CppString* n
     int32_t count = 0;
     for (auto* ti = type; ti != nullptr; ti = dn2cpp_reflection_base(ti))
     {
-        dn2cpp_require_metadata(ti);
+        dn2cpp_require_discovery_rows(ti);
         const auto reflection = ti->reflection();
         bool inherited = ti != type;
         for (auto rows = reflection.events.scan(reflection.eventCount); rows; ++rows)
@@ -11227,7 +11244,7 @@ static int32_t dn2cpp_collect_member_matches(const Dn2CppTypeInfo* type, Dn2CppS
         n += dn2cpp_collect_fields(type, flags, out != nullptr ? out + n : nullptr, name);
     if ((memberTypes & (DN2CPP_MT_NESTEDTYPE | DN2CPP_MT_TYPEINFO)) != 0)
     {
-        dn2cpp_require_metadata(type);
+        dn2cpp_require_discovery_rows(type);
         const auto reflection = type->reflection();
         for (int32_t i = 0; i < reflection.nestedCount; i++)
         {

@@ -219,6 +219,11 @@ public sealed record TranspileOptions
     /// for patch binding regardless of this option.</summary>
     public ReflectionTrimLevel? ReflectionTrimLevel { get; init; }
 
+    /// <summary>Discover only retained member rows through Type lookups. The default
+    /// reports incomplete metadata. This does not change the linker keep set, the
+    /// rules for invoking a row or the validity of handles and signatures.</summary>
+    public bool DiscoverRetainedMembers { get; init; }
+
     /// <summary>Types whose reflection metadata is kept when trimming is enabled
     /// (<c>--reflection-root</c>, repeatable). A root
     /// matching no loaded type is a hard error.</summary>

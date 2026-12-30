@@ -97,6 +97,7 @@ internal static class Program
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
                 ReflectionRoots = options.ReflectionRoots,
                 ReflectionTrimLevel = options.ReflectionPolicy,
+                DiscoverRetainedMembers = options.DiscoverRetainedMembers,
                 CompactConsole = options.CompactConsole,
                 CompactTypeof = options.CompactTypeof,
                 MaxDegreeOfParallelism = options.Jobs,

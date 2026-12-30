@@ -63,6 +63,8 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 `--reflection-trim-level` 选择运行时保留的反射成员表。`aggressive` 是默认值，`conservative` 保留更多查询信息，`none` 关闭这一层的表裁剪。`--no-ildiet` 控制的是更早的托管程序集预裁剪。这两个开关相互独立，单独保留类型名称不能保证某个方法有可执行代码。应使用实际输入验证反射创建、泛型实例化和回调。
 
+`--reflection-discovery strict` 是默认查询策略。查询需要已裁剪的元数据时，运行时会报告缺失，并提示怎样保留相应成员。需要按裁剪后实际可见的成员查询时，可显式指定 `--reflection-discovery retained`。此时 `Type.GetMethod` 等查找和枚举仅查看保留的行，查不到的成员可能返回空值或空数组。查询依然遵守可见性、继承、签名和重载歧义规则。该选项不会增加可调用的代码、恢复已删除的元数据或关闭签名及句柄校验。两种策略均记录在 `windaot.json` 的 `reflectionDiscovery` 中。
+
 `--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
 
 ### 原生编译器与托管版对照

@@ -153,7 +153,9 @@ def execute(args, key, files):
         expected = "nativeaot_matches_expected" if args.nativeaot_packages else "coreclr_matches_expected"
         return finish("controls-only" if report.get(expected) else "control-failed")
 
-    options = report["converter_options"] = []
+    # NativeAOT discovers the surviving rows. WindAOT normally diagnoses
+    # incomplete discovery. Apply the same policy to every original project.
+    options = report["converter_options"] = ["--reflection-discovery", args.reflection_discovery]
     if cfg["IlcTrimMetadata"].lower() == "false":
         options.extend(["--reflection-trim-level", "none"])
     if items["RdXmlFile"]:
@@ -168,6 +170,9 @@ def execute(args, key, files):
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
         return finish("windaot-export-failed")
     emitted = json.loads((gen / "windaot.json").read_bytes())
+    report["reflection_discovery"] = emitted.get("reflectionDiscovery")
+    if report["reflection_discovery"] != args.reflection_discovery:
+        return finish("reflection-discovery-policy-mismatch")
     report["stack_trace_support"] = emitted.get("stackTraceSupport")
     if cfg["StackTraceSupport"].lower() == "false" and (
             report["runtime_config"].get("configProperties", {}).get("System.Diagnostics.StackTrace.IsSupported") is not False
@@ -203,6 +208,7 @@ def main():
         ap.add_argument("--" + key, type=Path, required=True)
     ap.add_argument("--nativeaot-packages", type=Path, help="Offline .NET 11.0.1 SDK NativeAOT control cache")
     ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--reflection-discovery", choices=("strict", "retained"), default="retained")
     ap.add_argument("--project", action="append", choices=WINDOWS)
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--export-only", action="store_true")
