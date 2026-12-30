@@ -401,6 +401,33 @@ internal sealed partial class MethodCompiler
                 Emit($"{copy} = {Cast(e, type)};");
                 args[i] = "&" + copy;
             }
+            else if (CppTypes.ByRefCharUnicode(pts[i], charUnicode, ma) is { } wide)
+            {
+                if (wide)
+                {
+                    // UTF-16 byrefs are pinned by .NET. Keep aliases and null
+                    // byrefs intact. ldloca already points at the storage-width
+                    // bytes of promoted slots on either byte order.
+                    args[i] = Cast(e, "uint16_t*");
+                }
+                else
+                {
+                    if ((pinv.ImportAttributes & (MethodImportAttributes.BestFitMappingDisable
+                        | MethodImportAttributes.ThrowOnUnmappableCharEnable)) != 0)
+                        throw new NotSupportedException(Where($"parameter {i} needs non-default ANSI character conversion policy"));
+                    var (input, output) = PInvokeParamInOut(callee, i);
+                    string slot = NewTemp("void*");
+                    string tmp = NewTemp("uint8_t");
+                    string unit = NewTemp("char16_t");
+                    Emit($"{slot} = {Cast(e, "void*")};");
+                    Emit($"{tmp} = 0;");
+                    if (input || !output)
+                        Emit($"if ({slot}) {{ std::memcpy(&{unit}, {slot}, sizeof({unit})); {tmp} = dn2cpp_pinvoke_char_to_ansi({unit}); }}");
+                    args[i] = $"({slot} ? &{tmp} : nullptr)";
+                    if (output || !input)
+                        WriteBack($"if ({slot}) {{ {unit} = dn2cpp_pinvoke_char_from_ansi({tmp}); std::memcpy({slot}, &{unit}, sizeof({unit})); }}");
+                }
+            }
             else if (CppTypes.ByRefBoolStorage(pts[i], ma) is { } width)
             {
                 // A managed field is a byte even when the ABI uses a four-byte

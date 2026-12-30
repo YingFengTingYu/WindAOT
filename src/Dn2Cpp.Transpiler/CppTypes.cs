@@ -53,6 +53,19 @@ internal static class CppTypes
             ? descriptor is { } value ? BoolMarshalCType(value) : "int32_t"
             : null;
 
+    // Match the IL marshaller. An explicit native width overrides CharSet,
+    // including Auto which the import reader already resolved for the target.
+    internal static bool? ByRefCharUnicode(TypeDesc type, bool unicode, UnmanagedType? descriptor) =>
+        type is { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char } }
+            ? descriptor switch
+            {
+                UnmanagedType.I1 or UnmanagedType.U1 => false,
+                UnmanagedType.I2 or UnmanagedType.U2 => true,
+                null => unicode,
+                _ => null,
+            }
+            : null;
+
     public static string Of(TypeDesc t) => t.Kind switch
     {
         TypeKind.Primitive => t.Primitive switch
@@ -266,8 +279,15 @@ internal static class CppTypes
     public static string? PInvokeNativeType(TypeDesc t, bool isReturn = false, bool charUnicode = false,
         System.Runtime.InteropServices.UnmanagedType? marshalAs = null)
     {
+        // NativeAOT's BlittableValueClassByRefReturn exposes native storage
+        // directly. A copy or a conversion buffer would not outlive the call.
+        if (isReturn && t is { Kind: TypeKind.ByRef, Element: { } value })
+            return marshalAs is null or UnmanagedType.Struct && value.Kind is TypeKind.Primitive or TypeKind.Class
+                && PInvokeByRefNativeType(value) is not null ? StorageOf(value) + "*" : null;
         if (!isReturn && ByRefBoolStorage(t, marshalAs) is { } boolean)
             return boolean + "*";
+        if (!isReturn && ByRefCharUnicode(t, charUnicode, marshalAs) is { } wide)
+            return wide ? "uint16_t*" : "uint8_t*";
         if (!isReturn && PInvokeStructBuffer.Element(t, marshalAs) is not null)
             return "void*";
         // An explicit [MarshalAs(UnmanagedType.*)] overrides the native width / shape for
@@ -323,15 +343,14 @@ internal static class CppTypes
         // native takes a pointer-to-pointer and writes the allocated string through it.
         // dn2cpp passes &tmp (a void* temp); the decode / conditional-free / store back
         // into the ByRef slot is woven at the call site (EmitPInvokeCall). Parameter
-        // position only — a byref return is not a marshallable shape (carve-out).
+        // position only. Returning a reference to a managed string is unsupported.
         : !isReturn && t.Kind == TypeKind.ByRef && t.Element!.IsString ? "void**"
         // A byref/in/out of a blittable type (ref/out/in scalar/enum/IntPtr/struct) ->
         // a pointer to its native-layout storage. .NET pins the managed
         // location and passes its address with no copy, so the native reads/writes it
         // directly and write-backs (out / ref) are automatically visible. The managed
         // byref is already StorageOf(element)* = the native element pointer, so the call
-        // site just casts it. Parameter position only (a byref return is a carve-out);
-        // ref bool/char are excluded (their width/charset marshalling needs a temp).
+        // site just casts it. The bool and char cases above select the native width.
         : !isReturn && t.Kind == TypeKind.ByRef && PInvokeByRefNativeType(t.Element!) is { } brn ? brn
         // A ref/out/in of a non-blittable but marshalable value struct (string/bool/
         // blittable/nested-blittable fields) -> a pointer to its native-layout marshalling
