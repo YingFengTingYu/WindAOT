@@ -39,6 +39,22 @@ public sealed record TranspileOptions
     /// put System.Private.CoreLib in a different directory from System.Runtime.</summary>
     public IReadOnlyDictionary<string, string>? TargetFrameworkPaths { get; init; }
 
+    /// <summary>Entry assembly for .NET 11 interop type map attributes.
+    /// Other reference assemblies supply maps only through explicit target edges.</summary>
+    public string? TypeMapEntryAssembly { get; init; }
+
+    /// <summary>Additional assemblies with native exports. In an explicit export
+    /// contract, only named UnmanagedCallersOnly methods in these assemblies and
+    /// the primary input are roots. Unnamed callbacks are discovered by ldftn.</summary>
+    public IReadOnlyList<string> UnmanagedEntryPointAssemblies { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> RootAssemblies { get; init; } = Array.Empty<string>();
+
+    /// <summary>Enable the cross-heap GC bridge for a host that registers JavaMarshal.</summary>
+    public bool JavaMarshalEnabled { get; init; }
+
+    /// <summary>Host runtime properties for the original BCL's AppContext data store.</summary>
+    public IReadOnlyDictionary<string, string>? RuntimeProperties { get; init; }
+
     /// <summary>Use System.Net.Http's own connection pool, stream callbacks,
     /// proxy and TLS settings on targets that supply its native dependencies.</summary>
     public bool UseFrameworkHttp { get; init; }

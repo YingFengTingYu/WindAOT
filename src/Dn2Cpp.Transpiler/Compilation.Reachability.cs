@@ -17,6 +17,8 @@ internal sealed partial class Compilation
         [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         bool Admit(MethodInfo method) => AddReachable(method, origin, line);
+        if (m.Name is "GetOrCreateExternalTypeMapping" or "GetOrCreateProxyTypeMapping")
+            NoteTypeMappingRequest(m);
         if (m.ConstantMode == ConstantMode.ConstEval)
             throw new MethodOptimizationException(
                 $"{m.DeclaringClass.FullName}.{m.Name}: [ConstEval] methods cannot be used at runtime");
@@ -595,7 +597,8 @@ internal sealed partial class Compilation
     // A program with no reachable reader needs neither a startup call nor a setter.
     private void NoteAppContextReader(MethodInfo reader)
     {
-        if (AppContextDataSetter != null || (RuntimeIdentifierPrefix is null && AppContextGlobalization is (null, null))
+        if (AppContextDataSetter != null || (RuntimeIdentifierPrefix is null && AppContextGlobalization is (null, null)
+                && RuntimeProperties is not { Count: > 0 })
             || !reader.IsStatic || reader.Signature.Header.RawValue != 0 || reader.DeclaringClass.FullName != "System.AppContext"
             || reader.Module.AssemblyName != "System.Private.CoreLib"
             || reader.Signature.ParameterTypes is not [{ IsString: true }] || !reader.Signature.ReturnType.IsObject)
@@ -7027,6 +7030,8 @@ internal sealed partial class Compilation
                         {
                             lastLdtokenType = ResolveTypeTokenForScan(module, handle, m.Context);
                             NoteTypeLoad(m, lastLdtokenType);
+                            if (TypeMappingEnabled)
+                                NoteTypeMappingUse(lastLdtokenType);
                             RetainFrameworkTokenConstructor(module, lastLdtokenType);
                             if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } tokenOwner }
                                 && IsUserModule(module) && IsUserModule(tokenOwner.Module)
@@ -7080,6 +7085,9 @@ internal sealed partial class Compilation
                         // Resolved only when the trim is armed; the discovery switch
                         // below then runs unchanged (a TypeSpec token was decoded
                         // there before this case existed, and still is).
+                        if (TypeMappingEnabled)
+                            NoteTypeMappingUse(ResolveTypeTokenForScan(module, handle, m.Context),
+                                insn.OpCode == ILOpCode.Newarr);
                         if (trimUserSite)
                             TrimNoteNamedType(ResolveTypeTokenForScan(module, handle, m.Context));
                         break;

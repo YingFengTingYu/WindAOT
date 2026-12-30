@@ -1325,6 +1325,7 @@ internal sealed partial class CppEmitter
             _typeInfoTables = typeInfoTables;
         EmitTypeInfos(o);
         EmitTypeGuidAttributes(o);
+        EmitTypeMappings(o);
         if (_typeInfoTables is { Ready: true } layout)
             _c.ClosureReport?.TypeInfoLayout(layout);
         _bindingSignatureOutput = null;
@@ -3412,6 +3413,7 @@ internal sealed partial class CppEmitter
     {
         var exports = compiledMethods
             .Where(m => m is { IsUnmanagedCallersOnly: true, UnmanagedEntryPoint: not null }
+                && _c.SuppliesNativeExports(m.Module)
                 && !_backend.ShouldSkipMethodBody(m.DeclaringClass, m))
             .OrderBy(m => m.UnmanagedEntryPoint, StringComparer.Ordinal)
             .ToList();
@@ -3822,7 +3824,8 @@ internal sealed partial class CppEmitter
             // NativeAOT publishes argv before module initializers. Main gets a
             // separate array of the same strings, excluding the executable.
             var ti = MethodCompiler.PreciseArrayTypeInfoExprOf(TypeDesc.MakePrimitive(PrimitiveTypeCode.String));
-            sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args(argc, argv, {ti});");
+            string nativeArgs = _backend is AndroidLibraryBackend ? "0, nullptr" : "argc, argv";
+            sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args({nativeArgs}, {ti});");
             sb.AppendLine($"    dn2cpp_gc_store_ref(&{commandLineSlot}, commandLine);");
         }
         if (_c.AppContextDataSetter is { } setter)
@@ -3849,6 +3852,13 @@ internal sealed partial class CppEmitter
                 SetProperty("RUNTIME_IDENTIFIER", prefix, appendArchitecture: true);
                 sb.AppendLine("#endif");
             }
+            if (_c.RuntimeProperties is { } runtimeProperties)
+                foreach (var (key, optionValue) in runtimeProperties.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                {
+                    if (!key.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-'))
+                        throw new NotSupportedException("Unsupported AppContext property name: " + key);
+                    SetProperty(key, optionValue);
+                }
             SetProperty("System.Globalization.Invariant", _c.AppContextGlobalization.Invariant);
             SetProperty("System.Globalization.PredefinedCulturesOnly", _c.AppContextGlobalization.Predefined);
         }

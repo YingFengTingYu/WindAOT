@@ -1069,6 +1069,7 @@ internal static partial class CoreIntrinsics
             || IsRuntimeTypeGenericParameterPosition(mi)
             || IsRuntimeTypeHandleInstantiate(mi)
             || IsRuntimeTypeGuid(mi) || IsTypeGuidAttributeReader(mi)
+            || IsTypeMappingIntrinsic(mi)
             || (IsRuntimeTypeArrayRank(mi) || IsRuntimeTypeEnumName(mi) || IsRuntimeTypeEnumDefined(mi) || IsRuntimeTypeAssignableFrom(mi) || IsRuntimeTypeTypeCode(mi))
             || PrimitiveGetTypeCodeReceiver(mi) is not null
             || IsRuntimeTypeMakeGenericType(mi)

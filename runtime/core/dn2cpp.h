@@ -12,3 +12,6 @@
 #pragma once
 
 #include "dn2cpp_core.h"
+#if defined(DN2CPP_JAVA_MARSHAL)
+#include "dn2cpp_java_marshal.h"
+#endif

@@ -4,6 +4,9 @@
 // static-constructor guards, quiesce, the finalizer thread, and GCHandle.
 
 #include "dn2cpp_core.h"
+#ifdef DN2CPP_JAVA_MARSHAL
+#include "dn2cpp_java_marshal.h"
+#endif
 #include "dn2cpp_wait_condition.h"
 #include <algorithm>
 #include <chrono>  // DateTime.Now/UtcNow wall clock
@@ -101,6 +104,12 @@ std::chrono::steady_clock::time_point g_resume_world_at;
 
 void GC_CALLBACK dn2cpp_gc_event(GC_EventType ev)
 {
+#ifdef DN2CPP_JAVA_MARSHAL
+    // Both collectors call this before resuming mutators and processing
+    // disappearing links. The bridge cannot acquire a mutator lock here.
+    if (ev == GC_EVENT_MARK_END)
+        dn2cpp_java_mark_end_locked();
+#endif
     if (!g_pause_accounting_supported)
         return;
 #ifdef GC_THREADS
@@ -2838,7 +2847,10 @@ enum class Dn2CppHandleKind : int32_t
     Weak,
     WeakTrackResurrection,
     Normal,
-    Pinned
+    Pinned,
+#ifdef DN2CPP_JAVA_MARSHAL
+    CrossReference = -1
+#endif
 };
 
 // Raw handles are aligned slot addresses: WeakReference reserves their low bits.
@@ -2853,6 +2865,9 @@ struct Dn2CppHandleSlot
     };
     Dn2CppHandleKind kind;
     bool pooled; // the slot is a Dn2CppGCHandleCell
+#ifdef DN2CPP_JAVA_MARSHAL
+    uint64_t weakGeneration;
+#endif
 };
 
 struct Dn2CppGCHandleCell : Dn2CppHandleSlot
@@ -2894,7 +2909,12 @@ void* dn2cpp_weakcell_read_locked(void* p)
     // pointer the caller would go on to dereference.
     if (cell->hiddenTarget == 0)
         return nullptr;
-    return reinterpret_cast<void*>(GC_REVEAL_POINTER(cell->hiddenTarget));
+    void* target = reinterpret_cast<void*>(GC_REVEAL_POINTER(cell->hiddenTarget));
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (dn2cpp_java_weak_cleared_locked(target, cell->weakGeneration))
+        return nullptr;
+#endif
+    return target;
 }
 #endif
 // Weak mutations must unlink, replace and relink as one operation. Strong
@@ -2923,7 +2943,19 @@ Dn2CppObject* dn2cpp_weakcell_read(const Dn2CppHandleSlot* cell)
 void dn2cpp_weakcell_write_and_link(Dn2CppHandleSlot* cell, Dn2CppObject* target)
 {
 #ifdef DN2CPP_USE_BOEHM_GC
+#ifdef DN2CPP_JAVA_MARSHAL
+    // A bridge clear must observe either side of the update, never a new
+    // generation attached to the old referent.
+    struct Write { Dn2CppHandleSlot* cell; Dn2CppObject* target; } write{cell, target};
+    GC_call_with_alloc_lock([](void* state) -> void* {
+        auto* p = static_cast<Write*>(state);
+        p->cell->weakGeneration = dn2cpp_java_weak_generation_locked();
+        p->cell->hiddenTarget = static_cast<intptr_t>(GC_HIDE_POINTER(p->target));
+        return nullptr;
+    }, &write);
+#else
     dn2cpp_store_release(&cell->hiddenTarget, static_cast<intptr_t>(GC_HIDE_POINTER(target)));
+#endif
     // Managed targets outside Boehm's heap, including image-resident
     // RuntimeType objects, have process lifetime and need no disappearing link.
     if (target == nullptr || GC_base(target) == nullptr)
@@ -2990,18 +3022,23 @@ Dn2CppObject* dn2cpp_gchandle_internal_get(intptr_t handle)
         return nullptr;
     if (dn2cpp_handle_is_weak(cell->kind))
         return dn2cpp_weakcell_read(cell);
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (cell->kind == Dn2CppHandleKind::CrossReference)
+        return dn2cpp_java_target(handle);
+#endif
     std::lock_guard<std::mutex> lk(g_internal_handle_mtx);
     return cell->target;
 }
 
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(DN2CPP_JAVA_MARSHAL)
 Dn2CppObject* dn2cpp_gchandle_internal_get_bridge_wait(intptr_t handle)
 {
-    // The JNI host retains classes and strings, but registers no managed
-    // Java peers with the collector. This is CoreCLR's inactive-bridge
-    // path. The weak read still runs under Boehm's allocator lock.
-    // A peer registry must implement bridge synchronization here so a
-    // new collection cannot start between waiting and reading the handle.
+#ifdef DN2CPP_JAVA_MARSHAL
+    auto* slot = reinterpret_cast<Dn2CppHandleSlot*>(handle);
+    if (slot && dn2cpp_handle_is_weak(slot->kind))
+        return static_cast<Dn2CppObject*>(
+            dn2cpp_java_read_after_bridge(dn2cpp_weakcell_read_locked, slot));
+#endif
     return dn2cpp_gchandle_internal_get(handle);
 }
 #endif
@@ -3021,6 +3058,15 @@ void dn2cpp_gchandle_internal_set(intptr_t handle, Dn2CppObject* target)
 {
     if (handle == 0)
         return;
+#ifdef DN2CPP_JAVA_MARSHAL
+    // Never hold the ordinary handle mutex across a bridge wait. The SDK
+    // worker finishing that very batch can itself use ordinary handles.
+    if (reinterpret_cast<Dn2CppHandleSlot*>(handle)->kind == Dn2CppHandleKind::CrossReference)
+    {
+        dn2cpp_java_set_target(handle, target);
+        return;
+    }
+#endif
     std::lock_guard<std::mutex> lk(g_internal_handle_mtx);
     dn2cpp_handle_slot_set_locked(reinterpret_cast<Dn2CppHandleSlot*>(handle), target);
 }
@@ -3045,6 +3091,10 @@ Dn2CppObject* dn2cpp_gchandle_internal_compare_exchange(intptr_t handle, Dn2CppO
     auto* cell = reinterpret_cast<Dn2CppHandleSlot*>(handle);
     if (cell == nullptr)
         return nullptr;
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (cell->kind == Dn2CppHandleKind::CrossReference)
+        return dn2cpp_java_set_target(handle, value, &oldValue);
+#endif
     std::lock_guard<std::mutex> lk(g_internal_handle_mtx);
     Dn2CppObject* prev = dn2cpp_handle_is_weak(cell->kind) ? dn2cpp_weakcell_read(cell) : cell->target;
     if (prev == oldValue)
@@ -3310,6 +3360,10 @@ Dn2CppGCHandleCell* dn2cpp_gchandle_require_live(Dn2CppGCHandle h)
 // cell, so a concurrent Alloc reusing the cell cannot interfere.
 void dn2cpp_gchandle_cell_release(Dn2CppGCHandleCell* cell)
 {
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (cell->kind == Dn2CppHandleKind::CrossReference)
+        dn2cpp_java_release(reinterpret_cast<intptr_t>(cell));
+#endif
     intptr_t weak = 0;
     bool leave = false;
     Dn2CppHandleKind kind;
@@ -3348,6 +3402,15 @@ static Dn2CppGCHandleCell* dn2cpp_gchandle_cell_take()
     cell->pooled = true;
     return cell;
 }
+
+#ifdef DN2CPP_JAVA_MARSHAL
+Dn2CppGCHandle dn2cpp_java_take_cell()
+{
+    Dn2CppGCHandleCell* cell = dn2cpp_gchandle_cell_take();
+    cell->kind = Dn2CppHandleKind::CrossReference;
+    return Dn2CppGCHandle{cell};
+}
+#endif
 
 Dn2CppGCHandle dn2cpp_gchandle_alloc(Dn2CppObject* target, void* dataAddr, int32_t handleType)
 {
@@ -3390,6 +3453,10 @@ Dn2CppObject* dn2cpp_gchandle_target(Dn2CppGCHandle h)
         dn2cpp_gchandle_throw_not_initialized(); // default(GCHandle) / the copy Free zeroed
     if (dn2cpp_handle_is_weak(cell->kind))
         return dn2cpp_gchandle_internal_get(cell->weakCell);
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (cell->kind == Dn2CppHandleKind::CrossReference)
+        return dn2cpp_java_target(reinterpret_cast<intptr_t>(cell));
+#endif
     if (t_native_callback)
     {
         // The managed entry is already registered. Drop this callback's own
@@ -3410,6 +3477,13 @@ Dn2CppObject* dn2cpp_gchandle_target(Dn2CppGCHandle h)
 void dn2cpp_gchandle_set_target(Dn2CppGCHandle h, Dn2CppObject* value)
 {
     Dn2CppGCHandleCell* cell = dn2cpp_gchandle_require_live(h);
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (cell->kind == Dn2CppHandleKind::CrossReference)
+    {
+        dn2cpp_java_set_target(reinterpret_cast<intptr_t>(cell), value);
+        return;
+    }
+#endif
     if (dn2cpp_handle_is_weak(cell->kind))
     {
         dn2cpp_gchandle_internal_set(cell->weakCell, value);

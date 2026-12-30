@@ -110,6 +110,7 @@ internal sealed partial class MethodCompiler
         if (absentQCall && !callee.IsSynthetic && callee.Module == callee.DeclaringClass.Module
             && pinv.ReturnMarshalAs is null && pinv.ParamMarshalAs.Count == 0)
         {
+            if (TryEmitJavaMarshal(callee, pinv)) return;
             if (TryEmitUnixEnvironment(callee, pinv)) return;
             if (TryEmitCcwImport(callee, pinv)) return;
             if (pinv.RawEntryPoint == "memset"

@@ -24,6 +24,7 @@ internal static class ILDietPreprocessor
             Input = Path.GetFullPath(paths[0]),
             Output = output,
             CopyAll = options.HotupdateBase,
+            TypeMapEntryAssembly = options.TypeMapEntryAssembly,
             StrippingLevel = options.StrippingLevel,
             TargetOS = string.IsNullOrEmpty(options.TargetOS) ? null : options.TargetOS,
             InvariantGlobalization = options.InvariantGlobalization,
@@ -36,6 +37,27 @@ internal static class ILDietPreprocessor
             request.FrameworkAssets = ILDietProtocol.FrameworkAssetsDigest(paths.Count, loadSet.TargetFrameworkIndexes);
         for (int i = 1; i < paths.Count; i++)
             request.References.Add(Path.GetFullPath(paths[i]));
+        request.UnmanagedEntryPointAssemblies.AddRange(options.UnmanagedEntryPointAssemblies);
+        if (options.RootAssemblies.Count != 0)
+        {
+            var remaining = new HashSet<string>(options.RootAssemblies, StringComparer.OrdinalIgnoreCase);
+            foreach (string path in paths)
+            {
+                using var pe = new PEReader(File.OpenRead(path));
+                var reader = pe.GetMetadataReader();
+                string assembly = reader.GetString(reader.GetAssemblyDefinition().Name);
+                if (!remaining.Remove(assembly)) continue;
+                foreach (var handle in reader.TypeDefinitions)
+                {
+                    var type = reader.GetTypeDefinition(handle);
+                    if (reader.StringComparer.Equals(type.Name, "<Module>")) continue;
+                    request.Roots.Add(RawTypeIdentity.FromType(reader, handle, assembly));
+                }
+                if (remaining.Count == 0) break;
+            }
+            if (remaining.Count != 0)
+                throw new NotSupportedException("Root assembly is not loaded: " + string.Join(", ", remaining));
+        }
         request.SkipAssemblies.AddRange(options.ILDietSkipAssemblies);
         foreach (string path in options.LinkXmlFiles)
             request.LinkXml.Add(Path.GetFullPath(path));

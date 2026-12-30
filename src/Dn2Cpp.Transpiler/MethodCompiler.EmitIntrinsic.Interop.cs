@@ -723,6 +723,7 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (TryEmitTypeMapping(callee)) return;
         if (CoreIntrinsics.IsTypeGuidAttributeReader(callee))
         {
             _literals.ReadsTypeGuidAttribute = true;

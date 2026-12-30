@@ -525,6 +525,18 @@ internal sealed partial class Compilation
     /// general pipeline.</summary>
     private readonly IReadOnlyList<string> _noAdoptAsync;
     private readonly IEmitBackend? _backend;
+    private readonly HashSet<string>? _unmanagedEntryPointAssemblies;
+    internal readonly IReadOnlyDictionary<string, string>? RuntimeProperties;
+    internal bool JavaMarshalEnabled { get; }
+
+    // An explicit list from the target SDK takes priority over assembly-name
+    // heuristics. A native entry point can live in a platform support assembly.
+    internal bool SuppliesNativeExports(Module module) => _unmanagedEntryPointAssemblies is null
+        || module == AppModule || _unmanagedEntryPointAssemblies.Contains(module.AssemblyName);
+
+    private bool SuppliesStartupRoots(Module module) => _unmanagedEntryPointAssemblies is null
+        ? !IsFrameworkAssemblyName(module.AssemblyName)
+        : SuppliesNativeExports(module);
     // Target and backend restrictions (IEmitBackend.AdditionalBoundedMethods),
     // snapshotted at construction — merged with the core set by IsBoundedMethod.
     private readonly HashSet<(string Type, string Method)> _backendBoundedMethods;
@@ -575,6 +587,8 @@ internal sealed partial class Compilation
     private Compilation(IReadOnlyList<string> assemblyPaths, TranspileOptions options)
     {
         AppContextGlobalization = (options.InvariantProperty, options.PredefinedProperty);
+        RuntimeProperties = options.RuntimeProperties;
+        JavaMarshalEnabled = options.JavaMarshalEnabled;
         InvariantGlobalization = options.IsInvariant;
         PredefinedCulturesOnly = options.RestrictCultures;
         _targetOS = options.TargetOS?.ToLowerInvariant() switch
@@ -588,6 +602,10 @@ internal sealed partial class Compilation
         _useFrameworkHttp = options.UseFrameworkHttp;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
+        ConfigureTypeMappings(assemblyPaths, options);
+        if (options.TypeMapEntryAssembly != null || options.UnmanagedEntryPointAssemblies.Count != 0)
+            _unmanagedEntryPointAssemblies = new HashSet<string>(options.UnmanagedEntryPointAssemblies,
+                StringComparer.OrdinalIgnoreCase);
         _strippingLevel = options.StrippingLevel;
         if (!_strippingLevel.IsValid())
             throw new NotSupportedException("Unknown stripping level: " + _strippingLevel);
@@ -5843,7 +5861,8 @@ internal sealed partial class Compilation
         // from dragging a native-startup subtree into every program.
         foreach (var cls in Classes.ToList())
         {
-            if (cls.Name != "<Module>" || IsFrameworkAssemblyName(cls.Module.AssemblyName)
+            if (cls.Name != "<Module>" ||
+                (IsFrameworkAssemblyName(cls.Module.AssemblyName) && !SuppliesStartupRoots(cls.Module))
                 || !cls.MembersReady)
                 continue;
             if (cls.StaticCctor is { } cc)
@@ -5861,7 +5880,7 @@ internal sealed partial class Compilation
         // untranspilable subtrees into every program that references the assembly.
         foreach (var cls in Classes.ToList())
         {
-            if (IsFrameworkAssemblyName(cls.Module.AssemblyName) || !cls.MembersReady)
+            if (!SuppliesStartupRoots(cls.Module) || !cls.MembersReady)
                 continue;   // as above: before the first drain, and an [UnmanagedCallersOnly]
                             // method cannot live on a closed generic in the first place
             // A backend that skips a method's body owns its native entry itself
@@ -5870,6 +5889,7 @@ internal sealed partial class Compilation
             // rooting it would compile the skipped body and collide on the symbol.
             foreach (var m in cls.Methods)
                 if (m.IsUnmanagedCallersOnly && m.Rva != 0
+                    && (_unmanagedEntryPointAssemblies == null || m.UnmanagedEntryPoint != null)
                     && _backend?.ShouldSkipMethodBody(cls, m) is not true)
                 {
                     Reach(m);
@@ -6567,6 +6587,8 @@ internal sealed partial class Compilation
                 progress = true;
             }
             _dependencyGraph.DrainFacts();
+            if (ReachPendingTypeMappings())
+                progress = true;
             if (ReachReachedStrippedGvmCases())
                 progress = true;
             if (ReachPendingRuntimeRaisedHeirs())
