@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 namespace Dn2Cpp;
 
@@ -8,6 +9,43 @@ internal sealed partial class Compilation
     // its complete instantiation. It is independent of the selected body.
     private readonly HashSet<MethodInfo> _methodHandleRows = new();
     internal readonly Dictionary<string, MethodInfo> MethodHandleTargets = new(StringComparer.Ordinal);
+    internal readonly Dictionary<(Module, MethodDefinitionHandle), string> CurrentMethodHandles = new();
+
+    // Like NativeAOT's MethodBaseGetCurrentMethodThunk, identify the IL caller
+    // by its typical MethodDef, independently of code sharing and inlining.
+    private void ReachCurrentMethod(MethodInfo caller)
+    {
+        var owner = caller.DeclaringClass;
+        if (owner.GenericArity != 0)
+        {
+            string key = GenericDefinitionKey(caller.Module, owner.Handle);
+            NoteTypeofOpenGenericDef(key, ResolveOpenGenericDefKind(caller.Module, owner.Handle),
+                GenericParamNames(caller.Module, owner.Handle));
+            _reflectionDefinitionMemberOwners.Add(key);
+            return;
+        }
+        NoteReflectionMetadataOwner(owner);
+        if (GenericParameterCount(caller) != 0)
+            _reflectionListedDefinitions.Add((owner, caller.Handle));
+        else
+        {
+            ListReflectionRow(caller);
+            _reflectionNamedSelections.Add(caller);
+            if (caller.Name is ".ctor" or ".cctor")
+                _reflectionConstructedOwners.Add(owner);
+        }
+    }
+
+    internal string NoteCurrentMethod(MethodInfo caller)
+    {
+        if (caller.DeclaringClass.GenericArity == 0 && GenericParameterCount(caller) == 0)
+            return NoteMethodHandle(caller);
+        string symbol = $"currentmethod_{caller.Module.Index}_{MetadataTokens.GetRowNumber(caller.Handle)}";
+        if (Phase == EmitPhase.Emission)
+            lock (CurrentMethodHandles)
+                CurrentMethodHandles.TryAdd((caller.Module, caller.Handle), symbol);
+        return symbol;
+    }
 
     private void ReachMethodHandle(MethodInfo caller, EntityHandle handle)
     {
@@ -56,13 +94,22 @@ internal sealed partial class CppEmitter
         // particular can have internal linkage in a different metadata TU.
         private void EmitMethodHandle(MethodInfo target, string address)
         {
+            if (target.DeclaringClass.GenericArity == 0 &&
+                _c.CurrentMethodHandles.TryGetValue((target.Module, target.Handle), out var current))
+                EmitHandleFactory(current, address, definition: true);
             if (_c.MethodHandleTargets.Count == 0)
                 return;
             string symbol = "methodhandle_" + target.CppName;
-            if (!_c.MethodHandleTargets.ContainsKey(symbol) || !_emittedHandles.Add(symbol))
+            if (_c.MethodHandleTargets.ContainsKey(symbol))
+                EmitHandleFactory(symbol, address,
+                    target.Context.MethodArgs.Length == 0 && target.Signature.GenericParameterCount != 0);
+        }
+
+        private void EmitHandleFactory(string symbol, string address, bool definition)
+        {
+            if (!_emittedHandles.Add(symbol))
                 return;
             string signature = $"Dn2CppMethodRef* {symbol}()";
-            bool definition = target.Context.MethodArgs.Length == 0 && target.Signature.GenericParameterCount != 0;
             _o.Header.AppendLine(signature + ";");
             _sb.AppendLine(signature);
             _sb.AppendLine("{");
@@ -79,6 +126,9 @@ internal sealed partial class CppEmitter
                 string address = RetainedRuntimeRow(target.DeclaringClass, target, "tokenrow_" + target.CppName);
                 EmitMethodHandle(target, address);
             }
+            foreach (var symbol in _c.CurrentMethodHandles.Values)
+                if (!_emittedHandles.Contains(symbol))
+                    throw new InvalidOperationException($"Missing caller definition for {symbol}.");
         }
     }
 }

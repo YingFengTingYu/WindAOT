@@ -7160,16 +7160,21 @@ internal sealed partial class Compilation
                             mrName = module.Reader.GetString(module.Reader.GetMemberReference((MemberReferenceHandle)handle).Name);
                             if (CoreIntrinsics.ScanNeedsParentTypeName(mrName))
                                 mrParent = MemberRefParentTypeName(module, (MemberReferenceHandle)handle);
+                            if (mrName == "GetCurrentMethod" && insn.OpCode == ILOpCode.Call
+                                && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Reflection.MethodBase")
+                                ReachCurrentMethod(m);
                             if (mrName is "get_DefaultValue" or "get_RawDefaultValue"
                                 && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Reflection.ParameterInfo")
                                 ReachParameterDefaultSentinels();
                         }
-                        else if (handle.Kind == HandleKind.MethodDefinition && module.AssemblyName == "System.Private.CoreLib"
-                            && ReflectionDBNullValue == null)
+                        else if (handle.Kind == HandleKind.MethodDefinition && module.AssemblyName == "System.Private.CoreLib")
                         {
                             var target = (MethodDefinitionHandle)handle;
                             var methodName = reader.GetMethodDefinition(target).Name;
-                            if ((reader.StringComparer.Equals(methodName, "get_DefaultValue")
+                            if (insn.OpCode == ILOpCode.Call && reader.StringComparer.Equals(methodName, "GetCurrentMethod")
+                                && MethodDefParentTypeName(module, target) == "System.Reflection.MethodBase")
+                                ReachCurrentMethod(m);
+                            if (ReflectionDBNullValue == null && (reader.StringComparer.Equals(methodName, "get_DefaultValue")
                                 || reader.StringComparer.Equals(methodName, "get_RawDefaultValue"))
                                 && MethodDefParentTypeName(module, target) == "System.Reflection.ParameterInfo")
                                 ReachParameterDefaultSentinels();

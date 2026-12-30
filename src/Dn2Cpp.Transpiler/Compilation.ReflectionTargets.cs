@@ -5257,6 +5257,20 @@ internal sealed partial class Compilation
             case TermKind.ScopedField:
                 result.Merge(ResolveScopedField(Child(app, t, 0), Child(app, t, 1)));
                 break;
+            case TermKind.MemberToken when t.Number == ReflectionSummary.CurrentMethod:
+            {
+                bool open = m.DeclaringClass.GenericArity != 0;
+                var owner = open ? CompleteReflectionDefinitionOwner(
+                    ReflectionDefinitionOwner(module, m.DeclaringClass.Handle, null)) : m.DeclaringClass;
+                var method = open ? MethodOf(owner, m.Handle) :
+                    GenericParameterCount(m) != 0 ? GenericMethodDefinition(owner, m.Handle) : m;
+                if (method is not null)
+                {
+                    var member = new REntity { Kind = REntityKind.Method, Method = method, Owner = owner };
+                    result.Add(open ? new REntity { Kind = REntityKind.DefinitionMember, Metadata = member } : member);
+                }
+                break;
+            }
             case TermKind.MemberToken:
                 AddMemberToken(result, module, t.Token, m);
                 break;

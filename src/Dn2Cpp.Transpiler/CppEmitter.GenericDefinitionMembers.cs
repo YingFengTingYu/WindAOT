@@ -126,6 +126,7 @@ internal sealed partial class CppEmitter
             var methods = new List<MetadataRow>();
             var constructors = new List<MetadataRow>();
             var addresses = new Dictionary<MethodDefinitionHandle, string>();
+            List<(string Symbol, bool Constructor, int Row, bool Generic)>? currentMethods = null;
             var provider = new ConstraintProvider(_c);
             var lastBareCtor = RawConstructor.LastBareDefault(reader, owner.Handle).Handle;
             foreach (var handle in definition.GetMethods())
@@ -172,6 +173,8 @@ internal sealed partial class CppEmitter
                     _e.EmitMetadataTable(_sb, "Dn2CppParamInfo", parameterTable, parameterRows);
                 string definitionSignature = RenderMethodDefinitionSignature(signature);
                 var rows = constructor ? constructors : methods;
+                if (_c.CurrentMethodHandles.TryGetValue((owner.Module, handle), out var current))
+                    (currentMethods ??= new()).Add((current, constructor, rows.Count, genericArity != 0));
                 if (!constructor)
                     addresses[handle] = rows.Count.ToString();
                 int attrs = MetadataMemberAttrs((int)method.Attributes) | (genericArity == 0 ? 0 : 0x40)
@@ -207,6 +210,11 @@ internal sealed partial class CppEmitter
                 _e.EmitMetadataTable(_sb, "Dn2CppMethodInfo", data.Ctors = "definition_" + stem + "_ctors", constructors);
                 ReportDefinitionRows(owner, constructors, "constructor", "definition_ctors");
             }
+            if (currentMethods is not null)
+                foreach (var current in currentMethods)
+                    EmitHandleFactory(current.Symbol,
+                        _e.MetadataRowAddress(current.Constructor ? data.Ctors : data.Methods, current.Row),
+                        current.Generic);
             foreach (var handle in addresses.Keys.ToList())
                 addresses[handle] = _e.MetadataRowAddress(data.Methods, int.Parse(addresses[handle]));
             data.MethodCount = methods.Count;

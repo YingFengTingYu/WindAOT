@@ -310,6 +310,10 @@ internal sealed partial class MethodCompiler
                     $"dn2cpp_reflection_handle_tostring({Cast(member, "Dn2CppObject*")})");
                 return true;
             }
+            case ("System.Reflection.MethodBase", "GetCurrentMethod") when sig.Header.RawValue == 0
+                && sig.GenericParameterCount == 0 && sig.ParameterTypes.Length == 0:
+                Push(StackKind.Ref, "Dn2CppObject*", $"(Dn2CppObject*){Comp.NoteCurrentMethod(_method)}()");
+                return true;
             case ("System.Reflection.MethodBase", "GetMethodFromHandle") when sig.ParameterTypes.Length is 1 or 2:
                 MethodFromHandle(sig.ParameterTypes.Length == 2);
                 return true;

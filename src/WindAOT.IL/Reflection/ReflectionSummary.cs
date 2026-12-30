@@ -294,6 +294,8 @@ internal sealed class ReflectionSummary
     internal const long StaticReceiver = 2;
     /// <summary>The <see cref="RTerm.Number"/> of an <c>ldvirtftn</c> <see cref="TermKind.MemberToken"/>.</summary>
     internal const long VirtualTarget = 1;
+    // A MethodDef on the open declaring definition, even in an instantiated body.
+    internal const long CurrentMethod = 2;
 
     public RTerm[] Terms = Array.Empty<RTerm>();
     /// <summary>In ascending IL offset.</summary>
@@ -3214,6 +3216,9 @@ internal sealed class SummaryInterpreter
             return Known(Term(TermKind.TypeArray, 0, null, 0, Array.Empty<int>()));
         if (call.Parent == "System.Type" && call.Name == "get_Assembly" && call.HasThis && args.Length == 0)
             return Known(Term(TermKind.Assembly, 0, null, 0, new[] { Child(receiver) }));
+        if (call.Parent == "System.Reflection.MethodBase" && call.Name == "GetCurrentMethod"
+            && !call.HasThis && args.Length == 0)
+            return Known(Term(TermKind.MemberToken, _method, null, ReflectionSummary.CurrentMethod));
         if (call.Parent == "System.Reflection.Assembly" && !call.HasThis)
         {
             if (call.Name == "GetExecutingAssembly" && args.Length == 0)
