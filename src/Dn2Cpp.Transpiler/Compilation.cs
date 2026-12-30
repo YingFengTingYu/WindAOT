@@ -5453,6 +5453,13 @@ internal sealed partial class Compilation
     internal static bool IsSharedArrayInterface(ClassInfo itf) =>
         itf.FullName == "System.ICloneable" || IsArrayStructuralInterface(itf);
 
+    internal static bool IsArrayGenericItfDef(string defName) =>
+        defName is "System.Collections.Generic.IEnumerable`1"
+            or "System.Collections.Generic.ICollection`1"
+            or "System.Collections.Generic.IList`1"
+            or "System.Collections.Generic.IReadOnlyList`1"
+            or "System.Collections.Generic.IReadOnlyCollection`1";
+
     /// <summary>The six non-generic interfaces a CLR multi-dimensional array
     /// implements — no generic collection interface is among them — the same set
     /// whose type-infos carry <c>DN2CPP_TF_ARRAY_ITF</c> for the

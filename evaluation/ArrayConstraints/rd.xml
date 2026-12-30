@@ -1,0 +1,44 @@
+<Directives>
+  <Application>
+    <Assembly Name="ArrayConstraints">
+      <Type Name="Program">
+        <Method Name="Project">
+          <GenericArgument Name="System.Int32[], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.UInt32[], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IList`1[[System.Int32, System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.String[], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.ICollection`1[[System.Object, System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Byte[], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IReadOnlyCollection`1[[System.SByte, System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="Count[]" />
+          <GenericArgument Name="System.Collections.Generic.IReadOnlyList`1[[System.Int32, System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Int32[,], System.Runtime" />
+          <GenericArgument Name="System.Collections.IEnumerable, System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.UInt16[], System.Runtime" />
+          <GenericArgument Name="System.Int16[], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Int32[], System.Runtime" />
+          <GenericArgument Name="System.Array, System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.String[][], System.Runtime" />
+          <GenericArgument Name="System.Object[][], System.Runtime" />
+        </Method>
+      </Type>
+    </Assembly>
+  </Application>
+</Directives>

@@ -27,6 +27,7 @@ The tests use the locked win-x64 CoreLib and Release C++11 output. Set `DN2CPP_G
 | Value, owner, constructor, explicit interface | 4 | 4 |
 | Reference, array, virtual helper, inherited factory | 5 | 5 |
 | Mutual recursion | 8 | 8 |
+| Array constraints | ArrayConstraints failed directive selection before the change. It then matched all 16 SDK NativeAOT results with both GC modes. GenericConstruction also passed. Checks include five generic interfaces, integral and enum equivalence, multidimensional and jagged arrays, invalid boxing and widening. | DynamicGenerics advanced past the array constraints. An explicit method root using System.Object with a struct constraint was still refused at export. |
 
 The compiler follows open parameter substitutions over live calls and dispatch. A proper substitution must flow back into its originating formal parameter. Permutations, constant substitutions, non-recurring growth and already-deep stable arguments are tested separately. The existing absolute instantiation limits remain independent. Reference field recursion can terminate at type identity. Explicit deep field access still requires real layout and metadata.
 

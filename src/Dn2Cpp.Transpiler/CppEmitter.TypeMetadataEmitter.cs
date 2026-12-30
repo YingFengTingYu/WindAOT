@@ -1112,11 +1112,7 @@ internal sealed partial class CppEmitter
         /// relation-only array row mints its handle through the minimal-type-info route,
         /// where a missing bit is a type test that silently answers false.</summary>
         private static bool IsArrayGenericItfDef(string defName) =>
-            defName is "System.Collections.Generic.IEnumerable`1"
-                or "System.Collections.Generic.ICollection`1"
-                or "System.Collections.Generic.IList`1"
-                or "System.Collections.Generic.IReadOnlyList`1"
-                or "System.Collections.Generic.IReadOnlyCollection`1";
+            Compilation.IsArrayGenericItfDef(defName);
 
         /// <summary>The SUBSTITUTION-INVARIANT relations a <c>gendef_</c> shell carries: its
         /// nearest ancestor naming no type parameter as the base pointer, and one
@@ -5577,12 +5573,7 @@ internal sealed partial class CppEmitter
             // wired — an un-enumerated array's interface table is empty, so the test would
             // silently answer False. The map still drives the actual dispatch when a visible
             // call site wires it.
-            if (cls.FullName is "System.Collections.IEnumerable"
-                or "System.Collections.ICollection"
-                or "System.Collections.IList"
-                or "System.ICloneable"
-                or "System.Collections.IStructuralComparable"
-                or "System.Collections.IStructuralEquatable")
+            if (Compilation.IsMdArrayMapInterface(cls))
                 flagBits.Add("DN2CPP_TF_ARRAY_ITF");
             // The SZArrayEnumerable<object> wrapper the shared reference-element array
             // fallback table forwards into: its closed-generic interface rows

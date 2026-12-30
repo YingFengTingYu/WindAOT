@@ -4551,13 +4551,7 @@ internal sealed partial class Compilation
                 : from.Kind == TypeKind.SZArray && (to.Kind == TypeKind.SZArray || to.Rank == 1);
             if (!shapeMatches)
                 return false;
-            var fromElement = PrimitiveBacked(from.Element!);
-            var toElement = PrimitiveBacked(to.Element!);
-            bool valueFrom = IsBinderValueType(fromElement), valueTo = IsBinderValueType(toElement);
-            // Distinct value elements may still share a size the CLR equates.
-            if (valueFrom || valueTo)
-                return valueFrom && valueTo ? null : false;
-            return AssignableKnown(toElement, fromElement);
+            return ArrayElementAssignableKnown(to.Element!, from.Element!);
         }
         if (to.Kind != TypeKind.Class)
             return null;
@@ -4566,7 +4560,16 @@ internal sealed partial class Compilation
             return GenericDefFullName(toClass) == "System.Nullable" && toClass.Context.TypeArgs is [{ } underlying]
                 && BinderSame(underlying, from);
         if (from.Kind is TypeKind.SZArray or TypeKind.MDArray)
-            return toClass.FullName == "System.Array" ? true : toClass.IsInterface ? null : false;
+        {
+            if (!toClass.IsInterface)
+                return toClass.FullName == "System.Array";
+            if (IsMdArrayMapInterface(toClass))
+                return true;
+            if (from.Kind != TypeKind.SZArray || toClass.Context.TypeArgs is not [var item] || toClass.Handle.IsNil
+                || !IsArrayGenericItfDef(BacktickFullName(toClass.Module, toClass.Handle)))
+                return false;
+            return ArrayElementAssignableKnown(item, from.Element!);
+        }
         var fromClass = from.Kind == TypeKind.Class ? from.Class! : FindClassByFullName("System." + from.Primitive);
         if (fromClass is null || !HierarchyFinal(fromClass))
             return null;
@@ -4581,6 +4584,37 @@ internal sealed partial class Compilation
             return true;
         // A primitive-backing argument may close an instantiation identity reads as distinct.
         return toClass.GenericArity > 0 && HasInstantiationOf(fromClass, toClass) ? null : false;
+    }
+
+    // Match CastingHelper.CanCastParamTo and dn2cpp_array_elem_covariant. Only
+    // array conversions apply the integral reduction, never generic variance.
+    private bool? ArrayElementAssignableKnown(TypeDesc to, TypeDesc from)
+    {
+        to = PrimitiveBacked(to);
+        from = PrimitiveBacked(from);
+        if (BinderSame(to, from))
+            return true;
+        bool sourceValue = IsBinderValueType(from), targetValue = IsBinderValueType(to);
+        if (!sourceValue && !targetValue)
+            return AssignableKnown(to, from);
+        if (!sourceValue || !targetValue)
+            return false;
+        return IntegralClass(from) is { } code && IntegralClass(to) == code;
+
+        static PrimitiveTypeCode? IntegralClass(TypeDesc element)
+        {
+            PrimitiveTypeCode? code = element.Class is { IsEnum: true } e ? e.EnumUnderlying
+                : element.Kind == TypeKind.Primitive ? element.Primitive : null;
+            return code switch
+            {
+                PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte => PrimitiveTypeCode.SByte,
+                PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 => PrimitiveTypeCode.Int16,
+                PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 => PrimitiveTypeCode.Int32,
+                PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => PrimitiveTypeCode.Int64,
+                PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => PrimitiveTypeCode.IntPtr,
+                _ => null
+            };
+        }
     }
 
     private bool AdmitsAccessorMember(ClassInfo c, string name, LookupMemberKind kind, int flags, bool declared,
