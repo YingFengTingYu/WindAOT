@@ -2,6 +2,8 @@
 param(
     [ValidateSet('x64','x86','arm64')][string] $Arch = 'x64',
     [ValidateRange(1,64)][int] $Jobs = 2,
+    [ValidateSet('Release','Debug')][string] $Configuration = 'Release',
+    [ValidateSet('strip','keep','separate')][string] $Symbols = 'strip',
     [string] $RuntimeExport,
     [string] $BuildDirectory,
     [ValidateSet('5.1','5.2','6.0','6.1','6.2','6.3','10.0')][string] $MinOS
@@ -63,7 +65,7 @@ if (!(Get-Command rc.exe -ErrorAction SilentlyContinue)) {
 foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
 }
-& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja -DCMAKE_BUILD_TYPE=Release "-DWINDAOT_BUILD_ARCH=$Arch" "-DWINDAOT_MIN_OS=$MinOS" "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
+& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja "-DCMAKE_BUILD_TYPE=$Configuration" "-DWINDAOT_SYMBOLS=$Symbols" "-DWINDAOT_BUILD_ARCH=$Arch" "-DWINDAOT_MIN_OS=$MinOS" "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 $graph = Join-Path $BuildDirectory 'build.ninja'
 if (!(Test-Path -LiteralPath $graph -PathType Leaf)) { throw "CMake did not generate $graph." }

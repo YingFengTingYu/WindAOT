@@ -17,8 +17,8 @@ A live capture can be reused without changing the input project.
 ~~~text
 dotnet /tools/windaot.dll --android-sdk /work/live --check --report /work/report
 dotnet /tools/windaot.dll --android-sdk /work/live --android-project /work/gradle
-gradle -p /work/gradle --offline --no-daemon --max-workers=1 assembleDebug
-python -B verify_project.py /work/live /work/gradle --report /work/report --apk /work/gradle/build/outputs/apk/debug/app-debug.apk
+gradle -p /work/gradle --offline --no-daemon --max-workers=1 assembleRelease
+python -B verify_project.py /work/live /work/gradle --report /work/report --apk /work/gradle/build/outputs/apk/release/app-release-unsigned.apk
 ~~~
 
 For a custom NuGet cache, add `--runtime-pack /path/to/microsoft.netcore.app.runtime.android-x64/11.0.1`
@@ -30,8 +30,16 @@ the ILC backend are replaced with those from the matching target pack.
 WindAOT supplies its own C++11 runtime, collector and Java reference bridge.
 The build uses neither ILC's generated application object nor a hosted CLR.
 
+To verify the exported JNI library's symbol policy and unwind sections,
+pass `--readelf /path/to/llvm-readelf` to verify_project.py with `--apk`.
+For the optional Gradle property `-PwindaotSymbols=keep` or `separate`,
+supply the same value with `--symbols`. Use `--configuration debug` for a
+renamed debug APK. A separate .dbg belongs in the native build's symbols
+directory and must stay out of the APK.
+
 The [build instructions](../../src/WindAOT/templates/android-sdk/BUILD.md)
-cover tool locations and disposable signing. Use one SDK inner build per
+cover tool locations, native symbols and signing. Release APKs need a developer
+signature before installation. Use `assembleDebug` for a disposable test key. Use one SDK inner build per
 project and ABI. The SDK 37.2.31 path accepts android-x64, android-arm64
 and android-arm. Its ARM32 calling convention is armel. The standalone
 Android exporter has a separate ABI matrix. There is no SDK android-x86

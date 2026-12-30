@@ -21,10 +21,11 @@ gradle wrapper --gradle-version 9.3.1 --distribution-type bin --gradle-distribut
 上面的校验值对应 Gradle 发行包。生成的 gradle/wrapper/gradle-wrapper.jar 应匹配
 [9.3.1 Wrapper JAR 校验值](https://services.gradle.org/distributions/gradle-9.3.1-wrapper.jar.sha256)。
 
-打开此目录并同步 Gradle。也可以直接用已安装的 Gradle 生成未签名的 Release APK。
+打开此目录并同步 Gradle。也可以在此目录直接运行 Gradle。省略任务名时，
+默认执行 `:app:assembleRelease`，生成未签名的 Release APK。请自行配置发布签名。
 
 ~~~text
-gradle --max-workers=1 :app:assembleRelease
+gradle --max-workers=1
 ~~~
 
 若要限制每个 ABI 内的原生编译和链接并发数，在启动 Gradle 前把环境变量
@@ -33,8 +34,23 @@ CMAKE_BUILD_PARALLEL_LEVEL 设为正整数。例如在 PowerShell 中运行
 $env:CMAKE_BUILD_PARALLEL_LEVEL = '1'
 ~~~
 
-APK 位于 app/build/outputs/apk/release/。在 Android Studio 运行调试版时，
-选择 app 模块和受支持的目标设备。
+发布包位于 `app/build/outputs/apk/release/`。调试时运行
+`gradle :app:assembleDebug`，或在 Android Studio 选择 app 模块和受支持的设备。
+Debug 始终保留完整的原生调试信息。
+
+## 发布符号
+
+Release 使用 CMake 的 Release 配置。默认的 `-PwindaotSymbols=strip` 会剥离
+`libwindaot_app.so` 的调试符号。以下命令分别将符号保留在库中或单独保存。
+
+~~~text
+gradle :app:assembleRelease -PwindaotSymbols=keep
+gradle :app:assembleRelease -PwindaotSymbols=separate
+~~~
+
+使用 `separate` 时，APK 内仍是剥离后的库。将本次构建的
+`app/.cxx/Release/<配置哈希>/<ABI>/symbols/libwindaot_app.so.dbg`
+与对应 APK 一起归档，避免清理工程时丢失。预编译的全球化 PAL 保持原样。
 
 ## 原生入口和应用数据
 

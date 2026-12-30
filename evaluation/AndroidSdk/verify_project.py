@@ -1,8 +1,10 @@
-"""Verify an exported SDK project and its optional check report / debug APK."""
+"""Verify an exported SDK project and its optional check report or APK."""
 import argparse
 import csv
 import hashlib
 import json
+import re
+import subprocess
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -28,7 +30,29 @@ def inventory(root):
     return sums
 
 
-def validate(project, source, report=None, apk=None, activity=None):
+def verify_symbols(reader, library, abi, variant, symbols):
+    def sections(path):
+        result = subprocess.check_output([reader, "-W", "-S", path], text=True)
+        return set(re.findall(r"^\s*\[\s*\d+\]\s+(\.\S+)", result, re.MULTILINE))
+
+    present = sections(library)
+    unwind = ".ARM.exidx" if abi == "armeabi-v7a" else ".eh_frame"
+    check({".dynsym", ".dynstr", unwind} <= present, "Missing dynamic symbols or unwinding")
+    keep = variant == "debug" or symbols == "keep"
+    if keep:
+        check({".debug_info", ".symtab"} <= present, "Missing native debug information")
+    else:
+        check(".symtab" not in present and not any(n.startswith((".debug_", ".zdebug_")) for n in present),
+              "Unstripped release library")
+    separate = variant == "release" and symbols == "separate"
+    check((".gnu_debuglink" in present) == separate, "Unexpected debug link policy")
+    if separate:
+        debug = library.parent.parent / "symbols" / (library.name + ".dbg")
+        check(debug.is_file() and ".debug_info" in sections(debug), "Missing separate debug information")
+
+
+def validate(project, source, report=None, apk=None, activity=None, configuration=None,
+             reader=None, symbols="strip"):
     inputs = inventory(source)
     files = inventory(project)
     data = json.loads((source / "capture.json").read_text(encoding="utf-8"))
@@ -87,7 +111,19 @@ def validate(project, source, report=None, apk=None, activity=None):
                     continue
                 with resources.open(name) as original, app.open(name) as bundled:
                     check(digest(original) == digest(bundled), f"Resource changed {name}")
-            libraries = [project / "build" / "native" / abi / "lib" / data["soname"]]
+            variant = configuration or ("debug" if apk.name == "app-debug.apk" else "release")
+            check(variant in ("debug", "release"), "Unknown build configuration")
+            root = project / "build" / "native"
+            library = root / variant / abi / "lib" / data["soname"]
+            if variant == "debug" and not library.exists() and not (root / "debug").exists():
+                # The original SDK template emitted only a debug build.
+                library = root / abi / "lib" / data["soname"]
+            check(library.is_file(), f"Missing {variant} library {library}")
+            check(not any(n.lower().endswith((".pdb", ".dbg", ".dwo")) for n in names),
+                  "External native symbols in APK")
+            if reader:
+                verify_symbols(reader, library, abi, variant, symbols)
+            libraries = [library]
             libraries.extend(capture / item for item in data["nativeLibraries"])
             pal = native / "pal" / "libSystem.Globalization.Native.so"
             if pal.is_file():
@@ -108,6 +144,14 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("--report", type=Path)
     parser.add_argument("--apk", type=Path)
+    parser.add_argument("--configuration", choices=("debug", "release"),
+                        help="Build to compare with a renamed APK (default: release except app-debug.apk)")
+    parser.add_argument("--readelf", type=Path, help="NDK llvm-readelf for optional native symbol checks")
+    parser.add_argument("--symbols", choices=("strip", "keep", "separate"),
+                        help="Expected release symbol policy with --readelf (default: strip)")
     parser.add_argument("--activity", help="Fully qualified managed Activity in the main assembly")
     args = parser.parse_args()
-    validate(args.project, args.capture, args.report, args.apk, args.activity)
+    if (args.readelf and not args.apk) or (args.symbols and not args.readelf):
+        parser.error("Use --readelf with --apk and --symbols with --readelf")
+    validate(args.project, args.capture, args.report, args.apk, args.activity, args.configuration,
+             args.readelf, args.symbols or "strip")

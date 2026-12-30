@@ -24,22 +24,12 @@ if(DN2CPP_DECLANG_CONFIG)
     file(WRITE "${CMAKE_BINARY_DIR}/declang/disabled/.DeClang/config.json" "{\"enable_obfuscation\":0}\n")
     set(ENV{DECLANG_HOME} "${CMAKE_BINARY_DIR}/declang/disabled")
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WindConfiguration.cmake")
 project(dn2cpp CXX C)
 
-# CMAKE_BUILD_TYPE is intentionally left unset for the clang/gcc arms — see the
-# -O2 comment near the bottom of this file — but project() itself already
-# resolves the Ninja+MSVC generator's default CMAKE_BUILD_TYPE to "Debug"
-# behind the scenes (so "NOT CMAKE_BUILD_TYPE" is false by the time this runs),
-# whose per-config flags (/RTC1 /Od -MDd) then collide with this file's own
-# hand-added /O2 (MSVC refuses to combine /RTC1 with /O2 at all: error D8016).
-# Force Release unconditionally so no per-config flags are injected behind
-# this file's back; harmless for clang/gcc, where the arm below is skipped
-# entirely, and for anyone invoking this file directly with their own
-# -DCMAKE_BUILD_TYPE=... under MSVC, since nothing here reads that variable.
 if(MSVC)
-    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
-    # Static CRT (/MT, /MTd), for the same reason the line above forces a
-    # config: what this file emits is shipped to machines it was not built on.
+    # Use the static CRT (/MT, /MTd) for every build
+    # configuration. What this file emits is shipped to machines it was not built on.
     # The dynamic CRT makes every binary here — the .NET-module drop-in, the
     # GDExtension library, the console executable — import VCRUNTIME140.dll and
     # MSVCP140.dll, which exist only where the Visual C++ redistributable was
@@ -152,6 +142,7 @@ if(NOT DEFINED DN2CPP_PREDEFINED_CULTURES_ONLY)
 endif()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_declang.cmake")
 option(DN2CPP_STRIP       "Strip the final binary's symbol table"                   ON)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WindSymbols.cmake")
 option(DN2CPP_DEAD_STRIP  "Dead-strip unreferenced code from the final binary"      ON)
 # A packed binary loads only where the loader reads the format. An Android API
 # level names the formats its loader reads; a Linux libc reads RELR only from
@@ -418,15 +409,15 @@ if(DN2CPP_HIDDEN_VISIBILITY AND NOT MSVC)
 endif()
 
 # ── Shared per-target compile options ─────────────────────────────────────────
-# Every target here compiles -O2. Our own code warns (/W3 on MSVC, -Wall
+# Release targets use -O2. Debug keeps the toolchain defaults. Our own code warns (/W3 on MSVC, -Wall
 # elsewhere); vendored third-party code is warning-suppressed (/w, -w — its
 # warnings are not ours to fix). One function per flavor replaces the eight
 # per-target if(MSVC) copies, so the flag sets cannot drift.
 function(_dn2cpp_compile_options_warn target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /O2 /W3)
+        target_compile_options(${target} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:/O2>" /W3)
     else()
-        target_compile_options(${target} PRIVATE -O2 -Wall)
+        target_compile_options(${target} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O2>" -Wall)
     endif()
 endfunction()
 
@@ -440,6 +431,13 @@ endfunction()
 # they always have — they are not ours to fix.
 function(_dn2cpp_stack_frame_limit target)
     if(DN2CPP_MAX_STACK_FRAME AND NOT MSVC)
+        # At -O0 NDK Clang reserves separate stack slots for non-overlapping
+        # runtime temporaries. Use its debugging optimization here, keeping
+        # the frame limit, DWARF and frame pointers. Generated IL stays at -O0.
+        if(ANDROID AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+            target_compile_options(${target} PRIVATE
+                "$<$<CONFIG:Debug>:-Og>" "$<$<CONFIG:Debug>:-fno-omit-frame-pointer>")
+        endif()
         # GCC requires the numeric threshold in the -Werror option too.
         # Clang promotes the warning by its group name.
         if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -454,9 +452,9 @@ endfunction()
 
 function(_dn2cpp_compile_options_silent target)
     if(MSVC)
-        target_compile_options(${target} PRIVATE /O2 /w)
+        target_compile_options(${target} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:/O2>" /w)
     else()
-        target_compile_options(${target} PRIVATE -O2 -w)
+        target_compile_options(${target} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-O2>" -w)
     endif()
 endfunction()
 
@@ -1312,7 +1310,7 @@ if(DN2CPP_APP_DIR)
         set(_speed_opt "")
         set(_fast_math_opt "/fp:fast")
     else()
-        set(_speed_opt "-O3")
+        set(_speed_opt "$<$<NOT:$<CONFIG:Debug>>:-O3>")
         set(_fast_math_opt "-ffast-math")
     endif()
     separate_arguments(_hot_arch NATIVE_COMMAND "${DN2CPP_HOT_ARCH}")
@@ -2116,13 +2114,9 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
         if(APPLE)
             target_link_options(${DN2CPP_APP_NAME} PRIVATE "-Wl,-dead_strip")
         elseif(MSVC)
-            # /OPT:REF drops unreferenced COMDATs (MSVC's nearest --gc-sections
-            # equivalent, effective now that /Gy above put each function in its
-            # own COMDAT); /OPT:ICF folds identical ones. Both are the linker's
-            # /OPT default under a Release configuration, but CMAKE_BUILD_TYPE
-            # is intentionally unset here (see the -O2 comment below), so they
-            # are requested explicitly instead of relying on that default.
-            target_link_options(${DN2CPP_APP_NAME} PRIVATE "/OPT:REF" "/OPT:ICF")
+            # Preserve distinct function addresses and step-through debugging in Debug.
+            target_link_options(${DN2CPP_APP_NAME} PRIVATE
+                "$<$<NOT:$<CONFIG:Debug>>:/OPT:REF>" "$<$<NOT:$<CONFIG:Debug>>:/OPT:ICF>")
         else()
             target_link_options(${DN2CPP_APP_NAME} PRIVATE "-Wl,--gc-sections")
             # ELF's counterpart of /OPT:ICF. GNU ld has no such pass, so the
@@ -2162,38 +2156,18 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     endif()
 
     # ── Strip the symbol table ────────────────────────────────────────────────
-    # Nothing else strips it: CMAKE_BUILD_TYPE is unset and the -O2 above is added
-    # by hand. For an executable, a post-link `strip`, not -Wl,-S -Wl,-x: the
-    # linker flags drop only debug and local symbols and leave a Mach-O
-    # executable's global names in LC_SYMTAB, which is where the bytes are.
-    #
-    # A shared library is the mirror image. A post-link strip is off the table —
-    # the re-sign it forces collides with the way an embedded dylib is signed
-    # inside an iOS app bundle (the ios-sim gate caught the extension loading
-    # but never initializing) — but under the hidden visibility above its global
-    # names are all *local* symbols now, exactly what link-time -Wl,-x omits
-    # (measured -50% on the mono-module library). The linker signs the output it
-    # produces, so nothing is invalidated.
-    #
-    # Hot-update is unaffected: the interpreter resolves a patch's imports through
-    # the dn2cpp_type_registry table, not by symbol name. P/Invoke is unaffected:
-    # each [DllImport] binds to an external library symbol at link time (the asm()
-    # labels in dn2cpp.h), never through a self-lookup.
-    #
-    # Emscripten carries no Mach-O/ELF symbol table — skip the whole arm. MSVC
-    # has no post-link `strip` step either: a release binary carries no
-    # embedded debug info by default (it all lives in the separate .pdb, which
-    # this build simply does not copy out), so there is nothing to strip.
-    if(DN2CPP_STRIP AND NOT EMSCRIPTEN AND NOT MSVC
+    # ELF needs the dynamic symbol and unwind tables even after stripping.
+    # Apple shared libraries must keep their linker-generated signature.
+    if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MSVC)
+        windaot_finalize_symbols(${DN2CPP_APP_NAME})
+    elseif(WINDAOT_SYMBOLS STREQUAL "strip" AND NOT EMSCRIPTEN
             AND (DN2CPP_GDEXTENSION OR DN2CPP_SHARED OR DN2CPP_DOTNET_MODULE))
-        target_link_options(${DN2CPP_APP_NAME} PRIVATE "-Wl,-x")
-    endif()
-    if(DN2CPP_STRIP AND NOT EMSCRIPTEN AND NOT MSVC
-            AND NOT (DN2CPP_GDEXTENSION OR DN2CPP_SHARED OR DN2CPP_DOTNET_MODULE))
+        target_link_options(${DN2CPP_APP_NAME} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-Wl,-x>")
+    elseif(WINDAOT_SYMBOLS STREQUAL "strip" AND NOT EMSCRIPTEN)
         add_custom_command(TARGET ${DN2CPP_APP_NAME} POST_BUILD
-            COMMAND "${CMAKE_STRIP}" "$<TARGET_FILE:${DN2CPP_APP_NAME}>"
-            COMMENT "Stripping ${DN2CPP_APP_NAME}"
-            VERBATIM)
+            COMMAND "$<IF:$<CONFIG:Debug>,${CMAKE_COMMAND},${CMAKE_STRIP}>"
+                    "$<$<CONFIG:Debug>:-E;true>" "$<$<NOT:$<CONFIG:Debug>>:$<TARGET_FILE:${DN2CPP_APP_NAME}>>"
+            COMMAND_EXPAND_LISTS VERBATIM)
         # strip invalidates the arm64 ad-hoc code signature, leaving the binary
         # unrunnable on Apple silicon until it is re-signed. POST_BUILD commands run
         # in the order they are added, so this follows the strip. find_program keeps

@@ -31,10 +31,9 @@ def machine = ['x86_64': 'Advanced Micro Devices X86-64', 'arm64-v8a': 'AArch64'
 check(meta.format == 'windaot-android-sdk-v1' && meta.source == 'sdk' && machine &&
       meta.nativeLink?.androidCodegenTarget == 'XAJavaInterop1', 'Expected a single-ABI .NET Android SDK capture.')
 def nativeProject = file("native/$abi")
-def nativeBuild = new File(buildRoot, "native/$abi")
-def library = new File(nativeBuild, "lib/${meta.soname}")
-def work = new File(buildRoot, 'intermediates/debug')
-def apk = new File(buildRoot, 'outputs/apk/debug/app-debug.apk')
+def symbols = providers.gradleProperty('windaotSymbols').getOrElse('strip')
+check(symbols in ['strip', 'keep', 'separate'], 'windaotSymbols must be strip, keep or separate.')
+defaultTasks 'assembleRelease'
 
 def run = { List args, Map environment = [:] ->
     def command = new ProcessBuilder(args.collect { it.toString() }).redirectErrorStream(true)
@@ -76,10 +75,10 @@ tasks.register('verifyCapture') {
         check(meta.soname == "lib${meta.module}.so" && !meta.module.contains('/') && !meta.module.contains('\\'),
               'Invalid SDK module name.')
         (link.objects + link.archives + link.sources + link.licenses + meta.nativeLibraries).each { checked(it) }
-        def libraries = [library] + meta.nativeLibraries.collect { checked(it) }
+        def libraries = meta.nativeLibraries.collect { checked(it) }
         def pal = new File(nativeProject, 'pal/libSystem.Globalization.Native.so')
         if (pal.isFile()) libraries.add(pal)
-        def seen = new HashSet<String>()
+        def seen = [meta.soname.toLowerCase(Locale.ROOT)] as Set
         libraries.each { lib ->
             check(seen.add(lib.name.toLowerCase(Locale.ROOT)),
                   "Duplicate APK library ${lib.name}. Recapture the SDK project.")
@@ -98,58 +97,6 @@ tasks.register('verifyCapture') {
                 check(entry.group(3) in ids, "Missing resource ID: $line")
             }
         }
-    }
-}
-
-tasks.register('compileNativeDebug') {
-    dependsOn 'verifyCapture'
-    doLast {
-        def args = [cmake, '-G', 'Ninja', '-S', nativeProject, '-B', nativeBuild,
-                    "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake",
-                    "-DANDROID_ABI=$abi", "-DANDROID_PLATFORM=android-${meta.minSdk}",
-                    '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
-                    '-DCMAKE_BUILD_TYPE=Debug', "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${library.parent}"]
-        if (ninja?.isFile()) args.add("-DCMAKE_MAKE_PROGRAM=$ninja")
-        run(args)
-        def jobs = System.getenv('CMAKE_BUILD_PARALLEL_LEVEL') ?: '1'
-        check(jobs ==~ /[1-9][0-9]*/, 'CMAKE_BUILD_PARALLEL_LEVEL must be a positive integer.')
-        run([cmake, '--build', nativeBuild, '--target', 'app', '--parallel', jobs])
-        check(library.isFile(), "Expected native target: $library")
-    }
-}
-
-tasks.register('compileDexDebug') {
-    dependsOn 'verifyCapture'
-    doLast {
-        def api = meta.nativeLink.compileSdk
-        def platforms = new File(sdk, 'platforms')
-        def platform = ["android-$api", "android-$api.0"].collect { new File(platforms, "$it/android.jar") }.find { it.isFile() }
-        check(platform, "Missing Android SDK platform $api")
-        def sources = sums.keySet().findAll { it.startsWith('java/') && it.endsWith('.java') }
-        check(sources.size() == meta.javaSources, 'Java wrapper list is incomplete.')
-        def jars = meta.jars.collect { checked(it) }
-        def refs = meta.referenceJars.collect { checked(it) }
-        def classes = new File(work, 'classes')
-        def dex = new File(work, 'dex')
-        delete(classes, dex)
-        classes.mkdirs()
-        dex.mkdirs()
-        def sourceList = new File(work, 'java-sources.txt')
-        sourceList.withWriter('UTF-8') { writer ->
-            (sources + (meta.additionalJava ?: [])).each {
-                writer.println('"' + checked(it).path.replace('\\', '/') + '"')
-            }
-        }
-        run([new File(jdk, "javac$exe"), '-encoding', 'UTF-8', '-source', '8', '-target', '8',
-             '-bootclasspath', platform, '-classpath', (jars + refs).join(File.pathSeparator),
-             '-d', classes, "@$sourceList"])
-        def wrappers = new File(work, 'wrappers.jar')
-        run([new File(jdk, "jar$exe"), '--create', '--file', wrappers, '-C', classes, '.'])
-        def d8 = [new File(jdk, "java$exe"), '-cp', new File(tools, 'lib/d8.jar'), 'com.android.tools.r8.D8',
-                  '--min-api', meta.minSdk, '--lib', platform, '--output', dex]
-        refs.each { d8.addAll(['--classpath', it]) }
-        run(d8 + [wrappers] + jars)
-        check(new File(dex, 'classes.dex').isFile(), 'D8 did not produce classes.dex')
     }
 }
 
@@ -177,88 +124,160 @@ def verifyElf = { File lib, boolean main ->
     }
 }
 
-tasks.register('packageDebug') {
-    dependsOn 'compileNativeDebug', 'compileDexDebug'
-    doLast {
-        def libs = [library] + meta.nativeLibraries.collect { checked(it) }
-        def pal = new File(nativeProject, 'pal/libSystem.Globalization.Native.so')
-        if (pal.isFile()) libs.add(pal)
-        libs.each { verifyElf(it, it == library) }
-        def unsigned = new File(work, 'unsigned.apk')
-        def aligned = new File(work, 'aligned.apk')
-        def res = checked(meta.resourcePackage)
-        new ZipOutputStream(unsigned.newOutputStream()).withCloseable { zip ->
-            def add = { String name, File file, boolean store ->
-                def entry = new ZipEntry(name)
-                if (store) {
-                    def crc = new CRC32()
-                    file.withInputStream { new java.util.zip.CheckedInputStream(it, crc).transferTo(OutputStream.nullOutputStream()) }
-                    entry.method = ZipEntry.STORED
-                    entry.size = file.length()
-                    entry.crc = crc.value
-                }
-                zip.putNextEntry(entry)
-                file.withInputStream { it.transferTo(zip) }
-                zip.closeEntry()
+['Release', 'Debug'].each { variant ->
+    def debug = variant == 'Debug'
+    def variantDir = variant.toLowerCase(Locale.ROOT)
+    def nativeBuild = new File(buildRoot, "native/$variantDir/$abi")
+    def library = new File(nativeBuild, "lib/${meta.soname}")
+    def work = new File(buildRoot, "intermediates/$variantDir")
+    def apk = new File(buildRoot, "outputs/apk/$variantDir/" + (debug ? 'app-debug.apk' : 'app-release-unsigned.apk'))
+
+    tasks.register("compileNative${variant}") {
+        dependsOn 'verifyCapture'
+        doLast {
+            def args = [cmake, '-G', 'Ninja', '-S', nativeProject, '-B', nativeBuild,
+                        "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake",
+                        "-DANDROID_ABI=$abi", "-DANDROID_PLATFORM=android-${meta.minSdk}",
+                        '-DANDROID_STL=c++_static', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
+                        "-DCMAKE_BUILD_TYPE=$variant", "-DWINDAOT_SYMBOLS=$symbols",
+                        "-DCMAKE_LIBRARY_OUTPUT_DIRECTORY=${library.parent}"]
+            if (ninja?.isFile()) args.add("-DCMAKE_MAKE_PROGRAM=$ninja")
+            run(args)
+            def jobs = System.getenv('CMAKE_BUILD_PARALLEL_LEVEL') ?: '1'
+            check(jobs ==~ /[1-9][0-9]*/, 'CMAKE_BUILD_PARALLEL_LEVEL must be a positive integer.')
+            run([cmake, '--build', nativeBuild, '--target', 'app', '--parallel', jobs])
+            check(library.isFile(), "Expected native target: $library")
+            if (!debug && symbols == 'separate') {
+                def dbg = new File(nativeBuild, "symbols/${library.name}.dbg")
+                check(dbg.isFile() && dbg.length() > 0, "Missing debug symbols: $dbg")
+                println "Native debug symbols: $dbg"
             }
-            new ZipFile(res).withCloseable { original ->
-                original.entries().each { source ->
-                    def entry = new ZipEntry(source)
-                    if (source.method == ZipEntry.DEFLATED) entry.compressedSize = -1
+        }
+    }
+
+    tasks.register("compileDex${variant}") {
+        dependsOn 'verifyCapture'
+        doLast {
+            def api = meta.nativeLink.compileSdk
+            def platforms = new File(sdk, 'platforms')
+            def platform = ["android-$api", "android-$api.0"].collect { new File(platforms, "$it/android.jar") }.find { it.isFile() }
+            check(platform, "Missing Android SDK platform $api")
+            def sources = sums.keySet().findAll { it.startsWith('java/') && it.endsWith('.java') }
+            check(sources.size() == meta.javaSources, 'Java wrapper list is incomplete.')
+            def jars = meta.jars.collect { checked(it) }
+            def refs = meta.referenceJars.collect { checked(it) }
+            def classes = new File(work, 'classes')
+            def dex = new File(work, 'dex')
+            delete(classes, dex)
+            classes.mkdirs()
+            dex.mkdirs()
+            def sourceList = new File(work, 'java-sources.txt')
+            sourceList.withWriter('UTF-8') { writer ->
+                (sources + (meta.additionalJava ?: [])).each {
+                    writer.println('"' + checked(it).path.replace('\\', '/') + '"')
+                }
+            }
+            run([new File(jdk, "javac$exe"), '-encoding', 'UTF-8', '-source', '8', '-target', '8',
+                 debug ? '-g' : '-g:none', '-bootclasspath', platform, '-classpath', (jars + refs).join(File.pathSeparator),
+                 '-d', classes, "@$sourceList"])
+            def wrappers = new File(work, 'wrappers.jar')
+            run([new File(jdk, "jar$exe"), '--create', '--file', wrappers, '-C', classes, '.'])
+            def d8 = [new File(jdk, "java$exe"), '-cp', new File(tools, 'lib/d8.jar'), 'com.android.tools.r8.D8',
+                      debug ? '--debug' : '--release', '--min-api', meta.minSdk, '--lib', platform, '--output', dex]
+            refs.each { d8.addAll(['--classpath', it]) }
+            run(d8 + [wrappers] + jars)
+            check(new File(dex, 'classes.dex').isFile(), 'D8 did not produce classes.dex')
+        }
+    }
+
+    tasks.register("package${variant}") {
+        dependsOn "compileNative${variant}", "compileDex${variant}"
+        doLast {
+            def libs = [library] + meta.nativeLibraries.collect { checked(it) }
+            def pal = new File(nativeProject, 'pal/libSystem.Globalization.Native.so')
+            if (pal.isFile()) libs.add(pal)
+            libs.each { verifyElf(it, it == library) }
+            def unsigned = new File(work, 'unsigned.apk')
+            def aligned = new File(work, 'aligned.apk')
+            def res = checked(meta.resourcePackage)
+            new ZipOutputStream(unsigned.newOutputStream()).withCloseable { zip ->
+                def add = { String name, File file, boolean store ->
+                    def entry = new ZipEntry(name)
+                    if (store) {
+                        def crc = new CRC32()
+                        file.withInputStream { new java.util.zip.CheckedInputStream(it, crc).transferTo(OutputStream.nullOutputStream()) }
+                        entry.method = ZipEntry.STORED
+                        entry.size = file.length()
+                        entry.crc = crc.value
+                    }
                     zip.putNextEntry(entry)
-                    original.getInputStream(source).withCloseable { it.transferTo(zip) }
+                    file.withInputStream { it.transferTo(zip) }
                     zip.closeEntry()
                 }
-            }
-            new File(work, 'dex').eachFileMatch(~/classes[0-9]*\.dex/) { add(it.name, it, false) }
-            libs.each { add("lib/$abi/${it.name}", it, true) }
-            meta.nativeLink.licenses.each { add("assets/windaot/$it", checked(it), false) }
-            def notices = new File(nativeProject, 'runfiles/licenses')
-            if (notices.isDirectory()) {
-                notices.eachFileRecurse(groovy.io.FileType.FILES) {
-                    def relative = notices.toPath().relativize(it.toPath()).toString().replace('\\', '/')
-                    add("assets/windaot/licenses/runtime/$relative", it, false)
+                new ZipFile(res).withCloseable { original ->
+                    original.entries().each { source ->
+                        def entry = new ZipEntry(source)
+                        if (source.method == ZipEntry.DEFLATED) entry.compressedSize = -1
+                        zip.putNextEntry(entry)
+                        original.getInputStream(source).withCloseable { it.transferTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+                new File(work, 'dex').eachFileMatch(~/classes[0-9]*\.dex/) { add(it.name, it, false) }
+                libs.each { add("lib/$abi/${it.name}", it, true) }
+                meta.nativeLink.licenses.each { add("assets/windaot/$it", checked(it), false) }
+                def notices = new File(nativeProject, 'runfiles/licenses')
+                if (notices.isDirectory()) {
+                    notices.eachFileRecurse(groovy.io.FileType.FILES) {
+                        def relative = notices.toPath().relativize(it.toPath()).toString().replace('\\', '/')
+                        add("assets/windaot/licenses/runtime/$relative", it, false)
+                    }
                 }
             }
+            run([new File(tools, "zipalign$exe"), '-f', '-P', '16', '4', unsigned, aligned])
         }
-        run([new File(tools, "zipalign$exe"), '-f', '-P', '16', '4', unsigned, aligned])
     }
-}
 
-tasks.register('assembleDebug') {
-    group = 'build'
-    description = 'Build and verify a single-ABI debug APK using a disposable signing key.'
-    dependsOn 'packageDebug'
-    doLast {
-        def signer = [new File(jdk, "java$exe"), '-jar', new File(tools, 'lib/apksigner.jar')]
-        def signed = new File(work, 'signed.apk')
-        def keys = Files.createTempDirectory('windaot-test-key')
-        def key = keys.resolve('debug.p12')
-        def env = ['WINDAOT_DEBUG_PASS': UUID.randomUUID().toString()]
-        try {
-            run([new File(jdk, "keytool$exe"), '-genkeypair', '-keystore', key, '-storetype', 'PKCS12',
-                 '-storepass:env', 'WINDAOT_DEBUG_PASS', '-keyalg', 'RSA', '-alias', 'debug',
-                 '-dname', 'CN=WindAOT Debug', '-validity', '30'], env)
-            run(signer + ['sign', '--ks', key, '--ks-pass', 'env:WINDAOT_DEBUG_PASS', '--v4-signing-enabled', 'false',
-                          '--out', signed, new File(work, 'aligned.apk')], env)
-        } finally {
-            Files.deleteIfExists(key)
-            Files.deleteIfExists(keys)
-        }
-        println run(signer + ['verify', '--verbose', signed])
-        run([new File(tools, "zipalign$exe"), '-c', '-P', '16', '4', signed])
-        new ZipFile(checked(meta.resourcePackage)).withCloseable { source ->
-            new ZipFile(signed).withCloseable { result ->
-                source.entries().each { entry ->
-                    def actual = result.getEntry(entry.name)
-                    check(actual && entry.crc == actual.crc && entry.size == actual.size && entry.method == actual.method,
-                          "Changed SDK resource: ${entry.name}")
+    tasks.register("assemble${variant}") {
+        group = 'build'
+        description = debug ? 'Build and verify an APK with a disposable debug signing key.' :
+                              'Build and verify an aligned unsigned release APK for developer signing.'
+        dependsOn "package${variant}"
+        doLast {
+            def artifact = new File(work, 'aligned.apk')
+            if (debug) {
+                def signed = new File(work, 'signed.apk')
+                def signer = [new File(jdk, "java$exe"), '-jar', new File(tools, 'lib/apksigner.jar')]
+                def keys = Files.createTempDirectory('windaot-test-key')
+                def key = keys.resolve('debug.p12')
+                def env = ['WINDAOT_DEBUG_PASS': UUID.randomUUID().toString()]
+                try {
+                    run([new File(jdk, "keytool$exe"), '-genkeypair', '-keystore', key, '-storetype', 'PKCS12',
+                         '-storepass:env', 'WINDAOT_DEBUG_PASS', '-keyalg', 'RSA', '-alias', 'debug',
+                         '-dname', 'CN=WindAOT Debug', '-validity', '30'], env)
+                    run(signer + ['sign', '--ks', key, '--ks-pass', 'env:WINDAOT_DEBUG_PASS', '--v4-signing-enabled', 'false',
+                                  '--out', signed, new File(work, 'aligned.apk')], env)
+                } finally {
+                    Files.deleteIfExists(key)
+                    Files.deleteIfExists(keys)
+                }
+                println run(signer + ['verify', '--verbose', signed])
+                artifact = signed
+            }
+            run([new File(tools, "zipalign$exe"), '-c', '-P', '16', '4', artifact])
+            new ZipFile(checked(meta.resourcePackage)).withCloseable { source ->
+                new ZipFile(artifact).withCloseable { result ->
+                    source.entries().each { entry ->
+                        def actual = result.getEntry(entry.name)
+                        check(actual && entry.crc == actual.crc && entry.size == actual.size && entry.method == actual.method,
+                              "Changed SDK resource: ${entry.name}")
+                    }
                 }
             }
+            apk.parentFile.mkdirs()
+            Files.copy(artifact.toPath(), apk.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            println "${sha(apk)}  $apk"
         }
-        apk.parentFile.mkdirs()
-        Files.copy(signed.toPath(), apk.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        println "${sha(apk)}  $apk"
     }
 }
-tasks.named('assemble') { dependsOn 'assembleDebug' }
+tasks.named('assemble') { dependsOn 'assembleRelease' }

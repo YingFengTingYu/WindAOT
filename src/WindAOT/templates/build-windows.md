@@ -8,6 +8,10 @@
 pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 ```
 
+默认使用 Release。显式传入 `-Configuration Debug` 可调试原生代码。
+发布构建使用 `-Symbols keep` 或 `-Symbols separate` 都会让 MSVC 生成独立的 PDB。
+调试文件位于构建目录内的 `symbols/<配置>`，不进入 `bin`。
+
 脚本使用 Ninja。将 `build-<架构>/bin` 整个目录复制到目标设备上运行。每种架构应使用独立的构建目录。工具链默认使用静态 CRT。CMake 请求 C++11，MSVC 使用其可用的最低方言。
 
 使用 Visual Studio 2026 生成器构建 ARM64 工程时，在支持该生成器的 CMake 中运行以下命令。

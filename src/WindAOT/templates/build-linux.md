@@ -7,6 +7,10 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target app --parallel 2
 ```
 
+默认 Release 剥离非必要符号。可在配置时传 `-DWINDAOT_SYMBOLS=separate`，
+在 `build/symbols` 另存对应的 `.dbg`，或使用 `-DWINDAOT_SYMBOLS=keep` 保留调试信息。
+需要调试时选择 `-DCMAKE_BUILD_TYPE=Debug`，此配置始终保留调试信息。
+
 构建结果位于 `build/bin`。如需避免宽整数扩展，配置时加 `-DDN2CPP_PORTABLE_WIDE=ON`。GNU/Linux 上可增加 `-DDN2CPP_USE_LIBM_CBRT=ON`，让立方根调用系统数学库。
 
 仅需内置摘要操作时，工程不依赖 NativeAOT 包。用到完整 OpenSSL 接口或网络接口枚举时，CMake 会列出触发依赖的入口和静态库。本机 Linux x64、ARM64 的 glibc 构建会按 `windaot.json` 的框架版本，从 `NUGET_PACKAGES` 或默认 `~/.nuget/packages` 中查找 `Microsoft.NETCore.App.Runtime.NativeAOT.<rid>`，不会自动下载。

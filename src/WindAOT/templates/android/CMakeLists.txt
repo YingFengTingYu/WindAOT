@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22.1)
 set(ANDROID_STL c++_static CACHE STRING "Use the NDK static C++ runtime")
 set(ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES ON CACHE BOOL "Use the runtime page size")
+include("${CMAKE_CURRENT_SOURCE_DIR}/native/runtime/cmake/WindConfiguration.cmake")
 project(WindAOTAndroid LANGUAGES C CXX)
 
 string(REPLACE "," ";" exported_abis "@ABIS@")

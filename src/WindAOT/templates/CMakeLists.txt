@@ -3,6 +3,7 @@ if("@PLATFORM@" STREQUAL "android")
     set(ANDROID_STL c++_static CACHE STRING "Android C++ runtime")
     set(ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES ON CACHE BOOL "Support flexible page sizes")
 endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/@RUNTIME_ROOT@/runtime/cmake/WindConfiguration.cmake")
 project(WindApplication LANGUAGES C CXX)
 
 # Ninja compares /showIncludes lines byte for byte. CMake's automatic

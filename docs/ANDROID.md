@@ -2,6 +2,11 @@
 
 WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅为适配更老的平台。转换器在 Windows 或 Linux 主机上运行。它为每个 Android ABI 分别读取目标框架实现，生成 C++11，再由 Gradle 调用 NDK 编译。Android 设备上无需安装 .NET。
 
+默认 Gradle 构建使用 Release，并剥离生成库的非必要符号。发布 APK 由开发者签名。
+使用 `-PwindaotSymbols=separate` 在构建目录单独保存调试信息，或用
+`-PwindaotSymbols=keep` 将其保留在原生库中。显式 `assembleDebug` 总会保留调试信息。
+请按导出工程的 `BUILD.md` 找到对应输出和签名步骤。
+
 ## 选择入口
 
 | 输入 | 选项 | 运行方式 |
@@ -15,7 +20,7 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 以上宿主互斥。窗口宿主无需引用 Mono.Android。`--android-activity` 仅支持[列出的类型和方法](../evaluation/AndroidActivity/README.md)。
 
-`--android-sdk` 是 0.3.0-preview.1 发布后的主线实验功能。请用源码构建当前工具，在项目副本中运行[捕获和导出命令](../evaluation/AndroidSdk/README.md)。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程只构建一个 ABI 的调试 APK，使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
+`--android-sdk` 是 0.3.0-preview.1 发布后的主线实验功能。请用源码构建当前工具，在项目副本中运行[捕获和导出命令](../evaluation/AndroidSdk/README.md)。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程构建单个 ABI。默认输出已对齐的未签名 Release APK，`assembleDebug` 使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
 
 ## 接入已有的 Android 宿主
 
@@ -34,10 +39,10 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 ```sh
 windaot Game.dll --android-library game --abi x86_64 --min-os 24 --check
 windaot Game.dll --android-library game --android-project sdk --abi x86_64,arm64-v8a --min-os 24
-gradle -p sdk --max-workers=1 :library:assembleDebug
+gradle -p sdk --max-workers=1 :library:assembleRelease
 ```
 
-应用可引入 `sdk/library/build/outputs/aar/library-debug.aar`，自行选择 Java、NativeActivity 或其他宿主。只需原生工程时用 `--android-library game --abi x86_64 --min-os 24 -o native/x86_64`。应用负责权限、资源、JNI 注册及生命周期。不要将同一进程中的多份运行时混用，也不要卸载已初始化的库。
+应用可引入 `sdk/library/build/outputs/aar/library-release.aar`，自行选择 Java、NativeActivity 或其他宿主。只需原生工程时用 `--android-library game --abi x86_64 --min-os 24 -o native/x86_64`。应用负责权限、资源、JNI 注册及生命周期。不要将同一进程中的多份运行时混用，也不要卸载已初始化的库。
 
 - 用 `[UnmanagedCallersOnly(EntryPoint = "game_event")]` 公开静态非泛型方法。导出名使用 C 标识符。参数及返回值限可直接按原生布局传递的数值、指针、枚举和结构体。宿主与托管端应约定相同的宽度、布局和调用约定。
 - 在应用主线程加载库，可先调用 `int32_t windaot_runtime_init(void)`。返回 `0` 表示初始化完成，`-1` 表示启动失败且不会重试，`-2` 表示同一线程在启动期间重入。重复调用会返回已经记录的结果。首次直接进入导出函数也会初始化运行时，未处理的异常或初始化失败会终止进程。导出函数应在托管侧捕获并转换错误。

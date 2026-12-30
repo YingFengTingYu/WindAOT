@@ -3,14 +3,21 @@ plugins {
 }
 
 def nativeJobs = providers.environmentVariable('CMAKE_BUILD_PARALLEL_LEVEL').orNull
+def releaseSymbols = providers.gradleProperty('windaotSymbols').getOrElse('strip')
+if (!(releaseSymbols in ['strip', 'keep', 'separate'])) {
+    throw new GradleException('Use -PwindaotSymbols=strip, keep or separate.')
+}
 
 android {
     namespace = 'org.windaot.library.lib@APP_NAME@'
     compileSdk = @COMPILE_SDK@
     ndkVersion = '@NDK_VERSION@'
 
+    // CMake owns stripping and the optional debug link. Preserve both its
+    // output and the prebuilt globalization PAL byte-for-byte.
     packaging {
         jniLibs {
+            keepDebugSymbols.add('**/lib@APP_NAME@.so')
             keepDebugSymbols.add('**/libSystem.Globalization.Native.so')
         }
     }
@@ -29,6 +36,18 @@ android {
                               '-DCMAKE_JOB_POOL_COMPILE=androidNative',
                               '-DCMAKE_JOB_POOL_LINK=androidNative'
                 }
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            externalNativeBuild {
+                cmake { arguments '-DCMAKE_BUILD_TYPE=Debug', '-DWINDAOT_SYMBOLS=keep' }
+            }
+        }
+        release {
+            externalNativeBuild {
+                cmake { arguments '-DCMAKE_BUILD_TYPE=Release', "-DWINDAOT_SYMBOLS=$releaseSymbols" }
             }
         }
     }
