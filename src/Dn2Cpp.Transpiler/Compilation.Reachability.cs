@@ -842,6 +842,8 @@ internal sealed partial class Compilation
     /// strict-completion safe.</summary>
     internal string? SrResourceText(Module m, string key)
     {
+        if (UseSystemResourceKeys && m.IsTargetFramework)
+            return key;
         if (!_srResourceCache.TryGetValue(m, out var table))
         {
             var read = ResourceStrings.ReadStrings(m.PE, m.Reader);
@@ -866,6 +868,8 @@ internal sealed partial class Compilation
     internal string? BclMessageText(string key)
     {
         int colon = key.IndexOf(':');
+        if (UseSystemResourceKeys)
+            return key.Substring(colon + 1);
         if (colon < 0)
             return CoreLibSrText(key);
         string assembly = key.Substring(0, colon);

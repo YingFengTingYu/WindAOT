@@ -65,6 +65,10 @@ Windows 默认通过微软的 `Console`、`TextWriter` 和宿主编码输出文�
 
 `--reflection-discovery strict` 是默认查询策略。查询需要已裁剪的元数据时，运行时会报告缺失，并提示怎样保留相应成员。需要按裁剪后实际可见的成员查询时，可显式指定 `--reflection-discovery retained`。此时 `Type.GetMethod` 等查找和枚举仅查看保留的行，查不到的成员可能返回空值或空数组。查询依然遵守可见性、继承、签名和重载歧义规则。该选项不会增加可调用的代码、恢复已删除的元数据或关闭签名及句柄校验。两种策略均记录在 `windaot.json` 的 `reflectionDiscovery` 中。
 
+目标项目的 `StackTraceSupport` 和 `UseSystemResourceKeys` 通过入口程序集旁的 `.runtimeconfig.json` 或 SDK 捕获传入。对应键为 `System.Diagnostics.StackTrace.IsSupported` 和 `System.Resources.UseSystemResourceKeys`，默认分别为 `true` 和 `false`。显式 `--feature` 与目标配置冲突会中止导出。只有目标运行时配置会写入 `AppContext`。
+
+开启栈跟踪时，可达的栈捕获构造函数会让转译器在托管方法中记录调用帧。使用 `DiagnosticMethodInfo.Create` 可以获取定义名称。此信息不提供源码行号或可调用的 `MethodBase`。关闭栈跟踪后，WindAOT 停止捕获托管帧，空栈显示不可用提示。启用资源键时，WindAOT 根据目标框架程序集内嵌的 `ILLink.Substitutions.xml` 去掉指定的资源并处理 `System.SR` 的布尔替换，原生异常也按键和参数构造消息。应用自己嵌入的资源仍可读。
+
 `--compact-typeof` 默认关闭。启用后，代码中直接使用 `typeof(T)` 的类型也可以用紧凑格式保存反射表。该选项不改变保留的类型或方法。显式指定的格式、`NoCompressMetadata` 特性和运行库自有类型沿用原先的规则。反射查询频繁的程序应先比较两次导出的体积和耗时，尤其要测量大表中的随机访问。导出清单和静态报告中的 `compactTypeof` 会记录该设置。
 
 ### 原生编译器与托管版对照

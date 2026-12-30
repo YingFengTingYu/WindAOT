@@ -420,6 +420,15 @@ DN2CPP_NOINLINE void dn2cpp_exc_capture(Dn2CppHeldException& held) noexcept
     std::rethrow_exception(e);
 }
 
+// The generated image sets this before managed initialization. SR.Format in
+// resource-key mode joins the key and its arguments with a comma and a space.
+static bool g_use_resource_keys = false;
+
+void dn2cpp_enable_resource_keys()
+{
+    g_use_resource_keys = true;
+}
+
 const char* dn2cpp_sr_text(const char* key)
 {
     for (int32_t i = 0; i < dn2cpp_bcl_message_count; i++)
@@ -438,6 +447,13 @@ static Dn2CppString* dn2cpp_sr_format(const char* key, const std::string* args, 
     if (tpl == nullptr)
         return nullptr;
     std::string s;
+    if (g_use_resource_keys)
+    {
+        s = tpl;
+        for (int32_t i = 0; i < argc; i++)
+            s.append(", ").append(args[i]);
+        return dn2cpp_string_from_utf8(s.data(), static_cast<int32_t>(s.size()));
+    }
     for (const char* p = tpl; *p != '\0'; p++)
     {
         if (p[0] == '{' && p[1] >= '0' && p[1] <= '9' && p[2] == '}' && p[1] - '0' < argc)
@@ -472,6 +488,17 @@ Dn2CppString* dn2cpp_sr_message(const char* key, Dn2CppString* const* args, int3
     Dn2CppString* format = dn2cpp_string_from_utf8(text, static_cast<int32_t>(std::strlen(text)));
     // Formatting arguments as UTF-8 would replace lone surrogate code units.
     std::u16string result;
+    if (g_use_resource_keys)
+    {
+        result.append(format->chars, static_cast<size_t>(format->length));
+        for (int32_t i = 0; i < argc; i++)
+        {
+            result.append(u", ");
+            if (args[i] != nullptr)
+                result.append(args[i]->chars, static_cast<size_t>(args[i]->length));
+        }
+        return dn2cpp_string_from_chars(result.data(), dn2cpp_string_checked_length(static_cast<int64_t>(result.size())));
+    }
     for (int32_t i = 0; i < format->length; i++)
     {
         if (i + 2 < format->length && format->chars[i] == u'{'
@@ -702,6 +729,8 @@ static bool dn2cpp_exception_overrides_message(const Dn2CppTypeInfo* ti)
 // NUL or unpaired surrogates survive even when the image has no managed Message override.
 static Dn2CppString* dn2cpp_message_with_argument(const char* key, Dn2CppString* value)
 {
+    if (g_use_resource_keys)
+        return dn2cpp_sr_message(key, &value, 1);
     const char* text = dn2cpp_sr_text(key);
     if (text == nullptr)
         return nullptr;

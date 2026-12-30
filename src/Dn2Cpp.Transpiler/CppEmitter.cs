@@ -3610,6 +3610,8 @@ internal sealed partial class CppEmitter
         // flag-off output stays byte-identical.
         if (_c.DiscoverRetainedMembers)
             sb.AppendLine("    dn2cpp_discover_retained_members();");
+        if (_c.UseSystemResourceKeys)
+            sb.AppendLine("    dn2cpp_enable_resource_keys();");
         if (!_c.StackTraceSupported)
             sb.AppendLine("    dn2cpp_disable_stack_traces();");
         else if (_c.ShadowStackEnabled)
@@ -7663,6 +7665,8 @@ internal sealed partial class CppEmitter
             // directory costs the module its resources, never the transpile.
             return ("nullptr", 0, false);
         }
+        if (_c.UseSystemResourceKeys)
+            blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
         if (blobs.Count == 0)
             return ("nullptr", 0, false);
         bool dropped = _c.DropsManifestResources(module);

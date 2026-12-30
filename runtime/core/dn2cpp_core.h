@@ -3024,6 +3024,7 @@ constexpr const char* DN2CPP_SR_EMPTY_TASK_LIST = "Task_MultiTaskContinuation_Em
 constexpr const char* DN2CPP_SR_WAIT_NULL_TASK = "Task_WaitMulti_NullTask";
 constexpr const char* DN2CPP_SR_INVALID_CAST_ICONVERTIBLE = "InvalidCast_IConvertible";
 const char* dn2cpp_sr_text(const char* key);
+void dn2cpp_enable_resource_keys();
 // Substitute the supplied managed strings for numbered resource placeholders.
 // An image without text for the key returns null.
 Dn2CppString* dn2cpp_sr_message(const char* key, Dn2CppString* const* args, int32_t argc);

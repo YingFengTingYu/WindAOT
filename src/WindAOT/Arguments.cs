@@ -9,6 +9,8 @@ internal sealed class Arguments
     internal Dictionary<string, string> RuntimeProperties { get; } = new(StringComparer.Ordinal);
     internal bool StackTraceSupport => FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StackTraceSwitch,
         true, FeatureSwitches, RuntimeProperties);
+    internal bool UseSystemResourceKeys => FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
+        false, FeatureSwitches, RuntimeProperties);
     internal FrameworkRequest? RequestedFramework { get; private set; }
     internal bool InvariantGlobalization => Globalization.Invariant;
     internal bool PredefinedCulturesOnly => Globalization.PredefinedOnly;
@@ -395,6 +397,7 @@ internal sealed class Arguments
         result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined, out var requested,
             result.RuntimeProperties);
         _ = result.StackTraceSupport;
+        _ = result.UseSystemResourceKeys;
         result.RequestedFramework = requested;
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +

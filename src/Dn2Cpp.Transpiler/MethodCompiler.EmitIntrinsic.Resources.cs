@@ -25,7 +25,10 @@ internal sealed partial class MethodCompiler
             ?? throw new NotSupportedException($"Missing CoreLib file load resource '{key}'"));
         string unnamed = Resource("IO_FileLoad");
         string named = Resource("IO_FileLoad_FileName");
-        Emit($"return a0 == nullptr ? {unnamed} : dn2cpp_string_format1({named}, (Dn2CppObject*)a0);");
+        if (Comp.UseSystemResourceKeys)
+            Emit($"return a0 == nullptr ? {unnamed} : dn2cpp_string_concat3({named}, dn2cpp_string_literal(u\", \", 2), a0);");
+        else
+            Emit($"return a0 == nullptr ? {unnamed} : dn2cpp_string_format1({named}, (Dn2CppObject*)a0);");
         return RenderWrapperBody("file load message");
     }
 

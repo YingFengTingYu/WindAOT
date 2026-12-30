@@ -160,8 +160,6 @@ def execute(args, key, files):
         options.extend(["--reflection-trim-level", "none"])
     if items["RdXmlFile"]:
         return finish("nativeaot-rdxml-contract-not-mapped")
-    if cfg["UseSystemResourceKeys"].lower() == "true":
-        return finish("nativeaot-resource-key-pack-not-available")
     if "BASELINE_INTRINSICS" in cfg["DefineConstants"].split(";"):
         report["configuration_warning"] = "ILC executable size and instruction set policy contrast"
     cli = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
@@ -174,6 +172,11 @@ def execute(args, key, files):
     if report["reflection_discovery"] != args.reflection_discovery:
         return finish("reflection-discovery-policy-mismatch")
     report["stack_trace_support"] = emitted.get("stackTraceSupport")
+    report["use_system_resource_keys"] = emitted.get("useSystemResourceKeys")
+    if cfg["UseSystemResourceKeys"].lower() == "true" and (
+            report["runtime_config"].get("configProperties", {}).get("System.Resources.UseSystemResourceKeys") is not True
+            or report["use_system_resource_keys"] is not True):
+        return finish("nativeaot-resource-key-policy-mismatch")
     if cfg["StackTraceSupport"].lower() == "false" and (
             report["runtime_config"].get("configProperties", {}).get("System.Diagnostics.StackTrace.IsSupported") is not False
             or report["stack_trace_support"] is not False):

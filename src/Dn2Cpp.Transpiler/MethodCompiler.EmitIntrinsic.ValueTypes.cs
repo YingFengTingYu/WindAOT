@@ -2274,7 +2274,7 @@ internal sealed partial class MethodCompiler
                 return;
             }
             if ((Comp.CoreLibSrText("Arg_ParamName_Name") ?? Comp.SrResourceText(Module, "Arg_ParamName_Name")) is { } tail)
-                text += " " + tail.Replace("{0}", paramName);
+                text += " " + (Comp.UseSystemResourceKeys ? tail + ", " + paramName : tail.Replace("{0}", paramName));
         }
         else if (name == "ThrowArgumentOutOfRangeException" && argSrc is { IsConst: false, ArgIndex: 0 }
             && sig.ParameterTypes is [{ Class.FullName: "System.ExceptionArgument" }, { Class.FullName: "System.ExceptionResource" }])

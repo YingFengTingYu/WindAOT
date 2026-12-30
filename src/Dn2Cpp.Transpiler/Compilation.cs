@@ -666,6 +666,8 @@ internal sealed partial class Compilation
             : System.Math.Min(options.MaxDegreeOfParallelism, processorCount);
         StackTraceSupported = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StackTraceSwitch,
             true, options.FeatureSwitches, options.RuntimeProperties);
+        UseSystemResourceKeys = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
+            false, options.FeatureSwitches, options.RuntimeProperties);
         ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         // Otherwise select the console path lazily from the loaded reference pack.
@@ -979,6 +981,7 @@ internal sealed partial class Compilation
         Modules.Add(module);
         _byReader[reader] = module;
         RegisterTargetPredicates(module);
+        RegisterResourceKeys(module);
         foreach (var (getter, setting) in FeatureGuardMetadata.FoldedGetters(reader, _featureSwitches))
         {
             var definition = reader.GetMethodDefinition(getter);
