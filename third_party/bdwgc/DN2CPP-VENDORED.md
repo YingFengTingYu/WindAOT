@@ -19,6 +19,20 @@ snapshot as a development-only alternate backend, selected with
 - `include/private/gc_atomic_ops.h` implements the `GC_BUILTIN_ATOMIC` subset
   with `_Interlocked*` intrinsics under real MSVC. Unity's GNU/Clang arm uses
   `__atomic_*`, which `cl.exe` does not provide.
+- The GNU/Clang test-and-set adapter in that header follows BDWGC 8.2.8.
+  It converts the builtin's boolean return to `AO_TS_SET` or `AO_TS_CLEAR`.
+  GCC on SPARC stores 255 in the lock byte but returns 1 for a held lock.
+  Without normalization, the contended path can treat a held lock as free.
+- `include/private/gcconfig.h` adapts Linux LoongArch detection, pointer
+  alignment and data start from BDWGC 8.2.8. It uses the fork's explicit
+  Linux stack and dynamic loading settings. The compiler can supply the
+  pointer width in bits or its size in bytes.
+- Linux SPARC builds also compile `sparc_mach_dep.S` from
+  [BDWGC 8.2.8](https://github.com/bdwgc/bdwgc/blob/v8.2.8/sparc_mach_dep.S)
+  for register-window flushing and stack clearing. The LF-normalized source SHA-256 is
+  `257ed198c4d1cb92e5025a62882aff971c3955672b2877beda10a010b034f75b`.
+  Both vendored copies carry the same local attribution, indentation changes
+  and Linux non-executable stack note.
 - `mark_rts.c` provides `GC_remove_roots` on Windows. dn2cpp unregisters
   malloc-backed finalizer spill roots before freeing them, while Unity's fork
   omits that API implementation on Windows.
@@ -62,13 +76,14 @@ covered by the source modification above and the SpillPointers link pass.
 
 ## Vendored subset
 
-Kept: every root `*.c`, `extra/gc.c`, the complete `include/` tree, and
+Kept: every root `*.c`, `extra/gc.c`, `sparc_mach_dep.S` from upstream,
+the complete `include/` tree, and
 `README.md`, `README.QUICK`, `AUTHORS`, and `ChangeLog`. Unity's amalgamation
 requires its root `heapsections.c` and `vector_mlc.c` files.
 
 Dropped: build-system files, tests, documentation outside the root readmes,
 the cord implementation, C++ allocator sources, other `extra/` programs, and
-assembly sources not included by `extra/gc.c`.
+other assembly sources not included by `extra/gc.c`.
 
 ## License
 

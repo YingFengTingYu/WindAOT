@@ -1720,8 +1720,16 @@ EXTERN_C_BEGIN
 #     pragma weak __data_start
       extern int __data_start[];
 #     define DATASTART ((ptr_t)(__data_start))
-#     define CPP_WORDSZ _LOONGARCH_SZPTR
-#     define ALIGNMENT (_LOONGARCH_SZPTR/8)
+      /* WindAOT: accept compilers that only expose the pointer byte count. */
+#     if defined(_LOONGARCH_SZPTR)
+#       define CPP_WORDSZ _LOONGARCH_SZPTR
+#       define ALIGNMENT (_LOONGARCH_SZPTR/8)
+#     elif defined(__SIZEOF_POINTER__)
+#       define CPP_WORDSZ (__SIZEOF_POINTER__ * 8)
+#       define ALIGNMENT __SIZEOF_POINTER__
+#     else
+#       error Missing LoongArch pointer-size definition
+#     endif
 #   endif
 # endif /* LOONGARCH */
 

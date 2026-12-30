@@ -20,8 +20,14 @@ suspected.
   !defined(__clang__)` arm implementing the `GC_BUILTIN_ATOMIC` subset with
   `_Interlocked*` intrinsics: real MSVC (`cl.exe`) has no `__atomic_*` /
   `__GCC_ATOMIC_*` builtins, which the GNU/Clang arm below it relies on.
-  Every other file in this tree is byte-identical to the 8.2.8 release
-  tarball.
+- `include/private/gcconfig.h` falls back to `__SIZEOF_POINTER__` for
+  LoongArch compilers that do not supply `_LOONGARCH_SZPTR`.
+- Linux SPARC builds also compile
+  [`sparc_mach_dep.S` from 8.2.8](https://github.com/bdwgc/bdwgc/blob/v8.2.8/sparc_mach_dep.S)
+  to flush register windows and clear stack slots. The LF-normalized source SHA-256 is
+  `257ed198c4d1cb92e5025a62882aff971c3955672b2877beda10a010b034f75b`.
+  Local changes add attribution and a Linux non-executable stack note and
+  normalize indentation. The assembly instructions are unchanged.
 
 ## How it is built
 
@@ -57,7 +63,8 @@ clang -c -x c -std=c11 -O2 -fPIC -w \
 
 ## What was kept / dropped
 
-Kept: every root `*.c` (all are pulled in by `extra/gc.c`), `extra/gc.c`, the
+Kept: every root `*.c` (all are pulled in by `extra/gc.c`), `extra/gc.c`,
+`sparc_mach_dep.S`, the
 whole `include/` tree (public + `private/` headers), and `README.md` /
 `README.QUICK` / `AUTHORS` / `ChangeLog` for the license/attribution notices
 (the permissive bdw-gc license is also retained in every source-file header).
@@ -71,11 +78,11 @@ Dropped (not needed for the amalgamation): the autotools/CMake build system,
 
 The upstream permissive license is transcribed in [`LICENSE`](LICENSE) (a
 verbatim copy of the "Copyright & Warranty" section of the upstream
-`README.md`); every vendored source file also retains it in its header.
+`README.md`). Individual source notices are retained.
 
 ## Updating to a new bdw-gc version
 
 1. Download the new release tarball and replace this tree with the same subset
-   (root `*.c`, `extra/gc.c`, `include/`, the license/attribution files).
-2. Reapply the MSVC atomics modification above.
+   (root `*.c`, `extra/gc.c`, `sparc_mach_dep.S`, `include/`, the license/attribution files).
+2. Reapply the MSVC atomics, LoongArch and SPARC modifications above if still needed.
 3. Update the version and confirmed flags if upstream changes them.
