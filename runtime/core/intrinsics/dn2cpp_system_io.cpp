@@ -765,7 +765,10 @@ extern "C" int32_t SystemNative_GetOSArchitecture(void);
 int32_t dn2cpp_env_is_64_bit_os()
 {
     if (sizeof(void*) == 8) return 1;
-#if defined(_WIN32)
+#if defined(DN2CPP_WINDOWS_APP)
+    BOOL wow = FALSE;
+    return ::IsWow64Process(::GetCurrentProcess(), &wow) && wow;
+#elif defined(_WIN32)
     // Use the 32-bit CoreLib policy even when only a 64-bit CoreLib was available.
     typedef BOOL (WINAPI *IsWow64)(HANDLE, PBOOL);
     IsWow64 check = reinterpret_cast<IsWow64>(::GetProcAddress(

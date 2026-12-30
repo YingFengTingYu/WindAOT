@@ -1154,7 +1154,7 @@ static intptr_t dn2cpp_unix_release_locked(Dn2CppSafeWaitHandle* safe, bool drop
 }
 #endif
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(DN2CPP_WINDOWS_APP)
 static std::atomic<Dn2CppIoCompletion> dn2cpp_io_completion{nullptr};
 using Dn2CppStatusToError = ULONG (WINAPI*)(LONG);
 static Dn2CppStatusToError dn2cpp_io_error_mapper()
@@ -1184,7 +1184,11 @@ static void CALLBACK dn2cpp_complete_io(DWORD error, DWORD transferred, OVERLAPP
 
 int32_t dn2cpp_bind_io(intptr_t handle, Dn2CppIoCompletion invoke)
 {
-#ifdef _WIN32
+#if defined(DN2CPP_WINDOWS_APP)
+    (void)handle;
+    (void)invoke;
+    dn2cpp_throw_platform_not_supported("Overlapped callback binding requires the Windows desktop PAL.");
+#elif defined(_WIN32)
     // The routing callback belongs to CoreLib. It recovers the per-operation
     // state, delegate and execution context from the original OVERLAPPED.
     if (!dn2cpp_io_error_mapper())
@@ -1917,7 +1921,7 @@ static Dn2CppEvent* dn2cpp_event_from_operand(Dn2CppObject* o,
     return nullptr;
 }
 
-#if defined(_WIN32) && !defined(_WIN32_WCE)
+#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP)
 // COM can call back into managed code while the STA is waiting. The caller
 // holds each SafeWaitHandle alive but must hold no event or association lock.
 static DWORD dn2cpp_sta_wait(HANDLE* handles, DWORD count, DWORD timeout)
@@ -1952,11 +1956,17 @@ static DWORD dn2cpp_sta_wait(HANDLE* handles, DWORD count, DWORD timeout)
 static int32_t dn2cpp_external_wait(Dn2CppSafeWaitHandle* safe, int32_t ms)
 {
 #ifdef _WIN32
+#ifdef DN2CPP_WINDOWS_APP
+    // The SDK excludes both COM pumping waits from the app API family.
+    // Refuse a blocking STA wait before taking a handle reference.
+    if (ms != 0 && dn2cpp_windows_is_sta())
+        dn2cpp_throw_platform_not_supported("A blocking Windows app handle wait requires an MTA worker.");
+#endif
     dn2cpp_safewaithandle_addref(safe);
     intptr_t raw = dn2cpp_safewaithandle_get(safe);
     DWORD timeout = ms < 0 ? INFINITE : static_cast<DWORD>(ms);
     HANDLE handle = reinterpret_cast<HANDLE>(raw);
-#ifndef _WIN32_WCE
+#if !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP)
     DWORD result = dn2cpp_windows_is_sta() ? dn2cpp_sta_wait(&handle, 1, timeout)
                                           : ::WaitForSingleObject(handle, timeout);
 #else
@@ -2416,6 +2426,10 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
             dn2cpp_throw_sr0(&dn2cpp_not_supported_exception_type, DN2CPP_SR_WAIT_ALL_STA);
         if (wait.count > 63)
             dn2cpp_throw_sr0(&dn2cpp_not_supported_exception_type, DN2CPP_SR_MAX_WAITHANDLES_STA);
+#ifdef DN2CPP_WINDOWS_APP
+        if (wait.externalCount && ms != 0)
+            dn2cpp_throw_platform_not_supported("A blocking Windows app handle wait requires an MTA worker.");
+#else
         if (wait.eventCount == 0)
         {
             DWORD result = dn2cpp_sta_wait(wait.external, static_cast<DWORD>(wait.externalCount),
@@ -2426,6 +2440,7 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
                 dn2cpp_throw_invalid_operation();
             return wait.externalIndex[result];
         }
+#endif
     }
 #endif
     Dn2CppEntryPollingWait entry(ms < 0);

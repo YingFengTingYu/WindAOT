@@ -49,7 +49,21 @@ if(MSVC)
     # link mixes the two CRT models. It also pins what the per-config flags
     # would otherwise decide behind this file's back (a Debug config's -MDd),
     # which is the same failure the forced Release above exists to prevent.
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if(WINDOWS_STORE)
+        # AppContainer libraries must use the package-provided CRT. Select
+        # the Store import libraries explicitly instead of the desktop CRT.
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+        set(_store_crt "$ENV{VCToolsInstallDir}/lib/arm/store")
+        file(TO_CMAKE_PATH "${_store_crt}" _store_crt)
+        if(NOT EXISTS "${_store_crt}/vcruntime.lib" OR NOT EXISTS "${_store_crt}/msvcprt.lib")
+            message(FATAL_ERROR "Install the v143 ARM Store CRT and set VCToolsInstallDir in the ARM developer shell.")
+        endif()
+        link_directories(BEFORE "${_store_crt}")
+        add_compile_definitions(DN2CPP_WINDOWS_APP WINAPI_FAMILY=WINAPI_FAMILY_APP)
+        add_link_options(/APPCONTAINER)
+    else()
+        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
     # CMake's Windows-MSVC platform defaults omit C++ unwinding for ARM32.
     # The runtime and generated methods use C++ exceptions and RAII cleanup.
     if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^ARM(V7|32)?$")
@@ -166,6 +180,19 @@ endif()
 
 set(DN2CPP_NATIVEAOT_PAL_DIR "" CACHE PATH "Linux target NativeAOT runtimes/<rid>/native directory")
 option(DN2CPP_INVARIANT_GLOBALIZATION "Build without native culture services" OFF)
+if(WINDOWS_STORE)
+    # This is the ARMNT library subset. Keep every unsupported selection
+    # visible and do not substitute a desktop archive or a different PAL.
+    if(NOT MSVC OR NOT CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "^ARM(V7|32)?$"
+            OR NOT DN2CPP_SHARED OR DN2CPP_RUNTIME_EXPORT OR DN2CPP_APP_LINK_FLAGS
+            OR DN2CPP_APP_LINK_LIBS OR DN2CPP_GDEXTENSION OR DN2CPP_DOTNET_MODULE
+            OR EXISTS "${DN2CPP_APP_DIR}/native-assets.txt")
+        message(FATAL_ERROR "WindowsStore requires an ARM32 shared library built from source. Package dependencies with the UWP host.")
+    endif()
+    if(DN2CPP_USE_CURL OR NOT DN2CPP_INVARIANT_GLOBALIZATION OR NOT DN2CPP_TLS_PROVIDER STREQUAL "DISABLED")
+        message(FATAL_ERROR "WindowsStore has no validated network or globalization PAL. This experiment requires an invariant, TLS-disabled export and DN2CPP_USE_CURL=OFF.")
+    endif()
+endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_APP_DIR AND EXISTS "${DN2CPP_APP_DIR}/linux-pal-imports.txt")
     include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_linux_pal.cmake")
     dn2cpp_linux_pal("${DN2CPP_APP_DIR}/linux-pal-imports.txt")
@@ -1324,7 +1351,11 @@ else()
         # LowLevelFutex imports from the api-ms-win-core-synch-l1-2-0 API set. The
         # set has no import library of its own name, so no pinvoke-libs.txt token
         # can carry it (Compilation.IsRuntimeProvidedPInvokeEntry).
-        target_link_libraries(dn2cpp_runtime PUBLIC ole32 ws2_32 iphlpapi secur32 synchronization)
+        if(WINDOWS_STORE)
+            target_link_libraries(dn2cpp_runtime PUBLIC WindowsApp)
+        else()
+            target_link_libraries(dn2cpp_runtime PUBLIC ole32 ws2_32 iphlpapi secur32 synchronization)
+        endif()
     endif()
     if(DN2CPP_USE_GC)
         # PUBLIC so the app's generated*.cpp inherit the GC define + gc.h include too.
@@ -1524,7 +1555,7 @@ if(DN2CPP_APP_DIR)
         add_library(${DN2CPP_APP_NAME} SHARED ${DN2CPP_APP_SRCS})
         target_compile_definitions(${DN2CPP_APP_NAME} PRIVATE DN2CPP_SHARED)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE dn2cpp::dn2cpp_runtime)
-        if(WIN32)
+        if(WIN32 AND NOT WINDOWS_STORE)
             # A dlopen host (e.g. the UcoShared gate's driver.cpp, via GetProcAddress)
             # also resolves plain runtime entry points (`main`,
             # dn2cpp_runtime_quiesce, dn2cpp_set_native_callback_gc_registration),
@@ -2202,7 +2233,9 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
             endforeach()
             set(DN2CPP_PINVOKE_LIBS ${_dn2cpp_unresolved_explicit_pinvoke_libs})
         endif()
-        if(DN2CPP_PINVOKE_LIBS)
+        # WindowsApp.lib provides the device-family API contracts. Linking
+        # extra desktop import libraries here would defeat its link checks.
+        if(DN2CPP_PINVOKE_LIBS AND NOT WINDOWS_STORE)
             target_link_libraries(${DN2CPP_APP_NAME} PRIVATE ${DN2CPP_PINVOKE_LIBS})
         endif()
     endif()

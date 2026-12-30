@@ -6,11 +6,11 @@
 // CreateFromFile opens the file via the CRT (`_open`, tracked as the same int32_t
 // fd the cross-platform Dn2CppMappedFile carries) and sizes it via `_filelengthi64`/
 // `_chsize_s`; CreateViewAccessor maps a (allocation-granularity-aligned) range via
-// CreateFileMappingA + MapViewOfFile; Flush maps to FlushViewOfFile; Dispose maps to
+// CreateFileMapping + MapViewOfFile; Flush maps to FlushViewOfFile; Dispose maps to
 // UnmapViewOfFile / `_close`.
 //
 // No extra handle registry is needed despite Dn2CppMappedFile/Dn2CppMappedView
-// having no spare field for the CreateFileMappingA HANDLE: per Win32 docs, once
+// having no spare field for the CreateFileMapping HANDLE: per Win32 docs, once
 // MapViewOfFile has succeeded the mapping-object handle may be closed immediately
 // (the OS keeps the underlying section alive as long as a view of it remains
 // mapped) — so it is opened and closed within dn2cpp_mmap_create_view itself, and
@@ -230,9 +230,14 @@ Dn2CppMappedView dn2cpp_mmap_create_view(Dn2CppMappedFile* f, int64_t offset, in
     DWORD protect = (access == 1) ? PAGE_READONLY : PAGE_READWRITE;
     // The section is the map's length, as .NET's section is the map's capacity (a
     // ReadWrite map grew the file to it), so MapViewOfFile refuses the same ranges.
+#ifdef DN2CPP_WINDOWS_APP
+    HANDLE hMap = ::CreateFileMappingFromApp(hFile, nullptr, protect,
+        static_cast<ULONG64>(f->length), nullptr);
+#else
     HANDLE hMap = ::CreateFileMappingA(hFile, nullptr, protect,
         static_cast<DWORD>(static_cast<uint64_t>(f->length) >> 32),
         static_cast<DWORD>(static_cast<uint64_t>(f->length) & 0xFFFFFFFFu), nullptr);
+#endif
     if (hMap == nullptr)
         dn2cpp_mmap_throw_win32(::GetLastError());
 

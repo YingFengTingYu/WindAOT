@@ -1093,8 +1093,16 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
     std::wstring wide(static_cast<size_t>(chars), L'\0');
     ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, name.c_str(),
         static_cast<int>(name.size()), &wide[0], chars);
+#ifdef DN2CPP_WINDOWS_APP
+    // Entrust the search to the package graph. No desktop search path,
+    // absolute filesystem candidate or fallback to the working directory.
+    if (flags || wide.find_first_of(L":/\\") != std::wstring::npos)
+        return nullptr;
+    return static_cast<void*>(::LoadPackagedLibrary(wide.c_str(), 0));
+#else
     return static_cast<void*>(::LoadLibraryExW(wide.c_str(), nullptr,
         static_cast<DWORD>(flags)));
+#endif
 #else
     (void)flags;
 #if defined(__linux__)
@@ -1182,6 +1190,14 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
     if (name == "__Internal")
         return dn2cpp_native_load_self();
 
+#ifdef DN2CPP_WINDOWS_APP
+    if (searchPathHasValue && searchPathValue)
+        dn2cpp_throw_platform_not_supported("Desktop DllImport search flags are unavailable in a Windows app.");
+    for (const std::string& candidate : dn2cpp_native_candidates(name))
+        if (void* handle = dn2cpp_native_load_exact(candidate))
+            return handle;
+    return nullptr;
+#else
     constexpr int32_t assemblyDirectory = 0x00000002;
     constexpr int32_t windowsSearchFlags = 0x00000100 | 0x00000200
         | 0x00000400 | 0x00000800 | 0x00001000;
@@ -1229,6 +1245,7 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
         if (void* handle = dn2cpp_native_load_exact(candidate, loaderFlags))
             return handle;
     return nullptr;
+#endif
 #endif
 }
 } // namespace

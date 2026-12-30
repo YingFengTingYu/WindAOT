@@ -360,6 +360,12 @@ void dn2cpp_pal_console_flush(void)
     std::fflush(nullptr);
 }
 
+#ifdef DN2CPP_WINDOWS_APP
+int32_t dn2cpp_pal_run_process(const char*, const char* const*, int32_t*)
+{
+    return ERROR_NOT_SUPPORTED;
+}
+#else
 static bool dn2cpp_tool_widen(const char* text, std::wstring& wide)
 {
     int size = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0);
@@ -433,6 +439,7 @@ int32_t dn2cpp_pal_run_process(const char* executable, const char* const* argv, 
     ::CloseHandle(child.hProcess);
     return error;
 }
+#endif
 
 
 [[noreturn]] static void dn2cpp_console_throw_win32(DWORD error)

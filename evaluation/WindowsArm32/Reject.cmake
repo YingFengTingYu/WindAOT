@@ -28,6 +28,21 @@ function(expect_error pattern script)
 endfunction()
 set(CMAKE_CXX_COMPILER_ARCHITECTURE_ID ARMV7)
 set(CMAKE_SIZEOF_VOID_P 4)
+if(APP_CONTAINER)
+    foreach(file IN ITEMS "${IMAGE}" "${PROBE}")
+        expect_error("Expected a Windows console or GUI executable" "${check}" "-DWINDAOT_IMAGE=${file}"
+            "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm32 -DWINDAOT_MIN_OS=10.0)
+        expect_error("Expected an ARM32 AppContainer DLL" "${check}" "-DWINDAOT_IMAGE=${file}"
+            "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm64 -DWINDAOT_MIN_OS=10.0 -DWINDAOT_APPCONTAINER=ON)
+        expect_error("Windows on Arm requires 10.0" "${check}" "-DWINDAOT_IMAGE=${file}"
+            "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm32 -DWINDAOT_MIN_OS=6.3 -DWINDAOT_APPCONTAINER=ON)
+    endforeach()
+    return()
+endif()
+foreach(file IN ITEMS "${IMAGE}" "${PROBE}")
+    expect_error("Expected an ARM32 AppContainer DLL" "${check}" "-DWINDAOT_IMAGE=${file}"
+        "-DWINDAOT_DUMPBIN=${dumpbin}" -DWINDAOT_CPU=arm32 -DWINDAOT_MIN_OS=10.0 -DWINDAOT_APPCONTAINER=ON)
+endforeach()
 _dn2cpp_windows_delay_machine(machine "${PROBE}")
 if(NOT machine STREQUAL "arm")
     message(FATAL_ERROR "MSVC ARMV7 must select /MACHINE:ARM")

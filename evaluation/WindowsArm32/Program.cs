@@ -26,7 +26,13 @@ internal static unsafe class Program
     private static extern Pair wa_return_pair(Pair p, float f);
     [DllImport("WindArmProbe", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     private static extern long wa_invoke(delegate* unmanaged[Cdecl]<int, double, long, float, long> callback);
+#if WIND_ARM_APP
+    // The package may only resolve its own DLLs. Link this call against
+    // WindowsApp.lib in the test DLL and exercise the same OS thread identity.
+    [DllImport("WindArmProbe.dll", ExactSpelling = true, EntryPoint = "wa_thread_id")]
+#else
     [DllImport("kernel32.dll", ExactSpelling = true)]
+#endif
     private static extern uint GetCurrentThreadId();
 
     private const long A = 0x1234567887654321;

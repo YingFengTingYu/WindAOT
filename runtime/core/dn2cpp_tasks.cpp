@@ -6033,11 +6033,15 @@ static int32_t dn2cpp_current_apartment()
     if (t_owned_apartment != 2)
         return t_owned_apartment;
 #if defined(NTDDI_WIN7) && defined(NTDDI_VERSION) && NTDDI_VERSION >= NTDDI_WIN7
+#ifdef DN2CPP_WINDOWS_APP
+    const auto query = &::CoGetApartmentType;
+#else
     // CoGetApartmentType is unavailable on older desktops. Keep the legacy
     // loader independent of it even when built with a recent SDK.
     using Query = HRESULT (WINAPI *)(APTTYPE*, APTTYPEQUALIFIER*);
     static const auto query = reinterpret_cast<Query>(
         ::GetProcAddress(::GetModuleHandleW(L"ole32.dll"), "CoGetApartmentType"));
+#endif
     APTTYPE type;
     APTTYPEQUALIFIER qualifier;
     if (query != nullptr && SUCCEEDED(query(&type, &qualifier)))

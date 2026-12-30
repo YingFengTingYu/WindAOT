@@ -2,6 +2,7 @@
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from struct import unpack_from
 import subprocess
@@ -12,7 +13,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def inspect(file, dll=False):
+def inspect(file, dll=False, app_container=False):
     data = file.read_bytes()
 
     def read(fmt, offset):
@@ -30,7 +31,11 @@ def inspect(file, dll=False):
     os_version = read("HH", pe+64)
     subsystem_version = read("HH", pe+72)
     subsystem, characteristics = read("HH", pe+92)
-    if not dll:
+    require(bool(characteristics & 0x1000) == app_container, "Wrong AppContainer flag")
+    if app_container:
+        require(dll and os_version == subsystem_version == (10, 0) and subsystem == 2,
+                "Expected Windows 10 AppContainer DLL")
+    elif not dll:
         require(os_version == subsystem_version == (10, 0) and subsystem == 3, "Expected Windows 10 console")
     require(characteristics & 0x140 == 0x140, "Missing ASLR or NX compatibility")
 
@@ -113,8 +118,13 @@ def inspect(file, dll=False):
             entry = word(offset(functions+4*ordinal, 4))
             thumb(entry)
             exports[name] = entry
-        require({"wa_invoke", "wa_mixed", "wa_layout", "wa_return_pair"} <= exports.keys(),
-                "Missing ABI probe exports")
+        if file.name == "WindArmProbe.dll":
+            expected = {"wa_invoke", "wa_mixed", "wa_layout", "wa_return_pair"}
+            if app_container:
+                expected.add("wa_thread_id")
+        else:
+            expected = {"main", "dn2cpp_runtime_quiesce"}
+        require(expected <= exports.keys(), f"Missing exports: {expected - exports.keys()}")
     return dict(file=file.name, size=len(data), sha256=sha256(data).hexdigest(), machine=machine,
                 os=os_version, subsystem=subsystem_version, flags=flags, dllCharacteristics=characteristics,
                 entry=word(pe+40), runtimeFunctions=size//8, imports=imports, exports=exports)
@@ -140,12 +150,47 @@ def sdk_imports(directory, images):
     return checked
 
 
+def store_imports(directory, store, images):
+    """Compare exact DLL + symbol pairs, including the package CRT variants."""
+    required = set()
+    for image in images:
+        for key, names in image["imports"].items():
+            kind, dll = key.split(":", 1)
+            require(kind == "direct", f"Unexpected delay load of {dll}")
+            required.update((dll, name) for name in names)
+    receipts = {}
+    for lib in (directory / "WindowsApp.lib", directory.parent.parent / "ucrt/arm/ucrt.lib",
+                store / "vcruntime.lib", store / "msvcprt.lib", store / "concrt.lib"):
+        output = subprocess.run(["dumpbin.exe", "/nologo", "/headers", lib],
+                                capture_output=True, check=True, env=dict(os.environ, VSLANG="1033"))
+        available = set()
+        machine = dll = None
+        for line in output.stdout.decode("ascii", errors="replace").splitlines():
+            key, _, value = line.strip().partition(":")
+            if key.strip() == "Machine":
+                machine, dll = value.strip().split()[0], None
+            elif key.strip() == "DLL name":
+                dll = value.strip().lower()
+            elif key.strip() == "Symbol name" and dll and machine == "1C4":
+                available.add((dll, value.strip().split()[0]))
+                dll = None
+        require(available, f"No ARMNT short imports in {lib.name}")
+        receipts[lib.name] = dict(sha256=sha256(lib.read_bytes()).hexdigest(), symbols=len(required & available))
+        required -= available
+    require(not required, f"Unmatched Windows app imports: {sorted(required)}")
+    return receipts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("input", "project", "build", "out"):
         parser.add_argument("--" + arg, type=Path, required=True)
     parser.add_argument("--sdk-arm", type=Path, help="Optional Windows SDK um/arm library directory")
+    parser.add_argument("--store-crt", type=Path, help="Inspect WindowsStore DLLs with the ARM Store CRT")
     args = parser.parse_args()
+    store = args.store_crt is not None
+    if store:
+        require(args.sdk_arm, "AppContainer requires the ARM SDK import libraries")
     meta = json.loads((args.project / "windaot.json").read_bytes())
     pack, target = meta["runtimePack"], meta["targetProfile"]
     digest = sha256(args.input.read_bytes()).hexdigest()
@@ -160,18 +205,32 @@ def main():
         require(pack["coreLibSha256"].lower() == lock["coreLibs"]["win-arm"], "CoreLib disagrees with lock")
     app = meta["app"]
     require(app in ("BclAbi", "WindowsArm32"), "Expected the ABI or interop probe")
-    image = inspect(args.build / "bin" / (app + ".exe"))
+    image = inspect(args.build / "bin" / (app + (".dll" if store else ".exe")), store, store)
     result = dict(verified="static", executed=False, input=digest, target=target, pack=pack, image=image)
+    if store:
+        policy = meta["cryptoPolicy"]
+        require(meta["invariantGlobalization"] and policy["chainPal"] == policy["sslStreamPal"] == "disabled",
+                "Expected explicit invariant and TLS-disabled settings")
+        require({"direct:msvcp140_app.dll", "direct:vcruntime140_app.dll"} <= image["imports"].keys(),
+                "Missing Store CRT dependencies")
+        result["appContainer"] = True
     if app == "WindowsArm32":
-        result["library"] = inspect(args.build / "bin/WindArmProbe.dll", True)
+        result["library"] = inspect(args.build / "bin/WindArmProbe.dll", True, store)
         table = (args.build / "program.map").read_text(errors="replace")
         for symbol in ("GC_enable_incremental", "GC_push_all_stacks", "GC_gcollect", "__CxxFrameHandler",
                        "dn2cpp_thread_start", "dn2cpp_interlocked_read_i8", "dn2cpp_throw",
                        "dn2cpp_pinvoke_resolve", "Program_Callback"):
             require(symbol in table, "Missing linked symbol " + symbol)
-        require("direct:kernel32.dll" in image["imports"], "Missing platform imports")
+        if store:
+            symbols = {name for names in image["imports"].values() for name in names}
+            require("LoadPackagedLibrary" in symbols and not any(n.startswith("LoadLibrary") for n in symbols),
+                    "Expected package-only loading")
+        else:
+            require("direct:kernel32.dll" in image["imports"], "Missing platform imports")
     if args.sdk_arm:
-        result["sdkImports"] = sdk_imports(args.sdk_arm, [image] + ([result["library"]] if "library" in result else []))
+        images = [image] + ([result["library"]] if "library" in result else [])
+        result["sdkImports"] = (store_imports(args.sdk_arm, args.store_crt, images) if store
+                                else sdk_imports(args.sdk_arm, images))
     args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf8")
     print("PASS static", app, image["runtimeFunctions"], "runtime functions,",
           sum(map(len, image["imports"].values())), "imports", image["sha256"])

@@ -20,8 +20,8 @@ has removed AArch32 support on newer systems. Use `win-arm64` on those devices.
 
 [Windows RT 8.1](https://learn.microsoft.com/en-us/lifecycle/products/windows-rt)
 reached end of support on 2023-01-10. The Win32 export rejects 6.2/6.3.
-It does not generate a Windows RT Store package, UWP activation entry,
-AppContainer contract or signature. Win32 desktop API availability must be
+It does not generate a Windows RT Store package, UWP activation entry
+or signature. Win32 desktop API availability must be
 checked separately from [UWP APIs](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis).
 For example, building the desktop PAL with `WINAPI_FAMILY_APP` revealed dependencies
 on `BindIoCompletionCallback`, `CoWaitForMultipleHandles` and `SearchPathW`.
@@ -53,7 +53,7 @@ C++ DLL and records `native/static.json`. [check_pe.py](check_pe.py) reads
 [PE/COFF](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format)
 and [ARM exception tables](https://learn.microsoft.com/en-us/cpp/build/arm-exception-handling?view=msvc-170).
 It checks code pointers, the target receipt, mapped sections, DLL exports,
-import names and the link map. [Reject.cmake](Reject.cmake) checks nine
+import names and the link map. [Reject.cmake](Reject.cmake) checks eleven
 wrong-machine, image-kind and deployment cases. [Delay.cmake](Delay.cmake)
 independently consumes a native asset manifest to force a delayed import.
 The C# probe normally uses runtime resolution. Retain the SDK version warnings,
@@ -65,6 +65,49 @@ also compile this small C++11 ABI DLL with `--target=armv7-pc-windows-msvc`
 and link.exe. Clang 18.0.4 was verified for the DLL using only C headers.
 The 14.44 STL requires Clang 19+ for full C++ builds. Only MSVC built the full
 application here.
+
+## Optional Windows 10 AppContainer DLL
+
+Use the same developer shell with the v143 ARM Store libraries installed.
+Keep the output separate from the Win32 executable.
+
+```powershell
+./evaluation/WindowsArm32/Build.ps1 -Tool ./artifacts/tool/windaot.dll -Out ./artifacts/win-arm-store -SdkArm $sdkArm -Jobs 3 -AppContainer
+```
+
+This produces a pair of native ARMNT DLLs for a separately packaged UWP host.
+The generated project selects this mode through `CMAKE_SYSTEM_NAME=WindowsStore`,
+`CMAKE_SYSTEM_VERSION=10.0` and a fresh Ninja build. It reuses the win-arm
+locked IL and builds a separate PAL with `WINAPI_FAMILY_APP`,
+[WindowsApp.lib](https://learn.microsoft.com/en-us/uwp/win32-and-com/win32-apis),
+[/APPCONTAINER](https://learn.microsoft.com/en-us/cpp/build/reference/appcontainer-windows-store-app?view=msvc-180)
+and the [dynamic Store CRT](https://learn.microsoft.com/en-us/cpp/c-runtime-library/windows-store-apps-the-windows-runtime-and-the-c-run-time?view=msvc-170).
+The test DLL exports one extra wrapper for the OS thread ID. It avoids a
+runtime lookup of a desktop DLL. Package both libraries, their notices and
+the matching Microsoft VCLibs ARM framework dependency in the host.
+
+* Export explicitly with `--invariant-globalization true --tls-provider disabled`
+  and configure `-DDN2CPP_USE_CURL=OFF`. Incompatible settings, prebuilt
+  runtimes and external link overrides are rejected. The experiment validates
+  neither networking nor non-invariant globalization.
+* The app PAL limits native search to bare names and
+  [LoadPackagedLibrary](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-loadpackagedlibrary).
+  Desktop search flags, launching child processes, binding overlapped callbacks
+  and blocking on external handles from an STA are unsupported. The SDK hides
+  both COM pumping waits for the app family. Use an MTA worker.
+* For device admission, activate a properly signed host on a system supporting
+  ARM32 UWP packages. On an MTA worker call the exported `int main(int, char**)`
+  once with two arguments, the program name and `win-arm`. Check a zero return,
+  capture diagnostics and keep the runtime loaded for the process lifetime.
+  Verify both GC settings in separate launches. Record the OS build, package
+  identity, runtime dependency and certification results.
+
+The static gate checks the AppContainer flag, subsystem, Thumb exports and
+unwind table. It matches each DLL and imported name against the ARM SDK
+and Store CRT import libraries, with SHA-256 receipts. Six rejection tests
+cover mislabelled DLLs, wrong architecture and the 6.3 floor. This leaves
+dynamic resolution, per-build API availability and package eligibility for
+device testing. No AppX was signed, installed or certified here.
 
 ## Admission on a compatible device
 
@@ -94,5 +137,6 @@ image hashes. Separately export [BclAbi](../BclAbi) and run
 | 32 source profiles / nine raw controls | Pass, including relocation and negative selection |
 | BclAbi on win-arm | Locked, external and no ILDiet static checks. MSVC linked, 115 direct imports, 2,817 unwind entries |
 | WindowsArm32 probe on win-arm | MSVC linked, 117 direct imports, 2,862 unwind entries. Independent DLL has four Thumb exports |
+| WindowsStore ARM32 DLLs | BclAbi linked with 174 imports and 1,960 unwind entries. WindowsArm32 linked with 182 imports and 2,001 unwind entries. Test DLL has five Thumb exports |
 | Native controls | Stock .NET x64 passed. WindAOT x64 and x86 passed with GC mode 0 and 1. ARM64 cross-linked |
 | ARM32 Windows runtime, Windows RT and UWP installation | Unverified. No suitable Windows ARM32 device or OS emulator was available |

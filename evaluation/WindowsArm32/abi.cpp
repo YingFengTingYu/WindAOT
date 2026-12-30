@@ -1,6 +1,9 @@
 // Compile this DLL with the target SDK. No managed layout is shared with it.
 #include <stdint.h>
 #include <stddef.h>
+#ifdef WIND_ARM_APP
+#include <windows.h>
+#endif
 
 struct Record {
     uint8_t tag;
@@ -28,6 +31,9 @@ static_assert(sizeof(void*) == 4 && alignof(Record) == 8 && sizeof(Record) == 32
 #pragma comment(linker, "/export:wa_invoke=_wa_invoke")
 #endif
 #define API extern "C" __declspec(dllexport)
+#ifdef WIND_ARM_APP
+API uint32_t __stdcall wa_thread_id() { return GetCurrentThreadId(); }
+#endif
 API int __cdecl wa_layout(Record* item, int size, int delta, int factor) {
     if (!item || size != sizeof(Record) || delta != offsetof(Record, delta) ||
         factor != offsetof(Record, factor)) return -1;
