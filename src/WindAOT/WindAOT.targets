@@ -111,6 +111,7 @@
       <_WindAOTPack Condition="HasTrailingSlash('$(_WindAOTPack)')">$(_WindAOTPack).</_WindAOTPack>
       <_WindAOTOptions Condition="'$(_WindAOTPlatform)' != ''">--platform $(_WindAOTPlatform)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(InvariantGlobalization)' != ''">$(_WindAOTOptions) --invariant-globalization $(InvariantGlobalization)</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(WindAOTCryptoBackend)' != ''">$(_WindAOTOptions) --crypto-backend $(WindAOTCryptoBackend)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(PredefinedCulturesOnly)' != ''">$(_WindAOTOptions) --predefined-cultures-only $(PredefinedCulturesOnly)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTTarget)' != ''">$(_WindAOTOptions) --target $(WindAOTTarget)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTMinOS)' != ''">$(_WindAOTOptions) --min-os $(_WindAOTMinOS)</_WindAOTOptions>

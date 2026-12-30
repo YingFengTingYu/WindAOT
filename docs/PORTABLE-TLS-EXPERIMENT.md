@@ -160,3 +160,56 @@ are already fulfilled. The provider must preserve their ownership and
 lifetime rules rather than just translate `SSL_read` to
 `mbedtls_ssl_read`. Source: [pal_bio.h](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Security.Cryptography.Native/pal_bio.h),
 [pal_ssl.h](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Security.Cryptography.Native/pal_ssl.h).
+
+## Experimental configurable Linux provider
+
+The next stage adds four policies, exposed through the exporter
+(`--crypto-backend auto|openssl|portable|disabled`), MSBuild
+(`WindAOTCryptoBackend`) and native CMake
+(`DN2CPP_CRYPTO_BACKEND=AUTO|OPENSSL|PORTABLE|DISABLED`). The explicit modes
+are admitted for Linux only; other target OSes retain their existing behavior.
+For applications using HTTP, re-export with the desired provider rather than
+changing the native build option alone, because the portable/disabled modes
+select the portable HTTP transport at IL reachability time.
+
+| Mode | Semantics |
+| --- | --- |
+| AUTO | Existing selection, including the static NativeAOT OpenSSL PAL where needed; does not change defaults. |
+| OPENSSL | Original Linux BCL OpenSSL ABI. Locate the target-framework-matched `libSystem.Security.Cryptography.Native.OpenSsl.so` only on first crypto use; it is not a startup dependency. |
+| PORTABLE | Existing independent digest/HMAC/RNG surface, with unkeyed EVP digest operations using vendored Mbed TLS. HTTP/HTTPS uses the existing curl/Mbed TLS path. Nonimplemented native calls throw a managed platform-not-supported exception rather than requesting OpenSSL. |
+| DISABLED | Disallow the platform cryptography imports, and build the portable HTTP transport without TLS support. HTTPS requests/redirects fail, not silently downgraded. |
+
+In OPENSSL, optionally place the official *shared* PAL beside the executable;
+its ABI must match the version and architecture of the input framework. For
+example, use the PAL from the matching `Microsoft.NETCore.App/11.0.1` shared
+runtime, or build it for the exact target OS using Microsoft's source. The
+application does not need the rest of the managed runtime. The explicit
+OPENSSL policy does not link the official static PAL or host libssl/libcrypto
+into the binary. It first checks the optional PAL's
+`CryptoNative_OpenSslAvailable` before forwarding functions so an absent
+libssl is reported as a catchable managed exception when the affected API is
+used. Framework HTTP/SslStream remains the intended OPENSSL transport;
+the explicitly selected *portable* HTTP transport has no OPENSSL TLS adapter
+yet and is HTTP-only under this policy.
+
+The portable support set is derived from the actual provider's exported names
+and guards missing entry points at call time; RSA/ECDSA/AES-GCM and direct
+SslStream PAL adapters are still to be implemented. The current C++11
+Mbed TLS feasibility tests above demonstrate available primitives, not
+the full managed adapter. Explicit DISABLED is a framework platform-provider
+policy, not a sandbox that can prohibit arbitrary managed or user-supplied
+implementations of cryptography. Core runtime entropy for noncryptographic
+seeding, storage/checksums and OS networking are not redefined. A malformed
+or incompatible official PAL/OpenSSL version remains outside the verified
+case: Microsoft's shim can abort for missing required symbols after opening
+an unsupported libssl, so do not advertise it as universally safe on every
+OpenSSL version without further compatibility testing.
+
+Test using `evaluation/PortableTLS/Managed/run-linux.sh`, supplying the
+built modified WindAOT managed tool and matching .NET SDK. The script
+transpiles the same managed test assembly, builds three different native
+configurations, checks startup and crypto operations, and uses an isolated
+fault injection process to simulate a missing OpenSSL library without
+removing any host files. CMake's nondefault provider is matched against
+prebuilt runtime settings; unsupported mode/platform and mixed explicit
+static OpenSSL PAL are rejected early.

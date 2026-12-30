@@ -22,9 +22,11 @@ internal sealed class Arguments
     internal bool CompactConsole { get; private set; }
     internal bool CompactTypeof { get; private set; }
     private bool PortableHttp { get; set; }
+    internal string CryptoBackend { get; private set; } = "AUTO";
+
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
-    internal bool FrameworkHttp => !PortableHttp &&
+    internal bool FrameworkHttp => !PortableHttp && CryptoBackend is not ("PORTABLE" or "DISABLED") &&
         (Profile.System == TargetSystem.Windows ||
          Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
@@ -83,6 +85,8 @@ internal sealed class Arguments
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
+        --crypto-backend <mode>           Linux experimental: auto, openssl, portable, disabled.
+
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --closure                         Trace reachability and identities in the report or generated/closure.
         --jobs <n>                        Maximum parallel code generation jobs (default 2).
@@ -134,6 +138,11 @@ internal sealed class Arguments
                 case "--compact-typeof": result.CompactTypeof = true; break;
                 case "--compact-console": result.CompactConsole = true; break;
                 case "--portable-http": result.PortableHttp = true; break;
+                case "--crypto-backend":
+                    result.CryptoBackend = Next().ToUpperInvariant();
+                    if (result.CryptoBackend is not ("AUTO" or "OPENSSL" or "PORTABLE" or "DISABLED"))
+                        throw new ArgumentException("Use --crypto-backend auto, openssl, portable or disabled.");
+                    break;
                 case "--feature":
                     string name = Next();
                     if (!bool.TryParse(Next(), out bool value))
@@ -354,6 +363,8 @@ internal sealed class Arguments
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
+        if (result.CryptoBackend != "AUTO" && result.Profile.System != TargetSystem.Linux)
+            throw new ArgumentException("Explicit --crypto-backend is currently Linux only.");
         return result;
     }
 }

@@ -58,6 +58,7 @@ internal static class Project
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
+            .Replace("@CRYPTO_BACKEND@", options.CryptoBackend)
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_LEGACY@", options.LegacyAndroid ? "ON" : "OFF")

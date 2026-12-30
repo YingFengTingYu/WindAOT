@@ -156,6 +156,7 @@ internal static class ReportJson
     internal static void Globalization(Utf8JsonWriter json, Arguments options)
     {
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
+        if (options.CryptoBackend != "AUTO") json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
         json.WriteBoolean("predefinedCulturesOnly", options.PredefinedCulturesOnly);
         json.WriteString("invariantGlobalizationSource", options.InvariantGlobalizationSource);
         json.WriteString("predefinedCulturesOnlySource", options.PredefinedCulturesOnlySource);
