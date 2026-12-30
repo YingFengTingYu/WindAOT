@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 1991-1994 by Xerox Corporation.  All rights reserved.
  * Copyright (c) 2001 by Hewlett-Packard Company. All rights reserved.
+ * Modified for WindAOT to expose the Unity empty mark stack callback.
  *
  * THIS MATERIAL IS PROVIDED AS IS, WITH ABSOLUTELY NO WARRANTY EXPRESSED
  * OR IMPLIED.  ANY USE IS AT YOUR OWN RISK.
@@ -325,6 +326,12 @@ GC_API int GC_CALL GC_is_tmp_root(void *);
 
 GC_API void GC_CALL GC_print_trace(GC_word /* gc_no */);
 GC_API void GC_CALL GC_print_trace_inner(GC_word /* gc_no */);
+
+/* Called under the allocation lock once ordinary marking drains. */
+typedef struct GC_ms_entry* (GC_CALLBACK *GC_mark_stack_empty_proc)(
+    struct GC_ms_entry*, struct GC_ms_entry*);
+GC_API void GC_CALL GC_set_mark_stack_empty(GC_mark_stack_empty_proc);
+GC_API GC_mark_stack_empty_proc GC_CALL GC_get_mark_stack_empty(void);
 
 #ifdef __cplusplus
   } /* extern "C" */

@@ -10546,24 +10546,10 @@ void dn2cpp_gchandle_internal_set(intptr_t handle, Dn2CppObject* target);
 void dn2cpp_gchandle_internal_free(intptr_t handle);
 Dn2CppObject* dn2cpp_gchandle_internal_compare_exchange(intptr_t handle, Dn2CppObject* value, Dn2CppObject* oldValue);
 
-// System.Runtime.CompilerServices.DependentHandle — the ephemeron primitive
-// behind ConditionalWeakTable (real .NET: a handle-table InternalCall surface).
-// A cell pairs a weak target with a strong dependent:
-//   - target: a low-level weak handle (dn2cpp_gchandle_internal_*, short link) —
-//     reads yield null once the target was collected or set to null;
-//   - dependent: an ordinary scanned pointer in the cell, so it stays strongly
-//     reachable for the cell's lifetime. Reads hand it out only while the
-//     target is still alive, matching the ephemeron read contract.
-// Approximation bound (vs a real ephemeron): the dependent's liveness is not
-// CONDITIONED on the target's — a dependent that itself references its target
-// keeps the pair alive (a leak real .NET avoids). A ConditionalWeakTable whose
-// values are null or independent of their keys — ArrayPool<T>.Shared's
-// TLS-bucket registry, the only framework driver in the tree — is exact.
-// The cell is ordinary GC memory: the Dn2CppDependentHandle value embedded in
-// CWT's Entry structs (scanned) is what keeps it alive; free retires the weak
-// handle and drops the dependent, and the empty cell itself is reclaimed by
-// the collector once no handle copy survives.
-struct Dn2CppDependentCell { intptr_t targetWeak; Dn2CppObject* dependent; };
+// System.Runtime.DependentHandle occupies one pointer in the managed layout.
+// The collector traces the dependent only when both the cell and its key
+// are marked. The unscanned cell and its weak registry are private to the GC.
+struct Dn2CppDependentCell;
 struct Dn2CppDependentHandle
 {
     Dn2CppDependentCell* cell; // null = default(DependentHandle) / Dispose'd

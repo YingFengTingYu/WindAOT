@@ -68,12 +68,16 @@ thread_local bool Dn2CppGCThread::active = false;
 #include <gc_inline.h> // GC_I_PTRFREE
 #include <gc_mark.h>
 
+static void dn2cpp_install_dependent_marker();
+static void dn2cpp_finish_dependents_locked();
+
 // ── GC pause-time accounting (optional detail report: DN2CPP_GC_STATS) ─────
 // The cumulative duration backs GC.GetTotalPauseDuration. Detailed statistics
 // serve gates/measure-gcpause.sh without adding work to allocation paths. The
 // on-collection-event callback runs with the GC lock held / the world stopped, so
-// it performs NO GC calls and NO allocation: it only reads steady_clock and bumps
-// relaxed atomics. The summary (which queries GC_get_gc_no / GC_get_heap_size, both
+// the accounting itself only reads steady_clock and bumps relaxed atomics.
+// Mark-end processing may inspect mark bits but cannot take the allocator
+// lock again. The summary (which queries GC_get_gc_no / GC_get_heap_size, both
 // of which take the GC lock) is printed from an atexit handler, outside collection.
 namespace
 {
@@ -110,6 +114,8 @@ void GC_CALLBACK dn2cpp_gc_event(GC_EventType ev)
     if (ev == GC_EVENT_MARK_END)
         dn2cpp_java_mark_end_locked();
 #endif
+    if (ev == GC_EVENT_MARK_END)
+        dn2cpp_finish_dependents_locked();
     if (!g_pause_accounting_supported)
         return;
 #ifdef GC_THREADS
@@ -543,6 +549,7 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     // keeps only the finalizable object itself: a finalizer that reads an array
     // field can observe storage the same collection already reclaimed.
     GC_set_java_finalization(1);
+    dn2cpp_install_dependent_marker();
 #ifdef DN2CPP_GC_OWN_IMAGE_ROOTS
     if (ownImageRoots && !dn2cpp_gc_register_own_image_roots())
         dn2cpp_fail("GC: found no writable data of the image that holds the runtime");
@@ -3101,64 +3108,217 @@ Dn2CppObject* dn2cpp_gchandle_internal_compare_exchange(intptr_t handle, Dn2CppO
     return prev;
 }
 
-// DependentHandle (see the Dn2CppDependentCell header note): the target rides
-// the low-level weak table above, the dependent is an ordinary scanned pointer
-// in the cell. The cell is ordinary GC memory — the handle value embedded in
-// ConditionalWeakTable's Entry structs keeps it alive, and a Dispose'd cell is
-// reclaimed organically once no handle copy survives.
+// Cells are GC-allocated but pointer-free to the conservative scanner. A
+// scanned dependent could keep its own key alive via an arbitrary back edge.
+// Every registry operation, including promotion of a weak pair for a read,
+// is serialized against marking with the collector's allocation lock.
+struct Dn2CppDependentCell
+{
+    Dn2CppObject* target;
+    Dn2CppObject* dependent;
+    Dn2CppDependentCell* next;
+#ifdef DN2CPP_JAVA_MARSHAL
+    uint64_t weakGeneration;
+#endif
+};
+
+#ifdef DN2CPP_USE_BOEHM_GC
+// The list itself must never turn a handle into a root. Its unscanned links
+// remain valid until the final stop, when dead cells are unlinked before sweep.
+static GC_hidden_pointer g_dependent_head;
+static GC_mark_stack_empty_proc g_previous_empty_marker;
+
+static Dn2CppDependentCell* dn2cpp_first_dependent_locked()
+{
+    return g_dependent_head == 0 ? nullptr :
+        static_cast<Dn2CppDependentCell*>(GC_REVEAL_POINTER(g_dependent_head));
+}
+
+static bool dn2cpp_dependent_key_marked(const Dn2CppDependentCell* cell)
+{
+    if (!cell->target) return false;
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (dn2cpp_java_weak_cleared_locked(cell->target, cell->weakGeneration)) return false;
+#endif
+    // Objects in the executable image have process lifetime.
+    void* base = GC_base(cell->target);
+    return !base || GC_is_marked(base);
+}
+
+#ifdef DN2CPP_JAVA_MARSHAL
+void dn2cpp_java_dependents_locked(void* context, void (*visit)(void*, void*, void*, void*))
+{
+    for (auto* cell = dn2cpp_first_dependent_locked(); cell; cell = cell->next)
+        if (cell->dependent && GC_is_marked(cell) && dn2cpp_dependent_key_marked(cell))
+            if (void* value = GC_base(cell->dependent))
+                visit(context, cell, GC_base(cell->target), value);
+}
+#endif
+
+static GC_ms_entry* GC_CALLBACK dn2cpp_mark_dependents(GC_ms_entry* top, GC_ms_entry* limit)
+{
+    if (g_previous_empty_marker)
+        top = g_previous_empty_marker(top, limit);
+    if (!g_dependent_head) return top;
+    GC_ms_entry* start = top;
+    bool changed;
+    do
+    {
+        changed = false;
+        for (auto* cell = dn2cpp_first_dependent_locked(); cell; cell = cell->next)
+        {
+            if (!cell->dependent || !GC_is_marked(cell) || !dn2cpp_dependent_key_marked(cell))
+                continue;
+            void* base = GC_base(cell->dependent);
+            if (!base || GC_is_marked(base)) continue;
+            top = GC_mark_and_push(base, top, limit, reinterpret_cast<void**>(&cell->dependent));
+            if (GC_is_marked(base)) changed = true;
+        }
+        // A newly marked atomic value can be the next key without adding
+        // anything to the stack. Otherwise the normal tracer drains the new
+        // work, returning here once all of its descendants have been marked.
+    } while (changed && top == start);
+    return top;
+}
+
+static void dn2cpp_install_dependent_marker()
+{
+    auto previous = GC_get_mark_stack_empty();
+    if (previous == dn2cpp_mark_dependents) return;
+    g_previous_empty_marker = previous;
+    GC_set_mark_stack_empty(dn2cpp_mark_dependents);
+}
+
+static void dn2cpp_finish_dependents_locked()
+{
+    // Intermediate incremental passes cannot decide that a root is dead.
+    // Only GC_EVENT_MARK_END runs this after the last stopped-world rescan.
+    auto* head = dn2cpp_first_dependent_locked();
+    auto** cursor = &head;
+    while (auto* cell = *cursor)
+    {
+        if (!GC_is_marked(cell) || !dn2cpp_dependent_key_marked(cell))
+        {
+            *cursor = cell->next;
+            *cell = {};
+        }
+        else
+            cursor = &cell->next;
+    }
+    g_dependent_head = head ? GC_HIDE_POINTER(head) : 0;
+}
+#endif
+
+namespace
+{
+enum class DependentOperation { Add, Read, Clear, Replace };
+struct DependentAccess
+{
+    Dn2CppDependentCell* cell;
+    DependentOperation action;
+    Dn2CppObject* target;
+    Dn2CppObject* dependent;
+};
+
+#ifdef DN2CPP_USE_BOEHM_GC
+void* GC_CALLBACK dn2cpp_access_dependent_locked(void* state)
+#else
+void* dn2cpp_access_dependent_locked(void* state)
+#endif
+{
+    auto& op = *static_cast<DependentAccess*>(state);
+    auto* cell = op.cell;
+#ifdef DN2CPP_JAVA_MARSHAL
+    if (op.action == DependentOperation::Add)
+        cell->weakGeneration = dn2cpp_java_weak_generation_locked();
+    else if (dn2cpp_java_weak_cleared_locked(cell->target, cell->weakGeneration))
+        cell->target = cell->dependent = nullptr;
+#endif
+    switch (op.action)
+    {
+    case DependentOperation::Add:
+        cell->target = op.target;
+        cell->dependent = op.target ? op.dependent : nullptr;
+        cell->next = nullptr;
+#ifdef DN2CPP_USE_BOEHM_GC
+        if (op.target)
+        {
+            cell->next = dn2cpp_first_dependent_locked();
+            g_dependent_head = GC_HIDE_POINTER(cell);
+        }
+#endif
+        break;
+    case DependentOperation::Read:
+        op.target = cell->target;
+        op.dependent = cell->dependent;
+        break;
+    case DependentOperation::Clear:
+        cell->target = nullptr;
+        cell->dependent = nullptr;
+        break;
+    case DependentOperation::Replace:
+        if (cell->target) cell->dependent = op.dependent;
+        break;
+    }
+    return nullptr;
+}
+
+DependentAccess dn2cpp_access_dependent(Dn2CppDependentCell* cell, DependentOperation action,
+    Dn2CppObject* target = nullptr, Dn2CppObject* dependent = nullptr)
+{
+    DependentAccess op{cell, action, target, dependent};
+    if (cell)
+    {
+#ifdef DN2CPP_USE_BOEHM_GC
+        GC_call_with_alloc_lock(dn2cpp_access_dependent_locked, &op);
+#else
+        static std::mutex gate;
+        std::lock_guard<std::mutex> lock(gate);
+        dn2cpp_access_dependent_locked(&op);
+#endif
+    }
+    return op;
+}
+}
+
 Dn2CppDependentHandle dn2cpp_dependenthandle_alloc(Dn2CppObject* target, Dn2CppObject* dependent)
 {
-    auto* cell = static_cast<Dn2CppDependentCell*>(dn2cpp_alloc(sizeof(Dn2CppDependentCell)));
-    cell->targetWeak = dn2cpp_weakslot_alloc(target, 0); // 0 = Weak (short link)
-    dn2cpp_gc_store_ref(&cell->dependent, dependent);
+    auto* cell = static_cast<Dn2CppDependentCell*>(dn2cpp_alloc_atomic(sizeof(Dn2CppDependentCell)));
+    dn2cpp_access_dependent(cell, DependentOperation::Add, target, dependent);
     return Dn2CppDependentHandle{cell};
 }
 
 int32_t dn2cpp_dependenthandle_is_allocated(Dn2CppDependentHandle h)
 {
-    return h.cell != nullptr ? 1 : 0;
+    return h.cell ? 1 : 0;
 }
 
 Dn2CppObject* dn2cpp_dependenthandle_target(Dn2CppDependentHandle h)
 {
-    return h.cell == nullptr ? nullptr : dn2cpp_gchandle_internal_get(h.cell->targetWeak);
+    return dn2cpp_access_dependent(h.cell, DependentOperation::Read).target;
 }
 
 Dn2CppObject* dn2cpp_dependenthandle_target_and_dependent(Dn2CppDependentHandle h, Dn2CppObject** dependent)
 {
-    // The ephemeron read contract: the dependent is handed out only while the
-    // target is still alive (a collected/nulled target yields (null, null)).
-    // Clearing a target retires its dependent second. Read in the opposite
-    // order to avoid returning a live target paired with the cleared value.
-    auto* value = h.cell != nullptr ? __atomic_load_n(&h.cell->dependent, __ATOMIC_SEQ_CST) : nullptr;
-    Dn2CppObject* target = dn2cpp_dependenthandle_target(h);
-    dn2cpp_store_release(dependent, target != nullptr ? value : nullptr);
+    const auto pair = dn2cpp_access_dependent(h.cell, DependentOperation::Read);
+    dn2cpp_store_release(dependent, pair.dependent);
     dn2cpp_gc_write_barrier_if_heap(dependent);
-    return target;
+    return pair.target;
 }
 
 void dn2cpp_dependenthandle_set_target_null(Dn2CppDependentHandle h)
 {
-    if (h.cell == nullptr) return;
-    dn2cpp_gchandle_internal_set(h.cell->targetWeak, nullptr);
-    dn2cpp_gc_store_ref(&h.cell->dependent, static_cast<Dn2CppObject*>(nullptr));
+    dn2cpp_access_dependent(h.cell, DependentOperation::Clear);
 }
 
 void dn2cpp_dependenthandle_set_dependent(Dn2CppDependentHandle h, Dn2CppObject* dependent)
 {
-    if (h.cell == nullptr) return;
-    dn2cpp_gc_store_ref(&h.cell->dependent, dependent);
-    if (dn2cpp_dependenthandle_target(h) == nullptr)
-        dn2cpp_gc_store_ref(&h.cell->dependent, static_cast<Dn2CppObject*>(nullptr));
+    dn2cpp_access_dependent(h.cell, DependentOperation::Replace, nullptr, dependent);
 }
 
 void dn2cpp_dependenthandle_free_value(Dn2CppDependentHandle h)
 {
-    if (h.cell == nullptr)
-        return;
-    dn2cpp_gchandle_internal_free(h.cell->targetWeak);
-    h.cell->targetWeak = 0;
-    dn2cpp_gc_store_ref(&h.cell->dependent, static_cast<Dn2CppObject*>(nullptr));
+    dn2cpp_dependenthandle_set_target_null(h);
 }
 
 void dn2cpp_dependenthandle_free(Dn2CppDependentHandle* h)

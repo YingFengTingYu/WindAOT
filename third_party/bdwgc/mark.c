@@ -2,6 +2,7 @@
  * Copyright 1988, 1989 Hans-J. Boehm, Alan J. Demers
  * Copyright (c) 1991-1995 by Xerox Corporation.  All rights reserved.
  * Copyright (c) 2000 by Hewlett-Packard Company.  All rights reserved.
+ * Modified for WindAOT to finish conditional marking on both marker paths.
  *
  * THIS MATERIAL IS PROVIDED AS IS, WITH ABSOLUTELY NO WARRANTY EXPRESSED
  * OR IMPLIED.  ANY USE IS AT YOUR OWN RISK.
@@ -389,11 +390,8 @@ static void alloc_mark_stack(size_t);
                   if (GC_mark_stack_too_small) {
                     alloc_mark_stack(2*GC_mark_stack_size);
                   }
-                  if (GC_mark_state == MS_ROOTS_PUSHED) {
-                    GC_mark_state = MS_NONE;
-                    return(TRUE);
-                  }
-                  break;
+                  if (GC_mark_state != MS_ROOTS_PUSHED) break;
+                  /* Use the same empty stack protocol as serial marking. */
                 }
 #           endif
             if ((word)GC_mark_stack_top >= (word)GC_mark_stack) {
@@ -404,7 +402,8 @@ static void alloc_mark_stack(size_t);
                 if (mark_stack_empty_proc) {
                     GC_mark_stack_top = mark_stack_empty_proc(GC_mark_stack_top, GC_mark_stack_limit);
                     /* if we pushed new items we need to continue processing */
-                    if ((word)GC_mark_stack_top >= (word)GC_mark_stack) {
+                    if (GC_mark_state != MS_ROOTS_PUSHED ||
+                        (word)GC_mark_stack_top >= (word)GC_mark_stack) {
                         break;
                     }
                 }

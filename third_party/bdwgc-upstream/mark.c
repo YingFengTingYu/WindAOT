@@ -3,6 +3,7 @@
  * Copyright (c) 1991-1995 by Xerox Corporation.  All rights reserved.
  * Copyright (c) 2000 by Hewlett-Packard Company.  All rights reserved.
  * Copyright (c) 2008-2021 Ivan Maidanski
+ * Modified for WindAOT to support conditional roots after normal marking.
  *
  * THIS MATERIAL IS PROVIDED AS IS, WITH ABSOLUTELY NO WARRANTY EXPRESSED
  * OR IMPLIED.  ANY USE IS AT YOUR OWN RISK.
@@ -18,6 +19,18 @@
 #include "private/gc_pmark.h"
 
 #include <stdio.h>
+
+static GC_mark_stack_empty_proc GC_on_mark_stack_empty;
+
+GC_API void GC_CALL GC_set_mark_stack_empty(GC_mark_stack_empty_proc fn)
+{
+    GC_on_mark_stack_empty = fn;
+}
+
+GC_API GC_mark_stack_empty_proc GC_CALL GC_get_mark_stack_empty(void)
+{
+    return GC_on_mark_stack_empty;
+}
 
 /* Make arguments appear live to compiler.  Put here to minimize the    */
 /* risk of inlining.  Used to minimize junk left in registers.          */
@@ -333,17 +346,21 @@ static void alloc_mark_stack(size_t);
                   if (GC_mark_stack_too_small) {
                     alloc_mark_stack(2*GC_mark_stack_size);
                   }
-                  if (GC_mark_state == MS_ROOTS_PUSHED) {
-                    GC_mark_state = MS_NONE;
-                    return(TRUE);
-                  }
-                  break;
+                  if (GC_mark_state != MS_ROOTS_PUSHED) break;
+                  /* Use the same empty stack protocol as serial marking. */
                 }
 #           endif
             if ((word)GC_mark_stack_top >= (word)GC_mark_stack) {
                 MARK_FROM_MARK_STACK();
                 break;
             } else {
+                if (GC_on_mark_stack_empty != 0) {
+                    GC_mark_stack_top = GC_on_mark_stack_empty(
+                                    GC_mark_stack_top, GC_mark_stack_limit);
+                    if (GC_mark_state != MS_ROOTS_PUSHED ||
+                        (word)GC_mark_stack_top >= (word)GC_mark_stack)
+                        break;
+                }
                 GC_mark_state = MS_NONE;
                 if (GC_mark_stack_too_small) {
                     alloc_mark_stack(2*GC_mark_stack_size);

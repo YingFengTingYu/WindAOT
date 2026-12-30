@@ -1831,7 +1831,7 @@ internal sealed partial class MethodCompiler
         }
         // new DependentHandle(object? target, object? dependent) — the ephemeron
         // primitive behind ConditionalWeakTable (CWT's CreateEntryNoResize constructs
-        // one per entry). Allocates the weak-target/strong-dependent runtime cell;
+        // one per entry). Allocates a conditionally traced runtime cell.
         // the member surface is lowered in TryEmitDependentHandleIntrinsic.
         if (NewobjTypeName(handle) == "System.Runtime.DependentHandle")
         {

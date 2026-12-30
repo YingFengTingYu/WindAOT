@@ -1,5 +1,28 @@
 # Android JavaMarshal bridge probe
 
+## Windows x64 host checks
+
+In an MSVC developer shell, the following builds the existing probe and an
+independent dependent-handle chain against both real collectors. Each runs
+in ordinary and incremental mode.
+
+```powershell
+foreach ($gc in 'unity', 'upstream') {
+    $build = "artifacts/bridge-$gc"
+    cmake -S evaluation/JavaMarshal/windows -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DDN2CPP_GC_BACKEND=$gc"
+    cmake --build $build --target host dependent --parallel 3
+    ctest --test-dir $build --output-on-failure
+}
+```
+
+The test-only adapters use Windows virtual memory and a process-local semaphore.
+Both probes use empty managed images. The second probe verifies that two dependent
+handles preserve a peer edge, including during a nested collection, and release
+the chain when the bridge clears its key. This covers the native callback ABI
+on a Windows host. It does not exercise Android, JNI or ART.
+
+## Linux host check
+
 Run this on Linux x64 with Bash, a C compiler, a C++11 compiler and GNU
 `timeout`. Supply a fresh output directory outside the checkout.
 

@@ -661,12 +661,8 @@ internal static class CoreIntrinsicTypeMaps
         "System.Runtime.InteropServices.GCHandle",
         // The real members are InternalCalls over the CLR's ephemeron handle table. Modeled
         // as the intrinsic value type Dn2CppDependentHandle — one pointer to a runtime cell
-        // holding the target as a Boehm weak link plus the dependent as a strong reference.
-        // A bounded ephemeron approximation: the dependent does not keep the target alive
-        // (correct), but a dependent that references its own target keeps the pair alive (a
-        // leak real ephemerons avoid); a ConditionalWeakTable whose values are null or
-        // independent of their keys is exact. This is what lets ConditionalWeakTable
-        // transpile from real BCL IL.
+        // whose target and dependent are traced by the collector's ephemeron pass.
+        // ConditionalWeakTable keeps its BCL implementation.
         "System.Runtime.DependentHandle",
         // Portable SIMD vector STATIC helper classes (arity 0: Vector64/128/256/512,
         // System.Numerics.Vector). Their generic Create/Add/Equals/… land as

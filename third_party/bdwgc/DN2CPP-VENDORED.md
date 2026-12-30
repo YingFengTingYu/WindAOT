@@ -16,6 +16,10 @@ snapshot as a development-only alternate backend, selected with
 
 ## Local modifications
 
+- `mark.c` also invokes the existing empty mark stack callback after parallel
+  marking and respects mark stack invalidation in that callback. This lets
+  DependentHandle processing submit another round of ordinary tracing.
+
 - `include/private/gc_atomic_ops.h` implements the `GC_BUILTIN_ATOMIC` subset
   with `_Interlocked*` intrinsics under real MSVC. Unity's GNU/Clang arm uses
   `__atomic_*`, which `cl.exe` does not provide.

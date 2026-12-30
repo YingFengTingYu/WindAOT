@@ -2503,15 +2503,25 @@ internal sealed partial class MethodCompiler
 
     /// <summary>System.Runtime.DependentHandle — the ephemeron primitive behind
     /// ConditionalWeakTable, whose real members are InternalCalls over the CLR handle table.
-    /// Lowered to the Dn2CppDependentHandle cell model: the target is a real Boehm weak link
-    /// (dn2cpp_gchandle_internal_*), the dependent a strong reference conditioned on the
-    /// target still being alive at read time (CoreIntrinsics states the
-    /// ephemeron-approximation bound). Only the surface ConditionalWeakTable drives is
-    /// modeled; the .ctor newobj form is in TranslateNewobj, and an unmodeled member throws
-    /// (no silent carve-out).</summary>
+    /// The managed accessors keep their validation. Internal calls read or update the
+    /// pair under the collector lock. The newobj form is in TranslateNewobj.</summary>
     private bool TryEmitDependentHandleIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
         var ps = sig.ParameterTypes;
+        // A value-type local may be initialized with ldloca + call .ctor.
+        // The same IL can write into a field or an array, requiring a barrier.
+        if (name == ".ctor" && sig.Header.IsInstance && sig.ReturnType.IsVoid
+            && ps is [{ IsObject: true }, { IsObject: true }])
+        {
+            var dependent = Pop();
+            var target = Pop();
+            var address = Pop();
+            string value = $"dn2cpp_dependenthandle_alloc({Cast(target, "Dn2CppObject*")}, {Cast(dependent, "Dn2CppObject*")})";
+            CopyToAddress("Dn2CppDependentHandle", address.Expr, value, !address.SlotAddr, address.WholeSlotStorage);
+            if (!address.SlotAddr)
+                Emit($"dn2cpp_gc_write_barrier_if_heap((void*)({address.Expr}));");
+            return true;
+        }
         if (!sig.Header.IsInstance && ps is [{ Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }, ..]
             && CoreIntrinsics.IsManagedPlatformBody(Method)
             && Method.DeclaringClass.FullName == "System.Runtime.DependentHandle")
@@ -2607,7 +2617,7 @@ internal sealed partial class MethodCompiler
         }
         throw new NotSupportedException(
             $"{Method.DeclaringClass.FullName}.{Method.Name}: DependentHandle::{name} "
-            + "is not modeled (supported: IsAllocated/UnsafeGetTarget/"
+            + "is not modeled (supported: .ctor/IsAllocated/UnsafeGetTarget/"
             + "UnsafeGetTargetAndDependent/UnsafeSetTargetToNull/UnsafeSetDependent/Dispose)");
     }
 

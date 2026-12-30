@@ -206,25 +206,48 @@ struct Snapshot
             *r = Root{roots, n, p->context};
             roots = r;
         }
-        for (Node* n = first; n; n = n->next)
+        // Java adds roots after the ordinary marker drained. Trace their
+        // descendants, then any newly enabled dependent values, to a fixed
+        // point. Unscanned handle cells must not hide a live value from sweep.
+        for (Node* cursor = first; cursor; )
         {
-            size_t size;
-            // WindAOT uses only ordinary scanned and pointer-free blocks
-            // for collectible storage. Never follow hidden weak slots or
-            // pointer-shaped bytes in primitive buffers.
-            if (GC_get_kind_and_size(n->object, &size) == GC_I_PTRFREE) continue;
-            for (size_t i = 0; i < size / sizeof(void*); ++i)
+            for (Node* n = cursor; n; n = n->next)
             {
-                void* word;
-                std::memcpy(&word, static_cast<char*>(n->object) + i * sizeof(void*), sizeof(word));
-                if (!word) continue;
-                Node* child = visit(GC_base(word));
-                if (!child || !publish || child == n) continue;
-                Link* edge = take<Link>();
-                *edge = Link{child, n->out};
-                n->out = edge;
+                size_t size;
+                if (GC_get_kind_and_size(n->object, &size) == GC_I_PTRFREE) continue;
+                for (size_t i = 0; i < size / sizeof(void*); ++i)
+                {
+                    void* word;
+                    std::memcpy(&word, static_cast<char*>(n->object) + i * sizeof(void*), sizeof(word));
+                    if (!word) continue;
+                    Node* child = visit(GC_base(word));
+                    if (publish) connect(n, child);
+                }
             }
+            Node* scanned = last;
+            dn2cpp_java_dependents_locked(this, [](void* ctx, void*, void*, void* value) {
+                static_cast<Snapshot*>(ctx)->visit(value);
+            });
+            cursor = scanned->next;
         }
+        if (publish)
+            dn2cpp_java_dependents_locked(this, [](void* ctx, void* cell, void* key, void* value) {
+                auto* graph = static_cast<Snapshot*>(ctx);
+                auto* child = graph->visit(value);
+                // A parent which was already marked before the Java pass
+                // has no snapshot node. Include every remaining dependency
+                // in the conservative peer graph.
+                graph->connect(graph->visit(cell), child);
+                graph->connect(graph->visit(key), child);
+            });
+    }
+
+    void connect(Node* from, Node* to)
+    {
+        if (!from || !to || from == to) return;
+        Link* edge = take<Link>();
+        *edge = Link{to, from->out};
+        from->out = edge;
     }
 };
 

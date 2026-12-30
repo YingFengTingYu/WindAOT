@@ -16,6 +16,10 @@ suspected.
 
 ## Local modifications
 
+- `mark.c` and `include/gc_mark.h` expose the Unity empty mark stack callback
+  used by WindAOT for DependentHandle tracing. Both serial and parallel
+  marking return to the ordinary marker when the callback adds work.
+
 - `include/private/gc_atomic_ops.h` adds a `#if defined(_MSC_VER) &&
   !defined(__clang__)` arm implementing the `GC_BUILTIN_ATOMIC` subset with
   `_Interlocked*` intrinsics: real MSVC (`cl.exe`) has no `__atomic_*` /
