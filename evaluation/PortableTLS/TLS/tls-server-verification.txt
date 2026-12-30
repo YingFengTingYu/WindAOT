@@ -1,0 +1,76 @@
+PASS local fixture root and intermediate present
+PASS server owns parsed input; no pre-handshake negotiation
+PASS server plaintext unavailable before handshake
+PASS client and server TLS handshake with transmitted intermediate succeeds
+PASS server negotiated version/cipher; peer auth not requested
+NEGOTIATED leaf 303 TLS-ECDHE-RSA-WITH-AES-128-GCM-SHA256
+PASS server reads segmented application data and backpressure
+PASS server writes segmented application data and backpressure
+PASS server-initiated mutual authenticated close_notify
+PASS server owns parsed input; no pre-handshake negotiation
+PASS server plaintext unavailable before handshake
+PASS client and server TLS handshake with transmitted intermediate succeeds
+PASS server negotiated version/cipher; peer auth not requested
+NEGOTIATED leaf 304 TLS1-3-AES-128-GCM-SHA256
+PASS server reads segmented application data and backpressure
+PASS server writes segmented application data and backpressure
+PASS server-initiated mutual authenticated close_notify
+PASS server owns parsed input; no pre-handshake negotiation
+PASS server plaintext unavailable before handshake
+PASS client and server TLS handshake with transmitted intermediate succeeds
+PASS server negotiated version/cipher; peer auth not requested
+NEGOTIATED ec 303 TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256
+PASS server reads segmented application data and backpressure
+PASS server writes segmented application data and backpressure
+PASS server-initiated mutual authenticated close_notify
+PASS server owns parsed input; no pre-handshake negotiation
+PASS server plaintext unavailable before handshake
+PASS client and server TLS handshake with transmitted intermediate succeeds
+PASS server negotiated version/cipher; peer auth not requested
+NEGOTIATED ec 304 TLS1-3-AES-128-GCM-SHA256
+PASS server reads segmented application data and backpressure
+PASS server writes segmented application data and backpressure
+PASS server-initiated mutual authenticated close_notify
+PASS modern secure range negotiates TLS1.3
+PASS client rejects missing transmitted intermediate
+PASS client rejects wrong hostname for native server
+PASS server truncation handshake
+PASS server abrupt EOF is sticky failure
+PASS missing certificate rejected
+PASS missing private key rejected
+PASS unknown or unspecified server policy rejected
+PASS mutual TLS request explicitly unsupported
+PASS ALPN request explicitly unsupported
+PASS unimplemented system policy explicitly unsupported
+PASS certificate and private key mismatch rejected
+PASS malformed own certificate rejected
+Native TLS server: 42 checks
+PASS CoreCLR missing transmitted intermediate rejected
+PASS CoreCLR wrong hostname rejected
+PASS CoreCLR server negotiated leaf Tls12; no client authentication
+CORECLR NEGOTIATED leaf Tls12 TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+PASS CoreCLR server reads segmented application data leaf Tls12
+PASS CoreCLR server writes segmented application data leaf Tls12
+PASS CoreCLR server initiated close_notify leaf Tls12
+PASS CoreCLR server negotiated leaf Tls13; no client authentication
+CORECLR NEGOTIATED leaf Tls13 TLS_AES_256_GCM_SHA384
+PASS CoreCLR server reads segmented application data leaf Tls13
+PASS CoreCLR server writes segmented application data leaf Tls13
+PASS CoreCLR server initiated close_notify leaf Tls13
+PASS CoreCLR server negotiated ec Tls12; no client authentication
+CORECLR NEGOTIATED ec Tls12 TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+PASS CoreCLR server reads segmented application data ec Tls12
+PASS CoreCLR server writes segmented application data ec Tls12
+PASS CoreCLR server initiated close_notify ec Tls12
+PASS CoreCLR server negotiated ec Tls13; no client authentication
+CORECLR NEGOTIATED ec Tls13 TLS_AES_256_GCM_SHA384
+PASS CoreCLR server reads segmented application data ec Tls13
+PASS CoreCLR server writes segmented application data ec Tls13
+PASS CoreCLR server initiated close_notify ec Tls13
+PASS CoreCLR server negotiated leaf Tls13; no client authentication
+CORECLR NEGOTIATED leaf Tls13 TLS_AES_256_GCM_SHA384
+CORECLR abrupt server EOF Tls13: read returned 0
+Stock CoreCLR SslStream server: 19 checks, one abrupt EOF observation
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
