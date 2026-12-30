@@ -26,6 +26,8 @@ foreach (var (abi, cpu, width, rid) in new (string, string, int, string?)[]
     var p = TargetProfile.Resolve("android", null, abi, null);
     Require(p.Platform == "android" && p.Architecture == cpu && p.PointerBits == width);
     Require(p.Endian == ByteOrder.Little && p.AndroidApi == 24 && p.RuntimeIdentifier == rid);
+    Require(p.CLongBits == width && p.NFloatBits == width && p.Libc == "bionic");
+    Require(p.DataModel == (width == 32 ? "ILP32" : "LP64"));
     Require(p.Experimental == (rid == null));
     Require(TargetProfile.Resolve("android", cpu, abi, "26").Abi == abi);
     if (!p.Experimental) Require(TargetProfile.Resolve("android", cpu, null, "26").Abi == abi);
@@ -54,6 +56,22 @@ Require(TargetProfile.Resolve("windows", "arm64", null, "10.0").PointerBits == 6
 Require(TargetProfile.Resolve("linux", "arm32", null, "2.17").RuntimeIdentifier == "linux-arm");
 Require(TargetProfile.Resolve("linux", "ppc64", null, null).Endian == ByteOrder.Big);
 Require(TargetProfile.Resolve("linux", "ppc64le", null, null).Endian == ByteOrder.Little);
+foreach (string cpu in new[] { "x64", "arm64", "x86" })
+{
+    int bits = cpu == "x86" ? 32 : 64;
+    var windows = TargetProfile.Resolve("windows", cpu, null, null);
+    var linux = TargetProfile.Resolve("linux", cpu, null, null);
+    Require(windows.PointerBits == bits && windows.CLongBits == 32 && windows.NFloatBits == bits);
+    Require(windows.DataModel == (bits == 64 ? "LLP64" : "ILP32"));
+    Require(linux.PointerBits == bits && linux.CLongBits == bits && linux.NFloatBits == bits);
+    Require(linux.DataModel == (bits == 64 ? "LP64" : "ILP32") && linux.Libc == "glibc");
+}
+foreach (string cpu in new[] { "s390x", "ppc64", "ppc32", "mips32", "sparc64" })
+    Require(TargetProfile.Resolve("linux", cpu, null, null).Endian == ByteOrder.Big);
+Require(TargetProfile.Resolve("linux", "ppc64", null, null).ArchitectureCode == -1);
+Require(TargetProfile.Resolve("linux", "armv6", null, null) is { ArchitectureCode: 7, Abi: "aapcs32-soft" });
+Require(TargetProfile.Resolve("android", null, "armeabi", null).ArchitectureCode == 100);
+Require(rvAndroid.ArchitectureCode == 9);
 Reject("android", "auto", null, null);
 Reject("android", "x64", null, "20");
 Reject("android", "arm64", null, "024");

@@ -1,0 +1,41 @@
+{
+  "win-x64": {
+    "MSBuild.dll": "0d8af2bd51ee62effcffd8cfaa0f18b77805335194dd9518b65418b545cd5b8d",
+    "Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll": "a5e7128ea8d75b8091ee039f8487af2d5aefbe21992acf6dc1be6de6385786a4",
+    "Roslyn/bincore/csc.dll": "92fb38c7fb870452872733c4a52e99bc8541a31645db47966b3f7d3533c78cb5",
+    "Roslyn/bincore/Microsoft.CodeAnalysis.dll": "c42ee727f3830429b37503a5d35116316d7b189ecc17e807841f881cbd8c8332"
+  },
+  "archive": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "refPack": {
+    "win-x64": {
+      "analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll": "c2bfecd01440ab2dc154b8661ff755342bcdb0161e2deab53354513b73dfd44a",
+      "analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll": "33f5044cca0e60a473b845a67568d06e8999b7ea1573a3fc6765269c1695bae3"
+    },
+    "linux-x64": {
+      "analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll": "7b115329fd8b4f68c9da5640e7e668adebf13a0f810dc802f8e914fd6807b023",
+      "analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll": "e3cffa0af22c17a357cb4a41a528fbb43d24609af9bb080f1f5c40661cd163ff"
+    }
+  },
+  "linker": {
+    "Mono.Cecil.Rocks.dll": "168ef0c607721bc0b52683dfdd7d476b75057e6c17632fa525aa1b251ee5f038",
+    "illink.dll": "b1f338e117031f53e7e1a3f4dc436a316e95de7418c1b7fc701426d4910375ed",
+    "illink.deps.json": "89b18e9d07b2c566f69a623d965948612a21715b7e2850983beeb5ddfde9b594",
+    "Mono.Cecil.Mdb.dll": "bd5a2662933daceda15af4b65c75e8967126e13a2c77fdceb05ebc8c5f615152",
+    "ILLink.Tasks.deps.json": "c26815ecc1298b586ca108efbdfa51ad4bbd2fbb518d537799d722723435a672",
+    "Mono.Cecil.Pdb.dll": "67d8e09c71105977f519aa5c192ebdd8a3f99ee3cf0e6868ada2716380074c11",
+    "Mono.Cecil.dll": "424817707aeb05e07bd9291218ea1969562c759d0213dcbac29af860c1a718f2",
+    "ILLink.Tasks.dll": "79a75e45a5ca26444bfc1f2b792d0b9124f651a1fc13c4bfad53b793444262a7",
+    "illink.runtimeconfig.json": "9cb51c16d1366fb9122c5773004f4f1e965c81cdca2f60bfa7dc1dc6e77c554d"
+  },
+  "linux-x64": {
+    "MSBuild.dll": "51cd4fa79d6f7e2df70e8536bae0fb1035cec1e710548016708034c76781f6e7",
+    "Roslyn/bincore/csc.dll": "1292e53a42a86bbd86f5fb89d3224840cb6a4a7483d42926de7f07a8755e37be",
+    "Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll": "6a1e34df2fb339644732856034a48dc38d7546b3d0426abb2025e1f22f58b3cf",
+    "Roslyn/bincore/Microsoft.CodeAnalysis.dll": "8d3923e02aca83cbffde6024c30f5e92b1f72d1260a21ee6a1355fbbaf8c3455"
+  },
+  "references": {
+    "win-x64": "13d34347a8d1e855c83293c79d092cf7e6f969bcd9bb64f90600d3b48e82ccd5",
+    "linux-x64": "39cfe983b821607aeb0a43480e7ea173932b93767af69b64cde6e1f772e86c1e"
+  },
+  "publicKey": "77ef285310a79c8f73334c69a60d82bb8cf8a4051018a98cf9a0547f4bd60376"
+}

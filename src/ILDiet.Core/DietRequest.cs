@@ -19,6 +19,7 @@ public sealed class DietRequest
     public StrippingLevel StrippingLevel { get; set; } = StrippingLevel.High;
     public long? WorkBudget { get; set; }
     public string? FrameworkAssets { get; set; }
+    public TargetFrameworkSelection? VerifiedFramework { get; init; }
     /// <summary>Seed attribute traversal here and trim maps on demand. Null keeps the ordinary attribute policy.</summary>
     public string? TypeMapEntryAssembly { get; set; }
     /// <summary>
@@ -129,6 +130,7 @@ public sealed class DietRequest
             StrippingLevel = StrippingLevel,
             WorkBudget = WorkBudget,
             FrameworkAssets = FrameworkAssets,
+            VerifiedFramework = VerifiedFramework,
             TypeMapEntryAssembly = TypeMapEntryAssembly,
             TargetOS = _targetSpelling,
             InvariantGlobalization = InvariantGlobalization,
@@ -177,6 +179,7 @@ public sealed class DietRequest
         root.Attributes.Add("copyAll", CopyAll ? "true" : "false");
         root.Attributes.Add("strippingLevel", StrippingLevel.OptionName());
         if (FrameworkAssets is { } assets) root.Attributes.Add("frameworkAssets", assets);
+        if (VerifiedFramework != null) root.Attributes.Add("targetPack", VerifiedFramework.Identity);
         if (_targetSpelling is { } target) root.Attributes.Add("targetOS", target);
         if (TypeMapEntryAssembly is { } entry)
             root.Attributes.Add("typeMapEntryAssembly", Required("ildiet", "typeMapEntryAssembly", entry));

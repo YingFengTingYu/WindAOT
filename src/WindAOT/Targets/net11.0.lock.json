@@ -1,0 +1,469 @@
+{
+  "authorCertificate": "9A1B131BEE0605433056A4EA3815478A8E177961A968C6C0027C1093D1FEB630",
+  "common": [
+    "Microsoft.VisualBasic.dll",
+    "Microsoft.Win32.Primitives.dll",
+    "System.AppContext.dll",
+    "System.Buffers.dll",
+    "System.ComponentModel.DataAnnotations.dll",
+    "System.ComponentModel.dll",
+    "System.Configuration.dll",
+    "System.Core.dll",
+    "System.Data.DataSetExtensions.dll",
+    "System.Data.dll",
+    "System.Diagnostics.Contracts.dll",
+    "System.Diagnostics.Debug.dll",
+    "System.Diagnostics.StackTrace.dll",
+    "System.Diagnostics.Tools.dll",
+    "System.Diagnostics.Tracing.dll",
+    "System.Drawing.dll",
+    "System.Dynamic.Runtime.dll",
+    "System.Globalization.Calendars.dll",
+    "System.Globalization.Extensions.dll",
+    "System.Globalization.dll",
+    "System.IO.Compression.FileSystem.dll",
+    "System.IO.FileSystem.Primitives.dll",
+    "System.IO.FileSystem.dll",
+    "System.IO.UnmanagedMemoryStream.dll",
+    "System.IO.dll",
+    "System.Net.ServicePoint.dll",
+    "System.Net.WebProxy.dll",
+    "System.Net.dll",
+    "System.Numerics.Vectors.dll",
+    "System.Numerics.dll",
+    "System.Reflection.Emit.ILGeneration.dll",
+    "System.Reflection.Emit.Lightweight.dll",
+    "System.Reflection.Extensions.dll",
+    "System.Reflection.Primitives.dll",
+    "System.Reflection.dll",
+    "System.Resources.Reader.dll",
+    "System.Resources.ResourceManager.dll",
+    "System.Runtime.CompilerServices.Unsafe.dll",
+    "System.Runtime.CompilerServices.VisualC.dll",
+    "System.Runtime.Extensions.dll",
+    "System.Runtime.Handles.dll",
+    "System.Runtime.InteropServices.RuntimeInformation.dll",
+    "System.Runtime.Intrinsics.dll",
+    "System.Runtime.Loader.dll",
+    "System.Runtime.Serialization.Json.dll",
+    "System.Runtime.Serialization.Xml.dll",
+    "System.Runtime.Serialization.dll",
+    "System.Runtime.dll",
+    "System.Security.Cryptography.Algorithms.dll",
+    "System.Security.Cryptography.Cng.dll",
+    "System.Security.Cryptography.Csp.dll",
+    "System.Security.Cryptography.Encoding.dll",
+    "System.Security.Cryptography.OpenSsl.dll",
+    "System.Security.Cryptography.Primitives.dll",
+    "System.Security.Cryptography.X509Certificates.dll",
+    "System.Security.Principal.dll",
+    "System.Security.SecureString.dll",
+    "System.Security.dll",
+    "System.ServiceModel.Web.dll",
+    "System.ServiceProcess.dll",
+    "System.Text.Encoding.Extensions.dll",
+    "System.Text.Encoding.dll",
+    "System.Threading.Overlapped.dll",
+    "System.Threading.Tasks.Extensions.dll",
+    "System.Threading.Tasks.dll",
+    "System.Threading.Thread.dll",
+    "System.Threading.ThreadPool.dll",
+    "System.Threading.Timer.dll",
+    "System.Transactions.dll",
+    "System.ValueTuple.dll",
+    "System.Web.dll",
+    "System.Windows.dll",
+    "System.Xml.Linq.dll",
+    "System.Xml.ReaderWriter.dll",
+    "System.Xml.Serialization.dll",
+    "System.Xml.XDocument.dll",
+    "System.Xml.XPath.XDocument.dll",
+    "System.Xml.XPath.dll",
+    "System.Xml.XmlDocument.dll",
+    "System.Xml.XmlSerializer.dll",
+    "System.Xml.dll",
+    "WindowsBase.dll",
+    "mscorlib.dll",
+    "netstandard.dll"
+  ],
+  "contract": "windaot-v1",
+  "coreLibs": {
+    "android-arm": "59f99f9919b703e749dae30cd56c3be3586b82b1cfb45949dc2efe6208eef69f",
+    "android-arm64": "fb314075831e817c43c40aa42a6a339d8bccc101c72d0158ba9db1e12cd426c0",
+    "android-x64": "e93e7a79f577ea1cd296164a390409a6024a1bfb394c3a86f6eedb6ca44c836f",
+    "android-x86": "0ebf329c32705b9db82644730636dad7a1eb6d03a07b7cab8acdf23f8608f86c",
+    "linux-arm": "de5866351a3760b741bd18cf1e0d087214b67d98f48005004befe3cbebdc90aa",
+    "linux-arm64": "7a05949033c6f1dc98b73e9fe2cd5c8cbf48d8d9b2f984d6f4bd0868142606b3",
+    "linux-armv6": "763d35a99b6f82d9409ecc77a8788d04f3a7b3c5668fa44a0603be84300a1870",
+    "linux-loongarch64": "0393910919a1d6654579866dc0c350b16621e56f13f385e13834e4596bc2103f",
+    "linux-mips32": "723db76357da64fad32599c0bff3c26236eb88ba49d37d8affadaf59233a13c0",
+    "linux-mips32le": "e0fac8fb91003e710c25d3615c38b3503c0f349e96e72301bcf1b30aed2a4da8",
+    "linux-ppc32": "11681e91cc757d2c6e9398df45e85e6ba2faf0f75aa528eb6703462256f368ee",
+    "linux-ppc64": "7cf380e5515745fe71a4dcc22b1041e0045cde748abb0de42f96329de883c069",
+    "linux-ppc64le": "f310ab9525394752a89d5f4cd0900f98f89efe0f48fbd68e4990ca9bab1350b8",
+    "linux-riscv32": "3469093148129287527c80bf897d9118e4564ff0a758670e920df02b9e0d7c0c",
+    "linux-riscv64": "c8905e03902a8e678f66e4ea3489275fa62a9c1232d1c6260b3283158adf7340",
+    "linux-s390x": "6f7d0b8f3b10f7b4de43a377e200570032ab993b730e9ae132398207db7a5ecf",
+    "linux-sparc64": "b48c473102aecc7efb7ea703728d77a0abf1144fb88457ba7c73336935e0d3b4",
+    "linux-x64": "2e5433bfa80a3db4491a85c4dc41b2c65339ec67e7eb6975c7b8c080683e5764",
+    "linux-x86": "d6e26dd94dbf9f8b2c22939a0973c0b80d6075ae5a2694b186dbf86cfd8b2c7a",
+    "win-arm64": "c466b40d0fb096559db69412b3765a10ccb17b6f44614d39c933f83da9645c78",
+    "win-x64": "a2c49b54b6f3d0e2fa924a45fb0541630f7c0320074d928d324a2b319ea4c03b",
+    "win-x86": "95489e9c55f04abd0a59929d1da669644ebde86bb58920b6c39d20e9a7a8566d",
+    "windaot-experimental-android-armeabi": "3a6010c567cd39e6c14620f64f1a1d4981a8707ebaffa307f41e7a922a9873f2",
+    "windaot-experimental-android-mips": "dc2ac5c44391c44431fe55c6d4d28192ba4762a5048a10e77caeaafddeb2fc52",
+    "windaot-experimental-android-mips64": "b6e13559517d3e97ec7229d090063bd7d2b2e6f6b5fcd5d232de0b1f81bb217d",
+    "windaot-experimental-android-riscv64": "84059c5e3575ff0c2a4250cf09be0487dcde99db47984b1f6864f108af5f2759"
+  },
+  "layers": {
+    "android": {
+      "sha256": "aff44d03f272476448031ffb5e1d95ffb165e5d17948771a9be61afb30943465",
+      "source": "nativeaot.android-arm64"
+    },
+    "common": {
+      "sha256": "7e8b6aa28a82422b79e915c3929f874e38f87bc194c7c3e83c31abd1fc763a62",
+      "source": "nativeaot.linux-x64"
+    },
+    "linux": {
+      "sha256": "464edcb4f3a2ef0749057b0dd9b3d8b9f04acfc5e971522836748a8c183b3c59",
+      "source": "nativeaot.linux-x64"
+    },
+    "win": {
+      "sha256": "c5ace4ec629f4a6325dbe1ebb7e739c7b442dd2a117450aa29a1419af84e45de",
+      "source": "nativeaot.win-x64"
+    }
+  },
+  "optionalReferences": [
+    "Microsoft.Win32.SystemEvents",
+    "System.CodeDom",
+    "System.Configuration.ConfigurationManager",
+    "System.Data.Odbc",
+    "System.Data.OleDb",
+    "System.Data.SqlClient",
+    "System.Diagnostics.EventLog",
+    "System.Diagnostics.PerformanceCounter",
+    "System.Drawing.Common",
+    "System.IO.Packaging",
+    "System.IO.Ports",
+    "System.Runtime.Serialization.Schema",
+    "System.Security.Cryptography.Pkcs",
+    "System.Security.Cryptography.ProtectedData",
+    "System.Security.Cryptography.Xml",
+    "System.Security.Permissions",
+    "System.ServiceModel.Syndication",
+    "System.ServiceProcess.ServiceController",
+    "System.Windows.Extensions"
+  ],
+  "packages": {
+    "android-arm": {
+      "coreLib": "eca489e1ce79a4cd26b6be8fc3c7dd54f30445bb752855f9908b03091ffdd886",
+      "managed": "5f5e87f2f9760a4368091279adcdfa89d726f43578d150cefaa169a675194305",
+      "native": {
+        "libSystem.Globalization.Native.so": "c20d0524a7150b837885485f95917580852498d26278866840c510560cda0dbc",
+        "libSystem.Native.so": "19531694acb5584c7f68e56bec8d0acb537d130b0141ae3894bf316d80e28fbd"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "+8QgZyNDSvd7g7p27MjL1tEfXssIsyX3H21EpwCZBLqLWoigR86yeS9Xfz+4FKXgEpVEkdsZO7tOVdAQsWclQg=="
+    },
+    "android-arm64": {
+      "coreLib": "597c77a99e2e3f9e1050258b6e59d2417013979c83b5cb23785ca3a6145f79a3",
+      "managed": "55bedc76a81733e458a6c0a87e00ec8e4d5f9b1c12ab63cd4257228abee8f029",
+      "native": {
+        "libSystem.Globalization.Native.so": "addd4e342f27631f328dbd17f8b1b62ba6204e9c89c2529811b209afb07edc45",
+        "libSystem.Native.so": "2e1366cddb4b3ae5db5b04fa3874ed948b2aa750e207943565fdd70da03bce41"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "kXWhkJ1mdvRGyY8vKy2/S2z1ZHUgBOf3XuHBJWrUSu6LCNhpq6jiz/o4ZD48ftKpTtqAVn36FvgJTjUgZHtp7A=="
+    },
+    "android-x64": {
+      "coreLib": "1f4c2ee4abd9f40a6fbc0cb856e6a2d8dd1fc82d4854698153e9bbccb40d7066",
+      "managed": "f2740f1ea714b1d26dba3383eaef4cc7a625a6e0f66ff7392bd1de3ac4c7a39e",
+      "native": {
+        "libSystem.Globalization.Native.so": "474d8aa5e4aafb0dbf8afd5eb1242644c7b4a4130dacc39374e72d0c58136819",
+        "libSystem.Native.so": "cc53d97f8cf9b85f998df367bca1eef44e5bd316c9feb2be1a166c033ac6d516"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "eqA5ASHtY+nusiGY5JdjsP/143776UoPfnkmP+0Ck8RS6bAi+ekKjPkiRVaRcIJn0x3LudNjhRlqYVOsqm5k9Q=="
+    },
+    "linux-arm": {
+      "coreLib": "80a5c90ce98cb9e20899706860227b1cd43bbfee5127469bb69bd48952ec04fa",
+      "managed": "a2732c9795ef377655011647709145d5bdd07b714a1822e09e99de9a74b563a3",
+      "native": {
+        "libSystem.Security.Cryptography.Native.OpenSsl.so": "483c10baf5545fa27e282b38cf83efee6c73e2cd11abfda26b6528bb10e831d9"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "1xN5sanQFZPluLKAe0T3XZgPKlAx8rDkBWvPJ51ZeWlAyXyiLNc7WBzCo7Au7tzaDl9j0V/FglPCH/Yy8xYdzQ=="
+    },
+    "linux-arm64": {
+      "coreLib": "d07db2e03d988244fba5c87516c2ee0d4b93b3df2fea7f240cba03f97ea78c76",
+      "managed": "9ddfab76d097f1e555a8ff1682629a899609dd8f54cf8309aa5b06ff5b3b11c8",
+      "native": {
+        "libSystem.Security.Cryptography.Native.OpenSsl.so": "395384031371a9d8da453917ffcca8e31db33c9e438606b2e0ab599746132ec0"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "IzeXx3rq6VmBIJauijqm9JOBZax1qeBktBfRej/JNFRyvC6tcrjUQMDgZqrRmereQguIAmkBg3pGfuFkuuRyuA=="
+    },
+    "linux-x64": {
+      "coreLib": "109bf004db97f1968d06abff837ab13d7d383f2575bd71ec65c840184e4197c6",
+      "managed": "005b0a3bc421313d74733094e087b34b0abb88401866a15fc99abb0323d76f30",
+      "native": {
+        "libSystem.Security.Cryptography.Native.OpenSsl.so": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "8uzOfy42SCJJ36mNqCKNV8gyaf7Pzi/IfnAmIKaYfTnpbsw/3i5j2XTX/xO28A57xkuKrd4L5iYnR0EALJ4tMg=="
+    },
+    "nativeaot.android-arm": {
+      "managed": "b4facf9eb8951b13f8dae0bb1c7235128395197dbde6ecef380aa2f2e645d870",
+      "native": {
+        "libSystem.Globalization.Native.so": "c20d0524a7150b837885485f95917580852498d26278866840c510560cda0dbc",
+        "libSystem.Native.so": "19531694acb5584c7f68e56bec8d0acb537d130b0141ae3894bf316d80e28fbd"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "1gzgA5IeBkofRaXzwkin3rT/Of0AsIOMx55Xa+oYtyIc3x6jo78SGBSjzvtTYnUTq6ZKNiD9JUpN2/IYsYX2CA=="
+    },
+    "nativeaot.android-arm64": {
+      "managed": "f79fc490b5fc4d19eb9741326638e8e63ea080dea94029e044a799c679bd4c04",
+      "native": {
+        "libSystem.Globalization.Native.so": "addd4e342f27631f328dbd17f8b1b62ba6204e9c89c2529811b209afb07edc45",
+        "libSystem.Native.so": "2e1366cddb4b3ae5db5b04fa3874ed948b2aa750e207943565fdd70da03bce41"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "uDcNze7c7Tbr4YkbAgDe/JllTDSSV63eDbFMQ30VrGzdDNgh7gBUeKCz8KKBmKK5gC2bJLrYX3zFLFdoSO66TQ=="
+    },
+    "nativeaot.android-x64": {
+      "managed": "e71cfb7c81749b8b7d49a8eb2850a3e754ecc07f4971947e9ac037684970cb0c",
+      "native": {
+        "libSystem.Globalization.Native.so": "474d8aa5e4aafb0dbf8afd5eb1242644c7b4a4130dacc39374e72d0c58136819",
+        "libSystem.Native.so": "cc53d97f8cf9b85f998df367bca1eef44e5bd316c9feb2be1a166c033ac6d516"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "CKeKlKAPCzjs2Lpx2hBFZ67QIolLbiX57g1gAg3zzDSJlBsJNXmNkSRhIK2dbO17X5PN4l0XkQN2ek2wUjcssw=="
+    },
+    "nativeaot.linux-arm": {
+      "managed": "52fa9d72104338eea90407224f208d817956979ed004040add202f3336ef1671",
+      "native": {
+        "libSystem.Globalization.Native.a": "bc01835038c74d55d4855560af2644bb53ecc26fe59281a4761692a0c1ebe61a",
+        "libSystem.Native.a": "60bba4500624d6e1c97a06273afd4a13cd12b01f6d9b7192655875536956859b",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "a8471e3a7d0e9da92a6fd62e1f7b890bca8ec205969e6dec7d6b80fb5d627ed5"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "EOvIwxLaVaFRbJntKCxPXX6xsJAm2cAT7FS384YgLRmPWZFrZt2NOpTYeRT5OD4kMcScbOoivg81Y6SCYqacPA=="
+    },
+    "nativeaot.linux-arm64": {
+      "managed": "b934bc5d62132aff03381fbbf17a2088a8f4146cdd9766a24368d8aed0499bb3",
+      "native": {
+        "libSystem.Globalization.Native.a": "0452ddfc707369d40ae450b87e824f458116b59e9609a56016945d885416e05f",
+        "libSystem.Native.a": "9f261d22296a6c5d70f471f66c5225fa6d77dd3bc655980140114eaa7aaf0a92",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "b440d75e3cfdb703440bb65b70ad945b6436d698191ed9f3ec0fa85b238f2f42"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "ATW6QTFyXZ3N4IIMmyxrLfVWK+ZQUwvlS5yHEuje8rLmgw5GuWlxJzovcmCI98Qjq09Fk9gCYnk4wH/gSlNT2A=="
+    },
+    "nativeaot.linux-x64": {
+      "managed": "9b1d0ee24629a0ab3612f3d1b337699581979000734a572837b57d83728edb1d",
+      "native": {
+        "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+        "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+      },
+      "notices": {
+        "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+        "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179"
+      },
+      "sha512": "Z7Ed0aRuvTvRfwerSUwLsdIl94gUEOs2YnmYaU5KcpLJ3yXYfs4JBej2FgRNpDFGgg2IwyyEA5H7SYv6gKKAYw=="
+    },
+    "nativeaot.win-arm64": {
+      "managed": "6b436a37ff35cb0abd93f9d37515d4a3b21fa7b47a479d31d3f1f8e58a2ff995",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+        "THIRD-PARTY-NOTICES.TXT": "51fe2cc0347f36b3a22952fc7490e7ced90a557d5ce71344c1692f027285e66d"
+      },
+      "sha512": "n6/zLX2kEKNRCIIBPvhkeU49EJcnFduhavkuQ7QRdHuvUqzxZQ37yYKzxJmg+RdK4U/vkHlimkTdN+wPCpShNQ=="
+    },
+    "nativeaot.win-x64": {
+      "managed": "a92117f9762f6f7317e5d2a751091fe78d00d6c02ed90c30b04e24892fd08143",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+        "THIRD-PARTY-NOTICES.TXT": "51fe2cc0347f36b3a22952fc7490e7ced90a557d5ce71344c1692f027285e66d"
+      },
+      "sha512": "K+K1Q6EI7IOUdSFPJM67S4M+4F18fgzgLvaX3LILmW+5s+mWz+XLKl6+Yamo+DyvZCSgNm/4U+p1lI1e914eCg=="
+    },
+    "nativeaot.win-x86": {
+      "managed": "eed118de1fc7366f575eae3c6559383f66fe7e4c099242359cdc51591a9de017",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+        "THIRD-PARTY-NOTICES.TXT": "51fe2cc0347f36b3a22952fc7490e7ced90a557d5ce71344c1692f027285e66d"
+      },
+      "sha512": "PKs6fos3sQqul+dkyI45EjXZP4T+WMcCOS01JGfeoOUvrFNBAx6DsXbIPQh13hQGGeMIgWmXG/tPrLUoPeByzA=="
+    },
+    "win-arm64": {
+      "coreLib": "d8eb42ca276c05bb7abba04a29be4fc5b1d6c4f1a7543d66fc9f50cfa129351c",
+      "managed": "80829416f267a97f3b37e703c82e1fef5b5e86d24dc00884739de9ea48b18d7e",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+        "THIRD-PARTY-NOTICES.TXT": "51fe2cc0347f36b3a22952fc7490e7ced90a557d5ce71344c1692f027285e66d"
+      },
+      "sha512": "neqoD+P7vARL5GLFWntG6M0E0vS5G2mDiqEa4dsqS8HAa36lDusddor7BUBmh7kYqKNYWuujIrE0b87ZpgEVgg=="
+    },
+    "win-x64": {
+      "coreLib": "7a814fec49febc8ab284bfebc59c4cc4bd0cdda9786099012937b86944a99d44",
+      "managed": "ca23f9dd665d43068c342abff00efadb0a2e7add4c1b1fd297df031a110f66c3",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+        "THIRD-PARTY-NOTICES.TXT": "51fe2cc0347f36b3a22952fc7490e7ced90a557d5ce71344c1692f027285e66d"
+      },
+      "sha512": "Bir5oUVW84E4sk1Z0EMTHeqXs2qlxw4NDk8mgr7poKXZkP45z33bK4rR5q+RG3HHL3XDjT18GfjhgWtYgZvVQQ=="
+    },
+    "win-x86": {
+      "coreLib": "e97f954c7e281641dbc934d651bd9de87773147aee9f85007a04f037ec785014",
+      "managed": "8f1267930295e369849d78eaef13643944705f72156d9d8059d2c290c51b90b2",
+      "native": {},
+      "notices": {
+        "LICENSE.TXT": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+        "THIRD-PARTY-NOTICES.TXT": "51fe2cc0347f36b3a22952fc7490e7ced90a557d5ce71344c1692f027285e66d"
+      },
+      "sha512": "7Sy+Z+d05oiw3xXf6Yj2FMuRfFiA1iks9CyTDe62O8NfpSGa4dT0rfWpvZJW8eLniTNuuhOk1gNgCuJg36nBKQ=="
+    }
+  },
+  "platformLibraries": [
+    "Microsoft.CSharp.dll",
+    "Microsoft.Extensions.Caching.Abstractions.dll",
+    "Microsoft.Extensions.Configuration.Abstractions.dll",
+    "Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+    "Microsoft.Extensions.Diagnostics.Abstractions.dll",
+    "Microsoft.Extensions.FileProviders.Abstractions.dll",
+    "Microsoft.Extensions.Hosting.Abstractions.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "Microsoft.Extensions.Options.dll",
+    "Microsoft.Extensions.Primitives.dll",
+    "Microsoft.VisualBasic.Core.dll",
+    "Microsoft.Win32.Registry.dll",
+    "System.Collections.Concurrent.dll",
+    "System.Collections.Immutable.dll",
+    "System.Collections.NonGeneric.dll",
+    "System.Collections.Specialized.dll",
+    "System.Collections.dll",
+    "System.ComponentModel.Annotations.dll",
+    "System.ComponentModel.EventBasedAsync.dll",
+    "System.ComponentModel.Primitives.dll",
+    "System.ComponentModel.TypeConverter.dll",
+    "System.Console.dll",
+    "System.Data.Common.dll",
+    "System.Diagnostics.DiagnosticSource.dll",
+    "System.Diagnostics.FileVersionInfo.dll",
+    "System.Diagnostics.Process.dll",
+    "System.Diagnostics.TextWriterTraceListener.dll",
+    "System.Diagnostics.TraceSource.dll",
+    "System.Drawing.Primitives.dll",
+    "System.Formats.Asn1.dll",
+    "System.Formats.Tar.dll",
+    "System.IO.Compression.Brotli.dll",
+    "System.IO.Compression.ZipFile.dll",
+    "System.IO.Compression.dll",
+    "System.IO.FileSystem.AccessControl.dll",
+    "System.IO.FileSystem.DriveInfo.dll",
+    "System.IO.FileSystem.Watcher.dll",
+    "System.IO.IsolatedStorage.dll",
+    "System.IO.MemoryMappedFiles.dll",
+    "System.IO.Pipelines.dll",
+    "System.IO.Pipes.AccessControl.dll",
+    "System.IO.Pipes.dll",
+    "System.Linq.AsyncEnumerable.dll",
+    "System.Linq.Expressions.dll",
+    "System.Linq.Parallel.dll",
+    "System.Linq.Queryable.dll",
+    "System.Linq.dll",
+    "System.Memory.dll",
+    "System.Net.Http.Json.dll",
+    "System.Net.Http.dll",
+    "System.Net.HttpListener.dll",
+    "System.Net.Mail.dll",
+    "System.Net.NameResolution.dll",
+    "System.Net.NetworkInformation.dll",
+    "System.Net.Ping.dll",
+    "System.Net.Primitives.dll",
+    "System.Net.Quic.dll",
+    "System.Net.Requests.dll",
+    "System.Net.Security.dll",
+    "System.Net.ServerSentEvents.dll",
+    "System.Net.Sockets.dll",
+    "System.Net.WebClient.dll",
+    "System.Net.WebHeaderCollection.dll",
+    "System.Net.WebSockets.Client.dll",
+    "System.Net.WebSockets.dll",
+    "System.ObjectModel.dll",
+    "System.Private.CoreLib.dll",
+    "System.Private.DataContractSerialization.dll",
+    "System.Private.Uri.dll",
+    "System.Private.Xml.Linq.dll",
+    "System.Private.Xml.dll",
+    "System.Reflection.DispatchProxy.dll",
+    "System.Reflection.Emit.dll",
+    "System.Reflection.Metadata.dll",
+    "System.Reflection.TypeExtensions.dll",
+    "System.Resources.Writer.dll",
+    "System.Runtime.InteropServices.JavaScript.dll",
+    "System.Runtime.InteropServices.dll",
+    "System.Runtime.Numerics.dll",
+    "System.Runtime.Serialization.Formatters.dll",
+    "System.Runtime.Serialization.Primitives.dll",
+    "System.Security.AccessControl.dll",
+    "System.Security.Claims.dll",
+    "System.Security.Cryptography.dll",
+    "System.Security.Principal.Windows.dll",
+    "System.Text.Encoding.CodePages.dll",
+    "System.Text.Encodings.Web.dll",
+    "System.Text.Json.dll",
+    "System.Text.RegularExpressions.dll",
+    "System.Threading.AccessControl.dll",
+    "System.Threading.Channels.dll",
+    "System.Threading.Tasks.Dataflow.dll",
+    "System.Threading.Tasks.Parallel.dll",
+    "System.Threading.dll",
+    "System.Transactions.Local.dll",
+    "System.Web.HttpUtility.dll",
+    "System.dll"
+  ],
+  "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "tfm": "net11.0",
+  "version": "11.0.1",
+  "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9"
+}

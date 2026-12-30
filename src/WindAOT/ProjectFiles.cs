@@ -6,14 +6,14 @@ namespace WindAOT;
 
 internal sealed class ProjectFiles
 {
-    private readonly record struct Source(string? FileName, ZipArchiveEntry? Entry)
+    private readonly record struct Source(string? FileName, ZipArchiveEntry? Entry, string? Expected = null)
     {
         internal Stream Open() => Entry?.Open() ?? File.OpenRead(FileName!);
     }
 
     private readonly Dictionary<string, Source> files = new(StringComparer.OrdinalIgnoreCase);
 
-    internal void AddPackNotices(IEnumerable<AndroidRuntimePack> packs, string runfiles)
+    internal void AddPackNotices(IEnumerable<RuntimePack> packs, string runfiles)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pack in packs)
@@ -21,8 +21,10 @@ internal sealed class ProjectFiles
         {
             using var stream = File.OpenRead(path);
             string digest = Convert.ToHexString(SHA256.HashData(stream));
+            if (pack.Bundled && pack.AssetHash(path) != digest)
+                throw new IOException($"Runtime notice changed during conversion: {path}");
             if (seen.Add(digest))
-                Add(path, $"{runfiles}/licenses/dotnet/{pack.Version}/{pack.Rid}/{Path.GetFileName(path)}");
+                Add(path, $"{runfiles}/licenses/dotnet/{pack.Version}/{pack.Rid}/{Path.GetFileName(path)}", digest);
         }
     }
 
@@ -81,7 +83,7 @@ internal sealed class ProjectFiles
         }
     }
 
-    internal void Add(string source, string relative)
+    internal void Add(string source, string relative, string? expected = null)
     {
         string name = relative.Replace(Path.DirectorySeparatorChar, '/');
         if (name.IndexOfAny(['\n', '\r', '\\']) >= 0)
@@ -91,9 +93,10 @@ internal sealed class ProjectFiles
             throw new IOException($"Cannot package a link or reparse point: {source}");
         if ((flags & FileAttributes.Directory) == 0)
         {
-            if (!files.TryAdd(name, new Source(source, null))) throw new IOException($"Duplicate project file: {name}");
+            if (!files.TryAdd(name, new Source(source, null, expected))) throw new IOException($"Duplicate project file: {name}");
             return;
         }
+        if (expected != null) throw new IOException($"Expected a runtime asset, got a directory: {source}");
         foreach (string child in Directory.EnumerateFileSystemEntries(source))
             Add(child, Path.Combine(name, Path.GetFileName(child)));
     }
@@ -130,7 +133,10 @@ internal sealed class ProjectFiles
                 hash.AppendData(buffer, 0, n);
                 output.Write(buffer, 0, n);
             }
-            sums.Append(Convert.ToHexStringLower(hash.GetHashAndReset())).Append("  ").Append(name).Append('\n');
+            string actual = Convert.ToHexStringLower(hash.GetHashAndReset());
+            if (source.Expected != null && !actual.Equals(source.Expected, StringComparison.OrdinalIgnoreCase))
+                throw new IOException($"Runtime asset changed while exporting: {source.FileName}");
+            sums.Append(actual).Append("  ").Append(name).Append('\n');
         }
         using var manifest = Create("SHA256SUMS", null);
         manifest.Write(Encoding.UTF8.GetBytes(sums.ToString()));

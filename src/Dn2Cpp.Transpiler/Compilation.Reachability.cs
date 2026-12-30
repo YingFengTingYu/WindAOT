@@ -134,6 +134,16 @@ internal sealed partial class Compilation
             }
             return;
         }
+        if (UnavailableCryptoOperation(m) is not null)
+        {
+            if (Admit(m))
+            {
+                _predTrace.TryAdd(m, _currentScan);
+                m.EnsureSignature();
+                ReachRootInitializer(m);
+            }
+            return;
+        }
         // Only the portable transport cuts these bodies. Keep the original
         // slots and reach the managed symbols the replacement will call.
         if (ReplacesHttpBody(m))
@@ -863,7 +873,7 @@ internal sealed partial class Compilation
         foreach (var m in Modules)
             if (m.AssemblyName == assembly)
                 return SrResourceText(m, resourceKey);
-        if (_bclResourceDirectory is null)
+        if (_bclResourceDirectory is null && _bclResourcePaths is null)
             return null;
         bool referenced = false;
         foreach (var m in Modules)
@@ -884,7 +894,8 @@ internal sealed partial class Compilation
         if (!_siblingSrResourceCache.TryGetValue(assembly, out var table))
         {
             table = null;
-            string path = Path.Combine(_bclResourceDirectory, assembly + ".dll");
+            string? path = _bclResourcePaths is null ? Path.Combine(_bclResourceDirectory!, assembly + ".dll")
+                : _bclResourcePaths.GetValueOrDefault(assembly);
             if (File.Exists(path))
             {
                 try

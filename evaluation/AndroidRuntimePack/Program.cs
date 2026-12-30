@@ -19,9 +19,9 @@ static void Reject(Action action, string diagnostic)
     throw new Exception($"Expected failure mentioning '{diagnostic}'.");
 }
 
-static AndroidRuntimePack Open(string rid, string flavor, string? path = null)
+static RuntimePack Open(string rid, string flavor, string? path = null)
 {
-    var pack = AndroidRuntimePack.Resolve(rid, 24, path);
+    var pack = RuntimePack.Resolve(rid, 24, path);
     Require(pack.Rid == rid && pack.Flavor == flavor && pack.Version.StartsWith("11.0.", StringComparison.Ordinal),
         $"Wrong target for {rid}: {pack.Flavor} {pack.Version}");
     string runtime = Path.Combine(pack.Root, "runtimes", rid);
@@ -48,12 +48,25 @@ static AndroidRuntimePack Open(string rid, string flavor, string? path = null)
 var arm = Open("android-arm", "CoreCLR");
 var arm64 = Open("android-arm64", "CoreCLR");
 var x64 = Open("android-x64", "CoreCLR");
-var x86 = Open("android-x86", "Mono");
-Reject(() => AndroidRuntimePack.Resolve("android-mips", 24, null), "android-mips");
-Reject(() => AndroidRuntimePack.Resolve("android-armv5", 24, null), "android-armv5");
-Reject(() => AndroidRuntimePack.Resolve("android-riscv64", 35, null), "android-riscv64");
-Reject(() => AndroidRuntimePack.Resolve("android-arm64", 24, arm.Root), "android-arm64");
-Reject(() => AndroidRuntimePack.Resolve("android-x64", 23, x64.Root), "API 24");
+static string LegacyRoot(string rid)
+{
+    string id = "Microsoft.NETCore.App.Runtime.Mono." + rid;
+    string home = Environment.GetEnvironmentVariable("DOTNET_ROOT") ??
+        (OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet")
+            : "/usr/share/dotnet");
+    string installed = Path.Combine(home, "packs", id, RuntimeBaseline.Version);
+    if (Directory.Exists(installed)) return installed;
+    string nuget = Environment.GetEnvironmentVariable("NUGET_PACKAGES") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+    return Path.Combine(nuget, id.ToLowerInvariant(), RuntimeBaseline.Version);
+}
+Reject(() => RuntimePack.Resolve("android-x86", 24, null), "android-x86");
+var x86 = Open("android-x86", "Mono", LegacyRoot("android-x86"));
+Reject(() => RuntimePack.Resolve("android-mips", 24, null), "android-mips");
+Reject(() => RuntimePack.Resolve("android-armv5", 24, null), "android-armv5");
+Reject(() => RuntimePack.Resolve("android-riscv64", 35, null), "android-riscv64");
+Reject(() => RuntimePack.Resolve("android-arm64", 24, arm.Root), "android-arm64");
+Reject(() => RuntimePack.Resolve("android-x64", 23, x64.Root), "API 24");
 
 // Take an actual Mono ARM pack from the same installation. Both x86 and
 // ARM use an IL-only I386 header and 4-byte pointers, but the IL differs.
@@ -84,7 +97,7 @@ try
     string deps = Copy(catalogue);
     string version = Copy(stamp);
     var captured = Open("android-x86", "Mono", root);
-    void Invalid(string why) => Reject(() => AndroidRuntimePack.Resolve("android-x86", 24, root), why);
+    void Invalid(string why) => Reject(() => RuntimePack.Resolve("android-x86", 24, root), why);
     void Swap(string original, string other, string why)
     {
         string dest = Copy(original);
@@ -143,7 +156,8 @@ if (args.Length != 0)
     foreach (string abi in abis)
     {
         var profile = TargetProfile.Resolve("android", null, abi, riscv ? "35" : "21");
-        var pack = AndroidRuntimePack.ResolveManagedOnly(profile, profile.UsesPrivateAndroidPack ? root : null);
+        var pack = RuntimePack.ResolveTarget(profile, profile.UsesPrivateAndroidPack ? root : LegacyRoot(profile.RuntimeIdentifier!),
+            legacy: !riscv, invariant: true);
         Require(pack.Rid == profile.ImplementationIdentifier && pack.Flavor == "Mono" &&
             pack.NativeLibraries.Count == 0 && pack.GlobalizationLibrary.Length == 0, "Managed-only target " + abi);
         if (profile.UsesPrivateAndroidPack)
@@ -152,8 +166,8 @@ if (args.Length != 0)
                     pack.Assemblies.ContainsKey("System.Runtime.Numerics") == numbers &&
                     !pack.Assemblies.ContainsKey("System.Runtime.InteropServices.JavaScript"),
                 "Unexpected common framework for " + abi);
-            Reject(() => AndroidRuntimePack.ResolveManagedOnly(profile, null), "--runtime-pack");
-            Reject(() => AndroidRuntimePack.ResolveManagedOnly(profile, x86.FrameworkDirectory), abi);
+            Reject(() => RuntimePack.ResolveManagedOnly(profile, null), "--runtime-pack");
+            Reject(() => RuntimePack.ResolveManagedOnly(profile, x86.FrameworkDirectory), abi);
         }
         pack.Verify();
         Console.WriteLine($"{abi} {pack.Rid} {pack.Version} {pack.Assemblies.Count} assemblies");
@@ -161,18 +175,18 @@ if (args.Length != 0)
     var subject = riscv ? TargetProfile.Resolve("android", "riscv64", null, null)
                         : TargetProfile.Resolve("android", null, "armeabi", "16");
     var x64Target = TargetProfile.Resolve("android", null, "x86_64", "21");
-    Reject(() => AndroidRuntimePack.ResolveManagedOnly(x64Target, x64.Root), "android-x64");
+    Reject(() => RuntimePack.ResolveManagedOnly(x64Target, x64.Root), "android-x64");
     var dir = Directory.CreateTempSubdirectory("WindAOT-PrivatePack-");
     try
     {
         string source = Path.Combine(root, subject.Abi, "framework");
         string other = riscv ? x64.FrameworkDirectory : Path.Combine(root, "mips", "framework");
-        Reject(() => AndroidRuntimePack.ResolveManagedOnly(subject, other), subject.Abi);
+        Reject(() => RuntimePack.ResolveManagedOnly(subject, other), subject.Abi);
         string test = Directory.CreateDirectory(Path.Combine(dir.FullName, "framework")).FullName;
         foreach (var path in Directory.EnumerateFiles(source))
             File.Copy(path, Path.Combine(test, Path.GetFileName(path)));
-        var original = AndroidRuntimePack.ResolveManagedOnly(subject, test);
-        void RejectPack(string why) => Reject(() => AndroidRuntimePack.ResolveManagedOnly(subject, test), why);
+        var original = RuntimePack.ResolveManagedOnly(subject, test);
+        void RejectPack(string why) => Reject(() => RuntimePack.ResolveManagedOnly(subject, test), why);
         string manifest = Path.Combine(test, "windaot-pack.json");
         string json = File.ReadAllText(manifest);
         File.WriteAllText(manifest, "{\"schemaVersion\":1," + json[1..]);

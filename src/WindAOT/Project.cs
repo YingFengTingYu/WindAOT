@@ -26,13 +26,18 @@ internal static class Project
         bool shared = options.Android != null && options.Sdk == null;
         using var runtime = !shared && File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         if (!shared) files.AddRuntime(runtime, options.InvariantGlobalization);
-        var globalization = options.InvariantGlobalization ? null : inputs.Framework;
+        var globalization = options.InvariantGlobalization || options.Profile.System != Dn2Cpp.TargetSystem.Android
+            ? null : inputs.Framework;
         if (globalization != null)
         {
-            files.Add(globalization.GlobalizationLibrary, "pal/libSystem.Globalization.Native.so");
+            files.Add(globalization.GlobalizationLibrary, "pal/libSystem.Globalization.Native.so", globalization.GlobalizationHash);
         }
-        if (!shared && (globalization != null || options.LegacyAndroid || options.Profile.UsesPrivateAndroidPack))
-            files.AddPackNotices([inputs.Framework!], "runfiles");
+        if (options.Profile.System == Dn2Cpp.TargetSystem.Linux)
+            foreach (string file in inputs.Framework.NativeLibraries)
+                files.Add(file, "pal/" + Path.GetFileName(file), inputs.Framework.AssetHash(file));
+        if (!shared && (globalization != null || options.LegacyAndroid || options.Profile.UsesPrivateAndroidPack ||
+            inputs.Framework.Bundled))
+            files.AddPackNotices([inputs.Framework], "runfiles");
 
         var content = new List<string>();
         foreach (var entry in options.Content)
@@ -57,8 +62,11 @@ internal static class Project
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@CPU@", options.Target).Replace("@GUI@", inputs.Main.Gui ? "ON" : "OFF")
+            .Replace("@C_LONG_BITS@", options.Profile.CLongBits!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture))
             .Replace("@INVARIANT_GLOBALIZATION@", options.InvariantGlobalization ? "ON" : "OFF")
             .Replace("@CRYPTO_BACKEND@", options.CryptoBackend)
+            .Replace("@OPENSSL_PAL_SHA256@", options.Crypto == Dn2Cpp.CryptoProvider.OpenSsl
+                ? inputs.Framework.OpenSslLibrarySha256! : "")
             .Replace("@ANDROID_GLOBALIZATION_SHA256@", globalization?.GlobalizationHash.ToLowerInvariant() ?? "")
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_LEGACY@", options.LegacyAndroid ? "ON" : "OFF")

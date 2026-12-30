@@ -60,6 +60,27 @@ internal sealed class TargetProfile
         TargetCpu.Ppc64 or TargetCpu.Ppc32 or TargetCpu.Mips32 or TargetCpu.S390x or TargetCpu.Sparc64 => ByteOrder.Big,
         _ => ByteOrder.Little
     };
+    // C long is 32 bits on Win64. NFloat follows the pointer size on all
+    // supported ABIs, independently of the width of C long.
+    internal string DataModel => PointerBits switch
+    {
+        null => "toolchain", 32 => "ILP32", _ => System == TargetSystem.Windows ? "LLP64" : "LP64"
+    };
+    internal int? CLongBits => System == TargetSystem.Windows ? 32 : PointerBits;
+    internal int? NFloatBits => PointerBits;
+    internal string Libc => System switch
+    {
+        TargetSystem.Windows => "windows-crt", TargetSystem.Android => "bionic", _ => "glibc"
+    };
+    // Keep in step with runtime/core/dn2cpp_process_architecture.h. Several
+    // Linux ports have a process RID but no .NET 11 Architecture enum value.
+    internal int ArchitectureCode => Cpu switch
+    {
+        TargetCpu.X86 => 0, TargetCpu.X64 => 1, TargetCpu.Arm32 => 2, TargetCpu.Arm64 => 3,
+        TargetCpu.S390x => 5, TargetCpu.LoongArch64 => 6, TargetCpu.Armv6 => 7,
+        TargetCpu.Ppc64le => 8, TargetCpu.RiscV64 => 9,
+        TargetCpu.Armv5 => 100, TargetCpu.Mips => 101, TargetCpu.Mips64 => 102, _ => -1
+    };
     internal string BaselineKind => System switch
     {
         TargetSystem.Windows => "windows",

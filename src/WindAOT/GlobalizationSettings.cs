@@ -2,6 +2,16 @@ using System.Text.Json;
 
 namespace WindAOT;
 
+internal readonly record struct FrameworkRequest(string Version, bool Exact)
+{
+    internal void Validate(string implementation)
+    {
+        if (!System.Version.TryParse(Version, out var parsed) || parsed.Build < 0 || parsed.Revision >= 0 ||
+            parsed.ToString() != Version || parsed > System.Version.Parse(implementation) || (Exact && Version != implementation))
+            throw new InvalidDataException($"Microsoft.NETCore.App request '{Version}' conflicts with the selected runtime {implementation}.");
+    }
+}
+
 internal readonly record struct GlobalizationSettings(
     string? InvariantText, string? PredefinedText, string InvariantSource, string PredefinedSource)
 {
@@ -20,24 +30,29 @@ internal readonly record struct GlobalizationSettings(
 
     // Resolve each switch from the target application. The tool's own runtime
     // config and the host environment must never become target defaults.
-    internal static GlobalizationSettings Resolve(string assembly, bool? invariant, bool? predefined)
+    internal static GlobalizationSettings Resolve(string assembly, bool? invariant, bool? predefined,
+        out FrameworkRequest? requestedFramework)
     {
+        requestedFramework = null;
         static string? Canonical(bool? flag) => flag switch { true => "true", false => "false", null => null };
         string? modeText = Canonical(invariant), limitText = Canonical(predefined);
         string modeSource = invariant.HasValue ? "cli" : "default";
         string limitSource = predefined.HasValue ? "cli" : "default";
-        if (!invariant.HasValue || !predefined.HasValue)
+        // Explicit switches override only the corresponding properties. Always
+        // check the framework request, even with both switches on the CLI.
+        string file = Path.ChangeExtension(assembly, ".runtimeconfig.json");
+        try
         {
-            string file = Path.ChangeExtension(assembly, ".runtimeconfig.json");
-            try
+            using var input = File.OpenRead(file);
+            using var document = JsonDocument.Parse(input, new JsonDocumentOptions
             {
-                using var input = File.OpenRead(file);
-                using var document = JsonDocument.Parse(input, new JsonDocumentOptions
-                {
-                    CommentHandling = JsonCommentHandling.Skip,
-                    AllowTrailingCommas = true
-                });
-                if (Property(document.RootElement, "runtimeOptions") is { } runtime &&
+                CommentHandling = JsonCommentHandling.Skip,
+                AllowTrailingCommas = true
+            });
+            if (Property(document.RootElement, "runtimeOptions") is { } runtime)
+            {
+                requestedFramework = ReadRequest(runtime);
+                if ((!invariant.HasValue || !predefined.HasValue) &&
                     Property(runtime, "configProperties") is { } properties)
                 {
                     if (!invariant.HasValue && Property(properties, InvariantKey) is { } mode)
@@ -52,14 +67,40 @@ internal readonly record struct GlobalizationSettings(
                     }
                 }
             }
-            catch (FileNotFoundException) { } // An input DLL can be distributed on its own.
-            catch (JsonException error)
-            {
-                throw new InvalidDataException($"Invalid runtime configuration '{file}': {error.Message}", error);
-            }
+        }
+        catch (FileNotFoundException) { } // An input DLL can be distributed on its own.
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            throw new InvalidDataException($"Invalid runtime configuration '{file}': {error.Message}", error);
         }
 
         return new(modeText, limitText, modeSource, limitSource);
+    }
+
+    // The tool compiles against one implementation. A self-contained image or
+    // an exact request cannot roll forward. A framework-dependent 11.0.0 is a
+    // minimum. Older TFM inputs can still be retargeted, with a visible notice.
+    internal static FrameworkRequest? ReadRequest(JsonElement options)
+    {
+        FrameworkRequest? requested = null;
+        void Check(JsonElement entry, bool exact)
+        {
+            if (Property(entry, "name")?.GetString() != "Microsoft.NETCore.App") return;
+            if (requested != null) throw new JsonException("Duplicate Microsoft.NETCore.App framework.");
+            string version = Property(entry, "version")?.GetString() ?? throw new JsonException("Missing Microsoft.NETCore.App version.");
+            string? policy = (Property(entry, "rollForward") ?? Property(options, "rollForward"))?.GetString();
+            exact |= string.Equals(policy, "Disable", StringComparison.OrdinalIgnoreCase)
+                || (Property(entry, "applyPatches") ?? Property(options, "applyPatches"))?.GetBoolean() == false;
+            requested = new FrameworkRequest(version, exact);
+        }
+        if (Property(options, "framework") is { } single) Check(single, false);
+        foreach (string key in new[] { "frameworks", "includedFrameworks" })
+        {
+            if (Property(options, key) is not { } list) continue;
+            if (list.ValueKind != JsonValueKind.Array) throw new JsonException($"Expected array '{key}'.");
+            foreach (var entry in list.EnumerateArray()) Check(entry, key == "includedFrameworks");
+        }
+        return requested;
     }
 
     // A duplicate key on a path being read is ambiguous. Ignore unrelated

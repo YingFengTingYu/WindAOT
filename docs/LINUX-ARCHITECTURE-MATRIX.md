@@ -2,7 +2,9 @@
 
 这份记录对应 WindAOT 主线在 0.3.0-preview.1 之后的改动。工具在 Linux x64 上运行，`--target` 选择生成程序的 CPU。MSBuild 中使用 `WindAOTPlatform=linux`、`WindAOTTarget` 和可选的 `WindAOTMinOS`。新增的九种选择在 `windaot.json` 中标记为 `experimental`。运行时标识说明进程目标，不能据此推断微软提供同名框架包。
 
-## 已运行的目标
+主线当前要求每个 Linux 目标使用自己的 CoreLib。请先按[统一 BCL 说明](../tools/Bcl/README.md)安装完整的 `packs/` 或为脚本传 `--runtime-pack <目录>`。CLI 固定实际目标并记录来源和摘要。下表记录早期执行结果。统一包仍需按目标分别进行原生复验。
+
+## 早期已运行的目标
 
 下列每行均完成了 C++11 导出、Release 编译、链接和三个托管探针的原生执行。x64 直接运行在 Ubuntu 24.04 的 WSL2 环境中，其余使用 QEMU Linux 用户模式和目标 glibc。CPU 一栏列的是测试模型。它不代表最低硬件配置。
 
@@ -24,7 +26,7 @@
 | loongarch64 | 64 小端 | loongarch64-linux-gnu | la464 | 实验，LP64D |
 | sparc64 | 64 大端 | sparc64-linux-gnu | TI UltraSparc II | 实验，SPARC V9 |
 
-本轮使用 .NET 11.0.1 Linux x64 实现程序集中的 IL、ILDiet、GCC 13.2/13.3 和 glibc 2.39。未逐个验证各架构专用的微软实现包。需要原生 PAL 的路径仍须提供匹配目标、系统 ABI 及框架版本的库。QEMU 用户模式沿用宿主内核，不能代替旧内核、实机和完整应用测试。
+历史矩阵使用 .NET 11.0.1 Linux x64 实现程序集中的 IL、ILDiet、GCC 13.2/13.3 和 glibc 2.39。未逐个验证各架构专用的微软实现包。需要原生 PAL 的路径仍须提供匹配目标、系统 ABI 及框架版本的库。QEMU 用户模式沿用宿主内核，不能代替旧内核、实机和完整应用测试。
 
 ## 如何复现
 
@@ -35,13 +37,13 @@ set -eu
 tool="$PWD/artifacts/tool/windaot"
 out=$(mktemp -d)
 test=evaluation/check_linux_targets.py
-python3 "$test" --tool "$tool" --target sparc64 --min-os 2.39 \
+python3 "$test" --tool "$tool" --invariant-globalization --target sparc64 --min-os 2.39 \
   --cases RuntimePlatform Portability LinuxFileTime64 --export-only --out "$out/inputs"
-python3 "$test" --tool "$tool" --target sparc64 --min-os 2.39 \
+python3 "$test" --tool "$tool" --invariant-globalization --target sparc64 --min-os 2.39 \
   --cases RuntimePlatform Portability LinuxFileTime64 --inputs "$out/inputs" \
   --emulator qemu-sparc64 --cpu 'TI UltraSparc II' --sysroot /usr/sparc64-linux-gnu \
   --repeat 2 --out "$out/sparc64"
-python3 "$test" --tool "$tool" --target loongarch64 --min-os 2.39 \
+python3 "$test" --tool "$tool" --invariant-globalization --target loongarch64 --min-os 2.39 \
   --cases RuntimePlatform Portability LinuxFileTime64 --inputs "$out/inputs" \
   --emulator qemu-loongarch64 --cpu la464 --sysroot /usr/loongarch64-linux-gnu \
   --repeat 2 --out "$out/loongarch64"

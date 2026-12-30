@@ -48,6 +48,11 @@ internal static class ILDietProtocol
         clauses.Sort(StringComparer.Ordinal);
         var hash = new StableHash();
         hash.AddText("ildiet-contract-v2");
+        if (request.Attr("targetPack") is { } pack)
+        {
+            hash.AddText("targetPack");
+            hash.AddText(pack);
+        }
         hash.AddText(request.Attr("copyAll") ?? "false");
         if (request.Attr("targetOS") is { } target)
         {

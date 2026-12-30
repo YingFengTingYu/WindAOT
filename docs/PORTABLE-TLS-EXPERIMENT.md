@@ -4,8 +4,11 @@ The Linux crypto backends are experimental and opt-in. `AUTO` remains the
 default. The integrated checkpoint through `7e01b3cc` covers selected
 cryptography operations, certificate inspection and the curl/Mbed TLS
 HttpClient transport. The Portable provider still lacks managed X509Chain
-trust processing and direct SslStream. The native chain prototypes live
-under evaluation only. See [provider boundaries](#provider-boundary-for-a-unified-bcl).
+trust processing and direct SslStream. The native chain and streaming prototypes through `d3fb21f5` remain
+under evaluation. The [chain](../evaluation/PortableTLS/Chain/provider-chain-contract.md),
+[client](../evaluation/PortableTLS/TLS/tls-contract.md), [server](../evaluation/PortableTLS/TLS/tls-server-contract.md)
+and [wire](../evaluation/PortableTLS/TLS/tls-wire-contract.md) tests are independent
+of the WindAOT managed implementation. See [provider boundaries](#provider-boundary-for-a-unified-bcl).
 
 During integration the Linux x64 native LateCaller and LateHttp probes both
 passed, including the genuine framework HTTP constructor and property
@@ -172,14 +175,11 @@ lifetime rules rather than just translate `SSL_read` to
 
 ## Experimental configurable Linux provider
 
-The next stage adds four policies, exposed through the exporter
-(`--crypto-backend auto|openssl|portable|disabled`), MSBuild
-(`WindAOTCryptoBackend`) and native CMake
-(`DN2CPP_CRYPTO_BACKEND=AUTO|OPENSSL|PORTABLE|DISABLED`). The explicit modes
-are admitted for Linux only; other target OSes retain their existing behavior.
-For applications using HTTP, re-export with the desired provider rather than
-changing the native build option alone, because the portable/disabled modes
-select the portable HTTP transport at IL reachability time.
+Select `--crypto-backend auto|openssl|portable|disabled` or the MSBuild
+property `WindAOTCryptoBackend`. `mbedtls` is an alias for `portable`.
+Explicit modes currently require Linux. A WindAOT project pins the provider
+during IL reachability. Re-export for a new provider, then configure a new
+native build directory. CMake rejects a mismatched backend or prebuilt runtime.
 
 | Mode | Semantics |
 | --- | --- |
@@ -188,18 +188,16 @@ select the portable HTTP transport at IL reachability time.
 | PORTABLE | Existing independent digest/HMAC/RNG surface, with unkeyed EVP digest operations using vendored Mbed TLS. HTTP/HTTPS uses the existing curl/Mbed TLS path. Nonimplemented native calls throw a managed platform-not-supported exception rather than requesting OpenSSL. |
 | DISABLED | Disallow the platform cryptography imports, and build the portable HTTP transport without TLS support. HTTPS requests/redirects fail, not silently downgraded. |
 
-In OPENSSL, optionally place the official *shared* PAL beside the executable;
-its ABI must match the version and architecture of the input framework. For
-example, use the PAL from the matching `Microsoft.NETCore.App/11.0.1` shared
-runtime, or build it for the exact target OS using Microsoft's source. The
-application does not need the rest of the managed runtime. The explicit
-OPENSSL policy does not link the official static PAL or host libssl/libcrypto
-into the binary. It first checks the optional PAL's
-`CryptoNative_OpenSslAvailable` before forwarding functions so an absent
-libssl is reported as a catchable managed exception when the affected API is
-used. Framework HTTP/SslStream remains the intended OPENSSL transport;
-the explicitly selected *portable* HTTP transport has no OPENSSL TLS adapter
-yet and is HTTP-only under this policy.
+For OPENSSL, deploy `libSystem.Security.Cryptography.Native.OpenSsl.so`
+beside the executable when the application needs it. The compiler records
+`runtimePack.openSslLibrarySha256` in the manifest and binds it into the
+runtime. Locked packs use the matching CoreCLR package file. External packs
+must provide and declare their own library. The Linux loader checks the
+app-local regular file before loading it via the same descriptor in
+`/proc/self/fd`. It does not probe a host SDK or the library search path.
+It then checks `CryptoNative_OpenSslAvailable`. Missing or mismatched PALs
+and unusable system OpenSSL result in a catchable exception on crypto use.
+The explicit portable HTTP transport under OPENSSL is HTTP-only.
 
 The portable support set is derived from the actual provider's exported names.
 The emitter guards missing entry points at call time. See the bounded algorithm
@@ -339,8 +337,14 @@ initializer calls `GetVersionLookup`, which needs a genuine version from
 denotes absence of OpenSSL. Never synthesize a supported version or map
 foreign status codes as OpenSSL errors.
 
-For future chain support, dispatch at a provider-neutral PAL boundary before
-initializing any OpenSSL-specific processor. Each provider must own its
+[Managed provider selection](../src/WindAOT.IL/Targets/CryptoProvider.cs)
+routes chain construction and streaming authentication independently.
+The verified framework methods `ChainPal.BuildChain`, `ChainPal.FlushStores`
+and `SslStream.ProcessAuthenticationAsync` throw `PlatformNotSupportedException`
+for PORTABLE and DISABLED until their respective contracts are implemented.
+Upstream OpenSSL dispatch still reaches the genuine version mapping.
+See the [static checks](../evaluation/RuntimePacks/check_crypto.py) and
+[native negative probe](../evaluation/BclPalPolicy/Program.cs). Each provider must own its
 handles, lifetime rules, trust sources, error mapping and supported policies.
 Reject unsupported requests explicitly. A full path must preserve system
 and explicit trust, disallowed certificates, validation time, intermediate

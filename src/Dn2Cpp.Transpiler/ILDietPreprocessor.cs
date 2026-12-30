@@ -26,6 +26,7 @@ internal static class ILDietPreprocessor
             CopyAll = options.HotupdateBase,
             TypeMapEntryAssembly = options.TypeMapEntryAssembly,
             StrippingLevel = options.StrippingLevel,
+            VerifiedFramework = options.VerifiedFramework,
             TargetOS = string.IsNullOrEmpty(options.TargetOS) ? null : options.TargetOS,
             InvariantGlobalization = options.InvariantGlobalization,
             PredefinedCulturesOnly = options.PredefinedCulturesOnly,

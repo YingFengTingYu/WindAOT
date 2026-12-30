@@ -4,6 +4,10 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发。**本
 
 转换器、IL 裁剪器和原生运行库来自 dn2cpp。移植起点为 [上游提交 564fa476](https://github.com/takuma-komatsu/dn2cpp/tree/564fa476f8d61ed9456810187c5aa089b540f98d)。感谢 Takuma Komatsu 和上游贡献者。请保留 [MIT 许可证](LICENSE) 和随附的第三方许可。
 
+## 从源码选择目标 BCL
+
+主线使用[统一目标包](tools/Bcl/README.md)。默认基线为 .NET 11.0.1。把完整的 `packs/` 随工具安装，或传 `--runtime-pack` 选择受控目录。独立维护的微软原包或自建实现可使用 `--external-runtime-pack` 和自己的清单。每个目标独立导出，桌面默认 x64。以下已发布工具包的说明仍适用于各自的版本。
+
 ## 使用自举工具包
 
 从 [GitHub Releases](https://github.com/YingFengTingYu/WindAOT/releases) 选择与运行编译器的主机匹配的 `selfhost` 包，下载同一版本的 `SHA256SUMS`。包中的编译器由 WindAOT 自身生成。转换随包示例时无需安装 .NET。要从 C# 源码构建自己的托管项目，仍需要相应的 .NET SDK。

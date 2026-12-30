@@ -37,7 +37,8 @@ public sealed record TranspileOptions
     /// <summary>Validated target implementation files keyed by simple assembly name.
     /// When supplied this is the only automatic framework search space. A pack can
     /// put System.Private.CoreLib in a different directory from System.Runtime.</summary>
-    public IReadOnlyDictionary<string, string>? TargetFrameworkPaths { get; init; }
+    public IReadOnlyDictionary<string, string>? TargetFrameworkPaths { get => VerifiedFramework?.Paths ?? field; init; }
+    public TargetFrameworkSelection? VerifiedFramework { get; init; }
 
     /// <summary>Entry assembly for .NET 11 interop type map attributes.
     /// Other reference assemblies supply maps only through explicit target edges.</summary>

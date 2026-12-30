@@ -9,7 +9,7 @@ using Dn2Cpp;
 
 namespace WindAOT;
 
-internal sealed partial class AndroidRuntimePack
+internal sealed partial class RuntimePack
 {
     // Version 1 is the exact input set audited by evaluation/AndroidHistorical/Pack.
     // A servicing update needs another cross-RID audit. A locally built CoreLib
@@ -19,12 +19,30 @@ internal sealed partial class AndroidRuntimePack
     private const string VmrRevision = "d203efbcc95e6e682202de9bfe890a1bfd20a3f9";
     private const string CommonIL = "9FEAC219B5682523A70A97D88E26EAE89E00E980805EDF7706C1C11CF8721786";
 
-    internal static AndroidRuntimePack ResolveManagedOnly(TargetProfile profile, string? selection)
+    // Frozen .NET 11.0.1 compatibility data, shared with evaluation/AndroidHistorical/Pack.
+    // These packs can only be selected explicitly and are never donors for new bundles.
+    private static string LegacyInventory(string rid) => rid switch
+    {
+        "android-arm" => "efd63eff184a91981bffd4ccb21990883d0542a267881d821ba8951b91a6d365",
+        "android-arm64" => "5c486fb2f4166dcd1dd2219bf4500543301d10c448f44f0ab8234d76fdb2f00e",
+        "android-x86" => "e40cff0c1d100824ef7c5fb9c033ac5796ffa8a7f3c8677982676b403f3cebb9",
+        "android-x64" => "044915512256ce2f5c4f0a3d510820f6175caa1e022ee1cf8e67d71813c1fe2b",
+        _ => throw new InvalidDataException($"Unknown legacy Android runtime {rid}.")
+    };
+
+    private static string LegacyX86Pal(string name) => name switch
+    {
+        "libSystem.Native.so" => "A44E5181145F256958FCE1A447A76C7E063B8D97B92A5BF10745BA53445320BE",
+        "libSystem.Globalization.Native.so" => "208CBCA3FC96312564A3CA9168BDC18EF27C32E1ED8690DA872BE1CDC0917862",
+        _ => throw new InvalidDataException($"Unknown legacy Android native library {name}.")
+    };
+
+    internal static RuntimePack ResolveManagedOnly(TargetProfile profile, string? selection)
     {
         if (profile.System != TargetSystem.Android)
             throw new ArgumentException("An Android implementation pack requires an Android target.");
         if (!profile.UsesPrivateAndroidPack)
-            return Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, selection, managedOnly: true);
+            throw new ArgumentException($"Expected a private Android target, got {profile.RuntimeIdentifier}.");
         if (string.IsNullOrWhiteSpace(selection))
             throw new ArgumentException($"Use --runtime-pack with a private pack collection for {profile.Abi}.");
         string path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(selection));
@@ -32,7 +50,7 @@ internal sealed partial class AndroidRuntimePack
             path = Path.Combine(path, profile.Abi, "framework");
         try
         {
-            return new AndroidRuntimePack(path, profile);
+            return new RuntimePack(path, profile);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException
             or IOException or BadImageFormatException or InvalidDataException or OverflowException or FormatException)
@@ -41,7 +59,7 @@ internal sealed partial class AndroidRuntimePack
         }
     }
 
-    private AndroidRuntimePack(string framework, TargetProfile profile)
+    private RuntimePack(string framework, TargetProfile profile)
     {
         Root = Path.GetDirectoryName(framework) ?? throw new InvalidDataException("Expected a framework directory.");
         FrameworkDirectory = framework;

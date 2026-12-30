@@ -5,7 +5,9 @@ using System.Text.Json;
 
 namespace WindAOT;
 
-internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha256, string[] References, bool Gui, bool Entry)
+internal readonly record struct ImageReference(string Name, Version Version, ulong? Token, bool Neutral);
+
+internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha256, ImageReference[] References, bool Gui, bool Entry)
 {
     internal static ImageInfo Read(string file, Arguments options)
     {
@@ -19,14 +21,16 @@ internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha
         if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
             AndroidWindowHost.ValidateImports(md, file, options.AndroidWindow);
         string Name(StringHandle handle) => md.GetString(handle);
-        var refs = md.AssemblyReferences.Select(r => Name(md.GetAssemblyReference(r).Name)).ToArray();
+        var refs = md.AssemblyReferences.Select(md.GetAssemblyReference).Select(r =>
+            new ImageReference(Name(r.Name), r.Version, Dn2Cpp.TargetFrameworkAssets.ReferenceToken(md, r),
+                r.Culture.IsNil)).ToArray();
         return new(file, Name(md.GetAssemblyDefinition().Name), md.GetGuid(md.GetModuleDefinition().Mvid),
             hash, refs, pe.PEHeaders.PEHeader?.Subsystem == Subsystem.WindowsGui,
             pe.PEHeaders.CorHeader is { EntryPointTokenOrRelativeVirtualAddress: not 0 });
     }
 }
 
-internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRuntimePack? Framework)
+internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack Framework)
 {
     internal static Inputs Resolve(Arguments options)
     {
@@ -44,17 +48,15 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
         else if (!main.Entry)
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;
-        var pack = profile.System == Dn2Cpp.TargetSystem.Android
-            ? options.LegacyAndroid || profile.UsesPrivateAndroidPack
-                ? AndroidRuntimePack.ResolveManagedOnly(profile, options.RuntimePack)
-                : AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack, options.Sdk?.BclVersion)
-            : null;
+        var pack = RuntimePack.ResolveTarget(profile, options.RuntimePack, options.LegacyAndroid,
+            options.Sdk?.BclVersion, options.InvariantGlobalization, options.ExternalRuntimePack);
+        options.RequestedFramework?.Validate(pack.BaseVersion);
         var images = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);
         var directories = new List<string> { Path.GetDirectoryName(options.Input)! };
         var pending = new Queue<ImageInfo>();
         void Add(ImageInfo item)
         {
-            if (pack != null && pack.Assemblies.TryGetValue(item.Name, out string? asset))
+            if (pack.Assemblies.TryGetValue(item.Name, out string? asset))
             {
                 if (item == main || !string.Equals(item.File, asset, OperatingSystem.IsWindows()
                     ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
@@ -62,7 +64,9 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
                 // The driver adds target framework files on demand.
                 return;
             }
-            if (profile.UsesPrivateAndroidPack && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
+            if (pack.External && RuntimeBaseline.IsFrameworkName(item.Name))
+                throw new InvalidDataException($"External {pack.Rid} pack is missing '{item.Name}'. Do not supply it as a local assembly.");
+            if (profile.UsesPrivateAndroidPack && !pack.Bundled && (item.Name.Equals("System.Runtime.Numerics", StringComparison.OrdinalIgnoreCase) ||
                     item.Name.Equals("System.Runtime.InteropServices.JavaScript", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException($"'{item.Name}' is not verified for {profile.Abi} and cannot be supplied from the host.");
             if (images.TryGetValue(item.Name, out var previous))
@@ -90,7 +94,12 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
         foreach (string file in LocalRuntimeAssets(options))
         {
             string name = Path.GetFileNameWithoutExtension(file);
-            if (pack?.Assemblies.ContainsKey(name) == true || images.ContainsKey(name) || !File.Exists(file)) continue;
+            if (images.ContainsKey(name) || !File.Exists(file)) continue;
+            if (pack.Assemblies.TryGetValue(name, out var selected))
+            {
+                pack.CheckLocal(file, selected);
+                continue;
+            }
             var next = ImageInfo.Read(file, options);
             if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
                 throw new BadImageFormatException($"'{file}' defines '{next.Name}', expected '{name}'.");
@@ -98,9 +107,17 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
         }
         while (pending.TryDequeue(out var caller))
         {
-            foreach (string name in caller.References)
+            foreach (var reference in caller.References)
             {
-                if (pack?.Assemblies.ContainsKey(name) == true || images.ContainsKey(name)) continue;
+                string name = reference.Name;
+                if (pack.Assemblies.ContainsKey(name))
+                {
+                    pack.RequireReference(caller.Name, name, reference.Version, reference.Token, reference.Neutral);
+                    continue;
+                }
+                if (images.ContainsKey(name)) continue;
+                if (pack.External && RuntimeBaseline.IsFrameworkName(name))
+                    throw new InvalidDataException($"External {pack.Rid} pack lacks dependency '{name}' used by '{caller.Name}'.");
                 if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\', ':', '\0']) >= 0)
                     throw new BadImageFormatException($"Invalid assembly name referenced by {caller.File}.");
                 foreach (string dir in directories)
@@ -145,18 +162,8 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
             if (slash >= 0)
             {
                 string rid = target[(slash + 1)..];
-                string os = options.Profile.RidOS;
-                string arch = options.Profile.RidArch;
-                if (options.Profile.System == Dn2Cpp.TargetSystem.Android)
-                {
-                    // Private Android identities are not os-arch RIDs. Once
-                    // matched, they must keep the selected runtime assets too.
-                    if (!rid.Equals(options.Profile.ImplementationIdentifier, StringComparison.OrdinalIgnoreCase))
-                        throw new InvalidDataException($"Dependency target '{rid}' does not match {options.Profile.ImplementationIdentifier}.");
-                }
-                else if (!rid.StartsWith(os + "-", StringComparison.OrdinalIgnoreCase)
-                    || arch != "auto" && !rid.EndsWith("-" + arch, StringComparison.OrdinalIgnoreCase))
-                    return result;
+                if (!rid.Equals(options.Profile.ImplementationIdentifier, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"Dependency target '{rid}' does not match {options.Profile.ImplementationIdentifier}.");
             }
 
             foreach (var entry in assets.EnumerateObject())
@@ -187,7 +194,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
 
     internal void Verify()
     {
-        Framework?.Verify();
+        Framework.Verify();
         foreach (var item in Libraries.Prepend(Main))
         {
             using var stream = File.OpenRead(item.File);

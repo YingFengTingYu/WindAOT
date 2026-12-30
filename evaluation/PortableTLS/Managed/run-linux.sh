@@ -12,9 +12,9 @@ pal="$framework/libSystem.Security.Cryptography.Native.OpenSsl.so"
 test -f "$pal"; test ! -e "$work"; mkdir -p "$work"
 "$DOTNET" build "$here/PolicyProbe.csproj" -c Release -o "$work/managed" --artifacts-path "$work/obj" -p:NuGetAudit=false
 for cmd in hash rsa rng; do "$DOTNET" "$work/managed/PolicyProbe.dll" "$cmd"; done
-"$DOTNET" "$WINDAOT_DLL" "$work/managed/PolicyProbe.dll" -o "$work/project" --platform linux --target x64 --crypto-backend portable --invariant-globalization true --jobs 2
 for backend in PORTABLE DISABLED OPENSSL; do
-    cmake -S "$work/project" -B "$work/$backend" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDN2CPP_USE_CURL=OFF -DDN2CPP_CRYPTO_BACKEND="$backend"
+    "$DOTNET" "$WINDAOT_DLL" "$work/managed/PolicyProbe.dll" -o "$work/$backend-project" --platform linux --target x64 --crypto-backend "$backend" --invariant-globalization true --jobs 2
+    cmake -S "$work/$backend-project" -B "$work/$backend" -G Ninja -DCMAKE_BUILD_TYPE=Release -DDN2CPP_USE_CURL=OFF -DDN2CPP_CRYPTO_BACKEND="$backend"
     cmake --build "$work/$backend" --target app --parallel "${JOBS:-3}"
     readelf -d "$work/$backend/bin/PolicyProbe" > "$work/$backend/needed.txt"
     if grep -Ei 'NEEDED.*(libssl|libcrypto|System.Security.Cryptography.Native.OpenSsl)' "$work/$backend/needed.txt"; then
@@ -30,6 +30,12 @@ for cmd in hash rng rsa; do "$work/DISABLED/bin/PolicyProbe" "$cmd" unavailable;
 openssl="$work/OPENSSL/bin/PolicyProbe"
 # No PAL in the app directory: ordinary startup works, crypto fails on use.
 for cmd in hash rng rsa; do "$openssl" "$cmd" unavailable; done
+# The dynamic linker search path cannot supply a PAL. Even a loadable
+# app-local copy with trailing bytes must fail the selected pack's digest.
+LD_LIBRARY_PATH="$framework:${LD_LIBRARY_PATH:-}" "$openssl" hash unavailable
+cp "$pal" "$work/OPENSSL/bin/"
+printf 'different-build' >> "$work/OPENSSL/bin/${pal##*/}"
+"$openssl" hash unavailable
 cp "$pal" "$work/OPENSSL/bin/"
 for cmd in hash rng rsa; do "$openssl" "$cmd"; done
 # Deterministic missing-libssl fault in this disposable test process only.

@@ -2,7 +2,7 @@
 
 安装 Visual Studio 的 C++ 桌面开发组件、Windows SDK 和适用于 Windows 的 C++ CMake 工具。使用 x64 主机交叉编译 ARM64 时，还需安装对应版本的 MSVC ARM64/ARM64EC 生成工具。
 
-在新的 PowerShell 进程运行下列命令。脚本从 `windaot.json` 读取目标，`auto` 默认使用 x64。也可以用 `-Arch x64`、`-Arch x86` 或 `-Arch arm64` 选择匹配的工具链。
+在新的 PowerShell 进程运行下列命令。脚本从 `windaot.json` 读取导出时选定的 CPU。更换目标架构时先重新导出。也可以用 `-Arch x64`、`-Arch x86` 或 `-Arch arm64` 选择匹配的工具链。
 
 ```powershell
 pwsh -NoProfile -File .\Build.ps1 -Jobs 2

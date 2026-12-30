@@ -35,15 +35,19 @@ pwsh -NoProfile -File artifacts/MyApp/Build.ps1 -Arch x64 -Jobs 2
 
 无清单时仍可只提供入口 DLL 和其静态依赖。动态按名称加载的库可以显式传 `-r foo.dll`，显式文件优先。传 `-r path/to/libs` 仅增加搜索目录。外部内容、原生库、配置文件需要分别传 `--content`，文件或目录的最后一级名称会保留。不要把工程放入自己的内容目录，也不要把符号链接作为内容输入。
 
-Windows GUI 子系统、图标、版本等从输入程序集中读取。程序内资源和文件系统上的内容是两条单独的路径。默认情况下，转换 .NET 10 应用也会使用工具对应的 .NET 11 实现。要选择其他实现，可用 `-r` 明确传入目标 `System.Private.CoreLib.dll` 文件，并将同一版本的配套程序集放在该文件旁边。请单独验证目标框架所需的运行时接口。
+Windows GUI 子系统、图标、版本等来自输入程序集。程序内资源和文件系统上的内容分别处理。
 
-`windaot.json` 和 `--check --report` 生成的 `summary.json` 都按裁剪前实际选中的 CoreLib 填写 `framework`。例如，.NET 11 工具读取 .NET 10.0.16 的实现时会记录 `10.0.16`，供 Linux CMake 查找相同版本的原生库。预览版保留版本后缀，无法确认产品版本时标为 `unknown`。这两种情况都不会自动选择稳定版原生库。
+### 选择目标 BCL
+
+主线默认使用工具旁的 `packs/`，也可用 `--runtime-pack` 或 `WindAOTRuntimePack` 指定锁定目录。`--external-runtime-pack` 或 `WindAOTExternalRuntimePack` 显式选用带自有清单的外部实现。这两种选择互斥。`-r` 不能替换 CoreLib 或为缺件的外部包补库。安装和封装步骤见[目标 BCL](../tools/Bcl/README.md)。
+
+同一应用可面向多个系统和架构，但每次转换先确定唯一目标。应用请求低于基线且允许重定向时，工具打印请求版本和实际版本。精确请求不匹配或版本过高时会失败。`windaot.json` 与 `--check --report` 的 `summary.json` 在 `runtimePack` 中记录实际实现版本、RID、来源、契约和摘要。编译器会在 ILDiet 前后核对 CoreLib 版本，并在导出时检查原生库。
 
 目标机上的程序直接执行原生代码。用反射动态生成机器码、运行时安装插件、热更新等能力需要单独评估。
 
 ### 共享框架引用
 
-使用 `dotnet msbuild -t:WindAOT` 导出 `net11.0` 项目时，工具可以查找 `FrameworkReference` 指定的额外共享框架，例如 `Microsoft.AspNetCore.App`。它优先使用 SDK 已解析的运行时包。依赖本机共享框架的项目还可使用与 SDK 宿主和目标包补丁版本一致的已安装实现。导出时按程序集引用加载依赖，避免整包引入。
+未显式指定 BCL 目录并使用 `dotnet msbuild -t:WindAOT` 导出 `net11.0` 项目时，工具可以查找 `FrameworkReference` 指定的额外共享框架，例如 `Microsoft.AspNetCore.App`。这项查找仅限应用额外引用的共享框架，不能改变 `Microsoft.NETCore.App` 的选择。它优先使用 SDK 已解析的运行时包。依赖本机共享框架的项目还可使用与 SDK 宿主和目标包补丁版本一致的已安装实现。导出时按程序集引用加载依赖，避免整包引入。
 
 当前自动查找支持 Windows 和 Linux x64 上的 `auto` 或本机 x64 目标，且除 `Microsoft.NETCore.App` 外只有一个共享框架。显式交叉目标、版本冲突或存在多个候选目录时，工具不会自动添加宿主目录。直接转换 DLL 时可用 `-r` 指定实际实现目录，例如 `dotnet/shared/Microsoft.AspNetCore.App/11.0.1`。用于编译的 `.Ref` 包缺少运行所需的方法体。
 
@@ -72,7 +76,7 @@ dotnet publish src/WindAOT -c Release -r win-x64 -p:PublishAot=true -p:DebugType
 ./evaluation/CheckBootstrap.ps1 -Managed artifacts/managed -Candidate artifacts/native-host -Out artifacts/comparison -IncludeNoILDiet
 ```
 
-原生宿主直接读取 `framework/` 中随包发布的 .NET 实现程序集，托管宿主默认从运行时目录读取。显式传入 `-r path/to/System.Private.CoreLib.dll` 时，两种宿主都优先采用该文件及其所在目录的依赖。请保留模板、`Dn*.dll`、许可证、框架目录及 `windaot-runtime.zip`。这些托管文件是编译输入。运行独立原生编译器无需另装 .NET，构建托管输入和运行对照脚本仍需 SDK。
+独立原生编译器可用随附的 `packs/` 选择目标实现，薄工具可使用经锁校验的 `framework/` 和 RID 标记。托管工具遵守相同的包选择规则。请保留模板、`Dn*.dll`、许可证、目标包和 `windaot-runtime.zip`。运行独立原生编译器无需另装 .NET，生成托管输入和运行对照脚本仍需 SDK。
 
 原生宿主发布时将 Cecil 的外部调试符号读取开关固定为 ILDiet 实际使用的关闭状态。`NativeHost.Substitutions.xml` 只传给编译 WindAOT 自身的官方编译器。应用程序集仍按正常规则分析。清单、检查报告和闭包摘要使用显式 JSON 写入。
 
@@ -261,7 +265,7 @@ WindAOT 接受 [.NET 标准全球化配置](https://learn.microsoft.com/en-us/do
 </PropertyGroup>
 ```
 
-发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。目录中存在 `windaot.dll` 时通过 .NET 启动工具，否则直接运行独立原生程序。`WindAOTTarget` 可指定与 `--target` 相同的 CPU，省略时使用 `auto`。下例从源码根目录运行，使用前面发布的工具。
+发布目录内的 `WindAOT.targets` 提供显式导出目标。正常 `Build` 不触发转换。目录中存在 `windaot.dll` 时通过 .NET 启动工具，否则直接运行独立原生程序。`WindAOTTarget` 可指定与 `--target` 相同的 CPU，桌面目标省略时固定为 x64。下例从源码根目录运行，使用前面发布的工具。
 
 ```powershell
 $targets = (Resolve-Path artifacts/tool/WindAOT.targets).Path
@@ -320,7 +324,7 @@ $check = @{ Tool = 'artifacts/tool/windaot.dll'; Cases = $cases; Jobs = 2 }
 | Android armeabi-v7a、arm64-v8a、x86、x86_64 | Windows 或 Linux | [使用目标实现包导出 Gradle 工程](ANDROID.md)，由 NDK 分 ABI 构建 |
 | Android 历史 ABI 实验 | Windows 或 Linux | r16b 可另选 `armeabi`、`mips`、`mips64`，需要私有实现包，见 [APK 验收范围](../evaluation/AndroidHistorical/Gradle/APK.md) |
 
-在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 项目可由同一套 C++ 源码分别生成多个架构的程序。
+在 Windows x64 主机编译 ARM64 时，请安装 Visual Studio 的 MSVC ARM64/ARM64EC 组件和对应的 Windows SDK 库。每种架构使用独立构建目录。显式目标与 `-Arch` 冲突时脚本会在配置之前报错。`auto` 对桌面项目选择 x64。跨架构时针对同一托管程序集重新导出目标工程。
 
 ```powershell
 & $tool $il --target arm64 -o artifacts/arm-project

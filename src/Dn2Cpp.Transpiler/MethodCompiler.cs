@@ -1585,6 +1585,18 @@ internal sealed partial class MethodCompiler : IEvalStack
     internal static string SingleLineComment(string text) =>
         text.Replace("\r", "\\r").Replace("\n", "\\n");
 
+    internal string CompileUnavailableCrypto(ManagedCryptoOperation operation)
+    {
+        string api = operation switch
+        {
+            ManagedCryptoOperation.CertificateChain => "X509Chain",
+            ManagedCryptoOperation.StreamTls => "SslStream",
+            _ => throw new ArgumentOutOfRangeException(nameof(operation))
+        };
+        Emit($"dn2cpp_throw_platform_not_supported(\"WindAOT {api} unavailable in the selected crypto provider\");");
+        return RenderWrapperBody("unavailable crypto provider operation");
+    }
+
     private string RenderWrapperBody(string tag)
     {
         string? entryGuard = InitializerEntryGuard(_method);

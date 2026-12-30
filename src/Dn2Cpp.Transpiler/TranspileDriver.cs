@@ -133,6 +133,18 @@ public static class TranspileDriver
     /// lever, with its default, is documented on <see cref="TranspileOptions"/>.</summary>
     internal static int Run(TranspileOptions options) => Run(options, out _);
 
+    private static void WriteLinuxPalImports(Compilation compilation, string outDir, bool locked)
+    {
+        string path = Path.Combine(outDir, "linux-pal-imports.txt");
+        var imports = compilation.LinuxPalImports();
+        // Keep the policy active for empty import sets as well. Both --check
+        // and the exported project use the same reachable native dependencies.
+        if (locked || imports.Count != 0)
+            File.WriteAllText(path, string.Concat(imports.Select(s => s + Environment.NewLine).ToArray()));
+        else if (File.Exists(path))
+            File.Delete(path);
+    }
+
     private static int Run(TranspileOptions options, out string? runtimePackVersion)
     {
         runtimePackVersion = null;
@@ -224,7 +236,7 @@ public static class TranspileDriver
                 paths.Add(runtimeShim);
             options = options with { DefaultRefDir = AppContext.BaseDirectory };
             Timing.Mark("setup");
-            var loadSet = AssemblyLoadSet.Resolve(paths, options, allowHostCoreLib: true);
+            var loadSet = AssemblyLoadSet.Resolve(paths, options, allowHostCoreLib: options.TargetFrameworkPaths == null);
             if ((!measure || options.AutoRef) && options.IsaSurfaceDump is null && loadSet.CoreLibPath is null)
             {
                 Console.Error.WriteLine("error: AOT transpilation requires System.Private.CoreLib. "
@@ -237,7 +249,7 @@ public static class TranspileDriver
             options = options with
             {
                 ResolvedLoadSet = loadSet,
-                BclResourceDirectory = BclResourceDirectory(paths),
+                BclResourceDirectory = options.TargetFrameworkPaths == null ? BclResourceDirectory(paths) : null,
             };
             if (options.UseILDiet && options.IsaSurfaceDump is null)
             {
@@ -276,6 +288,8 @@ public static class TranspileDriver
                 Directory.CreateDirectory(outDir);
                 var result = new CppEmitter(compilation, backend).MeasureGaps(outDir);
                 MeasureReport.Write(result, outDir);
+                if (options.VerifiedFramework?.Platform == "linux")
+                    WriteLinuxPalImports(compilation, outDir, true);
                 File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
                     string.Concat(compilation.DependencyCounts().Select(row =>
                         $"{row.Name}\t{row.Count}{Environment.NewLine}").ToArray()));
@@ -421,12 +435,7 @@ public static class TranspileDriver
             // The Linux PAL modules deliberately have no generic -l token.
             // Preserve only their direct imports so the native build can select
             // the matching target implementation without scanning generated C++.
-            string palPath = Path.Combine(outDir, "linux-pal-imports.txt");
-            var palImports = compilation.LinuxPalImports();
-            if (palImports.Count > 0)
-                File.WriteAllText(palPath, string.Concat(palImports.Select(s => s + Environment.NewLine).ToArray()));
-            else if (File.Exists(palPath))
-                File.Delete(palPath);
+            WriteLinuxPalImports(compilation, outDir, options.VerifiedFramework?.Platform == "linux");
             ReportReflectionDiagnostics(compilation, outDir, options.Verbose);
             Timing.Mark("write-files");
             // Second census, so the pair brackets emission: whatever grew between

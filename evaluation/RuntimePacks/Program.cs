@@ -1,0 +1,235 @@
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Dn2Cpp;
+using WindAOT;
+
+if (args.Length is < 1 or > 2)
+    throw new ArgumentException("Supply complete official and/or source runtime bundle directories.");
+
+static void Require(bool condition, string message)
+{
+    if (!condition) throw new InvalidOperationException(message);
+}
+
+static void Reject(Action action, string expected)
+{
+    try { action(); }
+    catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException or JsonException)
+    {
+        Require(error.Message.Contains(expected, StringComparison.OrdinalIgnoreCase),
+            $"Expected '{expected}', got '{error.Message}'");
+        return;
+    }
+    throw new InvalidOperationException("Unexpectedly accepted " + expected);
+}
+
+static TargetProfile Desktop(string os, string cpu) => TargetProfile.Resolve(os, cpu, null, null);
+static TargetProfile Android(string abi) => TargetProfile.Resolve("android", null, abi, null);
+static bool Legacy(TargetProfile p) => p.Cpu is TargetCpu.Mips or TargetCpu.Mips64 or TargetCpu.Armv5;
+static RuntimePack Open(TargetProfile p, string dir) =>
+    RuntimePack.ResolveTarget(p, dir, legacy: Legacy(p), invariant: true);
+
+static string? Requested(string json)
+{
+    using var doc = JsonDocument.Parse(json);
+    var request = GlobalizationSettings.ReadRequest(doc.RootElement);
+    request?.Validate(RuntimeBaseline.Version);
+    return request?.Version;
+}
+
+const string reference = """{"name":"Microsoft.NETCore.App","version":"11.0.0"}""";
+string options = $$"""{"framework":{{reference}}}""";
+Require(Requested(options) == "11.0.0", "Servicing minimum");
+Require(Requested($$"""{"frameworks":[{"name":"Microsoft.AspNetCore.App"},{{reference}}]}""") == "11.0.0",
+    "Shared frameworks");
+Reject(() => Requested(options.Replace("11.0.0", "11.0.2")), "selected runtime");
+Reject(() => Requested(options.Replace("11.0.0", "12.0.0")), "selected runtime");
+Reject(() => Requested($$"""{"rollForward":"Disable","framework":{{reference}}}"""), "selected runtime");
+Reject(() => Requested($$"""{"includedFrameworks":[{{reference}}]}"""), "selected runtime");
+Reject(() => Requested($$"""{"frameworks":[{{reference}},{{reference}}]}"""), "Duplicate");
+
+var profiles = new List<TargetProfile>();
+foreach (string cpu in new[] { "x86", "x64", "arm64" }) profiles.Add(Desktop("windows", cpu));
+foreach (string cpu in new[] { "x86", "x64", "arm32", "arm64", "armv6", "ppc64le", "ppc64", "ppc32",
+    "s390x", "riscv64", "riscv32", "mips32", "mips32le", "loongarch64", "sparc64" })
+    profiles.Add(Desktop("linux", cpu));
+foreach (string abi in new[] { "arm64-v8a", "armeabi-v7a", "x86", "x86_64", "armeabi", "mips", "mips64", "riscv64" })
+    profiles.Add(Android(abi));
+
+const string Manifest = "windaot-runtime.json";
+var win = Desktop("windows", "x64");
+var arm = Android("arm64-v8a");
+var linux = Desktop("linux", "x64");
+foreach (var (cpu, good, bad) in new (TargetCpu, uint, uint)[]
+{
+    (TargetCpu.Arm32, 0x05000400, 0x05000200), (TargetCpu.Armv6, 0x05000200, 0x05000400),
+    (TargetCpu.Ppc64, 1, 2), (TargetCpu.Ppc64le, 2, 1),
+    (TargetCpu.RiscV32, 5, 0xd), (TargetCpu.RiscV64, 4, 2),
+    (TargetCpu.Mips32, 0x70001007, 0x70001027), (TargetCpu.Mips32le, 0x1000, 0x2000),
+    (TargetCpu.LoongArch64, 0x43, 0x42)
+})
+{
+    foreach (bool shared in new[] { true, false })
+        Require(ExternalLinuxPal.MatchesFlags(cpu, good, shared) &&
+            !ExternalLinuxPal.MatchesFlags(cpu, bad, shared), $"ELF ABI flags {cpu} shared={shared}");
+}
+Require(ExternalLinuxPal.MatchesFlags(TargetCpu.Arm32, 0x05000000, false) &&
+    !ExternalLinuxPal.MatchesFlags(TargetCpu.Arm32, 0x05000000, true) &&
+    ExternalLinuxPal.MatchesFlags(TargetCpu.Armv6, 0x05000000, true) &&
+    !ExternalLinuxPal.MatchesFlags(TargetCpu.Arm32, 0x04000400, true), "ARM EABI5 relocatable vs shared");
+Require(CryptoPolicy.Parse("MbedTLS") == CryptoPolicy.Parse("portable"), "Mbed TLS alias");
+Reject(() => CryptoPolicy.Parse("unregistered"), "crypto-backend");
+foreach (var op in Enum.GetValues<ManagedCryptoOperation>())
+{
+    Require(CryptoProvider.Platform.Route(op) == ManagedCryptoRoute.Framework, "Framework PAL");
+    Require(CryptoProvider.OpenSsl.Route(op) == ManagedCryptoRoute.OpenSsl, "Real OpenSSL PAL");
+    Require(CryptoProvider.MbedTls.Route(op) == ManagedCryptoRoute.Unavailable, "No implicit TLS or chain PAL");
+    Require(CryptoProvider.Disabled.Route(op) == ManagedCryptoRoute.Unavailable, "Disabled provider");
+}
+foreach (string root in args.Select(Path.GetFullPath))
+{
+    var json = File.ReadAllText(Path.Combine(root, Manifest));
+    var doc = JsonNode.Parse(json)!.AsObject();
+    var targets = doc["targets"]!.AsObject();
+    bool source = targets["win-x64"]!["origin"]!.GetValue<string>() == "source";
+    Require(targets.Count == (source ? 26 : 9), "Expected a complete locked target collection");
+    var linuxPack = Open(linux, root);
+    var contractVersion = new Version(11, 0, 0, 0);
+    linuxPack.RequireReference("app", "System.Runtime", contractVersion, 0xb03f5f7f11d50a3a, true);
+    Reject(() => linuxPack.RequireReference("app", "System.Runtime", new Version(12, 0, 0, 0), null, true),
+        "Framework reference mismatch");
+    Reject(() => linuxPack.RequireReference("app", "System.Runtime", contractVersion, 0x1234, true),
+        "Framework reference mismatch");
+    Reject(() => linuxPack.RequireReference("app", "System.Private.CoreLib", contractVersion, null, false),
+        "Framework reference mismatch");
+    Reject(() => linuxPack.Selection(Desktop("linux", "arm64")), "cannot be used");
+    Reject(() => Open(win, root).Selection(win, CryptoProvider.MbedTls), "Linux target");
+    Require(linuxPack.Selection(linux, CryptoProvider.MbedTls)!.Identity !=
+        linuxPack.Selection(linux, CryptoProvider.OpenSsl)!.Identity, "Distinct provider identities");
+    var identities = new HashSet<string>();
+    var layerPaths = new HashSet<string>();
+    foreach (var p in profiles)
+    {
+        string rid = p.ImplementationIdentifier!;
+        if (!source && !RuntimeBaseline.HasOfficial(rid))
+        {
+            Require(!targets.ContainsKey(rid), "Unexpected raw target " + rid);
+            continue;
+        }
+        var pack = Open(p, root);
+        Require(pack.Rid == rid && pack.Flavor == "CoreCLR" && pack.SourceBuilt == source && pack.Bundled, rid);
+        Require(pack.Assemblies.Count == 181 && pack.NativeNotices().All(File.Exists), rid);
+        Require(pack.NativeLibraries.Count == (!RuntimeBaseline.HasOfficial(rid) || p.System == TargetSystem.Windows
+            ? 0 : p.System == TargetSystem.Linux ? 3 : 2), "Wrong PAL " + rid);
+        Require(pack.Assemblies.ContainsKey("System.Runtime.Numerics"), "Missing numerics " + rid);
+        foreach (string path in pack.Assemblies.Values)
+            if (path != pack.CoreLibPath) layerPaths.Add(Path.GetDirectoryName(path)!);
+        using var pe = new PEReader(File.OpenRead(pack.CoreLibPath));
+        var reader = pe.GetMetadataReader();
+        Require(TargetFrameworkAssets.RuntimePackVersion(reader) == pack.Version, "Wrong CoreLib version " + rid);
+        var selection = pack.Selection(p)!;
+        Require(identities.Add(selection.Identity), "Shared target identity " + rid);
+        var inputs = new[] { typeof(Program).Assembly.Location, pack.CoreLibPath, pack.Assemblies["System.Console"] };
+        Require(selection.Classify(inputs, p.Platform).SetEquals([1, 2]), "Membership " + rid);
+        Reject(() => selection.Classify(inputs, "other"), "target OS");
+        if (source)
+        {
+            var meta = new Dictionary<string, string>();
+            foreach (var handle in reader.GetAssemblyDefinition().GetCustomAttributes())
+            {
+                var attribute = reader.GetCustomAttribute(handle);
+                if (!TargetFrameworkAssets.IsReflectionAttribute(reader, attribute, "AssemblyMetadataAttribute")) continue;
+                var blob = reader.GetBlobReader(attribute.Value);
+                Require(blob.ReadUInt16() == 1, "attribute");
+                meta.Add(blob.ReadSerializedString()!, blob.ReadSerializedString()!);
+            }
+            Require(meta["WindAOT.Target"] == rid && meta["WindAOT.DataModel"] == p.DataModel &&
+                int.Parse(meta["WindAOT.PointerBits"]) == p.PointerBits &&
+                int.Parse(meta["WindAOT.ArchitectureCode"]) == p.ArchitectureCode &&
+                meta["WindAOT.ByteOrder"] == p.Endian.ToString().ToLowerInvariant() &&
+                meta["WindAOT.RuntimeCommit"] == RuntimeBaseline.RuntimeCommit &&
+                meta["WindAOT.VmrCommit"] == RuntimeBaseline.VmrCommit, "Wrong CoreLib ABI " + rid);
+        }
+        pack.Verify();
+    }
+    Require(identities.Count == targets.Count && layerPaths.Count == (source ? 4 : 9), "Layer or RID coverage");
+    Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: "11.0.999"), "SDK");
+    if (source)
+    {
+        Reject(() => RuntimePack.ResolveTarget(arm, root, sdkVersion: RuntimeBaseline.Version), "official");
+        Reject(() => RuntimePack.ResolveTarget(Android("x86"), root), "globalization PAL");
+    }
+    else
+    {
+        Reject(() => Open(Desktop("linux", "ppc64"), root), "linux-ppc64");
+        Reject(() => Open(Android("x86"), root), "android-x86");
+    }
+    Reject(() => Open(TargetProfile.Resolve("android", null, "arm64-v8a", "23"), root), "API 24");
+
+    // Only mutate scratch copies. Manifest tampering must fail even if its new
+    // hash is consistent with the substituted DLL and the selected host SDK.
+    var tmp = Directory.CreateTempSubdirectory("WindAOT-runtime-");
+    try
+    {
+        string dest = tmp.FullName;
+        string tool = Directory.CreateDirectory(Path.Combine(dest, "test tool")).FullName;
+        string installed = Path.Combine(tool, "packs");
+        Require(RuntimePack.FindInstalledPack(tool) == null, "No installed bundle");
+        File.WriteAllText(installed, "incomplete");
+        Reject(() => RuntimePack.FindInstalledPack(tool), "pack directory");
+        File.Delete(installed);
+        Directory.CreateDirectory(installed);
+        Reject(() => RuntimePack.FindInstalledPack(tool), "Incomplete installed");
+        File.WriteAllText(Path.Combine(installed, Manifest), json);
+        Require(RuntimePack.FindInstalledPack(tool) == installed, "Installed bundle discovery");
+        Reject(() => Open(win, installed), "layers");
+        string manifest = Path.Combine(dest, Manifest);
+        void Invalid(string changed, string message)
+        {
+            File.WriteAllText(manifest, changed);
+            Reject(() => Open(win, dest), message);
+        }
+        Invalid("{\"version\":\"11.0.1\"," + json[1..], "version");
+        Invalid(json.Replace("11.0.1", "11.0.999"), "baseline");
+        Invalid(json.Replace(RuntimeBaseline.RuntimeCommit, new string('0', 40)), "baseline");
+        Invalid(json.Replace("win-x86", "../win-x86"), "target");
+        Invalid(json.Replace(targets["win-x64"]!["coreLib"]!.ToString(), targets["win-x86"]!["coreLib"]!.ToString()),
+            "locked CoreLib");
+        var selected = Open(win, root);
+        string Copy(string path)
+        {
+            var file = Path.Combine(dest, Path.GetRelativePath(root, path));
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.Copy(path, file, true);
+            return file;
+        }
+        foreach (var asset in selected.Assemblies.Values.Concat(selected.NativeNotices())) Copy(asset);
+        Copy(Path.Combine(root, Manifest));
+        var relocated = Open(win, dest);
+        Require(relocated.Selection(win)!.Identity == selected.Selection(win)!.Identity, "Host paths changed identity");
+        string local = relocated.Assemblies["System.Console"];
+        byte[] changed = File.ReadAllBytes(local);
+        changed[^1] ^= 1;
+        File.WriteAllBytes(local, changed);
+        Reject(relocated.Verify, "changed");
+        Reject(() => relocated.Selection(win)!.Classify([local], win.Platform), "changed");
+        Reject(() => Open(win, dest), "inventory");
+        Copy(selected.Assemblies["System.Console"]);
+        File.Copy(Open(Desktop("windows", "x86"), root).CoreLibPath, relocated.CoreLibPath, true);
+        Reject(() => Open(win, dest), source ? "digest" : "inventory");
+        Copy(selected.CoreLibPath);
+        File.Delete(local);
+        Reject(() => Open(win, dest), "inventory");
+        var android = Open(arm, root);
+        foreach (var file in android.Assemblies.Values.Concat(android.NativeNotices()).Concat(android.NativeLibraries))
+            Copy(file);
+        var global = Open(arm, dest).GlobalizationLibrary;
+        File.WriteAllBytes(global, [0, 1, 2]);
+        Reject(() => Open(arm, dest), "digest");
+    }
+    finally { tmp.Delete(recursive: true); }
+    Console.WriteLine($"PASS {identities.Count} targets, {layerPaths.Count} layers, profile alignment, relocation and tampering");
+}

@@ -122,7 +122,7 @@ internal static class AndroidPackMetadata
 
     // The target constants in .NET 11 are simple IL getters. Accept every
     // ldc.i4 encoding, with optional nops, but never execute target code.
-    private static int? ReadConstant(BlobReader body)
+    internal static int? ReadConstant(BlobReader body)
     {
         int? value = null;
         while (body.RemainingBytes > 0)

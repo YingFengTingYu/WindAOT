@@ -2076,9 +2076,8 @@ internal sealed partial class MethodCompiler
             : $"((uint8_t*)({ptr.Expr}))";
 
     /// <summary>The subset of System.Runtime.InteropServices.Marshal dn2cpp lowers:
-    /// string decoding, Copy (memcpy between a managed blittable array and a
-    /// native pointer, both directions), the typed Read*/Write* accessors, and the
-    /// layout-dependent Type-based forms (OffsetOf/SizeOf/PtrToStructure/StructureToPtr),
+    /// string decoding, typed Read*/Write* accessors, layout-dependent Type-based
+    /// forms (OffsetOf/SizeOf/PtrToStructure/StructureToPtr),
     /// plus the CoreLib HRESULT-to-exception primitive.</summary>
     private bool TryEmitMarshalIntrinsic(string name, MethodSignature<TypeDesc> sig)
     {
@@ -2805,54 +2804,6 @@ internal sealed partial class MethodCompiler
         Comp.NoteForceEmit(dgCls);
         return dgCls;
     }
-
-    /// <summary>Marshal.Copy(T[] ⇔ IntPtr) for a blittable element T — a raw memcpy of
-    /// <c>length * sizeof(T)</c> bytes between the managed array's element storage (at
-    /// startIndex) and the native pointer. Direction is read off the signature: the array
-    /// parameter is first (managed→native) or second (native→managed).</summary>
-    private bool TryEmitMarshalCopy(MethodSignature<TypeDesc> sig)
-    {
-        var ps = sig.ParameterTypes;
-        if (ps.Length != 4)
-            return false;
-        bool managedToNative = ps[0].Kind == TypeKind.SZArray; // (T[] src, int start, IntPtr dst, int len)
-        var arrType = managedToNative ? ps[0] : ps[1];
-        if (arrType.Kind != TypeKind.SZArray)
-            return false;
-        var element = arrType.Element!;
-        string st = CppTypes.StorageOf(element);
-
-        // Pop in reverse signature order.
-        if (managedToNative)
-        {
-            var len = Pop();
-            var dst = Pop();   // IntPtr destination
-            var start = Pop(); // int startIndex into the source array
-            var arr = Pop();   // T[] source
-            string srcAddr = ArrayElemByteAddr(arr, element, start.Expr);
-            Emit($"std::memcpy((void*)({dst.Expr}), (const void*)({srcAddr}), (size_t)({len.Expr}) * sizeof({st}));");
-        }
-        else // Copy(IntPtr src, T[] dst, int start, int len)
-        {
-            var len = Pop();
-            var start = Pop(); // int startIndex into the destination array
-            var arr = Pop();   // T[] destination
-            var src = Pop();   // IntPtr source
-            string dstAddr = ArrayElemByteAddr(arr, element, start.Expr);
-            Emit($"std::memcpy((void*)({dstAddr}), (const void*)({src.Expr}), (size_t)({len.Expr}) * sizeof({st}));");
-        }
-        return true;
-    }
-
-    /// <summary>The byte address (<c>uint8_t*</c>) of element <paramref name="idxExpr"/>
-    /// in a blittable array, reusing the ldelema rep switch. Only the I4 (int/uint) and
-    /// N (everything else blittable) reps occur for Marshal.Copy element types.</summary>
-    private string ArrayElemByteAddr(StackEntry arr, TypeDesc element, string idxExpr) =>
-        RepOf(element) switch
-        {
-            ArrRep.I4 => $"(uint8_t*)&(({Cast(arr, "Dn2CppArrayI4*")})->data[{idxExpr}])",
-            _ => $"(uint8_t*)dn2cpp_elem_addr<sizeof({SizeofStorageType(element)})>(({Cast(arr, "Dn2CppArrayN*")}), {idxExpr})",
-        };
 
     /// <summary>The base data pointer (cast to <c>void*</c>) of a blittable array,
     /// reusing the ldelema rep switch but WITHOUT a bounds check: an empty array must

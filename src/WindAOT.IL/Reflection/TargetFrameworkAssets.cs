@@ -186,9 +186,20 @@ internal static class TargetFrameworkAssets
             System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(token.ReadUInt64()) == CoreLibKey;
     }
 
-    internal static ulong PublicKeyToken(MetadataReader reader, AssemblyDefinition definition)
+    internal static ulong PublicKeyToken(MetadataReader reader, AssemblyDefinition definition) =>
+        PublicKeyToken(reader.GetBlobBytes(definition.PublicKey));
+
+    internal static ulong? ReferenceToken(MetadataReader reader, AssemblyReference reference)
     {
-        byte[] key = reader.GetBlobBytes(definition.PublicKey);
+        byte[] key = reader.GetBlobBytes(reference.PublicKeyOrToken);
+        if (key.Length == 0) return null;
+        if ((reference.Flags & AssemblyFlags.PublicKey) != 0) return PublicKeyToken(key);
+        if (key.Length != sizeof(ulong)) throw new BadImageFormatException("Invalid AssemblyRef public key token.");
+        return System.Buffers.Binary.BinaryPrimitives.ReadUInt64BigEndian(key);
+    }
+
+    private static ulong PublicKeyToken(byte[] key)
+    {
         if (key.Length == 0) return 0;
         byte[] hash = SHA1.HashData(key);
         ulong token = 0;

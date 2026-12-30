@@ -57,8 +57,13 @@ internal static class Program
         try
         {
             Console.WriteLine($"WindAOT {Version} | {inputs.Main.Name} | {inputs.Libraries.Length} local references");
-            if (inputs.Framework is { } framework)
-                Console.WriteLine($"Target {framework.Rid} | API {options.Profile.AndroidApi} | {framework.Flavor} {framework.Version}");
+            var framework = inputs.Framework;
+            if (options.RequestedFramework is { } requested && requested.Version != framework.BaseVersion)
+                Console.WriteLine($"Application requests Microsoft.NETCore.App {requested.Version}, compiling against {framework.BaseVersion}.");
+            if (framework.External)
+                Console.WriteLine($"External BCL {framework.ExternalSource} | manifest SHA256 {framework.ManifestSha256}");
+            Console.WriteLine($"Target {framework.Rid} | {options.Profile.Abi} {options.Profile.DataModel} | " +
+                $"{framework.Origin} {framework.Flavor} {framework.Version}");
             Console.WriteLine($"InvariantGlobalization={options.InvariantGlobalization} ({options.InvariantGlobalizationSource}), " +
                 $"PredefinedCulturesOnly={options.PredefinedCulturesOnly} ({options.PredefinedCulturesOnlySource})");
             string? tokenMap = null;
@@ -76,7 +81,8 @@ internal static class Program
                 UseILDiet = options.Trim,
                 FeatureSwitches = options.FeatureSwitches,
                 TargetOS = options.Platform,
-                TargetFrameworkPaths = inputs.Framework?.Assemblies,
+                TargetFrameworkPaths = framework.Assemblies,
+                VerifiedFramework = framework.Selection(options.Profile, options.Crypto),
                 DirectPInvokes = options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : null,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
@@ -103,9 +109,11 @@ internal static class Program
             }.WithGlobalizationProperties(options.Globalization.InvariantText, options.Globalization.PredefinedText),
                 temp, options, out string? runtimePackVersion);
             if (status != 0) return status;
-            if (inputs.Framework is { } pack && runtimePackVersion != pack.Version)
-                throw new InvalidDataException($"Effective CoreLib version '{runtimePackVersion}' disagrees with {pack.Rid} {pack.Version}.");
+            if (runtimePackVersion != framework.Version)
+                throw new InvalidDataException($"Effective CoreLib version '{runtimePackVersion}' disagrees with {framework.Rid} {framework.Version}.");
             inputs.Verify();
+            if (options.Profile.System == TargetSystem.Linux && framework.Bundled)
+                LinuxPalRequirements.Validate(work, framework, options);
             if (options.Check)
             {
                 var report = File.ReadLines(Path.Combine(work, "s0-measure.tsv"))

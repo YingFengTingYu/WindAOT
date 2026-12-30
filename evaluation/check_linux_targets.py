@@ -34,7 +34,7 @@ from check_linux import ROOT, check_archive, check_run, digest, require, run
 
 CASES = ("UnalignedVariants", "BitCastContracts", "RuntimePlatform", "Utf8Words", "StringComparers", "HashSeeds", "LoadMessages",
          "StreamApm", "AsyncFiles", "RuntimeAsyncAwaiters", "UnixSockets", "UnixLinks", "FileWatch")
-OPTIONAL_CASES = ("ArchiveFiles", "CancellationEvents", "SocketEvents", "Accessors", "Portability", "LinuxFileTime64")
+OPTIONAL_CASES = ("ArchiveFiles", "CancellationEvents", "SocketEvents", "Accessors", "Portability", "LinuxFileTime64", "BclAbi")
 
 
 # ELF width, byte order, e_machine, .NET Architecture display name, RID suffix.
@@ -72,6 +72,10 @@ def expected_output(name, target, reference):
     if name == "RuntimePlatform":
         require(reference == platform_output(64, "X64", "x64"), "Expected an x64 Linux CoreCLR baseline")
         return platform_output(bits, arch, suffix)
+    if name == "BclAbi":
+        require(reference == b"abi ptr=8 long=8 nfloat=8 little=True\nPASS BCL ABI\n", "Unexpected CoreCLR ABI")
+        size = bits // 8
+        return f"abi ptr={size} long={size} nfloat={size} little={order == 'little'}\nPASS BCL ABI\n".encode()
     if name == "Portability":
         # Only the packed pointer and first byte of the two integer fields vary.
         # Keep RVA data, generic dispatch, collections, motion and wide arithmetic exact.
@@ -256,8 +260,10 @@ def probe(options, name, runtime):
     project = directory / "project"
     tool = ["dotnet", options.tool] if options.tool.suffix == ".dll" else [options.tool]
     minimum = ["--min-os", options.min_os] if options.min_os else []
+    pack = ["--runtime-pack", options.runtime_pack] if options.runtime_pack else []
+    globalization = ["--invariant-globalization", "true"] if options.invariant_globalization else []
     run(directory, "export", [*tool, app, "--platform", "linux", "--target", options.target,
-                              *minimum, "--jobs", str(options.jobs), "-o", project])
+                              *minimum, *pack, *globalization, "--jobs", str(options.jobs), "-o", project])
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
     bits, order, _, _, suffix = TARGETS[options.target]
     profile = manifest["targetProfile"]
@@ -266,7 +272,7 @@ def probe(options, name, runtime):
                 f"Unexpected experimental ABI: {profile}")
     else:
         require(not profile["experimental"] and profile["abi"] == ABIS[options.target], f"Unexpected ABI: {profile}")
-    require(profile["pointerBits"] == bits
+    require(manifest["runtimePack"]["rid"] == "linux-" + suffix and profile["pointerBits"] == bits
             and profile["byteOrder"] == order and profile["runtimeIdentifier"] == "linux-" + suffix
             and profile["baseline"] == "glibc" and profile["minOS"] == options.min_os,
             f"Unexpected Linux target profile: {profile}")
@@ -343,6 +349,8 @@ def main():
     parser.add_argument("--gc-backend", choices=("unity", "upstream"), default="unity")
     parser.add_argument("--symbols", choices=("strip", "keep", "separate"), default="strip")
     parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime for this target and tool")
+    parser.add_argument("--runtime-pack", type=Path, help="Locked target bundle for conversion")
+    parser.add_argument("--invariant-globalization", action="store_true", help="Exercise the invariant-only contract explicitly")
     parser.add_argument("--cpu", help="Optional QEMU CPU model")
     parser.add_argument("--cases", nargs="+", choices=(*CASES, *OPTIONAL_CASES), default=CASES)
     parser.add_argument("--jobs", default=2, type=int, choices=range(1, 17), metavar="N",
@@ -354,6 +362,8 @@ def main():
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     runtime = None
     options.tool = options.tool.resolve(strict=True)
+    if options.runtime_pack:
+        options.runtime_pack = options.runtime_pack.resolve(strict=True)
     if options.export_only:
         require(not options.runtime_export, "--runtime-export needs a native build")
     else:

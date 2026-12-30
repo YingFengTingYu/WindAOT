@@ -93,7 +93,9 @@ internal sealed class AssemblyLoadSet
             if (injected && frameworkDirectory is not null)
                 result.LoadReferenceClosure(frameworkDirectory, framework);
         }
-        if (options.StrippingLevel.UsesTypeWideRetention())
+        if (options.VerifiedFramework is { } selected)
+            result.TargetFrameworkIndexes = selected.Classify(result.Paths, options.TargetOS);
+        else if (options.StrippingLevel.UsesTypeWideRetention())
             result.TargetFrameworkIndexes = TargetFrameworkAssets.Classify(result.Paths);
         return result;
     }

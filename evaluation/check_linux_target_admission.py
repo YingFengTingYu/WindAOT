@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--tool", type=Path, required=True)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--runtime-pack", type=Path, help="Use the same locked bundle for the entire matrix")
     parser.add_argument("--target", action="append", choices=CANDIDATES, help="Repeat to test a subset")
     parser.add_argument("--min-os", help="Optional glibc version passed to WindAOT")
     parser.add_argument("--timeout", type=int, default=180)
@@ -30,13 +31,15 @@ def main():
     args.out.mkdir(parents=True)
     command = ["dotnet", tool] if tool.suffix == ".dll" else [tool]
     flags = ["--invariant-globalization", "true", "--portable-http", "--check"]
+    pack = ["--runtime-pack", args.runtime_pack.resolve(strict=True)] if args.runtime_pack else []
     if args.min_os:
         flags.extend(["--min-os", args.min_os])
     before, compiler = digest(image), digest(tool)
     version = subprocess.check_output([*command, "--version"], timeout=args.timeout, text=True).strip()
     results = []
     for target in dict.fromkeys(args.target or CANDIDATES):
-        invocation = [*command, image, "--platform", "linux", "--target", target, *flags]
+        invocation = [*command, image, "--platform", "linux", "--target", target, *flags, *pack, "--report",
+                      (args.out / target).resolve()]
         try:
             result = subprocess.run(invocation, capture_output=True, timeout=args.timeout, cwd=args.out,
                                     stdin=subprocess.DEVNULL)
@@ -51,7 +54,14 @@ def main():
             stdout, stderr, code, state = error.stdout or b"", error.stderr or b"", None, "timeout"
         (args.out / f"{target}.stdout.txt").write_bytes(stdout)
         (args.out / f"{target}.stderr.txt").write_bytes(stderr)
-        results.append({"target": target, "state": state, "exitCode": code})
+        item = {"target": target, "state": state, "exitCode": code}
+        if state == "analysis-passed":
+            report = json.loads((args.out / target / "summary.json").read_bytes())
+            rid = "linux-" + ("x64" if target == "x64" else TARGETS[target][-1])
+            item["runtimePack"] = report["runtimePack"]
+            require(item["runtimePack"]["rid"] == rid and report["targetProfile"]["runtimeIdentifier"] == rid,
+                    f"Wrong implementation for {rid}")
+        results.append(item)
         print(f"{target}: {state}", flush=True)
         require(digest(image) == before and digest(tool) == compiler, "Tool or IL input changed during check")
     report = {"compiler": version, "tool": compiler, "input": before, "flags": flags, "results": results}

@@ -1,0 +1,168 @@
+# WindAOT 的目标 BCL
+
+给 Windows、Linux 和 Android 转换同一份应用 DLL 时，每次先选定一个目标，再做裁剪和代码生成。默认基线为 `net11.0`、`11.0.1`、`windaot-v1`。同一份应用 IL 可以复用。目标 CoreLib、裁剪结果、C++ 工程和原生输出都按目标区分。机器上运行编译器的 SDK 不参与 BCL 版本选择。
+
+## 两种使用方式
+
+| 方式 | CLI / MSBuild | 信任和完整性 |
+| --- | --- | --- |
+| 内置或官方维护 | 不传参数使用工具旁的 `packs/`。`--runtime-pack <目录>` 或 `WindAOTRuntimePack` 可指定同一锁下的独立安装 | 先校验编译器中嵌入的[版本锁](../../src/WindAOT/Targets/net11.0.lock.json)，再校验清单、分层摘要和目标文件 |
+| 外部 | `--external-runtime-pack <目录>` 或 `WindAOTExternalRuntimePack` | 用户明确选择发布方。按外部清单校验源、版本、目标、依赖、IL 与原生契约和文件摘要。允许实现与内置版本不同 |
+
+两种参数互斥。默认优先选择随工具安装的整套目录。若 `packs` 被文件占用、无法访问、缺清单、缺 RID、缺文件或摘要不符，转换就停止。显式目录也遵守同样规则。移动工具和包时保留内部目录结构。`-r` 只补充应用依赖，不能把程序旁的 BCL 或另一个 CoreLib 拼到选中集合里。
+
+为了支持现有薄工具，未安装 `packs/` 且未传参数时，允许用标记了本 RID 的 `framework/`，或在 `NUGET_PACKAGES`、默认用户 NuGet 缓存里读取**同一锁的官方包**。路径和目录名不足以通过校验，实际实现程序集必须逐字节符合该 RID 的登记摘要。这个兼容入口仅覆盖九个官方 RID。Linux 的独立静态 PAL 还须通过 CMake 的版本、RID 和文件摘要校验。不会加载 `dotnet/shared` 中的宿主 CoreLib、遍历 SDK 找最新补丁、自动选 Mono、从别的 RID 取缺失文件或联网还原。多个平台共同交付时建议直接安装完整 `packs/`。
+
+桌面默认 OS 为工具所运行的平台，省略 `--target` 或选择 `auto` 会在转换前固定为 x64。跨平台任务请显式指定 OS 和 CPU。Android 使用 `--abi`。`runtimeconfig.json` 中的框架依赖视作最低版本，精确请求、禁用补丁升级和自包含应用要求精确匹配。较早版本应用如被重新定向会显示请求值和选择值。高于基线或不满足精确条件的请求会失败。即使只有 DLL，也会检查应用及本地依赖对框架的程序集引用，拒绝过高的程序集版本、不匹配的公钥标记或非中性区域性。
+
+```powershell
+$tool = "artifacts/tool/windaot.dll"
+$app = "artifacts/input/BclAbi.dll"
+dotnet $tool $app --platform windows --target x86 --check --report artifacts/check-x86
+dotnet $tool $app --platform linux --target ppc64 --invariant-globalization true -o artifacts/ppc64
+dotnet $tool $app --platform android --abi riscv64 --min-os 35 --invariant-globalization true --check
+dotnet $tool $app --platform linux --target x64 --external-runtime-pack D:/my-packs --check
+```
+
+`windaot.json` 和 `--check --report` 的 `summary.json` 均保存目标、请求版本、实现版本、来源、契约、托管集合摘要和实际 CoreLib 摘要。随包安装和显式外部包还记录清单摘要。`Inputs`、`AssemblyLoadSet`、ILDiet 和资源查找使用同一个经验证的集合。裁剪前以原始路径和文件摘要确认成员身份，跨裁剪按输入编号传递。转换结束重读输入摘要，写出 PAL 和许可文件时再对实际复制的字节核验。
+
+## 选型依据
+
+检查的上游为 [dotnet/runtime ee358105](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff) 和 [产品 VMR d203efbc](https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime)。[NeutralBCL 原型](https://github.com/YingFengTingYu/WindAOT/blob/e65ff9ca9cc18e021b5e6202332289c09d85ac77/docs/NEUTRAL-BCL-EXPERIMENT.md) 在 x86、x64 和大端 s390x 上把小段公共 IL 与原生适配分开。它没有覆盖完整 CoreLib 的编译条件、运行时私有布局或整个系统库的互操作契约。
+
+| 上游选择 | 可保留部分 | 转换成本和决定 |
+| --- | --- | --- |
+| [CoreCLR](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/System.Private.CoreLib) | 共享 C# 源码、BCL 公开身份、已适配的 MethodTable 和 InternalCall 约定 | 采用此 CoreLib 契约。九组官方实现可独立作为对照。完整包从固定源按目标编译 IL，避免把特定机器的 ReadyToRun 原生代码交给另一架构 |
+| [Mono](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/mono/System.Private.CoreLib) | 共享 API 和部分共享源码 | 私有句柄、反射、GC、异常及内部调用与 CoreCLR 有差异。新增目标不依赖 Mono。旧 Android 包仅由显式冻结兼容入口读取，不给新包供件 |
+| [NativeAOT](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib) | 非 CoreLib 的原版实现 IL，以及目标匹配的部分原生静态库 | 复用已审计的文件。移植整套 CoreLib 将引入 EEType、Rh* 运行时帮助函数、编译器固有函数和裁剪约定，需另做一套运行时适配 |
+
+[共享项目](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System.Private.CoreLib.Shared.projitems) 会按目标选择整份源文件。Mono.Cecil 可读取和核对签名、重定向仍在 IL 中的调用，或对已知输入做可审计的小范围转换。编译时消失的 `#if` 分支、被折叠的常量、已删除的字段以及未编入的 Windows/Unix 文件实现都无法仅靠修改 IL 常量恢复。例如 [BitConverter](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/BitConverter.cs) 的端序常量、Int128 字段顺序、IntPtr 检查溢出路径和 RandomAccess 的 OS 实现必须在正确条件下构建。此方案不重写整套 BCL，也不按应用名称或程序集入口做替换。
+
+## 包结构和复现
+
+[审计器](Audit/Program.cs) 检查同一产品提交的 9 对微软 CoreCLR 和 NativeAOT 包，分别覆盖 Windows x86、x64、arm64，Linux arm、arm64、x64 及 Android arm、arm64、x64。对后者的 180 个实现程序集，9 份构建中没有一个 DLL 在所有 RID 上逐字节相同。只清零模块 MVID 并比对其余元数据、方法头与 IL、异常处理表、局部变量签名、资源和 FieldRVA 数据后，84 个候选在 9 组上通过，另 96 个名字按 OS 保留。这个检查是保守的文件选择依据，不能证明所有硬件路径语义等价。
+
+| 层 | 11.0.1 产物 | 可共享范围 |
+| --- | --- | --- |
+| 版本 | TFM、产品提交、契约、18 个 nupkg 的 SHA-512、程序集集合和原生文件 SHA-256 | 仅限该基线 |
+| 公共 IL | 84 个未经改写的 DLL，取自 NativeAOT linux-x64 的 managed 目录 | 经过审计的 OS 和 CPU 组合 |
+| OS IL | 每个 OS 96 个未经改写的 DLL，分别取自 win-x64、linux-x64、android-arm64 | 同一 OS，需通过目标 ABI 门槛 |
+| CPU / ABI | 每个目标独立编译的 CoreCLR `System.Private.CoreLib.dll` | 不跨目标复用。每个目标总计 181 个实现程序集 |
+| 原生 PAL | 按需加入经过校验的目标静态库、Android 原生库或 WindAOT 自带的系统适配 | 按 OS、CPU、浮点调用约定、libc 和最低系统版本区分 |
+
+官方对照包保留每个 RID 的完整 181 个原文件，独立于上述四个共享目录。两套都使用 `windaot-runtime.json`。每层在 `layers/<sha256>/` 存一次，目标自有文件在 `targets/<rid>/`。集合摘要按文件名序数排序，依次输入 UTF-8 文件名、单个 NUL 和文件的 32 字节 SHA-256，再取 SHA-256。清单没有本机绝对路径。整包验证拒绝重复 JSON 属性、未登记文件、链接和额外目录。
+
+按这份锁生成的 26 目标源码包，逐目标平铺托管文件需 664,882,016 字节，共享后为 209,708,408 字节，减少 68.46%。加上 PAL、清单和许可证共 219,906,401 字节。这里计算文件内容的未压缩长度。
+
+从仓库根目录使用 Python 3.11+。先按 [CoreLib 构建说明](CoreLib/README.md) 准备固定的源码、SDK、ILLink、生成器和平台工具链。输出只能作为 WindAOT 的输入。目标 CoreLib 使用上游公钥身份和延迟签名，不具有微软发布签名。已有完整内置包的使用者可以直接跳过生产步骤。
+
+```powershell
+$cores = "artifacts/bcl-corelib/results"
+$cache = "$HOME/.nuget/packages"
+# 可重复指定 --packages。缺包时只有显式 --download 会获取，写入独立的 NuGet 格式目录。
+python -B tools/Bcl/pack.py create --packages $cache --download artifacts/bcl/packages --cores $cores --all --out artifacts/bcl/source
+python -B tools/Bcl/pack.py verify artifacts/bcl/source
+python -B tools/Bcl/pack.py create --packages $cache --packages artifacts/bcl/packages --download artifacts/bcl/packages --all --out artifacts/bcl/official
+python -B tools/Bcl/pack.py verify artifacts/bcl/official
+dotnet build src/WindAOT -c Release -o artifacts/tool "-p:WindAOTBclBundle=$((Resolve-Path artifacts/bcl/source).ProviderPath)"
+python -B tools/Bcl/pack.py verify artifacts/tool/packs
+```
+
+要精简安装，可将 `--all` 换成多个 `--target win-x64 --target linux-ppc64` 等选项。使用空的输出目录，切换目标集合时先验证新目录，避免把两套文件叠在一起。生产工具和用户工具各自校验摘要。源码生产模式与官方原包对照模式使用独立目录，不能在同一清单里混用。
+
+## 自行提供外部包
+
+使用 [External](External/Program.cs) 生成独立的 `windaot-external-v1` 清单。可从受控原包或源码包生成初始目录，也可直接放入自己的实现。微软包需先提取目标 `runtimes/<rid>/lib/net11.0` 中的实现 DLL。不要放入 `.Ref` 包、其他目标的原生映像或 NativeAOT 的私有 CoreLib。
+
+```powershell
+dotnet build tools/Bcl/External -c Release
+$producer = "tools/Bcl/External/bin/Release/net11.0/External.dll"
+$mine = "artifacts/custom"
+dotnet $producer stage artifacts/bcl/official $mine linux-x64 win-x64 android-arm64
+# 在 seal 前替换实现并保留来源及分发许可。仅打包所需的目标。
+dotnet $producer seal $mine example.vendor 11.0.1
+dotnet $producer verify $mine
+dotnet artifacts/tool/windaot.dll $app --platform linux --target x64 --external-runtime-pack $mine --check
+```
+
+* `targets/<rid>/managed/` 包含全部必需的实现 DLL。`seal` 读取真实的程序集元数据和产品版本，记录 `source`、`version`、`implementationVersion`、编译器契约、固定位宽、字节序、C ABI、架构码和文件清单。外部基线允许同一 `11.0.x` 的自有补丁和实现标签。换包时请在新目录重新封装。
+* CoreLib 要求 `System.Private.CoreLib, Version=11.0.0.0, Culture=neutral, PublicKeyToken=7cec85d7bea7798e`，以及匹配的 `System.Runtime` 和 CoreCLR 布局。检查实现 IL 中的 OS、架构、指针、端序、Int128、NFloat、CLong、CULong、MethodTable 偏移及程序集引用闭包。六个无上游枚举的目标还需 `WindAOT.Target`。检查不覆盖任意自定义代码的语义，外部实现须自己运行后面的门槛测试。
+* `targets/<rid>/native/` 可声明平台能力。Linux 允许 `libSystem.Native.a`、`libSystem.Globalization.Native.a`、`libSystem.Security.Cryptography.Native.OpenSsl.a` 和独立部署的 `libSystem.Security.Cryptography.Native.OpenSsl.so`。校验存档成员 ELF、导出符号、机器类型、位宽、端序和实际使用的导入。Android v1 允许一对匹配的 `libSystem.Native.so` 与 `libSystem.Globalization.Native.so`，检查 SONAME、架构及 API。Windows 使用内置的系统适配。无额外原生文件时省略目录。能力缺失就报错，不从其他包补齐。
+* `targets/<rid>/notices/` 可放 `LICENSE.TXT` 和 `THIRD-PARTY-NOTICES.TXT`。使用上游资产时保留适用的许可。清单摘要可侦测漂移，**无法认证发布者**。接收方应通过受信渠道核对发布方和清单摘要，CI 固定该摘要并存档。接受任意用户修改的 BCL 等同于信任这套代码。
+
+Linux 导入还会检查文件头中与调用约定冲突的标志。ARM 动态库按照 [AAELF32 的 ELF 头定义](https://github.com/ARM-software/abi-aa/blob/main/aaelf32/aaelf32.rst#elf-header) 区分浮点调用约定。可重定位目标文件通常不会记录这一标志，还需要目标链接器核对其 AEABI 属性。PPC64、MIPS、LoongArch 及 [RISC-V](https://github.com/riscv-non-isa/riscv-elf-psabi-doc/blob/master/riscv-elf.adoc#file-header) 也分别检查 ABI 位。静态库中任一成员与目标冲突都会拒绝整个包，即使发布方重新计算过摘要。缺少可判别信息的对象文件仍要通过真实链接和运行测试。
+
+## 特化和原生边界
+
+| 目标 | `sizeof(void*)` | `sizeof(CLong/CULong)` | `sizeof(NFloat)` | 模型 |
+| --- | ---: | ---: | ---: | --- |
+| 32 位 Windows、Linux、Android | 4 | 4 | 4，float | ILP32 |
+| 64 位 Linux、Android | 8 | 8 | 8，double | LP64 |
+| 64 位 Windows | 8 | 4 | 8，double | LLP64 |
+
+* 大端目标为 Linux s390x、ppc64、ppc32、mips32 和 sparc64。除整数读写之外，需核对非对齐访问、Decimal、Int128/UInt128 字段顺序、RVA 初始化和 SIMD 元素编号。仅改 `IsLittleEndian` 或转换 `sizeof` 无法修复错误的字段类型。
+* `TargetProfile` 固定 OS、CPU、指令集、ABI、libc、架构码和最低系统版本。生成的 CMake 验证编译器、指针宽度、字节序、C long 和处理器宏。例如 Linux arm32 为 ARMv7 硬浮点，armv6 为软浮点，ppc64 和 ppc64le 分别采用 ELFv1 和 ELFv2。原生布局仍需实测结构体对齐、P/Invoke、回调、返回寄存器和系统调用。Windows 需区分 UTF-16、句柄和 Win32 调用约定，Linux 关注 glibc 和 time64，Android 关注 Bionic、JNI、SDK API 与 NDK。
+* [CoreLib 生成器](CoreLib/build.py) 从上游实际项目项编译。12 个目标缺少该版本 CoreCLR 私有异常上下文，剔除四个私有 VM 展开文件及相应的四个链接根。WindAOT 自己负责异常展开、对象头、GC 根、写屏障、固定、终结器、反射、内部调用和 ISA 分派。禁用 GC 或用默认值吞掉异常都不属于验收。`Marshal.Copy` 保留原版参数检查及 `Span.CopyTo` 的重叠语义。
+* Windows 覆盖 x86、x64、arm64。Linux 覆盖 x86、x64、arm32、arm64、armv6、ppc32、ppc64、ppc64le、s390x、riscv32、riscv64、mips32、mips32le、loongarch64、sparc64。没有公开 Architecture 枚举的六个 Linux RID 保留精确目标标识，枚举值为 -1。
+* Android 现代工程覆盖 armeabi-v7a、arm64-v8a、x86、x86_64 和显式 riscv64。r16b 的七 ABI 工程包含前四个和 armeabi、mips、mips64。合计八个。历史三项架构码依次为 100、101、102，RISC-V64 为 9。现代 RISC-V64 需要 API 35+。当前默认包的 Android x86、实验目标和 r16b 使用显式 Invariant 全球化。`--android-sdk` 捕获仍要求匹配的官方 CoreCLR 实现包和实际 SDK 原生绑定。
+
+### 证书链和 TLS
+
+`--crypto-backend` 对应 `WindAOTCryptoBackend`。显式选择目前限 Linux。`auto` 沿用平台和已审核的 PAL。`openssl` 使用真实 OpenSSL。`mbedtls` 与 `portable` 是同一选择。`disabled` 拒绝相关密码操作。CMake 后端必须与托管选择一致。切换时重新导出，使用新的构建目录。
+
+显式 OpenSSL 延迟加载可执行文件旁的 `libSystem.Security.Cryptography.Native.OpenSsl.so`。内置包按锁指定的微软 CoreCLR 原生文件部署，外部包按自己的 `native/` 文件部署，可从导出工程 `pal/` 复制到可执行文件旁。启动不要求加载该库。首次使用时核对文件摘要和系统 OpenSSL 的可用性。动态 PAL 缺失或不符会拒绝加密调用。此路径需要 Linux `/proc`。默认模式所用的静态 `.a` 是另一种链接契约，不能用动态库替代。
+
+[托管策略](../../src/WindAOT.IL/Targets/CryptoProvider.cs) 分开处理证书链和流式 TLS。只在已验证的框架模块上选择 PAL。真实 OpenSSL 保留上游 [GetVersionLookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Security.Cryptography/src/System/Security/Cryptography/X509Certificates/OpenSslX509ChainProcessor.cs#L1468-L1487) 的静态版本检查。独立后端在 `ChainPal.BuildChain` 与 `SslStream.ProcessAuthenticationAsync` 入口处分派，当前未接入时抛出 `PlatformNotSupportedException`。Mbed TLS 读取单证书或经 curl 使用 HTTPS 不代表能构建可信证书链或执行托管流式 TLS。不伪造 OpenSSL 版本，不默认接受策略错误。
+
+后续正式接入以[证书链契约](../../evaluation/PortableTLS/Chain/provider-chain-contract.md)、[原版对照](../../evaluation/PortableTLS/Chain/stock-bcl-contract.md)、[客户端](../../evaluation/PortableTLS/TLS/tls-contract.md)、[服务端](../../evaluation/PortableTLS/TLS/tls-server-contract.md)和[跨提供方互操作](../../evaluation/PortableTLS/TLS/tls-wire-contract.md)为测试输入。公共 C++11 实现只负责密码对象、所有权、链状态和 TLS 状态机。各 OS 单独适配安全随机源、证书库、时间与 I/O。Windows 需要用户、计算机和不信任库，Linux 需要系统及用户信任源，Android 需要按 API 和应用策略解析信任源。托管层保留主机名、有效期、用途、系统与自定义信任、吊销、策略标志、取消、ALPN 和关闭语义。不能实现的策略必须明确失败。只在真实正反例和跨提供方握手都通过后，才能为相应平台和 ABI 单独开放能力。
+
+## 维护与准入
+
+1. 新增目标时先登记 `TargetProfile`、CoreLib 的架构、位宽、端序、C long、NFloat、系统和编译宏，确定实际工具链、三元组、浮点 ABI、系统库和最低 API。没有上游枚举时使用精确的私有目标元数据。先拿最小应用检验原生 ABI，禁止借另一 RID 的 CoreLib 通过检查。
+2. 升级 .NET 时新建并审阅基线头，固定 runtime 与 VMR 提交、SDK、Roslyn、MSBuild、引用包、ILLink、生成器和 NuGet 作者证书。重新检查项目项、宏、资源、描述符和源码补丁，比较签名、P/Invoke、InternalCall、类布局及方法体变化。每个目标在两个独立路径构建，比较 DLL 摘要。有差异先查原因。新 major/minor 还需升级读取器、契约和工具目标框架，不能只改版本字符串。
+3. 对官方 nupkg 重新做签名、产品提交及资产审计。比较旧锁和候选锁。若库跨 CPU 出现差异，将该文件拆成目标层或从固定源码重编，不放宽比较规则。升级时可以先冻结在上一组已验基线。只有在官方包完整的 RID 上，才可显式改用同一锁的官方对照包。
+4. 在空缓存里移动包再验证。错误 RID、指针、大小端、C ABI、错误版本、缺件、重复属性、重算摘要后换错 CoreLib 或 ELF 都应失败。三平台复用同一应用 SHA，逐个验证 `--check` 的实际目标、零未解决缺口、零失败方法体和所有默认行为告警。用开关 ILDiet 的对照确认框架来源。
+5. 原生准入需要真正的链接、加载与执行。分别记录编译通过、模拟器执行、真机执行三个状态。检查指针、布局、GC 压力、异常展开、SIMD、反射、资源、互操作、网络和文件 I/O。密码与 TLS 要增加无后端、错误证书、错误主机名、过期、吊销及双向互操作等正反例。静态分析和 cross-link 不能单独授予这些能力。
+
+```powershell
+dotnet build tools/Bcl/Audit -c Release
+python -B tools/Bcl/pack.py audit --auditor tools/Bcl/Audit/bin/Release/net11.0/Audit.dll --packages $cache --packages artifacts/bcl/packages --cores $cores --out artifacts/candidate
+git diff --no-index -- src/WindAOT/Targets/net11.0.lock.json artifacts/candidate/candidate.lock.json
+dotnet build evaluation/BclAbi -c Release
+$app = "evaluation/BclAbi/bin/Release/net11.0/BclAbi.dll"
+dotnet run --project evaluation/RuntimePacks -c Release -- artifacts/bcl/source artifacts/bcl/official
+python -B evaluation/RuntimePacks/check.py --tool $tool --input $app --out artifacts/installed
+python -B evaluation/RuntimePacks/check.py --tool $tool --input $app --runtime-pack artifacts/bcl/source --out artifacts/matrix
+python -B evaluation/RuntimePacks/check.py --tool $tool --input $app --runtime-pack artifacts/bcl/official --no-ildiet --out artifacts/controls
+python -B evaluation/RuntimePacks/check.py --tool $tool --input $app --external-runtime-pack $mine --out artifacts/independent
+python -B evaluation/RuntimePacks/check_android.py --tool $tool --input $app --out artifacts/android
+python -B evaluation/RuntimePacks/check_external.py --tool $tool --producer $producer --input $app --source artifacts/bcl/source --official artifacts/bcl/official --out artifacts/external-check
+dotnet build evaluation/PortableTLS/Managed/PolicyProbe.csproj -c Release
+dotnet build evaluation/BclPalPolicy -c Release
+python -B evaluation/RuntimePacks/check_crypto.py --tool $tool --producer $producer --source artifacts/bcl/source --policy evaluation/PortableTLS/Managed/bin/Release/net11.0/PolicyProbe.dll --guard evaluation/BclPalPolicy/bin/Release/net11.0/BclPalPolicy.dll --out artifacts/provider-check
+```
+
+`check_external.py` 和 `check_crypto.py` 还接受 `--openssl-pal <linux-x64 动态 PAL 路径>`。Linux 上可用 `python3 -B evaluation/RuntimePacks/check_pal.py <linux-x64 导出目录>` 验证 CMake 选择。将 [BclAbi](../../evaluation/BclAbi/Program.cs) 和 [MarshalCopy](../../evaluation/MarshalCopy/Program.cs) 导出后与目标机器事实和原版 .NET 的结果逐项核对。[BclPalPolicy](../../evaluation/BclPalPolicy/Program.cs) 在 Mbed TLS 下接受一个有效的 DER 叶证书，要求真实托管调用拒绝尚未实现的链与流式握手，且握手输出为零字节。
+
+可用 [check_native.py](../../evaluation/RuntimePacks/check_native.py) 同时检查应用摘要、PE 或 ELF 机器类型、数据模型和实际执行结果。直接运行时省略 `--runner`。跨端运行时将模拟器命令放在最后。
+
+```sh
+python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/ppc64 --image artifacts/build/bin/BclAbi \
+  --input artifacts/input/BclAbi.dll --rid linux-ppc64 --out artifacts/native-ppc64.json \
+  --runner qemu-ppc64 -L /usr/powerpc64-linux-gnu
+```
+
+### 迁移顺序及工作量估计
+
+以下按一位熟悉编译器和原生 ABI 的开发者估计，不含采购硬件和等待外部平台的时间。
+
+| 步骤 | 范围 | 预计人日 |
+| --- | --- | ---: |
+| 迁移现有构建 | 先并行产出原包对照和统一包。为每个目标独立导出，接入锁文件和离线验收 | 2–4 |
+| 新增同一 OS 的常规 CPU | 已有上游源码分支、工具链及可复用的 WindAOT PAL | 2–5 |
+| 新增特殊 ABI | 独立验证指令集、端序、异常、GC、原生布局和系统适配 | 8–20 |
+| 更新 .NET 补丁 | 比较两套审计报告、重建、跑矩阵、复核 PAL | 2–5 |
+| 升级大版本 | 适配运行时私有布局、裁剪器、元数据和新内部调用 | 15–30 |
+| 后续正式接入链与 TLS | 先 Linux x64 托管链、双方握手、错误映射、I/O 和安全回归，再分别适配其他系统 | 首个平台 25–50，后续每个平台 8–20 |
+
+先让持续集成保存工具、锁、清单、目标和入参摘要，保留旧版本目录作为人工回退点。旧 Android 工程和 SDK 捕获单独迁移。待每个目标通过相应门槛后再移除历史适配。回退时整体切回上一套工具与包，不混合两次产物。

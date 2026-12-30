@@ -54,16 +54,16 @@ gradle -p sdk --max-workers=1 :library:assembleRelease
 
 ## 选用目标和工具链
 
-普通的 AnyCPU 应用默认用同一组 DLL 一次导出下列四个 ABI。带特定架构约束的 SDK 输入应选择对应架构。下列每个 ABI 都需要本机已安装的 .NET 11.0 实现包。
+普通 AnyCPU 应用可以一次导出四个 ABI。工具对每个目标重新选择 CoreLib，要求相同的应用输入、包来源和清单。当前[内置包](../tools/Bcl/README.md)的四 ABI 工程需要显式选择 `--invariant-globalization true`，因为 x86 暂无随附的匹配全球化 PAL。
 
-| ABI | RID | 首选包名 |
+| ABI | RID | 内置 CoreCLR 实现及可选原包 |
 | --- | --- | --- |
-| armeabi-v7a | android-arm | Microsoft.NETCore.App.Runtime.android-arm |
-| arm64-v8a | android-arm64 | Microsoft.NETCore.App.Runtime.android-arm64 |
-| x86 | android-x86 | Microsoft.NETCore.App.Runtime.Mono.android-x86 |
-| x86_64 | android-x64 | Microsoft.NETCore.App.Runtime.android-x64 |
+| armeabi-v7a | android-arm | 目标源码构建，也有微软原包 |
+| arm64-v8a | android-arm64 | 目标源码构建，也有微软原包 |
+| x86 | android-x86 | 目标源码构建，默认无需 Mono |
+| x86_64 | android-x64 | 目标源码构建，也有微软原包 |
 
-转换器在 .NET packs 及 NuGet 包目录中查找稳定的 11.0 补丁版本。对支持 CoreCLR 的目标，未找到时再查找同一 RID 的 Mono 实现包。单 ABI 导出可用 `--runtime-pack` 指定包含 `runtimes/` 的版本目录。目标程序集、原生库与清单须来自同一套安装。具体选择记录在 `windaot.json` 的 `targets` 中。
+多 ABI 使用工具旁的 `packs/`、`--runtime-pack` 指定的锁定集合，或 `--external-runtime-pack` 指定的外部集合。原始微软目录仅适合单个对应目标。转换器不会自动选其他补丁、Mono 或宿主框架。旧 Mono 集合仅保留显式兼容入口。`windaot.json` 在 `targets` 中记录每个 ABI 的来源、版本和摘要。
 
 导出后按工程的 `BUILD.md` 安装对应 SDK、NDK、Gradle 和 JDK。默认使用 Gradle 9.3.1、Android Gradle 插件 9.1.1、SDK 36、NDK 27.3.13750724。三个版本参数各有不同用途。
 
@@ -76,10 +76,7 @@ gradle -p sdk --max-workers=1 :library:assembleRelease
 ## 可选的 riscv64 实验目标
 
 此目标仅在主线显式选择。[Android RISC-V 项目](https://github.com/google/android-riscv64)
-仍将 NDK 支持列为暂定方案。此目标使用独立的
-[`riscv64/framework` 实现包](../evaluation/AndroidHistorical/Pack/README.md#experimental-risc-v)
-和 Invariant 全球化。使用普通 `net11.0` 程序集。当前没有对应的微软 Android SDK
-捕获 RID。NDK r16b 不支持此目标。
+仍将 NDK 支持列为暂定方案。新工程在统一包中选择 `windaot-experimental-android-riscv64`，使用 Invariant 全球化和普通 `net11.0` 程序集。当前没有对应的微软 Android SDK 捕获 RID。NDK r16b 不支持此目标。下例的 `$packs` 为包含此目标的锁定目录。
 
 ```powershell
 & $tool $app --android-project $out --abi riscv64 --min-os 35 `
@@ -105,22 +102,12 @@ Activity 捕获或可选窗口宿主。
 
 | ABI | 最低可选原生 API | .NET 11 托管实现 |
 | --- | ---: | --- |
-| armeabi-v7a、x86 | 16 | 对应 RID 的微软 Android Mono 包 |
-| arm64-v8a、x86_64 | 21 | 对应 RID 的微软 Android Mono 包 |
-| armeabi、mips | 16 | 按目标从微软源码构建的实验性 Mono CoreLib 和已验证的公共 IL |
-| mips64 | 21 | MIPS64r6 N64、NaN2008 的实验性实现 |
+| armeabi-v7a、x86 | 16 | 对应的 CoreCLR 源码构建 |
+| arm64-v8a、x86_64 | 21 | 对应的 CoreCLR 源码构建 |
+| armeabi、mips | 16 | 实验性 ARMv5 和 MIPS32，分别构建 CoreLib |
+| mips64 | 21 | 实验性 MIPS64r6 N64、NaN2008 |
 
-先按 [CoreLib](../evaluation/AndroidHistorical/CoreLib/README.md) 和
-[框架目录](../evaluation/AndroidHistorical/Pack/README.md) 的说明构建历史 ABI 的输入。
-这三个 ABI 使用 WindAOT 私有标识。每个目录有自己的 CoreLib 和 178 份公共程序集。
-四种常规 ABI 直接从已安装的实现包中读取 IL。旧版构建使用面向所选 API 编译的
-WindAOT PAL，避免把现代 Android 的原生库带到旧系统。项目不依赖安装在设备上的 Mono。
-
-以下命令使用同一份普通 `net11.0` 输入导出一个七 ABI 工程。
-`$packs` 指向上一步生成的集合根目录，其中包含 `armeabi/framework`、
-`mips/framework` 和 `mips64/framework`。只选常规 ABI 时去掉
-`--runtime-pack`。使用 MSBuild 时设置 `WindAOTNdkVersion`、`WindAOTAbi`、
-`WindAOTMinOS`、`WindAOTRuntimePack` 和 `InvariantGlobalization`。
+`$packs` 指向[统一的锁定包](../tools/Bcl/README.md)，同时包含常规和历史 ABI。旧系统使用针对所选 API 编译的 WindAOT PAL。即使包内还有现代 Android 的原生库，也不会把它们带入 r16b 工程。使用 MSBuild 时设置 `WindAOTNdkVersion`、`WindAOTAbi`、`WindAOTMinOS`、`WindAOTRuntimePack` 和 `InvariantGlobalization`。
 
 ```powershell
 & $tool $app --android-project $out --ndk-version 16.1.4479499 `

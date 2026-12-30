@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -7,36 +6,9 @@ namespace WindAOT;
 
 // A target pack is one versioned installation. Never complete a partial pack
 // with the compiler's own framework, a desktop RID, or a second installation.
-internal sealed partial class AndroidRuntimePack
+internal sealed partial class RuntimePack
 {
-    private const string Package = "Microsoft.NETCore.App.Runtime.";
-    private const string CoreLib = "System.Private.CoreLib.dll";
-    private readonly Dictionary<string, string> _hashes = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, string> _assemblies = new(StringComparer.OrdinalIgnoreCase);
-    private readonly string[] _native;
-
-    internal string Root { get; }
-    internal string Rid { get; }
-    internal string Version { get; }
-    internal string Flavor { get; }
-    internal string CoreLibPath => _assemblies["System.Private.CoreLib"];
-    internal string FrameworkDirectory { get; }
-    internal IReadOnlyDictionary<string, string> Assemblies => _assemblies;
-    internal IReadOnlyList<string> NativeLibraries => _native;
-    internal string GlobalizationLibrary { get; }
-    internal string GlobalizationHash => _hashes[GlobalizationLibrary];
-
-    internal IEnumerable<string> NativeNotices()
-    {
-        foreach (string name in new[] { "LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT" })
-        {
-            string path = Path.Combine(Root, name);
-            CheckPath(path);
-            yield return path;
-        }
-    }
-
-    internal static AndroidRuntimePack Resolve(string rid, int minApi, string? explicitPack, string? sdkVersion = null,
+    internal static RuntimePack Resolve(string rid, int minApi, string? explicitPack, string? sdkVersion = null,
         bool managedOnly = false)
     {
         var arch = rid switch
@@ -50,32 +22,15 @@ internal sealed partial class AndroidRuntimePack
         if (minApi <= 0) throw new ArgumentOutOfRangeException(nameof(minApi));
         if (managedOnly && sdkVersion != null)
             throw new ArgumentException("The Android SDK capture requires a complete runtime pack.");
-        string? flavor = managedOnly ? "Mono" : null;
-        if (explicitPack is null)
-        {
-            // .NET 11 ships Android CoreCLR for Arm, Arm64 and x64, but not x86.
-            if (!managedOnly && arch != Architecture.X86)
-            {
-                explicitPack = Find(Package + rid, sdkVersion);
-                flavor = "CoreCLR";
-            }
-            if (explicitPack is null && sdkVersion != null)
-                throw new DirectoryNotFoundException($"The SDK capture needs {Package}{rid} {sdkVersion} (CoreCLR). " +
-                    "Install the matching pack or specify its version directory with --runtime-pack.");
-            if (explicitPack is null)
-            {
-                explicitPack = Find(Package + "Mono." + rid);
-                flavor = "Mono";
-            }
-            if (explicitPack is null)
-                throw new DirectoryNotFoundException($"No .NET 11 implementation pack for {rid}. " +
-                    "Specify the version directory containing runtimes/ or install the matching Android runtime pack.");
-        }
+        if (sdkVersion != null && sdkVersion != RuntimeBaseline.Version)
+            throw new InvalidDataException($"SDK capture requests {sdkVersion}, expected {RuntimeBaseline.Version}.");
+        string? flavor = sdkVersion != null || explicitPack == null ? "CoreCLR" : null;
+        explicitPack ??= RuntimeBaseline.HasOfficial(rid) ? Find(Package + rid) ?? throw Missing(rid) : throw Missing(rid);
         if (string.IsNullOrWhiteSpace(explicitPack)) throw new ArgumentException("Empty Android pack directory.");
         string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(explicitPack));
         try
         {
-            return new AndroidRuntimePack(root, rid, arch, minApi, flavor, managedOnly);
+            return new RuntimePack(root, rid, arch, minApi, flavor, managedOnly);
         }
         catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException
             or IOException or BadImageFormatException or InvalidDataException or OverflowException)
@@ -84,56 +39,18 @@ internal sealed partial class AndroidRuntimePack
         }
     }
 
-    private static string? Find(string name, string? exactVersion = null)
-    {
-        string? bestPath = null;
-        System.Version? bestVersion = null;
-        void Search(string? parent, string suffix)
-        {
-            if (string.IsNullOrEmpty(parent)) return;
-            string path = Path.Combine(parent, suffix);
-            if (!Directory.Exists(path)) return;
-            foreach (string dir in Directory.GetDirectories(path))
-            {
-                string leaf = Path.GetFileName(dir);
-                if (exactVersion != null && exactVersion != leaf) continue;
-                if (System.Version.TryParse(leaf, out var v) && v.Major == 11 && v.Minor == 0 &&
-                    v.Build >= 0 && v.Revision < 0 && v.ToString() == leaf && (bestVersion is null || v > bestVersion))
-                {
-                    bestPath = dir;
-                    bestVersion = v;
-                }
-            }
-        }
-        string pack = Path.Combine("packs", name);
-        Search(Environment.GetEnvironmentVariable("DOTNET_ROOT"), pack);
-        string? home = Environment.GetEnvironmentVariable(OperatingSystem.IsWindows() ? "USERPROFILE" : "HOME");
-        Search(home, Path.Combine(".dotnet", pack));
-        if (OperatingSystem.IsWindows())
-            Search(Environment.GetEnvironmentVariable("ProgramFiles"), Path.Combine("dotnet", pack));
-        else
-        {
-            Search("/usr/share/dotnet", pack);
-            Search("/usr/local/share/dotnet", pack);
-        }
-        string? nuget = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
-        if (string.IsNullOrEmpty(nuget)) Search(home, Path.Combine(".nuget", "packages", name.ToLowerInvariant()));
-        else Search(nuget, name.ToLowerInvariant());
-        return bestPath;
-    }
-
-    private AndroidRuntimePack(string root, string rid, Architecture arch, int minApi, string? expectedFlavor, bool managedOnly)
+    private RuntimePack(string root, string rid, Architecture arch, int minApi, string? expectedFlavor, bool managedOnly)
     {
         Root = root;
         Rid = rid;
         string target = ".NETCoreApp,Version=v11.0/" + rid;
         string runtime = Path.Combine(root, "runtimes", rid);
         string native = Path.Combine(runtime, "native");
-        FrameworkDirectory = Path.Combine(runtime, "lib", "net11.0");
+        FrameworkDirectory = Path.Combine(runtime, "lib", RuntimeBaseline.Tfm);
         string versions = Encoding.UTF8.GetString(Capture(Path.Combine(root, "Microsoft.NETCore.App.versions.txt")));
         var lines = versions.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-        if (lines.Length != 2 || !lines[1].StartsWith("11.0.", StringComparison.Ordinal))
-            throw new InvalidDataException("Expected a .NET 11.0 runtime pack version.");
+        if (lines.Length != 2 || lines[1] != RuntimeBaseline.Version || lines[0].TrimStart('\ufeff') != RuntimeBaseline.VmrCommit)
+            throw new InvalidDataException($"Expected runtime pack version {RuntimeBaseline.Version} and matching VMR revision.");
         Version = lines[1];
         string leaf = Path.GetFileName(root);
         if (leaf.Length > 0 && char.IsAsciiDigit(leaf[0]) && leaf != Version)
@@ -182,6 +99,10 @@ internal sealed partial class AndroidRuntimePack
             || File.Exists(Path.Combine(Flavor == "Mono" ? FrameworkDirectory : native, CoreLib)))
             throw new InvalidDataException("The managed files do not match the Android runtime catalogue.");
 
+        if (Flavor == "CoreCLR")
+            RequireDigest(ManagedSha256, RuntimeBaseline.Package(rid).GetProperty("managed"), rid);
+        else if (ManagedSha256 != LegacyInventory(rid))
+            throw new InvalidDataException($"Unexpected managed assembly inventory for legacy {rid}.");
         if (managedOnly)
         {
             // The r16b path builds its own Bionic PAL. No modern native
@@ -198,38 +119,11 @@ internal sealed partial class AndroidRuntimePack
             if (!assets.GetProperty("native").TryGetProperty(name, out var entry) || entry.ValueKind != JsonValueKind.Object)
                 throw new InvalidDataException($"Missing Android PAL entry '{name}' in {deps}.");
             AndroidPackPal.Check(Capture(file), name, arch, minApi);
+            if (arch != Architecture.X86)
+                RequireDigest(_hashes[file], RuntimeBaseline.Package(rid).GetProperty("native").GetProperty(name), name);
+            else if (_hashes[file] != LegacyX86Pal(name))
+                throw new InvalidDataException($"Unexpected legacy Android x86 native library {name}.");
         }
     }
 
-    // All file names are fixed or single validated catalogue components.
-    // Refuse symlinks inside the pack, including links on a directory segment.
-    private void CheckPath(string path)
-    {
-        for (string? current = path; current is not null; current = Path.GetDirectoryName(current))
-        {
-            if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException($"Android pack contains a symbolic link: {current}");
-            if (current == Root) return;
-        }
-        throw new InvalidDataException($"Android pack path escaped its root: {path}");
-    }
-
-    private byte[] Capture(string path)
-    {
-        CheckPath(path);
-        byte[] bytes = File.ReadAllBytes(path);
-        _hashes.Add(path, Convert.ToHexString(SHA256.HashData(bytes)));
-        return bytes;
-    }
-
-    internal void Verify()
-    {
-        foreach (var pair in _hashes)
-        {
-            CheckPath(pair.Key);
-            using var stream = File.OpenRead(pair.Key);
-            if (Convert.ToHexString(SHA256.HashData(stream)) != pair.Value)
-                throw new IOException($"Android pack changed during conversion: {pair.Key}");
-        }
-    }
 }

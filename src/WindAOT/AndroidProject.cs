@@ -33,7 +33,7 @@ internal sealed class AndroidProject
     internal int CompileSdk => _compile;
 
     internal AndroidProject(string? architecture, string? abi, string? minimum,
-        string? compile, string? target, string? id, string? ndk, bool explicitPack)
+        string? compile, string? target, string? id, string? ndk, string? pack)
     {
         string[] abis = abi != null ? abi.Split(',') : architecture != null
             ? [TargetProfile.Resolve("android", architecture, null, minimum).Abi]
@@ -46,10 +46,10 @@ internal sealed class AndroidProject
             ValidateToolchain(profile, Legacy);
         if (Profiles.Any(p => p.AndroidApi != Profiles[0].AndroidApi))
             throw new ArgumentException("Specify a common --min-os of 35 or later when combining riscv64 with other Android ABIs.");
-        if (explicitPack && abis.Length != 1 && !UsesPrivatePacks)
-            throw new ArgumentException("--runtime-pack needs a single Android ABI. Use installed packs for multi-ABI projects.");
-        if (UsesPrivatePacks && !explicitPack)
-            throw new ArgumentException("Use --runtime-pack with the private Android pack collection containing <abi>/framework.");
+        if (pack != null && abis.Length != 1 && !RuntimePack.IsBundle(pack) && !(UsesPrivatePacks && Profiles.All(p => p.UsesPrivateAndroidPack)))
+            throw new ArgumentException("A raw --runtime-pack needs a single Android ABI. Use a multi-target runtime bundle.");
+        if (UsesPrivatePacks && pack == null)
+            throw new ArgumentException("Select a runtime bundle containing each requested experimental Android ABI.");
 
         _compile = compile == null ? DefaultSdk : Sdk(compile);
         _target = target == null ? Math.Min(_compile, DefaultSdk) : Sdk(target);
@@ -82,6 +82,11 @@ internal sealed class AndroidProject
         var inputs = jobs.Select(Inputs.Resolve).ToArray();
         foreach (var input in inputs.Skip(1))
         {
+            var first = inputs[0].Framework;
+            var next = input.Framework;
+            if (next.Origin != first.Origin || next.Flavor != first.Flavor || next.BaseVersion != first.BaseVersion ||
+                next.ExternalSource != first.ExternalSource || next.ManifestSha256 != first.ManifestSha256)
+                throw new InvalidDataException("Android ABIs must use the same framework source, version and manifest.");
             if (input.Main.Sha256 != inputs[0].Main.Sha256 ||
                 !input.Libraries.Select(x => x.Sha256).SequenceEqual(inputs[0].Libraries.Select(x => x.Sha256)))
                 throw new InvalidDataException("Android ABIs resolved different managed application inputs.");
@@ -192,8 +197,8 @@ internal sealed class AndroidProject
         string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
         using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         files.AddRuntime(runtime, options.InvariantGlobalization, assets);
-        if (!options.InvariantGlobalization || Legacy || UsesPrivatePacks)
-            files.AddPackNotices(inputs.Select(input => input.Framework!), assets);
+        if (!options.InvariantGlobalization || Legacy || UsesPrivatePacks || inputs[0].Framework.Bundled)
+            files.AddPackNotices(inputs.Select(input => input.Framework), assets);
         foreach (string entry in options.Content)
             files.Add(entry, assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));
         files.Add(stage, "");
@@ -260,8 +265,11 @@ internal sealed class AndroidProject
                 json.WriteStartObject();
                 ReportJson.Target(json, Profiles[i]);
                 json.WriteString("manifest", $"native/{Profiles[i].Abi}/windaot.json");
-                json.WriteString("framework", inputs[i].Framework!.Version);
-                json.WriteString("flavor", inputs[i].Framework!.Flavor);
+                json.WriteString("framework", inputs[i].Framework.Version);
+                json.WriteString("flavor", inputs[i].Framework.Flavor);
+                json.WriteString("origin", inputs[i].Framework.Origin);
+                json.WriteString("managedSha256", inputs[i].Framework.ManagedSha256);
+                json.WriteString("coreLibSha256", inputs[i].Framework.CoreLibSha256);
                 json.WriteEndObject();
             }
             json.WriteEndArray();

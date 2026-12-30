@@ -2475,6 +2475,7 @@ internal sealed partial class CppEmitter
     /// replacing mouths it tries before the plain IL compile.</summary>
     private bool HasReplacedBody(ClassInfo cls, MethodInfo m) =>
         m.Rva == 0 || m.IsSynthetic
+        || _c.UnavailableCryptoOperation(m) is not null
         || _c.ReplacesHttpBody(m)
         || CoreIntrinsics.BrEnumStaticFormat.Matches(m)
         || CoreIntrinsics.BrEnumInstanceFormat.Matches(m)
@@ -2972,6 +2973,16 @@ internal sealed partial class CppEmitter
                         }
                         try
                         {
+                            if (_c.UnavailableCryptoOperation(m) is { } operation)
+                            {
+                                if (emitBody is not null || diagnostics is not null)
+                                {
+                                    string body = new MethodCompiler(_c, m, literals, _backend).CompileUnavailableCrypto(operation);
+                                    emitBody?.Invoke(m, body);
+                                }
+                                compiledMethods.Add(m);
+                                continue;
+                            }
                             // A System.Net.Http method whose body dn2cpp replaces (the transport overrides,
                             // the ClientCertificateOptions accessors — the BodyReplace row CoreIntrinsics.
                             // BrHttpShim, whose other asker is Compilation.Reach): emit the synthesized body
@@ -9382,7 +9393,7 @@ internal sealed partial class CppEmitter
         sb.AppendLine();
     }
 
-    // Choose at native-build time; a single IL export can exercise each provider.
+    // WindAOT pins this choice to the managed provider in the exported project.
     // Direct symbols appear only in the appropriate preprocessor branch. The
     // optional PAL is not an ELF DT_NEEDED dependency.
     private static string EmitCryptoProviderImport(PInvokeInfo pinv, string alias, string ret, string[] parameters)

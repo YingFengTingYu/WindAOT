@@ -8,7 +8,7 @@ internal static class AndroidPackPal
 {
     // Read the ELF program headers. The loader does not need section names or
     // debug sections, which may have been stripped from a runtime pack.
-    internal static void Check(byte[] bytes, string name, Architecture arch, int minApi)
+    internal static void Check(byte[] bytes, string name, Architecture arch, int? minApi)
     {
         bool wide = arch is Architecture.Arm64 or Architecture.X64;
         int machine = arch switch

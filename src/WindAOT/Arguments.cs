@@ -6,6 +6,7 @@ namespace WindAOT;
 internal sealed class Arguments
 {
     internal GlobalizationSettings Globalization { get; private set; }
+    internal FrameworkRequest? RequestedFramework { get; private set; }
     internal bool InvariantGlobalization => Globalization.Invariant;
     internal bool PredefinedCulturesOnly => Globalization.PredefinedOnly;
     internal string InvariantGlobalizationSource => Globalization.InvariantSource;
@@ -22,11 +23,12 @@ internal sealed class Arguments
     internal bool CompactConsole { get; private set; }
     internal bool CompactTypeof { get; private set; }
     private bool PortableHttp { get; set; }
-    internal string CryptoBackend { get; private set; } = "AUTO";
+    internal CryptoProvider Crypto { get; private set; }
+    internal string CryptoBackend => Crypto.NativeBackend();
 
     // The desktop BCL depends on the target's TLS and socket PALs. Keep
     // portable Linux exports usable without a matching NativeAOT pack.
-    internal bool FrameworkHttp => !PortableHttp && CryptoBackend is not ("PORTABLE" or "DISABLED") &&
+    internal bool FrameworkHttp => !PortableHttp && Crypto is not (CryptoProvider.MbedTls or CryptoProvider.Disabled) &&
         (Profile.System == TargetSystem.Windows ||
          Profile.System == TargetSystem.Linux && Profile.Cpu is TargetCpu.Auto or TargetCpu.X64 or TargetCpu.Arm64);
     internal Dn2Cpp.ReflectionTrimLevel ReflectionPolicy { get; private set; } = Dn2Cpp.ReflectionTrimLevel.Aggressive;
@@ -34,6 +36,7 @@ internal sealed class Arguments
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
     internal string? RuntimePack { get; private set; }
+    internal bool ExternalRuntimePack { get; private set; }
     internal bool LegacyAndroid { get; private set; }
     internal AndroidProject? Android { get; private set; }
     internal AndroidActivityInput? Activity { get; private set; }
@@ -61,14 +64,15 @@ internal sealed class Arguments
         windaot --android-sdk <NativeAOT SDK capture> --android-project <new directory>
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
-        --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
+        --target <architecture>           x64 (desktop default and auto), x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
                                          Experimental Linux targets include armv6, riscv32, riscv64, ppc32,
                                          mips32, mips32le, s390x, loongarch64 and sparc64.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
-                                         Experimental riscv64 uses an explicit private pack, invariant mode and API 35+.
+                                         Experimental riscv64 needs a matching pack, invariant mode and API 35+.
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24, riscv64 35).
-        --runtime-pack <directory>        Android .NET 11 pack or private implementation pack collection.
+        --runtime-pack <directory>        Locked Windows, Linux or Android runtime pack or multi-target bundle.
+        --external-runtime-pack <dir>     Explicitly trust an independent windaot-external-v1 pack and its manifest.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
         --android-sdk <directory>         Experimental .NET Android SDK project, one captured ABI. Also accepts --check.
         --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
@@ -88,7 +92,7 @@ internal sealed class Arguments
         --compact-typeof                  Allow packed reflection metadata for static typeof sites.
         --compact-console                 Use the smaller UTF-8 console on Windows (fewer overloads).
         --portable-http                   Use the bundled HTTP transport without managed stream callbacks.
-        --crypto-backend <mode>           Linux experimental: auto, openssl, portable, disabled.
+        --crypto-backend <mode>           Linux experimental: auto, openssl, portable (mbedtls), disabled.
 
         --no-ildiet                       Skip the optional IL pre-trim pass.
         --closure                         Trace reachability and identities in the report or generated/closure.
@@ -99,7 +103,7 @@ internal sealed class Arguments
         Each globalization switch overrides the adjacent <app>.runtimeconfig.json setting.
         Invariant defaults to false. PredefinedCulturesOnly defaults to the effective Invariant value.
         References beside the input are resolved from its assembly dependencies.
-        Desktop exports use the host OS family. Android exports require a matching target pack.
+        Desktop auto selects x64. Select an explicit CPU for other ABIs. Each target needs matching IL.
         The native project requires CMake and a C++ toolchain. No .NET runtime is shipped.
         """;
 
@@ -107,10 +111,6 @@ internal sealed class Arguments
     {
         var job = (Arguments)MemberwiseClone();
         job.Profile = profile;
-        // Mixed exports use one collection for the private ABIs.
-        // The other targets resolve their own installed Microsoft packs.
-        if (Android?.UsesPrivatePacks == true && !profile.UsesPrivateAndroidPack)
-            job.RuntimePack = null;
         job.MemberDestination = Path.Combine(Output!, "native", profile.Abi);
         job.Output = Path.Combine(stage, "native", profile.Abi);
         return job;
@@ -145,9 +145,7 @@ internal sealed class Arguments
                 case "--crypto-backend":
                     if (cryptoSpecified) throw new ArgumentException("Duplicate --crypto-backend.");
                     cryptoSpecified = true;
-                    result.CryptoBackend = Next().ToUpperInvariant();
-                    if (result.CryptoBackend is not ("AUTO" or "OPENSSL" or "PORTABLE" or "DISABLED"))
-                        throw new ArgumentException("Use --crypto-backend auto, openssl, portable or disabled.");
+                    result.Crypto = CryptoPolicy.Parse(Next());
                     break;
                 case "--feature":
                     string name = Next();
@@ -197,7 +195,12 @@ internal sealed class Arguments
                     result.AndroidPermissions.Add(permission);
                     break;
                 case "--min-os" when minimum == null: minimum = Next(); break;
-                case "--runtime-pack" when result.RuntimePack == null: result.RuntimePack = Path.GetFullPath(Next()); break;
+                case "--runtime-pack" or "--external-runtime-pack":
+                    if (result.RuntimePack != null)
+                        throw new ArgumentException("Select exactly one --runtime-pack or --external-runtime-pack.");
+                    result.ExternalRuntimePack = flag == "--external-runtime-pack";
+                    result.RuntimePack = Path.GetFullPath(Next());
+                    break;
                 case "--cpp-standard":
                     if (Next() != "11") throw new ArgumentException("Only C++11 is supported.");
                     break;
@@ -312,13 +315,14 @@ internal sealed class Arguments
         result.LegacyAndroid = ndk == AndroidProject.LegacyRevision;
         if (result.LegacyAndroid && (result.Sdk != null || result.Activity != null || result.AndroidWindow))
             throw new NotSupportedException("Android NDK r16b currently supports the console and external library hosts.");
+        result.RuntimePack ??= WindAOT.RuntimePack.Installed;
         if (android)
         {
             if (platform is not (null or "android"))
                 throw new ArgumentException("--android-project requires an Android target.");
             // A library does not impose a targetSdk on its consuming application.
             result.Android = new AndroidProject(architecture, abi, minimum, compile,
-                result.AndroidLibrary == null || result.Sdk != null ? target : compile, id, ndk, result.RuntimePack != null);
+                result.AndroidLibrary == null || result.Sdk != null ? target : compile, id, ndk, result.RuntimePack);
             result.Profile = result.Android.Profiles[0];
         }
         else
@@ -327,7 +331,10 @@ internal sealed class Arguments
                 throw new ArgumentException("--android-argument requires --android-project.");
             if (compile != null || target != null || id != null || (ndk != null && !result.LegacyAndroid))
                 throw new ArgumentException("--compile-sdk, --target-sdk, --application-id and modern --ndk-version require --android-project.");
-            result.Profile = TargetProfile.Resolve(platform ?? host, architecture, abi, minimum);
+            string os = platform ?? host;
+            // A single concrete framework cannot be reused by arbitrary CMake toolchains.
+            if (os != "android" && architecture is null or "auto") architecture = "x64";
+            result.Profile = TargetProfile.Resolve(os, architecture, abi, minimum);
             AndroidProject.ValidateToolchain(result.Profile, result.LegacyAndroid);
         }
         if (result.AndroidWindow)
@@ -349,10 +356,6 @@ internal sealed class Arguments
             if (target != null && int.Parse(target, CultureInfo.InvariantCulture) < app.TargetSdk)
                 throw new ArgumentException($"The SDK Activity targets API {app.TargetSdk}. Do not lower targetSdk.");
         }
-        if (result.Profile.System != TargetSystem.Android && result.RuntimePack != null)
-            throw new ArgumentException("--runtime-pack selects an Android implementation pack.");
-        if (result.Profile.System != TargetSystem.Android && result.Platform != host)
-            throw new ArgumentException("The target OS must match the .NET framework on the conversion host.");
         if (result.Archive && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--windows-project requires a Windows target.");
         if (result.CompactConsole && result.Platform != "windows")
@@ -365,7 +368,8 @@ internal sealed class Arguments
             throw new ArgumentException("--check --closure requires --report.");
         if (!result.Check && result.Output == null)
             result.Output = Path.GetFullPath(Path.Combine("generated", Path.GetFileNameWithoutExtension(result.Input)));
-        result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined);
+        result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined, out var requested);
+        result.RequestedFramework = requested;
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");

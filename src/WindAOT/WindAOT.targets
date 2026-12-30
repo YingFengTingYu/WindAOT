@@ -2,6 +2,7 @@
   <!-- Add one unambiguous implementation directory to assembly lookup. Never
        pass targeting-pack reference assemblies or entire frameworks as roots. -->
   <Target Name="_WindAOTResolveFramework" Condition="'$(MSBuildRuntimeType)' == 'Core' and '$(TargetFramework)' == 'net11.0'
+          and '$(WindAOTRuntimePack)' == '' and '$(WindAOTExternalRuntimePack)' == ''
           and '$(WindAOTAndroidProject)' == '' and ('$(WindAOTPlatform)' == ''
                or ('$(WindAOTPlatform)' == 'windows' and $([MSBuild]::IsOSPlatform('Windows')))
                or ('$(WindAOTPlatform)' == 'linux' and $([MSBuild]::IsOSPlatform('Linux'))))
@@ -9,7 +10,7 @@
           and ('$(PlatformTarget)' == '' or '$(PlatformTarget)' == 'AnyCPU' or '$(PlatformTarget)' == 'x64') and '$(Prefer32Bit)' != 'true'">
     <PropertyGroup>
       <_WindAOTHostRid>$([System.Runtime.InteropServices.RuntimeInformation]::RuntimeIdentifier)</_WindAOTHostRid>
-      <_WindAOTHostVersion>$([System.Environment]::Version)</_WindAOTHostVersion>
+      <_WindAOTHostVersion>11.0.1</_WindAOTHostVersion>
     </PropertyGroup>
     <ItemGroup Condition="('$(_WindAOTHostRid)' == 'linux-x64' or '$(_WindAOTHostRid)' == 'win-x64')
                          and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == '$(_WindAOTHostRid)')
@@ -57,8 +58,10 @@
          combinations, version ranges and pack compatibility. -->
     <Error Condition="'$(_WindAOTPlatform)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTPlatform)', '\A(windows|linux|android)\z'))"
            Text="Set WindAOTPlatform to windows, linux or android." />
-    <Error Condition="'$(WindAOTCryptoBackend)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTCryptoBackend)', '\A(?i:auto|openssl|portable|disabled)\z'))"
-           Text="Set WindAOTCryptoBackend to auto, openssl, portable or disabled." />
+    <Error Condition="'$(WindAOTRuntimePack)' != '' and '$(WindAOTExternalRuntimePack)' != ''"
+           Text="Choose either WindAOTRuntimePack or WindAOTExternalRuntimePack." />
+    <Error Condition="'$(WindAOTCryptoBackend)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTCryptoBackend)', '\A(?i:auto|openssl|portable|mbedtls|disabled)\z'))"
+           Text="Set WindAOTCryptoBackend to auto, openssl, portable (mbedtls) or disabled." />
     <Error Condition="'$(WindAOTTarget)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTTarget)', '\A(auto|x64|x86|arm64|arm32|ppc64|ppc64le|armv6|riscv32|riscv64|ppc32|mips32|mips32le|s390x|loongarch64|sparc64)\z'))"
            Text="Set WindAOTTarget to auto, x64, x86, arm64, arm32, ppc64, ppc64le, armv6, riscv32, riscv64, ppc32, mips32, mips32le, s390x, loongarch64 or sparc64." />
     <Error Condition="'$(_WindAOTMinOS)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTMinOS)', '\A[0-9]+([.][0-9]+)?\z'))"
@@ -76,8 +79,8 @@
            Text="Use android.permission.NAME for each WindAOTAndroidPermission with uppercase ASCII letters, digits or underscores (255 characters maximum)." />
     <Error Condition="'@(WindAOTAndroidPermission->Count())' != '@(WindAOTAndroidPermission->Distinct()->Count())'"
            Text="Each WindAOTAndroidPermission must be unique." />
-    <Error Condition="'$(_WindAOTPlatform)' != 'android' and ('$(WindAOTAndroidProject)' != '' or '$(WindAOTAbi)' != '' or '$(WindAOTRuntimePack)' != '')"
-           Text="WindAOTAndroidProject, WindAOTAbi and WindAOTRuntimePack require Android." />
+    <Error Condition="'$(_WindAOTPlatform)' != 'android' and ('$(WindAOTAndroidProject)' != '' or '$(WindAOTAbi)' != '')"
+           Text="WindAOTAndroidProject and WindAOTAbi require Android." />
     <Error Condition="'$(WindAOTAbi)' != '' and !$([System.Text.RegularExpressions.Regex]::IsMatch('$(WindAOTAbi)', '\A(armeabi-v7a|arm64-v8a|x86|x86_64|armeabi|mips|mips64|riscv64)(,(armeabi-v7a|arm64-v8a|x86|x86_64|armeabi|mips|mips64|riscv64))*\z'))"
            Text="Use armeabi-v7a, arm64-v8a, x86 or x86_64 for WindAOTAbi. Experimental riscv64 requires API 35 or later. NDK r16b also accepts armeabi, mips and mips64. A Gradle project accepts a comma-separated list." />
     <Error Condition="'$(WindAOTAndroidProject)' == '' and ('$(WindAOTCompileSdk)' != '' or '$(WindAOTTargetSdk)' != '' or '$(WindAOTApplicationId)' != '' or ('$(WindAOTNdkVersion)' != '' and '$(WindAOTNdkVersion)' != '16.1.4479499'))"
@@ -110,6 +113,9 @@
       <_WindAOTDestination Condition="'$(WindAOTAndroidProject)' != ''">$(WindAOTAndroidProject)</_WindAOTDestination>
       <_WindAOTDestination Condition="HasTrailingSlash('$(_WindAOTDestination)')">$(_WindAOTDestination).</_WindAOTDestination>
       <_WindAOTPack>$(WindAOTRuntimePack)</_WindAOTPack>
+      <_WindAOTPackFlag>--runtime-pack</_WindAOTPackFlag>
+      <_WindAOTPack Condition="'$(WindAOTExternalRuntimePack)' != ''">$(WindAOTExternalRuntimePack)</_WindAOTPack>
+      <_WindAOTPackFlag Condition="'$(WindAOTExternalRuntimePack)' != ''">--external-runtime-pack</_WindAOTPackFlag>
       <_WindAOTPack Condition="HasTrailingSlash('$(_WindAOTPack)')">$(_WindAOTPack).</_WindAOTPack>
       <_WindAOTOptions Condition="'$(_WindAOTPlatform)' != ''">--platform $(_WindAOTPlatform)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(InvariantGlobalization)' != ''">$(_WindAOTOptions) --invariant-globalization $(InvariantGlobalization)</_WindAOTOptions>
@@ -124,8 +130,8 @@
       <_WindAOTOptions Condition="'$(WindAOTNdkVersion)' != ''">$(_WindAOTOptions) --ndk-version $(WindAOTNdkVersion)</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(WindAOTAndroidWindow)' == 'true'">$(_WindAOTOptions) --android-window</_WindAOTOptions>
       <_WindAOTOptions Condition="'@(WindAOTAndroidPermission)' != ''">$(_WindAOTOptions) @(WindAOTAndroidPermission->'--android-permission %(Identity)', ' ')</_WindAOTOptions>
-      <_WindAOTOptions Condition="'$(_WindAOTPack)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --runtime-pack &quot;%_WIND_PACK%&quot;</_WindAOTOptions>
-      <_WindAOTOptions Condition="'$(_WindAOTPack)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) --runtime-pack &quot;$_WIND_PACK&quot;</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(_WindAOTPack)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) $(_WindAOTPackFlag) &quot;%_WIND_PACK%&quot;</_WindAOTOptions>
+      <_WindAOTOptions Condition="'$(_WindAOTPack)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) $(_WindAOTPackFlag) &quot;$_WIND_PACK&quot;</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTReference)' != '' and $(_WindAOTWindows)">$(_WindAOTOptions) --reference &quot;%_WIND_REFERENCE%&quot;</_WindAOTOptions>
       <_WindAOTOptions Condition="'$(_WindAOTReference)' != '' and !$(_WindAOTWindows)">$(_WindAOTOptions) --reference &quot;$_WIND_REFERENCE&quot;</_WindAOTOptions>
       <!-- Use the managed tool when both it and an executable are present. -->
@@ -138,7 +144,7 @@
     <Error Condition="!$([System.IO.File]::Exists('$(_WindAOTTool)'))"
            Text="Import WindAOT.targets from the directory containing windaot.dll, windaot.exe on Windows or windaot on Linux." />
     <Error Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_WindAOTDestination)$(_WindAOTPack)', '[&quot;;\r\n]'))"
-           Text="WindAOTOutput, WindAOTAndroidProject and WindAOTRuntimePack cannot contain a quote, semicolon or newline." />
+           Text="WindAOT output and runtime pack paths cannot contain a quote, semicolon or newline." />
     <Message Importance="high" Text="WindAOT $(TargetPath) InvariantGlobalization=$(InvariantGlobalization) PredefinedCulturesOnly=$(PredefinedCulturesOnly)" />
     <Exec Command="$(_WindAOTCommand) $(_WindAOTOptions)"
           EnvironmentVariables="_WIND_HOST=$(_WindAOTHost);_WIND_TOOL=$(_WindAOTTool);_WIND_ENTRY=$(TargetPath);_WIND_OUTPUT=$(_WindAOTDestination);_WIND_REFERENCE=$(_WindAOTReference);_WIND_PACK=$(_WindAOTPack)"

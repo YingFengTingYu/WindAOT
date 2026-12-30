@@ -141,8 +141,8 @@ internal sealed partial class AssemblyDiet : IDisposable
     {
         var paths = new List<string> { _request.Input };
         paths.AddRange(_request.References);
-        var targetFramework = _request.StrippingLevel.UsesTypeWideRetention()
-            ? TargetFrameworkAssets.Classify(paths) : null;
+        var targetFramework = _request.VerifiedFramework?.Classify(paths, _request.TargetOS) ??
+            (_request.StrippingLevel.UsesTypeWideRetention() ? TargetFrameworkAssets.Classify(paths) : null);
         if (_request.FrameworkAssets is { } expected
             && (targetFramework is null || ILDietProtocol.FrameworkAssetsDigest(paths.Count, targetFramework) != expected))
             throw new NotSupportedException("target framework assembly membership differs from the compiler request");

@@ -601,6 +601,7 @@ internal sealed partial class Compilation
         if (options.UseFrameworkHttp && !SupportsSocketPal)
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");
         _useFrameworkHttp = options.UseFrameworkHttp;
+        _cryptoProvider = options.VerifiedFramework?.Crypto ?? CryptoProvider.Platform;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
         ConfigureTypeMappings(assemblyPaths, options);
@@ -639,6 +640,7 @@ internal sealed partial class Compilation
         _noManifestResources = new HashSet<string>(
             options.NoManifestResources ?? Array.Empty<string>(), StringComparer.Ordinal);
         _bclResourceDirectory = options.BclResourceDirectory;
+        _bclResourcePaths = options.TargetFrameworkPaths;
         _manifestResourceRoots = new HashSet<string>(
             options.ManifestResourceRoots ?? Array.Empty<string>(), StringComparer.Ordinal);
         _directPInvokes = new HashSet<string>(
@@ -1684,6 +1686,7 @@ internal sealed partial class Compilation
     /// the C++ a *successful* transpile emits.</summary>
     private readonly HashSet<string> _noManifestResources;
     private readonly string? _bclResourceDirectory;
+    private readonly IReadOnlyDictionary<string, string>? _bclResourcePaths;
 
     /// <summary>Manifest resource names kept under <c>--no-manifest-resources</c>
     /// (<c>--manifest-resource-root</c>): the escape hatch, matched by exact manifest
@@ -7720,6 +7723,29 @@ internal sealed partial class Compilation
     /// that explicitly delegate to the real body (<see cref="ReachStringMethod"/>).
     /// Everything else on an intrinsic type keeps the cut.</summary>
     private readonly HashSet<MethodInfo> _intrinsicTypeTranspiled = new();
+
+    private readonly CryptoProvider _cryptoProvider;
+
+    // Keep the public BCL entry points, including their argument validation. Stop
+    // at the verified framework's dispatch boundary before the OpenSSL-specific
+    // processor or authentication state machine is initialized. Never infer a
+    // streaming or chain implementation from a working cipher or HTTP transport.
+    internal ManagedCryptoOperation? UnavailableCryptoOperation(MethodInfo m)
+    {
+        if (_cryptoProvider is CryptoProvider.Platform or CryptoProvider.OpenSsl ||
+            !m.DeclaringClass.Module.IsTargetFramework)
+            return null;
+
+        ManagedCryptoOperation? operation = (m.DeclaringClass.Module.AssemblyName, m.DeclaringClass.FullName, m.Name) switch
+        {
+            ("System.Security.Cryptography", "System.Security.Cryptography.X509Certificates.ChainPal",
+                "BuildChain" or "FlushStores") => ManagedCryptoOperation.CertificateChain,
+            ("System.Net.Security", "System.Net.Security.SslStream", "ProcessAuthenticationAsync") =>
+                ManagedCryptoOperation.StreamTls,
+            _ => null
+        };
+        return operation is { } op && _cryptoProvider.Route(op) == ManagedCryptoRoute.Unavailable ? op : null;
+    }
 
     // ── System.Net.Http transport intercept (DnHttp shim) ─────────────────────────
     private readonly bool _useFrameworkHttp;

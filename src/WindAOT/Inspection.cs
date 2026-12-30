@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Dn2Cpp;
 
 namespace WindAOT;
 
@@ -117,6 +118,11 @@ internal static class ReportJson
         json.WriteString("target", profile.Architecture);
         json.WriteStartObject("targetProfile");
         json.WriteString("abi", profile.Abi);
+        json.WriteString("dataModel", profile.DataModel);
+        json.WriteString("libc", profile.Libc);
+        json.WriteNumber("architectureCode", profile.ArchitectureCode);
+        if (profile.CLongBits is int cLong) json.WriteNumber("cLongBits", cLong);
+        if (profile.NFloatBits is int nfloat) json.WriteNumber("nFloatBits", nfloat);
         json.WriteString("runtimeIdentifier", profile.ImplementationIdentifier);
         if (profile.PointerBits is int bits) json.WriteNumber("pointerBits", bits);
         else json.WriteNull("pointerBits");
@@ -155,8 +161,17 @@ internal static class ReportJson
 
     internal static void Globalization(Utf8JsonWriter json, Arguments options)
     {
+        if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
-        if (options.CryptoBackend != "AUTO") json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
+        if (options.CryptoBackend != "AUTO")
+        {
+            json.WriteString("cryptoBackend", options.CryptoBackend.ToLowerInvariant());
+            json.WriteStartObject("cryptoPolicy");
+            json.WriteString("provider", options.Crypto.ToString().ToLowerInvariant());
+            json.WriteString("chainPal", options.Crypto.Route(ManagedCryptoOperation.CertificateChain).ToString().ToLowerInvariant());
+            json.WriteString("sslStreamPal", options.Crypto.Route(ManagedCryptoOperation.StreamTls).ToString().ToLowerInvariant());
+            json.WriteEndObject();
+        }
         json.WriteBoolean("predefinedCulturesOnly", options.PredefinedCulturesOnly);
         json.WriteString("invariantGlobalizationSource", options.InvariantGlobalizationSource);
         json.WriteString("predefinedCulturesOnlySource", options.PredefinedCulturesOnlySource);
@@ -172,8 +187,28 @@ internal static class ReportJson
             json.WriteString("version", pack.Version);
             json.WriteString("flavor", pack.Flavor);
             json.WriteNumber("availableAssemblies", pack.Assemblies.Count);
-            using var stream = File.OpenRead(pack.CoreLibPath);
-            json.WriteString("coreLibSha256", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)));
+            json.WriteString("origin", pack.Origin);
+            json.WriteString("baseVersion", pack.BaseVersion);
+            if (pack.External) json.WriteString("source", pack.ExternalSource);
+            else
+            {
+                json.WriteString("runtimeCommit", RuntimeBaseline.RuntimeCommit);
+                json.WriteString("vmrCommit", RuntimeBaseline.VmrCommit);
+            }
+            if (pack.ManifestSha256 is { } manifest) json.WriteString("manifestSha256", manifest);
+            json.WriteString("contract", RuntimeBaseline.Contract);
+            json.WriteString("managedSha256", pack.ManagedSha256);
+            json.WriteString("coreLibSha256", pack.CoreLibSha256);
+            if (pack.Rid.StartsWith("linux-", StringComparison.Ordinal))
+            {
+                json.WriteString("palMode", pack.LinuxPalMode);
+                if (pack.OpenSslLibrarySha256 is { } sha) json.WriteString("openSslLibrarySha256", sha);
+                if (pack.LinuxPalMode != "builtin")
+                {
+                    json.WritePropertyName("palSha256");
+                    pack.WritePalHashes(json);
+                }
+            }
             json.WriteEndObject();
         }
         json.WriteStartArray(inspection ? "inputs" : "assemblies");

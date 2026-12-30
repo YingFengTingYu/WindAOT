@@ -7,10 +7,15 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <AssemblyName>windaot</AssemblyName>
     <Version>0.3.0-preview.2</Version>
+    <!-- Host publishing must select the same servicing line as the embedded
+         target lock. The resolver still verifies the complete IL inventory. -->
+    <RuntimeFrameworkVersion Condition="'$(PublishAot)' == 'true' and '$(RuntimeFrameworkVersion)' == ''">11.0.1</RuntimeFrameworkVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Description>Build C++11 AOT applications from .NET executable assemblies with dn2cpp.</Description>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Targets/net11.0.lock.json" LogicalName="WindAOT.Bcl.lock.json" />
+    <EmbeddedResource Include="../../runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp" LogicalName="WindAOT.Bcl.BuiltinCrypto" />
     <ProjectReference Include="../Dn2Cpp.Transpiler/Dn2Cpp.Transpiler.csproj" />
     <ProjectReference Include="../ILDiet.Core/ILDiet.Core.csproj" />
     <ProjectReference Include="../Dn2Cpp.Runtime/Dn2Cpp.Runtime.csproj;../../internal/DnZlib/src/DnZlib/DnZlib.csproj;../../internal/DnBrotli/src/DnBrotli/DnBrotli.csproj;../../internal/DnZstd/src/DnZstd/DnZstd.csproj;../../internal/DnHttp/src/DnHttp/DnHttp.csproj"
@@ -33,6 +38,14 @@
     <Content Update="../../runtime/**/*;../../third_party/**/*;../../LICENSE;notices/*.txt;../../internal/*/THIRD-PARTY-NOTICES.txt"
              CopyToPublishDirectory="Never" />
   </ItemGroup>
+  <ItemGroup Condition="'$(WindAOTBclBundle)' != ''">
+    <Content Include="$(WindAOTBclBundle)/**/*" Link="packs/%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckWindAOTBclBundle" BeforeTargets="PrepareForBuild" Condition="'$(WindAOTBclBundle)' != ''">
+    <Error Condition="!Exists('$(WindAOTBclBundle)/windaot-runtime.json')"
+           Text="WindAOTBclBundle needs a locked windaot-runtime.json catalogue." />
+  </Target>
   <ItemGroup Condition="'$(PublishAot)' == 'true'">
     <IlcArg Include="--substitution:$(MSBuildProjectDirectory)/NativeHost.Substitutions.xml" />
   </ItemGroup>
@@ -47,6 +60,8 @@
       <_WindCorePack Include="@(ResolvedRuntimePack)" Condition="'%(ResolvedRuntimePack.FrameworkName)' == 'Microsoft.NETCore.App'" />
     </ItemGroup>
     <Error Condition="'@(_WindCorePack->Count())' != '1'" Text="Expected one Microsoft.NETCore.App runtime pack for the target framework." />
+    <Error Condition="'@(_WindCorePack->'%(NuGetPackageVersion)')' != '11.0.1'"
+           Text="The WindAOT target framework requires the locked Microsoft.NETCore.App 11.0.1 runtime pack." />
     <PropertyGroup>
       <_WindPackId>@(_WindCorePack->'%(NuGetPackageId)')</_WindPackId>
     </PropertyGroup>
@@ -57,6 +72,7 @@
       <_WindFramework Include="@(_WindCorePack->'%(PackageDirectory)/LICENSE.TXT');@(_WindCorePack->'%(PackageDirectory)/THIRD-PARTY-NOTICES.TXT')" />
     </ItemGroup>
     <Copy SourceFiles="@(_WindFramework)" DestinationFolder="$(PublishDir)/framework" SkipUnchangedFiles="true" />
+    <WriteLinesToFile File="$(PublishDir)/framework/windaot-rid.txt" Lines="$(RuntimeIdentifier)" Overwrite="true" />
     <Error Condition="!Exists('$(PublishDir)/framework/System.Private.CoreLib.dll')" Text="The target framework is missing System.Private.CoreLib.dll." />
   </Target>
 </Project>

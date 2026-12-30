@@ -4449,12 +4449,13 @@ internal static partial class CoreIntrinsics
             or "AlignedAlloc" or "AlignedFree" or "AlignedRealloc"
             or "Clear" or "Copy" or "Fill");
 
-    // Leave HGlobal and CoTaskMem allocation, encoding and freeing in the
-    // target CoreLib. MemberRefs, MethodDefs and delegates share that IL.
+    // Leave HGlobal/CoTaskMem and Marshal.Copy in the target CoreLib.
+    // Copy's two directions have different validation order and use Span
+    // for overlap-safe moves. MemberRefs, MethodDefs and delegates share that IL.
     public static readonly MemberRefIntercept MrMarshalInterop = new(
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
         typeGate: "System.Runtime.InteropServices.Marshal",
-        extra: static (_, n, _) => n is "Copy" or "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
+        extra: static (_, n, _) => n is "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
             or "GetLastWin32Error" or "GetLastPInvokeError" or "SetLastPInvokeError"
             or "PtrToStringUTF8" or "PtrToStringAnsi" or "PtrToStringUni"
             or "ReadByte" or "ReadInt16" or "ReadInt32" or "ReadInt64" or "ReadIntPtr"

@@ -507,9 +507,16 @@ def exported_project(args, abis):
             rid = "windaot-experimental-" + rid
             require(args.min_sdk >= 35 and profile["experimental"] is True
                     and profile["instructionSet"] == "rv64gcv_zba_zbb_zbs"
-                    and member["invariantGlobalization"] and target["flavor"] == "Mono",
+                    and member["invariantGlobalization"]
+                    and (target["flavor"] == "Mono" or (target["flavor"] == "CoreCLR"
+                         and member["runtimePack"]["origin"] in ("source", "external"))),
                     "riscv64: invalid experimental profile or framework")
-        require(profile["runtimeIdentifier"] == rid and member["runtimePack"]["rid"] == rid,
+        require(profile["runtimeIdentifier"] == rid and member["runtimePack"]["rid"] == rid
+                and target["flavor"] == member["runtimePack"]["flavor"]
+                and target.get("origin") == member["runtimePack"].get("origin")
+                and target.get("managedSha256") == member["runtimePack"].get("managedSha256")
+                and ("coreLibSha256" not in target or target["coreLibSha256"] == member["runtimePack"]["coreLibSha256"])
+                and target["framework"] == member["runtimePack"]["version"],
                 f"{abi}: wrong framework RID")
         require(member["assemblies"][0]["Sha256"] == project["inputSha256"],
                 f"{abi}: unexpected input DLL")

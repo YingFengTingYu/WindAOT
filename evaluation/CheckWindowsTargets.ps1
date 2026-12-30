@@ -1,5 +1,5 @@
 #requires -Version 7.2
-# Compile one neutral project with different Windows C++ toolchains.
+# Convert the same managed input with the exact BCL for each Windows toolchain.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $Tool,
@@ -7,6 +7,7 @@ param(
     [ValidateSet('x64','x86','arm64')][string[]] $Targets = @('x64','x86','arm64'),
     [ValidateRange(1,64)][int] $Jobs = 2,
     [string] $InputAssembly,
+    [string] $RuntimePack,
     [hashtable] $RuntimeExports = @{},
     [switch] $NoILDiet
 )
@@ -30,24 +31,30 @@ if (!$InputAssembly) {
 }
 $dll = (Resolve-Path -LiteralPath $InputAssembly).ProviderPath
 $hash = (Get-FileHash -LiteralPath $dll).Hash
-$options = @($dll, '--target', 'auto', '-o', "$Out/project", '--jobs', "$Jobs")
-if ($NoILDiet) { $options += '--no-ildiet' }
-if ([IO.Path]::GetExtension($Tool) -eq '.dll') {
-    Invoke-Step 'export' dotnet (@($Tool) + $options)
-} else {
-    Invoke-Step 'export' $Tool $options
-}
-$manifest = Get-Content -LiteralPath "$Out/project/windaot.json" -Raw | ConvertFrom-Json
-if ($manifest.assemblies[0].Sha256 -ne $hash -or $manifest.app -cne 'RuntimePlatform' -or
-    $manifest.ilDiet -eq [bool]$NoILDiet -or $manifest.target -cne 'auto' -or $manifest.platform -cne 'windows') {
-    throw 'Expected the RuntimePlatform fixture exported for automatic CPU selection.'
-}
-
+if ($RuntimePack) { $RuntimePack = (Resolve-Path -LiteralPath $RuntimePack).ProviderPath }
+$cores = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 $os = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
 $results = foreach ($target in $Targets) {
     $cpu = $target.ToLowerInvariant()
+    $project = "$Out/project-$cpu"
+    $options = @($dll, '--platform', 'windows', '--target', $cpu, '-o', $project, '--jobs', "$Jobs")
+    if ($RuntimePack) { $options += @('--runtime-pack', $RuntimePack) }
+    if ($NoILDiet) { $options += '--no-ildiet' }
+    if ([IO.Path]::GetExtension($Tool) -eq '.dll') {
+        Invoke-Step "export-$cpu" dotnet (@($Tool) + $options)
+    } else {
+        Invoke-Step "export-$cpu" $Tool $options
+    }
+    $manifest = Get-Content -LiteralPath "$project/windaot.json" -Raw | ConvertFrom-Json
+    $pack = $manifest.runtimePack
+    if ($manifest.assemblies[0].Sha256 -ne $hash -or $manifest.app -cne 'RuntimePlatform' -or
+        $manifest.ilDiet -eq [bool]$NoILDiet -or $manifest.target -cne $cpu -or $manifest.platform -cne 'windows' -or
+        $pack.rid -cne "win-$cpu" -or $pack.flavor -cne 'CoreCLR' -or $pack.coreLibSha256 -notmatch '^[a-f0-9]{64}$' -or
+        !$cores.Add($pack.coreLibSha256)) {
+        throw "Expected an independent RuntimePlatform export and matching CoreLib for win-$cpu."
+    }
     $build = "$Out/build-$cpu"
-    $flags = @('-NoProfile','-NonInteractive','-File',"$Out/project/Build.ps1",
+    $flags = @('-NoProfile','-NonInteractive','-File',"$project/Build.ps1",
         '-Arch',$cpu,'-Jobs',"$Jobs",'-BuildDirectory',$build)
     if ($RuntimeExports[$cpu]) { $flags += '-RuntimeExport', $RuntimeExports[$cpu] }
     Invoke-Step "build-$cpu" "$PSHOME/pwsh.exe" $flags
@@ -71,7 +78,8 @@ $results = foreach ($target in $Targets) {
     } else {
         Write-Host "PASS $cpu PE and link. Execution skipped on $os."
     }
-    [ordered]@{ cpu=$cpu; machine=$machine; image=(Get-FileHash -LiteralPath $image).Hash; executed=$run }
+    [ordered]@{ cpu=$cpu; machine=$machine; image=(Get-FileHash -LiteralPath $image).Hash; executed=$run
+                rid=$pack.rid; coreLib=$pack.coreLibSha256; framework=$pack.baseVersion; origin=$pack.origin }
 }
 if ((Get-FileHash -LiteralPath $dll).Hash -ne $hash) { throw 'Input changed during the test.' }
 [ordered]@{ input=$hash; tool=(Get-FileHash -LiteralPath $Tool).Hash; host=$os; targets=@($results) } |
