@@ -116,3 +116,47 @@ at least one useful managed API group have a real replacement and end-to-end
 tests. Unsupported use must fail at build time rather than silently fall back
 to an incompatible or insecure implementation. The present branch is useful
 as reference evidence for that work.
+
+## Version-pinned ABI inventory
+
+The upstream reference was [dotnet/runtime ee358105](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Security.Cryptography.Native);
+this is the same 11.0.1 source snapshot used by the historical Android pack
+experiments. With a local checkout of that commit:
+
+```sh
+python3 evaluation/PortableTLS/audit.py \
+  /path/to/dotnet/runtime/src/native/libs/System.Security.Cryptography.Native
+```
+
+The audit counts **unique registered names**, not the subset reached by any
+given application and not implemented semantics:
+
+| Scope | Registered names |
+| --- | ---: |
+| Entire OpenSSL PAL (`entrypoints.c`) | 408 |
+| Match current portable digest source definitions | 34 |
+| No corresponding definition in the current portable digest source | 374 |
+| `pal_ssl.h` | 80 |
+| `pal_bio.h` | 13 |
+| `pal_evp_cipher.h` | 50 |
+| `pal_x509.h` | 53 |
+| `pal_evp_pkey.h` | 16 |
+| `pal_evp_pkey_rsa.h` | 6 |
+
+Even 34 name matches overstate supported semantics: the existing SHA-3/
+SHAKE selectors return unsupported, and the error surface is limited. Not
+all 374 names absent from the portable provider need immediate replacement
+for ordinary apps, especially provider-specific key loading, post-quantum
+algorithms, optional debug and deprecated facilities. Classify imports
+by the actual generated manifest, not by guessing which features an
+application uses.
+
+For direct SslStream, the 11.0.1 PAL also includes managed-span BIO
+read/write windows, a heap spill buffer with preservation of pending
+output, socket replay, deferred server selection, session caching and
+certificate verification callbacks. The in-memory Mbed TLS probe above
+proves that a nonblocking transport is possible, not that these contracts
+are already fulfilled. The provider must preserve their ownership and
+lifetime rules rather than just translate `SSL_read` to
+`mbedtls_ssl_read`. Source: [pal_bio.h](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Security.Cryptography.Native/pal_bio.h),
+[pal_ssl.h](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Security.Cryptography.Native/pal_ssl.h).
