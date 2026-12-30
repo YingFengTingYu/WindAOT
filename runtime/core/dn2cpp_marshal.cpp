@@ -4,6 +4,9 @@
 
 #include "dn2cpp_core.h"
 #include "dn2cpp_utf8_internal.h"
+#if defined(__linux__)
+#include "platform/posix/dn2cpp_library_names.h"
+#endif
 #include <algorithm>
 #include <chrono>  // DateTime.Now/UtcNow wall clock
 #include <ctime>   // localtime_r for DateTime.Now local components
@@ -1078,16 +1081,6 @@ static std::string dn2cpp_native_utf8(Dn2CppString* value)
     return result;
 }
 
-static bool dn2cpp_native_is_path(const std::string& name)
-{
-#ifdef _WIN32
-    return name.find('/') != std::string::npos || name.find('\\') != std::string::npos
-        || (name.size() >= 2 && name[1] == ':');
-#else
-    return name.find('/') != std::string::npos;
-#endif
-}
-
 static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 0)
 {
     if (name.empty())
@@ -1130,10 +1123,15 @@ static void* dn2cpp_native_load_self()
 #endif
 }
 
+#if !defined(__linux__)
 static std::vector<std::string> dn2cpp_native_candidates(const std::string& name)
 {
-    if (dn2cpp_native_is_path(name))
+    if (name.find('/') != std::string::npos)
         return { name };
+#ifdef _WIN32
+    if (name.find('\\') != std::string::npos || (name.size() >= 2 && name[1] == ':'))
+        return { name };
+#endif
 
     std::vector<std::string> candidates;
     candidates.push_back(name);
@@ -1161,6 +1159,7 @@ static std::vector<std::string> dn2cpp_native_candidates(const std::string& name
 #endif
     return candidates;
 }
+#endif
 
 static bool dn2cpp_native_is_absolute_path(const std::string& name)
 {
@@ -1200,11 +1199,15 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
     if (dn2cpp_native_is_absolute_path(name))
         return dn2cpp_native_load_exact(name, loaderFlags);
 
-    std::vector<std::string> candidates = dn2cpp_native_candidates(name);
     bool assemblyFirst = searchPathHasValue == 0
         || (searchPathValue & assemblyDirectory) != 0;
     bool assemblyOnly = searchPathHasValue != 0
         && searchPathValue == assemblyDirectory;
+#if defined(__linux__)
+    return dn2cpp_search_so(name, assemblyFirst ? dn2cpp_native_app_base_directory() : std::string(),
+        assemblyOnly, [](const std::string& candidate) { return dn2cpp_native_load_exact(candidate); });
+#else
+    std::vector<std::string> candidates = dn2cpp_native_candidates(name);
     if (assemblyFirst)
     {
         std::string base = dn2cpp_native_app_base_directory();
@@ -1226,6 +1229,7 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
         if (void* handle = dn2cpp_native_load_exact(candidate, loaderFlags))
             return handle;
     return nullptr;
+#endif
 }
 } // namespace
 
