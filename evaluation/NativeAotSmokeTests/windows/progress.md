@@ -1,0 +1,25 @@
+# Windows x64 repair log
+
+Use the pinned runtime archive and Windows harness in [README.md](README.md). These are intermediate results after the frozen first run. Focused programs are independent compiler regressions. The last column describes the **original** SmokeTests project and the furthest stage actually reached at that point.
+
+| Change | Focused native checks | Original project result |
+| --- | --- | --- |
+| 41b87415 | CurrentMethod 14, MethodHandleIdentity. Default and untrimmed exports, ordinary and incremental GC | AttributeTrimming executed past the caller name check, then failed its attribute policy assertion. Reflection and Reflection_FromUsage next stopped on Assembly.EntryPoint during export. |
+| 9bcbcda2 | InterfaceMap 23 and GvmCalls. Default and untrimmed interface maps, both GC modes | FrameworkStrings/Baseline linked and returned 100 in two runs. |
+| 320c9c4f | ByRefChar 15 including explicit widths, return references and a native DLL, both GC modes | PInvoke reached the by-value HandleRef case during export. |
+| e6f9d3ea | DependentReachability 16 including self-retention, chained dependencies and concurrent mutations. Unity and upstream collectors in both modes. HandleSlots passed. Java bridge probes passed on Windows only. | Preinitialization linked and ran. The first failing assertion required preinitialization of TestHardwareIntrinsics.Simple1. Later GC checks were not reached. |
+| Recursive generic imports | RecursiveGenericCalls 20, RecursiveGenericFields 13, GvmCalls. Both GC modes. Both new programs also ran with ILDiet off and reflection trim level none. | UnitTests passed the former instantiation and layout failures during export. Conversion then stopped at TestStaticInterfaceMethods.TestVariantInterface on IVariant<Mid>.WhichMethod. No UnitTests native result yet. |
+
+## Recursive imports and layouts
+
+The tests use the locked win-x64 CoreLib and Release C++11 output. Set `DN2CPP_GC_INCREMENTAL` to 0 and 1 in separate processes. The two new programs use exit 100. Pass a nonempty argument to RecursiveGenericCalls to print the first rejected depth. In normal mode a shallow call must complete. The AOT branch checks the first failing depth, the caller-visible side effects for values and classes, and catchability at depth 100. The JIT branch exercises the boundary without expecting AOT import failures.
+
+| Closed call | SDK NativeAOT 11.0.1 | WindAOT |
+| --- | ---: | ---: |
+| Value, owner, constructor, explicit interface | 4 | 4 |
+| Reference, array, virtual helper, inherited factory | 5 | 5 |
+| Mutual recursion | 8 | 8 |
+
+The compiler follows open parameter substitutions over live calls and dispatch. A proper substitution must flow back into its originating formal parameter. Permutations, constant substitutions, non-recurring growth and already-deep stable arguments are tested separately. The existing absolute instantiation limits remain independent. Reference field recursion can terminate at type identity. Explicit deep field access still requires real layout and metadata.
+
+Both new programs matched their CoreCLR control output. SDK NativeAOT also returned 100 for RecursiveGenericCalls and the initial 11 field checks. After adding the two array-of-recursive-reference checks, the separate SDK 11.0.1 compiler was stopped after 150 seconds without completing code generation. The extended field program has no SDK NativeAOT result. It did run under CoreCLR and WindAOT.

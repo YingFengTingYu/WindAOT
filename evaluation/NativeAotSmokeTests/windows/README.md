@@ -23,6 +23,8 @@ Only the original native executable returning 100 can pass a full project. A con
 
 ## Frozen first run
 
+See the [Windows repair log](progress.md) for subsequent focused checks and original-project reruns.
+
 [baseline.json](baseline.json) records WindAOT b10090b8 with the source-built 11.0.1 win-x64 CoreLib, MSVC 19.52, Windows x64. All 14 original managed builds completed. The UnitTests build was repeated with untracked source embedding disabled to allow the original virtual #line filenames. The SDK NativeAOT controls all returned 100, including all 77 DynamicGenerics cases. CoreCLR returned 100 in three projects. Its PInvoke control terminated with 0xC0000374 during string marshalling. The original companion and Microsoft NativeAOT pair passed.
 
 | Stage | Original Windows result |

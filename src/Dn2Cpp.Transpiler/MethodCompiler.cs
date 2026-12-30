@@ -785,6 +785,13 @@ internal sealed partial class MethodCompiler : IEvalStack
                     + $"    dn2cpp_throw_of_msg(&dn2cpp_missing_field_exception_type, {text});\n}}\n";
             }
         }
+        if (_c.HasRecursiveImports)
+        {
+            if (SharedTrial && _method.SharedUsers.Any(_c.RecursiveImport))
+                ThrowSharedTaint("recursive-import", _method.Name);
+            if (_c.RecursiveImport(_method))
+                return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n    dn2cpp_throw_type_load();\n}}\n";
+        }
         if (_c.HasMethodTypeLoadErrors)
         {
             if (SharedTrial && _method.SharedUsers.Any(user => _c.InvalidTypeLoad(user) is not null))

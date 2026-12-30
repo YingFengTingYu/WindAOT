@@ -2620,6 +2620,7 @@ internal sealed partial class Compilation
                     StripGvmCase(disp, c, impl.DeclaringClass, impl.Handle);
                     return;
                 }
+                _genericCalls.RecordDispatch(c, disp.Gvm, impl);
                 Reach(impl);
                 disp.Cases[c] = impl;
                 return;
@@ -2651,6 +2652,7 @@ internal sealed partial class Compilation
                 return;
             }
             var over = InstantiateMethodOnClass(level, level.Module, tmpl, disp.MethodArgs);
+            _genericCalls.RecordDispatch(c, disp.Gvm, over);
             Reach(over);
             disp.Cases[c] = over;
             return;
@@ -2807,6 +2809,7 @@ internal sealed partial class Compilation
                     return;
                 }
                 var over = InstantiateMethodOnClass(level, level.Module, tmpl, disp.MethodArgs);
+                _genericCalls.RecordDispatch(c, disp.Gvm, over);
                 Reach(over);
                 disp.Cases[c] = over;
             }
@@ -4624,6 +4627,7 @@ internal sealed partial class Compilation
                 // dn2cpp_enum_box_try_format rather than at the dispatch trap.
                 if (CoreIntrinsics.CvEnumTryFormat.Matches(impl.DeclaringClass.FullName, impl.Name))
                     return;
+                _genericCalls.RecordDispatch(c, decl, impl);
                 Reach(impl);
                 if (ClosureReport is not null && decl.VtableSlot >= 0 && decl.Context.MethodArgs.Length == 0)
                     DispatchFacts(decl).Match(c, impl);
@@ -4643,6 +4647,7 @@ internal sealed partial class Compilation
         // declaring type.
         if (ClassVirtualTarget(c, decl) is { } over)
         {
+            _genericCalls.RecordDispatch(c, decl, over);
             Reach(over);
             if (ClosureReport is not null && decl.Context.MethodArgs.Length == 0)
                 DispatchFacts(decl).Match(c, over);
@@ -7274,6 +7279,8 @@ internal sealed partial class Compilation
                             continue;
                         }
                         var t = ResolveCallTarget(module, handle, m.Context);
+                        if (t is not null && RejectRecursiveImport(m, handle, t, insn.Offset))
+                            return;
                         if (t is { DeclaringClass.IsInterface: true } && NoteMissingInterfaceMethod(m, handle, t, insn.Offset))
                             return;
                         if (t?.Name is "Serialize" or "Deserialize" or "SerializeToUtf8Bytes" or "SerializeToElement" or "SerializeToNode")
@@ -7743,6 +7750,8 @@ internal sealed partial class Compilation
                     {
                         NoteObfuscationCall(module, handle, m.Context);
                         var ctor = ResolveCallTarget(module, handle, m.Context);
+                        if (ctor is not null && RejectRecursiveImport(m, handle, ctor, insn.Offset, allocation: true))
+                            return;
                         if (handle.Kind == HandleKind.MethodDefinition && ctor is not null
                             && CoreIntrinsics.IsPeriodicTimerBackend(m, ctor))
                         {

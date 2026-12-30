@@ -441,6 +441,8 @@ internal sealed partial class CppEmitter
     private bool _sigClosureDone;
     // Added definition signature roots survive the discarded pre-planning emit set.
     private readonly HashSet<ClassInfo> _sigClosureRoots = new();
+    // Don't promote identity-only recursion boundaries on subsequent layout passes.
+    private readonly HashSet<ClassInfo> _recursiveFieldLeaves = new();
 
     private IEnumerable<ClassInfo> EmittedClasses
     {
@@ -648,7 +650,8 @@ internal sealed partial class CppEmitter
         // An open shell (an unsubstituted generic parameter in its arguments) is never a
         // real instantiation: nothing runs as it, and its layout names no type.
         foreach (var c in _c.Classes)
-            if (c.Module == _c.AppModule && !Compilation.ContainsGenericVar(c))
+            if (c.Module == _c.AppModule && !Compilation.ContainsGenericVar(c)
+                && (!_recursiveFieldLeaves.Contains(c) || _c.IsAllocated(c) || !_c.IsIdentityOnlyReference(c)))
                 Add(c);
         foreach (var m in _c.Reachable)
         {
@@ -783,7 +786,24 @@ internal sealed partial class CppEmitter
                 foreach (var itf in c.Interfaces)
                     AddImplemented(itf);
                 foreach (var f in c.Fields)
-                    AddType(f.Type);
+                {
+                    var type = f.Type;
+                    var leaf = type;
+                    while (leaf.Kind is TypeKind.SZArray or TypeKind.MDArray)
+                        leaf = leaf.Element!;
+                    if (leaf is { Kind: TypeKind.Class, Class: { } target }
+                        && _c.IsRecursiveReferenceField(f, target) && !set.Contains(target)
+                        && !_c.IsAllocated(target) && (!_c.ReferencedTypes.Contains(target) || _c.IsIdentityOnlyReference(target)))
+                    {
+                        // A reference field needs a pointer and the field type's
+                        // identity, not that type's entire transitive layout.
+                        // A real field access or allocation still roots it normally.
+                        _recursiveFieldLeaves.Add(target);
+                        _c.NoteTypeIdentityClosure(type, keepSeed: false);
+                        continue;
+                    }
+                    AddType(type);
+                }
             }
         }
         DrainLayouts();
