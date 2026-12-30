@@ -90,9 +90,25 @@ public final class WindowActivity {
 
         // Fill the queue between polls. The reserved event must survive overflow.
         for (int id = 1; id <= 300; ++id) publish(t, 15, id, 0, 2, 0, null);
+        publish(t, 11, 0, 29, 97, 0, null); // Input cannot displace one of the 255 results.
         event(12, t, 0, 2, 4, -1, -1, MIXED);
-        event(16, 0, 0, 45, 0, 0, 0, "");
+        event(16, 0, 0, 46, 0, 0, 0, "");
         for (int id = 46; id <= 300; ++id) event(15, t, 0, id, 0, 2, 0, "");
+
+        // Evict the move before a focus change or a key. A producer that
+        // keeps pace with the consumer must not starve real events.
+        publish(t, 7, 1, 0, 0, 0, null);
+        publish(t, 10, 2, 0, 1, 0, null);
+        for (int repeat = 1; repeat <= 255; ++repeat) publish(t, 11, 0, 29, 97, repeat, null);
+        event(16, 0, 0, 1, 0, 0, 0, "");
+        publish(t, 11, 0, 29, 97, 256, null);
+        event(7, t, 0, 1, 0, 0, 0, "");
+        publish(t, 11, 0, 29, 97, 257, null);
+        event(16, 0, 0, 1, 0, 0, 0, "");
+        publish(t, 11, 0, 29, 97, 258, null);
+        event(11, t, 0, 0, 29, 97, 2, "");
+        event(16, 0, 0, 1, 0, 0, 0, "");
+        for (int repeat = 4; repeat <= 258; ++repeat) event(11, t, 0, 0, 29, 97, repeat, "");
 
         String limit = "x".repeat(16384);
         publish(t, 13, 6, 0, 0, 0, limit);
@@ -129,7 +145,15 @@ public final class WindowActivity {
     private void frames(int t) {
         Surface view = new Surface();
         surface(t, view, 3, 2, 1);
+        // The first move in a full queue must not evict the only surface
+        // dimensions or a down/up transition.
+        for (int i = 0; i < 255; ++i) publish(t, 10, i % 2, 0, 0, 0, null);
+        publish(t, 10, 2, 0, 1, 0, null);
+        event(16, 0, 0, 1, 0, 0, 0, "");
         int g = available(t);
+        for (int i = 0; i < 255; ++i) event(10, t, g, i % 2, 0, 0, 0, "");
+        publish(t, 10, 1, 0, 1, 0, null);
+        event(10, t, g, 1, 0, 1, 0, "");
         check(present(t, g, 27, 3) == 0 && present(t, g, 26, 3) == -3
               && present(t, g, 27, 2) == -5, "frame geometry");
         publish(t, 10, 2, 1, 0, 1, null);

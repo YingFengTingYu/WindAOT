@@ -24,7 +24,8 @@ static_assert(sizeof(jchar) == 2 && sizeof(jint) == 4, "Window ABI needs UTF-16 
 
 enum Kind {
     Created = 1, Resumed = 3, Paused = 4, Stopped = 5, Destroyed = 6,
-    SurfaceAvailable = 8, SurfaceLost = 9, Touch = 10, CommandResult = 15, Overflow = 16
+    SurfaceAvailable = 8, SurfaceLost = 9, Touch = 10, EditorAction = 13,
+    CommandResult = 15, Overflow = 16
 };
 enum Command { ShowIme = 1, HideIme = 2, CheckPermission = 3, RequestPermission = 4, Finish = 5 };
 enum Status { Invalid = -1, Stale = -2, Short = -3, Failure = -4, Unavailable = -5, Busy = -6 };
@@ -44,6 +45,13 @@ struct Event {
     Event(int kind, int token, int generation, int a = 0, int b = 0, int c = 0, int d = 0)
         : words{kind, token, generation, a, b, c, d, 0} {}
     bool move() const { return words[0] == Touch && words[3] == 2; }
+
+    enum Retention { Motion, Input, Transition };
+    Retention retention() const
+    {
+        if (move()) return Motion;
+        return words[0] >= Touch && words[0] <= EditorAction ? Input : Transition;
+    }
 
     bool read(JNIEnv* env, jstring value)
     {
@@ -69,13 +77,13 @@ std::condition_variable ready;
 class Events {
     std::deque<Event> queue_;
     int dropped_ = 0;
-    // A short poll reserves the head until the single consumer retries.
+    // A short read or overflow reserves the head for the single consumer.
     bool reserved_ = false;
 
 public:
     void put(Event event)
     {
-        if (event.move() && !queue_.empty()) {
+        if (event.move() && queue_.size() > (reserved_ ? 1u : 0u)) {
             Event& last = queue_.back();
             if (last.move() && last.words[1] == event.words[1] && last.words[2] == event.words[2] &&
                 last.words[4] == event.words[4]) {
@@ -87,9 +95,14 @@ public:
         // where possible, but report any loss even if the UI outruns Main.
         if (queue_.size() == 256) {
             auto first = queue_.begin() + (reserved_ ? 1 : 0);
-            auto move = std::find_if(first, queue_.end(), [](const Event& e) { return e.move(); });
-            queue_.erase(move == queue_.end() ? first : move);
+            // Drop the oldest event at the lowest priority, including the
+            // incoming event if it alone has that priority.
+            auto victim = std::min_element(first, queue_.end(), [](const Event& a, const Event& b) {
+                return a.retention() < b.retention();
+            });
             if (dropped_ < INT_MAX) ++dropped_;
+            if (event.retention() < victim->retention()) return;
+            queue_.erase(victim);
         }
         queue_.push_back(std::move(event));
         ready.notify_one();
@@ -106,6 +119,8 @@ public:
             Event overflow(Overflow, 0, 0, dropped_);
             std::memcpy(words, overflow.words, sizeof(overflow.words));
             dropped_ = 0;
+            // More arrivals before the next poll must not starve delivery.
+            reserved_ = true;
             return 1;
         }
         const Event& item = queue_.front();
