@@ -597,6 +597,7 @@ internal sealed partial class Compilation
             "win" => "windows",
             var value => value,
         };
+        UsePortableMemoryMaps = !CoreIntrinsicTypeMaps.UseWindowsPlatform(_targetOS);
         if (options.UseFrameworkHttp && !SupportsSocketPal)
             throw new NotSupportedException("Framework HTTP requires a target with a socket PAL.");
         _useFrameworkHttp = options.UseFrameworkHttp;
@@ -2457,7 +2458,7 @@ internal sealed partial class Compilation
             bool runtimeIdentity = intrinsicName.StartsWith("System.", StringComparison.Ordinal)
                 && (intrinsicName is "System.Object" or "System.ValueType" or "System.Runtime.CompilerServices.Unsafe"
                     || CoreIntrinsics.RuntimeOwnsTypeInfo(intrinsicName) && CoreIntrinsicTypeMaps.RuntimeImplementationCppType(intrinsicName) is null
-                    || CoreIntrinsics.IntrinsicGenericCppType(intrinsicName) is not null);
+                    || IntrinsicDefinitionCppType(intrinsicName) is not null);
             if (runtimeIdentity || (publicCoreLibNames.Contains(fullName)
                     && !IsEmbeddedMetadataAttribute(input.Reader, td)))
                 throw new NotSupportedException(
@@ -2519,7 +2520,7 @@ internal sealed partial class Compilation
                 // Non-generic async/await Task-family types lower to runtime
                 // structs; mark them so their IL is never transpiled. The
                 // generic forms are marked in Instantiate.
-                cls.IntrinsicCppName = CoreIntrinsics.IntrinsicGenericCppType(cls.FullName)
+                cls.IntrinsicCppName = IntrinsicDefinitionCppType(cls.FullName)
                     ?? (td.GetDeclaringType().IsNil && module.AssemblyName is "System.Private.CoreLib" or "mscorlib"
                         ? CoreIntrinsicTypeMaps.RuntimeImplementationCppType(cls.FullName) : null);
                 if (module.AssemblyName == "System.Console" && cls.FullName == "System.Console"
@@ -3481,7 +3482,7 @@ internal sealed partial class Compilation
     {
         string name = CppNaming.Sanitize(type.ExternalName!);
         // An unavailable scoped type cannot share an array or instantiation key with a loaded namesake.
-        if (type.ExternalModule is { } module && CppTypes.ExternalCppName(type.ExternalName) is null
+        if (type.ExternalModule is { } module && CppTypes.ExternalCppName(type) is null
             && module.Owner.ResolveExternalClass(type) is null)
         {
             string assembly = type.ExternalAssembly!.ToUpperInvariant();
@@ -4784,7 +4785,7 @@ internal sealed partial class Compilation
             // enumeration must not answer six where .NET says eleven. Their
             // dispatch keeps the loud abort — the rows carry nullptr slots.
             if (v.Kind == TypeKind.Class
-                && (CoreIntrinsics.IsIntrinsicType(v.Class!.FullName)
+                && (v.Class!.IsIntrinsicType
                     || v.Class.IntrinsicCppName is not null))
             {
                 added |= WireArrayGenericItfRows(v);
@@ -5103,7 +5104,7 @@ internal sealed partial class Compilation
     // A value type's row is sealed; an intrinsic type carries no rows.
     private static bool CarriesReflectedSlots(ClassInfo cls) =>
         !cls.IsValueType && !cls.IsDelegate && cls.IntrinsicCppName is null
-        && !CoreIntrinsics.IsIntrinsicType(cls.FullName);
+        && !cls.IsIntrinsicType;
 
     /// <summary>Marks the slot of a row reflection can enter when no used declaration
     /// covers it yet, and notes the row's boxes either way. MethodBase.Invoke,
@@ -5694,7 +5695,7 @@ internal sealed partial class Compilation
     {
         if (Phase != EmitPhase.Emission || owner is null || owner.Module.AssemblyName == "System.Private.CoreLib")
             return;
-        if (owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName)
+        if (owner.IntrinsicCppName is not null || owner.IsIntrinsicType
             || CoreIntrinsics.RuntimeTypeInfoSymbol(owner) is not null)
             (IntrinsicAssemblyOwners ??= new(StringComparer.Ordinal)).Add(owner.Module.AssemblyName);
     }
@@ -6167,7 +6168,7 @@ internal sealed partial class Compilation
             // A comparer can call Object.ToString on a GetValue box. Register
             // the selected factory payloads for the same dispatch as static arrays.
             else if (structural && (NullableUnderlying(type) ?? type) is { Kind: TypeKind.Class, Class: { } c }
-                && !IsUserModule(c.Module) && !CoreIntrinsics.IsIntrinsicType(c.FullName)
+                && !IsUserModule(c.Module) && !c.IsIntrinsicType
                 && c.IntrinsicCppName is null && !CoreIntrinsics.RuntimeOwnsTypeInfo(c)
                 && !CoreIntrinsics.IsDelegateStorage(c) && !HoldsUncomparableIntrinsic(c))
                 ReachValueBox(c);

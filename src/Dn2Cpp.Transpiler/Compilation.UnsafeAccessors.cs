@@ -18,7 +18,7 @@ internal sealed partial class Compilation
             var slot = owner.Fields.First(f => f.Handle == field);
             bool source = owner is { FullName: "System.Exception", Module.AssemblyName: "System.Private.CoreLib" }
                 && slot is { Name: "_source", IsStatic: false, Type.IsString: true };
-            if (!source && (owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName) || owner.IsDelegate))
+            if (!source && (owner.IntrinsicCppName is not null || owner.IsIntrinsicType || owner.IsDelegate))
                 return;
             NoteDynamicDependencySource(owner, field);
             UnsafeAccessorTargets.Add(accessor, (null, slot));
@@ -33,7 +33,7 @@ internal sealed partial class Compilation
             if (callee.Name == ".ctor")
             {
                 if (owner.IsDelegate || owner.IsByRefLike) return;
-                if ((owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName)) &&
+                if ((owner.IntrinsicCppName is not null || owner.IsIntrinsicType) &&
                     !CoreIntrinsics.IsDateTimeManagedBody(callee)) return;
                 if (owner.IsValueType) ReachCctor(owner);
                 else ReachAllocatedType(owner);

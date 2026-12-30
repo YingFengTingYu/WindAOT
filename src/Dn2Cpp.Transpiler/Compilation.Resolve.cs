@@ -402,7 +402,7 @@ internal sealed partial class Compilation
                     string msName = MethodSpecMethodName(module, ms);
                     if (TryResolveWideConversionHelper(module, (MethodSpecificationHandle)handle, ctx, pn, msName) is { } helper)
                         return helper;
-                    if (CoreIntrinsics.IsIntrinsicType(pn)
+                    if (IsIntrinsicType(pn)
                         // MemoryExtensions.Contains/IndexOf/SequenceEqual are emitted inline
                         // as a scalar loop; their real SIMD bodies pull in
                         // Unsafe.BitCast / IsBitwiseEquatable, so they must NOT be a
@@ -1029,7 +1029,7 @@ internal sealed partial class Compilation
         // member's default interface body / the generic-math table, which lower these
         // members from the interface side. Implicitly-named members (op_Addition, …)
         // still resolve through the SigKey scan below and hit the per-type tables.
-        bool sccIntrinsic = CoreIntrinsics.IsIntrinsicType(scc.FullName) || scc.IntrinsicCppName is not null;
+        bool sccIntrinsic = scc.IsIntrinsicType || scc.IntrinsicCppName is not null;
 
         // Likewise, a member carrying a default interface body stays on that default
         // for an intrinsic-mapped TSelf even when the type shadows it with a plainly-
@@ -1120,7 +1120,7 @@ internal sealed partial class Compilation
             EnsureCompleted(owner);
         // Static intrinsic calls may use a substitute lowering. An address
         // must instead identify the actual method.
-        if (CoreIntrinsics.IsIntrinsicType(owner.FullName) || owner.IntrinsicCppName is not null)
+        if (owner.IsIntrinsicType || owner.IntrinsicCppName is not null)
             return null;
 
         var target = ResolveStaticVirtualImpl(owner, declaration, out bool ambiguous);
@@ -2781,7 +2781,7 @@ internal sealed partial class Compilation
             catch (NotSupportedException e) when (!IsMustEscape(e)
                 && !IsRuntimeTypeQueryReference(full, reader.GetString(mr.Name))) { }
         }
-        if (full is not null && CoreIntrinsics.IsIntrinsicType(full))
+        if (full is not null && IsIntrinsicType(full))
             return null;
         ClassInfo? parentCls = mr.Parent.Kind == HandleKind.TypeDefinition
             ? module.ClassMap.GetValueOrDefault((TypeDefinitionHandle)mr.Parent)

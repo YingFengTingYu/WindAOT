@@ -45,7 +45,7 @@ internal sealed partial class Compilation
         foreach (var receiver in Classes.ToList())
         {
             bool runtimeReceiver = CoreIntrinsics.RuntimeTypeInfoSymbol(receiver) is not null
-                || CoreIntrinsics.IsIntrinsicType(receiver.FullName);
+                || receiver.IsIntrinsicType;
             if (receiver.IsInterface || receiver.IsEnum || receiver.FullName == "System.String" || ContainsGenericVar(receiver)
                 || !runtimeReceiver && (!_allocatedRefTypes.Contains(receiver) || !InheritsFromException(receiver)))
                 continue;
@@ -94,7 +94,7 @@ internal sealed partial class Compilation
     {
         for (var level = receiver; level is not null; level = level.BaseClass)
         {
-            if (!CoreIntrinsics.IsIntrinsicType(level.FullName)
+            if (!level.IsIntrinsicType
                 || level.EnsureMembers().MethodsNamed(declaration.Name) is not { } methods)
                 continue;
             foreach (var method in methods)
@@ -105,7 +105,8 @@ internal sealed partial class Compilation
     }
 
     private static string? RuntimeInterfaceDispatch(MethodInfo target) =>
-        CoreIntrinsicTypeMaps.RuntimeInterfaceDispatch(target.DeclaringClass.Module.AssemblyName, target.DeclaringClass.FullName);
+        CoreIntrinsicTypeMaps.RuntimeInterfaceDispatch(target.DeclaringClass.Module.AssemblyName,
+            target.DeclaringClass.FullName, target.DeclaringClass.Module.Owner.UsePortableMemoryMaps);
 
     internal void ReachRuntimeInterfaceBody(MethodInfo target)
     {

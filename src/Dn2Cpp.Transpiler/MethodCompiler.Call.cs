@@ -912,7 +912,7 @@ internal sealed partial class MethodCompiler
                     // (Compilation.ResolveCallTarget's MethodSpecification arm), referenced
                     // here at THIS chain's own position — the descriptor registry is a shared
                     // truth source, not a shared walk order (see NameKeyedIntercept).
-                    if (CoreIntrinsics.IsIntrinsicType(pn)
+                    if (Comp.IsIntrinsicType(pn)
                         || CoreIntrinsics.MsMemoryMarshalSpanShaping.Matches(pn, mname)
                         || CoreIntrinsics.MsActivatorCreateInstance.Matches(pn, mname)
                         // Marshal.{SizeOf,PtrToStructure,StructureToPtr,OffsetOf}<T> (
@@ -1187,9 +1187,7 @@ internal sealed partial class MethodCompiler
                 // real resolution (the types are intrinsic-mapped, so ResolveCallTarget
                 // already cuts the edge). The generic Read/Write/ReadArray/WriteArray<T>
                 // forms are MethodSpecs, routed through TranslateGenericIntrinsic.
-                if (!OperatingSystem.IsWindows() && mrParent is ("System.IO.MemoryMappedFiles.MemoryMappedFile"
-                        or "System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"
-                        or "System.IO.UnmanagedMemoryAccessor"))
+                if (mrParent is not null && Comp.PortableMap(mrParent) is not null)
                 {
                     EmitIntrinsic(mrParent, mrName, Sig());
                     return;
@@ -2123,7 +2121,7 @@ internal sealed partial class MethodCompiler
                 // ReachStaticVirtualImpl retains the CoreLib DateTime parser for
                 // IParsable<DateTime> and ISpanParsable<DateTime> calls as well.
                 if (!CoreIntrinsics.IsDateTimeManagedBody(simpl)
-                    && (CoreIntrinsics.IsIntrinsicType(simpl.DeclaringClass.FullName)
+                    && (simpl.DeclaringClass.IsIntrinsicType
                         || simpl.DeclaringClass.IntrinsicCppName is not null
                         || CoreIntrinsics.IsInlineLoweredPrimitiveMember(simpl.DeclaringClass.FullName, simpl.Name)))
                 {
@@ -2683,7 +2681,7 @@ internal sealed partial class MethodCompiler
     /// struct layout, rather than none or the runtime's own.</summary>
     private static bool HasManagedVtable(ClassInfo cls) =>
         !cls.IsValueType && !cls.IsEnum && !cls.IsInterface && !cls.IsDelegate && cls.IntrinsicCppName is null
-        && !CoreIntrinsics.IsIntrinsicType(cls.FullName) && !CoreIntrinsics.RuntimeOwnsTypeInfo(cls);
+        && !cls.IsIntrinsicType && !CoreIntrinsics.RuntimeOwnsTypeInfo(cls);
 
     /// <summary>A bounded target has no emitted body. Drop the already evaluated
     /// operands and supply the call site's default result (or the import's loud
@@ -5083,7 +5081,7 @@ internal sealed partial class MethodCompiler
             {
                 // A bodyless override still occupies the virtual slot. Boxing it
                 // here would silently use ValueType.ToString and print its name.
-                if (valueType.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(valueType.FullName)
+                if (valueType.IntrinsicCppName is null && !valueType.IsIntrinsicType
                     && Comp.ObjectVirtualMetadataTarget(valueType, "ToString") is { Rva: 0 } declared
                     && declared.DeclaringClass == valueType)
                     throw new NotSupportedException($"Constrained call to {valueType.FullName}.ToString() has no managed body");

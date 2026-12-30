@@ -303,7 +303,7 @@ internal sealed partial class CppEmitter
     /// <summary>Whether a class is emitted opaquely (an intrinsic reference type
     /// like Object/Exception, or a dead-branch reference-only type) — empty
     /// layout rooted at Dn2CppObject, no fields/interfaces/vtable walked.</summary>
-    private bool IsOpaque(ClassInfo c) => _opaque.Contains(c) || CoreIntrinsics.IsIntrinsicType(c.FullName);
+    private bool IsOpaque(ClassInfo c) => _opaque.Contains(c) || c.IsIntrinsicType;
 
     /// <summary>The emitter-minted half of <see cref="IsOpaque"/>: a shell emitted for a
     /// type reached by a type token alone (or pulled in as one such shell's base /
@@ -312,11 +312,11 @@ internal sealed partial class CppEmitter
     /// not touch an intrinsic's hand-written metadata — the relation-only interface rows
     /// of <c>TypeMetadataEmitter.RenderItfTables</c> are the case that forced the
     /// split.</summary>
-    private bool IsOpaqueShell(ClassInfo c) => _opaque.Contains(c) && !CoreIntrinsics.IsIntrinsicType(c.FullName);
+    private bool IsOpaqueShell(ClassInfo c) => _opaque.Contains(c) && !c.IsIntrinsicType;
 
     /// <summary>The other half: a class whose C++ shape and metadata the runtime owns
     /// (String, Int32, Object, …). Emitted tables must never claim to describe one.</summary>
-    private bool IsIntrinsicShaped(ClassInfo c) => CoreIntrinsics.IsIntrinsicType(c.FullName);
+    private bool IsIntrinsicShaped(ClassInfo c) => c.IsIntrinsicType;
 
     /// <summary>A canonical-owner-world class (shared generics): its struct
     /// layout and any retained shared bodies emit, but its per-instantiation
@@ -778,7 +778,7 @@ internal sealed partial class CppEmitter
                 // fields are never touched. Walking them would drag the BCL's
                 // private exception/serialization plumbing (Exception._data ->
                 // Dictionary -> randomized hashing, …) into the layout closure.
-                if (CoreIntrinsics.IsIntrinsicType(c.FullName))
+                if (c.IsIntrinsicType)
                     continue;
                 foreach (var itf in c.Interfaces)
                     AddImplemented(itf);
@@ -2489,7 +2489,7 @@ internal sealed partial class CppEmitter
         || _c.PInvokeFtnTargets.Contains(m) || _c.IntrinsicFtnTargets.Contains(m)
         || _c.InterceptFtnTargets.Contains(m)
         || _c.IsUnorderableComparerCompareBody(m)
-        || CoreIntrinsics.IsIntrinsicType(cls.FullName) && !CoreIntrinsics.CompilesOwnIl(m);
+        || cls.IsIntrinsicType && !CoreIntrinsics.CompilesOwnIl(m);
 
     private ParallelBodyResult CompileParallelBody(
         MethodInfo m, LiteralPool literals, bool planning)
@@ -3141,7 +3141,7 @@ internal sealed partial class CppEmitter
                             // degrades to a trap-on-call body instead of failing the build —
                             // the slot is only reached because SOME type dispatches the decl,
                             // and a string may never flow there.
-                            if (CoreIntrinsics.IsIntrinsicType(m.DeclaringClass.FullName)
+                            if (m.DeclaringClass.IsIntrinsicType
                                 && !CoreIntrinsics.CompilesOwnIl(m))
                             {
                                 string body;
@@ -4622,7 +4622,7 @@ internal sealed partial class CppEmitter
     private List<(string Handle, ClassInfo Cls)> UnboundRuntimeHandles()
     {
         var namesByHandle = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var (name, handle) in CoreIntrinsics.RuntimeTypeInfoRows())
+        foreach (var (name, handle) in CoreIntrinsics.RuntimeTypeInfoRows(_c.UsePortableMemoryMaps))
         {
             if (!namesByHandle.TryGetValue(handle, out var names))
                 namesByHandle[handle] = names = new List<string>();
@@ -4719,7 +4719,7 @@ internal sealed partial class CppEmitter
     /// them.</summary>
     private void NoteRuntimeExceptionAncestors()
     {
-        foreach (var (name, _) in CoreIntrinsics.RuntimeTypeInfoRows())
+        foreach (var (name, _) in CoreIntrinsics.RuntimeTypeInfoRows(_c.UsePortableMemoryMaps))
         {
             if (CoreIntrinsics.RuntimeExceptionTypeInfo(name) is null
                 || _c.FindClassByFullName(name) is not { } cls)
@@ -6992,7 +6992,7 @@ internal sealed partial class CppEmitter
         // loader every runtime-raised exception name: a BPI catch clause is a type import
         // resolved through this table, an unresolved one binds to null WITHOUT failing the
         // load, and eh_catch_matches aborts the process the first time it is tested.
-        foreach (var (name, handle) in CoreIntrinsics.RuntimeTypeInfoRows())
+        foreach (var (name, handle) in CoreIntrinsics.RuntimeTypeInfoRows(_c.UsePortableMemoryMaps))
             Add(name, handle, CoreIntrinsics.RuntimeTypeInfoAssemblyName(name), runtimeSeed: true);
         var appNames = _applicationTypeNames;
         if (appNames is not null)

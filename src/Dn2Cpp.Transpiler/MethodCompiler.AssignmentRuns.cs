@@ -155,7 +155,7 @@ internal sealed partial class MethodCompiler
 
         static bool OrdinaryOwner(ClassInfo type) =>
             type.IntrinsicCppName is null && !Compilation.IsFrameworkAssemblyName(type.Module.AssemblyName)
-            && !CoreIntrinsics.IsIntrinsicType(type.FullName) && !CoreIntrinsics.RuntimeOwnsTypeInfo(type);
+            && !type.IsIntrinsicType && !CoreIntrinsics.RuntimeOwnsTypeInfo(type);
     }
 
     // Reusing the key temporary is safe only if the constructor cannot expose

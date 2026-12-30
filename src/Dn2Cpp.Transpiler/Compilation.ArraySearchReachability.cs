@@ -107,7 +107,7 @@ internal sealed partial class Compilation
     {
         if (!IsBoxableArrayElement(c))
             return;
-        if (!IsUserModule(c.Module) && !CoreIntrinsics.IsIntrinsicType(c.FullName)
+        if (!IsUserModule(c.Module) && !c.IsIntrinsicType
             && c.IntrinsicCppName is null && !CoreIntrinsics.RuntimeOwnsTypeInfo(c)
             && !CoreIntrinsics.IsDelegateStorage(c) && !HoldsUncomparableIntrinsic(c))
             ReachValueBox(c);

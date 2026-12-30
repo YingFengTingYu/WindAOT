@@ -124,7 +124,7 @@ internal sealed partial class Compilation
             if (compilation.BodyEntryInitializer(method) is not null)
                 throw new NotSupportedException($"calling {owner.FullName}.{method.Name} triggers a type initializer");
             if (method.InlineCppBody is not null || method.IsObfuscationTarget || method.FeatureGuardValue is not null
-                || owner.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(owner.FullName)
+                || owner.IntrinsicCppName is not null || owner.IsIntrinsicType
                 || compilation.IsBoundedMethod(owner.FullName, method.Name) || compilation.LowersBackendCall(method)
                 || compilation.RefusesBackendCall(method) || compilation._backend?.ShouldSkipMethodBody(owner, method) == true
                 || CoreIntrinsics.TryFindCallableRow(method, owner.FullName, out _, out _, out _))

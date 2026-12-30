@@ -97,7 +97,7 @@ internal static class CppTypes
                 ? "int64_t" : "int32_t")
             : t.Class!.IsValueType ? t.Class!.CppStructName
             : t.Class!.CppStructPtrName,
-        TypeKind.External => ExternalCppName(t.ExternalName)
+        TypeKind.External => ExternalCppName(t)
             ?? throw new NotSupportedException($"External type {t.ExternalName} is not supported yet"),
         TypeKind.SZArray => ArrayCppType(t.Element!),
         TypeKind.MDArray => "Dn2CppMDArray*",
@@ -132,7 +132,10 @@ internal static class CppTypes
     /// <see cref="TypeDesc.ContainsGcReferences"/> via <see cref="IsGcRefCppType"/> —
     /// deriving both from one cascade is what keeps the GC write-barrier gates closed for
     /// every name this maps to a managed pointer.</summary>
-    public static string? ExternalCppName(string? name) => name switch
+    public static string? ExternalCppName(TypeDesc type) =>
+        type.ExternalModule?.Owner.PortableMap(type.ExternalName)?.CppType ?? ExternalCppName(type.ExternalName);
+
+    private static string? ExternalCppName(string? name) => name switch
     {
         // The special-type table shared with the Class arm of Of
         // (CoreIntrinsics.SpecialTypeCppName — the entries' rationale lives at

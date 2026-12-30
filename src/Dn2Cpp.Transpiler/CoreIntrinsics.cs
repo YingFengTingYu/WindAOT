@@ -890,7 +890,7 @@ internal static partial class CoreIntrinsics
     public static string? RuntimeTypeInfoNotRowedReason(string cppSymbol) =>
         s_runtimeTypeInfoNotRowed.TryGetValue(cppSymbol, out var why) ? why : null;
 
-    /// <summary>Every (CLR name, handle expression) the three tables carry, ordinally
+    /// <summary>Every (CLR name, handle expression) selected for this target, ordinally
     /// ordered — the SEED of the type-name registry (<c>CppEmitter.EmitTypeRegistry</c>).
     /// One registry has two mouths: <c>typeof</c>, which asks
     /// <see cref="RuntimeTypeInfoSymbol"/> through <see cref="ClassInfo.CppTypeInfoName"/>,
@@ -899,16 +899,18 @@ internal static partial class CoreIntrinsics
     /// name route answer null about a type typeof answers about. Ordered here rather than at
     /// the emitter because dictionary enumeration order is not a contract and the row order
     /// is emitted text.</summary>
-    public static IEnumerable<(string Name, string Handle)> RuntimeTypeInfoRows() =>
+    public static IEnumerable<(string Name, string Handle)> RuntimeTypeInfoRows(bool portableMaps) =>
         s_runtimeExceptionTypeInfo
             .Concat(s_runtimeBoundTypeInfo)
             .Concat(s_runtimeOwnedTypeInfo)
             .Concat(s_runtimeOwnedNestedTypeInfo)
             .Select(kv => (Name: kv.Key, Handle: kv.Value))
+            .Concat(CoreIntrinsicTypeMaps.PortableMapRows(portableMaps))
             .OrderBy(kv => kv.Name, StringComparer.Ordinal);
 
     // A runtime handle's seed and any emitted definition share the defining assembly.
     public static string RuntimeTypeInfoAssemblyName(string name) =>
+        name.StartsWith("System.IO.MemoryMappedFiles.", StringComparison.Ordinal) ? "System.IO.MemoryMappedFiles" :
         name == "System.Threading.Tasks.ParallelOptions" ? "System.Threading.Tasks.Parallel" :
         name is "System.Threading.Barrier" or "System.Threading.BarrierPostPhaseException"
             ? "System.Threading" : "System.Private.CoreLib";
@@ -916,11 +918,8 @@ internal static partial class CoreIntrinsics
     /// <summary>Every runtime type-info handle this file carries a row for, by C++ symbol
     /// (no leading <c>&amp;</c>) — the other half of the same check.</summary>
     public static IEnumerable<string> RuntimeTypeInfoSymbols() =>
-        s_runtimeExceptionTypeInfo.Values
-            .Concat(s_runtimeBoundTypeInfo.Values)
-            .Concat(s_runtimeOwnedTypeInfo.Values)
-            .Concat(s_runtimeOwnedNestedTypeInfo.Values)
-            .Select(v => v[1..])
+        RuntimeTypeInfoRows(portableMaps: true)
+            .Select(row => row.Handle[1..])
             .Distinct();
 
     /// <summary>The CLR types whose runtime handle is a STUB the emitted metadata fills in
@@ -951,17 +950,6 @@ internal static partial class CoreIntrinsics
 
     static CoreIntrinsics()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            void AddMap(string name, string handle)
-            {
-                s_runtimeOwnedTypeInfo.Add(name, handle);
-                s_specialTypeCpp.Add(name, SpecialTypeMirror(name));
-            }
-            AddMap("System.IO.MemoryMappedFiles.MemoryMappedFile", "&dn2cpp_mappedfile_type");
-            AddMap("System.IO.MemoryMappedFiles.MemoryMappedViewAccessor", "&dn2cpp_mappedview_type");
-            AddMap("System.IO.UnmanagedMemoryAccessor", "&dn2cpp_unmanaged_memory_accessor_type");
-        }
         foreach (var name in s_runtimeOwnedNestedTypeInfo.Keys)
             s_runtimeOwnedNestedLeafNames.Add(name[(name.LastIndexOf('+') + 1)..]);
         // The three tables partition the runtime-handle set: a type either owns its
@@ -1017,7 +1005,8 @@ internal static partial class CoreIntrinsics
             return MatchesComponentModelScope(type) ? RuntimeTypeInfoSymbol(InvalidEnumArgumentException) : null;
         return NeedsCoreLibTypeIdentity(type.ExternalName)
             && (type.ExternalModule is not { } module || !module.Owner.AssemblyTypeResolver.CanBindUnresolvedCoreType(module, type.ExternalHandle))
-            ? null : RuntimeTypeInfoSymbol(type.ExternalName);
+            ? null : RuntimeTypeInfoSymbol(type.ExternalName)
+                ?? type.ExternalModule?.Owner.PortableMap(type.ExternalName)?.TypeInfo;
     }
 
     // An omitted base supplies instance ancestry, not merely a textual signature.
@@ -1050,7 +1039,7 @@ internal static partial class CoreIntrinsics
     }
 
     public static string? RuntimeTypeInfoSymbol(ClassInfo cls) =>
-        RuntimeTypeInfoSymbol(RuntimeTypeName(cls)) ?? RuntimeOwnedNestedHandle(cls);
+        RuntimeTypeInfoSymbol(RuntimeTypeName(cls)) ?? RuntimeOwnedNestedHandle(cls) ?? cls.PortableMapTypeInfo;
 
     /// <summary>Whether the runtime OWNS this type's metadata, i.e. the emitter must define
     /// no type-info for it at all. False both for a type with no runtime handle (its emitted
@@ -1061,7 +1050,8 @@ internal static partial class CoreIntrinsics
         fullTypeName is not null && s_runtimeOwnedTypeInfo.ContainsKey(fullTypeName);
 
     public static bool RuntimeOwnsTypeInfo(ClassInfo cls) =>
-        RuntimeOwnsTypeInfo(RuntimeTypeName(cls)) || RuntimeOwnedNestedHandle(cls) is not null;
+        RuntimeOwnsTypeInfo(RuntimeTypeName(cls)) || RuntimeOwnedNestedHandle(cls) is not null
+        || cls.PortableMapTypeInfo is not null;
 
     /// <summary>Whether an UNLOADED (External) type name is a BCL exception type —
     /// <c>System.Exception</c> itself or any <c>System.*</c> type whose name carries

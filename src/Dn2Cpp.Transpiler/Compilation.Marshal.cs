@@ -36,8 +36,7 @@ internal sealed partial class Compilation
 {
     // Respect the explicit target for allocation and CharSet.Auto. A caller
     // without a target keeps the platform default used for P/Invoke imports.
-    internal bool UseWindowsMarshalling => _targetOS == "windows"
-        || string.IsNullOrEmpty(_targetOS) && OperatingSystem.IsWindows();
+    internal bool UseWindowsMarshalling => CoreIntrinsicTypeMaps.UseWindowsPlatform(_targetOS);
 
     // ---- the marshalling verdict ----
     //

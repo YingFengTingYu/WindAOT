@@ -32,6 +32,12 @@ internal sealed partial class Compilation
     internal bool TargetsAndroid => _targetOS == "android";
     internal bool UsesUnixPal => TargetsLinux || TargetsAndroid;
     internal bool TargetsWindows => _targetOS == "windows";
+    internal bool UsePortableMemoryMaps { get; }
+    internal bool IsIntrinsicType(string name) => CoreIntrinsicTypeMaps.IsIntrinsicType(name, UsePortableMemoryMaps);
+    internal (string CppType, string TypeInfo)? PortableMap(string? name) =>
+        CoreIntrinsicTypeMaps.PortableMap(name, UsePortableMemoryMaps);
+    internal string? IntrinsicDefinitionCppType(string name) =>
+        CoreIntrinsics.IntrinsicGenericCppType(name) ?? PortableMap(name)?.CppType;
     // Linux supplies System.Native socket and resolver imports. Windows
     // framework IL calls Winsock and binds overlapped I/O through CoreLib.
     // Reachability and newobj must honor the same target.

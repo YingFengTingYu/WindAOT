@@ -21,7 +21,7 @@ internal sealed partial class CppEmitter
                 || CoreIntrinsics.TryFindCutRow(method, out _)
                 || _c.IntrinsicFtnTargets.Contains(method) || _c.InterceptFtnTargets.Contains(method)
                 || _backend.ShouldSkipMethodBody(method.DeclaringClass, method)
-                || CoreIntrinsics.IsIntrinsicType(method.DeclaringClass.FullName)
+                || method.DeclaringClass.IsIntrinsicType
             ? "the implementation is replaced by an intrinsic or backend"
             : method.Rva == 0 ? "the method has no IL implementation body" : null;
         if (reason is not null)

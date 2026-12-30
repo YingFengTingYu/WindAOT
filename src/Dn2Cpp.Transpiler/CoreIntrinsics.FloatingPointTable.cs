@@ -22,7 +22,7 @@ internal static partial class CoreIntrinsics
         var owner = method.DeclaringClass;
         if (owner.Module != method.Module || owner.Handle.IsNil || !owner.IsAbstract || !owner.IsSealed
             || owner.GenericArity != 0 || owner.Context.TypeArgs.Length != 0
-            || !IsIntrinsicType(owner.FullName) || owner.DeclaredStaticCctor is not null)
+            || !owner.IsIntrinsicType || owner.DeclaredStaticCctor is not null)
             return false;
 
         var signature = method.Signature;

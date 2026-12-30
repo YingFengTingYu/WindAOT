@@ -66,7 +66,7 @@ internal static class CoreIntrinsicTypeMaps
         && WellKnownPrimitiveCode(fullTypeName) is { } code
         && code is not (PrimitiveTypeCode.String or PrimitiveTypeCode.Object);
 
-    public static string? RuntimeInterfaceDispatch(string assembly, string owner)
+    public static string? RuntimeInterfaceDispatch(string assembly, string owner, bool portableMaps)
     {
         if (assembly is "System.Private.CoreLib" or "mscorlib" && owner == "System.Reflection.RuntimeConstructorInfo")
             return "System.Reflection.ConstructorInfo";
@@ -76,7 +76,7 @@ internal static class CoreIntrinsicTypeMaps
             return "System.Reflection.Assembly";
         if (owner == "System.Reflection.RuntimeModule")
             return "System.Reflection.Module";
-        return IsIntrinsicType(owner) ? owner : null;
+        return IsIntrinsicType(owner, portableMaps) ? owner : null;
     }
 
     public static bool IsDelegateBaseType(string? fullName) =>
@@ -740,18 +740,29 @@ internal static class CoreIntrinsicTypeMaps
 
     // System.Console is selected per compilation from its target implementation.
     // A name-only cut here would also hide its managed bodies from ILDiet.
-    public static bool IsIntrinsicType(string fullTypeName) =>
-        s_intrinsicTypes.Contains(fullTypeName) || !OperatingSystem.IsWindows()
-            && PortableMapType(fullTypeName) is not null;
+    public static bool IsIntrinsicType(string fullTypeName, bool portableMaps = false) =>
+        s_intrinsicTypes.Contains(fullTypeName) || PortableMap(fullTypeName, portableMaps) is not null;
 
-    // Win32 framework assemblies already implement named mappings, SafeHandle
-    // lifetimes and stream views. POSIX keeps the portable mmap implementation.
-    private static string? PortableMapType(string name) => name switch
+    // Legacy callers can omit the OS. An explicit target always wins, including
+    // when ILDiet and the emitter run in one process for several targets.
+    internal static bool UseWindowsPlatform(string? targetOS) =>
+        string.IsNullOrEmpty(targetOS) ? OperatingSystem.IsWindows() : targetOS is "windows" or "win";
+
+    // Win32 framework assemblies implement named mappings, SafeHandle lifetimes
+    // and stream views. On Unix the C++ shapes and reflection registry must
+    // select exactly the same set of runtime handles.
+    private static readonly Dictionary<string, (string CppType, string TypeInfo)> s_portableMaps = new()
     {
-        "System.IO.MemoryMappedFiles.MemoryMappedFile" => "Dn2CppMappedFile*",
-        "System.IO.MemoryMappedFiles.MemoryMappedViewAccessor" or "System.IO.UnmanagedMemoryAccessor" => "Dn2CppMappedViewObject*",
-        _ => null,
+        ["System.IO.MemoryMappedFiles.MemoryMappedFile"] = ("Dn2CppMappedFile*", "&dn2cpp_mappedfile_type"),
+        ["System.IO.MemoryMappedFiles.MemoryMappedViewAccessor"] = ("Dn2CppMappedViewObject*", "&dn2cpp_mappedview_type"),
+        ["System.IO.UnmanagedMemoryAccessor"] = ("Dn2CppMappedViewObject*", "&dn2cpp_unmanaged_memory_accessor_type"),
     };
+
+    internal static (string CppType, string TypeInfo)? PortableMap(string? name, bool portableMaps) =>
+        portableMaps && name is not null && s_portableMaps.TryGetValue(name, out var map) ? map : null;
+
+    internal static IEnumerable<(string Name, string Handle)> PortableMapRows(bool portableMaps) =>
+        portableMaps ? s_portableMaps.Select(row => (row.Key, row.Value.TypeInfo)) : [];
 
     // These members only use the mapped handle word, regular managed helpers
     // or platform leaves. The managed implementation owns validation and
@@ -972,8 +983,7 @@ internal static class CoreIntrinsicTypeMaps
     /// <see cref="s_intrinsicGenericCpp"/> set) lowers to, or null.</summary>
     public static string? IntrinsicGenericCppType(string strippedFullName) =>
         s_taskFamilyCpp.TryGetValue(strippedFullName, out var v) ? v
-        : s_intrinsicGenericCpp.TryGetValue(strippedFullName, out var w) ? w
-        : OperatingSystem.IsWindows() ? null : PortableMapType(strippedFullName);
+        : s_intrinsicGenericCpp.GetValueOrDefault(strippedFullName);
 
     /// <summary>Intrinsic *nested* value types, keyed on (enclosing type full name,
     /// simple nested name). A nested type's TypeRef/TypeDef decodes to its bare simple

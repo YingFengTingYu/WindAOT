@@ -608,7 +608,7 @@ internal sealed partial class Compilation
 
     private static bool IsRuntimePrimitiveMethodOwner(ClassInfo owner) =>
         owner.IntrinsicCppName is null && CoreIntrinsics.RuntimeOwnsTypeInfo(owner)
-        && !CoreIntrinsics.IsIntrinsicType(owner.FullName) && CoreIntrinsics.IsScalarNumericLeafOwner(owner)
+        && !owner.IsIntrinsicType && CoreIntrinsics.IsScalarNumericLeafOwner(owner)
         && CoreIntrinsicTypeMaps.WellKnownPrimitiveCode(owner.FullName) is not
             (null or PrimitiveTypeCode.Object or PrimitiveTypeCode.String);
 
@@ -680,7 +680,7 @@ internal sealed partial class Compilation
             // A precisely selected MethodInfo can escape through a cache before Invoke.
             // Intrinsic calls normally inline, so give only this overload a callable body.
             bool intrinsic = flagsKnown && names is { Count: > 0 }
-                && (CoreIntrinsics.IsIntrinsicType(cls.FullName) || IntrinsicOwnerKey(cls) is not null);
+                && (cls.IsIntrinsicType || IntrinsicOwnerKey(cls) is not null);
             if (api.Op == ReflectionOp.GetMethod && api.Types >= 0 && (intrinsic || IsRuntimePrimitiveMethodOwner(cls))
                 && (api.Arity < 0 || SingleInt(Operand(app, site, api.Arity)) == 0))
             {
@@ -771,7 +771,7 @@ internal sealed partial class Compilation
     /// neither the member table nor the storage a field accessor reads.</summary>
     private void EmitRowOwnerInFull(ClassInfo owner)
     {
-        if (owner.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(owner.FullName)
+        if (owner.IntrinsicCppName is null && !owner.IsIntrinsicType
             && !ContainsCanonPlaceholder(owner) && !ContainsGenericVar(owner))
             NoteForceEmit(owner);
     }
@@ -2899,7 +2899,7 @@ internal sealed partial class Compilation
                 string ns = reader.GetString(level.Namespace);
                 string name = StripArity(reader.GetString(level.Name));
                 if (!level.GetDeclaringType().IsNil
-                    || CoreIntrinsics.IntrinsicGenericCppType(ns.Length == 0 ? name : ns + "." + name) is not null
+                    || IntrinsicDefinitionCppType(ns.Length == 0 ? name : ns + "." + name) is not null
                     || AdoptedAsyncCpp(m, h) is not null)
                     return false;
                 foreach (var mh in level.GetMethods())

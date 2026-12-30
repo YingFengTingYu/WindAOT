@@ -3679,7 +3679,7 @@ internal static partial class CoreIntrinsics
     /// intra-assembly call into one is not a reachability edge.</summary>
     public static readonly MethodDefIntercept MdIntrinsicType = new(
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicDispatch,
-        extra: static mi => IsIntrinsicType(mi.DeclaringClass.FullName)
+        extra: static mi => mi.DeclaringClass.IsIntrinsicType
             && !IsCoreClrTypeCollectibilityImport(mi) && !IsWaitHandleRawWaitImport(mi));
 
     /// <summary>Every static member of a CoreLib platform-ISA facade

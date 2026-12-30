@@ -1062,7 +1062,7 @@ internal sealed partial class MethodCompiler
             }
             // A missing IL body can also mean an external override. Only use the
             // type name when the virtual slot still selects ValueType.ToString.
-            if (!vh.IsByRefLike && vh.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(vh.FullName)
+            if (!vh.IsByRefLike && vh.IntrinsicCppName is null && !vh.IsIntrinsicType
                 && Comp.ObjectVirtualMetadataTarget(vh, "ToString")?.DeclaringClass is
                     { FullName: "System.ValueType", Module.AssemblyName: "System.Private.CoreLib" or "mscorlib" })
             {

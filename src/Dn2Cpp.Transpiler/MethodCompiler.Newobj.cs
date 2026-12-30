@@ -2165,7 +2165,7 @@ internal sealed partial class MethodCompiler
             // whose extra state the runtime, not the emitted struct, describes
             // (AggregateException.InnerExceptions). The uniform allocator IS its layout,
             // and its ctor body has nothing we model to write.
-            if (CoreIntrinsics.IsIntrinsicType(cls.FullName))
+            if (cls.IsIntrinsicType)
             {
                 string opaqueTi = CoreIntrinsics.RuntimeExceptionTypeInfo(cls.FullName)
                     ?? throw UnresolvedRuntimeType("intrinsic exception construction", TypeDesc.MakeClass(cls), token);

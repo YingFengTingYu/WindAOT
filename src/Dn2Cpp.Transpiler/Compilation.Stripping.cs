@@ -362,7 +362,7 @@ internal sealed partial class Compilation
             // Retention needs a callable symbol, but cannot revive IL replaced by a cut:
             // it binds the body an address-taken call gets. An intrinsic-mapped type keeps
             // its surface inline, bounded and imported members keep their own bodies.
-            bool bindsBody = cls.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(cls.FullName)
+            bool bindsBody = cls.IntrinsicCppName is null && !cls.IsIntrinsicType
                 && cls.PlatformIsa is null && !IsBoundedMethod(cls.FullName, method.Name)
                 && !LowersToPInvoke(method)
                 && (method.PInvoke is not { } import || NativeImplFor(import) is null);
@@ -788,7 +788,7 @@ internal sealed partial class Compilation
                 && CoreIntrinsicTypeMaps.IsStringBuilderManagedName(name)
                 && CoreIntrinsicTypeMaps.IsStringBuilderManagedDefinition(name, method.GetGenericParameters().Count,
                     method.DecodeSignature(RawSignatureProvider.Instance, null).ParameterTypes.ToArray());
-        if (CoreIntrinsics.IsIntrinsicType(fullName)
+        if (module.Owner.IsIntrinsicType(fullName)
             || CoreIntrinsicTypeMaps.IntrinsicGenericCppType(fullName, primitiveElement: false) is not null)
             return module.AssemblyName == "System.Private.CoreLib" && CoreIntrinsicTypeMaps.UsesManagedPlatformBody(fullName, name)
                 || CoreIntrinsicTypeMaps.IsRealBodyGeneric(fullName, name)

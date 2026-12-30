@@ -292,7 +292,7 @@ internal sealed partial class Compilation
         // hashing → a P/Invoke). Cut it here so that closure never enters the
         // tree (generalizes the intrinsic-edge cut to the alloc path). The
         // explicitly-transpiled exemptions (String's interface impls) pass through.
-        if (CoreIntrinsics.IsIntrinsicType(m.DeclaringClass.FullName)
+        if (m.DeclaringClass.IsIntrinsicType
             && !_intrinsicTypeTranspiled.Contains(m))
             return;
         // An intrinsic-mapped type whose bare full name isn't in s_intrinsicTypes —
@@ -926,7 +926,7 @@ internal sealed partial class Compilation
     /// <see cref="EffectiveFinalize"/> stops at System.Object by hand for the same
     /// reason.</summary>
     private static MethodInfo? NonIntrinsic(MethodInfo? m) =>
-        m is not null && CoreIntrinsics.IsIntrinsicType(m.DeclaringClass.FullName) ? null : m;
+        m is not null && m.DeclaringClass.IsIntrinsicType ? null : m;
 
     /// <summary>Whether an intrinsic type declares its own parameterless
     /// <c>ToString</c> override. Unlike <see cref="EffectiveToString"/>, this does not
@@ -1161,7 +1161,7 @@ internal sealed partial class Compilation
     /// absent network surfaces. RunClassConstructor treats such an initializer as run; only
     /// a declared initializer outside this set and left unreached is unretained.</summary>
     internal bool ElidesInitializer(ClassInfo c) =>
-        c.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(c.FullName) || c.PlatformIsa is not null
+        c.IntrinsicCppName is not null || c.IsIntrinsicType || c.PlatformIsa is not null
         || IsBoundedMethod(c.FullName, ".cctor")
         || IsDynamicCodegenMember(c, ".cctor") || IsAbsentNetworkPalMember(c, ".cctor");
 
@@ -1374,7 +1374,7 @@ internal sealed partial class Compilation
         // compares it inline (IntrinsicValueTypeFn / IntrinsicPointerValueType), and
         // reaching its Equals would name a body the emitter never defines (both
         // intrinsic tests, per AGENTS.md).
-        if (CoreIntrinsics.IsIntrinsicType(sc.FullName) || sc.IntrinsicCppName is not null)
+        if (sc.IsIntrinsicType || sc.IntrinsicCppName is not null)
             return;
         if (includeHash && EffectiveGetHashCode(sc) is { } gh)
             ReachEntered(gh);
@@ -1477,7 +1477,7 @@ internal sealed partial class Compilation
     // valid whenever the value has managed storage and each field has a lowering.
     private static bool SynthesizableShape(ClassInfo c) =>
         c.IsValueType && !c.IsEnum && !c.IsByRefLike
-        && !CoreIntrinsics.IsIntrinsicType(c.FullName) && c.IntrinsicCppName is null
+        && !c.IsIntrinsicType && c.IntrinsicCppName is null
         && !ContainsCanonPlaceholder(c);
 
     // Primitive-only folds have no user code or runtime reference dispatch to
@@ -1709,7 +1709,7 @@ internal sealed partial class Compilation
     {
         if (name is not ("Equals" or "GetHashCode")
             || c is not { IsValueType: true, IsEnum: false }
-            || CoreIntrinsics.IsIntrinsicType(c.FullName) || c.IntrinsicCppName is not null)
+            || c.IsIntrinsicType || c.IntrinsicCppName is not null)
             return;
         bool hash = name == "GetHashCode";
         if (BaseValueBody(c, hash) is { } b && AddReachable(b))
@@ -1813,7 +1813,7 @@ internal sealed partial class Compilation
         // A runtime-shaped payload cannot enter CoreLib's managed field layout.
         // For a real managed layout, reach its override only when object dispatch
         // can actually enter the box.
-        if (!CoreIntrinsics.IsIntrinsicType(c.FullName) && !IsRuntimeFormattedPrimitive(c)
+        if (!c.IsIntrinsicType && !IsRuntimeFormattedPrimitive(c)
             && _boxedToStringCandidates.Add(c) && _boxedToStringUsed
             && EffectiveToString(c) is { } toString)
             Reach(toString);
@@ -1900,7 +1900,7 @@ internal sealed partial class Compilation
             // Planning placeholders describe bodies, never the exact type of a box.
             if (ContainsCanonPlaceholder(c) || ContainsGenericVar(c))
                 continue;
-            if (!CoreIntrinsics.IsIntrinsicType(c.FullName) && c.IntrinsicCppName is null
+            if (!c.IsIntrinsicType && c.IntrinsicCppName is null
                 && !CoreIntrinsics.RuntimeOwnsTypeInfo(c)
                 && (IsUserModule(c.Module) || !HoldsUncomparableIntrinsic(c)))
             {
@@ -1936,7 +1936,7 @@ internal sealed partial class Compilation
         {
             // Native invocation lists never allocate CoreCLR Wrapper arrays. Explicitly
             // rooted Wrapper methods still use their ordinary managed bodies.
-            if (CoreIntrinsics.IsIntrinsicType(c.FullName) || c.IntrinsicCppName is not null
+            if (c.IsIntrinsicType || c.IntrinsicCppName is not null
                 || CoreIntrinsics.RuntimeOwnsTypeInfo(c) || CoreIntrinsics.IsDelegateStorage(c))
                 continue;
             if (ContainsCanonPlaceholder(c) || ContainsGenericVar(c))
@@ -1964,7 +1964,7 @@ internal sealed partial class Compilation
         {
             if (t is not { Kind: TypeKind.Class, Class: { IsValueType: true } arg })
                 continue;
-            if ((CoreIntrinsics.IsIntrinsicType(arg.FullName) || arg.IntrinsicCppName is not null)
+            if ((arg.IsIntrinsicType || arg.IntrinsicCppName is not null)
                 && !(defaultWalk ? UsesStructuralValueIntrinsic(t)
                     : MethodCompiler.IntrinsicValueTypeFn(t) is not null
                     || MethodCompiler.IsCancellationTokenValue(t)
@@ -2310,7 +2310,7 @@ internal sealed partial class Compilation
     private void NoteRuntimeRaisedHeirs(ClassInfo owner)
     {
         if (!_runtimeRaisedHeirOwners.Add(owner) || owner.IsInterface || owner.IsValueType
-            || CoreIntrinsics.IsIntrinsicType(owner.FullName) || !DerivesFromException(owner))
+            || owner.IsIntrinsicType || !DerivesFromException(owner))
             return;
         _pendingRuntimeRaisedOwners.Enqueue(owner);
     }
@@ -3454,7 +3454,7 @@ internal sealed partial class Compilation
     /// closed generic, nested or adopted intrinsic owner dispatches under the key its
     /// direct calls use (<see cref="IntrinsicOwnerKey"/>).</summary>
     internal bool LowersThroughIntrinsicOwner(MethodInfo method) =>
-        CoreIntrinsics.IsIntrinsicType(method.DeclaringClass.FullName)
+        method.DeclaringClass.IsIntrinsicType
         || IntrinsicOwnerKey(method.DeclaringClass) is not null
         || CoreIntrinsics.CallableIntrinsicOwner(method) is not null;
 
@@ -3470,7 +3470,7 @@ internal sealed partial class Compilation
         var owner = method.DeclaringClass;
         return !method.IsStatic && !owner.IsInterface && !CoreIntrinsics.RuntimeCatalogAnswers(method)
             && (owner.IsValueType && GenericDefFullName(owner) != "System.Nullable"
-                || CoreIntrinsics.IsIntrinsicType(owner.FullName) && CoreIntrinsics.RuntimeOwnsTypeInfo(owner)
+                || owner.IsIntrinsicType && CoreIntrinsics.RuntimeOwnsTypeInfo(owner)
                 || IntrinsicOwnerKey(owner) is not null || RoutesVirtualCall(method));
     }
 
@@ -4002,7 +4002,7 @@ internal sealed partial class Compilation
     /// the second).</summary>
     internal static MethodInfo? TranspiledTypedCompareTo(ClassInfo c) =>
         EffectiveTypedCompareTo(c) is { } m
-        && !CoreIntrinsics.IsIntrinsicType(m.DeclaringClass.FullName)
+        && !m.DeclaringClass.IsIntrinsicType
         && m.DeclaringClass.IntrinsicCppName is null
             ? m
             : null;

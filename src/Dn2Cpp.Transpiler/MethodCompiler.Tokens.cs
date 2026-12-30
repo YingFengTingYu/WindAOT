@@ -184,7 +184,7 @@ internal sealed partial class MethodCompiler
     private TypeDesc ResolveStorageTypeToken(int token)
     {
         var t = ResolveTypeToken(token);
-        return t.Kind == TypeKind.External && CppTypes.ExternalCppName(t.ExternalName) is null
+        return t.Kind == TypeKind.External && CppTypes.ExternalCppName(t) is null
             ? PromoteExternalTypeRef(t, token) : t;
     }
 

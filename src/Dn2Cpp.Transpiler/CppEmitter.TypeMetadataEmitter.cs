@@ -339,7 +339,7 @@ internal sealed partial class CppEmitter
                 var definition = reader.GetTypeDefinition(level.Handle);
                 string name = RawSignatureProvider.TypeDefinitionName(reader, level.Handle);
                 int arity = name.IndexOf('`');
-                if (CoreIntrinsics.IsIntrinsicType(arity < 0 ? name : name[..arity]))
+                if (module.Owner.IsIntrinsicType(arity < 0 ? name : name[..arity]))
                     continue;
                 if ((definition.Attributes & System.Reflection.TypeAttributes.Interface) != 0)
                 {
@@ -545,7 +545,7 @@ internal sealed partial class CppEmitter
                     Check(TypeFromHandle(module, reader.GetInterfaceImplementation(handle).Interface, arguments));
                 string fullName = RawSignatureProvider.TypeDefinitionName(reader, type.Handle);
                 int arity = fullName.IndexOf('`');
-                if (CoreIntrinsics.IsIntrinsicType(arity < 0 ? fullName : fullName[..arity]))
+                if (module.Owner.IsIntrinsicType(arity < 0 ? fullName : fullName[..arity]))
                     return;
                 _layouts.Add(type);
                 foreach (var handle in definition.GetFields())
@@ -3535,7 +3535,7 @@ internal sealed partial class CppEmitter
             string name = reader.GetString(type.Name), ns = reader.GetString(type.Namespace);
             int arity = name.IndexOf('`');
             string full = (ns.Length == 0 ? "" : ns + ".") + (arity < 0 ? name : name[..arity]);
-            return CoreIntrinsics.IntrinsicGenericCppType(full) is not null || _c.AdoptedAsyncCpp(module, handle) is not null;
+            return _c.IntrinsicDefinitionCppType(full) is not null || _c.AdoptedAsyncCpp(module, handle) is not null;
         }
 
         private int ConstructorBindingFlags(string name, SignatureHeader header,

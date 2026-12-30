@@ -32,7 +32,7 @@ internal sealed partial class Compilation
 
     internal MethodInfo? InterpolationFormatter(ClassInfo c)
     {
-        if (c.IsEnum || c.IntrinsicCppName is not null || CoreIntrinsics.IsIntrinsicType(c.FullName)
+        if (c.IsEnum || c.IntrinsicCppName is not null || c.IsIntrinsicType
             || FormattableSlot() is not { } slot || !ImplementsInterface(c, slot.DeclaringClass))
             return null;
         return ResolveItfImplOrNull(c, slot);
@@ -47,7 +47,7 @@ internal sealed partial class Compilation
         // IsEnum and IsValueType describe distinct base types in the model.
         if (EnsureShape(cls).IsEnum)
             NoteTypeIdentityClosure(type, keepSeed: false);
-        else if (cls.IsValueType && cls.IntrinsicCppName is null && !CoreIntrinsics.IsIntrinsicType(cls.FullName))
+        else if (cls.IsValueType && cls.IntrinsicCppName is null && !cls.IsIntrinsicType)
         {
             ReachValueBox(cls);
             DrainIfIdle();

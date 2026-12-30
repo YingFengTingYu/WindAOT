@@ -203,7 +203,7 @@ internal sealed partial class MethodCompiler
         // (a bulk run). The real bodies route through SafeBuffer pointer ops; lower them
         // over the view's base pointer behind .NET's argument checks (T is blittable —
         // T : struct). The receiver (the accessor) is below the args on the IL stack.
-        if (!OperatingSystem.IsWindows() && declType == "System.IO.UnmanagedMemoryAccessor")
+        if (Comp.UsePortableMemoryMaps && declType == "System.IO.UnmanagedMemoryAccessor")
         {
             var t = methodArgs[0];
             string st = CppTypes.StorageOf(t);

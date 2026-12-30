@@ -628,7 +628,7 @@ internal sealed partial class MethodCompiler
                 var t = Pop();
                 // The mapped-file wrapper supports zero-initialized allocation even
                 // when no factory call exists to register its interface dispatch.
-                if (!OperatingSystem.IsWindows())
+                if (Comp.UsePortableMemoryMaps)
                 {
                     _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedFile");
                     _c.NoteIntrinsicInterfaces("System.IO.MemoryMappedFiles.MemoryMappedViewAccessor");

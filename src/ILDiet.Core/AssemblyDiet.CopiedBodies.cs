@@ -6,6 +6,7 @@ internal sealed partial class AssemblyDiet
 {
     private readonly Dictionary<TypeDefinition, bool> _copiedIntrinsicTypes = new();
     private readonly Dictionary<MethodDefinition, bool> _copiedBodyTraversal = new();
+    private bool UsePortableMemoryMaps => !CoreIntrinsicTypeMaps.UseWindowsPlatform(_request.TargetOS);
 
     private bool UsesReachedCopyTraversal(TypeDefinition type) => _byModule.TryGetValue(type.Module, out var assembly)
         && assembly.Copy && !_traversedCopies.Contains(type.Module);
@@ -23,7 +24,7 @@ internal sealed partial class AssemblyDiet
         string bare = type.Namespace.Length == 0 ? simple : type.Namespace + "." + simple;
         // A generic vector's non-primitive element keeps real IL. Original-definition
         // analysis must allow that body without splitting closed argument contexts.
-        bool intrinsic = CoreIntrinsicTypeMaps.IsIntrinsicType(Name(type))
+        bool intrinsic = CoreIntrinsicTypeMaps.IsIntrinsicType(Name(type), UsePortableMemoryMaps)
             || type.DeclaringType is null && type.Module.Assembly.Name.Name is "System.Private.CoreLib" or "mscorlib"
                 && CoreIntrinsicTypeMaps.RuntimeImplementationCppType(Name(type)) is not null
             || CoreIntrinsicTypeMaps.IntrinsicGenericCppType(bare, primitiveElement: !type.HasGenericParameters) is not null
@@ -33,7 +34,7 @@ internal sealed partial class AssemblyDiet
     }
 
     private bool CopiedRuntimeOwnedType(TypeDefinition type) => CopiedIntrinsicType(type)
-        || CoreIntrinsicTypeMaps.RuntimeInterfaceDispatch(type.Module.Assembly.Name.Name, Name(type)) is not null
+        || CoreIntrinsicTypeMaps.RuntimeInterfaceDispatch(type.Module.Assembly.Name.Name, Name(type), UsePortableMemoryMaps) is not null
         || CoreIntrinsicTypeMaps.IsDelegateBaseType(Name(type));
 
     private static bool IsCopiedPrimitiveBigMul(MethodDefinition method, string owner)

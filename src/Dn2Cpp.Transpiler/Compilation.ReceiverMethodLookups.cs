@@ -131,7 +131,7 @@ internal sealed partial class Compilation
         {
             if (c.Module.AssemblyName == "System.Private.CoreLib" && c.FullName == "System.Object") break;
             if (c.Module.IsTargetFramework || c.IsDelegate || c.Handle.IsNil || c.GenericArity != 0
-                || CoreIntrinsics.RuntimeOwnsTypeInfo(c) || CoreIntrinsics.IsIntrinsicType(c.FullName))
+                || CoreIntrinsics.RuntimeOwnsTypeInfo(c) || c.IsIntrinsicType)
                 return false;
             // Slot hiding precedes name matching in the runtime. An explicit
             // class override can therefore affect a query for another name.

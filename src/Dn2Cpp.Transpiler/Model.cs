@@ -267,7 +267,7 @@ internal sealed class TypeDesc
         // mapping cannot be stored anywhere and stays "no references". TypedReference
         // is a value containing an interior pointer, not a managed object pointer.
         TypeKind.External => ExternalName == "System.TypedReference"
-            || CppTypes.IsGcRefCppType(CppTypes.ExternalCppName(ExternalName)),
+            || CppTypes.IsGcRefCppType(CppTypes.ExternalCppName(this)),
         TypeKind.ExternalGeneric => true, // a base-image generic reference type
         TypeKind.Class when Class!.IsEnum => false,
         // An intrinsic value type's IL fields describe the BCL layout, not the runtime
@@ -1161,6 +1161,8 @@ internal sealed class ClassInfo
     /// type is modeled by a hand-written runtime struct — its IL is never
     /// transpiled and no struct/vtable/type-info is emitted for it.</summary>
     public string? IntrinsicCppName;
+    internal string? PortableMapTypeInfo => IntrinsicCppName is null ? null : Module.Owner.PortableMap(FullName)?.TypeInfo;
+    internal bool IsIntrinsicType => CoreIntrinsics.IsIntrinsicType(FullName) || PortableMapTypeInfo is not null;
     /// <summary>Non-null exactly for the CoreLib platform-ISA facade types
     /// (<c>System.Runtime.Intrinsics.X86/Arm/Wasm</c> — <c>Sse2</c>, <c>Lzcnt.X64</c>,
     /// <c>AdvSimd.Arm64</c>, <c>PackedSimd</c>, …), stamped in Build's pass 1 from the

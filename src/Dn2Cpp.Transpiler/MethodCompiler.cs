@@ -1927,7 +1927,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         string dispatch = _c.RuntimeInterfaceLowerings.TryGetValue(_method, out var runtimeDispatch)
             ? runtimeDispatch
             : CoreIntrinsics.CallableIntrinsicOwner(_method)
-                ?? (CoreIntrinsics.IsIntrinsicType(owner.FullName)
+                ?? (owner.IsIntrinsicType
                     ? owner.FullName
                     : (ownerKey = _c.IntrinsicOwnerKey(owner)) ?? owner.FullName);
         // A closed intrinsic generic's member lowers as its direct calls' closed arm does.
