@@ -1,0 +1,165 @@
+"""Compare fresh processes serially. Validate every answer before reporting a median."""
+import argparse
+import csv
+import ctypes
+from hashlib import sha256
+from itertools import permutations
+import json
+import os
+from pathlib import Path
+import re
+from statistics import median
+import subprocess
+import time
+
+WORK = dict(nbody=100, trees=9, fannkuch=3, spectral=4, lru=160,
+            fft=35, sor=64, monte=1300, sparse=160, lu=136)
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def build_settings(folder):
+    build = folder / "build"
+    cache = {}
+    for line in (build / "CMakeCache.txt").read_text(encoding="utf8").splitlines():
+        if not line or line.startswith(("//", "#")) or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        cache[key.split(":", 1)[0]] = value
+    info, = (build / "CMakeFiles").glob("*/CMakeCXXCompiler.cmake")
+    version = re.search(r'set\(CMAKE_CXX_COMPILER_VERSION "([^"]+)"', info.read_text(encoding="utf8"))
+    if not version:
+        raise ValueError("Missing C++ compiler version")
+    result = {k: cache[k] for k in (
+        "CMAKE_C_FLAGS", "CMAKE_C_FLAGS_RELEASE", "CMAKE_CXX_FLAGS", "CMAKE_CXX_FLAGS_RELEASE",
+        "CMAKE_EXE_LINKER_FLAGS", "CMAKE_EXE_LINKER_FLAGS_RELEASE", "CMAKE_BUILD_TYPE",
+        "DN2CPP_GC_BACKEND", "DN2CPP_HOT_ARCH", "DN2CPP_USE_CURL")}
+    result["msvc"] = version[1]
+    flags = (build / "build.ninja").read_text(encoding="utf8")
+    generated = sorted({line.split(" /Y")[0].strip() for line in flags.splitlines()
+                        if line.startswith("  FLAGS = ") and "/bigobj" in line})
+    if (cache["CMAKE_BUILD_TYPE"] != "Release" or cache["DN2CPP_GC_BACKEND"] != "unity"
+            or cache["DN2CPP_HOT_ARCH"] or cache["DN2CPP_USE_CURL"] != "OFF" or not generated
+            or any("/arch:SSE4.2" not in s or "/O2" not in s or "/fp:fast" in s for s in generated)):
+        raise ValueError(f"Unexpected measurement configuration in {folder.name}")
+    result["generated"] = generated
+    return result
+
+
+def pin(mask):
+    # Affects the measurement driver and its children only.
+    if not mask:
+        return
+    if os.name == "nt":
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = ctypes.c_void_p
+        kernel.SetProcessAffinityMask.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        if not kernel.SetProcessAffinityMask(kernel.GetCurrentProcess(), mask):
+            raise ctypes.WinError(ctypes.get_last_error())
+    else:
+        os.sched_setaffinity(0, {i for i in range(mask.bit_length()) if mask & (1 << i)})
+
+
+def sample(command, name, work, incremental):
+    env = dict(os.environ, DN2CPP_GC_INCREMENTAL=str(incremental))
+    start = time.perf_counter_ns()
+    proc = subprocess.run([*command, name, str(work)], env=env, capture_output=True, timeout=120,
+                          text=True, errors="replace")
+    wall = time.perf_counter_ns() - start
+    fields = proc.stdout.strip().split()
+    if proc.returncode or len(fields) != 9 or fields[:3] != ["PERF", name, str(work)]:
+        raise RuntimeError(f"{command} {name} {work}: exit {proc.returncode} "
+                           f"{proc.stderr[-1000:]} {proc.stdout[-500:]}")
+    warm, result, ticks, frequency, allocated, gc = map(int, fields[3:])
+    if min(ticks, frequency) <= 0 or min(allocated, gc) < 0:
+        raise ValueError(fields)
+    return dict(warm=warm, result=result, ticks=ticks, frequency=frequency, ms=ticks * 1000 / frequency,
+                allocated=allocated, collections=gc, wall_ms=wall / 1e6)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("variants", nargs="+", help="Folders produced by Build.ps1")
+    parser.add_argument("--rounds", type=int, default=6)
+    parser.add_argument("--incremental", type=int, choices=(0, 1), default=0)
+    parser.add_argument("--mask", type=lambda x: int(x, 0), default=0)
+    parser.add_argument("--cases", nargs="+", choices=WORK)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    if args.rounds < 1 or len(args.variants) > 3 or len(set(args.variants)) != len(args.variants):
+        parser.error("Use one to three distinct WindAOT variants and at least one round.")
+    pin(args.mask)
+    il = digest(root / "frozen/WindPerf.dll")
+    oracle = root / "seed/bin/WindPerf/release_win-x64/WindPerf.dll"
+    native = root / "na/WindPerf.exe"
+    rsp = root / "seed/obj/WindPerf/release_win-x64/native/WindPerf.ilc.rsp"
+    options = rsp.read_text(encoding="utf-8-sig").splitlines()
+    if digest(oracle) != il or digest(Path(options[0].strip('"'))) != il or not {
+            "-O", "--instruction-set:x86-64-v2", "--targetarch:x64", "--targetos:win"} <= set(options):
+        raise ValueError("NativeAOT inputs or compilation flags disagree")
+    commands = {"native": [native]}
+    meta = dict(input=il, native=digest(native), affinity=args.mask, incremental=args.incremental,
+                rounds=args.rounds, variants={})
+    pack = None
+    for label in args.variants:
+        if label == "native" or not label.isidentifier():
+            parser.error("Use a short identifier distinct from native for each WindAOT build.")
+        folder = root / label
+        data = json.loads((folder / "project/windaot.json").read_bytes())
+        flags = build_settings(folder)
+        if meta.setdefault("settings", flags) != flags:
+            raise ValueError("Compare the same compiler and build settings.")
+        current = data["runtimePack"]
+        if (data["assemblies"][0]["Sha256"].lower() != il or current["rid"] != "win-x64"
+                or current["baseVersion"] != "11.0.1" or current["origin"] != "source"
+                or not data["invariantGlobalization"] or not data["ilDiet"]
+                or pack is not None and current != pack):
+            raise ValueError(f"{label} input or pack mismatch")
+        pack = current
+        exe = folder / "build/bin/WindPerf.exe"
+        commands[label] = [exe]
+        meta["variants"][label] = dict(sha256=digest(exe), tool=data["version"],
+                                      coreLib=current["coreLibSha256"])
+    cases = args.cases or list(WORK)
+    if len(set(cases)) != len(cases):
+        parser.error("Duplicate cases.")
+    answers = {}
+    for name in cases:
+        ref = sample(["dotnet", oracle], name, WORK[name], 0)
+        answers[name] = [ref["warm"], ref["result"]]
+    # Three-way comparisons visit all six orders once per six rounds.
+    # Rotate the starting workload too. Timings never overlap.
+    orders = list(permutations(commands))
+    meta["answers"] = answers
+    meta["work"] = {n: WORK[n] for n in cases}
+    args.output.mkdir(parents=True)
+    summary = {name: {label: [] for label in commands} for name in cases}
+    with (args.output / "samples.csv").open("x", newline="") as f:
+        cols = ["round", "case", "order", "engine", "work", "warm", "result", "ticks", "frequency",
+                "ms", "allocated", "collections", "wall_ms"]
+        rows = csv.DictWriter(f, fieldnames=cols)
+        rows.writeheader()
+        for r in range(args.rounds):
+            start = (r * 3) % len(cases)
+            for name in cases[start:] + cases[:start]:
+                order = orders[(r + cases.index(name)) % len(orders)]
+                for pos, label in enumerate(order):
+                    s = sample(commands[label], name, WORK[name], args.incremental)
+                    if [s["warm"], s["result"]] != answers[name]:
+                        raise ValueError(f"{name} {label} result mismatch {s} vs {answers[name]}")
+                    rows.writerow(dict(round=r+1, case=name, order=pos+1, engine=label, work=WORK[name], **s))
+                    summary[name][label].append(s["ms"])
+                    f.flush()
+            print(f"verified {r+1}/{args.rounds} rounds", flush=True)
+    meta["median_ms"] = {n: {k: median(v) for k, v in values.items()} for n, values in summary.items()}
+    (args.output / "summary.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf8")
+    for name, values in meta["median_ms"].items():
+        print(name, " ".join(f"{k}={t:.2f}" for k, t in values.items()))
+
+
+if __name__ == "__main__":
+    main()
