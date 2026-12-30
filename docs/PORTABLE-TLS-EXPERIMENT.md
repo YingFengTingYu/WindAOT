@@ -251,3 +251,15 @@ This is a Linux x64 prototype, not a complete replacement for the .NET OpenSSL
 PAL. Direct managed SslStream, RSA/ECDSA, AEAD, and certificate APIs in Portable
 are still separate work. The explicit OpenSSL mode's Framework HttpClient route
 has not been verified by this loopback experiment.
+
+
+### Symmetric PAL checkpoint
+
+The explicit Portable backend now contains the Mbed TLS symmetric adapter
+for AES ECB/CBC/CFB, GCM, CCM, key wrapping and ChaCha20Poly1305. The
+first managed C++11 run confirmed AES classic modes (including streaming
+and reuse), GCM and KW/KWP against original .NET; direct native vectors
+confirmed authentication rejection. The expanded positive CCM and ChaCha
+managed regression was interrupted by cloud environment reset and is
+pending. Ambiguous CCM empty-span decryption fails closed, so some valid
+zero-length calls remain unsupported. See `evaluation/PortableTLS/Aes/README.md`.
