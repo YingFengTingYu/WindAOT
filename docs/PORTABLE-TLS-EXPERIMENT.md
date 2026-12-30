@@ -213,3 +213,41 @@ fault injection process to simulate a missing OpenSSL library without
 removing any host files. CMake's nondefault provider is matched against
 prebuilt runtime settings; unsupported mode/platform and mixed explicit
 static OpenSSL PAL are rejected early.
+
+### Linux x64 managed execution evidence (2026-12-30)
+
+The modified compiler was built with .NET SDK 11.0.101, then the same
+.NET 11.0.1 IL was exported and built as C++11 with GCC 14.2, Release,
+on Debian 13/glibc 2.41. All nineteen crypto policy executions passed:
+
+| Mode/setup | Startup | Hash/HMAC | RNG | RSA |
+| --- | --- | --- | --- | --- |
+| Portable (Mbed TLS digest) | Pass | Pass | Pass | Catchable unsupported |
+| Disabled | Pass | Catchable unsupported | Catchable unsupported | Catchable unsupported |
+| OpenSSL, absent PAL | Pass | Catchable unsupported | Catchable unsupported | Catchable unsupported |
+| OpenSSL, matching shared PAL | Confirmed by each operation | Pass | Pass | Pass |
+| OpenSSL, PAL present, libssl/libcrypto unavailable (isolated process fault injection) | Pass | Catchable unsupported | Catchable unsupported | Catchable unsupported |
+
+In every explicit mode the ELF had no required OpenSSL or crypto PAL shared
+library. Unsupported calls returned through managed catch handlers and the
+application continued. SHA-256 incremental current/reset plus all five hash
+known-answer vectors and HMAC were checked. OpenSSL RSA sign/verify rejected
+modified input. The fault simulation was confined to the test process; no host
+libraries, trust store, or security configuration were modified.
+
+A second managed `HttpClient` assembly was exported with the portable route
+and compiled twice, once with Mbed TLS curl and once with TLS disabled.
+All ten executions passed (two ordinary startups and eight network cases):
+plain HTTP, trusted HTTPS, and HTTP-to-HTTPS redirects worked in Portable;
+wrong hostname and untrusted CA were rejected. Disabled still supported plain
+HTTP, rejected direct HTTPS and HTTP-to-HTTPS redirects, and did not downgrade
+or accept an insecure connection. The test used an ephemeral loopback CA,
+not a verification-disable flag. Both resulting ELFs lacked any mandatory
+OpenSSL dependency, and curl configured with HTTPS/Mbed TLS in Portable and
+HTTP only in Disabled. The reproducible fixture and test is under
+`evaluation/PortableTLS/Http/`.
+
+This is a Linux x64 prototype, not a complete replacement for the .NET OpenSSL
+PAL. Direct managed SslStream, RSA/ECDSA, AEAD, and certificate APIs in Portable
+are still separate work. The explicit OpenSSL mode's Framework HttpClient route
+has not been verified by this loopback experiment.
