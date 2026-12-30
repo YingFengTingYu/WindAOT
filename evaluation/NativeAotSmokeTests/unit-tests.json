@@ -1,0 +1,46 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "UnitTests/UnitTests",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "UnitTests/BasicThreading.cs": "40d470b4fcc6568f3288bdc7d193b348dded01013ae9cc9278c0d1d4e591b082",
+    "UnitTests/Delegates.cs": "d81bab3b9e629b3c8f05ed4d1ced870a3b18881a2a6a513a19163fa82728804e",
+    "UnitTests/Devirtualization.cs": "3f14edf661676e6b5cfbb6d469467dc159a17cd1dd4ab9f27489524a2d6341d4",
+    "UnitTests/Generics.cs": "ce3e5d98ec91214541402dc520720992384f5c47b5ffa1603702b7741b0550df",
+    "UnitTests/Interfaces.cs": "b650d9a37487658596ffa9b42103160ee22c7cdc5cec160e38e7c7ce27d10949",
+    "UnitTests/Main.cs": "c8895699777f16433a747665e093ff5bc2fcce0adc56ae5c5d833300ac7bdc0e",
+    "UnitTests/MiscTests.cs": "d3b30e2c09db8446e2ca12b5fbaab4b138d988d564045dc02ca63c94529112cf",
+    "UnitTests/Ordering.cs": "7d7f34630a382059a5ec58c039f83d9acf6cff92a9fb6b1280e4617de37621c4",
+    "UnitTests/StackTraces.cs": "dfaed0cd18b48b32d35e19f410d0d32b0188140436f2fd33a5c34355d9f333f8",
+    "UnitTests/Threading.cs": "d022a719857bace50f75bcde6de7e8a4802eb59a0b9339d85aa3cbf917205c79",
+    "UnitTests/UnitTests.csproj": "ffbb4a9592de7830f86c03fbb19409d9aa4a4a89841f0aea94ecf4d74642f368",
+    "UnitTests/order.txt": "4ef61b897f99b3edebad52394209efa3294c1e01d5e5a9d98c0ba06daecaf350"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 3.73
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 30.87
+    },
+    "coreclr": {
+      "exit": 1,
+      "seconds": 4.63
+    },
+    "export": {
+      "exit": 2,
+      "seconds": 11.22
+    }
+  },
+  "managed_sha256": "fe0dbcb4c0b9dcafdc3de4aa9c1d8a32ab7d4abf3f288fa0e3f874f9f8ef0436",
+  "coreclr_matches_expected": false,
+  "classification": "windaot-export-failed",
+  "original_sources_unchanged": true
+}

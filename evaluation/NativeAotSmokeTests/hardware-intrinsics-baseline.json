@@ -1,0 +1,90 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "HardwareIntrinsics/X64Baseline",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "HardwareIntrinsics/Program.cs": "29520857c87b8f17c9d31c6a69e7ede22a759491314e0fddfca940cc974c4bbc",
+    "HardwareIntrinsics/X64Baseline.csproj": "84873ea108c00f40726effcb9ac3dd61a8cda638e3ea7c379087500271c84141"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 2.74
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 27.27
+    },
+    "coreclr": {
+      "exit": 1,
+      "seconds": 0.35
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 24.76
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 25.45
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 293.17
+    },
+    "native": {
+      "exit": 1,
+      "seconds": 0.04
+    }
+  },
+  "managed_sha256": "0a55c65840187cc69e6a878e604787f64187c0806588f6107bf21437db6ffeb4",
+  "coreclr_matches_expected": false,
+  "configuration_warning": "The original NativeAOT baseline and file-size bounds are not the WindAOT portable x86-64 instruction policy: this run is a policy contrast and converter diagnostic, not equivalent compiler configuration.",
+  "converter_options": [],
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "generated_translation_units": 10,
+  "native_sha256": "bff9c7b759ac3491c33f2f20eacb0e5b02160164c498c3f514fbc74327d800b3",
+  "native_bytes": 3533008,
+  "native_matches_expected": false,
+  "classification": "native-execution-failed",
+  "original_sources_unchanged": true
+}

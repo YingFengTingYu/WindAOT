@@ -1,0 +1,33 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "StackTraceMetadata/StackTraceMetadata_Stripped",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "StackTraceMetadata/BodyFoldingTest.cs": "ccffd4a06b349da575bfcdfc2936ad31cb4382787737ef20c4e5320b149ac615",
+    "StackTraceMetadata/StackTraceMetadata.cs": "4196315f1c786d868be6344570f67a800290ae6232b4465a7e21ae85256c4df5",
+    "StackTraceMetadata/StackTraceMetadata_Stripped.csproj": "dff24b3150ad4847adfa07afd997ce2a4202245351321735ec655ad4a95b78ed"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 4.43
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 27.2
+    },
+    "coreclr": {
+      "exit": 1,
+      "seconds": 0.43
+    }
+  },
+  "managed_sha256": "47deb850e44d1e721bd57aee124f9b14b933f69e877c35c2115591140dc89b69",
+  "coreclr_matches_expected": false,
+  "classification": "nativeaot-stacktrace-stripping-contract-not-mapped",
+  "original_sources_unchanged": true
+}

@@ -1,0 +1,63 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "DynamicGenerics/DynamicGenerics",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "DynamicGenerics/Assertion.cs": "12e5d896bb1e1d2225c29a6fe3c93fd2ec03bf9f59a04211fb22950b88516527",
+    "DynamicGenerics/B279085.cs": "03eec330d7dac54c8494c47d08df06dee5d6f2838b67466410972207354002bd",
+    "DynamicGenerics/B282745.cs": "02be0cf720c38d79194af6c58a7db4edefd8dc86ee3384eee08e1576b6cb3f2c",
+    "DynamicGenerics/DynamicGenerics.csproj": "37b708273745e4f716848cecb1aa0cb55451e57b0c6f33cf20aac1a2b090bda9",
+    "DynamicGenerics/DynamicGenerics.main.cs": "89fb53b38497a3a71e1d989feb0f90db91af25c13c4e8c116643741a2701d208",
+    "DynamicGenerics/GenericVirtualMethods.cs": "28f5df7d82d903c2b47fa8331a43d2b8ef801a83b790899250782bc4972dead0",
+    "DynamicGenerics/GitHub21379.cs": "a51d16e29473a83f8baf35e12586319ec8bdb55d172173a97f5ee46fe722016a",
+    "DynamicGenerics/Github118072.cs": "b7208f34ef1f7d6eb135e19878abd511602aaf0f34b14615d982dfa4f2cad9ee",
+    "DynamicGenerics/Internal/ClassInfo.cs": "619cb8c6e305c59acf84308d5e3492bda39edbac049b76bacc3303980af84abf",
+    "DynamicGenerics/Internal/Runner.cs": "a1bcb612d02a0bbe1505c6a6bd61cf33cb2a5065d929f95cfa39027d03f7b3e1",
+    "DynamicGenerics/Internal/TestInfo.cs": "78873708e704c8ec9285e867d141f2e74ff42698b06e25a851548977aea32f11",
+    "DynamicGenerics/Logger.cs": "7cfd9661b5bdd196a7fa68d6910064eb46dcc61acfb60dee07b2fd8e72342e85",
+    "DynamicGenerics/MetadataAttribs.cs": "a8d8de3f3e695c71de08fb01da1865d737d64234084a4efcd57418a2c3f05334",
+    "DynamicGenerics/TypeOfRepo.cs": "bf305a8a44e4966180a5c02acea0d6b4635f8174389107b42e93cd9aa7061f1d",
+    "DynamicGenerics/UniversalConstrainedCalls.cs": "5ac413ad4f76d792fbae51103393c0d05f6aa8942660b21e3fdd7f92e24c2c3f",
+    "DynamicGenerics/activation.cs": "adfd1a658d0f7db439a7d74b527b2402e361ca67825d77fa7f4bdb130d583f3b",
+    "DynamicGenerics/arrays.cs": "ec8032137f1bb2cbf97b27fd91006a8526c4d35c37bbb3cb81584dd5d83d33eb",
+    "DynamicGenerics/blockedtypes.cs": "00fd51bc3e183b7c543a17cb68fc3c4caade94d763718426c07e536e0e229049",
+    "DynamicGenerics/constraints.cs": "45769e616614a04299309af41f30b855b1c0f00a4376f04dd59e70fdb00999d9",
+    "DynamicGenerics/dictionaries.cs": "95b53e832d54bb953cd4df1ac232ae423260923510ee8122f1243985c1448df4",
+    "DynamicGenerics/expressions.cs": "7ef96fe39a20c19c7736df6797057ca5d35509a13f560c31d80e627d5dc881c1",
+    "DynamicGenerics/fieldlayout.cs": "bf1d63d4eea3d7d2331165ab14ffd44596b57473cb7ec7b24b2c83c6e0351235",
+    "DynamicGenerics/fieldreflection.cs": "0d7b9b0cc9c98a59377da35c57ae36355e6a102cf553af8ec38ab6058e464fb4",
+    "DynamicGenerics/genericmethods.cs": "b983d30bd6473895cb2a190d71affc141085f7a3276b65b9fc011d93058ed646",
+    "DynamicGenerics/interfaces.cs": "1c327549da74932182a2e3463820de7cd6dc81a3ff84bca29aa84da4bd36f079",
+    "DynamicGenerics/list.cs": "cc445681249ae756786884786d9a7340dfd330a7db51141887f981e0bfb10b40",
+    "DynamicGenerics/methodconstraints.cs": "a635c4c3749720a7f9a9d40715c7b8174ddd4295e7c209a119e0b20b76c252ef",
+    "DynamicGenerics/partial_universal_generics.cs": "7be063ef049cfc2f189da13f7d8d83729abd341fecb5c6b1a5d19aa2ba8d3117",
+    "DynamicGenerics/rd.xml": "c82d8128a6d3045260f99d0c8dce5eb7ff731ebea13121d048371fbb734bd402",
+    "DynamicGenerics/rdexperience.cs": "e1788c2769efe2056b7274448171985fd8aec552931f5ac58014e1ebe687aed0",
+    "DynamicGenerics/statics.cs": "0ecd8f4187ebe0bbf279ab61c72f3d3ae7a5f5d99e4233932e787bdfefc512dd",
+    "DynamicGenerics/threadstatics.cs": "0b3377917bf1a750cd8eb4c20de994fb1061f35d34dd0985b5c7c0f308cf5b62",
+    "DynamicGenerics/universal_generics.cs": "a29c3f977ac52fd7993cbd8a3ff29866a57be7c36be5d2456d081a1466dd867e"
+  },
+  "expected_exit": 100,
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 5.27
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 37.34
+    },
+    "coreclr": {
+      "exit": 60,
+      "seconds": 0.58
+    }
+  },
+  "managed_sha256": "e362afa35b801b9a324f09eaa8a16a6b72474237199a9ef779806c92db336b23",
+  "coreclr_matches_expected": false,
+  "classification": "nativeaot-rdxml-contract-not-mapped",
+  "original_sources_unchanged": true
+}
