@@ -54,3 +54,37 @@ The `.text` sections are also identical. This proves the backport does not
 change the machine code of this tested x64 compiler/configuration, rather
 than relying on noisy timing measurements. All other platform/compiler
 combinations require their own regression tests.
+
+## Full generated WindAOT C++11 regression
+
+Built the branch's actual managed WindAOT tool with .NET SDK 11.0.101
+and exported the existing `evaluation/Portability/Program.cs` (target
+framework changed from net10.0 to net11.0 in a temporary independent
+test project, no source changes). Both explicit targets used the same
+managed DLL (SHA-256
+`610198e60b89819e0cf0a4a780f46f921435a8cd1e1ec308ade5a80f0e101fd4`)
+and exploratory Linux x64 .NET 11.0.1 implementation IL. ILDiet was on.
+Each export included the newly ported GC source, 2,698 reachable methods,
+and a C++11 CMake project. Both used the normal Unity backend with GC on.
+
+| Target | C++11 compile/link | QEMU STW | QEMU incremental |
+|---|---|---|---|
+| loongarch64 | pass, ELF64 LE LoongArch | 26/26 lines | 26/26 lines |
+| sparc64 | pass, ELF64 BE Sparc v9 | 26/26 lines | 26/26 lines |
+
+Compared the complete stdout to native CoreCLR x64, adjusting only
+the three expected big-endian values (first byte of the packed uint,
+first byte of the union, and IsLittleEndian). Both executed real
+`GC.Collect()`, preserved interior references, and matched the generic,
+wide-integer/atomic, RVA and motion outputs. Both incremental runs
+additionally reported GC version 7.7.0, incremental mode and six
+collections with `DN2CPP_GC_STATS=1`. GNU_STACK was non-executable (RW).
+The LoongArch toolchain initially selected the host x86 strip utility;
+the link succeeded but post-link stripping failed. Reconfigured with
+`-DDN2CPP_STRIP=OFF` and the generator's final build and copy step
+completed. A production cross toolchain should supply its own strip
+utility. This is not collector failure.
+
+This supports the two previously alternate-collector-only targets
+with Unity GC on the reference branch. It is not a full production
+architecture or BCL certification. Main was not modified.
