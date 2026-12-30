@@ -1,0 +1,141 @@
+{
+  "input": "6fa1f9713d19478d02b0dd78ff8e80f42a75f5d1e7b48e8b07fed96f9d2e922e",
+  "native": "cb57adabbe7e302b9c904085ca43d1dba788e5df471d6e200366f0b13f669a91",
+  "affinity": 8,
+  "incremental": 0,
+  "rounds": 6,
+  "variants": {
+    "baseline": {
+      "sha256": "85e72bd54363dbd81c0fbf3114fcca91dbb37defc34625516e2a3d45cca43a1a",
+      "tool": "0.3.0-preview.2+ddec75826f43e6f21f6e82b32726f2f4e3ec43fc",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    },
+    "candidate": {
+      "sha256": "510bf247d0f3a58933c6d3dbb9b69a3e9be022e42a6ce283c897a9bdf0efc64d",
+      "tool": "0.3.0-preview.2+e10df23d5cac2a63f62384dc3d04abcc07bcc6a8",
+      "coreLib": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+    }
+  },
+  "settings": {
+    "CMAKE_C_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS",
+    "CMAKE_C_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_CXX_FLAGS": "/arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc",
+    "CMAKE_CXX_FLAGS_RELEASE": "/O2 /Ob2 /DNDEBUG",
+    "CMAKE_EXE_LINKER_FLAGS": "/machine:x64 /DEBUG:FULL /INCREMENTAL:NO",
+    "CMAKE_EXE_LINKER_FLAGS_RELEASE": "/INCREMENTAL:NO",
+    "CMAKE_BUILD_TYPE": "Release",
+    "DN2CPP_GC_BACKEND": "unity",
+    "DN2CPP_HOT_ARCH": "",
+    "DN2CPP_USE_CURL": "OFF",
+    "msvc": "19.52.37032.0",
+    "generated": [
+      "FLAGS = /arch:SSE4.2 /fp:precise /Z7  /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -MT /showIncludes /utf-8 /Gy /O2 /W3 /bigobj /fp:strict"
+    ]
+  },
+  "answers": {
+    "nbody": [
+      -53746318238675958,
+      7249723513005015028
+    ],
+    "trees": [
+      434082964353663700,
+      5705867663770119124
+    ],
+    "fannkuch": [
+      73196219626,
+      -6232885705648878546
+    ],
+    "spectral": [
+      1272239984921274734,
+      1621206879779854384
+    ],
+    "lru": [
+      6033922950359289193,
+      521649087654252768
+    ],
+    "fft": [
+      1821503167132223250,
+      674127066708228950
+    ],
+    "sor": [
+      1804804060035789882,
+      -3927516825678286003
+    ],
+    "monte": [
+      78566,
+      102097798
+    ],
+    "sparse": [
+      7907037609357627008,
+      -7987132963241731264
+    ],
+    "lu": [
+      4297677362462767336,
+      1031195981137163072
+    ]
+  },
+  "work": {
+    "nbody": 100,
+    "trees": 9,
+    "fannkuch": 3,
+    "spectral": 4,
+    "lru": 160,
+    "fft": 35,
+    "sor": 64,
+    "monte": 1300,
+    "sparse": 160,
+    "lu": 136
+  },
+  "median_ms": {
+    "nbody": {
+      "native": 419.27425,
+      "baseline": 455.9939,
+      "candidate": 460.65325
+    },
+    "trees": {
+      "native": 396.998,
+      "baseline": 604.3875,
+      "candidate": 575.73915
+    },
+    "fannkuch": {
+      "native": 440.20835,
+      "baseline": 457.70245,
+      "candidate": 455.82444999999996
+    },
+    "spectral": {
+      "native": 568.85055,
+      "baseline": 563.58705,
+      "candidate": 569.3036500000001
+    },
+    "lru": {
+      "native": 587.6940999999999,
+      "baseline": 521.1489,
+      "candidate": 474.02705000000003
+    },
+    "fft": {
+      "native": 438.8564,
+      "baseline": 429.58135,
+      "candidate": 432.7433
+    },
+    "sor": {
+      "native": 475.27035,
+      "baseline": 510.2028,
+      "candidate": 515.4802500000001
+    },
+    "monte": {
+      "native": 554.1742999999999,
+      "baseline": 452.8185,
+      "candidate": 450.2497
+    },
+    "sparse": {
+      "native": 389.52985,
+      "baseline": 643.896,
+      "candidate": 621.4746
+    },
+    "lu": {
+      "native": 437.0071,
+      "baseline": 543.6482,
+      "candidate": 540.7004999999999
+    }
+  }
+}

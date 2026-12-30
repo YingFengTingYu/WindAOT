@@ -104,3 +104,66 @@ barrier even with dirty tracking off. For sparse multiplication 4,820 of
 4,834 samples were in the kernel. Its inner loop contained separate lower
 and upper checks for data-dependent indexes. The FFT, SOR and LU samples
 were concentrated in their transform, relaxation and decomposition loops.
+
+## Paired Windows rerun
+
+The baseline tool was built at `ddec7582` and the candidate at `e10df23d`.
+Both use the same frozen IL, CoreLib, compiler flags and CPU affinity as
+above. The NativeAOT executable also has the same hash as the initial run.
+The [receipt](results/win-x64/post.json) and [180 timed runs](results/win-x64/post.csv)
+record six fresh rounds on the same machine. All warm-up and full-work
+answers matched the .NET 11.0.1 reference, including floating-point bits.
+All timings are included, even the slower outliers.
+
+Each time column gives the median in milliseconds. Change compares the two
+WindAOT medians. Paired change takes the median of the six within-round
+time ratios. Negative values indicate less time for the same work.
+
+| Kernel | NativeAOT | Baseline | Candidate | Change | Paired change |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| N-body | 419.27 | 455.99 | 460.65 | +1.02% | +0.18% |
+| Binary trees | 397.00 | 604.39 | 575.74 | -4.74% | -5.17% |
+| Fannkuch | 440.21 | 457.70 | 455.82 | -0.41% | +0.03% |
+| Spectral norm | 568.85 | 563.59 | 569.30 | +1.01% | +1.07% |
+| LRU | 587.69 | 521.15 | 474.03 | -9.04% | -9.74% |
+| FFT | 438.86 | 429.58 | 432.74 | +0.74% | +0.60% |
+| SOR | 475.27 | 510.20 | 515.48 | +1.03% | -0.22% |
+| Monte Carlo | 554.17 | 452.82 | 450.25 | -0.57% | -0.15% |
+| Sparse | 389.53 | 643.90 | 621.47 | -3.48% | -3.17% |
+| LU | 437.01 | 543.65 | 540.70 | -0.54% | -0.44% |
+
+With each kernel weighted equally, the geometric mean of WindAOT time
+divided by NativeAOT time moved from 1.103 to 1.086. The geometric mean
+of candidate time divided by baseline time was 0.985. These are Windows
+observations for this workload set only. In particular, FFT, SOR and LU
+show no clear change beyond run-to-run variation.
+
+The separate [incremental comparison](results/win-x64/incremental.json)
+has [36 timings](results/win-x64/incremental.csv). Binary trees changed
+from 661.64 to 645.91 ms and LRU from 600.86 to 572.83 ms. Their paired
+changes were -2.52% and -2.38%. The earlier run isolating just the store
+guard at `a0536df0` found paired changes of -5.28% and -10.17% with
+[default GC](results/win-x64/barrier_default.json)
+([timings](results/win-x64/barrier_default.csv)) and -0.61% and +1.04% with
+[incremental GC](results/win-x64/barrier_incremental.json)
+([timings](results/win-x64/barrier_incremental.csv)). An incremental speedup
+from this guard alone is uncertain. Dirty tracking remains active whenever
+the collector requires it.
+
+The [five new CPU profiles](results/win-x64/candidate-profiles.json) were
+collected separately. In 5,913 tree samples, 1,314 landed in `GC_malloc`,
+1,119 in `GC_mark_from` and 650 in `GC_build_fl`. Allocation and tracing
+remain substantial. For sparse multiplication, 4,549 of 4,563 samples
+were in the kernel. The MSVC disassembly now has one unsigned compare
+and branch for a column subscript loaded from another array. Both signed
+loop tests and null checks remain. Applying unsigned checks to every index
+in an earlier trial duplicated loop guards. Assuming lengths at allocation
+sites failed to yield a repeatable improvement. Neither experiment shipped.
+
+The FFT and SOR hot instruction sequences matched after ignoring link
+addresses. LU had the same instruction count with some register changes.
+No floating-point flags were relaxed. The
+[array and GC checks](../ArrayGcChecks/README.md) cover bounds, exception
+ordering, native-sized lengths, covariance and live references. All 91
+checks passed on stock .NET and in both collector modes on Windows x86 and
+x64 with Unity GC, plus x64 with upstream GC 8.2.8 and ILDiet disabled.
