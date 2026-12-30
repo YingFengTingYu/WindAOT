@@ -1,0 +1,42 @@
+Linux x64, vendored Mbed TLS alternate compile-time clock macro applied to every library translation unit. Strict C++11 clock/probe compile and native run, exit 0.
+d959698d6ef51b841b0564905dc02bdf44332430
+b8d5bf43a20fb18a245abd63fdf76a15d6004c15
+479bdb3da93bd084c33a60eb8431818f21e5a38c
+bd6bd0993f55fe0af11d1f32357fb45015f38238
+PASS exact caller Unix instant representable
+PASS unrepresentable/out-of-BCL-range instant rejected
+PASS outside scope real host clock
+PASS explicit scope clock exact
+PASS nested explicit time
+PASS nested scope restoration
+PASS invalid scope does not alter prior instant
+PASS other thread outside scope unaffected
+PASS host clock restored after scope
+PASS before-notBefore
+CASE before-notBefore 1798634382 0 512 0
+PASS at-notBefore
+CASE at-notBefore 1798634383 1 0 1
+PASS after-notBefore
+CASE after-notBefore 1798634384 1 0 1
+PASS before-notAfter
+CASE before-notAfter 1798807182 1 0 1
+PASS at-notAfter
+CASE at-notAfter 1798807183 0 0 0
+PASS after-notAfter
+CASE after-notAfter 1798807184 0 1 0
+PASS parallel actual chain verification uses independent caller instants
+PASS parallel verification leaves host time untouched
+Verification clock: 17 checks
+PASS independent OpenSSL boundary before-notBefore (exit 2)
+PASS independent OpenSSL boundary at-notBefore (exit 0)
+PASS independent OpenSSL boundary after-notBefore (exit 0)
+PASS independent OpenSSL boundary before-notAfter (exit 0)
+PASS independent OpenSSL boundary at-notAfter (exit 2)
+PASS independent OpenSSL boundary after-notAfter (exit 2)
+
+ELF dependencies:
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+
+Evaluation only; exact original CoreCLR run pending. Host clock never changed, fixed macro dispatch never alters verification flags.

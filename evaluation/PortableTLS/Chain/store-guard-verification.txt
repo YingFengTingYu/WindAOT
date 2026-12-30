@@ -1,0 +1,31 @@
+Linux x64 actual C++11 store guard compile and run. Strict warnings, 4KiB frame limit, exit 0. All inputs were test-owned fixture paths, never actual user store or key data.
+e68c16d69efe56e82222d37b1742022ba444fe0e
+76cec05cbfda989a00b93753508acd3543bb7949
+2fe11ccf2340e008b4b37ec93d21d209b812b762
+1f26f6c31852b673cd5a6d139a58bb0560979bc3
+PASS unset env preserves exact configured defaults
+PASS nonempty env overrides without union or normalization
+PASS explicit empty env is not unset
+PASS actual absent user directory distinct from empty
+PASS actual empty user directory
+PASS unrelated user entries do not become trust
+PASS mixed-case actual PFX requires importer, no content read
+PASS regular-file PFX symlink requires importer
+PASS directory named pfx not a certificate file
+PASS dangling PFX symlink not empty
+PASS non-directory user store not empty
+PASS dangling store path not missing
+PASS actual absent Disallowed path
+PASS actual empty Disallowed directory
+PASS Disallowed nested directory not a top-level file
+PASS any actual Disallowed file blocks
+PASS Disallowed symlink conservatively blocks
+PASS invalid empty directory path
+PASS embedded NUL path rejected
+PASS unreadable user directory not empty
+PASS unreadable Disallowed not empty
+Store guard: 21 checks
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+Evaluation only: actual PFX importer, platform root parsing and BCL ChainPal are not implemented.

@@ -131,6 +131,11 @@ int main(int argc,char** argv) {
         auto invalidSignature=context(root.get(),bad.get(),inter.get());
         check(verify(invalidSignature.get())==Result::Rejected&&verification_flags(invalidSignature.get())!=0,"modified signature rejected by verifier");
 
+        Bytes tamperedRoot=root_der;tamperedRoot.back()^=1;
+        auto badRoot=decode(tamperedRoot);
+        check(badRoot!=nullptr,"modified trusted root signature structurally parseable");
+        auto invalidRootSignature=context(badRoot.get(),leaf.get(),inter.get());
+        check(verify(invalidRootSignature.get())==Result::Rejected&&verification_flags(invalidRootSignature.get())!=0,"modified trust anchor self-signature rejected");
         auto roots=stack_of({other.get(),root.get()});
         auto extras=stack_of({other.get(),inter.get()});
         StorePtr multiple(create_store(roots.get()),destroy_store);

@@ -2,6 +2,8 @@
 // This file must never be linked as the BCL/native X509Chain PAL.
 #include "chain-context.h"
 #include <mbedtls/x509_crt.h>
+#include <mbedtls/md.h>
+#include <mbedtls/pk.h>
 #include <algorithm>
 #include <cstring>
 #include <memory>
@@ -109,6 +111,24 @@ bool root_anchor(const mbedtls_x509_crt& cert) {
         cert.subject_raw.len == cert.issuer_raw.len &&
         cert.subject_raw.len != 0 &&
         std::memcmp(cert.subject_raw.p,cert.issuer_raw.p,cert.subject_raw.len)==0;
+}
+// The stock Linux chain context requests CHECK_SS_SIGNATURE. Mbed TLS
+// verification treats explicitly trusted certificates as anchors; separately
+// check the chosen self-issued anchor using its actual signed fields and
+// the library's digest/signature verification API. Never check an unrelated
+// unused root instead of the actual selected path anchor.
+bool root_self_signature(mbedtls_x509_crt& root) {
+    const auto sig_md = root.MBEDTLS_PRIVATE(sig_md);
+    const auto sig_pk = root.MBEDTLS_PRIVATE(sig_pk);
+    const auto* md = mbedtls_md_info_from_type(sig_md);
+    if (!md || !mbedtls_pk_can_do(&root.pk,sig_pk)) return false;
+    unsigned char hash[MBEDTLS_MD_MAX_SIZE] = {};
+    const size_t hash_len = mbedtls_md_get_size(md);
+    if (hash_len == 0 || hash_len > sizeof(hash) ||
+        mbedtls_md(md,root.tbs.p,root.tbs.len,hash) != 0) return false;
+    const auto& signature = root.MBEDTLS_PRIVATE(sig);
+    return mbedtls_pk_verify_ext(sig_pk,root.MBEDTLS_PRIVATE(sig_opts),&root.pk,
+        sig_md,hash,hash_len,signature.p,signature.len)==0;
 }
 bool admitted_policy(const Policy& p) {
     return p.trust == TrustMode::ExplicitRoots &&
@@ -228,6 +248,21 @@ Result verify(Context* ctx) {
             if(equal_raw(CryptoNative_GetX509StackField(ctx->roots.get(),i),last)) explicit_anchor=true;
         if(!explicit_anchor) {
             ctx->flags=MBEDTLS_X509_BADCERT_NOT_TRUSTED;
+            return Result::Rejected;
+        }
+        mbedtls_x509_crt* terminal=nullptr;
+        for(auto* anchor=&trust.value; anchor; anchor=anchor->next)
+            if(anchor->raw.len==last.size() &&
+                std::memcmp(anchor->raw.p,last.data(),last.size())==0) {
+                terminal=anchor;break;
+            }
+        if(!terminal) {ctx->flags=UINT32_MAX;return Result::Error;}
+        if(!root_self_signature(*terminal)) {
+            // Conservative evaluation-only rejection marker for this
+            // additional required anchor signature check, not a claim of
+            // direct OpenSSL error-code equivalence.
+            ctx->flags=MBEDTLS_X509_BADCERT_NOT_TRUSTED;
+            ctx->elements.back().flags |= MBEDTLS_X509_BADCERT_NOT_TRUSTED;
             return Result::Rejected;
         }
         return Result::Accepted;

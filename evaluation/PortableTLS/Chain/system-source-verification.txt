@@ -1,0 +1,18 @@
+PASS ordinary PEM inventory
+PASS candidate roots and intermediate distinguished
+PASS same DER certificate deduplicated
+PASS symlink aliases deduplicated by actual file identity
+PASS non-PEM records never accepted as roots
+PASS AUX trust restrictions not interpreted as ordinary certificates
+PASS malformed PEM marked incomplete
+PASS dangling link and FIFO rejected without blocking
+PASS partial inventory never promotes failed certificate
+PASS missing file distinct from successful trust load
+PASS empty inventory is not a trust decision
+PASS file path pointing to directory rejected
+Native CA inventory: 12 checks; roots=2 intermediates=1
+PASS CoreCLR Root: 2 (root,other)
+PASS CoreCLR CertificateAuthority: 1 (inter)
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
