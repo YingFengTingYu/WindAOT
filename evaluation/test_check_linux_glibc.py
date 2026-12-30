@@ -132,6 +132,19 @@ class GlibcTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "MIPS N64 hard float"):
                     check.inspect_elf(self.image)
 
+    def test_sh4_elf_class_machine_and_byte_order(self):
+        # GNU SH can emit shared ISA flags; CMake separately checks __SH4__.
+        for flags in (0x2, 0x9, 0x17):
+            self.header("sh4", flags)
+            self.assertTrue(check.inspect_elf(self.image, target="sh4")["passed"])
+        data = bytearray(self.image.read_bytes())
+        data[5] = 2
+        data[16:18] = (3).to_bytes(2, "big")
+        data[18:20] = (42).to_bytes(2, "big")
+        self.image.write_bytes(data)
+        with self.assertRaisesRegex(RuntimeError, "Unsupported ELF machine"):
+            check.inspect_elf(self.image, target="sh4")
+
     def test_debuglink_byte_order_and_mismatched_symbols(self):
         debug = self.image.with_name("test.dbg")
         sections = "[29] .gnu_debuglink PROGBITS 0000 000004 000010 00 0 0 4"

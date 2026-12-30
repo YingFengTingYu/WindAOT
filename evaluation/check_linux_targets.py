@@ -56,6 +56,7 @@ TARGETS = {
     "mips64le": (64, "little", 8, "-1", "mips64le"),
     "s390x": (64, "big", 22, "S390x", "s390x"),
     "loongarch64": (64, "little", 258, "LoongArch64", "loongarch64"),
+    "sh4": (32, "little", 42, "-1", "sh4"),
     "sparc64": (64, "big", 43, "-1", "sparc64"),
 }
 ABIS = {"x86": "sysv-i386", "arm32": "aapcs32", "arm64": "aapcs64", "ppc64": "ppc64", "ppc64le": "ppc64le"}
@@ -63,7 +64,7 @@ EXPERIMENTAL = {"armv5": ("aapcs32-soft", "armv5te"), "armv6": ("aapcs32-soft", 
                 "ppc32": ("ppc32", "powerpc"), "mips32": ("o32", "mips32"), "mips32le": ("o32", "mips32"),
                 "mips64": ("n64", "mips64"), "mips64le": ("n64", "mips64"),
                 "s390x": ("s390x", "z/Architecture"), "loongarch64": ("lp64d", "loongarch64"),
-                "sparc64": ("sparcv9", "sparcv9")}
+                "sparc64": ("sparcv9", "sparcv9"), "sh4": ("sh4-linux", "sh4")}
 
 
 def platform_output(bits, arch, suffix):

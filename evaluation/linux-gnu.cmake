@@ -45,6 +45,10 @@ elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL "ppc64le")
 elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL "loongarch64")
     set(triplet loongarch64-linux-gnu)
     set(cpu "-mabi=lp64d")
+elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL "sh4")
+    set(triplet sh4-linux-gnu)
+    # Compiler defaults select the SH4 double-float sysroot; explicitly passing
+    # -m4 can select an uninstalled multilib sysroot.
 elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL "sparc64")
     set(triplet sparc64-linux-gnu)
     set(cpu "-m64 -mcpu=v9")

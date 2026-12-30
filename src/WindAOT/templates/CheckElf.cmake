@@ -43,6 +43,9 @@ if(WINDAOT_PLATFORM STREQUAL "linux")
     set(arch_riscv32     "0101:f300")
     set(arch_s390x       "0202:0016")
     set(arch_loongarch64 "0201:0201")
+    # GNU SH may emit a common-ISA flag (e.g. SH2) even for -m4 code.
+    # The compiler macro check verifies SH4; the ELF check verifies SH32 LE.
+    set(arch_sh4        "0101:2a00")
     set(arch_sparc64     "0202:002b")
 endif()
 if(LEGACY)
@@ -51,7 +54,7 @@ if(LEGACY)
 endif()
 set(cpu unknown)
 foreach(name IN ITEMS x86 x64 arm32 arm64 ppc64 ppc64le mips mips64
-                      ppc32 mips32 mips32le mips64le riscv32 riscv64 s390x loongarch64 sparc64)
+                      ppc32 mips32 mips32le mips64le riscv32 riscv64 s390x loongarch64 sparc64 sh4)
     if("${format}:${machine}" STREQUAL arch_${name})
         set(cpu "${name}")
     endif()

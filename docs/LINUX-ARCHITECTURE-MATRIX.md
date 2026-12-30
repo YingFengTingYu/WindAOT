@@ -167,6 +167,41 @@ for pair in mips64:mips64 mips64le:mips64el; do
 done
 ```
 
+## 后续验收：SH4 小端
+
+使用 [cross-tools/gnu-cross 20261001 release](https://github.com/cross-tools/gnu-cross/releases/tag/20261001)
+的 SH4 multilib 工具链（GCC 16.2.0、glibc 2.44）；压缩包 `sh4-multilib-linux-gnu.tar.xz`
+SHA-256 为 `038f818b8069b69416aaa2deadb055dd8e5c076f8411c541d061e86a7fd2070a`，
+与发布校验值一致。编译器默认宏为 `__sh__`、`__SH4__`、`__SH_FPU_DOUBLE__` 和小端；
+默认 sysroot 为正确的 SH4 double-float 变体，额外指定 `-m4` 反而会查找不存在的
+multilib 启动文件，因此验证工具链保留默认参数并由 CMake 编译期确认 ISA。
+GNU SH 链接器可产生共有 ISA flag，所以 ELF gate 验证 32 位小端 EM_SH，
+而不把 ELF flag 当作能独立证明 SH4 的依据。三件托管产物均为
+ELF32 EM_SH，flags `0x17`（sh2a-or-sh4），GNU_STACK RW。
+
+使用 Debian QEMU 10.0.13 用户模式，最小原生 setjmp/getcontext 程序在
+sh7750r、sh7751r、sh7785 三种 CPU 全部通过，未重现旧工具链组合的非法指令。
+32 位 int/pointer 为 lock-free，64 位原子允许 libatomic；futex 240 次，
+定向信号 512 次成功。Unity GC 原生四线程探针在 sh7751r STW 3 次和增量 3 次均通过，
+内部根、终结器、弱引用和线程局部分配统计正确；未改 GC 实现。
+
+同前述原始三个 .NET 11.0.1 DLL 经 WindAOT 导出 C++11 Release 并编译：
+RuntimePlatform、Portability、LinuxFileTime64 各运行两次（6 次匹配）。
+RuntimePlatform 为 `process=-1`、`os=-1`（无标准 SH4 Architecture 枚举）、
+`width=4`、`rid=linux-sh4`；Portability 另跑 STW 和增量模式，各真实 GC 6 次，
+布局、RVA、泛型、宽运算与 GC 根均正确；大文件与 2042 时间戳正确。
+三件产物最高直接 GLIBC 要求均为 2.38，但只在 glibc 2.44 sysroot 实测，
+不能据此保证更老的用户空间或内核。物理硬件及完整应用未验收，保持实验标记。
+
+```bash
+export CC=sh4-multilib-linux-gnu-gcc
+export CXX=sh4-multilib-linux-gnu-g++
+python3 evaluation/check_linux_targets.py --tool artifacts/tool/windaot \
+  --target sh4 --min-os 2.44 --cases RuntimePlatform Portability LinuxFileTime64 \
+  --emulator qemu-sh4 --cpu sh7751r --sysroot "$("$CC" -print-sysroot)" \
+  --repeat 2 --out "$(mktemp -d)/sh4"
+```
+
 ## 尚未验收的 Linux 目标
 
 [此前的架构实验](https://github.com/YingFengTingYu/WindAOT/blob/0e600725d1f54fac0e353c5fa86392f3ec1f51f3/docs/LINUX-ARCHITECTURE-MATRIX.md) 为移植提供了线索。以下目标本轮没有加入 Linux 选择器。
@@ -174,6 +209,5 @@ done
 | 目标 | 仍需验证 |
 | --- | --- |
 | LoongArch32 | 匹配的 LA32 编译器、glibc 加载器和执行环境 |
-| SH4 | 早期 QEMU 下原生 `getcontext` 非法指令及备用路径首次 GC 停滞 |
 
 Android 的历史 ABI 使用另一套 NDK、Bionic 和实现程序集，验收情况见 [Android](ANDROID.md)。

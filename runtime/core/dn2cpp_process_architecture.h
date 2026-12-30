@@ -100,6 +100,8 @@
 #elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "mips64"
 #endif
+#elif defined(__linux__) && !defined(__ANDROID__) && defined(__sh__) && defined(__SH4__) && defined(__SH_FPU_DOUBLE__)
+#define DN2CPP_PROCESS_ARCHITECTURE_NAME "sh4"
 #elif defined(__sparc__) && (defined(__arch64__) || defined(__sparcv9) || defined(__sparc_v9__)) && defined(__LP64__)
 #define DN2CPP_PROCESS_ARCHITECTURE_NAME "sparc64"
 #elif defined(__riscv) && __riscv_xlen == 64
