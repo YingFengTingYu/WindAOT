@@ -164,10 +164,8 @@ internal sealed partial class MethodCompiler
         // System.DateOnly / System.TimeOnly: backed by Dn2CppDateOnly / Dn2CppTimeOnly.
         (["System.DateOnly"], static (mc, _, n, sig) => mc.TryEmitDateOnlyIntrinsic(n, sig)),
         (["System.TimeOnly"], static (mc, _, n, sig) => mc.TryEmitTimeOnlyIntrinsic(n, sig)),
-        // Raw native (GC-unmanaged) heap. NativeMemory.{Alloc,AllocZeroed,Free,Realloc}
-        // and Marshal.{AllocHGlobal,FreeHGlobal,Copy} lower to the dn2cpp_native_* C-heap
-        // wrappers / memcpy. Their real bodies are InternalCall / P-Invoke into the
-        // unmanaged allocator we don't model.
+        // NativeMemory uses C-heap primitives. Marshal's platform allocation
+        // and string ownership rules come from the target CoreLib.
         (["System.Runtime.InteropServices.NativeMemory"],
             static (mc, _, n, sig) => mc.TryEmitNativeMemoryIntrinsic(n, sig)),
         (["System.Runtime.InteropServices.Marshal"],

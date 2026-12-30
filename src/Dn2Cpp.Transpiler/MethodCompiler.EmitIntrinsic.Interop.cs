@@ -1528,6 +1528,19 @@ internal sealed partial class MethodCompiler
         return false;
     }
 
+    private void EmitSpanMemset(bool returnsDestination)
+    {
+        string length = NewTemp("size_t");
+        Emit($"{length} = (size_t)({Pop().Expr});");
+        var value = Pop();
+        string destination = Cast(Pop(), "void*");
+        string call = $"std::memset({destination}, (int)({value.Expr}), {length})";
+        if (returnsDestination)
+            Push(StackKind.Ptr, "void*", $"({length} ? {call} : {destination})");
+        else
+            Emit($"if ({length}) {call};");
+    }
+
     /// <summary>The GC surface, SpanHelpers.Memmove, and the Marshal last-error /
     /// PtrToStringUTF8 intercepts, each reached only via an in-CoreLib MethodDef call.
     /// Lowered inline so the real FCall/InternalCall bodies are never transpiled; the
@@ -1751,6 +1764,9 @@ internal sealed partial class MethodCompiler
                 Emit($"{Store("_fragmentedBytes")} = (int64_t)dn2cpp_gc_free_bytes();");
                 return true;
             }
+            case ("System.SpanHelpers", "memset") when CoreIntrinsics.IsMonoSpanMemset(callee):
+                EmitSpanMemset(returnsDestination: false);
+                return true;
             case ("System.SpanHelpers", "Memmove")
                 when callee.Signature.ParameterTypes.Length == 3 && callee.IsStatic:
             {
@@ -2059,9 +2075,8 @@ internal sealed partial class MethodCompiler
             ? $"((uint8_t*)({ptr.Expr}) + (intptr_t)({o.Expr}))"
             : $"((uint8_t*)({ptr.Expr}))";
 
-    /// <summary>The subset of System.Runtime.InteropServices.Marshal dn2cpp lowers: the
-    /// unmanaged-heap allocators (AllocHGlobal/FreeHGlobal and the CoTaskMem aliases), the
-    /// string encode/decode pairs, Copy (memcpy between a managed blittable array and a
+    /// <summary>The subset of System.Runtime.InteropServices.Marshal dn2cpp lowers:
+    /// string decoding, Copy (memcpy between a managed blittable array and a
     /// native pointer, both directions), the typed Read*/Write* accessors, and the
     /// layout-dependent Type-based forms (OffsetOf/SizeOf/PtrToStructure/StructureToPtr),
     /// plus the CoreLib HRESULT-to-exception primitive.</summary>
@@ -2075,18 +2090,6 @@ internal sealed partial class MethodCompiler
                 var hr = Pop();
                 Push(StackKind.Ref, "Dn2CppObject*",
                     $"dn2cpp_exception_for_hresult((int32_t)({hr.Expr}))");
-                return true;
-            }
-            case "AllocHGlobal": // AllocHGlobal(int cb) | AllocHGlobal(IntPtr cb) -> IntPtr
-            {
-                var cb = Pop();
-                Push(StackKind.I8, "intptr_t", $"(intptr_t)dn2cpp_native_alloc((size_t)({cb.Expr}))");
-                return true;
-            }
-            case "FreeHGlobal": // FreeHGlobal(IntPtr hglobal)
-            {
-                var h = Pop();
-                Emit($"dn2cpp_native_free((void*)({h.Expr}));");
                 return true;
             }
             // PtrToStringUTF8/Ansi(IntPtr [, int byteLen]) -> a managed string decoded from
@@ -2128,74 +2131,6 @@ internal sealed partial class MethodCompiler
             {
                 var (p, n) = PtrToStringLengthOperands("len");
                 Push(StackKind.Ref, "Dn2CppString*", $"dn2cpp_string_from_chars((const char16_t*)({p}), {n})");
-                return true;
-            }
-            // StringTo{HGlobal,CoTaskMem}{Ansi,Uni} / StringToCoTaskMemUTF8 (string) ->
-            // IntPtr: encode into a caller-owned NUL-terminated native-heap buffer (HGlobal
-            // and CoTaskMem share the process-heap allocator, so both free through
-            // dn2cpp_native_free). The Ansi forms use the host default narrow encoding;
-            // StringToCoTaskMemUTF8 is always UTF-8. null -> IntPtr.Zero.
-            case "StringToHGlobalAnsi" or "StringToCoTaskMemAnsi":
-            {
-                var s = Pop();
-                Push(StackKind.I8, "intptr_t",
-                    $"(intptr_t)dn2cpp_marshal_string_to_ansi({Cast(s, "Dn2CppString*")})");
-                return true;
-            }
-            case "StringToCoTaskMemUTF8":
-            {
-                var s = Pop();
-                Push(StackKind.I8, "intptr_t",
-                    $"(intptr_t)dn2cpp_marshal_string_to_utf8({Cast(s, "Dn2CppString*")})");
-                return true;
-            }
-            case "StringToHGlobalUni" or "StringToCoTaskMemUni":
-            {
-                var s = Pop();
-                Push(StackKind.I8, "intptr_t",
-                    $"(intptr_t)dn2cpp_marshal_string_to_utf16({Cast(s, "Dn2CppString*")})");
-                return true;
-            }
-            // ZeroFree{GlobalAlloc,CoTaskMem}{Ansi,Unicode} / ZeroFreeCoTaskMemUTF8
-            // (IntPtr) -> void: wipe the NUL-terminated buffer, then free it.
-            // IntPtr.Zero is a no-op.
-            case "ZeroFreeGlobalAllocAnsi" or "ZeroFreeCoTaskMemAnsi" or "ZeroFreeCoTaskMemUTF8":
-            {
-                var h = Pop();
-                Emit($"dn2cpp_marshal_zero_free_utf8((void*)({h.Expr}));");
-                return true;
-            }
-            case "ZeroFreeGlobalAllocUnicode" or "ZeroFreeCoTaskMemUnicode":
-            {
-                var h = Pop();
-                Emit($"dn2cpp_marshal_zero_free_utf16((void*)({h.Expr}));");
-                return true;
-            }
-            case "Copy":
-                return TryEmitMarshalCopy(sig);
-            // ReAllocHGlobal(IntPtr pv, IntPtr cb) -> IntPtr: grow/shrink a native block
-            // in place (realloc behind the IntPtr handle). AllocCoTaskMem(int)/
-            // ReAllocCoTaskMem(IntPtr, int)/FreeCoTaskMem(IntPtr) share the same
-            // process-heap allocator here (dn2cpp has no separate COM task allocator).
-            case "ReAllocHGlobal" when sig.ParameterTypes.Length == 2:
-            case "ReAllocCoTaskMem" when sig.ParameterTypes.Length == 2:
-            {
-                var cb = Pop();
-                var pv = Pop();
-                Push(StackKind.I8, "intptr_t",
-                    $"(intptr_t)dn2cpp_native_realloc((void*)({pv.Expr}), (size_t)({cb.Expr}))");
-                return true;
-            }
-            case "AllocCoTaskMem" when sig.ParameterTypes.Length == 1:
-            {
-                var cb = Pop();
-                Push(StackKind.I8, "intptr_t", $"(intptr_t)dn2cpp_native_alloc((size_t)({cb.Expr}))");
-                return true;
-            }
-            case "FreeCoTaskMem" when sig.ParameterTypes.Length == 1:
-            {
-                var h = Pop();
-                Emit($"dn2cpp_native_free((void*)({h.Expr}));");
                 return true;
             }
             // Read{Byte,Int16,Int32,Int64,IntPtr}(IntPtr ptr [, int ofs]) -> a typed

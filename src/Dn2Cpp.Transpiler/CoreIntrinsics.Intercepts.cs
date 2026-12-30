@@ -1013,6 +1013,7 @@ internal static partial class CoreIntrinsics
             || IsLoadedAssemblyQuery(mi)
             || IsCoreClrGcMemoryQuery(mi)
             || IsMonoGcCollectionLeaf(mi)
+            || IsMonoSpanMemset(mi)
             || IsMonoDiagnosticsLeaf(mi)
             || IsCoreClrFinalizerWorker(mi)
             || IsCoreClrGcSettingsLeaf(mi)
@@ -3463,6 +3464,27 @@ internal static partial class CoreIntrinsics
             && signature.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int64 };
     }
 
+    // The Mono leaf returns void, unlike the CoreCLR QCall. Keep the
+    // surrounding SpanHelpers and NativeMemory IL, including size checks.
+    internal static bool IsMonoSpanMemset(MethodInfo method)
+    {
+        if (method.Name != "memset" || method.DeclaringClass.FullName != "System.SpanHelpers"
+            || method.Module.AssemblyName != "System.Private.CoreLib" || method.DeclaringClass.Module != method.Module
+            || method.Handle.IsNil || method.Rva != 0 || method.PInvoke is not null
+            || method.ImplAttributes != System.Reflection.MethodImplAttributes.InternalCall)
+            return false;
+        var reader = method.Module.Reader;
+        var definition = reader.GetMethodDefinition(method.Handle);
+        var owner = reader.GetTypeDefinition(definition.GetDeclaringType());
+        return definition.Attributes == (System.Reflection.MethodAttributes.Private
+                | System.Reflection.MethodAttributes.Static | System.Reflection.MethodAttributes.HideBySig)
+            && owner.GetDeclaringType().IsNil && owner.GetGenericParameters().Count == 0
+            && definition.GetGenericParameters().Count == 0
+            // static void (void*, int, nuint)
+            && reader.GetBlobBytes(definition.Signature).AsSpan().SequenceEqual(
+                (ReadOnlySpan<byte>)[0, 3, 1, 0x0f, 1, 8, 0x19]);
+    }
+
     // Mono passes only the generation to these two internal calls. Leave
     // Collect and CollectionCount in CoreLib for their argument validation.
     internal static bool IsMonoGcCollectionLeaf(MethodInfo method)
@@ -4427,20 +4449,12 @@ internal static partial class CoreIntrinsics
             or "AlignedAlloc" or "AlignedFree" or "AlignedRealloc"
             or "Clear" or "Copy" or "Fill");
 
-    // Windows CoreLib uses the OS allocators and performs its own argument
-    // validation and encoding. External MemberRefs must use the same methods
-    // as internal MethodDefs so a buffer can cross an API boundary in either direction.
+    // Leave HGlobal and CoTaskMem allocation, encoding and freeing in the
+    // target CoreLib. MemberRefs, MethodDefs and delegates share that IL.
     public static readonly MemberRefIntercept MrMarshalInterop = new(
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
         typeGate: "System.Runtime.InteropServices.Marshal",
-        extra: static (_, n, _) => !OperatingSystem.IsWindows() && n is
-            ("AllocHGlobal" or "FreeHGlobal" or "ReAllocHGlobal"
-            or "AllocCoTaskMem" or "ReAllocCoTaskMem" or "FreeCoTaskMem"
-            or "StringToHGlobalAnsi" or "StringToHGlobalUni"
-            or "StringToCoTaskMemAnsi" or "StringToCoTaskMemUni" or "StringToCoTaskMemUTF8"
-            or "ZeroFreeGlobalAllocAnsi" or "ZeroFreeGlobalAllocUnicode"
-            or "ZeroFreeCoTaskMemAnsi" or "ZeroFreeCoTaskMemUnicode" or "ZeroFreeCoTaskMemUTF8")
-            || n is "Copy" or "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
+        extra: static (_, n, _) => n is "Copy" or "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
             or "GetLastWin32Error" or "GetLastPInvokeError" or "SetLastPInvokeError"
             or "PtrToStringUTF8" or "PtrToStringAnsi" or "PtrToStringUni"
             or "ReadByte" or "ReadInt16" or "ReadInt32" or "ReadInt64" or "ReadIntPtr"

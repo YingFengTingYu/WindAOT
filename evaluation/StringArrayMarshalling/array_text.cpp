@@ -10,6 +10,25 @@
 
 static const char16_t expected_text[] = u"Az文字🐣";
 
+#ifdef _WIN32
+using AutoChar = uint16_t;
+static const AutoChar expected_marker = u'文';
+static const char16_t expected_auto[] = u"Az文字🐣";
+#else
+using AutoChar = uint8_t;
+static const AutoChar expected_marker = 'Q';
+static const char expected_auto[] = u8"Az文字🐣";
+#endif
+
+EXPORT int32_t inspect_auto(const void* value, AutoChar marker)
+{
+    if (marker != expected_marker) return -1;
+    if (!value) return 0;
+    // Reject the wrong encoding using just the first two bytes.
+    if (std::memcmp(value, expected_auto, 2) != 0) return -2;
+    return std::memcmp(value, expected_auto, sizeof(expected_auto)) == 0 ? 1 : -3;
+}
+
 EXPORT int32_t inspect_text(const void* value)
 {
     if (!value)

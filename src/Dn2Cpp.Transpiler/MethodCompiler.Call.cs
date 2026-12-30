@@ -1135,7 +1135,7 @@ internal sealed partial class MethodCompiler
                 // InternalCall / P-Invoke into the unmanaged allocator.
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrNativeMemory, mr, mrParent, mrName, Sig))
                     return;
-                // Use the same platform-specific Marshal policy as the reachability scan.
+                // Use the same Marshal policy as the reachability scan.
                 if (TryEmitMemberRefIntercept(CoreIntrinsics.MrMarshalInterop, mr, mrParent, mrName, Sig))
                     return;
                 // The non-generic MemoryMarshal.GetArrayDataReference(Array) overload only

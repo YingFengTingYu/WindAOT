@@ -4,6 +4,10 @@ internal static class Program
 {
     private const string Library = "array_text";
 
+    [DllImport(Library, EntryPoint = "inspect_auto", ExactSpelling = true,
+        CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Auto)]
+    private static extern int AutoText(string? value, char marker);
+
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
     private struct TextField
     {
@@ -70,6 +74,44 @@ internal static class Program
         if (!value) throw new Exception(name);
     }
 
+    private static void CheckAllocators(string text)
+    {
+        // Exercise both MemberRefs and ldftn. Buffers must also be compatible
+        // with the free/realloc methods called by the target CoreLib itself.
+        Func<string?, nint> utf8 = Marshal.StringToCoTaskMemUTF8;
+        Action<nint> release = Marshal.ZeroFreeCoTaskMemUTF8;
+        Check(utf8(null) == 0, "null CoTaskMem");
+        nint data = utf8(text);
+        try { Check(Marshal.PtrToStringUTF8(data) == text, "UTF-8 delegate"); }
+        finally { release(data); }
+
+        // Cross the small-buffer cutoff in SpanHelpers.ClearWithoutReferences.
+        release(utf8(new string('x', 8193)));
+        var block = new byte[8195];
+        Array.Fill(block, (byte)0x5a);
+        block.AsSpan(1, 8193).Clear();
+        Check(block[0] == 0x5a && block[^1] == 0x5a, "clear bounds");
+        for (int i = 1; i < block.Length - 1; i++)
+            Check(block[i] == 0, "clear contents");
+
+        string narrow = OperatingSystem.IsWindows() ? "Az" : text;
+        data = Marshal.StringToHGlobalAnsi(narrow);
+        try
+        {
+            data = Marshal.ReAllocHGlobal(data, 256);
+            Check(Marshal.PtrToStringAnsi(data) == narrow, "HGlobal Ansi");
+        }
+        finally { Marshal.ZeroFreeGlobalAllocAnsi(data); }
+
+        data = Marshal.StringToCoTaskMemUni(text);
+        try
+        {
+            data = Marshal.ReAllocCoTaskMem(data, 256);
+            Check(Marshal.PtrToStringUni(data) == text, "CoTaskMem Unicode");
+        }
+        finally { Marshal.ZeroFreeCoTaskMemUnicode(data); }
+    }
+
     private static void Main(string[] args)
     {
         // NativeAOT and CoreCLR differ for a returned null UTF-16 pointer.
@@ -81,6 +123,9 @@ internal static class Program
             return;
         }
         string?[] words = ["Az文字🐣", null, "", "en-US"];
+        char marker = OperatingSystem.IsWindows() ? '文' : 'Q';
+        Check(AutoText(words[0], marker) == 1 && AutoText(null, marker) == 0, "Auto string and char");
+        CheckAllocators(words[0]!);
         var field = new TextField { Text = words[0] };
         Check(Text(words[0]) == 1 && Text(null) == 0 && Field(ref field) == 1, "LPTStr input");
         Check(Copy(words[0]) == words[0], "LPTStr return");

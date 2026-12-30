@@ -970,21 +970,12 @@ internal sealed class MethodInfo
 /// <c>[DefaultDllImportSearchPaths]</c> value, falling back to the assembly-level value.</summary>
 internal sealed record PInvokeInfo(
     string ModuleName, string RawEntryPoint, string EntryPoint,
-    MethodImportAttributes ImportAttributes, int? DefaultDllImportSearchPath,
+    MethodImportAttributes ImportAttributes, bool UsesUnicode, int? DefaultDllImportSearchPath,
     UnmanagedType? ReturnMarshalAs,
     IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs,
     bool PreserveSig,
     IReadOnlyDictionary<int, UnmanagedType>? ParamArraySubTypes = null)
 {
-    // WindAOT binds to the same OS as the conversion framework. Use the
-    // same effective CharSet for the signature, string marshaller and A/W lookup.
-    internal bool UsesUnicode => (ImportAttributes & MethodImportAttributes.CharSetMask) switch
-    {
-        MethodImportAttributes.CharSetUnicode => true,
-        MethodImportAttributes.CharSetAuto => OperatingSystem.IsWindows(),
-        _ => false,
-    };
-
     // A non-preserved managed result is a final native out parameter.
     // Both direct declarations (including x86 decoration) and lazy function
     // pointers must use the same signature after the HRESULT transformation.

@@ -117,12 +117,7 @@ internal sealed partial class MethodCompiler
                 && CoreIntrinsics.IsCoreClrSpanMemset(callee.Module.Reader, callee.Handle, pinv.ImportAttributes))
             {
                 _c.NoteBoundary(Method, "intrinsic", pinv.ModuleName, pinv.EntryPoint);
-                string length = NewTemp("size_t");
-                Emit($"{length} = (size_t)({Pop().Expr});");
-                var value = Pop();
-                string destination = Cast(Pop(), "void*");
-                Push(StackKind.Ptr, "void*",
-                    $"({length} ? std::memset({destination}, (int)({value.Expr}), {length}) : {destination})");
+                EmitSpanMemset(returnsDestination: true);
                 return;
             }
             bool callback = pinv.RawEntryPoint == "MarshalNative_GetFunctionPointerForDelegateInternal"

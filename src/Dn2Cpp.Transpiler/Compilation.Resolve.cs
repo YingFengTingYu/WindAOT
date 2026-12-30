@@ -632,7 +632,7 @@ internal sealed partial class Compilation
                 // (GenericParameterCount == 0); the generic form is a MethodSpecification.
                 if (CoreIntrinsics.MrMemoryMarshalArrayData.Matches(mrParent, mrName, Sig))
                     return null;
-                // Windows HGlobal and CoTaskMem allocation stays in CoreLib IL.
+                // HGlobal and CoTaskMem allocation stays in the target CoreLib.
                 if (CoreIntrinsics.MrMarshalInterop.Matches(mrParent, mrName, Sig))
                     return null;
                 // The System.GC CUT family (shape-gated: SuppressFinalize / ReRegisterForFinalize

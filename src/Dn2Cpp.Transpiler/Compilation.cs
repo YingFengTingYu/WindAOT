@@ -7089,8 +7089,16 @@ internal sealed partial class Compilation
             searchPath = ReadDefaultDllImportSearchPath(
                 reader, reader.GetAssemblyDefinition().GetCustomAttributes());
 
-        return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint,
-            ReadImportAttributes(module, md, import.Attributes),
+        // Resolve Auto once for the target. The extern declaration, lazy
+        // function pointer, argument marshaller and A/W lookup must agree.
+        var flags = ReadImportAttributes(module, md, import.Attributes);
+        bool unicode = (flags & MethodImportAttributes.CharSetMask) switch
+        {
+            MethodImportAttributes.CharSetUnicode => true,
+            MethodImportAttributes.CharSetAuto => module.Owner.UseWindowsMarshalling,
+            _ => false,
+        };
+        return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint, flags, unicode,
             searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0, arraySubTypes);
     }
 
