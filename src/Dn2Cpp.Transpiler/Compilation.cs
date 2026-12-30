@@ -4196,8 +4196,6 @@ internal sealed partial class Compilation
             "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
         new("System.Threading.ReaderWriterLockSlim", "dn2cpp_rwlock_type", "itfthunk_rwlock_dispose",
             "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
-        new("System.Threading.ThreadLocal`1", "dn2cpp_threadlocal_type", "itfthunk_threadlocal_dispose",
-            "System", "IDisposable", "Dispose", 0, IntrinsicInterfaceThunkKind.NoopDispose),
         new("System.Collections.Concurrent.BlockingCollection`1", "dn2cpp_blockingcollection_type",
             "itfthunk_blockingcoll_dispose", "System", "IDisposable", "Dispose", 0,
             IntrinsicInterfaceThunkKind.BlockingCollectionDispose),

@@ -943,12 +943,6 @@ internal static class CoreIntrinsicTypeMaps
         // single-threaded model (its real body is the lock-free slow-path machinery
         // routing to EventSource -> Calli).
         ["System.Threading.Lock"] = "Dn2CppObject*",
-        // System.Threading.ThreadLocal<T> — per-instance, per-thread storage backed by
-        // the runtime Dn2CppThreadLocal. The value is stored boxed in a uniform slot and
-        // the optional Func<T> factory is invoked lazily in the runtime, dispatched by
-        // result kind; its real body routes through the LinkedSlot/global-counter slow
-        // path we don't model, so it is intrinsic (method bodies cut at reachability).
-        ["System.Threading.ThreadLocal"] = "Dn2CppThreadLocal*",
         // System.Collections.Concurrent.BlockingCollection<T> — a producer/consumer
         // blocking queue backed by the runtime Dn2CppBlockingCollection (a real mutex +
         // condition-variable bounded/unbounded FIFO). Elements are stored boxed in a

@@ -2742,7 +2742,7 @@ internal sealed partial class Compilation
                         if (cls is null)
                             continue;
                         if (cls.IntrinsicCppName is not null
-                            && cls.IntrinsicCppName is not ("Dn2CppThreadLocal*" or "Dn2CppBlockingCollection*")
+                            && cls.IntrinsicCppName != "Dn2CppBlockingCollection*"
                             && report && site >= 0)
                             RecordReflectionDiagnostic(app, app.Summary.Sites[site], ReflectionDiagnosticKind.ClosedGeneric,
                                 BacktickFullName(module, e.Definition) + " is modeled by the runtime and has no"

@@ -347,7 +347,6 @@ internal sealed partial class MethodCompiler
         or "System.Threading.CancellationTokenSource"
         or "System.TimeProvider"
         or "System.TimeProvider+SystemTimeProviderTimer"
-        or "System.Threading.ThreadLocal"
         or "System.Threading.Barrier"
         or "System.Threading.ReaderWriterLockSlim"
         or "System.Threading.Tasks.Task"

@@ -852,47 +852,9 @@ internal sealed partial class MethodCompiler
         EmitDateTimeManagedConstructor(constructor);
     }
 
-    /// <summary>Map a ThreadLocal&lt;T&gt; element type to the (kind, type-info, boxing
-    /// size, factory thunk) the runtime threadlocal helpers need. kind: 0=reference,
-    /// 1=int32, 2=int64/native-int, 3=float, 4=double, 5=struct. Reference T stores the
-    /// object directly (ti=nullptr, size=0, no thunk — every Func&lt;T&gt; there returns a
-    /// pointer, so the runtime's one cast serves them all); every value kind boxes its
-    /// payload through the emitted thunk.
-    /// <para>The thunk is what lets a <em>struct</em>-valued factory work at all: a
-    /// by-value struct return is a LAYOUT, not a width, so only this side — which knows
-    /// <c>CppTypes.Of(T)</c> — can spell the function-pointer type the C ABI uses. The
-    /// captureless lambda converts to a plain function pointer (the leading <c>+</c>
-    /// forces it), so no emitter registry, header row or per-T symbol is needed.</para></summary>
-    private (int kind, string ti, string size, string boxFn) ThreadLocalKindTiSize(TypeDesc t)
-    {
-        int kind = CppTypes.KindOf(t) switch
-        {
-            StackKind.Ref => 0,
-            StackKind.I4 => 1,
-            StackKind.I8 => 2,
-            StackKind.R8 => t is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Single } ? 3 : 4,
-            StackKind.Struct => 5,
-            _ => throw new NotSupportedException(
-                $"{_method.DeclaringClass.FullName}.{_method.Name}: ThreadLocal<{t}> value kind not supported"),
-        };
-        if (kind == 0)
-            return (0, "nullptr", "0", "nullptr");
-        string ti = TypeInfoExpr(t)
-            ?? throw new NotSupportedException(
-                $"{_method.DeclaringClass.FullName}.{_method.Name}: ThreadLocal<{t}> has no boxable type-info");
-        string ct = CppTypes.Of(t);
-        // `__v` lives on the thunk's frame across the box, so a T carrying references is
-        // conservatively scanned there exactly as it is in any other emitted body.
-        string boxFn =
-            $"+[](Dn2CppObject* __dg) -> Dn2CppObject* {{ {ct} __v = "
-            + $"(({ct} (*)(Dn2CppObject*))((Dn2CppDelegate*)__dg)->method)(((Dn2CppDelegate*)__dg)->target); "
-            + $"return {BoxValue(t, ti, "__v")}; }}";
-        return (kind, ti, $"(int32_t)sizeof({ct})", boxFn);
-    }
-
     /// <summary>Box a BlockingCollection&lt;T&gt; element into the uniform Dn2CppObject*
     /// slot: a reference T passes through directly; a value-type T is boxed (via an
-    /// addressable temp of the exact unboxed layout). Mirrors ThreadLocal's set.</summary>
+    /// addressable temp of the exact unboxed layout).</summary>
     private string BlockingCollBoxElement(TypeDesc elemT, StackEntry val)
     {
         if (CppTypes.KindOf(elemT) == StackKind.Ref)
@@ -908,7 +870,7 @@ internal sealed partial class MethodCompiler
 
     /// <summary>The element read out of a boxed BlockingCollection&lt;T&gt; slot: a
     /// reference T casts; a value-type T unboxes. Returns the (stack kind, C++ type,
-    /// expression) the caller pushes. Mirrors ThreadLocal's get.</summary>
+    /// expression) the caller pushes.</summary>
     private (StackKind kind, string ct, string expr) BlockingCollUnboxElement(TypeDesc elemT, string boxedExpr)
     {
         string ct = CppTypes.Of(elemT);
@@ -1475,36 +1437,6 @@ internal sealed partial class MethodCompiler
             Push(StackKind.Ref, "Dn2CppObject*",
                 $"dn2cpp_timeprovider_timer_new({cb}, (Dn2CppObject*)({state.Expr}), " +
                 $"{dueMs}, {periodMs})");
-            return;
-        }
-        // new ThreadLocal<T>() / ThreadLocal<T>(Func<T>) / ThreadLocal<T>(Func<T>, bool
-        // trackAllValues) — per-instance, per-thread storage. ThreadLocal is intrinsic (a
-        // Dn2CppThreadLocal* reference), so its ctor would not resolve to a transpilable
-        // method; intercept newobj and allocate the runtime object. The value is stored
-        // boxed in a uniform slot (one shape for every T) and the optional Func<T> factory
-        // runs lazily in the runtime — through the boxing thunk ThreadLocalKindTiSize
-        // emits for a value-type T, which is what makes a struct-valued factory work.
-        // trackAllValues is dropped (the all-thread snapshot Values is a carve-out).
-        if (handle.Kind == HandleKind.MemberReference
-            && _reader.GetMemberReference((MemberReferenceHandle)handle) is var tlMr
-            && tlMr.Parent.Kind == HandleKind.TypeSpecification
-            && _reader.GetTypeSpecification((TypeSpecificationHandle)tlMr.Parent)
-                .DecodeSignature(_c.SigProvider, _method.Context)
-                is { Kind: TypeKind.Class, Class: { } tlCls }
-            && _c.GenericDefFullName(tlCls) == "System.Threading.ThreadLocal")
-        {
-            _c.NoteIntrinsicInterfaces("System.Threading.ThreadLocal`1"); // IDisposable row
-            var tlSig = tlMr.DecodeMethodSignature(_c.SigProvider, tlCls.Context);
-            var elemT = tlCls.Context.TypeArgs[0];
-            if (tlSig.ParameterTypes.Length == 2)
-                Pop(); // trackAllValues (dropped — the all-thread Values snapshot is not modeled)
-            string factory = tlSig.ParameterTypes.Length >= 1
-                ? $"(Dn2CppObject*)({Pop().Expr})" // Func<T> valueFactory
-                : "nullptr";                         // parameterless ctor => default(T)
-            var (tlKind, tlTi, tlSize, tlBoxFn) = ThreadLocalKindTiSize(elemT);
-            string tlTypeInfo = TypeInfoExpr(TypeDesc.MakeClass(tlCls), SRME.GetToken(tlMr.Parent))!;
-            Push(StackKind.Ref, "Dn2CppThreadLocal*",
-                $"(Dn2CppThreadLocal*)dn2cpp_threadlocal_new({factory}, {tlTi}, {tlSize}, {tlKind}, {tlBoxFn}, {tlTypeInfo})");
             return;
         }
         // new BlockingCollection<T>() / BlockingCollection<T>(int boundedCapacity) — a

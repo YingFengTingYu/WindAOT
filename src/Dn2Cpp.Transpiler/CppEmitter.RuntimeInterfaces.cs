@@ -82,7 +82,6 @@ internal sealed partial class CppEmitter
     }
 
     private static string? ClosedIntrinsicMapPrototype(ClassInfo c) => c.IntrinsicCppName switch {
-        "Dn2CppThreadLocal*" => "dn2cpp_threadlocal_type",
         "Dn2CppBlockingCollection*" => "dn2cpp_blockingcollection_type",
         _ => null,
     };

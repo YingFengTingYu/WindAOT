@@ -329,7 +329,6 @@ struct Dn2CppMethodInfo;
 struct Dn2CppParamInfo;
 struct Dn2CppPropInfo;
 struct Dn2CppAttrInfo;
-struct Dn2CppThreadLocal;
 struct Dn2CppBlockingCollection;
 
 // One enum member: its name + the constant's value, widened to int64 so any
@@ -3854,7 +3853,6 @@ extern Dn2CppTypeInfo dn2cpp_timeprovider_timer_type;
 extern Dn2CppTypeInfo dn2cpp_countdown_type;
 extern Dn2CppTypeInfo dn2cpp_barrier_type;
 extern Dn2CppTypeInfo dn2cpp_rwlock_type;
-extern Dn2CppTypeInfo dn2cpp_threadlocal_type;
 extern Dn2CppTypeInfo dn2cpp_blockingcollection_type;
 // The rest of the runtime-allocated threading objects' handles. The emitter must be able
 // to NAME them: an instance carries the handle, so
@@ -7394,40 +7392,6 @@ void dn2cpp_timer_require_int(int64_t dueMs, int64_t periodMs);
 void dn2cpp_timer_require_long(int64_t dueMs, int64_t periodMs);
 void dn2cpp_timer_require_span(int64_t dueMs, int64_t periodMs);
 int32_t dn2cpp_timer_dispose(Dn2CppObject* t); // Dispose: stop + join, returns 1
-
-// ---- ThreadLocal<T> (per-instance, per-thread storage) ----
-// Each thread sees its own value for a given ThreadLocal instance. The value is held
-// boxed in a single uniform slot, so one runtime shape serves every T; the optional
-// Func<T> valueFactory runs lazily on first access on each thread. The per-thread
-// nodes hang off the GC-allocated instance, so the boxed values stay GC-reachable.
-// kind: 0=reference, 1=int32, 2=int64/native-int, 3=float, 4=double, 5=struct.
-// `ti`/`size` box a value-type T (null/0 for reference T).
-//
-// `boxFn` is how a value-type T's factory is CALLED, and it is emitted rather than
-// switched on: a struct returned BY VALUE has no kind, only a layout, and the C ABI
-// returning it is a function of that layout. A runtime switch can express
-// `int32_t (*)(...)` but not `TimeSpan (*)(...)` without knowing TimeSpan, which only
-// the emitter does — so the emitter hands over a captureless thunk that invokes the
-// delegate through T's exact C++ ABI and boxes the result. INVARIANT: `boxFn != nullptr`
-// and `kind != 0` are in bijection, which is why dn2cpp_threadlocal_get dispatches on
-// the pointer rather than re-deriving the kind.
-typedef Dn2CppObject* (*Dn2CppThreadLocalBoxFn)(Dn2CppObject* factory);
-struct Dn2CppThreadLocalNode;
-struct Dn2CppThreadLocal : Dn2CppObject  // GC-allocated
-{
-    Dn2CppObject* factory;            // Func<T> delegate, or null (=> default(T))
-    const Dn2CppTypeInfo* ti;         // type-info for boxing a value-type T (null for reference T)
-    int32_t size;                     // sizeof(T) for boxing/default (0 for reference T)
-    int32_t kind;                     // 0=ref 1=i4 2=i8 3=r4 4=r8 5=struct
-    Dn2CppThreadLocalBoxFn boxFn;     // emitted "call the factory at T's ABI and box" thunk (null iff kind==0)
-    Dn2CppThreadLocalNode* head;      // per-thread node list (GC-reachable from this instance)
-};
-
-Dn2CppObject* dn2cpp_threadlocal_new(Dn2CppObject* factory, const Dn2CppTypeInfo* ti, int32_t size,
-                                     int32_t kind, Dn2CppThreadLocalBoxFn boxFn, const Dn2CppTypeInfo* type);
-Dn2CppObject* dn2cpp_threadlocal_get(Dn2CppObject* h);      // this thread's value (lazy factory / default(T))
-void dn2cpp_threadlocal_set(Dn2CppObject* h, Dn2CppObject* boxedOrRef); // this thread's value
-int32_t dn2cpp_threadlocal_is_created(Dn2CppObject* h);     // 1 if this thread has a value, else 0
 
 // ---- BlockingCollection<T> (producer/consumer blocking queue) ----
 // A real mutex + condition-variable bounded/unbounded FIFO. Elements are held in a

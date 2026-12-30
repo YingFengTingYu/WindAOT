@@ -54,7 +54,7 @@ int32_t dn2cpp_type_is_generic_type_definition(const Dn2CppTypeInfo* ti)
 int32_t dn2cpp_type_is_type_definition(const Dn2CppTypeInfo* ti)
 {
     // Shared layout prototypes do not represent generic declarations.
-    if (ti == &dn2cpp_threadlocal_type || ti == &dn2cpp_blockingcollection_type)
+    if (ti == &dn2cpp_blockingcollection_type)
         return 0;
     // Enum rows omit generic-owner arguments, so an ordinary enum cannot be
     // distinguished from a constructed nested enum. Synthetic comparers likewise

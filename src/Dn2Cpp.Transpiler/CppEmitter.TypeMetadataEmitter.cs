@@ -1712,7 +1712,7 @@ internal sealed partial class CppEmitter
                     : !managedShape || Compilation.HasRuntimeObjectBase(c) ? "&dn2cpp_object_type"
                     : c.BaseClass is { } parent ? _e.TypeInfoRef(parent, "reflection-only base")
                     : ExternalBaseIdentity(c) ?? "nullptr";
-                string size = c.IntrinsicCppName is "Dn2CppThreadLocal*" or "Dn2CppBlockingCollection*" or "Dn2CppTaskFactory*" or "Dn2CppSearchValues*"
+                string size = c.IntrinsicCppName is "Dn2CppBlockingCollection*" or "Dn2CppTaskFactory*" or "Dn2CppSearchValues*"
                     ? $"(int32_t)sizeof({c.IntrinsicCppName.Substring(0, c.IntrinsicCppName.Length - 1)})"
                     : c.IntrinsicCppName == "Dn2CppTask*"
                     ? "(int32_t)sizeof(Dn2CppTask)"
@@ -1865,7 +1865,7 @@ internal sealed partial class CppEmitter
                     IlAttrs = unchecked((uint)attrs), MetadataToken = token,
                     AssemblyName = string.IsNullOrEmpty(c.Module.AssemblyName) ? null : c.Module.AssemblyName,
                     Activation = activation | (permanentAllocationRefusal ? AllocationUnsupported
-                        : c.IntrinsicCppName is "Dn2CppThreadLocal*" or "Dn2CppBlockingCollection*"
+                        : c.IntrinsicCppName is "Dn2CppBlockingCollection*"
                             ? (hasListedPublicDefault ? 0 : OmittedPublicDefaultCtor)
                         : isTask ? (hasListedNonPublicDefault ? 0 : OmittedNonPublicDefaultCtor) : 0),
                 };

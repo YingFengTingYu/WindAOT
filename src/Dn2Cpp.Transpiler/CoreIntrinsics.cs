@@ -805,8 +805,8 @@ internal static partial class CoreIntrinsics
         ["System.Text.StringBuilder"] = "&dn2cpp_stringbuilder_type",
         // The threading objects the runtime allocates and drives: an instance carries the
         // handle, so an emitted ti_ beside it is a second identity for one type. Keys are
-        // ClassInfo.FullName, which is arity-stripped for a generic (ThreadLocal<T> reads
-        // "System.Threading.ThreadLocal", the spelling s_specialTypeCpp already uses) —
+        // ClassInfo.FullName, which is arity-stripped for a generic (BlockingCollection<T> reads
+        // "System.Collections.Concurrent.BlockingCollection", the spelling s_specialTypeCpp already uses) —
         // NOT the display name in the runtime's own `name` field.
         ["System.Threading.Thread"] = "&dn2cpp_thread_type",
         ["System.Threading.Timer"] = "&dn2cpp_timer_type",
@@ -864,7 +864,6 @@ internal static partial class CoreIntrinsics
     private static readonly Dictionary<string, string> s_runtimeTypeInfoNotRowed = new()
     {
         ["dn2cpp_yield_awaiter_type"] = "erasure: YieldAwaitable+YieldAwaiter is nested, and its FullName is the bare \"YieldAwaiter\"",
-        ["dn2cpp_threadlocal_type"] = "shared layout prototype; closed ThreadLocal<T> instances use emitted handles",
         ["dn2cpp_blockingcollection_type"] = "shared layout prototype; closed BlockingCollection<T> instances use emitted handles",
         ["dn2cpp_array_i4_type"] = "erasure: the conservative shared int32[] handle a runtime-allocated array carries; the precise identity is ti_arr_Int32",
         ["dn2cpp_array_ref_type"] = "erasure: the conservative shared object[] handle, ditto",
