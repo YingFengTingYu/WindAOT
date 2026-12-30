@@ -21,6 +21,20 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def runtime_zip(files=None):
+    if files is None:
+        files = {package_check.RUNTIME_CMAKE: b"project(runtime)"}
+    data = io.BytesIO()
+    with zipfile.ZipFile(data, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            # ZipInfo's constructor otherwise folds backslashes on Windows
+            # before we can exercise the reader's cross-platform path checks.
+            entry = zipfile.ZipInfo(name)
+            entry.filename = name
+            archive.writestr(entry, content, compress_type=zipfile.ZIP_DEFLATED)
+    return data.getvalue()
+
+
 class StageTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -39,6 +53,7 @@ class StageTests(unittest.TestCase):
         path = folder / ("original.zip" if windows else "original.tar.gz")
         record = folder / "bootstrap.json"
         files = {launcher: platform.encode(), release.CORELIB: (platform + "-core").encode(),
+                 package_check.RUNTIME: runtime_zip(),
                  "version.txt": (VERSION + "\n").encode(), "WindAOT.targets": b"targets"}
         for name in package_check.SDK_FILES + package_check.FRAMEWORK_FILES:
             files.setdefault(name, name.encode())
@@ -53,7 +68,7 @@ class StageTests(unittest.TestCase):
         lines = [f"{sha(data)}  {name}\n".encode() for name, data in entries]
         entries.append(("SHA256SUMS", b"".join(lines + lines[:int(repeat)])))
         if stale:
-            entries[3] = ("WindAOT.targets", b"stale")
+            entries[list(files).index("WindAOT.targets")] = ("WindAOT.targets", b"stale")
         entries.extend(undeclared)
         if windows:
             with zipfile.ZipFile(path, "w") as archive:
@@ -172,18 +187,90 @@ class StageTests(unittest.TestCase):
         self.package("linux", changes=sdk)
         release.stage(self.win, self.lin, self.out)
 
+    @staticmethod
+    def android_sdk():
+        # Exercise the actual source layout that PackWind recursively copies.
+        root = Path(__file__).resolve().parents[1]
+        files = {name: (root / "src/WindAOT" / name).read_bytes() for name in (
+            *package_check.DEPLOYMENT_FILES, package_check.ARGUMENTS, *package_check.ACTIVITY_FILES,
+            *package_check.ENTRY_FILES, "templates/AndroidHost.h", *package_check.LIBRARY_FILES,
+            *package_check.ANDROID_SDK_FILES, package_check.CMAKE_TEMPLATE)}
+        runtime = {name: (root / name).read_bytes()
+                   for name in (package_check.RUNTIME_CMAKE, *package_check.JAVA_MARSHAL_FILES)}
+        return files, runtime
+
+    def test_android_sdk_templates_and_runtime_are_one_capability(self):
+        files, runtime = self.android_sdk()
+        for platform in ("windows", "linux"):
+            payload = runtime_zip({k.replace("/", "\\"): v for k, v in runtime.items()}
+                                  if platform == "windows" else runtime)
+            complete = {**files, package_check.RUNTIME: payload}
+            for name in package_check.ANDROID_SDK_FILES:
+                with self.subTest(platform=platform, template=name):
+                    self.package(platform, changes={k: v for k, v in complete.items() if k != name})
+                    self.rejected("Missing SDK file " + name)
+                    self.package(platform, changes={**complete, name: b""})
+                    self.rejected("Empty SDK file " + name)
+            previous_templates = {k: v for k, v in files.items() if k not in package_check.ANDROID_SDK_FILES}
+            self.package(platform, changes={**previous_templates, package_check.RUNTIME: payload})
+            self.rejected("Missing SDK file templates/android-sdk/")
+            # Missing all six files is still detectable from the build rules.
+            only_cmake = {package_check.RUNTIME_CMAKE: runtime[package_check.RUNTIME_CMAKE]}
+            self.package(platform, changes={**previous_templates, package_check.RUNTIME: runtime_zip(only_cmake)})
+            self.rejected("Missing SDK file templates/android-sdk/")
+            for name in runtime:
+                with self.subTest(platform=platform, native=name):
+                    partial = {k: v for k, v in runtime.items() if k != name}
+                    self.package(platform, changes={**files, package_check.RUNTIME: runtime_zip(partial)})
+                    self.rejected("Missing runtime file " + name)
+                    partial[name] = b""
+                    self.package(platform, changes={**files, package_check.RUNTIME: runtime_zip(partial)})
+                    self.rejected("Empty runtime file " + name)
+            missing_rules = {**runtime, package_check.RUNTIME_CMAKE: b"project(runtime)"}
+            self.package(platform, changes={**files, package_check.RUNTIME: runtime_zip(missing_rules)})
+            self.rejected("Missing JavaMarshal build rules")
+            self.package(platform, changes=complete)
+        release.stage(self.win, self.lin, self.out)
+
+    def test_android_sdk_runtime_zip_integrity(self):
+        files, runtime = self.android_sdk()
+        nested = package_check.JAVA_MARSHAL_FILES[0]
+        runtime[nested.replace("/", "\\")] = b"shadow"
+        self.package("windows", changes={**files, package_check.RUNTIME: runtime_zip(runtime)})
+        self.rejected("Duplicate runtime file " + nested)
+        self.package("windows", changes={**files, package_check.RUNTIME: b"not a zip"})
+        self.rejected("Invalid windaot-runtime.zip")
+
+    def test_android_sdk_installation_rechecks_runtime(self):
+        files, runtime = self.android_sdk()
+        files[package_check.RUNTIME] = runtime_zip(runtime)
+        self.package("linux", changes=files)
+        package = self.area / "installed"
+        with tarfile.open(self.lin[0], "r:gz") as archive:
+            archive.extractall(package, filter="data")
+        package_check.verify(package, sdk=True)
+        del runtime[package_check.JAVA_MARSHAL_FILES[1]]
+        (package / package_check.RUNTIME).write_bytes(runtime_zip(runtime))
+        self.write_manifest(package)
+        with self.assertRaisesRegex(RuntimeError, "Missing runtime file " + package_check.JAVA_MARSHAL_FILES[1]):
+            package_check.verify(package, sdk=True)
+
+    @staticmethod
+    def write_manifest(package):
+        manifest = package / "SHA256SUMS"
+        lines = [f"{sha(f.read_bytes())}  {f.relative_to(package).as_posix()}\n"
+                 for f in package.rglob("*") if f.is_file() and f != manifest]
+        manifest.write_bytes("".join(lines).encode())
+
     def test_linux_installation_requires_notices_even_for_managed_tool(self):
         package = self.area / "sdk"
         for name in (*package_check.SDK_FILES, "windaot.dll"):
             path = package / name
             path.parent.mkdir(exist_ok=True, parents=True)
-            path.write_bytes(b"data")
+            path.write_bytes(runtime_zip() if name == package_check.RUNTIME else b"data")
 
         def verify():
-            manifest = package / "SHA256SUMS"
-            lines = [f"{sha(f.read_bytes())}  {f.relative_to(package).as_posix()}\n"
-                     for f in package.rglob("*") if f.is_file() and f != manifest]
-            manifest.write_bytes("".join(lines).encode())
+            self.write_manifest(package)
             package_check.verify(package, sdk=True)
 
         verify()

@@ -36,7 +36,7 @@ internal sealed class AndroidRuntimePack
         }
     }
 
-    internal static AndroidRuntimePack Resolve(string rid, int minApi, string? explicitPack)
+    internal static AndroidRuntimePack Resolve(string rid, int minApi, string? explicitPack, string? sdkVersion = null)
     {
         var arch = rid switch
         {
@@ -53,9 +53,12 @@ internal sealed class AndroidRuntimePack
             // .NET 11 ships Android CoreCLR for Arm, Arm64 and x64, but not x86.
             if (arch != Architecture.X86)
             {
-                explicitPack = Find(Package + rid);
+                explicitPack = Find(Package + rid, sdkVersion);
                 flavor = "CoreCLR";
             }
+            if (explicitPack is null && sdkVersion != null)
+                throw new DirectoryNotFoundException($"The SDK capture needs {Package}{rid} {sdkVersion} (CoreCLR). " +
+                    "Install the matching pack or specify its version directory with --runtime-pack.");
             if (explicitPack is null)
             {
                 explicitPack = Find(Package + "Mono." + rid);
@@ -78,7 +81,7 @@ internal sealed class AndroidRuntimePack
         }
     }
 
-    private static string? Find(string name)
+    private static string? Find(string name, string? exactVersion = null)
     {
         string? bestPath = null;
         System.Version? bestVersion = null;
@@ -90,6 +93,7 @@ internal sealed class AndroidRuntimePack
             foreach (string dir in Directory.GetDirectories(path))
             {
                 string leaf = Path.GetFileName(dir);
+                if (exactVersion != null && exactVersion != leaf) continue;
                 if (System.Version.TryParse(leaf, out var v) && v.Major == 11 && v.Minor == 0 &&
                     v.Build >= 0 && v.Revision < 0 && v.ToString() == leaf && (bestVersion is null || v > bestVersion))
                 {

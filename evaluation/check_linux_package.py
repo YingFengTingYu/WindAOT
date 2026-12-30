@@ -7,14 +7,17 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
+import zipfile
 
 
 CORELIB = "framework/System.Private.CoreLib.dll"
+RUNTIME = "windaot-runtime.zip"
 SDK_FILES = (
-    "LICENSE", "TOOL.md", "WindAOT.targets", "windaot-runtime.zip", "Mono.Cecil.LICENSE.txt",
+    "LICENSE", "TOOL.md", "WindAOT.targets", RUNTIME, "Mono.Cecil.LICENSE.txt",
     "Dn2Cpp.Runtime.dll", "DnBrotli.dll", "DnHttp.dll", "DnZlib.dll", "DnZstd.dll",
     "DnZlib.NOTICES.txt", "DnZstd.NOTICES.txt", "notices/DOTNET-FOUNDATION-LICENSE.txt",
     "notices/DOTNET-LICENSE.txt", "notices/DOTNET-THIRD-PARTY-NOTICES.txt",
@@ -27,6 +30,12 @@ FRAMEWORK_FILES = (CORELIB, "framework/System.Runtime.dll",
                    "framework/LICENSE.TXT", "framework/THIRD-PARTY-NOTICES.TXT")
 ANDROID_HOST = "templates/AndroidHost.cpp"
 CMAKE_TEMPLATE = "templates/CMakeLists.txt"
+ANDROID_SDK_FILES = (
+    "templates/android-sdk/BUILD.md", "templates/android-sdk/settings.gradle",
+    "templates/android-sdk/build.gradle", "templates/android-sdk/gradle/wrapper/gradle-wrapper.properties",
+)
+RUNTIME_CMAKE = "runtime/CMakeLists.txt"
+JAVA_MARSHAL_FILES = ("runtime/core/dn2cpp_java_marshal.h", "runtime/core/dn2cpp_java_marshal.cpp")
 LIBRARY_FILES = (
     "templates/build-android-library.md", "templates/android-library/BUILD.md",
     "templates/android-library/gradle.properties", "templates/android-library/settings.gradle",
@@ -61,14 +70,41 @@ def digest(file):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def check_sdk(actual, native, android_host, cmake=b""):
+def android_runtime(source):
+    # The Windows and Linux packers can spell ZIP paths with different separators.
+    # Only read the source files needed to check this capability, without extraction.
+    files = {}
+    try:
+        with zipfile.ZipFile(source) as payload:
+            for entry in payload.infolist():
+                name = entry.filename.replace("\\", "/")
+                if name not in (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES):
+                    continue
+                require(name not in files, f"Duplicate runtime file {name}")
+                require(stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
+                        and not entry.external_attr & (stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT),
+                        f"Not a regular runtime file {name}")
+                files[name] = payload.read(entry)
+    except zipfile.BadZipFile as error:
+        raise RuntimeError(f"Invalid {RUNTIME}: {error}") from error
+    return files
+
+
+def check_sdk(actual, native, android_host, cmake=b"", *, runtime=None):
     # A matching manifest alone cannot detect a file omitted during packaging.
     empty = hashlib.sha256(b"").hexdigest()
     # Older desktop-only archives have no deployment scripts. Once present,
     # the complete host templates must travel with the command line tool.
     # Each Android capability depends on all groups shipped before it.
-    deployment = ()
-    required = b"@ANDROID_LIBRARY@" in cmake or any(k in actual for k in LIBRARY_FILES)
+    # The SDK host uses the existing library template. Its opt-in switch
+    # lives inside the runtime ZIP, so even omission of all four SDK templates
+    # can be detected without rejecting older packages that predate the host.
+    runtime = runtime or {}
+    build = runtime.get(RUNTIME_CMAKE, b"")
+    sdk = (any(k.startswith("templates/android-sdk/") for k in actual)
+           or any(k in runtime for k in JAVA_MARSHAL_FILES) or b"DN2CPP_JAVA_MARSHAL" in build)
+    deployment = ANDROID_SDK_FILES if sdk else ()
+    required = sdk or b"@ANDROID_LIBRARY@" in cmake or any(k in actual for k in LIBRARY_FILES)
     if required:
         deployment += LIBRARY_FILES
     required = required or b'"AndroidHost.h"' in android_host
@@ -79,6 +115,12 @@ def check_sdk(actual, native, android_host, cmake=b""):
     for name in SDK_FILES + deployment + (FRAMEWORK_FILES if native else ()):
         require(name in actual, f"Missing SDK file {name}")
         require(actual[name] != empty, f"Empty SDK file {name}")
+    if sdk:
+        for name in (RUNTIME_CMAKE, *JAVA_MARSHAL_FILES):
+            require(name in runtime, f"Missing runtime file {name}")
+            require(runtime[name], f"Empty runtime file {name}")
+        require(b"DN2CPP_JAVA_MARSHAL" in build and b"dn2cpp_java_marshal.cpp" in build,
+                f"Missing JavaMarshal build rules in {RUNTIME_CMAKE}")
 
 
 def verify(path, *, sdk=False):
@@ -94,7 +136,8 @@ def verify(path, *, sdk=False):
     if sdk:
         host = (path / ANDROID_HOST).read_bytes() if ANDROID_HOST in actual else b""
         cmake = (path / CMAKE_TEMPLATE).read_bytes() if CMAKE_TEMPLATE in actual else b""
-        check_sdk(actual, "windaot.dll" not in actual, host, cmake)
+        runtime = android_runtime(path / RUNTIME) if RUNTIME in actual else None
+        check_sdk(actual, "windaot.dll" not in actual, host, cmake, runtime=runtime)
     return digest(manifest)
 
 

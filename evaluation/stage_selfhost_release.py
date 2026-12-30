@@ -2,6 +2,7 @@
 """Stage matching self-built Windows and Linux x64 SDKs from trusted local PackWind outputs."""
 import argparse
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -11,7 +12,8 @@ import tarfile
 import tempfile
 import zipfile
 
-from check_linux_package import ANDROID_HOST, CMAKE_TEMPLATE, CORELIB, check_sdk, digest, require
+from check_linux_package import (ANDROID_HOST, CMAKE_TEMPLATE, CORELIB, RUNTIME,
+                                 android_runtime, check_sdk, digest, require)
 
 
 NOT_FILE = stat.FILE_ATTRIBUTE_DIRECTORY | stat.FILE_ATTRIBUTE_REPARSE_POINT
@@ -84,6 +86,7 @@ def verify(path, info, seeds, compilers):
     paths, actual = {}, {}
     manifest = version = None
     android_host = cmake = b""
+    runtime = None
     for name, stream in entries(path, windows):
         check_path(name, paths)
         if name == "SHA256SUMS":
@@ -98,6 +101,11 @@ def verify(path, info, seeds, compilers):
         elif name == CMAKE_TEMPLATE:
             cmake = stream.read()
             checksum = hashlib.sha256(cmake).hexdigest()
+        elif name == RUNTIME:
+            data = stream.read()
+            checksum = hashlib.sha256(data).hexdigest()
+            runtime = android_runtime(io.BytesIO(data))
+            del data
         else:
             checksum = hashlib.file_digest(stream, "sha256").hexdigest()
             if name == launcher:
@@ -113,7 +121,7 @@ def verify(path, info, seeds, compilers):
     require(version == (info["version"] + "\n").encode(), f"Wrong version.txt in {path.name}")
     require(actual.get(launcher) == info["compilerSha256"], f"Wrong self-built launcher in {path.name}")
     require(actual.get(CORELIB) == info["coreLibSha256"], f"Wrong CoreLib in {path.name}")
-    check_sdk(actual, native=True, android_host=android_host, cmake=cmake)
+    check_sdk(actual, native=True, android_host=android_host, cmake=cmake, runtime=runtime)
     # A list retains duplicate manifest lines, unlike a dictionary or set.
     expected = sorted(f"{checksum}  {name}".encode() for name, checksum in actual.items())
     require(manifest and sorted(manifest) == expected, f"Incomplete or modified SHA256SUMS in {path.name}")

@@ -11,8 +11,11 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 | 无 `Main` 的托管库 | `--android-library game` 配合 `--android-project` 或 `-o` | 生成 AAR 工程或单 ABI 的 `libgame.so` 工程，供外部宿主调用 |
 | 需要持续绘制和输入的普通程序集 | 再加 `--android-window` | 同一个工作线程读取事件、提交 RGBA 画面、操作输入法和请求权限 |
 | 已用 .NET Android SDK 构建的受支持 Activity | `--android-activity` 指定[捕获目录](../evaluation/AndroidActivity/README.md) | 使用原始 IL、资源和已核对的生命周期绑定 |
+| 现有 `net11.0-android` 应用 | `--android-sdk` 指定[项目捕获目录](../evaluation/AndroidSdk/PROJECT.md)，再指定 `--android-project` | 按单个 RID 复用 SDK 的原始 IL、Java 包装类、类型映射、资源和清单 |
 
-窗口宿主与 SDK Activity 是两个互斥的入口。窗口宿主不要求引用 Mono.Android。SDK 导入目前只覆盖[已列出的类型和方法](../evaluation/AndroidActivity/README.md)，未提供完整的 .NET for Android 绑定。
+以上宿主互斥。窗口宿主无需引用 Mono.Android。`--android-activity` 仅支持[列出的类型和方法](../evaluation/AndroidActivity/README.md)。
+
+`--android-sdk` 是 0.3.0-preview.1 发布后的主线实验功能。请用源码构建当前工具，在项目副本中运行[捕获和导出命令](../evaluation/AndroidSdk/README.md)。该路径需要匹配目标 RID 和补丁版本的 CoreCLR 实现包，通过原始 Mono.Android 和 Java.Interop IL 调用 SDK 的 JNI 接口。原生代码由 WindAOT 和 NDK 生成。每个工程只构建一个 ABI 的调试 APK，使用临时签名。已验证的行为见[回调与对象身份探针](../evaluation/AndroidSdkPeer/README.md)，完整的 SDK 兼容性仍在验证中。
 
 ## 接入已有的 Android 宿主
 

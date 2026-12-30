@@ -34,6 +34,7 @@ internal sealed class Arguments
     internal string? RuntimePack { get; private set; }
     internal AndroidProject? Android { get; private set; }
     internal AndroidActivityInput? Activity { get; private set; }
+    internal AndroidSdkInput? Sdk { get; private set; }
     internal string? AndroidLibrary { get; private set; }
     internal bool AndroidWindow { get; private set; }
     internal List<string> AndroidPermissions { get; } = [];
@@ -54,6 +55,7 @@ internal sealed class Arguments
         windaot <app.dll> --android-project <new directory> [--abi <comma-separated ABIs>]
         windaot <library.dll> --android-library <name> --android-project <new directory>
         windaot --android-activity <SDK capture> --android-project <new directory>
+        windaot --android-sdk <NativeAOT SDK capture> --android-project <new directory>
 
         -r, --reference <file|directory>   Add a managed assembly or search directory.
         --target <architecture>           auto, x64, x86, arm64. Linux also accepts arm32, ppc64, ppc64le.
@@ -62,6 +64,7 @@ internal sealed class Arguments
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24).
         --runtime-pack <directory>        Explicit Android .NET 11 pack containing runtimes/.
         --android-activity <directory>    Import one supported SDK Activity with its compiled resources and bindings.
+        --android-sdk <directory>         Experimental .NET Android SDK project, one captured ABI. Also accepts --check.
         --android-library <name>          Export lib<name>.so for an external host. --android-project produces an AAR project.
         --android-window                  Host Main with a SurfaceView and input events (project or check).
         --android-permission <name>       Declare one android.permission.* for the window host. Repeatable.
@@ -104,7 +107,7 @@ internal sealed class Arguments
     {
         var result = new Arguments();
         string? platform = null, architecture = null, abi = null, minimum = null;
-        string? compile = null, target = null, id = null, ndk = null, activity = null;
+        string? compile = null, target = null, id = null, ndk = null, activity = null, sdkPath = null;
         bool android = false;
         bool? invariant = null, predefined = null;
         for (int i = 0; i < args.Length; i++)
@@ -161,6 +164,7 @@ internal sealed class Arguments
                 case "--platform" when platform is null: platform = Next(); break;
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
+                case "--android-sdk" when sdkPath == null: sdkPath = Path.GetFullPath(Next()); break;
                 case "--android-activity" when activity == null: activity = Path.GetFullPath(Next()); break;
                 case "--android-library" when result.AndroidLibrary == null: result.AndroidLibrary = Next(); break;
                 case "--android-window" when !result.AndroidWindow: result.AndroidWindow = true; break;
@@ -201,7 +205,46 @@ internal sealed class Arguments
                     break;
             }
         }
-        if (result.AndroidLibrary is { } library)
+        if (sdkPath != null)
+        {
+            if (result.Input.Length != 0 || !(android || result.Check) || platform is not (null or "android")
+                || activity != null || result.AndroidLibrary != null || result.AndroidWindow ||
+                result.AndroidPermissions.Count != 0 || result.References.Count != 0 || result.Content.Count != 0 ||
+                result.AndroidArguments.Count != 0 || id != null || compile != null || target != null || ndk != null)
+                throw new ArgumentException("--android-sdk supplies the application, dependencies, build settings and host for --android-project or --check.");
+            var sdk = AndroidSdkInput.Read(sdkPath, result.Check);
+            string min = sdk.MinSdk.ToString(CultureInfo.InvariantCulture);
+            if ((abi != null && abi != sdk.Abi) || (minimum != null && minimum != min))
+                throw new ArgumentException($"The SDK capture requires {sdk.Abi} with --min-os {min}.");
+            platform = "android";
+            abi = sdk.Abi;
+            minimum = min;
+            if (android)
+            {
+                compile = sdk.CompileSdk.ToString(CultureInfo.InvariantCulture);
+                target = sdk.TargetSdk.ToString(CultureInfo.InvariantCulture);
+                id = sdk.Package;
+            }
+            result.Input = sdk.Input;
+            result.References.AddRange(sdk.References);
+            result.AndroidLibrary = sdk.Module;
+            result.Sdk = sdk;
+            foreach (var (key, value) in sdk.Features)
+            {
+                if (key == "System.Globalization.Invariant") { CheckSetting(ref invariant, value, key); continue; }
+                if (key == "System.Globalization.PredefinedCulturesOnly") { CheckSetting(ref predefined, value, key); continue; }
+                FeatureGuardMetadata.ValidateSwitch(key, value);
+                if (!result.FeatureSwitches.TryAdd(key, value) && result.FeatureSwitches[key] != value)
+                    throw new ArgumentException($"--feature {key} conflicts with the SDK capture.");
+            }
+            static void CheckSetting(ref bool? setting, bool value, string name)
+            {
+                if (setting.HasValue && setting != value)
+                    throw new ArgumentException($"{name} conflicts with the SDK capture.");
+                setting = value;
+            }
+        }
+        else if (result.AndroidLibrary is { } library)
         {
             if (!char.IsAsciiLetter(library[0]) || library.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
                 throw new ArgumentException("--android-library expects a name starting with a letter, followed by letters, digits or underscores.");
@@ -251,7 +294,7 @@ internal sealed class Arguments
                 throw new ArgumentException("--android-project requires an Android target.");
             // A library does not impose a targetSdk on its consuming application.
             result.Android = new AndroidProject(architecture, abi, minimum, compile,
-                result.AndroidLibrary == null ? target : compile, id, ndk, result.RuntimePack != null);
+                result.AndroidLibrary == null || result.Sdk != null ? target : compile, id, ndk, result.RuntimePack != null);
             result.Profile = result.Android.Profiles[0];
         }
         else

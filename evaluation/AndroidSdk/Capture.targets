@@ -1,0 +1,56 @@
+<Project>
+  <!-- Also imported by the Android SDK's per-RID inner build. Never invoke the
+       official compiler, linker, Java shrinker or APK publisher in capture mode. -->
+  <Target Name="_WindAOTBlockNativeBuild" BeforeTargets="IlcCompile;LinkNative;_AndroidLinkNativeAotSharedLibrary;_CompileToDalvik;_Sign">
+    <Error Text="Unexpected native compilation, packaging or signing during WindAOT SDK capture." />
+  </Target>
+
+  <Target Name="_WindAOTCheckCapture">
+    <Error Condition="'$(AndroidApplication)' != 'true' or '$(PublishAot)' != 'true' or '$(AndroidTypeMapImplementation)' != 'trimmable'"
+           Text="Expected a .NET Android NativeAOT app with trimmable type maps." />
+    <Error Condition="'$(_AndroidRunNativeCompileDependsOn)' != 'WriteIlcRspFileForCompilation' or '$(_ComputeFilesToPublishDependsOn)' != 'ComputeResolvedFilesToPublishList' or '$(_AndroidTrimmableTypemapTrimJavaCode)' != 'false'"
+           Text="Use the response-only MSBuild properties documented in README.md." />
+  </Target>
+
+  <!-- The workload ordinarily generates these two application-specific tables
+       after IlcCompile. They depend on the resolved assembly list, not ILC's .o.
+       Keep the task in the inner RID build where that list is populated. -->
+  <Target Name="_WindAOTNativeInputs" AfterTargets="WriteIlcRspFileForCompilation"
+          Condition="'$(AndroidApplication)' == 'true' and '$(PublishAot)' == 'true'"
+          DependsOnTargets="_GenerateNativeAotAndroidAppAssemblerSources">
+    <ItemGroup>
+      <_WindAOTNativeInput Include="rid|$(RuntimeIdentifier);nativeApi|$(_NDKApiLevel);compileSdk|$(_AndroidApiLevel);codegen|$(AndroidCodegenTarget)" />
+      <!-- Match _AndroidFixNativeLibraryFileName in the per-RID build. A
+           prior publish can leave this output in ResolvedFileToPublish. -->
+      <_WindAOTAppOutput Include="$(NativeOutputPath)lib$(TargetName).so" Condition="'$(NativeOutputPath)' != ''" />
+      <_WindAOTAppOutput Include="$(OutputPath)$(RuntimeIdentifier)/native/lib$(TargetName).so" Condition="'$(NativeOutputPath)' == ''" />
+      <_WindAOTNativeInput Include="@(_WindAOTAppOutput->'appOutput|%(FullPath)')" />
+      <_WindAOTNativeInput Include="@(_PrivateEnvironmentAssemblySource->'source|%(FullPath)')" />
+      <_WindAOTNativeInput Include="@(_PrivateJniInitFuncsAssemblySource->'source|%(FullPath)')" />
+      <_WindAOTNativeInput Include="@(_PrivateEnvironmentNativeObjectFile->'object|%(FullPath)')" />
+      <_WindAOTNativeInput Include="@(_PrivateJniInitFuncsNativeObjectFile->'object|%(FullPath)')" />
+      <_WindAOTNativeInput Include="@(_NdkLibs->'xa|%(FullPath)')" />
+      <_WindAOTCrypto Include="@(NativeLibrary)" Condition="'%(NativeLibrary.Filename)%(NativeLibrary.Extension)' == 'libSystem.Security.Cryptography.Native.Android.a'" />
+      <_WindAOTNativeInput Include="@(_WindAOTCrypto->'crypto|%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)windaot-native.txt"
+                      Lines="@(_WindAOTNativeInput)" Encoding="UTF-8" Overwrite="true" />
+  </Target>
+
+  <Target Name="WindAOTCaptureAndroid"
+          DependsOnTargets="_WindAOTCheckCapture;$(_AndroidBuildDependsOn);BuildOnlySettings;PrepareForBuild;ResolveReferences;PrepareResources;Compile;_CompileJava;_IncludeNativeSystemLibraries">
+    <ItemGroup>
+      <_WindAOTInput Include="target|$(TargetName);rid|$(RuntimeIdentifier);resources|$(_PackagedResources);tfm|$(TargetFramework)" />
+      <_WindAOTInput Include="@(_JavaLibrariesToCompileForApp->'jar|%(FullPath)')" />
+      <_WindAOTInput Include="@(_ReferenceJavaLibs->'referenceJar|%(FullPath)')" />
+      <_WindAOTInput Include="@(_JavaSource->'source|%(FullPath)')" />
+      <!-- Preserve explicit inputs even if a framework item has the same path. -->
+      <_WindAOTNative Include="@(AndroidNativeLibrary);@(_AdditionalNativeLibraryReferences)" />
+      <_WindAOTInput Include="@(_WindAOTNative->'native|%(FullPath)')" />
+      <_WindAOTInput Include="@(FrameworkNativeLibrary->'frameworkNative|%(FullPath)')" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)windaot-sdk.txt"
+                      Lines="@(_WindAOTInput)" Encoding="UTF-8" Overwrite="true" />
+    <Message Importance="high" Text="WindAOT SDK inputs in $(IntermediateOutputPath)" />
+  </Target>
+</Project>

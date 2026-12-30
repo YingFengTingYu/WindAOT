@@ -45,7 +45,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;
         var pack = profile.System == Dn2Cpp.TargetSystem.Android
-            ? AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack)
+            ? AndroidRuntimePack.Resolve(profile.RuntimeIdentifier!, profile.AndroidApi, options.RuntimePack, options.Sdk?.BclVersion)
             : null;
         var images = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);
         var directories = new List<string> { Path.GetDirectoryName(options.Input)! };
@@ -110,7 +110,9 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, AndroidRunt
                 }
             }
         }
-        return new(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray(), pack);
+        var resolved = new Inputs(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray(), pack);
+        options.Sdk?.Validate(resolved);
+        return resolved;
     }
 
     // Use the SDK-selected runtime target. Never enumerate neighboring DLLs,

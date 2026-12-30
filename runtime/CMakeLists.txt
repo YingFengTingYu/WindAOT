@@ -484,11 +484,17 @@ endfunction()
 # An explicit -DDN2CPP_RUNTIME_EXPORT (every gate build) wins; otherwise a
 # toolchain bundle carrying prebuilt/ supplies one (runtime/cmake/).
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_prebuilt.cmake")
+# The Android SDK host supplies a target archive initialized by JNI_OnLoad.
+# A standalone Android export may not have it.
+set(_dn2cpp_android_crypto OFF)
+if(ANDROID AND TARGET System.Security.Cryptography.Native.Android)
+    set(_dn2cpp_android_crypto ON)
+endif()
 set(_dn2cpp_explicit_runtime OFF)
 if(DN2CPP_RUNTIME_EXPORT)
     set(_dn2cpp_explicit_runtime ON)
 elseif(NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL
-       AND NOT DN2CPP_JAVA_MARSHAL)
+       AND NOT DN2CPP_JAVA_MARSHAL AND NOT _dn2cpp_android_crypto)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
@@ -498,6 +504,10 @@ if(DN2CPP_RUNTIME_EXPORT)
     get_property(_runtime_pal TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_OPENSSL_PAL)
     if(NOT "${_runtime_pal}" STREQUAL "${DN2CPP_OPENSSL_PAL}")
         message(FATAL_ERROR "Imported runtime has a different DN2CPP_OPENSSL_PAL. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
+    endif()
+    get_property(_runtime_android_crypto TARGET dn2cpp::dn2cpp_runtime PROPERTY DN2CPP_ANDROID_CRYPTO_PAL)
+    if((_runtime_android_crypto AND NOT _dn2cpp_android_crypto) OR (_dn2cpp_android_crypto AND NOT _runtime_android_crypto))
+        message(FATAL_ERROR "Imported runtime has a different Android crypto PAL. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
     endif()
     get_target_property(_runtime_defs dn2cpp::dn2cpp_runtime INTERFACE_COMPILE_DEFINITIONS)
     foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY DN2CPP_JAVA_MARSHAL)
@@ -975,9 +985,9 @@ else()
     # PLATFORM_UNITS auto-discovery: a new file under intrinsics/ or platform/posix/
     # is picked up with no edit here (re-run cmake to re-glob).
     file(GLOB DN2CPP_INTRINSIC_SRCS CONFIGURE_DEPENDS "${DN2CPP_ROOT}/runtime/core/intrinsics/*.cpp")
-    # The two implementations use different opaque handles. Select exactly
+    # Each platform PAL uses its own opaque handles. Select exactly
     # one provider for all CryptoNative_* calls, independent of link order.
-    if(DN2CPP_OPENSSL_PAL)
+    if(DN2CPP_OPENSSL_PAL OR _dn2cpp_android_crypto)
         list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp")
     endif()
     if(DN2CPP_INVARIANT_GLOBALIZATION)
@@ -1109,6 +1119,9 @@ else()
         target_link_libraries(dn2cpp_runtime PUBLIC "${DN2CPP_OPENSSL_PAL}" ${CMAKE_DL_LIBS})
         set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_OPENSSL_PAL "${DN2CPP_OPENSSL_PAL}")
         set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_OPENSSL_PAL)
+    elseif(_dn2cpp_android_crypto)
+        set_property(TARGET dn2cpp_runtime PROPERTY DN2CPP_ANDROID_CRYPTO_PAL ON)
+        set_property(TARGET dn2cpp_runtime APPEND PROPERTY EXPORT_PROPERTIES DN2CPP_ANDROID_CRYPTO_PAL)
     endif()
     if(APPLE)
         # Interop.AppleCrypto's cctor P/Invokes CFStringCreateWithCString by the

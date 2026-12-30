@@ -23,7 +23,7 @@ internal static class Project
             Path.GetExtension(f).Equals(".dll", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException("Unexpected managed intermediate in the native output.");
         string payload = Path.Combine(local, "windaot-runtime.zip");
-        bool shared = options.Android != null;
+        bool shared = options.Android != null && options.Sdk == null;
         using var runtime = !shared && File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
         if (!shared) files.AddRuntime(runtime, options.InvariantGlobalization);
         var globalization = options.InvariantGlobalization ? null : inputs.Framework;
@@ -62,6 +62,7 @@ internal static class Project
             .Replace("@ANDROID_WINDOW@", options.AndroidWindow ? "ON" : "OFF")
             .Replace("@PREDEFINED_CULTURES_ONLY@", options.PredefinedCulturesOnly ? "ON" : "OFF")
             .Replace("@WIN_RESOURCES@", resources?.CMake ?? "");
+        options.Sdk?.WriteNativeLink(folder);
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
@@ -86,7 +87,7 @@ internal static class Project
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
-        if (!shared) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
+        if (!shared && options.Sdk == null) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows")
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));
         using (var stream = File.Create(Path.Combine(folder, "windaot.json")))

@@ -104,6 +104,18 @@ internal sealed class AndroidProject
         string root = Path.Combine(AppContext.BaseDirectory, "templates");
         string? library = options.AndroidLibrary;
         string app = library ?? Project.ApplicationName(options.Input);
+        if (options.Sdk is { } sdk)
+        {
+            // The SDK owns the Java wrappers, binary resource IDs and manifest.
+            // Neither the standalone Java host nor the AAR template participates.
+            sdk.WriteCapture(Path.Combine(stage, "capture"));
+            WriteMetadata(stage, options, inputs, app, library);
+            var project = new ProjectFiles();
+            project.Add(Path.Combine(root, "android-sdk"), "");
+            project.Add(stage, "");
+            project.Write(stage, null);
+            return;
+        }
         string assets = (library == null ? "app" : "library") + "/src/main/assets/windaot";
         string abis = string.Join(',', Profiles.Select(p => p.Abi));
         string entryTemplate = options.Activity == null ? "entry-console.md" : "entry-activity.md";
@@ -144,6 +156,21 @@ internal sealed class AndroidProject
             foreach (string arg in options.AndroidArguments) arguments.WriteStringValue(arg);
             arguments.WriteEndArray();
         }
+        WriteMetadata(stage, options, inputs, app, library);
+        var files = new ProjectFiles();
+        string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
+        using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
+        files.AddRuntime(runtime, options.InvariantGlobalization, assets);
+        if (!options.InvariantGlobalization)
+            files.AddPackNotices(inputs.Select(input => input.Framework!), assets);
+        foreach (string entry in options.Content)
+            files.Add(entry, assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));
+        files.Add(stage, "");
+        files.Write(stage, null);
+    }
+
+    private void WriteMetadata(string stage, Arguments options, Inputs[] inputs, string app, string? library)
+    {
         using (var stream = File.Create(Path.Combine(stage, "windaot.json")))
         {
             using var json = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
@@ -153,7 +180,13 @@ internal sealed class AndroidProject
             json.WriteString("platform", "android");
             json.WriteString(library == null ? "app" : "library", app);
             json.WriteString("inputSha256", inputs[0].Main.Sha256);
-            if (library == null) json.WriteString("applicationId", _id);
+            if (library == null || options.Sdk != null) json.WriteString("applicationId", _id);
+            if (options.Sdk is { } sdk)
+            {
+                json.WriteString("androidSdk", "capture/capture.json");
+                json.WriteString("typeMapEntryAssembly", sdk.TypeMapEntry);
+                json.WriteString("managedAssembly", sdk.Assembly);
+            }
             if (options.AndroidWindow)
             {
                 json.WriteStartObject("window");
@@ -187,7 +220,7 @@ internal sealed class AndroidProject
                 json.WriteEndArray();
             }
             json.WriteNumber("minSdk", Profiles[0].AndroidApi);
-            if (library == null) json.WriteNumber("targetSdk", _target);
+            if (library == null || options.Sdk != null) json.WriteNumber("targetSdk", _target);
             json.WriteNumber("compileSdk", _compile);
             json.WriteString("ndkVersion", _ndk);
             json.WriteStartArray("targets");
@@ -205,15 +238,5 @@ internal sealed class AndroidProject
             json.Flush();
             stream.WriteByte((byte)'\n');
         }
-        var files = new ProjectFiles();
-        string payload = Path.Combine(AppContext.BaseDirectory, "windaot-runtime.zip");
-        using var runtime = File.Exists(payload) ? ZipFile.OpenRead(payload) : null;
-        files.AddRuntime(runtime, options.InvariantGlobalization, assets);
-        if (!options.InvariantGlobalization)
-            files.AddPackNotices(inputs.Select(input => input.Framework!), assets);
-        foreach (string entry in options.Content)
-            files.Add(entry, assets + "/" + Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)));
-        files.Add(stage, "");
-        files.Write(stage, null);
     }
 }
