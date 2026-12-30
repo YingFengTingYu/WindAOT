@@ -3659,7 +3659,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Newarr:
             {
                 var newarrElem = ResolveTypeToken(insn.Token);
-                var newarrLen = Pop();
+                var newarrLen = PopArrayOperand();
                 EmitNewarr(newarrElem, newarrLen.Expr, insn.Token);
                 break;
             }
@@ -3676,7 +3676,7 @@ internal sealed partial class MethodCompiler : IEvalStack
 
             case ILOpCode.Ldelem_ref:
             {
-                var idx = Pop();
+                var idx = PopArrayOperand(_method.SkipBoundsChecks);
                 var arr = Pop();
                 Push(StackKind.Ref, "Dn2CppObject*", LdelemRef(arr, idx));
                 // Keep the element's STATIC type on the loaded entry: a jagged
@@ -3693,7 +3693,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Stelem_ref:
             {
                 var val = Pop();
-                var idx = Pop();
+                var idx = PopArrayOperand(_method.SkipBoundsChecks);
                 var arr = Pop();
                 _c.AddConservativeArraySearchType(val.TypeToken);
                 Emit(StelemRef(arr, idx, Cast(val, "Dn2CppObject*")));
@@ -3735,7 +3735,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Ldelem_i4:
             case ILOpCode.Ldelem_u4:
             {
-                var idx = Pop();
+                var idx = PopArrayOperand(_method.SkipBoundsChecks);
                 var arr = Pop();
                 Push(StackKind.I4, "int32_t", LdelemI4(arr, idx));
                 break;
@@ -3743,7 +3743,7 @@ internal sealed partial class MethodCompiler : IEvalStack
             case ILOpCode.Stelem_i4:
             {
                 var val = Pop();
-                var idx = Pop();
+                var idx = PopArrayOperand(_method.SkipBoundsChecks);
                 var arr = Pop();
                 Emit(StelemI4(arr, idx, val.Expr));
                 break;

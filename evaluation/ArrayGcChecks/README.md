@@ -18,12 +18,18 @@ foreach ($mode in '0','1') {
 }
 ```
 
-Require all 54 checks, 65,536 links and 4,096 separately stored references in
+Require all 84 checks, 65,536 links and 4,096 separately stored references in
 both modes. Check stderr for the actual collector and mode. The allocating
 thread terminates before the pressure phase. Only live heap paths should
 retain its list and entries. Requested bytes depend on pointer size and
 runtime object headers. Verify stable counts on repeated runs of each
 WindAOT target.
+
+The native-sized tests use indices 4,294,967,297 and −4,294,967,295 on
+64-bit targets. Truncating either value to 32 bits would alias element 1.
+Reads, writes and interior references must fail with IndexOutOfRangeException.
+Null receivers must still raise NullReferenceException. Array construction
+must raise OverflowException. The 32-bit runs use negative native operands.
 
 For a second collector, configure into another directory with
 `-DDN2CPP_GC_BACKEND=upstream`. For x86, use the matching developer shell,

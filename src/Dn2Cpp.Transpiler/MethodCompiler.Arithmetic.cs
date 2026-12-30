@@ -338,9 +338,19 @@ internal sealed partial class MethodCompiler
 
     private static ArrRep RepOf(TypeDesc element) => CppTypes.ArrayRepOf(element);
 
+    // IL permits native int as well as int32 for newarr and SZ subscripts.
+    // Keep the full operand until we know whether it fits the runtime header.
+    private StackEntry PopArrayOperand(bool uncheckedIndex = false)
+    {
+        var value = Pop();
+        return !uncheckedIndex && value.IsNativeWidth
+            ? value with { Expr = $"dn2cpp_sz_operand((uintptr_t)({value.Expr}))", CppType = "int32_t", Kind = StackKind.I4 }
+            : value;
+    }
+
     private void EmitNewarr(TypeDesc element)
     {
-        var len = Pop();
+        var len = PopArrayOperand();
         EmitNewarr(element, len.Expr);
     }
 
@@ -1747,7 +1757,7 @@ internal sealed partial class MethodCompiler
 
     private void EmitLdelem(TypeDesc element, bool memberRef = false)
     {
-        var idx = Pop();
+        var idx = PopArrayOperand(SkipElementChecks(memberRef));
         var arr = Pop();
         string? memberType = memberRef ? CppTypes.Of(element) : null;
         switch (RepOf(element))
@@ -1782,7 +1792,7 @@ internal sealed partial class MethodCompiler
     private void EmitStelem(TypeDesc element, bool memberRef = false)
     {
         var val = Pop();
-        var idx = Pop();
+        var idx = PopArrayOperand(SkipElementChecks(memberRef));
         var arr = Pop();
         string? memberType = memberRef ? CppTypes.Of(element) : null;
         switch (RepOf(element))
@@ -1842,7 +1852,7 @@ internal sealed partial class MethodCompiler
 
     private void EmitLdelema(TypeDesc element, int token, string? expectedElement = null, bool addressCall = false)
     {
-        var idx = Pop();
+        var idx = PopArrayOperand(_method.SkipBoundsChecks);
         var arr = Pop();
         if (RepOf(element) == ArrRep.Ref)
         {
@@ -1886,7 +1896,7 @@ internal sealed partial class MethodCompiler
 
     private void EmitLdelemPrim(string memType, StackKind kind, string stackType)
     {
-        var idx = Pop();
+        var idx = PopArrayOperand(_method.SkipBoundsChecks);
         var arr = Pop();
         if (!_method.SkipBoundsChecks)
             Emit($"dn2cpp_bounds_check((Dn2CppArray*)({arr.Expr}), {idx.Expr});");
@@ -1896,7 +1906,7 @@ internal sealed partial class MethodCompiler
     private void EmitStelemPrim(string memType)
     {
         var val = Pop();
-        var idx = Pop();
+        var idx = PopArrayOperand(_method.SkipBoundsChecks);
         var arr = Pop();
         Emit($"*({memType}*){ElemAddr(arr, idx, memType)} = ({memType})({val.Expr});");
     }

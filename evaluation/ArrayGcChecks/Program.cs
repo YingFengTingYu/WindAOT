@@ -74,6 +74,50 @@ internal static class Program
         Check(small[0] == 6 && words[1] == "b" && real[2] == -7.125);
     }
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T Read<T>(T[] items, nint index) => items[index];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static T[] Allocate<T>(nint length) => new T[length];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void NativeIndex(nint bad)
+    {
+        int[] ints = [17, 18];
+        byte[] bytes = [21, 22];
+        long[] longs = [31, 32];
+        object[] objects = new string[] { "first", "last" };
+        Slot[] slots = new Slot[2];
+        int[]? missing = null;
+
+        Throws<IndexOutOfRangeException>(() => _ = ints[bad]);
+        Throws<IndexOutOfRangeException>(() => ints[bad] = 9);
+        Throws<IndexOutOfRangeException>(() => _ = bytes[bad]);
+        Throws<IndexOutOfRangeException>(() => bytes[bad] = 8);
+        Throws<IndexOutOfRangeException>(() => Bump(ref longs[bad]));
+        Throws<IndexOutOfRangeException>(() => _ = objects[bad]);
+        Throws<IndexOutOfRangeException>(() => objects[bad] = new object());
+        Throws<IndexOutOfRangeException>(() => _ = Read(slots, bad));
+        Throws<IndexOutOfRangeException>(() => slots[bad] = default);
+        Throws<NullReferenceException>(() => _ = missing![bad]);
+        Throws<OverflowException>(() => _ = new int[bad]);
+        Throws<OverflowException>(() => _ = Allocate<string>(bad));
+        Throws<OverflowException>(() => _ = Allocate<double>(bad));
+        Check(ints[1] == 18 && bytes[1] == 22 && longs[1] == 32 && (string)objects[1] == "last");
+    }
+
+    private static void NativeOperands()
+    {
+        nint one = Effect(1);
+        var a = Allocate<uint>(one + 1);
+        a[one] = uint.MaxValue;
+        Check(Read(a, one) == uint.MaxValue && a.Length == 2 && effects == 3);
+        Check(Allocate<object>(one - 1).Length == 0);
+        // Both 64-bit operands would alias the last slot after truncation.
+        NativeIndex(IntPtr.Size == 8 ? unchecked((nint)4294967297L) : -1);
+        NativeIndex(IntPtr.Size == 8 ? unchecked((nint)(-4294967295L)) : -2);
+    }
+
     private sealed class Link(int id, Link? previous)
     {
         public readonly int Id = id;
@@ -139,6 +183,7 @@ internal static class Program
     private static void Main()
     {
         Indexes();
+        NativeOperands();
         Retention();
         Console.WriteLine($"PASS {checks} checks, 65536 links, 4096 stored references, {requested} requested bytes");
     }

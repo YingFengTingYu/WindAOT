@@ -8142,6 +8142,15 @@ inline uint32_t dn2cpp_hashhelpers_fastmod(uint32_t value, uint32_t divisor, uin
     return static_cast<uint32_t>(((((multiplier * value) >> 32) + 1) * divisor) >> 32);
 }
 
+// A native-sized IL operand can have valid-looking low bits even when
+// the full value cannot name an SZArray element or length. Map it to a
+// negative operand so the existing access or allocator raises the right
+// exception. In particular, a null receiver still takes precedence.
+inline int32_t dn2cpp_sz_operand(uintptr_t value)
+{
+    return value <= INT32_MAX ? static_cast<int32_t>(value) : -1;
+}
+
 // The SZArray bounds check every emitted element access goes through — ldelem,
 // stelem and ldelema, in all four reps (dn2cpp_ldelem_i4 / dn2cpp_stelem_i4 /
 // dn2cpp_ldelem_ref / dn2cpp_stelem_ref / dn2cpp_elem_addr all call it), so an
