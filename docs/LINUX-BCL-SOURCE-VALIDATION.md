@@ -71,7 +71,32 @@ python3 -B evaluation/check_linux_targets.py --tool "$tool" --runtime-pack "$pac
   --emulator qemu-arm --cpu arm926 --sysroot "$sysroot" --repeat 2 --out "$out"
 ```
 
+## MIPS64 N64 Linux: both endian variants
+
+Used GCC 16.2/glibc 2.44 toolchains with actual `-mabi=64`, and QEMU
+10.0.13 `qemu-mips64` / `qemu-mips64el -cpu 5Kf`. All four frozen
+DLLs on both BE and LE N64 were exported, compiled, and actually
+executed twice (16 matching runs). Both Portability variants performed
+an additional STW and incremental execution with six genuine collections
+apiece. The BclAbi checker measured ptr/long/nfloat 8 bytes and the expected
+byte order, confirmed ELF64 EM_MIPS with N64 flags; all eight export manifests
+verified the source origin and exact distinct per-target CoreLib hashes.
+RuntimePlatform reports -1 (no public .NET Architecture enum) and distinct
+`linux-mips64` / `linux-mips64le` RIDs. Layout, RVA, generics, wide arithmetic,
+GC roots and 2042/large file test passed. ELF flags `0x20000007` and
+highest direct GLIBC_2.42 for all eight, tested on glibc 2.44 only.
+
+| Case | MIPS64 BE ELF SHA-256 | MIPS64 LE ELF SHA-256 |
+| --- | --- | --- |
+| BclAbi | `26b5980a3417ec0ecea66124a254999fe90e543773d53727af505f20570a42d1` | `5e78aa43e0ab26a6e6531931a08a233f5d2fea4c78fec75b8873882b59b956c6` |
+| RuntimePlatform | `9a682a9faf18c55e10585fb02dc59f70a929296f27d14cb4a948224f2577e6ea` | `26e2099246e4bd4fa3ec3cb409dbb6b922a03abb338f9ca6e7fa9ca601062ad3` |
+| Portability | `fa898d93d4d262397922464c82c456e08f9972c1af42d416fc050ac4135de614` | `97f9dc074a637dd4ff14cf6a9c66108846b3194f87a088a00d305e2c44293d65` |
+| LinuxFileTime64 | `acccdd88e21741e2aa124bf288409fe6028c3d4d69c4141b030c0a40a81ffbc6` | `b33a8b7d9772ca675c636f2e41908bcfd21e2762e7d44796d4a4738bb89dace9` |
+
+Use the ARMv5 command above with target `mips64` or `mips64le`, min-os
+2.44 and the respective N64 compiler, sysroot and emulator (`-cpu 5Kf`).
+
 ## Remaining native acceptance
 
-MIPS64 BE, MIPS64LE, SH4, LA32S ILP32D: source pack verified; actual new
-BCL ELF/QEMU regression pending. Old BCL evidence does not satisfy this gate.
+SH4 and LA32S ILP32D: source pack verified; actual new BCL ELF/QEMU
+regression pending. Old BCL evidence does not satisfy this gate.
