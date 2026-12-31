@@ -192,3 +192,50 @@ nine groups. Generics completed through `TestFunctionPointerLoading`,
 Interfaces and StackTraces both passed, and the only remaining failure
 was `Ordering.Run` throwing `System.Exception: 0` at Ordering.cs line 32.
 The original process returned 1.
+
+## Stack metadata regression checks
+
+Each of the eight focused projects above returned 100 again in separate
+processes with `DN2CPP_GC_INCREMENTAL=0` and `1`. These reruns used the
+individual stage binaries. `DN2CPP_GC_STATS=1` confirmed the collector
+mode. With `--stack-trace-line-numbers` enabled,
+[StackTracePolicy](../../StackTracePolicy/Program.cs) also passed all 19
+checks with stack traces enabled and all 16 with them disabled, in both
+collector modes. The disabled CoreCLR control still exposed the current
+trace, as in the [earlier controls](progress.md).
+
+The original [StackTraceMetadata](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/StackTraceMetadata/StackTraceMetadata.cs)
+checks both frame names and boxed delegates. Its unrecognized
+`GetMethodSecretly` lookup must not acquire reflection metadata from
+the diagnostic name. NativeAOT's [DiagnosticMethodInfo.Create](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Diagnostics/DiagnosticMethodInfo.NativeAot.cs)
+uses stack trace callbacks for a frame. [Delegate.GetDiagnosticMethodInfo](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Delegate.cs#L262-L310)
+also consults the callbacks for a closed delegate after resolving its
+target address. The regular CoreCLR build threw at line 106 when
+reflection found the first such method.
+
+The [Windows runner](../windows.py) built both original projects into
+new directories at `66c00bc5` (the merge of `26d2bf9a` and `1927ef19`).
+It used `--jobs 1`, `DOTNET_PROCESSOR_COUNT=1`, the locked source pack
+and the offline SDK NativeAOT 11.0.1 cache. Both projects use retained
+discovery and roots. Neither requests source locations. Both SDK builds
+warned IL3050 at BodyFoldingTest.cs line 394. WindAOT still warned about
+the opaque name in the regular project.
+
+| Project | Managed SHA-256 | SDK NativeAOT SHA-256 |
+| --- | --- | --- |
+| StackTraceMetadata | `2641efcdbead731f1d25e8394903e3eb80a874c0f160a34f083113cc1a85d975` | `40d84903934acca1440e79e440abdd25c399bb4eb773f1d94e5384cff634d30c` |
+| StackTraceMetadata_Stripped | `25e87b1ac90bd7e4d280ddd170dd8fcf19aea30b52ca8e12d9a9c5455a2b81b5` | `25dabf0c3f42e422136ff0104601f957a0fbd0aae1f66c9d62ba692b2d52108e` |
+
+| Project | CoreCLR | SDK NativeAOT | WindAOT | WindAOT SHA-256 |
+| --- | --- | --- | --- | --- |
+| StackTraceMetadata | 0xE0434352 | 100 | 100 | `eb682daad2e9ab3174402754e09073376fbf0763053622ae99c089dc2b6d3fb2` |
+| StackTraceMetadata_Stripped | 1 | 100 | 100 | `a4dce243377a34483240df6d52270cbb8db3fa167d14476b7176701ecad7f400` |
+
+The runner returned 0 and verified all original inputs after execution.
+The same two WindAOT images returned 100 with both collector modes
+confirmed. The stripped CoreCLR build printed managed method names.
+The stripped SDK executable printed image offsets, and WindAOT reported
+the stack trace as unavailable. `dumpbin /exports` found both
+`FoldableMethod1` and `FoldableMethod2` in all four native images.
+In the stripped WindAOT build these two empty exports shared an address.
+The other three images assigned different addresses.
