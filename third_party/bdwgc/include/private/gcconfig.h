@@ -147,7 +147,7 @@ EXTERN_C_BEGIN
 # endif
 # if defined(__aarch64__)
 #    define AARCH64
-#    if !defined(LINUX) && !defined(DARWIN) && !defined(FREEBSD) \
+#    if !defined(LINUX) && !defined(DARWIN) && !defined(FREEBSD) && !defined(_WIN32) \
         && !defined(NN_BUILD_TARGET_PLATFORM_NX) && !defined(NINTENDO_SWITCH2) && !defined(__QNX__)
 #      define NOSYS
 #      define mach_type_known

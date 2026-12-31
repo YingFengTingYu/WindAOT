@@ -31,6 +31,10 @@ snapshot as a development-only alternate backend, selected with
   alignment and data start from BDWGC 8.2.8. It uses the fork's explicit
   Linux stack and dynamic loading settings. The compiler can supply the
   pointer width in bits or its size in bytes.
+- The same header follows BDWGC 8.2.8 in excluding `_WIN32` from the
+  bare-metal AArch64 branch. Clang targeting Windows ARM64 defines both
+  `__aarch64__` and `_WIN32`. The Win32 stack discovery code must own
+  that target without a reference to the bare-metal `__stack_base__`.
 - Android RISC-V uses the existing Bionic data segment discovery in
   `os_dep.c` and declares the `_end` fallback for Android Clang in
   `include/private/gcconfig.h`. The `misc.c` guard from BDWGC 8.2.8 avoids a
