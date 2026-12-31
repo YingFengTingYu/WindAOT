@@ -41,3 +41,32 @@ python3 evaluation/NativeAotExpanded/check_custommain_contract.py \
 ```
 
 Use `--case CustomMainWithStubExe` for the other original native companion. The custom-host scripts intentionally stop before substituting a different host entrypoint; their nonzero script exit means the full original test did not pass. The StartupHook script preserves the original environment and reports native failure even if its executable returns normal shell code 0. Runtime reuse is permitted only when all original generated runtime and third-party source files match byte-for-byte.
+
+## Current-version recheck of existing SmokeTests
+
+The requested high-priority previous-failure cases were re-executed with the same fixed `9888b37b` compiler (fresh build from that exact revision), original pinned archive and locked Linux x64 source BCL. `check_smoke_current.py` maps the same metadata policy as the Windows test adapter: retained discovery and `roots` member retention unless the original project declares `IlcTrimMetadata=false`, in which case `usage` is selected. Original `RdXmlFile` input hashes are validated in the exporter manifest. The generated native runtime is reused only when its complete source tree matches the reference byte-for-byte. `DN2CPP_PCH=OFF` is a supported CMake build-only switch used to manage disk space; no test assertion, original input, or compiler semantic switch was modified. The original CoreCLR control was executed where applicable; a Linux SDK NativeAOT control was not established in this constrained environment (no clang and historical `NETSDK1207`), and the separately recorded Windows SDK NativeAOT control is cross-platform context only, not a Linux validation substitute.
+
+| Original smoke project | Current Linux x64 result | Report |
+|---|---|---|
+| DynamicGenerics | 60/77 native subtests pass, 17 fail: exactly the same failure set in default, STW and incremental runs. Original rd.xml is consumed and verified. CoreCLR 17/77; it is not equivalent for these NativeAOT metadata assertions. | `smoke-dynamicgenerics-report.json` |
+| AttributeTrimming | Generated, linked, ran; original Release `Method` attribute-trimming assertion aborts. Current-method reflection no longer blocks export. | `smoke-attributetrimming-report.json` |
+| Reflection | Native execution passes ordinary and virtual delegate target checks, then aborts in `TestFieldMetadata.Run`. The individual field assertion cannot be identified from the observed output. | `smoke-reflection-report.json` |
+| Reflection_FromUsage | With original usage policy proceeds through delegate and field checks to `TestContainment`, then `NeverUsedContainerType should not have an EEType`. | `smoke-reflection-fromusage-report.json` |
+| Preinitialization | Native execution aborts at line 108, `TestHardwareIntrinsics+Simple1 is not preinitialized`. Original requires ILC `--preinitstatics`, which is an unmapped optimization contract; later semantic and GC assertions are untested. | `smoke-preinitialization-report.json` |
+| UnitTests | Native result: BasicThreading thread-state 4/5, Delegates passes, Generics missing reflected `Synchronize`, Interfaces default variant ordering failure, Threading aborts at `RunMoreThanMaxJobsMakesOneJobWaitForStarvationDetection`. Subsequent groups not reached; original `order.txt` is preserved but ILC code-ordering contract unmapped. | `smoke-unittests-report.json` |
+| PInvoke | Managed and unchanged original `libPInvokeNative.so` build successfully; export fails at `StructTest_Nested` with by-value `NestedStruct` non-blittable/recursive string-containing layout. No native app execution. CoreCLR aborts independently during original string-marshalling checks. | `smoke-pinvoke-report.json` |
+| Win32Resources | Original evaluated `TargetsWindows=false` and `CLRTestTargetUnsupported=true`, explicitly excluded on Linux. Not run and not counted as a failure. | `smoke-win32resources-target-report.json` |
+
+**Scope accounting:** all eight priority existing SmokeTests were checked. Six generated, linked and actually ran, one stopped at export, one is upstream-excluded. Combined with the additional cases above, eight original executions occurred (one full pass, five compatibility/runtime assertion failures, two explicit original feature/optimization contracts not satisfied); two custom-host original companion/export diagnostics, one exporter failure, and one explicit Linux exclusion were separately recorded. Partial subtests, configuration-dependent controls, and unexecuted cases are not counted as full project passes. The 17 DynamicGenerics failures matched the saved Windows result by count and matching named sets. No evidence was discarded when clearing build object caches; compiled native images, source hashes, emitted manifests and raw logs were retained locally, and normalized reports are in this branch.
+
+Reproduction for a single case:
+
+```sh
+python3 evaluation/NativeAotExpanded/check_smoke_current.py \
+  --archive runtime.tar.gz --tool path/to/windaot --runtime-pack path/to/x64-pack \
+  --project DynamicGenerics/DynamicGenerics \
+  --runtime-export report-runtime112629/native/dn2cpp-targets.cmake \
+  --out report-dynamicgenerics --gc-both
+```
+
+Each case requires a fresh output directory. The runner stops before native build if free disk space is below its explicit threshold, records original target exclusions independently, retains actual exit codes, and never changes original success assertions. Under constrained disk, clean only regenerable objects and verified duplicate runtime source trees after the corresponding report is saved and verified.
