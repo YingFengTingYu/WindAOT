@@ -14,6 +14,9 @@ static class Program
     [UnmanagedCallersOnly(EntryPoint = "Conditional", AssociatedSourceType = typeof(Unused))]
     static int Conditional() => 2;
 
+    [UnmanagedCallersOnly(EntryPoint = "CastVector", AssociatedSourceType = typeof(Provider.CastOnly[]))]
+    static int CastVector() => 3;
+
     static int Main()
     {
 #if SKIP_TARGET

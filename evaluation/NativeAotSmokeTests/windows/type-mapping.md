@@ -53,8 +53,23 @@ executable contains no references to the map APIs. SDK IL2067 is
 expected for the negative activation check. With the edge enabled,
 also omit the explicit export option in a separate WindAOT run.
 `dumpbin /exports` shows `Always` for both compilers in explicit mode.
-The legacy WindAOT policy keeps `Conditional` as well. The three GC
-runs in both ILDiet modes still returned 100.
+The legacy WindAOT policy keeps `Conditional` and `CastVector` as well.
+The three GC runs in both ILDiet modes still returned 100.
+
+The provider's `is CastOnly` check is enough for the conditional
+`"cast"` external row. An export associated with `CastOnly[]` needs
+metadata for the element type. The cast by itself cannot supply that
+handle. With the maps enabled, WindAOT previously also exported
+`CastVector` under explicit selection. The ILDiet and compiler passes
+now distinguish these conditions and preserve actual token and
+allocation evidence across closed generic arguments.
+
+The [conditional export regressions](conditional-exports.md) also
+returned 100 under both ILDiet settings and all three GC settings.
+The isolated original test retained exactly six named application
+exports and ExportEvidence retained fourteen, matching the SDK.
+Re-exporting both map drivers produced identical generated C++ before
+and after the cast fix, checked using the generated SHA-256 manifests.
 
 ## Implementation and bounds
 
