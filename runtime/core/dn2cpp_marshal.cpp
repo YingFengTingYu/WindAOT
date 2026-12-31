@@ -4,7 +4,7 @@
 
 #include "dn2cpp_core.h"
 #include "dn2cpp_utf8_internal.h"
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 #include "platform/posix/dn2cpp_library_names.h"
 #endif
 #include <algorithm>
@@ -1193,7 +1193,11 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
 #endif
 #else
     (void)flags;
-#if defined(__linux__)
+#if defined(__APPLE__)
+    // System.Native's pal_dynamicload maps this exact name on Darwin.
+    if (name == "libc")
+        return ::dlopen("/usr/lib/libc.dylib", RTLD_LAZY | RTLD_LOCAL);
+#elif defined(__linux__)
     // Match System.Native's pal_dynamicload.c at the actual loader boundary.
     // On glibc, libc.so can be a linker script. Preserve resolver priority
     // and explicit paths, and select the target libc's loadable soname.
@@ -1224,7 +1228,7 @@ static void* dn2cpp_native_load_self()
 #endif
 }
 
-#if !defined(__linux__)
+#if !defined(__linux__) && !defined(__APPLE__)
 static std::vector<std::string> dn2cpp_native_candidates(const std::string& name)
 {
     if (name.find('/') != std::string::npos)
@@ -1239,15 +1243,6 @@ static std::vector<std::string> dn2cpp_native_candidates(const std::string& name
 #ifdef _WIN32
     if (name.size() < 4 || name.substr(name.size() - 4) != ".dll")
         candidates.push_back(name + ".dll");
-#elif defined(__APPLE__)
-    bool dylib = name.size() >= 6 && name.substr(name.size() - 6) == ".dylib";
-    if (!dylib)
-    {
-        candidates.push_back("lib" + name + ".dylib");
-        candidates.push_back(name + ".dylib");
-    }
-    if (name.rfind("lib", 0) != 0)
-        candidates.push_back("lib" + name);
 #else
     bool so = name.find(".so") != std::string::npos;
     if (!so)
@@ -1312,9 +1307,14 @@ static void* dn2cpp_native_load_candidates(const std::string& name,
         || (searchPathValue & assemblyDirectory) != 0;
     bool assemblyOnly = searchPathHasValue != 0
         && searchPathValue == assemblyDirectory;
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
+#if defined(__APPLE__)
+    const char* suffix = ".dylib";
+#else
+    const char* suffix = ".so";
+#endif
     return dn2cpp_search_so(name, assemblyFirst ? dn2cpp_native_app_base_directory() : std::string(),
-        assemblyOnly, [](const std::string& candidate) { return dn2cpp_native_load_exact(candidate); });
+        assemblyOnly, [](const std::string& candidate) { return dn2cpp_native_load_exact(candidate); }, suffix);
 #else
     std::vector<std::string> candidates = dn2cpp_native_candidates(name);
     if (assemblyFirst)

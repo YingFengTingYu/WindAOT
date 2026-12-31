@@ -18,6 +18,9 @@ static_assert(sizeof(void*) == 4 && sizeof(off_t) == 8 && sizeof(time_t) == 4,
 // Some ABIs already have 64-bit off_t and time_t with 32-bit pointers.
 static_assert(sizeof(void*) == 4 || sizeof(void*) == 8, "Linux requires 32- or 64-bit pointers");
 static_assert(sizeof(off_t) == 8 && sizeof(time_t) == 8, "Linux requires 64-bit file offsets and timestamps");
+#elif defined(__APPLE__)
+static_assert(sizeof(void*) == 4 || sizeof(void*) == 8, "Darwin requires 32- or 64-bit pointers");
+static_assert(sizeof(off_t) == 8, "Darwin requires 64-bit file offsets");
 #elif !defined(__EMSCRIPTEN__)
 static_assert(sizeof(void*) == 8, "The native Unix PAL requires 64-bit pointers");
 #endif
