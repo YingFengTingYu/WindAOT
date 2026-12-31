@@ -238,7 +238,11 @@ internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValu
     DynamicallyAccessedMemberTypes Declared, int ConstructorOutput = -1, bool ParameterArray = false);
 
 internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument,
-    bool Callvirt, bool MemberInput = false, bool ByReference = false, int ReceiverOffset = -1);
+    bool Callvirt, bool MemberInput = false, bool ByReference = false, int ReceiverOffset = -1,
+    bool MemberArray = false)
+{
+    internal bool CanSubstitute => !ByReference && (!MemberInput || MemberArray);
+}
 
 internal sealed class RTerm
 {
@@ -1085,9 +1089,14 @@ internal sealed partial class ReflectionSummarizer
         Call(token) is { DeclaringType: not 0 } call
         && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type, ns) == true;
 
+    internal static bool MemberArrayParameter(string type) =>
+        type is "System.Reflection.MethodInfo[]" or "System.Reflection.MethodBase[]"
+            or "System.Reflection.ConstructorInfo[]" or "System.Reflection.PropertyInfo[]"
+            or "System.Reflection.FieldInfo[]" or "System.Reflection.MemberInfo[]";
+
     internal static bool MemberParameter(string type) =>
         type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase" or "System.Reflection.PropertyInfo"
-            or "System.Reflection.ConstructorInfo" or "System.Reflection.ParameterInfo[]";
+            or "System.Reflection.ConstructorInfo" or "System.Reflection.ParameterInfo[]" || MemberArrayParameter(type);
 
     internal CallInfo? Call(int token)
     {
@@ -2203,6 +2212,7 @@ internal sealed class SummaryInterpreter
     private readonly int _maxVisits;
     private readonly HashSet<int> _escaped = new();
     private Dictionary<int, int>? _parameterTransfers;
+    private Dictionary<int, int>? _memberArrayTransfers;
     private Dictionary<int, int>? _receiverOffsets;
     private readonly HashSet<int> _repeatedArrays = new();
     // Allocations stored into an array field of the table being built: other bodies write
@@ -2870,7 +2880,7 @@ internal sealed class SummaryInterpreter
             {
                 var value = Pop();
                 var index = Pop();
-                StoreElement(Pop(), index, value, op, insn.Token);
+                StoreElement(Pop(), index, value, op, insn.Token, i);
                 break;
             }
             case ILOpCode.Ldind_i1 or ILOpCode.Ldind_u1 or ILOpCode.Ldind_i2 or ILOpCode.Ldind_u2
@@ -3769,6 +3779,25 @@ internal sealed class SummaryInterpreter
         return snapshot;
     }
 
+    // Escape invalidates all subsequent reads from an array. For a local
+    // array passed to exactly one call, its earlier stores still tell us
+    // which members that callee could receive. Preserve the unknown as well.
+    private RValue MemberArrayInput(int call, RValue array)
+    {
+        var snapshot = Snapshot(array);
+        if (array.Alternatives is not [var id] || Terms[id] is not { Kind: TermKind.Allocation } term)
+            return snapshot;
+        int site = (int)term.Number;
+        if (_shared.Contains(site) || _repeatedArrays.Contains(site)
+            || !_allocations.TryGetValue(site, out var allocation) || allocation.Sourced)
+            return snapshot;
+        if (!_escaped.Contains(site))
+            (_memberArrayTransfers ??= new())[site] = call;
+        else if (_memberArrayTransfers?.GetValueOrDefault(site, -1) == call)
+            snapshot = Join(snapshot, AllocationValue(site, incoming: true));
+        return snapshot;
+    }
+
     private void RecordTypeArguments(int i, ReflectionSummarizer.CallInfo call, RValue[] args, RValue receiver = default)
     {
         // Only a single direct, nonaliased out local is tracked. It now
@@ -3787,7 +3816,9 @@ internal sealed class SummaryInterpreter
                 || ReflectionSummarizer.MemberParameter(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].MemberParameters is not null))
                 (types ??= new RValue[args.Length])[k] = call.Parameters[k] == "System.Reflection.ParameterInfo[]"
-                    ? ParameterArrayInput(i, args[k]) : Snapshot(args[k]);
+                    ? ParameterArrayInput(i, args[k])
+                    : ReflectionSummarizer.MemberArrayParameter(call.Parameters[k])
+                        ? MemberArrayInput(i, args[k]) : Snapshot(args[k]);
         if (_typeAddresses is not null && _typeAddresses.TryGetValue(i, out var inputs))
         {
             // Two parameters may alias one variable. Read every input before
@@ -3869,7 +3900,8 @@ internal sealed class SummaryInterpreter
                             .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter],
                                 insn.OpCode == ILOpCode.Callvirt, ReflectionSummarizer.MemberParameter(call.Parameters[parameter]),
                                 ReflectionSummarizer.ByRefTypeCarrier(call.Parameters[parameter]),
-                                _receiverOffsets?.GetValueOrDefault(i, -1) ?? -1));
+                                _receiverOffsets?.GetValueOrDefault(i, -1) ?? -1,
+                                ReflectionSummarizer.MemberArrayParameter(call.Parameters[parameter])));
             if (call.ArraySearch)
             {
                 RValue types = _budget ? Unknown(UnknownReason.Budget)
@@ -4348,7 +4380,7 @@ internal sealed class SummaryInterpreter
         return Known(Term(TermKind.Allocation, 0, null, offset));
     }
 
-    private void StoreElement(RValue array, RValue index, RValue value, ILOpCode op, int token)
+    private void StoreElement(RValue array, RValue index, RValue value, ILOpCode op, int token, int instruction)
     {
         Escape(value);
         value = Snapshot(value);
@@ -4364,6 +4396,7 @@ internal sealed class SummaryInterpreter
             if (t.Kind == TermKind.Allocation && _parameterTransfers?.Remove((int)t.Number) == true)
                 _newEscape = true;
             if (t.Kind != TermKind.Allocation || _escaped.Contains((int)t.Number)
+                && (_memberArrayTransfers is null || _memberArrayTransfers.GetValueOrDefault((int)t.Number, -1) <= instruction)
                 || !_allocations.TryGetValue((int)t.Number, out var allocation))
                 continue;
             var stored = StoredElement(value, op, token, ElementName(allocation.ElementToken));
@@ -4525,6 +4558,13 @@ internal sealed class SummaryInterpreter
     {
         var result = RValue.None;
         long single = SingleInt(index) ?? -1;
+        if (load == ILOpCode.Ldelem_ref && array.MemberParameters is { } parameters)
+        {
+            var sources = parameters.Where(p => p.MethodToken == 0
+                && ReflectionSummarizer.MemberArrayParameter(_parameterTypes[p.Position])).ToArray();
+            if (sources.Length != 0)
+                result = Known(Term(TermKind.Element, 0, null, single, [Child(array)], memberSources: sources));
+        }
         for (int k = 0; k < array.Count; k++)
         {
             int id = array.Alternatives![k];
@@ -4792,9 +4832,9 @@ internal sealed class SummaryInterpreter
         return result;
     }
 
-    private RValue AllocationValue(int site)
+    private RValue AllocationValue(int site, bool incoming = false)
     {
-        if (_escaped.Contains(site) || _shared.Contains(site) || !_allocations.TryGetValue(site, out var allocation))
+        if (!incoming && _escaped.Contains(site) || _shared.Contains(site) || !_allocations.TryGetValue(site, out var allocation))
             return Unknown(UnknownReason.ArrayEscaped, 0, site);
         allocation.Read = true;
         if (allocation.Sourced)
@@ -4897,6 +4937,12 @@ internal sealed class SummaryInterpreter
             if (t.Kind == TermKind.Allocation)
             {
                 int site = (int)t.Number;
+                if (_memberArrayTransfers is not null && _memberArrayTransfers.TryGetValue(site, out int target)
+                    && target != call)
+                {
+                    _memberArrayTransfers.Remove(site);
+                    _newEscape = true;
+                }
                 if (_escaped.Add(site))
                 {
                     _newEscape = true;

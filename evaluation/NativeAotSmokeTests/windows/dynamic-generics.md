@@ -80,3 +80,19 @@ unknown alternatives. The integrated image after the argument distinction
 had SHA-256 `9ff2da0a2fc9297d6331983676f71878bd8152013d25eadac3abf5a1b34b4969`.
 It reached 76/77 in the default and both explicit GC modes, with the sole
 failure in `ThreadLocalStatics_Test` at an invocation through a MethodInfo array.
+
+## Member arrays
+
+[MemberArrayCalls](../../MemberArrayCalls/Program.cs) passes MethodBase and
+MethodInfo vectors to helper methods. It covers loop reads, a constant index
+and two distinct generic static field owners. Before the change the original
+lookup succeeded, then invoking the first setter failed. CoreCLR and SDK
+NativeAOT returned 100. WindAOT now also returned 100 by default and in both
+GC modes. The new closed mappings on each supplied type were Set, Add and
+Show. The constant-index read did not select the unrelated Unused method.
+
+The compiler records the stores preceding a single transfer of a local member
+array and keeps the escape diagnostic. Aliased or repeated allocations are
+excluded from this transfer. The original project then completed the
+single-threaded part of `ThreadLocalStatics_Test`, with the remaining failure
+in a task reading captured Type arguments. This stage still returned 1.

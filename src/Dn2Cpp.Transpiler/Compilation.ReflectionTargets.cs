@@ -5476,6 +5476,10 @@ internal sealed partial class Compilation
             case TermKind.Element:
             {
                 var of = Child(app, t, 0);
+                if (app.TypeInputs is { } inputs && t.MemberSources is { } sources)
+                    foreach (var source in sources)
+                        if (inputs.TryGetValue(source.Position, out var argument))
+                            of.AddRange(argument.Items);
                 foreach (var e in of.Items)
                     if (e.Kind == REntityKind.TypeArray && e.Elements is { } elements)
                     {

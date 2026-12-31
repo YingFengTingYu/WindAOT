@@ -30,6 +30,8 @@ internal sealed partial class Compilation
             var term = summary.Terms[id];
             if (term is { Kind: TermKind.Set, OwnerParameters: { } sources })
                 positions.UnionWith(sources);
+            if (term is { Kind: TermKind.Element, MemberSources: { } arrays })
+                foreach (var array in arrays) positions.Add(array.Position);
             foreach (int child in term.Children) pending.Push(child);
         }
     }
@@ -73,7 +75,7 @@ internal sealed partial class Compilation
             for (int i = call.Start; i < call.End; i++)
             {
                 var input = call.Summary.TypeArgumentSites[i];
-                if (input.MemberInput || input.ByReference || !positions.Contains(input.Parameter)) continue;
+                if (!input.CanSubstitute || !positions.Contains(input.Parameter)) continue;
                 ++consumer.Paths;
                 _genericReflectionCalls.Enqueue((consumer, new ReflectionCall(call, positions, next)));
                 break;
@@ -110,7 +112,7 @@ internal sealed partial class Compilation
                 for (int i = call.Start; i < call.End; ++i)
                 {
                     var input = call.Summary.TypeArgumentSites[i];
-                    if (input.MemberInput || input.ByReference || !node.Positions.Contains(input.Parameter)) continue;
+                    if (!input.CanSubstitute || !node.Positions.Contains(input.Parameter)) continue;
                     try
                     {
                         var value = Resolve(app, input.Argument);
