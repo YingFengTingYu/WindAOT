@@ -1,0 +1,8 @@
+<linker>
+  <assembly fullname="DescriptorRoots">
+    <type fullname="Catalog">
+      <method signature="System.Int32 External(System.Int32)" />
+      <method name="Optional" feature="Catalog.Optional" featurevalue="true" featuredefault="true" />
+    </type>
+  </assembly>
+</linker>

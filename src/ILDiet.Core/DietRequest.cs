@@ -52,6 +52,7 @@ public sealed class DietRequest
     public List<string> ReflectionRoots { get; } = new();
     public List<string> References { get; } = new();
     public List<string> LinkXml { get; } = new();
+    public List<TrimmingDescriptorFile> TrimmerRootDescriptors { get; } = new();
     public List<string> ProjectRoots { get; } = new();
     public List<string> Features { get; } = new();
     // Explicit boolean substitutions are separate from link.xml feature names.
@@ -145,6 +146,7 @@ public sealed class DietRequest
         copy.References.AddRange(References);
         copy.UnmanagedEntryPointAssemblies.AddRange(UnmanagedEntryPointAssemblies);
         copy.LinkXml.AddRange(LinkXml);
+        copy.TrimmerRootDescriptors.AddRange(TrimmerRootDescriptors);
         copy.ProjectRoots.AddRange(ProjectRoots);
         copy.Features.AddRange(Features);
         foreach (var (name, value) in FeatureSwitches)
@@ -202,6 +204,7 @@ public sealed class DietRequest
             root.Children.Add(node);
         }
         foreach (string item in Features) Entry("feature", ("name", item));
+        foreach (var descriptor in TrimmerRootDescriptors) Entry("trimmerRootDescriptor", ("sha256", descriptor.Sha256));
         foreach (string name in UnmanagedEntryPointAssemblies) Entry("unmanagedEntryPointAssembly", ("name", name));
         foreach (var (name, value) in FeatureSwitches)
         {

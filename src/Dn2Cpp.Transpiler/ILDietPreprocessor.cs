@@ -66,6 +66,7 @@ internal static class ILDietPreprocessor
         request.SkipAssemblies.AddRange(options.ILDietSkipAssemblies);
         foreach (string path in options.LinkXmlFiles)
             request.LinkXml.Add(Path.GetFullPath(path));
+        request.TrimmerRootDescriptors.AddRange(options.TrimmerRootDescriptors);
         foreach (string path in options.ProjectRoots)
             request.ProjectRoots.Add(Path.GetFullPath(path));
         request.Features.AddRange(options.LinkFeatures);

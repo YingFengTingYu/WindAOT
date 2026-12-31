@@ -2074,8 +2074,9 @@ internal sealed partial class CppEmitter
                     CustomAttrs = enumAttrs.Expr, CustomAttrCount = enumAttrs.Count,
                     EnumUnderlying = underlying, EnumMembers = membersExpr, EnumMemberCount = ordered.Count,
                     AssemblyName = string.IsNullOrEmpty(en.Module.AssemblyName) ? null : en.Module.AssemblyName, TypeObjectOwner = _e.TypeInfoRef(en, "enum Type companion"), IlAttrs = unchecked((uint)enIlAttrs), MetadataToken = enToken,
-                    Activation = (DeclaredCctorBits(en) & (DeclaredPublicCctor | DeclaredNonPublicCctor | InvalidCctor)) != 0
-                        ? InvalidCctor : 0,
+                    Activation = MetadataOnlyBits(en) |
+                        ((DeclaredCctorBits(en) & (DeclaredPublicCctor | DeclaredNonPublicCctor | InvalidCctor)) != 0
+                            ? InvalidCctor : 0),
                 });
             }
             _e._metadataNativeRows = false;
@@ -3688,12 +3689,13 @@ internal sealed partial class CppEmitter
             return false;
         }
 
+        private int MetadataOnlyBits(ClassInfo cls) =>
+            _e._applicationTypeHandles is { } handles && cls.Module == _c.AppModule
+            && !cls.Handle.IsNil && !_c.KeepsConstructorRows(cls) && !handles.Contains(cls) ? MetadataOnly : 0;
+
         private int ActivationBits(ClassInfo cls)
         {
-            int bits = OmittedCtorBits(cls) | DeclaredCctorBits(cls);
-            if (_e._applicationTypeHandles is { } handles && cls.Module == _c.AppModule
-                && !cls.Handle.IsNil && !_c.KeepsConstructorRows(cls) && !handles.Contains(cls))
-                bits |= MetadataOnly;
+            int bits = OmittedCtorBits(cls) | DeclaredCctorBits(cls) | MetadataOnlyBits(cls);
             if (!_c.KeepsConstructorRows(cls) && DeclaresConstructor(cls, bits))
                 bits |= CtorRowsTrimmed;
             if (HasUnresolvedBaseOnChain(cls))

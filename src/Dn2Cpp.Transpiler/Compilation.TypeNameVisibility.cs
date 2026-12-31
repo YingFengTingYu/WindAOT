@@ -77,8 +77,7 @@ internal sealed partial class Compilation
             // The constructor keep-set includes explicit roots and selected
             // owners. Unlike the member keep-set it excludes automatic
             // declarations of unused delegates.
-            if (cls.Module == AppModule && (IsAllocated(cls) || _reflectionMetadataOwnersSeen.Contains(cls)
-                || KeepsConstructorRows(cls)))
+            if (cls.Module == AppModule && HasApplicationNameRoot(cls))
                 Include(cls);
 
         // A nested generic definition may have no closed ClassInfo.
@@ -96,4 +95,7 @@ internal sealed partial class Compilation
                     Include(target);
         }
     }
+
+    internal bool HasApplicationNameRoot(ClassInfo cls) =>
+        IsAllocated(cls) || _reflectionMetadataOwnersSeen.Contains(cls) || KeepsConstructorRows(cls);
 }

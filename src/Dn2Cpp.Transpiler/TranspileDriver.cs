@@ -277,6 +277,7 @@ public static class TranspileDriver
                 options = options with
                 {
                     LinkXmlFiles = new[] { preservation },
+                    TrimmerRootDescriptors = [],
                     ProjectRoots = Array.Empty<string>(),
                     CutMethodsValidated = cutsValidated,
                     ILDietRegistriesRewritten = dietState.RegistriesRewritten,

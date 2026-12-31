@@ -126,6 +126,8 @@ internal sealed partial class PreservationReader
                 ReadEffectiveEmbeddedGroups(root, path);
             ApplyLinkDocument(path, root);
         }
+        foreach (var descriptor in TrimmerRootDescriptors)
+            ApplyDescriptor(null, descriptor.Document, descriptor.Origin);
     }
 
     private static void AddAccessors(PreservePolicy policy, PropertyAccessors accessors)

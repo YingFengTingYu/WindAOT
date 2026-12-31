@@ -91,7 +91,12 @@ internal sealed partial class CppEmitter
                         || _emittedGenericDefinitions.Contains((module, nestedHandle)))
                         entries.Add("&gendef_" + CppNaming.GenericDefinitionStem(name));
                 }
+                // Application layouts are seeded even for unused declarations.
+                // A table may expose a nested type only when its identity survives.
                 else if (module.ClassMap.TryGetValue(nestedHandle, out var nested)
+                    && (_c.ReflectionMembers == ReflectionMemberPolicy.Default || module != _c.AppModule
+                        || _e._applicationTypeNames is not { } names || names.Contains(nested)
+                        || _c.HasApplicationNameRoot(nested))
                     && (nested.IsEnum ? _emittedEnums.Contains(nested) : _e._emit.Contains(nested) || _nestedIdentities.Contains(nested)))
                     entries.Add(_e.TypeInfoRef(nested, "nested-type table row"));
             }

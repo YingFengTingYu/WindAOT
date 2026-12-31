@@ -8,6 +8,7 @@ internal sealed partial class Compilation
 {
     private readonly IReadOnlyList<string> _projectRoots;
     private readonly IReadOnlyList<string> _linkXmlFiles;
+    private readonly IReadOnlyList<TrimmingDescriptorFile> _trimmerRootDescriptors;
     private readonly bool _hasEffectiveILDietPreservation;
     private readonly HashSet<string> _linkFeatures;
     private Dictionary<(int Module, TypeDefinitionHandle Type), PreservePolicy> _preservePolicies = new();
@@ -95,6 +96,8 @@ internal sealed partial class Compilation
         _preservationReader = new PreservationReader(modules, _projectRoots, _linkXmlFiles, _linkFeatures.ToArray())
         {
             EffectiveLinkXmlPath = EffectivePreservationPath(),
+            TrimmerRootDescriptors = _trimmerRootDescriptors,
+            DescriptorFeatures = _featureSwitches,
         };
         _preservePolicies = _preservationReader.Read();
         _dormantEmbeddedOwners = _preservationReader.EmbeddedOwners();
@@ -241,7 +244,13 @@ internal sealed partial class Compilation
         {
             NoteMediumType(TypeDesc.MakeClass(cls));
             NoteForceEmit(cls);
-            _explicitReflectionKeep.Add(cls);
+            // A member-level descriptor keeps its owner visible without
+            // granting the whole method and field table to enumeration.
+            if (ReflectionMembers != ReflectionMemberPolicy.Default && IsUserModule(cls.Module)
+                && !delegateAll && (kind & PreserveKind.All) != PreserveKind.All)
+                NoteReflectionMetadataOwner(cls);
+            else
+                _explicitReflectionKeep.Add(cls);
             TrimNoteNamedClass(cls);
             NoteReflectionBoxed(cls);
         }
@@ -485,6 +494,8 @@ internal sealed partial class Compilation
 
     private void PreserveField(FieldInfo field)
     {
+        if (ReflectionMembers != ReflectionMemberPolicy.Default && IsUserModule(field.DeclaringClass.Module))
+            _reflectionListedFields.Add(field);
         NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
         NoteForceEmit(field.DeclaringClass);
         NotePreservedType(field.Type);
@@ -499,6 +510,8 @@ internal sealed partial class Compilation
         // run drops its row rather than failing the template.
         if (method.DeclaringClass.Context.TypeArgs.Any(ContainsCanonAny))
             return;
+        if (ReflectionMembers != ReflectionMemberPolicy.Default && IsUserModule(method.Module))
+            ListReflectionRow(method);
         NoteForceEmit(method.DeclaringClass);
         var sig = method.Signature;
         NotePreservedType(sig.ReturnType);

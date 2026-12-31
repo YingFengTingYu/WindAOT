@@ -69,6 +69,7 @@ internal sealed class Arguments
     internal List<string> AndroidArguments { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
     internal List<RuntimeDirectiveFile> RuntimeDirectives { get; } = new();
+    internal List<TrimmingDescriptorFile> TrimmerRootDescriptors { get; } = new();
     internal MethodOrderFile? MethodOrder { get; private set; }
 
     internal const string Usage = """
@@ -126,6 +127,7 @@ internal sealed class Arguments
         --preinitstatics                  Evaluate supported application static initializers during export.
         --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
+        --descriptor <file>               Read an ILLink root descriptor. Repeatable.
         --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
@@ -309,6 +311,9 @@ internal sealed class Arguments
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
                 case "--order" when result.MethodOrder == null:
                     result.MethodOrder = new MethodOrderFile(Path.GetFullPath(Next()));
+                    break;
+                case "--descriptor":
+                    result.TrimmerRootDescriptors.Add(new TrimmingDescriptorFile(Next()));
                     break;
                 case "--rdxml":
                     directivePaths.Add(Path.GetFullPath(Next()));

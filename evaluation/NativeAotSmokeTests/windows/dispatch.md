@@ -240,6 +240,53 @@ the stack trace as unavailable. `dumpbin /exports` found both
 In the stripped WindAOT build these two empty exports shared an address.
 The other three images assigned different addresses.
 
+An incremental MSVC build at `6b9cc7e2` (same implementation as
+`6fc58c64`) used the same two verified managed images. Both native
+programs returned 100 by default and with each collector mode.
+
+## Reflection lookup across helper calls
+
+The [shared trim analysis](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tools/illink/src/ILLink.Shared/TrimAnalysis/HandleCallAction.cs#L611-L647)
+treats a known type, name and supported binding flags as a named
+lookup. [ProcessGetMethodByName](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tools/illink/src/ILLink.Shared/TrimAnalysis/HandleCallAction.cs#L1643-L1651)
+marks every matching method on that hierarchy. The trim analysis does
+not filter those roots by the runtime overload's parameter types or
+generic arity.
+
+[TestStackTraceHidden](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/UnitTests/StackTraces.cs#L46-L52)
+passes both type and name through an unannotated helper. Replaying
+the caller's type argument with an unknown name had listed both
+hidden methods in the reflection table. The original UnitTests
+executable then threw at line 50 although its hidden-frame checks had
+passed. After `cedc34c8`, that table contained only
+`HiddenMethodWithMetadata`, the explicit dynamic dependency. Both
+methods still had diagnostic names and the lookup warning remained.
+
+### Complete UnitTests rerun
+
+WindAOT `8ed1d52f` combined the `6fc58c64` implementation with
+`cedc34c8`. The original Windows x64 UnitTests entry point passed **all
+nine groups and returned 100**. This includes Generics, Interfaces,
+Threading, StackTraces and Ordering in the same process. The same
+native executable passed all nine again with `DN2CPP_GC_INCREMENTAL=0`
+(9.38 s) and `1` (8.97 s), with each mode confirmed by GC diagnostics.
+
+This incremental Release MSVC build used a fresh runner input set
+shared with the failing line 50 run. All pinned source hashes, the
+ordinary managed files, PDB and original order file were rechecked.
+The SDK NativeAOT control returned 100. The WindAOT export used
+`--reflection-discovery retained --reflection-members roots`,
+`--stack-trace-line-numbers` and `--order` with the project's order.txt.
+It reported 59 unresolved reflection sites, including the opaque helper.
+
+| Verified artifact | SHA-256 |
+| --- | --- |
+| Managed UnitTests.dll | `6cac66952515992989f15c206c823faf424f4cf64d8221ee3c49a149b746c9ab` |
+| Original order.txt | `4ef61b897f99b3edebad52394209efa3294c1e01d5e5a9d98c0ba06daecaf350` |
+| Locked runtime manifest | `e842fb7a55cf9ae41a8b322c78dd567833495b433fba36f393703664048a0f2c` |
+| SDK NativeAOT control | `fe6059ffe4e6a568e34c92e19cd267b924afad026e0612e548d193261640fcd2` |
+| WindAOT native image | `0ed9f1cdf79338817163c484ce11c765e7bee7b0536d8d1458ecde0619afa394` |
+
 ## Method order
 
 The original project supplies `IlcOrderFile`. The Windows runner now
