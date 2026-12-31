@@ -307,7 +307,7 @@ internal sealed partial class PreservationReader
         return name + " " + signature;
     }
 
-    private static bool EmbeddedSignatureMatches(MetadataReader reader, TypeDefinitionHandle declaring,
+    internal static bool EmbeddedSignatureMatches(MetadataReader reader, TypeDefinitionHandle declaring,
         EntityHandle handle, string name, string selector)
     {
         var provider = RawSignatureProvider.ILLink;

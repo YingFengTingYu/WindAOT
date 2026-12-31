@@ -739,7 +739,7 @@ internal sealed partial class Compilation
                 && !(marshal && IsLegacyAsAnyMarshalOpenHelper(reader, method))
                 && MediumTraversesOpenBody(module, handle, method))
             {
-                var body = module.PE.GetMethodBody(method.RelativeVirtualAddress);
+                var body = module.GetBody(methodHandle, method.RelativeVirtualAddress);
                 NoteMediumBodyTypes(module, body, context);
                 foreach (var instruction in ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat()))
                     if (instruction.Token != 0 && (uint)instruction.Token >> 24 != 0x70)

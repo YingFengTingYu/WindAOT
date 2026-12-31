@@ -73,6 +73,7 @@ internal sealed class Arguments
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
     internal List<RuntimeDirectiveFile> RuntimeDirectives { get; } = new();
     internal List<TrimmingDescriptorFile> TrimmerRootDescriptors { get; } = new();
+    internal List<SubstitutionFile> Substitutions { get; } = new();
     internal MethodOrderFile? MethodOrder { get; private set; }
 
     internal const string Usage = """
@@ -132,6 +133,7 @@ internal sealed class Arguments
         --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
         --descriptor <file>               Read an ILLink root descriptor. Repeatable.
+        --substitution <file>             Apply application ILLink substitutions. Repeatable.
         --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
         --generateunmanagedentrypoints <assembly>
                                           Export named unmanaged entries only from the main assembly and
@@ -330,6 +332,9 @@ internal sealed class Arguments
                     break;
                 case "--descriptor":
                     result.TrimmerRootDescriptors.Add(new TrimmingDescriptorFile(Next()));
+                    break;
+                case "--substitution":
+                    result.Substitutions.Add(new SubstitutionFile(Path.GetFullPath(Next())));
                     break;
                 case "--rdxml":
                     directivePaths.Add(Path.GetFullPath(Next()));

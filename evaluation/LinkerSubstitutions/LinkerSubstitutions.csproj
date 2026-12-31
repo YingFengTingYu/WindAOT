@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="embedded.xml" LogicalName="ILLink.Substitutions.xml" />
+    <EmbeddedResource Include="Program.cs" LogicalName="Source" />
+    <EmbeddedResource Include="first.xml" LogicalName="A" />
+    <EmbeddedResource Include="second.xml" LogicalName="B" />
+    <EmbeddedResource Include="LinkerSubstitutions.csproj" LogicalName="C" />
+    <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)first.xml" />
+    <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)second.xml" />
+    <IlcArg Include="--feature:Sample.Blue=true" />
+  </ItemGroup>
+</Project>

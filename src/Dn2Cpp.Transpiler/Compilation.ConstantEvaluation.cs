@@ -151,7 +151,7 @@ internal sealed partial class Compilation
                 || compilation.RefusesBackendCall(method) || compilation._backend?.ShouldSkipMethodBody(owner, method) == true
                 || CoreIntrinsics.TryFindCallableRow(method, owner.FullName, out _, out _, out _))
                 throw new NotSupportedException($"the IL body of {owner.FullName}.{method.Name} is replaced at runtime");
-            var body = method.Module.PE.GetMethodBody(method.Rva);
+            var body = method.GetBody();
             // TypePreinit can follow a non-throwing path through a try/catch.
             // A finally must run even if no instruction throws. Never skip it.
             if (!body.ExceptionRegions.IsEmpty && (initializer is null

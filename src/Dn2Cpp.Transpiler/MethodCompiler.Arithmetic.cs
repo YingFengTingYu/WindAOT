@@ -2433,6 +2433,15 @@ internal sealed partial class MethodCompiler
     {
         var b = Pop();
         var a = Pop();
+        if (_liveness?.VerdictAt(insn.Offset) is { } fold)
+        {
+            if (fold.Taken)
+            {
+                BranchTo((int)insn.Operand, emitGoto: true);
+                _unreachable = true;
+            }
+            return;
+        }
         NfiCompareFixup(ref a, ref b);
         BranchTo((int)insn.Operand, emitGoto: true, CompareCond(a, b, op, unsigned));
     }

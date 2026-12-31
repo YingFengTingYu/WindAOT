@@ -7058,7 +7058,7 @@ internal sealed partial class Compilation
         bool trimUserSite = _godotClassTrim is not null && m.Module != _trimRegistryModule;
         var module = m.Module;
         var reader = module.Reader;
-        var body = module.PE.GetMethodBody(m.Rva);
+        var body = m.GetBody();
         // Both IL decode and edge resolution can surface unsupported constructs;
         // report them with the offending method and its predecessor (reachability)
         // chain so a failure deep in the BCL points back at the app call site.

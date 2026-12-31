@@ -884,7 +884,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: [HotPath] bodies compile per instantiation");
         if (_method.IsRuntimeAsync)
             ValidateRuntimeAsyncBody();
-        var bodyBlock = _module.PE.GetMethodBody(_method.Rva);
+        var bodyBlock = _method.GetBody();
         List<Instruction> insns;
         try
         {

@@ -67,6 +67,9 @@ internal sealed class Module
     public bool IsTargetFramework;
     public bool IsILDietRewritten;
     public Dictionary<MethodDefinitionHandle, int>? MethodOrder;
+    internal BodySubstitutions? Substitutions;
+    internal MethodBodyBlock GetBody(MethodDefinitionHandle handle, int rva) =>
+        Substitutions?.Body(handle) ?? PE.GetMethodBody(rva);
     public Dictionary<MethodDefinitionHandle, StackTraceLocation[]>? StackTraceLocations;
     public NumberBigIntegerLayout? NumberBigInteger;
     /// <summary>The compilation this module belongs to; a <see cref="ClassInfo"/> reaches it
@@ -731,6 +734,8 @@ internal sealed partial class Compilation
             // substitution; the flat generation directory grants no provenance.
             LoadModule(path, loadSet.TargetFrameworkIndexes.Contains(Modules.Count),
                 _hasEffectiveILDietPreservation && options.ILDietAssemblyModes[Modules.Count].Mode == "rewritten");
+        foreach (var module in Modules)
+            RegisterSubstitutions(module, options.Substitutions);
         options.MethodOrder?.Apply(this, options.ILDietAssemblyModes);
         if (StackTraceSupported && options.StackTraceLineNumbers)
             foreach (var module in Modules)
@@ -6948,7 +6953,7 @@ internal sealed partial class Compilation
             return null;
         ClassInfo? cls = null;
         foreach (var insn in ILDecoder.Decode(
-                     lambda.Module.PE.GetMethodBody(lambda.Rva).GetILBytes()!.ToImmutableArrayCompat()))
+                     lambda.GetBody().GetILBytes()!.ToImmutableArrayCompat()))
         {
             switch (insn.OpCode)
             {
@@ -7107,7 +7112,7 @@ internal sealed partial class Compilation
             List<Instruction> insns;
             try
             {
-                insns = ILDecoder.Decode(m.Module.PE.GetMethodBody(m.Rva).GetILBytes()!.ToImmutableArrayCompat());
+                insns = ILDecoder.Decode(m.GetBody().GetILBytes()!.ToImmutableArrayCompat());
             }
             catch (Exception e) when (!IsMustEscape(e))
             {

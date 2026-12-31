@@ -170,7 +170,7 @@ internal sealed partial class MethodCompiler
             || ctor.Signature.ParameterTypes is not [{ IsString: true }, { IsString: true }]
             || key.Fields.Count(f => !f.IsStatic) != 2)
             return false;
-        var body = ctor.Module.PE.GetMethodBody(ctor.Rva);
+        var body = ctor.GetBody();
         if (!body.ExceptionRegions.IsEmpty)
             return false;
         var il = ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat());

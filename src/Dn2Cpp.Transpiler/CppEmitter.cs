@@ -2479,7 +2479,7 @@ internal sealed partial class CppEmitter
             foreach (var parameter in signature.ParameterTypes)
                 if (!IsParallelScalarPrimitive(parameter))
                     return _parallelBodyPureShape[m] = false;
-            var body = m.Module.PE.GetMethodBody(m.Rva);
+            var body = m.GetBody();
             if (body.ExceptionRegions.Length != 0
                 || !HasOnlyParallelScalarPrimitiveLocals(m.Module, body.LocalSignature))
                 return _parallelBodyPureShape[m] = false;
@@ -7741,8 +7741,8 @@ internal sealed partial class CppEmitter
             // directory costs the module its resources, never the transpile.
             return ("nullptr", 0, false);
         }
-        if (_c.UseSystemResourceKeys)
-            blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
+        // Application ILLink removals are independent of the framework SR switch.
+        blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
         if (blobs.Count == 0)
             return ("nullptr", 0, false);
         bool dropped = _c.DropsManifestResources(module);

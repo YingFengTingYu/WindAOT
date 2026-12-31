@@ -1,0 +1,12 @@
+<linker>
+  <type fullname="Probe">
+    <method signature="System.Int32 Read()" body="stub" value="123" />
+    <method signature="System.Void Notify(System.Int32)" body="stub" />
+    <method signature="System.Boolean Enabled()" body="stub" />
+    <method signature="System.Boolean get_Configured()" body="stub" value="false" />
+    <method signature="Probe/Color Selected()" body="stub" value="Blue" feature="Sample.Blue" featurevalue="true" />
+    <method signature="System.Int32 Fallback()" body="stub" value="-900" feature="Sample.Missing" featurevalue="false" featuredefault="true" />
+    <field name="Flag" value="false" />
+  </type>
+  <resource name="A" action="remove" />
+</linker>

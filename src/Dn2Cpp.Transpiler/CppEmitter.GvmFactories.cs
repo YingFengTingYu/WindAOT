@@ -39,7 +39,7 @@ internal sealed partial class CppEmitter
             var key = (method.Module, method.Handle);
             if (_templates.TryGetValue(key, out bool eligible))
                 return eligible;
-            var body = method.Module.PE.GetMethodBody(method.Rva);
+            var body = method.GetBody();
             var code = ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat());
             var reader = method.Module.Reader;
             eligible = body.ExceptionRegions.Length == 0 && code.Count == 3

@@ -3744,7 +3744,7 @@ internal sealed partial class Compilation
             mentions |= p;
         if ((mentions & TemplateAbiProbe.Value) != 0)
             return false;
-        foreach (var insn in ILDecoder.Decode(m.PE.GetMethodBody(md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
+        foreach (var insn in ILDecoder.Decode(m.GetBody(h, md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
         {
             if ((mentions & TemplateAbiProbe.ReferenceToBare) != 0 && insn.OpCode is ILOpCode.Ldind_ref or ILOpCode.Stind_ref)
                 return false;
@@ -3781,7 +3781,7 @@ internal sealed partial class Compilation
     {
         if (!m.ReflectionSummaries.TryGetValue(h, out var summary))
         {
-            var body = m.PE.GetMethodBody(md.RelativeVirtualAddress);
+            var body = m.GetBody(h, md.RelativeVirtualAddress);
             summary = GetReflectionSummarizer(m).Summarize(h, body, ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat()));
         }
         var reader = m.Reader;
@@ -5238,7 +5238,7 @@ internal sealed partial class Compilation
             || ResolveCallTarget(caller.Module, operand, caller.Context) is not
                 { IsStatic: true, IsVirtual: false, IsAbstract: false, Rva: not 0 } producer)
             return null;
-        var body = producer.Module.PE.GetMethodBody(producer.Rva);
+        var body = producer.GetBody();
         if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
             || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
             return null;
