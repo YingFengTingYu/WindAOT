@@ -373,3 +373,23 @@ passed eight checks in both SDK profiles and both WindAOT profiles and
 GC modes. The SDK and WindAOT returned the same mscorlib 4.0.0.0 neutral
 identity and public key token b77a5c561934e089. Guid was visible through
 the facade while DateOnly remained outside its forwarding surface.
+
+## Activation from reflection-invokable signatures
+
+Both original projects passed TestAssemblyLoad, TestEntryPoint and
+TestLdtokenWithSignaturesDifferingInModifiers before reporting a missing
+structure type handle in TestActivatingThingsInSignature.
+
+The SDK's [ReflectionInvokeMapNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs#L83-L117)
+requests signature dependencies for callable methods. Metadata type
+symbols for structs and arrays allow boxing and array construction.
+WindAOT now records these dependencies when retaining an application
+reflection invoker. A method's generic dictionary arguments continue
+to be tracked separately.
+
+[SignatureActivation](../../SignatureActivation/Program.cs) checks
+delegate binding and invocation, RuntimeHelpers.Box and
+Array.CreateInstanceFromArrayType from the parameters of a method
+selected by name. It returned 100 for both SDK profiles and all four
+WindAOT profile and GC combinations. The original roots build printed
+the delegate, struct and array identities and reached TestArrayInitialize.
