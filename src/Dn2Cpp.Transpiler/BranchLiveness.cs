@@ -15,6 +15,7 @@ internal readonly record struct FoldedBranch(bool Taken, bool PopCondition);
 ///  - `call folded-getter; brtrue/brfalse` (<see cref="CoreIntrinsics.ConstFoldedGetter"/>);
 ///  - application scalar returns and ILLink field constants feeding a boolean or equality test;
 ///  - a verified CoreCLR binder telemetry-only arm, on a runtime without binder tracing;
+///  - application isinst branches gated by construction of a matching receiver;
 ///  - ILC type equality, IsValueType and IsEnum tests over statically decidable types.
 /// Reachability, shared-body validation and emission consume the same per-method
 /// result. An entry in the middle of a producer sequence invalidates its verdict.
@@ -66,6 +67,22 @@ internal sealed partial class BranchLiveness
     /// window: the emitter skips it entirely — nothing is pushed,
     /// no type-info is referenced.</summary>
     public bool ElidedAt(int offset) => _elided is not null && _elided.Contains(offset);
+
+    // Match the local spills and null comparison recognized by ILC's
+    // IsInstCheckPatternAnalyzer. Fold checks every entry in the window.
+    private static int? IsInstProducer(List<Instruction> code, int index)
+    {
+        static int SkipSpill(List<Instruction> code, int i) =>
+            i > 0 && code[i].OpCode is (ILOpCode.Ldloc or ILOpCode.Ldloc_s
+                or >= ILOpCode.Ldloc_0 and <= ILOpCode.Ldloc_3)
+            && ILDecoder.IsStoreLocal(code[i - 1].OpCode)
+            && ILDecoder.LocalIndex(code[i - 1]) == ILDecoder.LocalIndex(code[i]) ? i - 2 : i;
+
+        index = SkipSpill(code, index);
+        if (index >= 2 && code[index].OpCode == ILOpCode.Cgt_un && code[index - 1].OpCode == ILOpCode.Ldnull)
+            index = SkipSpill(code, index - 2);
+        return index >= 0 && code[index].OpCode == ILOpCode.Isinst ? index : null;
+    }
 
     /// <summary>Compute liveness for one body, or null when the pass does not
     /// apply (see the class remarks). <paramref name="foldedConst"/> resolves a
@@ -152,6 +169,9 @@ internal sealed partial class BranchLiveness
             }
             if (BranchConstant(method.Module, insns[call], standalone: false) is int number)
                 Fold(call, branch, new FoldedBranch(isTrue == (number != 0), PopCondition: true));
+            else if (IsInstProducer(insns, call) is int producer
+                && method.Module.Owner.DeferInstanceTest(method, insns[producer].Token))
+                Fold(producer, branch, new FoldedBranch(!isTrue, PopCondition: true));
             else if (TypeBranch.TryRead(insns, branch, body, typeIdentityCall, ref bytes, out var test)
                 && typeVerdict(test) is bool value)
                 Fold(test.Start, branch, new FoldedBranch(isTrue == value, PopCondition: test.HasSpill));

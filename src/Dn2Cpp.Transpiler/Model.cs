@@ -532,7 +532,7 @@ internal sealed class MethodInfo
     public int VtableSlot = -1;
 
     /// <summary>Memoized <see cref="BranchLiveness"/> result for this method's body, owned
-    /// exclusively by <see cref="BranchLiveness.ComputeCached"/>, whose doc carries the
+    /// exclusively by <see cref="BranchLiveness"/>, whose ComputeCached doc carries the
     /// soundness invariant. Null means "not yet computed" and a private sentinel of the
     /// owner's means "computed, pass not applicable", so the field must never be read or
     /// written directly. One reference wide on purpose: most MethodInfos are never compiled,

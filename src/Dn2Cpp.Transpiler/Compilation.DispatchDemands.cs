@@ -50,6 +50,26 @@ internal sealed partial class Compilation
     internal bool IsUnallocatedReceiverCall(MethodInfo target) =>
         _receiverCalls.Contains(target) && !Reachable.Contains(target);
 
+    // A closed, ordinary application class can match isinst only when it or
+    // one of its subclasses is constructed. Keep the producer (including
+    // side effects) and defer just the successful arm. The dispatch graph
+    // indexes every base of a newly allocated class.
+    internal bool DeferInstanceTest(MethodInfo caller, int token)
+    {
+        if (Phase != EmitPhase.Discovery || _dependencyGraph.ActiveImporter != caller
+            || _hotUpdatePosture || ReflectionMembers == ReflectionMemberPolicy.Default
+            || _backend is not ConsoleBackend || !IsUserModule(caller.Module)
+            || caller.IsRuntimeAsync || caller.Context.TypeArgs.Length != 0
+            || caller.Context.MethodArgs.Length != 0 || (uint)token >> 24 != 0x02)
+            return false;
+        var handle = (TypeDefinitionHandle)System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token);
+        if (!caller.Module.ClassMap.TryGetValue(handle, out var target)
+            || target.GenericArity != 0 || target.IsInterface || target.IsValueType
+            || target.IsDelegate || target.IsIntrinsicType || target.IntrinsicCppName is not null)
+            return false;
+        return _dependencyGraph.WatchReceiver(DispatchDefinition(target), caller);
+    }
+
     private enum ReceiverGroup : byte
     {
         Type, ReferenceArgument, ReferenceArray, ObjectArray, ArrayArgument, CovariantBase, UnknownBase,

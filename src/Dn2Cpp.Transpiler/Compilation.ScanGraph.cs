@@ -58,15 +58,26 @@ internal sealed partial class Compilation
             finally { _edge = null; }
         }
 
-        internal void RequestScan(MethodInfo method, bool revisit = false)
+        internal void RevisitBranch(MethodInfo method)
         {
-            method.Module.Owner.ClosureReport?.Scan(method, ActiveImporter, revisit);
+            var owner = method.Module.Owner;
+            if (owner.Phase is EmitPhase.Finalized or EmitPhase.Emission)
+                throw new InvalidOperationException($"Late branch dependency after planning for {method.CppName}");
+            BranchLiveness.Invalidate(method);
+            if (owner._scanned.Remove(method))
+                RequestScan(method, branchRevisit: true);
+        }
+
+        internal void RequestScan(MethodInfo method, bool revisit = false, bool branchRevisit = false)
+        {
+            method.Module.Owner.ClosureReport?.Scan(method, ActiveImporter, revisit || branchRevisit);
             // A preservation-only body can become executable. The stronger
             // request is a new fact and must run the IL importer again.
             if (revisit) PreservationRevisits++;
             if (_scanning.Count == 0) ScanRoots++;
             else ScanDependencies++;
-            Require(new Scan(method), revisit ? "Executable preservation demand"
+            Require(new Scan(method), branchRevisit ? "Newly feasible branch"
+                : revisit ? "Executable preservation demand"
                 : method.IsUnmanagedCallersOnly ? "Native entry point"
                 : method.Name == ".cctor" ? "Type or module initializer"
                 : _scanning.Count != 0 ? "IL dependency"

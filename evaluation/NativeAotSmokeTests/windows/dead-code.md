@@ -62,3 +62,22 @@ check. The unchanged DeadCodeElimination driver then passed its first
 twelve groups including both inline-helper groups, array elements and
 static virtuals. All three WindAOT runs stopped at the `TestTypeIs`
 `Canary1` check at line 498.
+
+## Conditional instance tests
+
+The [ILC pattern analyzer](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/IsInstCheckPatternAnalyzer.cs)
+and [construction checks](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/SubstitutedILProvider.cs#L1081-L1114)
+guide the `isinst` optimization. An ordinary local class test in a
+nongeneric method observes its receiver family. If a later allocation or
+reflection demand makes the successful arm possible, the first such
+receiver invalidates the cached verdict and queues a fresh scan. The
+producer and its side effects remain live. Arrays, interfaces, generic
+definitions and value types take the normal path.
+
+[ConditionalTypeTests](../../ConditionalTypeTests/Program.cs) checks a
+derived receiver created by a separate factory, an activated class, a
+construction later in the same method, throwing input, side effects and
+an unreachable nested type. CoreCLR returned 6 at the metadata check.
+SDK NativeAOT and WindAOT returned 100, including both WindAOT GC modes.
+The original driver passed `TestTypeIs` and reached the `Never` metadata
+check in `TestTypeEquals` at line 554 in all three native runs.

@@ -89,8 +89,17 @@ internal sealed partial class Compilation
         private sealed class Family(DispatchKey key) : Fact
         {
             internal readonly List<Use> Active = new();
+            internal HashSet<MethodInfo>? ReceiverTests;
             protected override string GetName(ReachabilityGraph context) =>
                 this == context._incomplete ? "Incomplete receiver shape" : $"Receiver family: {key}";
+        }
+
+        internal bool WatchReceiver(DispatchKey key, MethodInfo caller)
+        {
+            var family = FamilyOf(key);
+            if (family.Marked) return false;
+            (family.ReceiverTests ??= new()).Add(caller);
+            return true;
         }
 
         private Family FamilyOf(DispatchKey key)
@@ -186,6 +195,17 @@ internal sealed partial class Compilation
         {
             Require(new Constructed(receiver, definitions, complete), "Allocated or boxed");
             _graph.ProcessPendingNodes();
+            // The graph is drained before publishing new scan requests. A
+            // family becomes live once, even if a replay discovers another
+            // derived receiver or was triggered during its own first scan.
+            foreach (var definition in definitions)
+            {
+                var family = _families[definition];
+                if (family.ReceiverTests is not { } methods) continue;
+                family.ReceiverTests = null;
+                foreach (var method in methods)
+                    RevisitBranch(method);
+            }
             var demands = new List<Use>();
             if (!complete)
                 demands.AddRange(_uses);
