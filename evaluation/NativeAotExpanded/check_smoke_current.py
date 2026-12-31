@@ -15,6 +15,7 @@ def main():
     for n in ('archive','tool','runtime-pack','out'):a.add_argument('--'+n,type=Path,required=True)
     a.add_argument('--project',choices=PROJECTS,required=True);a.add_argument('--runtime-export',type=Path);a.add_argument('--jobs',type=int,default=2);a.add_argument('--gc-both',action='store_true');a.add_argument('--minimum-free-mib',type=int,default=100)
     a.add_argument('--rid',choices=('linux-x64','osx-arm64','osx-x64'),default='linux-x64')
+    a.add_argument('--nativeaot-control',action='store_true',help='Run the matching .NET 11.0.1 SDK NativeAOT control using the local NuGet cache')
     x=a.parse_args()
     apple=x.rid.startswith('osx-')
     platform,cpu=x.rid.split('-')
@@ -50,7 +51,7 @@ def main():
         r['steps'][n]={'exit':status,'seconds':round(time.monotonic()-start,2),'stdout_sha256':sha(root_log),'stderr_sha256':sha(out/(n+'.err'))};return status
     def finish(status):
         r['original_sources_unchanged']=all((source/p).is_file() and sha(source/p)==h for p,h in provenance.items());r['classification']=status if r['original_sources_unchanged'] else 'upstream-input-changed'
-        for n in ('coreclr','native','native-gc-stw','native-gc-incremental','export'):
+        for n in ('coreclr','nativeaot','native','native-gc-stw','native-gc-incremental','export'):
             if n in r['steps']:
                 for e in ('log','err'):
                     p=out/(n+'.'+e);text=p.read_text(errors='replace');r['steps'][n][e+'_tail']=text[-10000:].replace(str(Path.cwd().resolve()),'<workspace>').replace(str(out),'<output>').replace(str(tool.parent),'<compiler>').replace(str(pack),'<runtime-pack>')
@@ -84,6 +85,22 @@ def main():
         search='DYLD_LIBRARY_PATH' if apple else 'LD_LIBRARY_PATH'
         for env in (host,wind):env[search]=str(dep/'native')+os.pathsep+env.get(search,'')
     r['coreclr_matches_expected']=step('coreclr',['dotnet',dll],180)==EXPECTED_EXIT
+    if x.nativeaot_control:
+        # Restore the SDK compiler from the user's pre-populated cache in
+        # an isolated build tree. The converter still gets an empty cache.
+        control=host.copy()
+        control.pop('NUGET_PACKAGES')
+        if 'NUGET_PACKAGES' in os.environ:control['NUGET_PACKAGES']=os.environ['NUGET_PACKAGES']
+        output=out/'nativeaot-control'
+        args=[p for p in common if p!='-p:PublishAot=false']
+        args+=['-p:PublishAot=true','-p:RuntimeFrameworkVersion=11.0.1','-p:RuntimeIdentifier='+x.rid,
+               '-p:ArtifactsPath='+str(out/'control-build'),'-p:RestoreSources='+str(out/'empty-feed'),
+               '-p:PublishDir='+str(output)+'/', '-m:1','-nr:false']
+        if step('nativeaot-publish',['dotnet','msbuild',project,'-restore','-t:Publish',*args],1800,control):
+            return finish('nativeaot-control-build-failed')
+        r['nativeaot_control_sha256']=sha(output/name)
+        if step('nativeaot',[output/name],180,control)!=EXPECTED_EXIT:return finish('nativeaot-control-failed')
+        r.pop('official_nativeaot_linux_control',None)
     # Use the same policy mapping as Windows official controls; no project-specific exception to assertions.
     members='usage' if cfg['IlcTrimMetadata'].lower()=='false' else 'roots'
     options=['--reflection-discovery','retained','--reflection-members',members];directives=[]
