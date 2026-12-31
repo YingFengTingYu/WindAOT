@@ -1,0 +1,70 @@
+{
+  "implementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "classification": "source BCL production and lock verification only; not native WindAOT execution",
+  "targets": {
+    "linux-mips64": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "0f977b570d6e811d7a76ffa50948a13d9a33be9db3080d43a1cb6f61760fea22",
+      "rawSha256": "0b708d2a4c65312e79fd5321c40b3e4758a38cf2885a49768096d405b809b7ae",
+      "coreLibSha256": "209b669f02c8939eeacad0c7e376e7677df58b40fbf31c2bded1c5991ce65a33",
+      "auditSha256": "3b125cd97b61ccebe19234142a0ee63b58153bbafac1f5e56b92a749975030a3",
+      "pointerBytes": 8,
+      "architecture": -1,
+      "littleEndian": false,
+      "dataModel": "LP64",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
+    },
+    "linux-mips64le": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "beebb8c9e8c4e76e0ed777fcc7d6df9d84b8d6d95fc964f4072bbddc11c81d9b",
+      "rawSha256": "825dcd440842da5a8907d533b218a24c9e9a79aa89091f218a030f7391e3ea23",
+      "coreLibSha256": "25ff7dfb129e77c62a64f52d12950860a3a835f9e1e1594fc834c8b6b11bd0d5",
+      "auditSha256": "89033629fe2ed19b3c8d978e02004e1cf1e381c89432a0ae161e754c87a5cd49",
+      "pointerBytes": 8,
+      "architecture": -1,
+      "littleEndian": true,
+      "dataModel": "LP64",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
+    },
+    "linux-sh4": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "61ecafc3c25abfec1e4f6cb2d832f2629e105782e681feb94e63e364503f8e34",
+      "rawSha256": "264b41b85ff71a7236f5fec654b9211f436d060b24099ec20f98b38b02d0e6d3",
+      "coreLibSha256": "14560bef0f9fe87e1e595ba84b2df15d7753033cf74c12b968913af6c084c17a",
+      "auditSha256": "dd5d48eeb369965201f177ce7add021408a6626d289f1c81ee3bae01dabd1cc3",
+      "pointerBytes": 4,
+      "architecture": -1,
+      "littleEndian": true,
+      "dataModel": "ILP32",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
+    },
+    "linux-loongarch64": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "beebb8c9e8c4e76e0ed777fcc7d6df9d84b8d6d95fc964f4072bbddc11c81d9b",
+      "rawSha256": "1112a59a92a67d7c7d5001ac710c61eedfde29a1f25cfeb31afce034006ee6c1",
+      "coreLibSha256": "0393910919a1d6654579866dc0c350b16621e56f13f385e13834e4596bc2103f",
+      "auditSha256": "518bcfbfee84ba821dd126262f2f32b02046002fd0c709018383abe6ae6ba1f6",
+      "pointerBytes": 8,
+      "architecture": 6,
+      "littleEndian": true,
+      "dataModel": "LP64",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
+    }
+  }
+}
