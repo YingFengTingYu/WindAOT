@@ -45,6 +45,7 @@ internal sealed class Arguments
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
     internal WindowsPackage? WindowsApp { get; private set; }
+    internal UwpProject? Uwp { get; private set; }
     internal string? RuntimePack { get; private set; }
     internal bool ExternalRuntimePack { get; private set; }
     internal bool LegacyAndroid { get; private set; }
@@ -69,6 +70,7 @@ internal sealed class Arguments
         windaot <app.dll> --check [--report <new directory>]
         windaot <app.dll> -o <new directory> [--content <directory or file>]
         windaot <app.dll> --windows-project <new archive.zip> [--content <directory or file>]
+        windaot <trusted.csproj> --windows-model uwp --target x64 -o <new directory>
         windaot <app.dll> --android-project <new directory> [--abi <comma-separated ABIs>]
         windaot <library.dll> --android-library <name> --android-project <new directory>
         windaot --android-activity <SDK capture> --android-project <new directory>
@@ -89,6 +91,11 @@ internal sealed class Arguments
         --windows-version <version>       Four-part package version (default 1.0.0.0).
         --windows-product-id <guid>       Stable phone product identifier.
         --winmd <Windows.winmd>           SDK metadata for raw WinRT interface bindings.
+        --uwp-configuration <name>       Build a modern .NET UWP project with MSBuild (default Release).
+        --uwp-msbuild <path|dotnet>      MSBuild.exe for UWP/XAML (default) or dotnet for a custom CoreWindow project.
+        --uwp-manifest <file|@property>  Custom UWP manifest, or an evaluated MSBuild property containing its path.
+        --uwp-assets <dir|@property>     Additional package Assets directory for a custom UWP build.
+        --uwp-resources <path|@property> Custom .resw directory or list of relative .resw files for MakePRI.
         --abi <Android ABI>               armeabi-v7a, arm64-v8a, x86 or x86_64. Android Studio defaults to all four.
                                          Experimental riscv64 needs a matching pack, invariant mode and API 35+.
         --min-os <version>                Windows version, Linux glibc ABI, or Android API (default 24, riscv64 35).
@@ -148,6 +155,8 @@ internal sealed class Arguments
         string? platform = null, architecture = null, abi = null, minimum = null;
         string? model = null, windowsSdk = null, toolset = null, family = null;
         string? package = null, publisher = null, version = null, productId = null, winmd = null;
+        string? configuration = null, msbuild = null, manifest = null, assets = null, resources = null;
+        var directivePaths = new List<string>();
         string? compile = null, target = null, id = null, ndk = null, activity = null, sdkPath = null;
         bool android = false;
         bool cryptoSpecified = false;
@@ -238,6 +247,11 @@ internal sealed class Arguments
                 case "--windows-publisher" when publisher == null: publisher = Next(); break;
                 case "--windows-version" when version == null: version = Next(); break;
                 case "--windows-product-id" when productId == null: productId = Next(); break;
+                case "--uwp-configuration" when configuration == null: configuration = Next(); break;
+                case "--uwp-msbuild" when msbuild == null: msbuild = Next(); break;
+                case "--uwp-manifest" when manifest == null: manifest = Next(); break;
+                case "--uwp-assets" when assets == null: assets = Next(); break;
+                case "--uwp-resources" when resources == null: resources = Next(); break;
                 case "--winmd" when winmd == null: winmd = Path.GetFullPath(Next()); break;
                 case "--target" or "--arch" when architecture == null: architecture = Next(); break;
                 case "--abi" when abi == null: abi = Next(); break;
@@ -272,7 +286,10 @@ internal sealed class Arguments
                     result.CppUnitKiB = size;
                     break;
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
-                case "--rdxml": result.RuntimeDirectives.Add(new RuntimeDirectiveFile(Path.GetFullPath(Next()))); break;
+                case "--rdxml":
+                    directivePaths.Add(Path.GetFullPath(Next()));
+                    result.RuntimeDirectives.Add(new RuntimeDirectiveFile(directivePaths[^1]));
+                    break;
                 case "--reference" or "-r": result.References.Add(Path.GetFullPath(Next())); break;
                 case "--content": result.Content.Add(Path.GetFullPath(Next())); break;
                 case "--android-argument":
@@ -374,6 +391,15 @@ internal sealed class Arguments
             result.References.AddRange(sdk.FrameworkPaths);
         }
         if (!File.Exists(result.Input)) throw new FileNotFoundException($"Missing input '{result.Input}'.");
+        if (string.Equals(Path.GetExtension(result.Input), ".csproj", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!OperatingSystem.IsWindows() || model?.ToLowerInvariant() is not ("uwp" or "uap"))
+                throw new ArgumentException("Building a trusted .csproj requires Windows and explicit --windows-model uwp.");
+            result.Uwp = new UwpProject(result.Input, configuration ?? "Release", msbuild, manifest, assets, resources,
+                windowsSdk, minimum, family, package, publisher, version, productId, winmd, invariant, predefined, directivePaths);
+        }
+        else if ((configuration ?? msbuild ?? manifest ?? assets ?? resources) != null)
+            throw new ArgumentException("--uwp-* options require a .csproj input and --windows-model uwp.");
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
             throw new PlatformNotSupportedException("Use a Windows or Linux .NET 11 host.");
         string host = OperatingSystem.IsWindows() ? "windows" : "linux";
@@ -406,7 +432,8 @@ internal sealed class Arguments
         }
         if (result.Profile.Windows is { Packaged: true } deployment)
         {
-            result.WindowsApp = new WindowsPackage(deployment, result.Input, package, publisher, version, productId, winmd);
+            if (result.Uwp == null)
+                result.WindowsApp = new WindowsPackage(deployment, result.Input, package, publisher, version, productId, winmd);
             // Desktop ConsolePal probes GetStdHandle, which is not supplied by
             // packaged activation. Use the UTF-8 PAL and the host-owned streams.
             result.CompactConsole = true;
@@ -450,18 +477,7 @@ internal sealed class Arguments
         if (result.Sdk is { } capture)
             foreach (var (name, value) in capture.RuntimeProperties)
                 result.RuntimeProperties.Add(name, value);
-        result.Globalization = GlobalizationSettings.Resolve(result.Input, invariant, predefined, out var requested,
-            result.RuntimeProperties);
-        if (result.WindowsApp != null)
-        {
-            if (result.Globalization.InvariantText == null)
-                result.Globalization = result.Globalization with { InvariantText = "true", InvariantSource = "windows-app" };
-            if (!result.InvariantGlobalization)
-                throw new NotSupportedException("Packaged Windows applications currently require --invariant-globalization true.");
-        }
-        _ = result.StackTraceSupport;
-        _ = result.UseSystemResourceKeys;
-        result.RequestedFramework = requested;
+        if (result.Uwp == null) result.ReadRuntimeSettings(invariant, predefined);
         if (result.LegacyAndroid && !result.InvariantGlobalization)
             throw new NotSupportedException("Android NDK r16b has no target-matched globalization PAL. " +
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
@@ -470,5 +486,48 @@ internal sealed class Arguments
                 "Use InvariantGlobalization=true or --invariant-globalization true.");
         _ = result.Tls;
         return result;
+    }
+
+    // Bind after MSBuild has selected the target framework and expanded the
+    // package manifest, before resolving any managed or native runtime asset.
+    internal void BindUwp(UwpInput source)
+    {
+        var request = Uwp!;
+        string sdk = request.Sdk ?? Profile.Windows!.Sdk ?? source.Sdk;
+        string minimum = request.Minimum is null or "10.0" ? source.Minimum : request.Minimum;
+        if (Version.Parse(sdk) < Version.Parse(source.Sdk) || Version.Parse(minimum) < Version.Parse(source.Minimum))
+            throw new ArgumentException($"The project requires SDK {source.Sdk} and minimum {source.Minimum} or newer.");
+        Profile = TargetProfile.Resolve("windows", Target, null, minimum, "uwp", sdk, Profile.Windows!.Toolset,
+            request.Family ?? source.Family);
+        Input = source.Main;
+        References.AddRange(source.References);
+        foreach (var (name, value) in source.RuntimeProperties)
+            RuntimeProperties.Add(name, value);
+        foreach (var path in source.RuntimeDirectivePaths)
+        {
+            var directive = new RuntimeDirectiveFile(path);
+            if (RuntimeDirectives.All(d => d.Sha256 != directive.Sha256))
+                RuntimeDirectives.Add(directive);
+        }
+        WindowsApp = new WindowsPackage(Profile.Windows!, Input, request.Package ?? source.Name,
+            request.Publisher ?? source.Publisher, request.Version ?? source.Version,
+            request.ProductId ?? (request.Package == null && Profile.Windows!.DeviceFamily != "Windows.Desktop"
+                ? source.ProductId : null), request.Winmd, source);
+        ReadRuntimeSettings(request.Invariant, request.Predefined);
+    }
+
+    private void ReadRuntimeSettings(bool? invariant, bool? predefined)
+    {
+        Globalization = GlobalizationSettings.Resolve(Input, invariant, predefined, out var requested, RuntimeProperties);
+        if (WindowsApp != null)
+        {
+            if (Globalization.InvariantText == null)
+                Globalization = Globalization with { InvariantText = "true", InvariantSource = "windows-app" };
+            if (!InvariantGlobalization)
+                throw new NotSupportedException("Packaged Windows applications currently require --invariant-globalization true.");
+        }
+        _ = StackTraceSupport;
+        _ = UseSystemResourceKeys;
+        RequestedFramework = requested;
     }
 }

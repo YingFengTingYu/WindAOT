@@ -329,6 +329,7 @@
       "runtime": {
         "rid": "win-arm",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
       },
@@ -346,8 +347,8 @@
       "dllCharacteristics": "0x8140",
       "importsSha256": "4ba3499df266da47163e1c4fae38f66b43379bc4609f697a78e3f64fc5c22cf2",
       "imports": 196,
-      "exeSha256": "135fc1a67b46867eeb9d04856e655a0f6e0e1195a9c0b447d627e168001332ba",
-      "packageSha256": "b69e8d58d6c7101c3fb96a079c34877b36c701a6ae8e67f6eeb98d940ea09a00",
+      "exeSha256": "f9ea13e8778e76320562753d7a4199f2b878ab409150b70248d128d94a988863",
+      "packageSha256": "7508100618dab7c566efdbcc70bc61032d8731f9c7faa96f3d40d5992f98bb32",
       "activation": null
     },
     {
@@ -363,6 +364,7 @@
       "runtime": {
         "rid": "win-x86",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
       },
@@ -380,8 +382,8 @@
       "dllCharacteristics": "0x8140",
       "importsSha256": "7d070b592b533b24d7951389c285f092930169242b4af8b8e42d3db5e120ac3e",
       "imports": 205,
-      "exeSha256": "95cb565c3c3b665105c1a97b3e61d5b2815cbfb6eb184037c448342f8ddeb563",
-      "packageSha256": "a89b5645abdade20ccb503cd6c04106291a822626771bb336f7f5ba7463bb2d3",
+      "exeSha256": "2d6369185c1f446435261ca8a4af3bf0b423fae165f100a8ffcc8f374bc1152b",
+      "packageSha256": "77a21c43dd4430064afac873bc14cd648db2fa6e3afd5d02fd76ddde13774a7e",
       "activation": null
     },
     {
@@ -397,6 +399,7 @@
       "runtime": {
         "rid": "win-arm",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
       },
@@ -415,8 +418,8 @@
       "dllCharacteristics": "0x9140",
       "importsSha256": "fba1cb524cb36e59fbd21a609d23914c14d7518cd295cdc0430a7fef22d39c26",
       "imports": 193,
-      "exeSha256": "397d690a19730af9df2af28ba63edd6fa73c23a6d14009f3f5a49be8223bf4cd",
-      "packageSha256": "8bdbbd1da859234d2142a4758a5ee50199fbc288ab5d151f7e879df394a22917",
+      "exeSha256": "0bd3a20aaeee621e659bb12ed2c1ea1bffb30d9a7db5183da2c73bdb6808558c",
+      "packageSha256": "47192c293e79ce9b49156d229e458fa1d90a60ff1aa7f191cffa61d963b3dd9b",
       "activation": null
     },
     {
@@ -432,6 +435,7 @@
       "runtime": {
         "rid": "win-x86",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
       },
@@ -450,8 +454,8 @@
       "dllCharacteristics": "0x9140",
       "importsSha256": "09ab5983bb3e10a62d87e2ac48b8d533c55011372a8d6cbf9f4d8dee3a65422c",
       "imports": 198,
-      "exeSha256": "da0cb20e026fc295d3f821679101da4deb6830f969001950e308fc443e2b3355",
-      "packageSha256": "2ec7076580fccbe824e73f2249f6983aac341b937570606c050420088407b7ca",
+      "exeSha256": "ef36f2da83ca89e5b4170a7f308e3d516c81a3bbf34c0a1a1fa1851fe51cd7b2",
+      "packageSha256": "7fb882b0ea4b854a128ff2082becd3acc08c3a5f48af25bd662a3b7c359309d4",
       "activation": null
     },
     {
@@ -467,6 +471,7 @@
       "runtime": {
         "rid": "win-arm",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
       },
@@ -485,8 +490,8 @@
       "dllCharacteristics": "0x9140",
       "importsSha256": "48cc971d971017892cbf453d11c297dcdfabd4462787a99173d65630ce38084e",
       "imports": 197,
-      "exeSha256": "16b3f0e03ed41df0b25444431a3cdb066ccb3cf49dcfa79f548f766e4c60ce59",
-      "packageSha256": "e7edf9027c394af487cbf240c39f2b8813a9555208e828330db20961681d2f63",
+      "exeSha256": "ec1e9085a33163e15b0bac3c7793474d3704eec2015b486a0f9bba41c9e8e036",
+      "packageSha256": "69c173ef756f87c4badf001e89fe22d8c3a1faccb0a85cf9fed0153d15fa0e70",
       "activation": null
     },
     {
@@ -502,6 +507,7 @@
       "runtime": {
         "rid": "win-x64",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
       },
@@ -520,8 +526,8 @@
       "dllCharacteristics": "0x9160",
       "importsSha256": "051d5cf344742152c010f93ac668001626aa02256808a43675ea923cd32b7e6d",
       "imports": 206,
-      "exeSha256": "222eedeff5b17bf6f79f4ebb5f74d44db45972002b61c23ab425bf5b7695f2e0",
-      "packageSha256": "4692edd1976f5b1fc820659b8b9c23ca3533d49dd4c432685c99c30b1298abc7",
+      "exeSha256": "a2d63b3a4d38240566de57314e681fab3c33c25b8de75b2c5808a09020d13bf4",
+      "packageSha256": "7e81fa8eeafd518f6304fc2a76bcb55ccddd032f71df519cc7b362f9309a6a34",
       "activation": {
         "system": "10.0.26300.0",
         "deployment": "unpacked-appx-developer-registration",
@@ -552,6 +558,7 @@
       "runtime": {
         "rid": "win-x86",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
       },
@@ -570,8 +577,8 @@
       "dllCharacteristics": "0x9140",
       "importsSha256": "a4d41c90fb7c69739fb82c6b80fd443ce0602608f6fe0d66410f6bcfe53c9c6a",
       "imports": 206,
-      "exeSha256": "128db56cc4c26e77adb27b63264feb4e59963ba5853d631950cf4ccdfc1dd3de",
-      "packageSha256": "5b5e4847c4fad95e7bc178e31e4bc4a3414fbf5f7ac8b4c9cfa68b890112b2f5",
+      "exeSha256": "46f13c41f7a59ce57f5bedc9f3f85ee629d5735327dd3ee87a8f386607b2f2ea",
+      "packageSha256": "8dbf0a725521e7deb100ae5049cf87481e774f5af28274794ab743f4ed4c9322",
       "activation": {
         "system": "10.0.26300.0",
         "deployment": "unpacked-appx-developer-registration",
@@ -602,6 +609,7 @@
       "runtime": {
         "rid": "win-arm",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
       },
@@ -620,8 +628,8 @@
       "dllCharacteristics": "0x9140",
       "importsSha256": "52d6ed5e019e9170f1dbfc1618e176c3b9725558760d79b7c7ffb0d724b78ebe",
       "imports": 194,
-      "exeSha256": "16b121fb2af1e3dd9b056b730a2ab80f0a3af74f66ea88e5bd0212f4f0595b45",
-      "packageSha256": "e65b6aac18eda63f142fef5f7eaa8b7e41e95311b12b32e56014ef4099735c4f",
+      "exeSha256": "37c0a7ae5f9d44dfe5779a57f824df7278e2a61be82a39d43472f5de7650c5fc",
+      "packageSha256": "e4688724297a5579e7ec4c147da34607b8ea7a7736915d2baa08fe7643ede4f7",
       "activation": null
     },
     {
@@ -637,6 +645,7 @@
       "runtime": {
         "rid": "win-x64",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
       },
@@ -655,8 +664,8 @@
       "dllCharacteristics": "0x9160",
       "importsSha256": "9ee9239a205bcc1e48eb672041bc14a71008dc49e00e2bdbe584ecfe890b6a8d",
       "imports": 200,
-      "exeSha256": "454fc93f32db1cbb3e427b8f7a84cbddb3314e6c2b813433850126e30ea885ba",
-      "packageSha256": "7bdbfc84478116b23355fbf37490a746da09ef7fcd397975c72f09dd5bdcd7a6",
+      "exeSha256": "d5a3331719f52d23ffb992d109b2cbd450cd5d62bdf7241ae09def756c9d8cfd",
+      "packageSha256": "4cb80573217ee9035c6eb4d51003601dc4fafbcfffeb3feeb26d322b4e0b42d5",
       "activation": {
         "system": "10.0.26300.0",
         "deployment": "unpacked-appx-developer-registration",
@@ -687,6 +696,7 @@
       "runtime": {
         "rid": "win-x86",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
       },
@@ -705,8 +715,8 @@
       "dllCharacteristics": "0x9140",
       "importsSha256": "cdcb7c00d0d159dfb49dae5b5dd3dbd19ef88fa6ae348a8b6c972f3d59b4bcea",
       "imports": 199,
-      "exeSha256": "26528c3c5258ccf43d1a3a0aa0f6db6971414e717d787169f5763d93849e1a98",
-      "packageSha256": "46009ce941794395067844be4fc71fba98a0d863549d06a523d7dae827ff868d",
+      "exeSha256": "95d1885e6c568487d5a7e5091855dc28774408500394e407b2018682c355b495",
+      "packageSha256": "12dcb93d2cab291c53ea07da7f9b579416a5e22940070496ddbf40f6d727e1d4",
       "activation": {
         "system": "10.0.26300.0",
         "deployment": "unpacked-appx-developer-registration",
@@ -737,6 +747,7 @@
       "runtime": {
         "rid": "win-arm",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
       },
@@ -751,10 +762,10 @@
       "machine": "0x1c4",
       "subsystem": "10.0",
       "dllCharacteristics": "0x9140",
-      "importsSha256": "ee91fa84557fcae0ce9df45caed8914419e16d290b923d5fe80052eaabe326a6",
+      "importsSha256": "6de825721c470bbcf89d51387887a5e028e377c2fee62991f5f16f09968e01d0",
       "imports": 195,
-      "exeSha256": "b4800699ceda2f3889ce02cafa343d4826ded268c23d535918429f0937df2b20",
-      "packageSha256": "2a15177e35683d4bcedd02af7cd4ade8f874379d22c27657e2f61d460884425c",
+      "exeSha256": "656675b5e8d139bda06e799260c3ea8d5bfed813eddaf361e73e6796a7e1e322",
+      "packageSha256": "cbd9e0c66d1c8f80f201eb86fc3025516e065fc78547bde0a24e615b02ab7c5a",
       "activation": null
     },
     {
@@ -770,6 +781,7 @@
       "runtime": {
         "rid": "win-arm",
         "origin": "external",
+        "version": "11.0.1-windaot.coreclr.win-arm",
         "manifestSha256": "1E14864673B2A27E642E52A307C0811EA456B5C8598D83209128C3FD53B86A25",
         "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
       },
@@ -784,10 +796,10 @@
       "machine": "0x1c4",
       "subsystem": "10.0",
       "dllCharacteristics": "0x9140",
-      "importsSha256": "ee91fa84557fcae0ce9df45caed8914419e16d290b923d5fe80052eaabe326a6",
+      "importsSha256": "6de825721c470bbcf89d51387887a5e028e377c2fee62991f5f16f09968e01d0",
       "imports": 195,
-      "exeSha256": "7d403336edb582858161b6ff6f85ae5cae4ba05a19bd1653b16517e0151d44cc",
-      "packageSha256": "639171ff2ec05bfaa6780db64171ffb98466ca6cdd4b8e968b624f8ac01938f3",
+      "exeSha256": "4ce9bc91091bfe3f468c1dab7c2ca9e6de7495eeb4270a2f311c6883cb8ca133",
+      "packageSha256": "40582a878c25d739f775147bb6308febcf25af6ee7eb9ad281af7ccdea8046c4",
       "activation": null
     },
     {
@@ -803,6 +815,7 @@
       "runtime": {
         "rid": "win-arm64",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm64",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "C466B40D0FB096559DB69412B3765A10CCB17B6F44614D39C933F83DA9645C78"
       },
@@ -817,10 +830,10 @@
       "machine": "0xaa64",
       "subsystem": "10.0",
       "dllCharacteristics": "0x9160",
-      "importsSha256": "a66c5a406bec3fe63b36c019f5c07395a11bdc78ec87890a99782402e6a3a46f",
+      "importsSha256": "0c83801b8d3a087bee4885c28691b4cf933de8f84ca289d915af197c76c278c7",
       "imports": 202,
-      "exeSha256": "9a7d7ae84bdcc3a13be62e49a41c95ddc6af96f522f8477b05efba3c642f3bad",
-      "packageSha256": "fa80136c553eba4bed7fa71084f9deda542b4401aa870f3b5200d00ded589043",
+      "exeSha256": "4d3d3826504b78aecb74c69471ef9e332a740748db829f9c75bedc4a6c62a4d7",
+      "packageSha256": "c32ef09f608d8b7e690cccc9ad6683765e7349ad125f6476145e6efab01e4153",
       "activation": null
     },
     {
@@ -836,6 +849,7 @@
       "runtime": {
         "rid": "win-x64",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
       },
@@ -852,10 +866,10 @@
       "machine": "0x8664",
       "subsystem": "10.0",
       "dllCharacteristics": "0x9160",
-      "importsSha256": "67e5cc1047736221f8f0fc0b358478b158007bbb2cd2ed25391bdcaf7e7eada3",
+      "importsSha256": "90a36e8f478ed5cb1f4a174dfbb751639e4e049c19b66ad7ed3901df0b989ebf",
       "imports": 202,
-      "exeSha256": "833990de4e9f8bba6cfef8c78e2dc13d3328f57bc68eeb076a2f4213c23969bc",
-      "packageSha256": "d87e8d0e474c87cd7d597e2edfa94370389996ce4a055f28ddfca4c1d6c76b09",
+      "exeSha256": "3f08ad6aadffe9f820fdcce4de9666def52677ef9847090a1987c66a3eda74b3",
+      "packageSha256": "15873674b428a51ca84de09f99e1332cc8ba587ae8f0da8e55d04f4da90c91a3",
       "activation": {
         "system": "10.0.26300.0",
         "deployment": "unpacked-appx-developer-registration",
@@ -886,6 +900,7 @@
       "runtime": {
         "rid": "win-x86",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
       },
@@ -902,10 +917,10 @@
       "machine": "0x14c",
       "subsystem": "10.0",
       "dllCharacteristics": "0x9140",
-      "importsSha256": "f318fb2d4c1d1763fbd91f58f37b6be9ec1a7962f810319b6d4ed325fbe7ad7a",
+      "importsSha256": "997c3b0ce0bb2ba104f0ddaebe32e38e5c2c8e9429c0118d7adfe2dee4a1f55c",
       "imports": 198,
-      "exeSha256": "5750c61fee651604c31316052b88a0ae52c172b7413e87a9dcb030111a745526",
-      "packageSha256": "bd74d7c915287ceaa8b31ade0051d875bc6c1268b309316c90f53b1c6ab6e91f",
+      "exeSha256": "33ee74cd990047f8650e500e0a4f3614b1c98c2feeac79b841336057b2413af5",
+      "packageSha256": "32534e2912bd6033d4f9c47d7efdf9282fc14e6da3202d9f1c734112c7a38243",
       "activation": {
         "system": "10.0.26300.0",
         "deployment": "unpacked-appx-developer-registration",
@@ -936,6 +951,7 @@
       "runtime": {
         "rid": "win-x86",
         "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
         "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
         "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
       },
@@ -952,10 +968,10 @@
       "machine": "0x14c",
       "subsystem": "10.0",
       "dllCharacteristics": "0x9140",
-      "importsSha256": "f318fb2d4c1d1763fbd91f58f37b6be9ec1a7962f810319b6d4ed325fbe7ad7a",
+      "importsSha256": "997c3b0ce0bb2ba104f0ddaebe32e38e5c2c8e9429c0118d7adfe2dee4a1f55c",
       "imports": 198,
-      "exeSha256": "dab827cf213515ec4432e04080b060894dd67e6dfb44cf734ffe060d654a5132",
-      "packageSha256": "ac81eac1df40ba0e436af4c7fdef7f6be6293abe76a53ea119fe2e49d6579967",
+      "exeSha256": "47df7951a0638163a1ea49ae423e560ef433be98fc5fab270cf91852ad051cdd",
+      "packageSha256": "176297192b3105444c1370d4d7489c24fef9315918baff04602fb6d22903ce75",
       "activation": null
     }
   ]

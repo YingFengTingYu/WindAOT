@@ -1,0 +1,9 @@
+<Directives>
+  <Application>
+    <Assembly Name="Contracts">
+      <Type Name="Contracts.ViaDirective">
+        <Method Name="Read" />
+      </Type>
+    </Assembly>
+  </Application>
+</Directives>

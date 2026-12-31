@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <Platforms>x86;x64;arm64</Platforms>
+    <UseUwp>true</UseUwp>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <EnableXamlCompilerTargetsForUwpApps>false</EnableXamlCompilerTargetsForUwpApps>
+    <PublishAot>true</PublishAot>
+    <Nullable>enable</Nullable>
+    <DisableRuntimeMarshalling>true</DisableRuntimeMarshalling>
+    <DefaultLanguage>en-US</DefaultLanguage>
+  </PropertyGroup>
+  <ItemGroup>
+    <RdXmlFile Include="rd.xml" />
+    <TrimmerRootDescriptor Include="roots.xml" />
+    <RuntimeHostConfigurationOption Include="Contracts.UseProjection" Value="true" />
+    <RuntimeHostConfigurationOption Include="Contracts.Label" Value="private-option" />
+  </ItemGroup>
+  <Target Name="CheckPublishSemantics" BeforeTargets="CoreCompile">
+    <Error Condition="'$(PublishAot)' != 'true'" Text="The project requires PublishAot." />
+  </Target>
+</Project>

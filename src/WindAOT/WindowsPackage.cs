@@ -16,7 +16,8 @@ internal sealed class WindowsPackage
     private readonly Guid? product;
     internal WindowsBindings Bindings { get; }
     private const string Microsoft = "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US";
-    private const string Entry = "WindAOT.App";
+    internal UwpInput? Source { get; }
+    private string Entry => Source?.Entry ?? "WindAOT.App";
     private (string Name, string Minimum) Crt => target.Model switch
     {
         "uwp" => ("Microsoft.VCLibs.140.00", "14.0.33519.0"),
@@ -47,9 +48,10 @@ internal sealed class WindowsPackage
     }
 
     internal WindowsPackage(WindowsTarget deployment, string input, string? identity, string? subject,
-        string? packageVersion, string? productId, string? winmd)
+        string? packageVersion, string? productId, string? winmd, UwpInput? source = null)
     {
         target = deployment;
+        Source = source;
         Bindings = new WindowsBindings(winmd);
         name = identity ?? ("WindAOT." + Project.ApplicationName(input).Replace('_', '-'));
         publisher = subject ?? "CN=WindAOT Development";
@@ -60,7 +62,8 @@ internal sealed class WindowsPackage
             publisher.Any(char.IsControl))
             throw new ArgumentException("Use --windows-publisher with the signing certificate subject, e.g. CN=Example.");
         if (!Version.TryParse(version, out var v) || v.ToString() != version ||
-            v is { Major: < 1 or > 65535 } or { Minor: > 65535 } or { Build: > 65535 } or { Revision: < 0 or > 65535 })
+            (v.Major == 0 && source == null) ||
+            v is { Major: > 65535 } or { Minor: > 65535 } or { Build: > 65535 } or { Revision: < 0 or > 65535 })
             throw new ArgumentException("Use a four-part --windows-version with 16-bit fields and nonzero major version.");
         if (target.Device != null || target.DeviceFamily == "Windows.Universal")
         {
@@ -91,6 +94,7 @@ internal sealed class WindowsPackage
         }
         else json.WriteString("runtimeType", "Modern Native");
         Bindings.Describe(json);
+        Source?.Describe(json);
         json.WriteEndObject();
     }
 
@@ -106,6 +110,7 @@ internal sealed class WindowsPackage
 
     private XElement Appx(string app, string arch)
     {
+        if (Source != null) return ProjectManifest(Source, app, arch);
         bool uwp = target.Model == "uwp", phone = target.Model == "phone81";
         XNamespace m = uwp ? "http://schemas.microsoft.com/appx/manifest/foundation/windows10"
                            : "http://schemas.microsoft.com/appx/2010/manifest";
@@ -140,6 +145,45 @@ internal sealed class WindowsPackage
             new XElement(m + "Resources", new XElement(m + "Resource", new XAttribute("Language", "en-US"))),
             new XElement(m + "Applications", new XElement(m + "Application", new XAttribute("Id", "App"),
                 new XAttribute("Executable", app + ".exe"), new XAttribute("EntryPoint", Entry), elements)));
+    }
+
+    private XElement ProjectManifest(UwpInput source, string app, string arch)
+    {
+        var m = UwpInput.Schema;
+        var mp = UwpInput.Phone;
+        var manifest = new XElement(source.Manifest);
+        var identity = manifest.Element(m + "Identity")!;
+        identity.SetAttributeValue("Name", name);
+        identity.SetAttributeValue("Publisher", publisher);
+        identity.SetAttributeValue("Version", version);
+        identity.SetAttributeValue("ProcessorArchitecture", arch);
+        var oldPhone = manifest.Element(mp + "PhoneIdentity");
+        if (product.HasValue)
+        {
+            if (oldPhone != null) oldPhone.SetAttributeValue("PhoneProductId", product.Value);
+            else
+            {
+                manifest.SetAttributeValue(XNamespace.Xmlns + "mp", mp.NamespaceName);
+                manifest.SetAttributeValue("IgnorableNamespaces", ((string?)manifest.Attribute("IgnorableNamespaces") + " mp").Trim());
+                identity.AddAfterSelf(new XElement(mp + "PhoneIdentity", new XAttribute("PhoneProductId", product.Value),
+                    new XAttribute("PhonePublisherId", Guid.Empty)));
+            }
+        }
+        else oldPhone?.Remove();
+        var dependencies = manifest.Element(m + "Dependencies")!;
+        var family = dependencies.Element(m + "TargetDeviceFamily")!;
+        family.SetAttributeValue("Name", target.DeviceFamily);
+        family.SetAttributeValue("MinVersion", ManifestMinimum);
+        family.SetAttributeValue("MaxVersionTested", target.Sdk);
+        var previous = dependencies.Elements(m + "PackageDependency").Where(p => (string?)p.Attribute("Name") == Crt.Name).ToArray();
+        if (previous.Any(p => (string?)p.Attribute("Publisher") != Microsoft ||
+            !Version.TryParse((string?)p.Attribute("MinVersion"), out var v) || v > Version.Parse(Crt.Minimum)))
+            throw new NotSupportedException("The project's VCLibs requirement conflicts with the selected UWP CRT.");
+        previous.Remove();
+        family.AddAfterSelf(new XElement(m + "PackageDependency", new XAttribute("Name", Crt.Name),
+            new XAttribute("MinVersion", Crt.Minimum), new XAttribute("Publisher", Microsoft)));
+        manifest.Element(m + "Applications")!.Element(m + "Application")!.SetAttributeValue("Executable", app + ".exe");
+        return manifest;
     }
 
     private XElement Xap(string app)

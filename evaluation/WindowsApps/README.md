@@ -17,6 +17,37 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 Windows RT 8/8.1 对应 Store ARM32。Phone 8.1 使用独立的 PhoneIdentity、6.3.1 先决条件和 Phone VCLibs。Phone 8.0 使用原生 Direct3D、WMAppManifest.xml 和系统 CRT，范围不含 Silverlight、XNA 或手机 CLR。AppX 用 SDK 的 MakeAppx 打包，XAP 用微软原生 VC 项目使用的清单验证与 XapPackager 任务。包内不需要托管运行库。
 
+## 从现代 .NET UWP 项目到 AppX
+
+使用可信项目和独立的工作副本。导出会运行项目的 MSBuild 目标、还原包并执行源生成器。WindAOT 将标准中间输出和发布位置指向临时目录，项目自定义目标仍可以写入它们指定的目录。
+
+```powershell
+$tool = (Resolve-Path path/to/windaot.dll).Path
+$dest = Join-Path $env:TEMP ('WindUwp-' + [guid]::NewGuid().ToString('N'))
+dotnet $tool $project --windows-model uwp --target x64 -o "$dest\app"
+python -B "$dest\app\windows\build.py" --jobs 4 --diagnostics
+$package = (Get-ChildItem "$dest\app\build-x64" -Filter *.appx).FullName
+pwsh -NoProfile -File evaluation/WindowsApps/Activate.ps1 -View -Capture `
+  -Appx $package -Out "$dest\window"
+```
+
+`$project` 为原始的 `.csproj`。支持单个 `net10.0-windows` 或 `net11.0-windows` UWP 可执行项目，默认 Release。保留面向 Windows 的引用、CsWinRT、项目的 `PublishAot` 设置及生成的 XBF、PRI、图标和包内容。标准 `UseUwp` 和 XAML 工程使用带 UWP 构建工具的 Visual Studio MSBuild。可用 `--uwp-msbuild <MSBuild.exe>` 指定实例。若自定义项目自行生成清单且不依赖 VS 专用任务，可用 `--uwp-msbuild dotnet`。
+
+- `--uwp-configuration` 选择构建配置。`--windows-sdk` 和 `--min-os` 不得低于项目要求。未指定时，SDK 使用所选架构的本机 SDK，最低版本取项目平台要求与清单下限的较大者。保留单一原始设备族，多个设备族可用 `--windows-family` 选择。现代微软项目需要该 RID 的 .NET SDK 发布资产。普通 DLL 的 ARM32 成功记录不能证明现代项目提供了 `win-arm`。
+- `--uwp-manifest`、`--uwp-assets` 和 `--uwp-resources` 分别指定清单、Assets 目录和 .resw 目录或列表。可传相对于项目的路径，或用单引号传入 `'@PropertyName'` 读取构建完成后的 MSBuild 属性。列表每行是相对于列表所在文件夹的 .resw 文件路径。已有 resources.pri 时不能再次提供 .resw。仅接受一个 AppContainer 应用，不打包未经审查的附加原生 DLL 或卫星程序集。
+- 转换使用项目自身的托管编译、ILLink 与 CsWinRT 生成代码。通过临时 MSBuild 目标接管 NativeCompile，保留依赖注解。中间步骤仅为 `RdXmlFile` 指明的程序集保留输入，最终由 ILDiet 和转换器按成员处理 [rd.xml](../DirectiveRoots/rd.xml)、支持的链接描述文件和反射契约。项目自定义的 AppContext 选项在模块初始化前写入。使用可移植线程池、禁用动态代码和独立托管 TLS。原生输出始终绑定目标架构对应的锁定 .NET 11 BCL。
+- 原项目负责调用 `CoreApplication.Run` 或 `Application.Start`，并拥有窗口和图形表面。不要另传 `--direct3d`。窗口测试检查前台窗口所属进程、包身份和激活时间，再关闭并移除测试包。只在已有测试机开发者注册环境中使用，不会为测试安装证书。原应用已注册时改用独立测试身份。请留意预编译 PRI 和其他依赖中已有的身份引用。
+
+以下脚本复现标准工程、AppContainer 文件与 COM 测试。运行测试前关闭使用同一测试身份的应用。
+
+```powershell
+python -B evaluation/WindowsApps/test_imports.py
+./evaluation/WindowsApps/Test-Project.ps1 -Tool $tool -Out "$dest\contracts" -Arch x64
+./evaluation/WindowsApps/Test-Uwp.ps1 -Tool $tool -Out "$dest\probes" -Arch x86
+```
+
+用 `modern.py --template <本机 .vstemplate> --output <新目录> --name ModernCore` 实例化 Visual Studio 的 Windows UAP .NET BlankCoreApplication 或 BlankXamlApplication。默认只替换模板参数。可选的 `--framework net11.0` 会在生成记录中注明 TFM 调整。仓库不分发微软模板。
+
 ## 从 DLL 到 UWP
 
 在受信任的 Windows 工作区中准备 .NET 11、Python 3.11 以上、CMake、Ninja、相应 MSVC Store CRT、同架构的 VCLibs AppX 及 [Windows SDK](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/downloads-archive)。下例使用已有的 [锁定运行时集合](../../tools/Bcl/README.md)。输出位置需要事先不存在。

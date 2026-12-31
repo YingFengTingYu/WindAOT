@@ -71,6 +71,7 @@ internal static class Project
         if (options.WindowsApp is { } windows)
         {
             windows.Write(folder, app, options.Target);
+            windows.Source?.AddFiles(files);
             files.Add(Path.Combine(local, "templates", "windows"), "windows");
         }
         if (content.Any(s => string.Equals(s, app + (options.Platform == "windows" ? ".exe" : ""), StringComparison.OrdinalIgnoreCase)))

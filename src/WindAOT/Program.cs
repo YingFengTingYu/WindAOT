@@ -42,6 +42,18 @@ internal static class Program
                 throw new IOException("Do not place project output inside a content directory.");
         }
 
+        if (options.Uwp is { } uwp)
+        {
+            string scratch = Directory.CreateTempSubdirectory("WindAOT-Uwp-").FullName;
+            try
+            {
+                var source = uwp.Publish(scratch, options.Target, options.Verbose);
+                options.BindUwp(source);
+                var inputs = Inputs.Resolve(options);
+                return Compile(options, inputs);
+            }
+            finally { Staging.Clean(scratch); }
+        }
         return options.Android is { } android ? android.Export(options, Compile) : Compile(options, Inputs.Resolve(options));
     }
 
@@ -89,7 +101,8 @@ internal static class Program
                 UnmanagedEntryPointAssemblies = options.Sdk?.Exports ?? [],
                 RuntimeProperties = options.RuntimeProperties,
                 JavaMarshalEnabled = options.Sdk != null,
-                RootAssemblies = options.Sdk?.RootAssemblies ?? [],
+                RootAssemblies = options.Sdk?.RootAssemblies ?? options.WindowsApp?.Source?.RootAssemblies ?? [],
+                LinkXmlFiles = options.WindowsApp?.Source?.Descriptors ?? [],
                 UseFrameworkHttp = options.FrameworkHttp,
                 ShowILDietOutputPath = false,
                 ILDietTokenMap = tokenMap,

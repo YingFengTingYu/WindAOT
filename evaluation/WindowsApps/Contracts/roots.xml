@@ -1,0 +1,7 @@
+<linker>
+  <assembly fullname="Contracts">
+    <type fullname="Contracts.ViaDescriptor">
+      <method name="Read" />
+    </type>
+  </assembly>
+</linker>

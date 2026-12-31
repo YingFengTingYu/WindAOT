@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 import zipfile
 
@@ -44,7 +45,7 @@ def image_record(folder, stock):
         pack = project['runtimePack']
         detail = dict(minimum=target['minOS'], device=target['device'], family=target['deviceFamily'],
                       frontend=source['frontend'],
-                      runtime={k: pack[k] for k in ('rid', 'origin', 'manifestSha256', 'coreLibSha256')},
+                      runtime={k: pack[k] for k in ('rid', 'origin', 'version', 'manifestSha256', 'coreLibSha256')},
                       inputSha256=project['assemblies'][0]['Sha256'], winmd=source['winmd'],
                       bindingsSha256=fingerprint(project['windowsPackage'].get('bindings', [])),
                       importLibrariesSha256=fingerprint(source['image']['libraries']),
@@ -54,9 +55,37 @@ def image_record(folder, stock):
         if 'apiListSha256' in source['image']:
             detail['apiList'] = source['image']['apiList']
             detail['apiListSha256'] = source['image']['apiListSha256']
+        managed = project['windowsPackage'].get('project')
+        if managed:
+            require(managed['rid'] == pack['rid'] and model == 'uwp', 'Unexpected project target')
+            detail['project'] = {k: v for k, v in managed.items() if k not in ('payload', 'resources')}
+            detail['project'].update(payloadFiles=len(managed['payload']),
+                                     payloadSha256=fingerprint(managed['payload']),
+                                     reswFiles=len(managed.get('resources', {})),
+                                     reswSha256=fingerprint(managed.get('resources', {})))
+            detail['linkedImportsSha256'] = fingerprint(source['linkedImports'])
+            detail['assemblies'] = len(project['assemblies'])
     require(digest(exe) == exe_hash and digest(package) == package_hash, f'Changed artifact in {folder}')
     with zipfile.ZipFile(package) as archive:
         require(archive.read(exe.name) == exe.read_bytes(), 'Wrong packaged executable')
+        if not stock and managed:
+            names = {unquote(n).replace('\\', '/'): n for n in archive.namelist()}
+            require(len({n.casefold() for n in names}) == len(archive.namelist()), 'Duplicate AppX entries')
+            require([n for n in names if n.lower().endswith(('.dll', '.sys', '.ocx', '.winmd', '.exe'))] == [exe.name],
+                    'Unexpected binary in native UWP package')
+            for relative, expected in managed['payload'].items():
+                require(hashlib.sha256(archive.read(names[relative])).hexdigest() == expected,
+                        f'Mismatched package payload: {relative}')
+            for relative, expected in managed.get('resources', {}).items():
+                require(digest(folder / 'uwp-resources' / relative) == expected, 'Changed .resw input')
+            if 'resources.pri' in names:
+                detail['project']['priSha256'] = hashlib.sha256(archive.read(names['resources.pri'])).hexdigest()
+            if managed.get('resources') or managed['xaml']:
+                require('priSha256' in detail['project'], 'Missing package index')
+            if managed['xaml']:
+                pages = sorted(n for n in names if n.lower().endswith('.xbf'))
+                require(pages, 'Missing XAML binaries')
+                detail['project']['xbf'] = pages
         manifest = archive.read('WMAppManifest.xml' if model == 'phone80' else 'AppxManifest.xml')
         xml = ET.fromstring(manifest)
         if model == 'phone80':
@@ -64,13 +93,25 @@ def image_record(folder, stock):
                     xml.find('App/Tasks/DefaultTask').get('ImagePath') == exe.name, 'Wrong native XAP')
         else:
             cpu = 'arm' if arch == 'arm32' else arch
+            if not stock and managed:
+                require(xml.find('{*}Applications/{*}Application').get('EntryPoint') ==
+                        project['windowsPackage']['entryPoint'], 'Wrong project activation entry')
+                detail['project']['manifestInPackageSha256'] = hashlib.sha256(manifest).hexdigest()
+                detail['project']['capabilities'] = sorted(c.get('Name') for c in xml.findall('{*}Capabilities/*'))
+                detail['project']['packageBytes'] = package.stat().st_size
             require(xml.find('{*}Identity').get('ProcessorArchitecture') == cpu and
                     xml.find('{*}Applications/{*}Application').get('Executable') == exe.name, 'Wrong AppX')
         detail['manifestSha256'] = hashlib.sha256(manifest).hexdigest()
     subsystem = {'8.0': '6.2', '8.1': '6.3'}.get(sdk, '10.0')
-    image = read_pe(exe, arch, subsystem, model != 'phone80', record_ordinals=stock)
+    ordinals = {} if stock else source['image'].get('ordinalNames', {})
+    image = read_pe(exe, arch, subsystem, model != 'phone80', record_ordinals=stock or bool(ordinals))
     if not stock:
         require(source['image']['imports'] == image['imports'], 'Changed import audit')
+        require({(dll, name) for dll, names in ordinals.items() for name in names} ==
+                {(dll, name) for dll, names in image['imports'].items() for name in names if name.startswith('#')},
+                'Missing ordinal audit')
+        if ordinals:
+            detail['ordinalNames'] = ordinals
     return dict(model=model, arch=arch, sdk=sdk, toolset=source['toolset'], compiler=source['compiler'],
                 **detail, machine=image['machine'], subsystem=subsystem, dllCharacteristics=image['dllCharacteristics'],
                 importsSha256=fingerprint(image['imports']), imports=sum(map(len, image['imports'].values())),
@@ -83,22 +124,39 @@ def summarize(folders, exports, activations):
         run = load(directory / 'activation.json')
         require(run['activated'] and run['passed'] and run['package'] == run['processIdentity'], 'Activation failed')
         require(run['appxSha256'].lower() not in runs, 'Duplicate activation evidence')
-        runs[run['appxSha256'].lower()] = run
+        runs[run['appxSha256'].lower()] = run, directory
     report = {}
     for group, paths in (('stock', folders), ('windaot', exports)):
         rows = report[group] = []
         for folder in paths:
             row = image_record(folder, group == 'stock')
-            event = runs.pop(row['packageSha256'], None)
-            if event:
+            record = runs.pop(row['packageSha256'], None)
+            if record:
+                event, directory = record
                 require(event['stock'] == (group == 'stock') and event['architecture'] == row['arch'] and
                         event['exeSha256'].lower() == row['exeSha256'], 'Mismatched activation evidence')
                 run = row['activation'] = {k: event[k] for k in ('system', 'deployment', 'package', 'framework')}
-                if event['stock']:
+                if event.get('view'):
+                    require(event['window']['class'] == 'Windows.UI.Core.CoreWindow' and event['visibleForMs'] >= 4000
+                            and event.get('closePosted') and event.get('packageRemoved'), 'Incomplete window lifecycle')
+                    run.update(window={k: v for k, v in event['window'].items() if k != 'hwnd'})
+                    for key in ('visibleForMs', 'closeTarget', 'beforeRemoval', 'exitCode', 'cleanExit',
+                                'exitedOnRemoval', 'packageRemoved', 'capture', 'captureAfter', 'receipt'):
+                        if key in event:
+                            run[key] = event[key]
+                    frames = [run[k] for k in ('capture', 'captureAfter') if k in run]
+                    frames.extend((run.get('receipt') or {}).get('frames', []))
+                    for frame in frames:
+                        path = directory / frame['file']
+                        require(path.resolve().parent == directory.resolve() and path.is_file(), 'Missing window capture')
+                        frame['pngSha256'] = digest(path)
+                elif event['stock']:
                     run['aliveAfterMs'] = event['aliveAfterMs']
                 else:
                     require(event['mainResult'] == '0', 'Managed entry failed')
                     run.update(mainResult=0, stdout=event.get('stdout', []))
+                    if not run['stdout'] and (directory / 'windaot-stdout.txt').exists():
+                        run['stdout'] = (directory / 'windaot-stdout.txt').read_text(encoding='utf8').splitlines()
             rows.append(row)
         rows.sort(key=lambda r: (r['model'], r['sdk'], r['arch'], r.get('family') or ''))
     require(not runs, 'Activation evidence has no matching package')

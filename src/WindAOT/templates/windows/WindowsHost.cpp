@@ -91,8 +91,10 @@ void run_main(std::wstring activation)
 {
     // Only the CoreApplication dispatcher owns an application STA. A worker
     // may initialize the MTA, but cannot initialize a desktop STA in this API family.
+#ifndef WIND_MANAGED_VIEW
     bool worker = !windaot_windows_sta();
     if (worker && FAILED(RoInitialize(RO_INIT_MULTITHREADED))) std::_Exit(1);
+#endif
 #ifdef DN2CPP_LEGACY_WINDOWS
     (void)locate_package();
 #endif
@@ -118,12 +120,14 @@ void run_main(std::wstring activation)
     }
 #endif
     exitCode.store(code, std::memory_order_release);
+#ifndef WIND_MANAGED_VIEW
     ComPtr<ICoreApplicationExit> shutdown;
     if (FAILED(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Core.CoreApplication").Get(),
                                       IID_PPV_ARGS(&shutdown))) || FAILED(shutdown->Exit()))
         std::_Exit(code);
     shutdown.Reset();
     if (worker) RoUninitialize();
+#endif
 }
 
 class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
@@ -200,6 +204,13 @@ public:
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 {
+#ifdef WIND_MANAGED_VIEW
+    // A .NET UWP project owns CoreApplication.Run / Application.Start and
+    // receives the activation through its own view or XAML application.
+    WIND_TRY(RoInitialize(RO_INIT_MULTITHREADED));
+    run_main(std::wstring());
+    std::_Exit(exitCode.load(std::memory_order_acquire));
+#else
     WIND_TRY(RoInitialize(RO_INIT_MULTITHREADED));
     ComPtr<ICoreApplication> app;
     WIND_TRY(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Core.CoreApplication").Get(),
@@ -210,4 +221,5 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     // Runtime workers live for the process lifetime. Avoid static teardown
     // racing them, just as on the desktop console path.
     std::_Exit(FAILED(hr) ? static_cast<int>(hr) : exitCode.load(std::memory_order_acquire));
+#endif
 }

@@ -27,6 +27,22 @@ public sealed class WindView
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint key, uint mode);
+    [DllImport("user32.dll")] static extern uint SendInput(uint count, Input[] records, int size);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Input { public uint type; public Payload data; }
+    [StructLayout(LayoutKind.Explicit)]
+    struct Payload
+    {
+        [FieldOffset(0)] public Keyboard keyboard;
+        [FieldOffset(0)] public Mouse mouse;
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Keyboard { public ushort key, scan; public uint flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Mouse { public int x, y; public uint buttons, flags, time; public IntPtr extra; }
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     static readonly IntPtr PerMonitorV2 = new IntPtr(-4);
@@ -135,8 +151,63 @@ public sealed class WindView
         return FrameHosted ? Frame : Core;
     }
 
-    public object Capture(bool after)
+    void AssertForeground()
     {
+        AssertVisible();
+        IntPtr active = GetForegroundWindow();
+        if (active == IntPtr.Zero || (active != Hwnd && active != GetAncestor(Hwnd, GA_ROOT)))
+            throw new InvalidOperationException("The test package is not in the foreground.");
+    }
+
+    // A synchronous pair is sufficient for edge-triggered commands. Games
+    // which poll a key once per frame also need a bounded hold. Never activate
+    // a background window or continue the test if the user switches away.
+    public void PressKey(int key, int milliseconds)
+    {
+        if (key < 8 || key > 254 || milliseconds < 0 || milliseconds > 5000)
+            throw new ArgumentOutOfRangeException();
+        foreach (int k in new int[] { 0x10, 0x11, 0x12, 0x5b, 0x5c, key })
+            if (GetAsyncKeyState(k) < 0) throw new InvalidOperationException("Keyboard in use.");
+        uint scan = MapVirtualKeyW((uint)key, 4);
+        var input = new Input[2];
+        for (int i = 0; i != 2; ++i)
+        {
+            input[i].type = 1;
+            input[i].data.keyboard.key = (ushort)key;
+            input[i].data.keyboard.scan = (ushort)(scan & 255);
+            input[i].data.keyboard.flags = (scan > 255 ? 1u : 0u) | ((uint)i << 1);
+        }
+        int size = Marshal.SizeOf(typeof(Input));
+        AssertForeground();
+        uint sent = SendInput(milliseconds == 0 ? 2u : 1u, input, size);
+        if (sent == 0) throw new InvalidOperationException("Key input was rejected.");
+        if (sent == 1)
+        {
+            try
+            {
+                for (int left = milliseconds; left > 0; left -= 40)
+                {
+                    System.Threading.Thread.Sleep(Math.Min(40, left));
+                    AssertForeground();
+                }
+            }
+            finally
+            {
+                if (SendInput(1, new Input[] { input[1] }, size) != 1)
+                    throw new InvalidOperationException("Key release was rejected.");
+            }
+        }
+        AssertForeground();
+    }
+
+    public object Capture(bool after) { return CaptureFrame(after ? "view-after" : "view"); }
+
+    public object CaptureFrame(string name)
+    {
+        if (String.IsNullOrEmpty(name) || name.Length > 64 ||
+            !System.Text.RegularExpressions.Regex.IsMatch(name, @"\A[A-Za-z0-9_-]+\z"))
+            throw new ArgumentException("Invalid frame identifier.");
+        string file = name + ".png";
         // PrintWindow is synchronous. Keep a hung UI from blocking package cleanup.
         AssertVisible();
         int width = Width, height = Height;
@@ -169,7 +240,6 @@ public sealed class WindView
                 Buffer.BlockCopy(pixels, 0, bytes, 0, bytes.Length);
                 string hash;
                 using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
-                string file = after ? "view-after.png" : "view.png";
                 bmp.Save(Path.Combine(Out, file), ImageFormat.Png);
                 return new { file, width, height, colors = colors.Count, bgrxSha256 = hash };
             }
