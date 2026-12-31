@@ -119,6 +119,35 @@
         "Reflection/Reflection": 100,
         "StackTraceMetadata/StackTraceMetadata": 100,
         "UnitTests/UnitTests": 100
+      },
+      "also_executed": [
+        {
+          "simulator": "iOS 17.0 (21A328)",
+          "device": "iPhone 15",
+          "executed": 6,
+          "same_images": true,
+          "matching_modes": [
+            "native",
+            "native-gc-stw",
+            "native-gc-incremental"
+          ],
+          "exit_by_project": {
+            "AttributeTrimming/AttributeTrimming": 100,
+            "DynamicGenerics/DynamicGenerics": 100,
+            "Preinitialization/Preinitialization": 134,
+            "Reflection/Reflection": 100,
+            "StackTraceMetadata/StackTraceMetadata": 100,
+            "UnitTests/UnitTests": 100
+          }
+        }
+      ],
+      "image_sha256": {
+        "AttributeTrimming/AttributeTrimming": "60315a43369ee10fcbf0c28ecc0bbffca0fb7fa39665e0ad32e958c288309a81",
+        "DynamicGenerics/DynamicGenerics": "0f845d4567d7c62f7b59cbbeb61f2d17a6c09d38e017aa5c4384ce74ed59dcc2",
+        "Preinitialization/Preinitialization": "facda8e63543b260314553fe7326151db778ec977ac9dac48aa72a2e07212f93",
+        "Reflection/Reflection": "f4ff5f98a4ab6edfad8913b5f06dadb54c082c01e4b5692f33601cdd0c958a4e",
+        "StackTraceMetadata/StackTraceMetadata": "408e4795f7085d4111ce50790195185f90bcd2cfa2a85ead6bb51b4a57497137",
+        "UnitTests/UnitTests": "95bde1c06c61e47784444c305a9e744a34e464a0b960344e9f12b1af3073fe2e"
       }
     },
     {

@@ -59,7 +59,7 @@ python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
 | macOS ARM64，WindAOT portable BCL | 12/12 | 12 | 10/12 |
 | macOS ARM64，官方 .NET 11.0.1 NativeAOT 对照 | 12/12 | 12 | 12/12 |
 | macOS x64 | 13/13，另含 `HardwareIntrinsics/X64Baseline` | 0 | 待测 |
-| iOS ARM64 模拟器 | 6/6 | 6 | 5/6 |
+| iOS ARM64 模拟器，17.0 和 27.2 | 6/6 | 每版 6 | 每版 5/6 |
 | iOS x64 模拟器 | 6/6 | 0 | 待测 |
 | iOS ARM64 设备 | 6/6 | 0 | 待测 |
 
@@ -67,6 +67,8 @@ python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
 
 - `Exceptions` 在多核环境要求 `GCSettings.IsServerGC`，WindAOT 当前 GC 不提供 Server GC，该项返回 42。另设 `DOTNET_PROCESSOR_COUNT=1` 单独重跑，未改动的程序在三种模式下均返回 100。
 - `Preinitialization` 在两个 ARM64 目标都未通过。程序最后一组 BCL 检查通过反射寻找 NativeAOT CoreLib 私有类型 `ComWrappers+VtableImplementations`。本次使用的 CoreCLR 系 BCL 不包含它。macOS 记录为信号 6，模拟器进程记录为 134。未增加伪造类型或绕过断言。
+
+旧系统复核使用 iPhone 15 模拟器和 Apple 的 iOS 17.0 (21A328) 运行时。先核对六个 ARM64 模拟器镜像与 27.2 记录中的 SHA-256，再用 `xcrun simctl spawn "$UDID" "$image"` 逐个执行。设置 `SIMCTL_CHILD_DOTNET_PROCESSOR_COUNT=2`，将 `SIMCTL_CHILD_DN2CPP_GC_INCREMENTAL` 依次留空未设置、设为 0 和 1，18 个进程的退出码全部与 27.2 一致。此处测的是原生进程入口，UIKit 安装启动另测。
 
 以下示例复现一项。`archive` 是上述提交的 GitHub 源码 tar.gz。运行官方对照前，需要在本机 NuGet 缓存准备匹配的 NativeAOT 包。详细命令和返回值由每次输出的 `report.json` 保存。使用新的输出目录。
 
