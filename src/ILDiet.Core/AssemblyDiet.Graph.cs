@@ -782,7 +782,7 @@ internal sealed partial class AssemblyDiet
                     if (dep.Op == Code.Ldtoken)
                     {
                         NoteNamedTypeContracts(type);
-                        if (!PreservationReader.IsFrameworkAssemblyName(method.Module.Assembly.Name.Name))
+                        if (!IsFrameworkModule(method.Module))
                             QueueDemand(type, Demand.UserTypeToken);
                     }
                     break;

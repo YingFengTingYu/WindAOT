@@ -6055,7 +6055,7 @@ internal sealed partial class Compilation
                 ca.Parent.Kind == HandleKind.AssemblyDefinition && _assemblyAttributeFilters.Count != 0);
         if (ctor is null
             || filter == AttributeRows.EnumFlags && ctor.DeclaringClass.Module.AssemblyName != "System.Private.CoreLib"
-            || (IsFrameworkAssemblyName(ctor.DeclaringClass.Module.AssemblyName)
+            || (!IsUserModule(ctor.DeclaringClass.Module)
                 && !fieldNullability && !scopedFrameworkRow && !IsUserTypeofNamedFrameworkType(ctor.DeclaringClass.FullName))
             || filter == AttributeRows.ReachedConstructors && !Reachable.Contains(ctor)
             || (filter == AttributeRows.Bound || filter == AttributeRows.FieldNullabilityOrBound && !fieldNullability)
@@ -6126,7 +6126,7 @@ internal sealed partial class Compilation
                 // a user type token or the field nullability reader.
                 var tref = reader.GetTypeReference((TypeReferenceHandle)mr.Parent);
                 if (!fieldNullability && !scopedFrameworkRow && tref.ResolutionScope.Kind == HandleKind.AssemblyReference
-                    && IsFrameworkAssemblyName(reader.GetString(
+                    && IsFrameworkAttributeScope(reader.GetString(
                         reader.GetAssemblyReference((AssemblyReferenceHandle)tref.ResolutionScope).Name))
                     // The name-set probe is behind the emptiness test so the common
                     // framework row (empty set) still skips without composing a name.

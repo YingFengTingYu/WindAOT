@@ -17,7 +17,7 @@ internal sealed partial class AssemblyDiet
     private void MarkDynamicDependencies(IMemberDefinition source)
     {
         if (source is not (MethodDefinition or FieldDefinition) || !source.HasCustomAttributes
-            || PreservationReader.IsFrameworkAssemblyName(source.DeclaringType.Module.Assembly.Name.Name)
+            || IsFrameworkModule(source.DeclaringType.Module)
             || !_dynamicDependencySources.Add(source)
             || !_byModule.TryGetValue(source.DeclaringType.Module, out var assembly))
             return;

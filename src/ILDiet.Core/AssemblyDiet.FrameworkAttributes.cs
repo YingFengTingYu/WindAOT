@@ -18,7 +18,7 @@ internal sealed partial class AssemblyDiet
     private bool DeferFrameworkAttribute(CustomAttribute attribute, ICustomAttributeProvider provider)
     {
         if (Resolve(attribute.AttributeType) is not { } type || IsStripped(type)
-            || !PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name)
+            || !IsFrameworkModule(type.Module)
             || IsFrameworkAttributeNamed(type)) return false;
         if (!_deferredFrameworkAttributeRows.Add(attribute)) return true;
         Spend();
@@ -60,7 +60,7 @@ internal sealed partial class AssemblyDiet
         // definition; generic parameter demands are replayed over original bindings.
         if (reference is TypeSpecification && reference is not GenericInstanceType) return;
         if (Resolve(reference) is not { } type) return;
-        if (!PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name))
+        if (!IsFrameworkModule(type.Module))
         {
             if (!type.HasGenericParameters || reference is GenericInstanceType)
                 _converterLookups.NoteTypeToken(type);

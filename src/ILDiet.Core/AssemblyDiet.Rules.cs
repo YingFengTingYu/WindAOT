@@ -528,7 +528,7 @@ internal sealed partial class AssemblyDiet
     }
 
     private bool ArrayInitializerEligible(TypeDefinition type) => type.IsValueType && !type.IsEnum
-        && !PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name)
+        && !IsFrameworkModule(type.Module)
         && !CopiedIntrinsicType(type);
 
     private void KeepArrayInitializer(TypeDefinition type)

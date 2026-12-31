@@ -32,7 +32,7 @@ internal sealed partial class AssemblyDiet
         if (row.Provider is not (AssemblyDefinition or ModuleDefinition))
         {
             var owner = AttributeIdentityOwner(row.Provider);
-            if (owner is null || PreservationReader.IsFrameworkAssemblyName(owner.Module.Assembly.Name.Name)) return;
+            if (owner is null || IsFrameworkModule(owner.Module)) return;
             if (!_attributeRowsByOwner.TryGetValue(owner, out var owners))
                 _attributeRowsByOwner.Add(owner, owners = new());
             owners.Add(row);
@@ -146,6 +146,15 @@ internal sealed partial class AssemblyDiet
             row.RetentionRequested = true;
             KeepSelectedAttributeMetadata(row.Attribute);
             KeepAttributeIdentityProvider(row);
+            if (carried && row.Provider is not (AssemblyDefinition or ModuleDefinition) &&
+                !row.ConstructRequested && _boundAttributeFactories.Count != 0 &&
+                Ancestors(type!).Any(_boundAttributeFactories.Contains))
+            {
+                // Executing the constructor also consumes DAM contracts on
+                // its fixed and named arguments, even across assembly edges.
+                row.ConstructRequested = true;
+                ConstructSelectedAttribute(row);
+            }
             if (carried && !constructorReached && !row.ClassIdentityObserved)
             {
                 row.ClassIdentityObserved = true;

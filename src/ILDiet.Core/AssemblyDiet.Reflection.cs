@@ -212,8 +212,8 @@ internal sealed partial class AssemblyDiet
             || reference.MetadataToken.RID == 0 || reference.Module == owner.Module
             || !_byModule.TryGetValue(reference.Module, out var caller)
             || !_byModule.TryGetValue(owner.Module, out var provider)
-            || PreservationReader.IsFrameworkAssemblyName(caller.Assembly.Name.Name)
-            || PreservationReader.IsFrameworkAssemblyName(provider.Assembly.Name.Name))
+            || IsFrameworkModule(caller.Assembly.MainModule)
+            || IsFrameworkModule(provider.Assembly.MainModule))
             return false;
         if (MethodReferenceBinding.MissingOverload(
             System.Reflection.Metadata.PEReaderExtensions.GetMetadataReader(caller.PE),

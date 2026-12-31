@@ -2216,11 +2216,13 @@ internal sealed partial class Compilation
             if (construct && api.AssemblyAttributeOwner)
                 ReachMatchingAssemblyAttributes(classes);
             else if (!api.AssemblyAttributeOwner)
-                // A RuntimeTypeHandle parameter can hide the provider even
-                // when typeof(Marker<>) bounds the requested rows exactly.
-                // Replay just those definitions on already carried providers.
+                // A runtime Type or MemberInfo can hide the provider even
+                // when a closed GetCustomAttribute<T> or typeof(Marker<>)
+                // bounds the rows. Replay those filters (including derived
+                // attributes) only on providers the program already carries.
                 foreach (var filter in classes)
-                    if (filter.Closed is null)
+                    if (filter.Closed is null || (known != null &&
+                        (filter.Closed.FullName != "System.Attribute" || IsUserModule(filter.Module))))
                         NoteBoundAttributeFilter(filter with { MetadataOnly = !construct });
         }
         if (filters is null ? construct : known is { Count: > 0 })

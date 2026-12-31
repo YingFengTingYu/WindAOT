@@ -217,6 +217,13 @@ internal sealed partial class AssemblyDiet : IDisposable
         }
     }
 
+    // Copy protection and framework membership are independent. A package
+    // using a reserved-looking prefix can still supply application metadata.
+    private bool IsFrameworkModule(ModuleDefinition module) =>
+        _request.VerifiedFramework != null && _byModule.TryGetValue(module, out var loaded)
+            ? loaded.IsTargetFramework || module.Assembly.Name.Name == "Dn2Cpp.Runtime"
+            : PreservationReader.IsFrameworkAssemblyName(module.Assembly.Name.Name);
+
     private static bool IsProtected(string name) =>
         name is "mscorlib" or "netstandard" or "GodotSharp" or "GodotSharpEditor"
             or "Dn2Cpp.Runtime" or "DnZlib" or "DnBrotli" or "DnZstd" or "DnHttp" or "DnSecurity"
@@ -456,7 +463,7 @@ internal sealed partial class AssemblyDiet : IDisposable
             bool traversedCopy = assembly.Copy && assembly.Assembly.MainModule.AssemblyReferences.Any(r => stripped.Contains(r.Name));
             if (assembly.Copy && !traversedCopy)
             {
-                if (!PreservationReader.IsFrameworkAssemblyName(assembly.Assembly.Name.Name)
+                if (!IsFrameworkModule(assembly.Assembly.MainModule)
                     || _maps?.ExportAssemblies.Contains(assembly.Assembly.Name.Name) == true)
                     foreach (var type in AllTypes(assembly.Assembly.MainModule.Types))
                     {

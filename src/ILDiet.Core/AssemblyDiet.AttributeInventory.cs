@@ -34,7 +34,7 @@ internal sealed partial class AssemblyDiet
         {
             DiscoverAttributeProvider(assembly.Assembly);
             DiscoverAttributeProvider(assembly.Assembly.MainModule);
-            if (PreservationReader.IsFrameworkAssemblyName(assembly.Assembly.Name.Name)) continue;
+            if (IsFrameworkModule(assembly.Assembly.MainModule)) continue;
             foreach (var type in AllTypes(assembly.Assembly.MainModule.Types))
             {
                 Spend();
@@ -49,7 +49,7 @@ internal sealed partial class AssemblyDiet
 
     private void ObserveAttributeModel(TypeDefinition type)
     {
-        if (PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name)) return;
+        if (IsFrameworkModule(type.Module)) return;
         if (type.HasGenericParameters) EnsureOriginalModels();
         if (_attributeModelCandidates.Add(type)) Spend();
         if (!HasModelBindings(type)) return;

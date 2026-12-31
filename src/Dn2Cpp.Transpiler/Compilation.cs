@@ -538,7 +538,7 @@ internal sealed partial class Compilation
         || module == AppModule || _unmanagedEntryPointAssemblies.Contains(module.AssemblyName);
 
     private bool SuppliesStartupRoots(Module module) => _unmanagedEntryPointAssemblies is null
-        ? !IsFrameworkAssemblyName(module.AssemblyName)
+        ? IsUserModule(module)
         : SuppliesNativeExports(module);
     // Target and backend restrictions (IEmitBackend.AdditionalBoundedMethods),
     // snapshotted at construction — merged with the core set by IsBoundedMethod.
@@ -650,6 +650,7 @@ internal sealed partial class Compilation
             options.NoManifestResources ?? Array.Empty<string>(), StringComparer.Ordinal);
         _bclResourceDirectory = options.BclResourceDirectory;
         _bclResourcePaths = options.TargetFrameworkPaths;
+        _verifiedFramework = options.VerifiedFramework is not null;
         _manifestResourceRoots = new HashSet<string>(
             options.ManifestResourceRoots ?? Array.Empty<string>(), StringComparer.Ordinal);
         _directPInvokes = new HashSet<string>(
@@ -6296,14 +6297,13 @@ internal sealed partial class Compilation
     internal static bool IsFrameworkAssemblyName(string name) =>
         PreservationReader.IsFrameworkAssemblyName(name);
 
-    /// <summary>Whether a module is user/library code rather than a framework/BCL
-    /// assembly — the complement of <see cref="IsFrameworkAssemblyName"/>. Used to
-    /// gate the custom-attribute reflection tables, which must cover a class declared
-    /// in a referenced (non-framework) library, not just the app module. Pre-existing
-    /// quirk inherited from the name test: a user library literally named
-    /// <c>System.*</c>/<c>Microsoft.*</c> reads as framework (its attributes go
-    /// unemitted) — accepted, as no real user assembly claims a BCL name.</summary>
-    internal bool IsUserModule(Module m) => !IsFrameworkAssemblyName(m.AssemblyName);
+    // Assembly prefixes cannot distinguish BCL modules from application
+    // dependencies such as SDK projections. Reuse verified membership after
+    // ILDiet rewrites. Legacy callers without a pack retain the name fallback.
+    private readonly bool _verifiedFramework;
+    internal bool IsUserModule(Module m) => _verifiedFramework
+        ? !m.IsTargetFramework && m.AssemblyName != "Dn2Cpp.Runtime"
+        : !IsFrameworkAssemblyName(m.AssemblyName);
 
     /// <summary>How far <see cref="NoteUnwalkedAttributeRows"/> has visited
     /// <see cref="Classes"/>.</summary>

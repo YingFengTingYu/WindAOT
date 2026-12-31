@@ -20,6 +20,7 @@ internal sealed partial class AssemblyDiet
 
     private readonly List<SelectedAttributeSite> _selectedAttributeSites = new();
     private readonly HashSet<(MethodDefinition Caller, int Offset)> _selectedAttributeSiteKeys = new();
+    private readonly HashSet<TypeDefinition> _boundAttributeFactories = new();
     private readonly Dictionary<CustomAttribute, SelectedAttributeRow> _selectedAttributeRows = new();
     private readonly List<SelectedAttributeRow> _selectedAttributeRowsInOrder = new();
     private bool _selectedAttributeSitesDirty, _selectingAttributeOwners;
@@ -120,7 +121,7 @@ internal sealed partial class AssemblyDiet
                         && ResolveMember(reference) is MethodDefinition method
                         && method.Module.Assembly.Name.Name == ReflectionApis.ComponentModelAssembly)
                     {
-                        if (owners.HasUnknownOwner && !PreservationReader.IsFrameworkAssemblyName(read.Caller.Module.Assembly.Name.Name))
+                        if (owners.HasUnknownOwner && !IsFrameworkModule(read.Caller.Module))
                             _converterLookups.NoteUnknownLookup(SelectTypeConverterAttribute);
                         foreach (var candidate in owners.AttributeTypes)
                             foreach (var source in SelectedAttributeSources(candidate))
@@ -154,6 +155,22 @@ internal sealed partial class AssemblyDiet
                     continue;
                 }
                 bool construct = api.Kind == ReflectionOpKind.AttributeInstances;
+                if (construct && !api.AssemblyAttributeOwner && owners.HasUnknownOwner && !open &&
+                    !ReflectionApis.ForwardsAttributeRead(read.Caller.Module.Assembly.Name.Name,
+                        read.Caller.DeclaringType.FullName, read.Caller.Name))
+                {
+                    // A typed instance read can have a runtime-only provider.
+                    // Mirror the primary's filter over carried attribute rows.
+                    // A metadata read or an unbounded Attribute[] read does
+                    // not by itself make any constructor executable.
+                    bool changed = false;
+                    foreach (var filter in classes)
+                        if (filter.FullName != "System.Attribute" || !IsFrameworkModule(filter.Module))
+                            changed |= _boundAttributeFactories.Add(filter);
+                    if (changed)
+                        foreach (var row in _selectedAttributeRowsInOrder)
+                            if (!row.ConstructRequested) QueueAttributeIdentity(row);
+                }
                 SelectTypes(owners, definition: false);
                 if (read.Inputs is not null)
                     foreach (var (input, definition) in read.Inputs)
@@ -201,7 +218,7 @@ internal sealed partial class AssemblyDiet
                     foreach (var candidate in _assemblies)
                     {
                         Spend();
-                        if (!PreservationReader.IsFrameworkAssemblyName(candidate.Assembly.Name.Name))
+                        if (!IsFrameworkModule(candidate.Assembly.MainModule))
                             SelectAttributeProvider(candidate.Assembly, classes, open: false, construct: true, matchingOnly: true);
                     }
             }
@@ -341,7 +358,7 @@ internal sealed partial class AssemblyDiet
     private bool SelectedAttributeEligible(CustomAttribute attribute, out TypeDefinition? type)
     {
         type = Resolve(attribute.AttributeType);
-        return type is not null && (!PreservationReader.IsFrameworkAssemblyName(type.Module.Assembly.Name.Name)
+        return type is not null && (!IsFrameworkModule(type.Module)
             || IsFrameworkAttributeNamed(type)
             || _selectedAttributeRows.TryGetValue(attribute, out var row) && row.ConverterLookup);
     }

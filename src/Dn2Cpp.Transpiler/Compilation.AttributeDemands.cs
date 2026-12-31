@@ -114,6 +114,10 @@ internal sealed partial class Compilation
         }
     }
 
+    private bool IsFrameworkAttributeScope(string name) => _verifiedFramework && _bclResourcePaths != null
+        ? name == "Dn2Cpp.Runtime" || _bclResourcePaths.ContainsKey(name)
+        : IsFrameworkAssemblyName(name);
+
     private readonly List<AttributeFilter> _boundAttributeFilters = new();
     private readonly HashSet<(Module, CustomAttributeHandle)> _filteredFrameworkRows = new();
 
@@ -127,7 +131,7 @@ internal sealed partial class Compilation
         MethodInfo? constructor = null;
         foreach (var filter in filters)
         {
-            if (!IsFrameworkAssemblyName(filter.Module.AssemblyName))
+            if (IsUserModule(filter.Module))
                 continue;
             if (filter.Closed is { } type)
             {
@@ -144,7 +148,7 @@ internal sealed partial class Compilation
                 // Walk definitions, including TypeSpec parents, before decoding
                 // a framework constructor. Unrelated rows need no specialization.
                 var owner = DeclaringDefinitionOf(provider, attribute.Constructor);
-                if (owner is not { } first || !IsFrameworkAssemblyName(first.Module.AssemblyName))
+                if (owner is not { } first || IsUserModule(first.Module))
                     continue;
                 while (owner is ({ } module, var handleType))
                 {
@@ -159,7 +163,7 @@ internal sealed partial class Compilation
                 continue;
             }
             constructor ??= ResolveAttributeConstructor(provider, attribute.Constructor, scopedFrameworkRow: true);
-            if (constructor is null || !IsFrameworkAssemblyName(constructor.Module.AssemblyName)) return;
+            if (constructor is null || IsUserModule(constructor.Module)) return;
             if (filter.Matches(EnsureShape(constructor.DeclaringClass)))
             {
                 _filteredFrameworkRows.Add((provider, handle));
