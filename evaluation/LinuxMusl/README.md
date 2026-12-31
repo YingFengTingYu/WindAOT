@@ -21,3 +21,11 @@ windaot App.dll --platform linux --linux-libc musl --target x64 --runtime-pack <
 ```
 
 For a cross compiler, select CC/CXX from the musl toolchain, set `WINDAOT_TARGET=x64`, and build `<project>` with `-DCMAKE_TOOLCHAIN_FILE=<repo>/evaluation/linux-musl.cmake`. `check_linux_musl.py --help` documents the QEMU + sysroot + readelf inputs. Ordinary glibc Linux and Android targets remain unchanged.
+
+## ARM64 / ARM32 target-pack checkpoint
+
+Both Microsoft musl ARM64/ARM32 package pairs verified with the locked author certificate. The four-way IL comparison (Linux x64 glibc donor + musl x64/arm64/arm32) found **180/180 portable candidates with no semantic differences**. Fresh locked CoreLib hashes are `7873c295c6ef0ba179d80aa9f41be9ba5286fe6a1168a47ced3aa5acb18fa947` (arm64) and `b4b0e9054864dac3f116ec276ff9ff78274550673610d45eec6dd52ea0aeace2` (arm32). Source/official dual-target bundles passed; source CoreLib API comparisons matched 56,911 ARM64 and 56,748 ARM32 declarations. x64 API comparison matched 57,081 declarations. Native execution remains a separate check.
+
+The generated musl project now includes `LinuxMuslToolchain.cmake`, with a matching `BUILD.md`. The evaluator checks the direct and transitive ELF dependencies against the selected target sysroot, including libc's dynamic loader alias (`libc.so` may be provided by `ld-musl` even when Alpine installs `libc.musl-<cpu>.so.1`).
+
+For x64, the additional Alpine 3.21.3 official minirootfs is pinned by SHA-256 `1a694899e406ce55d32334c47ac0b2efb6c06d7e878102d1840892ad44cd5239`; the installed-package inventory initially contains musl and neither `gcompat` nor `libc6-compat`. Alpine-signed `libgcc-14.2.0-r4` (`8675867db77b5af11b88fd19186450333202d94cccd84a76a066dccd5b6e8cf1`) and `libstdc++-14.2.0-r4` (`5899f66390aba2ac908f0912fc62a49775830f523fa38fab406c1761821dfb07`) DSOs were extracted after `apk verify`. The C++ toolchain preflight also executed on this root's musl loader (native and QEMU) and its complete libc/GCC/C++ DSO closure had no GLIBC version requirements.

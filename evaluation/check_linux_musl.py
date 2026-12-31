@@ -17,7 +17,39 @@ from check_linux_targets import (TARGETS, check_gc_modes, check_runtime, elf_tar
                                  expected_output, input_files, prepare_input)
 
 MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64"}
-DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixSockets")
+DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixLibrary", "UnixSockets")
+
+
+def dependency_closure(options, directory, image, interpreter, needed):
+    """Resolve each ELF SONAME in the chosen target root, not the host root.
+
+    musl permits libc.so to bind its already-loaded interpreter even when the
+    installed filename is libc.musl-<arch>.so.1 (e.g. Alpine).
+    """
+    pending = list(needed)
+    loader = (options.sysroot / interpreter.lstrip("/")).resolve(strict=True)
+    require(loader.is_relative_to(options.sysroot), "Loader escapes the target root")
+    result = {}
+    for path in [loader]:
+        info = subprocess.check_output([options.readelf, "-W", "-d", "-V", path], text=True)
+        require(not re.search(r"Name:\s+GLIBC_", info), "Target loader imports glibc")
+    while pending:
+        name = pending.pop()
+        if name in result:
+            continue
+        require(re.fullmatch(r"[A-Za-z0-9_.+\-]+", name) and name != "libc.so.6", f"Unexpected dependency {name}")
+        if name in ("libc.so", f"libc.musl-{MUSL[options.target]}.so.1", Path(interpreter).name):
+            path = loader
+        else:
+            paths = [options.sysroot / d / name for d in ("lib", "usr/lib")]
+            path = next((p.resolve(strict=True) for p in paths if p.is_file()), None)
+            require(path is not None and path.is_relative_to(options.sysroot), f"Missing target root dependency {name}")
+        output = subprocess.check_output([options.readelf, "-W", "-d", "-V", path], text=True)
+        require(not re.search(r"Name:\s+GLIBC_", output), f"glibc imports in {path}")
+        children = re.findall(r"\(NEEDED\).*?\[(.*?)\]", output)
+        pending.extend(children)
+        result[name] = {"path": str(path.relative_to(options.sysroot)), "sha256": digest(path), "needed": children}
+    return result
 
 
 def probe(options, case, runtime):
@@ -80,17 +112,23 @@ def probe(options, case, runtime):
     list_command = [*prefix, options.sysroot / loader[1].lstrip("/"), "--list", image]
     trace = check_run(directory, "loader", list_command)
     require(all(n.encode() in trace for n in needed) and b"not found" not in trace, "Unresolved target dependencies")
+    closure = dependency_closure(options, directory, image, loader[1], needed)
     for n in range(options.repeat):
         check_run(directory, f"WindAOT-{n}", [*prefix, image], expected)
     info = {"case": case, "inputFiles": files, "expected": digest(directory / "expected.out"), "runtimePack": manifest["runtimePack"],
             "profile": profile, "elf": {"bits": bits, "byteOrder": order, "machine": machine, "flags": flags, "loader": loader[1], "needed": needed,
-                "sha256": digest(image), "bytes": image.stat().st_size}, "runs": options.repeat}
+                "sha256": digest(image), "bytes": image.stat().st_size, "dependencyClosure": closure}, "runs": options.repeat}
     if case == "Portability":
         info["gcModes"] = check_gc_modes(directory, [*prefix, image], expected)
     if options.target == "x64":
         # Native CPU run using the target loader, not a glibc compatibility shim.
-        native = [options.sysroot / loader[1].lstrip("/"), "--library-path", f"{options.sysroot}/lib:{options.sysroot}/usr/lib", image]
-        check_run(directory, "WindAOT-native", native, expected)
+        native = [options.sysroot / loader[1].lstrip("/"), "--library-path", f"{options.sysroot}/lib:{options.sysroot}/usr/lib"]
+        native_trace = check_run(directory, "native-loader", [*native, "--list", image])
+        for name, entry in closure.items():
+            if name in needed and not name.startswith("libc"):
+                require(str(options.sysroot).encode() in native_trace and name.encode() in native_trace,
+                        f"Native loader did not resolve {name} in target root")
+        check_run(directory, "WindAOT-native", [*native, image], expected)
         info["nativeCpuRun"] = True
     require(input_files(directory / "input") == files, "Managed inputs changed")
     (directory / "result.json").write_text(json.dumps(info, indent=2) + "\n")

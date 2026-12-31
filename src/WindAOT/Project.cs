@@ -106,6 +106,7 @@ internal static class Project
         File.WriteAllText(Path.Combine(folder, "CMakeLists.txt"), project);
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
+        if (options.Profile.Libc == "musl") Template("LinuxMuslToolchain.cmake");
         if (options.LegacyAndroid) Template("AndroidLegacy.cmake");
         Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
         if (options.Activity != null)
@@ -124,12 +125,13 @@ internal static class Project
         }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
         string help = options.WindowsApp != null ? "windows-app" :
+            options.Profile.Libc == "musl" ? "linux-musl" :
             options.AndroidLibrary == null ? options.Platform : "android-library";
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
             .Replace("@ANDROID_LIBRARY@", options.AndroidLibrary ?? "")
             .Replace("@ANDROID_TOOLCHAIN@", options.LegacyAndroid ? "NDK r16b (16.1.4479499)" : "NDK r27 or later")
-            .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
+            .Replace("@ABI@", options.Profile.Abi).Replace("@CPU@", options.Target).Replace("@MIN_OS@", options.Profile.MinOS ?? "");
         if (!shared && options.Sdk == null) File.WriteAllText(Path.Combine(folder, "BUILD.md"), instructions);
         if (options.Platform == "windows" && options.WindowsApp == null)
             File.Copy(Path.Combine(local, "templates", "Build.ps1"), Path.Combine(folder, "Build.ps1"));
