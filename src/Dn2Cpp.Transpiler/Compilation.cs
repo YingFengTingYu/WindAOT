@@ -2541,6 +2541,8 @@ internal sealed partial class Compilation
                 if (td.GetGenericParameters().Count > 0)
                 {
                     module.GenericTemplates.Add(tdh);
+                    if ((td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
+                        (_explicitGenericLayouts ??= new()).Add((module, tdh));
                     continue;
                 }
                 ModelCensus.ClassesPass1++;
