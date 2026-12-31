@@ -54,6 +54,10 @@ internal sealed partial class RuntimePack
         if (!Assemblies.ContainsKey("System.Private.CoreLib") || !Assemblies.ContainsKey("System.Runtime"))
             throw new InvalidDataException("External pack requires System.Private.CoreLib and System.Runtime.");
         RequireDigest(CoreLibSha256, entry.GetProperty("coreLibSha256"), CoreLib);
+        // IsIOS and the Darwin ReadyToRun marker are identical for device
+        // and simulator arm64. Do not permit re-labelling a known vendor DLL.
+        if (profile.IsApple && RuntimeBaseline.OfficialCoreTarget(CoreLibSha256) is { } vendor && vendor != Rid)
+            throw new InvalidDataException($"External CoreLib for {vendor} cannot be used as {Rid}.");
         ExternalManagedAssets.Check(profile, Version, _assemblies);
 
         var notices = entry.GetProperty("notices");
@@ -77,12 +81,12 @@ internal sealed partial class RuntimePack
         }
         else
         {
-            var files = CaptureGroup(directory, native);
+            var files = CaptureGroup(directory, native, profile.IsApple ? profile : null);
             foreach (string file in files)
             {
                 if (profile.System == TargetSystem.Linux)
                     ExternalLinuxPal.Check(file, profile);
-                else
+                else if (profile.System == TargetSystem.Android)
                     AndroidPackPal.Check(File.ReadAllBytes(file), Path.GetFileName(file),
                         (System.Runtime.InteropServices.Architecture)profile.ArchitectureCode, legacy ? null : profile.AndroidApi);
             }
@@ -116,6 +120,7 @@ internal sealed partial class RuntimePack
         var files = names.Order(StringComparer.Ordinal).ToArray();
         var capabilities = new List<string> { profile.Libc };
         if (files.Length == 0) return capabilities.ToArray();
+        if (profile.IsApple) return [profile.Libc, .. files.Select(ApplePackPal.Capability)];
         if (profile.System == TargetSystem.Android && !profile.UsesPrivateAndroidPack)
         {
             string[] basic = ["libSystem.Globalization.Native.so", "libSystem.Native.so"];
