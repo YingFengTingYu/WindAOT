@@ -65,6 +65,17 @@ open artifacts/mac-bundle/xcode/WindApplication.xcodeproj
 
 普通 macOS 项目默认输出命令行可执行文件。`--apple-output app` 创建标准 `Contents/MacOS` 和 `Contents/Resources` 布局。应用窗口、菜单和 AppKit 事件循环由程序提供。控制台样例可在终端运行 `.app/Contents/MacOS/BclAbi` 查看输出。
 
+[Counter](../evaluation/Apple/Counter/) 演示如何用普通 `net11.0` 打开 AppKit 窗口。C# 将函数指针交给 Objective-C，按钮在主线程回调托管计数器。示例只需要 macOS SDK 和普通 .NET SDK。应用可以直接从 Finder 打开。下例在本机构建并自动点击两次，校验按钮文字和线程身份后退出。
+
+```sh
+dotnet msbuild evaluation/Apple/Counter/Counter.csproj -restore -t:WindAOT \
+  -p:Configuration=Release -p:CustomAfterMicrosoftCommonTargets="$PWD/artifacts/tool/WindAOT.targets" \
+  -p:WindAOTRuntimePack="$pack" -p:WindAOTOutput="$PWD/artifacts/counter"
+cmake -S artifacts/counter -B artifacts/counter-build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build artifacts/counter-build --target app
+artifacts/counter-build/bin/Counter.app/Contents/MacOS/Counter --check-ui
+```
+
 ### iOS 应用和 IPA
 
 ```sh
