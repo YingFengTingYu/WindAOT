@@ -338,6 +338,7 @@ internal sealed partial class Compilation
     internal bool StackTraceSupported { get; }
     internal bool EmitWebGcLiveness { get; }
     internal bool EmitCooperativeGcPolls { get; }
+    internal bool TargetsUwp { get; }
 
     // Generic support (shared across modules).
     private readonly Dictionary<MetadataReader, Module> _byReader = new();
@@ -678,6 +679,7 @@ internal sealed partial class Compilation
         ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
+        TargetsUwp = options.WindowsAppModel == "uwp";
         // Otherwise select the console path lazily from the loaded reference pack.
         _compactConsole = options.CompactConsole;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.
@@ -1814,7 +1816,7 @@ internal sealed partial class Compilation
     /// sites and its address-taken forwarder read and publish the same cell, so a
     /// delegate or function pointer over an import that was already called, or the
     /// reverse, does not run the resolver again.</summary>
-    public HashSet<string> LazyPInvokeCaches { get; } = new(StringComparer.Ordinal);
+    internal Dictionary<string, MethodInfo> LazyPInvokeCaches { get; } = new(StringComparer.Ordinal);
     // The Android SDK binds this PAL directly. Normal hosts load the same
     // API through JNI and lazy P/Invoke. Both need the export inventory.
     internal HashSet<string> AndroidCryptoImports { get; } = new(StringComparer.Ordinal);
@@ -1822,7 +1824,7 @@ internal sealed partial class Compilation
     public string NoteLazyPInvokeCall(MethodInfo method)
     {
         string name = "dn2cpp_pinvoke_cache_" + method.CppName;
-        LazyPInvokeCaches.Add(name);
+        LazyPInvokeCaches[name] = method;
         return name;
     }
 

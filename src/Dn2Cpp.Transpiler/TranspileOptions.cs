@@ -184,6 +184,9 @@ public sealed record TranspileOptions
     /// <summary>Poll at managed entries and loop headers on platforms without preemptive GC suspension.</summary>
     public bool EmitCooperativeGcPolls { get; init; }
 
+    /// <summary>Native Windows application model. Desktop exports leave this unset.</summary>
+    public string? WindowsAppModel { get; init; }
+
     /// <summary>Use the smaller fixed UTF-8 console path on Windows. The default
     /// routes text through the managed writers and follows the console code page.
     /// Standard byte streams are independent of this choice.</summary>

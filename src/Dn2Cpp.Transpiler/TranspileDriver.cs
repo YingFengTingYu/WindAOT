@@ -444,6 +444,20 @@ public static class TranspileDriver
                     string.Concat(linkSymbols.Select(s => s + Environment.NewLine).ToArray()));
             else if (File.Exists(symbolManifestPath))
                 File.Delete(symbolManifestPath);
+            if (options.WindowsAppModel != null)
+            {
+                // A package can resolve system imports through its SDK even
+                // when the calling assembly uses a late-bound DllImport.
+                // Keep the actual emitted cells separate from direct imports.
+                var names = compilation.LazyPInvokeCaches.Values.Select(m => m.PInvoke!)
+                    .Where(p => (p.DefaultDllImportSearchPath is null or 0 or 0x800) &&
+                        p.ModuleName.Length != 0 && p.ModuleName.All(c => c is '.' or '_' or '-' || char.IsAsciiLetterOrDigit(c))
+                        && CppEmitter.IsBareCIdentifier(p.EntryPoint))
+                    .Select(p => p.ModuleName.ToLowerInvariant() + "\t" + p.EntryPoint + "\t" +
+                        ((p.ImportAttributes & MethodImportAttributes.ExactSpelling) != 0 ? "exact" : p.UsesUnicode ? "W" : "A"))
+                    .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+                File.WriteAllLines(Path.Combine(outDir, "windows-imports.tsv"), names);
+            }
             // The Linux PAL modules deliberately have no generic -l token.
             // Preserve only their direct imports so the native build can select
             // the matching target implementation without scanning generated C++.

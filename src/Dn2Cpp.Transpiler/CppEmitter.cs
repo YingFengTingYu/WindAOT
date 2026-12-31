@@ -9408,6 +9408,8 @@ internal sealed partial class CppEmitter
             var pinv = m.PInvoke!;
             var (ret, ps) = pinv.NativeSignature(m.Signature);
             string alias = pinv.CppAlias(m.Signature);
+            if (_c.TargetsUwp && m.Module.IsTargetFramework && UwpFrameworkImport(pinv, ret, ps) is { } pal)
+                pinv = pinv with { EntryPoint = pal };
             decls[alias] = _c.IsOptionalCalendarImport(m)
                 ? Compilation.IsAndroidIcuLoader(m)
                     ? $"inline {ret} {alias}() {{ return dn2cpp_calendar_icu_available() ? 1 : 0; }}"
@@ -9483,6 +9485,34 @@ internal sealed partial class CppEmitter
         header.AppendLine("#endif");
     }
 
+    // The Windows implementation pack includes desktop-only calls. Match the
+    // exact framework ABI before routing to the public, app-family equivalent.
+    // Explicit user imports and unmatched signatures still need a real SDK export.
+    private static string? UwpFrameworkImport(PInvokeInfo pinv, string ret, string[] ps)
+    {
+        if ((pinv.ImportAttributes & ImportFlags.CallingConventionMask) is not
+            (ImportFlags.CallingConventionWinApi or ImportFlags.CallingConventionStdCall))
+            return null;
+        if (pinv.ModuleName.Equals("kernel32.dll", StringComparison.OrdinalIgnoreCase) &&
+            pinv.EntryPoint == "CancelSynchronousIo" && ret == "int32_t" && ps is ["intptr_t"])
+            return "windaot_CancelSynchronousIo";
+        if (!pinv.ModuleName.Equals("ntdll.dll", StringComparison.OrdinalIgnoreCase)) return null;
+        return pinv.EntryPoint switch
+        {
+            "RtlGetVersion" when ret == "int32_t" && ps is ["void*"] => "windaot_windows_version",
+            "RtlNtStatusToDosError" when ret == "uint32_t" && ps is ["int32_t"] => "windaot_RtlNtStatusToDosError",
+            "NtQueryInformationFile" when ret == "int32_t" &&
+                ps is ["intptr_t", "void*", "void*", "uint32_t", "uint32_t"] => "windaot_NtQueryInformationFile",
+            "NtQueryDirectoryFile" when ret == "int32_t" &&
+                ps is ["intptr_t", "intptr_t", "intptr_t", "intptr_t", "void*", "intptr_t", "uint32_t",
+                    "uint32_t", "uint8_t", "void*", "uint8_t"] => "windaot_NtQueryDirectoryFile",
+            "NtCreateFile" when ret == "uint32_t" &&
+                ps is ["void*", "uint32_t", "void*", "void*", "void*", "int32_t", "int32_t",
+                    "uint32_t", "uint32_t", "void*", "uint32_t"] => "windaot_NtCreateFile",
+            _ => null
+        };
+    }
+
     /// <summary>Program-wide fixup cells for lazy imported MethodDefs and their optional
     /// address-taken forwarders. All method units must see the same cell.
     /// Keep a single definition in the data unit even on C++11.</summary>
@@ -9491,7 +9521,7 @@ internal sealed partial class CppEmitter
         if (_c.LazyPInvokeCaches.Count == 0)
             return;
         o.Header.AppendLine("// ---- lazy P/Invoke method caches ----");
-        foreach (string cache in _c.LazyPInvokeCaches.OrderBy(n => n, StringComparer.Ordinal))
+        foreach (string cache in _c.LazyPInvokeCaches.Keys.OrderBy(n => n, StringComparer.Ordinal))
         {
             o.Header.AppendLine($"extern std::atomic<void*> {cache};");
             o.Data.AppendLine($"std::atomic<void*> {cache}{{nullptr}};");

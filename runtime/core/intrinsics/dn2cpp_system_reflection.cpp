@@ -3730,8 +3730,9 @@ struct Dn2CppMetaMember
 // only coherent fix for an intrinsic-represented value type whose C++ struct differs
 // from .NET's layout is to change the representation (s_intrinsicStructExtents in
 // CppEmitter.cs).
-static int32_t dn2cpp_layout_size(const Dn2CppTypeInfo* ti)
+int32_t dn2cpp_layout_size(const Dn2CppTypeInfo* ti)
 {
+    if (ti == nullptr) dn2cpp_throw_argument_null_param("type");
     if ((ti->flags & DN2CPP_TF_VALUETYPE) == 0)
         return static_cast<int32_t>(sizeof(void*));
     if ((ti->flags & DN2CPP_TF_ENUM) != 0)

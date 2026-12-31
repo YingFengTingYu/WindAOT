@@ -11,7 +11,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 import zlib
 from package_windows import pack
-from verify_windows import verify, verify_framework
+from verify_windows import verify, verify_framework, library_symbols
 from windows_tools import WindowsTools, digest, require, tool_arguments
 
 
@@ -79,6 +79,64 @@ def inspect_manifest(root, tools, project):
     return path
 
 
+def sdk_imports(requests, tools):
+    # Only map a documented DLL to its own family of API-set contracts.
+    # A matching function name alone is insufficient to resolve an import.
+    families = {
+        'kernel32.dll': ('api-ms-win-core-',),
+        'combase.dll': ('api-ms-win-core-com-', 'api-ms-win-core-winrt-'),
+        'ole32.dll': ('api-ms-win-core-com-', 'api-ms-win-core-coml2-'),
+        'uiautomationcore.dll': ('ext-ms-win-uiacore-',),
+    } if tools.modern else {}
+    candidates = {}
+    for module, entry, spelling in requests:
+        require(re.fullmatch(r'[a-z0-9_.-]+', module) and re.fullmatch(r'[a-zA-Z_]\w*', entry, re.ASCII)
+                and spelling in ('exact', 'A', 'W'), 'Invalid Windows import request')
+        for name in ([entry] if spelling == 'exact' else [entry, entry + spelling]):
+            candidates.setdefault(name, set()).add(module)
+    choices = {}
+    if candidates:
+        for lib in tools.link:
+            for dll, name, raw in library_symbols(tools.um / lib, tools.arch, code=True):
+                if name not in candidates or not re.fullmatch('[a-zA-Z0-9_@]+', raw):
+                    continue
+                for module in candidates[name]:
+                    requested = module if module.endswith('.dll') else module + '.dll'
+                    if requested == dll or dll.startswith(families.get(requested, ())):
+                        choices.setdefault((module, name), set()).add((requested != dll, dll, raw))
+    symbols = {}
+    for key, alternatives in choices.items():
+        exact = [item for item in alternatives if not item[0]]
+        selected = exact or list(alternatives)
+        require(len(selected) == 1, f'Ambiguous import in the selected Windows SDK: {key}')
+        symbols[key] = selected[0][2]
+    return symbols
+
+
+def emit_imports(root, out, tools):
+    # The CLR-style lazy P/Invoke path also occurs inside CsWinRT. A loader
+    # for the package graph cannot open API-set contracts by filename. Bind
+    # exact module+export pairs present in the target SDK and retain normal
+    # PE imports so both the loader and the post-link audit can check them.
+    requests = (root / 'generated/windows-imports.tsv').read_text(encoding='utf8').splitlines()
+    symbols = sdk_imports((line.split('\t') for line in requests), tools)
+    declarations = ['#include <string.h>']
+    body = ['extern "C" void* windaot_windows_import(const char* moduleName, const char* entryPoint)', '{']
+    for index, ((dll, name), raw) in enumerate(sorted(symbols.items())):
+        alias = f'wind_import_{index}'
+        decorated = ('_' if tools.arch == 'x86' else '') + alias
+        declarations += [f'extern "C" void __cdecl {alias}();',
+                         f'#pragma comment(linker, "/alternatename:{decorated}={raw}")']
+        body += [f'    if (!_stricmp(moduleName, "{dll}") && !strcmp(entryPoint, "{name}"))',
+                 f'        return reinterpret_cast<void*>(&{alias});']
+    body += ['    return nullptr;', '}']
+    result = '\n'.join(declarations + body) + '\n'
+    path = out / 'WindowsImports.cpp'
+    if not path.exists() or path.read_bytes() != result.encode('ascii'):
+        path.write_bytes(result.encode('ascii'))
+    return [f'{dll}!{name}' for dll, name in sorted(symbols)]
+
+
 def build(args):
     root = Path(__file__).resolve().parents[1]
     project = json.loads((root / 'windaot.json').read_bytes())
@@ -88,6 +146,10 @@ def build(args):
     require(project['platform'] == 'windows' and project['runtimePack']['rid'] == 'win-' + tools.cpu,
             'Runtime pack and package target do not agree')
     manifest = inspect_manifest(root, tools, project)
+    managed = project['windowsPackage'].get('project')
+    if managed:
+        require(tools.modern and managed['rid'] == 'win-' + tools.cpu, 'Wrong UWP project target')
+        require(not args.direct3d, 'A project-owned CoreWindow must provide its own graphics surface')
     winmd = project['windowsPackage'].get('winmdSha256')
     require(not winmd or winmd == digest(tools.winmd), 'Use the same Windows.winmd for conversion and compilation')
     out = (args.build_dir or root / ('build-' + arch)).resolve()
@@ -99,6 +161,7 @@ def build(args):
         '-DCMAKE_BUILD_TYPE=Release', '-DWINDAOT_SYMBOLS=strip', '-DWIND_WINDOWS_CRT=' + str(tools.crt),
         '-DWIND_TOOLSET=' + tools.toolset, '-DWIND_SDK_VERSION=' + tools.sdk, '-DWIND_TARGET_ARCH=' + arch,
         '-DWIND_DIAGNOSTICS=' + ('ON' if args.diagnostics else 'OFF'),
+        '-DWIND_MANAGED_VIEW=' + ('ON' if managed else 'OFF'),
         '-DWIND_DIRECT3D=' + ('ON' if args.direct3d else 'OFF')]
     compiler = tools.bin / 'cl.exe'
     if not tools.modern:
@@ -138,6 +201,7 @@ def build(args):
     elif (out / 'CMakeCache.txt').exists():
         raise ValueError('Use a fresh build directory for a packaged Windows application.')
     fingerprint.write_text(json.dumps(info, indent=2) + '\n', encoding='utf8')
+    info['linkedImports'] = emit_imports(root, out, tools)
     cmake = tools.tool('cmake')
     subprocess.run([cmake, '-S', root, '-B', out, '-G', 'Ninja', *options], check=True, env=tools.env)
     subprocess.run([cmake, '--build', out, '--target', 'app', '--parallel', str(args.jobs)], check=True, env=tools.env)
@@ -159,10 +223,26 @@ def build(args):
         for asset in layout.rglob('*'):
             require(asset.suffix.lower() not in ('.exe', '.dll', '.winmd', '.sys', '.ocx'),
                     f'Additional binaries require a separate package audit: {asset.name}')
-        icons(layout / 'Assets', tools.model)
+        resources = None
+        if managed:
+            for relative, sha256 in managed['payload'].items():
+                path = (layout / relative).resolve()
+                require(path.is_relative_to(layout.resolve()) and digest(path) == sha256, f'Changed project payload: {relative}')
+            for relative, sha256 in managed.get('resources', {}).items():
+                resources = Path(tmp) / 'strings'
+                origin = root / 'uwp-resources'
+                path = (origin / relative).resolve()
+                require(path.is_relative_to(origin.resolve()) and path.suffix.lower() == '.resw' and
+                        digest(path) == sha256, f'Changed project resource: {relative}')
+                dest = resources / path.relative_to(origin.resolve())
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, dest)
+        else:
+            icons(layout / 'Assets', tools.model)
         shutil.copyfile(manifest, layout / manifest.name)
         shutil.copyfile(exe, layout / exe.name)
-        package = pack(tools, layout, out / (project['app'] + '-' + tools.cpu))
+        indexed = bool(managed and any(p.lower() == 'resources.pri' for p in managed['payload']))
+        package = pack(tools, layout, out / (project['app'] + '-' + tools.cpu), indexed=indexed, resources=resources)
     info.update(package=package.name, sha256=digest(package), diagnostics=args.diagnostics,
                 direct3d=args.direct3d or tools.model == 'phone80')
     (out / 'package.json').write_text(json.dumps(info, indent=2) + '\n', encoding='utf8')

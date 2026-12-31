@@ -4539,6 +4539,7 @@ void dn2cpp_set_type_load_name_store(void (*store)(Dn2CppObject*, Dn2CppString*)
 // genuinely field-less struct keeps answering 1. See the flag's own doc for why the
 // bit, not the number, is the test, and why allocation sizing does not call it.
 void dn2cpp_require_layout(const Dn2CppTypeInfo* ti);
+int32_t dn2cpp_layout_size(const Dn2CppTypeInfo* ti);
 // Call before allocating an instance or registering its finalizer. The predicate
 // decodes the reflection row, so a hot path evaluates it once at bind time.
 void dn2cpp_require_allocation_supported(const Dn2CppTypeInfo* ti);

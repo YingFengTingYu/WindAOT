@@ -1,0 +1,230 @@
+// UWP adapters for the private P/Invokes used by the pinned CoreLib.
+// Keep real Windows handles throughout, including the directory scan cursor.
+#define WIN32_NO_STATUS
+#include <windows.h>
+#undef WIN32_NO_STATUS
+#include <ntstatus.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <memory>
+#include <new>
+
+using NTSTATUS = LONG;
+
+namespace
+{
+// CoreLib's NT structures use native alignment even on 32-bit targets.
+struct UnicodeString
+{
+    uint16_t length, maximumLength;
+    const void* buffer;
+};
+
+struct ObjectAttributes
+{
+    uint32_t length;
+    HANDLE root;
+    const void* name;
+    uint32_t attributes;
+    void* securityDescriptor;
+    void* securityQualityOfService;
+};
+
+struct IoStatusBlock
+{
+    uintptr_t statusOrPointer;
+    uintptr_t information;
+};
+
+static_assert(sizeof(UnicodeString) == 2 * sizeof(void*));
+static_assert(sizeof(ObjectAttributes) == 6 * sizeof(void*));
+static_assert(sizeof(IoStatusBlock) == 2 * sizeof(void*));
+static_assert(offsetof(FILE_FULL_DIR_INFO, FileName) == 68);
+
+NTSTATUS complete(void* io, NTSTATUS status, uintptr_t information = 0)
+{
+    if (!io) return STATUS_INVALID_PARAMETER;
+    IoStatusBlock block{static_cast<uint32_t>(status), information};
+    memcpy(io, &block, sizeof(block));
+    return status;
+}
+
+// The enumerator tests some statuses directly before asking for a Win32
+// error. Preserve other Win32 failures in the NTWIN32 facility.
+constexpr struct { DWORD error; NTSTATUS status; } errors[] = {
+    { ERROR_SUCCESS, STATUS_SUCCESS },
+    { ERROR_NO_MORE_FILES, STATUS_NO_MORE_FILES },
+    { ERROR_FILE_NOT_FOUND, STATUS_OBJECT_NAME_NOT_FOUND },
+    { ERROR_PATH_NOT_FOUND, STATUS_OBJECT_PATH_NOT_FOUND },
+    { ERROR_INVALID_NAME, STATUS_OBJECT_NAME_INVALID },
+    { ERROR_DIRECTORY, STATUS_NOT_A_DIRECTORY },
+    { ERROR_ACCESS_DENIED, STATUS_ACCESS_DENIED },
+    { ERROR_INVALID_HANDLE, STATUS_INVALID_HANDLE },
+    { ERROR_INVALID_PARAMETER, STATUS_INVALID_PARAMETER },
+    { ERROR_NOT_ENOUGH_MEMORY, STATUS_NO_MEMORY },
+    { ERROR_FILENAME_EXCED_RANGE, STATUS_NAME_TOO_LONG },
+    { ERROR_NOT_SUPPORTED, STATUS_NOT_SUPPORTED },
+    { ERROR_BAD_LENGTH, STATUS_INFO_LENGTH_MISMATCH },
+    { ERROR_INVALID_DATA, STATUS_DATA_ERROR },
+    { ERROR_GEN_FAILURE, STATUS_UNSUCCESSFUL },
+};
+
+NTSTATUS lastFailure()
+{
+    DWORD error = GetLastError();
+    if (!error || error > UINT16_MAX) return STATUS_UNSUCCESSFUL;
+    for (const auto& pair : errors)
+        if (pair.error == error) return pair.status;
+    return NTSTATUS_FROM_WIN32(error);
+}
+
+NTSTATUS openChild(const ObjectAttributes& parent, DWORD access, DWORD share, HANDLE& child)
+{
+    UnicodeString name;
+    memcpy(&name, parent.name, sizeof(name));
+    if (!name.buffer || !name.length || name.length > name.maximumLength || (name.length & 1))
+        return STATUS_OBJECT_NAME_INVALID;
+
+    // CreateFile2 takes a path. Resolve the live parent and append only one
+    // counted directory entry. All access checks remain in the app container.
+    const DWORD count = name.length / sizeof(wchar_t);
+    wchar_t local[512];
+    wchar_t* path = local;
+    DWORD capacity = ARRAYSIZE(local);
+    std::unique_ptr<wchar_t[]> storage;
+    DWORD length;
+    for (;;)
+    {
+        length = GetFinalPathNameByHandleW(parent.root, path, capacity, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+        if (!length) return lastFailure();
+        if (length >= 32768 || length + count + 2 > 32768) return STATUS_NAME_TOO_LONG;
+        if (length + count + 2 <= capacity) break;
+        capacity = length + count + 2;
+        storage.reset(new (std::nothrow) wchar_t[capacity]);
+        if (!storage) return STATUS_NO_MEMORY;
+        path = storage.get();
+    }
+    if (path[length - 1] != L'\\') path[length++] = L'\\';
+    wchar_t* leaf = path + length;
+    memcpy(leaf, name.buffer, name.length);
+    leaf[count] = L'\0';
+    if (leaf[0] == L'.' && (count == 1 || (count == 2 && leaf[1] == L'.')))
+        return STATUS_OBJECT_NAME_INVALID;
+    for (DWORD i = 0; i < count; ++i)
+        if (!leaf[i] || leaf[i] == L'\\' || leaf[i] == L'/' || leaf[i] == L':')
+            return STATUS_OBJECT_NAME_INVALID;
+
+    CREATEFILE2_EXTENDED_PARAMETERS parameters{};
+    parameters.dwSize = sizeof(parameters);
+    parameters.dwFileFlags = FILE_FLAG_BACKUP_SEMANTICS;
+    HANDLE opened = CreateFile2(path, access, share, OPEN_EXISTING, &parameters);
+    if (opened == INVALID_HANDLE_VALUE) return lastFailure();
+    FILE_STANDARD_INFO info{};
+    BOOL queried = GetFileInformationByHandleEx(opened, FileStandardInfo, &info, sizeof(info));
+    if (!queried || !info.Directory)
+    {
+        NTSTATUS error = queried ? STATUS_NOT_A_DIRECTORY : lastFailure();
+        CloseHandle(opened);
+        return error;
+    }
+    child = opened;
+    return STATUS_SUCCESS;
+}
+}
+
+extern "C" uint32_t WINAPI windaot_NtCreateFile(void* result, uint32_t access, void* attributes,
+    void* io, void* allocationSize, int32_t fileAttributes, int32_t share, uint32_t disposition,
+    uint32_t options, void* extendedAttributes, uint32_t extendedLength)
+{
+    if (!result || !attributes || !io) return complete(io, STATUS_INVALID_PARAMETER);
+    HANDLE child = nullptr;
+    memcpy(result, &child, sizeof(child));
+    ObjectAttributes parent;
+    memcpy(&parent, attributes, sizeof(parent));
+    if (parent.length != sizeof(parent) || !parent.name) return complete(io, STATUS_INVALID_PARAMETER);
+
+    // FileSystemEnumerator opens a child for synchronous directory listing.
+    constexpr DWORD directoryOptions = 0x1 | 0x20 | 0x4000; // DIRECTORY_FILE, SYNCHRONOUS_IO_NONALERT, OPEN_FOR_BACKUP_INTENT
+    if (!parent.root || parent.attributes != 0x40 /* OBJ_CASE_INSENSITIVE */ ||
+        parent.securityDescriptor || parent.securityQualityOfService || allocationSize || fileAttributes ||
+        extendedAttributes || extendedLength || disposition != 1 /* FILE_OPEN */ ||
+        options != directoryOptions || access != (FILE_LIST_DIRECTORY | SYNCHRONIZE))
+        return complete(io, STATUS_NOT_SUPPORTED);
+
+    NTSTATUS status = openChild(parent, access, share, child);
+    if (status != STATUS_SUCCESS) return complete(io, status);
+    memcpy(result, &child, sizeof(child));
+    return complete(io, STATUS_SUCCESS, 1 /* FILE_OPENED */);
+}
+
+extern "C" int32_t WINAPI windaot_NtQueryDirectoryFile(intptr_t handle, intptr_t event,
+    intptr_t apc, intptr_t context, void* io, intptr_t buffer, uint32_t length, uint32_t type,
+    uint8_t single, void* /* expression */, uint8_t restart)
+{
+    if (!io || !buffer) return complete(io, STATUS_INVALID_PARAMETER);
+    if (event || apc || context || single || type != 2 /* FileFullDirectoryInformation */)
+        return complete(io, STATUS_NOT_SUPPORTED);
+    if (length < sizeof(FILE_FULL_DIR_INFO)) return complete(io, STATUS_INFO_LENGTH_MISMATCH);
+
+    // CoreLib passes expression as an optimization only. Its managed
+    // ShouldIncludePredicate always applies the requested pattern and casing.
+    auto* bytes = reinterpret_cast<uint8_t*>(buffer);
+    auto query = restart ? FileFullDirectoryRestartInfo : FileFullDirectoryInfo;
+    if (!GetFileInformationByHandleEx(reinterpret_cast<HANDLE>(handle), query, bytes, length))
+        return complete(io, lastFailure());
+
+    // Win32 returns exactly FILE_FULL_DIR_INFORMATION records, without a
+    // separate byte count. Recover the end from the final counted UTF-16 name.
+    constexpr DWORD header = offsetof(FILE_FULL_DIR_INFO, FileName);
+    DWORD offset = 0;
+    while (length - offset >= header)
+    {
+        FILE_FULL_DIR_INFO record;
+        memcpy(&record, bytes + offset, header);
+        if ((record.FileNameLength & 1) || record.FileNameLength > length - offset - header)
+            break;
+        DWORD size = header + record.FileNameLength;
+        if (!record.NextEntryOffset) return complete(io, STATUS_SUCCESS, offset + size);
+        if (record.NextEntryOffset < size || record.NextEntryOffset > length - offset)
+            break;
+        offset += record.NextEntryOffset;
+    }
+    return complete(io, STATUS_DATA_ERROR);
+}
+
+extern "C" int32_t WINAPI windaot_NtQueryInformationFile(intptr_t handle, void* io,
+    void* buffer, uint32_t length, uint32_t type)
+{
+    if (!io || !buffer) return complete(io, STATUS_INVALID_PARAMETER);
+    FILE_INFO_BY_HANDLE_CLASS query;
+    DWORD size;
+    switch (type)
+    {
+        case 4: query = FileBasicInfo; size = sizeof(FILE_BASIC_INFO); break;
+        case 5: query = FileStandardInfo; size = sizeof(FILE_STANDARD_INFO); break;
+        case 35: query = FileAttributeTagInfo; size = sizeof(FILE_ATTRIBUTE_TAG_INFO); break;
+        // SafeFileHandle caches options for path-based opens. FileModeInformation
+        // (16) for an externally supplied handle has no UWP equivalent.
+        default: return complete(io, STATUS_NOT_SUPPORTED);
+    }
+    if (length < size) return complete(io, STATUS_INFO_LENGTH_MISMATCH);
+    if (!GetFileInformationByHandleEx(reinterpret_cast<HANDLE>(handle), query, buffer, size))
+        return complete(io, lastFailure());
+    return complete(io, STATUS_SUCCESS, size);
+}
+
+extern "C" uint32_t WINAPI windaot_RtlNtStatusToDosError(int32_t status)
+{
+    for (const auto& pair : errors)
+        if (pair.status == status) return pair.error;
+    if ((static_cast<uint32_t>(status) >> 16) == 0xc007) return LOWORD(status);
+    return ERROR_MR_MID_NOT_FOUND;
+}
+
+extern "C" int32_t WINAPI windaot_CancelSynchronousIo(intptr_t /* thread */)
+{
+    // CancelIoEx targets a file, while CoreLib supplies a thread handle here.
+    SetLastError(ERROR_NOT_SUPPORTED);
+    return FALSE;
+}

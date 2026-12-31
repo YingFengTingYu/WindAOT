@@ -102,6 +102,7 @@ internal static class Program
                 ReflectionMembers = options.ReflectionMembers,
                 CompactConsole = options.CompactConsole,
                 EmitCooperativeGcPolls = options.WindowsApp != null && options.Profile.Windows!.Model != "uwp",
+                WindowsAppModel = options.WindowsApp == null ? null : options.Profile.Windows!.Model,
                 CompactTypeof = options.CompactTypeof,
                 MaxDegreeOfParallelism = options.Jobs,
                 SplitBytes = checked(options.CppUnitKiB * 1024),

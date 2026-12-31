@@ -839,6 +839,17 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_object_hashcode({Cast(a, "Dn2CppObject*")})");
                 return true;
             }
+            // Use the managed layout, including on 32-bit targets where the
+            // native representation of a handle can change the result.
+            case ("System.Runtime.CompilerServices.RuntimeHelpers", "SizeOf")
+                when sig.Header.RawValue == 0 && sig.ReturnType.Primitive == PrimitiveTypeCode.Int32
+                     && sig.ParameterTypes is [{ Class.FullName: "System.RuntimeTypeHandle",
+                                                  Class.Module.AssemblyName: "System.Private.CoreLib" or "mscorlib" }]:
+            {
+                var handle = Pop();
+                Push(StackKind.I4, "int32_t", $"dn2cpp_layout_size({Cast(handle, "const Dn2CppTypeInfo*")})");
+                return true;
+            }
             // RuntimeHelpers.ObjectHasComponentSize(o): true for arrays/strings (the JIT's
             // HasComponentSize MethodTable bit). ReadOnlyMemory<T>.Span uses it to pick the
             // array-backed branch over the MemoryManager-backed one.

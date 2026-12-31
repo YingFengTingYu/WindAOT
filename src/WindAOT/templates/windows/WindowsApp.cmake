@@ -2,6 +2,9 @@
 if(NOT MSVC OR NOT CMAKE_GENERATOR STREQUAL "Ninja" OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
     message(FATAL_ERROR "Use windows/build.py with Ninja and a release Store CRT.")
 endif()
+if(DN2CPP_RUNTIME_EXPORT)
+    message(FATAL_ERROR "Build runtime sources with the selected Windows app model, SDK, Store CRT and minimum OS.")
+endif()
 if(WIND_WINDOWS_MODEL MATCHES "^phone")
     if(NOT WINDOWS_PHONE)
         message(FATAL_ERROR "Phone exports require the WindowsPhone toolchain.")
@@ -59,9 +62,22 @@ endif()
 function(wind_windows_host target)
     set(host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsHost.cpp"
              "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsRuntime.cpp"
+             "${CMAKE_BINARY_DIR}/WindowsImports.cpp"
              "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../WindowsBindings.cpp")
     if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LegacyCrt.cpp")
+    else()
+        list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/WindowsFiles.cpp")
+        # The app partition only acquired the full WinHTTP import surface
+        # in SDK 20348. A newer build SDK cannot raise the minimum OS.
+        if(WIND_WINDOWS_SDK VERSION_LESS "10.0.20348.0" OR _requested_minimum VERSION_LESS "10.0.20348.0")
+            set(http WindowsWebHttp.cpp)
+        else()
+            set(http WindowsHttp.cpp)
+        endif()
+        # Keep HTTP in a separate archive member. Unused requests should
+        # not add imports to small windows or DLL-only packages.
+        target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${http}")
     endif()
     if(WIND_DIRECT3D)
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Direct3D.cpp")
@@ -72,6 +88,9 @@ function(wind_windows_host target)
     endif()
     if(WIND_DIAGNOSTICS)
         target_compile_definitions(${target} PRIVATE WIND_DIAGNOSTICS)
+    endif()
+    if(WIND_MANAGED_VIEW)
+        target_compile_definitions(${target} PRIVATE WIND_MANAGED_VIEW)
     endif()
     target_sources(${target} PRIVATE ${host})
     set_source_files_properties(${host} TARGET_DIRECTORY ${target} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)

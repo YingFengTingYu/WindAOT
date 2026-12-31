@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 from windows_tools import require
 
 
-def pack(tools, layout, base):
+def pack(tools, layout, base, *, indexed=False, resources=None):
     def run(*cmd):
         subprocess.run(cmd, env=tools.env, cwd=base.parent, check=True)
 
@@ -31,17 +31,34 @@ def pack(tools, layout, base):
         path = Path(str(base) + '.xap')
     else:
         qualified = any('.scale-' in p.name for p in layout.rglob('*.png'))
-        if qualified:
+        # A project can already contain the SDK's index (including embedded
+        # XBF resources). Re-indexing it can overwrite or duplicate entries.
+        if indexed:
+            require(tools.modern and not resources and (layout / 'resources.pri').is_file(),
+                    'Missing or conflicting project resource index')
+        if (resources or qualified) and not indexed:
             pri = tools.kit_bin / 'makepri.exe'
             config = base.parent / 'priconfig.xml'
-            run(pri, 'createconfig', '/cf', config, '/dq', 'en-US', '/o')
+            run(pri, 'createconfig', '/cf', config, '/dq', 'und' if resources else 'en-US', '/o')
             # Single AppX. Otherwise MakePRI partitions scale-200 into a
             # satellite PRI that is only resolved in an AppX bundle.
             index = ET.parse(config)
             for packaging in index.findall('packaging'):
                 index.getroot().remove(packaging)
             index.write(config, encoding='utf-8', xml_declaration=True)
-            run(pri, 'new', '/pr', layout, '/cf', config, '/of', layout / 'resources.pri', '/o')
+            name = []
+            if resources:
+                # Keep the source .resw files out of the AppX. Qualifiers
+                # (language and scale) are relative to the same index root.
+                if qualified:
+                    for asset in layout.rglob('*.png'):
+                        if '.scale-' in asset.name:
+                            dest = resources / asset.relative_to(layout)
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copyfile(asset, dest)
+                identity = ET.parse(layout / 'AppxManifest.xml').find('{*}Identity')
+                name = ['/in', identity.get('Name')]
+            run(pri, 'new', '/pr', resources or layout, '/cf', config, *name, '/of', layout / 'resources.pri', '/o')
         path = Path(str(base) + '.appx')
         # 8.1 MakeAppx only checks literal paths. For localized templates the
         # PRI contains the mapping to the supplied scale-qualified assets.

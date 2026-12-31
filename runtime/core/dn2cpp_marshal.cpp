@@ -1377,6 +1377,23 @@ void dn2cpp_native_library_free(void* handle)
 #endif
 }
 
+#ifdef DN2CPP_WINDOWS_HOST
+extern "C" void* windaot_windows_import(const char* moduleName, const char* entryPoint);
+#endif
+
+#ifdef _WIN32
+template<class Lookup>
+static void* lookup_import(Lookup lookup, const char* entryPoint, int32_t spelling)
+{
+    void* symbol = spelling == 1 ? lookup((std::string(entryPoint) + "W").c_str()) : nullptr;
+    if (!symbol)
+        symbol = lookup(entryPoint);
+    if (!symbol && spelling == 2)
+        symbol = lookup((std::string(entryPoint) + "A").c_str());
+    return symbol;
+}
+#endif
+
 void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
     const char* assemblyName, int32_t searchPathHasValue, int32_t searchPathValue, int32_t spelling)
 {
@@ -1400,6 +1417,15 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
         handle = reinterpret_cast<void*>(invoke(resolver, managedName, assemblyName,
             searchPathHasValue, searchPathValue));
     }
+#ifdef DN2CPP_WINDOWS_HOST
+    // API sets aren't packaged DLLs. Resolve reviewed symbols via the
+    // selected SDK import libraries, after any application resolver.
+    if (!handle && (!searchPathHasValue || !searchPathValue || searchPathValue == 0x800))
+        if (void* symbol = lookup_import([moduleName](const char* name) {
+                return windaot_windows_import(moduleName, name);
+            }, entryPoint, spelling))
+            return symbol;
+#endif
     if (handle == nullptr)
         handle = dn2cpp_native_library_load_name(moduleName, 1,
             searchPathHasValue, searchPathValue);
@@ -1407,11 +1433,7 @@ void* dn2cpp_pinvoke_resolve(const char* moduleName, const char* entryPoint,
     auto lookup = [handle](const char* name) {
         return reinterpret_cast<void*>(::GetProcAddress(static_cast<HMODULE>(handle), name));
     };
-    void* symbol = spelling == 1 ? lookup((std::string(entryPoint) + "W").c_str()) : nullptr;
-    if (!symbol)
-        symbol = lookup(entryPoint);
-    if (!symbol && spelling == 2)
-        symbol = lookup((std::string(entryPoint) + "A").c_str());
+    void* symbol = lookup_import(lookup, entryPoint, spelling);
 #else
     (void)spelling;
     void* symbol = ::dlsym(handle, entryPoint);

@@ -110,7 +110,8 @@ def read_pe(path, arch, subsystem, container=True, *, record_ordinals=False):
                 if not value:
                     break
                 if value & (1 << (stride*8-1)):
-                    require(record_ordinals, f'Unaudited ordinal import from {dll}')
+                    require(record_ordinals and value & ~65535 == 1 << (stride*8-1),
+                            f'Unaudited or malformed ordinal import from {dll}')
                     names.append(f'#{value & 65535}')
                 else:
                     names.append(name_at(value+2))
@@ -124,40 +125,58 @@ def read_pe(path, arch, subsystem, container=True, *, record_ordinals=False):
                 sha256=digest(path), imports=imports)
 
 
-def library_symbols(lib, arch):
+def library_symbols(lib, arch, *, code=False, ordinals=None):
     # COFF short import members carry the DLL name and the linker decoration
     # rule. Matching just the public C symbol can admit a desktop CRT.
     data = lib.read_bytes()
     require(data[:8] == b'!<arch>\n', f'Invalid import library {lib.name}')
     pos = 8
     while pos < len(data):
+        require(pos + 60 <= len(data) and data[pos+58:pos+60] == b'\x60\n', f'Invalid member header in {lib.name}')
         size = int(data[pos+48:pos+58])
         pos += 60
         require(size >= 0 and pos+size <= len(data), f'Malformed member in {lib.name}')
         if size >= 20 and data[pos:pos+6] == b'\0\0\xff\xff\0\0':
-            machine, length, flags = unpack_from('<H4xI2xH', data, pos+6)
+            machine, length, ordinal, flags = unpack_from('<H4xIHH', data, pos+6)
             # Recent ARM64 SDK archives also carry ARM64EC members. Their
             # symbols cannot satisfy a native ARM64 import.
             if arch == 'arm64' and machine == 0xa641:
                 pos += size + size % 2
                 continue
             require(machine == MACHINES[arch] and 20+length <= size, f'Wrong machine in {lib.name}')
-            fields = data[pos+20:pos+20+length].split(b'\0')
-            symbol, dll = fields[0].decode('ascii'), fields[1].decode('ascii').lower()
             kind = (flags >> 2) & 7
+            fields = data[pos+20:pos+20+length].split(b'\0')
+            count = 3 if kind == 4 else 2
+            require(len(fields) > count and all(fields[:count]), f'Invalid import name in {lib.name}')
+            symbol, dll = fields[0].decode('ascii'), fields[1].decode('ascii').lower()
+            # Some SDK libraries (notably OLE Automation) encode imports by
+            # ordinal only. Resolve these from this CPU's short COFF import
+            # member. Never use the host OS export table for a target build.
+            if kind == 0 and flags & 3 == 0 and (code or ordinals is not None):
+                name = re.sub(r'@\d+$', '', symbol.removeprefix('_')) if arch == 'x86' else symbol
+                if ordinal and re.fullmatch(r'[a-zA-Z_]\w*', name):
+                    if code:
+                        yield dll, name, symbol
+                    else:
+                        key = dll, f'#{ordinal}'
+                        ordinals.setdefault(key, set()).add(name)
+                        yield key
             if kind in (2, 3) and symbol.startswith(('?', '@', '_')):
                 symbol = symbol[1:]
             if kind == 3:
                 symbol = symbol.split('@')[0]
             if kind == 4:
                 symbol = fields[2].decode('ascii')
-            if 1 <= kind <= 4:
-                yield dll, symbol
+            if 1 <= kind <= 4 and (not code or (flags & 3) == 0):
+                if code:
+                    yield dll, symbol, fields[0].decode('ascii')
+                else:
+                    yield dll, symbol
         pos += size + size % 2
 
 
 def verify(tools, exe, allowlist=None):
-    info = read_pe(exe, tools.arch, tools.subsystem, tools.model != 'phone80')
+    info = read_pe(exe, tools.arch, tools.subsystem, tools.model != 'phone80', record_ordinals=tools.modern)
     imports = {(dll, symbol) for dll, symbols in info['imports'].items() for symbol in symbols}
     libraries = [tools.um / lib for lib in tools.link]
     if tools.modern:
@@ -168,13 +187,29 @@ def verify(tools, exe, allowlist=None):
         libraries += [tools.um / 'd3d11.lib', tools.um / 'dxgi.lib']
     libraries += [tools.crt / 'msvcprt.lib', tools.crt / 'msvcrt.lib']
     receipts = info['libraries'] = {}
+    ordinals = {}
     pending = imports.copy()
     for lib in libraries:
-        matches = pending.intersection(library_symbols(lib, tools.arch))
+        audit = ordinals if tools.modern and lib.parent == tools.um else None
+        # Exhaust the iterator even after the last pending match. A later
+        # short import can assign another name to the same DLL and ordinal.
+        matches = {symbol for symbol in library_symbols(lib, tools.arch, ordinals=audit) if symbol in pending}
         if matches:
             receipts[lib.name] = dict(sha256=digest(lib), symbols=len(matches))
             pending -= matches
     require(not pending, f'Imports absent from the selected SDK and CRT: {sorted(pending)}')
+    named = set()
+    numbers = {}
+    for dll, name in sorted(imports):
+        if name.startswith('#'):
+            choices = ordinals.get((dll, name), set())
+            require(len(choices) == 1, f'Unknown or ambiguous SDK ordinal: {dll}!{name}')
+            symbol = next(iter(choices))
+            info.setdefault('ordinalNames', {}).setdefault(dll, {})[name] = symbol
+            require((dll, symbol) not in numbers, f'Conflicting SDK ordinals: {dll}!{symbol}')
+            numbers[dll, symbol] = name[1:]
+            name = symbol
+        named.add((dll, name))
     crt = {dll for dll in info['imports'] if re.fullmatch(r'(?:msvc[pr]|vcruntime|concrt)\d+(?:_\d+)?(?:_app)?\.dll', dll)}
     suffix = '140_app.dll' if tools.modern else '120_app.dll' if tools.sdk == '8.1' else '110.dll'
     require('msvcp' + suffix in crt, f'Expected Store CRT msvcp{suffix}, found {sorted(crt)}')
@@ -201,8 +236,12 @@ def verify(tools, exe, allowlist=None):
             whole = {lib.get('Name').lower() for lib in libraries if lib.get('AcceptAll') == 'true'}
             disallowed = {(dll, name) for dll, name in imports if dll not in whole} - allowed
         else:
-            allowed = {(api.get('ModuleName').lower(), api.get('Name')) for api in rules.iter('API')}
-            disallowed = {(dll, name) for dll, name in imports if dll not in crt} - allowed
+            allowed = set()
+            for api in rules.iter('API'):
+                key = api.get('ModuleName').lower(), api.get('Name')
+                if key not in numbers or api.get('Ordinal') in (None, numbers[key]):
+                    allowed.add(key)
+            disallowed = {(dll, name) for dll, name in named if dll not in crt} - allowed
         require(not disallowed, f'Outside the {tools.model} {tools.sdk} API list: {sorted(disallowed)}')
         info['apiList'] = allowlist.name
         info['apiListSha256'] = digest(allowlist)
