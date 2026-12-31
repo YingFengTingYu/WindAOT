@@ -11,6 +11,7 @@ public sealed class TargetFrameworkSelection
     internal IReadOnlyDictionary<string, string> Paths { get; }
     internal string Identity { get; }
     internal string Platform { get; }
+    internal int? PointerBits { get; init; }
     internal CryptoProvider Crypto { get; }
     internal ManagedCryptoRoute Tls { get; }
 

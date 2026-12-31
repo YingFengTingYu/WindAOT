@@ -341,6 +341,7 @@ internal sealed partial class Compilation
     public bool ShadowStackEnabled { get; private set; }
     internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
+    internal int? TargetPointerBits { get; }
     private bool StartupHookSupport { get; }
     internal MethodInfo? ProcessStartupHooks { get; private set; }
     internal bool EmitWebGcLiveness { get; }
@@ -660,6 +661,7 @@ internal sealed partial class Compilation
         _bclResourceDirectory = options.BclResourceDirectory;
         _bclResourcePaths = options.TargetFrameworkPaths;
         _verifiedFramework = options.VerifiedFramework is not null;
+        TargetPointerBits = options.VerifiedFramework?.PointerBits;
         _manifestResourceRoots = new HashSet<string>(
             options.ManifestResourceRoots ?? Array.Empty<string>(), StringComparer.Ordinal);
         _directPInvokes = new HashSet<string>(

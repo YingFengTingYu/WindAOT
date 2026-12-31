@@ -10018,7 +10018,7 @@ internal sealed partial class CppEmitter
             ? $"struct{align} {cls.CppStructName}"
             : $"struct{align} {cls.CppStructName} : {baseName}");
         sb.AppendLine("{");
-        ModeledSize? explicitSize = null;
+        string? explicitSize = null;
         // An opaque VALUE type is field-less, but its type-info still stamps instanceSize
         // as sizeof(this shell), and reflection's Unsafe.SizeOf<T>, Marshal.SizeOf(Type)
         // and the reflection array element stride all read that stamp — an empty shell's
@@ -10139,11 +10139,10 @@ internal sealed partial class CppEmitter
         // Only for a value type: a reference type's sizeof also carries the
         // Dn2CppObject header, so the union total is not its whole sizeof — the
         // field offsets are pinned by the emitted union arms regardless.
-        // Unguarded at every width: the body emission refuses a total it cannot write in
-        // sizeof(void*), so a guarded size never reaches here.
+        // A target-specific layout already has a pointer-width assertion in its body.
         if (explicitSize is { } esz && cls.IsValueType)
         {
-            sb.AppendLine($"static_assert(sizeof({cls.CppStructName}) == {esz.Text}, {CppUnevaluatedStringLiteral("explicit layout size mismatch: " + cls.FullName)});");
+            sb.AppendLine($"static_assert(sizeof({cls.CppStructName}) == {esz}, {CppUnevaluatedStringLiteral("explicit layout size mismatch: " + cls.FullName)});");
             foreach (var field in cls.Fields)
                 if (!field.IsStatic && CanPackWideArm(cls, field))
                     sb.AppendLine($"static_assert(offsetof({cls.CppStructName}, {field.CppAccess}) == {field.ExplicitOffset}, "
@@ -10232,15 +10231,17 @@ internal sealed partial class CppEmitter
     /// (<see cref="CppTypes.FieldOf"/>, as every field does), so overlapping arms pun
     /// bytes exactly like the CLR layout.
     /// Returns the rendered total size (the value-type caller pins sizeof to it).
-    /// Unrepresentable shapes (a GC reference overlapping non-reference data, an
-    /// unsized field type, an offset misaligned for the field's C++ alignment, a total
-    /// only one pointer width can express) throw with the type named.</summary>
-    private ModeledSize EmitExplicitLayoutBody(StringBuilder sb, ClassInfo cls, List<FieldInfo> fields)
+    /// Unrepresentable shapes on the target (a GC reference overlapping non-reference
+    /// data, an unsized field type or a misaligned offset) throw with the type named.
+    /// A layout specific to a verified 32-bit target carries a pointer-width assertion.</summary>
+    private string EmitExplicitLayoutBody(StringBuilder sb, ClassInfo cls, List<FieldInfo> fields)
     {
-        var size = ExplicitLayoutSize(cls, fields);
+        var (size, narrowOnly) = ExplicitLayoutSize(cls, fields);
+        if (narrowOnly)
+            sb.AppendLine($"    static_assert(sizeof(void*) == 4, {CppUnevaluatedStringLiteral("explicit layout requires 32-bit pointers: " + cls.FullName)});");
         if (fields.Count == 0)
         {
-            sb.AppendLine($"    uint8_t __explicit_pad[{size.Text}];");
+            sb.AppendLine($"    uint8_t __explicit_pad[{size}];");
             return size;
         }
         // Standard C++ anonymous unions can contain data members but cannot
@@ -10259,7 +10260,7 @@ internal sealed partial class CppEmitter
         }
         sb.AppendLine("    union");
         sb.AppendLine("    {");
-        sb.AppendLine($"        uint8_t __explicit_pad[{size.Text}];");
+        sb.AppendLine($"        uint8_t __explicit_pad[{size}];");
         foreach (var f in fields)
         {
             if (f.ExplicitOffset == 0)
@@ -10297,8 +10298,18 @@ internal sealed partial class CppEmitter
         }
     }
 
-    private ModeledSize ExplicitLayoutSize(ClassInfo cls, List<FieldInfo> fields)
+    private (string Text, bool NarrowOnly) ExplicitLayoutSize(ClassInfo cls, List<FieldInfo> fields)
     {
+        // A verified 32-bit pack can itself contain architecture-specific
+        // explicit offsets. Validate the actual target first. Preserve the
+        // portable expression whenever both readings are representable.
+        if (_c.TargetPointerBits == 32)
+        {
+            int narrow = ExplicitLayoutExtent(cls, fields, PointerWidth.Bytes32).Size;
+            return TryExplicitLayoutSize(cls, fields, PointerWidth.Bytes64) is int wide
+                ? (PointerWidth.Model(wide, narrow).Text, false)
+                : (narrow.ToString(System.Globalization.CultureInfo.InvariantCulture), true);
+        }
         // The pad determines the union size, so it must follow the target's
         // pointer width even when generated on a different host.
         var size = PointerWidth.Model(ExplicitLayoutExtent(cls, fields, PointerWidth.Bytes64).Size,
@@ -10308,7 +10319,7 @@ internal sealed partial class CppEmitter
                 $"{cls.FullName}: the LayoutKind.Explicit total cannot be written in sizeof(void*) — "
                 + "the 32-bit reading of this layout is refused, and the emitted union FIXES the "
                 + "total, so the 64-bit size would become the type's size on a 32-bit target");
-        return size;
+        return (size.Text, false);
     }
 
     private static bool CanPackWideArm(ClassInfo cls, FieldInfo field) =>
@@ -10319,10 +10330,8 @@ internal sealed partial class CppEmitter
             || field.Type is { Kind: TypeKind.Class, Class: { IsValueType: true, IsByRefLike: false, IsEnum: false } }
                 && !field.Type.ContainsGcReferences());
 
-    /// <summary>The explicit-layout total at a pointer width other than the model's own —
-    /// a second reading, never a diagnosis: a shape the layout model refuses is refused
-    /// loudly by the 64-bit reading alone, and a width that refuses where 64 bits did not
-    /// just means the size cannot be written in <c>sizeof(void*)</c>.</summary>
+    /// <summary>A second reading at the other pointer width. Only the
+    /// authoritative width supplies diagnostics for the selected target.</summary>
     private int? TryExplicitLayoutSize(ClassInfo cls, List<FieldInfo> fields, int ptr)
     {
         try

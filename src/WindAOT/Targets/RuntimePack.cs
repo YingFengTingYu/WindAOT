@@ -97,7 +97,7 @@ internal sealed partial class RuntimePack
             throw new InvalidDataException("Explicit TLS providers require a verified CoreCLR pack.");
         return Origin == "legacy" ? null :
             new(profile.Platform, $"{RuntimeBaseline.Contract}/{Origin}/{Rid}/{Version}/{ManagedSha256}/{crypto.NativeBackend()}/{tls.NativeTls()}",
-                _assemblies, _hashes, crypto, tlsProvider);
+                _assemblies, _hashes, crypto, tlsProvider) { PointerBits = profile.PointerBits };
     }
     internal static string? Installed => FindInstalledPack(AppContext.BaseDirectory);
 
