@@ -84,5 +84,15 @@
     }
   },
   "runs": 2,
-  "nativeCpuRun": true
+  "nativeCpuRun": true,
+  "configuration": {
+    "invariantGlobalization": false,
+    "cryptoBackend": "auto",
+    "cryptoPolicy": {
+      "provider": "platform",
+      "chainPal": "framework",
+      "sslStreamPal": "framework",
+      "nativeTls": "system"
+    }
+  }
 }
