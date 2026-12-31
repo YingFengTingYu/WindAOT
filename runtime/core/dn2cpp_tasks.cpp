@@ -6132,7 +6132,6 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
 #endif
     g_current_thread = t;        // Thread.CurrentThread inside the body
     t_on_user_thread = true;     // this thread is its own deadlock-test exemption
-    t->life.store(Dn2CppThreadLife::Running, std::memory_order_release);
     try
     {
 #ifdef _WIN32
@@ -6169,6 +6168,15 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
 #endif
         }
 #endif
+        // Publish startup after registration and apartment setup, before
+        // invoking any managed code. Start and Join share the condition but
+        // wait for distinct transitions, so both must recheck their predicate.
+        auto* sync = static_cast<Dn2CppThreadSync*>(t->sync);
+        {
+            std::lock_guard<std::mutex> lock(sync->m);
+            t->life.store(Dn2CppThreadLife::Running, std::memory_order_release);
+        }
+        sync->cv.notify_all();
         Dn2CppObject* captured = t->executionContext;
         dn2cpp_thread_set_execution_context(t, nullptr);
         Dn2CppExecutionScope context(captured);
@@ -6245,6 +6253,9 @@ static void dn2cpp_thread_spawn(Dn2CppThread* t)
         dn2cpp_thread_signal_done(t); // no body will run: release a Join instead of stranding it
         throw;
     }
+    // A fast delegate can already have finished by the time Start wakes.
+    std::unique_lock<std::mutex> lock(s->m);
+    s->cv.wait(lock, [t] { return t->life.load(std::memory_order_acquire) != Dn2CppThreadLife::Unstarted; });
 }
 
 // A thread starts once. The claim is atomic, so neither a second Start nor two racing
