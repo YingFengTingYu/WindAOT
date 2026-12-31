@@ -179,10 +179,11 @@ internal sealed partial class CppEmitter
                 var signature = method.DecodeSignature(provider, null);
                 int genericArity = method.GetGenericParameters().Count;
                 string symbol = "definition_" + stem + "_" + System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
-                var methodAttributes = attributes ? _e.BuildAttrTable(_sb, symbol, owner.Module,
+                bool limited = genericArity != 0 && _c.HasLimitedMethodMetadata(owner.Module, handle);
+                var methodAttributes = attributes && !limited ? _e.BuildAttrTable(_sb, symbol, owner.Module,
                     method.GetCustomAttributes(), _c.MethodAttributeRows) : (Expr: "nullptr", Count: 0);
                 (string Expr, int Count) returnAttributes = ("nullptr", 0);
-                if (attributes)
+                if (attributes && !limited)
                     foreach (var parameterHandle in method.GetParameters())
                     {
                         var parameter = reader.GetParameter(parameterHandle);
@@ -194,7 +195,7 @@ internal sealed partial class CppEmitter
                 var parameterRows = new List<MetadataRow>();
                 for (int i = 0; i < signature.ParameterTypes.Length; i++)
                 {
-                    bool hasParameter = parameters.TryGetValue(i, out var parameterHandle);
+                    bool hasParameter = parameters.TryGetValue(i, out var parameterHandle) && !limited;
                     var parameter = hasParameter ? reader.GetParameter(parameterHandle) : default;
                     string? parameterName = !hasParameter || parameter.Name.IsNil ? null : reader.GetString(parameter.Name);
                     var parameterAttributes = attributes && hasParameter ? _e.BuildAttrTable(_sb, symbol + "_param_" + i,
