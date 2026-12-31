@@ -125,7 +125,8 @@ internal sealed class TypeNameSnapshot
             _sources.Add(assembly, ReadSource(assembly, path));
     }
 
-    internal static TypeNameSnapshot Capture(IReadOnlyList<(string Assembly, string Path)> loaded)
+    internal static TypeNameSnapshot Capture(IReadOnlyList<(string Assembly, string Path)> loaded,
+        IReadOnlyDictionary<string, string>? framework)
     {
         var snapshot = new TypeNameSnapshot();
         var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -152,7 +153,10 @@ internal sealed class TypeNameSnapshot
             bool alreadyLoaded = snapshot._sources.TryGetValue(assembly, out var source);
             if (!alreadyLoaded)
             {
-                string? path = directory is null ? null : Path.Combine(directory, assembly + ".dll");
+                // Facades need not sit beside CoreLib in a layered target pack.
+                // Use the same assembly inventory as reference resolution.
+                string? path = framework is not null ? framework.GetValueOrDefault(assembly)
+                    : directory is null ? null : Path.Combine(directory, assembly + ".dll");
                 if (path is null || !File.Exists(path))
                     continue;
                 source = ReadSource(assembly, path);

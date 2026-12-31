@@ -92,3 +92,21 @@ above. It checks mutation of the original receiver, rejection of a by-value
 receiver and a distinct generic instantiation, and a value type argument.
 Both original projects now pass TestByRefLikeTypeMethod. They next failed
 the mscorlib-qualified lookup in TestILScanner.
+
+## Forwarded types in layered runtime packs
+
+[NativeFormatRuntimeAssembly.GetTypeCoreCaseSensitive](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/NativeFormat/NativeFormatRuntimeAssembly.GetTypeCore.CaseSensitive.cs)
+searches the requested assembly and follows a matching exported type.
+The locked pack stores CoreLib and the framework facades in separate
+directories. The original type-name snapshot looked only beside CoreLib
+and missed forwarders in facades without a direct assembly reference.
+Both snapshot paths now consult the selected target framework inventory.
+The adjacent-file lookup remains available for builds without an inventory.
+
+[FacadeTypeNames](../../FacadeTypeNames/Program.cs) returned 100 on SDK
+NativeAOT and both WindAOT GC modes with the roots options. All five checks
+passed, including two misses. A retained DateOnly resolves in System.Runtime
+and remains absent in mscorlib. The original projects both passed
+TestILScanner and TestUnreferencedEnum. The next assertion failure occurred
+in TestTypesInMethodSignatures. This step covers Type.GetType lookups.
+Assembly.Load uses a separate registry.
