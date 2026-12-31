@@ -50,6 +50,9 @@ def image_record(folder, stock):
                       bindingsSha256=fingerprint(project['windowsPackage'].get('bindings', [])),
                       importLibrariesSha256=fingerprint(source['image']['libraries']),
                       linker=source['linker'], crt=source['crt'])
+        if 'fxcSha256' in source:
+            require(source['direct3d'], 'Unexpected shader compiler for a package without a Direct3D surface')
+            detail['fxcSha256'] = source['fxcSha256']
         if 'vclibs' in source:
             detail['vclibsSha256'] = source['vclibs']['sha256']
         if 'apiListSha256' in source['image']:

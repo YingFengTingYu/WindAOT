@@ -156,13 +156,18 @@ def build(args):
     out.mkdir(exist_ok=True, parents=True)
     system = 'WindowsPhone' if tools.phone else 'WindowsStore'
     version = '10.0' if tools.modern else tools.sdk
+    direct3d = args.direct3d or tools.model == 'phone80'
     options = [
         '-DCMAKE_SYSTEM_NAME=' + system, '-DCMAKE_SYSTEM_VERSION=' + version,
         '-DCMAKE_BUILD_TYPE=Release', '-DWINDAOT_SYMBOLS=strip', '-DWIND_WINDOWS_CRT=' + str(tools.crt),
         '-DWIND_TOOLSET=' + tools.toolset, '-DWIND_SDK_VERSION=' + tools.sdk, '-DWIND_TARGET_ARCH=' + arch,
         '-DWIND_DIAGNOSTICS=' + ('ON' if args.diagnostics else 'OFF'),
         '-DWIND_MANAGED_VIEW=' + ('ON' if managed else 'OFF'),
-        '-DWIND_DIRECT3D=' + ('ON' if args.direct3d else 'OFF')]
+        '-DWIND_DIRECT3D=' + ('ON' if direct3d else 'OFF')]
+    if direct3d:
+        fxc = tools.kit_bin / 'fxc.exe'
+        require(fxc.is_file(), f'Direct3D requires the selected SDK shader compiler: {fxc}')
+        options.append('-DWIND_FXC:FILEPATH=' + str(fxc))
     compiler = tools.bin / 'cl.exe'
     if not tools.modern:
         options += ['-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY', '-DCMAKE_LINKER=' + str(tools.bin / 'link.exe'),
@@ -201,6 +206,8 @@ def build(args):
     elif (out / 'CMakeCache.txt').exists():
         raise ValueError('Use a fresh build directory for a packaged Windows application.')
     fingerprint.write_text(json.dumps(info, indent=2) + '\n', encoding='utf8')
+    if direct3d:
+        info['fxcSha256'] = digest(fxc)
     info['linkedImports'] = emit_imports(root, out, tools)
     cmake = tools.tool('cmake')
     subprocess.run([cmake, '-S', root, '-B', out, '-G', 'Ninja', *options], check=True, env=tools.env)
@@ -243,8 +250,7 @@ def build(args):
         shutil.copyfile(exe, layout / exe.name)
         indexed = bool(managed and any(p.lower() == 'resources.pri' for p in managed['payload']))
         package = pack(tools, layout, out / (project['app'] + '-' + tools.cpu), indexed=indexed, resources=resources)
-    info.update(package=package.name, sha256=digest(package), diagnostics=args.diagnostics,
-                direct3d=args.direct3d or tools.model == 'phone80')
+    info.update(package=package.name, sha256=digest(package), diagnostics=args.diagnostics, direct3d=direct3d)
     (out / 'package.json').write_text(json.dumps(info, indent=2) + '\n', encoding='utf8')
     print(f'Packaged {package} (unsigned). Static checks passed. Device execution is separate.')
 

@@ -80,6 +80,21 @@ function(wind_windows_host target)
         target_sources(dn2cpp_runtime PRIVATE "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/${http}")
     endif()
     if(WIND_DIRECT3D)
+        if(NOT EXISTS "${WIND_FXC}")
+            message(FATAL_ERROR "Select the SDK shader compiler with windows/build.py.")
+        endif()
+        set(shader "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Frame.hlsl")
+        set(headers "${CMAKE_CURRENT_BINARY_DIR}/shaders")
+        set(vs "${headers}/WindVertex.h")
+        set(ps "${headers}/WindPixel.h")
+        add_custom_command(OUTPUT "${vs}" "${ps}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${headers}"
+            COMMAND "${WIND_FXC}" /nologo /T vs_4_0_level_9_3 /E vertexMain /Vn wind_vs /Fh "${vs}" "${shader}"
+            COMMAND "${WIND_FXC}" /nologo /T ps_4_0_level_9_3 /E pixelMain /Vn wind_ps /Fh "${ps}" "${shader}"
+            DEPENDS "${shader}" "${WIND_FXC}" VERBATIM)
+        add_custom_target(wind_frame_shaders DEPENDS "${vs}" "${ps}")
+        add_dependencies(${target} wind_frame_shaders)
+        target_include_directories(${target} PRIVATE "${headers}")
         list(APPEND host "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Direct3D.cpp")
         target_compile_definitions(${target} PRIVATE WIND_DIRECT3D)
         if(NOT WIND_WINDOWS_MODEL STREQUAL "uwp")

@@ -60,6 +60,7 @@ extern "C" const wchar_t* windaot_package_path(bool image)
 
 namespace {
 std::atomic<int> exitCode{1};
+std::atomic<bool> mainReturned{false};
 
 #ifdef WIND_DIAGNOSTICS
 // The package owns this directory. Do not use the current directory or
@@ -124,6 +125,7 @@ void run_main(std::wstring activation)
     }
 #endif
     exitCode.store(code, std::memory_order_release);
+    mainReturned.store(true, std::memory_order_release);
 #ifndef WIND_MANAGED_VIEW
     ComPtr<ICoreApplicationExit> shutdown;
     if (FAILED(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Core.CoreApplication").Get(),
@@ -141,6 +143,7 @@ class View final : public RuntimeClass<RuntimeClassFlags<WinRt>, IFrameworkView>
     ComPtr<ICoreWindow> window_;
     EventRegistrationToken activated_;
     bool started_ = false;
+    bool closed_ = false;
 
     HRESULT activate(ICoreApplicationView*, IActivatedEventArgs* args)
     {
@@ -183,7 +186,21 @@ public:
     {
         ComPtr<ICoreDispatcher> dispatcher;
         WIND_TRY(window_->get_Dispatcher(&dispatcher));
-        return dispatcher->ProcessEvents(CoreProcessEventsOption_ProcessUntilQuit);
+        typedef ABI::Windows::Foundation::ITypedEventHandler<CoreWindow*, CoreWindowEventArgs*> Handler;
+        auto closed = Callback<Handler>([this](ICoreWindow*, ICoreWindowEventArgs*) -> HRESULT {
+            closed_ = true;
+            return S_OK;
+        });
+        if (!closed) return E_OUTOFMEMORY;
+        EventRegistrationToken token = {};
+        WIND_TRY(window_->add_Closed(closed.Get(), &token));
+        // A dispatch iteration may return while the worker is still in
+        // Main (including a blocking Present). Wait for an explicit end.
+        HRESULT status = S_OK;
+        while (SUCCEEDED(status) && !closed_ && !mainReturned.load(std::memory_order_acquire))
+            status = dispatcher->ProcessEvents(CoreProcessEventsOption_ProcessOneAndAllPending);
+        window_->remove_Closed(token);
+        return status;
     }
     IFACEMETHOD(Uninitialize)() override
     {
