@@ -4549,7 +4549,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             }
             case ILOpCode.Isinst:
             {
-                var target = ResolveCastTarget(insn.Token);
+                var target = _c.ArgumentTestHandle(_method, insn.Token) is { } tested
+                    ? TypeDesc.MakeClass(tested) : ResolveCastTarget(insn.Token);
                 var obj = Pop();
                 // NFI-mapped target: same wrapper-aware split as the Castclass arm
                 // above (verify and unwrap; an NFI-typed source keeps the erased

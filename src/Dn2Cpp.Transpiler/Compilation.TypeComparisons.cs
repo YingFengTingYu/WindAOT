@@ -12,11 +12,15 @@ internal sealed partial class Compilation
     // class already has a stable identity in the application layout. The
     // comparison need not add it to the reflection name registry.
     private readonly Dictionary<(MethodInfo, int), ClassInfo> _comparisonHandles = new();
+    private readonly Dictionary<(MethodInfo, int), ClassInfo> _argumentTestHandles = new();
     private readonly Dictionary<ClassInfo, HashSet<MethodInfo>> _conditionalTypeComparisons = new();
     private HashSet<TypeDefinitionHandle>? _signatureDefinitions;
 
     internal ClassInfo? ComparisonHandle(MethodInfo method, int conversionOffset) =>
         _comparisonHandles.GetValueOrDefault((method, conversionOffset));
+
+    internal ClassInfo? ArgumentTestHandle(MethodInfo method, int token) =>
+        _argumentTestHandles.GetValueOrDefault((method, token));
 
     internal void ScanTypeComparisons(MethodInfo caller, List<Instruction> code, MethodBodyBlock body,
         Func<int, TypeIdentityCall> classify, Action<int, int> deferEqual, Action<int, int, int> failTest)
@@ -25,8 +29,13 @@ internal sealed partial class Compilation
             || _hotUpdatePosture || ReflectionMembers == ReflectionMemberPolicy.Default
             || _reflectionTrimLevel != ReflectionTrimLevel.Aggressive || _strippingLevel.UsesTypeWideRetention()
             || caller.Module != AppModule || _backend is not ConsoleBackend || caller.IsRuntimeAsync
-            || caller.Context.TypeArgs.Length != 0 || caller.Context.MethodArgs.Length != 0)
+            || caller.Context.TypeArgs.Length != 0)
             return;
+        if (caller.Context.MethodArgs.Length != 0)
+        {
+            ScanMethodArgumentTests(caller, code, body, classify);
+            return;
+        }
         byte[]? bytes = null;
         HashSet<int>? entries = null;
         for (int i = 0; i + 2 < code.Count; i++)
@@ -100,6 +109,54 @@ internal sealed partial class Compilation
                 break;
             }
         }
+    }
+
+    // ImportCasting and ImportLdToken can request NecessaryTypeHandle
+    // for a generic lookup. A dictionary slot is shared by all uses of
+    // its token. A single metadata use must keep its normal lookup.
+    private void ScanMethodArgumentTests(MethodInfo method, List<Instruction> code, MethodBodyBlock body,
+        Func<int, TypeIdentityCall> classify)
+    {
+        Dictionary<int, ClassInfo?>? candidates = null;
+        HashSet<int>? entries = null;
+        for (int i = 0; i < code.Count; i++)
+        {
+            var op = code[i];
+            if ((uint)op.Token >> 24 != 0x1b) continue;
+            var spec = AppModule.Reader.GetTypeSpecification((TypeSpecificationHandle)SRME.EntityHandle(op.Token));
+            var reader = AppModule.Reader.GetBlobReader(spec.Signature);
+            if (reader.ReadSignatureTypeCode() != SignatureTypeCode.GenericMethodParameter) continue;
+            int index = reader.ReadCompressedInteger();
+            if ((uint)index >= (uint)method.Context.MethodArgs.Length
+                || method.Context.MethodArgs[index] is not { Kind: TypeKind.Class, Class: { } target }
+                || target.Module != AppModule || target.Handle.IsNil || target.GenericArity != 0
+                || target.IsValueType || target.IsEnum || target.IsInterface || target.IsDelegate
+                || target.IsIntrinsicType || target.IntrinsicCppName is not null)
+                continue;
+            candidates ??= new();
+            if (candidates.TryGetValue(op.Token, out var previous) && previous is null)
+                continue;
+            if (op.OpCode == ILOpCode.Isinst)
+                candidates[op.Token] = target;
+            else if (op.OpCode == ILOpCode.Ldtoken && i + 2 < code.Count
+                && code[i + 1].OpCode == ILOpCode.Call
+                && classify(code[i + 1].Token) == TypeIdentityCall.GetTypeFromHandle
+                && code[i + 2].OpCode == ILOpCode.Call
+                && classify(code[i + 2].Token) is TypeIdentityCall.OpEquality or TypeIdentityCall.OpInequality
+                && !(entries ??= BranchLiveness.NonFallthroughEntries(code, body)).Contains(op.NextOffset)
+                && !entries.Contains(code[i + 2].Offset))
+                candidates[op.Token] = target;
+            else
+                candidates[op.Token] = null;
+        }
+        if (candidates is null) return;
+        foreach (var op in code)
+            if (candidates.GetValueOrDefault(op.Token) is { } target)
+            {
+                _argumentTestHandles[(method, op.Token)] = target;
+                if (op.OpCode == ILOpCode.Ldtoken)
+                    _comparisonHandles[(method, op.NextOffset)] = target;
+            }
     }
 
     // NativeAOT's CorInfoImpl also checks the canonical template. Use

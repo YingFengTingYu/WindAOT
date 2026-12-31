@@ -1569,8 +1569,11 @@ internal sealed partial class Compilation
             MethodInfo.CompareByOrder,
             IsCanonicalMethod,
             RgctxMethodUserLive,
-            (owner, user, slot) => ResolveRgctxSlot(
-                owner.Module, user.Context, user.DeclaringClass, slot, owner.Context, owner.DeclaringClass)));
+            (owner, user, slot) =>
+                slot.Kind == RgctxSlotKind.TypeInfo && ArgumentTestHandle(user, slot.Token) is { } tested
+                    && MethodCompiler.TypeInfoExprOf(TypeDesc.MakeClass(tested)) is { } handle
+                ? handle
+                : ResolveRgctxSlot(owner.Module, user.Context, user.DeclaringClass, slot, owner.Context, owner.DeclaringClass)));
     private RgctxSystem? _rgctx;
 
     private readonly Dictionary<ClassInfo, string?> _rgctxAnchorSyms = new();

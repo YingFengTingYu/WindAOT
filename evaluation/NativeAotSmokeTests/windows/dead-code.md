@@ -250,3 +250,23 @@ dynamic interface and invisible generic checks. It next failed on
 `InvisibleType1` at line 1179 in `TestTypeHandlesInGenericDictionaries`,
 exit 1 and 5/6. All reported WindAOT results include default, stop-the-world
 and incremental GC runs.
+
+## Type handles in method dictionaries
+
+The NativeAOT [casting importer](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs#L314-L326)
+requests a casting handle. A [generic lookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Compilation.cs#L405-L417)
+can use a necessary type handle, as can an
+[equality operand](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs#L1308-L1351).
+WindAOT now supplies the existing application class handle for bare
+method arguments used solely by these tests. A metadata use of the same
+token keeps the normal lookup. This preserves the actual cast, equality
+and null behavior in specialized bodies and shared method dictionaries.
+
+[GenericArgumentHandles](../../GenericArgumentHandles/Program.cs)
+exercises two argument sets, inheritance, a later allocation and a
+mixed-use token read through `Type.Name`. The standalone cast shared
+one body across three instantiations. CoreCLR and the old WindAOT
+compiler returned 8. SDK NativeAOT and the updated WindAOT compiler
+returned 100. The original project passed both invisible argument
+checks and continued to `TestMetadataMethodTables` line 1238 (exit 1,
+5/6). The WindAOT results include all three GC settings.
