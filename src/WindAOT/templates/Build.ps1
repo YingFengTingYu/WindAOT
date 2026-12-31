@@ -6,7 +6,8 @@ param(
     [ValidateSet('strip','keep','separate')][string] $Symbols = 'strip',
     [string] $RuntimeExport,
     [string] $BuildDirectory,
-    [ValidateSet('5.1','5.2','6.0','6.1','6.2','6.3','10.0')][string] $MinOS
+    [ValidateSet('5.1','5.2','6.0','6.1','6.2','6.3','10.0')][string] $MinOS,
+    [string] $NativeMainLibrary
 )
 $ErrorActionPreference = 'Stop'
 $requestedSdk = $requestedTools = $null
@@ -120,7 +121,12 @@ if ($needSdk) {
 foreach ($tool in 'cmake.exe','ninja.exe','cl.exe') {
     if (!(Get-Command $tool -ErrorAction SilentlyContinue)) { throw "Missing $tool in the developer shell." }
 }
-& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja "-DCMAKE_BUILD_TYPE=$Configuration" "-DWINDAOT_SYMBOLS=$Symbols" "-DWINDAOT_BUILD_ARCH=$Arch" "-DWINDAOT_MIN_OS=$MinOS" "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport"
+$extra = @()
+if ($NativeMainLibrary) {
+    $library = (Resolve-Path -LiteralPath $NativeMainLibrary -ErrorAction Stop).ProviderPath
+    $extra += "-DWINDAOT_NATIVE_MAIN_LIBRARY:FILEPATH=$library"
+}
+& cmake.exe -S $PSScriptRoot -B $BuildDirectory -G Ninja "-DCMAKE_BUILD_TYPE=$Configuration" "-DWINDAOT_SYMBOLS=$Symbols" "-DWINDAOT_BUILD_ARCH=$Arch" "-DWINDAOT_MIN_OS=$MinOS" "-DDN2CPP_RUNTIME_EXPORT=$RuntimeExport" @extra
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 $graph = Join-Path $BuildDirectory 'build.ninja'
 if (!(Test-Path -LiteralPath $graph -PathType Leaf)) { throw "CMake did not generate $graph." }

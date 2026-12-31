@@ -49,6 +49,14 @@ public static class TranspileDriver
     public static int RunConsole(TranspileOptions options, out string? runtimePackVersion)
         => Run(options, out runtimePackVersion);
 
+    /// <summary>The native Windows host supplies its own entry point and calls __managed__Main.</summary>
+    public static int RunCustomNativeMain(TranspileOptions options, out string? runtimePackVersion)
+    {
+        if (options.TargetOS != "windows")
+            throw new ArgumentException("Custom native main requires a Windows target.");
+        return Run(options with { Backend = new ConsoleBackend { CustomNativeMain = true } }, out runtimePackVersion);
+    }
+
     /// <summary>Export a library with named unmanaged entry points and no application host.</summary>
     public static int RunAndroidLibrary(TranspileOptions options, out string? runtimePackVersion)
     {

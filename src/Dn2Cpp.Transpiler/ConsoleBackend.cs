@@ -6,6 +6,8 @@ namespace Dn2Cpp;
 /// assembly's managed entry point. Pure .NET — no target dependencies.</summary>
 internal sealed class ConsoleBackend : IEmitBackend
 {
+    internal bool CustomNativeMain { get; init; }
+
     public string RuntimeHeader => "dn2cpp.h";
 
     public ICallIntrinsics? CallIntrinsics => null;
@@ -35,6 +37,138 @@ internal sealed class ConsoleBackend : IEmitBackend
             ? "dn2cpp_array_subarray_ref(commandLine, argc > 0 ? 1 : 0, argc > 1 ? argc - 1 : 0)"
             : $"dn2cpp_argv_to_string_array(argc, argv, &ti_arr_{Compilation.ArrayElemMangle(ps[0].Element!)})";
 
+        if (CustomNativeMain)
+            EmitHostEntry(emitter, sb, cctors);
+        else
+            EmitConsoleSignature(emitter, sb, sta, needsArgv);
+
+        sb.AppendLine("{");
+        if (emitter.TargetsAndroid && !needsArgv)
+        {
+            sb.AppendLine("#if defined(__ANDROID__) && defined(DN2CPP_ANDROID_JNI)");
+            sb.AppendLine("    (void)argc; (void)argv;");
+            sb.AppendLine("#endif");
+        }
+        sb.AppendLine("    Dn2CppTaskEntryScope __entryScope;");
+        if (CustomNativeMain)
+        {
+            sb.AppendLine("    dn2cpp_initialize_host();");
+            sb.AppendLine("    dn2cpp_native_callback_prologue();");
+        }
+        else
+            emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
+        sb.AppendLine("    int32_t __rc;");
+        sb.AppendLine("    try {");
+        if (CustomNativeMain)
+            emitter.EmitCommandLine(sb);
+        // NativeAOT initializes COM before module constructors. A shared
+        // library inherits its caller's apartment. Release our own reference
+        // when leaving this scope, before main_exit skips native destructors.
+        if (!CustomNativeMain)
+            sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
+        sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
+        if (!CustomNativeMain)
+        {
+            sb.AppendLine("#endif");
+            EmitStartup(emitter, sb, cctors);
+        }
+        // The entry point runs with no IL caller, so main triggers its type's initializer;
+        // inside the handler, a throwing one is unhandled as in .NET.
+        if (emitter.EntryInitializer is { } entryInitializer)
+            sb.AppendLine($"        {entryInitializer}();");
+        sb.AppendLine(returnsInt
+            ? $"        __rc = {ep.CppName}({callArgs});"
+            : $"        {ep.CppName}({callArgs});\n        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
+        if (CustomNativeMain)
+        {
+            // StartupCodeMain returns the latched exit code to native code.
+            // The native host owns process termination and its CRT shutdown.
+            sb.AppendLine("        dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
+            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            if (emitter.HasProcessExit)
+                sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
+            sb.AppendLine("        dn2cpp_thread_finish_waits();");
+            sb.AppendLine("        return __rc;");
+            EmitHostFailure(sb);
+            sb.AppendLine("}");
+            return;
+        }
+        if (emitter.HasProcessExit)
+        {
+            // As in NativeAOT, the returning entry thread becomes a background
+            // thread before shutdown. A shared host still owns its process.
+            sb.AppendLine("#ifndef DN2CPP_SHARED");
+            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
+            sb.AppendLine("#endif");
+        }
+        sb.AppendLine("    } catch (Dn2CppException& __ex) {");
+        sb.AppendLine("        dn2cpp_report_unhandled_exception(__ex.obj);");
+        sb.AppendLine("        dn2cpp_main_abort();");
+        sb.AppendLine("        return 1;");
+        sb.AppendLine("    }");
+        sb.AppendLine("    dn2cpp_main_exit(__rc);");
+        sb.AppendLine("    return __rc;");
+        sb.AppendLine("}");
+    }
+
+    internal static void EmitHostFailure(StringBuilder sb)
+    {
+        sb.AppendLine("    } catch (Dn2CppException& ex) {");
+        sb.AppendLine("        dn2cpp_report_unhandled_exception(ex.obj);");
+        sb.AppendLine("        dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
+        sb.AppendLine("    } catch (...) {");
+        sb.AppendLine("        dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        sb.AppendLine("    }");
+    }
+
+    private void EmitStartup(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
+    {
+        // NativeAOT runs the CoreLib startup hook provider before application
+        // module initializers. CustomMain initializes on the first transition.
+        if (emitter.ProcessStartupHooks is { } provider)
+        {
+            const string variable = "DOTNET_STARTUP_HOOKS";
+            if (!CustomNativeMain) sb.AppendLine("#ifndef DN2CPP_SHARED");
+            sb.AppendLine($"        {provider.Emittable.CppName}(dn2cpp_env_get_variable(dn2cpp_string_from_utf8(\"{variable}\", {variable.Length})));");
+            if (!CustomNativeMain) sb.AppendLine("#endif");
+        }
+        emitter.EmitModuleInitializerCalls(sb, cctors, propagateFailure: true);
+    }
+
+    private void EmitHostEntry(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
+    {
+        // NativeAOT --splitinit runs module initializers on the first transition,
+        // even when the native host calls an exported method before managed Main.
+        sb.AppendLine("static void dn2cpp_initialize_image()");
+        sb.AppendLine("{");
+        sb.AppendLine("    Dn2CppTaskEntryScope scope;");
+        sb.AppendLine("    dn2cpp_set_native_callback_gc_registration(1);");
+        emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
+        EmitStartup(emitter, sb, cctors);
+        sb.AppendLine("}");
+        sb.AppendLine("""
+            static void dn2cpp_initialize_host()
+            {
+                // A module initializer can call back into the same image.
+                static thread_local bool starting = false;
+                if (starting) return;
+                try {
+                    static const bool ready = []() {
+                        starting = true;
+                        dn2cpp_initialize_image();
+                        starting = false;
+                        return true;
+                    }();
+                    (void)ready;
+            """);
+        EmitHostFailure(sb);
+        sb.AppendLine("}");
+        sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
+    }
+
+    private static void EmitConsoleSignature(CppEmitter emitter, StringBuilder sb, bool sta, bool needsArgv)
+    {
         // Every exit goes through dn2cpp_main_exit rather than a plain `return`: in an
         // executable that terminates the process without running static destructors,
         // which the never-stopping finalizer thread and pool workers would otherwise
@@ -64,56 +198,5 @@ internal sealed class ConsoleBackend : IEmitBackend
             ? "DN2CPP_RT_EXPORT int main(int argc, char** argv)"
             : "DN2CPP_RT_EXPORT int main()");
         sb.AppendLine("#endif");
-        sb.AppendLine("{");
-        if (emitter.TargetsAndroid && !needsArgv)
-        {
-            sb.AppendLine("#if defined(__ANDROID__) && defined(DN2CPP_ANDROID_JNI)");
-            sb.AppendLine("    (void)argc; (void)argv;");
-            sb.AppendLine("#endif");
-        }
-        sb.AppendLine("    Dn2CppTaskEntryScope __entryScope;");
-        emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
-        sb.AppendLine("    int32_t __rc;");
-        sb.AppendLine("    try {");
-        // NativeAOT initializes COM before module constructors. A shared
-        // library inherits its caller's apartment. Release our own reference
-        // when leaving this scope, before main_exit skips native destructors.
-        sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
-        sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
-        sb.AppendLine("#endif");
-        // NativeAOT runs the CoreLib startup hook provider before application
-        // module initializers. A DLL host owns its own startup policy.
-        if (emitter.ProcessStartupHooks is { } provider)
-        {
-            const string variable = "DOTNET_STARTUP_HOOKS";
-            sb.AppendLine("#ifndef DN2CPP_SHARED");
-            sb.AppendLine($"        {provider.Emittable.CppName}(dn2cpp_env_get_variable(dn2cpp_string_from_utf8(\"{variable}\", {variable.Length})));");
-            sb.AppendLine("#endif");
-        }
-        emitter.EmitModuleInitializerCalls(sb, cctors, propagateFailure: true);
-        // The entry point runs with no IL caller, so main triggers its type's initializer;
-        // inside the handler, a throwing one is unhandled as in .NET.
-        if (emitter.EntryInitializer is { } entryInitializer)
-            sb.AppendLine($"        {entryInitializer}();");
-        sb.AppendLine(returnsInt
-            ? $"        __rc = {ep.CppName}({callArgs});"
-            : $"        {ep.CppName}({callArgs});\n        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
-        if (emitter.HasProcessExit)
-        {
-            // As in NativeAOT, the returning entry thread becomes a background
-            // thread before shutdown. A shared host still owns its process.
-            sb.AppendLine("#ifndef DN2CPP_SHARED");
-            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
-            sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
-            sb.AppendLine("#endif");
-        }
-        sb.AppendLine("    } catch (Dn2CppException& __ex) {");
-        sb.AppendLine("        dn2cpp_report_unhandled_exception(__ex.obj);");
-        sb.AppendLine("        dn2cpp_main_abort();");
-        sb.AppendLine("        return 1;");
-        sb.AppendLine("    }");
-        sb.AppendLine("    dn2cpp_main_exit(__rc);");
-        sb.AppendLine("    return __rc;");
-        sb.AppendLine("}");
     }
 }
