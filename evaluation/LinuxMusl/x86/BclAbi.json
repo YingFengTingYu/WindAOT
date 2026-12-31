@@ -1,0 +1,82 @@
+{
+  "case": "BclAbi",
+  "inputFiles": {
+    "BclAbi.deps.json": "4c5837f97573ccbc9ec9f41e59b7ac877e04b1cae643452136dc42f9bdd46c42",
+    "BclAbi.dll": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "BclAbi.runtimeconfig.json": "20e76d2e2065b43853a5f71d57a873d338c0fa4cce1949b62d854208b5f29ff9"
+  },
+  "expected": "1be8f1edf2a155beb66cd14b9b736e3981349a543eef29f3575de53d44436883",
+  "runtimePack": {
+    "rid": "linux-musl-x86",
+    "version": "11.0.1-windaot.coreclr.linux-musl-x86",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "3A74EB53391DCC35776217BCDEFA951BD0E3406417AEAB5BD5C21BBD610EA0B7",
+    "contract": "windaot-v1",
+    "managedSha256": "036bf2aaad464327dddde71ea8472bce96acf5d9ddce45e6e63b53bc225ee28d",
+    "coreLibSha256": "17E49D9EC147ED9EAB4E503A09104FAD9726531353376CA8F3A2A1F90DC6BEB7",
+    "palMode": "builtin"
+  },
+  "profile": {
+    "abi": "sysv-i386",
+    "dataModel": "ILP32",
+    "libc": "musl",
+    "architectureCode": 0,
+    "cLongBits": 32,
+    "nFloatBits": 32,
+    "runtimeIdentifier": "linux-musl-x86",
+    "pointerBits": 32,
+    "byteOrder": "little",
+    "instructionSet": "x86",
+    "baseline": "musl",
+    "minOS": null,
+    "experimental": true
+  },
+  "elf": {
+    "bits": 32,
+    "byteOrder": "little",
+    "machine": 3,
+    "flags": 0,
+    "loader": "/lib/ld-musl-i386.so.1",
+    "needed": [
+      "libstdc++.so.6",
+      "libgcc_s.so.1",
+      "libc.so"
+    ],
+    "sha256": "90fffa15feb55563cb6498cc5f8ad6913efb15ea2653cd58c909d7e2a6605ed9",
+    "bytes": 2846792,
+    "dependencyClosure": {
+      "libc.so": {
+        "path": "lib/ld-musl-i386.so.1",
+        "sha256": "1398a9953538467be45bd6dc9d62e8fd5fc9dec4cb83ec6f87ca5c2898f80d5f",
+        "needed": []
+      },
+      "libgcc_s.so.1": {
+        "path": "usr/lib/libgcc_s.so.1",
+        "sha256": "04ae8904dae25c24f98ccb50c71eb8d3b5c4025ab84f9bbe710f40d879f78449",
+        "needed": [
+          "libc.musl-x86.so.1"
+        ]
+      },
+      "libc.musl-x86.so.1": {
+        "path": "lib/ld-musl-i386.so.1",
+        "sha256": "1398a9953538467be45bd6dc9d62e8fd5fc9dec4cb83ec6f87ca5c2898f80d5f",
+        "needed": []
+      },
+      "libstdc++.so.6": {
+        "path": "usr/lib/libstdc++.so.6.0.34",
+        "sha256": "9d79df9169e2eb19b0c1f1339ff30f80aa32c1fe409c908f498e7542b22851ad",
+        "needed": [
+          "libc.musl-x86.so.1",
+          "libgcc_s.so.1"
+        ]
+      }
+    }
+  },
+  "runs": 2,
+  "execution": "qemu-system-linux-kernel"
+}

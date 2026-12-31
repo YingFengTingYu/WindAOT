@@ -1,0 +1,8 @@
+process=RiscV64
+os=RiscV64
+process64=True
+system64=True
+ridData=linux-musl-riscv64
+rid=linux-musl-riscv64
+width=8
+target=linux
