@@ -2906,8 +2906,8 @@ internal sealed partial class MethodCompiler
     /// link time.
     ///
     /// <para>Current captures use the live shadow stack. Exception constructors use the
-    /// saved trace. A disabled target has neither. The file-info flag has no source
-    /// map to consult. skipFrames is forwarded to the runtime.</para>
+    /// saved trace. A disabled target has neither. Forward skipFrames and
+    /// the file-info request independently of whether symbols were found.</para>
     ///
     /// <para>The non-capturing ctors carry exactly what the caller gave them.
     /// StackTrace(IEnumerable&lt;StackFrame&gt;) is the one shape the runtime cannot serve
@@ -2957,21 +2957,18 @@ internal sealed partial class MethodCompiler
                 at++;
             if (at == ps.Length)
             {
-                // Recognized: pop right-to-left. fNeedFileInfo is discarded (no debug
-                // map to consult), skipFrames forwards, the exception forwards.
-                if (hasNeedFileInfo)
-                    Pop();
+                string files = hasNeedFileInfo ? Cast(Pop(), "bool") : "false";
                 string skip = hasSkip ? Cast(Pop(), "int32_t") : "0";
                 if (hasEx)
                 {
                     string ex = Cast(Pop(), "Dn2CppObject*");
                     Push(StackKind.Ref, "Dn2CppStackTrace*",
-                        $"dn2cpp_stacktrace_of_exception({StackFrameArrayTypeInfo()}, {ex}, {skip})");
+                        $"dn2cpp_stacktrace_of_exception({StackFrameArrayTypeInfo()}, {ex}, {skip}, {files})");
                 }
                 else
                 {
                     Push(StackKind.Ref, "Dn2CppStackTrace*",
-                        $"dn2cpp_stacktrace_new({StackFrameArrayTypeInfo()}, {skip})");
+                        $"dn2cpp_stacktrace_new({StackFrameArrayTypeInfo()}, {skip}, {files})");
                 }
                 return;
             }
@@ -2994,12 +2991,12 @@ internal sealed partial class MethodCompiler
             Push(StackKind.Ref, "Dn2CppStackFrame*", $"dn2cpp_stackframe_new({file}, {line}, {col})");
             return;
         }
-        // StackFrame() / (bool) / (int) / (int, bool). No source map is available.
-        if (ps.Length > 0 && ps[^1] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean })
-            Pop();
+        // StackFrame() / (bool) / (int) / (int, bool).
+        string includeFiles = ps.Length > 0 && ps[^1] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }
+            ? Cast(Pop(), "bool") : "false";
         string skipFrames = ps.Length > 0 && ps[0] is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Int32 }
             ? Cast(Pop(), "int32_t") : "0";
-        Push(StackKind.Ref, "Dn2CppStackFrame*", $"dn2cpp_stackframe_capture({skipFrames})");
+        Push(StackKind.Ref, "Dn2CppStackFrame*", $"dn2cpp_stackframe_capture({skipFrames}, {includeFiles})");
     }
 
     /// <summary>Register a struct for P/Invoke field-by-field marshalling, and note the

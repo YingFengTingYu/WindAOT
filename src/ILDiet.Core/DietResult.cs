@@ -4,7 +4,11 @@ using System.Text;
 
 namespace Dn2Cpp;
 
-public sealed record DietAssemblyResult(string Name, string Path, string Mode, string Hash, bool RegistryRewritten);
+public sealed record DietAssemblyResult(string Name, string Path, string Mode, string Hash, bool RegistryRewritten)
+{
+    /// <summary>Rewritten MethodDef token to input token for bodies still present, excluding stubs.</summary>
+    public IReadOnlyDictionary<int, int>? OriginalMethodTokens { get; internal init; }
+}
 
 public sealed record DietDiagnostic(string Kind, string Scope, string Reason);
 

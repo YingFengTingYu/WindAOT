@@ -42,6 +42,7 @@ internal sealed class Arguments
     internal bool DiscoverRetainedMembers { get; private set; }
     internal Dn2Cpp.ReflectionMemberPolicy ReflectionMembers { get; private set; }
     internal bool PreinitializeStatics { get; private set; }
+    internal bool StackTraceLineNumbers { get; private set; }
     internal int Jobs { get; private set; } = 2;
     internal int CppUnitKiB { get; private set; } = 1024;
     internal TargetProfile Profile { get; private set; } = null!;
@@ -118,6 +119,7 @@ internal sealed class Arguments
         --feature <name> <bool>           Fold FeatureSwitchDefinition getters. Repeatable. Leaves AppContext unchanged.
         --reflection-root <type>          Keep reflection metadata. Repeatable.
         --preinitstatics                  Evaluate supported application static initializers during export.
+        --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
@@ -214,6 +216,9 @@ internal sealed class Arguments
                     break;
                 case "--preinitstatics":
                     result.PreinitializeStatics = true;
+                    break;
+                case "--stack-trace-line-numbers":
+                    result.StackTraceLineNumbers = true;
                     break;
                 case "--reflection-members":
                     result.ReflectionMembers = Next() switch

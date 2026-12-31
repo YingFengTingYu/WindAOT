@@ -66,6 +66,7 @@ internal sealed class Module
     public required string Path;
     public bool IsTargetFramework;
     public bool IsILDietRewritten;
+    public Dictionary<MethodDefinitionHandle, StackTraceLocation[]>? StackTraceLocations;
     public NumberBigIntegerLayout? NumberBigInteger;
     /// <summary>The compilation this module belongs to; a <see cref="ClassInfo"/> reaches it
     /// through here to decode its own members on demand. A field rather than a static for the
@@ -677,7 +678,7 @@ internal sealed partial class Compilation
             true, options.FeatureSwitches, options.RuntimeProperties);
         UseSystemResourceKeys = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
             false, options.FeatureSwitches, options.RuntimeProperties);
-        ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
+        ShadowStackEnabled = StackTraceSupported && (options.ShadowStack || options.StackTraceLineNumbers);
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
         WindowsAppModel = options.WindowsAppModel;
@@ -724,6 +725,11 @@ internal sealed partial class Compilation
             // substitution; the flat generation directory grants no provenance.
             LoadModule(path, loadSet.TargetFrameworkIndexes.Contains(Modules.Count),
                 _hasEffectiveILDietPreservation && options.ILDietAssemblyModes[Modules.Count].Mode == "rewritten");
+        if (StackTraceSupported && options.StackTraceLineNumbers)
+            foreach (var module in Modules)
+                if (!module.IsTargetFramework)
+                    module.StackTraceLocations = StackTraceLocation.Read(module, OriginalAssemblyPaths[module.Index],
+                        module.IsILDietRewritten ? options.ILDietAssemblyModes[module.Index].OriginalMethodTokens : null);
         // Runs after EVERY load path above (explicit -r, the auto-ref closure, the
         // injected default refs): a --no-manifest-resources naming an injected shim
         // or a closure-loaded BCL assembly is legitimate, so the name set to

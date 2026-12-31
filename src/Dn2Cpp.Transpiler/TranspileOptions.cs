@@ -177,6 +177,9 @@ public sealed record TranspileOptions
     /// (<see cref="Compilation.ShadowStackEnabled"/>).</summary>
     public bool ShadowStack { get; init; }
 
+    /// <summary>Include portable PDB source locations in managed stack traces.</summary>
+    public bool StackTraceLineNumbers { get; init; }
+
     /// <summary>Emit liveness markers needed for Emscripten's Boehm collector.
     /// The general-purpose emitter keeps them for portable exports.</summary>
     public bool EmitWebGcLiveness { get; init; } = true;

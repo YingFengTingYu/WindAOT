@@ -14,6 +14,8 @@ public sealed class DietRequest
     public string Input { get; set; } = "";
     public string Output { get; set; } = "ildiet-output";
     public string? TokenMap { get; set; }
+    /// <summary>Return original MethodDef tokens for retained bodies to the in-process compiler.</summary>
+    public bool MapMethodBodies { get; set; }
     public bool ShowOutputPath { get; set; } = true;
     public bool CopyAll { get; set; }
     public StrippingLevel StrippingLevel { get; set; } = StrippingLevel.High;
@@ -125,6 +127,7 @@ public sealed class DietRequest
             Input = Input,
             Output = IsDirectCommandLine ? Output : Required("ildiet", "output", Output),
             TokenMap = TokenMap is null ? null : Path.GetFullPath(TokenMap),
+            MapMethodBodies = MapMethodBodies,
             ShowOutputPath = ShowOutputPath,
             CopyAll = CopyAll,
             StrippingLevel = StrippingLevel,
