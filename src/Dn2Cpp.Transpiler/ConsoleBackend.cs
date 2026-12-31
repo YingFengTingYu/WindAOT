@@ -105,6 +105,8 @@ internal sealed class ConsoleBackend : IEmitBackend
             if (emitter.HasProcessExit)
                 sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
             sb.AppendLine("        dn2cpp_thread_finish_waits();");
+            if (emitter.TargetsApple)
+                sb.AppendLine("        dn2cpp_apple_shutdown_process();");
             sb.AppendLine("        return __rc;");
             EmitHostFailure(sb);
             sb.AppendLine("}");

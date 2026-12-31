@@ -6327,6 +6327,7 @@ void dn2cpp_pin_native_library();
 #endif
 #if defined(__APPLE__)
 void dn2cpp_apple_configure_process();
+void dn2cpp_apple_shutdown_process();
 #endif
 
 // NativeAOT-style native-library binding. Resolver registrations are keyed by the

@@ -4,6 +4,9 @@
 // static-constructor guards, quiesce, the finalizer thread, and GCHandle.
 
 #include "dn2cpp_core.h"
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #ifdef DN2CPP_JAVA_MARSHAL
 #include "dn2cpp_java_marshal.h"
 #endif
@@ -795,6 +798,23 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
 extern "C" void SystemNative_UninitializeTerminal() __attribute__((weak, visibility("hidden")));
 #endif
 
+#ifdef __APPLE__
+#if !TARGET_OS_IPHONE
+extern "C" void SystemNative_UninitializeTerminal() __attribute__((weak_import));
+#endif
+
+void dn2cpp_apple_shutdown_process()
+{
+    // The app host uses _Exit to avoid races with live GC workers. On macOS
+    // this also skips System.Native's atexit hook that restores termios.
+    // UIKit has no controlling terminal or equivalent PAL entry point.
+#if !TARGET_OS_IPHONE
+    if (SystemNative_UninitializeTerminal)
+        SystemNative_UninitializeTerminal();
+#endif
+}
+#endif
+
 // The single exit path of a generated console `main` (and of Environment.Exit).
 //
 // The background threads this runtime spawns — the finalizer thread and the
@@ -822,6 +842,8 @@ extern "C" void SystemNative_UninitializeTerminal() __attribute__((weak, visibil
 #if defined(__linux__) && (defined(__GNUC__) || defined(__clang__))
     if (SystemNative_UninitializeTerminal)
         SystemNative_UninitializeTerminal();
+#elif defined(__APPLE__)
+    dn2cpp_apple_shutdown_process();
 #endif
 #ifdef DN2CPP_EXIT_VIA_STDEXIT
     // Sanitizer builds: LeakSanitizer reports from an atexit handler, which
