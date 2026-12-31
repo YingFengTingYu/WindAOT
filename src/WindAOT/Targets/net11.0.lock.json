@@ -92,6 +92,11 @@
     "android-arm64": "fb314075831e817c43c40aa42a6a339d8bccc101c72d0158ba9db1e12cd426c0",
     "android-x64": "e93e7a79f577ea1cd296164a390409a6024a1bfb394c3a86f6eedb6ca44c836f",
     "android-x86": "0ebf329c32705b9db82644730636dad7a1eb6d03a07b7cab8acdf23f8608f86c",
+    "ios-arm": "f4b54ad8d80e4d5e0300032acf39c7523d5073a3f7ce6b2d870dba2c8aa5c555",
+    "ios-arm64": "f8cfc9eb3382d5f5b2e925542576abf69c4eafd13b8dc2d6fe82416ae0d86cbe",
+    "ios-armv6": "0ccc78c6eb633ea8234f84b99d88284ad3b386a7a5a7bb9cabfab6ad367d1ea0",
+    "iossimulator-arm64": "aeb7310d65537ea18eaa1e9326a76e6203866ca0c8876fb2b2951bdae40a90cc",
+    "iossimulator-x64": "4d1ffe9cef1a5604f88503fe4bee25a9118200338510e45bb293a829abf9ef51",
     "linux-arm": "de5866351a3760b741bd18cf1e0d087214b67d98f48005004befe3cbebdc90aa",
     "linux-arm64": "7a05949033c6f1dc98b73e9fe2cd5c8cbf48d8d9b2f984d6f4bd0868142606b3",
     "linux-armv5": "43e54641b7ccd264bf67a04048e3c0f71fa0e1f58a6a7b5e524beea3637616d6",
@@ -112,6 +117,9 @@
     "linux-sparc64": "b48c473102aecc7efb7ea703728d77a0abf1144fb88457ba7c73336935e0d3b4",
     "linux-x64": "2e5433bfa80a3db4491a85c4dc41b2c65339ec67e7eb6975c7b8c080683e5764",
     "linux-x86": "d6e26dd94dbf9f8b2c22939a0973c0b80d6075ae5a2694b186dbf86cfd8b2c7a",
+    "osx-arm64": "eb11b8de74def762889490a0c6984348494366449b5589ac800f0a4e18355410",
+    "osx-x64": "1b3fa7b3fbceaefc6123ae520c12c7559c6a8b523d0c90c10744bcd752d6f64b",
+    "osx-x86": "0ab51aca9d372160c07ade225a88d8a578f8b101ce4479da4817d0c93e4a5de1",
     "win-arm": "aae9c8cc77eab38dc4de51eb2fd4927917fc53a7abd05d6c66c1c8350586aa82",
     "win-arm64": "c466b40d0fb096559db69412b3765a10ccb17b6f44614d39c933f83da9645c78",
     "win-x64": "a2c49b54b6f3d0e2fa924a45fb0541630f7c0320074d928d324a2b319ea4c03b",
@@ -130,9 +138,21 @@
       "sha256": "7e8b6aa28a82422b79e915c3929f874e38f87bc194c7c3e83c31abd1fc763a62",
       "source": "nativeaot.linux-x64"
     },
+    "ios": {
+      "sha256": "5f3085436154e5f6dd2c524cd1d8a9a2c972cb1add1ad18f297de9ceea1bb85c",
+      "source": "nativeaot.ios-arm64"
+    },
+    "iossimulator": {
+      "sha256": "351ab9cc397c6720411521d1589d6084fbd7bdd646198b11713f7d21900ab1c5",
+      "source": "nativeaot.iossimulator-arm64"
+    },
     "linux": {
       "sha256": "464edcb4f3a2ef0749057b0dd9b3d8b9f04acfc5e971522836748a8c183b3c59",
       "source": "nativeaot.linux-x64"
+    },
+    "osx": {
+      "sha256": "457061fae62449927a522654a2ce607e540e527acdb4fd6e2b89dc2b6d7fbb5f",
+      "source": "nativeaot.osx-arm64"
     },
     "win": {
       "sha256": "c5ace4ec629f4a6325dbe1ebb7e739c7b442dd2a117450aa29a1419af84e45de",

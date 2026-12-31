@@ -4,7 +4,7 @@
 
 ## Offline build
 
-Run from the repository root with Python 3.11 or newer. Supply a trusted x64 Windows or x64 Linux installation of SDK 11.0.101 with runtime and reference pack 11.0.1. Supply the `tools/net` directory of Microsoft.NET.ILLink.Tasks 11.0.1. The tool never restores packages or invokes the native runtime build.
+Run from the repository root with Python 3.9 or newer. Supply a trusted Windows x64, Linux x64 or macOS ARM64 installation of SDK 11.0.101 with runtime and reference pack 11.0.1. Supply the `tools/net` directory of Microsoft.NET.ILLink.Tasks 11.0.1. The tool never restores packages or invokes the native runtime build.
 
 Use the [dotnet/runtime source archive](https://codeload.github.com/dotnet/runtime/tar.gz/ee358105ac01d75539f3b08a5afd8230664af4ff) corresponding to the [11.0.1 product revision](https://github.com/dotnet/dotnet/tree/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime). The archive hash in [toolchain.json](toolchain.json) covers its exact gzip bytes. A repack or a checkout needs separate review. The lock also pins the Roslyn and MSBuild entry points, compiler assemblies, reference DLL inventory, interop generators, ILLink files and public key. Use the specific OS distribution in the lock. Host packages can differ even at the same SDK version.
 
@@ -16,7 +16,26 @@ $out = "artifacts/bcl-corelib/results"
 python -B tools/Bcl/CoreLib/build.py --runtime-source $archive --dotnet-root $dotnet --illink-dir $linker --out $out --targets android-arm64 android-x86 linux-s390x win-x64
 ```
 
-Use a new output directory for each build. Replace `--targets ...` with `--all` for the 32-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
+Use a new output directory for each build. Replace `--targets ...` with `--all` for the 40-target matrix. Targets run sequentially. Use a local filesystem for best performance. An interrupted run preserves every target already audited.
+
+On an ARM64 Mac with the SDK installed at `/usr/local/share/dotnet`, use the following commands to build and verify just the Apple CoreLibs. The managed build itself does not require an Apple SDK.
+
+```sh
+archive=artifacts/runtime-ee358105ac01d75539f3b08a5afd8230664af4ff.tar.gz
+targets=(osx-arm64 osx-x64 ios-arm64 iossimulator-arm64 iossimulator-x64 osx-x86 ios-arm ios-armv6)
+for folder in apple-a apple-b; do
+  python3 -B tools/Bcl/CoreLib/build.py --runtime-source "$archive" \
+    --dotnet-root /usr/local/share/dotnet \
+    --illink-dir "$HOME/.nuget/packages/microsoft.net.illink.tasks/11.0.1/tools/net" \
+    --out "artifacts/$folder" --targets "${targets[@]}"
+done
+python3 -B tools/Bcl/CoreLib/verify.py --out artifacts/apple-a --repeat artifacts/apple-b \
+  --targets "${targets[@]}" --official artifacts/bcl/official --dotnet-root /usr/local/share/dotnet
+```
+
+The `--official` argument above uses a bundle assembled with [pack.py](../README.md). The five 64-bit Apple targets have official controls. Each uses its own CoreLib and its own native archives. macOS enables `TargetsOSX`. iOS enables `TargetsiOS` and disables `FeatureDynamicCodeCompiled`, matching the platform's CoreCLR trimming and cached interface dispatch. Simulator builds additionally set `TargetsiOSSimulator`. All Apple targets enable Unix and Apple conditions, and their audit checks the resulting OS predicates.
+
+The experimental `osx-x86`, `ios-arm` (Armv7) and `ios-armv6` targets provide IL only. They require a matching external PAL, historical SDK and native toolchain for executable output. The control and simulator archives cannot stand in for these missing 32-bit assets.
 
 The script evaluates the pinned [CoreCLR project](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/System.Private.CoreLib/System.Private.CoreLib.csproj) and its shared project items. Android activates Android, Linux and Unix build conditions. It then builds the upstream generators, emits resources and compiles CoreLib without any reference assembly. SDK references are used only to compile the generators and the audit helper. The helper reads the public identity of the matching host CoreLib. Mono.Cecil reads metadata without loading the candidate DLL. No Mono runtime or Mono CoreLib is involved.
 
@@ -50,7 +69,7 @@ $reference = "$HOME/.nuget/packages/microsoft.netcore.app.runtime.$rid/11.0.1/ru
 & "$dotnet/dotnet.exe" exec --fx-version 11.0.1 "$out/tools/CoreLibTools.dll" compare "$out/$rid/System.Private.CoreLib.dll" $reference
 ```
 
-Use [verify.py](verify.py) on trusted local build directories. It checks all 32 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
+Use [verify.py](verify.py) on trusted local build directories. It checks all 40 receipts by default. Use `--targets` to restrict verification to a subset. The optional `--repeat` compares build receipts including both DLL digests and all audit data. The optional `--official` runs the generated comparison helper against matching targets in a verified official pack produced by [pack.py](../pack.py). Review the reported control count.
 
 ```powershell
 python -B tools/Bcl/CoreLib/verify.py --out $out --repeat artifacts/bcl-corelib/repeat --targets android-arm64

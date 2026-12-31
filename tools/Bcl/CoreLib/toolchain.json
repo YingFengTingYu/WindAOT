@@ -14,6 +14,10 @@
     "linux-x64": {
       "analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll": "7b115329fd8b4f68c9da5640e7e668adebf13a0f810dc802f8e914fd6807b023",
       "analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll": "e3cffa0af22c17a357cb4a41a528fbb43d24609af9bb080f1f5c40661cd163ff"
+    },
+    "osx-arm64": {
+      "analyzers/dotnet/cs/Microsoft.Interop.SourceGeneration.dll": "b276c989981ea8c57292cca07add6135f6bc93297040d1a80a361a1b57a8976c",
+      "analyzers/dotnet/cs/Microsoft.Interop.LibraryImportGenerator.dll": "c682b4303226595b18d328efd22474ba633f2b6f27afb348dfce9294e629b797"
     }
   },
   "linker": {
@@ -35,7 +39,14 @@
   },
   "references": {
     "win-x64": "13d34347a8d1e855c83293c79d092cf7e6f969bcd9bb64f90600d3b48e82ccd5",
-    "linux-x64": "39cfe983b821607aeb0a43480e7ea173932b93767af69b64cde6e1f772e86c1e"
+    "linux-x64": "39cfe983b821607aeb0a43480e7ea173932b93767af69b64cde6e1f772e86c1e",
+    "osx-arm64": "b7f4027ea225e63c7ba6decfcb71195b871e9943a4eafeb511f755bde3d7368f"
   },
-  "publicKey": "77ef285310a79c8f73334c69a60d82bb8cf8a4051018a98cf9a0547f4bd60376"
+  "publicKey": "77ef285310a79c8f73334c69a60d82bb8cf8a4051018a98cf9a0547f4bd60376",
+  "osx-arm64": {
+    "MSBuild.dll": "4dedc99f36b3b5e7c9d18a93288ff56b0eb56be361343d82a1aeb630311c7286",
+    "Roslyn/bincore/csc.dll": "f4ee4e1f01c02390e0c395ba09e595681de5a7cb2108a9113d04ddac9713ca93",
+    "Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll": "222c8c593278291dfcf543d15822893f47215bc57c4a0c902e78477853b2bd27",
+    "Roslyn/bincore/Microsoft.CodeAnalysis.dll": "2278b6809796271655fd1b074b0fae26a64b75c660ca35cb3018a56458ef3d51"
+  }
 }
