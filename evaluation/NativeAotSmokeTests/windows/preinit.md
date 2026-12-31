@@ -193,3 +193,25 @@ The upstream project now passed the computed circle, value duplication, function
 GC interaction, duplicated fields, instance delegates and string cases. Both x64 runs failed at
 `TestSharedCode` line 1129 (0xC0000409). The directly instantiated generic type's array reported
 generation 0. The original assertion expects `int.MaxValue` for a frozen object.
+
+## Constructor metadata through a Type parameter
+
+After integrating reflection call replay, the unchanged x64 program regressed to line 108.
+The initializer body was still absent and its values had been emitted. A compiler trace showed
+`ReplayGenericReflectionCalls` calling `NoteListedSiteRows` for the forwarded `Type` parameter.
+This added the initializer to the constructor table during a later pass.
+
+[GetConstructorsOnType](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/Dataflow/DynamicallyAccessedMembersBinder.cs)
+allows an explicit static lookup to select a type initializer. An independent SDK 11.0.1 probe
+of three types with the same scalar initializer confirmed the distinction. A direct
+`typeof(T).GetConstructor` found it, a helper taking an unannotated `Type` did not (IL2070),
+and the same helper found it after an explicit `RunClassConstructor` dependency.
+
+With selective metadata, replay of a constructor lookup through a forwarded parameter no longer
+creates an extra metadata root. Direct selections, annotated parameter contracts and invocation
+analysis remain independent. The focused test also calls a private instance constructor through
+a `NonPublicConstructors` parameter contract and checks its side effect.
+The WindAOT diagnostic still reports an unknown alternative for the parameter. The emitted
+private constructor and its call both worked. CoreCLR, SDK NativeAOT, WindAOT x64 with the
+switch on and off, and WindAOT x86 with it on all returned 100. Both WindAOT CPU modes agreed.
+The unchanged application returned to its previous first failure at line 1129 in both x64 runs.

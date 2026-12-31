@@ -686,11 +686,13 @@ internal sealed partial class Compilation
         if (api.Name >= 0)
             names = LookupNames(Operand(app, site, api.Name), out runtimeName);
         // Replaying a forwarded Type can establish an invocation. An opaque
-        // name or enumeration in the helper does not root every member on
-        // each caller's type. Direct owners were selected on the first pass.
+        // name, enumeration or constructor lookup in the helper does not
+        // itself root members on each caller's type. Direct owners were
+        // selected on the first pass. Parameter contracts and actual
+        // invocations retain their own rows independently.
         if (ReflectionMembers != ReflectionMemberPolicy.Default
             && app.TypeInputs is not null && site.Receiver.TypeParameters is not null
-            && (runtimeName || api.Kind == ReflectionOpKind.Enumerate))
+            && (runtimeName || api.Kind == ReflectionOpKind.Enumerate || api.Op == ReflectionOp.GetConstructor))
             return;
         if (api.Op is ReflectionOp.GetMethod or ReflectionOp.GetMethods && ReflectionMembers != ReflectionMemberPolicy.Default)
         {

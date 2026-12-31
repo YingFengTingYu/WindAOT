@@ -38,6 +38,17 @@ static class ExplicitlyReferenced
     public static int Value = 17;
 }
 
+static class DirectLookup
+{
+    public static int Value = 19;
+}
+
+sealed class Constructible
+{
+    public static int Instances;
+    private Constructible() => Instances++;
+}
+
 static unsafe class Buffers
 {
     public static int* Pointer = (int*)(-1);
@@ -390,6 +401,10 @@ static class Program
     static bool HasConstructor(Type type) => type.GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
         null, Type.EmptyTypes, null) != null;
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static object Create([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicConstructors)] Type type)
+        => type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null).Invoke(null);
+
     static unsafe int Main(string[] args)
     {
         bool lazy = args.Length == 1 && args[0] == "lazy";
@@ -412,6 +427,9 @@ static class Program
         RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
         if (!HasConstructor(typeof(ExplicitlyReferenced)) || ExplicitlyReferenced.Value != 18) return 9;
+        if (DirectLookup.Value != 19 || typeof(DirectLookup).GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
+            null, Type.EmptyTypes, null) == null) return 47;
+        if (Create(typeof(Constructible)) is not Constructible || Constructible.Instances != 1) return 48;
         if (HasConstructor(typeof(Buffers)) != lazy || Buffers.Pointer != (int*)(-1)
             || Buffers.Alias != Buffers.Pointer || Buffers.Addresses.Length != 2
             || Buffers.Addresses.GetType() != typeof(int*[]) || Buffers.Addresses[0] != (int*)0x123
