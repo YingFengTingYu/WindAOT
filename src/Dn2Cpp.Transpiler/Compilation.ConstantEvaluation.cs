@@ -168,6 +168,8 @@ internal sealed partial class Compilation
                 || method.Signature.Header.RawValue != (instance ? 0x20 : generic ? 0x10 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("expected a supported ordinary IL method");
+            if (compilation._conditionalInitializers?.ContainsKey(owner) == true && compilation.IsInitializerTrigger(method))
+                throw new NotSupportedException("initializer depends on pending field writes");
             if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer
                 && !(initializer is not null && IsAddressHelper(method)
                     && (trigger.DeclaringClass.PreinitializedFields is not null
@@ -270,7 +272,9 @@ internal sealed partial class Compilation
             if (depth >= 32)
                 throw new NotSupportedException("constant evaluation exceeded its call depth limit");
             bool valueMethod = initializer is not null && !method.IsStatic && method.DeclaringClass.IsValueType;
-            var body = CheckMethod(method, receiver is not null || valueMethod, resolvedCall);
+            bool objectMethod = initializer is not null && !method.IsStatic && receiver is null
+                && args.Length > 0 && args[0].Object is InitialInstance instance && instance.Type == method.DeclaringClass;
+            var body = CheckMethod(method, receiver is not null || valueMethod || objectMethod, resolvedCall);
             var module = method.Module;
             var signature = method.Signature;
             bool refResult = initializer is not null
@@ -315,10 +319,13 @@ internal sealed partial class Compilation
                 Spend(1);
                 var insn = code[pc++];
                 var op = ILDecoder.CanonicalBranch(insn.OpCode);
+                if (objectMethod && op is (ILOpCode.Stsfld or ILOpCode.Stfld or ILOpCode.Ldsflda or ILOpCode.Ldflda
+                    or ILOpCode.Starg or ILOpCode.Starg_s or ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Constrained))
+                    throw new NotSupportedException("expected a non-mutating instance helper");
                 if (receiver is not null && op is (ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Newobj or ILOpCode.Newarr
                     or ILOpCode.Starg or ILOpCode.Starg_s))
                     throw new NotSupportedException("unsupported constructor operation");
-                if (receiver is null && initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Stsfld
+                if (receiver is null && !objectMethod && initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Stsfld
                     && TryStoreCapability(method, insn, code[pc]))
                     pc++;
                 else if (op == ILOpCode.Ldstr && _strings.TryGetValue((module, insn.Token), out var cached))
@@ -724,7 +731,15 @@ internal sealed partial class Compilation
             MethodInfo? target;
             if (initializer is not null)
             {
-                if (insn.OpCode != ILOpCode.Call || (target = InitializerCall(caller, handle)) is null
+                // callvirt is also the C# null check on a nonvirtual method.
+                // Execute checks the exact non-null instance and the IL body.
+                target = InitializerCall(caller, handle);
+                if (target is { IsStatic: false, IsVirtual: false, DeclaringClass.IsValueType: false,
+                    Name: not (".ctor" or ".cctor"), ConstantMode: ConstantMode.None }
+                    && (target.Signature.ReturnType.IsVoid || IsInstanceScalar(target.Signature.ReturnType))
+                    && target.Signature.ParameterTypes.All(IsInstanceScalar))
+                    return InvokeHelper(target, stack, ref top, depth);
+                if (insn.OpCode != ILOpCode.Call || target is null
                     || target.Name is ".ctor" or ".cctor"
                     || (target.IsStatic
                         ? target.DeclaringClass != initializer.DeclaringClass

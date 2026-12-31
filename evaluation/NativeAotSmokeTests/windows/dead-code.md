@@ -132,3 +132,35 @@ twice each. The original TrimmingBehaviors driver passed the IsEnum,
 IsValueType and generic guard tests and next failed in
 `TestUnmodifiableStaticFieldOptimization` at line 823. The aggregate
 remained 5/6, exit 1 in all three WindAOT processes.
+
+## Fields assigned only during initialization
+
+The Microsoft [scanner](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/ILImporter.Scanner.cs#L1414-L1435)
+and [reflected field dependency](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectedFieldNode.cs#L41-L50)
+feed [ScannedReadOnlyPolicy](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs#L990-L1018).
+TypePreinit checks this policy for [reads of another class's statics](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L437-L460)
+and [reference slots in an initial object](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L654-L690).
+
+WindAOT can see a read before discovering a writer. With explicit
+`--preinitstatics` and aggressive roots-only member trimming, a plan
+therefore tracks each tentative local field and propagates it to
+consumers. A later store, address escape or reflection dependency
+restores the affected constructors together. The new cases cover scalar
+static reads, ordinary nonvirtual helpers on an exact non-null receiver
+and zero reference slots in a newly allocated object. A non-null
+reference store or unsupported operation keeps runtime initialization.
+
+[ReadOnlyInstances](../../ReadOnlyInstances/Program.cs) returned 7 on
+CoreCLR and the initial WindAOT run. Accepting the first stable field
+moved the result to 8. C# had put NullableAttribute on the second
+static field. Recognizing that framework annotation gave 100 on SDK
+NativeAOT and on WindAOT with default, GC0 and GC1. The test checks
+object identity, a get-only property, an ordinary write, reflection and
+an init setter. The two deliberately trim-unsafe reflection sites
+still produce diagnostics. StaticInitializers also returned 100 with
+both roots and usage policies in all three WindAOT modes, on SDK
+NativeAOT, and on CoreCLR with its `lazy` argument.
+
+The original project passed the static field test, then all five
+instance checks. It next exposed an unrelated delegate target at
+`TestGetMethodOptimization` line 971 (5/6, exit 1 in all three runs).

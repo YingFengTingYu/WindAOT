@@ -117,8 +117,16 @@ internal sealed partial class Compilation
             return false;
         }
 
+        // A callback publication guard is a permanent change to first-use
+        // entry points. Never install one on a tentative initializer.
+        if (plan.Values.Any(v => v is { RequiresCallbackPublication: true, ReadOnlyInputs: not null }))
+            return false;
         foreach (var (method, result) in plan)
+        {
             method.DeclaringClass.PreinitializedFields = result!.Fields!;
+            if (result.ReadOnlyInputs is { } inputs)
+                (_conditionalInitializers ??= new()).Add(method.DeclaringClass, (method, inputs));
+        }
         foreach (var (method, result) in plan)
             CommitPreinitialization(method, result!);
         return true;
@@ -251,14 +259,20 @@ internal sealed partial class Compilation
             if (owner.StaticPublicationGuard is not null)
                 RequireCallbackPublication();
             if (owner.PreinitializedFields is { } ready)
+            {
+                if (compilation._conditionalInitializers?.TryGetValue(owner, out var previous) == true)
+                    InheritReadOnlyInputs(previous.Inputs);
                 return ready;
+            }
             if (owner.StaticCctor is not { } cctor)
                 throw new NotSupportedException("dependency requires a runtime initializer");
             if (dependencies!.TryGetValue(cctor, out var prior))
             {
-                if (prior is { RequiresCallbackPublication: true })
+                if (prior is null) throw new NotSupportedException("cyclic type initialization");
+                if (prior.RequiresCallbackPublication)
                     RequireCallbackPublication();
-                return prior?.Fields ?? throw new NotSupportedException("cyclic type initialization");
+                InheritReadOnlyInputs(prior.ReadOnlyInputs);
+                return prior.Fields!;
             }
             if (!compilation.CanPreinitialize(cctor))
                 throw new NotSupportedException("dependency is not eligible for preinitialization");
@@ -269,6 +283,7 @@ internal sealed partial class Compilation
             dependencies[cctor] = nested;
             if (nested.RequiresCallbackPublication)
                 RequireCallbackPublication();
+            InheritReadOnlyInputs(nested.ReadOnlyInputs);
             return nested.Fields!;
         }
 
@@ -397,7 +412,7 @@ internal sealed partial class Compilation
             var definition = owner.Module.Reader.GetFieldDefinition((FieldDefinitionHandle)handle);
             if (definition.GetDeclaringType() != owner.Handle)
             {
-                if (!read || (definition.Attributes & FieldAttributes.InitOnly) == 0
+                if (!read
                     || compilation.GetTypeDescForDefinition(owner.Module, definition.GetDeclaringType()).Class is not
                         { GenericArity: 0 } dependency)
                     throw new NotSupportedException("expected a readonly static dependency");
@@ -406,8 +421,14 @@ internal sealed partial class Compilation
             if (owner.Fields.FirstOrDefault(f => f.Handle == (FieldDefinitionHandle)handle) is not
                     { IsStatic: true, IsThreadStatic: false, IsLiteral: false } field
                 || (field.Attributes & FieldAttributes.HasFieldRVA) != 0
-                || !SupportedStaticAttributes(owner.Module, definition))
+                || !SupportedInitialFieldAttributes(owner.Module, definition))
                 throw new NotSupportedException("expected an ordinary static field");
+            if (owner != initializer.DeclaringClass && (definition.Attributes & FieldAttributes.InitOnly) == 0)
+            {
+                if (op.OpCode != ILOpCode.Ldsfld || !IsInstanceScalar(field.Type))
+                    throw new NotSupportedException("expected a scalar read from a static dependency");
+                RequireReadOnly(field);
+            }
             return field;
         }
 
@@ -508,10 +529,20 @@ internal sealed partial class Compilation
             if (count > top || ctor.Signature.ParameterTypes.Any(t => !IsInstanceScalar(t))
                 || owner.InvalidStaticCctor is not null
                 || owner.Methods.Any(m => m.Name == "Finalize"
-                    || m.Name == ".cctor" && m != initializer && !owner.IsBeforeFieldInit)
-                || owner.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
-                    || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
+                    || m.Name == ".cctor" && m != initializer && !owner.IsBeforeFieldInit))
                 throw new NotSupportedException("unsupported constructor or instance layout");
+            foreach (var field in owner.Fields)
+            {
+                if (field.IsStatic) continue;
+                var definition = module.Reader.GetFieldDefinition(field.Handle);
+                if (IsInstanceScalar(field.Type) && definition.GetCustomAttributes().Count == 0) continue;
+                // A reference can stay in the allocator's zero-filled slot.
+                // A setter (including init), address or reflected field still
+                // makes a readonly-looking slot writable.
+                if (!field.IsObjectSlot || !SupportedInitialFieldAttributes(module, definition))
+                    throw new NotSupportedException("unsupported instance field");
+                RequireReadOnly(field);
+            }
             var receiver = new InitialInstance(owner);
             var args = new ConstValue[count + 1];
             args[0] = ConstValue.Reference(receiver);
@@ -531,6 +562,11 @@ internal sealed partial class Compilation
             if (handle.Kind != HandleKind.FieldDefinition || receiver.Type.Fields.FirstOrDefault(
                 f => f.Handle == (FieldDefinitionHandle)handle) is not { IsStatic: false } field)
                 throw new NotSupportedException("expected an instance field on the receiver");
+            if (!IsInstanceScalar(field.Type))
+            {
+                if (value.Kind == StackKind.Ref && !value.IsTrue) return;
+                throw new NotSupportedException("unsupported non-null reference in an initial object");
+            }
             receiver.Fields[field] = Store(field.Type.Primitive, value);
         }
 

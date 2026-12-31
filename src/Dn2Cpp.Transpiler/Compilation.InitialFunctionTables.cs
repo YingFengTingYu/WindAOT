@@ -95,7 +95,7 @@ internal sealed partial class Compilation
             }
         }
 
-        private static bool SupportedStaticAttributes(Module module, FieldDefinition field)
+        private static bool SupportedInitialFieldAttributes(Module module, FieldDefinition field)
         {
             var reader = module.Reader;
             foreach (var handle in field.GetCustomAttributes())
@@ -103,9 +103,16 @@ internal sealed partial class Compilation
                 var ctor = reader.GetCustomAttribute(handle).Constructor;
                 if (ctor.Kind != HandleKind.MemberReference
                     || reader.GetMemberReference((MemberReferenceHandle)ctor).Parent is not
-                        { Kind: HandleKind.TypeReference } type
-                    || !IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)type,
-                        "FixedAddressValueTypeAttribute", "System.Runtime.CompilerServices"))
+                        { Kind: HandleKind.TypeReference } type)
+                    return false;
+                var reference = (TypeReferenceHandle)type;
+                const string compiler = "System.Runtime.CompilerServices";
+                if (IsRuntimeSystemTypeReference(module, reference, "NullableAttribute", compiler))
+                    continue;
+                if ((field.Attributes & System.Reflection.FieldAttributes.Static) != 0
+                    ? !IsRuntimeSystemTypeReference(module, reference, "FixedAddressValueTypeAttribute", compiler)
+                    : !IsRuntimeSystemTypeReference(module, reference, "CompilerGeneratedAttribute", compiler)
+                        && !IsRuntimeSystemTypeReference(module, reference, "DebuggerBrowsableAttribute", "System.Diagnostics"))
                     return false;
             }
             return true;

@@ -6765,7 +6765,7 @@ internal sealed partial class Compilation
                 progress = true;
             }
             _dependencyGraph.DrainFacts();
-            if (ApplyTypeComparisonDependencies())
+            if (ApplyTypeComparisonDependencies() || ApplyInitializerDependencies())
                 progress = true;
             if (ReachPendingTypeMappings())
                 progress = true;

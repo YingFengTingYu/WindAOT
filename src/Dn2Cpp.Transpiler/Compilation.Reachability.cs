@@ -7954,6 +7954,7 @@ internal sealed partial class Compilation
                                 ? reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name)
                                 : reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name);
                             NoteTypeContracts(fc);
+                            NoteInitializerWrite(m, insn.OpCode, fc, name);
                             if (EnsureShape(fc).Fields.FirstOrDefault(f => f.Name == name) is { } field)
                             {
                                 // ldfld, ldflda and stfld can resolve to static fields, too.
