@@ -124,16 +124,7 @@ internal sealed partial class Compilation
     private void NoteGetTypeReceiver(ReflectionApplication app, RSite site)
     {
         var method = app.Method;
-        if (ReflectionMembers != ReflectionMemberPolicy.Roots
-            || !GetReflectionSummarizer(method.Module).IsCoreCall(site.Token, "Object")) return;
-        // Like NativeAOT's IntrinsicId.Object_GetType, a bare identity helper
-        // does not itself request a reflection scan. A member operation (e.g.
-        // Type.BaseType), a type argument or an annotated output can do so.
-        var summary = app.Summary;
-        if (summary.TypeArgumentSites.Length == 0 && summary.TypeWrites.Length == 0
-            && !summary.Sites.Any(s => s.Api.Op is not (ReflectionOp.ObjectGetType
-                or ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle)))
-            return;
+        if (!GetReflectionSummarizer(method.Module).IsCoreCall(site.Token, "Object")) return;
         void Observe(ClassInfo? receiver)
         {
             // Sealed static types already have an exact typeof-style result.
