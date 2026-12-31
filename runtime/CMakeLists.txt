@@ -2269,6 +2269,11 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
             endforeach()
             set(DN2CPP_PINVOKE_LIBS ${_dn2cpp_unresolved_explicit_pinvoke_libs})
         endif()
+        if(WINDAOT_LOCKED_APPLE_PAL)
+            # The runtime already publishes libobjc. CoreLib also imports
+            # objc_msgSend directly, which would otherwise add a second -lobjc.
+            list(REMOVE_ITEM DN2CPP_PINVOKE_LIBS objc)
+        endif()
         # WindowsApp.lib provides the device-family API contracts. Linking
         # extra desktop import libraries here would defeat its link checks.
         if(DN2CPP_PINVOKE_LIBS AND NOT WINDOWS_STORE AND NOT WIND_WINDOWS_MODEL)
