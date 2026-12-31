@@ -60,10 +60,6 @@ internal static class Project
             if (name.Length == 0 || name.Equals("licenses", StringComparison.OrdinalIgnoreCase) ||
                 content.Contains(name, StringComparer.OrdinalIgnoreCase))
                 throw new IOException($"Content requires a distinct top-level name: {item}");
-            if (options.Apple is { Bundle: true } && (name.Equals("Info.plist", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("_CodeSignature", StringComparison.OrdinalIgnoreCase)
-                || name.Equals("embedded.mobileprovision", StringComparison.OrdinalIgnoreCase)))
-                throw new IOException($"Reserved bundle resource path: {name}");
             if (!shared) files.Add(item, "runfiles/" + name);
             content.Add(name);
         }
@@ -172,6 +168,8 @@ internal static class Project
             stream.WriteByte((byte)'\n');
         }
         files.Add(folder, "");
+        if (options.Apple is { Bundle: true })
+            AppleExport.ValidateResources(files.Runfiles, options.Profile, app);
         files.Write(folder, archive);
     }
 }

@@ -6,6 +6,25 @@ namespace WindAOT;
 
 internal sealed partial class AppleExport
 {
+    internal static void ValidateResources(IEnumerable<string> runfiles, TargetProfile profile, string app)
+    {
+        // A flat iOS bundle containing a root Resources/ or Contents/
+        // directory is interpreted as a different CFBundle layout. macOS
+        // resources already live below Contents/Resources.
+        var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (profile.System == TargetSystem.IOS)
+            reserved.UnionWith([app, "Info.plist", "PkgInfo", "embedded.mobileprovision", "_CodeSignature",
+                "Contents", "Resources"]);
+        foreach (string path in runfiles)
+        {
+            if (path.IndexOfAny([';', '$', '"']) >= 0)
+                throw new InvalidDataException($"Unsupported Apple bundle resource name: {path}");
+            string top = path.Split('/', 2)[0];
+            if (reserved.Contains(top))
+                throw new InvalidDataException($"Reserved bundle resource path: {top}. Use a different top-level name such as Assets.");
+        }
+    }
+
     internal void Write(string directory, ProjectFiles files, Arguments options, string app)
     {
         var profile = options.Profile;
@@ -100,6 +119,7 @@ internal sealed partial class AppleExport
         if (profile.System == TargetSystem.MacOS)
         {
             values.Remove("MinimumOSVersion");
+            values.Remove("UIDeviceFamily");
             Set("LSMinimumSystemVersion", Text(profile.MinOS!));
             Set("CFBundleSupportedPlatforms", new XElement("array", Text("MacOSX")));
             values.TryAdd("NSHighResolutionCapable", new XElement("true"));
@@ -111,6 +131,12 @@ internal sealed partial class AppleExport
             Set("LSRequiresIPhoneOS", new XElement("true"));
             Set("CFBundleSupportedPlatforms", new XElement("array", Text(profile.Apple!.Simulator ? "iPhoneSimulator" : "iPhoneOS")));
             values.TryAdd("UIDeviceFamily", new XElement("array", new XElement("integer", 1), new XElement("integer", 2)));
+            var families = values["UIDeviceFamily"].Elements().ToArray();
+            if (values["UIDeviceFamily"].Name != "array" || families.Length == 0 ||
+                families.Any(e => e.Name != "integer" || e.Value is not ("1" or "2")) ||
+                families.Select(e => e.Value).Distinct().Count() != families.Length)
+                throw new InvalidDataException("UIDeviceFamily must contain iPhone (1), iPad (2) or both.");
+            DeviceFamily = string.Join(",", families.Select(e => e.Value));
             if (!values.ContainsKey("UILaunchStoryboardName")) values.TryAdd("UILaunchScreen", new XElement("dict"));
             if (Entry == "console")
             {

@@ -1,4 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
+set(WINDAOT_LOCKED_APPLE_PAL OFF)
+set(WINDAOT_APPLE_STATIC OFF)
 if("@PLATFORM@" MATCHES "^(macos|ios)$")
     include("${CMAKE_CURRENT_SOURCE_DIR}/apple/Apple.cmake")
 endif()

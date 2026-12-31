@@ -24,7 +24,9 @@ function(wind_apple_static target)
         string(APPEND bin "/$<CONFIG>")
     endif()
     set(output "${bin}/lib${_wind_app}.a")
-    add_custom_target(app ALL DEPENDS ${target}
+    # Attach to the native target so building the Xcode scheme also
+    # produces the complete archive, including imported runtime targets.
+    add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${bin}"
         COMMAND "${_wind_xcrun}" libtool -static -no_warning_for_no_symbols -o "${output}" ${archives}
         COMMAND "${_wind_xcrun}" lipo -verify_arch "${_wind_nativeArchitecture}" "${output}"

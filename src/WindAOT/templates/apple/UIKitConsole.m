@@ -1,6 +1,7 @@
 // A portable Main has no UIKit event loop. Own one window and keep UIKit on
 // the process main thread. SDK projects use their own registrar and delegates.
 #import <UIKit/UIKit.h>
+#include <errno.h>
 #include <stdio.h>
 #include <unistd.h>
 
@@ -8,7 +9,10 @@ extern int __managed__Main(int argc, char **argv);
 static int managedArgc;
 static char **managedArgv;
 
-@interface WindConsole : UIViewController
+@interface WindConsole : UIViewController {
+    NSMutableString *output;
+    BOOL refreshScheduled;
+}
 @property(nonatomic, strong) UITextView *terminal;
 @end
 
@@ -18,82 +22,113 @@ static char **managedArgv;
     self.terminal = [[UITextView alloc] initWithFrame:CGRectZero];
     self.terminal.editable = NO;
     self.terminal.alwaysBounceVertical = YES;
-    self.terminal.textContainerInset = UIEdgeInsetsMake(16, 12, 16, 12);
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000
+    if ([self.terminal respondsToSelector:@selector(setTextContainerInset:)])
+        self.terminal.textContainerInset = UIEdgeInsetsMake(16, 12, 16, 12);
+#endif
     self.terminal.font = [UIFont fontWithName:@"Menlo-Regular" size:14];
     self.view = self.terminal;
     self.title = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"]
         ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000
     if (@available(iOS 13.0, *)) {
         self.terminal.textColor = UIColor.labelColor;
         self.terminal.backgroundColor = UIColor.systemBackgroundColor;
     }
+#endif
 }
 
+// Readers can outpace the layout engine. Keep one bounded buffer and
+// schedule at most one outstanding refresh on the main thread.
 - (void)appendText:(NSString *)text
 {
-    UITextView *view = self.terminal;
-    NSMutableString *buffer = [view.text mutableCopy];
-    [buffer appendString:text];
-    if (buffer.length > 65536) {
-        // Keep the display bounded. The original console still sees every byte.
-        NSRange cut = [buffer rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, buffer.length - 65536)];
-        [buffer deleteCharactersInRange:cut];
+    @synchronized (self) {
+        [output appendString:text];
+        if (output.length > 65536) {
+            NSRange cut = [output rangeOfComposedCharacterSequencesForRange:NSMakeRange(0, output.length - 65536)];
+            [output deleteCharactersInRange:cut];
+        }
+        if (refreshScheduled) return;
+        refreshScheduled = YES;
     }
-    view.text = buffer;
-    if (view.text.length)
-        [view scrollRangeToVisible:NSMakeRange(view.text.length - 1, 1)];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *snapshot;
+        @synchronized (self) {
+            snapshot = [NSString stringWithString:output];
+            refreshScheduled = NO;
+        }
+        self.terminal.text = snapshot;
+        if (snapshot.length)
+            [self.terminal scrollRangeToVisible:NSMakeRange(snapshot.length - 1, 1)];
+    });
+}
+
+// Tee each stream separately. The original descriptors receive the original
+// bytes even when the input contains incomplete UTF-8 or the display rolls.
+- (void)capture:(FILE *)stream
+{
+    int fd = fileno(stream);
+    int original = dup(fd);
+    if (original < 0) return;
+    int descriptors[2];
+    if (pipe(descriptors) != 0) {
+        close(original);
+        return;
+    }
+    int reader = descriptors[0];
+    fflush(stream);
+    if (dup2(descriptors[1], fd) < 0) {
+        close(original);
+        close(reader);
+        close(descriptors[1]);
+        return;
+    }
+    close(descriptors[1]);
+    setvbuf(stream, NULL, _IONBF, 0);
+    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        NSMutableData *pending = [NSMutableData data];
+        unsigned char bytes[4096];
+        for (;;) {
+            ssize_t count = read(reader, bytes, sizeof(bytes));
+            if (count < 0 && errno == EINTR) continue;
+            if (count <= 0) break;
+            @autoreleasepool {
+                ssize_t sent = 0;
+                while (sent < count) {
+                    ssize_t n = write(original, bytes + sent, (size_t)(count - sent));
+                    if (n < 0 && errno == EINTR) continue;
+                    if (n <= 0) break;
+                    sent += n;
+                }
+                [pending appendBytes:bytes length:(NSUInteger)count];
+                // A UTF-8 character may straddle reads. Preserve its suffix.
+                NSUInteger end = pending.length;
+                NSString *text = nil;
+                while (end > 0 && pending.length - end <= 3) {
+                    text = [[NSString alloc] initWithBytes:pending.bytes length:end encoding:NSUTF8StringEncoding];
+                    if (text) break;
+                    --end;
+                }
+                if (!text && pending.length > 3) {
+                    text = [[NSString alloc] initWithData:pending encoding:NSISOLatin1StringEncoding];
+                    end = pending.length;
+                }
+                if (text) {
+                    [pending replaceBytesInRange:NSMakeRange(0, end) withBytes:NULL length:0];
+                    [self appendText:text];
+                }
+            }
+        }
+        close(reader);
+        close(original);
+    });
 }
 
 - (void)start
 {
-    int descriptors[2];
-    int original = dup(STDOUT_FILENO);
-    if (pipe(descriptors) == 0) {
-        int reader = descriptors[0];
-        dup2(descriptors[1], STDOUT_FILENO);
-        dup2(descriptors[1], STDERR_FILENO);
-        close(descriptors[1]);
-        setvbuf(stdout, NULL, _IONBF, 0);
-        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            NSMutableData *pending = [NSMutableData data];
-            unsigned char bytes[4096];
-            for (;;) {
-                ssize_t count = read(reader, bytes, sizeof(bytes));
-                if (count < 0 && errno == EINTR) continue;
-                if (count <= 0) break;
-                @autoreleasepool {
-                    if (original >= 0) {
-                        ssize_t sent = 0;
-                        while (sent < count) {
-                            ssize_t n = write(original, bytes + sent, (size_t)(count - sent));
-                            if (n < 0 && errno == EINTR) continue;
-                            if (n <= 0) break;
-                            sent += n;
-                        }
-                    }
-                    [pending appendBytes:bytes length:(NSUInteger)count];
-                    // A UTF-8 character may straddle reads. Preserve its suffix.
-                    NSUInteger end = pending.length;
-                    NSString *text = nil;
-                    while (end > 0 && pending.length - end <= 3) {
-                        text = [[NSString alloc] initWithBytes:pending.bytes length:end encoding:NSUTF8StringEncoding];
-                        if (text) break;
-                        --end;
-                    }
-                    if (!text && pending.length > 3) {
-                        text = [[NSString alloc] initWithData:pending encoding:NSISOLatin1StringEncoding];
-                        end = pending.length;
-                    }
-                    if (text) {
-                        [pending replaceBytesInRange:NSMakeRange(0, end) withBytes:NULL length:0];
-                        dispatch_async(dispatch_get_main_queue(), ^{ [self appendText:text]; });
-                    }
-                }
-            }
-            close(reader);
-            if (original >= 0) close(original);
-        });
-    } else if (original >= 0) close(original);
+    output = [NSMutableString new];
+    [self capture:stdout];
+    [self capture:stderr];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         @autoreleasepool {
             int code = __managed__Main(managedArgc, managedArgv);

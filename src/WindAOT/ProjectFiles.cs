@@ -12,6 +12,8 @@ internal sealed class ProjectFiles
     }
 
     private readonly Dictionary<string, Source> files = new(StringComparer.OrdinalIgnoreCase);
+    internal IEnumerable<string> Runfiles => files.Keys.Where(path => path.StartsWith("runfiles/", StringComparison.Ordinal))
+        .Select(path => path["runfiles/".Length..]);
 
     internal void AddPackNotices(IEnumerable<RuntimePack> packs, string runfiles)
     {

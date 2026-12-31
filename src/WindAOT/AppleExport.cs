@@ -14,6 +14,7 @@ internal sealed partial class AppleExport
     internal string? Product { get; set; }
     internal string? Entry { get; set; }
     internal string? Identifier { get; set; }
+    private string? DeviceFamily { get; set; }
     internal string? InfoPlist { get; set; }
     internal string? Entitlements { get; set; }
     internal string? Team { get; set; }
@@ -91,7 +92,7 @@ internal sealed partial class AppleExport
     // CMake list, variable, generator expression or shell fragment.
     private static void ValidateSetting(string value, string flag)
     {
-        if (value != value.Trim() || value.Any(c => char.IsControl(c) || c is '$' or ';' or '"' or '\\' or '`' or '<' or '>'))
+        if (value.Length == 0 || value != value.Trim() || value.Any(c => char.IsControl(c) || c is '$' or ';' or '"' or '\\' or '`' or '<' or '>'))
             throw new ArgumentException($"Invalid Xcode build setting for {flag}.");
     }
 
@@ -114,6 +115,7 @@ internal sealed partial class AppleExport
         json.WriteString("product", Product);
         json.WriteString("entry", Entry ?? "");
         json.WriteString("bundleIdentifier", Identifier ?? "");
+        json.WriteString("deviceFamily", DeviceFamily ?? "");
         json.WriteString("team", Team ?? "");
         json.WriteString("sign", Signing);
         json.WriteString("provision", Provisioning ?? "");
