@@ -1,0 +1,30 @@
+<Project>
+  <!-- Stop at the macios handoff to the native compiler. Retain its source
+       generators, resource compilers, ILLink steps and managed registrar. -->
+  <Target Name="WindAOTAppleCapture" DependsOnTargets="
+      _CopyResourcesToBundle;
+      _CompileCoreMLModels;
+      _CreatePkgInfo;
+      _CreateAssetPackManifestMobile;
+      _SmeltMetal;
+      _TemperMetal;
+      _DetectAppManifest;
+      _ReadAppManifest;
+      _WriteAppManifest;
+      _ResolveAppExtensionReferences;
+      _ExtendAppExtensionReferences;
+      _ComputeLinkerArguments;
+      _PrepareAssemblies;
+      _SetDynamicRegistrationSupportedFeature;
+      _SetSmartEnumConversionsRootDescriptor;
+      _SetTrimExportAttributesFeature;
+      _ComputeFrameworkFilesToPublish;
+      _ComputeDynamicLibrariesToPublish;
+      ComputeFilesToPublish;
+      _LoadLinkerOutput;
+      _ComputeNativeExecutableInputs;
+      _XamarinComputeIlcCompileInputs">
+    <Error Condition="'$(_XamarinRuntime)' != 'NativeAOT' or '@(IlcCompileInput)' == '' or '@(_CompileNativeExecutableFile)' == ''"
+           Text="The .NET Apple SDK did not provide the managed registrar and native application entry." />
+  </Target>
+</Project>
