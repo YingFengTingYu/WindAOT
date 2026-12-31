@@ -1199,6 +1199,9 @@ internal sealed partial class Compilation
                 NoteArrayElementType(type.Element!);
                 NoteTypeIdentityClosure(type.Element!, keepSeed);
                 break;
+            case TypeKind.Pointer:
+                NoteTypeIdentityClosure(type.Element!, keepSeed);
+                break;
             case TypeKind.MDArray:
                 NoteMdArrayType(type);
                 NoteTypeIdentityClosure(type.Element!, keepSeed);
@@ -1547,7 +1550,9 @@ internal sealed partial class Compilation
             keep.UnionWith(_reflectionMemberMetadataOwners);
             if (ReflectionMembers == ReflectionMemberPolicy.Usage)
                 foreach (var method in Reachable)
-                    if (!method.Module.IsTargetFramework)
+                    // Synthetic value helpers have no managed MethodDef.
+                    // Preparing a fallback box can synthesize these alone.
+                    if (!method.Module.IsTargetFramework && !method.IsSynthetic)
                         keep.Add(method.DeclaringClass);
         }
         // A root matching no loaded type is a hard error: a typo silently becoming a no-op
@@ -2199,7 +2204,7 @@ internal sealed partial class Compilation
         return name.Trim();
     }
 
-    /// <summary>The '+' chain, generic arguments and array suffixes at
+    /// <summary>The '+' chain, generic arguments and pointer or array suffixes at
     /// <paramref name="pos"/>. Qualified arguments and the outer type resolve in
     /// their named assembly; bare arguments leave the separating comma untouched.
     /// Leaves <paramref name="pos"/> after the name; null when unresolved.</summary>
@@ -2208,10 +2213,10 @@ internal sealed partial class Compilation
         while (pos < s.Length && s[pos] == ' ')
             pos++;
         int start = pos;
-        while (pos < s.Length && s[pos] is not ('[' or ']' or ','))
+        while (pos < s.Length && s[pos] is not ('[' or ']' or ',' or '*'))
         {
-            // Escaped names, pointers and byrefs are not attribute-value shapes.
-            if (s[pos] is '\\' or '*' or '&')
+            // Escaped names and byrefs are not supported here.
+            if (s[pos] is '\\' or '&')
                 return null;
             pos++;
         }
@@ -2249,9 +2254,16 @@ internal sealed partial class Compilation
             pos++;
             args = list.ToArray();
         }
-        var ranks = new List<int>();
-        while (pos < s.Length && s[pos] == '[')
+        // Preserve suffix order. Rank zero denotes a pointer layer.
+        var modifiers = new List<int>();
+        while (pos < s.Length && s[pos] is '[' or '*')
         {
+            if (s[pos] == '*')
+            {
+                modifiers.Add(0);
+                pos++;
+                continue;
+            }
             int rank = 1;
             pos++;
             while (pos < s.Length && s[pos] == ',')
@@ -2263,7 +2275,7 @@ internal sealed partial class Compilation
             if (pos == s.Length || s[pos] != ']')
                 return null;
             pos++;
-            ranks.Add(rank);
+            modifiers.Add(rank);
         }
         string? assembly = null;
         if (allowAssembly && pos < s.Length && s[pos] == ',')
@@ -2279,8 +2291,9 @@ internal sealed partial class Compilation
         }
         if (ResolveSerializedChain(chain, args, assembly) is not { } type)
             return null;
-        foreach (int rank in ranks)
-            type = rank == 1 ? TypeDesc.MakeSZArray(type) : TypeDesc.MakeMDArray(type, rank);
+        foreach (int rank in modifiers)
+            type = rank == 0 ? TypeDesc.MakePointer(type)
+                : rank == 1 ? TypeDesc.MakeSZArray(type) : TypeDesc.MakeMDArray(type, rank);
         return type;
     }
 
@@ -6175,7 +6188,7 @@ internal sealed partial class Compilation
     /// An unmanaged pointer keeps its runtime-allocated Pointer box. Value types are
     /// bounded to user structs and the modeled Decimal, DateTime and DateTimeOffset
     /// payloads; other framework structs' overrides need not transpile.</summary>
-    private void NoteReflectionBoxed(TypeDesc t)
+    private void NoteReflectionBoxed(TypeDesc t, bool layoutCandidate = false)
     {
         if (t.Kind == TypeKind.ByRef)
             t = t.Element!;
@@ -6185,7 +6198,7 @@ internal sealed partial class Compilation
             return;
         }
         if ((NullableUnderlying(t) ?? t) is { Kind: TypeKind.Class, Class: { } c })
-            NoteReflectionBoxed(c);
+            NoteReflectionBoxed(c, layoutCandidate);
     }
 
     /// <summary>Neither RuntimeHelpers.Box nor a structural array walk's GetValue
@@ -6223,7 +6236,7 @@ internal sealed partial class Compilation
                 && !CoreIntrinsics.IsDelegateStorage(c) && !HoldsUncomparableIntrinsic(c))
                 ReachValueBox(c);
             else
-                NoteReflectionBoxed(type);
+                NoteReflectionBoxed(type, layoutCandidate: !_arrayFactoryElements.Contains(type.Class!));
         }
         return Reachable.Count != reached || _allocatedRefTypes.Count != allocated;
     }
@@ -6265,13 +6278,13 @@ internal sealed partial class Compilation
     /// placeholder or an open shell, and never a by-ref-like type, which reflection
     /// refuses to box: a constructor's Invoke throws TargetException, every other route
     /// NotSupportedException.</summary>
-    private void NoteReflectionBoxed(ClassInfo c)
+    private void NoteReflectionBoxed(ClassInfo c, bool layoutCandidate = false)
     {
         if ((IsUserModule(c.Module) || c.FullName is "System.Decimal" or "System.DateTime" or "System.DateTimeOffset")
             && !ContainsCanonPlaceholder(c) && !ContainsGenericVar(c)
             && EnsureShape(c) is { IsValueType: true, IsByRefLike: false })
         {
-            ReachAllocatedType(c);
+            ReachAllocatedType(c, layoutCandidate: layoutCandidate);
             // The reflection box has the same ToString slot as an IL box.
             if (EffectiveToString(c) is { } toString)
                 Reach(toString);

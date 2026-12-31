@@ -412,7 +412,8 @@ internal sealed partial class Compilation
     /// used-slot model to value types).</summary>
     private void ReachAllocatedType(ClassInfo c,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "",
-        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0,
+        bool layoutCandidate = false)
     {
         NoteMediumType(TypeDesc.MakeClass(c));
         EnsureCompleted(c);   // vtable + the Effective* overrides an instance dispatches
@@ -427,8 +428,12 @@ internal sealed partial class Compilation
         ReachCctor(c);
         if (c.IsByRefLike)
             return;
+        if (!layoutCandidate)
+            _layoutOnlyBoxes.Remove(c);
         if (!_allocatedRefTypes.Add(c))
             return;
+        if (layoutCandidate)
+            _layoutOnlyBoxes.Add(c);
         _allocatedTypeOrder.Add(c);
         if (c.Module.AssemblyName == "System.Private.CoreLib"
             && CoreIntrinsics.IsDateTimeManagedBodyName(c.FullName, "ToString"))

@@ -14,6 +14,11 @@ internal sealed partial class Compilation
             && !_strippingLevel.UsesTypeWideRetention()
             ? ReferencedTypes.Where(c => c.Module == AppModule).ToHashSet() : null;
 
+    // RuntimeHelpers.Box and dynamic array readers conservatively prepare
+    // dispatch for candidate layouts. This alone cannot make a serialized
+    // type's missing RuntimeTypeHandle available to their callers.
+    private readonly HashSet<ClassInfo> _layoutOnlyBoxes = new();
+
     // Capture the runtime uses before metadata emission adds enclosing types,
     // signature leaves and generic layouts. Those need a Type identity but
     // do not by themselves make a RuntimeTypeHandle available. Likewise a
@@ -24,7 +29,7 @@ internal sealed partial class Compilation
             return null;
         var handles = new HashSet<ClassInfo>();
         foreach (var cls in Classes)
-            if (cls.Module == AppModule && (IsAllocated(cls)
+            if (cls.Module == AppModule && (IsAllocated(cls) && !_layoutOnlyBoxes.Contains(cls)
                 || ReferencedTypes.Contains(cls) && !IsIdentityOnlyReference(cls)))
                 Include(cls);
         return handles;
