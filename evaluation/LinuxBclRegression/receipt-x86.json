@@ -28,12 +28,14 @@
       "name": "i686-buildroot-linux-gnu-gcc",
       "sha256": "d97a0253bddc92d033ce02421296d6e422e3e76d2a637eeac0355a8570240c88",
       "version": "i686-buildroot-linux-gnu-gcc.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
-      "triplet": "i686-buildroot-linux-gnu"
+      "triplet": "i686-buildroot-linux-gnu",
+      "realBinarySha256": "568e12e0617356c90d6843ab566f2d32fe7d44aef3cf37a31900b0ba8b98ce1b"
     },
     "cxx": {
       "name": "i686-buildroot-linux-gnu-g++",
       "sha256": "d97a0253bddc92d033ce02421296d6e422e3e76d2a637eeac0355a8570240c88",
-      "version": "i686-buildroot-linux-gnu-g++.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0"
+      "version": "i686-buildroot-linux-gnu-g++.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "realBinarySha256": "171e772b2e920abc478872b3dba3bc52dfd52f274f796f4c2cf7d9ddb284efac"
     },
     "libc": {
       "name": "libc.so.6",
@@ -43,7 +45,8 @@
       "name": "ld-linux.so.2",
       "sha256": "05f47dc087d519b9cdbb3417e3aba9449cd05eb2475aad7b88486d1ace3eb979"
     },
-    "sysrootFingerprintMethod": "actual libc and ELF-declared interpreter when resolvable"
+    "sysrootFingerprintMethod": "actual libc and ELF-declared interpreter when resolvable",
+    "publisherArchiveSha256": "3341c76890fa04873e0cf56b921a54e046d63d8ea8ecf16e82fb66a1b81a9695"
   },
   "emulator": {
     "name": "qemu-i386",
