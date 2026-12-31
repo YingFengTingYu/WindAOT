@@ -160,6 +160,9 @@ def execute(args, key, files):
     if args.reflection_members != "project":
         members = args.reflection_members
     options.extend(["--reflection-members", members])
+    preinit = "--preinitstatics" in items["IlcArg"] and "--nopreinitstatics" not in items["IlcArg"]
+    if preinit:
+        options.append("--preinitstatics")
     directives = []
     for item in items["RdXmlFile"]:
         path = (project.parent / item).resolve()
@@ -184,6 +187,9 @@ def execute(args, key, files):
     report["reflection_members"] = emitted.get("reflectionMembers")
     if report["reflection_members"] != members:
         return finish("reflection-member-policy-mismatch")
+    report["preinitialize_statics"] = emitted.get("preinitializeStatics", False)
+    if report["preinitialize_statics"] != preinit:
+        return finish("preinitialization-policy-mismatch")
     report["stack_trace_support"] = emitted.get("stackTraceSupport")
     report["use_system_resource_keys"] = emitted.get("useSystemResourceKeys")
     if cfg["UseSystemResourceKeys"].lower() == "true" and (

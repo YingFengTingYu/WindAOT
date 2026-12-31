@@ -620,6 +620,7 @@ internal sealed partial class Compilation
         // typeof-equality branch folds, and a hot-update world must not prune (see the field).
         // A --hotupdate-base build IS a hot-update world, hence the OR.
         _hotUpdatePosture = options.HotUpdatePosture || options.HotupdateBase;
+        _preinitializeStatics = options.PreinitializeStatics && !_hotUpdatePosture && _backend is ConsoleBackend;
         _hotUpdateBase = options.HotupdateBase;
         _noAdoptAsync = options.NoAdoptAsync ?? Array.Empty<string>();
         _cliCutMethods = (options.CutMethods ?? Array.Empty<string>()).Select(ParseCutSpec).ToHashSet();
