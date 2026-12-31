@@ -10,6 +10,35 @@ internal sealed partial class CppEmitter
         // emission includes pulled-in bases and shared layout owners, while
         // reference-only intrinsic handles are a separate population.
         private readonly HashSet<(Module, TypeDefinitionHandle)> _emittedGenericDefinitions = new();
+        private readonly HashSet<ClassInfo> _nestedIdentities = new();
+
+        // A nested type can occur only as the argument of a closed instantiation.
+        // DeclaringType still names the enclosing TypeDef, even if there is no
+        // closed instantiation of that parent. Retain the chain of identities
+        // without rooting constructors, members or unreferenced siblings.
+        private void NoteDeclaringTypeIdentities()
+        {
+            var seen = new HashSet<(Module, TypeDefinitionHandle)>();
+            foreach (var type in _e.TopoOrder().Concat(_e._referencedIntrinsicTis))
+                if (_c.IsUserModule(type.Module) && !type.Handle.IsNil && !_e.IsCanonicalWorld(type))
+                    Include(type.Module, type.Handle);
+            foreach (var key in _c.TypeofOpenGenericDefs.Where(p => (p.Value.Kind & GenericDefKind.Nested) != 0)
+                         .Select(p => p.Key).ToArray())
+                if (_c.OpenGenericDefHandleByName(key) is { } type && _c.IsUserModule(type.Module))
+                    Include(type.Module, type.Handle);
+
+            void Include(Module module, TypeDefinitionHandle handle)
+            {
+                while (!(handle = module.Reader.GetTypeDefinition(handle).GetDeclaringType()).IsNil
+                       && seen.Add((module, handle)))
+                {
+                    if (module.GenericTemplates.Contains(handle))
+                        NoteConstraintDefinition(_c.GenericDefinitionKey(module, handle));
+                    else
+                        _c.NoteTypeIdentityClosure(_c.GetTypeDescForDefinition(module, handle), keepSeed: false);
+                }
+            }
+        }
 
         private void NoteGenericDefinitionMemberTypes()
         {
@@ -24,6 +53,7 @@ internal sealed partial class CppEmitter
                 {
                     seen.Add(pair.Key);
                     var owner = pair.Value;
+                    owner.MemberSignaturesNoted = true;
                     var reader = owner.Module.Reader;
                     var definition = reader.GetTypeDefinition(owner.Handle);
                     var provider = new ConstraintProvider(_c);
@@ -62,7 +92,7 @@ internal sealed partial class CppEmitter
                         entries.Add("&gendef_" + CppNaming.GenericDefinitionStem(name));
                 }
                 else if (module.ClassMap.TryGetValue(nestedHandle, out var nested)
-                    && (nested.IsEnum ? _emittedEnums.Contains(nested) : _e._emit.Contains(nested)))
+                    && (nested.IsEnum ? _emittedEnums.Contains(nested) : _e._emit.Contains(nested) || _nestedIdentities.Contains(nested)))
                     entries.Add(_e.TypeInfoRef(nested, "nested-type table row"));
             }
             if (entries.Count == 0)
@@ -93,6 +123,10 @@ internal sealed partial class CppEmitter
         {
             string key = data.DefinitionKey ?? data.Name!;
             var owner = _constraintDefinitions.GetValueOrDefault("generic:" + key);
+            // An enclosing identity needs its formal parameters and ancestry.
+            // Only the earlier member pass admitted signatures for reflection.
+            if (owner is { MemberSignaturesNoted: false })
+                owner = null;
             if (_c.OpenGenericDefHandleByName(key) is { } nestedOwner)
             {
                 (data.NestedTypes, data.NestedCount) = NestedTypeTable(nestedOwner.Module, nestedOwner.Handle,

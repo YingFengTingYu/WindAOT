@@ -68,6 +68,7 @@ internal sealed partial class CppEmitter
             internal string Name = "";
             internal Module Module = null!;
             internal TypeDefinitionHandle Handle;
+            internal bool MemberSignaturesNoted;
             internal ConstraintSignature? Base;
             internal ConstraintSignature[] Interfaces = Array.Empty<ConstraintSignature>();
         }
