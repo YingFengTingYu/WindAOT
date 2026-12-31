@@ -5263,7 +5263,9 @@ internal sealed partial class CppEmitter
                 .ToList();
             var seenCtor = new HashSet<string>(System.StringComparer.Ordinal);
             var ctors = cls.Methods
-                .Where(m => (IsRuntimeConstructor(m) || IsRuntimeInitializer(m)) && seenCtor.Add(m.CppName))
+                .Where(m => (IsRuntimeConstructor(m) || IsRuntimeInitializer(m)
+                    && (cls.PreinitializedFields is null || !_c.FiltersApplicationMembers(cls)
+                        || _c.KeepsSelectedMethod(m))) && seenCtor.Add(m.CppName))
                 .ToList();
             // The constructor table follows its own keep-set (Compilation.KeepsConstructorRows):
             // a type chosen at run time can be constructed without any member table, as the

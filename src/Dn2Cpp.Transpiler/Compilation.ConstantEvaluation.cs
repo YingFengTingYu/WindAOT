@@ -97,11 +97,11 @@ internal sealed partial class Compilation
 
     // Never load or invoke input assemblies on the host. Only the executed path needs to
     // stay within this subset, so a guard can leave a runtime-only path in a ConstExpr.
-    private sealed class ConstantEvaluator(Compilation compilation)
+    private sealed partial class ConstantEvaluator(Compilation compilation, MethodInfo? initializer = null)
     {
         // One budget per call site, shared by all helper calls. Charge frame and decode
         // costs as well as instructions so a short loop cannot allocate unbounded frames.
-        private int _remaining = 1_000_000;
+        private int _remaining = initializer is null ? 1_000_000 : 100_000;
         private readonly Dictionary<(Module, int), ConstValue> _strings = new();
         private HashSet<MethodInfo>? _seenHelpers;
         internal List<MethodInfo>? Helpers { get; private set; }
@@ -116,12 +116,12 @@ internal sealed partial class Compilation
         private MethodBodyBlock CheckMethod(MethodInfo method)
         {
             var owner = method.DeclaringClass;
-            if (!method.IsStatic || method.IsVirtual || method.Name == ".cctor" || method.Rva == 0
+            if (!method.IsStatic || method.IsVirtual || method.Name == ".cctor" && method != initializer || method.Rva == 0
                 || method.Context.MethodArgs.Length != 0 || owner.GenericArity != 0
                 || method.Signature.Header.RawValue != 0 || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("constant evaluation requires an ordinary static non-generic IL method");
-            if (compilation.BodyEntryInitializer(method) is not null)
+            if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer)
                 throw new NotSupportedException($"calling {owner.FullName}.{method.Name} triggers a type initializer");
             if (method.InlineCppBody is not null || method.IsObfuscationTarget || method.FeatureGuardValue is not null
                 || owner.IntrinsicCppName is not null || owner.IsIntrinsicType
@@ -183,7 +183,8 @@ internal sealed partial class Compilation
             var module = method.Module;
             var signature = method.Signature;
             if (args.Length != signature.ParameterTypes.Length || signature.ReturnType.Kind != TypeKind.Primitive
-                || signature.ReturnType.Primitive is < PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
+                || signature.ReturnType.Primitive is (< PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
+                    && !(initializer is not null && (signature.ReturnType.IsString || method == initializer && depth == 0)))
                 throw new NotSupportedException("expected constant arguments and a fixed-width integer result");
             Spend(body.GetILReader().Length);
             Spend(body.MaxStack + args.Length);
@@ -224,7 +225,10 @@ internal sealed partial class Compilation
                 Spend(1);
                 var insn = code[pc++];
                 var op = ILDecoder.CanonicalBranch(insn.OpCode);
-                if (op == ILOpCode.Ldstr && _strings.TryGetValue((module, insn.Token), out var cached))
+                if (initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Stsfld
+                    && TryStoreSpecial(method, insn, code[pc]))
+                    pc++;
+                else if (op == ILOpCode.Ldstr && _strings.TryGetValue((module, insn.Token), out var cached))
                     Push(cached);
                 else if (TryReadConstLiteral(module, insn, out var literal))
                 {
@@ -257,6 +261,13 @@ internal sealed partial class Compilation
                 else switch (op)
                 {
                     case ILOpCode.Nop: break;
+                    case ILOpCode.Stsfld when initializer is not null:
+                        var field = StaticField(insn);
+                        Fields![field] = new InitialFieldValue(Store(field.Type.Primitive, Pop()));
+                        break;
+                    case ILOpCode.Ldsfld when initializer is not null:
+                        Push(LoadStatic(insn));
+                        break;
                     case ILOpCode.Pop: Pop(); break;
                     case ILOpCode.Dup:
                         var copy = Pop();
@@ -289,6 +300,8 @@ internal sealed partial class Compilation
                         Push(Call(method, insn, stack, ref top, depth));
                         break;
                     case ILOpCode.Ret:
+                        if (method == initializer && depth == 0 && top == 0)
+                            return default;
                         if (top != 1)
                             throw new NotSupportedException("expected one constant result");
                         return Store(signature.ReturnType.Primitive, Pop());
@@ -296,7 +309,13 @@ internal sealed partial class Compilation
                         if (top < 2)
                             throw new NotSupportedException($"unsupported instruction {op} at IL_{insn.Offset:X4}");
                         var right = Pop();
-                        var result = Binary(op, Pop(), right);
+                        var left = Pop();
+                        // All non-null references the initializer evaluator admits
+                        // are interned by value in the image's single LiteralPool.
+                        var result = initializer is not null && left.Kind == StackKind.Ref && right.Kind == StackKind.Ref
+                            && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un
+                            ? ConstValue.I4((left.Text == right.Text) == (op != ILOpCode.Bne_un) ? 1 : 0)
+                            : Binary(op, left, right);
                         if (!ILDecoder.IsBranch(op))
                             Push(result);
                         else if (result.IsTrue)
@@ -337,9 +356,18 @@ internal sealed partial class Compilation
                 if (member.Parent.Kind is not (HandleKind.TypeReference or HandleKind.TypeDefinition))
                     throw UnsupportedCall(module, handle, insn);
             }
-            if (insn.OpCode != ILOpCode.Call || handle.Kind is not (HandleKind.MethodDefinition or HandleKind.MemberReference)
+            MethodInfo? target;
+            if (initializer is not null)
+            {
+                if (insn.OpCode != ILOpCode.Call || handle.Kind != HandleKind.MethodDefinition
+                    || !module.MethodMap.TryGetValue((MethodDefinitionHandle)handle, out target)
+                    || target.DeclaringClass != initializer.DeclaringClass || target == initializer
+                    || target.ConstantMode != ConstantMode.None)
+                    throw UnsupportedCall(module, handle, insn);
+            }
+            else if (insn.OpCode != ILOpCode.Call || handle.Kind is not (HandleKind.MethodDefinition or HandleKind.MemberReference)
                 || compilation.DeclaringDefinitionOf(module, handle)?.Module.ConstantModes is null
-                || compilation.ResolveMethodHandle(module, handle, caller.Context) is not { } target
+                || (target = compilation.ResolveMethodHandle(module, handle, caller.Context)) is null
                 || target.ConstantMode == ConstantMode.None)
                 throw UnsupportedCall(module, handle, insn);
             int count = target.Signature.ParameterTypes.Length;

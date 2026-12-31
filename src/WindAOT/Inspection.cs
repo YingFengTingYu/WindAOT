@@ -172,6 +172,7 @@ internal static class ReportJson
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteString("reflectionDiscovery", options.DiscoverRetainedMembers ? "retained" : "strict");
         json.WriteString("reflectionMembers", options.ReflectionMembers.ToString().ToLowerInvariant());
+        json.WriteBoolean("preinitializeStatics", options.PreinitializeStatics);
         json.WriteBoolean("compactConsole", options.CompactConsole);
         json.WriteBoolean("compactTypeof", options.CompactTypeof);
         if (options.FeatureSwitches.Count != 0)
