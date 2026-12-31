@@ -339,6 +339,9 @@ def probe(options, name, runtime):
     image = build / "bin" / name
     emulator = ["/usr/bin/env", "-u", "LD_LIBRARY_PATH", "-u", "DOTNET_ROOT", "PATH=/nonexistent"] if options.target == "x64" else [options.emulator, "-L", options.sysroot, "-U", "LD_LIBRARY_PATH", "-U", "DOTNET_ROOT",
                 "-E", "PATH=/nonexistent"]
+    if options.guest_library_path:
+        emulator += ["-E", "LD_LIBRARY_PATH=" + options.guest_library_path]
+        info["guestLibraryPath"] = options.guest_library_path
     if options.cpu:
         emulator += ["-cpu", options.cpu]
     readelf = cache.get("CMAKE_READELF", "readelf")
@@ -369,6 +372,7 @@ def main():
     parser.add_argument("--compiler-sysroot", type=Path, help="CMAKE_SYSROOT for an unpacked cross toolchain")
     parser.add_argument("--emulator", help="QEMU user-mode binary on PATH or absolute path")
     parser.add_argument("--sysroot", type=Path, help="Guest loader prefix for qemu -L")
+    parser.add_argument("--guest-library-path", help="Explicit colon-separated guest absolute library paths for cross sysroots with nonstandard layout")
     parser.add_argument("--gc-backend", choices=("unity", "upstream"), default="unity")
     parser.add_argument("--symbols", choices=("strip", "keep", "separate"), default="strip")
     parser.add_argument("--runtime-export", type=Path, help="Matching Release runtime for this target and tool")
@@ -418,6 +422,9 @@ def main():
         if options.runtime_export:
             runtime = options.runtime_export.resolve(strict=True)
             check_runtime(runtime, options.gc_backend)
+    if options.guest_library_path:
+        require(options.target != "x64" and not options.export_only and all(p.startswith("/") and ".." not in p.split("/") for p in options.guest_library_path.split(":")),
+                "Guest library paths require cross execution and absolute guest directories")
     require(not options.out.is_symlink(), "Use a fresh output directory")
     options.out = options.out.resolve()
     if options.inputs:
