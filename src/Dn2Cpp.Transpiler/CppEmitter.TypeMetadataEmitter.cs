@@ -5347,7 +5347,7 @@ internal sealed partial class CppEmitter
             var seenCtor = new HashSet<string>(System.StringComparer.Ordinal);
             var ctors = cls.Methods
                 .Where(m => (IsRuntimeConstructor(m)
-                    && (_c.ReflectionMembers != ReflectionMemberPolicy.Roots || !_c.FiltersApplicationMembers(cls)
+                    && (!_c.FiltersApplicationMembers(cls)
                         || _c.KeepsSelectedMethod(m) || _e._activationConstructorRows.Contains(m))
                     || IsRuntimeInitializer(m)
                     && (cls.PreinitializedFields is null || !_c.FiltersApplicationMembers(cls)
