@@ -22,17 +22,20 @@ python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
 
 ## 未修改的上游程序
 
-`check_upstream.py` 通过 `git cat-file` 从本地可信仓库的固定提交提取项目和所需文件，在临时目录内构建。脚本不会切换上游分支或修改源文件。省略 `--simulator` 只检查编译、链接、签名和资源。
+`check_upstream.py` 通过 `git cat-file` 从本地可信仓库的固定提交提取项目和所需文件，在临时目录内构建。脚本不会切换上游分支或修改源文件。省略 `--run` 和 `--simulator` 只检查编译、链接、签名和资源。默认用 Ninja，可选 `--xcode` 直接构建导出的 Xcode 工程。
 
 ```sh
 python3 evaluation/AppleSdk/check_upstream.py MobileSmokeTest \
   --source ../NativeAOT_Apple --pack artifacts/apple-bcl --simulator "$UDID"
+python3 evaluation/AppleSdk/check_upstream.py AppWithResources \
+  --source ../macios --pack artifacts/apple-source-bcl --xcode --run
 python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
-  --source ../macios --pack artifacts/apple-bcl --simulator "$UDID"
+  --source ../macios --pack artifacts/apple-source-bcl --xcode --simulator "$UDID"
 ```
 
 - `MobileSmokeTest` 取自 dotnet/runtime 提交 `deae2e32bf0e018e09d64597b7c59b62b73bb3ce`。独立构建时提供上层测试项目属性。模拟器内通过 `simctl spawn` 启动，读取空指针时应捕获托管异常并返回 100。
 - `AppWithOnDemandResources` 取自 dotnet/macios 提交 `34b3b25d471c22f2a62c36ec0971b021d0a0e000`。脚本检查标有 `MusicTag` 的资源包和清单。启动 UIKit 场景后，应用异步请求资源并用 `NSData` 读取 `SoundBank.bin`，脚本等待其成功回调。
+- `AppWithResources` 取自同一版本的 dotnet/macios。macOS 样例包含 storyboard、资产目录、字体、SceneKit 场景、纹理图集、Core ML 模型和架构专属文件。脚本检查编译后的目录结构，逐字节对照工作负载和最终应用包的内容。执行时再检查原版程序读取并输出指定的 Unicode 环境变量。该项目没有窗口，带窗口的 AppKit 验证见上面的 `Desk`。
 
 ## 多目标项目与静态原生库
 
