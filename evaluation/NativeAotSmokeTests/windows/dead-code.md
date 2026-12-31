@@ -110,3 +110,25 @@ and the four other non-DCE entries passing. After the two equality groups
 the next assertion was `TestTypeIsEnum` at line 709, exit 1 in all three
 runs. This run mapped `--preinitstatics` explicitly to match
 [optimized single-file ILC](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler/Program.cs#L482-L488).
+
+## Shared generic guards
+
+Microsoft's [type predicate expansion](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/SubstitutedILProvider.cs#L976-L1014)
+uses facts available about a type at the branch. In WindAOT a shared
+reference argument can never be an enum. A shared integer can also be
+an enum with that underlying type, so the enum test stays dynamic.
+Equality with a type outside the entire sharing group is always false.
+A completely elided handle conversion no longer registers a reflection
+use in the roots and usage policies.
+
+The extended TypeComparisonRoots exercise checks both orders of equality,
+the same underlying integer as an enum, strings, arrays and objects.
+CoreCLR saw the unused enum branch type (21). Before the disjointness
+check WindAOT still exposed the unrelated struct (22). SDK NativeAOT and
+the revised WindAOT returned 100, including both explicit GC modes for
+WindAOT. TypeGuards, SharedTypeQueries, DeadExceptionRegions,
+ReflectionBaseMethods and DeclaredOverrides matched the managed runs
+twice each. The original TrimmingBehaviors driver passed the IsEnum,
+IsValueType and generic guard tests and next failed in
+`TestUnmodifiableStaticFieldOptimization` at line 823. The aggregate
+remained 5/6, exit 1 in all three WindAOT processes.

@@ -968,6 +968,11 @@ internal sealed partial class Compilation
             var site = summary.Sites[i];
             if (liveness is not null && !liveness.LiveAt(site.Offset))
                 continue;
+            // A fully resolved typeof guard consumes no runtime handle.
+            // A spilled value is still emitted and remains a metadata use.
+            if (site.Api.Op == ReflectionOp.GetTypeFromHandle && liveness?.ElidedAt(site.Offset) == true
+                && ReflectionMembers != ReflectionMemberPolicy.Default)
+                continue;
             if (site.Api.Op == ReflectionOp.ObjectGetType)
                 hasGetType = true;
             else if (site.Api.Op is not (ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle))

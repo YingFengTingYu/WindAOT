@@ -3149,9 +3149,10 @@ internal sealed partial class Compilation
         if (type is null || ContainsGenericVar(type) || ContainsCanonAny(type))
             return null;
         // A canonical integer can represent an enum or its underlying
-        // primitive. The value/reference split is uniform, enum identity is not.
+        // primitive. Every member of a reference sharing group is non-enum.
+        // Per-parameter runtime placeholders were excluded above.
         bool isEnum = branch.Operation == TypeIdentityCall.IsEnum;
-        if (isEnum && type.IsCanonPlaceholder)
+        if (isEnum && type.IsCanonPlaceholder && !type.IsObject)
             return null;
         return type.Kind switch
         {
@@ -3166,11 +3167,9 @@ internal sealed partial class Compilation
     /// <summary>The compile-time verdict for <c>typeof(A) == typeof(B)</c>
     /// over two ldtoken type tokens, or null when it must stay a runtime
     /// <c>dn2cpp_type_equals</c>.</summary>
-    /// <remarks>Null (no fold) whenever a side is open, unresolved, External, or carries a
-    /// canonical placeholder (a shared body must not bake a per-instantiation
-    /// answer — the poisoned-typeof taint then forces per-instantiation bodies,
-    /// where the tokens are concrete and the verdict returns). Wrong sharing is
-    /// worse than no fold. Decidable tokens compare by a kind-prefixed key of
+    /// <remarks>Leave open or unresolved identities undecided. A bare sharing
+    /// placeholder can prove inequality only with a disjoint set of types.
+    /// Decidable tokens compare by a kind-prefixed key of
     /// their own (<see cref="TypeIdentityKey"/>) — deliberately NOT
     /// <see cref="MangleArg"/> itself, whose future changes this fold must not
     /// silently track — with corlib's primitive TypeDefs/TypeRefs normalized
@@ -3182,16 +3181,35 @@ internal sealed partial class Compilation
     {
         if (_hotUpdatePosture)
             return null;
-        if (FoldableTypeIdentityKey(module, tokenA, ctx) is not { } a
-            || FoldableTypeIdentityKey(module, tokenB, ctx) is not { } b)
+        if (TypeIdentityOperand(module, tokenA, ctx) is not { } left
+            || TypeIdentityOperand(module, tokenB, ctx) is not { } right)
             return null;
-        return a == b;
+        if (left.IsCanonPlaceholder || right.IsCanonPlaceholder)
+        {
+            if (left.CanonAnyIndex >= 0 || right.CanonAnyIndex >= 0)
+                return null;
+            var (group, other) = left.IsCanonPlaceholder ? (left, right) : (right, left);
+            // See CanonicalGenerics.CanonicalForm. The reference group can
+            // include any managed reference. An integer group contains just
+            // that primitive and enums with the same underlying type.
+            if (other.Class is { } cls && WellKnownPrimitive(cls.FullName) is { } primitive)
+                other = primitive;
+            bool? possible = other.Kind switch
+            {
+                TypeKind.Primitive => group.IsObject
+                    ? other.IsObject || other.IsString : group.Primitive == other.Primitive,
+                TypeKind.SZArray or TypeKind.MDArray => group.IsObject,
+                TypeKind.Class when other.Class is { ShapeReady: true } c =>
+                    group.IsObject ? !c.IsValueType && !c.IsEnum : c.IsEnum && c.EnumUnderlying == group.Primitive,
+                _ => null,
+            };
+            return possible == false ? false : null;
+        }
+        return TypeIdentityKey(left) is { } a && TypeIdentityKey(right) is { } b ? a == b : null;
     }
 
-    /// <summary>The identity key of one ldtoken operand for the typeof-equality fold, or
-    /// null when the type is not statically decidable (which makes the whole
-    /// comparison stay dynamic).</summary>
-    private string? FoldableTypeIdentityKey(Module module, int token, GenericContext ctx)
+    /// <summary>Resolve a typeof-equality operand without marking it for reflection.</summary>
+    private TypeDesc? TypeIdentityOperand(Module module, int token, GenericContext ctx)
     {
         if (token == 0 || (uint)token >> 24 == 0x70)
             return null;
@@ -3209,7 +3227,7 @@ internal sealed partial class Compilation
         {
             return null;
         }
-        return t is null ? null : TypeIdentityKey(t);
+        return t;
     }
 
     /// <summary>The canonical identity key of a closed type for the typeof-equality fold,

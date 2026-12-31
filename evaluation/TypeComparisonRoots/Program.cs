@@ -12,6 +12,9 @@ internal static class Program
     private class Parent { }
     private sealed class Derived : Parent { }
     private sealed class Named { }
+    private sealed class EnumArm { }
+    private struct Other { }
+    private enum Flag { Zero }
     private sealed class PayloadAttribute : Attribute
     {
         public Type Payload { get; }
@@ -58,8 +61,39 @@ internal static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static Type FromToken() => typeof(Token);
 
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ReferenceTest<T>()
+    {
+        if (typeof(T).IsEnum) sink = new EnumArm();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Classify<T>()
+    {
+        if (typeof(T) == typeof(Other)) return 3;
+        if (typeof(T).IsEnum) return 2;
+        return typeof(T).IsValueType ? 1 : 0;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int Match<T>()
+    {
+        if (typeof(Flag) == typeof(T)) return 1;
+        if (typeof(T) == typeof(int)) return 2;
+        if (typeof(T) == typeof(string)) return 3;
+        if (typeof(string[]) == typeof(T)) return 4;
+        return 0;
+    }
+
     private static int Main()
     {
+        ReferenceTest<string>();
+        ReferenceTest<object[]>();
+        if (Classify<int>() != 1 || Classify<Flag>() != 2) return 20;
+        if (Match<Flag>() != 1 || Match<int>() != 2 || Match<string>() != 3
+            || Match<string[]>() != 4 || Match<object>() != 0) return 23;
+        if (Present(typeof(Program), nameof(EnumArm))) return 21;
+        if (Present(typeof(Program), nameof(Other))) return 22;
         if (Identify(null) != 0 || Identify(FromToken()) != 1) return 11;
         var carrier = typeof(Carrier);
         if (Identify(carrier.GetCustomAttribute<PayloadAttribute>()!.Payload) != 2) return 12;
