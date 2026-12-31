@@ -11,6 +11,8 @@ internal sealed class Arguments
         true, FeatureSwitches, RuntimeProperties);
     internal bool UseSystemResourceKeys => FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
         false, FeatureSwitches, RuntimeProperties);
+    internal bool StartupHookSupport => FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StartupHookSwitch,
+        false, FeatureSwitches, RuntimeProperties);
     internal FrameworkRequest? RequestedFramework { get; private set; }
     internal bool InvariantGlobalization => Globalization.Invariant;
     internal bool PredefinedCulturesOnly => Globalization.PredefinedOnly;
@@ -538,6 +540,7 @@ internal sealed class Arguments
         }
         _ = StackTraceSupport;
         _ = UseSystemResourceKeys;
+        _ = StartupHookSupport;
         RequestedFramework = requested;
     }
 }

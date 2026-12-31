@@ -65,6 +65,7 @@ internal readonly record struct GlobalizationSettings(
                     }
                     NativeSwitch(Dn2Cpp.FeatureGuardMetadata.StackTraceSwitch);
                     NativeSwitch(Dn2Cpp.FeatureGuardMetadata.ResourceKeysSwitch);
+                    NativeSwitch(Dn2Cpp.FeatureGuardMetadata.StartupHookSwitch);
                     if (!invariant.HasValue && Property(properties, InvariantKey) is { } mode)
                     {
                         modeText = BooleanText(InvariantKey, mode);

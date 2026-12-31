@@ -1011,6 +1011,7 @@ internal static partial class CoreIntrinsics
             || IsDateTimeLeapSecondSupport(mi)
             || IsCultureInfoBaseConstructor(mi)
             || IsLoadedAssemblyQuery(mi)
+            || IsAssemblyLoadByName(mi)
             || IsCoreClrGcMemoryQuery(mi)
             || IsMonoGcCollectionLeaf(mi)
             || IsMonoSpanMemset(mi)
@@ -3438,6 +3439,14 @@ internal static partial class CoreIntrinsics
         && method.Signature is { Header.RawValue: 0, ParameterTypes.Length: 0,
             ReturnType: { Kind: TypeKind.SZArray, Element.Class.FullName: "System.Reflection.Assembly" } };
 
+    internal static bool IsAssemblyLoadByName(MethodInfo method) =>
+        method.Name == "LoadFromAssemblyName" && !method.IsStatic
+        && method.DeclaringClass.FullName == "System.Runtime.Loader.AssemblyLoadContext"
+        && method.Module.AssemblyName == "System.Private.CoreLib"
+        && method.Signature is { Header.RawValue: 0x20, GenericParameterCount: 0,
+            ParameterTypes: [{ Kind: TypeKind.Class, Class.FullName: "System.Reflection.AssemblyName" }],
+            ReturnType.Class.FullName: "System.Reflection.Assembly" };
+
     internal static bool IsCoreClrPressureImport(MethodInfo method)
     {
         if (method.DeclaringClass.FullName != "System.GC" ||
@@ -3881,6 +3890,7 @@ internal static partial class CoreIntrinsics
 
         // Retention and reflection must use the same lowering as a direct call.
         new(CallableBody.CutReplay, nameGate: "GetLoadedAssemblies", extra: IsLoadedAssemblyQuery),
+        new(CallableBody.CutReplay, nameGate: "LoadFromAssemblyName", extra: IsAssemblyLoadByName),
         new(CallableBody.CutReplay, extra: IsCoreClrGcMemoryQuery),
         new(CallableBody.CutReplay, extra: IsMonoGcCollectionLeaf),
         new(CallableBody.CutReplay, extra: IsMonoDiagnosticsLeaf),
