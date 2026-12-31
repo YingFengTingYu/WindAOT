@@ -164,3 +164,31 @@ with line numbers on.
 In UnitTests both the hidden-frame and direct file/line checks passed.
 The invocation through an opaque helper then reported a retained
 MethodInfo without a body at `StackTraces.cs` line 124.
+
+## Named reflection and parameter arrays
+
+[ReflectionInvokeMapNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs)
+records the entry point for an invokable reflected method. Under
+`--reflection-members roots` or `usage`, a recognized named `GetMethod`
+on an application type can retain a concrete method body even when the
+eventual invocation crosses an opaque helper. ILDiet uses the same policy
+before the compiler consumes its output.
+
+[RuntimeTypeInfo.InvokeMember](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/TypeInfos/RuntimeTypeInfo.InvokeMember.cs)
+filters candidates by argument count before [DefaultBinder](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/DefaultBinder.cs)
+selects the overload and builds an expanded parameter array. WindAOT now
+shares those steps with constructor binding. A named `InvokeMember` on a
+known generic definition with an unknown argument considers existing
+concrete instantiations. Unknown inputs still produce trimming warnings.
+
+[NamedInvocation](../../NamedInvocation/Program.cs) returned 100 on CoreCLR,
+SDK NativeAOT and WindAOT. It exercises an opaque helper, a generic
+receiver, zero or multiple trailing elements, an explicit array, a
+competing scalar overload, an optional parameter and an incompatible
+element.
+
+With source lines on, the original UnitTests entry point passed eight of
+nine groups. Generics completed through `TestFunctionPointerLoading`,
+Interfaces and StackTraces both passed, and the only remaining failure
+was `Ordering.Run` throwing `System.Exception: 0` at Ordering.cs line 32.
+The original process returned 1.
