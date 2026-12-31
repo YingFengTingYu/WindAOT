@@ -2831,7 +2831,7 @@ internal sealed partial class Compilation
                     module.GenericMethodTemplates.Add(mdh);
                     continue;
                 }
-                var (isUco, ucoEntryPoint, nativeImpl) = ReadMethodInteropAttributes(module, md);
+                var (isUco, ucoEntryPoint, source, nativeImpl) = ReadMethodInteropAttributes(module, md);
                 ModelCensus.MethodsPass2++;
                 var mi = new MethodInfo
                 {
@@ -2851,6 +2851,9 @@ internal sealed partial class Compilation
                 if (isUco)
                     _callbackConventions.Add(mi, ReadImportAttributes(module, md, MethodImportAttributes.CallingConventionWinApi,
                         "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"));
+                if (source is not null && ucoEntryPoint is not null && _targetOS == "windows"
+                    && _unmanagedEntryPointAssemblies is not null && SuppliesNativeExports(module))
+                    _unmanagedSources.Add(mi, source);
                 if (nativeImpl is { } ni)
                     RegisterNativeImpl(ni, mi);
             }
@@ -5981,6 +5984,11 @@ internal sealed partial class Compilation
                     && (_unmanagedEntryPointAssemblies == null || m.UnmanagedEntryPoint != null)
                     && _backend?.ShouldSkipMethodBody(cls, m) is not true)
                 {
+                    if (_unmanagedSources.TryGetValue(m, out var source))
+                    {
+                        DeferNativeExport(m, source);
+                        continue;
+                    }
                     Reach(m);
                     ReachRootInitializer(m);
                 }

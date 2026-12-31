@@ -5931,12 +5931,13 @@ internal sealed partial class Compilation
     /// the (module, entry point) P/Invoke import this method is the managed
     /// implementation of (see <see cref="NativeImpls"/>); the entry point defaults to
     /// the method's own name, mirroring [DllImport]'s default.</summary>
-    private (bool IsUco, string? EntryPoint, (string Module, string Entry)? NativeImpl)
+    private (bool IsUco, string? EntryPoint, TypeDesc? AssociatedSource, (string Module, string Entry)? NativeImpl)
         ReadMethodInteropAttributes(Module module, MethodDefinition md)
     {
         var reader = module.Reader;
         bool isUco = false;
         string? ucoEntryPoint = null;
+        TypeDesc? source = null;
         (string Module, string Entry)? nativeImpl = null;
         foreach (var cah in md.GetCustomAttributes())
         {
@@ -5951,6 +5952,8 @@ internal sealed partial class Compilation
                         foreach (var na in val.NamedArguments)
                             if (na.Name == "EntryPoint" && na.Value is string s)
                                 ucoEntryPoint = s;
+                            else if (na.Name == "AssociatedSourceType")
+                                source = na.Value as TypeDesc;
                     }
                     catch (Exception e) when (!IsMustEscape(e))
                     {
@@ -5968,7 +5971,7 @@ internal sealed partial class Compilation
                     break;
             }
         }
-        return (isUco, ucoEntryPoint, nativeImpl);
+        return (isUco, ucoEntryPoint, source, nativeImpl);
     }
 
     /// <summary>A field's decoded <c>[MarshalAs]</c> descriptor: the
@@ -7135,8 +7138,8 @@ internal sealed partial class Compilation
                         {
                             lastLdtokenType = ResolveTypeTokenForScan(module, handle, m.Context);
                             NoteTypeLoad(m, lastLdtokenType);
-                            if (TypeMappingEnabled)
-                                NoteTypeMappingUse(lastLdtokenType);
+                            if (TracksTypeMapUses)
+                                NoteTypeMappingUse(lastLdtokenType, typeToken: true);
                             RetainFrameworkTokenConstructor(module, lastLdtokenType);
                             if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } tokenOwner }
                                 && IsUserModule(module) && IsUserModule(tokenOwner.Module)
@@ -7190,7 +7193,9 @@ internal sealed partial class Compilation
                         // Resolved only when the trim is armed; the discovery switch
                         // below then runs unchanged (a TypeSpec token was decoded
                         // there before this case existed, and still is).
-                        if (TypeMappingEnabled)
+                        // A cast alone only requires a type symbol. Conditional
+                        // exports require metadata or construction evidence.
+                        if (TypeMappingEnabled || TracksTypeMapUses && insn.OpCode == ILOpCode.Newarr)
                             NoteTypeMappingUse(ResolveTypeTokenForScan(module, handle, m.Context),
                                 insn.OpCode == ILOpCode.Newarr);
                         if (trimUserSite)

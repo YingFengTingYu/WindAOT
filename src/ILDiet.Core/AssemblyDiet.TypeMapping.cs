@@ -113,6 +113,26 @@ internal sealed partial class AssemblyDiet
         _maps.Requests.Add((method.GenericArguments[0], method.Name == "GetOrCreateExternalTypeMapping"));
     }
 
+    private void NoteNativeExportToken(TypeReference type)
+    {
+        if (_maps is not { ConditionalExports.Count: > 0 } state || _request.TargetOS != "windows"
+            || _passiveAttributeMetadataDepth != 0 || _observingOriginalModel != 0) return;
+        // NativeAOT MetadataEETypeNode upgrades these reflection-visible
+        // types. An open definition's maximum level is its metadata symbol.
+        if (type is ArrayType)
+            NoteTypeMapAllocation(type);
+        else if (type is not (PointerType or ByReferenceType or GenericParameter) && Resolve(type) is { } definition)
+        {
+            if (type is not TypeSpecification && definition.HasGenericParameters)
+            {
+                state.Constructed.Add(type);
+                state.Necessary.Add(type);
+            }
+            else if (definition.IsValueType || IsDelegate(definition))
+                NoteTypeMapAllocation(type);
+        }
+    }
+
     private void NoteTypeMapUse(TypeReference type)
     {
         if (_maps is not { } state || _passiveAttributeMetadataDepth != 0 || _observingOriginalModel != 0) return;
