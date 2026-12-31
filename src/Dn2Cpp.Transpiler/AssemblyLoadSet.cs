@@ -9,6 +9,7 @@ internal sealed class AssemblyLoadSet
 {
     internal readonly List<string> Paths = new();
     internal string? CoreLibPath { get; private set; }
+    internal bool HasEntryPointTypeMaps { get; private set; }
     internal string? RuntimePackVersion { get; private set; }
     internal HashSet<int> TargetFrameworkIndexes { get; private set; } = new();
     internal readonly Dictionary<string, Compilation.DefaultRefOutcome> DefaultRefStatus =
@@ -25,10 +26,26 @@ internal sealed class AssemblyLoadSet
     private readonly List<AssemblyReferences> _assemblies = new();
     internal string AssemblyName(int index) => _assemblies[index].Name;
 
-    private AssemblyReferences Add(string path)
+    private AssemblyReferences Add(string path, bool checkTypeMaps = false)
     {
         using var pe = new PEReader(ImmutableCollectionsMarshal.AsImmutableArray(File.ReadAllBytes(path)));
         var reader = pe.GetMetadataReader();
+        if (checkTypeMaps && pe.PEHeaders.CorHeader is { EntryPointTokenOrRelativeVirtualAddress: not 0 })
+        {
+            // Only declarations can contribute rows. Check for their generic
+            // attribute definitions on the first input while its PE is open.
+            foreach (var handle in reader.TypeReferences)
+            {
+                var type = reader.GetTypeReference(handle);
+                if (reader.StringComparer.Equals(type.Namespace, "System.Runtime.InteropServices")
+                    && reader.GetString(type.Name) is "TypeMapAttribute`1" or "TypeMapAssociationAttribute`1"
+                        or "TypeMapAssemblyTargetAttribute`1")
+                {
+                    HasEntryPointTypeMaps = true;
+                    break;
+                }
+            }
+        }
         var assembly = new AssemblyReferences
         {
             Name = reader.GetString(reader.GetAssemblyDefinition().Name),
@@ -57,7 +74,7 @@ internal sealed class AssemblyLoadSet
         var framework = options.TargetFrameworkPaths;
         foreach (string path in paths)
         {
-            var assembly = result.Add(path);
+            var assembly = result.Add(path, result.Paths.Count == 0 && options.UseEntryPointTypeMaps);
             if (framework != null && framework.TryGetValue(assembly.Name, out string? expected) &&
                 !string.Equals(Path.GetFullPath(path), Path.GetFullPath(expected),
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))

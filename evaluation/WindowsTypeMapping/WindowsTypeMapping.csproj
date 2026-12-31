@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IlcExportUnmanagedEntrypoints>true</IlcExportUnmanagedEntrypoints>
+    <DefineConstants Condition="'$(SkipTarget)' == 'true'">$(DefineConstants);SKIP_TARGET</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Provider/**/*.cs" />
+    <ProjectReference Include="Provider/WindowsMapProvider.csproj" />
+  </ItemGroup>
+</Project>

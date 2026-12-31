@@ -615,7 +615,6 @@ internal sealed partial class Compilation
         _tlsRoute = options.VerifiedFramework?.Tls ?? ManagedCryptoRoute.Framework;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
-        ConfigureTypeMappings(assemblyPaths, options);
         if (options.TypeMapEntryAssembly != null || options.UnmanagedEntryPointAssemblies.Count != 0)
             _unmanagedEntryPointAssemblies = new HashSet<string>(options.UnmanagedEntryPointAssemblies,
                 StringComparer.OrdinalIgnoreCase);
@@ -725,6 +724,9 @@ internal sealed partial class Compilation
             + $" dispatch-identities {_dependencyGraph.Identities} active-slots {_dependencyGraph.ActiveUses}"
             + $" waiting-slots {_dependencyGraph.PendingUses} gvm-candidates {_genericVirtualCandidatePairs}";
         var loadSet = options.ResolvedLoadSet ?? AssemblyLoadSet.Resolve(assemblyPaths, options);
+        _typeMapEntry = options.TypeMapEntryAssembly;
+        _useEntryPointTypeMaps = options.UseEntryPointTypeMaps;
+        _hasTypeMapDeclarations = _typeMapEntry is not null || loadSet.HasEntryPointTypeMaps;
         OriginalAssemblyPaths = loadSet.Paths.ToArray();
         foreach (var status in loadSet.DefaultRefStatus)
             _defaultRefStatus.Add(status.Key, status.Value);
@@ -2907,7 +2909,6 @@ internal sealed partial class Compilation
         var epHandle = ManagedEntryToken(AppModule);
         if (!epHandle.IsNil)
             EntryPoint = AppModule.MethodMap.TryGetValue(epHandle, out var ep) ? ep : null;
-        ConfigureDefaultTypeMappings();
         Timing.Mark("build-vtables");
 
         // The ISA-surface dump reads the model as built — every TypeDef of every loaded
