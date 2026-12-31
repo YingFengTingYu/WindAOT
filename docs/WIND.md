@@ -235,7 +235,7 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 ### Linux musl（实验目标）
 
-默认 `--platform linux` 仍然使用 glibc，只有显式设置 `--linux-libc musl` 才选择不同的 libc ABI。目标包按 RID 分开：`linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv64`、`linux-musl-s390x`、`linux-musl-ppc64`（ELFv2）、`linux-musl-ppc64le`、`linux-musl-loongarch64`、`linux-musl-armv5`、`linux-musl-armv6`（soft-float）、`linux-musl-mips64`（N64 hard-float）。其中 ARM32 对应 ARMv7 hard-float。MSBuild 使用 `WindAOTLinuxLibc=musl`。
+默认 `--platform linux` 仍然使用 glibc，只有显式设置 `--linux-libc musl` 才选择不同的 libc ABI。目标包按 RID 分开：`linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv64`、`linux-musl-s390x`、`linux-musl-ppc64`（ELFv2）、`linux-musl-ppc64le`、`linux-musl-loongarch64`、`linux-musl-armv5`、`linux-musl-armv6`（soft-float）、`linux-musl-mips64`、`linux-musl-mips64le`（N64 hard-float）。其中 ARM32 对应 ARMv7 hard-float。MSBuild 使用 `WindAOTLinuxLibc=musl`。
 
 先根据[源码 BCL 构建](../tools/Bcl/CoreLib/README.md)和[目标包验证](../evaluation/LinuxMusl/README.md)准备目标匹配的实现包；可打进工具的 `packs/`，也可以用 `--runtime-pack` 指定。以下是 x64 的动态链接工程示例：
 

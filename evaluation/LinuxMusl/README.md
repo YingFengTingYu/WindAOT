@@ -4,7 +4,7 @@ Linux libc is a target dimension, not a host preference. Existing `--platform li
 
 ## Verified core matrix (current checkpoint)
 
-All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all twelve introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All twelve Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all thirteen introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All thirteen Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
 
 | Target | Core matrix | Actual execution environment | Source runtime pack |
 | --- | ---: | --- | --- |
@@ -18,6 +18,7 @@ All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64
 | linux-musl-s390x | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-loongarch64 | 5/5 | musl-cross GCC QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-mips64 | 5/5 | GCC musl QEMU user (N64, big-endian) | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-mips64le | 5/5 | GCC musl QEMU user (N64, little-endian) | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-ppc64 | 5/5 | Bootlin musl QEMU user (ELFv2 big-endian) | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-ppc64le | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 
@@ -252,3 +253,10 @@ All five unchanged managed test applications passed twice each in the actual Lin
 Cross-tools musl-cross 20250929 GCC 15.2.0 / musl 1.2.5 toolchain `mips64-unknown-linux-musl`, archive SHA256 `2094bcee79a7538df552612be3b2280edb3ec731ffa29ae45c0df59a69c4dde4`. Independent [two-worker atomic](mips64/atomic.out) and [main stack](mips64/stack-probe.out) probes actually executed under QEMU. ELF64 big-endian MIPS3, N64 double-precision hard-float (not N32), `/lib/ld-musl-mips64.so.1`, compiler-runtime-only GLIBC_2.0 alias covered by the existing narrow exception. Locked source CoreLib SHA256 `2dc63e225a0220a3efc2968d65abda558f8304b05f3b91cf2c0a6b4444cac66d` ([receipt](mips64/corelib.json)), 184-file builtin-PAL pack verified.
 
 First actual managed executable [aborted](mips64/pre-fix.err) with Wrong DATASTART/END pair. For musl alone, both collectors now use their existing ELF data-start discovery and Linux stack-bottom discovery instead of the weak glibc CRT symbol and historical fixed stack address. Original glibc behavior retained. Five fresh CLI-exported managed applications passed twice each: [RuntimePlatform](mips64/RuntimePlatform.json), [BclAbi](mips64/BclAbi.json) (64-bit pointer/C long/NFloat, big endian), [Portability](mips64/Portability.json) ([STW](mips64/GC-stop-the-world.err) and [incremental](mips64/GC-incremental.err), six collections each), [LinuxFileTime64](mips64/LinuxFileTime64.json), [UnixLibrary](mips64/UnixLibrary.json). Exact target ELF, closure and frozen inputs verified. Invariant builtin PAL subset only. **60/60** core test configurations across twelve actual musl targets.
+
+
+## Phase 2: MIPS64LE (little-endian N64 hard-float)
+
+Cross-tools musl-cross 20250929 GCC 15.2.0 / musl 1.2.5 toolchain `mips64el-unknown-linux-musl`, archive SHA256 `e96ceb131679bc2bbbda8deb66373ced8d41f740cecb2b29ae2dfac5539967f8`. Independent [two-worker atomic](mips64le/atomic.out) and [main stack](mips64le/stack-probe.out) probes actually executed under QEMU. ELF64 little-endian MIPS3, N64 double-precision hard-float, `/lib/ld-musl-mips64el.so.1`. Locked source CoreLib SHA256 `4d7f42e92608a1da8b10717609820113ccc410a26498701f0ee44b67a46f187a` ([receipt](mips64le/corelib.json)), 184-file builtin-PAL pack verified. No additional collector change was required after the generic musl MIPS fix.
+
+Five original managed applications passed twice each on the first runs: [RuntimePlatform](mips64le/RuntimePlatform.json), [BclAbi](mips64le/BclAbi.json) (64-bit pointer/C long/NFloat, little endian), [Portability](mips64le/Portability.json) ([STW](mips64le/GC-stop-the-world.err) and [incremental](mips64le/GC-incremental.err), six Unity GC collections each), [LinuxFileTime64](mips64le/LinuxFileTime64.json), [UnixLibrary](mips64le/UnixLibrary.json). Frozen inputs and target ELF/complete dynamic dependency closure verified. Invariant builtin PAL subset only. **65/65** core test configurations across thirteen actual musl targets.
