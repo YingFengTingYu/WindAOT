@@ -3383,7 +3383,7 @@ internal sealed partial class CppEmitter
         // byte of both would be built, retained for the length of the pass, and dropped
         // unread.
         CompileReachableBodies(new LiteralPool(), null, compiledMethods, diagnostics);
-        if (_backend is AndroidLibraryBackend)
+        if (_backend is AndroidLibraryBackend or ConsoleBackend { Hosted: true })
         {
             // --check does not emit the metadata TU. Check the same native
             // boundary here, including duplicates and a missing export.
@@ -3459,11 +3459,13 @@ internal sealed partial class CppEmitter
             .ToList();
         if (_backend is AndroidLibraryBackend library)
             library.ValidateExports(exports);
+        if (_backend is ConsoleBackend { WindowsLibrary: true } && exports.Count == 0)
+            throw new NotSupportedException("A Windows library requires a named [UnmanagedCallersOnly(EntryPoint = ...)] method.");
 
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
         {
-            if (_backend is ConsoleBackend { CustomNativeMain: true } &&
+            if (_backend is ConsoleBackend { Hosted: true } &&
                 (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
                 throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");
             if (!m.IsStatic)
@@ -3487,7 +3489,7 @@ internal sealed partial class CppEmitter
         if (exports.Count == 0)
             return;
         var library = _backend as AndroidLibraryBackend;
-        bool host = _backend is ConsoleBackend { CustomNativeMain: true };
+        bool host = _backend is ConsoleBackend { Hosted: true };
         if (host)
             sb.AppendLine("static void dn2cpp_initialize_host();");
         if (library != null)
@@ -3503,10 +3505,13 @@ internal sealed partial class CppEmitter
         sb.AppendLine("#else");
         sb.AppendLine("#define DN2CPP_UCO_EXPORT extern \"C\" __attribute__((visibility(\"default\")))");
         sb.AppendLine("#endif");
+        // The managed stack promotes sub-word values to int32. A native
+        // host passes the actual width, including the sign of small integers.
+        string ExportType(TypeDesc type) => host ? CppTypes.StorageOf(type) : CppTypes.Of(type);
         foreach (var m in exports)
         {
-            var ps = m.Signature.ParameterTypes.Select((p, i) => $"{CppTypes.Of(p)} a{i}").ToList();
-            string ret = m.Signature.ReturnType.IsVoid ? "void" : CppTypes.Of(m.Signature.ReturnType);
+            var ps = m.Signature.ParameterTypes.Select((p, i) => $"{ExportType(p)} a{i}").ToList();
+            string ret = m.Signature.ReturnType.IsVoid ? "void" : ExportType(m.Signature.ReturnType);
             string args = string.Join(", ", Enumerable.Range(0, ps.Count).Select(i => $"a{i}"));
             string call = $"{m.CppName}({args})";
             // Native code enters with no managed call site to run the initializer. It runs
@@ -3885,7 +3890,7 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
-        if (_backend is not ConsoleBackend { CustomNativeMain: true })
+        if (_backend is not ConsoleBackend { Hosted: true })
             EmitCommandLine(sb);
         if (_c.AppContextDataSetter is { } setter)
         {
@@ -4113,7 +4118,7 @@ internal sealed partial class CppEmitter
             if (bodiless)
                 o.Data.AppendLine(
                     $"[[noreturn]] void {cc.CppName}__bodiless() {{ dn2cpp_throw_platform_not_supported({CppUtf8Literal(typeName + "::.cctor has no IL body")}); }}");
-            string failureType = _backend is ConsoleBackend { CustomNativeMain: true } && cc.DeclaringClass.Name == "<Module>"
+            string failureType = _backend is ConsoleBackend { Hosted: true } && cc.DeclaringClass.Name == "<Module>"
                 ? "nullptr" : CppUtf8Literal(typeName);
             o.Data.AppendLine($"DN2CPP_NOINLINE void {cc.CppName}__ensure_slow() "
                 + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {failureType}); }}");

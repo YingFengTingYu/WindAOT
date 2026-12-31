@@ -7,6 +7,8 @@ namespace Dn2Cpp;
 internal sealed class ConsoleBackend : IEmitBackend
 {
     internal bool CustomNativeMain { get; init; }
+    internal bool WindowsLibrary { get; init; }
+    internal bool Hosted => CustomNativeMain || WindowsLibrary;
 
     public string RuntimeHeader => "dn2cpp.h";
 
@@ -16,6 +18,13 @@ internal sealed class ConsoleBackend : IEmitBackend
 
     public void EmitEpilogue(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
     {
+        if (WindowsLibrary)
+        {
+            if (emitter.EntryPoint != null)
+                throw new NotSupportedException("A Windows library cannot have a managed Main.");
+            EmitHostInitialization(emitter, sb, cctors);
+            return;
+        }
         var ep = emitter.EntryPoint
             ?? throw new NotSupportedException("Input assembly has no managed entry point (must be an exe)");
         bool returnsInt = !ep.Signature.ReturnType.IsVoid;
@@ -38,7 +47,10 @@ internal sealed class ConsoleBackend : IEmitBackend
             : $"dn2cpp_argv_to_string_array(argc, argv, &ti_arr_{Compilation.ArrayElemMangle(ps[0].Element!)})";
 
         if (CustomNativeMain)
-            EmitHostEntry(emitter, sb, cctors);
+        {
+            EmitHostInitialization(emitter, sb, cctors);
+            sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
+        }
         else
             EmitConsoleSignature(emitter, sb, sta, needsArgv);
 
@@ -138,15 +150,19 @@ internal sealed class ConsoleBackend : IEmitBackend
         emitter.EmitModuleInitializerCalls(sb, cctors, propagateFailure: true);
     }
 
-    private void EmitHostEntry(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
+    private void EmitHostInitialization(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
     {
         // NativeAOT --splitinit runs module initializers on the first transition,
         // even when the native host calls an exported method before managed Main.
         sb.AppendLine("static void dn2cpp_initialize_image()");
         sb.AppendLine("{");
+        sb.AppendLine("#ifdef DN2CPP_SHARED");
+        sb.AppendLine("    dn2cpp_pin_native_library();");
+        sb.AppendLine("#endif");
         sb.AppendLine("    Dn2CppTaskEntryScope scope;");
         sb.AppendLine("    dn2cpp_set_native_callback_gc_registration(1);");
-        sb.AppendLine("    dn2cpp_thread_enable_foreground_wait();");
+        if (CustomNativeMain)
+            sb.AppendLine("    dn2cpp_thread_enable_foreground_wait();");
         emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
         EmitStartup(emitter, sb, cctors);
         sb.AppendLine("}");
@@ -169,7 +185,6 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("    }();");
         sb.AppendLine("    (void)ready;");
         sb.AppendLine("}");
-        sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
     }
 
     private static void EmitConsoleSignature(CppEmitter emitter, StringBuilder sb, bool sta, bool needsArgv)

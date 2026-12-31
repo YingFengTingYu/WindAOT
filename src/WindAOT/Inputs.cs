@@ -51,6 +51,11 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack
             if (main.Entry)
                 throw new ArgumentException("--android-library requires a managed library without Main.");
         }
+        else if (options.WindowsLibrary)
+        {
+            if (main.Entry)
+                throw new ArgumentException("--windows-library requires a managed library without Main.");
+        }
         else if (!main.Entry)
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;

@@ -74,14 +74,16 @@ internal static class Project
             windows.Source?.AddFiles(files);
             files.Add(Path.Combine(local, "templates", "windows"), "windows");
         }
-        if (content.Any(s => string.Equals(s, app + (options.Platform == "windows" ? ".exe" : ""), StringComparison.OrdinalIgnoreCase)))
-            throw new IOException("Content basename conflicts with the native executable.");
+        string binary = app + (options.WindowsDll ? ".dll" : options.Platform == "windows" ? ".exe" : "");
+        if (content.Any(s => string.Equals(s, binary, StringComparison.OrdinalIgnoreCase)))
+            throw new IOException(options.WindowsDll ? "Content basename conflicts with the native DLL."
+                : "Content basename conflicts with the native executable.");
         string template = File.ReadAllText(Path.Combine(local, "templates", "CMakeLists.txt"));
         string project = template.Replace("@APP_NAME@", app).Replace("@PLATFORM@", options.Platform)
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@WINDOWS_MODEL@", options.WindowsApp == null ? "" : options.Profile.Windows!.Model)
-            .Replace("@CUSTOM_NATIVE_MAIN@", options.CustomNativeMain ?? "")
+            .Replace("@CUSTOM_NATIVE_MAIN@", options.WindowsLibrary ? "shared" : options.CustomNativeMain ?? "")
             .Replace("@WINDOWS_SDK@", options.Profile.Windows?.Sdk ?? "")
             .Replace("@WINDOWS_TOOLSET@", options.Profile.Windows?.Toolset ?? "")
             .Replace("@WINDOWS_PE@", options.Profile.Windows?.Subsystem ?? "")

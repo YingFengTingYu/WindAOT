@@ -1116,6 +1116,20 @@ void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName)
 #endif
 }
 
+#if defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)
+// The GC and managed workers can retain return addresses in this DLL.
+// Pin it on the first hosted transition, outside the loader lock and before
+// running any managed initializers. Unused libraries can still unload.
+void dn2cpp_pin_native_library()
+{
+    static const wchar_t address = 0;
+    HMODULE module;
+    if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+            &address, &module))
+        dn2cpp_fail("Could not pin the managed native library");
+}
+#endif
+
 namespace
 {
 struct Dn2CppPInvokeResolverEntry

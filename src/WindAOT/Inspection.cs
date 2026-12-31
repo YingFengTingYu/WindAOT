@@ -187,6 +187,7 @@ internal static class ReportJson
     {
         options.WindowsApp?.Describe(json);
         if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
+        if (options.WindowsDll) json.WriteString("nativeLib", "Shared");
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         if (options.Platform == "windows" && options.WindowsApp == null)
             json.WriteBoolean("startupHookSupport", options.StartupHookSupport);

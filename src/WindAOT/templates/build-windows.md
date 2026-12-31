@@ -42,3 +42,15 @@ Windows x64 桌面控制台程序可在导出时指定 `--custom-native-main exe
 将程序名放入 `argv[0]`。托管 `Main(string[] args)` 收到后续参数。
 原生宿主也可以先调用带有明确 `EntryPoint` 的 `UnmanagedCallersOnly` 方法。
 首次进入时运行模块初始化，托管入口正常结束后将退出值返回给宿主。
+
+## Windows 原生 DLL
+
+对于没有 `Main` 的 `OutputType=Library`、`NativeLib=Shared` 项目，导出时使用
+`--platform windows --target x64 --windows-library`。如需传递项目的运行时开关，
+可在托管构建时启用 `GenerateRuntimeConfigurationFiles`，将生成的
+`.runtimeconfig.json` 与程序集放在一起。导出器需要至少一个带明确
+`EntryPoint` 的 `UnmanagedCallersOnly` 方法。构建命令仍为 `.\Build.ps1`。
+
+从原生宿主通过 `LoadLibraryW` 和 `GetProcAddress` 调用相应的 C 接口。
+第一次调用时，DLL 会固定自身并初始化运行时和托管模块。此后调用
+`FreeLibrary` 不能卸载托管映像，进程结束时由系统回收资源。
