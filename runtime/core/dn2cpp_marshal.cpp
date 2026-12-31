@@ -1001,7 +1001,7 @@ void dn2cpp_pinvoke_strarr_from_utf16(Dn2CppArrayRef* arr, void** buf, void** in
 // write-back replaces the content, Capacity is unchanged, Length becomes the
 // write-back length. Reuses the string codecs (the free-the-pointer _pinvoke_str_*
 // wrappers are NOT used here — the buffer is GC memory, not native heap).
-void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode)
+void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode, bool copyIn)
 {
     if (sb == nullptr)
         return nullptr;
@@ -1010,24 +1010,27 @@ void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode)
     {
         // (cap + 1) UTF-16 code units: the content, a NUL, and room for the native
         // to fill up to `cap` units before re-terminating.
+        if (static_cast<size_t>(cap) >= SIZE_MAX / sizeof(char16_t)) dn2cpp_overflow();
         char16_t* buf = static_cast<char16_t*>(
             dn2cpp_alloc((static_cast<size_t>(cap) + 1) * sizeof(char16_t)));
-        if (sb->length > 0)
-            std::memcpy(buf, sb->buf, static_cast<size_t>(sb->length) * sizeof(char16_t));
-        buf[sb->length] = u'\0';
+        int32_t length = copyIn ? sb->length : 0;
+        if (length > 0)
+            std::memcpy(buf, sb->buf, static_cast<size_t>(length) * sizeof(char16_t));
+        buf[length] = u'\0';
         return buf;
     }
     // Ansi = the host default narrow encoding (CP_ACP + best-fit on Windows, UTF-8 on
     // Unix). A char encodes to at most 3 bytes in any supported host code page, so
     // (cap + 1) * 3 + 1 bytes both holds the content and lets the native write up to
     // `cap` chars; clamp up to the content's own encoded length for safety.
-    Dn2CppString* cur = dn2cpp_sb_tostring(sb);
-    int32_t alen = dn2cpp_string_to_ansi(cur, nullptr, 0, /*bestFit=*/1);
+    if (static_cast<size_t>(cap) >= (SIZE_MAX - 1) / 3) dn2cpp_overflow();
+    Dn2CppString* cur = copyIn ? dn2cpp_sb_tostring(sb) : nullptr;
+    int32_t alen = copyIn ? dn2cpp_string_to_ansi(cur, nullptr, 0, /*bestFit=*/1) : 0;
     size_t bufsz = (static_cast<size_t>(cap) + 1) * 3 + 1;
     if (bufsz < static_cast<size_t>(alen) + 1)
         bufsz = static_cast<size_t>(alen) + 1;
     char* buf = static_cast<char*>(dn2cpp_alloc(bufsz));
-    dn2cpp_string_to_ansi(cur, buf, alen, /*bestFit=*/1);
+    if (copyIn) dn2cpp_string_to_ansi(cur, buf, alen, /*bestFit=*/1);
     buf[alen] = '\0';
     return buf;
 }
@@ -1066,6 +1069,15 @@ void dn2cpp_pinvoke_sb_from_buffer(Dn2CppStringBuilder* sb, void* buf, int32_t u
 // capture for plain P/Invokes — so Marshal.GetLastWin32Error reflects the most
 // recent one.
 static thread_local int32_t g_dn2cpp_last_pinvoke_error = 0;
+
+void dn2cpp_pinvoke_clear_last_error(void)
+{
+#ifdef _WIN32
+    ::SetLastError(0);
+#else
+    errno = 0;
+#endif
+}
 
 // Real .NET's Marshal.GetLastWin32Error/GetLastPInvokeError need the Win32
 // GetLastError() value on Windows (CoreLib's own P/Invoke surface — Interop.Kernel32.*

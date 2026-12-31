@@ -33,6 +33,20 @@ SDK NativeAOT passed eight checks, reported `title length 0` and failed the
 last assertion. A null UTF-16 field came back as an empty string there.
 The assertion for a null field remains in place.
 
+The same NestedRecords IL also passed all nine checks on Windows x86 in
+both GC modes. The native stride was 28 bytes there and 40 bytes on x64.
+In an x86 MSVC shell append the following linker arguments to the DLL
+build for plain export names, then export the IL with `--target x86` and
+configure with `-DWINDAOT_BUILD_ARCH=x86`.
+
+```text
+/link /EXPORT:Inspect=_Inspect@28 /EXPORT:Change=_Change@4 /EXPORT:Fill=_Fill@4 /EXPORT:Many=_Many@8
+```
+
+The typed native mirror currently requires a representable layout at both
+pointer widths. An explicit record that fits only at 32 bits because a wider
+pointer overlaps the next field is conservatively rejected even on x86.
+
 ## Formatted classes, AsAny and DECIMAL
 
 [InteropHelpers.AsAny](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/CompilerHelpers/InteropHelpers.cs)
@@ -55,3 +69,22 @@ Currency conversion is separate and remains unsupported.
 The original PInvoke assembly now exported, compiled and ran. The first
 failed assertion was in `TestStringBuilder`. A Unicode input marked only
 `[In]` was written back as upper case.
+
+## StringBuilder and last-error capture
+
+StringBuilder now follows the direction defaults in
+[Marshaller.CreateMarshaller](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/Interop/IL/Marshaller.cs).
+The original executable next failed in `TestDelegate`. A Cdecl delegate
+requested last-error capture and returned a saved error of 0 instead of 516.
+[PInvokeILEmitter](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/Stubs/PInvokeILEmitter.cs)
+clears the platform slot after argument conversion and saves it immediately
+after the call. This sequence now applies to imports and native delegate
+wrappers carrying SetLastError.
+
+Use [ImportDirections](../../ImportDirections/Program.cs) with
+`DirectionInterop.dll` as above. SDK NativeAOT and WindAOT in both GC modes
+passed all nine checks on Windows x64. CoreCLR passed eight, then failed
+the final check for preservation of the managed slot after an unmarked
+delegate call. This fixture obtains two delegate types over the same address.
+The original project advanced through the delegate, struct and Marshal API
+checks and reached an HRESULT mapping failure in `TestWithoutPreserveSig`.
