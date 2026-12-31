@@ -1,5 +1,7 @@
 # UnitTests threading on Windows x64
 
+The [integrated run at 6c217496](verification.md) passed all nine UnitTests groups, including the threading checks below.
+
 The original [BasicThreading](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/UnitTests/BasicThreading.cs)
 and [Threading](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/UnitTests/Threading.cs)
 groups passed in all six runs of the original UnitTests executable. Each run executed all 14 enabled registered-wait tests.

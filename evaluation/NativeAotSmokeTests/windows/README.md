@@ -1,6 +1,8 @@
 # Windows x64 smoke controls
 
-The [Windows compatibility round](round.md) records 14 original managed builds, 13 native executions and four full passes at `01d61023`. See [round.json](round.json) for stage exits, input and image hashes, GC repeats and the remaining DynamicGenerics failures.
+The [Windows x64 verification at 6c217496](verification.md) covers 19 selected original projects. WindAOT passed 17 with all three GC settings. Preinitialization reached a private CoreLib type missing from the locked pack. Exceptions requires Server GC on multiple processors. The [process records](verification.json) include the SDK controls, hashes and supplemental checks.
+
+The [earlier compatibility round](round.md) records 14 original managed builds, 13 native executions and four full passes at `01d61023`. See [round.json](round.json) for stage exits, input and image hashes, GC repeats and the DynamicGenerics failures at that point.
 
 [windows.py](../windows.py) runs the thirteen projects from the [Linux pilot](../COVERAGE.md) plus the original Win32Resources executable. It reads only the listed files from the same SHA-256 pinned dotnet/runtime archive. It checks the input files again after execution. The C# and native files, assertions, project conditions and return codes are unchanged. The Windows companion build supplies the upstream CMake host settings for Win32, including TARGET_WINDOWS and ole32.
 

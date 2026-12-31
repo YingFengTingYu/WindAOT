@@ -1,0 +1,777 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "target": "win-x64",
+  "dotnet_sdk": "11.0.101",
+  "nativeaot_runtime": "11.0.1",
+  "tool_version": "0.3.0-preview.2+6c217496e59c232c38e1f33d48f2d24d187bda99",
+  "tool_sha256": "3643dc07830e3735db64f38b4400719dd6caca112bf633be7bb69ccbe79c6ac1",
+  "compiler_assembly_sha256": "bde6f115704cb5633e85bdfef9c3399f54b691e25ad52a4e54c76ce5d490d556",
+  "transpiler_sha256": "035978586829894c6ffd35af4083ec6d4aad19df7470e6f1cb55421e091f8748",
+  "runtime_pack": {
+    "rid": "win-x64",
+    "version": "11.0.1-windaot.coreclr.win-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "E842FB7A55CF9AE41A8B322C78DD567833495B433FBA36F393703664048A0F2C",
+    "contract": "windaot-v1",
+    "managedSha256": "b56b98d0ad754af5ea8a4899b4439df33ba947d7448dcd7fc2e17deb6a40e3a4",
+    "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+  },
+  "expected_exit": 100,
+  "projects": {
+    "DynamicGenerics": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 35,
+        "manifest_sha256": "d8f841a4598d0f8c095373fde908df52c37af0bdbe4f66cb92fbb00edc757700",
+        "unchanged": true
+      },
+      "managed_sha256": "dd5662b41fff5ab35b109a342e4ddfd9d410e68b98329d16f0ddcb9b24354731",
+      "nativeaot_sha256": "6c9e2e0fd1aa8276e9ae0ca05708bd6e89f1f818752adf77a7d579e803fa8b6e",
+      "wind_sha256": "b08925fb31f37b5779d9f9bed7fb47fa968cc36b311b315936b54ffb6368bfb1",
+      "exits": {
+        "coreclr": 60,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 632,
+        "user": 571,
+        "framework": 61,
+        "backend_covered": 0
+      },
+      "project": "DynamicGenerics/DynamicGenerics",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots",
+        "--rdxml",
+        "rd.xml"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true,
+      "matching_names": 77,
+      "names_sha256": "b95e272c5b91668fc5472c62ddc0cd48798afa9366f354698da78547a887b72b"
+    },
+    "UnitTests": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 14,
+        "manifest_sha256": "4839cf7faaf0bf560b9468840e31dbd9e2e987ff20deb1fc4a2e2225c782380f",
+        "unchanged": true
+      },
+      "managed_sha256": "6cac66952515992989f15c206c823faf424f4cf64d8221ee3c49a149b746c9ab",
+      "nativeaot_sha256": "35a3b9be74aa3ebbced18a0b69cbc36c441e7fa872fa116b6e22be4f5db0a871",
+      "wind_sha256": "a8defc899561fe3f2df8705b9576aa27b61e239d2cea3cb5e46d2917485f26fd",
+      "exits": {
+        "coreclr": 1,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 59,
+        "user": 53,
+        "framework": 6,
+        "backend_covered": 0
+      },
+      "project": "UnitTests/UnitTests",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots",
+        "--stack-trace-line-numbers",
+        "--order",
+        "order.txt"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": true,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true,
+      "matching_names": 9,
+      "names_sha256": "af07131834f3702dae319bcc648212fb6fdd7496d9d1663551130adb18395b98",
+      "wait_thread_tests": 14
+    },
+    "Reflection": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "c6a68a23fe3e2a340d23486375a0f3e2c2f3471707b5541157f8a979ee79a851",
+        "unchanged": true
+      },
+      "managed_sha256": "88bed4f7569d0e24116afd52b10068ac0652249b13eb1ead47f0876672d03f3d",
+      "nativeaot_sha256": "c5c121059c0c775756fdd9f278cdd702bba75155df2fee8b78f05813b3c1f235",
+      "wind_sha256": "3c734a2e367998bbd78db8ecd28fa1c27384440151f22593802afb4a457cf818",
+      "exits": {
+        "coreclr": 3762504530,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 116,
+        "user": 56,
+        "framework": 60,
+        "backend_covered": 0
+      },
+      "project": "Reflection/Reflection",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "Reflection_FromUsage": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "509a83c22c65fdad974dc1621fc943204a1b272d2c149ed767e754e3570c840c",
+        "unchanged": true
+      },
+      "managed_sha256": "07eb5538d081621a9d1e4adeced3becac7c2e54fbbb7b677f9464a66b2e943ef",
+      "nativeaot_sha256": "2ac8a0d1ddcff96d716ff1482f0babb6c42c5d7a7405763b17a50c46a3b80891",
+      "wind_sha256": "3faa1574da0fa2f2f7bc7c81e187f53195bd43eb0c290d493ad607d3d4bf31d3",
+      "exits": {
+        "coreclr": 3762504530,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 114,
+        "user": 54,
+        "framework": 60,
+        "backend_covered": 0
+      },
+      "project": "Reflection/Reflection_FromUsage",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "usage"
+      ],
+      "emitted": {
+        "reflection_members": "usage",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "AttributeTrimming": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "a2bbe0677883ca2fbd0f426588d3ac878f20c16d32f34d49f9100ca4def3b412",
+        "unchanged": true
+      },
+      "managed_sha256": "203a6fd28d8815704ac05a9a30e33336993e844e1ad7c72887a38bf28785375c",
+      "nativeaot_sha256": "a96aa4ec8f20506c180dc89a9667c04affe3e3126e9a147b4c8aedac286cf06f",
+      "wind_sha256": "64f4da1f2e4d58b02c4d57b5d28f58b6e7475b22c9569e76c73180affdeb74e7",
+      "exits": {
+        "coreclr": 3762504530,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "project": "AttributeTrimming/AttributeTrimming",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "GenerateUnmanagedEntryPoints": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 23,
+        "manifest_sha256": "40bc0e4878db836a460e199bce4fd933a37a58b4d573207cf5aea3fd9befe3d0",
+        "unchanged": true
+      },
+      "managed_sha256": "09691d58339f5b6a1e8411ce47528eb234a98da086f044fd0fbe9c4b58afda4a",
+      "nativeaot_sha256": "42b8ec77aa6652d2c283d28aaab6b969ea8a4e20ab546317690dbfbcd68c3236",
+      "wind_sha256": "1d5091ba2b4a981df0342364fba2f550ddd17cd59a3f9d409940ae26f85a2233",
+      "exits": {
+        "coreclr": 101,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 61,
+        "user": 54,
+        "framework": 7,
+        "backend_covered": 0
+      },
+      "project": "GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots",
+        "--generateunmanagedentrypoints",
+        "ReferencedAssembly1"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "generated_runner_sha256": "7a07773563a3be967cfe07c9a6da6acc9116f27049b6d4729679806d11f4241b",
+      "facts": [
+        "ExportFromMainAssembly_IsExported",
+        "ExportFromUnmanagedEntryPointsAssembly_IsExported",
+        "ExportFromOtherAssembly_IsNotExported"
+      ],
+      "both_gc_modes_logged": true
+    },
+    "PInvoke": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 6,
+        "manifest_sha256": "fef17215420b61f5b6ebd5450ea3ab382abe0e349871f4cf089264ddb967c281",
+        "unchanged": true
+      },
+      "managed_sha256": "35de8b3a0b275ba60e76028222ec7a1d3215f2ad2d39eeb36b96cfb39e53a31c",
+      "nativeaot_sha256": "6a68698c3cd9eb82c02a2b114c70b6596dde11c198128d850713751b12f7c4b6",
+      "wind_sha256": "b6cca11b9baa4de7663e63c7a434ed84abd3e558f3e14d4f4177ad21ead0cbc4",
+      "exits": {
+        "coreclr": 3221226356,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "project": "PInvoke/PInvoke",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "companion": {
+        "PInvokeNative.dll": "3268a5e5943bdd980d4e6d27b53de59935ef2bbc5d79e97ebb98e16b9f784a89"
+      },
+      "both_gc_modes_logged": true,
+      "matching_stdout_sha256": "e2e6d9c88baa47bb67553e3c8196fe31992dd8f7970ec3e72ea2901eaf71a44f",
+      "test_banners": 21
+    },
+    "Preinitialization": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "f01f58829dbe19c0910aa0da892f7d12525a1e06c76b78dd8210d95f6fba4cf3",
+        "unchanged": true
+      },
+      "managed_sha256": "6460d99470fa8d171016625dd1a99f460254d8b21c4a9ea8f857dfa23f698c3b",
+      "nativeaot_sha256": "6312410e2c246ae449336d89c51a48545ac921a0ad734bd09545204ff2a740c0",
+      "wind_sha256": "586636e0a64f62940a84d8a7648328401d58b4e6270f0194518f15f43399789d",
+      "exits": {
+        "coreclr": 3762504530,
+        "nativeaot": 100,
+        "wind": 3221226505,
+        "wind_gc0": 3221226505,
+        "wind_gc1": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "unrecognized_reflection_sites": {
+        "total": 4,
+        "user": 4,
+        "framework": 0,
+        "backend_covered": 0
+      },
+      "project": "Preinitialization/Preinitialization",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "usage",
+        "--preinitstatics"
+      ],
+      "emitted": {
+        "reflection_members": "usage",
+        "preinitialize_statics": true,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true,
+      "failure": "TestPreinitializedBclTypes.Run, ComWrappers+VtableImplementations",
+      "supplemental_preinit_tail": {
+        "driver_sha256": "e68ebf8316a64354765994ade3fa682745ef4f3c300ac71fae5bfbb25405c023",
+        "sdk_sha256": "cb3aa2db4170f6a28e3a40e3f238f4370ccb0e59548ac8b9ff09983ffe87c48a",
+        "wind_sha256": "ba39b70ef86d6c73bbe25d1722efcb324c15f4ce81e6ed034e096edba67fa594",
+        "exits": {
+          "bcl": {
+            "coreclr": 3762504530,
+            "nativeaot": 0,
+            "wind": 3221226505,
+            "wind_gc0": 3221226505,
+            "wind_gc1": 3221226505
+          },
+          "bounds": {
+            "coreclr": 0,
+            "nativeaot": 0,
+            "wind": 0,
+            "wind_gc0": 0,
+            "wind_gc1": 0
+          },
+          "nan": {
+            "coreclr": 3762504530,
+            "nativeaot": 0,
+            "wind": 0,
+            "wind_gc0": 0,
+            "wind_gc1": 0
+          },
+          "division": {
+            "coreclr": 0,
+            "nativeaot": 0,
+            "wind": 0,
+            "wind_gc0": 0,
+            "wind_gc1": 0
+          }
+        }
+      }
+    },
+    "Exceptions": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "a79a00422ca6535e60d2d4894e5a6ac5f64d27b456f573e50968d25936f59ade",
+        "unchanged": true
+      },
+      "managed_sha256": "16ae1ab47393d0b9dfce30127f00a253d8c447b440159631181e1c5cc9b1f23b",
+      "nativeaot_sha256": "76350fc44f4032b2a807750b52843a785c08f0bf3e3fa3a76faa78d5b37dc2b3",
+      "wind_sha256": "29191749459efd55fabbdd85ad1334263468fbe94b80b528ffb120738fb38465",
+      "exits": {
+        "coreclr": 100,
+        "nativeaot": 100,
+        "wind": 42,
+        "wind_gc0": 42,
+        "wind_gc1": 42
+      },
+      "classification": "native-server-gc-prerequisite-unavailable",
+      "project": "Exceptions/Exceptions",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true,
+      "server_gc_requested": true,
+      "supplemental_affinity": {
+        "0xff": {
+          "coreclr": 100,
+          "sdk": 100,
+          "wind_gc0": 42,
+          "wind_gc1": 42
+        },
+        "0x5": {
+          "coreclr": 100,
+          "sdk": 100,
+          "wind_gc0": 42,
+          "wind_gc1": 42
+        },
+        "0x1": {
+          "coreclr": 100,
+          "sdk": 100,
+          "wind_gc0": 100,
+          "wind_gc1": 100
+        }
+      },
+      "one_cpu_both_handlers": true
+    },
+    "Win32Resources": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 5,
+        "manifest_sha256": "d414b11b7943fa006dbd1be823d66b761a5fded85479e8d40df23123e1735399",
+        "unchanged": true
+      },
+      "managed_sha256": "fbe02da341c8bf16c216fd1acb97e9b99cb80ff4a9c4b112ddb5758b8800c3c9",
+      "nativeaot_sha256": "310ba6e374551ec9a69517da896e59e38d9e065ec81f7bf803d57bd7329ce915",
+      "wind_sha256": "6854334359b328e685077325a8eaf06fc138c3661082bb1c9334b66767831006",
+      "exits": {
+        "coreclr": 100,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "project": "Win32Resources/Win32Resources",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "StackTraceMetadata": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 5,
+        "manifest_sha256": "93a23f51bad9cfa04704c9b5ef1fc528a6b22ba5797ecef2d02c78db451aad69",
+        "unchanged": true
+      },
+      "managed_sha256": "f55b1ab13a4f330e1340457794ed37d3199a06d92f43d1c400ddc119c6734441",
+      "nativeaot_sha256": "43324b5b92a9f573920aafec3d58c23279717195bc706e14f847ed9d2df9d7b0",
+      "wind_sha256": "74300ee13481df2ca16bc0fad4e3f25a0eab27c25efb0a9e1d6e4de12f140e4e",
+      "exits": {
+        "coreclr": 3762504530,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 1,
+        "user": 1,
+        "framework": 0,
+        "backend_covered": 0
+      },
+      "project": "StackTraceMetadata/StackTraceMetadata",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "StackTraceMetadata_Stripped": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 5,
+        "manifest_sha256": "bc271c51c07aae7fc650a49e86a9aba33db3b9098a981b5676c90982a5a38152",
+        "unchanged": true
+      },
+      "managed_sha256": "45810a136a233461f4bf2ebf7807fff4d4fc0b15be7344f289d9daaf5ab5e33f",
+      "nativeaot_sha256": "7ac5dcea1357bc46d5337a3ba553c9eb8dd33aad2f933cfe89b5e0a679303b5d",
+      "wind_sha256": "9440ffbdbb3f508c5452096e71388d9082a54c4dbb1cbd2ec2e8779d196b1f5f",
+      "exits": {
+        "coreclr": 1,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "project": "StackTraceMetadata/StackTraceMetadata_Stripped",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": false,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "Baseline": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "9fb5470cab01c7b202f8296acf8127c7e6b499559d2b2b8dd2c173294e40749a",
+        "unchanged": true
+      },
+      "managed_sha256": "6d210a2a99bac5ece3a11235a2b1004a4f5959e4217146ede8db30be041b8285",
+      "nativeaot_sha256": "a32f15405c8a1fc27cd445c94f632683c6a5c5b92a360226d85da830041db3b9",
+      "wind_sha256": "16471a3a0b10a8c08b23de267ac1b53b3735c167861e32cb0083f4bab1a09b52",
+      "exits": {
+        "coreclr": 100,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "project": "FrameworkStrings/Baseline",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": false
+      },
+      "both_gc_modes_logged": true
+    },
+    "UseSystemResourceKeys": {
+      "runner": "windows.py",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "7198a4705c65fb3a1b0659d606c46b94c64ba051ba95a734e13ec4ecb07c18ef",
+        "unchanged": true
+      },
+      "managed_sha256": "2508949187259f90f7a99f8d3abf9497532dda9b67e012474d8ae468e4ee41aa",
+      "nativeaot_sha256": "6f5ab32c7e55d749925f9257b6dc29f47e2486b022f49762bdb7b5da25987cab",
+      "wind_sha256": "08939d7733491a997ea019d90d5fcd18dc928666fd9882d21c6a9d2941201c08",
+      "exits": {
+        "coreclr": 3762504530,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "project": "FrameworkStrings/UseSystemResourceKeys",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "emitted": {
+        "reflection_members": "roots",
+        "preinitialize_statics": false,
+        "stack_trace_support": true,
+        "stack_trace_line_numbers": false,
+        "use_system_resource_keys": true
+      },
+      "both_gc_modes_logged": true
+    },
+    "TrimmingBehaviors": {
+      "runner": "windows_trimming.py",
+      "sources": {
+        "files": 32,
+        "manifest_sha256": "f919b4ede29ee45e3a4449cca70c5030aabcfe458d68249cfd97e01fc3ff7b7f",
+        "unchanged": true
+      },
+      "managed_sha256": "6ca99f31a393115897bd6a1313cf3cefcd9b89943d6accd6fbe52398c5e60cc7",
+      "nativeaot_sha256": "02aa10eb7e1cc583a2937e826b2bd25ee5e69b7b7401753f86625f3bb2bc208b",
+      "wind_sha256": "778e89c1827bd7816d119876576c03faebd9e0399f9870ca9de52fc1d87842ea",
+      "exits": {
+        "coreclr": 1,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 36,
+        "user": 32,
+        "framework": 4,
+        "backend_covered": 0
+      },
+      "wind_settings": {
+        "reflectionDiscovery": "retained",
+        "reflectionMembers": "roots",
+        "platform": "windows",
+        "target": "x64",
+        "featureSwitches": {
+          "System.Reflection.NullabilityInfoContext.IsSupported": false
+        },
+        "unmanagedEntryPointAssemblies": [
+          "TrimmingBehaviors"
+        ],
+        "preinitializeStatics": true,
+        "stackTraceSupport": true,
+        "stackTraceLineNumbers": true
+      },
+      "both_gc_modes_logged": true,
+      "groups_passed": {
+        "coreclr": 1,
+        "nativeaot": 6,
+        "wind": 6,
+        "wind_gc0": 6,
+        "wind_gc1": 6
+      },
+      "groups": [
+        "Dataflow",
+        "DeadCodeElimination",
+        "FeatureSwitches",
+        "ILLinkDescriptor",
+        "DependencyInjectionPattern",
+        "UnmanagedCallersOnlyAssociatedSourceType"
+      ]
+    },
+    "StartupHook": {
+      "runner": "startup-hook.md",
+      "sources": {
+        "files": 4,
+        "manifest_sha256": "feab813e0b9fdab05e396dfe2f4106973ee3906c9e0b3a2c073d39320254ee11",
+        "unchanged": true
+      },
+      "managed_sha256": "475cc5b6762762e8a7c937b691a07d32a968536335672075d9729ceca722e744",
+      "nativeaot_sha256": "571b81c1f4a30e891b898d110345bdce35819a435a2a6a2327598ab8d23aaf7f",
+      "wind_sha256": "6eae8ad8fd4f91e2bc8b8f9a094b1964572c0efc4d41cb9ed6da926367ef35a2",
+      "exits": {
+        "coreclr": 100,
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "unrecognized_reflection_sites": {
+        "total": 3,
+        "user": 0,
+        "framework": 3,
+        "backend_covered": 0
+      },
+      "environment": {
+        "DOTNET_STARTUP_HOOKS": "StartupHook"
+      },
+      "host_contracts_matched_per_gc_mode": 10,
+      "unset_hook_exit": 0,
+      "both_gc_modes_logged": true
+    },
+    "CustomMain": {
+      "runner": "windows_hosts.py",
+      "sources": "windows_hosts_sources",
+      "managed_sha256": "f980f2623144720dd18a6963877519df130a79a4144a01349bec9764e2ae7f2e",
+      "nativeaot_sha256": "0a4017ade56f53b158a8250393856b6d23e9b504ad2b0b6c916a75696f026ab7",
+      "wind_sha256": "c99be71c7961d36fc5959760dfe93075a687d913b5434c1729bd0e8ef9e1d8f5",
+      "exits": {
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "driver_sha256": "7e4bbaea2acadf2ade984139731c2248ba6751641daff099496eb508bccc66b4",
+      "both_gc_modes_logged": true
+    },
+    "CustomMainWithStubExe": {
+      "runner": "windows_hosts.py",
+      "sources": "windows_hosts_sources",
+      "managed_sha256": "d1bcaf7639f4f6b038d6e56166f315866c8ee40ec6c3cdaa2718462e4b7ad15b",
+      "nativeaot_sha256": "db86d33e225f5951504022df3c422b12d3ee63e11d09b943d034d9fac5594d0e",
+      "wind_sha256": "7a83156d9988d387a300c0f3447d8a991bb478d8fae395b8cc25c6fb3de7b9b7",
+      "exits": {
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "driver_sha256": "aab6f7bfb104e825716ec9026e65f10288db001868271ea8ac8243a9855cd5f9",
+      "both_gc_modes_logged": true
+    },
+    "SharedLibrary": {
+      "runner": "windows_hosts.py",
+      "sources": "windows_hosts_sources",
+      "managed_sha256": "96068797a82791b245d2d5c7928ce547781f83a828ef9039d6480e33f89b9700",
+      "nativeaot_sha256": "de6c808a982c858495e9110bd23e09a0f29d0bc3a80890cb45890d7167e83357",
+      "wind_sha256": "ed594b44813abc1c379748b91d1388c597de35ee4d295b21308b0efd472ab74c",
+      "exits": {
+        "nativeaot": 100,
+        "wind": 100,
+        "wind_gc0": 100,
+        "wind_gc1": 100
+      },
+      "classification": "pass",
+      "driver_sha256": "c6a41f83f46db58991adb6914a632c75c28ef3c85cb7ee3b9a0d316d38377528",
+      "both_gc_modes_logged": true
+    }
+  },
+  "windows_hosts_sources": {
+    "files": 14,
+    "manifest_sha256": "98b37d8cd75c75a723180097bff0d9b23d81abe898d22396f654d927b8a8c0a4",
+    "unchanged": true
+  },
+  "totals": {
+    "projects": 19,
+    "nativeaot_passed": 19,
+    "wind_passed": 17,
+    "wind_nonpassing": [
+      "Preinitialization",
+      "Exceptions"
+    ]
+  }
+}
