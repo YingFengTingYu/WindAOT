@@ -188,6 +188,14 @@ internal static class ReportJson
     {
         options.WindowsApp?.Describe(json);
         if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
+        if (options.MethodOrder is { } order)
+        {
+            json.WriteStartObject("methodOrder");
+            json.WriteString("name", order.FileName);
+            json.WriteString("sha256", order.Sha256);
+            json.WriteNumber("symbols", order.SymbolCount);
+            json.WriteEndObject();
+        }
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         if (options.Platform == "windows" && options.WindowsApp == null)
             json.WriteBoolean("startupHookSupport", options.StartupHookSupport);

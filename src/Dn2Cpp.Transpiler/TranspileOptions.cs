@@ -128,6 +128,9 @@ public sealed record TranspileOptions
     /// <summary>Explicit runtime directives, including closed generic reflection roots.</summary>
     public IReadOnlyList<RuntimeDirectiveFile> RuntimeDirectives { get; init; } = Array.Empty<RuntimeDirectiveFile>();
 
+    /// <summary>Optional explicit method layout for Windows COFF output.</summary>
+    public MethodOrderFile? MethodOrder { get; init; }
+
     /// <summary>A closed load set must never resolve references beside its rewritten DLLs.</summary>
     internal AssemblyLoadSet? ResolvedLoadSet { get; init; }
 

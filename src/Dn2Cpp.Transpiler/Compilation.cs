@@ -66,6 +66,7 @@ internal sealed class Module
     public required string Path;
     public bool IsTargetFramework;
     public bool IsILDietRewritten;
+    public Dictionary<MethodDefinitionHandle, int>? MethodOrder;
     public Dictionary<MethodDefinitionHandle, StackTraceLocation[]>? StackTraceLocations;
     public NumberBigIntegerLayout? NumberBigInteger;
     /// <summary>The compilation this module belongs to; a <see cref="ClassInfo"/> reaches it
@@ -729,6 +730,7 @@ internal sealed partial class Compilation
             // substitution; the flat generation directory grants no provenance.
             LoadModule(path, loadSet.TargetFrameworkIndexes.Contains(Modules.Count),
                 _hasEffectiveILDietPreservation && options.ILDietAssemblyModes[Modules.Count].Mode == "rewritten");
+        options.MethodOrder?.Apply(this, options.ILDietAssemblyModes);
         if (StackTraceSupported && options.StackTraceLineNumbers)
             foreach (var module in Modules)
                 if (!module.IsTargetFramework)

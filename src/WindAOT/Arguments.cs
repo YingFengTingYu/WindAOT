@@ -69,6 +69,7 @@ internal sealed class Arguments
     internal List<string> AndroidArguments { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
     internal List<RuntimeDirectiveFile> RuntimeDirectives { get; } = new();
+    internal MethodOrderFile? MethodOrder { get; private set; }
 
     internal const string Usage = """
         WindAOT 0.3 | dn2cpp | C++11
@@ -125,6 +126,7 @@ internal sealed class Arguments
         --preinitstatics                  Evaluate supported application static initializers during export.
         --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
+        --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
         --reflection-members <mode>       Application method/field rows under aggressive trimming:
@@ -305,6 +307,9 @@ internal sealed class Arguments
                     result.CppUnitKiB = size;
                     break;
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
+                case "--order" when result.MethodOrder == null:
+                    result.MethodOrder = new MethodOrderFile(Path.GetFullPath(Next()));
+                    break;
                 case "--rdxml":
                     directivePaths.Add(Path.GetFullPath(Next()));
                     result.RuntimeDirectives.Add(new RuntimeDirectiveFile(directivePaths[^1]));
@@ -483,6 +488,8 @@ internal sealed class Arguments
         }
         if (result.Archive && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--windows-project requires a Windows target.");
+        if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows)
+            throw new ArgumentException("--order requires a Windows target.");
         if (result.CustomNativeMain != null && (result.Profile.System != TargetSystem.Windows ||
             result.Profile.Cpu != TargetCpu.X64 || result.WindowsApp != null || result.Uwp != null))
             throw new ArgumentException("--custom-native-main requires a Windows x64 desktop target.");

@@ -1226,6 +1226,14 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
+        if (_c.Modules.Any(m => m.MethodOrder is not null))
+        {
+            o.Header.AppendLine("#if defined(_MSC_VER)");
+            o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __declspec(code_seg(name))");
+            o.Header.AppendLine("#else");
+            o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __attribute__((section(name)))");
+            o.Header.AppendLine("#endif");
+        }
         if (usesAsyncBox)
         {
             // Keep one copy of the boxing sequence per C++ state layout.
