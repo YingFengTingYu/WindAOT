@@ -6325,6 +6325,9 @@ void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName);
 #if (defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)) || defined(__APPLE__)
 void dn2cpp_pin_native_library();
 #endif
+#if defined(__APPLE__)
+void dn2cpp_apple_configure_process();
+#endif
 
 // NativeAOT-style native-library binding. Resolver registrations are keyed by the
 // declaring assembly's simple-name handle and retain the managed delegate as a GC

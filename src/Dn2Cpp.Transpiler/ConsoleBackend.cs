@@ -162,6 +162,8 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("#ifdef DN2CPP_SHARED");
         sb.AppendLine("    dn2cpp_pin_native_library();");
         sb.AppendLine("#endif");
+        if (CustomNativeMain && emitter.TargetsApple)
+            sb.AppendLine("    dn2cpp_apple_configure_process();");
         sb.AppendLine("    Dn2CppTaskEntryScope scope;");
         sb.AppendLine("    dn2cpp_set_native_callback_gc_registration(1);");
         if (CustomNativeMain)

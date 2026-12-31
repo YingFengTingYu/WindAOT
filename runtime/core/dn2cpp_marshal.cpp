@@ -21,6 +21,7 @@
 #endif
 #if defined(__APPLE__)
 #include <mach-o/loader.h>
+#include <signal.h>
 #endif
 #include <cstdio>   // File read/write (fopen/fread/fwrite)
 #include <cerrno>   // File.Delete errno/ENOENT
@@ -1127,6 +1128,23 @@ void dn2cpp_pin_native_library()
         dn2cpp_fail("Could not pin the managed native library");
 }
 #elif defined(__APPLE__)
+// NativeAOT PalUnix::ConfigureSignals lets a failed socket/pipe write
+// reach managed code as EPIPE. Only Apple program entry points call this.
+// Leave any signal policy installed by the application intact.
+void dn2cpp_apple_configure_process()
+{
+    struct sigaction action{};
+    if (::sigaction(SIGPIPE, nullptr, &action) != 0)
+        dn2cpp_fail("Could not query SIGPIPE handling");
+    if (action.sa_handler != SIG_DFL)
+        return;
+    action.sa_handler = SIG_IGN;
+    action.sa_flags = 0;
+    sigemptyset(&action.sa_mask);
+    if (::sigaction(SIGPIPE, &action, nullptr) != 0)
+        dn2cpp_fail("Could not configure SIGPIPE handling");
+}
+
 // A library export may be linked into an executable or loaded as a dylib.
 // Only the latter needs an extra dyld reference. Hold it for process life,
 // since background threads and the collector outlive the caller's handle.
