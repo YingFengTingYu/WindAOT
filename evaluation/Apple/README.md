@@ -8,11 +8,13 @@
 | --- | --- | --- | --- |
 | `osx-arm64` | CLI、.app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | macOS 27.2，进程、AppKit 窗口和原生宿主通过。macOS 12.5.1 另测 CLI 和 .app |
 | `osx-x64` | 同上 | x86_64 Mach-O，常规链接通过 | 未运行，本机不支持执行 Intel 切片 |
-| `iossimulator-arm64` | .app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | iOS 27.2，UIKit 安装启动和独立进程通过 |
+| `iossimulator-arm64` | .app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | iOS 17.0 和 27.2，UIKit 安装启动和独立进程通过 |
 | `iossimulator-x64` | .app、静态库、动态库 | x86_64 IOSSIMULATOR，常规链接通过 | 未运行 |
 | `ios-arm64` | .app、静态库、动态库 | IOS，Ninja 和 Xcode 均生成 IPA，CRC 与 Payload 内容通过 | 未签名、未安装、未连接真机 |
 
-静态库检查另用独立的 clang++ 程序，从最终 `.a` 和 `.rsp` 完成链接。动态库检查导出表、安装名、直接链接和 `dlopen` 两条路径。宿主从两个原生线程回调托管代码，核对 Unicode、窄整数和共享状态。打包探针通过 NSBundle 读取资源，同时检查含空格和中文的参数、标准输出与错误流、部署版本、设备族、应用标识、嵌套 plist 和资源更新后的签名。iOS 设备检查还对照 IPA 与构建目录内的程序、资源和清单。
+静态库检查另用独立的 clang++ 程序，从最终 `.a` 和 `.rsp` 完成链接。动态库检查导出表、安装名、直接链接和 `dlopen` 两条路径。[宿主](NativeHost.cpp) 首次从两个原生工作线程调用托管代码，核对 Unicode、窄整数和共享状态。待两个线程退出后，在主线程和四个新线程中反复进入托管代码，检查 `SetLastError`、标量和对象线程静态字段、线程身份及强制 GC。初次进入的线程可能早于进程退出，运行时在它退出时注销初次 GC 注册。
+
+打包探针通过 NSBundle 读取资源，同时检查含空格和中文的参数、标准输出与错误流、部署版本、设备族、应用标识和嵌套 plist。增量构建会直接编辑导出后的 plist，增删、改名和修改资源，随后检查签名和 Xcode 包内的资源摘要。iOS 设备检查还对照 IPA 与构建目录内的程序、资源和清单。
 
 ### 复现
 
@@ -35,6 +37,23 @@ python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
 ```
 
 `--sdk` 指定已安装的 SDK 版本。本次以 27.3 明确选择 SDK，另验证了 macOS 15.2 和 iOS 16.1 部署设置。错误的 CMake 架构、SDK 与部署版本会在配置阶段失败。`check_inputs.py` 还会拒绝选错的归档、过高的原生库部署要求及不合规的签名选项。自动与手动签名只核对生成的工程配置，没有访问开发者账户。
+
+### iOS 模拟器跨版本复核
+
+使用 iOS 17.0 和 27.2 的 ARM64 运行时。两个实例依次启动，测试前核对唯一已启动的 UDID。SDK 为 27.3，普通程序部署版本为 15.0。两个系统使用同一批映像，分别以 STW 和增量 GC 执行。启动已安装应用时在测试结束后卸载该应用。
+
+| 输入 | 启动方式 | 两个版本的结果 |
+| --- | --- | --- |
+| BclAbi、ApplePal | `simctl spawn` | portable CoreLib 配锁定 PAL、同一 CoreLib 配源码重建的外部 PAL，均返回 0 |
+| [SharedThreadStatics](../SharedThreadStatics/) | `simctl spawn` | 泛型、线程本地状态和 GC 检查通过 |
+| Bundle、[Mobile](../AppleSdk/Mobile/) | 安装和启动 | 控制台参数、NSBundle 资源、UIKit 按钮回调与颜色状态通过 |
+| AppleLibrary | 原生宿主 | 静态、动态直链与 `dlopen` 通过。每种方式和 GC 模式各额外启动 6 个进程，每版共 36 个均通过 |
+| [References、Embedded](../AppleSdk/EMBEDDED.md) | `simctl spawn` | 静态引用与嵌套动态 Framework 都返回模拟器切片的 52 |
+| [AppWithOnDemandResources](../AppleSdk/README.md#未修改的上游程序) | 安装和启动 | 请求标签，成功异步读出资源 |
+| MobileSmokeTest | `simctl spawn` | 捕获托管异常并返回 100 |
+| [Http](../AppleSdk/README.md#ios-http-处理器) | 安装启动及无界面入口 | 两种处理器，延迟回环响应，每版 8 次全部通过 |
+
+原生库回归在 iOS 17.0 的第一次实跑复现过 `thread_suspend failed`。宿主的第一个托管调用发生在短命线程，GC 把它登记为初始线程。修复后由该线程的退出清理负责注销这条记录，上表为修复后的结果。这些结果均来自模拟器，不能作为 iOS 设备运行证据。
 
 ### macOS Monterey
 

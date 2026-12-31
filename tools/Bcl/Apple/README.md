@@ -54,7 +54,7 @@ python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/mac12-cpp
 | osx-arm64 | 12.0 | 90 个对象通过 | 通过 | macOS 27.2 主机和 12.5.1 虚拟机通过 |
 | osx-x64 | 12.0 | 90 个对象通过 | 通过 | 未运行，无 Rosetta |
 | ios-arm64 | 15.0 | 77 个对象通过 | 通过 | 未运行 |
-| iossimulator-arm64 | 15.0 | 77 个对象通过 | 通过 | 未运行 |
+| iossimulator-arm64 | 15.0 | 77 个对象通过 | 通过 | iOS 17.0 与 27.2 模拟器通过，另运行 ApplePal |
 | iossimulator-x64 | 15.0 | 77 个对象通过 | 通过 | 未运行 |
 
 这五项使用同一份 `net11.0` BclAbi.dll 和各 RID 的 portable BCL。另用 macOS 12.0 ARM64 外部包在本机运行了 [ApplePal](../../../evaluation/ApplePal/README.md)，链接器开启 `-fatal_warnings`。Unicode、线程、GC、反射、异常、文件及时间戳、区域排序与时区、DNS、RSA、X.509 和 TLS 1.2 回环测试均通过。

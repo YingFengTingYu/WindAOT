@@ -41,7 +41,7 @@ python3 -B evaluation/AppleSdk/check_http.py --tool artifacts/tool/windaot \
 
 macios 在调用 `Main` 之前安装 UIKit 同步上下文。窗口应用让 `UIApplication.Main` 运行事件循环，网络请求完成后用 `NSThread.IsMain` 和托管线程身份检查界面更新。无界面的 SDK 入口不启动主循环，库方法用 `ConfigureAwait(false)` 继续执行，避免挂起的主线程等待需要它自己执行的回调。
 
-在 iOS 17.0 ARM64 模拟器上，两种处理器的窗口和无界面入口均通过。额外将服务端响应延迟 1.1 秒，分别以 STW 和增量 GC 各执行一轮，八次请求全部通过。作为对照，用 `async Main` 在启动事件循环前直接等待会捕获 UIKit 上下文。官方 NativeAOT 与 WindAOT 的这组对照都收到 HTTP 200，却无法完成入口。官方构建两次均超时，WindAOT 原生处理器报等待无法完成，托管处理器超时。
+在 iOS 17.0 和 27.2 ARM64 模拟器上，两种处理器的窗口和无界面入口均通过。将服务端响应延迟 1.1 秒，分别以 STW 和增量 GC 各执行一轮，每版八次请求全部通过。作为对照，在 17.0 用 `async Main` 在启动事件循环前直接等待会捕获 UIKit 上下文。官方 NativeAOT 与 WindAOT 的这组对照都收到 HTTP 200，却无法完成入口。官方构建两次均超时，WindAOT 原生处理器报等待无法完成，托管处理器超时。
 
 ## 未修改的上游程序
 

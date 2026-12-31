@@ -37,6 +37,5 @@ python3 -B evaluation/AppleSdk/check_embedded.py device --pack artifacts/apple-b
 ## 本地验证范围
 
 - macOS ARM64 的 Ninja 工程完成了编译、链接、逐层签名校验和本机运行。版本化 Framework 和独立绑定项目均可用。包含 XCFramework 的单架构样例输出 `53 70 75`，三个错误输入均被拒绝。已有静态引用回归返回 `53`。
-- iOS ARM64 模拟器的 Xcode 工程使用两个扁平动态 Framework，严格验签通过，已在一个现有模拟器中运行。两种 P/Invoke 调用均返回 `39`。此验证通过 `simctl spawn` 完成，不涉及前台安装。
+- iOS ARM64 模拟器的 Xcode 工程从通用输入中提取 ARM64 切片，两个扁平动态 Framework 和外层应用均通过严格验签。iOS 17.0 和 27.2 均通过 `simctl spawn` 执行，在两种 GC 模式下均返回 `52`。三个错误输入均被拒绝。
 - iOS 设备 ARM64 的 Xcode 工程从两个 XCFramework 选用设备切片，完成编译、链接和 IPA 打包。主程序及两个 Framework 的平台均为 IOS，最低版本 15.0，均未签名。设备安装、签名和真机运行待测。
-- 脚本后续增加了 macOS 和模拟器的 ARM64/x64 通用输入。最后一轮 ARM64 模拟器验证已完成 SDK 选择、导出和 Xcode 配置，编译阶段手动停止。该版脚本的完整多架构矩阵及 x64 执行待测。

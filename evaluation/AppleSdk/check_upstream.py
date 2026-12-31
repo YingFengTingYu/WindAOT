@@ -90,7 +90,7 @@ def check(args, work):
     if args.simulator:
         require_booted(args.simulator)
     env = os.environ.copy()
-    env["DOTNET_PROCESSOR_COUNT"] = "2"
+    env.setdefault("DOTNET_PROCESSOR_COUNT", JOBS)
     mac = args.app == DESKTOP
     inputs = mobile(args.source, work) if args.app == MOBILE else resources(args.source, work, env, args.app)
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
