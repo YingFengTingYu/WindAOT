@@ -7557,7 +7557,7 @@ internal sealed partial class Compilation
                             if (insn.OpCode == ILOpCode.Call
                                 || insn.OpCode == ILOpCode.Ldftn && IsReflectedTemplateInstanceTarget(m, t))
                                 ReachCallFromReflectedTemplateBody(m, t);
-                            else
+                            else if (insn.OpCode != ILOpCode.Callvirt || constrained is not null || !DeferReceiverCall(t))
                                 Reach(t);
                             if ((insn.OpCode == ILOpCode.Ldftn
                                     || insn.OpCode == ILOpCode.Ldvirtftn && (!t.IsVirtual || BindsOwnBody(t)))

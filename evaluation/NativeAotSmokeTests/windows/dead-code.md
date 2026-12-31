@@ -1,0 +1,41 @@
+# Windows x64 reachability checks
+
+The complete [DeadCodeElimination.cs](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/TrimmingBehaviors/DeadCodeElimination.cs)
+at SHA-256 `9cce38fd2085e6ba68030a76698e678d7d92c360ba8e101b83ba2915bc46e221`
+runs separately with a one-line driver, `return DeadCodeElimination.Run();`.
+The project uses net11.0 Release, assembly name TrimmingBehaviors, unsafe code,
+preview language features, aggressive trimming, unmanaged exports and disabled
+NullabilityInfoContext support. The SDK NativeAOT 11.0.1 control returned
+100. CoreCLR saw the untrimmed nested type in SanityTest. Use the same
+WindAOT options as the original TrimmingBehaviors project, including
+`--reflection-discovery retained --reflection-members roots`, plus
+`--stack-trace-line-numbers` with its matching PDB to identify the first
+unmet assertion. This file is one of the six upstream entry points.
+
+## Instance methods
+
+The upstream [tentative instance method node](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/TentativeInstanceMethodNode.cs)
+links a callable body to construction of its receiver type.
+[MethodExtensions](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/MethodExtensions.cs#L146-L156)
+excludes value types, interfaces and shared generic methods.
+
+For ordinary application reference classes in roots and usage modes, a
+nonvirtual callvirt uses the existing allocation and dispatch graph. Its body
+becomes reachable when a compatible receiver is allocated. Virtual calls use
+the actual slot implementation. Direct calls, explicit roots and address
+loads still have independent edges. For an unallocated receiver the native
+call site evaluates its arguments before throwing NullReferenceException.
+
+The [ConditionalReceivers](../../ConditionalReceivers/Program.cs) control
+checks receiver and argument side effects in order, an inherited body,
+an override, a reflected constructor and the absence of a nested type used
+only inside an unreachable method. CoreCLR returned 5 at the last check.
+SDK NativeAOT and WindAOT returned 100. The latter was repeated with
+`DN2CPP_GC_INCREMENTAL=0` and `=1`.
+
+The unchanged original driver previously failed in
+`TestInstanceMethodOptimization` at line 136. It now runs through
+`TestUnusedDefaultInterfaceMethod` and reaches the constant-returning helper
+tests at line 335. Both GC modes reached the same assertion.
+The same compiler ran the original DynamicGenerics (77/77) and UnitTests
+(9/9) with the SDK's sequence of test names and exit 100 in all three runs.

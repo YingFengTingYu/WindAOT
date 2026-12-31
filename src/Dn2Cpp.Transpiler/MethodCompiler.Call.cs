@@ -1879,6 +1879,25 @@ internal sealed partial class MethodCompiler
         if (TryEmitBoundedCall(callee))
             return;
 
+        if (isCallvirt && _constrained is null && _c.IsUnallocatedReceiverCall(callee))
+        {
+            // Argument evaluation precedes the callvirt null check. Keep the
+            // stack shape for the importer after the noreturn helper.
+            _c.NoteReferencedType(callee.DeclaringClass);
+            var result = callee.Signature.ReturnType;
+            NoteReferenceClass(result);
+            NoteLocalValueLayout(result);
+            foreach (var argument in PopArgs(callee, hasThis: true))
+                Emit($"(void)({argument});");
+            Emit("dn2cpp_throw_null_reference();");
+            if (!result.IsVoid)
+            {
+                string type = CppTypes.Of(result);
+                Push(CppTypes.KindOf(result), type, CppTypes.ZeroInitExpr(type));
+            }
+            return;
+        }
+
         // The dynamic-code-generation surface: the body is cut at reachability
         // (see the Reach twin) and the call site throws a catchable
         // PlatformNotSupportedException naming the member. Unlike a bounded

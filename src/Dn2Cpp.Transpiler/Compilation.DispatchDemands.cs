@@ -12,6 +12,43 @@ internal sealed partial class Compilation
     private int _boxedEqualityCursor;
     private long _virtualIndexFallbacks;
     private long _genericVirtualCandidatePairs;
+    private readonly HashSet<MethodInfo> _receiverCalls = new();
+
+    // NativeAOT's TentativeInstanceMethodNode depends on a constructed owner.
+    // A callvirt on a reference class checks this before entering the body.
+    // A direct call, a function pointer and an explicit root can all reach
+    // that body independently. Keep their unconditional edges.
+    private bool DeferReceiverCall(MethodInfo target)
+    {
+        var owner = target.DeclaringClass;
+        if (_hotUpdatePosture || ReflectionMembers == ReflectionMemberPolicy.Default
+            || _backend is not ConsoleBackend || !IsUserModule(owner.Module)
+            || target.IsStatic || target.IsAbstract || target.Rva == 0 || target.Handle.IsNil
+            || owner.IsInterface || owner.IsValueType || owner.IsDelegate || owner.IsIntrinsicType
+            || owner.IntrinsicCppName is not null || owner.Handle.IsNil || owner.FullName == "<Module>"
+            || owner.GenericArity != 0 || target.Context.MethodArgs.Length != 0
+            || target.Name == ".ctor" || target.InlineCppBody is not null || Reachable.Contains(target))
+            return false;
+
+        // The ordinary slot use below already reaches each allocated receiver's
+        // actual override, including an inherited implementation.
+        if (target.IsVirtual) return target.VtableSlot >= 0;
+        if (_receiverCalls.Add(target))
+        {
+            var lookup = DispatchLookup(owner);
+            if (_dependencyGraph.UseSlot(lookup, target))
+                foreach (var receiver in DispatchReceivers(lookup))
+                    if (DerivesFromOrIs(receiver, owner))
+                    {
+                        Reach(target);
+                        break;
+                    }
+        }
+        return true;
+    }
+
+    internal bool IsUnallocatedReceiverCall(MethodInfo target) =>
+        _receiverCalls.Contains(target) && !Reachable.Contains(target);
 
     private enum ReceiverGroup : byte
     {
@@ -212,6 +249,11 @@ internal sealed partial class Compilation
             last = use.Order;
             if (use.Generic is { } gvm)
                 ReachGvmImpl(gvm, cls);
+            else if (_receiverCalls.Contains(use.Method))
+            {
+                if (DerivesFromOrIs(cls, use.Method.DeclaringClass))
+                    Reach(use.Method);
+            }
             else
                 ReachVirtualImpl(cls, use.Method);
         }
