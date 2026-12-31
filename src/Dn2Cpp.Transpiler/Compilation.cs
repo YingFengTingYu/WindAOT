@@ -4821,7 +4821,7 @@ internal sealed partial class Compilation
     /// eagerly (see the loop below). Driven inside the emit fixpoint (the noted-array
     /// and target sets both grow during body compilation); returns whether a new map was
     /// wired, so the caller keeps draining until stable.</summary>
-    public bool ExpandArrayEnumerableMaps()
+    public bool ExpandArrayEnumerableMaps(CppEmitter emitter)
     {
         bool added = WireObjectArrayFallbackMap();
         // One map for non-SZ arrays also serves Clone and structural dispatch on SZ arrays.
@@ -4863,7 +4863,7 @@ internal sealed partial class Compilation
         {
             if (!IsValueElement(v))
                 continue;
-            // The two skipped shapes get RELATION-only rows instead: the
+            // The skipped shapes get RELATION-only rows instead: the
             // type TEST answers the five generic collection interfaces by flag, so
             // enumeration must not answer six where .NET says eleven. Their
             // dispatch keeps the loud abort — the rows carry nullptr slots.
@@ -4875,8 +4875,9 @@ internal sealed partial class Compilation
                 continue;
             }
             if (v is { Kind: TypeKind.Class, Class: { IsValueType: true, IsEnum: false } vc }
-                && EffectiveTypedEquals(vc) is null && EffectiveEquals(vc) is null
-                && SynthesizedValueEquals(vc) is null)
+                && (emitter.IsOversizedArrayElement(vc)
+                    || (EffectiveTypedEquals(vc) is null && EffectiveEquals(vc) is null
+                        && SynthesizedValueEquals(vc) is null)))
             {
                 added |= WireArrayGenericItfRows(v);
                 continue;
