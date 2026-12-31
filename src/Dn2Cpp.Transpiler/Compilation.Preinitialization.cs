@@ -131,6 +131,16 @@ internal sealed partial class Compilation
         NoteForceEmit(owner);
         foreach (var field in owner.PreinitializedFields.Values)
         {
+            if (field.Scalar.Struct is { } table)
+            {
+                foreach (var value in table.Fields.Values)
+                    if (value.MethodAddress is { } method)
+                    {
+                        Reach(method);
+                        NoteCallableBody(method, address: true);
+                    }
+                continue;
+            }
             if (field.Scalar.Object is InitialType { TypeInfo: null, Definition: { } key } type)
             {
                 type.TypeInfo = MethodCompiler.OpenGenericDefTypeInfoExpr(this, key);
@@ -277,7 +287,7 @@ internal sealed partial class Compilation
             if (!Fields!.TryGetValue(field, out var stored))
             {
                 if (field.Type.Class is not { IsValueType: true, GenericArity: 0 } cls
-                    || cls.Module != initializer!.Module || ValueElement(cls.Module, cls.Handle).Class != cls)
+                    || cls.Module != initializer!.Module || ValueElement(cls.Module, cls.Handle, allowTable: true).Class != cls)
                     throw new NotSupportedException("expected a local numeric struct");
                 Fields[field] = stored = new(ConstValue.Value(new InitialStruct(cls, staticStorage: true)));
             }
@@ -309,6 +319,9 @@ internal sealed partial class Compilation
 
         private ConstValue StoreCallValue(TypeDesc type, ConstValue value, bool allowLocal = false)
         {
+            if (initializer is not null && value is { Kind: StackKind.Struct, Struct: { } table }
+                && type.Class == table.Type && IsFunctionTable(table.Type))
+                return CopyValue(table);
             if (initializer is not null && type.Kind == TypeKind.ByRef)
             {
                 if (value is { Kind: StackKind.Ptr, Data.Type: { } payload } && type.Element?.Class == payload)
@@ -366,7 +379,7 @@ internal sealed partial class Compilation
             if (owner.Fields.FirstOrDefault(f => f.Handle == (FieldDefinitionHandle)handle) is not
                     { IsStatic: true, IsThreadStatic: false, IsLiteral: false } field
                 || (field.Attributes & FieldAttributes.HasFieldRVA) != 0
-                || definition.GetCustomAttributes().Count != 0)
+                || !SupportedStaticAttributes(owner.Module, definition))
                 throw new NotSupportedException("expected an ordinary static field");
             return field;
         }
@@ -497,7 +510,7 @@ internal sealed partial class Compilation
         // Limit speculative value types to non-generic local definitions.
         // Ordinary sequential numeric fields can include a checked integer
         // payload. The target compiler lays out the fields.
-        private TypeDesc ValueElement(Module module, EntityHandle token)
+        private TypeDesc ValueElement(Module module, EntityHandle token, bool allowTable = false)
         {
             if (token.Kind != HandleKind.TypeDefinition)
                 throw new NotSupportedException("expected a local value type definition");
@@ -513,9 +526,10 @@ internal sealed partial class Compilation
                     throw new NotSupportedException("unsupported enum underlying type");
                 return type;
             }
+            bool table = allowTable && IsFunctionTable(cls);
             if (cls.IsExplicitLayout || cls.IsAutoLayout || cls.InlineArrayLength > 0
                 || cls.Methods.Any(m => m.Name == ".cctor")
-                || cls.Fields.Any(f => !f.IsStatic && ((!IsInstanceScalar(f.Type) && PayloadSize(f.Type) is null)
+                || cls.Fields.Any(f => !f.IsStatic && ((!table && !IsInstanceScalar(f.Type) && PayloadSize(f.Type) is null)
                     || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Any(h =>
                         AttributeTypeName(module.Reader, module.Reader.GetCustomAttribute(h)) is not
                             ("System.Runtime.CompilerServices.CompilerGeneratedAttribute"
@@ -582,6 +596,11 @@ internal sealed partial class Compilation
 
         private static void StoreInstanceField(InitialMember member, ConstValue value)
         {
+            if (member.Field.Type.IsFunctionPointer)
+            {
+                StoreFunctionSlot(member, value);
+                return;
+            }
             member.Value.Fields[member.Field] = value is { Kind: StackKind.Struct, Data.Type: { } type }
                 && type == member.Field.Type.Class ? value : Store(member.Field.Type.Primitive, value);
         }

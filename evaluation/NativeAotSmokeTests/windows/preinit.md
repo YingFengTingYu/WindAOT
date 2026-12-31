@@ -390,3 +390,18 @@ round trip through `nint` and a checked overflow. SDK NativeAOT, CoreCLR, WindAO
 and off and x86 on returned 100. CPU masking preserved the results. Upstream x64 passed
 all five conversion groups and stopped at `TestVTables.IUnknownImpl` line 1872
 (0xC0000409) in both CPU modes.
+
+## Managed function pointer tables
+
+The first subset of `TypePreinit.VTableLikeStructValue` handles default-packed sequential
+structures with only managed function pointers. An exact static method can be stored
+in a signature-compatible slot or the slot cleared with `initobj`. The final value
+retains the callable body and uses its real address. Integer addresses remain lazy.
+
+The fixture checks overload identity, calls a private target reachable only through
+the pointer, verifies its side effect at call time and clears one slot while keeping
+another. A numeric address is checked without calling it. CoreCLR, SDK NativeAOT,
+WindAOT x64 on and off and x86 on returned 100. Both CPU modes agreed. The upstream
+executable still stops at `TestVTables.IUnknownImpl` line 1872 (0xC0000409). Emitted C++
+contains the method addresses for the subsequent simple and cleared tables. Those
+upstream assertions have yet to execute.

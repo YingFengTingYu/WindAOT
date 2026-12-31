@@ -16,6 +16,7 @@ internal readonly struct ConstValue
     internal InitialMember? Member => _data as InitialMember;
     internal InitialIntegerSlot? IntegerSlot => _data as InitialIntegerSlot;
     internal FieldInfo? StaticByte => _data as FieldInfo;
+    internal MethodInfo? MethodAddress => _data as MethodInfo;
     internal InitialSpan? Span => _data as InitialSpan;
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
@@ -44,6 +45,7 @@ internal readonly struct ConstValue
     internal static ConstValue Address(InitialMember member) => new(StackKind.Ptr, 0, member);
     internal static ConstValue Address(InitialIntegerSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Address(FieldInfo field) => new(StackKind.Ptr, 0, field);
+    internal static ConstValue Address(MethodInfo method) => new(StackKind.Ptr, 0, method);
     internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
     internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
@@ -225,7 +227,7 @@ internal sealed partial class Compilation
             {
                 types[i] = (PrimitiveTypeCode)blob.ReadByte();
                 if (initializer is not null && (byte)types[i] == 0x11) // ELEMENT_TYPE_VALUETYPE
-                    locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle()).Class!));
+                    locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle(), allowTable: true).Class!));
                 else if (initializer is not null && (byte)types[i] == 0x15) // ELEMENT_TYPE_GENERICINST
                     locals[i] = ConstValue.Local(new InitialSpanSlot(ReadSpanType(module, ref blob)
                         ?? throw new NotSupportedException("unsupported generic local")));
@@ -263,7 +265,8 @@ internal sealed partial class Compilation
             var module = method.Module;
             var signature = method.Signature;
             bool refResult = initializer is not null
-                && (signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray || IsReadOnlySpan(signature.ReturnType));
+                && (signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray || IsReadOnlySpan(signature.ReturnType)
+                    || IsFunctionTableResult(module, signature.ReturnType));
             var resultType = refResult ? default : ScalarType(signature.ReturnType);
             int firstArg = method.IsStatic ? 0 : 1;
             bool baseCalled = false;
@@ -448,6 +451,9 @@ internal sealed partial class Compilation
                         && pc < code.Count && code[pc].OpCode == ILOpCode.Newobj:
                         Push(NewDelegate(method, insn, code[pc++], Pop()));
                         break;
+                    case ILOpCode.Ldftn when initializer is not null && receiver is null:
+                        Push(LoadFunction(module, insn));
+                        break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
                         if (SRME.EntityHandle(insn.Token).Kind is HandleKind.TypeDefinition
                             or HandleKind.TypeReference or HandleKind.TypeSpecification)
@@ -463,7 +469,11 @@ internal sealed partial class Compilation
                         pc++;
                         break;
                     case ILOpCode.Initobj when initializer is not null:
-                        AddressedLocal(module, Pop(), insn).Fields.Clear();
+                        var initialized = Pop();
+                        if (initialized.Member is { } cleared)
+                            ClearFunctionSlot(method, insn, cleared);
+                        else
+                            AddressedLocal(module, initialized, insn).Fields.Clear();
                         break;
                     case ILOpCode.Stfld when initializer is not null:
                         var fieldValue = Pop();

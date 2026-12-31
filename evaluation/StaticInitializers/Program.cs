@@ -719,6 +719,46 @@ static class CheckedCast
     public static byte Value = checked((byte)TooLarge());
 }
 
+unsafe struct OperationTable
+{
+    public delegate*<int, int> First;
+    public delegate*<int, int> Second;
+}
+
+static unsafe class Operations
+{
+    [FixedAddressValueType] public static readonly OperationTable Values = Build();
+
+    public static int Change(int value) => value + 5;
+    public static long Change(long value) => value - 5;
+    static int Count(int value) => value + ++External.Effects;
+
+    static OperationTable Build()
+    {
+        OperationTable table = default;
+        table.First = &Change;
+        table.Second = &Count;
+        return table;
+    }
+}
+
+static unsafe class ClearedOperations
+{
+    [FixedAddressValueType] public static readonly OperationTable Values;
+    static ClearedOperations()
+    {
+        Values.First = &Operations.Change;
+        Values.Second = &Operations.Change;
+        Values.First = default;
+    }
+}
+
+static unsafe class NumericAddress
+{
+    public static readonly OperationTable Values;
+    static NumericAddress() => Values.First = (delegate*<int, int>)0x101;
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -975,6 +1015,13 @@ static class Program
             return 73;
         }
         catch (TypeInitializationException ex) when (ex.InnerException is OverflowException) { }
+        if (HasConstructor(typeof(Operations)) != lazy || External.Effects != 13
+            || (nuint)Operations.Values.First != (nuint)(delegate*<int, int>)&Operations.Change
+            || Operations.Values.First(4) != 9 || Operations.Values.Second(7) != 21 || External.Effects != 14)
+            return 74;
+        if (HasConstructor(typeof(ClearedOperations)) != lazy || ClearedOperations.Values.First != null
+            || ClearedOperations.Values.Second(12) != 17) return 75;
+        if (!HasConstructor(typeof(NumericAddress)) || (nuint)NumericAddress.Values.First != 0x101) return 76;
         return 100;
     }
 }
