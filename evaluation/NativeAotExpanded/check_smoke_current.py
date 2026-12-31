@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Recheck unchanged official Linux or macOS smoke projects on a fixed current WindAOT version."""
+"""Recheck unchanged official Linux, macOS or iOS smoke projects on a fixed WindAOT version."""
 import argparse, hashlib, json, os, resource, subprocess, sys, tarfile, time, shutil
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'NativeAotSmokeTests'))
@@ -14,11 +14,29 @@ def main():
     a=argparse.ArgumentParser(description=__doc__)
     for n in ('archive','tool','runtime-pack','out'):a.add_argument('--'+n,type=Path,required=True)
     a.add_argument('--project',choices=PROJECTS,required=True);a.add_argument('--runtime-export',type=Path);a.add_argument('--jobs',type=int,default=2);a.add_argument('--gc-both',action='store_true');a.add_argument('--minimum-free-mib',type=int,default=100)
-    a.add_argument('--rid',choices=('linux-x64','osx-arm64','osx-x64'),default='linux-x64')
+    a.add_argument('--rid',choices=('linux-x64','osx-arm64','osx-x64','ios-arm64','iossimulator-arm64','iossimulator-x64'),default='linux-x64')
+    mode=a.add_mutually_exclusive_group()
+    mode.add_argument('--build-only',action='store_true',help='Inspect an Apple Mach-O without executing it')
+    mode.add_argument('--simulator',metavar='UDID',help='Use simctl spawn on the only booted iOS simulator')
     a.add_argument('--nativeaot-control',action='store_true',help='Run the matching .NET 11.0.1 SDK NativeAOT control using the local NuGet cache')
     x=a.parse_args()
-    apple=x.rid.startswith('osx-')
     platform,cpu=x.rid.split('-')
+    mobile=platform in ('ios','iossimulator')
+    apple=platform=='osx' or mobile
+    if x.simulator and platform!='iossimulator':a.error('--simulator requires an iossimulator RID')
+    if mobile and not (x.build_only or x.simulator):a.error('Use --build-only or specify --simulator UDID')
+    if x.build_only and (not apple or x.gc_both or x.nativeaot_control):
+        a.error('--build-only is for Apple targets without execution options')
+    if x.nativeaot_control and mobile:a.error('The .NET NativeAOT SDK control requires a desktop RID')
+
+    def check_simulator():
+        if x.simulator:
+            inventory=json.loads(subprocess.check_output(['xcrun','simctl','list','devices','booted','-j']))
+            active=[(runtime,d['udid']) for runtime,rows in inventory['devices'].items()
+                    for d in rows if d['state']=='Booted']
+            if len(active)!=1 or '.iOS-' not in active[0][0] or active[0][1]!=x.simulator:
+                a.error('Specify the UDID of the only booted iOS simulator')
+    check_simulator()
     archive,tool,pack,out=[getattr(x,n).resolve() for n in ('archive','tool','runtime_pack','out')]
     if sha(archive)!=ARCHIVE_SHA256:a.error('Pinned archive mismatch')
     out.mkdir(parents=True,exist_ok=False);source=out/'src';source.mkdir()
@@ -38,6 +56,7 @@ def main():
     if apple:
         del r['official_nativeaot_linux_control']
         r['build_only_policy']={'precompiled_headers':True}
+        r['execution']='build-only' if x.build_only else 'simctl spawn' if mobile else 'macOS host'
         r['dotnet_processor_count_override']=host.get('DOTNET_PROCESSOR_COUNT')
     if tool.with_suffix('.dll').is_file():r['compiler_assembly_sha256']=sha(tool.with_suffix('.dll'))
     r['implementation_version']=subprocess.check_output([str(tool),'--version'],env=host,text=True).strip()
@@ -55,10 +74,13 @@ def main():
             if n in r['steps']:
                 for e in ('log','err'):
                     p=out/(n+'.'+e);text=p.read_text(errors='replace');r['steps'][n][e+'_tail']=text[-10000:].replace(str(Path.cwd().resolve()),'<workspace>').replace(str(out),'<output>').replace(str(tool.parent),'<compiler>').replace(str(pack),'<runtime-pack>')
-        (out/'report.json').write_text(json.dumps(r,indent=2)+'\n');print(r['classification'],flush=True);return 0 if r['classification']=='pass' else 1
+        (out/'report.json').write_text(json.dumps(r,indent=2)+'\n');print(r['classification'],flush=True)
+        return 0 if r['classification'] in ('pass','linked-only') else 1
     project=source/(x.project+'.csproj');managed=out/'managed';generated=out/'generated';native=out/'native';evaluated=out/'evaluated.json'
-    common=['-p:TargetFramework=net11.0','-p:EnableDefaultCompileItems=false','-p:EmbedUntrackedSources=false',f'-p:PathMap={source}=/_/SmokeTests','-p:EnableAggressiveTrimming=true','-p:NuGetAudit=false','-p:Configuration=Release',f'-p:TargetArchitecture={cpu}','-p:TargetsWindows=false',f'-p:TargetsLinux={str(not apple).lower()}',f'-p:TargetOS={platform}','-p:ImportDirectoryBuildProps=false','-p:ImportDirectoryBuildTargets=false','-p:PublishAot=false']
-    if apple:common+=['-p:TargetsOSX=true','-p:TargetsAppleMobile=false']
+    common=['-p:TargetFramework=net11.0','-p:EnableDefaultCompileItems=false','-p:EmbedUntrackedSources=false',f'-p:PathMap={source}=/_/SmokeTests','-p:EnableAggressiveTrimming=true','-p:NuGetAudit=false','-p:Configuration=Release',f'-p:TargetArchitecture={cpu}','-p:TargetsWindows=false',f'-p:TargetsLinux={str(not apple).lower()}','-p:TargetOS='+('ios' if mobile else platform),'-p:ImportDirectoryBuildProps=false','-p:ImportDirectoryBuildTargets=false','-p:PublishAot=false']
+    if mobile:
+        common+=['-p:TargetsOSX=false','-p:TargetsAppleMobile=true','-p:TargetsIOS=true']
+    elif apple:common+=['-p:TargetsOSX=true','-p:TargetsAppleMobile=false']
     get=['-getProperty:'+','.join(PROPS),'-getItem:'+','.join(ITEMS),'-getResultOutputFile:'+str(evaluated)]
     if step('evaluate',['dotnet','msbuild',project,*common,*get,'-m:1','-nr:false'],300):return finish('project-evaluation-failed')
     data=json.loads(evaluated.read_bytes());cfg=r['properties']=data['Properties'];items=r['items']={k:[j['Identity'] for j in data['Items'][k]] for k in ITEMS}
@@ -74,6 +96,7 @@ def main():
     if step('build',['dotnet','build',project,*common,'--no-restore','--disable-build-servers','-m:1','-o',managed],900):return finish('managed-build-failed')
     name=cfg['AssemblyName'];dll=managed/(name+'.dll');r['managed_sha256']=sha(dll);r['runtime_config']=json.loads((managed/(name+'.runtimeconfig.json')).read_text())['runtimeOptions']
     if items['CMakeProjectReference']:
+        if mobile:return finish('unsupported-mobile-companion')
         if len(items['CMakeProjectReference'])!=1 or items['CMakeProjectReference'][0]!='CMakeLists.txt':return finish('unsupported-native-companion')
         wrapper=out/'companion-wrapper';wrapper.mkdir();dep=out/'companion';(wrapper/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.16)\nproject(SmokeCompanion LANGUAGES CXX)\nset(CLR_CMAKE_TARGET_UNIX ON)\nadd_subdirectory("../src/'+project.parent.name+'" native)\n')
         native_options=['-DCMAKE_OSX_ARCHITECTURES='+('arm64' if cpu=='arm64' else 'x86_64')] if apple else []
@@ -84,7 +107,9 @@ def main():
         r['companion']={p.name:sha(p) for p in libs}
         search='DYLD_LIBRARY_PATH' if apple else 'LD_LIBRARY_PATH'
         for env in (host,wind):env[search]=str(dep/'native')+os.pathsep+env.get(search,'')
-    r['coreclr_matches_expected']=step('coreclr',['dotnet',dll],180)==EXPECTED_EXIT
+    if not x.build_only:
+        r['coreclr_matches_expected']=step('coreclr',['dotnet',dll],180)==EXPECTED_EXIT
+        if mobile:r['coreclr_control_platform']='macOS host (diagnostic only)'
     if x.nativeaot_control:
         # Restore the SDK compiler from the user's pre-populated cache in
         # an isolated build tree. The converter still gets an empty cache.
@@ -106,6 +131,7 @@ def main():
     options=['--reflection-discovery','retained','--reflection-members',members];directives=[]
     unmapped={'IlcOrderFile':cfg['IlcOrderFile'],'IlcArg':items['IlcArg'].copy()}
     if apple:
+        if mobile:options+=['--apple-entry','managed']
         if '--preinitstatics' in items['IlcArg']:
             options+=['--preinitstatics'];unmapped['IlcArg'].remove('--preinitstatics')
         if cfg['StackTraceLineNumberSupport'].lower()=='true':options+=['--stack-trace-line-numbers']
@@ -138,14 +164,33 @@ def main():
         flags.append('-DDN2CPP_RUNTIME_EXPORT='+str(ref));r['runtime_export_sha256']=sha(ref)
     if step('configure',['cmake','-S',generated,'-B',native,'-G','Ninja',*flags],900,wind):return finish('native-configure-failed')
     if step('compile',['cmake','--build',native,'--target','app','--parallel',x.jobs],14400,wind):return finish('native-compile-failed')
-    exe=native/'bin'/name;r['native_sha256']=sha(exe);r['native_bytes']=exe.stat().st_size
+    exe=native/'bin'/(name+'.app')/name if mobile else native/'bin'/name
+    r['native_sha256']=sha(exe);r['native_bytes']=exe.stat().st_size
     if apple:
         if step('mach-o',['xcrun','vtool','-show-build',exe],60,wind):return finish('mach-o-inspection-failed')
         r['mach_o']=(out/'mach-o.log').read_text().replace(str(out),'<output>')
-        if 'platform MACOS' not in r['mach_o']:return finish('wrong-mach-o-platform')
-    code=step('native',[exe],180,wind);r['native_matches_expected']=code==EXPECTED_EXIT
+        expected={'osx':'MACOS','ios':'IOS','iossimulator':'IOSSIMULATOR'}[platform]
+        if not any(line.split()==['platform',expected] for line in r['mach_o'].splitlines()):
+            return finish('wrong-mach-o-platform')
+        arch='x86_64' if cpu=='x64' else cpu
+        if subprocess.check_output(['xcrun','lipo','-archs',exe],text=True).strip()!=arch:
+            return finish('wrong-mach-o-architecture')
+        if x.build_only:return finish('linked-only')
+
+    def execute(label,env):
+        check_simulator()
+        if x.simulator:
+            # simctl does not copy arbitrary host environment variables to the child.
+            child=dict(env)
+            for key in ('DOTNET_PROCESSOR_COUNT','DN2CPP_GC_STATS','DN2CPP_GC_INCREMENTAL'):
+                if key in env:child['SIMCTL_CHILD_'+key]=env[key]
+            return step(label,['xcrun','simctl','spawn',x.simulator,exe],180,child)
+        return step(label,[exe],180,env)
+    code=execute('native',wind);r['native_matches_expected']=code==EXPECTED_EXIT
     if x.gc_both:
-        for mode,v in [('stw','0'),('incremental','1')]:step('native-gc-'+mode,[exe],180,dict(wind,DN2CPP_GC_INCREMENTAL=v,DN2CPP_GC_STATS='1'))
+        for mode,v in [('stw','0'),('incremental','1')]:
+            result=execute('native-gc-'+mode,dict(wind,DN2CPP_GC_INCREMENTAL=v,DN2CPP_GC_STATS='1'))
+            if code==EXPECTED_EXIT and result!=EXPECTED_EXIT:return finish('native-gc-'+mode+'-failed')
     if x.project=='Exceptions/Exceptions' and code==42:return finish('native-server-gc-prerequisite-unavailable')
     if '--preinitstatics' in items['IlcArg'] and code!=EXPECTED_EXIT:return finish('native-preinitialization-contract-not-satisfied')
     if x.project.startswith('HardwareIntrinsics/'):
