@@ -4,9 +4,9 @@ using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
-// A literal / integer, a direct floating-point store, or a relocation
-// to a target CPU capability. The latter is never read on the compiler host.
-internal readonly record struct InitialFieldValue(ConstValue Scalar, double? Floating = null, IsaFamily? Capability = null);
+// A constant or a relocation to a target CPU capability. The latter is
+// never read on the compiler host.
+internal readonly record struct InitialFieldValue(ConstValue Scalar, IsaFamily? Capability = null);
 
 internal sealed class InitialStruct(ClassInfo type)
 {
@@ -141,9 +141,10 @@ internal sealed partial class Compilation
                     PrimitiveTypeCode.String => ConstValue.String(null),
                     PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => ConstValue.Native(0),
                     PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
+                    PrimitiveTypeCode.Single or PrimitiveTypeCode.Double => ConstValue.Real(0),
                     _ => Store(field.Type.Primitive, ConstValue.I4(0)),
                 };
-            if (stored.Floating.HasValue || stored.Capability is not null)
+            if (stored.Capability is not null)
                 throw new NotSupportedException("static field lacks a known scalar value");
             return stored.Scalar;
         }
@@ -195,7 +196,8 @@ internal sealed partial class Compilation
                 throw new NotSupportedException("unsupported instance constructor");
             int count = ctor.Signature.ParameterTypes.Length;
             Spend(owner.Fields.Count + owner.Methods.Count + count + 1);
-            if (count > top || owner.Methods.Any(m => m.Name is "Finalize" or ".cctor")
+            if (count > top || ctor.Signature.ParameterTypes.Any(t => !IsInstanceScalar(t))
+                || owner.Methods.Any(m => m.Name is "Finalize" or ".cctor")
                 || owner.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
                     || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
                 throw new NotSupportedException("unsupported constructor or instance layout");
@@ -212,22 +214,13 @@ internal sealed partial class Compilation
         private static bool IsInstanceScalar(TypeDesc type) => type.Kind == TypeKind.Primitive
             && type.Primitive is >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.Double;
 
-        private static ConstValue StoreInstanceScalar(TypeDesc type, ConstValue value)
-        {
-            if (!IsInstanceScalar(type))
-                throw new NotSupportedException("expected an ordinary numeric instance value");
-            if (value.Kind == StackKind.R8 && type.Primitive is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
-                return type.Primitive == PrimitiveTypeCode.Single ? ConstValue.Real((float)value.Number) : value;
-            return Store(type.Primitive, value);
-        }
-
         private static void StoreObjectField(InitialInstance receiver, Instruction op, ConstValue value)
         {
             var handle = SRME.EntityHandle(op.Token);
             if (handle.Kind != HandleKind.FieldDefinition || receiver.Type.Fields.FirstOrDefault(
                 f => f.Handle == (FieldDefinitionHandle)handle) is not { IsStatic: false } field)
                 throw new NotSupportedException("expected an instance field on the receiver");
-            receiver.Fields[field] = StoreInstanceScalar(field.Type, value);
+            receiver.Fields[field] = Store(field.Type.Primitive, value);
         }
 
         // Limit speculative value types to non-generic local definitions with
@@ -390,19 +383,10 @@ internal sealed partial class Compilation
             array.Bits[(int)index.Bits] = Store(type, value).Unsigned;
         }
 
-        // Relocations and floating-point stores have no integer stack semantics.
+        // A CPU capability relocation has no known value on the compiler host.
         // Consume only a direct store and refuse to fold branches using their value.
-        private bool TryStoreSpecial(MethodInfo method, Instruction op, Instruction store)
+        private bool TryStoreCapability(MethodInfo method, Instruction op, Instruction store)
         {
-            if (op.OpCode is ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8)
-            {
-                var field = StaticField(store);
-                if (field.Type.Primitive != (op.OpCode == ILOpCode.Ldc_r4 ? PrimitiveTypeCode.Single : PrimitiveTypeCode.Double)
-                    || !double.IsFinite(op.FloatOperand))
-                    return false;
-                Fields![field] = new(default, Floating: op.FloatOperand);
-                return true;
-            }
             if (op.OpCode != ILOpCode.Call)
                 return false;
             var handle = SRME.EntityHandle(op.Token);

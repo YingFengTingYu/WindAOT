@@ -10601,8 +10601,8 @@ internal sealed partial class CppEmitter
         {
             if (value.Capability is { } isa)
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
-            else if (value.Floating is { } number)
-                return $"({storageType}){CppTypes.FloatLiteral(number)}";
+            else if (value.Scalar.Kind == StackKind.R8)
+                return $"({storageType}){CppTypes.FloatLiteral(value.Scalar.Number)}";
             else if (value.Scalar.Object is { } instance)
                 EmitInitialObject(field, instance);
             else if (value.Scalar.Kind == StackKind.Ptr)

@@ -148,8 +148,11 @@ internal sealed partial class Compilation
                 || CoreIntrinsics.TryFindCallableRow(method, owner.FullName, out _, out _, out _))
                 throw new NotSupportedException($"the IL body of {owner.FullName}.{method.Name} is replaced at runtime");
             var body = method.Module.PE.GetMethodBody(method.Rva);
-            if (!body.ExceptionRegions.IsEmpty)
-                throw new NotSupportedException("exception regions are unsupported during constant evaluation");
+            // TypePreinit can follow a non-throwing path through a try/catch.
+            // A finally must run even if no instruction throws. Never skip it.
+            if (!body.ExceptionRegions.IsEmpty && (initializer is null
+                || body.ExceptionRegions.Any(r => r.Kind != ExceptionRegionKind.Catch)))
+                throw new NotSupportedException("unsupported exception region in constant evaluation");
             return body;
         }
 
@@ -168,6 +171,8 @@ internal sealed partial class Compilation
                     case PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32: return value;
                 }
             }
+            if (value.Kind == StackKind.R8 && type is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
+                return type == PrimitiveTypeCode.Single ? ConstValue.Real((float)value.Number) : value;
             if (value.Kind == StackKind.I8 && type is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
                 || value.Kind == StackKind.Ref && value.Object is null && type == PrimitiveTypeCode.String
                 || value.Kind == StackKind.Ptr && value.Struct is null
@@ -203,6 +208,7 @@ internal sealed partial class Compilation
                     {
                         PrimitiveTypeCode.String => ConstValue.String(null),
                         PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
+                        PrimitiveTypeCode.Single or PrimitiveTypeCode.Double when initializer is not null => ConstValue.Real(0),
                         _ => Store(types[i], ConstValue.I4(0)),
                     };
             }
@@ -223,7 +229,7 @@ internal sealed partial class Compilation
             bool baseCalled = false;
             if (args.Length != signature.ParameterTypes.Length + firstArg
                 || resultType is (< PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
-                    && !(initializer is not null && (resultType is PrimitiveTypeCode.String
+                    && !(initializer is not null && (resultType is PrimitiveTypeCode.String or PrimitiveTypeCode.Single or PrimitiveTypeCode.Double
                         or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr || method == initializer && depth == 0
                         || receiver is not null && resultType == PrimitiveTypeCode.Void)))
                 throw new NotSupportedException("expected constant arguments and a fixed-width integer result");
@@ -232,7 +238,7 @@ internal sealed partial class Compilation
             for (int i = firstArg; i < args.Length; i++)
             {
                 var type = signature.ParameterTypes[i - firstArg];
-                args[i] = receiver is null ? Store(ScalarType(type), args[i]) : StoreInstanceScalar(type, args[i]);
+                args[i] = Store(ScalarType(type), args[i]);
             }
             var locals = CreateLocals(module, body, out var types);
             var code = ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat())
@@ -256,11 +262,11 @@ internal sealed partial class Compilation
                 Spend(1);
                 var insn = code[pc++];
                 var op = ILDecoder.CanonicalBranch(insn.OpCode);
-                if (receiver is not null && op is (ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Newobj
+                if (receiver is not null && op is (ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Newobj or ILOpCode.Newarr
                     or ILOpCode.Starg or ILOpCode.Starg_s))
                     throw new NotSupportedException("unsupported constructor operation");
                 if (receiver is null && initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Stsfld
-                    && TryStoreSpecial(method, insn, code[pc]))
+                    && TryStoreCapability(method, insn, code[pc]))
                     pc++;
                 else if (op == ILOpCode.Ldstr && _strings.TryGetValue((module, insn.Token), out var cached))
                     Push(cached);
@@ -362,6 +368,10 @@ internal sealed partial class Compilation
                         Push(copy);
                         break;
                     case ILOpCode.Br:
+                        pc = Target((int)insn.Operand);
+                        break;
+                    case ILOpCode.Leave or ILOpCode.Leave_s when initializer is not null:
+                        top = 0;
                         pc = Target((int)insn.Operand);
                         break;
                     case ILOpCode.Brtrue or ILOpCode.Brfalse:
@@ -502,6 +512,23 @@ internal sealed partial class Compilation
             if (left.Kind == StackKind.Ref && right.Kind == StackKind.Ref
                 && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un or ILOpCode.Cgt_un)
                 return CompareReference(op, left, right);
+            if (left.Kind == StackKind.R8 && right.Kind == StackKind.R8)
+            {
+                // ConstValue.Real admits only finite inputs, so there is no
+                // unordered case. Arithmetic still falls back to the target.
+                double x = left.Number, y = right.Number;
+                bool match = op switch
+                {
+                    ILOpCode.Beq or ILOpCode.Ceq => x == y,
+                    ILOpCode.Bne_un => x != y,
+                    ILOpCode.Blt or ILOpCode.Blt_un or ILOpCode.Clt or ILOpCode.Clt_un => x < y,
+                    ILOpCode.Bgt or ILOpCode.Bgt_un or ILOpCode.Cgt or ILOpCode.Cgt_un => x > y,
+                    ILOpCode.Ble or ILOpCode.Ble_un => x <= y,
+                    ILOpCode.Bge or ILOpCode.Bge_un => x >= y,
+                    _ => throw new NotSupportedException("unsupported floating-point operation"),
+                };
+                return ConstValue.I4(match ? 1 : 0);
+            }
             bool shift = op is ILOpCode.Shl or ILOpCode.Shr or ILOpCode.Shr_un;
             if (left.Kind is not (StackKind.I4 or StackKind.I8) || right.Kind != (shift ? StackKind.I4 : left.Kind))
                 throw new NotSupportedException($"expected integer operands for {op}");

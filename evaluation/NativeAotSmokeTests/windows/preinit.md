@@ -12,7 +12,7 @@ It does not infer NativeAOT's optimization defaults or map unrelated ILC switche
   [TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs)
   interprets IL with a budget and can reject an entire attempt. WindAOT reuses its bounded constant
   evaluator for non-generic application types on the console backend. It never loads the application into
-  the compiler process. Unsupported instructions, exception regions, thread-static accesses, writes to
+  the compiler process. Unsupported instructions, finally regions, thread-static accesses, writes to
   another type and annotated fields leave the complete initializer on the normal lazy path.
 * Integer computation, same-type static helpers, direct finite floating-point stores and interned string
   literals are supported. The generated image contains final scalar values. String references are fixed
@@ -112,3 +112,15 @@ It returned 100 for CoreCLR, SDK NativeAOT and the x64 WindAOT builds with and w
 including CPU masking. The upstream project completed `TestReferenceTypeAllocation` and
 `TestReferenceTypeWithGCPointerAllocation` and then failed in `TestRelationalOperators` at line 511
 (0xC0000409) in both CPU configurations.
+
+## Comparisons and non-throwing paths
+
+Finite single- and double-precision values now participate in comparisons, including equality of
+negative and positive zero. Unknown operations, non-finite values and floating-point arithmetic fall
+back. Following `TypePreinit`, the evaluator can leave a catch-only protected region normally.
+It cannot execute a handler. A throwing operation, filter, fault or finally rejects the entire attempt.
+
+After integrating the [generic layout validation](dispatch.md) in `8fb5c7a5`, the same x64 upstream
+DLL passed the relational, finally, catch and invalid layout cases in both runs. The first failure
+was `TestRefs` at line 642 (0xC0000409). The probe now tests normal and exceptional paths through
+a catch and a required finally. All four configurations and both masked runs returned 100.

@@ -79,6 +79,49 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class Decisions
+{
+    public static double Low = -1.25;
+    public static float High = 0.5f;
+    public static double Zero = 0.0;
+    public static bool Valid;
+
+    static Decisions()
+    {
+        try
+        {
+            if (Low >= 0 || High <= 0 || Zero != -0.0 || Low > 0 || High < 0)
+                throw new InvalidOperationException();
+            Valid = Low < Zero && High > 0;
+        }
+        catch (Exception)
+        {
+            Valid = false;
+        }
+    }
+}
+
+static class Caught
+{
+    public static int Index = 1;
+    public static int Value;
+    static Caught()
+    {
+        try { Value = (new int[1])[Index]; }
+        catch (IndexOutOfRangeException) { Value = 23; }
+    }
+}
+
+static class RequiresFinally
+{
+    public static int Value;
+    static RequiresFinally()
+    {
+        try { Value = 1; }
+        finally { Value++; }
+    }
+}
+
 static class Tokens
 {
     public static readonly object Left = new();
@@ -226,6 +269,9 @@ static class Program
         NeedsReference.Item.Text = "after";
         if (NeedsReference.Item.Text != "after" || !HasConstructor(typeof(NeedsSideEffect))
             || External.Effects != 1 || NeedsSideEffect.Item.Value != 2 || External.Effects != 2) return 21;
+        if (HasConstructor(typeof(Decisions)) != lazy || !Decisions.Valid) return 22;
+        if (!HasConstructor(typeof(Caught)) || Caught.Value != 23) return 23;
+        if (!HasConstructor(typeof(RequiresFinally)) || RequiresFinally.Value != 2) return 24;
         return 100;
     }
 }
