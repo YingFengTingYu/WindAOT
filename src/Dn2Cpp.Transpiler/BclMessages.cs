@@ -137,6 +137,7 @@ internal static class BclMessages
         "TypeLoad_ResolveTypeFromAssembly",
         "TypeLoad_ResolveNestedType",
         "FileNotFound_ResolveAssembly",
+        "Arg_NotImplementedException",
         "Arg_NotSupportedException",
         "Arg_PlatformNotSupported",
         "Arg_FormatException",
