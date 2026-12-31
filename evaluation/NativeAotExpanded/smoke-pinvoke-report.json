@@ -1,0 +1,130 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "PInvoke/PInvoke",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "PInvoke/CMakeLists.txt": "152ae3e8cc866919f4ffc9a43b37219055ad0a0a8f363a5650824022979ca7b4",
+    "PInvoke/PInvoke.cs": "74e9a6bd2c517f15247446770e6403ea8bca9b70f0c43c7fde94ca8fa1d5714e",
+    "PInvoke/PInvoke.csproj": "f55a7603f81437b0cecafaed55c68cc8f8d3e9aa6836d5eb2fe88dc5f281a7b7",
+    "PInvoke/PInvokeNative.cpp": "da619243857fc3e64c8288ae2c86cc565c85358cd5e8cbcd97d4d29e8997a918"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 1.44,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 4.23,
+      "stdout_sha256": "3ba825cb69c8290c73898cb82738ef1458844c3a1b3f4492220b42cb094e633f",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 8.4,
+      "stdout_sha256": "43bef9ee971e30fad58d9d3d8fa42be3f5d7b05fd39d0d4bde8c9ea87f543b67",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "companion-configure": {
+      "exit": 0,
+      "seconds": 1.02,
+      "stdout_sha256": "4d2da82101fafba740ae4e47a774d752a97743fd6037436e41e0183392befa28",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "companion-build": {
+      "exit": 0,
+      "seconds": 0.8,
+      "stdout_sha256": "1cd6933de5fbb8200aa61b02fdf2b4fd6e2f2b89b8f96565d8cd0a6f88e02601",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.17,
+      "stdout_sha256": "c5fb02b1c4ae4a93d540ebcb394b4cc72e47844fbac96173a9dec2dfdd6262cc",
+      "stderr_sha256": "0b6d3860d5d0c9095326297b62c2871845cf2557da3a32e6eb5eac635e3ea1fe",
+      "log_tail": "Testing marshalling blittable types\nTesting marshalling boolean\nTesting Unichar\nTesting marshalling int arrays\nTesting marshalling blittable struct arrays\nTesting marshalling by ref\nTesting marshalling string\n",
+      "err_tail": "munmap_chunk(): invalid pointer\n"
+    },
+    "export": {
+      "exit": 2,
+      "seconds": 21.1,
+      "stdout_sha256": "374cdcf3bd7c0f20a40939e4587c50b300b2da89c928668f0103ec9d68b20d51",
+      "stderr_sha256": "1a7272cbfdde207543dcd477d95a95762bbebf90a4088c191f5f24391abf2390",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | PInvoke | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=False (default), PredefinedCulturesOnly=False (default)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=1388 types.runtime=1386 types.members=39 types.explicit=1 methods.metadata=12759 methods.body=12752 methods.evidence-body=0 methods.stub=3 methods.removed=0 decode.signature=25656 decode.body=11619 decode.max-per-method=1 summary.methods=985 summary.unknown=460 summary.budget=0 rules.reflection=3242 rules.demand=3243 rules.opaque=7 scope.unknown-members.types=153 scope.unknown-types.types=38 work=1858461 work.budget=181098496 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\n",
+      "err_tail": "error: PInvokeTests.Program.TestStruct: P/Invoke PInvokeTests.Program.StructTest_Nested parameter 0 of type NestedStruct is not marshallable \u2014 non-blittable array/struct or object marshalling is not supported yet\n"
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "properties": {
+    "AssemblyName": "PInvoke",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "PInvoke.cs"
+    ],
+    "CMakeProjectReference": [
+      "CMakeLists.txt"
+    ],
+    "RdXmlFile": [],
+    "IlcArg": []
+  },
+  "managed_sha256": "4d79fd7cb979afd7ee6b11a70b94054221c68897cffd98885c41515b3f1b8f01",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "companion": {
+    "libPInvokeNative.so": "5c9520aa1016b73a3883ff7197df9d85a199c452095e326093d94747475671b5"
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "roots",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "",
+    "IlcArg": []
+  },
+  "original_sources_unchanged": true,
+  "classification": "windaot-export-failed",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b"
+}
