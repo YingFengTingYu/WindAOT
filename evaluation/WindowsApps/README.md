@@ -6,6 +6,8 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 [2026-12-31 构建与激活记录](verified-20261231.json) 的 `stock` 包含 14 个微软 Direct3D 模板包，`windaot` 包含从同一份 net11.0 DLL 导出的 16 个原生包。每组在 Windows 11 上各激活了 6 个包。`activation: null` 表示没有运行结果。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
 
+[现代 .NET UWP 项目与 AppContainer 测试](Projects.md) 记录了另 25 个包的检查。12 个原项目包和 8 个专项 DLL 包在 Windows 11 激活，另 5 个 ARM 项目包通过交叉链接与打包。验证覆盖 CoreWindow、XAML、WindEngine 示例和现有游戏项目。
+
 另见 [窗口退出对照](WindowClose.md)。本机原版 Visual C++、微软 NativeAOT 和 WindAOT UWP 窗口在相同的系统关闭请求下都出现了进程退出码 1。报告独立记录宿主观察到的 Main 返回值、进程退出码和包移除结果。
 
 [数组与枚举回归](arrays-20261231.json) 另覆盖 14 个目标。UWP、Store 8.0、Store 8.1 各自的 x86 和 x64 包在 Windows 11 运行，均通过 HSTRING 数组、嵌入空字符、枚举和字节缓冲区边界检查，Main 返回 0。其余为交叉链接和打包验证。
@@ -37,7 +39,7 @@ pwsh -NoProfile -File evaluation/WindowsApps/Activate.ps1 -View -Capture `
 
 `$project` 为原始的 `.csproj`。支持单个 `net10.0-windows` 或 `net11.0-windows` UWP 可执行项目，默认 Release。保留面向 Windows 的引用、CsWinRT、项目的 `PublishAot` 设置及生成的 XBF、PRI、图标和包内容。标准 `UseUwp` 和 XAML 工程使用带 UWP 构建工具的 Visual Studio MSBuild。可用 `--uwp-msbuild <MSBuild.exe>` 指定实例。若自定义项目自行生成清单且不依赖 VS 专用任务，可用 `--uwp-msbuild dotnet`。
 
-- `--uwp-configuration` 选择构建配置。`--windows-sdk` 和 `--min-os` 不得低于项目要求。未指定时，SDK 使用所选架构的本机 SDK，最低版本取项目平台要求与清单下限的较大者。保留单一原始设备族，多个设备族可用 `--windows-family` 选择。现代微软项目需要该 RID 的 .NET SDK 发布资产。普通 DLL 的 ARM32 成功记录不能证明现代项目提供了 `win-arm`。
+- `--uwp-configuration` 选择构建配置。`--windows-sdk` 和 `--min-os` 不得低于项目要求。未指定时，SDK 使用所选架构的本机 SDK，最低版本取项目平台要求与清单下限的较大者。保留单一原始设备族，多个设备族可用 `--windows-family` 选择。x86、x64 和 ARM64 使用项目 SDK 的发布资产。ARM32 使用临时注册的锁定 `win-arm` 运行时包，见 [工具链和复现方法](Projects.md#arm32)。
 - `--uwp-manifest`、`--uwp-assets` 和 `--uwp-resources` 分别指定清单、Assets 目录和 .resw 目录或列表。可传相对于项目的路径，或用单引号传入 `'@PropertyName'` 读取构建完成后的 MSBuild 属性。列表每行是相对于列表所在文件夹的 .resw 文件路径。已有 resources.pri 时不能再次提供 .resw。仅接受一个 AppContainer 应用，不打包未经审查的附加原生 DLL 或卫星程序集。
 - 转换使用项目自身的托管编译、ILLink 与 CsWinRT 生成代码。通过临时 MSBuild 目标接管 NativeCompile，保留依赖注解。中间步骤仅为 `RdXmlFile` 指明的程序集保留输入，最终由 ILDiet 和转换器按成员处理 [rd.xml](../DirectiveRoots/rd.xml)、支持的链接描述文件和反射契约。项目自定义的 AppContext 选项在模块初始化前写入。使用可移植线程池、禁用动态代码和独立托管 TLS。原生输出始终绑定目标架构对应的锁定 .NET 11 BCL。
 - 原项目负责调用 `CoreApplication.Run` 或 `Application.Start`，并拥有窗口和图形表面。不要另传 `--direct3d`。窗口测试检查前台窗口所属进程、包身份和激活时间，再关闭并移除测试包。只在已有测试机开发者注册环境中使用，不会为测试安装证书。原应用已注册时改用独立测试身份。请留意预编译 PRI 和其他依赖中已有的身份引用。
@@ -102,7 +104,9 @@ Phone 8.1 记录采用 VS 2013 Update 5 的 `packages/Win81_SDK/Windows App Cert
 
 `Activate.ps1 -View -Capture` 可检查持续运行的窗口。脚本核对进程包身份和可见的 CoreWindow，只采集目标窗口。可用 `-ViewAction` 传入脚本块，对参数中的窗口执行额外检查。关闭请求、进程退出码、是否由注销触发退出和包移除结果单独记录。窗口可见或帧哈希变化本身不能证明输入生效或应用正常返回。测试使用独立的包身份，遇到已安装的同名应用会中止。
 
-[CoreApplication](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.core.coreapplication.run) 激活窗口并向 Main 传递单个完整参数。默认入口使用 MTA 工作线程，标有 STAThread 的入口使用窗口线程。首次激活后不重复初始化运行时。应用包目前使用 invariant globalization、UTF-8 精简控制台和禁用的 TLS。运行期间可用 `--diagnostics` 将输出记录在 LocalState。启用 `--direct3d` 后，`WindowsSurface` 提供固定尺寸的 BGRA8 帧提交。
+[CoreApplication](https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.core.coreapplication.run) 激活窗口并向 Main 传递单个完整参数。默认入口使用 MTA 工作线程，标有 STAThread 的入口使用窗口线程。首次激活后不重复初始化运行时。应用包目前使用 invariant globalization 和 UTF-8 精简控制台，独立托管 TLS 处于禁用状态。运行期间可用 `--diagnostics` 将输出记录在 LocalState。启用 `--direct3d` 后，`WindowsSurface` 提供固定尺寸的 BGRA8 帧提交。
+
+UWP 的 HTTP 和 HTTPS 使用 Windows 原生传输。构建 SDK 和最低系统都达到 10.0.20348.0 时选用 WinHTTP，其他 UWP 目标使用 Windows.Web.Http。[本机回环测试](Http/check.py) 分别验证两种传输的流式读写、中止、重定向、策略和不受信任的证书。用 Store CRT 对同一对象做链接检查，实际请求由桌面进程执行。测试没有添加回环豁免，也没有验证 AppContainer 内的网络能力。
 
 [WindAOT.Windows](../../src/WindAOT.Windows) 提供 HSTRING 和接口所有权操作。[探针](Managed/Program.cs) 演示 WinRTMethod、Cdecl 原始导入、HRESULT 和尾置返回指针。指定 `--winmd` 后，转换器读取原始接口、IID、重载名和槽位，校验静态导入并生成 QueryInterface 和调用代码。构建会核对 SDK 元数据哈希。项目记录保留在 `windaot.json`，工具链和 PE 导入核查记录在 `toolchain.json` 与 `package.json`。
 
