@@ -10583,6 +10583,16 @@ internal sealed partial class CppEmitter
     private StringBuilder? _staticFixups;
     private Dictionary<InitialObject, string>? _initialObjectOwners;
 
+    private static void EmitNumericFields(StringBuilder sb, string prefix, Dictionary<FieldInfo, ConstValue> fields)
+    {
+        foreach (var (member, data) in fields)
+        {
+            string literal = data.Kind == StackKind.R8 ? CppTypes.FloatLiteral(data.Number)
+                : $"UINT64_C(0x{data.Unsigned:X})";
+            sb.AppendLine($"{prefix}{member.CppAccess} = ({CppTypes.StorageOf(member.Type)}){literal};");
+        }
+    }
+
     private void EmitInitialObject(FieldInfo field, InitialObject instance)
     {
         var sb = _staticFixups ??= new();
@@ -10596,8 +10606,13 @@ internal sealed partial class CppEmitter
         if (instance is not InitialArray array)
         {
             sb.AppendLine("    {");
-            sb.AppendLine("        auto* obj = (Dn2CppObject*)dn2cpp_alloc(sizeof(Dn2CppObject));");
-            sb.AppendLine("        obj->type = &dn2cpp_object_type;");
+            var value = instance as InitialInstance;
+            string type = value?.Type.CppStructName ?? "Dn2CppObject";
+            string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
+            sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
+            sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
+            if (value is not null)
+                EmitNumericFields(sb, "        obj->", value.Fields);
             sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
             sb.AppendLine("    }");
             return;
@@ -10616,8 +10631,7 @@ internal sealed partial class CppEmitter
             {
                 sb.AppendLine("        {");
                 sb.AppendLine($"            {storage} item = {{}};");
-                foreach (var (member, bits) in item.Fields)
-                    sb.AppendLine($"            item.{member.CppAccess} = ({CppTypes.StorageOf(member.Type)})UINT64_C(0x{bits:X});");
+                EmitNumericFields(sb, "            item.", item.Fields);
                 sb.AppendLine($"            std::memcpy((uint8_t*)array->data + {index} * sizeof(item), &item, sizeof(item));");
                 sb.AppendLine("        }");
             }
@@ -10640,10 +10654,12 @@ internal sealed partial class CppEmitter
         {
             if (value.Capability is { } isa)
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
-            else if (value.Floating is { } number)
-                return $"({storageType}){CppTypes.FloatLiteral(number)}";
+            else if (value.Scalar.Kind == StackKind.R8)
+                return $"({storageType}){CppTypes.FloatLiteral(value.Scalar.Number)}";
             else if (value.Scalar.Object is { } instance)
                 EmitInitialObject(field, instance);
+            else if (value.Scalar.Struct is { } valueType)
+                EmitNumericFields(_staticFixups ??= new(), $"    {field.CppStaticName}.", valueType.Fields);
             else if (value.Scalar.Kind == StackKind.Ptr)
                 return $"({storageType})(uintptr_t)UINT64_C(0x{value.Scalar.Unsigned:X})";
             else if (value.Scalar.Kind != StackKind.Ref)
