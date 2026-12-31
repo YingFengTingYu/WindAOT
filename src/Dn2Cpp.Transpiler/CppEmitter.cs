@@ -10550,7 +10550,19 @@ internal sealed partial class CppEmitter
             : $"dn2cpp_newarr_n_atomic_t({array.Bits.Length}, (int32_t)sizeof({storage}), {array.TypeInfo})";
         sb.AppendLine("    {");
         sb.AppendLine($"        auto* array = {alloc};");
-        if (array.Bits.Any(bits => bits != 0))
+        if (array.Structs is { } structs)
+        {
+            foreach (var (index, item) in structs)
+            {
+                sb.AppendLine("        {");
+                sb.AppendLine($"            {storage} item = {{}};");
+                foreach (var (member, bits) in item.Fields)
+                    sb.AppendLine($"            item.{member.CppAccess} = ({CppTypes.StorageOf(member.Type)})UINT64_C(0x{bits:X});");
+                sb.AppendLine($"            std::memcpy((uint8_t*)array->data + {index} * sizeof(item), &item, sizeof(item));");
+                sb.AppendLine("        }");
+            }
+        }
+        else if (array.Bits.Any(bits => bits != 0))
         {
             sb.AppendLine($"        static const {storage} data[] = {{");
             foreach (ulong bits in array.Bits)

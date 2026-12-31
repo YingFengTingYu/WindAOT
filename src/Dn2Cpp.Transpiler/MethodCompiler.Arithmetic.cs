@@ -1590,7 +1590,7 @@ internal sealed partial class MethodCompiler
 
     /// <summary>The storage width in bytes of an integral/floating primitive, or
     /// null for non-fixed-width primitives (string/object/void/native int).</summary>
-    private static int? PrimitiveByteWidth(PrimitiveTypeCode p) => p switch
+    internal static int? PrimitiveByteWidth(PrimitiveTypeCode p) => p switch
     {
         PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Byte or PrimitiveTypeCode.SByte => 1,
         PrimitiveTypeCode.Char or PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 => 2,
@@ -1605,19 +1605,25 @@ internal sealed partial class MethodCompiler
     /// explicit layout size, or — when the blob is exactly a primitive's width and
     /// Roslyn types the field with that primitive (e.g. a 4-byte <c>byte[]{…}</c>
     /// initializer typed <c>int32</c>) — that primitive's width.</summary>
-    private byte[] FieldRvaBlob(FieldDefinitionHandle fdh)
+    private byte[] FieldRvaBlob(FieldDefinitionHandle fdh) => FieldRvaBlob(_c, _method, fdh);
+
+    internal static byte[] FieldRvaBlob(Compilation compilation, MethodInfo method,
+        FieldDefinitionHandle fdh, int? expectedSize = null)
     {
-        var fd = _reader.GetFieldDefinition(fdh);
+        var module = method.Module;
+        var fd = module.Reader.GetFieldDefinition(fdh);
         int rva = fd.GetRelativeVirtualAddress();
-        var ftype = fd.DecodeSignature(_c.SigProvider, _method.Context);
+        var ftype = fd.DecodeSignature(compilation.SigProvider, method.Context);
         int size = ftype switch
         {
-            { Kind: TypeKind.Class, Class: { } c } => _module.Reader.GetTypeDefinition(c.Handle).GetLayout().Size,
+            { Kind: TypeKind.Class, Class: { } c } => c.Module.Reader.GetTypeDefinition(c.Handle).GetLayout().Size,
             { Kind: TypeKind.Primitive, Primitive: var p } when PrimitiveByteWidth(p) is { } w => w,
             _ => throw new NotSupportedException(
-                $"{_method.DeclaringClass.FullName}.{_method.Name}: ldtoken field of non-struct type {ftype} is not supported"),
+                $"{method.DeclaringClass.FullName}.{method.Name}: ldtoken field of non-struct type {ftype} is not supported"),
         };
-        var reader = _module.PE.GetSectionData(rva).GetReader();
+        if (expectedSize is { } bytes && size != bytes)
+            throw new NotSupportedException("RVA size does not match the array payload");
+        var reader = module.PE.GetSectionData(rva).GetReader();
         return reader.ReadBytes(size);
     }
 
