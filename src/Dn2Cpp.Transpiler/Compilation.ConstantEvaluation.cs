@@ -146,13 +146,14 @@ internal sealed partial class Compilation
             _remaining -= amount;
         }
 
-        private MethodBodyBlock CheckMethod(MethodInfo method, bool instance)
+        private MethodBodyBlock CheckMethod(MethodInfo method, bool instance, bool resolvedCall)
         {
             var owner = method.DeclaringClass;
-            if (method.IsStatic == instance || method.IsVirtual
+            bool generic = method.Context.MethodArgs.Length != 0;
+            if (method.IsStatic == instance || (method.IsVirtual && !resolvedCall)
                 || method.Name == ".cctor" && method != initializer || method.Rva == 0
-                || method.Context.MethodArgs.Length != 0 || (owner.GenericArity != 0 && method != initializer)
-                || method.Signature.Header.RawValue != (instance ? 0x20 : 0) || method.IsRuntimeAsync
+                || generic && (initializer is null || instance) || (owner.GenericArity != 0 && method != initializer)
+                || method.Signature.Header.RawValue != (instance ? 0x20 : generic ? 0x10 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("expected a supported ordinary IL method");
             if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer)
@@ -248,12 +249,13 @@ internal sealed partial class Compilation
             return locals;
         }
 
-        internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth, InitialInstance? receiver = null)
+        internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth,
+            InitialInstance? receiver = null, bool resolvedCall = false)
         {
             if (depth >= 32)
                 throw new NotSupportedException("constant evaluation exceeded its call depth limit");
             bool valueMethod = initializer is not null && !method.IsStatic && method.DeclaringClass.IsValueType;
-            var body = CheckMethod(method, receiver is not null || valueMethod);
+            var body = CheckMethod(method, receiver is not null || valueMethod, resolvedCall);
             var module = method.Module;
             var signature = method.Signature;
             bool refResult = initializer is not null
@@ -492,6 +494,12 @@ internal sealed partial class Compilation
                         long bits = op == ILOpCode.Not ? ~operand.Bits : unchecked(~operand.Bits + 1);
                         Push(operand.Kind == StackKind.I4 ? ConstValue.I4(bits) : ConstValue.I8(bits));
                         break;
+                    case ILOpCode.Constrained when initializer is not null && receiver is null
+                        && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
+                        var direct = ResolveConstrainedCall(method, insn, code[pc++]);
+                        if (InvokeHelper(direct, stack, ref top, depth, resolvedCall: true) is { } directResult)
+                            Push(directResult);
+                        break;
                     case ILOpCode.Call or ILOpCode.Callvirt when receiver is not null:
                         if (op != ILOpCode.Call || baseCalled || !IsObjectConstructor(module, insn)
                             || Pop().Object != receiver)
@@ -579,8 +587,7 @@ internal sealed partial class Compilation
             MethodInfo? target;
             if (initializer is not null)
             {
-                if (insn.OpCode != ILOpCode.Call || handle.Kind != HandleKind.MethodDefinition
-                    || !module.MethodMap.TryGetValue((MethodDefinitionHandle)handle, out target)
+                if (insn.OpCode != ILOpCode.Call || (target = InitializerCall(caller, handle)) is null
                     || target.Name is ".ctor" or ".cctor"
                     || (target.IsStatic
                         ? target.DeclaringClass != initializer.DeclaringClass
@@ -594,6 +601,12 @@ internal sealed partial class Compilation
                 || (target = compilation.ResolveMethodHandle(module, handle, caller.Context)) is null
                 || target.ConstantMode == ConstantMode.None)
                 throw UnsupportedCall(module, handle, insn);
+            return InvokeHelper(target, stack, ref top, depth);
+        }
+
+        private ConstValue? InvokeHelper(MethodInfo target, ConstValue[] stack, ref int top, int depth,
+            bool resolvedCall = false)
+        {
             int count = target.Signature.ParameterTypes.Length + (target.IsStatic ? 0 : 1);
             if (count > top)
                 throw new NotSupportedException("missing constant helper arguments");
@@ -601,7 +614,7 @@ internal sealed partial class Compilation
             top -= count;
             Array.Copy(stack, top, args, 0, count);
             NoteHelper(target);
-            var result = Execute(target, args, depth + 1);
+            var result = Execute(target, args, depth + 1, resolvedCall: resolvedCall);
             return target.Signature.ReturnType.IsVoid ? null : result;
         }
 

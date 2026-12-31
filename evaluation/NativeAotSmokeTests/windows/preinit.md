@@ -303,3 +303,18 @@ checks that a failing slice in a second field triggers a runtime initialization 
 CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100, with both WindAOT CPU
 modes agreeing. Both x64 upstream runs validated the two GUIDs and stopped at
 `TestStaticInterfaceMethod.SimpleStaticInterfaceMethodCall` line 1356 (0xC0000409).
+
+## Constrained static interface calls
+
+[TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L486)
+requires a direct resolution with no runtime lookup. The evaluator checks a local helper's
+single concrete value-type argument and its generic constraints, then asks WindAOT's interface
+resolver for the exact implementation. It checks both parameter and result types. A default
+static method or the value type's own implementation can pass. Ambiguous dispatch and
+unverified type initialization keep the runtime path.
+
+The probe checks a default method, an explicitly implemented overload, an abstract static slot
+and a runtime-only implementation that increments an external counter. CoreCLR, SDK NativeAOT,
+WindAOT x64 on and off and x86 on returned 100. Both WindAOT CPU modes agreed. Upstream x64
+passed the static interface calls and stopped at `TestConstrainedCall.ConstrainedCall` line 1397
+(0xC0000409) in both CPU modes.

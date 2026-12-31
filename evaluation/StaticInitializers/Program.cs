@@ -514,6 +514,36 @@ static class InvalidPackets
     static InvalidPackets() => Value = new Message { Left = PacketSource.Read(), Right = PacketSource.BadSlice() };
 }
 
+interface ILevel
+{
+    static virtual int Read() => 3;
+    static virtual int Read(int value) => value * 2;
+    static abstract int Scale(int value);
+}
+
+struct Level : ILevel
+{
+    static int ILevel.Read(int value) => value * 3;
+    public static int Scale(int value) => value + 5;
+}
+
+struct DynamicLevel : ILevel
+{
+    public static int Scale(int value) => value + ++External.Effects;
+}
+
+static class Levels
+{
+    public static int Read<T>() where T : ILevel => T.Read() + T.Read(4) + T.Scale(3);
+    public static int Value = Read<Level>();
+}
+
+static class LiveLevel
+{
+    public static int Value;
+    static LiveLevel() => Value = Levels.Read<DynamicLevel>();
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -731,6 +761,9 @@ static class Program
             return 58;
         }
         catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(Levels)) != lazy || Levels.Value != 23) return 59;
+        if (!HasConstructor(typeof(LiveLevel)) || External.Effects != 10 || LiveLevel.Value != 25
+            || External.Effects != 11) return 60;
         return 100;
     }
 }
