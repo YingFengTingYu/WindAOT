@@ -58,6 +58,9 @@ def image_record(folder, stock):
         managed = project['windowsPackage'].get('project')
         if managed:
             require(managed['rid'] == pack['rid'] and model == 'uwp', 'Unexpected project target')
+            if arch == 'arm32':
+                require(managed.get('ilLinkRuntimePack') == 'WindAOT.Runtime.win-arm' and pack['rid'] == 'win-arm',
+                        'The ARM32 project did not use the locked runtime pack for ILLink')
             detail['project'] = {k: v for k, v in managed.items() if k not in ('payload', 'resources')}
             detail['project'].update(payloadFiles=len(managed['payload']),
                                      payloadSha256=fingerprint(managed['payload']),

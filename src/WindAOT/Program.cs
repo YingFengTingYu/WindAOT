@@ -47,9 +47,13 @@ internal static class Program
             string scratch = Directory.CreateTempSubdirectory("WindAOT-Uwp-").FullName;
             try
             {
-                var source = uwp.Publish(scratch, options.Target, options.Verbose);
+                // The SDK has no self-contained runtime for the Windows ARM32 port.
+                // Resolve it once for both the SDK link step and native generation.
+                var selected = options.Profile.ImplementationIdentifier == "win-arm"
+                    ? Inputs.SelectFramework(options) : null;
+                var source = uwp.Publish(scratch, options.Target, options.Verbose, selected);
                 options.BindUwp(source);
-                var inputs = Inputs.Resolve(options);
+                var inputs = Inputs.Resolve(options, selected);
                 return Compile(options, inputs);
             }
             finally { Staging.Clean(scratch); }

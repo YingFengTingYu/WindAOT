@@ -42,7 +42,7 @@ internal sealed record UwpProject(string FileName, string Configuration, string?
         return name;
     }
 
-    internal UwpInput Publish(string scratch, string arch, bool verbose)
+    internal UwpInput Publish(string scratch, string arch, bool verbose, RuntimePack? selected)
     {
         if (Configuration.Length == 0 || Configuration.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.' or ' ')))
             throw new ArgumentException("Use a simple MSBuild configuration name.");
@@ -93,7 +93,12 @@ internal sealed record UwpProject(string FileName, string Configuration, string?
                      apply the actual member and generic instantiation rules. -->
                 <ItemGroup>
                   <_WindDirective Include="@(RdXmlFile)" />
+                  <_WindCoreInput Include="@(ManagedAssemblyToLink)"
+                                  Condition="'%(ManagedAssemblyToLink.Filename)' == 'System.Private.CoreLib'" />
                 </ItemGroup>
+                <PropertyGroup>
+                  <WindAOTLinkCore>@(_WindCoreInput->'%(FullPath)')</WindAOTLinkCore>
+                </PropertyGroup>
                 <XmlPeek Condition="'@(_WindDirective)' != ''" XmlInputPath="%(_WindDirective.FullPath)"
                          Query="/*[local-name()='Directives']/*/*[local-name()='Assembly']/@Name">
                   <Output TaskParameter="Result" ItemName="_WindOwner" />
@@ -115,14 +120,15 @@ internal sealed record UwpProject(string FileName, string Configuration, string?
             }
             props.Add(paths);
         }
-        props.Save(settings);
         var start = new ProcessStartInfo(tool) { WorkingDirectory = project, UseShellExecute = false };
         start.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         if (tool == "dotnet") start.ArgumentList.Add("msbuild");
+        string? expectedCore = selected == null ? null : UwpRuntimePack.Prepare(selected, scratch, props, start);
+        props.Save(settings);
         string properties = "AssemblyName,TargetDir,TargetFramework,TargetFrameworkVersion,TargetPlatformVersion," +
             "TargetPlatformMinVersion,SupportedOSPlatformVersion,RuntimeIdentifier,UseUwp,OutputType,DefaultLanguage," +
             "PublishDir,PublishAot,WindAOTNative,NativeCompilationDuringPublish,RunILLink,SelfContained," +
-            "PublishTrimmed,DisableRuntimeMarshalling,Configuration,DynamicCodeSupport," +
+            "PublishTrimmed,DisableRuntimeMarshalling,Configuration,DynamicCodeSupport,WindAOTLinkCore," +
             "CsWinRTAotOptimizerEnabled,CsWinRTCcwLookupTableGeneratorEnabled,WindowsSdkPackageVersion";
         foreach (string? property in new[] { PathProperty(Manifest), PathProperty(Assets), PathProperty(Resources) })
             if (property != null) properties += "," + property;
@@ -147,6 +153,15 @@ internal sealed record UwpProject(string FileName, string Configuration, string?
             using var document = JsonDocument.Parse(File.ReadAllBytes(result));
             var propertiesJson = document.RootElement.GetProperty("Properties");
             var items = document.RootElement.GetProperty("Items");
+            string? linkedCore = propertiesJson.GetProperty("WindAOTLinkCore").GetString();
+            if (string.IsNullOrEmpty(linkedCore) || !File.Exists(linkedCore))
+                throw new InvalidDataException("The SDK did not supply a CoreLib input to ILLink.");
+            if (expectedCore != null)
+            {
+                if (!Path.GetFullPath(linkedCore).Equals(expectedCore, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"ILLink did not use the selected {selected!.Rid} runtime pack.");
+                selected!.CheckLocal(linkedCore, selected.CoreLibPath);
+            }
             string? Resolve(string? value)
             {
                 if (value == null) return null;
@@ -155,7 +170,7 @@ internal sealed record UwpProject(string FileName, string Configuration, string?
                 return Path.GetFullPath(path, project);
             }
             return new UwpInput(FileName, rid, propertiesJson, items, published, Resolve(Manifest), Resolve(Assets),
-                Resolve(Resources), Family);
+                Resolve(Resources), Family, selected);
         }
         catch (Exception e) when (e is JsonException or XmlException or KeyNotFoundException or System.ComponentModel.Win32Exception)
         {

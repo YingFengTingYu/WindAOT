@@ -25,6 +25,7 @@ internal sealed class UwpInput
     private readonly string application, framework, configuration, rid, manifestHash, projectHash, project;
     private readonly bool useUwp, xaml, disableMarshalling, lookupTable, publishAot;
     private readonly string optimizer, sdkPackage;
+    private readonly string? linkPack;
     private readonly Dictionary<string, (string File, string Hash)> content = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string File, string Hash)> strings = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> assemblies = [];
@@ -94,7 +95,7 @@ internal sealed class UwpInput
     }
 
     internal UwpInput(string file, string requestedRid, JsonElement props, JsonElement items, string published,
-        string? manifest, string? assets, string? resources, string? requestedFamily)
+        string? manifest, string? assets, string? resources, string? requestedFamily, RuntimePack? selected)
     {
         string Prop(string key) => Item(props, key);
         bool Flag(string key) => string.Equals(Prop(key), "true", StringComparison.OrdinalIgnoreCase);
@@ -116,6 +117,13 @@ internal sealed class UwpInput
         sdkPackage = Prop("WindowsSdkPackageVersion");
         configuration = Prop("Configuration");
         rid = Prop("RuntimeIdentifier");
+        linkPack = selected == null ? null : UwpRuntimePack.Id(selected.Rid);
+        bool RuntimeAsset(JsonElement row)
+        {
+            string package = Item(row, "NuGetPackageId");
+            return linkPack == null ? package.StartsWith("Microsoft.NETCore.App.Runtime.", StringComparison.OrdinalIgnoreCase)
+                : package.Equals(linkPack, StringComparison.OrdinalIgnoreCase);
+        }
         framework = Prop("TargetFramework");
         application = Relative(Prop("AssemblyName"));
         project = Path.GetFileName(file);
@@ -190,7 +198,7 @@ internal sealed class UwpInput
             string path = Relative(Item(row, "RelativePath"));
             string source = Path.Combine(published, path);
             publishedPaths.Add(path);
-            if (Item(row, "NuGetPackageId").StartsWith("Microsoft.NETCore.App.Runtime.", StringComparison.OrdinalIgnoreCase))
+            if (RuntimeAsset(row))
                 continue;
             if (path.Equals(application + ".exe", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals(application + ".runtimeconfig.json", StringComparison.OrdinalIgnoreCase) ||
@@ -265,7 +273,7 @@ internal sealed class UwpInput
                 path.Equals(application + ".exe", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals(application + ".runtimeconfig.json", StringComparison.OrdinalIgnoreCase) ||
                 path.Equals(application + ".deps.json", StringComparison.OrdinalIgnoreCase) ||
-                Item(row, "NuGetPackageId").StartsWith("Microsoft.NETCore.App.Runtime.", StringComparison.OrdinalIgnoreCase) ||
+                RuntimeAsset(row) ||
                 (path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && Item(row, "AssetType") == "runtime"))
                 continue;
             Add(Item(row, "FullPath"), path);
@@ -336,6 +344,7 @@ internal sealed class UwpInput
         json.WriteString("csWinRTAotOptimizer", optimizer);
         json.WriteBoolean("csWinRTCcwLookupTable", lookupTable);
         json.WriteString("windowsSdkPackageVersion", sdkPackage);
+        if (linkPack != null) json.WriteString("ilLinkRuntimePack", linkPack);
         ReportJson.Strings(json, "rootAssemblies", RootAssemblies);
         ReportJson.Strings(json, "descriptorSha256", Descriptors.Select(Digest));
         ReportJson.Strings(json, "runtimeOptions", RuntimeProperties.Keys.Order(StringComparer.Ordinal));

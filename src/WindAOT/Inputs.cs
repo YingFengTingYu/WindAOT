@@ -32,7 +32,13 @@ internal sealed record ImageInfo(string File, string Name, Guid Mvid, string Sha
 
 internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack Framework)
 {
-    internal static Inputs Resolve(Arguments options)
+    internal static RuntimePack SelectFramework(Arguments options) =>
+        RuntimePack.ResolveTarget(options.Profile, options.RuntimePack, options.LegacyAndroid,
+            options.Sdk?.BclVersion, options.InvariantGlobalization, options.ExternalRuntimePack);
+
+    internal static Inputs Resolve(Arguments options) => Resolve(options, null);
+
+    internal static Inputs Resolve(Arguments options, RuntimePack? selectedPack)
     {
         var main = ImageInfo.Read(options.Input, options);
         if (options.Activity is { } activity)
@@ -48,8 +54,9 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack
         else if (!main.Entry)
             throw new ArgumentException("Select an executable assembly with a managed entry point.");
         var profile = options.Profile;
-        var pack = RuntimePack.ResolveTarget(profile, options.RuntimePack, options.LegacyAndroid,
-            options.Sdk?.BclVersion, options.InvariantGlobalization, options.ExternalRuntimePack);
+        var pack = selectedPack ?? SelectFramework(options);
+        if (selectedPack != null && selectedPack.Rid != profile.ImplementationIdentifier)
+            throw new InvalidDataException("The published project changed the selected framework target.");
         options.RequestedFramework?.Validate(pack.BaseVersion);
         var images = new Dictionary<string, ImageInfo>(StringComparer.OrdinalIgnoreCase);
         var directories = new List<string> { Path.GetDirectoryName(options.Input)! };
