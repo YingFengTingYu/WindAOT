@@ -34,6 +34,18 @@ python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
 - `MobileSmokeTest` 取自 dotnet/runtime 提交 `deae2e32bf0e018e09d64597b7c59b62b73bb3ce`。独立构建时提供上层测试项目属性。模拟器内通过 `simctl spawn` 启动，读取空指针时应捕获托管异常并返回 100。
 - `AppWithOnDemandResources` 取自 dotnet/macios 提交 `34b3b25d471c22f2a62c36ec0971b021d0a0e000`。脚本检查标有 `MusicTag` 的资源包和清单。启动 UIKit 场景后，应用异步请求资源并用 `NSData` 读取 `SoundBank.bin`，脚本等待其成功回调。
 
+## 多目标项目与静态原生库
+
+`check_references.py` 在临时目录创建一个同时面向 macOS 和 iOS 的项目，通过 `ProjectReference` 引用普通 `net11.0` 类库。它为同一个 C 函数编译三个 ARM64 静态库，用 `xcodebuild -create-xcframework` 合成 XCFramework，再通过项目的 `NativeReference` 引入。脚本逐字节确认 SDK 根据平台和设备类型选择的切片，检查 `ForceLoad`、弱链接及签名设置。macOS 额外链接一个静态 Framework 并合并 `CustomEntitlements`。
+
+```sh
+python3 evaluation/AppleSdk/check_references.py macos --pack artifacts/apple-bcl --run
+python3 evaluation/AppleSdk/check_references.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
+python3 evaluation/AppleSdk/check_references.py device --pack artifacts/apple-bcl
+```
+
+执行 macOS 和模拟器程序时，脚本会分别检查原生函数的返回值 53 和 52。设备构建只验证切片和链接。
+
 ## 导出到 Xcode
 
 ```sh
@@ -44,6 +56,8 @@ dotnet src/WindAOT/bin/Release/net11.0/windaot.dll \
 open artifacts/palette/xcode/WindApplication.xcodeproj
 ```
 
-只对可信的项目使用 `--apple-sdk-project`。WindAOT 运行项目的 MSBuild 目标、代码生成器、资源编译器及 ILLink，收集 macios 的托管静态注册器、原生入口、Framework 依赖和 Info.plist。多目标项目用 `--apple-tfm` 指定一个 TFM。工作负载的裁剪后 CoreLib 留在临时目录，最终的框架程序集仍由 WindAOT 包选择逻辑确认。
+只对可信的项目使用 `--apple-sdk-project`。WindAOT 运行项目的 MSBuild 目标、代码生成器、资源编译器及 ILLink，收集 macios 的托管静态注册器、原生入口、Framework 依赖和 Info.plist。目标平台只有一个匹配的 TFM 时自动选用，否则用 `--apple-tfm` 指定已声明的 TFM。导出会记录实际选中的 SDK 版本。工作负载的裁剪后 CoreLib 留在临时目录，最终的框架程序集仍由 WindAOT 包选择逻辑确认。
+
+WindAOT 保留项目的非空 `CodesignEntitlements`，有 `CustomEntitlements` 时使用工作负载合并。显式传入 `--apple-entitlements` 可覆盖该结果。开发团队、证书与描述文件需要在导出时另行指定。涉及配置文件前缀的权限应在正式签名前核对最终取值。
 
 工作负载有独立的最低系统和架构要求。旧工具链可以从普通 `net11.0` 的 DLL 导出，再指定相应部署版本。原生库或控制台也可沿用 DLL 入口。带扩展、动态嵌入式 Framework 或额外签名步骤的工程尚未纳入本组验证。包含依赖反射的绑定时，应核查导出目录中的 `generated/reflection-unrecognized.tsv` 并按需要声明保留项。
