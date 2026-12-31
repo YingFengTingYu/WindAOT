@@ -1,0 +1,87 @@
+{
+  "implementation": "9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "input_sha256": "56502b814554e9c4c1da76ba3fdc18977588bc3b3871a008b2a3b0e35007f52b",
+  "elf_sha256": "960c8ea87e8827500fdb8e29d2472afc88c1fb7aab2fa550cc35eb6c866032c9",
+  "direct_glibc": "2.9",
+  "sysroot": "2.12",
+  "crypto": "portable",
+  "tls": "mbedtls",
+  "original_managed_checks": {
+    "native_old_loader": {
+      "chain": "SIGSEGV",
+      "policy": "SIGSEGV",
+      "keys": "SIGSEGV"
+    },
+    "qemu_old_loader": {
+      "chain": 27,
+      "policy": 27,
+      "keys": 4
+    },
+    "stock_host_chain": 18
+  },
+  "old_qemu_wire_rsa_native_native": {
+    "pass": 10,
+    "total": 24,
+    "cases": [
+      "FAIL native-native rsa TLS1.2 ok sync client=-11 server=1",
+      "FAIL native-native rsa TLS1.2 ok async client=-11 server=-11",
+      "PASS native-native rsa TLS1.2 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).",
+      "FAIL native-native rsa TLS1.2 name async client=-11 server=-11",
+      "PASS native-native rsa TLS1.2 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).",
+      "FAIL native-native rsa TLS1.2 root async client=-11 server=-11",
+      "PASS native-native rsa TLS1.2 expired sync | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).",
+      "FAIL native-native rsa TLS1.2 expired async client=-11 server=-11",
+      "PASS native-native rsa TLS1.2 eku sync | server refused unsuitable identity",
+      "FAIL native-native rsa TLS1.2 eku async client=-11 server=-11",
+      "PASS native-native rsa TLS1.2 truncate sync",
+      "FAIL native-native rsa TLS1.2 truncate async client=-11 server=-11",
+      "FAIL native-native rsa TLS1.3 ok sync client=-11 server=1",
+      "FAIL native-native rsa TLS1.3 ok async client=-11 server=-11",
+      "PASS native-native rsa TLS1.3 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).",
+      "FAIL native-native rsa TLS1.3 name async client=-11 server=-11",
+      "PASS native-native rsa TLS1.3 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).",
+      "FAIL native-native rsa TLS1.3 root async client=-11 server=-11",
+      "PASS native-native rsa TLS1.3 expired sync | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).",
+      "FAIL native-native rsa TLS1.3 expired async client=-11 server=-11",
+      "PASS native-native rsa TLS1.3 eku sync | server refused unsuitable identity",
+      "FAIL native-native rsa TLS1.3 eku async client=-11 server=-11",
+      "PASS native-native rsa TLS1.3 truncate sync",
+      "FAIL native-native rsa TLS1.3 truncate async client=-11 server=-11"
+    ],
+    "diagnostics": "synchronous success handshakes completed payload but client SIGSEGV before close_notify; every async case SIGSEGV before handshake; all synchronous rejection/truncation cases passed"
+  },
+  "controls": {
+    "native_modern_glibc_same_elf_tls12_rsa_ok_sync": "PASS",
+    "native_modern_glibc_same_elf_tls12_rsa_ok_async": "PASS",
+    "qemu_old_stw_same_elf_tls12_rsa_ok_sync": "FAIL",
+    "qemu_old_stw_same_elf_tls12_rsa_ok_async": "FAIL",
+    "qemu_modern_glibc_same_elf_tls12_rsa_ok_sync": "PASS",
+    "qemu_modern_glibc_same_elf_tls12_rsa_ok_async": "PASS",
+    "native_modern_glibc_same_elf_full_rsa_matrix": "24/24 PASS"
+  },
+  "loader_list": "\tlinux-vdso.so.1 =>  (0x00007f091dffa000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007f091de48000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007f091de32000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007f091d800000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x00007f091dc00000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007f091d400000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007f091d000000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007f091cc00000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007f091c800000)\n",
+  "evidence_hashes": {
+    "wire-modern-rsa.log": "d586ec02ad8ba919bcda49155acec2a05132a62fcc4d1205048fd6ec951eed48",
+    "native-keys.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-keys.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loader.log": "a7ef529c106e5ec5d6acf6d976cc578b28ddf70824211ea8d790f426a44ed703",
+    "native-chain.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "qemu-chain.err": "8ae45ec5265532600fa48b678585d0acac77cd6f64990b2d62991c765145d248",
+    "wire-qemu-stw-async.log": "24eee6a5c61552268af565c0d8ddf4265a2edb3d343d849acea7c46c96ef81cb",
+    "qemu-keys.err": "3d7faa2dbf32a80cdb54ff36aed0d344305c2530a26e6a8f666a9bccb2e47c46",
+    "wire-modern-sync.log": "7e3555842bdb634a7a92a87178d6432e0488d809481d693d25d86c3b45ac627c",
+    "qemu-policy.err": "5b9727ed6f723a5c07fc3e2be74b485237ff2312e7cb736ec41f1f970c0f6f29",
+    "qemu-chain.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "qemu-policy.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "native-policy.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "wire-qemu-modern-async.log": "4c5892f539f99b0c280a410225bb7d6b614ea0e7bcd2e2d6789d34988c67b444",
+    "native-chain.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "wire-native-native-rsa.log": "967b2a34c2212eb888b83e88a5c466e1967c5e2375b9e008cdb2a3dbb2fb68a5",
+    "qemu-keys.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "wire-qemu-stw-sync.log": "3300887915db05315723fdc874f03f4c62404b87150f0f3d052be087fb26af7c",
+    "native-policy.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "wire-qemu-modern-sync.log": "7e3555842bdb634a7a92a87178d6432e0488d809481d693d25d86c3b45ac627c",
+    "wire-modern-async.log": "4c5892f539f99b0c280a410225bb7d6b614ea0e7bcd2e2d6789d34988c67b444"
+  },
+  "next_fault_scope": "Original Streams.cs:135 or :142 AuthenticateAsServer/ClientAsync().GetAwaiter().GetResult() for async; after complete payload at :189, sync client next calls ShutdownAsync().GetAwaiter().GetResult() at :200 then ReadByte() at :201. Logs locate this region, not exact faulting machine instruction. Modern libc controls both routes pass. Investigate shared Task/awaiter/native thread/TLS interaction before changing crypto or cert validation."
+}

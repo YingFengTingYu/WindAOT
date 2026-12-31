@@ -1,0 +1,78 @@
+{
+  "name": "RuntimePlatform",
+  "implementation": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "target": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": "2.12",
+    "experimental": false
+  },
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "input_sha256": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+  "expected_sha256": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+  "image_sha256": "9621d17062dfc90e89c71dbbd6123e21be4d7d4fc1026de9395de598a334ebf0",
+  "bytes": 2707344,
+  "glibc": "2.9",
+  "glibc_target": "2.12",
+  "loader": "\tlinux-vdso.so.1 =>  (0x00007feb37091000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007feb36e75000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007feb37074000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007feb36a00000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x00007feb36e00000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007feb36600000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007feb36200000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007feb35e00000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007feb35a00000)\n",
+  "results": [
+    {
+      "mode": "default-0",
+      "exit": -11,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches": false
+    },
+    {
+      "mode": "default-1",
+      "exit": -11,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "matches": false
+    }
+  ],
+  "pass": false,
+  "native_old_glibc": "SIGSEGV (both defaults, STW & incremental, HWCAP masks 0 and 1)",
+  "native_modern_glibc_same_elf": "exit0; output exact oracle",
+  "qemu_x64_old_glibc_same_elf": "exit0; output exact oracle",
+  "ptrace": "sandbox denied; no further attempt",
+  "ld_debug": "all target DSOs initialization succeeded, transferred control to app",
+  "diagnostic_output_hashes": {
+    "default-0.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "default-1.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "diagnostic-host.out": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+    "diagnostic-old-0.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "diagnostic-old-1.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "hwcap-0.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "hwcap-1.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "lddebug.out": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "qemu.out": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec"
+  }
+}

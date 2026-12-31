@@ -1,0 +1,268 @@
+[
+  {
+    "file": "regression/x64-retry/Portability/native/bin/Portability",
+    "sha256": "e550d315258f26a2e937dfabeb43a789d62989f7f46b0506222aa62620a9651f",
+    "needed": [
+      "libstdc++.so.6",
+      "libm.so.6",
+      "libgcc_s.so.1",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.38",
+      "GLIBCXX": "3.4.30",
+      "CXXABI": "1.3.13"
+    },
+    "imports_gt_2_14": [
+      "__isoc23_strtol@GLIBC_2.38",
+      "__isoc23_strtoul@GLIBC_2.38",
+      "__libc_start_main@GLIBC_2.34",
+      "clock_gettime@GLIBC_2.17",
+      "fstat64@GLIBC_2.33",
+      "fstat@GLIBC_2.33",
+      "getentropy@GLIBC_2.25",
+      "pthread_attr_getstack@GLIBC_2.34",
+      "pthread_cond_clockwait@GLIBC_2.34",
+      "pthread_create@GLIBC_2.34",
+      "pthread_getattr_np@GLIBC_2.32",
+      "pthread_join@GLIBC_2.34",
+      "pthread_kill@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_sigmask@GLIBC_2.32",
+      "sem_getvalue@GLIBC_2.34",
+      "sem_init@GLIBC_2.34",
+      "sem_post@GLIBC_2.34",
+      "sem_timedwait@GLIBC_2.34",
+      "sem_wait@GLIBC_2.34",
+      "stat@GLIBC_2.33"
+    ]
+  },
+  {
+    "file": "regression/x64-retry/BclAbi/native/bin/BclAbi",
+    "sha256": "40e58095a81db159ab0e644f461791c39d1965427350722cd6ba845c7fd570b6",
+    "needed": [
+      "libstdc++.so.6",
+      "libm.so.6",
+      "libgcc_s.so.1",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.38",
+      "GLIBCXX": "3.4.30",
+      "CXXABI": "1.3.13"
+    },
+    "imports_gt_2_14": [
+      "__isoc23_strtol@GLIBC_2.38",
+      "__isoc23_strtoul@GLIBC_2.38",
+      "__libc_start_main@GLIBC_2.34",
+      "clock_gettime@GLIBC_2.17",
+      "fstat64@GLIBC_2.33",
+      "fstat@GLIBC_2.33",
+      "getentropy@GLIBC_2.25",
+      "pthread_attr_getstack@GLIBC_2.34",
+      "pthread_cond_clockwait@GLIBC_2.34",
+      "pthread_create@GLIBC_2.34",
+      "pthread_getattr_np@GLIBC_2.32",
+      "pthread_join@GLIBC_2.34",
+      "pthread_kill@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_sigmask@GLIBC_2.32",
+      "sem_getvalue@GLIBC_2.34",
+      "sem_init@GLIBC_2.34",
+      "sem_post@GLIBC_2.34",
+      "sem_timedwait@GLIBC_2.34",
+      "sem_wait@GLIBC_2.34",
+      "stat@GLIBC_2.33"
+    ]
+  },
+  {
+    "file": "regression/x64-retry/RuntimePlatform/native/bin/RuntimePlatform",
+    "sha256": "0bb669c165579811b44c7d37c7d23515cb0ca9e50ae2db37213f4878bbde5b3b",
+    "needed": [
+      "libstdc++.so.6",
+      "libm.so.6",
+      "libgcc_s.so.1",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.38",
+      "GLIBCXX": "3.4.30",
+      "CXXABI": "1.3.13"
+    },
+    "imports_gt_2_14": [
+      "__isoc23_strtol@GLIBC_2.38",
+      "__isoc23_strtoul@GLIBC_2.38",
+      "__libc_start_main@GLIBC_2.34",
+      "clock_gettime@GLIBC_2.17",
+      "fstat64@GLIBC_2.33",
+      "fstat@GLIBC_2.33",
+      "getentropy@GLIBC_2.25",
+      "pthread_attr_getstack@GLIBC_2.34",
+      "pthread_cond_clockwait@GLIBC_2.34",
+      "pthread_create@GLIBC_2.34",
+      "pthread_getattr_np@GLIBC_2.32",
+      "pthread_join@GLIBC_2.34",
+      "pthread_kill@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_sigmask@GLIBC_2.32",
+      "sem_getvalue@GLIBC_2.34",
+      "sem_init@GLIBC_2.34",
+      "sem_post@GLIBC_2.34",
+      "sem_timedwait@GLIBC_2.34",
+      "sem_wait@GLIBC_2.34",
+      "stat@GLIBC_2.33"
+    ]
+  },
+  {
+    "file": "regression/x64-retry/LinuxFileTime64/native/bin/LinuxFileTime64",
+    "sha256": "4ac5b1d7c90cdf86b3cb167c1628e951a1cbb7c50ee47d992fefbd25883d6e76",
+    "needed": [
+      "libstdc++.so.6",
+      "libm.so.6",
+      "libgcc_s.so.1",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.38",
+      "GLIBCXX": "3.4.30",
+      "CXXABI": "1.3.13"
+    },
+    "imports_gt_2_14": [
+      "__isoc23_strtol@GLIBC_2.38",
+      "__isoc23_strtoul@GLIBC_2.38",
+      "__libc_start_main@GLIBC_2.34",
+      "clock_gettime@GLIBC_2.17",
+      "fstat64@GLIBC_2.33",
+      "fstat@GLIBC_2.33",
+      "getentropy@GLIBC_2.25",
+      "lstat@GLIBC_2.33",
+      "pthread_attr_getstack@GLIBC_2.34",
+      "pthread_cond_clockwait@GLIBC_2.34",
+      "pthread_create@GLIBC_2.34",
+      "pthread_getattr_np@GLIBC_2.32",
+      "pthread_join@GLIBC_2.34",
+      "pthread_kill@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_sigmask@GLIBC_2.32",
+      "sem_getvalue@GLIBC_2.34",
+      "sem_init@GLIBC_2.34",
+      "sem_post@GLIBC_2.34",
+      "sem_timedwait@GLIBC_2.34",
+      "sem_wait@GLIBC_2.34",
+      "stat@GLIBC_2.33"
+    ]
+  },
+  {
+    "file": "nativeaot-expanded/Runtime112629/native/bin/Runtime112629",
+    "sha256": "20a2b6ac62434b115bc42a3aa6687c1d90a99c63ba0469d9613660ee73690c39",
+    "needed": [
+      "libstdc++.so.6",
+      "libm.so.6",
+      "libgcc_s.so.1",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.38",
+      "GLIBCXX": "3.4.30",
+      "CXXABI": "1.3.13"
+    },
+    "imports_gt_2_14": [
+      "__isoc23_strtol@GLIBC_2.38",
+      "__isoc23_strtoul@GLIBC_2.38",
+      "__libc_single_threaded@GLIBC_2.32",
+      "__libc_start_main@GLIBC_2.34",
+      "clock_gettime@GLIBC_2.17",
+      "dlclose@GLIBC_2.34",
+      "dlerror@GLIBC_2.34",
+      "dlopen@GLIBC_2.34",
+      "dlsym@GLIBC_2.34",
+      "getentropy@GLIBC_2.25",
+      "pthread_attr_getstack@GLIBC_2.34",
+      "pthread_cond_clockwait@GLIBC_2.34",
+      "pthread_getattr_np@GLIBC_2.32",
+      "pthread_kill@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_sigmask@GLIBC_2.32",
+      "sem_getvalue@GLIBC_2.34",
+      "sem_init@GLIBC_2.34",
+      "sem_post@GLIBC_2.34",
+      "sem_timedwait@GLIBC_2.34",
+      "sem_wait@GLIBC_2.34"
+    ]
+  },
+  {
+    "file": "/lib/x86_64-linux-gnu/libstdc++.so.6",
+    "sha256": "972bb2a18b71140dab0240f8a1f68ab3fb1d56bcd4c4f824a91b70888faf5a00",
+    "needed": [
+      "libm.so.6",
+      "libc.so.6",
+      "ld-linux-x86-64.so.2",
+      "libgcc_s.so.1"
+    ],
+    "maximum": {
+      "GLIBC": "2.38"
+    },
+    "imports_gt_2_14": [
+      "__cxa_thread_atexit_impl@GLIBC_2.18",
+      "__isoc23_strtoul@GLIBC_2.38",
+      "__libc_single_threaded@GLIBC_2.32",
+      "arc4random@GLIBC_2.36",
+      "clock_gettime@GLIBC_2.17",
+      "fstat@GLIBC_2.33",
+      "getentropy@GLIBC_2.25",
+      "lstat@GLIBC_2.33",
+      "pthread_create@GLIBC_2.34",
+      "pthread_detach@GLIBC_2.34",
+      "pthread_getspecific@GLIBC_2.34",
+      "pthread_join@GLIBC_2.34",
+      "pthread_key_create@GLIBC_2.34",
+      "pthread_key_delete@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_rwlock_rdlock@GLIBC_2.34",
+      "pthread_rwlock_unlock@GLIBC_2.34",
+      "pthread_rwlock_wrlock@GLIBC_2.34",
+      "pthread_setspecific@GLIBC_2.34",
+      "secure_getenv@GLIBC_2.17",
+      "stat@GLIBC_2.33",
+      "strfromf128@GLIBC_2.26",
+      "strtof128@GLIBC_2.26"
+    ]
+  },
+  {
+    "file": "/lib/x86_64-linux-gnu/libgcc_s.so.1",
+    "sha256": "30c61ab012a4241bed033725a09b61f5fdd3bb7df95ee852d0b096520524c7af",
+    "needed": [
+      "libc.so.6",
+      "ld-linux-x86-64.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.35"
+    },
+    "imports_gt_2_14": [
+      "_dl_find_object@GLIBC_2.35",
+      "pthread_getspecific@GLIBC_2.34",
+      "pthread_key_create@GLIBC_2.34",
+      "pthread_once@GLIBC_2.34",
+      "pthread_setspecific@GLIBC_2.34"
+    ]
+  },
+  {
+    "file": "glibc214/baseline",
+    "sha256": "9259409ad58e462428e0d89e5ba876d39280f862ee7120fc10bd947013e5cdbb",
+    "needed": [
+      "libc.so.6",
+      "libpthread.so.0",
+      "librt.so.1",
+      "libdl.so.2"
+    ],
+    "maximum": {
+      "GLIBC": "2.2.5"
+    },
+    "imports_gt_2_14": []
+  }
+]

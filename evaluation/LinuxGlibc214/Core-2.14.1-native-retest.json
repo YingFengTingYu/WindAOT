@@ -1,0 +1,157 @@
+{
+  "Runtime112629": {
+    "elf_sha256": "92409e2ceaf5e371b1cdb3eb47d05e88e1492859e07925ebb8cc8c549590fb0a",
+    "status": 100,
+    "pass": true
+  },
+  "RuntimePlatform": {
+    "elf_sha256": "9621d17062dfc90e89c71dbbd6123e21be4d7d4fc1026de9395de598a334ebf0",
+    "oracle_sha256": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+    "runs": [
+      {
+        "mode": "default-0",
+        "status": 0,
+        "stdout_sha256": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+        "exact_oracle": true
+      },
+      {
+        "mode": "default-1",
+        "status": 0,
+        "stdout_sha256": "0628b99e1a3679dc32c09e8f9c2ad1cc7b9b07228ec4d87ade581cc645f9b3ec",
+        "exact_oracle": true
+      }
+    ]
+  },
+  "Portability": {
+    "elf_sha256": "05f451ff43b9d4842cf71add5aea104cf769620bf693d1135603c437da0f8fd3",
+    "oracle_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+    "runs": [
+      {
+        "mode": "default-0",
+        "status": 0,
+        "stdout_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "exact_oracle": true
+      },
+      {
+        "mode": "default-1",
+        "status": 0,
+        "stdout_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "exact_oracle": true
+      },
+      {
+        "mode": "stop-the-world",
+        "status": 0,
+        "stdout_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "exact_oracle": true,
+        "gc_mode": [
+          "stop-the-world"
+        ],
+        "gc_collections": 6
+      },
+      {
+        "mode": "incremental",
+        "status": 0,
+        "stdout_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "exact_oracle": true,
+        "gc_mode": [
+          "incremental"
+        ],
+        "gc_collections": 6
+      }
+    ]
+  },
+  "LinuxFileTime64": {
+    "elf_sha256": "5c7ce71026fd45fd7c3324985de7f7cf3298410f28aa8fffe50252ed9814fbf6",
+    "oracle_sha256": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+    "runs": [
+      {
+        "mode": "default-0",
+        "status": 0,
+        "stdout_sha256": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+        "exact_oracle": true
+      },
+      {
+        "mode": "default-1",
+        "status": 0,
+        "stdout_sha256": "409a4928908f6e62eb941dc6e0fe3045f4df7e66907175789b30a999e637d21d",
+        "exact_oracle": true
+      }
+    ]
+  },
+  "BclAbi": {
+    "elf_sha256": "1de53880dc3b3accad37ce1293b2472813d108fc180540b3cfea73ad258d8962",
+    "oracle_sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+    "runs": [
+      {
+        "mode": "default-0",
+        "status": 0,
+        "stdout_sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+        "exact_oracle": true
+      },
+      {
+        "mode": "default-1",
+        "status": 0,
+        "stdout_sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+        "exact_oracle": true
+      }
+    ]
+  },
+  "PolicyProbe": {
+    "elf_sha256": "53ce38e793b810a44a83a576e679fbe3abeebf4565f0d117d91892eb8c452ad8",
+    "runs": [
+      {
+        "mode": "startup",
+        "status": 0,
+        "output": "ordinary startup: 42\n",
+        "exact_oracle": true
+      },
+      {
+        "mode": "hash",
+        "status": 0,
+        "output": "ordinary startup: 42\nSHA256/SHA1/SHA384/SHA512/MD5 and HMAC PASS\n",
+        "exact_oracle": true
+      },
+      {
+        "mode": "rsa",
+        "status": 0,
+        "output": "ordinary startup: 42\nRSA PASS\n",
+        "exact_oracle": true
+      },
+      {
+        "mode": "rng",
+        "status": 0,
+        "output": "ordinary startup: 42\nRNG PASS\n",
+        "exact_oracle": true
+      }
+    ]
+  },
+  "ManagedTLSOffline": {
+    "elf_sha256": "960c8ea87e8827500fdb8e29d2472afc88c1fb7aab2fa550cc35eb6c866032c9",
+    "runs": [
+      {
+        "mode": "chain",
+        "status": 0,
+        "checks": 27,
+        "log": "PASS RSA explicit root\nPASS full path and aggregate\nPASS path order and DER\nPASS independent element and reset\nPASS ECDSA explicit root\nPASS missing issuer\nPASS incomplete path element status\nPASS wrong trust root\nPASS ExtraStore cannot grant trust\nPASS bad leaf signature\nPASS expired leaf\nPASS time rejection status\nPASS expired element status\nPASS explicit historical verification time\nPASS before notBefore\nPASS at notBefore\nPASS after notAfter\nPASS exclusive notAfter\nPASS clock scope restored\nPASS issuer must be a CA\nPASS anchor self-signature\nPASS online revocation\nPASS offline revocation\nPASS ignore-time policy\nPASS certificate downloads\nPASS application policy\nPASS system trust\nPASS 27 managed checks\n"
+      },
+      {
+        "mode": "policy",
+        "status": 0,
+        "checks": 27,
+        "log": "PASS system trust\nPASS no transport writes\nPASS empty root set\nPASS no transport writes\nPASS online revocation\nPASS no transport writes\nPASS offline revocation\nPASS no transport writes\nPASS implicit protocols\nPASS no transport writes\nPASS ignored errors\nPASS no transport writes\nPASS certificate callbacks\nPASS no transport writes\nPASS resumption\nPASS no transport writes\nPASS renegotiation\nPASS no transport writes\nPASS ALPN\nPASS no transport writes\nPASS IP identity\nPASS no transport writes\nPASS no target host\nPASS no transport writes\nPASS client authentication\nPASS cancel before handshake\nPASS leaveOpen\nPASS 27 managed checks\n"
+      },
+      {
+        "mode": "keys",
+        "status": 0,
+        "checks": 4,
+        "log": "PASS rsa identity\nrsa PKCS8 length 1216\nPASS rsa key round trip\nPASS ec identity\nec PKCS8 length 138\nPASS ec key round trip\nPASS 4 managed checks\n"
+      }
+    ]
+  },
+  "loader": {
+    "version": "2.14.1 Fedora 2.14.1-6",
+    "sha256": "9a0fe67af6657863dfe4e50b7a78c7b6fbcad8b24035349435bc4a6569eeadc5",
+    "target_libstdcxx_sha256": "0731e1e188a37eacd16bbddacec2397155cc7e2c47bf89fb5e65ffa063c42b3d",
+    "target_libgcc_sha256": "4e17423926e16207ed46ea31769238f5975185575c360a16361789b97ef7af10"
+  }
+}

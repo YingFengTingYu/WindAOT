@@ -1,0 +1,184 @@
+{
+  "native": {
+    "name": "Portability",
+    "implementation": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+    "target": {
+      "abi": "sysv-amd64",
+      "dataModel": "LP64",
+      "libc": "glibc",
+      "architectureCode": 1,
+      "cLongBits": 64,
+      "nFloatBits": 64,
+      "runtimeIdentifier": "linux-x64",
+      "pointerBits": 64,
+      "byteOrder": "little",
+      "instructionSet": "x86-64",
+      "baseline": "glibc",
+      "minOS": "2.12",
+      "experimental": false
+    },
+    "runtime_pack": {
+      "rid": "linux-x64",
+      "version": "11.0.1-windaot.coreclr.linux-x64",
+      "flavor": "CoreCLR",
+      "availableAssemblies": 181,
+      "origin": "source",
+      "baseVersion": "11.0.1",
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+      "contract": "windaot-v1",
+      "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+      "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+      "palMode": "bundled",
+      "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+      "palSha256": {
+        "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+        "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+      }
+    },
+    "input_sha256": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+    "expected_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+    "image_sha256": "05f451ff43b9d4842cf71add5aea104cf769620bf693d1135603c437da0f8fd3",
+    "bytes": 2483952,
+    "glibc": "2.9",
+    "glibc_target": "2.12",
+    "execution_environment": "native host kernel",
+    "loader": "\tlinux-vdso.so.1 =>  (0x00007f8cdc8ee000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007f8cdc675000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007f8cdc8d1000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007f8cdc200000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x00007f8cdc600000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007f8cdbe00000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007f8cdba00000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007f8cdb600000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007f8cdb200000)\n",
+    "results": [
+      {
+        "mode": "default-0",
+        "exit": -11,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "matches": false
+      },
+      {
+        "mode": "default-1",
+        "exit": -11,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "matches": false
+      },
+      {
+        "mode": "stop-the-world",
+        "exit": -11,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "matches": false,
+        "gc_stats": {
+          "version": "7.7.0",
+          "active": [
+            "stop-the-world"
+          ],
+          "collections": null,
+          "valid": false
+        }
+      },
+      {
+        "mode": "incremental",
+        "exit": -11,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "matches": false,
+        "gc_stats": {
+          "version": "7.7.0",
+          "active": [
+            "incremental"
+          ],
+          "collections": null,
+          "valid": false
+        }
+      }
+    ],
+    "pass": false
+  },
+  "qemu": {
+    "name": "Portability",
+    "implementation": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+    "target": {
+      "abi": "sysv-amd64",
+      "dataModel": "LP64",
+      "libc": "glibc",
+      "architectureCode": 1,
+      "cLongBits": 64,
+      "nFloatBits": 64,
+      "runtimeIdentifier": "linux-x64",
+      "pointerBits": 64,
+      "byteOrder": "little",
+      "instructionSet": "x86-64",
+      "baseline": "glibc",
+      "minOS": "2.12",
+      "experimental": false
+    },
+    "runtime_pack": {
+      "rid": "linux-x64",
+      "version": "11.0.1-windaot.coreclr.linux-x64",
+      "flavor": "CoreCLR",
+      "availableAssemblies": 181,
+      "origin": "source",
+      "baseVersion": "11.0.1",
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+      "contract": "windaot-v1",
+      "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+      "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+      "palMode": "bundled",
+      "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+      "palSha256": {
+        "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+        "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+      }
+    },
+    "input_sha256": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+    "expected_sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+    "image_sha256": "05f451ff43b9d4842cf71add5aea104cf769620bf693d1135603c437da0f8fd3",
+    "bytes": 2483952,
+    "glibc": "2.9",
+    "glibc_target": "2.12",
+    "execution_environment": "qemu x86-64 user",
+    "loader": "\tlinux-vdso.so.1 =>  (0x00007f80da1cb000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007f80d81d2000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007f80da1b2000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007f80cbc00000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x0000555555400000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007f80cb800000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007f80cb400000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007f80cb000000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007f80cac00000)\n",
+    "results": [
+      {
+        "mode": "default-0",
+        "exit": 0,
+        "sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "matches": true
+      },
+      {
+        "mode": "default-1",
+        "exit": 0,
+        "sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "matches": true
+      },
+      {
+        "mode": "stop-the-world",
+        "exit": 0,
+        "sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "matches": true,
+        "gc_stats": {
+          "version": "7.7.0",
+          "active": [
+            "stop-the-world"
+          ],
+          "collections": 6,
+          "valid": true
+        }
+      },
+      {
+        "mode": "incremental",
+        "exit": 0,
+        "sha256": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+        "matches": true,
+        "gc_stats": {
+          "version": "7.7.0",
+          "active": [
+            "incremental"
+          ],
+          "collections": 6,
+          "valid": true
+        }
+      }
+    ],
+    "pass": true
+  }
+}

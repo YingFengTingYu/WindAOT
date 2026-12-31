@@ -1,0 +1,69 @@
+{
+  "implementation": "9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "input_sha256": "5ad2bc0b3df47293d2b163568637517a7fd3471045530b88d461416424cf6ee3",
+  "elf_sha256": "53ce38e793b810a44a83a576e679fbe3abeebf4565f0d117d91892eb8c452ad8",
+  "glibc_requirement": "2.9",
+  "sysroot": "2.12",
+  "crypto": "portable",
+  "tls": "mbedtls",
+  "runs": [
+    {
+      "environment": "native",
+      "operation": "startup",
+      "exit": -11,
+      "stdout": "",
+      "matches_stock": false
+    },
+    {
+      "environment": "native",
+      "operation": "hash",
+      "exit": -11,
+      "stdout": "",
+      "matches_stock": false
+    },
+    {
+      "environment": "native",
+      "operation": "rsa",
+      "exit": -11,
+      "stdout": "",
+      "matches_stock": false
+    },
+    {
+      "environment": "native",
+      "operation": "rng",
+      "exit": -11,
+      "stdout": "",
+      "matches_stock": false
+    },
+    {
+      "environment": "qemu",
+      "operation": "startup",
+      "exit": 0,
+      "stdout": "ordinary startup: 42\n",
+      "matches_stock": true
+    },
+    {
+      "environment": "qemu",
+      "operation": "hash",
+      "exit": 0,
+      "stdout": "ordinary startup: 42\nSHA256/SHA1/SHA384/SHA512/MD5 and HMAC PASS\n",
+      "matches_stock": true
+    },
+    {
+      "environment": "qemu",
+      "operation": "rsa",
+      "exit": 0,
+      "stdout": "ordinary startup: 42\nRSA PASS\n",
+      "matches_stock": true
+    },
+    {
+      "environment": "qemu",
+      "operation": "rng",
+      "exit": 0,
+      "stdout": "ordinary startup: 42\nRNG PASS\n",
+      "matches_stock": true
+    }
+  ],
+  "dependency_audit": "Old loader --list shows only target libc/libstdc++/libgcc_s/librt/libpthread/libdl/libm/loader. No libssl/libcrypto.",
+  "qemu_rsa_syscall_trace": "Original RSA operation re-run exit0, actual open(/dev/urandom,O_RDONLY|O_CLOEXEC) repeated; no libssl/libcrypto paths in trace."
+}
