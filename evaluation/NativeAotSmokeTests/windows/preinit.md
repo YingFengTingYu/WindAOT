@@ -180,3 +180,16 @@ The probe checks the string receiver and return type, shared delegates across cl
 timing of a required static constructor. It returned 100 in all four configurations and both masked
 runs. The original project passed `TestDelegateToOtherClass`, both loop budget cases and switch
 boundaries. The next failure was `TestDrawCircle` at line 924 (0xC0000409) in both CPU modes.
+
+## Arrays in local helpers
+
+The evaluator can pass and return a single-dimensional array of the exact declared element
+type, carry primitive vectors in locals and call a local static helper on another type with no
+initializer. Helpers on types requiring initialization stay on the runtime path. A probe of an
+array filled in a helper loop, alias identity and a required static side effect returned 100
+in all four configurations and both masked runs.
+
+The upstream project now passed the computed circle, value duplication, function pointer fallback,
+GC interaction, duplicated fields, instance delegates and string cases. Both x64 runs failed at
+`TestSharedCode` line 1129 (0xC0000409). The directly instantiated generic type's array reported
+generation 0. The original assertion expects `int.MaxValue` for a frozen object.

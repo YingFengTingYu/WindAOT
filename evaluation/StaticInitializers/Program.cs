@@ -79,6 +79,39 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class Series
+{
+    public static readonly byte[] Data = SeriesBuilder.Create(16);
+    public static readonly byte[] Alias = Data;
+}
+
+static class SeriesBuilder
+{
+    public static byte[] Create(int count)
+    {
+        byte[] data = new byte[count];
+        Fill(data);
+        return data;
+    }
+
+    static void Fill(byte[] data)
+    {
+        for (int i = 0; i < data.Length; i++)
+            data[i] = (byte)(i * i + 1);
+    }
+}
+
+static class DelayedSeries
+{
+    static class Builder
+    {
+        static Builder() => External.Effects++;
+        public static byte[] Create() => new byte[] { 4, 9 };
+    }
+    public static readonly byte[] Data;
+    static DelayedSeries() => Data = Builder.Create();
+}
+
 static class Callbacks
 {
     public static readonly Func<int, int> Static = new Func<int, int>(Twice);
@@ -455,6 +488,12 @@ static class Program
             return 37;
         if (!HasConstructor(typeof(TriggerOwner)) || External.Effects != 7
             || TriggerOwner.Item.Count != 4 || External.Effects != 8) return 38;
+        if (HasConstructor(typeof(Series)) != lazy || Series.Data.Length != 16
+            || !ReferenceEquals(Series.Data, Series.Alias)) return 39;
+        for (int i = 0; i < Series.Data.Length; i++)
+            if (Series.Data[i] != i * i + 1) return 40;
+        if (!HasConstructor(typeof(DelayedSeries)) || External.Effects != 8
+            || DelayedSeries.Data[1] != 9 || External.Effects != 9) return 41;
         return 100;
     }
 }

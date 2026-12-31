@@ -186,14 +186,14 @@ internal sealed partial class Compilation
         }
 
         private ConstValue[] CreateLocals(Module module, MethodBodyBlock body, out PrimitiveTypeCode[] types,
-            out ClassInfo?[]? byRefs)
+            out TypeDesc?[]? typedLocals)
         {
             types = Array.Empty<PrimitiveTypeCode>();
-            byRefs = null;
+            typedLocals = null;
             if (body.LocalSignature.IsNil)
                 return Array.Empty<ConstValue>();
-            // Only bare primitives and direct value-type definitions are admissible.
-            // Do not instantiate generic types while speculating on a call.
+            // Decode only bare primitives, primitive vectors, direct value-type
+            // definitions and their addresses. Never instantiate generic locals.
             var signature = module.Reader.GetStandaloneSignature(body.LocalSignature);
             var blob = module.Reader.GetBlobReader(signature.Signature);
             if (!body.LocalVariablesInitialized || blob.ReadSignatureHeader().Kind != SignatureKind.LocalVariables)
@@ -210,7 +210,14 @@ internal sealed partial class Compilation
                 if (initializer is not null && (byte)types[i] == 0x11) // ELEMENT_TYPE_VALUETYPE
                     locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle()).Class!));
                 else if (initializer is not null && (byte)types[i] == 0x10 && blob.ReadByte() == 0x11) // BYREF VALUETYPE
-                    (byRefs ??= new ClassInfo?[count])[i] = ValueElement(module, blob.ReadTypeHandle()).Class!;
+                    (typedLocals ??= new TypeDesc?[count])[i] = TypeDesc.MakeByRef(ValueElement(module, blob.ReadTypeHandle()));
+                else if (initializer is not null && (byte)types[i] == 0x1D) // ELEMENT_TYPE_SZARRAY
+                {
+                    var primitive = (PrimitiveTypeCode)blob.ReadByte();
+                    if (primitive is < PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
+                        throw new NotSupportedException("unsupported array local");
+                    (typedLocals ??= new TypeDesc?[count])[i] = TypeDesc.MakeSZArray(TypeDesc.MakePrimitive(primitive));
+                }
                 else
                     locals[i] = types[i] switch
                     {
@@ -234,7 +241,7 @@ internal sealed partial class Compilation
             var body = CheckMethod(method, receiver is not null || valueMethod);
             var module = method.Module;
             var signature = method.Signature;
-            bool refResult = initializer is not null && signature.ReturnType.Kind == TypeKind.ByRef;
+            bool refResult = initializer is not null && signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray;
             var resultType = refResult ? default : ScalarType(signature.ReturnType);
             int firstArg = method.IsStatic ? 0 : 1;
             bool baseCalled = false;
@@ -252,7 +259,7 @@ internal sealed partial class Compilation
                 var type = signature.ParameterTypes[i - firstArg];
                 args[i] = StoreCallValue(type, args[i]);
             }
-            var locals = CreateLocals(module, body, out var types, out var byRefs);
+            var locals = CreateLocals(module, body, out var types, out var typedLocals);
             var code = ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat())
                 ?? throw new NotSupportedException("unsupported IL encoding in constant method");
             var index = ILDecoder.IndexByOffset(code);
@@ -292,14 +299,14 @@ internal sealed partial class Compilation
                 {
                     if ((uint)local >= (uint)locals.Length)
                         throw new NotSupportedException("invalid local index in constant method");
-                    if (byRefs?[local] is { } expected)
+                    if (typedLocals?[local] is { } expected)
                     {
                         if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
-                            throw new NotSupportedException("address of managed reference");
+                            throw new NotSupportedException("address of reference local");
                         if (ILDecoder.IsStoreLocal(op))
-                            locals[local] = StaticReference(expected, Pop());
+                            locals[local] = StoreCallValue(expected, Pop());
                         else
-                            Push(StaticReference(expected, locals[local]));
+                            Push(StoreCallValue(expected, locals[local]));
                     }
                     else if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
                         Push(ConstValue.Address(locals[local].Struct
@@ -521,8 +528,11 @@ internal sealed partial class Compilation
             {
                 if (insn.OpCode != ILOpCode.Call || handle.Kind != HandleKind.MethodDefinition
                     || !module.MethodMap.TryGetValue((MethodDefinitionHandle)handle, out target)
-                    || (target.IsStatic ? target.DeclaringClass != initializer.DeclaringClass || target == initializer
-                        : !target.DeclaringClass.IsValueType || target.Name == ".ctor")
+                    || target.Name is ".ctor" or ".cctor"
+                    || (target.IsStatic
+                        ? target.DeclaringClass != initializer.DeclaringClass
+                            && (target.DeclaringClass.IsInterface || target.DeclaringClass.DeclaredStaticCctor is not null)
+                        : !target.DeclaringClass.IsValueType)
                     || target.ConstantMode != ConstantMode.None)
                     throw UnsupportedCall(module, handle, insn);
             }
