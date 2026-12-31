@@ -2,11 +2,31 @@ using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Threading;
 
 // Exercise the native archive and the optional PAL dependencies that a
 // consumer would otherwise have to rediscover when linking a static library.
 static class Platform
 {
+    [ThreadStatic] static int calls;
+    [ThreadStatic] static Thread owner;
+
+    [DllImport("__Internal", SetLastError = true)]
+    static extern void AppleSetError(int code);
+
+    // Enter twice from a foreign thread, keeping both scalar and managed
+    // thread statics alive across a collection and two native transitions.
+    [UnmanagedCallersOnly(EntryPoint = "VerifyThread")]
+    public static int VerifyThread()
+    {
+        int current = Interlocked.Increment(ref calls);
+        if (current == 1) owner = Thread.CurrentThread;
+        AppleSetError(100 + current);
+        if (Marshal.GetLastPInvokeError() != 100 + current) return -2;
+        GC.Collect();
+        return ReferenceEquals(owner, Thread.CurrentThread) ? current : -1;
+    }
+
     [DllImport("__Internal")]
     static extern int ApplePlatform();
 

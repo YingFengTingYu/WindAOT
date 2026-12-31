@@ -27,6 +27,7 @@ extern "C" int32_t dn2cpp_apple_load_icu();
 #include <dlfcn.h>          // dladdr — locate the image holding the runtime
 #include <mach-o/getsect.h> // getsegmentdata — its __DATA segment bounds
 #include <mach-o/loader.h>  // mach_header_64
+#include <pthread.h>
 #elif defined(DN2CPP_USE_BOEHM_GC) && defined(__linux__)
 #include <link.h>           // dl_iterate_phdr — the segments of that image
 #if defined(__ANDROID__) && defined(__arm__) && __ANDROID_API__ < 21
@@ -409,6 +410,31 @@ void dn2cpp_gc_blocking_call(void (*fn)(void*), void* state)
 }
 #endif
 
+#if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
+// Only install this guard when we own the registration. A stale entry
+// makes the next collection try to suspend a dead thread.
+static void dn2cpp_gc_own_foreign_registration()
+{
+    struct ForeignThreadGuard
+    {
+        ~ForeignThreadGuard()
+        {
+#ifdef GC_WIND_COOPERATIVE
+            // Managed wait abandonment can run code on thread exit.
+            dn2cpp_gc_resume_callback();
+#endif
+            dn2cpp_thread_materialized_exit();
+            dn2cpp_threadstatic_release();
+            dn2cpp_sync_ctx_release();
+            dn2cpp_isb_pool_release();
+            GC_unregister_my_thread();
+        }
+    };
+    DN2CPP_LOCAL_THREAD_VALUE(ForeignThreadGuard, guard);
+    (void)guard;
+}
+#endif
+
 // True only for first entry on an external thread or reentry after an
 // outermost callback returned to its native executor.
 static bool dn2cpp_gc_enter_thread()
@@ -427,26 +453,7 @@ static bool dn2cpp_gc_enter_thread()
             dn2cpp_fail("failed to discover the foreign thread stack");
         if (GC_register_my_thread(&sb) == GC_SUCCESS)
         {
-            // A stale entry makes the next collection try to suspend a dead thread.
-            // Install a destructor only for registrations we own. The main thread
-            // and Dn2CppGCThread already have owners.
-            struct ForeignThreadGuard
-            {
-                ~ForeignThreadGuard()
-                {
-#ifdef GC_WIND_COOPERATIVE
-                    // Managed wait abandonment can run code on thread exit.
-                    dn2cpp_gc_resume_callback();
-#endif
-                    dn2cpp_thread_materialized_exit();
-                    dn2cpp_threadstatic_release();
-                    dn2cpp_sync_ctx_release();
-                    dn2cpp_isb_pool_release();
-                    GC_unregister_my_thread();
-                }
-            };
-            DN2CPP_LOCAL_THREAD_VALUE(ForeignThreadGuard, guard);
-            (void)guard;
+            dn2cpp_gc_own_foreign_registration();
             t_registered = true;
             return true;
         }
@@ -626,6 +633,13 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     if (_fileno(stderr) >= 0) _setmode(_fileno(stderr), _O_BINARY);
 #endif
 #ifdef DN2CPP_USE_BOEHM_GC
+#if defined(__APPLE__) && defined(GC_THREADS)
+    // GC_INIT implicitly registers its caller as the collector's main
+    // thread. An Apple library can be initialized by a short-lived host
+    // worker, which will never go through GC_register_my_thread. BDWGC
+    // permits unregistering this first thread once (include/gc.h).
+    const bool ownBootstrapThread = !GC_is_init_called() && !pthread_main_np();
+#endif
 #ifdef DN2CPP_GC_OWN_IMAGE_ROOTS
     // Before GC_INIT, which installs the scan of every loaded library that
     // DN2CPP_GC_SELF_ROOTS=0 brings back.
@@ -685,6 +699,10 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     // GC_THREADS (single-threaded, and bdwgc's EMSCRIPTEN arm #errors under it).
 #ifdef GC_THREADS
     GC_allow_register_threads();
+#ifdef __APPLE__
+    if (ownBootstrapThread)
+        dn2cpp_gc_own_foreign_registration();
+#endif
 #endif
     // The real CoreLib stores weak-handle values *tagged*: WeakReference ORs
     // the trackResurrection bit (|1) and the COM-aware bit (|2) into the
@@ -793,10 +811,8 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     // runs lazily under std::call_once on the first request instead — the trade is
     // written out at EnsureGlobalInit in intrinsics/dn2cpp_http2_stream.cpp.
     //
-    // Pre-claim the main thread's Thread object as managed id 1 (init always
-    // runs on the main thread, before any pool worker or host thread exists),
-    // so the lazy path in dn2cpp_thread_current can hand every OTHER
-    // non-trampoline thread a fresh id instead of assuming it is main.
+    // Claim id 1 for the thread that entered managed code first. This
+    // may be a native host worker when running as a library.
     dn2cpp_thread_materialize_main();
 }
 

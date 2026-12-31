@@ -129,7 +129,12 @@ class Slice:
                 "-configuration", "Release", "-destination", "generic/platform=" + self.destination, "build")
             return build / "bin/Release"
         if configure:
-            run("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
+            options = ["-DDN2CPP_HAS_APPLE_THREAD_LOCAL=OFF"] if self.options.pthread_tls else []
+            run("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release", *options)
+            if options:
+                require("-DDN2CPP_PTHREAD_TLS" in (build / "build.ninja").read_text(),
+                        "Missing pthread thread storage fallback")
+                self.report["threadStorage"] = "pthread"
         run("cmake", "--build", build, "--target", target, "--parallel", JOBS)
         return build / "bin"
 
@@ -278,7 +283,8 @@ class Slice:
             else:
                 self.image(library)
                 names = set(run("xcrun", "nm", "-gUj", library).stdout.splitlines())
-                require(names == {"_Visit", "_VisitCount", "_Echo", "_VerifyPlatform"}, f"Unexpected exports: {names}")
+                require(names == {"_Visit", "_VisitCount", "_Echo", "_VerifyPlatform", "_VerifyThread"},
+                        f"Unexpected exports: {names}")
                 flags = ["-DWIND_DYNAMIC"]
             host = self.root / ("host-" + product)
             compiler = ["xcrun", "--sdk", self.sdk, "clang++", "-std=c++11", *slice_flags,
@@ -311,6 +317,7 @@ def main():
     packs.add_argument("--external", type=Path)
     parser.add_argument("--rid", choices=RIDS, required=True)
     parser.add_argument("--xcode", action="store_true")
+    parser.add_argument("--pthread-tls", action="store_true", help="Exercise legacy thread storage with Ninja.")
     parser.add_argument("--min-os")
     parser.add_argument("--sdk")
     parser.add_argument("--libraries", action="store_true", help="Also build the static and dynamic library fixtures.")
@@ -319,6 +326,8 @@ def main():
     runtime.add_argument("--run", action="store_true", help="Run the matching macOS binaries.")
     runtime.add_argument("--simulator", metavar="UDID", help="Use the single already booted simulator.")
     args = parser.parse_args()
+    if args.xcode and args.pthread_tls:
+        parser.error("--pthread-tls uses the Ninja generator")
     if args.run and not args.rid.startswith("osx-"):
         parser.error("--run requires a macOS RID")
     if args.simulator:

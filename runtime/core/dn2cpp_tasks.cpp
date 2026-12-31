@@ -6732,8 +6732,8 @@ void dn2cpp_thread_materialize_main()
 #if defined(__APPLE__) || (defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS))
     (void)dn2cpp_process_concurrency();
 #endif
-    // Called once from dn2cpp_runtime_init, on the main thread by construction
-    // (every backend's entry runs init before anything else), claiming id 1.
+    // Called once from dn2cpp_runtime_init. In a library the first managed
+    // thread need not be the host process's main thread.
     if (g_current_thread() == nullptr)
         dn2cpp_thread_materialize_current(1, false);
 }

@@ -11,6 +11,7 @@ extern "C" int32_t VisitCount();
 extern "C" char16_t Echo(uint8_t, int8_t, uint16_t, int16_t, uint8_t, char16_t);
 #ifdef WIND_EXPECT_PLATFORM
 extern "C" int32_t VerifyPlatform();
+extern "C" int32_t VerifyThread();
 #endif
 #endif
 
@@ -28,7 +29,8 @@ int main(int argc, char** argv)
     if (!Visit || !VisitCount || !Echo) return 4;
 #ifdef WIND_EXPECT_PLATFORM
     auto VerifyPlatform = reinterpret_cast<int32_t(*)()>(dlsym(handle, "VerifyPlatform"));
-    if (!VerifyPlatform) return 9;
+    auto VerifyThread = reinterpret_cast<int32_t(*)()>(dlsym(handle, "VerifyThread"));
+    if (!VerifyPlatform || !VerifyThread) return 9;
 #endif
 #else
     (void)argc;
@@ -46,6 +48,16 @@ int main(int argc, char** argv)
         Echo(240, -9, 51000, -1800, 0, u'雪') != 0) return 7;
 #ifdef WIND_EXPECT_PLATFORM
     if (VerifyPlatform() != WIND_EXPECT_PLATFORM) return 10;
+    if (VerifyThread() != 1) return 11;
+    // Repeat after join so an OS thread ID reused by the next native caller
+    // cannot inherit either slot from its predecessor.
+    for (int i = 0; i < 4; ++i) {
+        bool clean = false;
+        std::thread worker([&] { clean = VerifyThread() == 1 && VerifyThread() == 2; });
+        worker.join();
+        if (!clean) return 12;
+    }
+    if (VerifyThread() != 2) return 13;
 #endif
 #ifdef WIND_DYNAMIC
     if (dlclose(handle)) return 8;

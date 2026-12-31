@@ -1,4 +1,7 @@
 #include <TargetConditionals.h>
+#include <errno.h>
+
+void AppleSetError(int code) { errno = code; }
 
 #ifdef WIND_ARCHIVE_UPDATED
 int AppleArchiveUpdated(void) { return 1; }
