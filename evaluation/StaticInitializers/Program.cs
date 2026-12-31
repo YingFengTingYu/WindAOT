@@ -79,6 +79,32 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class Callbacks
+{
+    public static readonly Func<int, int> Static = new Func<int, int>(Twice);
+    public static readonly Func<int> Bound = CallbackTarget.Instance.Read;
+    public static readonly Func<int> Again = CallbackTarget.Instance.Read;
+    public static readonly Func<int> Lambda = () => 73;
+    public static int Twice(int value) => value * 2;
+}
+
+sealed class CallbackTarget
+{
+    public static readonly CallbackTarget Instance = new CallbackTarget();
+    public int Calls;
+    public int Read() => ++Calls;
+}
+
+static class VirtualCallback
+{
+    public class Receiver
+    {
+        public virtual int Read() => 7;
+    }
+    public static readonly Receiver Instance = new Receiver();
+    public static readonly Func<int> Call = Instance.Read;
+}
+
 static class DerivedValues
 {
     public static readonly int Count = Middle.Count + 1;
@@ -372,6 +398,19 @@ static class Program
         if (LateRead.Value != 16) return 29;
         if (HasConstructor(typeof(DirectComparison)) != lazy || !DirectComparison.Same
             || DirectComparison.Count != 11 || !ReferenceEquals(DirectComparison.Gate, Source.Gate)) return 30;
+        if (HasConstructor(typeof(Callbacks)) != lazy || CallbackTarget.Instance.Calls != 0) return 31;
+        var direct = new Func<int, int>(Callbacks.Twice);
+        if (Callbacks.Static.Target != null || !Callbacks.Static.Equals(direct)
+            || Callbacks.Static.Method != direct.Method || Callbacks.Static.Method.Name != nameof(Callbacks.Twice)
+            || Callbacks.Static(5) != 10) return 32;
+        var bound = new Func<int>(CallbackTarget.Instance.Read);
+        if (!ReferenceEquals(Callbacks.Bound.Target, CallbackTarget.Instance)
+            || !Callbacks.Bound.Equals(bound) || !Callbacks.Bound.Equals(Callbacks.Again)
+            || ReferenceEquals(Callbacks.Bound, Callbacks.Again) || Callbacks.Bound.Method != bound.Method
+            || Callbacks.Bound.Method.Name != nameof(CallbackTarget.Read)) return 33;
+        if (Callbacks.Bound() != 1 || bound() != 2 || Callbacks.Again() != 3 || Callbacks.Lambda() != 73)
+            return 34;
+        if (!HasConstructor(typeof(VirtualCallback)) || VirtualCallback.Call() != 7) return 35;
         return 100;
     }
 }

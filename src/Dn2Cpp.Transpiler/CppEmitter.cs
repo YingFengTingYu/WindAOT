@@ -10542,6 +10542,51 @@ internal sealed partial class CppEmitter
         }
     }
 
+    private static void EmitInstanceAllocation(StringBuilder sb, InitialInstance? value)
+    {
+        string type = value?.Type.CppStructName ?? "Dn2CppObject";
+        string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
+        sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
+        sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
+        if (value is not null)
+            EmitNumericFields(sb, "        obj->", value.Fields);
+    }
+
+    private void EmitInitialDelegate(StringBuilder sb, string target, InitialDelegate binding)
+    {
+        var method = binding.Method;
+        string entry = method.Emittable.CppName;
+        if (method.IsStatic)
+        {
+            var adapter = new DelegateAdapter(method.Emittable, Closed: false);
+            if (!_c.DelegateAdapters.Contains(adapter))
+                _c.DelegateAdapters.Add(adapter);
+            entry = adapter.CppName;
+        }
+        var identity = _c.NoteDelegateIdentity(method, isVirtual: false);
+        string type = binding.Type.CppStructName;
+        sb.AppendLine("    {");
+        sb.AppendLine($"        auto* dg = ({type}*)dn2cpp_alloc(sizeof({type}));");
+        sb.AppendLine($"        ((Dn2CppObject*)dg)->type = &{binding.Type.CppTypeInfoName};");
+        if (binding.Target is not { } receiver)
+            sb.AppendLine("        dg->f_target = nullptr;");
+        else if (_initialObjectOwners!.TryGetValue(receiver, out var existing))
+            sb.AppendLine($"        dg->f_target = (Dn2CppObject*){existing};");
+        else
+        {
+            // An independent static owning this instance can come later in
+            // declaration order. Keep exactly one shared target either way.
+            EmitInstanceAllocation(sb, receiver);
+            sb.AppendLine("        dg->f_target = (Dn2CppObject*)obj;");
+            _initialObjectOwners.Add(receiver, $"(({receiver.Type.CppStructName}*){target}->f_target)");
+        }
+        sb.AppendLine($"        dg->f_method = (void*)&{entry};");
+        sb.AppendLine($"        dg->f_identity = &{identity};");
+        sb.AppendLine("        dn2cpp_gc_write_barrier((void*)dg);");
+        sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, dg);");
+        sb.AppendLine("    }");
+    }
+
     private void EmitInitialObject(FieldInfo field, InitialObject instance)
     {
         var sb = _staticFixups ??= new();
@@ -10552,16 +10597,15 @@ internal sealed partial class CppEmitter
             return;
         }
         _initialObjectOwners.Add(instance, target);
+        if (instance is InitialDelegate binding)
+        {
+            EmitInitialDelegate(sb, target, binding);
+            return;
+        }
         if (instance is not InitialArray array)
         {
             sb.AppendLine("    {");
-            var value = instance as InitialInstance;
-            string type = value?.Type.CppStructName ?? "Dn2CppObject";
-            string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
-            sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
-            sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
-            if (value is not null)
-                EmitNumericFields(sb, "        obj->", value.Fields);
+            EmitInstanceAllocation(sb, instance as InitialInstance);
             sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
             sb.AppendLine("    }");
             return;

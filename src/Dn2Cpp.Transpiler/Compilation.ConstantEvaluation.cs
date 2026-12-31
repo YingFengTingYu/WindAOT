@@ -375,6 +375,10 @@ internal sealed partial class Compilation
                     case ILOpCode.Newobj when initializer is not null:
                         Push(NewObject(method, insn, stack, ref top, depth));
                         break;
+                    case ILOpCode.Ldftn when initializer is not null && receiver is null
+                        && pc < code.Count && code[pc].OpCode == ILOpCode.Newobj:
+                        Push(NewDelegate(method, insn, code[pc++], Pop()));
+                        break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
                         InitializeArray(method, insn, code[pc++], Pop());
                         break;
