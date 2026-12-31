@@ -14,6 +14,9 @@ public sealed class DietRequest
     public string Input { get; set; } = "";
     public string Output { get; set; } = "ildiet-output";
     public string? TokenMap { get; set; }
+    /// <summary>Return original MethodDef tokens for retained bodies to the in-process compiler.</summary>
+    public bool MapMethodBodies { get; set; }
+    public bool RootNamedMethods { get; set; }
     public bool ShowOutputPath { get; set; } = true;
     public bool CopyAll { get; set; }
     public StrippingLevel StrippingLevel { get; set; } = StrippingLevel.High;
@@ -125,6 +128,8 @@ public sealed class DietRequest
             Input = Input,
             Output = IsDirectCommandLine ? Output : Required("ildiet", "output", Output),
             TokenMap = TokenMap is null ? null : Path.GetFullPath(TokenMap),
+            MapMethodBodies = MapMethodBodies,
+            RootNamedMethods = RootNamedMethods,
             ShowOutputPath = ShowOutputPath,
             CopyAll = CopyAll,
             StrippingLevel = StrippingLevel,
@@ -178,6 +183,7 @@ public sealed class DietRequest
         var root = new LinkNode { Name = "ildiet" };
         root.Attributes.Add("copyAll", CopyAll ? "true" : "false");
         root.Attributes.Add("strippingLevel", StrippingLevel.OptionName());
+        if (RootNamedMethods) root.Attributes.Add("rootNamedMethods", "true");
         if (FrameworkAssets is { } assets) root.Attributes.Add("frameworkAssets", assets);
         if (VerifiedFramework != null) root.Attributes.Add("targetPack", VerifiedFramework.Identity);
         if (_targetSpelling is { } target) root.Attributes.Add("targetOS", target);
@@ -227,7 +233,8 @@ public sealed class DietRequest
     {
         var root = Dn2Cpp.LinkXml.Parse(path);
         Check(root, "ildiet", "version", "input", "output", "copyAll", "workBudget", "strippingLevel",
-            "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly", "typeMapEntryAssembly");
+            "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly", "typeMapEntryAssembly",
+            "rootNamedMethods");
         if (Required(root, "version") != "2")
             throw new NotSupportedException("unsupported ILDiet request version");
         bool? Flag(string name) => root.Attr(name) switch
@@ -251,6 +258,7 @@ public sealed class DietRequest
             InvariantGlobalization = invariant,
             PredefinedCulturesOnly = Flag("predefinedCulturesOnly"),
             CopyAll = Flag("copyAll") ?? false,
+            RootNamedMethods = Flag("rootNamedMethods") ?? false,
         };
         request.ValidateFrameworkAssets();
         foreach (var child in root.Children)

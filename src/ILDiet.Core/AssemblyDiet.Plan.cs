@@ -258,7 +258,7 @@ internal sealed partial class AssemblyDiet
             else if (method.Decision == MethodDecision.Stub && method.Method.HasBody)
             {
                 StubBody(method.Method);
-                if (_request.TokenMap is not null)
+                if (_request.TokenMap is not null || _request.MapMethodBodies)
                     (_mappedStubs ??= new(ReferenceEqualityComparer.Instance)).Add(method.Method);
             }
         }

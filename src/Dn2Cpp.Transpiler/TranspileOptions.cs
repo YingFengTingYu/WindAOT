@@ -128,6 +128,9 @@ public sealed record TranspileOptions
     /// <summary>Explicit runtime directives, including closed generic reflection roots.</summary>
     public IReadOnlyList<RuntimeDirectiveFile> RuntimeDirectives { get; init; } = Array.Empty<RuntimeDirectiveFile>();
 
+    /// <summary>Optional explicit method layout for Windows COFF output.</summary>
+    public MethodOrderFile? MethodOrder { get; init; }
+
     /// <summary>A closed load set must never resolve references beside its rewritten DLLs.</summary>
     internal AssemblyLoadSet? ResolvedLoadSet { get; init; }
 
@@ -176,6 +179,9 @@ public sealed record TranspileOptions
     /// every compiled body's prologue for exact throw traces
     /// (<see cref="Compilation.ShadowStackEnabled"/>).</summary>
     public bool ShadowStack { get; init; }
+
+    /// <summary>Include portable PDB source locations in managed stack traces.</summary>
+    public bool StackTraceLineNumbers { get; init; }
 
     /// <summary>Emit liveness markers needed for Emscripten's Boehm collector.
     /// The general-purpose emitter keeps them for portable exports.</summary>

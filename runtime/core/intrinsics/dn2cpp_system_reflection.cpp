@@ -11,7 +11,6 @@
 #include "platform/dn2cpp_pal.h"
 
 #include <algorithm>
-#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -67,6 +66,25 @@ int32_t dn2cpp_type_is_type_definition(const Dn2CppTypeInfo* ti)
     return dn2cpp_signature_kind(ti) == 0
         && (ti->flags & (DN2CPP_TF_ARRAY | DN2CPP_TF_GENERICPARAM)) == 0
         && !dn2cpp_type_is_constructed_generic(ti) ? 1 : 0;
+}
+
+// The runtime also uses Dn2CppTypeInfo to describe metadata-only identities.
+// Only the public TypeHandle getter requires a usable runtime handle.
+const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type)
+{
+    const auto* ti = dn2cpp_type_require(type);
+    const auto* element = ti;
+    while (element->elementType != nullptr
+        && ((element->flags & DN2CPP_TF_ARRAY) != 0 || dn2cpp_signature_kind(element) == 1))
+        element = element->elementType;
+    if ((element->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0)
+    {
+        std::string message("No runtime type handle is available for '");
+        dn2cpp_append_type_tostring(ti, message);
+        message += "'.";
+        dn2cpp_throw_of_msg(&dn2cpp_not_supported_exception_type, message.c_str());
+    }
+    return ti;
 }
 
 int32_t dn2cpp_type_contains_generic_parameters(const Dn2CppTypeInfo* ti)
@@ -1083,6 +1101,10 @@ Dn2CppObject* dn2cpp_get_uninitialized_object(Dn2CppType* t)
     dn2cpp_require_allocation_supported(ti);
     if (dn2cpp_unallocated(ti))
         dn2cpp_throw_unallocated(ti, dn2cpp_utf8_of(dn2cpp_type_tostring(ti)), "GetUninitializedObject");
+    // A boxed Nullable<T> has T's layout and virtual dispatch. Unlike boxing
+    // default(Nullable<T>), this API always returns a newly allocated object.
+    if (const auto* underlying = dn2cpp_nullable_underlying_ti(ti))
+        return dn2cpp_get_uninitialized_object(dn2cpp_get_type_from_handle(underlying));
     // Uninitialized allocation runs each precise initializer on the base chain,
     // derived type first. A beforefieldinit level waits for static field access.
     for (const Dn2CppTypeInfo* level = ti; level != nullptr; level = level->base)
@@ -7216,10 +7238,27 @@ static Dn2CppObject* dn2cpp_invoke_answer(Dn2CppMetadataHandle<Dn2CppMethodInfo>
     }
 }
 
+// Each length after the first initializes one more level of a jagged vector.
+// Allocate children separately, and only when the parent has elements.
+static Dn2CppObject* dn2cpp_construct_jagged(const Dn2CppTypeInfo* type, Dn2CppObject** args, int32_t count)
+{
+    Dn2CppObject* result = dn2cpp_array_construct_ranked(type, args, false);
+    if (count > 1)
+    {
+        auto* array = reinterpret_cast<Dn2CppArrayRef*>(result);
+        for (int32_t i = 0; i < array->length; ++i)
+            dn2cpp_stelem_ref_unchecked(array, i, dn2cpp_construct_jagged(type->elementType, args + 1, count - 1));
+    }
+    return result;
+}
+
 static Dn2CppObject* dn2cpp_ranked_array_ctor_invoker(void* arity, Dn2CppObject*, Dn2CppObject** args,
     const Dn2CppTypeInfo* declaring)
 {
-    return dn2cpp_array_construct_ranked(declaring, args, *static_cast<int32_t*>(arity) != declaring->arrayRank);
+    const int32_t count = *static_cast<int32_t*>(arity);
+    if (dn2cpp_is_sz_array(declaring))
+        return dn2cpp_construct_jagged(declaring, args, count);
+    return dn2cpp_array_construct_ranked(declaring, args, count != declaring->arrayRank);
 }
 
 static bool dn2cpp_is_ranked_array_ctor(void* invoker)
@@ -8006,6 +8045,8 @@ Dn2CppObject* dn2cpp_delegate_create(Dn2CppType* dt, Dn2CppObject* target,
             // have the same layout. Use the normal closed binding signature.
             Dn2CppParamInfo receiver{};
             receiver.passKind = DN2CPP_PASS_BYREF;
+            if ((declTi->flags & DN2CPP_TF_BYREFLIKE) != 0)
+                receiver.passKind |= DN2CPP_PASS_BYREFLIKE;
             receiver.paramType = receiver.passType = declTi;
             if (!dn2cpp_dgbind_parameter(*inv->parameters[0], receiver, false, unknown, dti, declTi))
                 return fail();
@@ -10090,7 +10131,7 @@ Dn2CppObject* dn2cpp_delegate_get_method(Dn2CppObject* d)
 static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti)
 {
     auto reflection = ti->reflection();
-    if (!dn2cpp_is_md_array(ti) || ti->elementType == nullptr || ti->arrayRank < 1 || ti->arrayRank > 32
+    if ((ti->flags & DN2CPP_TF_ARRAY) == 0 || ti->elementType == nullptr || ti->arrayRank < 1 || ti->arrayRank > 32
         || reflection.ctorCount != 0 || dn2cpp_type_contains_generic_parameters(ti))
         return reflection;
     struct Signature
@@ -10117,7 +10158,7 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
         }
     };
     using Signatures = std::unordered_map<int32_t, Signature>;
-    using Constructors = std::array<Dn2CppMethodDelta, 2>;
+    using Constructors = std::vector<Dn2CppMethodDelta>;
     using Arrays = std::unordered_map<const Dn2CppTypeInfo*, Constructors>;
     static auto& signatures = dn2cpp_never_destroyed<Signatures>();
     static auto& arrays = dn2cpp_never_destroyed<Arrays>();
@@ -10126,8 +10167,17 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
     auto found = arrays.find(ti);
     if (found == arrays.end())
     {
-        Constructors ctors{};
-        for (int32_t i = 0; i < 2; i++)
+        // A rectangular array takes lengths or (bound, length) pairs. A vector
+        // takes one length for each requested prefix of consecutive SZ levels.
+        int32_t count = 2;
+        if (dn2cpp_is_sz_array(ti))
+        {
+            count = 1;
+            for (auto* element = ti->elementType; dn2cpp_is_sz_array(element); element = element->elementType)
+                ++count;
+        }
+        Constructors ctors(count);
+        for (int32_t i = 0; i < count; i++)
         {
             int32_t arity = (i + 1) * ti->arrayRank;
             auto signature = signatures.find(arity);
@@ -10137,10 +10187,10 @@ static Dn2CppTypeReflection dn2cpp_constructor_metadata(const Dn2CppTypeInfo* ti
             ctors[i].original = &signature->second.row;
             ctors[i].declaringType = ti;
         }
-        found = arrays.emplace(ti, ctors).first;
+        found = arrays.emplace(ti, std::move(ctors)).first;
     }
     reflection.ctors = Dn2CppMetadataTable<Dn2CppMethodInfo>::from_raw(found->second.data());
-    reflection.ctorCount = 2;
+    reflection.ctorCount = static_cast<int32_t>(found->second.size());
     return reflection;
 }
 
@@ -10173,6 +10223,9 @@ static Dn2CppObject* dn2cpp_ctor_invoke_argv(Dn2CppMetadataHandle<Dn2CppMethodIn
     if (plan.invoker == nullptr || plan.fnPtr == nullptr)
         dn2cpp_throw_invoke_unavailable(mi, plan.declaringType);
     const Dn2CppTypeInfo* ti = plan.declaringType;
+    // A String constructor allocates its variable-sized result itself.
+    if (ti == &dn2cpp_string_type)
+        return dn2cpp_invoke_target(plan.invoker, plan.fnPtr, nullptr, arguments.values, ti, wrapExceptions);
     if (dn2cpp_unallocated(ti))
     {
         const Dn2CppMethodInfo row = *mi;
@@ -15041,7 +15094,7 @@ static Dn2CppObject* dn2cpp_binder_adapt_arg(Dn2CppObject* a, const Dn2CppTypeIn
     dn2cpp_throw(e);
 }
 
-static bool dn2cpp_constructor_arity(const Dn2CppMethodInfo& row, Dn2CppArrayRef* args,
+static bool dn2cpp_binder_arity(const Dn2CppMethodInfo& row, Dn2CppArrayRef* args,
                                     int32_t argc, int32_t flags)
 {
     if (argc == row.paramCount)
@@ -15071,7 +15124,7 @@ static bool dn2cpp_binder_has_default(const Dn2CppParamInfo& parameter)
 
 // An expanded candidate binds the trailing arguments to the array's element
 // type. An already assignable array remains a single ordinary argument.
-static bool dn2cpp_constructor_binds(const Dn2CppMethodInfo& row, Dn2CppArrayRef* args,
+static bool dn2cpp_binder_binds(const Dn2CppMethodInfo& row, Dn2CppArrayRef* args,
                                      int32_t argc, int32_t flags, const Dn2CppTypeInfo*& element)
 {
     if (row.paramCount == 0)
@@ -15121,7 +15174,7 @@ static bool dn2cpp_constructor_binds(const Dn2CppMethodInfo& row, Dn2CppArrayRef
 
 // DefaultBinder replaces the argument vector for default insertion or params
 // expansion, so by-ref writes in those calls stay in the replacement vector.
-static Dn2CppArrayRef* dn2cpp_constructor_arguments(const Dn2CppMethodInfo& row,
+static Dn2CppArrayRef* dn2cpp_binder_arguments(const Dn2CppMethodInfo& row,
     Dn2CppArrayRef* args, int32_t argc, const Dn2CppTypeInfo* element)
 {
     if (element == nullptr && argc == row.paramCount)
@@ -15275,7 +15328,7 @@ Dn2CppObject* dn2cpp_activator_create_instance_args(Dn2CppType* t, Dn2CppArrayRe
         const auto view = ci.operator->();
         const auto& row = *view.operator->();
         if ((row.ilAttrs & DN2CPP_MA_RTSPECIALNAME) == 0 || !dn2cpp_member_matches(row.attrs, bindingFlags, false)
-            || !dn2cpp_constructor_arity(row, args, argc, bindingFlags))
+            || !dn2cpp_binder_arity(row, args, argc, bindingFlags))
             continue;
         arityMatched = true;
         if (argc == 0 && row.paramCount == 0)
@@ -15284,7 +15337,7 @@ Dn2CppObject* dn2cpp_activator_create_instance_args(Dn2CppType* t, Dn2CppArrayRe
             continue;
         }
         const Dn2CppTypeInfo* element = nullptr;
-        if (dn2cpp_constructor_binds(row, args, argc, bindingFlags, element))
+        if (dn2cpp_binder_binds(row, args, argc, bindingFlags, element))
         {
             cands.push_back(ci);
             expansions.push_back(element);
@@ -15310,7 +15363,7 @@ Dn2CppObject* dn2cpp_activator_create_instance_args(Dn2CppType* t, Dn2CppArrayRe
         dn2cpp_throw_member_access(("Cannot create an instance of " + name
             + " because it is an abstract class.").c_str());
     }
-    auto* bound = dn2cpp_constructor_arguments(row, args, argc, expansions[selected]);
+    auto* bound = dn2cpp_binder_arguments(row, args, argc, expansions[selected]);
     return dn2cpp_ctor_invoke_argv(best, bound->data, row.paramCount, wrapExceptions);
 }
 
@@ -15348,52 +15401,16 @@ static bool dn2cpp_invoke_member_is_dispid0(Dn2CppString* name)
         && std::memcmp(name->chars, dispid, sizeof(char16_t) * static_cast<size_t>(length)) == 0;
 }
 
-// FilterApplyMethodBase's arity rule without ParamArray metadata: the argument
-// count is the parameter count, or OptionalParamBinding leaves out trailing
-// parameters from an optional one on.
-static bool dn2cpp_invoke_member_arity(Dn2CppMetadataHandle<Dn2CppMethodInfo> m, int32_t argc,
-    bool optional)
-{
-    if (m->paramCount == argc)
-        return true;
-    return optional && argc < m->paramCount && (m->parameters[argc]->ilAttrs & 0x10) != 0;
-}
-
-// DefaultBinder.BindToMethod's per-candidate test: every left-out parameter has a
-// default value, and each argument binds to its parameter; under
-// OptionalParamBinding a Type.Missing argument binds to any parameter.
-static bool dn2cpp_invoke_member_binds(Dn2CppMetadataHandle<Dn2CppMethodInfo> m,
-    Dn2CppArrayRef* args, int32_t argc, bool optional)
-{
-    for (int32_t j = argc; j < m->paramCount; j++)
-    {
-        const Dn2CppParamInfo& p = *m->parameters[j];
-        if ((p.ilAttrs & 0x1010) == 0 && p.defaultValue == nullptr)
-            return false;
-    }
-    for (int32_t j = 0; j < argc; j++)
-    {
-        Dn2CppObject* a = args->data[j];
-        if (optional && dn2cpp_invoke_is_missing(a))
-            continue;
-        if (!dn2cpp_binder_param_matches(a, *m->parameters[j]))
-            return false;
-    }
-    return true;
-}
-
 // Type.InvokeMember in RuntimeType.InvokeMember's order. Fields bind to the most
 // derived declaration; methods and property accessors filter by arity and bind by
 // the activation binder's rules. A custom Type receiver, a custom Binder, named
-// parameters and indexing an array field are AOT PlatformNotSupportedExceptions;
-// without ParamArray metadata a `params` method binds only to an argument list
-// that matches its parameters.
+// parameters and indexing an array field are AOT PlatformNotSupportedExceptions.
 Dn2CppObject* dn2cpp_type_invoke_member(Dn2CppType* t, Dn2CppString* name, int32_t flags,
     Dn2CppObject* binder, Dn2CppObject* target, Dn2CppArrayRef* args, Dn2CppArrayRef* named)
 {
     constexpr int32_t invokeMethod = 0x100, createInstance = 0x200, getField = 0x400,
         setField = 0x800, getProperty = 0x1000, setProperty = 0x2000, putDisp = 0xC000,
-        optionalParamBinding = 0x40000, nonFieldAccess = 0x00FFF300;
+        nonFieldAccess = 0x00FFF300;
     if (t == nullptr)
         dn2cpp_throw_null_reference();
     // A Type subclass carries no native Type payload to read.
@@ -15488,7 +15505,6 @@ Dn2CppObject* dn2cpp_type_invoke_member(Dn2CppType* t, Dn2CppString* name, int32
         dn2cpp_throw_argument_sr(&dn2cpp_argument_exception_type, DN2CPP_SR_PROPERTY_SET_GET, "bindingFlags", nullptr, 0);
     if (isSetProperty && (flags & invokeMethod) != 0)
         dn2cpp_throw_argument_sr(&dn2cpp_argument_exception_type, DN2CPP_SR_PROPERTY_SET_INVOKE, "bindingFlags", nullptr, 0);
-    const bool optional = (flags & optionalParamBinding) != 0;
     Dn2CppMethodCandidates finalists;
     if ((flags & invokeMethod) != 0)
     {
@@ -15501,7 +15517,7 @@ Dn2CppObject* dn2cpp_type_invoke_member(Dn2CppType* t, Dn2CppString* name, int32
         for (int32_t i = 0; i < n; i++)
         {
             const auto m = reinterpret_cast<Dn2CppMethodRef*>(methods->data[i])->method;
-            if ((m->attrs & DN2CPP_MTHA_GENERIC) == 0 && dn2cpp_invoke_member_arity(m, argc, optional))
+            if ((m->attrs & DN2CPP_MTHA_GENERIC) == 0 && dn2cpp_binder_arity(*m, args, argc, flags))
                 finalists.push_back(m);
         }
     }
@@ -15520,27 +15536,26 @@ Dn2CppObject* dn2cpp_type_invoke_member(Dn2CppType* t, Dn2CppString* name, int32
                 continue;
             const auto m = accessor->method;
             const bool inherited = dn2cpp_invoke_declaring(m->declaringType, ti) != ti;
-            if (dn2cpp_member_matches(m->attrs, flags, inherited) && dn2cpp_invoke_member_arity(m, argc, optional))
+            if (dn2cpp_member_matches(m->attrs, flags, inherited) && dn2cpp_binder_arity(*m, args, argc, flags))
                 finalists.push_back(m);
         }
     }
     Dn2CppMethodCandidates cands;
+    Dn2CppWalkList<const Dn2CppTypeInfo*, 16> expansions;
     for (int32_t i = 0; i < finalists.size(); i++)
-        if (dn2cpp_invoke_member_binds(finalists[i], args, argc, optional))
+    {
+        const Dn2CppTypeInfo* element = nullptr;
+        if (dn2cpp_binder_binds(*finalists[i], args, argc, flags, element))
+        {
             cands.push_back(finalists[i]);
+            expansions.push_back(element);
+        }
+    }
     if (cands.size() == 0)
         dn2cpp_throw_missing_member(&dn2cpp_missing_method_exception_type, DN2CPP_SR_MISSING_METHOD_NAME, ti, name);
-    const auto best = cands[dn2cpp_binder_most_specific(cands.data(), cands.size(), args, argc, ti)];
+    const int32_t selected = dn2cpp_binder_most_specific(cands.data(), cands.size(), args, argc, ti, expansions.data());
+    const auto best = cands[selected];
     Dn2CppMethodRef* method = dn2cpp_make_methodref(best, ti);
-    Dn2CppArrayRef* bound = args;
-    if (best->paramCount > argc)
-    {
-        // A left-out parameter takes its default, as Invoke substitutes for Type.Missing.
-        Dn2CppObject* missing = g_missing_value_factory != nullptr ? g_missing_value_factory() : nullptr;
-        bound = dn2cpp_newarr_ref(best->paramCount);
-        for (int32_t j = 0; j < best->paramCount; j++)
-            dn2cpp_gc_store_ref(&bound->data[j], j < argc ? args->data[j]
-                : dn2cpp_invoke_default(*best->parameters[j], missing, j, best->paramCount, nullptr));
-    }
+    Dn2CppArrayRef* bound = dn2cpp_binder_arguments(*best, args, argc, expansions[selected]);
     return dn2cpp_methodref_invoke(method, target, bound, (flags & DN2CPP_BF_DO_NOT_WRAP_EXCEPTIONS) == 0);
 }

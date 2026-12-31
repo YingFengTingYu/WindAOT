@@ -441,6 +441,19 @@ internal sealed partial class MethodCompiler
             EmitCachedReflectionInvoker(callee);
             return;
         }
+        if (CoreIntrinsics.IsAssemblyLoadByName(callee))
+        {
+            // NativeAOT's AssemblyLoadContext.LoadFromAssemblyName delegates to
+            // Assembly.Load(AssemblyName), with the same linked assembly registry.
+            var assemblyName = Pop();
+            var context = Pop();
+            if (CallIsVirtual)
+                Emit($"(void)dn2cpp_null_check({Cast(context, "Dn2CppObject*")});");
+            PushEntry(assemblyName);
+            if (!TryEmitReflectionIntrinsic("System.Reflection.Assembly", "Load", callee.Signature))
+                throw new NotSupportedException("Assembly.Load(AssemblyName) requires the CoreLib assembly name helpers.");
+            return;
+        }
         if (CoreIntrinsics.IsLoadedAssemblyQuery(callee))
         {
             // Each query owns its typed snapshot. Elements share identity with
@@ -1041,6 +1054,20 @@ internal sealed partial class MethodCompiler
         if (CoreIntrinsics.IsAppContextDirectoryPrimitive(callee))
         {
             Push(StackKind.Ref, "Dn2CppString*", "dn2cpp_app_base_directory()");
+            return;
+        }
+
+        if (CoreIntrinsics.IsFirstChanceExceptionImport(callee))
+        {
+            // NativeAOT's class library callback calls this overload with
+            // a null sender. The real AppContext event handles removal too.
+            var callback = Comp.ReachIntrinsicStaticMethod(callee.Module, "System", "AppContext",
+                "OnFirstChanceException", m => m.Signature.ReturnType.IsVoid
+                    && m.Signature.ParameterTypes is [{ Class.FullName: "System.Exception" }, { IsObject: true }]);
+            var import = callee.PInvoke!;
+            _c.NoteBoundary(Method, "intrinsic", import.ModuleName, import.RawEntryPoint);
+            string exception = CppTypes.Of(callback.Signature.ParameterTypes[0]);
+            Emit($"dn2cpp_set_first_chance_exception_handler([](Dn2CppObject* e) {{ {callback.Emittable.CppName}(({exception})e, nullptr); }});");
             return;
         }
 
@@ -2715,6 +2742,8 @@ internal sealed partial class MethodCompiler
         if (t is { Kind: TypeKind.Class, Class: { GenericArity: 0 } mc }
             && _c.TopLevelMarshalSizeText(mc) is { } size)
         {
+            if (_c.IsUserModule(mc.Module))
+                NoteAsAnyCandidate(mc);
             Push(StackKind.I4, "int32_t", size.Int32Expr);
             return;
         }

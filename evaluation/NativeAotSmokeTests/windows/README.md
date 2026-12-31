@@ -33,6 +33,13 @@ Each case stores evaluated MSBuild settings, source and IL hashes, logs, exit co
 
 Only the original native executable returning 100 can pass a full project. A configuration contrast stays separate. `--export-only` checks just export, `--controls-only` checks the SDK NativeAOT control when requested or otherwise CoreCLR. These modes never report a WindAOT runtime pass. A nonzero suite exit leaves the individual results available.
 
+For the latest Windows work see the focused reports on
+[dynamic generics](dynamic-generics.md), [method dispatch and ordering](dispatch.md),
+[reflection metadata](metadata.md), [preinitialization](preinit.md),
+[native marshalling](pinvoke.md), [threading](threading.md),
+[startup hooks](startup-hook.md), [native hosts](custom-main.md) and
+[Windows resources](win32resources.md).
+
 ## Frozen first run
 
 See the [Windows repair log](progress.md) for subsequent focused checks and original-project reruns.

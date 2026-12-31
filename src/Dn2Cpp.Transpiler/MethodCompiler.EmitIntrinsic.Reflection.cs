@@ -357,8 +357,10 @@ internal sealed partial class MethodCompiler
             case ("System.Type", "get_TypeHandle"):
             {
                 var a = Pop();
+                string accessor = Comp.ReflectionMembers == ReflectionMemberPolicy.Default
+                    ? "dn2cpp_type_require" : "dn2cpp_type_handle";
                 Push(StackKind.Ptr, "const Dn2CppTypeInfo*",
-                    $"dn2cpp_type_require({Cast(a, "Dn2CppType*")})", a.TypeToken);
+                    $"{accessor}({Cast(a, "Dn2CppType*")})", a.TypeToken);
                 return true;
             }
             // Mono's Type.GetUnderlyingNativeHandle returns _impl.Value. A
@@ -2024,17 +2026,25 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.Ref, "Dn2CppType*", $"dn2cpp_type_get_generic_type_definition({Cast(a, "Dn2CppType*")})");
                 return true;
             }
-            // GenericTypeArguments is GetGenericArguments restricted to closed
-            // instantiations; open definitions are not modeled with type
-            // parameters, so both read the same closed-argument table.
+            // Only GetGenericArguments exposes formal parameters of a
+            // definition. GenericTypeArguments describes instantiations.
             case ("System.Type", "GetGenericArguments") when sig.ParameterTypes.Length == 0:
             case ("System.Type", "get_GenericTypeArguments"):
             {
-                var a = Pop();
-                // Through the member-array wrapper so the result carries the
-                // precise Type[] type-info — BCL callers foreach it as
-                // IEnumerable<Type>.
-                PushReflectionMemberArray($"dn2cpp_type_get_generic_arguments({Cast(a, "Dn2CppType*")})", sig.ReturnType);
+                string owner = NewTemp("Dn2CppType*");
+                Emit($"{owner} = {Cast(Pop(), "Dn2CppType*")};");
+                var elem = sig.ReturnType.Element!;
+                _c.NoteConstructedArrayElement(elem);
+                Comp.NoteArrayEnumerableElement(elem);
+                string ti = PreciseArrayTypeInfoExpr(elem);
+                string predicate = name == "GetGenericArguments"
+                    ? "dn2cpp_type_is_generic_type" : "dn2cpp_type_is_constructed_generic";
+                string array = NewTemp("Dn2CppArrayRef*");
+                Emit($"if ({predicate}(dn2cpp_type_require({owner}))) {{");
+                Emit($"    {array} = dn2cpp_type_get_generic_arguments({owner});");
+                Emit($"    ((Dn2CppObject*){array})->type = {ti};");
+                Emit($"}} else {array} = dn2cpp_array_empty_ref({ti});");
+                Push(StackKind.Ref, "Dn2CppArrayRef*", array);
                 _stack[^1] = _stack[^1] with { StaticType = sig.ReturnType };
                 return true;
             }

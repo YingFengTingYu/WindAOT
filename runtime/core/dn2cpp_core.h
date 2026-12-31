@@ -554,6 +554,8 @@ struct Dn2CppTypeReflection
 #define DN2CPP_TA_UNRETAINED_CCTOR 0x800000
 // A class layout ends at an unloaded base type.
 #define DN2CPP_TA_UNRESOLVED_BASE 0x1000000
+// A name, signature or enclosing type may be available without a MethodTable.
+#define DN2CPP_TA_METADATA_ONLY 0x2000000
 
 constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
 
@@ -1090,7 +1092,7 @@ struct Dn2CppExcTrace
     int32_t kind;     // 0 = entries, 1 = shadow names, 2 = GC-scanned serialized trace wrapper
     int32_t dropped;  // kind 1: innermost frames lost to shadow-stack capacity at capture
     int32_t count;
-    void* entries[1]; // count entries innermost first. Kind 1 appends count static diagnostic pointers.
+    void* entries[1]; // count entries innermost first. Kind 1 appends count static trace sites.
 };
 
 // A message-carrying managed exception object: the object header plus message,
@@ -2398,6 +2400,7 @@ Dn2CppType* dn2cpp_type_get_generic_type_definition(Dn2CppType* t);
 Dn2CppArrayRef* dn2cpp_type_get_generic_arguments(Dn2CppType* t);
 Dn2CppArrayRef* dn2cpp_type_get_generic_parameter_constraints(Dn2CppType* t);
 bool dn2cpp_type_metadata_only(const Dn2CppTypeInfo* ti);
+const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type);
 void dn2cpp_type_ensure_metadata_relations(const Dn2CppTypeInfo* ti);
 const Dn2CppTypeInfo* dn2cpp_type_reflection_base(const Dn2CppTypeInfo* ti);
 void dn2cpp_type_ensure_metadata_assignability(const Dn2CppTypeInfo* ti);
@@ -2807,6 +2810,7 @@ constexpr const char* DN2CPP_SR_TYPE_LOAD_EMPTY = "Arg_TypeLoadNullStr";
 constexpr const char* DN2CPP_SR_RESOLVE_TYPE = "TypeLoad_ResolveTypeFromAssembly";
 constexpr const char* DN2CPP_SR_RESOLVE_NESTED_TYPE = "TypeLoad_ResolveNestedType";
 constexpr const char* DN2CPP_SR_RESOLVE_ASSEMBLY = "FileNotFound_ResolveAssembly";
+constexpr const char* DN2CPP_SR_NOT_IMPLEMENTED = "Arg_NotImplementedException";
 constexpr const char* DN2CPP_SR_NOT_SUPPORTED = "Arg_NotSupportedException";
 constexpr const char* DN2CPP_SR_PLATFORM_NOT_SUPPORTED = "Arg_PlatformNotSupported";
 constexpr const char* DN2CPP_SR_FORMAT = "Arg_FormatException";
@@ -3985,6 +3989,7 @@ extern Dn2CppTypeInfo dn2cpp_arithmetic_exception_type;
 extern Dn2CppTypeInfo dn2cpp_out_of_memory_exception_type;
 extern Dn2CppTypeInfo dn2cpp_invalid_cast_exception_type;
 extern Dn2CppTypeInfo dn2cpp_type_load_exception_type;
+extern Dn2CppTypeInfo dn2cpp_not_implemented_exception_type;
 extern Dn2CppTypeInfo dn2cpp_not_supported_exception_type;
 extern Dn2CppTypeInfo dn2cpp_platform_not_supported_exception_type;
 extern Dn2CppTypeInfo dn2cpp_format_exception_type;
@@ -4113,7 +4118,7 @@ struct Dn2CppTaskEntryScope
     bool observed = false; // a blocking task wait relied on this entry
 };
 // Stop and join the background threads the runtime owns — the Task.Run pool
-// workers, the threads kept for Parallel loops, the deadline dispatcher and
+// workers and idle wait threads, the threads kept for Parallel loops, the deadline dispatcher and
 // (when it runs at all) the finalizer thread — so a host can safely dlclose
 // the library: dn2cpp_never_destroyed keeps the data those threads lock
 // alive, but nothing can save a thread executing code the unload unmaps.
@@ -4126,7 +4131,8 @@ struct Dn2CppTaskEntryScope
 // Idempotent, and after a clean quiesce a later submit or finalizable
 // allocation restarts the threads; a later Parallel loop joins its own. Threads
 // the managed program owns — running System.Threading.Thread bodies, undisposed
-// Timers — are its own to stop, as in .NET. extern "C": host-facing ABI,
+// Timers and active wait registrations — are its own to stop, as in .NET.
+// extern "C": host-facing ABI,
 // dlsym'd by dlopen hosts before they close the library.
 extern "C" DN2CPP_RT_EXPORT int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms);
 // The exit path of a generated executable's `main`, and the lowering of
@@ -4423,9 +4429,9 @@ void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* rece
 // close a cycle (a re-entrant call from the initializing thread itself, or
 // threads each blocked on another's init): it then returns at once and
 // observes the partially-initialized statics, like real .NET.
-// A throwing body does NOT mark the flag: the failure is recorded against the flag's
-// address as a TypeInitializationException; the initial caller and every later call
-// receive that same wrapper, with the original failure as InnerException.
+// A throwing body does NOT mark the flag. Named types cache a
+// TypeInitializationException. A native startup module passes a null type
+// name and caches the original exception thrown from its initializer.
 // A half-initialized type is never read as ready and the cctor is never retried.
 // `body` is null for a tree-shaken cctor (the guard then only latches the flag).
 void dn2cpp_cctor_run_once(std::atomic<int8_t>* flag, void (*body)(), const char* typeName);
@@ -5132,11 +5138,20 @@ struct Dn2CppTraceMethod
     const char* name;
     const char* declaring;
     const char* assembly;
+    bool hidden;
+};
+// An immutable site can be copied into an exception trace with a single
+// pointer. No stack locals or managed strings outlive the original frame.
+struct Dn2CppTraceSite
+{
+    const Dn2CppTraceMethod* diagnostic;
+    const char* file;
+    int32_t line;
 };
 struct Dn2CppShadowEntry
 {
     const char* text;
-    const Dn2CppTraceMethod* diagnostic;
+    const Dn2CppTraceSite* site;
 };
 struct Dn2CppShadowStack
 {
@@ -5167,15 +5182,20 @@ bool dn2cpp_shadow_stack_is_enabled();
 struct Dn2CppShadowFrame
 {
     Dn2CppShadowStack* s;
-    explicit Dn2CppShadowFrame(const char* name, const Dn2CppTraceMethod* diagnostic = nullptr)
+    explicit Dn2CppShadowFrame(const char* name, const Dn2CppTraceSite* site = nullptr)
     {
         Dn2CppShadowStack* st = dn2cpp_shadow_tls;
         if (st == nullptr)
             st = dn2cpp_shadow_stack_acquire();
         if (st->depth < st->cap)
-            st->frames[st->depth] = { name, diagnostic };
+            st->frames[st->depth] = { name, site };
         st->depth++;
         s = st;
+    }
+    void location(const Dn2CppTraceSite* site)
+    {
+        if (s->depth <= s->cap)
+            s->frames[s->depth - 1].site = site;
     }
     ~Dn2CppShadowFrame() { s->depth--; }
 };
@@ -5254,6 +5274,7 @@ struct Dn2CppStackName
     // dn2cpp_type_registry_handle order (type names only). Other entries are offsets
     // in the reflection name pool.
     // Bit 30 of typeOffset marks a distinct name folded into this entry.
+    // Bit 30 of methodOffset marks a frame hidden in formatted stack traces.
     uint32_t typeOffset;
     uint32_t methodOffset;
 };
@@ -5287,10 +5308,12 @@ Dn2CppObject* dn2cpp_exception_get_base(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_base_tostring(Dn2CppObject* ex);
 // Built-in exception formatting, including the other branches of an AggregateException.
 Dn2CppString* dn2cpp_exception_tostring(Dn2CppObject* ex);
-// The console main wrapper's last-resort diagnostic: "Unhandled managed
-// exception: <type>: <Message>" on stderr (Message via dn2cpp_exception_message,
-// so a never-stored message prints the .NET-style base fallback), followed by
-// the trace captured at throw when one resolves.
+using Dn2CppExceptionObserver = void (*)(Dn2CppObject*);
+void dn2cpp_set_first_chance_exception_handler(Dn2CppExceptionObserver observer);
+void dn2cpp_set_unhandled_exception_handler(Dn2CppExceptionObserver observer);
+void dn2cpp_notify_first_chance_exception(Dn2CppObject* ex);
+// Notify subscribers before the console main wrapper's last-resort
+// diagnostic on stderr and the trace captured at throw when one resolves.
 void dn2cpp_report_unhandled_exception(Dn2CppObject* ex);
 
 // ---- the host boundary: ONE definition of what a managed fault costs ----
@@ -5365,7 +5388,8 @@ Dn2CppObject* dn2cpp_aggregate_exception_flatten(Dn2CppObject* ex);
 struct Dn2CppStackFrame : Dn2CppObject
 {
     const Dn2CppTraceMethod* diagnostic;
-    Dn2CppString* fileName;   // null unless a (fileName, line[, column]) ctor supplied one
+    bool hidden;
+    Dn2CppString* fileName;   // null unless requested and mapped or supplied by the caller
     int32_t lineNumber;       // 0 when unknown
     int32_t columnNumber;     // 0 when unknown
     Dn2CppString* methodDesc; // rendered "Ns.Type.Method()[ [shared generic]]" text for a
@@ -5401,7 +5425,7 @@ extern const Dn2CppTypeInfo dn2cpp_diagnostic_method_type;
 void dn2cpp_set_delegate_diagnostics(const Dn2CppDelegateDiagnostic* rows, int32_t count);
 Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_frame(Dn2CppStackFrame* frame);
 Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_delegate(Dn2CppDelegate* d);
-Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames);
+Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames, bool needFileInfo = false);
 // new StackTrace() / (bool) / (int) / (int, bool) — the current-stack capture. With no
 // live shadow frames (flag-off, or a thread that has run no guarded body): the
 // degraded zero-frame object. Otherwise the live shadow stack's names, innermost first;
@@ -5410,7 +5434,8 @@ Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames);
 // trace (real .NET throws ArgumentOutOfRangeException on negative — declared
 // divergence, this family never throws). `frameArrTi` is the emitted per-element
 // handle for StackFrame[] (ti_arr_…), which GetFrames() hands back.
-Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames);
+Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames,
+                                       bool needFileInfo = false);
 // new StackTrace(Exception[, skipFrames]) — materializes the trace stamped into the
 // exception at throw, UNCONDITIONALLY of --shadow-stack: the stamp exists flag-off too
 // (kind 0) and ex.StackTrace already renders it there, so answering "unavailable"
@@ -5420,7 +5445,7 @@ Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_
 // for a kind-0 trace it counts RESOLVED frames (an entry the fn table cannot resolve is
 // dropped exactly as the render drops it, so skip counts only observable frames).
 Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrTi,
-                                                 Dn2CppObject* ex, int32_t skipFrames);
+                                                 Dn2CppObject* ex, int32_t skipFrames, bool needFileInfo = false);
 // new StackTrace(StackFrame) — a trace over the ONE frame the caller supplied (kept
 // verbatim, null included: real .NET stores it and reports FrameCount 1).
 Dn2CppStackTrace* dn2cpp_stacktrace_of_frame(const Dn2CppTypeInfo* frameArrTi, Dn2CppObject* frame);
@@ -6143,9 +6168,21 @@ struct Dn2CppPInvokeBuffer
     void from_string(Dn2CppString* value, int32_t enc);
     Dn2CppString* to_string(int32_t enc) const;
 };
-// Struct fields retain their original GC-backed input buffer. Only free
-// an independently allocated result when the native pointer changed.
-Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc);
+// Native field pointers can also be replaced. Initialize the entire record
+// before converting the first field so partial conversion can unwind safely.
+void* dn2cpp_pinvoke_field_string(Dn2CppString* value, int32_t enc);
+void dn2cpp_free_marshaled_buffer(void* result);
+template<class T>
+struct Dn2CppPInvokeFields
+{
+    T* records;
+    size_t count;
+    void (*cleanup)(T*);
+    ~Dn2CppPInvokeFields()
+    {
+        for (size_t i = 0; i != count; ++i) cleanup(records + i);
+    }
+};
 // Reverse callbacks borrow their native string arguments for the call.
 Dn2CppString* dn2cpp_decode_marshaled_string(void* result, int32_t enc);
 
@@ -6238,6 +6275,20 @@ void** dn2cpp_pinvoke_ptrarr_dup(void** buf, int32_t n);
 //   dn2cpp_pinvoke_set_last_error(int32_t e) — Marshal.SetLastPInvokeError's direct
 //     write of an explicit managed value (no platform capture involved).
 void dn2cpp_pinvoke_capture_last_error(void);
+void dn2cpp_pinvoke_clear_last_error(void);
+
+// Evaluate and marshal all arguments before clearing the platform error.
+// Capture it before any return conversion, write-back or handle cleanup.
+template <class Fn, class... Args>
+inline auto dn2cpp_pinvoke_with_last_error(Fn function, Args... args) -> decltype(function(args...))
+{
+    struct Capture
+    {
+        ~Capture() { dn2cpp_pinvoke_capture_last_error(); }
+    } capture;
+    dn2cpp_pinvoke_clear_last_error();
+    return function(args...);
+}
 void dn2cpp_pinvoke_set_last_error(int32_t e);
 int32_t dn2cpp_marshal_get_last_error(void);
 
@@ -7016,8 +7067,11 @@ void dn2cpp_thread_set_waiting(Dn2CppThread* thread, bool value);
 int32_t dn2cpp_thread_state(Dn2CppThread* thread);
 int32_t dn2cpp_thread_is_dead(Dn2CppThread* t);                  // Thread._isDead
 int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t);                // Thread._isThreadPool
+void dn2cpp_thread_set_pool_flag(Dn2CppThread* t, bool value);
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
+void dn2cpp_thread_enable_foreground_wait();
+void dn2cpp_thread_wait_for_foreground();
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
 int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state);
 #if defined(_WIN32) && !defined(_WIN32_WCE)
@@ -7237,7 +7291,7 @@ inline int32_t dn2cpp_threadpool_queue_value(Dn2CppObject* callback, T state, bo
 // ThreadPool.UnsafeQueueUserWorkItem(IThreadPoolWorkItem, bool) — fire-and-forget
 // Execute() on the same pool; `executeFn` is the Execute implementation the call
 // site resolved through the receiver's interface table (void (*)(receiver)).
-int32_t dn2cpp_threadpool_queue_workitem(Dn2CppObject* wi, const void* executeFn);
+int32_t dn2cpp_threadpool_queue_workitem(Dn2CppObject* wi, const void* executeFn, bool highPriority = false);
 // `new ValueTask(<T>)(IValueTaskSource(<T>) source, short token)` — front the
 // source with a pending task. Nothing is registered here: the source answers status
 // and synchronous reads directly until the first await suspension, continuation,
@@ -7406,6 +7460,7 @@ int32_t dn2cpp_event_wait_timeout(Dn2CppObject* e, int32_t ms); // WaitOne/Wait(
 int32_t dn2cpp_event_wait_timeout_receiver_first(Dn2CppObject* e, int32_t ms);
 int32_t dn2cpp_event_is_set(Dn2CppObject* e);               // ManualResetEventSlim.IsSet
 int32_t dn2cpp_event_wait_any(Dn2CppArrayRef* handles, int32_t ms); // first index, or WaitTimeout
+int32_t dn2cpp_event_wait_safe(Dn2CppObject** handles, int32_t length, int32_t ms);
 int32_t dn2cpp_event_wait_all(Dn2CppArrayRef* handles, int32_t ms); // 1 on success, 0 on timeout
 
 // ---- CountdownEvent / Barrier (counter-based sync) ----
@@ -11067,15 +11122,15 @@ void dn2cpp_sb_set_char(Dn2CppStringBuilder* sb, int32_t index, char16_t value);
 int32_t dn2cpp_sb_ensure_capacity(Dn2CppStringBuilder* sb, int32_t capacity);
 
 // P/Invoke StringBuilder marshalling. A StringBuilder argument
-// is a caller-allocated [In,Out] buffer the native fills (the Win32 idiom, e.g.
-// GetWindowText(sb, sb.Capacity)). _to_buffer copies the builder's current
+// defaults to a caller-allocated [In,Out] buffer the native fills (e.g.
+// GetWindowText(sb, sb.Capacity)). For input, _to_buffer copies the current
 // content into a GC-allocated, NUL-terminated native buffer sized for its
 // Capacity (so the native can write up to Capacity chars); _from_buffer reads
 // the (possibly mutated) buffer back up to its NUL and replaces the builder's
 // content. Ansi (unicode == 0) marshals as UTF-8 on Unix, CharSet.Unicode
 // (unicode != 0) as UTF-16, mirroring the string codecs. The buffer is
 // GC-scanned, so no caller free; null builder -> null pointer.
-void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode);
+void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode, bool copyIn);
 void dn2cpp_pinvoke_sb_from_buffer(Dn2CppStringBuilder* sb, void* buf, int32_t unicode);
 
 // Hot update: load a Baked Patch Image (docs/BPI-FORMAT.md) and run its entry

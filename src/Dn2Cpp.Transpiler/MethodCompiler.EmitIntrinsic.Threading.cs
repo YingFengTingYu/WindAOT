@@ -15,9 +15,13 @@ internal sealed partial class MethodCompiler
     {
         switch (declType, name)
         {
+            // Keep CoreLib's timeout validation on all public overloads. The
+            // common overload passes the context-flow flag to the portable
+            // wait manager, matching the get_UseWindowsThreadPool intrinsic.
             case ("System.Threading.ThreadPool", "RegisterWaitForSingleObject" or "UnsafeRegisterWaitForSingleObject")
                 when !sig.Header.IsInstance && sig.GenericParameterCount == 0
-                    && sig.ReturnType.Class?.FullName == "System.Threading.RegisteredWaitHandle"
+                    && sig.ReturnType.Class is { FullName: "System.Threading.RegisteredWaitHandle",
+                        Module.AssemblyName: "System.Private.CoreLib" } registration
                     && sig.ParameterTypes is [{ } wait, { } callback, { Primitive: PrimitiveTypeCode.Object },
                         { } timeout, { Primitive: PrimitiveTypeCode.Boolean }]
                     && (wait.Class?.FullName ?? wait.ExternalName) == "System.Threading.WaitHandle"
@@ -25,14 +29,20 @@ internal sealed partial class MethodCompiler
                     && (timeout.Primitive is PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 or PrimitiveTypeCode.Int64
                         || IsTimeSpan(timeout)):
             {
-                var arguments = new StackEntry[sig.ParameterTypes.Length];
-                for (int i = arguments.Length - 1; i >= 0; --i) arguments[i] = Pop();
-                foreach (var argument in arguments) Emit($"(void)({argument.Expr});");
-                NoteReferenceClass(sig.ReturnType);
-                Emit($"dn2cpp_throw_platform_not_supported(\"ThreadPool.{name}: registered wait callbacks are not supported\");");
-                Push(StackKind.Ref, CppTypes.Of(sig.ReturnType), "nullptr"); // unreachable stack shape
+                EmitManagedCall(Comp.ReachIntrinsicStaticMethod(registration.Module, "System.Threading", "ThreadPool", name, m =>
+                    m.Signature.ParameterTypes is [_, _, _, var duration, _] &&
+                    (IsTimeSpan(timeout) ? IsTimeSpan(duration) : duration.Primitive == timeout.Primitive)), false);
                 return true;
             }
+            case ("System.Threading.ThreadPool", "RegisterWaitForSingleObject")
+                when Method.Module.AssemblyName == "System.Private.CoreLib" && sig.Header.RawValue == 0
+                    && sig.ReturnType.Class?.FullName == "System.Threading.RegisteredWaitHandle"
+                    && sig.ParameterTypes is [_, _, { Primitive: PrimitiveTypeCode.Object },
+                        { Primitive: PrimitiveTypeCode.UInt32 }, { Primitive: PrimitiveTypeCode.Boolean },
+                        { Primitive: PrimitiveTypeCode.Boolean }]:
+                EmitManagedCall(Comp.ReachIntrinsicStaticMethod(Method.Module, "System.Threading", "PortableThreadPool",
+                    name, static m => m.Signature.ParameterTypes.Length == 6), false);
+                return true;
             // CoreLib's public GC TimeSpan overloads share WaitHandle's timeout
             // conversion. Reuse the established truncation and bounds contract.
             case ("System.Threading.WaitHandle", "ToTimeoutMilliseconds")
@@ -366,6 +376,14 @@ internal sealed partial class MethodCompiler
                 Push(StackKind.I4, "int32_t", $"dn2cpp_thread_is_alive({Cast(th, "Dn2CppThread*")})");
                 return true;
             }
+            case ("System.Threading.Thread", "set_IsThreadPoolThread")
+                when Method.Module.AssemblyName == "System.Private.CoreLib" && sig.Header.RawValue == 0x20
+                    && sig.ReturnType.IsVoid && sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.Boolean }]:
+            {
+                var value = Pop();
+                Emit($"dn2cpp_thread_set_pool_flag({Cast(Pop(), "Dn2CppThread*")}, {value.Expr});");
+                return true;
+            }
             case ("System.Threading.Thread", "get_IsBackground"):
             {
                 var th = Pop();
@@ -458,6 +476,19 @@ internal sealed partial class MethodCompiler
                     var o = Pop();
                     Push(StackKind.I4, "int32_t", $"dn2cpp_event_wait((Dn2CppObject*)({o.Expr}))");
                 }
+                return true;
+            }
+            case ("System.Threading.WaitHandle", "WaitAny")
+                when Method.Module.AssemblyName == "System.Private.CoreLib" && sig.Header.RawValue == 0
+                    && sig.ParameterTypes is [{ Class: { IsValueType: true } span }, { Primitive: PrimitiveTypeCode.Int32 }]
+                    && Comp.GenericDefFullName(span) == "System.ReadOnlySpan"
+                    && span.Context.TypeArgs is [{ Class.FullName: "Microsoft.Win32.SafeHandles.SafeWaitHandle" }]:
+            {
+                var ms = Pop();
+                var handles = Pop();
+                string view = NewTemp(CppTypes.Of(sig.ParameterTypes[0]));
+                Emit($"{view} = {handles.Expr};");
+                Push(StackKind.I4, "int32_t", $"dn2cpp_event_wait_safe((Dn2CppObject**){view}.f__reference, {view}.f__length, {ms.Expr})");
                 return true;
             }
             case ("System.Threading.WaitHandle", "WaitAny" or "WaitAll")

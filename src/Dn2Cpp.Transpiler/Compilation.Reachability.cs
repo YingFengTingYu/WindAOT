@@ -26,6 +26,8 @@ internal sealed partial class Compilation
             NoteAppContextReader(m);
         if (m.Name == "add_ProcessExit")
             NoteProcessExit(m);
+        if (m.Name == "add_UnhandledException")
+            NoteUnhandledException(m);
         if (m.Name == "NewHandle")
             NoteUnixWaitFactory(m);
         if (CoreIntrinsics.IsManagedTaskEvent(m))
@@ -412,7 +414,8 @@ internal sealed partial class Compilation
     /// used-slot model to value types).</summary>
     private void ReachAllocatedType(ClassInfo c,
         [System.Runtime.CompilerServices.CallerMemberName] string origin = "",
-        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+        [System.Runtime.CompilerServices.CallerLineNumber] int line = 0,
+        bool layoutCandidate = false)
     {
         NoteMediumType(TypeDesc.MakeClass(c));
         EnsureCompleted(c);   // vtable + the Effective* overrides an instance dispatches
@@ -427,8 +430,12 @@ internal sealed partial class Compilation
         ReachCctor(c);
         if (c.IsByRefLike)
             return;
+        if (!layoutCandidate)
+            _layoutOnlyBoxes.Remove(c);
         if (!_allocatedRefTypes.Add(c))
             return;
+        if (layoutCandidate)
+            _layoutOnlyBoxes.Add(c);
         _allocatedTypeOrder.Add(c);
         if (c.Module.AssemblyName == "System.Private.CoreLib"
             && CoreIntrinsics.IsDateTimeManagedBodyName(c.FullName, "ToString"))
@@ -599,6 +606,22 @@ internal sealed partial class Compilation
         ReachRootInitializer(m);
         if (Reachable.Count != before)
             DrainReachability();
+    }
+
+    internal MethodInfo? AppContextUnhandledException { get; private set; }
+
+    private void NoteUnhandledException(MethodInfo add)
+    {
+        if (AppContextUnhandledException != null || !add.IsStatic
+            || add.Module.AssemblyName != "System.Private.CoreLib" || add.DeclaringClass.Module != add.Module
+            || add.DeclaringClass.FullName != "System.AppContext" || !add.Signature.ReturnType.IsVoid
+            || add.Signature.ParameterTypes is not [{ Class.FullName: "System.UnhandledExceptionEventHandler" }])
+            return;
+        AppContextUnhandledException = add.DeclaringClass.EnsureMembers().Methods.SingleOrDefault(m =>
+            m.Name == "OnUnhandledException" && m.IsStatic && m.Rva != 0 && m.Signature.Header.RawValue == 0
+            && m.Signature.ParameterTypes is [{ IsObject: true }] && m.Signature.ReturnType.IsVoid)
+            ?? throw new NotSupportedException("UnhandledException requires AppContext.OnUnhandledException(object)");
+        ReachEntered(AppContextUnhandledException);
     }
 
     internal MethodInfo? AppContextDataSetter { get; private set; }
@@ -2277,6 +2300,14 @@ internal sealed partial class Compilation
     {
         if (!_usedVirtualDecls.Add(decl))
             return;
+        // An abstract slot has no compiled body. A virtual call supplies
+        // its usage edge, just as NativeAOT's logical method body does.
+        if (ReflectionMembers == ReflectionMemberPolicy.Usage && decl.IsAbstract
+            && !decl.Module.IsTargetFramework && !decl.Handle.IsNil)
+        {
+            NoteReflectionMetadataOwner(decl.DeclaringClass);
+            ListReflectionRow(decl);
+        }
         NoteDateTimeFormatSlot(decl);
         NoteBoxedNumericFormatting(decl);
         // Casts and type tests need only the array relation, not the structural bodies.

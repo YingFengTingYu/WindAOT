@@ -1011,6 +1011,7 @@ internal static partial class CoreIntrinsics
             || IsDateTimeLeapSecondSupport(mi)
             || IsCultureInfoBaseConstructor(mi)
             || IsLoadedAssemblyQuery(mi)
+            || IsAssemblyLoadByName(mi)
             || IsCoreClrGcMemoryQuery(mi)
             || IsMonoGcCollectionLeaf(mi)
             || IsMonoSpanMemset(mi)
@@ -1057,6 +1058,7 @@ internal static partial class CoreIntrinsics
             || IsVectorValueMethod(mi)
             || IsAppContextDirectoryPrimitive(mi)
             || IsCoreClrAppContextHostPropertyImport(mi)
+            || IsFirstChanceExceptionImport(mi)
             || IsAppContextOnProcessExit(mi)
             || IsRuntimeTypeHandleFunctionPointerArguments(mi)
             || IsRuntimeTypeHandleFields(mi)
@@ -2721,6 +2723,14 @@ internal static partial class CoreIntrinsics
         return true;
     }
 
+    internal static bool IsFirstChanceExceptionImport(MethodInfo method) =>
+        method.PInvoke is { ModuleName: "QCall", RawEntryPoint: "AppContext_SetFirstChanceExceptionHandler",
+            PreserveSig: true }
+        && method.Module.AssemblyName == "System.Private.CoreLib" && method.DeclaringClass.Module == method.Module
+        && method.DeclaringClass.FullName == "System.AppContext" && method.Name == "SetFirstChanceExceptionHandlerInternal"
+        && method.IsStatic && method.IsPrivate && method.Rva == 0
+        && method.Signature is { Header.RawValue: 0, ParameterTypes.Length: 0, ReturnType.IsVoid: true };
+
     // Match the CoreCLR binder QCall, independently of the LibraryImport generator's stub name.
     internal static bool IsCoreClrAppContextHostPropertyImport(MethodInfo method)
     {
@@ -3438,6 +3448,14 @@ internal static partial class CoreIntrinsics
         && method.Signature is { Header.RawValue: 0, ParameterTypes.Length: 0,
             ReturnType: { Kind: TypeKind.SZArray, Element.Class.FullName: "System.Reflection.Assembly" } };
 
+    internal static bool IsAssemblyLoadByName(MethodInfo method) =>
+        method.Name == "LoadFromAssemblyName" && !method.IsStatic
+        && method.DeclaringClass.FullName == "System.Runtime.Loader.AssemblyLoadContext"
+        && method.Module.AssemblyName == "System.Private.CoreLib"
+        && method.Signature is { Header.RawValue: 0x20, GenericParameterCount: 0,
+            ParameterTypes: [{ Kind: TypeKind.Class, Class.FullName: "System.Reflection.AssemblyName" }],
+            ReturnType.Class.FullName: "System.Reflection.Assembly" };
+
     internal static bool IsCoreClrPressureImport(MethodInfo method)
     {
         if (method.DeclaringClass.FullName != "System.GC" ||
@@ -3881,6 +3899,7 @@ internal static partial class CoreIntrinsics
 
         // Retention and reflection must use the same lowering as a direct call.
         new(CallableBody.CutReplay, nameGate: "GetLoadedAssemblies", extra: IsLoadedAssemblyQuery),
+        new(CallableBody.CutReplay, nameGate: "LoadFromAssemblyName", extra: IsAssemblyLoadByName),
         new(CallableBody.CutReplay, extra: IsCoreClrGcMemoryQuery),
         new(CallableBody.CutReplay, extra: IsMonoGcCollectionLeaf),
         new(CallableBody.CutReplay, extra: IsMonoDiagnosticsLeaf),

@@ -10,6 +10,7 @@ internal static class FeatureGuardMetadata
     internal const string SwitchAttributeName = Diagnostics + "FeatureSwitchDefinitionAttribute";
     internal const string StackTraceSwitch = "System.Diagnostics.StackTrace.IsSupported";
     internal const string ResourceKeysSwitch = "System.Resources.UseSystemResourceKeys";
+    internal const string StartupHookSwitch = "System.StartupHookProvider.IsSupported";
 
     // Only switches backed by a native implementation use this path. Do not
     // turn arbitrary runtime properties into ILLink substitutions.

@@ -16,12 +16,12 @@ internal static class Program
         return Logical.Value == owner;
     }
 
-    private static bool WaitFor(ref int value, int count)
+    private static bool WaitFor(ref int value, int count, int timeout = 5000)
     {
         var clock = Stopwatch.StartNew();
         while (Volatile.Read(ref value) != count)
         {
-            if (clock.ElapsedMilliseconds > 5000) return false;
+            if (clock.ElapsedMilliseconds > timeout) return false;
             Thread.Sleep(1);
         }
         return true;
@@ -97,11 +97,45 @@ internal static class Program
         return Task.Run(() => Nested(depth - 1)).GetAwaiter().GetResult() + 1;
     }
 
-    private static int Main()
+    private static bool WaitHandleWorkers(int count)
     {
-        int count = Math.Min(Environment.ProcessorCount, 32);
+        using var release = new ManualResetEvent(false);
+        int ready = 0, done = 0, timeouts = 0;
+        // No Task waits, timers or outside callbacks can help. Queue another
+        // blocking job before the releaser so one spare worker is insufficient.
+        for (int i = 0; i < count + 1; ++i)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Interlocked.Increment(ref ready);
+                if (!release.WaitOne(90000)) Interlocked.Increment(ref timeouts);
+                Interlocked.Increment(ref done);
+            });
+        }
+        bool started = WaitFor(ref ready, count + 1, 30000);
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            release.Set();
+            Interlocked.Increment(ref done);
+        });
+        bool completed = WaitFor(ref done, count + 2, 30000);
+        if (!completed)
+        {
+            release.Set();
+            WaitFor(ref done, count + 2);
+        }
+        return started && completed && timeouts == 0;
+    }
+
+    private static int Main(string[] args)
+    {
+        int processors = Environment.ProcessorCount;
+        if (args.Length != 0 && processors != int.Parse(args[0]))
+            throw new Exception($"Expected {args[0]} processors, saw {processors}");
+        int count = Math.Min(processors, 32);
         if (count > 1 && !MixedWaiters(count)) return 3;
         if (!BlockWorkers(count, false) || !BlockWorkers(count, true)) return 1;
+        if (!WaitHandleWorkers(count) || !WaitHandleWorkers(count)) return 4;
         Logical.Value = 17;
         var nested = Task.Run(() => Nested(3));
         if (!nested.Wait(5000) || nested.Result != 20) return 2;

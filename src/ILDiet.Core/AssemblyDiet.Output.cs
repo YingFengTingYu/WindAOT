@@ -74,14 +74,18 @@ internal sealed partial class AssemblyDiet
             using var tokens = _request.TokenMap is null ? null : CreateTokenMap(_request.TokenMap, out mapTemporary);
             // Snapshot kept original tokens before Cecil.Write reassigns them.
             var strippedSelectedDefaultCtors = CollectStrippedSelectedDefaultCtors();
+            var methodMaps = _request.MapMethodBodies
+                ? new IReadOnlyDictionary<int, int>?[_assemblies.Count] : null;
             var hashes = new List<string>();
             var generationHash = new StableHash();
             for (int i = 0; i < _assemblies.Count; i++)
             {
                 var assembly = _assemblies[i];
                 string path = Path.Combine(stage, files[i]);
-                var originals = tokens is null || assembly.Copy ? null
-                    : Definitions(assembly.Assembly.MainModule).Select(d => (d.MetadataToken.ToInt32(), d)).ToArray();
+                var originals = assembly.Copy || (tokens is null && methodMaps is null) ? null
+                    : Definitions(assembly.Assembly.MainModule)
+                        .Where(d => tokens is not null || d is MethodDefinition)
+                        .Select(d => (Token: d.MetadataToken.ToInt32(), Member: d)).ToArray();
                 if (assembly.Copy) File.Copy(assembly.Path, path);
                 else
                 {
@@ -94,6 +98,14 @@ internal sealed partial class AssemblyDiet
                     throw new InvalidOperationException("Writing changed assembly identity: " + assembly.Path);
                 byte[] bytes = File.ReadAllBytes(path);
                 if (tokens is not null) WriteTokenMap(tokens, assembly, originals, verified.MainModule, bytes);
+                if (methodMaps is not null && originals is not null)
+                {
+                    var tokensByMethod = new Dictionary<int, int>();
+                    foreach (var (old, definition) in originals)
+                        if (definition is MethodDefinition { HasBody: true } m && _mappedStubs?.Contains(m) != true)
+                            tokensByMethod.Add(m.MetadataToken.ToInt32(), old);
+                    methodMaps[i] = tokensByMethod.AsReadOnly();
+                }
                 var fileHash = new StableHash();
                 fileHash.AddBytes(bytes);
                 hashes.Add(fileHash.Hex());
@@ -102,7 +114,7 @@ internal sealed partial class AssemblyDiet
             }
             tokens?.Dispose();
             var typeNames = TypeNameSnapshot.Capture(_assemblies.Select(assembly =>
-                (assembly.Assembly.Name.Name, assembly.Path)).ToArray());
+                (assembly.Assembly.Name.Name, assembly.Path)).ToArray(), _request.VerifiedFramework?.Paths);
             foreach (var (assemblyName, typeKey) in strippedSelectedDefaultCtors)
                 typeNames.MarkStrippedSelectedDefaultCtor(assemblyName, typeKey);
             byte[] descriptor = new UTF8Encoding(false).GetBytes((_originalPreservationText
@@ -131,7 +143,8 @@ internal sealed partial class AssemblyDiet
             else Directory.Move(stage, generationDirectory);
             var assemblies = _assemblies.Select((assembly, i) => new DietAssemblyResult(
                 assembly.Assembly.Name.Name, Path.Combine(generationDirectory, files[i]),
-                assembly.Copy ? "copied" : "rewritten", hashes[i], assembly.RegistryRewritten));
+                assembly.Copy ? "copied" : "rewritten", hashes[i], assembly.RegistryRewritten)
+                { OriginalMethodTokens = methodMaps?[i] });
             var published = new DietResult(assemblies, Path.Combine(generationDirectory, "preservation.xml"),
                 generation, _request.Contract, _fallback, _cutsValidated, _constructorRegistriesRewritten,
                 GraphCounters(), _registryDiagnostics.Select(item => new DietDiagnostic("registry", item.Scope, item.Reason)),

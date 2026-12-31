@@ -238,7 +238,11 @@ internal readonly record struct RTypeWriteSite(int Offset, int FieldToken, RValu
     DynamicallyAccessedMemberTypes Declared, int ConstructorOutput = -1, bool ParameterArray = false);
 
 internal readonly record struct RTypeArgumentSite(int Offset, int Token, int Parameter, RValue Argument,
-    bool Callvirt, bool MemberInput = false, bool ByReference = false, int ReceiverOffset = -1);
+    bool Callvirt, bool MemberInput = false, bool ByReference = false, int ReceiverOffset = -1,
+    bool MemberArray = false)
+{
+    internal bool CanSubstitute => !ByReference && (!MemberInput || MemberArray);
+}
 
 internal sealed class RTerm
 {
@@ -292,6 +296,9 @@ internal sealed class ReflectionSummary
     /// a value type or a sealed type without variant type parameters, and otherwise child 0,
     /// the receiver's unknown.</summary>
     internal const long StaticReceiver = 2;
+    // A possible typeof(T) value imported from a mutable static field is
+    // positive evidence for execution, but isn't an explicit lookup root.
+    internal const long MutableFieldType = 3;
     /// <summary>The <see cref="RTerm.Number"/> of an <c>ldvirtftn</c> <see cref="TermKind.MemberToken"/>.</summary>
     internal const long VirtualTarget = 1;
     // A MethodDef on the open declaring definition, even in an instantiated body.
@@ -348,7 +355,7 @@ internal sealed class ReflectionSummary
             return RValue.None;
         var t = Terms[term];
         if (t.Kind == TermKind.Set)
-            return new RValue(t.Children, (int)t.Number);
+            return new RValue(t.Children, (int)t.Number, t.OwnerParameters, t.MemberSources);
         return new RValue(new[] { term }, -1);
     }
 
@@ -1074,6 +1081,7 @@ internal sealed partial class ReflectionSummarizer
         public int ReturnedTypeArgument = -1;
         public int ReturnedTypeField;
         public IReadOnlyList<int>? PossibleTypeTokens;
+        public MethodLookup? ReturnedMethod;
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
@@ -1084,9 +1092,14 @@ internal sealed partial class ReflectionSummarizer
         Call(token) is { DeclaringType: not 0 } call
         && _contracts?.IsCoreType(Reader, SRME.EntityHandle(call.DeclaringType), type, ns) == true;
 
+    internal static bool MemberArrayParameter(string type) =>
+        type is "System.Reflection.MethodInfo[]" or "System.Reflection.MethodBase[]"
+            or "System.Reflection.ConstructorInfo[]" or "System.Reflection.PropertyInfo[]"
+            or "System.Reflection.FieldInfo[]" or "System.Reflection.MemberInfo[]";
+
     internal static bool MemberParameter(string type) =>
         type is "System.Reflection.MethodInfo" or "System.Reflection.MethodBase" or "System.Reflection.PropertyInfo"
-            or "System.Reflection.ConstructorInfo" or "System.Reflection.ParameterInfo[]";
+            or "System.Reflection.ConstructorInfo" or "System.Reflection.ParameterInfo[]" || MemberArrayParameter(type);
 
     internal CallInfo? Call(int token)
     {
@@ -1105,6 +1118,40 @@ internal sealed partial class ReflectionSummarizer
             | MethodImplAttributes.InternalCall | MethodImplAttributes.ForwardRef;
         return (method.Attributes & shape) == (isStatic ? MethodAttributes.Static : 0)
             && (method.ImplAttributes & impl) == 0 && method.RelativeVirtualAddress != 0;
+    }
+
+    internal sealed record MethodLookup(int Owner, string Name, int? Flags, int Token);
+
+    // A local helper can return a named method without exposing the lookup
+    // to the caller's IL. Reuse the normal lookup rules at its consumers.
+    // Both tokens are local, and neither may require a different generic context.
+    private MethodLookup? ReturnedMethodLookup(MethodDefinition method)
+    {
+        if (_contracts is null || !HasLocalBody(method, isStatic: true)
+            || method.GetGenericParameters().Count != 0
+            || Reader.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count != 0)
+            return null;
+        var body = _pe.GetMethodBody(method.RelativeVirtualAddress);
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
+            || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
+            return null;
+        code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
+        if (code.Count is not (5 or 6) || code[0].OpCode != ILOpCode.Ldtoken
+            || SRME.EntityHandle(code[0].Token).Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification)
+            || code[1].OpCode != ILOpCode.Call || code[2].OpCode != ILOpCode.Ldstr
+            || code[^2].OpCode is not (ILOpCode.Call or ILOpCode.Callvirt) || code[^1].OpCode != ILOpCode.Ret
+            || SRME.EntityHandle(code[1].Token).Kind != HandleKind.MemberReference
+            || SRME.EntityHandle(code[^2].Token).Kind != HandleKind.MemberReference
+            || !IsCoreCall(code[1].Token, "Type") || Call(code[1].Token)?.Api?.Op != ReflectionOp.GetTypeFromHandle
+            || !IsCoreCall(code[^2].Token, "Type")
+            || Call(code[^2].Token) is not { Api: { Recognized: true, Op: ReflectionOp.GetMethod } } lookup)
+            return null;
+        int? flags = code.Count == 6 ? ILDecoder.Int32Constant(code[3]) : null;
+        if (code.Count == 5 ? lookup.Parameters is not ["System.String"]
+            : flags is null || lookup.Parameters is not ["System.String", "System.Reflection.BindingFlags"])
+            return null;
+        return new(code[0].Token, Reader.GetUserString(SRME.UserStringHandle(code[2].Token & 0x00FFFFFF)),
+            flags, code[^2].Token);
     }
 
     // Carry identity only for a local static body equivalent to ldarg; ret.
@@ -1195,6 +1242,8 @@ internal sealed partial class ReflectionSummarizer
             info.ReturnedTypeField = ReturnedTypeField(method, signature);
             if (!signature.Header.IsInstance && signature.ReturnType == "System.Type" && signature.ParameterTypes.IsEmpty)
                 info.PossibleTypeTokens = ReturnedDictionaryTypes(method);
+            if (!signature.Header.IsInstance && signature.ReturnType == "System.Reflection.MethodInfo" && signature.ParameterTypes.IsEmpty)
+                info.ReturnedMethod = ReturnedMethodLookup(method);
         }
         else if (handle.Kind == HandleKind.MemberReference)
         {
@@ -2166,6 +2215,7 @@ internal sealed class SummaryInterpreter
     private readonly int _maxVisits;
     private readonly HashSet<int> _escaped = new();
     private Dictionary<int, int>? _parameterTransfers;
+    private Dictionary<int, int>? _memberArrayTransfers;
     private Dictionary<int, int>? _receiverOffsets;
     private readonly HashSet<int> _repeatedArrays = new();
     // Allocations stored into an array field of the table being built: other bodies write
@@ -2833,7 +2883,7 @@ internal sealed class SummaryInterpreter
             {
                 var value = Pop();
                 var index = Pop();
-                StoreElement(Pop(), index, value, op, insn.Token);
+                StoreElement(Pop(), index, value, op, insn.Token, i);
                 break;
             }
             case ILOpCode.Ldind_i1 or ILOpCode.Ldind_u1 or ILOpCode.Ldind_i2 or ILOpCode.Ldind_u2
@@ -3114,7 +3164,8 @@ internal sealed class SummaryInterpreter
 
     private RValue InitialArgument(int position) =>
         new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
-            _sink is null && ReflectionSummarizer.TypeArgument(_parameterTypes[position]) ? [position] : null,
+            (_sink is null && ReflectionSummarizer.TypeArgument(_parameterTypes[position])
+             || _canCaptureMember && ReflectionSummarizer.TypeCarrier(_parameterTypes[position])) ? [position] : null,
             _sink is null && (ReflectionSummarizer.MemberParameter(_parameterTypes[position])
                 || _parameterTypes[position] == "System.Reflection.ConstructorInfo&") ? [new(0, position)]
                 : _canCaptureMember && ReflectionSummarizer.MemberParameter(_parameterTypes[position])
@@ -3293,6 +3344,14 @@ internal sealed class SummaryInterpreter
             foreach (int type in possible)
                 answer = Join(answer, Known(Term(TermKind.TypeToken, type)));
             return answer;
+        }
+        if (call.ReturnedMethod is { } lookup)
+        {
+            var owner = Known(Term(TermKind.TypeToken, lookup.Owner));
+            var name = Known(Term(TermKind.Str, 0, lookup.Name));
+            var getter = _s.Call(lookup.Token)!;
+            return Apply(getter.Api!.Value, getter, lookup.Token, _code[i].Offset, owner,
+                lookup.Flags is int flags ? [name, IntValue(flags)] : [name]);
         }
         // Keep the producer of a receiver returned by an instance call
         // with one Type input. Index zero denotes an unknown call site.
@@ -3724,6 +3783,25 @@ internal sealed class SummaryInterpreter
         return snapshot;
     }
 
+    // Escape invalidates all subsequent reads from an array. For a local
+    // array passed to exactly one call, its earlier stores still tell us
+    // which members that callee could receive. Preserve the unknown as well.
+    private RValue MemberArrayInput(int call, RValue array)
+    {
+        var snapshot = Snapshot(array);
+        if (array.Alternatives is not [var id] || Terms[id] is not { Kind: TermKind.Allocation } term)
+            return snapshot;
+        int site = (int)term.Number;
+        if (_shared.Contains(site) || _repeatedArrays.Contains(site)
+            || !_allocations.TryGetValue(site, out var allocation) || allocation.Sourced)
+            return snapshot;
+        if (!_escaped.Contains(site))
+            (_memberArrayTransfers ??= new())[site] = call;
+        else if (_memberArrayTransfers?.GetValueOrDefault(site, -1) == call)
+            snapshot = Join(snapshot, AllocationValue(site, incoming: true));
+        return snapshot;
+    }
+
     private void RecordTypeArguments(int i, ReflectionSummarizer.CallInfo call, RValue[] args, RValue receiver = default)
     {
         // Only a single direct, nonaliased out local is tracked. It now
@@ -3742,7 +3820,9 @@ internal sealed class SummaryInterpreter
                 || ReflectionSummarizer.MemberParameter(call.Parameters[k])
                     && (args[k].Count > 0 || args[k].MemberParameters is not null))
                 (types ??= new RValue[args.Length])[k] = call.Parameters[k] == "System.Reflection.ParameterInfo[]"
-                    ? ParameterArrayInput(i, args[k]) : Snapshot(args[k]);
+                    ? ParameterArrayInput(i, args[k])
+                    : ReflectionSummarizer.MemberArrayParameter(call.Parameters[k])
+                        ? MemberArrayInput(i, args[k]) : Snapshot(args[k]);
         if (_typeAddresses is not null && _typeAddresses.TryGetValue(i, out var inputs))
         {
             // Two parameters may alias one variable. Read every input before
@@ -3824,7 +3904,8 @@ internal sealed class SummaryInterpreter
                             .Add(new RTypeArgumentSite(insn.Offset, insn.Token, parameter, typesAtCall[parameter],
                                 insn.OpCode == ILOpCode.Callvirt, ReflectionSummarizer.MemberParameter(call.Parameters[parameter]),
                                 ReflectionSummarizer.ByRefTypeCarrier(call.Parameters[parameter]),
-                                _receiverOffsets?.GetValueOrDefault(i, -1) ?? -1));
+                                _receiverOffsets?.GetValueOrDefault(i, -1) ?? -1,
+                                ReflectionSummarizer.MemberArrayParameter(call.Parameters[parameter])));
             if (call.ArraySearch)
             {
                 RValue types = _budget ? Unknown(UnknownReason.Budget)
@@ -3900,7 +3981,7 @@ internal sealed class SummaryInterpreter
                 && (shape.Model != ReflectionSummarizer.FieldModel.Cache || state.Values.Count > 0))
             {
                 foreach (var c in state.Values)
-                    value = Join(value, Import(c.Source, c.Value, token, reason));
+                    value = Join(value, Import(c.Source, c.Value, token, reason, isStatic && shape.PossibleValuesOnly));
                 if (!building && (state.HoldsArray || state.ArrayEscaped))
                     value = Join(value, ArrayOf(state, token, reason));
                 // A store may run after this read or affect another instance.
@@ -3936,6 +4017,12 @@ internal sealed class SummaryInterpreter
         }
         int self = shape.Array ? _sink.Table.IndexOf(shape.Key) : -1;
         var kept = new RValue(null, value.Unknown, memberParameters: value.MemberParameters);
+        // The display-class field stores the parameter of the enclosing
+        // method. The lambda reading it has its own argument numbering.
+        if (_canCaptureMember && shape is { Model: ReflectionSummarizer.FieldModel.Compiler, Static: false }
+            && ReflectionSummarizer.TypeCarrier(shape.Type) && value.TypeParameters is { } inputs)
+            kept = Join(kept, new RValue(null, value.Unknown,
+                memberParameters: inputs.Select(p => new MemberSource(_method, p)).ToArray()));
         for (int k = 0; k < value.Count; k++)
         {
             int id = value.Alternatives![k];
@@ -4145,12 +4232,20 @@ internal sealed class SummaryInterpreter
     // A value interpreted in another body. An unknown that names a token of the module keeps
     // its reason, a parameter names that body's method, and one that names the other body's
     // locals or offsets becomes the field it was read through.
-    private RValue Import(SummaryInterpreter source, RValue value, int field, UnknownReason reason)
+    private RValue Import(SummaryInterpreter source, RValue value, int field, UnknownReason reason,
+        bool mutableStatic = false)
     {
         var memo = new Dictionary<int, int>();
         var result = RValue.None;
         for (int k = 0; k < value.Count; k++)
-            result = Join(result, ValueOf(ImportTerm(source, value.Alternatives![k], memo, field, reason)));
+        {
+            int id = value.Alternatives![k];
+            var term = source.Terms[id];
+            int imported = mutableStatic && term is { Kind: TermKind.TypeToken, Number: 0 }
+                ? Term(TermKind.TypeToken, term.Token, null, ReflectionSummary.MutableFieldType)
+                : ImportTerm(source, id, memo, field, reason);
+            result = Join(result, ValueOf(imported));
+        }
         if (value.Unknown >= 0)
             result = Join(result, new RValue(null, ImportUnknown(source, value.Unknown, field, reason),
                 memberParameters: value.MemberParameters));
@@ -4303,7 +4398,7 @@ internal sealed class SummaryInterpreter
         return Known(Term(TermKind.Allocation, 0, null, offset));
     }
 
-    private void StoreElement(RValue array, RValue index, RValue value, ILOpCode op, int token)
+    private void StoreElement(RValue array, RValue index, RValue value, ILOpCode op, int token, int instruction)
     {
         Escape(value);
         value = Snapshot(value);
@@ -4319,6 +4414,7 @@ internal sealed class SummaryInterpreter
             if (t.Kind == TermKind.Allocation && _parameterTransfers?.Remove((int)t.Number) == true)
                 _newEscape = true;
             if (t.Kind != TermKind.Allocation || _escaped.Contains((int)t.Number)
+                && (_memberArrayTransfers is null || _memberArrayTransfers.GetValueOrDefault((int)t.Number, -1) <= instruction)
                 || !_allocations.TryGetValue((int)t.Number, out var allocation))
                 continue;
             var stored = StoredElement(value, op, token, ElementName(allocation.ElementToken));
@@ -4480,6 +4576,13 @@ internal sealed class SummaryInterpreter
     {
         var result = RValue.None;
         long single = SingleInt(index) ?? -1;
+        if (load == ILOpCode.Ldelem_ref && array.MemberParameters is { } parameters)
+        {
+            var sources = parameters.Where(p => p.MethodToken == 0
+                && ReflectionSummarizer.MemberArrayParameter(_parameterTypes[p.Position])).ToArray();
+            if (sources.Length != 0)
+                result = Known(Term(TermKind.Element, 0, null, single, [Child(array)], memberSources: sources));
+        }
         for (int k = 0; k < array.Count; k++)
         {
             int id = array.Alternatives![k];
@@ -4747,9 +4850,9 @@ internal sealed class SummaryInterpreter
         return result;
     }
 
-    private RValue AllocationValue(int site)
+    private RValue AllocationValue(int site, bool incoming = false)
     {
-        if (_escaped.Contains(site) || _shared.Contains(site) || !_allocations.TryGetValue(site, out var allocation))
+        if (!incoming && _escaped.Contains(site) || _shared.Contains(site) || !_allocations.TryGetValue(site, out var allocation))
             return Unknown(UnknownReason.ArrayEscaped, 0, site);
         allocation.Read = true;
         if (allocation.Sourced)
@@ -4852,6 +4955,12 @@ internal sealed class SummaryInterpreter
             if (t.Kind == TermKind.Allocation)
             {
                 int site = (int)t.Number;
+                if (_memberArrayTransfers is not null && _memberArrayTransfers.TryGetValue(site, out int target)
+                    && target != call)
+                {
+                    _memberArrayTransfers.Remove(site);
+                    _newEscape = true;
+                }
                 if (_escaped.Add(site))
                 {
                     _newEscape = true;
@@ -5105,7 +5214,8 @@ internal sealed class SummaryInterpreter
     private int Child(RValue value, bool captureMember)
     {
         value = Snapshot(value);
-        var members = captureMember ? value.MemberParameters : null;
+        var members = captureMember || value.MemberParameters?.Any(p => p.MethodToken != 0) == true
+            ? value.MemberParameters : null;
         if (value.Count == 1 && value.Unknown < 0 && members is null)
             return value.Alternatives![0];
         return Term(TermKind.Set, 0, null, value.Unknown, value.Alternatives ?? Array.Empty<int>(), value.TypeParameters, members);

@@ -66,6 +66,8 @@ internal sealed class Module
     public required string Path;
     public bool IsTargetFramework;
     public bool IsILDietRewritten;
+    public Dictionary<MethodDefinitionHandle, int>? MethodOrder;
+    public Dictionary<MethodDefinitionHandle, StackTraceLocation[]>? StackTraceLocations;
     public NumberBigIntegerLayout? NumberBigInteger;
     /// <summary>The compilation this module belongs to; a <see cref="ClassInfo"/> reaches it
     /// through here to decode its own members on demand. A field rather than a static for the
@@ -336,6 +338,8 @@ internal sealed partial class Compilation
     public bool ShadowStackEnabled { get; private set; }
     internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
+    private bool StartupHookSupport { get; }
+    internal MethodInfo? ProcessStartupHooks { get; private set; }
     internal bool EmitWebGcLiveness { get; }
     internal bool EmitCooperativeGcPolls { get; }
     internal string? WindowsAppModel { get; }
@@ -677,7 +681,9 @@ internal sealed partial class Compilation
             true, options.FeatureSwitches, options.RuntimeProperties);
         UseSystemResourceKeys = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
             false, options.FeatureSwitches, options.RuntimeProperties);
-        ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
+        StartupHookSupport = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StartupHookSwitch,
+            false, options.FeatureSwitches, options.RuntimeProperties);
+        ShadowStackEnabled = StackTraceSupported && (options.ShadowStack || options.StackTraceLineNumbers);
         EmitWebGcLiveness = options.EmitWebGcLiveness;
         EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
         WindowsAppModel = options.WindowsAppModel;
@@ -724,6 +730,12 @@ internal sealed partial class Compilation
             // substitution; the flat generation directory grants no provenance.
             LoadModule(path, loadSet.TargetFrameworkIndexes.Contains(Modules.Count),
                 _hasEffectiveILDietPreservation && options.ILDietAssemblyModes[Modules.Count].Mode == "rewritten");
+        options.MethodOrder?.Apply(this, options.ILDietAssemblyModes);
+        if (StackTraceSupported && options.StackTraceLineNumbers)
+            foreach (var module in Modules)
+                if (!module.IsTargetFramework)
+                    module.StackTraceLocations = StackTraceLocation.Read(module, OriginalAssemblyPaths[module.Index],
+                        module.IsILDietRewritten ? options.ILDietAssemblyModes[module.Index].OriginalMethodTokens : null);
         // Runs after EVERY load path above (explicit -r, the auto-ref closure, the
         // injected default refs): a --no-manifest-resources naming an injected shim
         // or a closure-loaded BCL assembly is legitimate, so the name set to
@@ -1200,6 +1212,9 @@ internal sealed partial class Compilation
                 NoteArrayElementType(type.Element!);
                 NoteTypeIdentityClosure(type.Element!, keepSeed);
                 break;
+            case TypeKind.Pointer:
+                NoteTypeIdentityClosure(type.Element!, keepSeed);
+                break;
             case TypeKind.MDArray:
                 NoteMdArrayType(type);
                 NoteTypeIdentityClosure(type.Element!, keepSeed);
@@ -1430,7 +1445,14 @@ internal sealed partial class Compilation
         foreach (var array in MdArrayTypes.Values)
             VisitNamedInterfaces(array, Use);
         var owners = new List<ClassInfo>(_explicitReflectionKeep);
-        owners.AddRange(_reflectionMemberMetadataOwners);
+        // A signature can reveal the receiver of GetInterfaces without the
+        // application ever naming that type. Its metadata alone must not turn
+        // the whole interface ancestry into independent definition uses.
+        foreach (var owner in _reflectionMemberMetadataOwners)
+            if (ReflectionMembers == ReflectionMemberPolicy.Default || owner.Module != AppModule
+                || owner.IsInterface || IsAllocated(owner)
+                || ReferencedTypes.Contains(owner) && !IsIdentityOnlyReference(owner))
+                owners.Add(owner);
         if (_backend is not null)
             owners.AddRange(_backend.ReflectionMemberMetadataRoots);
         if (_reflectionRoots.Length > 0)
@@ -1541,7 +1563,9 @@ internal sealed partial class Compilation
             keep.UnionWith(_reflectionMemberMetadataOwners);
             if (ReflectionMembers == ReflectionMemberPolicy.Usage)
                 foreach (var method in Reachable)
-                    if (!method.Module.IsTargetFramework)
+                    // Synthetic value helpers have no managed MethodDef.
+                    // Preparing a fallback box can synthesize these alone.
+                    if (!method.Module.IsTargetFramework && !method.IsSynthetic)
                         keep.Add(method.DeclaringClass);
         }
         // A root matching no loaded type is a hard error: a typo silently becoming a no-op
@@ -1958,14 +1982,13 @@ internal sealed partial class Compilation
     /// delegate through that row.</summary>
     public bool NeedsDelegateInvokeRows { get; set; }
 
-    /// <summary>Non-blittable but marshalable value structs (string/bool/blittable/
-    /// nested-blittable fields) passed to a P/Invoke by value or by ref. Each needs a
+    /// <summary>Marshalled records passed by value, by ref, in arrays or as fields. Each needs a
     /// generated native-layout <c>tn_&lt;Name&gt;</c> plus field-by-field marshal-in/out
     /// helpers (<see cref="CppEmitter.EmitPInvokeMarshalStructs"/>); the call site
     /// (<c>MethodCompiler.EmitPInvokeCall</c>) registers the type here when it lowers such
     /// an argument. The owning managed struct is also force-emitted (its <c>t_&lt;Name&gt;</c>
     /// layout backs the marshallers).</summary>
-    public HashSet<ClassInfo> PInvokeMarshalStructs { get; } = new();
+    internal Dictionary<ClassInfo, NativeRecordLayout> PInvokeMarshalStructs { get; } = new();
 
     /// <summary>Resolves a cross-assembly TypeRef to a TypeDef/Template in a
     /// loaded module, or null when the target assembly is not loaded (in which
@@ -2193,7 +2216,7 @@ internal sealed partial class Compilation
         return name.Trim();
     }
 
-    /// <summary>The '+' chain, generic arguments and array suffixes at
+    /// <summary>The '+' chain, generic arguments and pointer or array suffixes at
     /// <paramref name="pos"/>. Qualified arguments and the outer type resolve in
     /// their named assembly; bare arguments leave the separating comma untouched.
     /// Leaves <paramref name="pos"/> after the name; null when unresolved.</summary>
@@ -2202,10 +2225,10 @@ internal sealed partial class Compilation
         while (pos < s.Length && s[pos] == ' ')
             pos++;
         int start = pos;
-        while (pos < s.Length && s[pos] is not ('[' or ']' or ','))
+        while (pos < s.Length && s[pos] is not ('[' or ']' or ',' or '*'))
         {
-            // Escaped names, pointers and byrefs are not attribute-value shapes.
-            if (s[pos] is '\\' or '*' or '&')
+            // Escaped names and byrefs are not supported here.
+            if (s[pos] is '\\' or '&')
                 return null;
             pos++;
         }
@@ -2243,9 +2266,16 @@ internal sealed partial class Compilation
             pos++;
             args = list.ToArray();
         }
-        var ranks = new List<int>();
-        while (pos < s.Length && s[pos] == '[')
+        // Preserve suffix order. Rank zero denotes a pointer layer.
+        var modifiers = new List<int>();
+        while (pos < s.Length && s[pos] is '[' or '*')
         {
+            if (s[pos] == '*')
+            {
+                modifiers.Add(0);
+                pos++;
+                continue;
+            }
             int rank = 1;
             pos++;
             while (pos < s.Length && s[pos] == ',')
@@ -2257,7 +2287,7 @@ internal sealed partial class Compilation
             if (pos == s.Length || s[pos] != ']')
                 return null;
             pos++;
-            ranks.Add(rank);
+            modifiers.Add(rank);
         }
         string? assembly = null;
         if (allowAssembly && pos < s.Length && s[pos] == ',')
@@ -2273,8 +2303,9 @@ internal sealed partial class Compilation
         }
         if (ResolveSerializedChain(chain, args, assembly) is not { } type)
             return null;
-        foreach (int rank in ranks)
-            type = rank == 1 ? TypeDesc.MakeSZArray(type) : TypeDesc.MakeMDArray(type, rank);
+        foreach (int rank in modifiers)
+            type = rank == 0 ? TypeDesc.MakePointer(type)
+                : rank == 1 ? TypeDesc.MakeSZArray(type) : TypeDesc.MakeMDArray(type, rank);
         return type;
     }
 
@@ -5867,6 +5898,15 @@ internal sealed partial class Compilation
         {
             Reach(EntryPoint);
             ReachRootInitializer(EntryPoint);
+            if (StartupHookSupport && _targetOS == "windows" && WindowsAppModel == null
+                && _backend is null or ConsoleBackend)
+            {
+                var core = Modules.FirstOrDefault(m => m.AssemblyName == "System.Private.CoreLib")
+                    ?? throw new NotSupportedException("Startup hooks require System.Private.CoreLib.");
+                ProcessStartupHooks = ReachIntrinsicStaticMethod(core, "System", "StartupHookProvider",
+                    "ProcessStartupHooks", m => m.Signature.ReturnType.IsVoid
+                        && m.Signature.ParameterTypes is [{ IsString: true }]);
+            }
         }
         SeedExportContract();
         if (_hotUpdateBase && FindClassByFullName("System.Object") is { } obj)
@@ -6171,7 +6211,7 @@ internal sealed partial class Compilation
     /// An unmanaged pointer keeps its runtime-allocated Pointer box. Value types are
     /// bounded to user structs and the modeled Decimal, DateTime and DateTimeOffset
     /// payloads; other framework structs' overrides need not transpile.</summary>
-    private void NoteReflectionBoxed(TypeDesc t)
+    private void NoteReflectionBoxed(TypeDesc t, bool layoutCandidate = false)
     {
         if (t.Kind == TypeKind.ByRef)
             t = t.Element!;
@@ -6181,7 +6221,7 @@ internal sealed partial class Compilation
             return;
         }
         if ((NullableUnderlying(t) ?? t) is { Kind: TypeKind.Class, Class: { } c })
-            NoteReflectionBoxed(c);
+            NoteReflectionBoxed(c, layoutCandidate);
     }
 
     /// <summary>Neither RuntimeHelpers.Box nor a structural array walk's GetValue
@@ -6219,7 +6259,7 @@ internal sealed partial class Compilation
                 && !CoreIntrinsics.IsDelegateStorage(c) && !HoldsUncomparableIntrinsic(c))
                 ReachValueBox(c);
             else
-                NoteReflectionBoxed(type);
+                NoteReflectionBoxed(type, layoutCandidate: !_arrayFactoryElements.Contains(type.Class!));
         }
         return Reachable.Count != reached || _allocatedRefTypes.Count != allocated;
     }
@@ -6261,13 +6301,13 @@ internal sealed partial class Compilation
     /// placeholder or an open shell, and never a by-ref-like type, which reflection
     /// refuses to box: a constructor's Invoke throws TargetException, every other route
     /// NotSupportedException.</summary>
-    private void NoteReflectionBoxed(ClassInfo c)
+    private void NoteReflectionBoxed(ClassInfo c, bool layoutCandidate = false)
     {
         if ((IsUserModule(c.Module) || c.FullName is "System.Decimal" or "System.DateTime" or "System.DateTimeOffset")
             && !ContainsCanonPlaceholder(c) && !ContainsGenericVar(c)
             && EnsureShape(c) is { IsValueType: true, IsByRefLike: false })
         {
-            ReachAllocatedType(c);
+            ReachAllocatedType(c, layoutCandidate: layoutCandidate);
             // The reflection box has the same ToString slot as an IL box.
             if (EffectiveToString(c) is { } toString)
                 Reach(toString);
@@ -6383,7 +6423,8 @@ internal sealed partial class Compilation
             foreach (var mh in td.GetMethods())
             {
                 var md = reader.GetMethodDefinition(mh);
-                ReachAttributesOf(cls.Module, md.GetCustomAttributes(), reach, rows);
+                ReachAttributesOf(cls.Module, md.GetCustomAttributes(), reach,
+                    rows == AttributeRows.All && !reach ? MethodAttributeRows : rows);
                 foreach (var pph in md.GetParameters())
                     ReachAttributesOf(cls.Module, reader.GetParameter(pph).GetCustomAttributes(), reach, rows);
             }
@@ -6535,7 +6576,13 @@ internal sealed partial class Compilation
         }
         if (value is TypeDesc type)
         {
-            NoteTypeIdentityClosure(type, keep);
+            // Reading a serialized System.Type needs its identity, even when
+            // the program has no independent runtime use of that type.
+            // A dynamic interface implementation may be passed directly
+            // to GetInterfaceImplementation after reading a custom attribute.
+            // Its Type must supply a runtime handle and dispatch targets.
+            NoteTypeIdentityClosure(type, keep && (ReflectionMembers == ReflectionMemberPolicy.Default
+                || type.Class is { } cls && !DynamicInterfaceMarker(EnsureShape(cls)).IsNil));
             // A System.Type attribute argument is itself an observable use
             // of a resolved definition. It need not have a closed instance
             // or a separate ldtoken in a method. Keep its assembly identity

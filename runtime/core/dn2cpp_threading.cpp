@@ -2212,6 +2212,7 @@ struct MultiWait
 #endif
     int32_t count = 0, eventCount = 0, externalCount = 0;
     bool pumps = false;
+    bool safeHandles = false;
 
     ~MultiWait()
     {
@@ -2219,18 +2220,18 @@ struct MultiWait
             dn2cpp_safewaithandle_release(held[i]);
     }
 
-    void prepare(Dn2CppArrayRef* handles, bool all)
+    void prepare(Dn2CppObject** handles, int32_t length, bool all)
     {
         int32_t duplicate = -1;
-        for (int32_t i = 0; i < handles->length; ++i)
+        for (int32_t i = 0; i < length; ++i)
         {
-            auto* handle = handles->data[i];
+            auto* handle = handles[i];
             if (handle == nullptr)
                 dn2cpp_throw_wait_handle_argument(&dn2cpp_argument_null_exception_type,
                     DN2CPP_SR_ARGUMENT_NULL_ARRAY_ELEMENT, i);
 
             std::lock_guard<std::mutex> lock(g_wait_handle_mutex);
-            auto* safe = dn2cpp_waithandle_safe_locked(handle, true);
+            auto* safe = safeHandles ? dn2cpp_as_safe_handle(handle) : dn2cpp_waithandle_safe_locked(handle, true);
             if (safe->closed)
                 dn2cpp_throw_object_disposed_named(dn2cpp_type_fullname(safe->type));
 #if defined(__linux__)
@@ -2313,6 +2314,7 @@ struct MultiWait
         {
             if (all) return 128; // report only after consuming managed events
             int32_t index = externalIndex[result - 128];
+            if (safeHandles) return 128 + index;
             g_unix_waits->abandoned(index, original[index]);
         }
         if (result == WaitTimeout) return WaitTimeout;
@@ -2371,6 +2373,8 @@ struct MultiWait
                 if (!all)
                     return externalIndex[result - WAIT_OBJECT_0];
             }
+            else if (safeHandles && result >= WAIT_ABANDONED_0 && result < WAIT_ABANDONED_0 + static_cast<DWORD>(n))
+                return 128 + externalIndex[result - WAIT_ABANDONED_0];
             else if (all && result >= WAIT_ABANDONED_0 && result < WAIT_ABANDONED_0 + static_cast<DWORD>(n))
                 abandoned = true;
             else
@@ -2412,19 +2416,18 @@ struct MultiWait
 };
 }
 
-static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, bool all)
+static int32_t dn2cpp_event_wait_multiple(Dn2CppObject** handles, int32_t length, int32_t ms, bool all, bool safe)
 {
-    if (handles == nullptr)
-        dn2cpp_throw_argument_null_param("waitHandles");
-    if (handles->length == 0)
+    if (length == 0)
         dn2cpp_throw_argument_message(
             dn2cpp_sr_message(DN2CPP_SR_EMPTY_WAITHANDLE_ARRAY, nullptr, 0), "waitHandles");
-    if (handles->length > MaxWaitHandles)
+    if (length > MaxWaitHandles)
         dn2cpp_throw_sr0(&dn2cpp_not_supported_exception_type, DN2CPP_SR_MAX_WAITHANDLES);
     dn2cpp_timeout_require_ms(ms);
 
     MultiWait wait;
-    wait.prepare(handles, all);
+    wait.safeHandles = safe;
+    wait.prepare(handles, length, all);
 #if defined(__linux__)
     if (!wait.eventCount && wait.externalCount)
     {
@@ -2467,6 +2470,12 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
         int32_t result = wait.poll(all);
         if (result != WaitTimeout || ms == 0 || (ms > 0 && Clock::now() >= deadline))
             return result;
+        // CoreLib's idle WaitThread waits only on its change event. Expedite
+        // that idle timeout during host teardown. TryRemoveWaitThread still
+        // verifies the count under CoreLib's lock before exiting. Never
+        // shorten a user's registered timeout.
+        if (safe && length == 1 && dn2cpp_pool_waiter_stopping())
+            return WaitTimeout;
         if (wait.pumps)
         {
             if (entry.observing && dn2cpp_scheduler_has_work())
@@ -2487,12 +2496,19 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
 
 int32_t dn2cpp_event_wait_any(Dn2CppArrayRef* handles, int32_t ms)
 {
-    return dn2cpp_event_wait_multiple(handles, ms, false);
+    if (!handles) dn2cpp_throw_argument_null_param("waitHandles");
+    return dn2cpp_event_wait_multiple(handles->data, handles->length, ms, false, false);
+}
+
+int32_t dn2cpp_event_wait_safe(Dn2CppObject** handles, int32_t length, int32_t ms)
+{
+    return dn2cpp_event_wait_multiple(handles, length, ms, false, true);
 }
 
 int32_t dn2cpp_event_wait_all(Dn2CppArrayRef* handles, int32_t ms)
 {
-    return dn2cpp_event_wait_multiple(handles, ms, true) != WaitTimeout;
+    if (!handles) dn2cpp_throw_argument_null_param("waitHandles");
+    return dn2cpp_event_wait_multiple(handles->data, handles->length, ms, true, false) != WaitTimeout;
 }
 
 // ===== CountdownEvent / Barrier =============================================

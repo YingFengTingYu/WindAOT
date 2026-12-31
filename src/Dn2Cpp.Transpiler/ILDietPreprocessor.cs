@@ -31,6 +31,8 @@ internal static class ILDietPreprocessor
             InvariantGlobalization = options.InvariantGlobalization,
             PredefinedCulturesOnly = options.PredefinedCulturesOnly,
             TokenMap = options.ILDietTokenMap,
+            MapMethodBodies = options.StackTraceLineNumbers || options.MethodOrder is not null,
+            RootNamedMethods = options.ReflectionMembers != ReflectionMemberPolicy.Default,
             WorkBudget = options.ILDietWorkBudget,
             ShowOutputPath = options.ShowILDietOutputPath,
         };
@@ -164,7 +166,7 @@ internal static class ILDietPreprocessor
                 throw new NotSupportedException("ILDiet changed an assembly marked copied: " + name);
             generationHash.AddText(filename);
             generationHash.AddFrame(bytes);
-            modes.Add(new ILDietAssemblyMode(name, mode, rewritten));
+            modes.Add(new ILDietAssemblyMode(name, mode, rewritten, assembly.OriginalMethodTokens));
             anyRegistry |= rewritten;
         }
         generationHash.AddText("preservation.xml");
@@ -226,6 +228,7 @@ internal static class ILDietPreprocessor
     }
 }
 
-internal sealed record ILDietAssemblyMode(string Name, string Mode, bool RegistryRewritten);
+internal sealed record ILDietAssemblyMode(string Name, string Mode, bool RegistryRewritten,
+    IReadOnlyDictionary<int, int>? OriginalMethodTokens);
 
 internal sealed record ILDietResultState(bool RegistriesRewritten, IReadOnlyList<ILDietAssemblyMode> Assemblies, string Fallback);

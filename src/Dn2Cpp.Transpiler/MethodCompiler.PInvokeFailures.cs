@@ -7,7 +7,10 @@ internal sealed partial class MethodCompiler
     private bool TryEmitMarshalDirectiveFailure(MethodInfo callee, PInvokeInfo pinv)
     {
         var parameters = callee.Signature.ParameterTypes;
-        if (!parameters.Any(p => p.Kind is TypeKind.ByRef or TypeKind.SZArray or TypeKind.MDArray))
+        bool indirect = parameters.Any(p => p.Kind is TypeKind.ByRef or TypeKind.SZArray or TypeKind.MDArray);
+        bool autoLayout = parameters.Any(p => (p.Kind == TypeKind.ByRef ? p.Element : p) is
+            { Kind: TypeKind.Class, Class: { IsValueType: true, IsEnum: false, IsAutoLayout: true, IntrinsicCppName: null } });
+        if (!indirect && !autoLayout)
             return false;
 
         var reader = callee.Module.Reader;
@@ -16,10 +19,9 @@ internal sealed partial class MethodCompiler
                 "System.Runtime.CompilerServices.DisableRuntimeMarshallingAttribute");
 
         // Array elements have a separate marshaller. Do not infer its behavior
-        // from a byref value's layout. Enums use their underlying integer type,
+        // from a value's layout. Enums use their underlying integer type,
         // and built-in types (e.g. DateTime) have dedicated marshaller rules.
-        if (!disabled && !parameters.Any(p => p is { Kind: TypeKind.ByRef,
-                Element.Class: { IsValueType: true, IsEnum: false, IsAutoLayout: true, IntrinsicCppName: null } }))
+        if (disabled ? !indirect : !autoLayout)
             return false;
 
         _c.NoteBoundary(Method, "native-throw", pinv.ModuleName, pinv.EntryPoint);

@@ -10,6 +10,14 @@ internal sealed partial class Compilation
     private Dictionary<string, (Module Module, TypeDefinitionHandle Handle)>? _nullableContextEnclosures;
 
     internal enum AttributeRows { All, ReachedConstructors, FieldNullability, NullableContext, Bound, FieldNullabilityOrBound, EnumFlags }
+
+    // NativeAOT conditions method attributes on the metadata reader, separately
+    // from the method itself. A MethodBase identity alone does not read them.
+    // Use the shared attribute capability conservatively for opaque providers.
+    // Keep factories selected independently (e.g. by the backend).
+    internal AttributeRows MethodAttributeRows =>
+        ReflectionMembers != ReflectionMemberPolicy.Default && !_reflectionAttrUsed
+            ? AttributeRows.ReachedConstructors : AttributeRows.All;
     private const string NullableContextAttributeName = "System.Runtime.CompilerServices.NullableContextAttribute";
 
     private static bool ReadsFieldNullability(MethodInfo method) =>

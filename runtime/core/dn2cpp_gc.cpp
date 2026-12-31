@@ -1116,14 +1116,14 @@ void dn2cpp_cctor_run_once(std::atomic<int8_t>* flag, void (*body)(), const char
     }
     catch (const Dn2CppException& e)
     {
-        Dn2CppObject* wrapper = dn2cpp_type_initialization_exception(typeName, e.obj);
-        // Publish only a fully stamped wrapper: a waiting thread may replay it
-        // as soon as unlink releases the mutex.
-        dn2cpp_exc_stamp_trace(wrapper);
+        // NativeAOT invokes module initializers directly. Keep their thrown
+        // exception and trace while publishing the same once-only outcome.
+        Dn2CppObject* published = typeName ? dn2cpp_type_initialization_exception(typeName, e.obj) : e.obj;
+        if (typeName) dn2cpp_exc_stamp_trace(published);
         auto* f = static_cast<Dn2CppCctorFailure*>(dn2cpp_alloc(sizeof(Dn2CppCctorFailure)));
-        DN2CPP_WEB_GC_LIVENESS(wrapper);
+        DN2CPP_WEB_GC_LIVENESS(published);
         f->flag = flag;
-        dn2cpp_gc_store_ref(&f->exc, wrapper);
+        dn2cpp_gc_store_ref(&f->exc, published);
         dn2cpp_cctor_unlink(&node, f);
         dn2cpp_exc_inflight_pop(e.obj);
         dn2cpp_rethrow(f->exc);
@@ -2441,12 +2441,16 @@ int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms)
     int32_t timers = dn2cpp_deadlines_quiesce(deadline, infinite);
     if (timers < 0)
         return -1;
+    // No worker, finalizer or deadline callback can install another wait.
+    int32_t waiters = dn2cpp_pool_waiters_quiesce(deadline, infinite);
+    if (waiters < 0)
+        return -1;
     dn2cpp_deadlines_resume();
 #ifdef DN2CPP_USE_BOEHM_GC
     g_finalizer_stop.store(0, std::memory_order_release);
 #endif
     dn2cpp_pool_resume();
-    return timers + pool + parallel + fin + signals;
+    return timers + pool + parallel + fin + signals + waiters;
 }
 
 void dn2cpp_register_finalizer(Dn2CppObject* obj)

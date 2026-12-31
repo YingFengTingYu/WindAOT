@@ -187,9 +187,21 @@ internal static class ReportJson
     internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
         options.WindowsApp?.Describe(json);
+        if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
+        if (options.MethodOrder is { } order)
+        {
+            json.WriteStartObject("methodOrder");
+            json.WriteString("name", order.FileName);
+            json.WriteString("sha256", order.Sha256);
+            json.WriteNumber("symbols", order.SymbolCount);
+            json.WriteEndObject();
+        }
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
+        if (options.Platform == "windows" && options.WindowsApp == null)
+            json.WriteBoolean("startupHookSupport", options.StartupHookSupport);
         json.WriteBoolean("invariantGlobalization", options.InvariantGlobalization);
         json.WriteBoolean("stackTraceSupport", options.StackTraceSupport);
+        json.WriteBoolean("stackTraceLineNumbers", options.StackTraceSupport && options.StackTraceLineNumbers);
         json.WriteBoolean("useSystemResourceKeys", options.UseSystemResourceKeys);
         // Record the target decision even when no switch was specified. The
         // framework route and the native SYSTEM setting describe the same choice.

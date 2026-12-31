@@ -59,6 +59,8 @@ internal static class ILDietProtocol
             hash.AddText("targetOS");
             hash.AddText(target);
         }
+        if (request.Attr("rootNamedMethods") == "true")
+            hash.AddText("rootNamedMethods");
         if (request.Attr("typeMapEntryAssembly") is { } mapEntry)
         {
             hash.AddText("typeMapEntryAssembly");
