@@ -227,3 +227,17 @@ NativeAOT and both WindAOT GC modes, including the nested enum and a
 value-constrained generic parameter. Reflection_FromUsage passed
 TestIsValueTypeWithoutTypeHandle through TestCompilerGeneratedCode. Its
 next stop was a missing closed instantiation in Test105034Regression.
+
+## Method definitions shared by generic owners
+
+[UsageBasedMetadataManager](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs)
+uses the typical MethodDef as a conditional dependency for instantiated
+owners. In roots, a listed method now exposes its row on other closed
+owners with a separately reachable implementation. This does not request
+new instantiations or expose unrelated methods.
+
+GenericInvocationInputs passed on the SDK and WindAOT in both profiles
+and both WindAOT GC modes. It invoked a value-type instantiation through
+a row selected on a reference-type instantiation and checked an unrelated
+direct call. Reflection passed TestGenericInstantiationsAreEquallyReflectable.
+TestStackTraces then reported a missing parameter name on the first frame.
