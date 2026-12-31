@@ -193,6 +193,38 @@
       "dataModel": "ILP32",
       "verifiedSourceAudit": true,
       "lockedHashMatch": true
+    },
+    "linux-armv5": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "61ecafc3c25abfec1e4f6cb2d832f2629e105782e681feb94e63e364503f8e34",
+      "rawSha256": "f5399755e918a2bb48b452d4645194b38d0bf570ff9c705c2a7d1ebde292a3e7",
+      "auditSha256": "dc66bc64abda7a3ab2f8ff3b61d8eee8148d5412d292e70e16d207da794e5a94",
+      "coreLibSha256": "43e54641b7ccd264bf67a04048e3c0f71fa0e1f58a6a7b5e524beea3637616d6",
+      "pointerBytes": 4,
+      "architecture": 2,
+      "littleEndian": true,
+      "dataModel": "ILP32",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
+    },
+    "linux-riscv64": {
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "sdk": "11.0.101",
+      "sourceArchiveSha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+      "toolchainSha256": "dacce007295a855b65579dac87d1fe14037f58494a5c0f1e20a1de983488ea5b",
+      "sourcesSha256": "beebb8c9e8c4e76e0ed777fcc7d6df9d84b8d6d95fc964f4072bbddc11c81d9b",
+      "rawSha256": "dc517a0a057acf743d40d8ca941ac147c24cf23ae1a1cbafacd25034fc3d5cc5",
+      "auditSha256": "60d8e63d72472270f12a8bab237c9705109ca20f2fd175a76f6315b6af0f12d1",
+      "coreLibSha256": "c8905e03902a8e678f66e4ea3489275fa62a9c1232d1c6260b3283158adf7340",
+      "pointerBytes": 8,
+      "architecture": 9,
+      "littleEndian": true,
+      "dataModel": "LP64",
+      "verifiedSourceAudit": true,
+      "lockedHashMatch": true
     }
   }
 }
