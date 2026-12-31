@@ -580,6 +580,12 @@ internal sealed partial class Compilation
     /// <summary>Generic method definitions a lookup or enumeration lists, by owner and
     /// definition: each metadata view of a definition is its own object.</summary>
     private readonly HashSet<(ClassInfo Owner, MethodDefinitionHandle Handle)> _reflectionListedDefinitions = new();
+    // The MethodDef is shared across closed declaring types. If a lookup
+    // exposes it on one instantiation, a separately compiled instantiation
+    // needs the corresponding row for its own executable body.
+    private readonly HashSet<(Module, MethodDefinitionHandle)> _listedGenericOwnerMethods = new();
+    private bool SharesListedDefinition(MethodInfo method) =>
+        _listedGenericOwnerMethods.Contains((method.Module, method.Handle));
     private readonly HashSet<FieldInfo> _reflectionListedFields = new();
 
     internal bool KeepsSelectedField(FieldInfo field) =>
@@ -591,7 +597,8 @@ internal sealed partial class Compilation
         method.DeclaringClass.IsDelegate && !method.IsStatic && method.Name == "Invoke"
         || KeepsUnreachedRow(method) || _reflectionNamedSelections.Contains(method)
         || _reflectionListedDefinitions.Contains((method.DeclaringClass, method.Handle))
-        || ReflectionMembers == ReflectionMemberPolicy.Usage && Reachable.Contains(method);
+        || (ReflectionMembers == ReflectionMemberPolicy.Usage || SharesListedDefinition(method))
+            && Reachable.Contains(method);
 
     internal bool IsReflectionListedRow(MethodInfo m) => _reflectionListedRows.Contains(m)
         || m.Context.MethodArgs.Length == 0 && !m.Handle.IsNil
@@ -791,6 +798,9 @@ internal sealed partial class Compilation
         {
             if (e.Kind == REntityKind.Method && e.Method is { } method)
             {
+                if (ReflectionMembers == ReflectionMemberPolicy.Roots && method.DeclaringClass.GenericArity != 0
+                    && !method.Handle.IsNil && IsUserModule(method.Module))
+                    _listedGenericOwnerMethods.Add((method.Module, method.Handle));
                 if (GenericParameterCount(method) == 0)
                     ListReflectionRow(method);
                 else if (IsOpenGenericMethod(method)

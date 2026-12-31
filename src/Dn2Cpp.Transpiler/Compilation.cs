@@ -1561,11 +1561,12 @@ internal sealed partial class Compilation
             // individual rows. Do not promote it to a whole-table root.
             _wholeMethodOwners = new(keep);
             keep.UnionWith(_reflectionMemberMetadataOwners);
-            if (ReflectionMembers == ReflectionMemberPolicy.Usage)
+            if (ReflectionMembers != ReflectionMemberPolicy.Default)
                 foreach (var method in Reachable)
                     // Synthetic value helpers have no managed MethodDef.
                     // Preparing a fallback box can synthesize these alone.
-                    if (!method.Module.IsTargetFramework && !method.IsSynthetic)
+                    if (!method.Module.IsTargetFramework && !method.IsSynthetic
+                        && (ReflectionMembers == ReflectionMemberPolicy.Usage || SharesListedDefinition(method)))
                         keep.Add(method.DeclaringClass);
         }
         // A root matching no loaded type is a hard error: a typo silently becoming a no-op

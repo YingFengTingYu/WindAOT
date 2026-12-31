@@ -8,7 +8,12 @@ static class Program
     sealed class Owner<T>
     {
         public static Type Echo<U>() => typeof(U);
+        public static Type Current() => typeof(T);
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static int Other() => 31;
     }
+
+    static Type s_hidden = typeof(Owner<double>);
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Type Invoke<T>(Type argument)
@@ -21,11 +26,18 @@ static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Type Forward(Type argument) => Invoke<Key>(argument);
 
-    static int Main()
+    static int Main(string[] args)
     {
         if (Forward(typeof(Item)) != typeof(Item)) throw new Exception("forwarded input");
         if (Invoke<Key>(typeof(string)) != typeof(string)) throw new Exception("direct input");
         Console.WriteLine("PASS forwarded and direct generic invocations");
+        typeof(Owner<object>).GetMethod(nameof(Owner<object>.Current));
+        if (Owner<double>.Current() != typeof(double) || Owner<double>.Other() != 31) throw new Exception("direct");
+        if ((Type)s_hidden.GetMethod(nameof(Owner<double>.Current))!.Invoke(null, null)! != typeof(double))
+            throw new Exception("shared definition");
+        if ((s_hidden.GetMethod(nameof(Owner<double>.Other)) != null) != (args.Length != 0))
+            throw new Exception("unrelated method");
+        Console.WriteLine("PASS shared method definition");
         return 100;
     }
 }
