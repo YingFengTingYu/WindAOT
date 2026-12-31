@@ -586,6 +586,14 @@ internal sealed partial class Compilation
     private readonly HashSet<(Module, MethodDefinitionHandle)> _listedGenericOwnerMethods = new();
     private bool SharesListedDefinition(MethodInfo method) =>
         _listedGenericOwnerMethods.Contains((method.Module, method.Handle));
+
+    // A shared body can have a canonical owner with no metadata of its
+    // own. Its trace still uses the retained MethodDef parameter names.
+    internal bool KeepsTraceParameters(MethodInfo method) =>
+        ReflectionMembers != ReflectionMemberPolicy.Default && !method.Handle.IsNil
+        && IsUserModule(method.Module) && !method.IsSynthetic
+        && (ReflectionMembers == ReflectionMemberPolicy.Usage || KeepsSelectedMethod(method)
+            || SharesListedDefinition(method));
     private readonly HashSet<FieldInfo> _reflectionListedFields = new();
 
     internal bool KeepsSelectedField(FieldInfo field) =>

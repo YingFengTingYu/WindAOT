@@ -241,3 +241,17 @@ and both WindAOT GC modes. It invoked a value-type instantiation through
 a row selected on a reference-type instantiation and checked an unrelated
 direct call. Reflection passed TestGenericInstantiationsAreEquallyReflectable.
 TestStackTraces then reported a missing parameter name on the first frame.
+
+## Parameter names in stack traces
+
+NativeAOT's [MethodNameFormatter](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.StackTraceMetadata/src/Internal/StackTraceMetadata/MethodNameFormatter.cs)
+reads parameter names from the MethodDef when available. Shadow frames
+for trimmed application code now include parameter names for retained
+rows, including shared generic code. The existing signature formatter
+still uses canonical or positional labels for some generic arguments.
+The address-based fallback and default member policy are unchanged.
+
+[TraceParameterNames](../../TraceParameterNames/Program.cs) passed four
+checks under both SDK and WindAOT profiles with both WindAOT GC modes.
+The original Reflection passed TestStackTraces and reached the same
+Test105034Regression activation failure as Reflection_FromUsage.
