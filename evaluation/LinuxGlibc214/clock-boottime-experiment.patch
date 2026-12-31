@@ -1,0 +1,18 @@
+--- original/dn2cpp_system_native.cpp
++++ experiment/dn2cpp_system_native.cpp
+@@ -1724,7 +1724,14 @@
+     // CLOCK_MONOTONIC because the elapsed side must include time spent suspended,
+     // or a laptop's boot time drifts later every resume.
+     struct timespec ts;
+-    if (::clock_gettime(CLOCK_BOOTTIME, &ts) != 0)
++#if defined(__linux__) && !defined(CLOCK_BOOTTIME)
++    // Linux UAPI clock id, stable since 2.6.39. Old headers may omit it;
++    // preserve the existing error result on kernels which do not support it.
++    const clockid_t bootClock = static_cast<clockid_t>(7);
++#else
++    const clockid_t bootClock = CLOCK_BOOTTIME;
++#endif
++    if (::clock_gettime(bootClock, &ts) != 0)
+         return -1;
+     int64_t sinceBootTicks = (int64_t)ts.tv_sec * 10000000 + (int64_t)(ts.tv_nsec / 100);
+     if (::clock_gettime(CLOCK_REALTIME_COARSE, &ts) != 0)
