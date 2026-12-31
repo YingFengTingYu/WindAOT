@@ -1430,7 +1430,14 @@ internal sealed partial class Compilation
         foreach (var array in MdArrayTypes.Values)
             VisitNamedInterfaces(array, Use);
         var owners = new List<ClassInfo>(_explicitReflectionKeep);
-        owners.AddRange(_reflectionMemberMetadataOwners);
+        // A signature can reveal the receiver of GetInterfaces without the
+        // application ever naming that type. Its metadata alone must not turn
+        // the whole interface ancestry into independent definition uses.
+        foreach (var owner in _reflectionMemberMetadataOwners)
+            if (ReflectionMembers == ReflectionMemberPolicy.Default || owner.Module != AppModule
+                || owner.IsInterface || IsAllocated(owner)
+                || ReferencedTypes.Contains(owner) && !IsIdentityOnlyReference(owner))
+                owners.Add(owner);
         if (_backend is not null)
             owners.AddRange(_backend.ReflectionMemberMetadataRoots);
         if (_reflectionRoots.Length > 0)
