@@ -6281,9 +6281,8 @@ internal sealed partial class Compilation
         return Reachable.Count != reached || _allocatedRefTypes.Count != allocated;
     }
 
-    /// <summary><see cref="NoteReflectionBoxed(TypeDesc)"/> for each value invoking
-    /// <paramref name="m"/> through reflection boxes: its return value and each by-ref
-    /// argument it writes back.</summary>
+    /// <summary>Retain the values boxed on return or by-ref writeback, and
+    /// the layouts an application reflection invoker exposes in its signature.</summary>
     private void NoteReflectionInvokeBoxes(MethodInfo m)
     {
         var sig = m.Signature;
@@ -6291,6 +6290,33 @@ internal sealed partial class Compilation
         foreach (var p in sig.ParameterTypes)
             if (p.Kind == TypeKind.ByRef)
                 NoteReflectionBoxed(p);
+        if (ReflectionMembers == ReflectionMemberPolicy.Default || !IsUserModule(m.Module))
+            return;
+        NoteSignatureLayout(sig.ReturnType);
+        foreach (var p in sig.ParameterTypes)
+            NoteSignatureLayout(p);
+
+        // NativeAOT's ReflectionInvokeMapNode requests metadata type
+        // symbols for inputs. A visible value type supports RuntimeHelpers.Box
+        // and a visible array supports Array.CreateInstanceFromArrayType.
+        void NoteSignatureLayout(TypeDesc type)
+        {
+            if (type.Kind == TypeKind.ByRef)
+                type = type.Element!;
+            if (ContainsGenericVar(type) || ContainsCanonPlaceholder(type))
+                return;
+            if (type.Kind == TypeKind.SZArray)
+            {
+                NoteArrayToken(type, dictionary: false);
+                NoteTypeIdentityClosure(type);
+            }
+            else if (type is { Kind: TypeKind.Class, Class: { } cls } && cls.Module == AppModule
+                && EnsureShape(cls) is { IsValueType: true, IsByRefLike: false })
+            {
+                NoteTypeIdentityClosure(type);
+                NoteReflectionBoxed(type);
+            }
+        }
     }
 
     /// <summary>The System.Reflection.Pointer class reflection boxes an unmanaged pointer
