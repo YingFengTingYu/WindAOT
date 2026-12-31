@@ -1239,6 +1239,8 @@ internal sealed partial class Compilation
                     NoteInterfaceMaps(app, site.Receiver, site.Operands[0]);
                 if (api.Op == ReflectionOp.ScopedFieldFromHandle)
                     ReachScopedField(owner, Op(1));
+                if (api.Op == ReflectionOp.GetMemberWithSameMetadataDefinitionAs)
+                    NoteListedRows(ResolveMappedMember(app, owner, Op(0)).Items);
                 if (api.Op is ReflectionOp.GetParameters or ReflectionOp.ReturnParameter)
                     NoteParameterProviders(owner, api.Op == ReflectionOp.ReturnParameter);
                 foreach (var cls in ClassesOf(owner))
@@ -5040,23 +5042,29 @@ internal sealed partial class Compilation
     // GetMemberWithSameMetadataDefinitionAs searches declared rows on the receiver
     // and its bases. Match the original MethodDef, since substitution can make
     // distinct overloads look identical on a closed type.
-    private void ResolveMappedMember(ReflectionApplication app, RResolved receivers, RResolved sources, RResolved result)
+    private RResolved ResolveMappedMember(ReflectionApplication app, RResolved receivers, RResolved sources)
     {
-        result.Unknown = sources.Unknown;
+        var result = new RResolved { Unknown = sources.Unknown };
+        var classes = ClassesOf(receivers);
+        // A template has no executable MethodDef table of its own. A known
+        // constructed receiver can use the same specialization as a lookup.
+        foreach (var receiver in receivers.Items)
+            if (receiver.Kind == REntityKind.Template && ExactTemplateType(receiver)?.Class is { } closed)
+                classes.Add(closed);
         foreach (var item in sources.Items)
         {
             var source = item.Metadata ?? item;
             if (source.Kind == REntityKind.Null)
                 continue;
-            if (source.Method is not { Name: ".ctor", IsStatic: false } ctor || ctor.Handle.IsNil)
+            if (source.Method is not { } method || method.Handle.IsNil)
             {
                 result.Unknown ??= "the result of System.Type::GetMemberWithSameMetadataDefinitionAs";
                 continue;
             }
-            var definition = ctor.DeclaringClass;
+            var definition = method.DeclaringClass;
             var module = definition.Module;
             var handle = definition.Handle;
-            foreach (var receiver in ClassesOf(receivers))
+            foreach (var receiver in classes)
                 foreach (var level in BaseChain(receiver))
                     if (level.Module == module && level.Handle == handle)
                     {
@@ -5080,11 +5088,17 @@ internal sealed partial class Compilation
 
             void Add(ClassInfo cls)
             {
-                if (!ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls)
-                    && MethodOf(cls, ctor.Handle) is { } mapped)
+                if (ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
+                    return;
+                // Mapping a constructed generic method returns its definition
+                // on this owner. MakeGenericMethod supplies new arguments.
+                var mapped = GenericParameterCount(method) == 0 ? MethodOf(cls, method.Handle)
+                    : GenericMethodDefinition(cls, method.Handle);
+                if (mapped is not null)
                     result.Add(new REntity { Kind = REntityKind.Method, Method = mapped, Owner = cls });
             }
         }
+        return result;
     }
 
     private RResolved Child(ReflectionApplication app, RTerm t, int slot) =>
@@ -5358,7 +5372,7 @@ internal sealed partial class Compilation
                 result.Merge(Resolve(app, app.Summary.ValueOf(id)));
                 break;
             case TermKind.MappedMember:
-                ResolveMappedMember(app, Child(app, t, 0), Child(app, t, 1), result);
+                result = ResolveMappedMember(app, Child(app, t, 0), Child(app, t, 1));
                 break;
             case TermKind.ScopedField:
                 result.Merge(ResolveScopedField(Child(app, t, 0), Child(app, t, 1)));
