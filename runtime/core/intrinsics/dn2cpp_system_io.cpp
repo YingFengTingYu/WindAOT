@@ -24,7 +24,12 @@
 #include <memory>     // Close the stream if encoding or writing throws.
 #include <cstdio>     // File read/write (fopen/fread/fwrite/fclose)
 #if defined(__APPLE__)
+#if __has_include(<crt_externs.h>)
 #include <crt_externs.h> // _NSGetEnviron also works inside a dylib
+#else
+// Older iPhoneOS SDKs export this through libSystem but omit crt_externs.h.
+extern "C" char*** _NSGetEnviron(void);
+#endif
 #elif defined(__linux__)
 #include <unistd.h> // environ
 #endif

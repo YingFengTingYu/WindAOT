@@ -118,10 +118,11 @@ constexpr size_t dn2cpp_array_count(const T (&)[N]) { return N; }
 #define DN2CPP_LIST_VERSION_ALIGN
 #endif
 
-// Some Linux ILP32 ABIs give native wide fields four-byte alignment.
+// Some Linux and Darwin ILP32 ABIs give native wide fields four-byte alignment.
 // Managed storage requires eight. Keep native interop packing unchanged
 // and preserve the existing Android x86 rule and MSVC explicit layouts.
-#if defined(__linux__) && (defined(__i386__) || (!defined(__ANDROID__) && UINTPTR_MAX == UINT32_MAX))
+#if (defined(__linux__) && (defined(__i386__) || (!defined(__ANDROID__) && UINTPTR_MAX == UINT32_MAX))) \
+    || (defined(__APPLE__) && UINTPTR_MAX == UINT32_MAX)
 #define DN2CPP_MANAGED_WIDE_ALIGN alignas(8)
 #else
 #define DN2CPP_MANAGED_WIDE_ALIGN

@@ -135,14 +135,21 @@ internal sealed partial class AppleExport
                 families.Select(e => e.Value).Distinct().Count() != families.Length)
                 throw new InvalidDataException("UIDeviceFamily must contain iPhone (1), iPad (2) or both.");
             DeviceFamily = string.Join(",", families.Select(e => e.Value));
-            if (!values.ContainsKey("UILaunchStoryboardName")) values.TryAdd("UILaunchScreen", new XElement("dict"));
+            int? sdkMajor = profile.Apple!.SdkVersion is { } sdk ? AppleTarget.VersionNumber(sdk, "--apple-sdk").Major : null;
+            if (sdkMajor is not < 14 && !values.ContainsKey("UILaunchStoryboardName"))
+                values.TryAdd("UILaunchScreen", new XElement("dict"));
             if (Entry == "console")
             {
-                var scene = Dict("UISceneDelegateClassName", Text("WindConsoleScene"));
-                scene.Add(new XElement("key", "UISceneConfigurationName"), Text("Console"));
-                var manifest = Dict("UISceneConfigurations", Dict("UIWindowSceneSessionRoleApplication", new XElement("array", scene)));
-                manifest.Add(new XElement("key", "UIApplicationSupportsMultipleScenes"), new XElement("false"));
-                Set("UIApplicationSceneManifest", manifest);
+                // The console host is built without scene APIs on pre-13 SDKs.
+                values.Remove("UIApplicationSceneManifest");
+                if (sdkMajor is not < 13)
+                {
+                    var scene = Dict("UISceneDelegateClassName", Text("WindConsoleScene"));
+                    scene.Add(new XElement("key", "UISceneConfigurationName"), Text("Console"));
+                    var manifest = Dict("UISceneConfigurations", Dict("UIWindowSceneSessionRoleApplication", new XElement("array", scene)));
+                    manifest.Add(new XElement("key", "UIApplicationSupportsMultipleScenes"), new XElement("false"));
+                    Set("UIApplicationSceneManifest", manifest);
+                }
                 values.Remove("UIMainStoryboardFile");
                 values.Remove("NSMainNibFile");
             }

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import plistlib
 import tempfile
-from check import HERE, require, run
+from check import HERE, JOBS, require, run
 
 
 def archive(root, sdk, arch, version="15.0"):
@@ -23,7 +23,7 @@ def check(tool, pack, root):
     managed = root / "managed"
     run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
         "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
-    cli = [tool, managed / "BclAbi.dll", "--runtime-pack", pack, "--jobs", "2"]
+    cli = [tool, managed / "BclAbi.dll", "--runtime-pack", pack, "--jobs", JOBS]
     ios = [*cli, "--platform", "ios"]
     sim = [*ios, "--abi", "iossimulator-arm64"]
     entitlements = root / "Network Client.plist"
@@ -54,6 +54,17 @@ def check(tool, pack, root):
     run(*ios, "--abi", "device", "--apple-native", fat, "--check", expect_error="Mach-O ABI")
     run(*sim, "--apple-native", fat, "--check")
     run(*ios, "--abi", "iossimulator-x64", "--apple-native", fat, "--check")
+
+    # A standalone sysroot with an explicit SDK version is resolved from
+    # its settings. Even on the same CPU, a device SDK must be rejected.
+    source = root / "standalone"
+    version = run("xcrun", "--sdk", "iphonesimulator", "--show-sdk-version").stdout.strip()
+    run(*sim, "--apple-sdk", version, "-o", source)
+    for sdk in ("iphonesimulator", "iphoneos"):
+        sdk_path = run("xcrun", "--sdk", sdk, "--show-sdk-path").stdout.strip()
+        run("cmake", "-S", source, "-B", root / sdk, "-G", "Ninja",
+            "-DCMAKE_OSX_SYSROOT=" + sdk_path,
+            expect_error="CMAKE_OSX_SYSROOT" if sdk == "iphoneos" else None)
 
     for name in ("Resources", "Frameworks"):
         assets = root / name

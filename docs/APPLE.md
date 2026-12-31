@@ -172,7 +172,7 @@ artifacts/native-host
 
 11.0.1 锁定包中 macOS 原生 PAL 要求 14.0，iOS 设备和 x64 模拟器要求 13.0，ARM64 模拟器要求 14.0。实际部署还要满足所选 SDK 和项目的要求。本次 Xcode 27.3 的 SDK 声明下限为 macOS 12.0、iOS 15.0。需要较早 macOS 时，可按[重建 PAL](../tools/Bcl/Apple/README.md)用固定的 .NET 源码重建五个原生库，再和 portable BCL 封成外部包。示例中的 `--external-runtime-pack artifacts/pal-mac12 --min-os 12.0` 已完成两种 CPU 的编译和链接，ARM64 在当前系统执行通过。旧版系统实跑仍待验证。
 
-历史目标只用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。已构建各自的 32 位 CoreLib IL 并检查 Mach-O 对象。完整应用需要相应年代的编译器、SDK、系统库和外部 PAL。目前不随锁定包提供这些历史目标的原生 PAL。
+历史目标只用于移植实验。macOS `--target x86` 对应 `osx-x86` 和 i386，iOS 设备 `--target armv7` 或 `arm32` 对应 `ios-arm`，`--target armv6` 对应 `ios-armv6`。已构建各自的 32 位 CoreLib IL 并检查 Mach-O 对象。完整应用需要相应年代的编译器、SDK、系统库和外部 PAL。目前不随锁定包提供这些历史目标的原生 PAL。使用[独立的 iPhoneOS SDK](../evaluation/Apple/LEGACY.md) 时，在导出时显式选择 `--apple-sdk` 版本，在 CMake 配置时指定 `-DCMAKE_OSX_SYSROOT` 绝对路径。CMake 按 SDK 自身的元数据校验平台和版本。
 
 ## 代码与验证入口
 

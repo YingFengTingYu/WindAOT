@@ -17,9 +17,12 @@ if(info MATCHES "cmd LC_BUILD_VERSION")
     endif()
     string(REGEX MATCH "minos +([0-9.]+)" _ "${info}")
 else()
-    # Legacy Mach-O commands have no separate simulator platform number.
+    # LC_VERSION_MIN_IPHONEOS predates Apple Silicon simulators. Only an
+    # Intel slice can identify a simulator in that older encoding.
     if((platform EQUAL 1 AND NOT info MATCHES "LC_VERSION_MIN_MACOSX")
-       OR (NOT platform EQUAL 1 AND NOT info MATCHES "LC_VERSION_MIN_IPHONEOS"))
+       OR (NOT platform EQUAL 1 AND NOT info MATCHES "LC_VERSION_MIN_IPHONEOS")
+       OR (platform EQUAL 7 AND NOT arch MATCHES "^(x86_64|i386)$")
+       OR (platform EQUAL 2 AND arch MATCHES "^(x86_64|i386)$"))
         message(FATAL_ERROR "Wrong deployment command in ${image}: ${info}")
     endif()
     string(REGEX MATCH "version +([0-9.]+)" _ "${info}")
