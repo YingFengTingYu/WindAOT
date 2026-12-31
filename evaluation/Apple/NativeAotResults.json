@@ -65,6 +65,95 @@
       }
     },
     {
+      "rid": "osx-arm64",
+      "compiler": "0.3.0-preview.2+05535818124da620268c6a37dd4c78d5248a4e49",
+      "processor_count": 2,
+      "execution": "macOS host",
+      "minimum": "12.0",
+      "native_compiled": 12,
+      "native_linked": 12,
+      "executed": 12,
+      "matching_modes": [
+        "native",
+        "native-gc-stw",
+        "native-gc-incremental"
+      ],
+      "exit_by_project": {
+        "AttributeTrimming/AttributeTrimming": 100,
+        "FrameworkStrings/Baseline": 100,
+        "DynamicGenerics/DynamicGenerics": 100,
+        "Exceptions/Exceptions": 42,
+        "PInvoke/PInvoke": 100,
+        "Preinitialization/Preinitialization": -6,
+        "Reflection/Reflection": 100,
+        "Reflection/Reflection_FromUsage": 100,
+        "StackTraceMetadata/StackTraceMetadata": 100,
+        "StackTraceMetadata/StackTraceMetadata_Stripped": 100,
+        "UnitTests/UnitTests": 100,
+        "FrameworkStrings/UseSystemResourceKeys": 100
+      },
+      "image_sha256": {
+        "AttributeTrimming/AttributeTrimming": "8883209b826e01c553389dab229096c1b59c60d241e60181bc8881f8943cd95d",
+        "FrameworkStrings/Baseline": "64eebebe600dcbb093835f5c41bfdba23fe592ba5b73e2b1293eb413d095c67e",
+        "DynamicGenerics/DynamicGenerics": "2bf9731b7bb769399f5e52067a322fd5d4d613164e346652985b14424bc8d062",
+        "Exceptions/Exceptions": "d55db462618d0257502852d6313dd76b52d261d712f2362e724844b7035898e6",
+        "PInvoke/PInvoke": "70cd319d0ab0f4285ee73bb03c57e209e3fe3db304863fc53f12abfea1488a97",
+        "Preinitialization/Preinitialization": "24c11667195791ede56a1fc1e0678d5cba7d024b1e13619757e9547a905ffa2d",
+        "Reflection/Reflection": "5dbaffd0112af24417f71bd7d697849a99614022459b599fbc7fb316ea396997",
+        "Reflection/Reflection_FromUsage": "656e7c440086c434642c33506267676e075f739d086449e2d2bec097271dd9c9",
+        "StackTraceMetadata/StackTraceMetadata": "f78366282f26057cbb9f5e8b1e37f2a474c4480ef4ae56e7b1cae94eee98773a",
+        "StackTraceMetadata/StackTraceMetadata_Stripped": "862eef82d710c6f2dc3c4ec1c74459ca49d9e7d967e69d1599690085b1595254",
+        "UnitTests/UnitTests": "7a92c54645e4aba2e34c416c322409a6a56ad42ec6c037a2d73a35f5b94525b4",
+        "FrameworkStrings/UseSystemResourceKeys": "cd7a991fac72eec47e4e49c2380c197414ee69930217ecad359edbe340e132d3"
+      },
+      "companion_sha256": {
+        "libPInvokeNative.dylib": "6dc9618e7c5b924cb02a785c8a61cee23106986cae712164dd4315fe5b231fac"
+      },
+      "external_pack": "local-dotnet-runtime-ee358105ac01d75539f3b08a5afd8230664af4ff-apple-min-12.0",
+      "manifest_sha256": "2C189E55F714E48FE703000E66DF2D6CC288959B2D3F9A26E73FBB152C1DF827",
+      "native_sources": "91984f18",
+      "one_processor": {
+        "Exceptions/Exceptions": {
+          "native": 100,
+          "native-gc-stw": 100,
+          "native-gc-incremental": 100
+        }
+      },
+      "also_executed": [
+        {
+          "host": "macOS 12.5.1 (21G83) arm64 VM",
+          "executed": 12,
+          "same_images": true,
+          "matching_modes": [
+            "native",
+            "native-gc-stw",
+            "native-gc-incremental"
+          ],
+          "exit_by_project": {
+            "AttributeTrimming/AttributeTrimming": 100,
+            "FrameworkStrings/Baseline": 100,
+            "DynamicGenerics/DynamicGenerics": 100,
+            "Exceptions/Exceptions": 42,
+            "PInvoke/PInvoke": 100,
+            "Preinitialization/Preinitialization": 134,
+            "Reflection/Reflection": 100,
+            "Reflection/Reflection_FromUsage": 100,
+            "StackTraceMetadata/StackTraceMetadata": 100,
+            "StackTraceMetadata/StackTraceMetadata_Stripped": 100,
+            "UnitTests/UnitTests": 100,
+            "FrameworkStrings/UseSystemResourceKeys": 100
+          },
+          "one_processor": {
+            "Exceptions/Exceptions": {
+              "native": 100,
+              "native-gc-stw": 100,
+              "native-gc-incremental": 100
+            }
+          }
+        }
+      ]
+    },
+    {
       "rid": "osx-x64",
       "compiler": "0.3.0-preview.2+7521918e8606b3d2a74b1547923e64eb72cfbc7f",
       "processor_count": 2,

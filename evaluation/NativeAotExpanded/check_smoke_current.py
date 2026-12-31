@@ -12,7 +12,12 @@ ITEMS=('Compile','CMakeProjectReference','RdXmlFile','IlcArg')
 
 def main():
     a=argparse.ArgumentParser(description=__doc__)
-    for n in ('archive','tool','runtime-pack','out'):a.add_argument('--'+n,type=Path,required=True)
+    for n in ('archive','tool','out'):a.add_argument('--'+n,type=Path,required=True)
+    packs=a.add_mutually_exclusive_group(required=True)
+    packs.add_argument('--runtime-pack',type=Path)
+    packs.add_argument('--external-runtime-pack',type=Path,help='Sealed implementation pack for the selected RID')
+    a.add_argument('--min-os',help='Apple deployment version for the WindAOT image')
+    a.add_argument('--apple-sdk',help='Apple SDK version for the WindAOT image')
     a.add_argument('--project',choices=PROJECTS,required=True);a.add_argument('--runtime-export',type=Path);a.add_argument('--jobs',type=int,default=2);a.add_argument('--gc-both',action='store_true');a.add_argument('--minimum-free-mib',type=int,default=100)
     a.add_argument('--rid',choices=('linux-x64','osx-arm64','osx-x64','ios-arm64','iossimulator-arm64','iossimulator-x64'),default='linux-x64')
     mode=a.add_mutually_exclusive_group()
@@ -23,6 +28,8 @@ def main():
     platform,cpu=x.rid.split('-')
     mobile=platform in ('ios','iossimulator')
     apple=platform=='osx' or mobile
+    if not apple and (x.min_os or x.apple_sdk):
+        a.error('Apple deployment options require an Apple RID')
     if x.simulator and platform!='iossimulator':a.error('--simulator requires an iossimulator RID')
     if mobile and not (x.build_only or x.simulator):a.error('Use --build-only or specify --simulator UDID')
     if x.build_only and (not apple or x.gc_both or x.nativeaot_control):
@@ -37,7 +44,9 @@ def main():
             if len(active)!=1 or '.iOS-' not in active[0][0] or active[0][1]!=x.simulator:
                 a.error('Specify the UDID of the only booted iOS simulator')
     check_simulator()
-    archive,tool,pack,out=[getattr(x,n).resolve() for n in ('archive','tool','runtime_pack','out')]
+    archive,tool,out=[getattr(x,n).resolve() for n in ('archive','tool','out')]
+    pack=(x.runtime_pack or x.external_runtime_pack).resolve()
+    pack_flag='--runtime-pack' if x.runtime_pack else '--external-runtime-pack'
     if sha(archive)!=ARCHIVE_SHA256:a.error('Pinned archive mismatch')
     out.mkdir(parents=True,exist_ok=False);source=out/'src';source.mkdir()
     files={PREFIX+n:n for n in PROJECTS[x.project]};files.update({f'runtime-{COMMIT}/'+n:n for n in ('LICENSE.TXT','THIRD-PARTY-NOTICES.TXT')});provenance={}
@@ -100,6 +109,12 @@ def main():
         if len(items['CMakeProjectReference'])!=1 or items['CMakeProjectReference'][0]!='CMakeLists.txt':return finish('unsupported-native-companion')
         wrapper=out/'companion-wrapper';wrapper.mkdir();dep=out/'companion';(wrapper/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.16)\nproject(SmokeCompanion LANGUAGES CXX)\nset(CLR_CMAKE_TARGET_UNIX ON)\nadd_subdirectory("../src/'+project.parent.name+'" native)\n')
         native_options=['-DCMAKE_OSX_ARCHITECTURES='+('arm64' if cpu=='arm64' else 'x86_64')] if apple else []
+        # CMake otherwise uses the build host's OS version for the dylib,
+        # even if the consumer targets a much earlier macOS release.
+        if apple and x.min_os:
+            native_options.append('-DCMAKE_OSX_DEPLOYMENT_TARGET='+x.min_os)
+        if apple and x.apple_sdk:
+            native_options.append('-DCMAKE_OSX_SYSROOT=macosx'+x.apple_sdk)
         if step('companion-configure',['cmake','-S',wrapper,'-B',dep,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release',*native_options],300):return finish('native-companion-configure-failed')
         if step('companion-build',['cmake','--build',dep,'--parallel',x.jobs],300):return finish('native-companion-build-failed')
         libs=sorted((dep/'native').glob('*.dylib' if apple else '*.so'))
@@ -131,6 +146,8 @@ def main():
     options=['--reflection-discovery','retained','--reflection-members',members];directives=[]
     unmapped={'IlcOrderFile':cfg['IlcOrderFile'],'IlcArg':items['IlcArg'].copy()}
     if apple:
+        if x.min_os:options+=['--min-os',x.min_os]
+        if x.apple_sdk:options+=['--apple-sdk',x.apple_sdk]
         if mobile:options+=['--apple-entry','managed']
         if '--preinitstatics' in items['IlcArg']:
             options+=['--preinitstatics'];unmapped['IlcArg'].remove('--preinitstatics')
@@ -144,11 +161,13 @@ def main():
         if not p.is_relative_to(source) or provenance.get(p.relative_to(source).as_posix())!=sha(p):return finish('rdxml-input-mismatch')
         options+=['--rdxml',str(p)];directives.append(sha(p))
     r['converter_options_policy']={'reflectionDiscovery':'retained','reflectionMembers':members,'rdXmlSha256':directives};r['unmapped_optimization_contracts']=unmapped
-    if step('export',[tool,dll,'--platform',platform,'--target',cpu,'--runtime-pack',pack,'--jobs',x.jobs,*options,'-o',generated],7200,wind):return finish('windaot-export-failed')
+    if step('export',[tool,dll,'--platform',platform,'--target',cpu,pack_flag,pack,'--jobs',x.jobs,*options,'-o',generated],7200,wind):return finish('windaot-export-failed')
     m=json.loads((generated/'windaot.json').read_text());r['implementation_version']=m['version'];r['runtime_pack']=m['runtimePack'];r['target_profile']=m['targetProfile'];r['translation_units']=m['translationUnits'];r['runtime_directives']=m.get('runtimeDirectives',[])
     if [f['sha256'].lower() for f in r['runtime_directives']]!=[v.lower() for v in directives]:return finish('rdxml-input-mismatch')
     if 'order_sha256' in r and m.get('methodOrder',{}).get('sha256')!=r['order_sha256']:return finish('order-input-mismatch')
     if m.get('reflectionDiscovery')!='retained' or m.get('reflectionMembers')!=members:return finish('reflection-policy-mismatch')
+    if bool(x.external_runtime_pack)!=(r['runtime_pack'].get('origin')=='external'):
+        return finish('runtime-pack-origin-mismatch')
     if m['assemblies'][0]['Sha256'].lower()!=r['managed_sha256'] or r['runtime_pack']['manifestSha256'].lower()!=sha(pack/'windaot-runtime.json') or r['runtime_pack']['rid']!=x.rid:return finish('windaot-input-mismatch')
     if cfg['UseSystemResourceKeys'].lower()=='true' and (r['runtime_config'].get('configProperties',{}).get('System.Resources.UseSystemResourceKeys') is not True or m.get('useSystemResourceKeys') is not True):return finish('nativeaot-resource-key-policy-mismatch')
     if cfg['StackTraceSupport'].lower()=='false' and (r['runtime_config'].get('configProperties',{}).get('System.Diagnostics.StackTrace.IsSupported') is not False or m.get('stackTraceSupport') is not False):return finish('nativeaot-stacktrace-stripping-contract-not-mapped')
@@ -172,6 +191,17 @@ def main():
         expected={'osx':'MACOS','ios':'IOS','iossimulator':'IOSSIMULATOR'}[platform]
         if not any(line.split()==['platform',expected] for line in r['mach_o'].splitlines()):
             return finish('wrong-mach-o-platform')
+        versions={parts[0]:parts[1] for line in r['mach_o'].splitlines()
+                  if len(parts:=line.split())==2 and parts[0] in ('minos','sdk')}
+        def normalized(version):
+            fields=list(map(int,version.split('.')))
+            return fields+[0]*(3-len(fields))
+        for key,requested,field in [('minos',x.min_os,'minOS'),('sdk',x.apple_sdk,'sdkVersion')]:
+            selected=r['target_profile'].get(field)
+            if requested and (not selected or normalized(selected)!=normalized(requested)):
+                return finish('wrong-export-'+key)
+            if selected and (key not in versions or normalized(versions[key])!=normalized(selected)):
+                return finish('wrong-mach-o-'+key)
         arch='x86_64' if cpu=='x64' else cpu
         if subprocess.check_output(['xcrun','lipo','-archs',exe],text=True).strip()!=arch:
             return finish('wrong-mach-o-architecture')
