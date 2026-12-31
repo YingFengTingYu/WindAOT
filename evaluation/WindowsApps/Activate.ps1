@@ -149,6 +149,7 @@ try {
     $process = [WindActivation]::Launch($aumid, $Arguments, [ref]$identity)
     $processId = $process.Id
     $run.activated = $true
+    $run.activatedUtc = [DateTime]::UtcNow.ToString('o')
     $run.pid = $processId
     $run.processIdentity = $identity
     if ($identity -ne $run.package) { throw 'Activation returned a different package.' }
@@ -227,12 +228,16 @@ try {
             # -View verifies window lifetime and any requested action. Record the
             # shell's close outcome separately from the test or a Main result.
             $run.cleanExit = $false
-            if ($target) { $run.closeTarget = $target.RequestClose() }
+            if ($target) {
+                $run.closeRequestedUtc = [DateTime]::UtcNow.ToString('o')
+                $run.closeTarget = $target.RequestClose()
+            }
             $run.closePosted = [bool]$run.closeTarget
             if ($run.closePosted) { [void]$process.WaitForExit(5000) }
             if ($process.HasExited) {
                 $run.beforeRemoval = 'exited'
                 $run.exitCode = $process.ExitCode
+                $run.exitedUtc = $process.ExitTime.ToUniversalTime().ToString('o')
                 $run.cleanExit = $process.ExitCode -eq 0
                 if (!$run.closePosted -and $run.passed) { $cleanupErrors += 'Process exited before the close request.' }
             } else {
@@ -253,6 +258,7 @@ try {
     }
     if ($package) {
         try {
+            $run.removalStartedUtc = [DateTime]::UtcNow.ToString('o')
             Remove-AppxPackage -Package $package.PackageFullName
             $remaining = Get-AppxPackage -Name $name | Where-Object { $_.PackageFullName -eq $run.package }
             $run.packageRemoved = !$remaining

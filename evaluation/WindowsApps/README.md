@@ -6,6 +6,8 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 [2026-12-31 构建与激活记录](verified-20261231.json) 的 `stock` 包含 14 个微软 Direct3D 模板包，`windaot` 包含从同一份 net11.0 DLL 导出的 16 个原生包。每组在 Windows 11 上各激活了 6 个包。`activation: null` 表示没有运行结果。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
 
+另见 [窗口退出对照](WindowClose.md)。本机原版 Visual C++、微软 NativeAOT 和 WindAOT UWP 窗口在相同的系统关闭请求下都出现了进程退出码 1。报告独立记录宿主观察到的 Main 返回值、进程退出码和包移除结果。
+
 | 模型 | SDK 和工具集 | 模板编译与打包 | WindAOT 验证 |
 | --- | --- | --- | --- |
 | `uwp` 或同义的 `uap` | 10.0.26100.0 / v145 | x86、x64、ARM64 | Windows 11 x86、x64 激活和测试通过，ARM64 交叉构建 |

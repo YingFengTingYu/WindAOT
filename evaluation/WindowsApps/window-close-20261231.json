@@ -1,0 +1,329 @@
+{
+  "method": "WM_SYSCOMMAND / SC_CLOSE on verified ApplicationFrameWindow, or independent Main result",
+  "applicationEventIds": [
+    1000,
+    1001,
+    1002,
+    1005,
+    1026,
+    5973
+  ],
+  "appModelAndTWinUILevels": [
+    1,
+    2,
+    3
+  ],
+  "eventWindow": "1 second before activation through 15 seconds after start of removal, matching executable or package name",
+  "tests": [
+    {
+      "build": "Visual C++ DirectX template",
+      "application": "WindStockuwp26100x86.exe",
+      "architecture": "x86",
+      "system": "10.0.26300.0",
+      "packageSha256": "0e26665f41367e5ff2ec9ce5feebaa57b56345ee77a11914218752d52a1b37b1",
+      "exeSha256": "111a6853663b0e686671c18ca5ee12b456cadc15a39f539975c9498a8284fa15",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:02:11.1954096Z",
+      "exitCode": 1,
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:02:15.372849Z",
+      "exitedUtc": "2026-12-31T07:02:15.4306335Z",
+      "closeToExitMs": 57.78,
+      "removalStartedUtc": "2026-12-31T07:02:15.4464544Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "NativeAOT 10.0.16",
+      "application": "ModernCore.exe",
+      "architecture": "x86",
+      "system": "10.0.26300.0",
+      "packageSha256": "637bbdc05a2d0a57e9bbd0a6a807aa82972abef7f954599dd22ed166fbb65786",
+      "exeSha256": "d65502a67bdd63b327d4f11e8a98012f2f79bdff18b836fccf21b15ccfb9dd62",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:01:53.2720611Z",
+      "exitCode": 1,
+      "projectSha256": "78db2b98f4811a5452e0000a03f7da67e2a090a3ba22c2179912bb80ec408937",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:01:57.4609243Z",
+      "exitedUtc": "2026-12-31T07:01:57.4776003Z",
+      "closeToExitMs": 16.68,
+      "removalStartedUtc": "2026-12-31T07:01:57.4918611Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT",
+      "application": "ModernCore.exe",
+      "architecture": "x86",
+      "system": "10.0.26300.0",
+      "packageSha256": "cdd376f0172b27f11ce5055714d59d3295ac37c2a22c0128adaa6b29c2443bde",
+      "exeSha256": "d02aaf70e5ec0fbd94eb999917fd8b2afb25c167206f9fd3833e0b9cb21e25cf",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:04:47.6399785Z",
+      "exitCode": 1,
+      "projectSha256": "78db2b98f4811a5452e0000a03f7da67e2a090a3ba22c2179912bb80ec408937",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:04:51.7574584Z",
+      "exitedUtc": "2026-12-31T07:04:51.7776614Z",
+      "closeToExitMs": 20.2,
+      "removalStartedUtc": "2026-12-31T07:04:51.8379926Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "NativeAOT 10.0.16",
+      "application": "ModernXaml.exe",
+      "architecture": "x86",
+      "system": "10.0.26300.0",
+      "packageSha256": "c443a935fca46ecda5893a63a94a4ab11a9a135ba1789c5d7a30849e3b79da6e",
+      "exeSha256": "76c985f0b43c605cf4dabb6c6b0d54ac94539c2ab6aec8a98b8d1cba52433692",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:03:09.8398651Z",
+      "exitCode": 1,
+      "projectSha256": "86eedeaa2f81862666390b2a91ebf7cd6335aab6dd88394cad6a7d5382a6eebd",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:03:14.0845623Z",
+      "exitedUtc": "2026-12-31T07:03:14.1301318Z",
+      "closeToExitMs": 45.57,
+      "removalStartedUtc": "2026-12-31T07:03:14.1727384Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT",
+      "application": "ModernXaml.exe",
+      "architecture": "x86",
+      "system": "10.0.26300.0",
+      "packageSha256": "78d07b19412ad81737723fc8aed2bc80a373daa23eeef5d4c80f34ad41ffadd4",
+      "exeSha256": "41d22fadb40e9a19e97a21abbe23e227d04fdba1302803c523669d4844c63626",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:02:29.7654339Z",
+      "exitCode": 1,
+      "projectSha256": "86eedeaa2f81862666390b2a91ebf7cd6335aab6dd88394cad6a7d5382a6eebd",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:02:33.958552Z",
+      "exitedUtc": "2026-12-31T07:02:34.0230802Z",
+      "closeToExitMs": 64.53,
+      "removalStartedUtc": "2026-12-31T07:02:34.0574991Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "Visual C++ DirectX template",
+      "application": "WindStockuwp26100x64.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "348dd91a23abd101e5e35f6dc0c8f7322ff3447fc28e692158a63f07924edb50",
+      "exeSha256": "f3f9c17944da6dec378e445d017f7c7000c77cfd5cb17d88f7c810b0a1a4f095",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:02:05.135577Z",
+      "exitCode": 1,
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:02:09.4602551Z",
+      "exitedUtc": "2026-12-31T07:02:09.515Z",
+      "closeToExitMs": 54.74,
+      "removalStartedUtc": "2026-12-31T07:02:09.533485Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "NativeAOT 10.0.16",
+      "application": "ModernCore.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "392a2c640fbc30dbcc42de78f969913a9f9e7a9c8d0960fb3b4cacf37da0a137",
+      "exeSha256": "1753c3281ff36a39483e26bc2f4078b29f903c426ecb100aa7d27853b686ab14",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:01:47.3896337Z",
+      "exitCode": 1,
+      "projectSha256": "78db2b98f4811a5452e0000a03f7da67e2a090a3ba22c2179912bb80ec408937",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:01:51.5113787Z",
+      "exitedUtc": "2026-12-31T07:01:51.5277121Z",
+      "closeToExitMs": 16.33,
+      "removalStartedUtc": "2026-12-31T07:01:51.559867Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT",
+      "application": "ModernCore.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "d2792604b862ed60192e2ef7dd79279b49fdfc6dc2b329a6132691b64bb56367",
+      "exeSha256": "36999820ef27e24ff21c00c09179bdee26e6cd2d40ba0b2bbad5d7a089f750eb",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:02:17.1495331Z",
+      "exitCode": 1,
+      "projectSha256": "78db2b98f4811a5452e0000a03f7da67e2a090a3ba22c2179912bb80ec408937",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:02:21.3371037Z",
+      "exitedUtc": "2026-12-31T07:02:21.3510711Z",
+      "closeToExitMs": 13.97,
+      "removalStartedUtc": "2026-12-31T07:02:21.3841806Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "NativeAOT 10.0.16",
+      "application": "ModernCore.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "392a2c640fbc30dbcc42de78f969913a9f9e7a9c8d0960fb3b4cacf37da0a137",
+      "exeSha256": "1753c3281ff36a39483e26bc2f4078b29f903c426ecb100aa7d27853b686ab14",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:02:36.3088056Z",
+      "exitCode": 1,
+      "projectSha256": "78db2b98f4811a5452e0000a03f7da67e2a090a3ba22c2179912bb80ec408937",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 9500,
+      "closeRequestedUtc": "2026-12-31T07:02:46.0396695Z",
+      "exitedUtc": "2026-12-31T07:02:46.0736372Z",
+      "closeToExitMs": 33.97,
+      "removalStartedUtc": "2026-12-31T07:02:46.0808531Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT",
+      "application": "ModernCore.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "d2792604b862ed60192e2ef7dd79279b49fdfc6dc2b329a6132691b64bb56367",
+      "exeSha256": "36999820ef27e24ff21c00c09179bdee26e6cd2d40ba0b2bbad5d7a089f750eb",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:03:21.635787Z",
+      "exitCode": 1,
+      "projectSha256": "78db2b98f4811a5452e0000a03f7da67e2a090a3ba22c2179912bb80ec408937",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 9500,
+      "closeRequestedUtc": "2026-12-31T07:03:31.3484046Z",
+      "exitedUtc": "2026-12-31T07:03:31.3672643Z",
+      "closeToExitMs": 18.86,
+      "removalStartedUtc": "2026-12-31T07:03:31.4011627Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "NativeAOT 10.0.16",
+      "application": "ModernXaml.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "f8febe8d53f758de7e8d73353bea1087193291b92c9eec2a3b49b3b3903e5e95",
+      "exeSha256": "f06011ccbb5589435aed4e76572e6a12ce4117e9790d7024002dfbd4d4483752",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:01:59.1684261Z",
+      "exitCode": 1,
+      "projectSha256": "86eedeaa2f81862666390b2a91ebf7cd6335aab6dd88394cad6a7d5382a6eebd",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:02:03.3706601Z",
+      "exitedUtc": "2026-12-31T07:02:03.4022486Z",
+      "closeToExitMs": 31.59,
+      "removalStartedUtc": "2026-12-31T07:02:03.4197893Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT",
+      "application": "ModernXaml.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "fdd3aea46cbcb1bc0c2dc164a1de5fddc9e69a4df70b85eaea2e2e6a321ee480",
+      "exeSha256": "e8bb4b127d49b27dd26017c1add513fd5d7d0d75d00bff1204f9a33733700f73",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:02:23.3495325Z",
+      "exitCode": 1,
+      "projectSha256": "86eedeaa2f81862666390b2a91ebf7cd6335aab6dd88394cad6a7d5382a6eebd",
+      "closeTarget": "ApplicationFrameWindow",
+      "visibleForMs": 4000,
+      "closeRequestedUtc": "2026-12-31T07:02:27.5390103Z",
+      "exitedUtc": "2026-12-31T07:02:27.5760435Z",
+      "closeToExitMs": 37.03,
+      "removalStartedUtc": "2026-12-31T07:02:27.6119847Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT Main",
+      "application": "WinrtArrays.exe",
+      "architecture": "x64",
+      "system": "10.0.26300.0",
+      "packageSha256": "6b5f48c6e290cfc1ab62360258b8cdce84bfe3ef806e04cdded59912db931b47",
+      "exeSha256": "2651746f19b2d561904685edc933e2030d260ef690d859e1d9c7c894a12a7f5d",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:03:16.3232086Z",
+      "exitCode": 0,
+      "mainResult": 0,
+      "removalStartedUtc": "2026-12-31T07:03:16.4729554Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    },
+    {
+      "build": "WindAOT Main",
+      "application": "WindowsProbe.exe",
+      "architecture": "x86",
+      "system": "10.0.26300.0",
+      "packageSha256": "32534e2912bd6033d4f9c47d7efdf9282fc14e6da3202d9f1c734112c7a38243",
+      "exeSha256": "33ee74cd990047f8650e500e0a4f3614b1c98c2feeac79b841336057b2413af5",
+      "packageRemoved": true,
+      "activatedUtc": "2026-12-31T07:03:18.933333Z",
+      "exitCode": 1,
+      "mainResult": 0,
+      "removalStartedUtc": "2026-12-31T07:03:19.2049759Z",
+      "matchingEvents": {
+        "Application": 0,
+        "Microsoft-Windows-AppModel-Runtime/Admin": 0,
+        "Microsoft-Windows-TWinUI/Operational": 0
+      }
+    }
+  ]
+}
