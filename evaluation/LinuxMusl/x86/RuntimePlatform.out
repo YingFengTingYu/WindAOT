@@ -1,0 +1,8 @@
+process=X86
+os=X86
+process64=False
+system64=False
+ridData=linux-musl-x86
+rid=linux-musl-x86
+width=4
+target=linux
