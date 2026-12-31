@@ -73,8 +73,11 @@ internal sealed partial class Compilation
         if (owner.GenericArity > 0 && IsUserModule(owner.Module) && OnDirectStaticPath(caller)
             && owner.IsBeforeFieldInit && owner.Context.TypeArgs.Length == owner.GenericArity
             && !ContainsCanonPlaceholder(owner) && !ContainsGenericVar(owner)
+            && !owner.Context.TypeArgs.Any(ContainsCanonAny)
             && owner.Context.TypeArgs.All(t => t is { Kind: TypeKind.Class,
-                Class: { GenericArity: 0, IsValueType: false, IsEnum: false } }))
+                Class: { GenericArity: 0, IsValueType: false, IsEnum: false } }
+                or { Kind: TypeKind.Primitive, Primitive: >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.Double
+                    or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr }))
             (_directGenericStatics ??= new()).Add(owner);
     }
 
@@ -124,6 +127,11 @@ internal sealed partial class Compilation
         NoteForceEmit(owner);
         foreach (var field in owner.PreinitializedFields.Values)
         {
+            if (field.Scalar.Object is InitialType { TypeInfo: null, Definition: { } key } type)
+            {
+                type.TypeInfo = MethodCompiler.OpenGenericDefTypeInfoExpr(this, key);
+                continue;
+            }
             if (field.Scalar.Object is InitialDelegate binding)
             {
                 Reach(binding.Method);
@@ -184,6 +192,12 @@ internal sealed partial class Compilation
                 value = StoreCallValue(field.Type, value);
             else if (value is { Kind: StackKind.Struct, Struct: { } item } && field.Type.Class == item.Type)
                 value = CopyValue(item);
+            else if (value.Object is InitialType type)
+            {
+                if (field.Type.Class is not { FullName: "System.Type", Module.AssemblyName: "System.Private.CoreLib" }
+                    || type.TypeInfo is null && type.Definition is null)
+                    throw new NotSupportedException("unsupported runtime type object storage");
+            }
             else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
             {
                 if (value.Object is null or InitialArray or InitialInstance or InitialDelegate)

@@ -330,3 +330,19 @@ method with an observable side effect runs once at first access. CoreCLR, SDK Na
 WindAOT x64 with the option on and off and x86 with it enabled returned 100. CPU masking
 preserved the results. Upstream passed the constrained mutation and stopped at
 `TestTypeHandles.Foo<char>` line 1423 (0xC0000409) in both x64 runs.
+
+## Type handles
+
+As in `TypePreinit.cs` for `Type.GetTypeFromHandle`, `Type.op_Equality` and
+`Type.get_IsValueType`, exact type tokens can supply interned type values and predicates.
+Primitive arguments on proven static call paths participate in the existing generic policy.
+Primitive and local open generic definition fields use the runtime's usual type object
+lookup, including its scoped definition identity. A pointer to a primitive can participate
+in predicates. Pointer type objects, unknown arguments and mutable dependencies stay lazy.
+
+The fixture checks two closed generic types, a readonly dependency, object identity,
+an open definition used only through the stored type, value/reference/pointer predicates
+and a mutable dependency whose value changes before first access. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the option on and off and x86 with it enabled returned 100. The CPU mask
+preserved the results. Both upstream x64 runs passed the type tests, then stopped at
+`TestIndirectLoads.LdindTester` line 1488 (0xC0000409).
