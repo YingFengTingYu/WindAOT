@@ -129,3 +129,20 @@ definition is used with a different type argument. Both original Reflection
 executables passed TestTypesInMethodSignatures, TestAttributeInheritance
 and Test113750Regression. The first failure moved to a NullReferenceException
 in TestStringConstructor.
+
+## Reflectively constructing strings
+
+[CustomMethodMapper.String](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/MethodInfos/CustomMethodMapper.String.cs)
+maps constructors to operations that return a new string. WindAOT attaches
+selected CoreLib MethodDefs to the existing String type and routes the
+managed character overloads through the same variable-sized allocators as
+`newobj`. This covers character repetition, a character array and an array
+slice. Pointer and span overloads remain outside this change.
+
+[StringConstructorReflection](../../StringConstructorReflection/Program.cs)
+passed seven checks on the SDK and both WindAOT GC modes in roots. The
+tests include copying a range with an embedded null, metadata identity,
+and the different exception wrapping of ConstructorInfo and ConstructorInvoker.
+Both original projects passed TestStringConstructor and
+TestAssemblyAndModuleAttributes. They next reported NullReferenceException
+in TestAttributeExpressions.
