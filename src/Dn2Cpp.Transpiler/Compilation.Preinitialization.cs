@@ -272,6 +272,8 @@ internal sealed partial class Compilation
         private ConstValue AddressStatic(Instruction op)
         {
             var field = StaticField(op);
+            if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte })
+                return ConstValue.Address(field);
             if (!Fields!.TryGetValue(field, out var stored))
             {
                 if (field.Type.Class is not { IsValueType: true, GenericArity: 0 } cls
@@ -281,6 +283,18 @@ internal sealed partial class Compilation
             }
             return ConstValue.Address(stored.Scalar.Struct
                 ?? throw new NotSupportedException("unsupported static address"));
+        }
+
+        private void FillStaticByte(ConstValue[] stack, ref int top)
+        {
+            // As with TypePreinit's initblk, the referenced location bounds the
+            // write. An adjacent field is never part of the speculative buffer.
+            if (top < 3 || stack[top - 3].StaticByte is not { } field
+                || stack[top - 2].Kind != StackKind.I4 || stack[top - 1] is not { Kind: StackKind.I4, Bits: 0 or 1 })
+                throw new NotSupportedException("unsupported or out-of-bounds block initialization");
+            if (stack[top - 1].Bits == 1)
+                Fields![field] = new InitialFieldValue(Store(PrimitiveTypeCode.Byte, stack[top - 2]));
+            top -= 3;
         }
 
         // A constrained helper can borrow its caller's local while that

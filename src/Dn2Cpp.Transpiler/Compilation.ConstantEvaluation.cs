@@ -15,6 +15,7 @@ internal readonly struct ConstValue
     internal InitialStruct? Struct => _data as InitialStruct;
     internal InitialMember? Member => _data as InitialMember;
     internal InitialIntegerSlot? IntegerSlot => _data as InitialIntegerSlot;
+    internal FieldInfo? StaticByte => _data as FieldInfo;
     internal InitialSpan? Span => _data as InitialSpan;
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
@@ -42,6 +43,7 @@ internal readonly struct ConstValue
     internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
     internal static ConstValue Address(InitialMember member) => new(StackKind.Ptr, 0, member);
     internal static ConstValue Address(InitialIntegerSlot slot) => new(StackKind.Ptr, 0, slot);
+    internal static ConstValue Address(FieldInfo field) => new(StackKind.Ptr, 0, field);
     internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
     internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
@@ -395,6 +397,9 @@ internal sealed partial class Compilation
                     case ILOpCode.Ldsflda when initializer is not null && receiver is null:
                         Push(AddressRva(method, insn) ?? AddressStatic(insn));
                         break;
+                    case ILOpCode.Initblk when initializer is not null:
+                        FillStaticByte(stack, ref top);
+                        break;
                     case ILOpCode.Ldobj when initializer is not null && receiver is null:
                         Push(LoadPayload(method, insn, Pop()));
                         break;
@@ -577,6 +582,18 @@ internal sealed partial class Compilation
             if (handle.Kind == HandleKind.MemberReference)
             {
                 var member = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+                if (initializer is not null && insn.OpCode == ILOpCode.Call && top >= 3
+                    && stack[top - 3].StaticByte is not null
+                    && compilation.ResolveMethodHandle(module, handle, caller.Context) is
+                        { IsStatic: true, Name: "InitBlock" or "InitBlockUnaligned",
+                            DeclaringClass.FullName: "System.Runtime.CompilerServices.Unsafe",
+                            Module.AssemblyName: "System.Private.CoreLib", Signature.ReturnType.Primitive: PrimitiveTypeCode.Void,
+                            Signature.ParameterTypes: [{ Kind: TypeKind.ByRef, Element.Primitive: PrimitiveTypeCode.Byte },
+                                { Primitive: PrimitiveTypeCode.Byte }, { Primitive: PrimitiveTypeCode.UInt32 }] })
+                {
+                    FillStaticByte(stack, ref top);
+                    return null;
+                }
                 if (initializer is not null && member.Parent.Kind == HandleKind.TypeReference
                     && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "Type"))
                     return TypePredicate(caller, insn, stack, ref top);

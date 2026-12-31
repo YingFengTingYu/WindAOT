@@ -666,6 +666,25 @@ static unsafe class LiveIntegerRead
     static LiveIntegerRead() => Value = Read(0x8001);
 }
 
+static class BlockWrites
+{
+    public static byte Updated = 1;
+    public static byte Untouched = 2;
+
+    static BlockWrites()
+    {
+        Unsafe.InitBlockUnaligned(ref Updated, 0xFE, 1);
+        Unsafe.InitBlock(ref Untouched, 0xFF, 0);
+    }
+}
+
+static class FillLength { public static uint Count = 0; }
+static class RuntimeBlockWrite
+{
+    public static byte Value = 3;
+    static RuntimeBlockWrite() => Unsafe.InitBlockUnaligned(ref Value, 9, FillLength.Count);
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -904,6 +923,10 @@ static class Program
             || IntegerReads.LongValue != -0x3FFFFFFFFFFFFFFDL || IntegerReads.Local != 251) return 66;
         if (!HasConstructor(typeof(LiveIntegerRead)) || External.Effects != 12
             || LiveIntegerRead.Value != -32767 || External.Effects != 13) return 67;
+        if (HasConstructor(typeof(BlockWrites)) != lazy || BlockWrites.Updated != 0xFE || BlockWrites.Untouched != 2)
+            return 68;
+        FillLength.Count = 1;
+        if (!HasConstructor(typeof(RuntimeBlockWrite)) || RuntimeBlockWrite.Value != 9) return 69;
         return 100;
     }
 }
