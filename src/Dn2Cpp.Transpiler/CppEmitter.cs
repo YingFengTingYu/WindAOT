@@ -9839,9 +9839,8 @@ internal sealed partial class CppEmitter
         // /alternatename directive resolves the otherwise-undefined alias to whatever
         // exports EntryPoint; `#pragma comment(linker, ...)` appends it to this TU's
         // .drectve section, so no CMake change is needed.
-        // clang-cl also uses MSVC x86 stack cleanup and COFF decoration.
-        // An asm label without the stdcall suffix loses both.
-        return "#if defined(_MSC_VER) && defined(_M_IX86)\n"
+        // Both clang-cl and MinGW use Win32 stack cleanup and COFF decoration.
+        return "#if (defined(_MSC_VER) && defined(_M_IX86)) || (defined(__MINGW32__) && defined(__i386__))\n"
             + EmitX86Import(pinv, alias, ret, parameters, paramList)
             + "#elif defined(_MSC_VER) && !defined(__clang__)\n"
             + $"extern \"C\" {ret} {alias}({paramList});\n"
@@ -9882,8 +9881,15 @@ internal sealed partial class CppEmitter
             default:
                 return $"#error \"Unsupported Win32 calling convention in {pinv.EntryPoint}\"\n";
         }
-        return $"extern \"C\" {ret} {convention} {alias}({paramList});\n"
-            + $"#pragma comment(linker, \"/alternatename:_{alias}{suffix}=_{pinv.EntryPoint}{suffix}\")\n";
+        // The asm label already receives the leading underscore from
+        // __USER_LABEL_PREFIX__. It still needs the stdcall byte count.
+        string declaration = $"extern \"C\" {ret} {convention} {alias}({paramList})";
+        return "#if defined(_MSC_VER)\n"
+            + declaration + ";\n"
+            + $"#pragma comment(linker, \"/alternatename:_{alias}{suffix}=_{pinv.EntryPoint}{suffix}\")\n"
+            + "#else\n"
+            + declaration + $" DN2CPP_PINVOKE_ASM(\"{pinv.EntryPoint}{suffix}\");\n"
+            + "#endif\n";
     }
 
     private void EmitStructs(StringBuilder sb)
