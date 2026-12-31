@@ -140,7 +140,8 @@ internal sealed partial class CppEmitter
                 var signature = method.DecodeSignature(provider, null);
                 int genericArity = method.GetGenericParameters().Count;
                 string symbol = "definition_" + stem + "_" + System.Reflection.Metadata.Ecma335.MetadataTokens.GetToken(handle);
-                var methodAttributes = attributes ? _e.BuildAttrTable(_sb, symbol, owner.Module, method.GetCustomAttributes()) : (Expr: "nullptr", Count: 0);
+                var methodAttributes = attributes ? _e.BuildAttrTable(_sb, symbol, owner.Module,
+                    method.GetCustomAttributes(), _c.MethodAttributeRows) : (Expr: "nullptr", Count: 0);
                 (string Expr, int Count) returnAttributes = ("nullptr", 0);
                 if (attributes)
                     foreach (var parameterHandle in method.GetParameters())

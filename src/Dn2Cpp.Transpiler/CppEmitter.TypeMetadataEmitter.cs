@@ -4677,7 +4677,8 @@ internal sealed partial class CppEmitter
                     var rdr = m.Module.Reader;
                     var md = rdr.GetMethodDefinition(m.Handle);
                     if (attrCls)
-                        mca = _e.BuildAttrTable(_sb, $"{tab}_{rows.Count}", m.Module, md.GetCustomAttributes());
+                        mca = _e.BuildAttrTable(_sb, $"{tab}_{rows.Count}", m.Module, md.GetCustomAttributes(),
+                            _c.MethodAttributeRows);
                     foreach (var pph in md.GetParameters())
                     {
                         var par = rdr.GetParameter(pph);

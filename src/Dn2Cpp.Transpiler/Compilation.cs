@@ -6380,7 +6380,8 @@ internal sealed partial class Compilation
             foreach (var mh in td.GetMethods())
             {
                 var md = reader.GetMethodDefinition(mh);
-                ReachAttributesOf(cls.Module, md.GetCustomAttributes(), reach, rows);
+                ReachAttributesOf(cls.Module, md.GetCustomAttributes(), reach,
+                    rows == AttributeRows.All && !reach ? MethodAttributeRows : rows);
                 foreach (var pph in md.GetParameters())
                     ReachAttributesOf(cls.Module, reader.GetParameter(pph).GetCustomAttributes(), reach, rows);
             }
