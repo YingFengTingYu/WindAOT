@@ -6,6 +6,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent/'NativeAotSmokeTest
 from check import COMMIT, ARCHIVE_SHA256, PREFIX, PROJECTS, EXPECTED_EXIT, sha
 
 PROJECTS={**PROJECTS,'Win32Resources/Win32Resources':['Win32Resources/'+n for n in ('Win32Resources.csproj','Win32Resources.cs','test.res')]}
+PROJECTS.update({f'HardwareIntrinsics/{n}':[f'HardwareIntrinsics/{n}.csproj','HardwareIntrinsics/Program.cs'] for n in ('X64Avx','X64Avx_NoAvx2','X64Avx2','X64Avx512','X64Avx512_VectorT512','X64Avx10v2')})
 PROPS=('AssemblyName','TargetFramework','TargetArchitecture','TargetsWindows','CLRTestTargetUnsupported','DefineConstants','AllowUnsafeBlocks','Features','ServerGarbageCollection','UseSystemResourceKeys','InvariantGlobalization','IlcTrimMetadata','StackTraceSupport','StackTraceLineNumberSupport','IlcOrderFile','Win32Resource','EnableAggressiveTrimming','Optimize','EmbedUntrackedSources','DebugType')
 ITEMS=('Compile','CMakeProjectReference','RdXmlFile','IlcArg')
 
@@ -50,6 +51,13 @@ def main():
     if step('evaluate',['dotnet','msbuild',project,*common,*get,'-m:1','-nr:false'],300):return finish('project-evaluation-failed')
     data=json.loads(evaluated.read_bytes());cfg=r['properties']=data['Properties'];items=r['items']={k:[j['Identity'] for j in data['Items'][k]] for k in ITEMS}
     if cfg['CLRTestTargetUnsupported'].lower()=='true':return finish('unsupported-upstream-target')
+    if x.project.startswith('HardwareIntrinsics/') and x.project!='HardwareIntrinsics/X64Baseline':
+        # Original Bash precommands use the host compiler's -march=native preprocessor macros.
+        macros=subprocess.run(['cc','-dM','-E','-march=native','-'],input=b'',stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=False)
+        needed=b'__AVX512' if 'Avx512' in x.project else b'__AVX2__' if x.project.endswith('Avx2') and not x.project.endswith('NoAvx2') else b'__AVX__'
+        r['original_isa_host_precondition']={'macro':needed.decode(),'supported':macros.returncode==0 and needed in macros.stdout}
+        if not r['original_isa_host_precondition']['supported']:return finish('unsupported-upstream-host-isa')
+        r['configuration_warning']='Original ILC instruction-set/vector-width/size policy is not equivalent to WindAOT default portable x64; any actual execution is policy-contrast diagnostics only.'
     if step('restore',['dotnet','restore',project,*common,'--disable-build-servers','--disable-parallel','--source',out/'empty-feed','-m:1'],300):return finish('managed-restore-failed')
     if step('build',['dotnet','build',project,*common,'--no-restore','--disable-build-servers','-m:1','-o',managed],900):return finish('managed-build-failed')
     name=cfg['AssemblyName'];dll=managed/(name+'.dll');r['managed_sha256']=sha(dll);r['runtime_config']=json.loads((managed/(name+'.runtimeconfig.json')).read_text())['runtimeOptions']
@@ -95,7 +103,9 @@ def main():
         for mode,v in [('stw','0'),('incremental','1')]:step('native-gc-'+mode,[exe],180,dict(wind,DN2CPP_GC_INCREMENTAL=v,DN2CPP_GC_STATS='1'))
     if x.project=='Exceptions/Exceptions' and code==42:return finish('native-server-gc-prerequisite-unavailable')
     if '--preinitstatics' in items['IlcArg'] and code!=EXPECTED_EXIT:return finish('native-preinitialization-contract-not-satisfied')
-    if x.project.startswith('HardwareIntrinsics/') and code!=EXPECTED_EXIT:return finish('native-isa-policy-contrast-or-execution-failed')
+    if x.project.startswith('HardwareIntrinsics/'):
+        text=(out/'native.log').read_text(errors='replace')
+        return finish('native-size-policy-contrast' if 'File size is not in the expected range' in text else 'native-isa-policy-contrast-not-equivalent')
     return finish('pass' if code==EXPECTED_EXIT else 'native-execution-failed')
 if __name__=='__main__':
     resource.setrlimit(resource.RLIMIT_CORE,(0,0));raise SystemExit(main())
