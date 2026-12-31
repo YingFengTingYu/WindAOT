@@ -7074,6 +7074,8 @@ internal sealed partial class Compilation
                 if (insn.Token == 0 || (uint)insn.Token >> 24 == 0x70)
                     continue;
                 var handle = SRME.EntityHandle(insn.Token);
+                if (_explicitGenericLayouts is not null && RejectInvalidLayoutImport(m, handle, insn.Offset))
+                    return;
                 NoteMediumOperand(module, handle, m.Context);
                 if (_dormantEmbeddedOwners.Count != 0
                     && handle.Kind is HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification

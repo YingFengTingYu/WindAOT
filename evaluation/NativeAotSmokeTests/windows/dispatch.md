@@ -56,3 +56,21 @@ identify which closed interface provides the body.
 100 under CoreCLR, SDK NativeAOT and WindAOT. It covers exact and variant
 implementations, class hierarchy order, overloads, delegates, covariance,
 default method context and value-type invariance.
+
+## Explicit-layout generic declarations
+
+[MetadataFieldLayoutAlgorithm.ComputeInstanceLayout](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/Common/MetadataFieldLayoutAlgorithm.cs)
+rejects explicit layout on generic types. SDK NativeAOT diagnosed
+`TestImportFailure.DoGenericLookup<__Canon>` as a throwing body.
+WindAOT scans live IL operands and their declaring base chains and uses
+its existing import failure path, before entering the method's own
+exception handlers.
+
+[InvalidGenericLayout](../../InvalidGenericLayout/Program.cs) returned
+100 under CoreCLR, SDK NativeAOT and WindAOT. It tests direct construction,
+an inherited invalid layout, independently closed generic callers, a
+type token, a static call, absence of side effects and a valid explicit
+layout. The original `Generics.Run` passed `TestImportFailure`, the
+recursion cases and `Test105880Regression`, then failed at
+`Test130028Regression`. The complete Interfaces group still passed.
+The same Threading worker assertion terminated the process.
