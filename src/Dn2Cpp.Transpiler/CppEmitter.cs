@@ -2730,7 +2730,7 @@ internal sealed partial class CppEmitter
             // every noted array whose element is assignable to a requested IEnumerable<E>,
             // reaching the wrapper support so the next batch compiles it. Runs each round
             // because the noted-array / cast-target sets keep growing as bodies compile.
-            _c.ExpandArrayEnumerableMaps();
+            _c.ExpandArrayEnumerableMaps(this);
             _c.ReachPlainArrayEnumerator();
             if (!_hotUpdateBase)
                 _c.ReachReflectedArrayEnumerators();
@@ -10628,9 +10628,22 @@ internal sealed partial class CppEmitter
             // failing the transpile.
             r = null;
         }
-        _structExtents[(cls, ptr, taskCache)] = r;
+        // Eager array dispatch can ask while nested members are still being
+        // completed. Retry unknown layouts once the closure is complete.
+        if (r is null)
+            _structExtents.Remove((cls, ptr, taskCache));
+        else
+            _structExtents[(cls, ptr, taskCache)] = r;
         return r;
     }
+
+    // NativeAOT rejects an array whose component size cannot fit in a ushort.
+    // Keep the method-entry sizeof check for the TypeLoadException. If no target
+    // can construct this array, don't synthesize a collection adapter passing
+    // the oversized value by copy (such signatures can crash x86 MSVC).
+    internal bool IsOversizedArrayElement(ClassInfo cls) =>
+        cls.MembersReady && TryStructExtent(cls, PointerWidth.Bytes32) is { Size: > ushort.MaxValue }
+        && TryStructExtent(cls, PointerWidth.Bytes64) is { Size: > ushort.MaxValue };
 
     /// <summary>The target-independent size and alignment an opaque value shell can
     /// preserve. A missing narrow reading cannot be baked into shared generated text.</summary>

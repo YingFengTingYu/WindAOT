@@ -11,6 +11,9 @@ struct TooLarge { public byte First; }
 [InlineArray(8192)]
 struct Buffer<T> { T element; }
 
+[InlineArray(32768)]
+struct LargeBuffer { long element; }
+
 static class Program
 {
     static int entered;
@@ -28,6 +31,13 @@ static class Program
     {
         entered++;
         GC.KeepAlive(new TooLarge[1, 1]);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static void CreateLargeBuffer()
+    {
+        entered++;
+        GC.KeepAlive(new LargeBuffer[1]);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -50,6 +60,7 @@ static class Program
             throw new Exception("Admissible sizes");
         Verify(Create);
         Verify(CreateRectangular);
+        Verify(CreateLargeBuffer);
 
         var method = typeof(Program).GetMethod(nameof(Make))!.MakeGenericMethod(typeof(object));
         try
