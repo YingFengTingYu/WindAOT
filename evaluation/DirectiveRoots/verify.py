@@ -14,7 +14,7 @@ def main():
     args = ap.parse_args()
     original = Path(__file__).with_name("rd.xml").read_bytes()
     manifest = json.loads((args.project / "windaot.json").read_bytes())
-    expected = dict(name="rd.xml", sha256=sha256(original).hexdigest(), assemblies=1, types=3, methods=3)
+    expected = dict(name="rd.xml", sha256=sha256(original).hexdigest(), assemblies=1, types=3, methods=4)
     if manifest.get("runtimeDirectives") != [expected]:
         raise RuntimeError("Unexpected directive manifest")
     print("PASS input hash and counts")

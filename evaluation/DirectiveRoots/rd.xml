@@ -4,6 +4,10 @@
       <Type Name="Program+Nested" Dynamic="Required All" />
       <Type Name="Store`1[[System.Int32, System.Runtime]]" Dynamic="Required All" />
       <Type Name="Calls">
+        <Method Name="RequireValue">
+          <GenericArgument Name="System.Object, System.Runtime" />
+          <Parameter Name="System.Object, System.Runtime" />
+        </Method>
         <Method Name="Echo">
           <GenericArgument Name="System.Int32, System.Runtime" />
           <Parameter Name="System.Int32, System.Runtime" />

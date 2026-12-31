@@ -16,6 +16,7 @@ sealed class Store<T> : Parent
 
 static class Calls
 {
+    public static T RequireValue<T>(T value) where T : struct => value;
     public static T Echo<T>(T value) => value;
     public static string Describe<T>() => typeof(T).FullName!;
     public static string Pick(string value) => "string " + value;
@@ -46,6 +47,15 @@ static class Program
             .Invoke(instance, null)! == 9, "private method");
         Check((int)store.GetMethod(Opaque("Inherited"))!.Invoke(instance, null)! == 7, "base type");
         var calls = Assembly.GetExecutingAssembly().GetType(Opaque("Calls"), true)!;
+        // A directive can name a MethodDef even when its argument cannot be
+        // used by MakeGenericMethod. No callable body may escape that constraint.
+        var required = calls.GetMethod(Opaque("RequireValue"))!;
+        Check(required.IsGenericMethodDefinition, "constraint declaration");
+        foreach (Type invalid in new[] { typeof(object), typeof(string), typeof(int?) })
+        {
+            try { required.MakeGenericMethod(invalid); throw new Exception("invalid method accepted"); }
+            catch (ArgumentException) { Console.WriteLine("PASS invalid argument " + invalid.Name); }
+        }
         var echo = calls.GetMethod(Opaque("Echo"))!.MakeGenericMethod(typeof(int));
         Check((int)echo.Invoke(null, new object[] { 91 })! == 91, "closed method");
         var nested = Type.GetType(Opaque("Program+Nested[]"), true)!;
