@@ -111,6 +111,7 @@
     "linux-musl-mips32le": "eedc8ff3acf24ea4a8dc081bb58e579fa6876ac3fd281da04ae9a5f36f659340",
     "linux-musl-mips64": "2dc63e225a0220a3efc2968d65abda558f8304b05f3b91cf2c0a6b4444cac66d",
     "linux-musl-mips64le": "4d7f42e92608a1da8b10717609820113ccc410a26498701f0ee44b67a46f187a",
+    "linux-musl-ppc32": "eff1a83e57e0da327e43284bf29cc8509f6165780eb5f244e638766382400ebd",
     "linux-musl-ppc64": "1725ef6b1ed8e6fda375a34fa8dbf3f8b686d74c683d48da7a1093ec680b95df",
     "linux-musl-ppc64le": "3e2cb0d79a086e4ee4b17abf39426d6ea1a847f8afb22a883564b6983bbfbd89",
     "linux-musl-riscv32": "e3b2e3e7799e593b94b9498b0baa8bae8d66ac4ddedf9cf7afa9887aaeb85c32",

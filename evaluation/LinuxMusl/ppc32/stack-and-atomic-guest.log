@@ -1,0 +1,18 @@
+
+>> =============================================================
+>> OpenBIOS 1.1 [Aug 29 2026 17:55]
+>> Configuration device id QEMU version 1 machine id 1
+>> CPUs: 1
+>> Memory: 512M
+>> UUID: 00000000-0000-0000-0000-000000000000
+>> CPU type PowerPC,750
+milliseconds isn't unique.
+>> [ppc] Kernel already loaded (0x01000000 + 0x00690b50) (initrd 0x01791000 + 0x001f4a9d)
+>> [ppc] Kernel command line: console=ttyS0 rdinit=/init panic=1 loglevel=4
+>> switching to new context:
+Linux (none) 6.6.93 #4 Thu Dec 31 14:56:30 PST 2026 ppc
+main stack available, pointer=4
+STACK_EXIT=0
+ptr=4 long=4 a=2000 b=4000 atomic32=1 atomic64=0 worker-stack=0 size=134512
+ATOMIC_EXIT=0
+reboot: Power down
