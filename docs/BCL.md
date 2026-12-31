@@ -84,6 +84,10 @@ WindAOT 基于 [dn2cpp](https://github.com/takuma-komatsu/dn2cpp) 开发，仅�
 
 两种补偿共用上限。设初始工作线程数为 N。针对 `Task` 等待，WindAOT 最多立即增加 N 个线程，随后逐步增加，32 位目标最多再增加 16 个，64 位目标最多再增加 64 个。超过上限且解锁任务也排在同一线程池时，仍可能无法推进。[BlockingPool](../evaluation/BlockingPool/Program.cs) 覆盖混合等待、限时等待、嵌套任务和连续两轮仅等待事件的工作线程。
 
+注册等待沿用 CoreLib 的 [PortableThreadPool.WaitThread](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.WaitThread.cs) 和 [RegisteredWaitHandle](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/Threading/RegisteredWaitHandle.Portable.cs)。CoreLib 负责按组管理句柄、计算超时、捕获执行上下文和协调注销。WindAOT 为等待线程提供 `SafeWaitHandle` 的多对象等待，并把完成回调放入全局队列的高优先级部分。Windows x64 的 [RegisteredWaits](../evaluation/RegisteredWaits/Program.cs) 覆盖安全和非安全注册、重复通知、超时、信号量和注销。
+
+共享库宿主卸载前需注销仍有效的等待，再调用 `dn2cpp_runtime_quiesce`。关闭时会提前结束只等待内部通知事件的空闲等待线程，仍有用户注册的等待不会被缩短。宿主应检查返回值，负值表示尚不能安全卸载。
+
 ### Windows 文件句柄
 
 应用可以通过 `SafeFileHandle` 传入带 `FILE_FLAG_OVERLAPPED` 的本机句柄。微软的 [RandomAccess](https://github.com/dotnet/dotnet/blob/d203efbcc95e6e682202de9bfe890a1bfd20a3f9/src/runtime/src/libraries/System.Private.CoreLib/src/System/IO/RandomAccess.Windows.cs#L42-L103) 对这种句柄使用单独的等待事件。即使调用的是同步读写，也要保留原始的等待逻辑和完成通知。
