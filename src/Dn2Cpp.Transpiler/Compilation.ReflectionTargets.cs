@@ -1331,7 +1331,10 @@ internal sealed partial class Compilation
                 if (api.Kind != ReflectionOpKind.TypeIdentity)
                     NoteReflectionDefinitionOwners(owner, members: true);
                 else if (api.Op == ReflectionOp.GetGenericArguments)
+                {
                     NoteReflectionDefinitionOwners(owner, members: false);
+                    NoteTypeMapResolver(app, site);
+                }
                 if (api.Kind is ReflectionOpKind.Lookup or ReflectionOpKind.Enumerate)
                     NoteListedSiteRows(app, site, owner);
                 if (api.Op == ReflectionOp.GetMethod)

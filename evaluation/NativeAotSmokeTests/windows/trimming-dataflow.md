@@ -1,0 +1,47 @@
+# TrimmingBehaviors isolated controls on Windows x64
+
+The [project control](descriptors.md) retains the original Main. For each
+isolated driver use a fresh net11.0 executable with preview C#,
+`NullabilityInfoContextSupport=false` and `EnableAggressiveTrimming=true`.
+Copy the listed [hash-checked files](trimming-controls.json) verbatim.
+The only extra source is a top-level `return ClassName.Run();`, using
+the class in the first column. Build Release and publish Release with
+`-r win-x64 -p:PublishAot=true -p:RuntimeFrameworkVersion=11.0.1`.
+
+| Class | Inputs | CoreCLR | SDK NativeAOT |
+| --- | --- | --- | --- |
+| DependencyInjectionPattern | DependencyInjectionPattern.cs and Dataflow.cs for Assert | 100 | 100 |
+| Dataflow | Dataflow.cs | TestReturnValue line 62, expected 1 and found 2 | 100 |
+| ILLinkLinkAttributes | ILLinkLinkAttributes.cs and ILLink.LinkAttributes.xml embedded under its original name | TestRemoveAttribute | TestDontRemoveAttribute |
+
+The original Main does not call ILLinkLinkAttributes.Run. The standalone
+SDK run fails the first nested type lookup. The SDK also reports IL2070
+for GetMembers on an unannotated Type. GetMembers() searches public
+members and the tested field is private. The full control therefore
+does not verify removal of those attributes.
+
+## Dictionary-based activation
+
+The [NativeAOT reflection roots](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingHelpers.cs)
+include a constraint-compatible instantiation when available.
+[HandleCallAction](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs)
+also accounts for runtime type loader templates with reference arguments.
+WindAOT needs the exact closed instantiations for this case.
+
+Run the managed DLL with the locked win-x64 pack, `--reflection-discovery
+retained --reflection-members roots`, then build the exported CMake
+project with MSVC. The original dependency injection driver initially
+failed to form NameProviderService<DataObject>. Tracking the Type pair
+written into the private dictionary, the public constructor annotation
+and the actual type request allows constructor dependencies to use
+the registered open implementation. The three original checks pass
+in both WindAOT GC modes with exit 100. Six unresolved reflection
+diagnostics remain at the indirect lookup and activation sites.
+
+[TypeMapActivation](../../TypeMapActivation/Program.cs) changes the key
+and value argument order, uses two generic arguments, and registers
+the same key in a separate unread dictionary. Check the exported
+sources for absence of the unused constructor sentinel. The sentinel
+and the unused constructor body were absent. CoreCLR, SDK NativeAOT
+and WindAOT in both GC modes returned 100. SDK trimming diagnostics
+include IL2055 and IL2072 for the indirectly recovered Type.
