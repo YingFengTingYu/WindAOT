@@ -480,7 +480,7 @@ internal sealed partial class Compilation
                     return MarshalExtent.Refused;
                 // A delegate marshals as a native function pointer, with or without an
                 // explicit [MarshalAs(FunctionPtr)].
-                if (fc.IsDelegate)
+                if (fc.IsDelegate || CppTypes.IsErasedDelegate(t))
                     return MarshalExtent.Ok(ptr, ptr);
                 // A [StructLayout(Sequential/Explicit)] CLASS field is INLINED BY VALUE at
                 // its own marshalled layout — it is not a pointer. An auto-layout class (the
@@ -592,7 +592,7 @@ internal sealed partial class Compilation
                 // that; a Class-kind field it declines is one .NET refuses outright.
                 UT.Struct when t.Kind == TypeKind.Class =>
                     MarshalDescriptorKindAllows(t, u) ? natural : MarshalExtent.Refused,
-                UT.FunctionPtr when t.Kind == TypeKind.Class && t.Class is { IsDelegate: true }
+                UT.FunctionPtr when t.Kind == TypeKind.Class && (t.Class is { IsDelegate: true } || CppTypes.IsErasedDelegate(t))
                     => MarshalExtent.Ok(ptr, ptr),
                 _ => MarshalExtent.Unknown,
             };

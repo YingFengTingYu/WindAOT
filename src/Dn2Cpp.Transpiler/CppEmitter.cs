@@ -9263,6 +9263,8 @@ internal sealed partial class CppEmitter
         if (CppTypes.IsInlineString(f))
             return $"{{ auto* s = src->{f.CppAccess}; std::memset(dst->{fn}, 0, sizeof(dst->{fn})); "
                 + $"if (s) for (int i = 0; i < {f.MarshalSizeConst - 1} && i < s->length; ++i) dst->{fn}[i] = s->chars[i]; }}";
+        if (CppTypes.IsErasedDelegate(ft))
+            return $"dst->{fn} = src->{f.CppAccess} ? dn2cpp_fnptr_for_runtime_delegate((Dn2CppObject*)src->{f.CppAccess}) : nullptr;";
         if (CppTypes.IsCallbackField(ft))
             return $"dst->{fn} = src->{f.CppAccess} ? dn2cpp_fnptr_for_delegate_{ft.Class!.CppName}((Dn2CppObject*)src->{f.CppAccess}) : nullptr;";
         if (CppTypes.IsByValArrayField(f))

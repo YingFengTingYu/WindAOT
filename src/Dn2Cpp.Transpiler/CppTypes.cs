@@ -18,8 +18,11 @@ internal enum ArrRep { I4, Ref, N }
 
 internal static class CppTypes
 {
-    internal static bool IsCallbackField(TypeDesc t) =>
-        t is { Kind: TypeKind.Class, Class.IsDelegate: true } && CanExportDelegate(t);
+    internal static bool IsErasedDelegate(TypeDesc t) => t is
+        { Kind: TypeKind.Class, Class: { Module.AssemblyName: "System.Private.CoreLib",
+            FullName: "System.Delegate" or "System.MulticastDelegate" } };
+
+    internal static bool IsCallbackField(TypeDesc t) => IsErasedDelegate(t) || CanExportDelegate(t);
 
     internal static bool IsInlineString(FieldInfo f) =>
         f.Type.IsString &&
@@ -294,6 +297,7 @@ internal static class CppTypes
             return "void**";
         if (marshalAs is null or UnmanagedType.FunctionPtr)
         {
+            if (!isReturn && IsErasedDelegate(t)) return "void*";
             if (isReturn && CanImportDelegate(t)) return "void*";
             if (!isReturn && t is { Kind: TypeKind.ByRef, Element: { } callback } && CanExportDelegate(callback))
                 return "void**";

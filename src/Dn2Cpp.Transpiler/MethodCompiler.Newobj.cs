@@ -309,6 +309,15 @@ internal sealed partial class MethodCompiler
                     WriteBack($"dn2cpp_store_release({slot}, {ptr} ? dn2cpp_delegate_for_fnptr_{cls.CppName}({ptr}) : nullptr); "
                         + $"dn2cpp_gc_write_barrier_if_heap({slot});");
             }
+            else if (CppTypes.IsErasedDelegate(pts[i]))
+            {
+                // The actual delegate owns the Invoke signature and calling
+                // convention. Erased inputs use Marshal's dispatch table.
+                _c.UsesRuntimeDelegatePointers = true;
+                string target = NewTemp("Dn2CppObject*");
+                Emit($"{target} = {Cast(e, "Dn2CppObject*")};");
+                args[i] = $"({target} ? dn2cpp_fnptr_for_runtime_delegate({target}) : nullptr)";
+            }
             else if (CppTypes.CanExportDelegate(pts[i]))
             {
                 // A managed delegate -> a native C function pointer, routed through the
@@ -2961,7 +2970,9 @@ internal sealed partial class MethodCompiler
         _c.NoteForceEmit(sc);
         foreach (var f in sc.Fields)
         {
-            if (!f.IsStatic && !f.IsLiteral && CppTypes.IsCallbackField(f.Type))
+            if (!f.IsStatic && !f.IsLiteral && CppTypes.IsErasedDelegate(f.Type))
+                _c.UsesRuntimeDelegatePointers = true;
+            else if (!f.IsStatic && !f.IsLiteral && CppTypes.IsCallbackField(f.Type))
             {
                 _c.MarshalFnPtrDelegates.Add(f.Type.Class!);
                 _c.NoteForceEmit(f.Type.Class!);
