@@ -2441,12 +2441,16 @@ int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms)
     int32_t timers = dn2cpp_deadlines_quiesce(deadline, infinite);
     if (timers < 0)
         return -1;
+    // No worker, finalizer or deadline callback can install another wait.
+    int32_t waiters = dn2cpp_pool_waiters_quiesce(deadline, infinite);
+    if (waiters < 0)
+        return -1;
     dn2cpp_deadlines_resume();
 #ifdef DN2CPP_USE_BOEHM_GC
     g_finalizer_stop.store(0, std::memory_order_release);
 #endif
     dn2cpp_pool_resume();
-    return timers + pool + parallel + fin + signals;
+    return timers + pool + parallel + fin + signals + waiters;
 }
 
 void dn2cpp_register_finalizer(Dn2CppObject* obj)

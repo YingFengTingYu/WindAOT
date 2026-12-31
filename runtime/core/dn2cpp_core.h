@@ -4115,7 +4115,7 @@ struct Dn2CppTaskEntryScope
     bool observed = false; // a blocking task wait relied on this entry
 };
 // Stop and join the background threads the runtime owns — the Task.Run pool
-// workers, the threads kept for Parallel loops, the deadline dispatcher and
+// workers and idle wait threads, the threads kept for Parallel loops, the deadline dispatcher and
 // (when it runs at all) the finalizer thread — so a host can safely dlclose
 // the library: dn2cpp_never_destroyed keeps the data those threads lock
 // alive, but nothing can save a thread executing code the unload unmaps.
@@ -4128,7 +4128,8 @@ struct Dn2CppTaskEntryScope
 // Idempotent, and after a clean quiesce a later submit or finalizable
 // allocation restarts the threads; a later Parallel loop joins its own. Threads
 // the managed program owns — running System.Threading.Thread bodies, undisposed
-// Timers — are its own to stop, as in .NET. extern "C": host-facing ABI,
+// Timers and active wait registrations — are its own to stop, as in .NET.
+// extern "C": host-facing ABI,
 // dlsym'd by dlopen hosts before they close the library.
 extern "C" DN2CPP_RT_EXPORT int32_t dn2cpp_runtime_quiesce(int32_t timeout_ms);
 // The exit path of a generated executable's `main`, and the lowering of
@@ -7044,6 +7045,7 @@ void dn2cpp_thread_set_waiting(Dn2CppThread* thread, bool value);
 int32_t dn2cpp_thread_state(Dn2CppThread* thread);
 int32_t dn2cpp_thread_is_dead(Dn2CppThread* t);                  // Thread._isDead
 int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t);                // Thread._isThreadPool
+void dn2cpp_thread_set_pool_flag(Dn2CppThread* t, bool value);
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
@@ -7265,7 +7267,7 @@ inline int32_t dn2cpp_threadpool_queue_value(Dn2CppObject* callback, T state, bo
 // ThreadPool.UnsafeQueueUserWorkItem(IThreadPoolWorkItem, bool) — fire-and-forget
 // Execute() on the same pool; `executeFn` is the Execute implementation the call
 // site resolved through the receiver's interface table (void (*)(receiver)).
-int32_t dn2cpp_threadpool_queue_workitem(Dn2CppObject* wi, const void* executeFn);
+int32_t dn2cpp_threadpool_queue_workitem(Dn2CppObject* wi, const void* executeFn, bool highPriority = false);
 // `new ValueTask(<T>)(IValueTaskSource(<T>) source, short token)` — front the
 // source with a pending task. Nothing is registered here: the source answers status
 // and synchronous reads directly until the first await suspension, continuation,
@@ -7434,6 +7436,7 @@ int32_t dn2cpp_event_wait_timeout(Dn2CppObject* e, int32_t ms); // WaitOne/Wait(
 int32_t dn2cpp_event_wait_timeout_receiver_first(Dn2CppObject* e, int32_t ms);
 int32_t dn2cpp_event_is_set(Dn2CppObject* e);               // ManualResetEventSlim.IsSet
 int32_t dn2cpp_event_wait_any(Dn2CppArrayRef* handles, int32_t ms); // first index, or WaitTimeout
+int32_t dn2cpp_event_wait_safe(Dn2CppObject** handles, int32_t length, int32_t ms);
 int32_t dn2cpp_event_wait_all(Dn2CppArrayRef* handles, int32_t ms); // 1 on success, 0 on timeout
 
 // ---- CountdownEvent / Barrier (counter-based sync) ----

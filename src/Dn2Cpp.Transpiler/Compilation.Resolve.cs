@@ -3643,8 +3643,8 @@ internal sealed partial class Compilation
             Reach(invoke);
     }
 
-    /// <summary>For a call to <c>ThreadPool.UnsafeQueueUserWorkItem(IThreadPoolWorkItem,
-    /// bool)</c> — a MethodDef intra-corelib (ThreadPoolValueTaskSource.QueueToThreadPool)
+    /// <summary>For the normal or high-priority IThreadPoolWorkItem queue
+    /// — a MethodDef intra-corelib (ThreadPoolValueTaskSource.QueueToThreadPool)
     /// or a MemberRef from another assembly — mark the interface's <c>Execute</c> slot
     /// used so every allocated work-item type wires + reaches its Execute body, and note
     /// the interface type so its type-info symbol exists. The emit lowers the call to
@@ -3677,12 +3677,13 @@ internal sealed partial class Compilation
     private const string ThreadPoolType = "System.Threading.ThreadPool";
 
     private static bool IsThreadPoolWorkItemQueue(string? owner, string name) =>
-        owner == ThreadPoolType && name == "UnsafeQueueUserWorkItem";
+        owner == ThreadPoolType && name is "UnsafeQueueUserWorkItem" or "UnsafeQueueHighPriorityWorkItemInternal";
 
     private void ReachThreadPoolWorkItemExecute(MethodSignature<TypeDesc> sig)
     {
-        if (sig.ParameterTypes is not [{ Kind: TypeKind.Class, Class: { IsInterface: true } itf },
-                                       { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }])
+        if (sig.ParameterTypes is not [{ Kind: TypeKind.Class, Class: { IsInterface: true } itf }, ..]
+            || (sig.ParameterTypes is not [_, { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Boolean }]
+                && !(sig.ParameterTypes.Length == 1 && sig.ReturnType.IsVoid)))
             return;
         if (itf.Methods.FirstOrDefault(mm =>
                 mm.Name == "Execute" && !mm.IsStatic && mm.Signature.ParameterTypes.Length == 0)

@@ -441,6 +441,19 @@ internal sealed partial class MethodCompiler
             EmitCachedReflectionInvoker(callee);
             return;
         }
+        if (CoreIntrinsics.IsAssemblyLoadByName(callee))
+        {
+            // NativeAOT's AssemblyLoadContext.LoadFromAssemblyName delegates to
+            // Assembly.Load(AssemblyName), with the same linked assembly registry.
+            var assemblyName = Pop();
+            var context = Pop();
+            if (CallIsVirtual)
+                Emit($"(void)dn2cpp_null_check({Cast(context, "Dn2CppObject*")});");
+            PushEntry(assemblyName);
+            if (!TryEmitReflectionIntrinsic("System.Reflection.Assembly", "Load", callee.Signature))
+                throw new NotSupportedException("Assembly.Load(AssemblyName) requires the CoreLib assembly name helpers.");
+            return;
+        }
         if (CoreIntrinsics.IsLoadedAssemblyQuery(callee))
         {
             // Each query owns its typed snapshot. Elements share identity with
