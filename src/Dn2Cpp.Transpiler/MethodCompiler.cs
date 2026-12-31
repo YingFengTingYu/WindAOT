@@ -3598,6 +3598,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                 break;
             }
             case ILOpCode.Rethrow:
+                // A managed rethrow starts a new handler search. Continuing
+                // an unwind through a finally is separate and does not.
+                foreach (var (group, _) in _catchGroups.SelectMany(g => g.Clauses.Select(c => (g, c)))
+                             .Where(t => insn.Offset >= t.c.Start && insn.Offset < t.c.End)
+                             .OrderBy(t => t.c.End - t.c.Start).Take(1))
+                    Emit($"dn2cpp_notify_first_chance_exception(__ex{group.Index}.obj);");
                 Emit("throw;");
                 _unreachable = true;
                 break;

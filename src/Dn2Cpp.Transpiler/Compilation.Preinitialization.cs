@@ -27,11 +27,11 @@ internal sealed class InitialInstance(ClassInfo type) : InitialObject
     internal readonly Dictionary<FieldInfo, ConstValue> Fields = new();
 }
 
-internal sealed class InitialDelegate(ClassInfo type, MethodInfo method, InitialInstance? target) : InitialObject
+internal sealed class InitialDelegate(ClassInfo type, MethodInfo method, ConstValue target) : InitialObject
 {
     internal readonly ClassInfo Type = type;
     internal readonly MethodInfo Method = method;
-    internal readonly InitialInstance? Target = target;
+    internal readonly ConstValue Target = target;
 }
 
 internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length) : InitialObject
@@ -96,9 +96,12 @@ internal sealed partial class Compilation
             if (field.Scalar.Object is InitialDelegate binding)
             {
                 Reach(binding.Method);
+                // Match MethodCompiler.NoteFtnTargetBody. Some intrinsic
+                // methods have no normal IL body but still need a callable.
+                NoteCallableBody(binding.Method, address: true);
                 NoteReferencedType(binding.Type);
                 ReachAllocatedType(binding.Type);
-                if (binding.Target is { } target)
+                if (binding.Target.Object is InitialInstance target)
                     ReachAllocatedType(target.Type);
                 continue;
             }
@@ -147,10 +150,7 @@ internal sealed partial class Compilation
         {
             var field = StaticField(op);
             if (field.Type.Kind == TypeKind.SZArray)
-            {
-                if (value.Array is not { } array || IdentityMangle(field.Type.Element!) != IdentityMangle(array.Element))
-                    throw new NotSupportedException("expected an array of the declared element type");
-            }
+                value = StoreCallValue(field.Type, value);
             else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
             {
                 if (value.Object is null or InitialArray or InitialInstance or InitialDelegate)
@@ -242,10 +242,18 @@ internal sealed partial class Compilation
             return address;
         }
 
-        private ConstValue StoreCallValue(TypeDesc type, ConstValue value) =>
-            initializer is not null && type.Kind == TypeKind.ByRef
-                ? StaticReference(type.Element?.Class, value)
-                : Store(ScalarType(type), value);
+        private ConstValue StoreCallValue(TypeDesc type, ConstValue value)
+        {
+            if (initializer is not null && type.Kind == TypeKind.ByRef)
+                return StaticReference(type.Element?.Class, value);
+            if (initializer is not null && type.Kind == TypeKind.SZArray)
+            {
+                if (value.Array is not { } array || IdentityMangle(type.Element!) != IdentityMangle(array.Element))
+                    throw new NotSupportedException("expected an array of the declared element type");
+                return value;
+            }
+            return Store(ScalarType(type), value);
+        }
 
         private FieldInfo StaticField(Instruction op, bool read = false)
         {
@@ -291,18 +299,32 @@ internal sealed partial class Compilation
             // a method merely because the initializer takes its address.
             var module = caller.Module;
             var token = SRME.EntityHandle(load.Token);
-            if (token.Kind != HandleKind.MethodDefinition
-                || !module.MethodMap.TryGetValue((MethodDefinitionHandle)token, out var method)
-                || method.Rva == 0 || method.IsVirtual || method.IsAbstract || method.IsUnmanagedCallersOnly
+            MethodInfo? method;
+            if (target.Text is not null)
+            {
+                // A literal can bind a public, nonvirtual System.Object method
+                // through the same CoreLib callable as an ordinary ldftn.
+                if (token.Kind != HandleKind.MemberReference
+                    || compilation.ResolveMethodHandle(module, token, caller.Context) is not
+                        { DeclaringClass.FullName: "System.Object", Module.AssemblyName: "System.Private.CoreLib",
+                            IsStatic: false, IsPublic: true } member)
+                    throw new NotSupportedException("unsupported literal delegate target");
+                method = member;
+            }
+            else if (token.Kind != HandleKind.MethodDefinition
+                || !module.MethodMap.TryGetValue((MethodDefinitionHandle)token, out method)
+                || method.Rva == 0 || method.DeclaringClass.IsIntrinsicType || compilation.ReplacesReachableBody(method)
+                || (method.IsStatic ? target.IsTrue : target.Object is not InitialInstance receiver
+                    || receiver.Type != method.DeclaringClass))
+                throw new NotSupportedException("unsupported delegate binding");
+            if (method.IsVirtual || method.IsAbstract || method.IsUnmanagedCallersOnly
                 || method.IsRuntimeAsync || method.IsObfuscationTarget || method.InlineCppBody is not null
                 || method.Name is ".ctor" or ".cctor" || method.Signature.Header.IsGeneric
-                || method.DeclaringClass is not { GenericArity: 0, IsValueType: false, IsIntrinsicType: false }
-                || compilation.ReplacesReachableBody(method) || MethodCompiler.NeedsNfiErasedAdapter(method)
+                || method.DeclaringClass is not { GenericArity: 0, IsValueType: false }
+                || CoreIntrinsics.TryFindCallable(method, CallableBody.Refused, out _)
+                || MethodCompiler.NeedsNfiErasedAdapter(method)
                 || target.Kind != StackKind.Ref)
                 throw new NotSupportedException("unsupported delegate target");
-            var instance = target.Object as InitialInstance;
-            if (method.IsStatic ? target.IsTrue : instance?.Type != method.DeclaringClass)
-                throw new NotSupportedException("open instance or closed static delegate");
 
             var constructor = SRME.EntityHandle(create.Token);
             if (constructor.Kind is not (HandleKind.MethodDefinition or HandleKind.MemberReference)
@@ -320,10 +342,15 @@ internal sealed partial class Compilation
             for (int i = 0; i < invoke.Signature.ParameterTypes.Length; i++)
                 if (!Exact(invoke.Signature.ParameterTypes[i], method.Signature.ParameterTypes[i]))
                     throw new NotSupportedException("delegate parameter mismatch");
-            return ConstValue.Reference(new InitialDelegate(type, method, instance));
+            return ConstValue.Reference(new InitialDelegate(type, method, target));
 
-            static bool Exact(TypeDesc a, TypeDesc b) => a.Kind == TypeKind.Primitive && b.Kind == a.Kind
-                && a.Primitive == b.Primitive && a.Primitive is (>= PrimitiveTypeCode.Void and <= PrimitiveTypeCode.String);
+            static bool Exact(TypeDesc a, TypeDesc b) => a.Kind == b.Kind && a.Kind switch
+            {
+                TypeKind.Primitive => a.Primitive == b.Primitive
+                    && a.Primitive is >= PrimitiveTypeCode.Void and <= PrimitiveTypeCode.String,
+                TypeKind.Class => a.Class is { IsValueType: false, IsEnum: false, GenericArity: 0 } cls && cls == b.Class,
+                _ => false,
+            };
         }
 
         private ConstValue NewObject(MethodInfo caller, Instruction op, ConstValue[] stack, ref int top, int depth)
@@ -332,8 +359,8 @@ internal sealed partial class Compilation
             if (IsObjectConstructor(module, op))
                 return ConstValue.Reference(new InitialObject());
 
-            // No nested object graph, finalizer, managed field, custom base or
-            // class initializer. Interpret only a local ordinary constructor.
+            // A beforefieldinit class does not trigger its initializer on a
+            // newobj. The instance constructor cannot touch any static fields.
             var token = SRME.EntityHandle(op.Token);
             if (token.Kind != HandleKind.MethodDefinition
                 || compilation.ResolveMethodHandle(module, token, caller.Context) is not
@@ -346,7 +373,9 @@ internal sealed partial class Compilation
             int count = ctor.Signature.ParameterTypes.Length;
             Spend(owner.Fields.Count + owner.Methods.Count + count + 1);
             if (count > top || ctor.Signature.ParameterTypes.Any(t => !IsInstanceScalar(t))
-                || owner.Methods.Any(m => m.Name == "Finalize" || m.Name == ".cctor" && m != initializer)
+                || owner.InvalidStaticCctor is not null
+                || owner.Methods.Any(m => m.Name == "Finalize"
+                    || m.Name == ".cctor" && m != initializer && !owner.IsBeforeFieldInit)
                 || owner.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
                     || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
                 throw new NotSupportedException("unsupported constructor or instance layout");

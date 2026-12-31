@@ -3599,6 +3599,8 @@ internal sealed partial class CppEmitter
         sb.AppendLine(_c.UsesPlatformIsa
             ? "    dn2cpp_runtime_init(&dn2cpp_cpu_features_resolve);"
             : "    dn2cpp_runtime_init();");
+        if (_c.AppContextUnhandledException is { } unhandled)
+            sb.AppendLine($"    dn2cpp_set_unhandled_exception_handler(&{unhandled.Emittable.CppName});");
         if (_c.ThreadWaitExit is { } onExit)
             sb.AppendLine($"    dn2cpp_set_thread_wait_exit([](Dn2CppObject* info) {{ {onExit.Emittable.CppName}(({onExit.DeclaringClass.CppStructName}*)info); }});");
         if (_c.ExecutionContextCallbacks is not null)
@@ -10661,7 +10663,9 @@ internal sealed partial class CppEmitter
         sb.AppendLine("    {");
         sb.AppendLine($"        auto* dg = ({type}*)dn2cpp_alloc(sizeof({type}));");
         sb.AppendLine($"        ((Dn2CppObject*)dg)->type = &{binding.Type.CppTypeInfoName};");
-        if (binding.Target is not { } receiver)
+        if (binding.Target.Text is { } literal)
+            sb.AppendLine($"        dg->f_target = (Dn2CppObject*){_literals.GetOrAdd(literal)};");
+        else if (binding.Target.Object is not InitialInstance receiver)
             sb.AppendLine("        dg->f_target = nullptr;");
         else if (_initialObjectOwners!.TryGetValue(receiver, out var existing))
             sb.AppendLine($"        dg->f_target = (Dn2CppObject*){existing};");

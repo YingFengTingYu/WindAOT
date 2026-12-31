@@ -79,6 +79,39 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class Series
+{
+    public static readonly byte[] Data = SeriesBuilder.Create(16);
+    public static readonly byte[] Alias = Data;
+}
+
+static class SeriesBuilder
+{
+    public static byte[] Create(int count)
+    {
+        byte[] data = new byte[count];
+        Fill(data);
+        return data;
+    }
+
+    static void Fill(byte[] data)
+    {
+        for (int i = 0; i < data.Length; i++)
+            data[i] = (byte)(i * i + 1);
+    }
+}
+
+static class DelayedSeries
+{
+    static class Builder
+    {
+        static Builder() => External.Effects++;
+        public static byte[] Create() => new byte[] { 4, 9 };
+    }
+    public static readonly byte[] Data;
+    static DelayedSeries() => Data = Builder.Create();
+}
+
 static class Callbacks
 {
     public static readonly Func<int, int> Static = new Func<int, int>(Twice);
@@ -103,6 +136,40 @@ static class VirtualCallback
     }
     public static readonly Receiver Instance = new Receiver();
     public static readonly Func<int> Call = Instance.Read;
+}
+
+static class LinkedCallbacks
+{
+    public static readonly Func<int> Read = Meter.Shared;
+    public static readonly Func<Type> Inspect = ReadonlyValues.Inspect;
+    public static readonly Func<Type> Direct = ReadonlyValues.Label.GetType;
+}
+
+sealed class Meter
+{
+    public static readonly Func<int> Shared = ReadonlyValues.Instance.Read;
+    readonly int _count;
+    public Meter(int count) => _count = count;
+    public int Read() => _count;
+}
+
+static class ReadonlyValues
+{
+    public static readonly Meter Instance = new Meter(23);
+    public static readonly string Label = "value";
+    public static readonly Func<Type> Inspect = Label.GetType;
+}
+
+static class TriggerOwner
+{
+    public sealed class Trigger
+    {
+        static Trigger() => External.Effects++;
+        public int Count = 4;
+    }
+
+    public static readonly Trigger Item;
+    static TriggerOwner() => Item = new Trigger();
 }
 
 static class DerivedValues
@@ -411,6 +478,22 @@ static class Program
         if (Callbacks.Bound() != 1 || bound() != 2 || Callbacks.Again() != 3 || Callbacks.Lambda() != 73)
             return 34;
         if (!HasConstructor(typeof(VirtualCallback)) || VirtualCallback.Call() != 7) return 35;
+        if (HasConstructor(typeof(LinkedCallbacks)) != lazy || LinkedCallbacks.Read() != 23
+            || !ReferenceEquals(LinkedCallbacks.Read.Target, ReadonlyValues.Instance)
+            || !ReferenceEquals(LinkedCallbacks.Read, Meter.Shared)) return 36;
+        if (!ReferenceEquals(LinkedCallbacks.Inspect, ReadonlyValues.Inspect)
+            || !ReferenceEquals(LinkedCallbacks.Direct.Target, ReadonlyValues.Label)
+            || !LinkedCallbacks.Direct.Equals(LinkedCallbacks.Inspect)
+            || LinkedCallbacks.Inspect() != typeof(string) || LinkedCallbacks.Direct() != typeof(string))
+            return 37;
+        if (!HasConstructor(typeof(TriggerOwner)) || External.Effects != 7
+            || TriggerOwner.Item.Count != 4 || External.Effects != 8) return 38;
+        if (HasConstructor(typeof(Series)) != lazy || Series.Data.Length != 16
+            || !ReferenceEquals(Series.Data, Series.Alias)) return 39;
+        for (int i = 0; i < Series.Data.Length; i++)
+            if (Series.Data[i] != i * i + 1) return 40;
+        if (!HasConstructor(typeof(DelayedSeries)) || External.Effects != 8
+            || DelayedSeries.Data[1] != 9 || External.Effects != 9) return 41;
         return 100;
     }
 }

@@ -1057,6 +1057,20 @@ internal sealed partial class MethodCompiler
             return;
         }
 
+        if (CoreIntrinsics.IsFirstChanceExceptionImport(callee))
+        {
+            // NativeAOT's class library callback calls this overload with
+            // a null sender. The real AppContext event handles removal too.
+            var callback = Comp.ReachIntrinsicStaticMethod(callee.Module, "System", "AppContext",
+                "OnFirstChanceException", m => m.Signature.ReturnType.IsVoid
+                    && m.Signature.ParameterTypes is [{ Class.FullName: "System.Exception" }, { IsObject: true }]);
+            var import = callee.PInvoke!;
+            _c.NoteBoundary(Method, "intrinsic", import.ModuleName, import.RawEntryPoint);
+            string exception = CppTypes.Of(callback.Signature.ParameterTypes[0]);
+            Emit($"dn2cpp_set_first_chance_exception_handler([](Dn2CppObject* e) {{ {callback.Emittable.CppName}(({exception})e, nullptr); }});");
+            return;
+        }
+
         if (CoreIntrinsics.IsCoreClrAppContextHostPropertyImport(callee))
         {
             // AppContext.GetData has already checked the managed store, including startup
