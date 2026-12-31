@@ -3599,6 +3599,8 @@ internal sealed partial class CppEmitter
         sb.AppendLine(_c.UsesPlatformIsa
             ? "    dn2cpp_runtime_init(&dn2cpp_cpu_features_resolve);"
             : "    dn2cpp_runtime_init();");
+        if (_c.AppContextUnhandledException is { } unhandled)
+            sb.AppendLine($"    dn2cpp_set_unhandled_exception_handler(&{unhandled.Emittable.CppName});");
         if (_c.ThreadWaitExit is { } onExit)
             sb.AppendLine($"    dn2cpp_set_thread_wait_exit([](Dn2CppObject* info) {{ {onExit.Emittable.CppName}(({onExit.DeclaringClass.CppStructName}*)info); }});");
         if (_c.ExecutionContextCallbacks is not null)

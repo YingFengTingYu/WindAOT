@@ -108,3 +108,5 @@ entry point explicitly returns 42 on multiple processors without Server GC. Core
 After the affinity change, both multi-processor configurations still returned 42. The one-processor case
 reached exception filters and finally blocks, then failed on the missing AppContext_SetFirstChanceExceptionHandler
 QCall in both GC modes. The GC implementation and Server GC setting were unchanged.
+The [exception event follow-up](exceptions.md) covers the subsequent one-processor pass and the remaining
+multi-processor prerequisite.
