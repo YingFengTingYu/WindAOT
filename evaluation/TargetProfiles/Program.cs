@@ -179,6 +179,9 @@ foreach (var (os, arch, abi, rid, sdk, mach) in new[]
     Require(TargetProfile.Resolve(os, null, p.Abi, null).RuntimeIdentifier == rid);
 }
 Require(TargetProfile.Resolve("iossimulator", null, null, null).RuntimeIdentifier == "iossimulator-arm64");
+Require(TargetProfile.Resolve("ios", "armv7", "ios-arm", null).Abi == "ios-armv7");
+Require(TargetProfile.Resolve("ios", "x86_64", "iossimulator-x64", null).Abi == "iossimulator-x86_64");
+Require(TargetProfile.Resolve("macos", "i386", "osx-x86", null).Experimental);
 Require(TargetProfile.Resolve("ios", "armv7", "device", "9.0") is
     { Experimental: true, PointerBits: 32, RuntimeIdentifier: "ios-arm", Abi: "ios-armv7" });
 Require(TargetProfile.Resolve("ios", "armv6", null, null) is

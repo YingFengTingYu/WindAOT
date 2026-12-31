@@ -292,6 +292,11 @@ internal sealed class TargetProfile
     {
         bool mac = platform is "macos" or "osx";
         bool simulator = platform == "iossimulator";
+        static string? CpuName(string? name) => name switch
+        {
+            "x86_64" => "x64", "i386" => "x86", "arm" or "armv7" => "arm32", _ => name
+        };
+        architecture = CpuName(architecture);
         // Accept standard .NET RIDs as well as the exported ABI in --abi.
         if (abi != null && abi.Contains('-'))
         {
@@ -303,10 +308,7 @@ internal sealed class TargetProfile
                 "iossimulator" when !mac => "simulator",
                 _ => throw new ArgumentException($"Invalid ABI '{abi}' for {platform}.")
             };
-            string cpuName = parts[1] switch
-            {
-                "x86_64" => "x64", "i386" => "x86", "arm" or "armv7" => "arm32", var a => a
-            };
+            string cpuName = CpuName(parts[1])!;
             if (cpuName is "" or "auto" || (architecture is not (null or "auto") && architecture != cpuName))
                 throw new ArgumentException("The Apple ABI and --target must select the same CPU.");
             architecture = cpuName;
@@ -332,10 +334,10 @@ internal sealed class TargetProfile
                 (false, true, "x64") => (TargetCpu.X64, "x86_64", "x86-64", "15.0", "7.0"),
                 (false, true, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "15.0", "14.0"),
                 (false, false, "arm64") => (TargetCpu.Arm64, "arm64", "armv8-a", "15.0", "7.0"),
-                // These historical profiles require an external ILP32 BCL,
-                // matching PAL archives and an SDK still targeting this CPU.
+                // These historical profiles require an ILP32 BCL, matching
+                // external PAL archives and an SDK still targeting this CPU.
                 (true, _, "x86") => (TargetCpu.X86, "i386", "i386", "10.9", "10.4"),
-                (false, false, "arm32" or "armv7") => (TargetCpu.Arm32, "armv7", "armv7-a", "8.0", "3.0"),
+                (false, false, "arm32") => (TargetCpu.Arm32, "armv7", "armv7-a", "8.0", "3.0"),
                 (false, false, "armv6") => (TargetCpu.Armv6, "armv6", "armv6", "4.2", "1.0"),
                 _ => throw new ArgumentException($"Unsupported {platform} {(simulator ? "simulator " : "")}target '{architecture}'.")
             };
