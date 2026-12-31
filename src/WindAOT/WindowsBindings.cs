@@ -11,7 +11,7 @@ namespace WindAOT;
 
 // Bind only the ABI surface we can check end to end. Read the raw Windows
 // metadata before projections can rename interfaces, properties or types.
-internal sealed class WindowsBindings(string? path)
+internal sealed partial class WindowsBindings(string? path)
 {
     private const string Prefix = "windaot_winrt_call_";
     private const string Attribute = "WindAOT.Windows.WinRTMethodAttribute";
@@ -61,7 +61,7 @@ internal sealed class WindowsBindings(string? path)
             !sdk.MetadataVersion.StartsWith("WindowsRuntime ", StringComparison.Ordinal))
             throw new BadImageFormatException($"Expected SDK Windows.winmd in '{path}'.");
         var interfaces = new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
-        var enums = new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
+        var values = new Dictionary<string, TypeDefinition>(StringComparer.Ordinal);
         foreach (var handle in sdk.TypeDefinitions)
         {
             var type = sdk.GetTypeDefinition(handle);
@@ -69,9 +69,10 @@ internal sealed class WindowsBindings(string? path)
             if ((type.Attributes & flags) == flags && type.GetGenericParameters().Count == 0)
                 interfaces.Add(sdk.GetString(type.Namespace) + "." + sdk.GetString(type.Name), type);
             else if ((type.Attributes & TypeAttributes.WindowsRuntime) != 0 && !type.BaseType.IsNil &&
-                TypeName(sdk, type.BaseType) == "System.Enum")
-                enums.Add(sdk.GetString(type.Namespace) + "." + sdk.GetString(type.Name), type);
+                TypeName(sdk, type.BaseType) is "System.Enum" or "System.ValueType")
+                values.Add(sdk.GetString(type.Namespace) + "." + sdk.GetString(type.Name), type);
         }
+        var wire = new WireTypes(sdk, layouts, values);
         foreach (var (symbol, import) in pending)
         {
             string name = $"{import.Interface}.{import.Method}";
@@ -86,9 +87,11 @@ internal sealed class WindowsBindings(string? path)
                 {
                     if (bindings.ContainsKey(symbol))
                         throw new ArgumentException($"Ambiguous WinRT method '{name}'.");
-                    string[] expected = WinRTSignature(sdk, method, enums);
+                    string[] expected = WinRTSignature(sdk, method, wire);
                     if (!expected.SequenceEqual(import.Types))
-                        throw new ArgumentException($"WinRT ABI mismatch for {name}. Expected {Declaration(symbol, expected)}.");
+                        throw new ArgumentException($"WinRT ABI mismatch for {name}. Expected {Declaration(symbol, expected)}. " +
+                            $"Got {Declaration(symbol, import.Types)}." +
+                            LayoutDifference(expected, import.Types));
                     bindings.Add(symbol, new(import, iid, slot));
                 }
                 ++slot;
@@ -155,6 +158,7 @@ internal sealed class WindowsBindings(string? path)
 
     private void ReadImports(MetadataReader md, string file)
     {
+        var wire = new WireTypes(md, layouts);
         foreach (var handle in md.MethodDefinitions)
         {
             var method = md.GetMethodDefinition(handle);
@@ -174,7 +178,7 @@ internal sealed class WindowsBindings(string? path)
                 md.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count != 0 ||
                 method.GetParameters().Any(p => !md.GetParameter(p).GetMarshallingDescriptor().IsNil))
                 throw invalid;
-            string[] types = ImportSignature(md.GetBlobReader(method.Signature));
+            string[] types = ImportSignature(md.GetBlobReader(method.Signature), wire);
             var attrs = method.GetCustomAttributes().Select(md.GetCustomAttribute)
                 .Where(a => IsAttribute(md, a, Attribute)).ToArray();
             if (Builtins.TryGetValue(symbol, out var expected))
@@ -196,7 +200,7 @@ internal sealed class WindowsBindings(string? path)
         }
     }
 
-    private static string[] ImportSignature(BlobReader blob)
+    private static string[] ImportSignature(BlobReader blob, WireTypes wire)
     {
         if (blob.ReadSignatureHeader().RawValue != 0)
             throw new NotSupportedException("A WinRT import must be static and non-generic.");
@@ -217,6 +221,7 @@ internal sealed class WindowsBindings(string? path)
                 Sig.Void when i == 0 => "void",
                 Sig.Char when depth == 1 => "wchar_t",
                 Sig.IntPtr => "intptr_t",
+                (Sig)SignatureTypeKind.ValueType when i != 0 => wire.Value(blob.ReadTypeHandle()),
                 _ => Scalar(raw, i)
             };
             types[i] += new string('*', depth);
@@ -235,28 +240,10 @@ internal sealed class WindowsBindings(string? path)
         _ => throw new NotSupportedException($"Unsupported Windows ABI type 0x{raw:X2} at parameter {position}.")
     };
 
-    private static string EnumType(MetadataReader md, EntityHandle token, Dictionary<string, TypeDefinition> enums)
-    {
-        string? name = TypeName(md, token);
-        if (name != null && enums.TryGetValue(name, out var type))
-            foreach (var h in type.GetFields())
-            {
-                var field = md.GetFieldDefinition(h);
-                if ((field.Attributes & FieldAttributes.Static) != 0 || !md.StringComparer.Equals(field.Name, "value__"))
-                    continue;
-                var signature = md.GetBlobReader(field.Signature);
-                if (signature.ReadSignatureHeader().Kind != SignatureKind.Field || signature.RemainingBytes != 1)
-                    break;
-                byte raw = signature.ReadByte();
-                if (raw is (byte)Sig.Int32 or (byte)Sig.UInt32) return Scalar(raw, 0);
-            }
-        throw new NotSupportedException($"Expected a WinRT Int32 or UInt32 enum, found '{name}'.");
-    }
-
     // WinMD encodes the last [out, retval] as a return type and omits
     // every array count. Restore both before comparing the raw Cdecl import.
     private static string[] WinRTSignature(MetadataReader md, MethodDefinition method,
-        Dictionary<string, TypeDefinition> enums)
+        WireTypes wire)
     {
         var blob = md.GetBlobReader(method.Signature);
         if (blob.ReadSignatureHeader().RawValue != 0x20)
@@ -280,7 +267,7 @@ internal sealed class WindowsBindings(string? path)
                 element = "intptr_t";
             }
             else if (raw == (byte)SignatureTypeKind.ValueType)
-                element = EnumType(md, blob.ReadTypeHandle(), enums);
+                element = wire.Value(blob.ReadTypeHandle());
             else
                 element = (Sig)raw switch
                 {
@@ -309,6 +296,17 @@ internal sealed class WindowsBindings(string? path)
     {
         if (hash == null) return;
         json.WriteString("winmdSha256", hash);
+        if (layouts.Count > 0)
+        {
+            json.WriteStartObject("abiStructures");
+            foreach (var layout in layouts)
+            {
+                json.WriteStartArray(layout.Name);
+                foreach (string field in layout.Fields) json.WriteStringValue(field);
+                json.WriteEndArray();
+            }
+            json.WriteEndObject();
+        }
         json.WriteStartArray("bindings");
         foreach (var (symbol, binding) in bindings)
         {
@@ -331,6 +329,13 @@ internal sealed class WindowsBindings(string? path)
     {
         using var writer = new StreamWriter(destination, false, new UTF8Encoding(false));
         writer.WriteLine("#include <windows.h>\n#include <stdint.h>\n#include <wrl/client.h>");
+        foreach (var layout in layouts)
+        {
+            writer.WriteLine($"struct {layout.Name} {{");
+            for (int i = 0; i < layout.Fields.Length; ++i)
+                writer.WriteLine($"    {layout.Fields[i]} f{i};");
+            writer.WriteLine("};");
+        }
         foreach (var (symbol, binding) in bindings)
         {
             string[] types = binding.Import.Types;

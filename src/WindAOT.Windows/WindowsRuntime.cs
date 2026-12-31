@@ -5,7 +5,9 @@ namespace WindAOT.Windows;
 
 /// <summary>Bind an exact Cdecl __Internal import to an IInspectable interface method
 /// in the selected SDK's Windows.winmd. The first argument is a borrowed interface
-/// pointer. The return is an HRESULT and non-void results use a trailing pointer.</summary>
+/// pointer. The return is an HRESULT and non-void results use a trailing pointer.
+/// Define raw structures in the same assembly as their imports, using sequential
+/// layout, default packing and blittable fields in WinMD order.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class WinRTMethodAttribute(string interfaceName, string methodName) : Attribute
 {

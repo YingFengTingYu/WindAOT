@@ -19,6 +19,8 @@
 
 三个 WindAOT 包都写入了值为 0 的 `windaot-result.txt`，WPR 日志记录来宾调用了 `CoreApplication.Exit()`，没有触发帧数上限或未处理的陷阱。兼容层对 `__wgetmainargs` 和两次 `_wfreopen_s` 使用默认处理，无法据此验证标准输出重定向。测试独立检查来宾结果文件、退出原因、帧数和像素。宿主 dotnet 进程退出码不能代替这些证据。
 
+[另两项无显示测试](phone-abi-20261231.json) 使用原始数组与结构体程序。两项都有 `PropertyValue` 工厂激活记录，Main 返回 0，无来宾绘制。数组测试还成功使用了 DataWriter 和 DataReader 的内存缓冲区路径，这与原版模板异步打开文件的路径不同。WPR 日志将 `ICoreApplication::Run` 的部分处理和 `ICoreWindow::add_Closed` 列为未实现。只验证启动及主动返回，未验证手机的系统关闭和恢复事件。
+
 ## 复现
 
 在受信任的本地工作区按[工具链说明](README.md)准备 WindAOT、WindowsProbe、微软模板和 Phone 8.0 开发工具。另需 Windows x64 的 .NET 10 运行时和本地 WPR 0.2.25 文件夹。原始发行文件 `WPR-Setup-0.2.25.exe` 的 SHA-256 为 `c9fe6c0feb19df3f086ecced7424e7c53562ffb608064d3b756151e5f7abd913`。本次核对了发行摘要，使用解出的组件，未运行安装程序。测试驱动仅在开发机引用 WPR 的 FNA 图形组件来观察像素。WindAOT 产品及 XAP 均不包含 WPR、XNA 或托管宿主。仅使用你信任的本地程序和依赖。
@@ -42,3 +44,10 @@ python -B evaluation/WindowsApps/phone_runner.py --wpr $wprFolder --stock "$dest
 ```
 
 `$armCompiler` 指向 v143 的 Hostx64/arm/cl.exe。微软原版模板使用 VC11。WindAOT 使用现代 ARM C++ 前端配合历史 Phone 8.0 的头文件、链接器、导入库、CRT 和打包任务。输出目录包含 `phone-runner.json` 以及每例的 `runner.log` 和数据文件。
+
+对 `Arrays` 和 `Structures` 分别生成相同参数的诊断版 WP8 ARM 包后，传入各自的导出工程根目录即可独立复核。
+
+```powershell
+python -B evaluation/WindowsApps/phone_runner.py --wpr $wprFolder `
+    --abi "$dest\wp80-arrays" "$dest\wp80-structures" --out "$dest\wp80-abi"
+```

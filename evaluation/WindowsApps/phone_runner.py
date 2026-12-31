@@ -61,14 +61,15 @@ def run_host(driver, directory, source, kind):
     require(' trap=none ' in summary and ' slottrap=none ' in summary, f'Unexpected trap. See {log}')
     pixels = [tuple(map(int, m.groups())) for line in lines if
               (m := re.fullmatch(r'Readback (\d+)x(\d+) unique=(\d+) center=(\d+)/(\d+)/(\d+)/(\d+)', line))]
-    require(pixels, 'No host back-buffer readback')
-    w, h, colors, *center = max(pixels, key=lambda p: p[2])
     defaults = re.search(r'defaulted=\[(.*?)\]', summary)[1]
     details = dict(packageSha256=record['packageSha256'], exeSha256=record['exeSha256'],
-                   outcome=outcome, guestFrames=frames, hostSamples=len(pixels),
-                   backBuffer=[w, h], maxDistinctColors=colors, centerAtMaxColors=center,
+                   outcome=outcome, guestFrames=frames,
                    defaulted=defaults.split(', ') if defaults else [],
                    raised=sorted(set(re.findall(r'(\w+Exception) from 0x', summary))))
+    if kind != 'abi':
+        require(pixels, 'No host back-buffer readback')
+        w, h, colors, *center = max(pixels, key=lambda p: p[2])
+        details.update(hostSamples=len(pixels), backBuffer=[w, h], maxDistinctColors=colors, centerAtMaxColors=center)
     if stock:
         require(outcome == f'test hook WPR_TEST_WP8_STOP_AFTER_FRAMES={limit}' and frames == limit,
                 f'Unexpected control outcome. See {log}')
@@ -83,7 +84,13 @@ def run_host(driver, directory, source, kind):
             outcome == 'the image called CoreApplication.Exit()' and not details['raised'],
             f'Guest did not return normally. See {log}')
     details.update(mainResult=0, inputSha256=record['inputSha256'], fxcSha256=report['fxcSha256'])
-    if kind == 'probe':
+    if kind == 'abi':
+        require(frames == 0, 'The ABI tests have no guest draws')
+        details['bindingsSha256'] = record['bindingsSha256']
+        details['activations'] = sorted({m[1] for line in lines if
+                                         (m := re.search(r'activated: (Windows\.[.\w]+) ', line))})
+        require('Windows.Foundation.PropertyValue' in details['activations'], 'Missing WinRT factory activation')
+    elif kind == 'probe':
         require(frames == 1 and colors >= 256 and center[0] == 48 and center[3] == 255 and
                 all(120 <= c <= 136 for c in center[1:3]), f'Missing WindowsProbe pixels. See {log}')
     else:
@@ -99,9 +106,15 @@ def run_host(driver, directory, source, kind):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for option in ('wpr', 'stock', 'probe', 'mta', 'sta', 'out'):
+    for option in ('wpr', 'out'):
         parser.add_argument('--' + option, required=True, type=Path)
+    for option in ('stock', 'probe', 'mta', 'sta'):
+        parser.add_argument('--' + option, type=Path)
+    parser.add_argument('--abi', type=Path, nargs='+', help='Run just the nonvisual PropertyValue probes')
     args = parser.parse_args()
+    views = (args.stock, args.probe, args.mta, args.sta)
+    if (args.abi and any(views)) or (not args.abi and not all(views)):
+        parser.error('Supply --abi or all four of --stock, --probe, --mta and --sta')
     require(sys.platform == 'win32', 'Use a Windows x64 development machine')
     engine = args.wpr.resolve()
     runner = digest(engine / 'WPR.Engine.Wp8Native.dll')
@@ -116,11 +129,21 @@ def main():
                     '--artifacts-path', dest / 'obj', '-o', dest / 'host', '-v:q'], check=True)
     report = dict(compatibilityLayer='WPR 0.2.25', engineSha256=runner, cpuSha256=cpu,
                   host=str(sys.getwindowsversion().build), guest='WP8 ARM Modern Native', deviceTest=False)
-    for kind in ('stock', 'probe', 'mta', 'sta'):
-        run = run_host(dest / 'host/ProbeHost.dll', dest / kind, getattr(args, kind).resolve(), kind)
-        print(kind, run['guestFrames'], 'guest frames,', run['outcome'])
-        report[kind] = run
-    require(report['mta']['inputSha256'] != report['sta']['inputSha256'], 'Expected distinct Main variants')
+    host = dest / 'host/ProbeHost.dll'
+    if args.abi:
+        report['abi'] = {}
+        for i, export in enumerate(args.abi):
+            name = load(export / 'windaot.json')['app']
+            require(name not in report['abi'], 'Duplicate ABI probe')
+            run = run_host(host, dest / f'abi-{i}', export.resolve(), 'abi')
+            print(name, run['outcome'], 'Main', run['mainResult'])
+            report['abi'][name] = run
+    else:
+        for kind in ('stock', 'probe', 'mta', 'sta'):
+            run = run_host(host, dest / kind, getattr(args, kind).resolve(), kind)
+            print(kind, run['guestFrames'], 'guest frames,', run['outcome'])
+            report[kind] = run
+        require(report['mta']['inputSha256'] != report['sta']['inputSha256'], 'Expected distinct Main variants')
     (dest / 'phone-runner.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf8', newline='\n')
 
 

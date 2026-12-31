@@ -1,0 +1,803 @@
+{
+  "stock": [],
+  "windaot": [
+    {
+      "model": "phone80",
+      "arch": "arm32",
+      "sdk": "8.0",
+      "toolset": "v110_wp80",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "6.2",
+      "device": "device",
+      "family": null,
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "f8ef0176a0f5c468771988aedfb527877a59623b61c7d3fbc810dd54d11d0524",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "19440aef2fdf20d900afb4269cf42604fcc66b36c2baea6990f33e6f02cbc68d",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "726b7bf08228a39455f411db704601710f8942dbff0da44c25dff097eb481cf9",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "apiList": "AllowList.xml",
+      "apiListSha256": "487e4702fba3ce296932b35825be54544235a23704c07c1242fc84992e127f90",
+      "manifestSha256": "60421edc07f7b1411af6561c495f669f7452680d7d0349e7861156c949155538",
+      "machine": "0x1c4",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x8140",
+      "importsSha256": "3374b5dfa403cc04624ca206679d90e383c4219fc4395a8e2dc11396cfb3d733",
+      "imports": 188,
+      "exeSha256": "ddb54c43fef0d5abac2450d2741e985308e960735d6991889b1c33ef7bdbf0a3",
+      "packageSha256": "f230809635ade3007c86921a54425cacd601cde04fa0e5cc745f578af60f3adf",
+      "activation": null
+    },
+    {
+      "model": "phone80",
+      "arch": "x86",
+      "sdk": "8.0",
+      "toolset": "v110_wp80",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.2",
+      "device": "emulator",
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "f8ef0176a0f5c468771988aedfb527877a59623b61c7d3fbc810dd54d11d0524",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "98a3cc3748d64b5c271929bd9bc2f6a5aa3dbbcd3539445f6af690343c8181e0",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "6a8eabad94a61200f9c7974ff0b3dc6187972f78bdc5ee652246ca29c67216f7",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "apiList": "AllowList.xml",
+      "apiListSha256": "487e4702fba3ce296932b35825be54544235a23704c07c1242fc84992e127f90",
+      "manifestSha256": "0e61d24ec643e408722ca69b299b0fbf20ee0222c89024adf9f17c4101255b6e",
+      "machine": "0x14c",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x8140",
+      "importsSha256": "fec8cd9ed5bf6d517acd791df3f918b64439a1aece37669c800bbe0c1b5a0eb8",
+      "imports": 194,
+      "exeSha256": "a0c8de5ffba51b230a1428a6965a3a1403a674d110bdd52852a291024be05b26",
+      "packageSha256": "6ce92f59971d9650ba08f205eaafef0419fbb710915795591ccba223fe18c8a6",
+      "activation": null
+    },
+    {
+      "model": "phone81",
+      "arch": "arm32",
+      "sdk": "8.1",
+      "toolset": "v120_wp81",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "6.3",
+      "device": "device",
+      "family": null,
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "682042ea25e5e0117045cee08be9d58119424d75f49a8e957dd39720df2439e3",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "518d5728a6d8753c8a3dd17ee93d1ebfcc4ce4759c15e2bb7447104b00da771e",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "62a0a98ae17aea44919ca9df2d60b2935acb4be093436f8a9fb13b905a40dc83",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "a40b1a78e11af86ff346030d0543bb64aa0cd7dd695117b095288283a21e5715",
+      "apiList": "AllowList81.xml",
+      "apiListSha256": "e698911025f26c2ef8a1689b3092b5f647a801180fa5216ed62691594d36e138",
+      "manifestSha256": "ff1d7a82b5b67d3a2bbbea91c794d05ce1c4ebe0c11d3664f1f3d4a34ded3016",
+      "machine": "0x1c4",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "23010ac5efecc4e9959f09290896984ce351653a991b3673488be794c1eca254",
+      "imports": 181,
+      "exeSha256": "2da28116acd8cd9efc99b49093b6fd3a94ae9cace10210bb8db2cf15457331b1",
+      "packageSha256": "e5f9e94e597198d5c6277d0b58f985d3e6c9639ee8c468a847b4d4839967dfb4",
+      "activation": null
+    },
+    {
+      "model": "phone81",
+      "arch": "x86",
+      "sdk": "8.1",
+      "toolset": "v120_wp81",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.3",
+      "device": "emulator",
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "682042ea25e5e0117045cee08be9d58119424d75f49a8e957dd39720df2439e3",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "0944993e54081d68f3647d58aa80ff76a24c112cbb2337753a35a3efd9eae5bf",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "e53a695a37d2f91e833686cf93dcc7ada84a2b1c8b50b815d58fe47cd71b223d",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "bde0ec86b188dbd2c8db95c9f4aae61cbc49282bcff60977823ac7d1a43d2033",
+      "apiList": "AllowList81.xml",
+      "apiListSha256": "e698911025f26c2ef8a1689b3092b5f647a801180fa5216ed62691594d36e138",
+      "manifestSha256": "adc88d4c8972987ea3653645b9b2245535458b1528645a0bfb1c4c415b3e4554",
+      "machine": "0x14c",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "e0619f93e92de2f95f5dca1e99be967264dd3c7ef4770b44f93fd717882fd5ca",
+      "imports": 183,
+      "exeSha256": "ec05328ffe8955f8fe74cba616d4cce891b0a19ae49bb8cd36fa1ff4eaf023af",
+      "packageSha256": "2c3d0f71f1b1b43ef49f93e218a6d47be93bf2562493147fec3f87b61753834e",
+      "activation": null
+    },
+    {
+      "model": "store",
+      "arch": "arm32",
+      "sdk": "8.0",
+      "toolset": "v110",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "6.2",
+      "device": null,
+      "family": null,
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "90dac350b8c4eb2308a56de8ada4bdffe1a951d0d3cdae0d967b953b0144b786",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "9a367b3fbb45ecc21da90b6184a96ce3e6a9d17dd9a9eab5e31842756af6c903",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "6c0466bb52c67a6c67391db5e36d9a7c35b36aad49d8bb6c249ff9f714b4a8c3",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "01249704173e704c3a928b454010a381796373cd03ce7e8fd8096fddb1866d16",
+      "apiList": "SupportedAPIsXML-6.2.0.xml",
+      "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+      "manifestSha256": "ff0d3a77bcb35f1a95140e61a0b9a8f0e66e1be839327b354725f3b1f24f4928",
+      "machine": "0x1c4",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "d41e663e734ce550c2dbae357676201e7fca039c1404fd21ddb667328c72cf6f",
+      "imports": 188,
+      "exeSha256": "5f40ac5932ea989299112021b74d99f8e0f562ec9047dc83859cd025d6a9a6d8",
+      "packageSha256": "b852262b4632bb4ba889bad9d7b83d1d23cf0212ccc988b4c5d14cd90560eeee",
+      "activation": null
+    },
+    {
+      "model": "store",
+      "arch": "x64",
+      "sdk": "8.0",
+      "toolset": "v110",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.2",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "90dac350b8c4eb2308a56de8ada4bdffe1a951d0d3cdae0d967b953b0144b786",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "bb78935e7f45f01dde0d3102d86991a5125c22937c63ee43aac1cb8260533ba3",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "828df1bf160912d201d9195e44d83e6f9b308c69289229238396a3753fa2afc2",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "0f518ac2749e5c0f807743fea690fae5e5bcab97c007accabcc94ce366721675",
+      "apiList": "SupportedAPIsXML-6.2.0.xml",
+      "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+      "manifestSha256": "a393e1cdbbe771c0ee7a7c70e85fbfe182f4774fd986fd1d4e565f5417cb2709",
+      "machine": "0x8664",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "853253ec90befebb18222073ecdc1d837dae3fc8536bb95fd0f9ad06ffc016ee",
+      "imports": 193,
+      "exeSha256": "4c7efba41d3943f5fc22997ab7b70cac014de769355c129bd36cc9f2f13adf13",
+      "packageSha256": "c91e4f9f2028e07a0c0b0d115af752903ca08e9525baa4bb01300cbabccb466b",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s80.x64.universal_1.0.0.0_x64__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.110.00_11.0.51106.1_x64__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 0,
+        "mainResult": 0,
+        "stdout": [
+          "PASS WinRT Point Rect TimeSpan Guid",
+          "PASS WinRT Point array"
+        ]
+      }
+    },
+    {
+      "model": "store",
+      "arch": "x86",
+      "sdk": "8.0",
+      "toolset": "v110",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.2",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "90dac350b8c4eb2308a56de8ada4bdffe1a951d0d3cdae0d967b953b0144b786",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "bc667e5d16646fa06851b8bdbed405403a7297a77540edd533c98ad4c188adf4",
+      "linker": "c4975b69d0732eda62fd4fd8a4971de5a9b195d05dacd19129dc93fa42eb22d3",
+      "crt": "3ca8b179243f7a4e7f9242e428811822387879a4a9c49c19cfec99296299d2a8",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "c4c39183868eb5494b1a86c8498fde57715b858d6a7daf30e3918bfdc073c0cd",
+      "apiList": "SupportedAPIsXML-6.2.0.xml",
+      "apiListSha256": "0a0a2430db72c4a5a7f64ed16c72ae891fa1feee5765a4fd848aa6ba55c20e69",
+      "manifestSha256": "abd9e279222023fef3656ccdc32aa0c98f8bce20dbeef0d7845ea76ba215eac1",
+      "machine": "0x14c",
+      "subsystem": "6.2",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "175c3149fb4f30881ef023fb6f73eca1abe8167483466d49d6eae581185ae8ea",
+      "imports": 194,
+      "exeSha256": "6df5b5c4ecb15b7c9ba016e8335ff3ac485faa783d2aa8b5ea65a1938cc47ce0",
+      "packageSha256": "110319cb55f7782f1fa9b323d0ca78f05185a83010195c8824325903cc367136",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s80.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.110.00_11.0.51106.1_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "mainResult": 0,
+        "stdout": [
+          "PASS WinRT Point Rect TimeSpan Guid",
+          "PASS WinRT Point array"
+        ]
+      }
+    },
+    {
+      "model": "store",
+      "arch": "arm32",
+      "sdk": "8.1",
+      "toolset": "v120",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "6.3",
+      "device": null,
+      "family": null,
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "08ada3d17634c968d6fef75f6a4dcfddba2b2f15ca57df24ab84b719b96c1ea4",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "0be4dd07aa73380164c74e03dabfaf1a549bce2afafc875d51d3f5e842bdd5e4",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "62a0a98ae17aea44919ca9df2d60b2935acb4be093436f8a9fb13b905a40dc83",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "02ecd9207abad29fd409c179aa24e6e83902d8f261336b5330ff130281c2b577",
+      "apiList": "SupportedAPIsXML-6.3.0.xml",
+      "apiListSha256": "0e26a1435384a641fb23697c818d29cc910cf75a6147ed3704eafe8266dac86d",
+      "manifestSha256": "78e359f6b39871af4cfa7b490e98ceada51e418c4c7527934d38979996fccace",
+      "machine": "0x1c4",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "8eac31e9318b83a9b603482475ec0c179ff386f5a9f956f6c59c48fc4dec03bd",
+      "imports": 182,
+      "exeSha256": "0bdfaba813088f8ff4114a60d741883c0266c58e9906230981a6949c854f8814",
+      "packageSha256": "5a9753ef576c75c7009001a98188d4fab05646655f5f601ccc2e80ca0ef0231e",
+      "activation": null
+    },
+    {
+      "model": "store",
+      "arch": "x64",
+      "sdk": "8.1",
+      "toolset": "v120",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.3",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "08ada3d17634c968d6fef75f6a4dcfddba2b2f15ca57df24ab84b719b96c1ea4",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "bfb37997b95af551e6d6074f4861fdb5389883117978f9a2973b8e367e1885a2",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "40711b38e777061c44d80429c110c56dd4bbb55dc24af13d5a32c17fd47a7234",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "81cc26b6c01790dcca88c33a03b4171f5616c4585690d868539f7d8b9343efbb",
+      "apiList": "SupportedAPIsXML-6.3.0.xml",
+      "apiListSha256": "0e26a1435384a641fb23697c818d29cc910cf75a6147ed3704eafe8266dac86d",
+      "manifestSha256": "6863c93dc05aa6047a34c674fe7e9e36a4606d5d4afc6dd90ea873ad85ef50ee",
+      "machine": "0x8664",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "5f1374f0ad8beefaf06c0cdc6c1e2dc7310698b79f364aebe07d34d5212b7e79",
+      "imports": 184,
+      "exeSha256": "9cdbaa4364114095e2b877d01ba3579deb9c3991e522d63deaef812c67ceb8c1",
+      "packageSha256": "893013483f9601d41d2ed8d5650f79e38a0ee0d530a734c71867a91a14b68158",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s81.x64.universal_1.0.0.0_x64__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.120.00_12.0.21005.1_x64__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "mainResult": 0,
+        "stdout": [
+          "PASS WinRT Point Rect TimeSpan Guid",
+          "PASS WinRT Point array"
+        ]
+      }
+    },
+    {
+      "model": "store",
+      "arch": "x86",
+      "sdk": "8.1",
+      "toolset": "v120",
+      "compiler": "a68261a46fd5e52b886502148a78773fb3d9b8b16c850e3a1d8b8b152d04f40e",
+      "minimum": "6.3",
+      "device": null,
+      "family": null,
+      "frontend": "clang-cl 18.0.4",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "08ada3d17634c968d6fef75f6a4dcfddba2b2f15ca57df24ab84b719b96c1ea4",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "9b30eeecfd8409be35dcbca782d5a92f803448c4ff6bca4dc1bf35bfc8a6d5c1",
+      "linker": "aafed37100cae3e25388acb0244219427c4b7dd9a155a7df011f5a5ddde3be64",
+      "crt": "e53a695a37d2f91e833686cf93dcc7ada84a2b1c8b50b815d58fe47cd71b223d",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "b84b2012d539c5eaaf9eae510057a86cbba9b7503b73523a65ab640974c2accb",
+      "apiList": "SupportedAPIsXML-6.3.0.xml",
+      "apiListSha256": "0e26a1435384a641fb23697c818d29cc910cf75a6147ed3704eafe8266dac86d",
+      "manifestSha256": "0161452da27069541a62b079b42f4a2046a5808e3a110da033b8da11d4f7692a",
+      "machine": "0x14c",
+      "subsystem": "6.3",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "a972456f15cfc337d86ef13c3f70a7dcb9ed98c876048879486bdd0461244aa9",
+      "imports": 184,
+      "exeSha256": "8ca7e727f599fea99f097e68722e5a5323f8982d261babca61e43a4043882d34",
+      "packageSha256": "a527d1e9eb24b506ca2de1fd45078b91f99168e19e26741058224e226589c970",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.s81.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.120.00_12.0.21005.1_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "mainResult": 0,
+        "stdout": [
+          "PASS WinRT Point Rect TimeSpan Guid",
+          "PASS WinRT Point array"
+        ]
+      }
+    },
+    {
+      "model": "uwp",
+      "arch": "arm32",
+      "sdk": "10.0.22621.0",
+      "toolset": "v143",
+      "compiler": "12ff5ad6b25ef83832ddf33397c75785daacffe61431e76f099b640a5acf3493",
+      "minimum": "10.0.19041.0",
+      "device": null,
+      "family": "Windows.Universal",
+      "frontend": "cl 19.44.35230",
+      "runtime": {
+        "rid": "win-arm",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "AAE9C8CC77EAB38DC4DE51EB2FD4927917FC53A7ABD05D6C66C1C8350586AA82"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "3cf9f5897afccfff5a46e017cae3cae1ceedd76e8534e92b213c5a8731544c7f",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "ff3d42c63207dcbc698e82ba6eb914322082c6193d5bc90bc3cf37668bc858be",
+      "linker": "55c019b03719dabe055d8ff680ccef875a7e27ceaf0f7979730a5208c5702b27",
+      "crt": "7cdeb5e057be70ddb10309e3658dfc319449b9d2055cb410bd3dacbf079d597b",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "2c422523ff693689a84c109585cfa444143ac3b6b7a5cadf4858afc6a3cb750f",
+      "manifestSha256": "87d80da120348bb60fc4c670e8704d49bb573aa5f13eff22a4f1a1f077fa1c2f",
+      "machine": "0x1c4",
+      "subsystem": "10.0",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "26688ff334baee5ba0a787c28fd351ec692e77227c051370682a1fec464bed3c",
+      "imports": 180,
+      "exeSha256": "acaf8284f6d54e29f5b0bdb3ee1ac357ade81aee939b48cb53bd6a879eb83f1b",
+      "packageSha256": "5e996a168386e65459792a7688e946b501debeeae6ebca60b19c09f1ed1b179d",
+      "activation": null
+    },
+    {
+      "model": "uwp",
+      "arch": "arm64",
+      "sdk": "10.0.26100.0",
+      "toolset": "v145",
+      "compiler": "8457f4c725947be92a5f0c9034fc3be51f778d12651fa8deeeb07b388b29a100",
+      "minimum": "10.0.19041.0",
+      "device": null,
+      "family": "Windows.Universal",
+      "frontend": "cl 19.52.37032",
+      "runtime": {
+        "rid": "win-arm64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-arm64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "C466B40D0FB096559DB69412B3765A10CCB17B6F44614D39C933F83DA9645C78"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "39e3e06e5084e93aa602be658f04824332cae36385cb328f457a0722f60450e9",
+      "linker": "bafc50a8089ea7c2062957fc4788bbb208769f91299bb982675496a9b0a9c174",
+      "crt": "8d2865d2b52d292af13b13552677e82c94fd982e0da043d6c1620f81993cf017",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "vclibsSha256": "c73d0f55dda331f9dcbefc99ff5a420b62120773d2917387639382aa478533ee",
+      "manifestSha256": "958c53be7d7dc7e0142c28a080e32a350e0c0eec1b8dc2cb7d90b9e18bf3427c",
+      "machine": "0xaa64",
+      "subsystem": "10.0",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "9f75ff376ab1646e5214c926b7da6444c37a55abb27a7eb35d4895ea34afe830",
+      "imports": 185,
+      "exeSha256": "5e38fe6883ed9e5f9c9110c19937226a0629028386a604c6b63b3d02db53f217",
+      "packageSha256": "315dcf2fcdf40002acb75968a0ff158507fe352190ac5276676759b13ff6bcf5",
+      "activation": null
+    },
+    {
+      "model": "uwp",
+      "arch": "x64",
+      "sdk": "10.0.26100.0",
+      "toolset": "v145",
+      "compiler": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+      "minimum": "10.0.19041.0",
+      "device": null,
+      "family": "Windows.Universal",
+      "frontend": "cl 19.52.37032",
+      "runtime": {
+        "rid": "win-x64",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x64",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "e013ec0db3802967563291cef4a6edc0f21f15b4342fb2f23c452f69d3f872de",
+      "linker": "5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276",
+      "crt": "8c1dc103f983c51efb5b74015413f15a62d1878242f148ab9ccee8672635f5e5",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "fxcSha256": "3c1d8f3aa0d1c970732f14d61d3a4b5dfa8ca4b7c81d567643f39f6cef412010",
+      "vclibsSha256": "9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283",
+      "apiList": "SupportedAPIs-x64.xml",
+      "apiListSha256": "5da1ef2248af5b0adfbf44d30e6f3629a60b665fb6c4e0a3ea0aedc779c1c376",
+      "manifestSha256": "787ee4a4ef5b1dc841cac7c9b0c58fa5fe5daa332d8feb4f9d1f0205eba29c32",
+      "machine": "0x8664",
+      "subsystem": "10.0",
+      "dllCharacteristics": "0x9160",
+      "importsSha256": "278f373290ea14d157ce4ea0c407082a22cd4155c4d2766ff247ec94e1d3a7a7",
+      "imports": 184,
+      "exeSha256": "7ed2aca20f627f70163de73dad9f84a3f29fa6c2a05098224b2e8fe962eadf97",
+      "packageSha256": "f1f1c7bda46cc0083df483287d0cbaa77a1f0024fadcf92ec235990a67564f01",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.uwp.x64.universal_1.0.0.0_x64__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.140.00_14.0.33519.0_x64__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 1,
+        "mainResult": 0,
+        "stdout": [
+          "PASS WinRT Point Rect TimeSpan Guid",
+          "PASS WinRT Point array"
+        ]
+      }
+    },
+    {
+      "model": "uwp",
+      "arch": "x86",
+      "sdk": "10.0.26100.0",
+      "toolset": "v145",
+      "compiler": "8747851e3afb79a932371cd1ef967997428c76af22bc76391ef5c05ef8322846",
+      "minimum": "10.0.19041.0",
+      "device": null,
+      "family": "Windows.Universal",
+      "frontend": "cl 19.52.37032",
+      "runtime": {
+        "rid": "win-x86",
+        "origin": "source",
+        "version": "11.0.1-windaot.coreclr.win-x86",
+        "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+        "coreLibSha256": "95489E9C55F04ABD0A59929D1DA669644EBDE86BB58920B6C39D20E9A7A8566D"
+      },
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "winmd": "e4e3552b1032d22276d1b3b029b61c9f10a7d03217e68d8e391d842d391145d5",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "importLibrariesSha256": "7019011dd28a32c679b376c8ef696bfd097426b9f2546830e05dc6c9d5486ae0",
+      "linker": "f01fe450c14b0319bba24a42e85a7f5edb51448edb0ee3d221f1b6b61051b07b",
+      "crt": "c345c7dd3e8d94ca43d4ed754805a031cd9651689d7952a27ec140542afa1c75",
+      "abiStructures": {
+        "WindAbiValue0": [
+          "float",
+          "float"
+        ],
+        "WindAbiValue1": [
+          "float",
+          "float",
+          "float",
+          "float"
+        ],
+        "WindAbiValue2": [
+          "int64_t"
+        ]
+      },
+      "bindingsSourceSha256": "cdcd9b8d4854f99a31e15cc05dfb68644004c30ca96dbb4d59c86ca153b86e69",
+      "fxcSha256": "3c1d8f3aa0d1c970732f14d61d3a4b5dfa8ca4b7c81d567643f39f6cef412010",
+      "vclibsSha256": "7ba6ea7bc32cd58b7e0683da588796086accfb74efb7a3e525e9f8014d2ad663",
+      "apiList": "SupportedAPIs-x86.xml",
+      "apiListSha256": "eab7a21b890dbf89eba7fc390da92a8a9bd3e6dee6fda5671af198c6e5a1fd0c",
+      "manifestSha256": "1933cbe1593d4e4f6f999b9ba7ca43bb9b8c6ecd89bea3a888f68135758bb0fd",
+      "machine": "0x14c",
+      "subsystem": "10.0",
+      "dllCharacteristics": "0x9140",
+      "importsSha256": "40bba8a945de29cd1eb41e32f454882526e5611b6fff25fe5fd54fbc552473e8",
+      "imports": 182,
+      "exeSha256": "56b1de00def9d56b7915f5374c95b10ced0f34bd4d5f461f1a37bc570c8b28b4",
+      "packageSha256": "74c5c4d39f90b7e954640aaac45bb34b4c5ac4094247fa0d424c21b5a64f2716",
+      "activation": {
+        "system": "10.0.26300.0",
+        "deployment": "unpacked-appx-developer-registration",
+        "package": "WindAOT.Test.uwp.x86.universal_1.0.0.0_x86__rqdmf096vtha2",
+        "framework": "Microsoft.VCLibs.140.00_14.0.33519.0_x86__8wekyb3d8bbwe",
+        "packageRemoved": true,
+        "exitCode": 0,
+        "mainResult": 0,
+        "stdout": [
+          "PASS WinRT Point Rect TimeSpan Guid",
+          "PASS WinRT Point array"
+        ]
+      }
+    }
+  ]
+}

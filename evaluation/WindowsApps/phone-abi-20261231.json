@@ -1,0 +1,54 @@
+{
+  "compatibilityLayer": "WPR 0.2.25",
+  "engineSha256": "77244d9d0d4900d7a0dc51cc55e23da5d112c146249e5f70b9aaa51e9ee3ac76",
+  "cpuSha256": "4118ef66818860b0e98f613468362591d55821d3233160871defa08575aec268",
+  "host": "26300",
+  "guest": "WP8 ARM Modern Native",
+  "deviceTest": false,
+  "abi": {
+    "WinrtArrays": {
+      "packageSha256": "b647076cbc279cadda243a5759232ee14106231e320ca68fd8aab3d1047153b2",
+      "exeSha256": "ddcf9e8be83ead9b7a9dd4da714f326a41a7b63304865881bdbff0a17ce3a181",
+      "outcome": "the image called CoreApplication.Exit()",
+      "guestFrames": 0,
+      "defaulted": [
+        "__wgetmainargs x1",
+        "_wfreopen_s x2"
+      ],
+      "raised": [],
+      "mainResult": 0,
+      "inputSha256": "030DE1C321E15B998D1D67B127B9020492F939FE2A36A65D8D6DC1C43C575CF6",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "bindingsSha256": "0eff6f5964a7073aa759c997267fe76636fbda16ca271927a230ad802fa601b2",
+      "activations": [
+        "Windows.ApplicationModel.Core.CoreApplication",
+        "Windows.ApplicationModel.Package",
+        "Windows.Foundation.PropertyValue",
+        "Windows.Storage.ApplicationData",
+        "Windows.Storage.Streams.DataReader",
+        "Windows.Storage.Streams.DataWriter"
+      ]
+    },
+    "WinrtStructures": {
+      "packageSha256": "f230809635ade3007c86921a54425cacd601cde04fa0e5cc745f578af60f3adf",
+      "exeSha256": "ddb54c43fef0d5abac2450d2741e985308e960735d6991889b1c33ef7bdbf0a3",
+      "outcome": "the image called CoreApplication.Exit()",
+      "guestFrames": 0,
+      "defaulted": [
+        "__wgetmainargs x1",
+        "_wfreopen_s x2"
+      ],
+      "raised": [],
+      "mainResult": 0,
+      "inputSha256": "874DE9D9513B0F162FC77ABD8731C6FE887C43351054C53B136999212949DCEC",
+      "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+      "bindingsSha256": "2f7827a87ddd3af4e2f3fe56400172d19f35af7d43df1564438f310968d68950",
+      "activations": [
+        "Windows.ApplicationModel.Core.CoreApplication",
+        "Windows.ApplicationModel.Package",
+        "Windows.Foundation.PropertyValue",
+        "Windows.Storage.ApplicationData"
+      ]
+    }
+  }
+}

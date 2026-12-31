@@ -50,6 +50,10 @@ def image_record(folder, stock):
                       bindingsSha256=fingerprint(project['windowsPackage'].get('bindings', [])),
                       importLibrariesSha256=fingerprint(source['image']['libraries']),
                       linker=source['linker'], crt=source['crt'])
+        if structures := project['windowsPackage'].get('abiStructures'):
+            require(digest(folder / 'WindowsBindings.cpp') == source['bindings'], 'Changed Windows ABI definitions')
+            detail['abiStructures'] = structures
+            detail['bindingsSourceSha256'] = source['bindings']
         if 'fxcSha256' in source:
             require(source['direct3d'], 'Unexpected shader compiler for a package without a Direct3D surface')
             detail['fxcSha256'] = source['fxcSha256']

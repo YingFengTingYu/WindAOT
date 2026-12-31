@@ -14,6 +14,8 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 [数组与枚举回归](arrays-20261231.json) 另覆盖 14 个目标。UWP、Store 8.0、Store 8.1 各自的 x86 和 x64 包在 Windows 11 运行，均通过 HSTRING 数组、嵌入空字符、枚举和字节缓冲区边界检查，Main 返回 0。其余为交叉链接和打包验证。
 
+[结构体回归](structures-20261231.json) 在同样的 14 个目标上验证 WinMD 值类型和结构体数组。6 个 Windows 11 包通过了 `PropertyValue` 的实际往返并撤销注册。WP8 ARM 的结构体包和从原数组测试重新生成的 XAP 还通过了[兼容层的无显示测试](phone-abi-20261231.json)。
+
 | 模型 | SDK 和工具集 | 模板编译与打包 | WindAOT 验证 |
 | --- | --- | --- | --- |
 | `uwp` 或同义的 `uap` | 10.0.26100.0 / v145 | x86、x64、ARM64 | Windows 11 x86、x64 激活和测试通过，ARM64 交叉构建 |
@@ -122,7 +124,11 @@ UWP 的 HTTP 和 HTTPS 使用 Windows 原生传输。构建 SDK 和最低系统�
 | ReceiveArray / 数组返回值 | `uint* count, T** data` | 先逐项释放返回的 HSTRING 或接口，再用 `WindowsRuntime.FreeArray` 释放系统分配的数组 |
 | 枚举 | `int` 或 `uint` | 读取枚举底层类型，标志枚举使用无符号值 |
 
-这里的 `T` 表示实际 ABI 元素类型，例如 `byte` 或 `nint`。原始绑定不推测结构布局或参数化接口 IID。现代 .NET 项目使用已有的 CsWinRT 投影。签名测试会拒绝错误符号位、长度、指针层级和用整数代替结构体的声明。
+这里的 `T` 表示实际 ABI 元素类型，例如 `byte` 或 `nint`。现代 .NET 项目使用已有的 CsWinRT 投影。原始绑定不推测参数化接口 IID。签名测试会拒绝错误符号位、长度、指针层级和用整数代替结构体的声明。
+
+[结构体探针](Structures/Program.cs) 用 `Windows.Foundation.IPropertyValueStatics` 按值传入 Point、Rect、TimeSpan 和 Guid，通过 `IPropertyValue` 取回结果并检查相邻内存，还验证了 Point 数组。将上述 DLL 步骤的项目换成 `evaluation/WindowsApps/Structures`、输入文件换成 `WinrtStructures.dll`，执行 `Activate.ps1` 时去掉 `-Probe`。应有两条 PASS 输出且 Main 返回 0。额外两次构建分别加入 `-p:DefineConstants=INVALID_PACK` 与 `-p:DefineConstants=INVALID_SHAPE`，前者指定非默认打包，后者将第一个 float 改为同宽的 int。两种 DLL 都必须在导出阶段被拒绝。
+
+手写导入的原始结构体与导入声明位于同一个程序集。使用默认打包的顺序布局，按 WinMD 字段顺序声明整数、浮点数、32 位枚举、Guid 或其他满足相同条件的结构体。WinRT Boolean 和 Char16 的原始字段用 `byte` 和 `ushort`。结构体中不支持托管引用、自动布局、显式重叠、内联数组或自定义封送。转换器比较字段类型和嵌套布局，`windaot.json` 中的 `windowsPackage.abiStructures` 记录生成的 C++ 字段类型。
 
 ## 复现原始模板
 
