@@ -1,5 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 
 namespace Dn2Cpp;
 
@@ -10,6 +11,40 @@ internal sealed partial class Compilation
     private readonly HashSet<MethodInfo> _methodHandleRows = new();
     internal readonly Dictionary<string, MethodInfo> MethodHandleTargets = new(StringComparer.Ordinal);
     internal readonly Dictionary<(Module, MethodDefinitionHandle), string> CurrentMethodHandles = new();
+    internal List<(string Assembly, string Symbol)>? AssemblyEntryPoints { get; private set; }
+
+    // The PE entry token, including a compiler-generated async Main wrapper,
+    // identifies a method regardless of its name, accessibility or signature.
+    private static MethodDefinitionHandle ManagedEntryToken(Module module)
+    {
+        var header = module.PE.PEHeaders.CorHeader;
+        if (header is null || header.EntryPointTokenOrRelativeVirtualAddress == 0
+            || (header.Flags & CorFlags.NativeEntryPoint) != 0)
+            return default;
+        var token = System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(header.EntryPointTokenOrRelativeVirtualAddress);
+        if (token.Kind != HandleKind.MethodDefinition || token.IsNil)
+            throw new NotSupportedException($"Unsupported managed entry point token in '{module.AssemblyName}': {token.Kind}.");
+        return (MethodDefinitionHandle)token;
+    }
+
+    private void ReachAssemblyEntryPoints()
+    {
+        if (AssemblyEntryPoints is not null) return;
+        AssemblyEntryPoints = new();
+        foreach (var module in Modules)
+        {
+            var handle = ManagedEntryToken(module);
+            if (handle.IsNil) continue;
+            var owner = module.Reader.GetMethodDefinition(handle).GetDeclaringType();
+            GetClass(module, owner).EnsureMembers();
+            if (!module.MethodMap.TryGetValue(handle, out var target))
+                throw new NotSupportedException($"Missing entry method in '{module.AssemblyName}'.");
+            ReachMethodHandleTarget(target);
+            string symbol = MethodHandleSymbol(target);
+            MethodHandleTargets.TryAdd(symbol, target);
+            AssemblyEntryPoints.Add((module.AssemblyName, symbol));
+        }
+    }
 
     // Like NativeAOT's MethodBaseGetCurrentMethodThunk, identify the IL caller
     // by its typical MethodDef, independently of code sharing and inlining.
@@ -50,7 +85,13 @@ internal sealed partial class Compilation
     private void ReachMethodHandle(MethodInfo caller, EntityHandle handle)
     {
         var target = ResolveMethodHandle(caller.Module, handle, caller.Context, caller.DeclaringClass);
-        if (target is null || IsCanonicalMethod(target) || !_methodHandleRows.Add(target))
+        if (target is not null)
+            ReachMethodHandleTarget(target);
+    }
+
+    private void ReachMethodHandleTarget(MethodInfo target)
+    {
+        if (IsCanonicalMethod(target) || !_methodHandleRows.Add(target))
             return;
 
         var owner = target.DeclaringClass;
@@ -72,9 +113,11 @@ internal sealed partial class Compilation
             InvokeTarget(target);
     }
 
+    internal static string MethodHandleSymbol(MethodInfo method) => "methodhandle_" + method.CppName;
+
     internal string NoteMethodHandle(MethodInfo method)
     {
-        string symbol = "methodhandle_" + method.CppName;
+        string symbol = MethodHandleSymbol(method);
         if (Phase == EmitPhase.Emission)
         {
             lock (MethodHandleTargets)
@@ -99,7 +142,7 @@ internal sealed partial class CppEmitter
                 EmitHandleFactory(current, address, definition: true);
             if (_c.MethodHandleTargets.Count == 0)
                 return;
-            string symbol = "methodhandle_" + target.CppName;
+            string symbol = Compilation.MethodHandleSymbol(target);
             if (_c.MethodHandleTargets.ContainsKey(symbol))
                 EmitHandleFactory(symbol, address,
                     target.Context.MethodArgs.Length == 0 && target.Signature.GenericParameterCount != 0);
@@ -129,6 +172,18 @@ internal sealed partial class CppEmitter
             foreach (var symbol in _c.CurrentMethodHandles.Values)
                 if (!_emittedHandles.Contains(symbol))
                     throw new InvalidOperationException($"Missing caller definition for {symbol}.");
+            if (_c.AssemblyEntryPoints is { } entries)
+            {
+                const string signature = "Dn2CppObject* dn2cpp_assembly_entry_point(Dn2CppObject* assembly)";
+                _o.Header.AppendLine(signature + ";");
+                _sb.AppendLine(signature);
+                _sb.AppendLine("{");
+                _sb.AppendLine("    const char* name = dn2cpp_asm_name(dn2cpp_null_check(assembly));");
+                foreach (var (assembly, symbol) in entries)
+                    _sb.AppendLine($"    if (std::strcmp(name, {CppUtf8Literal(assembly)}) == 0) return (Dn2CppObject*){symbol}();");
+                _sb.AppendLine("    return nullptr;");
+                _sb.AppendLine("}");
+            }
         }
     }
 }

@@ -164,8 +164,21 @@ internal sealed partial class AssemblyDiet
         }
     }
 
+    private bool _markedAssemblyEntryPoints;
+
     private void MarkExecutableMethod(MethodReference reference)
     {
+        // A referenced executable's private entry point is callable through
+        // Assembly.EntryPoint even when it has no direct callers.
+        if (!_markedAssemblyEntryPoints && reference.Name == "get_EntryPoint"
+            && reference.HasThis && reference.Parameters.Count == 0
+            && reference.DeclaringType.FullName is "System.Reflection.Assembly" or "System.Reflection.RuntimeAssembly")
+        {
+            _markedAssemblyEntryPoints = true;
+            foreach (var assembly in _assemblies)
+                if (assembly.Assembly.MainModule.EntryPoint is { } entry)
+                    MarkMethod(entry);
+        }
         NoteMediumMethod(reference);
         MarkType(reference.DeclaringType);
         MarkSignatureType(reference.ReturnType, used: true);

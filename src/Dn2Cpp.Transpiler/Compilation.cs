@@ -2842,12 +2842,9 @@ internal sealed partial class Compilation
                 m.VtableSlot = slot++;
         }
 
-        int epToken = AppModule.PE.PEHeaders.CorHeader!.EntryPointTokenOrRelativeVirtualAddress;
-        if (epToken != 0)
-        {
-            var epHandle = (MethodDefinitionHandle)SRME.EntityHandle(epToken);
+        var epHandle = ManagedEntryToken(AppModule);
+        if (!epHandle.IsNil)
             EntryPoint = AppModule.MethodMap.TryGetValue(epHandle, out var ep) ? ep : null;
-        }
         Timing.Mark("build-vtables");
 
         // The ISA-surface dump reads the model as built — every TypeDef of every loaded

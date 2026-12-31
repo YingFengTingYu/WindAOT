@@ -657,10 +657,13 @@ internal sealed partial class MethodCompiler
                 && sig.ParameterTypes.Length == 0 && sig.ReturnType is { Kind: TypeKind.SZArray,
                     Element.Class.FullName: "System.Reflection.AssemblyName" }:
                 return EmitAssemblyReferenceList(sig.ReturnType);
+            case ("System.Reflection.Assembly" or "System.Reflection.RuntimeAssembly", "get_EntryPoint")
+                when sig.Header.IsInstance && sig.ParameterTypes.Length == 0:
+                Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_assembly_entry_point({Cast(Pop(), "Dn2CppObject*")})");
+                return true;
             case ("System.Reflection.Assembly", "GetEntryAssembly")
                 when sig.ParameterTypes.Length == 0:
-                PushAssemblyReference(sig.ReturnType,
-                    $"\"{Comp.Reader.GetString(Comp.Reader.GetAssemblyDefinition().Name)}\"");
+                PushAssemblyReference(sig.ReturnType, CppEmitter.CppUtf8Literal(Comp.AppModule.AssemblyName));
                 return true;
             // Assembly.GetExecutingAssembly(): folded at transpile time to the
             // CALLING method's defining assembly — exactly the real semantics (the

@@ -7195,6 +7195,9 @@ internal sealed partial class Compilation
                             if (mrName == "GetCurrentMethod" && insn.OpCode == ILOpCode.Call
                                 && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Reflection.MethodBase")
                                 ReachCurrentMethod(m);
+                            if (mrName == "get_EntryPoint" && MemberRefParentTypeName(module, (MemberReferenceHandle)handle)
+                                is "System.Reflection.Assembly" or "System.Reflection.RuntimeAssembly")
+                                ReachAssemblyEntryPoints();
                             if (mrName is "get_DefaultValue" or "get_RawDefaultValue"
                                 && MemberRefParentTypeName(module, (MemberReferenceHandle)handle) == "System.Reflection.ParameterInfo")
                                 ReachParameterDefaultSentinels();
@@ -7209,6 +7212,9 @@ internal sealed partial class Compilation
                             if (insn.OpCode == ILOpCode.Call && reader.StringComparer.Equals(methodName, "GetCurrentMethod")
                                 && MethodDefParentTypeName(module, target) == "System.Reflection.MethodBase")
                                 ReachCurrentMethod(m);
+                            if (reader.StringComparer.Equals(methodName, "get_EntryPoint")
+                                && MethodDefParentTypeName(module, target) is "System.Reflection.Assembly" or "System.Reflection.RuntimeAssembly")
+                                ReachAssemblyEntryPoints();
                             if (ReflectionDBNullValue == null && (reader.StringComparer.Equals(methodName, "get_DefaultValue")
                                 || reader.StringComparer.Equals(methodName, "get_RawDefaultValue"))
                                 && MethodDefParentTypeName(module, target) == "System.Reflection.ParameterInfo")
