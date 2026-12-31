@@ -73,6 +73,16 @@ internal static class Program
 
     private static int Compile(Arguments options, Inputs inputs)
     {
+        if (options.Apple is { } apple)
+        {
+            // The workload may raise the deployment floor. Check both its
+            // selected framework slices and the CLI inputs against that final ABI.
+            foreach (string file in apple.NativeFiles.Where(p => p.EndsWith(".a", StringComparison.Ordinal)))
+                AppleStaticArchive.Validate(file, options.Profile);
+            if (options.AppleSdk is { } sdk)
+                foreach (string file in sdk.Archives.Keys)
+                    AppleStaticArchive.Validate(file, options.Profile);
+        }
         if (options.CustomNativeMain != null && inputs.Main.Gui)
             throw new ArgumentException("--custom-native-main requires a console entry assembly.");
         string? output = options.Check ? options.Report : options.Output;

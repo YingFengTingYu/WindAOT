@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Exercise the shipped CLI and MSBuild targets on one Apple slice. Never boot a simulator."""
+import argparse
+import json
+import os
+from pathlib import Path
+import platform
+import plistlib
+import re
+import subprocess
+import tempfile
+import time
+import uuid
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+PLATFORMS = {
+    "osx": ("macosx", "MACOS", 1, "14.0", "macOS"),
+    "ios": ("iphoneos", "IOS", 2, "15.0", "iOS"),
+    "iossimulator": ("iphonesimulator", "IOSSIMULATOR", 7, "15.0", "iOS Simulator"),
+}
+RIDS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64")
+ARGUMENTS = ["two words", "雪"]
+LIBRARY = "WindowsNativeLibrary"  # Same managed input as the Windows UCO test.
+
+
+def require(value, message):
+    if not value:
+        raise RuntimeError(message)
+
+
+def run(*args, expect_error=None, timeout=1200):
+    command = list(map(str, args))
+    print("+", *command, flush=True)
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
+    if expect_error is not None:
+        require(result.returncode != 0 and expect_error in result.stdout + result.stderr,
+                f"Expected rejection containing {expect_error!r}.\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
+    elif result.returncode:
+        raise RuntimeError(f"{command[0]} exited with {result.returncode}.\n"
+                           f"{result.stdout[-4000:]}\n{result.stderr[-4000:]}")
+    return result
+
+
+def version(text):
+    return tuple(map(int, (text + ".0.0").split(".")[:3]))
+
+
+def simulator(udid):
+    devices = json.loads(run("xcrun", "simctl", "list", "devices", "booted", "-j").stdout)["devices"]
+    booted = [(runtime, d["udid"]) for runtime, rows in devices.items() for d in rows if d["state"] == "Booted"]
+    require(len(booted) == 1 and booted[0][1] == udid and ".iOS-" in booted[0][0],
+            "Supply the UDID of the only booted iOS simulator.")
+
+
+def check_streams(stdout, stderr):
+    require("PASS Apple bundle" in stdout and "Apple stderr" in stderr and "Apple stderr" not in stdout
+            and "PASS Apple bundle" not in stderr, f"Console check failed.\nstdout={stdout}\nstderr={stderr}")
+
+
+def launch(bundle, identifier, udid, root):
+    simulator(udid)
+    stdout, stderr = root / "stdout", root / "stderr"
+    cmd = ("xcrun", "simctl")
+    run(*cmd, "install", udid, bundle)
+    try:
+        run(*cmd, "launch", f"--stdout={stdout}", f"--stderr={stderr}", udid, identifier, *ARGUMENTS)
+        deadline = time.monotonic() + 45
+        while time.monotonic() < deadline:
+            if (stderr.exists() and "Main returned 0" in stderr.read_text(errors="replace")
+                    and stdout.exists() and "PASS Apple bundle" in stdout.read_text(errors="replace")):
+                check_streams(stdout.read_text(), stderr.read_text())
+                return
+            time.sleep(0.2)
+        raise RuntimeError("The simulator did not report a successful managed return.\n" +
+                           "\n".join(f"{f.name}: {f.read_text(errors='replace')[-2000:]}"
+                                     for f in (stdout, stderr) if f.exists()))
+    finally:
+        # A unique app id is generated for each invocation.
+        run(*cmd, "uninstall", udid, identifier)
+
+
+class Slice:
+    def __init__(self, options, root):
+        self.options = options
+        self.root = root
+        self.os, cpu = options.rid.split("-")
+        self.arch = {"arm64": "arm64", "x64": "x86_64"}[cpu]
+        sdk, self.platform, self.mach, minimum, self.destination = PLATFORMS[self.os]
+        self.minimum = options.min_os or minimum
+        self.sdk = sdk + (options.sdk or "")
+        self.sdk_version = run("xcrun", "--sdk", self.sdk, "--show-sdk-version").stdout.strip()
+        if options.sdk:
+            require(version(self.sdk_version) == version(options.sdk), "SDK version mismatch")
+        self.xcode = options.xcode
+        self.pack = (options.pack or options.external).resolve(strict=True)
+        self.tool = options.tool.resolve(strict=True)
+        self.report = {"rid": options.rid, "arch": self.arch, "sdk": self.sdk,
+                       "version": self.sdk_version, "minimum": self.minimum,
+                       "generator": "Xcode" if self.xcode else "Ninja", "products": {}}
+
+    def check(self, project):
+        info = json.loads((project / "windaot.json").read_text())
+        profile, pack = info["targetProfile"], info["runtimePack"]
+        require(pack["rid"] == self.options.rid == profile["runtimeIdentifier"] and
+                profile["nativeArchitecture"] == self.arch and profile["machPlatform"] == self.mach and
+                profile["sdk"] == self.sdk and version(profile["minOS"]) == version(self.minimum),
+                f"Wrong export contract: {profile}")
+        self.report.update(compiler=info["version"], bcl=pack["origin"], abi=profile["abi"])
+        if self.xcode:
+            require((project / "xcode/WindApplication.xcodeproj/project.pbxproj").is_file(), "Missing .xcodeproj")
+        return project / ("xcode" if self.xcode else "build")
+
+    def image(self, binary):
+        require(run("xcrun", "lipo", "-archs", binary).stdout.strip() == self.arch, "Wrong slice")
+        output = run("xcrun", "vtool", "-show-build", binary).stdout
+        require(re.search(r"\bplatform\s+" + self.platform + r"\b", output)
+                and version(re.search(r"\bminos\s+([\d.]+)", output)[1]) == version(self.minimum)
+                and version(re.search(r"\bsdk\s+([\d.]+)", output)[1]) == version(self.sdk_version), output)
+
+    def build(self, project, configure=True, target="app"):
+        build = self.check(project)
+        if self.xcode:
+            mode = (["-scheme", "program", "-derivedDataPath", build / "DerivedData"]
+                    if target == "app" else ["-target", target])
+            run("xcodebuild", "-project", build / "WindApplication.xcodeproj", *mode, "-jobs", "2",
+                "-configuration", "Release", "-destination", "generic/platform=" + self.destination, "build")
+            return build / "bin/Release"
+        if configure:
+            run("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
+        run("cmake", "--build", build, "--target", target, "--parallel", "2")
+        return build / "bin"
+
+    def conflict_checks(self, project):
+        wrong_sdk = "iphonesimulator" if self.os == "ios" else "iphoneos"
+        other_cpu = "x86_64" if self.arch == "arm64" else "arm64"
+        for setting, value in (("CMAKE_OSX_ARCHITECTURES", other_cpu),
+                               ("CMAKE_OSX_SYSROOT", wrong_sdk),
+                               ("CMAKE_OSX_DEPLOYMENT_TARGET", str(version(self.minimum)[0] + 1) + ".0")):
+            run("cmake", "-S", project, "-B", self.root / setting, "-G", "Ninja",
+                f"-D{setting}={value}", expect_error=setting)
+        self.report["conflictChecks"] = True
+
+    def bundle(self):
+        project = self.root / "Bundle Project"
+        identifier = "org.windaot.bundle." + uuid.uuid4().hex
+        flags = {
+            "Configuration": "Release", "NuGetAudit": "false", "ArtifactsPath": self.root / "msbuild",
+            "CustomAfterMicrosoftCommonTargets": self.tool.with_name("WindAOT.targets"),
+            "WindAOTPlatform": self.os, "WindAOTAbi": self.options.rid, "WindAOTMinOS": self.minimum,
+            "WindAOTApplicationId": identifier,
+            "WindAOTXcodeProject" if self.xcode else "WindAOTOutput": project,
+            "WindAOTRuntimePack" if self.options.pack else "WindAOTExternalRuntimePack": self.pack,
+        }
+        if self.options.sdk:
+            flags["WindAOTAppleSdk"] = self.options.sdk
+        run("dotnet", "msbuild", HERE / "Bundle/Bundle.csproj", "-restore", "-m:1", "-nr:false",
+            "-t:WindAOT", *[f"-p:{key}={value}" for key, value in flags.items()])
+        output = self.build(project)
+        self.conflict_checks(project)
+        bundle = output / "Bundle.app"
+        mac = self.os == "osx"
+        device = self.os == "ios"
+        content = bundle / "Contents" if mac else bundle
+        image = content / ("MacOS/Bundle" if mac else "Bundle")
+        resources = content / "Resources" if mac else content
+        asset = "Assets/Read Me.txt"
+        metadata = plistlib.loads((content / "Info.plist").read_bytes())
+        require(metadata["CFBundleIdentifier"] == identifier and metadata["CFBundleExecutable"] == "Bundle"
+                and metadata["WindParameters"] == {"String": "Wind @HOME@ ${HOME} & 雪", "Flag": True},
+                "Application metadata was not preserved")
+        if not mac:
+            require(metadata["UIDeviceFamily"] == [1], "iPhone-only device family was changed")
+        key = "LSMinimumSystemVersion" if mac else "MinimumOSVersion"
+        require(version(metadata[key]) == version(self.minimum), "Deployment mismatch in Info.plist")
+        self.image(image)
+        require((resources / asset).read_bytes() == (HERE / "Bundle" / asset).read_bytes(), "Missing resource")
+        result = self.report["products"]["app"] = {"linked": True, "ran": False}
+        if not device:
+            run("codesign", "--verify", "--strict", bundle)
+            # Resource-only changes must invalidate the old signature.
+            changed = (resources / asset).read_bytes() + b"\n"
+            (project / "runfiles" / asset).write_bytes(changed)
+            self.build(project, configure=False)
+            require((resources / asset).read_bytes() == changed, "Resource was not updated")
+            run("codesign", "--verify", "--strict", bundle)
+            result["signature"] = "ad-hoc"
+        if device:
+            build = self.check(project)
+            sentinel = build / "ipa/Release/Payload/keep"
+            sentinel.parent.mkdir(parents=True, exist_ok=True)
+            sentinel.write_text("unrelated")
+            self.build(project, configure=False, target="ipa")
+            require(sentinel.read_text() == "unrelated", "IPA staging mutated an unrelated Payload")
+            with zipfile.ZipFile(build / "ipa/Release/Bundle.ipa") as ipa:
+                require(not ipa.testzip(), "Corrupt IPA")
+                for path in (asset, "Info.plist", "Bundle"):
+                    require(ipa.read("Payload/Bundle.app/" + path) == (bundle / path).read_bytes(),
+                            f"Incorrect IPA payload: {path}")
+            result["ipa"] = "unprovisioned"
+        elif self.options.simulator:
+            launch(bundle, identifier, self.options.simulator, self.root)
+            result["ran"] = True
+        elif self.options.run:
+            process = run(image, *ARGUMENTS)
+            check_streams(process.stdout, process.stderr)
+            result["ran"] = True
+
+    def libraries(self):
+        managed = self.root / "managed"
+        run("dotnet", "build", HERE.parent / LIBRARY / (LIBRARY + ".csproj"), "-o", managed,
+            "-c", "Release", "-m:1", "-nr:false", "-p:NuGetAudit=false",
+            "--artifacts-path", self.root / "msbuild")
+        for product, extension in (("static", "a"), ("dylib", "dylib")):
+            project = self.root / product
+            run(self.tool, managed / (LIBRARY + ".dll"), "--platform", self.os, "--abi", self.options.rid,
+                "--min-os", self.minimum, "--jobs", "2", "--apple-output", product,
+                "--runtime-pack" if self.options.pack else "--external-runtime-pack", self.pack,
+                *(["--apple-sdk", self.options.sdk] if self.options.sdk else []),
+                "--xcode-project" if self.xcode else "-o", project)
+            library = self.build(project) / ("lib" + LIBRARY + "." + extension)
+            require(run("xcrun", "lipo", "-archs", library).stdout.strip() == self.arch,
+                    "Wrong library slice")
+            flags = [library, "@" + str(library.with_suffix(".rsp"))]
+            if product == "dylib":
+                self.image(library)
+                names = set(run("xcrun", "nm", "-gUj", library).stdout.splitlines())
+                require(names == {"_Visit", "_VisitCount", "_Echo"}, f"Unexpected exports: {names}")
+                flags = ["-DWIND_DYNAMIC"]
+            host = self.root / ("host-" + product)
+            minimum = {"osx": "macosx", "ios": "iphoneos", "iossimulator": "ios-simulator"}[self.os]
+            compiler = ["xcrun", "--sdk", self.sdk, "clang++", "-std=c++11", "-arch", self.arch,
+                        f"-m{minimum}-version-min={self.minimum}", HERE / "NativeHost.cpp"]
+            run(*compiler, *flags, "-o", host)
+            self.image(host)
+            if product == "dylib":
+                client = self.root / "host-linked"
+                rpath = "@executable_path/" + str(library.parent.relative_to(self.root))
+                run(*compiler, library, "-Wl,-rpath," + rpath, "-o", client)
+                self.image(client)
+                require("@rpath/" + library.name in run("xcrun", "otool", "-L", client).stdout,
+                        "The dynamic client did not link via @rpath")
+            result = self.report["products"][product] = {"linked": True, "ran": False}
+            if self.options.simulator or self.options.run:
+                prefix = []
+                if self.options.simulator:
+                    simulator(self.options.simulator)
+                    prefix = ["xcrun", "simctl", "spawn", self.options.simulator]
+                for cmd in ([[host, library], [client]] if product == "dylib" else [[host]]):
+                    require("PASS Apple native library" in run(*prefix, *cmd, timeout=60).stdout, "Host failed")
+                result["ran"] = True
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tool", type=Path, required=True)
+    packs = parser.add_mutually_exclusive_group(required=True)
+    packs.add_argument("--pack", type=Path)
+    packs.add_argument("--external", type=Path)
+    parser.add_argument("--rid", choices=RIDS, required=True)
+    parser.add_argument("--xcode", action="store_true")
+    parser.add_argument("--min-os")
+    parser.add_argument("--sdk")
+    parser.add_argument("--libraries", action="store_true", help="Also build the static and dynamic library fixtures.")
+    parser.add_argument("--report", type=Path)
+    runtime = parser.add_mutually_exclusive_group()
+    runtime.add_argument("--run", action="store_true", help="Run the matching macOS binaries.")
+    runtime.add_argument("--simulator", metavar="UDID", help="Use the single already booted simulator.")
+    args = parser.parse_args()
+    if args.run and not args.rid.startswith("osx-"):
+        parser.error("--run requires a macOS RID")
+    if args.simulator:
+        if not args.rid.startswith("iossimulator-"):
+            parser.error("--simulator requires a simulator RID")
+        simulator(args.simulator)
+    if platform.system() != "Darwin":
+        parser.error("Native validation requires Xcode on macOS")
+    os.environ.setdefault("DOTNET_PROCESSOR_COUNT", "2")
+    # CoreSimulator maps /private/var/... (including the host TMPDIR) inside
+    # the simulated filesystem for --stdout and --stderr. Use a shared path.
+    with tempfile.TemporaryDirectory(prefix=".wind-apple-", dir=Path.home() if args.simulator else None) as tmp:
+        target = Slice(args, Path(tmp).resolve())
+        target.bundle()
+        if args.libraries:
+            target.libraries()
+        text = json.dumps(target.report, ensure_ascii=False, indent=2) + "\n"
+        if args.report:
+            args.report.write_text(text, encoding="utf-8")
+        print(text, end="")
+
+
+if __name__ == "__main__":
+    main()

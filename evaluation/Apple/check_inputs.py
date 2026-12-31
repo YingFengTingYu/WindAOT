@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Check Apple export contracts without contacting a signing service or booting a device."""
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import tempfile
+from check import HERE, require, run
+
+
+def archive(root, sdk, arch, version="15.0"):
+    deployment = "iphoneos" if sdk == "iphoneos" else "ios-simulator"
+    stem = root / f"code-{sdk}-{arch}-{version.replace('.', '_')}"
+    source, obj, lib = [stem.with_suffix(suffix) for suffix in (".c", ".o", ".a")]
+    source.write_text("int get_value(void) { return 41; }\n")
+    run("xcrun", "--sdk", sdk, "clang", "-arch", arch, f"-m{deployment}-version-min={version}",
+        "-c", source, "-o", obj)
+    run("xcrun", "libtool", "-static", "-o", lib, obj)
+    return lib
+
+
+def check(tool, pack, root):
+    managed = root / "managed"
+    run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
+        "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
+    cli = [tool, managed / "BclAbi.dll", "--runtime-pack", pack, "--jobs", "2"]
+    ios = [*cli, "--platform", "ios"]
+    sim = [*ios, "--abi", "iossimulator-arm64"]
+    entitlements = root / "Network Client.plist"
+    entitlements.write_bytes(plistlib.dumps({"com.apple.security.network.client": True}))
+
+    for command, message in (
+            ([*ios, "--abi", "device", "--target", "x64"], "Unsupported ios target"),
+            ([*sim, "--target", "x64"], "must select the same CPU"),
+            ([*sim, "--apple-sdk", "14.0", "--min-os", "15.0"], "older than the deployment target"),
+            ([*sim, "--apple-output", "executable"], "--apple-output"),
+            ([*sim, "--apple-provision", "Development"], "simulator app"),
+            ([*ios, "--apple-team", "invalid"], "ten-character"),
+            ([*ios, "--apple-sign", "automatic"], "needs a team"),
+            ([*ios, "--apple-sign", "off", "--apple-entitlements", entitlements], "Unsigned builds"),
+            ([*ios, "--apple-framework", "Foo.framework"], "system framework"),
+            ([*cli, "--platform", "macos", "--apple-entry", "console"], "--apple-entry"),
+            ([*cli, "--platform", "linux", "--apple-output", "app"], "Apple options")):
+        run(*command, "--check", expect_error=message)
+
+    device = archive(root, "iphoneos", "arm64")
+    arm = archive(root, "iphonesimulator", "arm64")
+    x64 = archive(root, "iphonesimulator", "x86_64")
+    newer = archive(root, "iphonesimulator", "arm64", "16.0")
+    fat = root / "simulators.a"
+    run("xcrun", "lipo", "-create", arm, x64, "-output", fat)
+    run(*sim, "--apple-native", device, "--check", expect_error="Mach-O ABI")
+    run(*sim, "--apple-native", newer, "--check", expect_error="requires --min-os")
+    run(*ios, "--abi", "device", "--apple-native", fat, "--check", expect_error="Mach-O ABI")
+    run(*sim, "--apple-native", fat, "--check")
+    run(*ios, "--abi", "iossimulator-x64", "--apple-native", fat, "--check")
+
+    assets = root / "Resources"
+    assets.mkdir()
+    (assets / "text").write_text("flat iOS bundle")
+    run(*sim, "--content", assets, "-o", root / "reserved", expect_error="Reserved bundle resource")
+    require(not (root / "reserved").exists(), "A rejected project was committed to the destination")
+
+    # Configure Xcode with placeholder values only. Building a device profile
+    # or invoking -allowProvisioningUpdates would have external side effects.
+    for automatic in (True, False):
+        project = root / ("Automatic" if automatic else "Manual")
+        flags = ["--apple-team", "AAAAAAAAAA", "--apple-entitlements", entitlements]
+        if not automatic:
+            flags += ["--apple-sign", "Apple Development", "--apple-provision", "Local Profile"]
+        run(*ios, "--abi", "device", *flags, "--xcode-project", project)
+        settings = (project / "xcode/WindApplication.xcodeproj/project.pbxproj").read_text()
+        style = "Automatic" if automatic else "Manual"
+        require(f"CODE_SIGN_STYLE = {style};" in settings and "DEVELOPMENT_TEAM = AAAAAAAAAA;" in settings
+                and "CODE_SIGN_ENTITLEMENTS" in settings and "Entitlements.plist" in settings, style)
+        if not automatic:
+            require('PROVISIONING_PROFILE_SPECIFIER = "Local Profile";' in settings and
+                    'CODE_SIGN_IDENTITY = "Apple Development";' in settings, "Manual signing settings dropped")
+        require((project / "apple/Entitlements.plist").read_bytes() == entitlements.read_bytes(),
+                "Entitlements changed")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tool", type=Path, required=True)
+    parser.add_argument("--pack", type=Path, required=True, help="Locked pack containing all three modern iOS RIDs")
+    args = parser.parse_args()
+    os.environ.setdefault("DOTNET_PROCESSOR_COUNT", "2")
+    with tempfile.TemporaryDirectory(prefix="wind-apple-settings-") as tmp:
+        check(args.tool.resolve(strict=True), args.pack.resolve(strict=True), Path(tmp).resolve())
+    print("PASS target, product, archive, resource and signing contracts")
