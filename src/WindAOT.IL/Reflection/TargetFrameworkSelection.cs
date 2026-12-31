@@ -12,6 +12,7 @@ public sealed class TargetFrameworkSelection
     internal string Identity { get; }
     internal string Platform { get; }
     internal int? PointerBits { get; init; }
+    internal bool AppleSimulator { get; init; }
     internal CryptoProvider Crypto { get; }
     internal ManagedCryptoRoute Tls { get; }
 

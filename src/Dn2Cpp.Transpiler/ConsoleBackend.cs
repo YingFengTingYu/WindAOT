@@ -7,8 +7,8 @@ namespace Dn2Cpp;
 internal sealed class ConsoleBackend : IEmitBackend
 {
     internal bool CustomNativeMain { get; init; }
-    internal bool WindowsLibrary { get; init; }
-    internal bool Hosted => CustomNativeMain || WindowsLibrary;
+    internal bool NativeLibrary { get; init; }
+    internal bool Hosted => CustomNativeMain || NativeLibrary;
 
     public string RuntimeHeader => "dn2cpp.h";
 
@@ -18,10 +18,10 @@ internal sealed class ConsoleBackend : IEmitBackend
 
     public void EmitEpilogue(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
     {
-        if (WindowsLibrary)
+        if (NativeLibrary)
         {
             if (emitter.EntryPoint != null)
-                throw new NotSupportedException("A Windows library cannot have a managed Main.");
+                throw new NotSupportedException("A native library cannot have a managed Main.");
             EmitHostInitialization(emitter, sb, cctors);
             return;
         }
@@ -49,7 +49,9 @@ internal sealed class ConsoleBackend : IEmitBackend
         if (CustomNativeMain)
         {
             EmitHostInitialization(emitter, sb, cctors);
-            sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
+            sb.AppendLine(emitter.TargetsApple
+                ? "extern \"C\" DN2CPP_RT_EXPORT int __managed__Main(int argc, char** argv)"
+                : "extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
         }
         else
             EmitConsoleSignature(emitter, sb, sta, needsArgv);
@@ -76,14 +78,15 @@ internal sealed class ConsoleBackend : IEmitBackend
         // NativeAOT initializes COM before module constructors. A shared
         // library inherits its caller's apartment. Release our own reference
         // when leaving this scope, before main_exit skips native destructors.
-        if (!CustomNativeMain)
-            sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
-        sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
-        if (!CustomNativeMain)
+        if (!emitter.TargetsApple)
         {
-            sb.AppendLine("#endif");
-            EmitStartup(emitter, sb, cctors);
+            if (!CustomNativeMain)
+                sb.AppendLine("#if defined(_WIN32) && !defined(DN2CPP_SHARED) && !defined(_WIN32_WCE)");
+            sb.AppendLine($"        Dn2CppWindowsApartment __apartment({(sta ? "true" : "false")});");
+            if (!CustomNativeMain) sb.AppendLine("#endif");
         }
+        if (!CustomNativeMain)
+            EmitStartup(emitter, sb, cctors);
         // The entry point runs with no IL caller, so main triggers its type's initializer;
         // inside the handler, a throwing one is unhandled as in .NET.
         if (emitter.EntryInitializer is { } entryInitializer)

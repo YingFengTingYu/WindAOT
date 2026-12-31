@@ -62,7 +62,17 @@ public static class TranspileDriver
     {
         if (options.TargetOS != "windows")
             throw new ArgumentException("Windows library export requires a Windows target.");
-        return Run(options with { Backend = new ConsoleBackend { WindowsLibrary = true } }, out runtimePackVersion);
+        return Run(options with { Backend = new ConsoleBackend { NativeLibrary = true } }, out runtimePackVersion);
+    }
+
+    /// <summary>Use UTF-8 argv for the native Apple application host. Libraries
+    /// initialize on the first unmanaged entry and have no application lifecycle.</summary>
+    public static int RunAppleHost(TranspileOptions options, bool library, out string? runtimePackVersion)
+    {
+        if (options.TargetOS is not ("macos" or "ios") || options.TargetFrameworkPaths == null)
+            throw new ArgumentException("An Apple host requires a target Apple framework.");
+        var backend = new ConsoleBackend { CustomNativeMain = !library, NativeLibrary = library };
+        return Run(options with { Backend = backend }, out runtimePackVersion);
     }
 
     /// <summary>Export a library with named unmanaged entry points and no application host.</summary>
@@ -318,6 +328,7 @@ public static class TranspileDriver
                 MeasureReport.Write(result, outDir);
                 if (options.VerifiedFramework?.Platform == "linux")
                     WriteLinuxPalImports(compilation, outDir, true);
+                compilation.WriteAppleImports(outDir);
                 WriteAndroidCryptoImports(compilation, outDir, options);
                 File.WriteAllText(Path.Combine(outDir, "s0-dependencies.tsv"),
                     string.Concat(compilation.DependencyCounts().Select(row =>
@@ -478,6 +489,7 @@ public static class TranspileDriver
             // The Linux PAL modules deliberately have no generic -l token.
             // Preserve only their direct imports so the native build can select
             // the matching target implementation without scanning generated C++.
+            compilation.WriteAppleImports(outDir);
             WriteLinuxPalImports(compilation, outDir, options.VerifiedFramework?.Platform == "linux");
             WriteAndroidCryptoImports(compilation, outDir, options);
             ReportReflectionDiagnostics(compilation, outDir, options.Verbose);

@@ -3482,12 +3482,18 @@ internal sealed partial class CppEmitter
             .ToList();
         if (_backend is AndroidLibraryBackend library)
             library.ValidateExports(exports);
-        if (_backend is ConsoleBackend { WindowsLibrary: true } && exports.Count == 0)
-            throw new NotSupportedException("A Windows library requires a named [UnmanagedCallersOnly(EntryPoint = ...)] method.");
+        if (_backend is ConsoleBackend { NativeLibrary: true } && exports.Count == 0)
+            throw new NotSupportedException("A native library requires a named [UnmanagedCallersOnly(EntryPoint = ...)] method.");
 
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
         {
+            if (_c.TargetsApple && _backend is ConsoleBackend { NativeLibrary: true } &&
+                (m.Signature.GenericParameterCount != 0 || m.DeclaringClass.GenericArity != 0 ||
+                 !NativeType(m.Signature.ReturnType, true) || m.Signature.ParameterTypes.Any(t => !NativeType(t, false))))
+                throw new NotSupportedException($"Apple export '{m.UnmanagedEntryPoint}' requires a non-generic blittable signature.");
+            static bool NativeType(TypeDesc type, bool result) =>
+                CppTypes.NativeAbiType(type, isReturn: result) != null || CppTypes.IsBlittableStruct(type);
             if (_backend is ConsoleBackend { Hosted: true } &&
                 (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
                 throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");
@@ -3503,6 +3509,8 @@ internal sealed partial class CppEmitter
             }
         }
 
+        if (_c.TargetsApple && _backend is ConsoleBackend { NativeLibrary: true })
+            _c.AppleExports = exports.Select(m => "_" + m.UnmanagedEntryPoint).ToArray();
         return exports;
     }
 
@@ -3531,6 +3539,7 @@ internal sealed partial class CppEmitter
         // The managed stack promotes sub-word values to int32. A native
         // host passes the actual width, including the sign of small integers.
         string ExportType(TypeDesc type) => host ? CppTypes.StorageOf(type) : CppTypes.Of(type);
+        int appleIndex = 0;
         foreach (var m in exports)
         {
             var ps = m.Signature.ParameterTypes.Select((p, i) => $"{ExportType(p)} a{i}").ToList();
@@ -3549,7 +3558,16 @@ internal sealed partial class CppEmitter
             }
             if (host)
             {
-                sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)})");
+                if (_c.TargetsApple)
+                {
+                    // Keep C++ keywords and C library declarations out of the
+                    // generated identifier namespace. Mach-O symbols use '_'.
+                    string prototype = $"DN2CPP_UCO_EXPORT {ret} windaot_export_{appleIndex++}({string.Join(", ", ps)})";
+                    sb.AppendLine($"{prototype} DN2CPP_PINVOKE_ASM(\"{m.UnmanagedEntryPoint}\");");
+                    sb.AppendLine(prototype);
+                }
+                else
+                    sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)})");
                 sb.AppendLine("{");
                 sb.AppendLine("    dn2cpp_initialize_host();");
                 sb.AppendLine("    try {");
@@ -4178,6 +4196,7 @@ internal sealed partial class CppEmitter
     internal MethodInfo? EntryPoint => _c.EntryPoint;
     internal MethodInfo? ProcessStartupHooks => _c.ProcessStartupHooks;
     internal bool TargetsAndroid => _c.TargetsAndroid;
+    internal bool TargetsApple => _c.TargetsApple;
 
     /// <summary>All loaded types, exposed so a backend epilogue can discover the
     /// classes it needs to register (e.g. the Godot backend's export tables).</summary>

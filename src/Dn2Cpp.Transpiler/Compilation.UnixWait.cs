@@ -13,7 +13,7 @@ internal sealed partial class Compilation
     // WaitSubsystem object. Only the real factory can mark such a handle.
     private void NoteUnixWaitFactory(MethodInfo factory)
     {
-        if (UnixWaits != null || !TargetsLinux || !factory.IsStatic || factory.Rva == 0
+        if (UnixWaits != null || !UsesUnixWaitSubsystem || !factory.IsStatic || factory.Rva == 0
             || factory.Module.AssemblyName != "System.Private.CoreLib"
             || factory.DeclaringClass.FullName != "System.Threading.WaitSubsystem"
             || factory.DeclaringClass.Module != factory.Module || factory.DeclaringClass.GenericArity != 0

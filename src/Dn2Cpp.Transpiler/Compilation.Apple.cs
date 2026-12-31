@@ -1,0 +1,51 @@
+namespace Dn2Cpp;
+
+internal sealed partial class Compilation
+{
+    // CoreCLR imports use the lib prefix, NativeAOT imports can omit it.
+    // The compiler consumes the selected BCL and links the static NativeAOT PAL.
+    private static string? ApplePalModule(string name) => name switch
+    {
+        "libSystem.Native" or "System.Native" => "libSystem.Native",
+        "libSystem.Globalization.Native" or "System.Globalization.Native" => "libSystem.Globalization.Native",
+        "libSystem.Security.Cryptography.Native.Apple" or "System.Security.Cryptography.Native.Apple"
+            => "libSystem.Security.Cryptography.Native.Apple",
+        "libSystem.Net.Security.Native" or "System.Net.Security.Native" => "libSystem.Net.Security.Native",
+        _ => null
+    };
+
+    private static string? AppleFramework(string path)
+    {
+        const string prefix = "/System/Library/Frameworks/";
+        if (!path.StartsWith(prefix, StringComparison.Ordinal)) return null;
+        string name = Path.GetFileName(path);
+        return path == prefix + name + ".framework/" + name && CppEmitter.IsBareCIdentifier(name) ? name : null;
+    }
+
+    internal string[]? AppleExports { get; set; }
+
+    internal void WriteAppleImports(string directory)
+    {
+        if (!TargetsApple) return;
+        var imports = new HashSet<string>(StringComparer.Ordinal);
+        var frameworks = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var method in PInvokeCalls)
+        {
+            var import = method.PInvoke!;
+            if (ApplePalModule(import.ModuleName) is { } module)
+            {
+                if (!CppEmitter.IsBareCIdentifier(import.EntryPoint))
+                    throw new InvalidDataException($"Invalid Apple PAL symbol in {module}.");
+                imports.Add(module + "\t" + import.EntryPoint);
+            }
+            else if (AppleFramework(import.ModuleName) is { } framework)
+                frameworks.Add(framework);
+        }
+        if (NeedsCalendarIcuProbe || PInvokeCalls.Any(IsOptionalCalendarImport))
+            imports.Add("libSystem.Globalization.Native\tGlobalizationNative_LoadICU");
+        File.WriteAllLines(Path.Combine(directory, "apple-pal-imports.txt"), imports.Order(StringComparer.Ordinal));
+        File.WriteAllLines(Path.Combine(directory, "apple-frameworks.txt"), frameworks.Order(StringComparer.Ordinal));
+        if (AppleExports != null)
+            File.WriteAllLines(Path.Combine(directory, "apple-exports.txt"), AppleExports);
+    }
+}

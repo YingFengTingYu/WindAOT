@@ -7,6 +7,7 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private readonly string? _targetOS;
+    private readonly bool _appleSimulator;
     // The architecture suffix is selected by the target C++ compiler. Only
     // the OS part of the portable RID is known at export time.
     internal string? RuntimeIdentifierPrefix => _targetOS switch
@@ -14,6 +15,8 @@ internal sealed partial class Compilation
         "windows" => "win-",
         "linux" => "linux-",
         "android" => "android-",
+        "osx" => "osx-",
+        "ios" => _appleSimulator ? "iossimulator-" : "ios-",
         _ => null,
     };
 
@@ -30,7 +33,9 @@ internal sealed partial class Compilation
     internal bool NeedsCalendarNlsProbe { get; set; }
     internal bool TargetsLinux => _targetOS == "linux";
     internal bool TargetsAndroid => _targetOS == "android";
-    internal bool UsesUnixPal => TargetsLinux || TargetsAndroid;
+    internal bool TargetsApple => _targetOS is "osx" or "ios";
+    internal bool UsesUnixPal => TargetsLinux || TargetsAndroid || TargetsApple;
+    internal bool UsesUnixWaitSubsystem => TargetsLinux || TargetsApple;
     internal bool TargetsWindows => _targetOS == "windows";
     internal bool UsePortableMemoryMaps { get; }
     internal bool IsIntrinsicType(string name) => CoreIntrinsicTypeMaps.IsIntrinsicType(name, UsePortableMemoryMaps);
@@ -47,13 +52,15 @@ internal sealed partial class Compilation
     // liveness, the reachability cut and lowering. Unknown targets keep the IL.
     private void RegisterTargetPredicates(Module module)
     {
-        if (_targetOS is not ("windows" or "linux" or "android" or "osx" or "freebsd")
+        if (_targetOS is not ("windows" or "linux" or "android" or "osx" or "ios" or "freebsd")
             || module.AssemblyName != "System.Private.CoreLib" || module.Index == 0)
             return;
         var reader = module.Reader;
         // A Windows CoreLib supplied to a cross export does not have the Unix
         // calendar imports, even when the requested target is Unix.
-        if (UsesUnixPal && !InvariantGlobalization)
+        // iOS uses the hybrid Foundation backend. Its ICU compatibility
+        // exports are placeholders, not a dynamically loadable ICU backend.
+        if (UsesUnixPal && _targetOS != "ios" && !InvariantGlobalization)
             for (int i = 1; i <= reader.GetTableRowCount(TableIndex.ModuleRef); ++i)
                 if (reader.StringComparer.Equals(reader.GetModuleReference(SRME.ModuleReferenceHandle(i)).Name,
                         "libSystem.Globalization.Native"))
@@ -82,7 +89,8 @@ internal sealed partial class Compilation
                     "IsMacOS" => _targetOS == "osx",
                     "IsFreeBSD" => _targetOS == "freebsd",
                     "IsAndroid" => TargetsAndroid,
-                    "IsBrowser" or "IsIOS" or "IsMacCatalyst"
+                    "IsIOS" => _targetOS == "ios",
+                    "IsBrowser" or "IsMacCatalyst"
                         or "IsTvOS" or "IsWatchOS" or "IsWasi" => false,
                     _ => null,
                 };
