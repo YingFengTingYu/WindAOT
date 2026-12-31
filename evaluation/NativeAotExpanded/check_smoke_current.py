@@ -41,7 +41,7 @@ def main():
         for n in ('coreclr','native','native-gc-stw','native-gc-incremental','export'):
             if n in r['steps']:
                 for e in ('log','err'):
-                    p=out/(n+'.'+e);text=p.read_text(errors='replace');r['steps'][n][e+'_tail']=text[-10000:]
+                    p=out/(n+'.'+e);text=p.read_text(errors='replace');r['steps'][n][e+'_tail']=text[-10000:].replace(str(Path.cwd().resolve()),'<workspace>').replace(str(out),'<output>').replace(str(tool.parent),'<compiler>').replace(str(pack),'<runtime-pack>')
         (out/'report.json').write_text(json.dumps(r,indent=2)+'\n');print(r['classification'],flush=True);return 0 if r['classification']=='pass' else 1
     project=source/(x.project+'.csproj');managed=out/'managed';generated=out/'generated';native=out/'native';evaluated=out/'evaluated.json'
     common=['-p:TargetFramework=net11.0','-p:EnableDefaultCompileItems=false','-p:EmbedUntrackedSources=false',f'-p:PathMap={source}=/_/SmokeTests','-p:EnableAggressiveTrimming=true','-p:NuGetAudit=false','-p:Configuration=Release','-p:TargetArchitecture=x64','-p:TargetsWindows=false','-p:TargetsLinux=true','-p:TargetOS=linux','-p:ImportDirectoryBuildProps=false','-p:ImportDirectoryBuildTargets=false','-p:PublishAot=false']
