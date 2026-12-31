@@ -1,0 +1,154 @@
+{
+  "implementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "adapter": {
+    "commit": "3938e49648d058509ace9255783767a69c64de5d",
+    "sha256": "a27bd413903099b0a08a98b775d06ceb03f1c8e4bf5c440cc434c9edf3a7c1be"
+  },
+  "compiler": {
+    "windaot.dll": {
+      "sha256": "dd626e911951bd3f8cd348242f072d582f2b99f91df0d78995938440eff75372"
+    },
+    "WindAOT.IL.dll": {
+      "sha256": "b44780b526f9ecf2ddb5a0a3ca5e44cefcd461683c956d8d592e70af28c89034"
+    },
+    "Dn2Cpp.Transpiler.dll": {
+      "sha256": "c4cf540debd7aeeabca6dba0d8f96a71c97850dd376a7054d1d47aa7e20928d2"
+    },
+    "ILDiet.Core.dll": {
+      "sha256": "ed384df9357908f122042fa460d8011ddd8d248aea561bf2de38498c93a2363a"
+    }
+  },
+  "sdk": "11.0.101",
+  "coreclr": "11.0.1",
+  "host": "Linux x86_64 Debian 13 glibc 2.41",
+  "target": "mips64",
+  "executionMode": "qemu-user",
+  "compilerToolchain": {
+    "cc": {
+      "name": "mips64-unknown-linux-gnu-gcc",
+      "sha256": "abaffa918d798b8684f78642c3777142b5e8d43b1e5bc36cac6dff240580eb21",
+      "version": "mips64-unknown-linux-gnu-gcc (crosstool-NG UNKNOWN) 16.2.0",
+      "triplet": "mips64-unknown-linux-gnu"
+    },
+    "cxx": {
+      "name": "mips64-unknown-linux-gnu-g++",
+      "sha256": "ffdbb90564620ca0fd4084fe1270f0dcf3cefaa2cf5b7c7aaf53e055f459aa73",
+      "version": "mips64-unknown-linux-gnu-g++ (crosstool-NG UNKNOWN) 16.2.0"
+    },
+    "libc": {
+      "name": "libc.so.6",
+      "sha256": "39c0d1283eb35b057414c79cb0946f401a9ef2ca1ea02c14996db906216deacd"
+    },
+    "loader": {
+      "name": "ld.so.1",
+      "sha256": "08cabf9b25430ee3ddb73f6d5bcfb0810ada6961288e13eb04bd740f388e8729"
+    },
+    "sysrootFingerprintMethod": "actual libc and ELF-declared interpreter when resolvable"
+  },
+  "emulator": {
+    "name": "qemu-mips64",
+    "cpu": "5Kf",
+    "sha256": "3220e7913d739200dc4e390d7cdeca8fb3aedaa49d47b01398fc1b9f9b2d4c88",
+    "version": "qemu-mips64 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+  },
+  "runtimePack": {
+    "rid": "linux-mips64",
+    "version": "11.0.1-windaot.coreclr.linux-mips64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "7D6F33238159C0D8288DE76A1AE264429B2681629B276834FE087CBE8F51D16E",
+    "contract": "windaot-v1",
+    "managedSha256": "bfdc681bac71433f06af78d805ffc012dff62025d9c0ec84d1844e76fff7bcbf",
+    "coreLibSha256": "209B669F02C8939EEACAD0C7E376E7677DF58B40FBF31C2BDED1C5991CE65A33",
+    "palMode": "builtin"
+  },
+  "profile": {
+    "abi": "n64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": -1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-mips64",
+    "pointerBits": 64,
+    "byteOrder": "big",
+    "instructionSet": "mips64",
+    "baseline": "glibc",
+    "minOS": "2.44",
+    "experimental": true
+  },
+  "inputDlls": {
+    "BclAbi": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "RuntimePlatform": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+    "Portability": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+    "LinuxFileTime64": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4"
+  },
+  "passCount": 1,
+  "totalProbes": 4,
+  "complete": false,
+  "probes": [
+    {
+      "name": "BclAbi",
+      "input": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+      "inputFiles": {
+        "BclAbi.deps.json": "4c5837f97573ccbc9ec9f41e59b7ac877e04b1cae643452136dc42f9bdd46c42",
+        "BclAbi.dll": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+        "BclAbi.runtimeconfig.json": "20e76d2e2065b43853a5f71d57a873d338c0fa4cce1949b62d854208b5f29ff9"
+      },
+      "image": "e0679ebabf0c2306c1089f46889ca23c7b397fd6a8423c28f1cc28c3c90c4d3d",
+      "elf": {
+        "bits": 64,
+        "byteOrder": "big",
+        "machine": 8,
+        "flags": 536870919,
+        "stack": "RW",
+        "needed": [
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "expected": "52b9e423e8a2dd40ec8efc10219465289c781ed00852f0b42e5222e1ad932d77",
+      "stdout": "52b9e423e8a2dd40ec8efc10219465289c781ed00852f0b42e5222e1ad932d77",
+      "manifest": "91ee891e789dabbc14e9156b47bc86a85aa1a4a66cc0019356c50ff1ac25564f",
+      "runtimePack": {
+        "rid": "linux-mips64",
+        "version": "11.0.1-windaot.coreclr.linux-mips64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "7D6F33238159C0D8288DE76A1AE264429B2681629B276834FE087CBE8F51D16E",
+        "contract": "windaot-v1",
+        "managedSha256": "bfdc681bac71433f06af78d805ffc012dff62025d9c0ec84d1844e76fff7bcbf",
+        "coreLibSha256": "209B669F02C8939EEACAD0C7E376E7677DF58B40FBF31C2BDED1C5991CE65A33",
+        "palMode": "builtin"
+      },
+      "nativeBytes": 2777032,
+      "directGlibc": "2.42",
+      "gcModes": null,
+      "reachableMethods": 2506,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass",
+      "validatedOutput": [
+        "abi ptr=8 long=8 nfloat=8 little=False",
+        "PASS BCL ABI"
+      ],
+      "adapter": {
+        "commit": "3938e49648d058509ace9255783767a69c64de5d",
+        "sha256": "a27bd413903099b0a08a98b775d06ceb03f1c8e4bf5c440cc434c9edf3a7c1be"
+      }
+    }
+  ]
+}
