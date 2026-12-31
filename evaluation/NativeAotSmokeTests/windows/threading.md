@@ -68,4 +68,17 @@ For host coverage, build the RegisteredWaits export in a separate CMake director
 Compile [WaitHost.cpp](../../RegisteredWaits/WaitHost.cpp) with MSVC and pass the absolute path of the resulting DLL.
 The host calls the generated entry point twice, verifies bounded quiescence and a second idempotent stop after each call,
 then unloads the DLL. With both GC settings the two shutdowns each joined 10 threads, both repeat stops returned 0 and unload succeeded.
+
+The host's `--idle` option sets CoreLib's `DOTNET_ThreadPool_ThreadTimeoutMs` before loading the DLL.
+It compares one entry with 20 fresh registrations separated by 200 ms, without stopping the runtime between waves.
+Before native waiter cleanup the second stop joined 29 threads. The next wait thread start now reaps completed peers,
+leaving at most the last retired group until the next start or quiescence. Existing Join calls pin their signal while
+later calls use a shared completed signal. Failed spawns release their signal without entering the list.
+The test entry collects unreachable managed change events before handle sampling, since each
+[WaitThread](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/Threading/PortableThreadPool.WaitThread.cs)
+owns a finalizable event. Both GC modes measured 120 handles at the first and twentieth waves, 10 joins per stop
+and successful unload. CoreCLR, SDK NativeAOT and the standalone WindAOT tests passed again.
+The unchanged UnitTests threading groups passed again in both modes. OS thread creation failure was reviewed in code
+and was not fault-injected. Ordinary user-thread signal lifetime is unchanged.
+
 Only Windows x64 was exercised here. Other targets and the upstream disabled outer-loop cases remain unverified.
