@@ -416,3 +416,32 @@ Both SDK profiles and all four WindAOT profile and GC combinations
 returned 100. The diagnostics still report the indirect Type lookups as
 unrecognized. These dependencies come from the array and event, without
 inferring a precise value for the helper's Type parameter.
+
+## Windows x64 entry points after the fixes
+
+These are incremental MSVC builds using the runner's original Release IL,
+the locked source pack, `--reflection-discovery retained` and the profile
+shown below. The tests ran as native executables with
+`DN2CPP_GC_INCREMENTAL` set to 0 and 1. The same CMake build directory
+was reused for successive exports. The two roots binaries were tested
+before narrowing the array dependency. Re-exporting with the narrower
+rule reproduced their C++ sources and headers byte for byte. The usage
+binary was rebuilt after the additional constructor selection change.
+
+| Project | Profile | GC 0 | GC 1 | Native executable SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| AttributeTrimming | roots | 100 | 100 | `ecc7d301f59180359b60470962623b7afc6c8a8ee8a77fed6c9c0ec7036c9acf` |
+| Reflection | roots | 100 | 100 | `e589a12c32c50faaf1890b6614186850cf86de097fe9d1d31fdd07f295caf0a2` |
+| Reflection_FromUsage | usage | 100 | 100 | `f759d3020804fad05384b821ffc35119208e86e92f32144f58ef56f6676ab03d` |
+
+The untrimmed CoreCLR controls threw at the method attribute check,
+TestSimpleDelegateTargets and TestFieldMetadata respectively. The SDK
+NativeAOT controls at the top of this report supply the comparison for
+trimmed metadata. WindAOT still reported 116 unrecognized reflection
+sites for Reflection and 114 for Reflection_FromUsage. The tests cover
+only the paths exercised by those programs.
+
+Three additional usage regressions returned 100 in both GC modes after
+the constructor filter changed. They cover [named calls](../../NamedInvocation/Program.cs),
+[uninitialized allocation](../../NecessaryAllocation/Program.cs) and
+[generic activation](../../ProjectedActivation/Program.cs).
