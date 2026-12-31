@@ -1,0 +1,132 @@
+{
+  "implementation": "9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "app": "Runtime112629",
+  "app_version": "original official assertion",
+  "host_kernel": "6.18.64",
+  "host_compiler": "gcc (Debian 14.2.0-19) 14.2.0",
+  "target_glibc": "2.12",
+  "managed_source_unchanged": true,
+  "only_native_source_patch": "clock-boottime-experiment.patch",
+  "configured_minimum": "2.14",
+  "additional_checkelf_minimum": "2.12 PASS",
+  "execution": "exit=100\n",
+  "loader_list": "\tlinux-vdso.so.1 =>  (0x00007f15cec2a000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007f15ce600000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007f15cea75000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007f15cea5f000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007f15ce200000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x00007f15cea00000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007f15cde00000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007f15cda00000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007f15cd600000)\n",
+  "dependencies": [
+    {
+      "file": "glibc214/wind-build/bin/Runtime112629",
+      "sha256": "92409e2ceaf5e371b1cdb3eb47d05e88e1492859e07925ebb8cc8c549590fb0a",
+      "version_needs": [
+        "CXXABI_1.3",
+        "CXXABI_1.3.13",
+        "CXXABI_1.3.3",
+        "CXXABI_1.3.5",
+        "CXXABI_1.3.7",
+        "CXXABI_1.3.8",
+        "GLIBCXX_3.4",
+        "GLIBCXX_3.4.11",
+        "GLIBCXX_3.4.17",
+        "GLIBCXX_3.4.18",
+        "GLIBCXX_3.4.19",
+        "GLIBCXX_3.4.20",
+        "GLIBCXX_3.4.21",
+        "GLIBCXX_3.4.22",
+        "GLIBCXX_3.4.29",
+        "GLIBCXX_3.4.9",
+        "GLIBC_2.2.5",
+        "GLIBC_2.3",
+        "GLIBC_2.3.2",
+        "GLIBC_2.4"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.4",
+        "GLIBCXX": "GLIBCXX_3.4.29",
+        "CXXABI": "CXXABI_1.3.13"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2",
+      "sha256": "4edf32b1960f925ef3e70be0fcc04cc86ff0d7f691e346410a771e2d37f5290c",
+      "version_needs": [
+        "GLIBC_2.2.5"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.2.5"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6",
+      "sha256": "0731e1e188a37eacd16bbddacec2397155cc7e2c47bf89fb5e65ffa063c42b3d",
+      "version_needs": [
+        "GLIBC_2.2.5",
+        "GLIBC_2.3",
+        "GLIBC_2.3.2",
+        "GLIBC_2.4",
+        "GLIBC_2.6"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.6"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1",
+      "sha256": "4e17423926e16207ed46ea31769238f5975185575c360a16361789b97ef7af10",
+      "version_needs": [
+        "GLIBC_2.2.5"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.2.5"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6",
+      "sha256": "1c7f16207c1c58a5f8e0aaa93709ee2c18180f291a420ec2677b2fa745413b86",
+      "version_needs": [
+        "GLIBC_2.3"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.3"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2",
+      "sha256": "5801d263321dd810fffbc89f51f16cd59233041df80b85ea633c44dae62c8fab",
+      "version_needs": [],
+      "maxima": {}
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6",
+      "sha256": "e4dc1e279bf38ea1c8ef1e9c32af12dc3bb88bee8efc6ee1bbd0f87d03716885",
+      "version_needs": [
+        "GLIBC_2.2.5"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.2.5"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0",
+      "sha256": "54b3744fff87694a0b2b9ddc772c5806b638c003640202cd1cad264a5103a5cf",
+      "version_needs": [
+        "GLIBC_2.2.5",
+        "GLIBC_2.3",
+        "GLIBC_2.3.2"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.3.2"
+      }
+    },
+    {
+      "file": "/workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1",
+      "sha256": "cf6da056af3bef5de32618ca5f38f1295e69a6e0c6522c2feff7e3b5c182f7bf",
+      "version_needs": [
+        "GLIBC_2.2.5",
+        "GLIBC_2.3.2"
+      ],
+      "maxima": {
+        "GLIBC": "GLIBC_2.3.2"
+      }
+    }
+  ],
+  "elf_sha256": "92409e2ceaf5e371b1cdb3eb47d05e88e1492859e07925ebb8cc8c549590fb0a",
+  "bytes": 2311784
+}
