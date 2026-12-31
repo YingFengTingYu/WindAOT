@@ -1101,6 +1101,10 @@ Dn2CppObject* dn2cpp_get_uninitialized_object(Dn2CppType* t)
     dn2cpp_require_allocation_supported(ti);
     if (dn2cpp_unallocated(ti))
         dn2cpp_throw_unallocated(ti, dn2cpp_utf8_of(dn2cpp_type_tostring(ti)), "GetUninitializedObject");
+    // A boxed Nullable<T> has T's layout and virtual dispatch. Unlike boxing
+    // default(Nullable<T>), this API always returns a newly allocated object.
+    if (const auto* underlying = dn2cpp_nullable_underlying_ti(ti))
+        return dn2cpp_get_uninitialized_object(dn2cpp_get_type_from_handle(underlying));
     // Uninitialized allocation runs each precise initializer on the base chain,
     // derived type first. A beforefieldinit level waits for static field access.
     for (const Dn2CppTypeInfo* level = ti; level != nullptr; level = level->base)

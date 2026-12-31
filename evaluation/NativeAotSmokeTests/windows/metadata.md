@@ -162,3 +162,16 @@ modes. Both originals passed TestAttributeExpressions, TestParameterAttributes,
 TestPropertyAndEventAttributes and TestNecessaryEETypeReflection. The next
 failures were TestNotReflectedIsNotReflectable under roots and
 TestVTableOfNullableUnderlyingTypes under usage.
+
+## Uninitialized nullable allocations
+
+[RuntimeHelpers.GetUninitializedObject](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/CompilerServices/RuntimeHelpers.NativeAot.cs)
+validates a closed Nullable<T> and allocates its underlying T recursively.
+The runtime now uses T's initializer checks, payload size and virtual table.
+[NullableAllocation](../../NullableAllocation/Program.cs) passed all five
+checks under roots and usage on SDK NativeAOT and both WindAOT GC modes,
+including a large struct with a nontrivial public constructor.
+
+After integration with c40ab725, Reflection_FromUsage export stopped at a
+separate missing ILDiet body for GenericMethod1 in TestGenericMethodOnGenericType.
+This prevented a new full-project run at this step.
