@@ -430,7 +430,10 @@ internal sealed partial class Compilation
                         Push(NewDelegate(method, insn, code[pc++], Pop()));
                         break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
-                        if (SRME.EntityHandle(code[pc].Token).Kind == HandleKind.MethodSpecification)
+                        if (SRME.EntityHandle(insn.Token).Kind is HandleKind.TypeDefinition
+                            or HandleKind.TypeReference or HandleKind.TypeSpecification)
+                            Push(TypeFromHandle(method, insn, code[pc++]));
+                        else if (SRME.EntityHandle(code[pc].Token).Kind == HandleKind.MethodSpecification)
                             Push(RvaSpan(method, insn, code[pc++]));
                         else
                             InitializeArray(method, insn, code[pc++], Pop());
@@ -555,6 +558,9 @@ internal sealed partial class Compilation
             if (handle.Kind == HandleKind.MemberReference)
             {
                 var member = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+                if (initializer is not null && member.Parent.Kind == HandleKind.TypeReference
+                    && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "Type"))
+                    return TypePredicate(caller, insn, stack, ref top);
                 if (initializer is not null && insn.OpCode == ILOpCode.Call
                     && SpanCall(caller, insn, stack, ref top) is { } span)
                     return span;

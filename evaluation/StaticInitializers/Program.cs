@@ -603,6 +603,35 @@ static class AppliedLiveStep
     }
 }
 
+static class TypeFlags<T>
+{
+    public static bool Match = typeof(T) == typeof(short);
+    public static bool Wide = typeof(T) == typeof(long);
+}
+
+static class TypeSource
+{
+    class Pair<T, U> { }
+    public static readonly Type Number = typeof(short);
+    public static readonly Type Definition = typeof(Pair<,>);
+}
+
+static unsafe class TypePredicates
+{
+    public static readonly Type Alias = TypeSource.Number;
+    public static bool Match = TypeSource.Number == typeof(short);
+    public static bool Value = typeof(double).IsValueType;
+    public static bool Reference = typeof(object).IsValueType;
+    public static bool Pointer = typeof(short*).IsValueType;
+}
+
+static class MutableType { public static Type Value = typeof(short); }
+static class LateType
+{
+    public static bool Match;
+    static LateType() => Match = MutableType.Value == typeof(short);
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -827,6 +856,15 @@ static class Program
             || AppliedStep.First.Value != 4 || AppliedStep.Last.Value != 11) return 61;
         if (!HasConstructor(typeof(AppliedLiveStep)) || External.Effects != 11 || AppliedLiveStep.Result != 12
             || External.Effects != 12 || AppliedLiveStep.Saved.Value != 9) return 62;
+        if (HasConstructor(typeof(TypeFlags<short>)) != lazy || !TypeFlags<short>.Match || TypeFlags<short>.Wide
+            || HasConstructor(typeof(TypeFlags<long>)) != lazy || TypeFlags<long>.Match || !TypeFlags<long>.Wide)
+            return 63;
+        if (HasConstructor(typeof(TypeSource)) != lazy || HasConstructor(typeof(TypePredicates)) != lazy
+            || !ReferenceEquals(TypeSource.Number, typeof(short)) || !ReferenceEquals(TypePredicates.Alias, TypeSource.Number)
+            || !TypePredicates.Match || !TypePredicates.Value || TypePredicates.Reference || TypePredicates.Pointer
+            || TypeSource.Definition.Name != "Pair`2") return 64;
+        MutableType.Value = typeof(byte);
+        if (!HasConstructor(typeof(LateType)) || LateType.Match) return 65;
         return 100;
     }
 }

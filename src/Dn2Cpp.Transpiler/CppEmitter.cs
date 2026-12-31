@@ -10782,6 +10782,8 @@ internal sealed partial class CppEmitter
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
             else if (value.Scalar.Kind == StackKind.R8)
                 return $"({storageType}){CppTypes.FloatLiteral(value.Scalar.Number)}";
+            else if (value.Scalar.Object is InitialType type)
+                (_staticFixups ??= new()).AppendLine($"    dn2cpp_gc_store_ref(&{field.CppStaticName}, ({storageType})dn2cpp_get_type_from_handle({type.TypeInfo}));");
             else if (value.Scalar.Object is { } instance)
                 EmitInitialObject(field, instance);
             else if (value.Scalar.Struct is { } valueType)
