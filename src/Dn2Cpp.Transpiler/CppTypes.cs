@@ -289,6 +289,8 @@ internal static class CppTypes
     public static string? PInvokeNativeType(TypeDesc t, bool isReturn = false, bool charUnicode = false,
         System.Runtime.InteropServices.UnmanagedType? marshalAs = null)
     {
+        if (marshalAs is null or UnmanagedType.Struct && IsWindowsDecimal(t))
+            return "Dn2CppDecimal";
         if (IsHandleRef(t))
             return !isReturn && marshalAs is null ? "intptr_t" : null;
         if (ByRefSafeHandle(t) is not null)
@@ -325,7 +327,7 @@ internal static class CppTypes
 
         if (isReturn ? IsOwnedHandle(t) : IsBorrowedHandle(t))
             return "intptr_t";
-        if (!isReturn && IsSequentialClassArgument(t))
+        if (!isReturn && IsFormattedClassArgument(t))
             return MarshalStructName(t.Class!) + "*";
 
         return t.IsString ? "void*"
@@ -419,6 +421,7 @@ internal static class CppTypes
     private static string? MarshalAsNativeType(
         TypeDesc t, bool isReturn, System.Runtime.InteropServices.UnmanagedType u)
     {
+        if (!isReturn && IsAsAny(t, u)) return "void*";
         if (t is { Kind: TypeKind.Pointer, IsFunctionPointer: true }
             && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr)
             return "void*";
@@ -439,6 +442,9 @@ internal static class CppTypes
             return BoolMarshalCType(u);
         return null;
     }
+
+    internal static bool IsAsAny(TypeDesc type, UnmanagedType? descriptor) =>
+        type.IsObject && descriptor == (UnmanagedType)40; // obsolete UnmanagedType.AsAny
 
     internal static TypeDesc? ByRefArrayElement(TypeDesc type, UnmanagedType? descriptor) =>
         descriptor is null or UnmanagedType.LPArray
@@ -547,9 +553,7 @@ internal static class CppTypes
                 continue;
             // Win32 DECIMAL has the flags, high word and low 64 bits at the
             // same offsets as Dn2CppDecimal, including when overlaid in a union.
-            if (cls.Module.Owner.UseWindowsMarshalling && f.MarshalAs == default
-                && f.Type.Class is { FullName: "System.Decimal", Module.AssemblyName: "System.Private.CoreLib" }
-                && Of(f.Type) == "Dn2CppDecimal")
+            if (f.MarshalAs == default && IsWindowsDecimal(f.Type))
                 continue;
             // A Unicode struct's char storage is its native WCHAR storage.
             // This includes the compiler's nested fixed char buffer type.
@@ -563,6 +567,13 @@ internal static class CppTypes
         }
         return true;
     }
+
+    // The runtime asserts the byte offsets, size and alignment of the Win32
+    // DECIMAL aggregate. Currency is a distinct conversion and is excluded.
+    internal static bool IsWindowsDecimal(TypeDesc type) =>
+        type is { Kind: TypeKind.Class, Class: { FullName: "System.Decimal",
+            Module.AssemblyName: "System.Private.CoreLib", Module.Owner.UseWindowsMarshalling: true } }
+        && Of(type) == "Dn2CppDecimal";
 
     /// <summary>The native marshalling-struct name (<c>tn_&lt;Name&gt;</c>) for a
     /// non-blittable but marshalable value struct — its native-layout counterpart of the
@@ -590,13 +601,13 @@ internal static class CppTypes
     /// type (it lays out as <c>&lt;elem&gt;[N]</c>) — it is handled separately via
     /// <see cref="IsByValArrayField"/> / <see cref="ByValArrayElemNative"/>, so this returns
     /// null for it and the field loop branches on the ByValArray case.</summary>
-    public static string? PInvokeStructFieldNativeType(TypeDesc ft) =>
+    public static string? PInvokeStructFieldNativeType(TypeDesc ft, HashSet<ClassInfo>? active = null) =>
         ft.IsString ? "void*"
         : IsCallbackField(ft) ? "void*"
         : ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean ? "int32_t"
         : NativeAbiType(ft) is { } n ? n
         : IsBlittableStruct(ft) ? ft.Class!.CppStructName
-        : IsMarshalableNonBlittableStruct(ft) ? MarshalStructName(ft.Class!)
+        : IsRecordField(ft, active) ? MarshalStructName(ft.Class!)
         : null;
 
     /// <summary>True when a struct field is a <c>[MarshalAs(UnmanagedType.ByValArray,
@@ -626,22 +637,28 @@ internal static class CppTypes
     /// confirmed <see cref="IsByValArrayField"/>.</summary>
     public static bool ByValArrayRepIsI4(FieldInfo f) => Of(f.Type) == "Dn2CppArrayI4*";
 
-    /// <summary>Sequential reference types use a temporary with only their
+    internal static bool IsRecordField(TypeDesc ft, HashSet<ClassInfo>? active = null) =>
+        IsMarshalableNonBlittableStruct(ft, active) || IsFormattedClassArgument(ft, active);
+
+    internal static bool HasCallbackField(ClassInfo cls) => cls.Fields.Any(f => !f.IsStatic && !f.IsLiteral &&
+        (IsCallbackField(f.Type) || IsRecordField(f.Type) && HasCallbackField(f.Type.Class!)));
+
+    /// <summary>Formatted reference types use a temporary with only their
     /// native fields. Derived layouts require an explicit base layout model.</summary>
-    internal static bool IsSequentialClassArgument(TypeDesc type)
+    internal static bool IsFormattedClassArgument(TypeDesc type, HashSet<ClassInfo>? active = null)
     {
         if (type is not { Kind: TypeKind.Class, Class: { IsValueType: false, IsEnum: false, IsDelegate: false,
-                IsInterface: false, IsAbstract: false, IsAutoLayout: false, IsExplicitLayout: false, GenericArity: 0,
+                IsInterface: false, IsAbstract: false, IsAutoLayout: false, GenericArity: 0,
                 IntrinsicCppName: null, Handle.IsNil: false } cls }
             || !Compilation.HasRuntimeObjectBase(cls))
             return false;
         // A formatted reference type is passed as a pointer to a temporary
         // containing its declared fields. No managed header crosses the ABI.
-        return HasMarshalableFields(cls);
+        return HasMarshalableFields(cls, active);
     }
 
     /// <summary>Each field in the separate native layout has an explicit conversion.</summary>
-    public static bool IsMarshalableNonBlittableStruct(TypeDesc t)
+    public static bool IsMarshalableNonBlittableStruct(TypeDesc t, HashSet<ClassInfo>? active = null)
     {
         if (t.Kind != TypeKind.Class
             || t.Class is not { IsValueType: true, IsEnum: false, IsByRefLike: false, IsAutoLayout: false,
@@ -652,22 +669,29 @@ internal static class CppTypes
         // marshals here.
         if (IsBlittableStruct(t))
             return false;
-        return HasMarshalableFields(cls);
+        return HasMarshalableFields(cls, active);
     }
 
-    private static bool HasMarshalableFields(ClassInfo cls)
+    private static bool HasMarshalableFields(ClassInfo cls, HashSet<ClassInfo>? active)
     {
+        // An ordinary managed reference cycle cannot be inlined by value.
+        // Share the active path across both struct and class fields.
+        active ??= new();
+        if (!active.Add(cls)) return false;
         bool anyField = false;
         foreach (var f in cls.Fields)
         {
             if (f.IsStatic || f.IsLiteral)
                 continue;
             anyField = true;
-            if (PInvokeStructFieldNativeType(f.Type) is null && !IsByValArrayField(f))
+            if ((PInvokeStructFieldNativeType(f.Type, active) is null && !IsByValArrayField(f))
+                || !StructFieldDescriptorSupported(f))
+            {
+                active.Remove(cls);
                 return false;
-            if (!StructFieldDescriptorSupported(f))
-                return false;
+            }
         }
+        active.Remove(cls);
         return anyField;
     }
 

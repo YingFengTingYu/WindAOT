@@ -1266,6 +1266,7 @@ internal sealed partial class CppEmitter
         // names tn_<Name>): emit the native marshalling structs (-> header) + their
         // field-by-field marshal-in/out helpers (-> data).
         EmitPInvokeMarshalStructs(o);
+        if (_c.UsesAsAny) EmitAsAny(o);
         EmitPInvokeStructBuffers(o);
         EmitPInvokeDeclarations(o.Header);
         // Every symbol declared from here to the end of the header is defined by this
@@ -9154,7 +9155,7 @@ internal sealed partial class CppEmitter
             bool unicode = StructCharSetUnicode(cls);
             var fields = cls.Fields.Where(f => !f.IsStatic && !f.IsLiteral).ToList();
             foreach (var f in fields)
-                if (CppTypes.IsMarshalableNonBlittableStruct(f.Type))
+                if (CppTypes.IsRecordField(f.Type))
                     EmitRecord(f.Type.Class!);
             string tn = CppTypes.MarshalStructName(cls);
             string tm = cls.CppStructName;
@@ -9238,7 +9239,7 @@ internal sealed partial class CppEmitter
             {
                 if (f.Type.IsString && !CppTypes.IsInlineString(f))
                     o.Data.AppendLine($"    dn2cpp_free_marshaled_buffer(src->{f.CppName});");
-                else if (CppTypes.IsMarshalableNonBlittableStruct(f.Type))
+                else if (CppTypes.IsRecordField(f.Type))
                     o.Data.AppendLine($"    dn2cpp_cleanup_{f.Type.Class!.CppName}(&src->{f.CppName});");
             }
             o.Data.AppendLine("}");
@@ -9287,6 +9288,8 @@ internal sealed partial class CppEmitter
             return $"dst->{fn} = src->{f.CppAccess};";
         if (CppTypes.IsMarshalableNonBlittableStruct(ft))
             return $"dn2cpp_marshalin_{ft.Class!.CppName}(&src->{f.CppAccess}, &dst->{fn});";
+        if (CppTypes.IsFormattedClassArgument(ft))
+            return $"if (src->{f.CppAccess}) dn2cpp_marshalin_{ft.Class!.CppName}(src->{f.CppAccess}, &dst->{fn});";
         return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(ft)!})(src->{f.CppAccess});";
     }
 
@@ -9327,6 +9330,16 @@ internal sealed partial class CppEmitter
             return $"dst->{f.CppAccess} = src->{fn};";
         if (CppTypes.IsMarshalableNonBlittableStruct(ft))
             return $"dn2cpp_marshalout_{ft.Class!.CppName}(&src->{fn}, &dst->{f.CppAccess}, &insnap->{fn});";
+        if (CppTypes.IsFormattedClassArgument(ft))
+        {
+            // EmitMarshalFieldNativeToManaged starts with a fresh managed
+            // local. Only the outer call's instance is supplied by the caller.
+            var cls = ft.Class!;
+            return $"{{ auto* item = ({cls.CppStructName}*)dn2cpp_get_uninitialized_object("
+                + $"dn2cpp_get_type_from_handle(&{cls.CppTypeInfoName})); "
+                + $"dn2cpp_marshalout_{cls.CppName}(&src->{fn}, item, &insnap->{fn}); "
+                + $"dn2cpp_store_release(&dst->{f.CppAccess}, item); }}";
+        }
         return $"dst->{f.CppAccess} = ({CppTypes.Of(ft)})(src->{fn});";
     }
 

@@ -2715,6 +2715,8 @@ internal sealed partial class MethodCompiler
         if (t is { Kind: TypeKind.Class, Class: { GenericArity: 0 } mc }
             && _c.TopLevelMarshalSizeText(mc) is { } size)
         {
+            if (_c.IsUserModule(mc.Module))
+                NoteAsAnyCandidate(mc);
             Push(StackKind.I4, "int32_t", size.Int32Expr);
             return;
         }

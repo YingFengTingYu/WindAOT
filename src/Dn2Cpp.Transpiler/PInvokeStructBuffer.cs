@@ -59,6 +59,12 @@ internal static class PInvokeStructBuffer
 
 internal sealed partial class Compilation
 {
+    internal void NoteInlineLayoutClass(ClassInfo cls)
+    {
+        NoteReferencedType(cls);
+        ReachAllocatedType(cls);
+    }
+
     // Preserve typed fields in the native aggregate so that the C++ compiler
     // still classifies a by-value argument using its actual ABI. Padding belongs
     // in the declaration only. Conversions continue to follow metadata order.

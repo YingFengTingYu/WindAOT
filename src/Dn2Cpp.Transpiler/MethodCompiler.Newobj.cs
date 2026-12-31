@@ -280,7 +280,18 @@ internal sealed partial class MethodCompiler
         {
             var e = values[i];
             var ma = Ma(i);
-            if (CppTypes.ByRefArrayElement(pts[i], ma) is { } arrayElement)
+            if (CppTypes.IsAsAny(pts[i], ma))
+            {
+                NoteAsAnyUse();
+                OpenBufferScope();
+                var (input, output) = PInvokeParamInOut(callee, i);
+                string local = $"pinvoke_as_any_{i}";
+                Emit($"Dn2CppAsAny {local};");
+                Emit($"{local}.prepare({Cast(e, "Dn2CppObject*")}, {(input || !output ? "true" : "false")});");
+                args[i] = local + ".native.data";
+                if (output) WriteBack($"{local}.copy_back();");
+            }
+            else if (CppTypes.ByRefArrayElement(pts[i], ma) is { } arrayElement)
             {
                 var (input, output) = PInvokeParamInOut(callee, i);
                 args[i] = MarshalByRefArray(callee, pinv, values, i, arrayElement,
@@ -409,7 +420,7 @@ internal sealed partial class MethodCompiler
                 if (output)
                 {
                     string snapshot = records;
-                    if (HasCallback(sc))
+                    if (CppTypes.HasCallbackField(sc))
                     {
                         string saved = $"saved_callbacks_{i}";
                         Emit($"Dn2CppPInvokeBuffer {saved};");
@@ -420,9 +431,6 @@ internal sealed partial class MethodCompiler
                     WriteBack($"{loop} dn2cpp_marshalout_{sc.CppName}({records} + i, {managed}, {snapshot} + i);");
                 }
                 args[i] = records;
-                static bool HasCallback(ClassInfo type) => type.Fields.Any(f => !f.IsStatic && !f.IsLiteral &&
-                    (CppTypes.IsCallbackField(f.Type) || CppTypes.IsMarshalableNonBlittableStruct(f.Type)
-                        && HasCallback(f.Type.Class!)));
             }
             else if (pts[i].Kind == TypeKind.SZArray && pts[i].Element!.IsString)
             {
@@ -542,6 +550,8 @@ internal sealed partial class MethodCompiler
                 args[i] = $"({slot} ? &{tmp} : nullptr)";
                 if (output || !input) WriteBack($"if ({slot}) *{slot} = {tmp} != 0 ? 1 : 0;");
             }
+            else if (CppTypes.IsWindowsDecimal(pts[i]))
+                args[i] = Cast(e, "Dn2CppDecimal");
             else if (CppTypes.IsBlittableStruct(pts[i]))
                 // A blittable value struct is passed by value: its C++ value already has
                 // the standard layout t_<Name> matching the native struct (Cast is a
@@ -615,7 +625,7 @@ internal sealed partial class MethodCompiler
                 // need no post-call decode. The managed byref is already a pointer to the
                 // element's native-layout storage; cast it to the native element pointer.
                 args[i] = Cast(e, brt);
-            else if (CppTypes.IsSequentialClassArgument(pts[i]) || pts[i].Kind == TypeKind.ByRef
+            else if (CppTypes.IsFormattedClassArgument(pts[i]) || pts[i].Kind == TypeKind.ByRef
                 && CppTypes.IsMarshalableNonBlittableStruct(pts[i].Element!))
             {
                 // A formatted class defaults to [In]. A byref struct
@@ -3017,8 +3027,12 @@ internal sealed partial class MethodCompiler
         _c.NoteForceEmit(sc);
         foreach (var f in sc.Fields)
         {
-            if (!f.IsStatic && !f.IsLiteral && CppTypes.IsMarshalableNonBlittableStruct(f.Type))
+            if (!f.IsStatic && !f.IsLiteral && CppTypes.IsRecordField(f.Type))
+            {
+                if (!f.Type.Class!.IsValueType)
+                    _c.NoteInlineLayoutClass(f.Type.Class!);
                 NotePInvokeMarshalStruct(f.Type.Class!);
+            }
             if (!f.IsStatic && !f.IsLiteral && CppTypes.IsErasedDelegate(f.Type))
                 _c.UsesRuntimeDelegatePointers = true;
             else if (!f.IsStatic && !f.IsLiteral && CppTypes.IsCallbackField(f.Type))

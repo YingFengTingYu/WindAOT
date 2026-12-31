@@ -32,3 +32,26 @@ a by-value auto-layout record. CoreCLR and WindAOT with
 SDK NativeAOT passed eight checks, reported `title length 0` and failed the
 last assertion. A null UTF-16 field came back as an empty string there.
 The assertion for a null field remains in place.
+
+## Formatted classes, AsAny and DECIMAL
+
+[InteropHelpers.AsAny](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/CompilerHelpers/InteropHelpers.cs)
+uses the object's runtime layout. The generated dispatch uses the layouts
+requested by typed imports, generic structure copies and application
+`Marshal.SizeOf<T>` calls. Other boxes must pass the raw copy check.
+Strings, arrays and StringBuilder are unsupported AsAny inputs in the
+Microsoft control. Arbitrary runtime-discovered layouts remain unverified.
+
+Build [FormattedRecords](../../FormattedRecords/Program.cs) as above with
+`LayoutInterop.dll`. Ten checks returned 100 under CoreCLR, SDK NativeAOT and
+both WindAOT GC modes on Windows x64. They distinguish updating the caller's
+object or box from assigning a freshly unmarshalled class field inside a
+record. The latter case matches
+[EmitMarshalFieldNativeToManaged](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/Interop/IL/Marshaller.cs)
+and both Microsoft controls. The fixture also copies a class through an
+unaligned address, releases old fields and returns a Win32 DECIMAL by value.
+Currency conversion is separate and remains unsupported.
+
+The original PInvoke assembly now exported, compiled and ran. The first
+failed assertion was in `TestStringBuilder`. A Unicode input marked only
+`[In]` was written back as upper case.
