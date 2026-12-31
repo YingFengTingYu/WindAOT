@@ -39,3 +39,26 @@ The unchanged original driver previously failed in
 tests at line 335. Both GC modes reached the same assertion.
 The same compiler ran the original DynamicGenerics (77/77) and UnitTests
 (9/9) with the SDK's sequence of test names and exit 100 in all three runs.
+
+## Constant results on normal return
+
+The [NativeAOT substitution provider](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/SubstitutedILProvider.cs#L677-L828)
+can prune an edge when a helper always returns the same scalar. The helper
+can still throw. WindAOT leaves the producers in place and folds only the
+branch. The bounded analysis accepts direct application definitions with a
+bool, int, uint or local int-backed enum result. It skips EH, virtual dispatch,
+open owners, no-inline and no-optimization bodies. A constrained static
+interface call can dispatch to a different implementation even with IL
+`call`. Assuming the slot's default body initially regressed the original
+`Test110932Regression` at line 99. Both the call analysis and the fast path
+for nullary substitutions now exclude this case.
+
+[BranchConstants](../../BranchConstants/Program.cs) exercises both static
+interface outcomes, a throwing receiver, field writes, finally, a comparison
+with an argument-consuming helper, nested calls, a no-inline guard and
+three type-retention checks. SDK NativeAOT and WindAOT (default and both GC
+modes) returned 100. CoreCLR returned 5 at the first negative metadata
+check. The unchanged DeadCodeElimination driver then passed its first
+twelve groups including both inline-helper groups, array elements and
+static virtuals. All three WindAOT runs stopped at the `TestTypeIs`
+`Canary1` check at line 498.

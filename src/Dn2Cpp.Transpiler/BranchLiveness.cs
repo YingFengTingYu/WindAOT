@@ -13,7 +13,7 @@ internal readonly record struct FoldedBranch(bool Taken, bool PopCondition);
 /// the live IL offsets by walking edges from the entry point and taking only the live side of
 /// a folded branch. The recognized shapes are:
 ///  - `call folded-getter; brtrue/brfalse` (<see cref="CoreIntrinsics.ConstFoldedGetter"/>);
-///  - application ILLink method or static field constants feeding a boolean or equality test;
+///  - application scalar returns and ILLink field constants feeding a boolean or equality test;
 ///  - a verified CoreCLR binder telemetry-only arm, on a runtime without binder tracing;
 ///  - ILC type equality, IsValueType and IsEnum tests over statically decidable types.
 /// Reachability, shared-body validation and emission consume the same per-method
@@ -117,28 +117,21 @@ internal sealed partial class BranchLiveness
         {
             var br = insns[branch].OpCode;
             bool isTrue = br is ILOpCode.Brtrue or ILOpCode.Brtrue_s;
-            if (method.Module.Substitutions is { } substitutions)
+            if (branch >= 2 && br is ILOpCode.Beq or ILOpCode.Beq_s or ILOpCode.Bne_un or ILOpCode.Bne_un_s)
             {
-                if (branch >= 2 && br is ILOpCode.Beq or ILOpCode.Beq_s or ILOpCode.Bne_un or ILOpCode.Bne_un_s)
+                var a = insns[branch - 2];
+                var b = insns[branch - 1];
+                // The right producer must not pop the left operand.
+                int? left = BranchConstant(method.Module, a, standalone: false);
+                int? right = BranchConstant(method.Module, b, standalone: true);
+                if ((left.HasValue || right.HasValue)
+                    && (left ?? ILDecoder.Int32Constant(a)) is int x
+                    && (right ?? ILDecoder.Int32Constant(b)) is int y)
                 {
-                    var a = insns[branch - 2];
-                    var b = insns[branch - 1];
-                    int? left = substitutions.ConstantAt(a), right = substitutions.ConstantAt(b);
-                    if ((left.HasValue || right.HasValue)
-                        && (left ?? ILDecoder.Int32Constant(a)) is int x
-                        && (right ?? ILDecoder.Int32Constant(b)) is int y)
-                    {
-                        bool equal = br is ILOpCode.Beq or ILOpCode.Beq_s;
-                        Fold(branch - 2, branch, new FoldedBranch(equal == (x == y), PopCondition: true));
-                    }
-                    continue;
+                    bool equal = br is ILOpCode.Beq or ILOpCode.Beq_s;
+                    Fold(branch - 2, branch, new FoldedBranch(equal == (x == y), PopCondition: true));
                 }
-                if ((isTrue || br is ILOpCode.Brfalse or ILOpCode.Brfalse_s)
-                    && substitutions.ConstantAt(insns[branch - 1]) is int number)
-                {
-                    Fold(branch - 1, branch, new FoldedBranch(isTrue == (number != 0), PopCondition: true));
-                    continue;
-                }
+                continue;
             }
             if (!isTrue && br is not (ILOpCode.Brfalse or ILOpCode.Brfalse_s))
                 continue;
@@ -157,7 +150,9 @@ internal sealed partial class BranchLiveness
                     continue;
                 }
             }
-            if (TypeBranch.TryRead(insns, branch, body, typeIdentityCall, ref bytes, out var test)
+            if (BranchConstant(method.Module, insns[call], standalone: false) is int number)
+                Fold(call, branch, new FoldedBranch(isTrue == (number != 0), PopCondition: true));
+            else if (TypeBranch.TryRead(insns, branch, body, typeIdentityCall, ref bytes, out var test)
                 && typeVerdict(test) is bool value)
                 Fold(test.Start, branch, new FoldedBranch(isTrue == value, PopCondition: test.HasSpill));
         }
