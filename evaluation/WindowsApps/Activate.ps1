@@ -10,13 +10,14 @@ param(
     [ValidateRange(5,600)][int] $Timeout = 90,
     [switch] $View,
     [switch] $Capture,
+    [string[]] $ExpectedOutput,
     # Trusted local callback. Receives the verified WindView and may return a JSON receipt.
     [scriptblock] $ViewAction
 )
 $ErrorActionPreference = 'Stop'
 if ($Stock -and $Probe) { throw 'Select a stock template or the managed test probe.' }
 if ($View -and ($Stock -or $Probe)) { throw 'Use -View separately from -Stock and -Probe.' }
-if (!$View -and ($Capture -or $ViewAction)) { throw '-Capture and -ViewAction require -View.' }
+if (!$View -and ($Capture -or $ViewAction -or $ExpectedOutput)) { throw '-Capture, -ViewAction and -ExpectedOutput require -View.' }
 if ($View -and !('WindView' -as [type])) {
     $refs = 'System.Drawing','System.Core','System'
     if ($PSVersionTable.PSEdition -eq 'Core') {
@@ -73,11 +74,20 @@ public static class WindActivation {
         if(error!=0) throw new System.ComponentModel.Win32Exception(error);
         return name.ToString();
     }
-    public static uint Launch(string id, string args) {
+    public static System.Diagnostics.Process Launch(string id, string args, out string identity) {
         var mgr=(IActivationManager)new ActivationManager();
         uint pid;
         Marshal.ThrowExceptionForHR(mgr.ActivateApplication(id, args, 2, out pid));
-        return pid;
+        // Query the returned process immediately. A short-lived Main can
+        // exit during a PowerShell pipeline between activation and lookup.
+        var process = System.Diagnostics.Process.GetProcessById(checked((int)pid));
+        try {
+            identity = Identity(process.Handle);
+            return process;
+        } catch {
+            process.Dispose();
+            throw;
+        }
     }
 }
 '@
@@ -135,16 +145,14 @@ try {
     $result = Join-Path $local 'windaot-result.txt'
     if (Test-Path -LiteralPath $result) { throw 'Stale result file.' }
     $started = [DateTime]::UtcNow
-    $processId = [WindActivation]::Launch($aumid, $Arguments)
+    $identity = $null
+    $process = [WindActivation]::Launch($aumid, $Arguments, [ref]$identity)
+    $processId = $process.Id
     $run.activated = $true
     $run.pid = $processId
-    $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
-    if ($process -and !$process.HasExited) {
-        $run.processIdentity = [WindActivation]::Identity($process.Handle)
-        if ($run.processIdentity -ne $run.package) { throw 'Activation returned a different package.' }
-    }
+    $run.processIdentity = $identity
+    if ($identity -ne $run.package) { throw 'Activation returned a different package.' }
     if ($View) {
-        if (!$run.processIdentity) { throw 'Process exited before package verification.' }
         $deadline = $started.AddSeconds($Timeout)
         do {
             if ($process.HasExited) { throw 'Process exited before showing a CoreWindow.' }
@@ -181,9 +189,13 @@ try {
             if ($process -and $process.HasExited) { break }
             Start-Sleep -Milliseconds 100
         }
+        if (!(Test-Path -LiteralPath $result) -and !$process.HasExited) {
+            throw 'Timed out waiting for the native host result.'
+        }
         if ((Test-Path -LiteralPath $result) -and $process -and !$process.WaitForExit(15000)) {
             throw 'The activated process did not exit.'
         }
+        if ($process.HasExited) { $run.exitCode = $process.ExitCode }
         Copy-ActivationLogs $local $Out
         if (!(Test-Path -LiteralPath $result)) { throw 'Missing native host result.' }
         $run.mainResult = [IO.File]::ReadAllText($result).Trim()
@@ -203,7 +215,10 @@ try {
     $run.error = $_.Exception.Message
     # Main can fail before the activation broker returns a PID. Copy any
     # diagnostic output while the just-registered package still exists.
-    if ($package -and $local) { Copy-ActivationLogs $local $Out }
+    if ($package -and $local -and (!$process -or $process.HasExited)) {
+        try { Copy-ActivationLogs $local $Out }
+        catch { $run.logError = $_.Exception.Message }
+    }
     throw
 } finally {
     $cleanupErrors = @()
@@ -227,15 +242,22 @@ try {
                 $run.beforeRemoval = if ($threads.Count -and !$active) { 'suspended' } else { 'alive' }
             }
             Copy-ActivationLogs $local $Out
+            if ($ExpectedOutput) {
+                $log = [IO.File]::ReadAllLines((Join-Path $Out 'windaot-stdout.txt'))
+                foreach ($line in $ExpectedOutput) {
+                    if ($log -cnotcontains $line) { throw "Missing view output $line." }
+                }
+                $run.stdout = @($log | Where-Object { $ExpectedOutput -ccontains $_ })
+            }
         } catch { $cleanupErrors += $_.Exception.Message }
     }
     if ($package) {
         try {
             Remove-AppxPackage -Package $package.PackageFullName
+            $remaining = Get-AppxPackage -Name $name | Where-Object { $_.PackageFullName -eq $run.package }
+            $run.packageRemoved = !$remaining
+            if ($remaining) { $cleanupErrors += 'The test package is still registered.' }
             if ($View) {
-                $remaining = Get-AppxPackage -Name $name | Where-Object { $_.PackageFullName -eq $run.package }
-                $run.packageRemoved = !$remaining
-                if ($remaining) { $cleanupErrors += 'The test package is still registered.' }
                 if ($run.beforeRemoval -in 'alive','suspended') {
                     $run.exitedOnRemoval = $process.WaitForExit(5000)
                     if (!$run.exitedOnRemoval) { $cleanupErrors += 'Process remained alive after package removal.' }
@@ -247,6 +269,7 @@ try {
         try { Remove-AppxPackage -Package $installed.PackageFullName }
         catch { $cleanupErrors += $_.Exception.Message }
     }
+    if ($process) { $process.Dispose() }
     if ($cleanupErrors) {
         $run.cleanupErrors = $cleanupErrors
         $run.passed = $false

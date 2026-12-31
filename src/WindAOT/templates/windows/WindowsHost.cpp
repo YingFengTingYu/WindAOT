@@ -83,6 +83,10 @@ HRESULT open_logs(std::wstring& path)
     if (_wfreopen_s(&file, (path + L"stdout.txt").c_str(), L"wb", stdout) ||
         _wfreopen_s(&file, (path + L"stderr.txt").c_str(), L"wb", stderr))
         return E_FAIL;
+    // AppContainer shutdown can end the process before Main returns.
+    // Keep completed diagnostic writes even if the CRT never flushes.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
     return S_OK;
 }
 #endif

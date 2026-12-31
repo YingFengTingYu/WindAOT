@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
-using System.Reflection;
 using System.Runtime.CompilerServices;
+using Windows.ApplicationModel.Activation;
 using Windows.ApplicationModel.Core;
 using Windows.UI.Core;
 
@@ -47,14 +47,18 @@ public sealed partial class View : IFrameworkViewSource, IFrameworkView
     }
 
     public IFrameworkView CreateView() => this;
-    public void Initialize(CoreApplicationView applicationView) { }
-    public void SetWindow(CoreWindow value) => window = value;
-    public void Load(string entryPoint) { }
-    public void Run()
+    public void Initialize(CoreApplicationView applicationView) => applicationView.Activated += Activated;
+    private void Activated(CoreApplicationView sender, IActivatedEventArgs args)
     {
+        sender.Activated -= Activated;
+        if (args is not ILaunchActivatedEventArgs launch || launch.Kind != ActivationKind.Launch)
+            throw new InvalidOperationException("Missing launch activation.");
         window!.Activate();
         Console.WriteLine("PASS projected view");
-        CoreApplication.Exit();
+        _ = window.Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => Console.WriteLine("PASS dispatch"));
     }
+    public void SetWindow(CoreWindow value) => window = value;
+    public void Load(string entryPoint) { }
+    public void Run() => window!.Dispatcher.ProcessEvents(CoreProcessEventsOption.ProcessUntilQuit);
     public void Uninitialize() { }
 }

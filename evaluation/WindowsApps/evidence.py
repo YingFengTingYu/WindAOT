@@ -140,6 +140,11 @@ def summarize(folders, exports, activations):
                     require(event['window']['class'] == 'Windows.UI.Core.CoreWindow' and event['visibleForMs'] >= 4000
                             and event.get('closePosted') and event.get('packageRemoved'), 'Incomplete window lifecycle')
                     run.update(window={k: v for k, v in event['window'].items() if k != 'hwnd'})
+                    if event.get('stdout'):
+                        lines = (directory / 'windaot-stdout.txt').read_text(encoding='utf8').splitlines()
+                        require([line for line in lines if line in event['stdout']] == event['stdout'],
+                                'Mismatched view test output')
+                        run['stdout'] = event['stdout']
                     for key in ('visibleForMs', 'closeTarget', 'beforeRemoval', 'exitCode', 'cleanExit',
                                 'exitedOnRemoval', 'packageRemoved', 'capture', 'captureAfter', 'receipt'):
                         if key in event:

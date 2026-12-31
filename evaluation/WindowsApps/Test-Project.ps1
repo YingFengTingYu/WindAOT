@@ -39,10 +39,8 @@ if ($info.targetProfile.appModel -ne 'uwp' -or $info.targetProfile.deviceFamily 
 python -B "$export\windows\build.py" --diagnostics --jobs $Jobs
 if ($LASTEXITCODE) { throw 'UWP project build failed' }
 if ($Arch -eq 'arm64') { Write-Output "CROSS-LINK Contracts $Arch"; return }
-& "$PSScriptRoot\Activate.ps1" -Appx "$export\build-$Arch\Contracts-$Arch.appx" -Out $result
-$lines = Get-Content -LiteralPath "$result\windaot-stdout.txt"
-foreach ($expected in 'PASS AppContext runtime configuration',
-    'PASS RdXmlFile TrimmerRootDescriptor DynamicDependency DynamicallyAccessedMembers','PASS projected view') {
-    if ($lines -cnotcontains $expected) { throw "Missing project completion record $expected" }
-}
+$expected = @('PASS AppContext runtime configuration',
+    'PASS RdXmlFile TrimmerRootDescriptor DynamicDependency DynamicallyAccessedMembers','PASS projected view',
+    'PASS dispatch')
+& "$PSScriptRoot\Activate.ps1" -Appx "$export\build-$Arch\Contracts-$Arch.appx" -Out $result -View -ExpectedOutput $expected
 Write-Output "PASS Contracts $Arch"
