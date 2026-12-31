@@ -6592,6 +6592,18 @@ static unsigned g_pool_live = 0;    // guarded by g_pool_mtx; workers still insi
 static unsigned g_pool_base = 0, g_pool_blocked = 0, g_pool_busy = 0; // guarded by g_pool_mtx
 static std::atomic<int64_t> g_pool_completed{0};
 
+// Like PortableThreadPool.GateThread, monitor a pending request independently
+// of cooperative Task waits. A stalled queue admits one extra dequeue, not a
+// permanent increase in parallelism. Both fields are guarded by g_pool_mtx.
+enum class Dn2CppPoolGate { Stopped, Idle, Watching, Starved };
+static Dn2CppPoolGate g_pool_gate = Dn2CppPoolGate::Stopped;
+static bool g_pool_dequeued = false;
+
+static bool dn2cpp_pool_eligible_locked(unsigned replacement)
+{
+    return replacement <= g_pool_blocked || g_pool_gate == Dn2CppPoolGate::Starved;
+}
+
 int32_t dn2cpp_threadpool_thread_count()
 {
     std::lock_guard<std::mutex> lock(g_pool_mtx);
@@ -6630,7 +6642,7 @@ static Dn2CppScheduler* dn2cpp_pool_take_sleeper_locked()
 {
     for (auto* s : g_pool_sleepers)
     {
-        if (s->pool_replacement > g_pool_blocked)
+        if (!dn2cpp_pool_eligible_locked(s->pool_replacement))
             continue;
         dn2cpp_pool_unlist_sleeper_locked(s);
         return s;
@@ -6871,9 +6883,17 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
         // A continuation claimed from another queue must not inherit the
         // preceding delegate's SynchronizationContext on this worker.
         dn2cpp_sync_ctx_set(nullptr);
-        if (g_current_thread != nullptr && !g_current_thread->isBackground.load(std::memory_order_relaxed)
-            && dn2cpp_thread_pool_flag(g_current_thread))
-            g_current_thread->isBackground.store(1, std::memory_order_release);
+        if (g_current_thread != nullptr && dn2cpp_thread_pool_flag(g_current_thread))
+        {
+            if (!g_current_thread->isBackground.load(std::memory_order_relaxed))
+                g_current_thread->isBackground.store(1, std::memory_order_release);
+#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
+            // A materialized worker has no externally addressable native
+            // handle. Only this thread can change its managed priority.
+            if (g_current_thread->priorityDelta != 0)
+                dn2cpp_thread_priority(g_current_thread, true, 2); // ThreadPriority.Normal
+#endif
+        }
         Dn2CppWorkItem it;
         bool runLocal = false;
         Dn2CppScheduler* successor = nullptr;
@@ -6891,7 +6911,7 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
             // Retain replacement handles for a safe join at host shutdown.
             // Once waits finish they can still service their local scheduler,
             // but cannot permanently increase ordinary work concurrency.
-            auto globalReady = [&] { return !g_pool_q.empty() && replacement <= g_pool_blocked; };
+            auto globalReady = [&] { return !g_pool_q.empty() && dn2cpp_pool_eligible_locked(replacement); };
             auto ready = [&] { return g_pool_stop || globalReady() || localReady(); };
             bool slept = false;
             for (bool expired = false; !expired && !ready();)
@@ -6919,6 +6939,9 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
             {
                 it = g_pool_q.front();
                 g_pool_q.pop_front();
+                g_pool_dequeued = true;
+                if (g_pool_gate == Dn2CppPoolGate::Starved)
+                    g_pool_gate = Dn2CppPoolGate::Watching;
                 preferLocal = true;
             }
             else
@@ -7037,23 +7060,67 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
     g_pool_cv.notify_all();
 }
 
-// A worker can be busy in user code or a native wait without a Task wait
-// registration. Count queued work, occupied workers and blocked Tasks
-// separately. A starting worker is live but not busy until it claims work.
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
+static void dn2cpp_pool_gate()
+{
+    Dn2CppGCThread guard;
+    std::unique_lock<std::mutex> lock(g_pool_mtx);
+    while (!g_pool_stop)
+    {
+        if (g_pool_q.empty())
+        {
+            g_pool_gate = Dn2CppPoolGate::Idle;
+            g_pool_cv.wait(lock, [] { return g_pool_stop || g_pool_gate != Dn2CppPoolGate::Idle; });
+            continue;
+        }
+        g_pool_dequeued = false;
+        if (g_pool_cv.wait_for(lock, std::chrono::milliseconds(500), [] { return g_pool_stop; }))
+            break;
+        if (g_pool_dequeued || g_pool_q.empty()) continue;
+        // All workers may be blocked in native code with no Task registration.
+        // Reuse a parked replacement before asking for another native stack.
+        g_pool_gate = Dn2CppPoolGate::Starved;
+        if (auto* sleeper = dn2cpp_pool_take_sleeper_locked())
+            sleeper->pool_cv.notify_one();
+        else
+            dn2cpp_pool_compensate_locked();
+    }
+    g_pool_gate = Dn2CppPoolGate::Stopped;
+    g_pool_cv.notify_all();
+}
+#endif
+
+// A starting worker is live but not busy until it claims work. The gate is
+// joined alongside the workers but never counts as available to run a job.
 static void dn2cpp_pool_compensate_locked()
 {
 #if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
-    if (g_pool_stop || !g_pool_blocked || g_pool_busy != g_pool_live || g_pool_q.empty())
+    if (g_pool_stop || g_pool_busy < g_pool_base || g_pool_q.empty())
         return;
     unsigned extra = g_pool_live - g_pool_base;
-    if (extra >= g_pool_blocked)
+    if (!dn2cpp_pool_eligible_locked(extra + 1))
+    {
+        if (g_pool_gate == Dn2CppPoolGate::Stopped)
+        {
+            try { g_pool_threads.emplace_back(dn2cpp_pool_gate); }
+            catch (const std::system_error&) { return; }
+            catch (const std::bad_alloc&) { return; }
+            g_pool_gate = Dn2CppPoolGate::Watching;
+        }
+        else if (g_pool_gate == Dn2CppPoolGate::Idle)
+        {
+            g_pool_gate = Dn2CppPoolGate::Watching;
+            g_pool_cv.notify_all();
+        }
         return;
+    }
+    if (g_pool_busy != g_pool_live) return;
     // PortableThreadPool allows an immediate replacement per processor,
     // then delays each processor-sized step by another 25 ms, up to 250 ms.
     // Bound retained native stacks, especially in a 32-bit address space.
     if (extra >= g_pool_base && extra - g_pool_base >= (sizeof(void*) == 4 ? 16u : 64u))
         return;
-    unsigned delayMs = std::min(10u, extra / g_pool_base) * 25u;
+    unsigned delayMs = g_pool_gate == Dn2CppPoolGate::Starved ? 0u : std::min(10u, extra / g_pool_base) * 25u;
     // Failure to start an optional worker must not unwind a published item.
     try { g_pool_threads.emplace_back(dn2cpp_pool_worker, extra + 1, delayMs); }
     catch (const std::system_error&) { return; }
@@ -7134,11 +7201,12 @@ int32_t dn2cpp_pool_quiesce(std::chrono::steady_clock::time_point deadline, bool
         g_pool_cv.notify_all(); // include delayed replacements
         for (Dn2CppScheduler* s : g_pool_sleepers)
             s->pool_cv.notify_one();
+        auto stopped = [] { return g_pool_live == 0 && g_pool_gate == Dn2CppPoolGate::Stopped; };
         bool clean = true;
         if (infinite)
-            g_pool_cv.wait(lk, [] { return g_pool_live == 0; });
+            g_pool_cv.wait(lk, stopped);
         else
-            clean = g_pool_cv.wait_until(lk, deadline, [] { return g_pool_live == 0; });
+            clean = g_pool_cv.wait_until(lk, deadline, stopped);
         if (!clean)
         {
             for (std::thread& t : g_pool_threads)
