@@ -468,3 +468,32 @@ CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100. Both CPU
 agreed. Upstream x64 now passed the three vtables, copies, negative scenarios and
 address equality. It stopped at `TestComInterfaceEntry.VtableEntries` line 2168
 (0xC0000409) in both runs.
+
+## COM interface entries
+
+Following `TypePreinit.ComInterfaceEntryArrayValue`, a sequential, default-packed
+structure of CoreLib `ComWrappers.ComInterfaceEntry` fields can hold interface IDs
+and addresses of readonly static function tables. The evaluator interprets the
+actual CoreLib eleven-argument Guid constructor IL and emits the nested fields.
+Both signed and unsigned overloads are covered. An initial overly broad constructor
+lookup attempted to resolve unrelated types. The lookup now first verifies a
+runtime Guid token, and the temporary receiver is borrowed only for the constructor.
+
+The probe compares both IDs, compares both addresses, calls through an entry and
+checks a numeric pointer stays lazy. CoreCLR, SDK NativeAOT, WindAOT x64 with the
+option on and off and x86 with it enabled returned 100. Both CPU settings agreed.
+
+Upstream x64 passed the COM entry checks, then failed in `Assert.IsPreinitialized`
+with a null reference (0xC0000409) in both runs. The next call, at line 2182,
+passes the nullable result of `Type.GetType` for the private nested type
+`System.Runtime.InteropServices.ComWrappers+VtableImplementations`. This type is
+defined in Microsoft's `ComWrappers.NativeAot.cs` and present in the SDK NativeAOT
+11.0.1 framework assembly. The locked CoreCLR 11.0.1 assembly omits it. Comparing
+the type definitions with `ilspycmd --disable-updatecheck -l c` gave these inputs.
+
+| win-x64 System.Private.CoreLib.dll | SHA-256 |
+| --- | --- |
+| SDK NativeAOT framework | `8A14A3BE3F10929901F54172683D4EA4FC13163B31FF5EAFED818B316BA14671` |
+| Locked WindAOT CoreCLR target | `A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B` |
+
+The full WindAOT executable still fails here. No substitute type was introduced.

@@ -495,6 +495,14 @@ internal sealed partial class Compilation
             // A beforefieldinit class does not trigger its initializer on a
             // newobj. The instance constructor cannot touch any static fields.
             var token = SRME.EntityHandle(op.Token);
+            if (top >= 11 && token.Kind == HandleKind.MemberReference
+                && module.Reader.GetMemberReference((MemberReferenceHandle)token).Parent is
+                    { Kind: HandleKind.TypeReference } guidType
+                && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)guidType, "Guid")
+                && compilation.ResolveMethodHandle(module, token, caller.Context) is
+                    { Name: ".ctor", IsStatic: false, Signature.ReturnType.IsVoid: true,
+                        DeclaringClass.FullName: "System.Guid", Module.AssemblyName: "System.Private.CoreLib" } guid)
+                return NewGuid(guid, stack, ref top, depth);
             if (token.Kind != HandleKind.MethodDefinition
                 || compilation.ResolveMethodHandle(module, token, caller.Context) is not
                     { Name: ".ctor", IsStatic: false, Signature.ReturnType.IsVoid: true } ctor
@@ -553,7 +561,7 @@ internal sealed partial class Compilation
                     throw new NotSupportedException("unsupported enum underlying type");
                 return type;
             }
-            bool table = allowTable && IsFunctionTable(cls);
+            bool table = allowTable && (IsFunctionTable(cls) || IsComEntryTable(cls));
             if (cls.IsExplicitLayout || cls.IsAutoLayout || cls.InlineArrayLength > 0
                 || cls.Methods.Any(m => m.Name == ".cctor")
                 || cls.Fields.Any(f => !f.IsStatic && ((!table && !IsInstanceScalar(f.Type) && PayloadSize(f.Type) is null)

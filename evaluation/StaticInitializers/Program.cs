@@ -861,6 +861,31 @@ static unsafe class ReinterpretedCallback
     }
 }
 
+struct InterfaceEntries
+{
+    public ComWrappers.ComInterfaceEntry Left;
+    public ComWrappers.ComInterfaceEntry Right;
+}
+
+static unsafe class PublishedEntries
+{
+    [FixedAddressValueType] public static InterfaceEntries Values = default;
+
+    static PublishedEntries()
+    {
+        Values.Left.IID = new Guid(-1, -2, -3, 4, 5, 6, 7, 8, 9, 10, 11);
+        Values.Left.Vtable = MoreOperations.Address();
+        Values.Right.IID = new Guid(0xFEDCBA98u, 0x9876, 0x8888, 1, 2, 3, 4, 5, 6, 7, 8);
+        Values.Right.Vtable = (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in Operations.Values));
+    }
+}
+
+static class LiteralEntry
+{
+    public static InterfaceEntries Values = default;
+    static LiteralEntry() => Values.Left.Vtable = 0x111;
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1156,6 +1181,13 @@ static class Program
         if (query == 0 || addRef == 0 || release == 0 || (nint)methods.Query != query
             || (nint)methods.Add != addRef || (nint)methods.Release != release
             || (nint)UnknownMethods.Values.Query != query) return 85;
+        if (HasConstructor(typeof(PublishedEntries)) != lazy
+            || PublishedEntries.Values.Left.IID != new Guid("ffffffff-fffe-fffd-0405-060708090a0b")
+            || PublishedEntries.Values.Right.IID != new Guid("fedcba98-9876-8888-0102-030405060708")
+            || PublishedEntries.Values.Left.Vtable != MoreOperations.Address()
+            || PublishedEntries.Values.Right.Vtable != (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in Operations.Values))
+            || ((ExtendedOperations*)PublishedEntries.Values.Left.Vtable)->Third(7) != 12) return 86;
+        if (!HasConstructor(typeof(LiteralEntry)) || LiteralEntry.Values.Left.Vtable != 0x111) return 87;
         return 100;
     }
 }

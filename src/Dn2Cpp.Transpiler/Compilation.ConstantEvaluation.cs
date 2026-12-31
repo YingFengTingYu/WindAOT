@@ -315,6 +315,9 @@ internal sealed partial class Compilation
                 Spend(1);
                 var insn = code[pc++];
                 var op = ILDecoder.CanonicalBranch(insn.OpCode);
+                if (initializer is not null && module != initializer.Module
+                    && op is ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Ldsflda)
+                    throw new NotSupportedException("unsupported cross-module static field access");
                 if (receiver is not null && op is (ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Newobj or ILOpCode.Newarr
                     or ILOpCode.Starg or ILOpCode.Starg_s))
                     throw new NotSupportedException("unsupported constructor operation");
@@ -503,6 +506,8 @@ internal sealed partial class Compilation
                         var address = Pop();
                         if (receiver is not null && address.Object == receiver)
                             StoreObjectField(receiver, insn, fieldValue);
+                        else if (address.Member is { } entry)
+                            StoreEntryField(method, insn, entry, fieldValue);
                         else
                             StoreInstanceField(StructField(module, insn, address), fieldValue);
                         break;
