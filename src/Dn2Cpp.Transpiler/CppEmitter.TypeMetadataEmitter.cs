@@ -730,7 +730,8 @@ internal sealed partial class CppEmitter
             return false;
         if (_c.FiltersApplicationMembers(cls) && !_c.KeepsSelectedMethod(method)
             && !_c.HasLayoutMethodDefinition(method)
-            && !_activationConstructorRows.Contains(method) && !propertyAccessors.Contains(method.Handle))
+            && !_activationConstructorRows.Contains(method)
+            && (_c.ReflectionMembers == ReflectionMemberPolicy.Roots || !propertyAccessors.Contains(method.Handle)))
             return false;
         // A dependency on one method must not expose every overload of its
         // declaring type. A listed open definition or metadata-only lookup
@@ -5338,7 +5339,10 @@ internal sealed partial class CppEmitter
                     && !IsRuntimeInitializer(m) && !seenMethod.Contains(m.CppName)));
             var seenCtor = new HashSet<string>(System.StringComparer.Ordinal);
             var ctors = cls.Methods
-                .Where(m => (IsRuntimeConstructor(m) || IsRuntimeInitializer(m)
+                .Where(m => (IsRuntimeConstructor(m)
+                    && (_c.ReflectionMembers != ReflectionMemberPolicy.Roots || !_c.FiltersApplicationMembers(cls)
+                        || _c.KeepsSelectedMethod(m) || _e._activationConstructorRows.Contains(m))
+                    || IsRuntimeInitializer(m)
                     && (cls.PreinitializedFields is null || !_c.FiltersApplicationMembers(cls)
                         || _c.KeepsSelectedMethod(m))) && seenCtor.Add(m.CppName))
                 .ToList();
