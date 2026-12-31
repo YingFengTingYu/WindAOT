@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run already linked musl ARM32/i386 probes under a real offline Linux guest.
+"""Run already linked musl 32-bit probes under a real offline Linux guest.
 
 Use check_linux_musl.py --link-only to produce cases. Supply a checksum/signature
 verified Alpine rootfs (with matching musl libgcc/libstdc++), guest kernel, and
@@ -100,7 +100,7 @@ def case_info(options, directory):
 def init_script(cases, repeat, stack_probe):
     lines = ['#!/bin/sh', 'mount -t proc proc /proc', 'mount -t sysfs sysfs /sys',
              'mount -t devtmpfs devtmpfs /dev', 'mkdir -p /tmp', 'cd /probes',
-             'echo WINDAOT-GUEST-START', 'uname -m', 'uname -r', 'cat /etc/alpine-release',
+             'echo WINDAOT-GUEST-START', 'uname -m', 'uname -r', 'if [ -r /etc/alpine-release ]; then cat /etc/alpine-release; fi',
              'capture() {', '  tag="$1"; shift',
              '  "$@" > /tmp/wind-stdout 2> /tmp/wind-stderr',
              '  rc=$?', '  echo "WIND $tag $rc"',
@@ -122,8 +122,8 @@ def init_script(cases, repeat, stack_probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86"), required=True)
-    ap.add_argument("--sysroot", type=Path, required=True, help="Verified Alpine guest root")
+    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le"), required=True)
+    ap.add_argument("--sysroot", type=Path, required=True, help="Verified guest root; Alpine or a minimal static-shell root with exact target musl DSOs")
     ap.add_argument("--kernel", type=Path, required=True)
     ap.add_argument("--qemu", type=Path, required=True)
     ap.add_argument("--qemu-data", type=Path, required=True)
@@ -141,8 +141,17 @@ def main():
             setattr(args, key, value.resolve(strict=key != "out"))
     args.case_dir = [p.resolve(strict=True) for p in args.case_dir]
     require(len({p.name for p in args.case_dir}) == len(args.case_dir), "Duplicate case")
-    inventory = (args.sysroot / "lib/apk/db/installed").read_text()
-    require(not re.search(r"(?m)^P:(?:gcompat|libc6-compat)$", inventory), "glibc compatibility package installed")
+    if args.target.startswith("mips32"):
+        # Minimal guest uses a pinned, static Debian BusyBox strictly for
+        # orchestration. Managed processes use only the verified target
+        # musl loader/closure; no dynamic host shell libc is installed.
+        shell = subprocess.check_output([args.readelf, "-W", "-l", "-d", args.sysroot / "bin/busybox"], text=True)
+        require("Requesting program interpreter" not in shell and "(NEEDED)" not in shell,
+                "Minimal guest requires a static control shell")
+        require(not (args.sysroot / "lib/libc.so.6").exists(), "glibc in minimal target root")
+    else:
+        inventory = (args.sysroot / "lib/apk/db/installed").read_text()
+        require(not re.search(r"(?m)^P:(?:gcompat|libc6-compat)$", inventory), "glibc compatibility package installed")
     args.out.mkdir(parents=True, exist_ok=False)
     cases = []
     entries = {}
@@ -167,11 +176,15 @@ def main():
     initrd = args.out / "guest.cpio.gz"
     write_initramfs(args.sysroot, initrd, entries)
     command = [args.qemu, "-L", args.qemu_data, "-accel", "tcg,thread=multi",
-               "-m", "512M", "-smp", "2", "-display", "none", "-serial", "stdio",
+               "-m", "256M" if args.target.startswith("mips32") else "512M",
+               "-smp", "1" if args.target.startswith("mips32") else "2",
+               "-display", "none", "-serial", "stdio",
                "-monitor", "none", "-nic", "none", "-no-reboot",
                "-kernel", args.kernel, "-initrd", initrd]
     if args.target in ("arm32", "armv5", "armv6"):
         command += ["-M", "virt", "-cpu", "cortex-a15", "-append", "console=ttyAMA0 rdinit=/init panic=1 loglevel=4"]
+    elif args.target.startswith("mips32"):
+        command += ["-M", "malta", "-cpu", "24Kf", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
     else:
         command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
     if args.bios:
@@ -184,6 +197,8 @@ def main():
             f"Guest did not complete, inspect {args.out / 'serial.log'}")
     if args.target in ("arm32", "armv5", "armv6"):
         require(b"WINDAOT-GUEST-START\narmv7l\n" in serial, "Unexpected ARM guest kernel architecture")
+    if args.target.startswith("mips32"):
+        require(b"WINDAOT-GUEST-START\nmips\n" in serial, "Unexpected MIPS guest kernel architecture")
     captures = {}
     for tag, rc, out, err in re.findall(rb"(?m)^WIND ([A-Za-z0-9-]+) (\d+)\nOUT=([A-Za-z0-9+/=]*)\nERR=([A-Za-z0-9+/=]*)$", serial):
         name = tag.decode()

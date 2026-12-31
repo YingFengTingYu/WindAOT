@@ -1,0 +1,15 @@
+[    0.000000] Linux version 6.1.0-50-4kc-malta (debian-kernel@lists.debian.org) (gcc-12 (Debian 12.2.0-14+deb12u1) 12.2.0, GNU ld (GNU Binutils for Debian) 2.40) #1 SMP Debian 6.1.176-1 (2026-07-02)
+[    0.000000] earlycon: uart8250 at I/O port 0x3f8 (options '38400n8')
+[    0.000000] printk: bootconsole [uart8250] enabled
+[    0.000000] CPU0 revision is: 00019300 (MIPS 24Kc)
+[    0.000000] FPU revision is: 00739300
+[    0.000000] MIPS: machine is mti,malta
+[    0.000000] Software DMA cache coherency enabled
+[    4.383843] Problem parsing in-kernel X.509 certificate list
+mips
+6.1.0-50-4kc-malta
+main stack available, pointer=4
+STACK_EXIT=0
+word operations, two workers, count=20000, pointer=4
+ATOMIC_EXIT=0
+[    9.403839] reboot: Power down
