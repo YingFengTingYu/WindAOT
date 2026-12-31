@@ -1,5 +1,7 @@
 # Windows x64 smoke controls
 
+The [Windows compatibility round](round.md) records 14 original managed builds, 13 native executions and four full passes at `01d61023`. See [round.json](round.json) for stage exits, input and image hashes, GC repeats and the remaining DynamicGenerics failures.
+
 [windows.py](../windows.py) runs the thirteen projects from the [Linux pilot](../COVERAGE.md) plus the original Win32Resources executable. It reads only the listed files from the same SHA-256 pinned dotnet/runtime archive. It checks the input files again after execution. The C# and native files, assertions, project conditions and return codes are unchanged. The Windows companion build supplies the upstream CMake host settings for Win32, including TARGET_WINDOWS and ole32.
 
 ## Reproduce

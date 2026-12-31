@@ -1,0 +1,512 @@
+{
+  "wind_commit": "01d61023d8b366a4847d418a0c55188349f781fb",
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "target": "win-x64",
+  "environment": {
+    "sdk": "11.0.101",
+    "coreclr": "11.0.1",
+    "msvc": "19.52.37032.0",
+    "cmake": "4.3.1-msvc1",
+    "ninja": "1.13.2",
+    "python": "3.15.2",
+    "jobs": 3,
+    "configuration": "Release"
+  },
+  "expected_exit": 100,
+  "runner_sha256": "56c84a2b251d923426cfa7f0389cc1d04176efd80d747a3639768932853fe9c3",
+  "tool_sha256": {
+    "windaot.exe": "c51e36dc39d9f7ccbde563f000020a97c0ccced34bd6011c16ea3500f6ee7e19",
+    "windaot.dll": "ab75fcc0248c9e382c0d1234de8411ca663d6cef44fce091c1d1f4d9340eb2c5",
+    "Dn2Cpp.Transpiler.dll": "0abb31523ba80782cbf89808894d876582a160498938a11fb8e1c985308ebe96",
+    "Dn2Cpp.Runtime.dll": "044fa8b38af78adad8d71c23d89b18095e8f871143c94ef2626a66816ff649fc",
+    "WindAOT.IL.dll": "f8894263fff8a5e11e0aced655c4fbdd2d0b019195a4dd3b19367f90909c9ce3",
+    "ILDiet.Core.dll": "afd0fc5cc88fab61a5c76357c87b275cbf617429d4ee367fc32829ed401b8404",
+    "Mono.Cecil.dll": "831dca77470d85cb6ffbea3072daa7a3df5b7c9fcfd9c3f43674a9be99d4bfcf"
+  },
+  "baseline": {
+    "file": "baseline.json",
+    "git_blob_sha256": "e656021f6d37ef42561fdad9f8a843c60d2fb351df6c0204d2aebe37f31a11f8",
+    "wind_commit": "b10090b8e87ea36dcb62cb80d569af77a7901289",
+    "sdk_nativeaot": "11.0.1",
+    "sdk_controls": "Rechecked prior image hashes and saved exit codes. No new SDK publish."
+  },
+  "runtime_pack": {
+    "rid": "win-x64",
+    "version": "11.0.1-windaot.coreclr.win-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "A4058027D1FEA531077D7FB1F63BBC5F0E8DE1918226697297DB3F4BD4F676E4",
+    "contract": "windaot-v1",
+    "managedSha256": "b56b98d0ad754af5ea8a4899b4439df33ba947d7448dcd7fc2e17deb6a40e3a4",
+    "coreLibSha256": "A2C49B54B6F3D0E2FA924A45FB0541630F7C0320074D928D324A2B319EA4C03B"
+  },
+  "target_profile": {
+    "abi": "win64",
+    "dataModel": "LLP64",
+    "libc": "windows-crt",
+    "architectureCode": 1,
+    "cLongBits": 32,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "win-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "windows",
+    "minOS": null,
+    "experimental": false
+  },
+  "suite_exit": 1,
+  "totals": {
+    "projects": 14,
+    "managed_builds": 14,
+    "exports": 13,
+    "native_builds": 13,
+    "native_runs": 13,
+    "native_exit_100": 4,
+    "coreclr_exit_100": 3,
+    "classifications": {
+      "windaot-export-failed": 1,
+      "pass": 4,
+      "native-execution-failed": 7,
+      "native-server-gc-prerequisite-unavailable": 1,
+      "native-policy-contrast": 1
+    }
+  },
+  "projects": [
+    {
+      "project": "PInvoke/PInvoke",
+      "managed_sha256": "35de8b3a0b275ba60e76028222ec7a1d3215f2ad2d39eeb36b96cfb39e53a31c",
+      "method_definitions": 164,
+      "method_bodies": 52,
+      "method_bodies_sha256": "180647bd08dc2196f604a8157e062a46abcc8dbafe8231b7a8236766dc6f8f4c",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "companion-configure": 0,
+        "companion-build": 0,
+        "coreclr": 3221226356,
+        "export": 2
+      },
+      "classification": "windaot-export-failed",
+      "companion_sha256": {
+        "PInvokeNative.dll": "889dbe419ade53e12ffc6874349bdca577f6dcad6d6d83314bdb514fca505c0e"
+      }
+    },
+    {
+      "project": "FrameworkStrings/Baseline",
+      "managed_sha256": "6d210a2a99bac5ece3a11235a2b1004a4f5959e4217146ede8db30be041b8285",
+      "method_definitions": 2,
+      "method_bodies": 2,
+      "method_bodies_sha256": "c54f791c597f0f6b5aa3f0799b20c0be2704f290ddf288bb179a80aa6b6f07b9",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 100,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 100
+      },
+      "classification": "pass",
+      "native_bytes": 2661888,
+      "native_sha256": "952cfc172e87cf216f126a56e1d817d521fbbb545f7d90221ceee8fe32606ad9",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false,
+      "gc_repeat_exits": {
+        "stop-the-world": 100,
+        "incremental": 100
+      }
+    },
+    {
+      "project": "FrameworkStrings/UseSystemResourceKeys",
+      "managed_sha256": "2508949187259f90f7a99f8d3abf9497532dda9b67e012474d8ae468e4ee41aa",
+      "method_definitions": 2,
+      "method_bodies": 2,
+      "method_bodies_sha256": "a8cb214bbe9780282661d25f00d6b9f255da9ec83ef8af82ee4c65580d53d1a0",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 3762504530,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 100
+      },
+      "classification": "pass",
+      "native_bytes": 1875968,
+      "native_sha256": "bf6eecbbbb47a43eaad123494301d6a331bddc4416a5368adbfa24062f2ab146",
+      "stack_trace_support": true,
+      "use_system_resource_keys": true,
+      "gc_repeat_exits": {
+        "stop-the-world": 100,
+        "incremental": 100
+      }
+    },
+    {
+      "project": "StackTraceMetadata/StackTraceMetadata_Stripped",
+      "managed_sha256": "45810a136a233461f4bf2ebf7807fff4d4fc0b15be7344f289d9daaf5ab5e33f",
+      "method_definitions": 101,
+      "method_bodies": 89,
+      "method_bodies_sha256": "2083e164702abbad5490c10f8a695e74c59040010698ac840fc7c2d1f382c5aa",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 1,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 100
+      },
+      "classification": "pass",
+      "native_bytes": 2430976,
+      "native_sha256": "d3a71a0b1d7658d2f86b55b1d92e7f45e8daebdded2218cb2427fc71984366b0",
+      "stack_trace_support": false,
+      "use_system_resource_keys": false,
+      "gc_repeat_exits": {
+        "stop-the-world": 100,
+        "incremental": 100
+      }
+    },
+    {
+      "project": "StackTraceMetadata/StackTraceMetadata",
+      "managed_sha256": "f55b1ab13a4f330e1340457794ed37d3199a06d92f43d1c400ddc119c6734441",
+      "method_definitions": 102,
+      "method_bodies": 90,
+      "method_bodies_sha256": "5f0fa89012997be2e560d54018c619fdf1c504903a7636032dd0c2a239d150d2",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 3762504530,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 100
+      },
+      "classification": "pass",
+      "native_bytes": 3085824,
+      "native_sha256": "1fdccd5a7737d500375aaafda416cfccea57ea272674ba95255e66952946f4b1",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false,
+      "gc_repeat_exits": {
+        "stop-the-world": 100,
+        "incremental": 100
+      }
+    },
+    {
+      "project": "DynamicGenerics/DynamicGenerics",
+      "managed_sha256": "dd5662b41fff5ab35b109a342e4ddfd9d410e68b98329d16f0ddcb9b24354731",
+      "method_definitions": 1347,
+      "method_bodies": 1317,
+      "method_bodies_sha256": "fd8d06a541b09a2a0b4a03593159366e057aa97a189ec276c5d81e26adb4c849",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots",
+        "--rdxml",
+        "DynamicGenerics/rd.xml"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 60,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 17
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 7096320,
+      "native_sha256": "80f30c1c9fd5537b2948c09b1ced4406a7f832b8687a90f287d0311ccfee54ad",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false,
+      "runtime_directives": [
+        {
+          "name": "rd.xml",
+          "sha256": "c82d8128a6d3045260f99d0c8dce5eb7ff731ebea13121d048371fbb734bd402",
+          "assemblies": 2,
+          "types": 126,
+          "methods": 47
+        }
+      ],
+      "gc_repeat_exits": {
+        "stop-the-world": 17,
+        "incremental": 17
+      },
+      "subtests": {
+        "ran": 77,
+        "passed": 60,
+        "failures": {
+          "MakeGenMethod.Test.TestGenMethodOnGenType": "System.PlatformNotSupportedException",
+          "MakeGenMethod.Test.TestReverseLookups": "System.PlatformNotSupportedException",
+          "ArrayTests.ArrayTests.TestArrays": "System.MissingMethodException",
+          "MethodConstraintsTests.TestSpecialConstraints": "System.PlatformNotSupportedException",
+          "MethodConstraintsTests.TestTypeConstraints": "System.PlatformNotSupportedException",
+          "MethodConstraintsTests.TestMDTypeConstraints": "System.PlatformNotSupportedException",
+          "Dictionaries.DictionariesTest.NullableTesting": "System.PlatformNotSupportedException",
+          "TypeDictTestTypes.DictionariesTest.TestGenericTypeDictionary": "System.PlatformNotSupportedException",
+          "MethodDictionaryTest.DictionariesTest.TestMethodDictionaries": "System.PlatformNotSupportedException",
+          "BaseTypeDict.Test.TestBaseTypeDictionaries": "System.PlatformNotSupportedException",
+          "CtorDict.DictionaryTesting.TestAllocationDictionaryEntryTypes": "System.PlatformNotSupportedException",
+          "TemplateDependencyFromGenArgs.TestRunner.TemplateDependencyFromGenArgsTest": "System.Reflection.TargetInvocationException -> System.NullReferenceException",
+          "FieldReflectionTests.TestInstanceFieldsOnDerivedType": "System.NullReferenceException",
+          "FieldReflectionTests.TestInstanceFields": "System.PlatformNotSupportedException",
+          "FieldReflectionTests.TestStaticFields": "System.PlatformNotSupportedException",
+          "ThreadLocalStatics.TLSTesting.ThreadLocalStatics_Test": "System.PlatformNotSupportedException",
+          "GitHub118072.RunTest": "System.PlatformNotSupportedException"
+        }
+      }
+    },
+    {
+      "project": "AttributeTrimming/AttributeTrimming",
+      "managed_sha256": "203a6fd28d8815704ac05a9a30e33336993e844e1ad7c72887a38bf28785375c",
+      "method_definitions": 5,
+      "method_bodies": 5,
+      "method_bodies_sha256": "abb6543d4997bceb6a13bd1e3776c803dee44957c50c63e8f36b877b1fe721ed",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 3762504530,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 1088000,
+      "native_sha256": "f4a722d6e21ea360e8722de57b24ae2431787379ac175ad1b8d0e470782ed330",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "Reflection/Reflection",
+      "managed_sha256": "88bed4f7569d0e24116afd52b10068ac0652249b13eb1ead47f0876672d03f3d",
+      "method_definitions": 523,
+      "method_bodies": 476,
+      "method_bodies_sha256": "305852bade84fa21bd2f6ba7137d77f86fe75b3b51f22a46c0393faed0c250ca",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 3762504530,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 6842880,
+      "native_sha256": "a72992ad74417518da39e94bfeb08f1fe2fb75cb45b26a1498bddbd8fe7f9af7",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "Reflection/Reflection_FromUsage",
+      "managed_sha256": "07eb5538d081621a9d1e4adeced3becac7c2e54fbbb7b677f9464a66b2e943ef",
+      "method_definitions": 503,
+      "method_bodies": 456,
+      "method_bodies_sha256": "a983da3e6ee166f1b05cab7941f5d295b2781ee21e1757ea2287b6cb94b3b290",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "usage"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 3762504530,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 6960128,
+      "native_sha256": "d25d90b51dabd4797a359124798b635cc5e61f2b788d754402b58e60897c66e2",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "Win32Resources/Win32Resources",
+      "managed_sha256": "fbe02da341c8bf16c216fd1acb97e9b99cb80ff4a9c4b112ddb5758b8800c3c9",
+      "method_definitions": 8,
+      "method_bodies": 4,
+      "method_bodies_sha256": "831ebcbbc158236b94cf6a93c0851a93099dc56bbdbd0737d16237c707b6bec6",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 100,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 1089536,
+      "native_sha256": "575520a80bf4592a72265a26d72d3d1feb8a764dc215f20d5e5cd7a0b2f72abb",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "Preinitialization/Preinitialization",
+      "managed_sha256": "6460d99470fa8d171016625dd1a99f460254d8b21c4a9ea8f857dfa23f698c3b",
+      "method_definitions": 381,
+      "method_bodies": 380,
+      "method_bodies_sha256": "6ace23c7120bbd4699746775dd5a117c2b62a394509d38d4bef91166d0257ca5",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "usage"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 3762504530,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 3175936,
+      "native_sha256": "da79373cb4bc99b1c0ad4225d7a7986f613d41e65a0747fd5e6873fae2884f27",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "Exceptions/Exceptions",
+      "managed_sha256": "16ae1ab47393d0b9dfce30127f00a253d8c447b440159631181e1c5cc9b1f23b",
+      "method_definitions": 16,
+      "method_bodies": 16,
+      "method_bodies_sha256": "f975b943dc66cdea969de9228189857f5449dbd0c07d7637cc7e95c6a69d2787",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 100,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 42
+      },
+      "classification": "native-server-gc-prerequisite-unavailable",
+      "native_bytes": 3326464,
+      "native_sha256": "4bde8f80a046dbb3828547badcdb15a9e2e39994f96928b9a29eafb77ada3f9f",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "HardwareIntrinsics/X64Baseline",
+      "managed_sha256": "4f3ed64561e14c5383808e889b6c3fe556112a8d092da1ac5bd4c2b95d87b982",
+      "method_definitions": 122,
+      "method_bodies": 122,
+      "method_bodies_sha256": "c22a392787e00141f502b73e92dd06a6f5bea2dcb967cda4b0db156f4f93458a",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 1,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 1
+      },
+      "classification": "native-policy-contrast",
+      "native_bytes": 2741760,
+      "native_sha256": "6700c6ab10eba4ddb25cde155380c948f8e3473fecbc1eb9d07866d0a800ab09",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    },
+    {
+      "project": "UnitTests/UnitTests",
+      "managed_sha256": "6cac66952515992989f15c206c823faf424f4cf64d8221ee3c49a149b746c9ab",
+      "method_definitions": 1642,
+      "method_bodies": 1529,
+      "method_bodies_sha256": "a146a03b1a6e62f5b12928a402368e9207b52de7c5aa013d54d73d079b0a14c4",
+      "converter_options": [
+        "--reflection-discovery",
+        "retained",
+        "--reflection-members",
+        "roots"
+      ],
+      "steps": {
+        "restore": 0,
+        "build": 0,
+        "coreclr": 1,
+        "export": 0,
+        "configure": 0,
+        "compile": 0,
+        "native": 3221226505
+      },
+      "classification": "native-execution-failed",
+      "native_bytes": 5078528,
+      "native_sha256": "ec37b9e7d85477e456dd53bbd9e5cbbed44309428475119a13c808bac74ba99c",
+      "stack_trace_support": true,
+      "use_system_resource_keys": false
+    }
+  ]
+}
