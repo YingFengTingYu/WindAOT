@@ -30,6 +30,7 @@ def main():
     host['NUGET_PACKAGES']=str(out/'nuget');wind=dict(host,DOTNET_CLI_HOME=str(out/'empty-home'),NUGET_PACKAGES=str(out/'empty-packages'))
     r={'upstream_commit':COMMIT,'archive_sha256':ARCHIVE_SHA256,'project':x.project,'source_sha256':provenance,'tool_sha256':sha(tool),'target':'linux-x64','expected_exit':EXPECTED_EXIT,'steps':{},'official_nativeaot_linux_control':'not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle','build_only_policy':{'precompiled_headers':False,'reason':'conserve disk; code and assertion configuration unchanged'}}
     if tool.with_suffix('.dll').is_file():r['compiler_assembly_sha256']=sha(tool.with_suffix('.dll'))
+    r['implementation_version']=subprocess.check_output([str(tool),'--version'],env=host,text=True).strip()
     def step(n,cmd,timeout=1800,env=host):
         start=time.monotonic();print(n,' '.join(map(str,cmd)),flush=True)
         with(root_log:=out/(n+'.log')).open('wb') as stdout,(out/(n+'.err')).open('wb') as stderr:
