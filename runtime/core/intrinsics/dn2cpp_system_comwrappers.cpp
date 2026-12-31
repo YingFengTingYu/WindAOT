@@ -18,6 +18,18 @@ namespace
 using Contract = Dn2CppCcwContract;
 Dn2CppAtomicConstPtr<Contract> callbacks{nullptr};
 
+// The winning GetReferenceTrackerManager transfers one COM reference to
+// this runtime for the lifetime of the image. CoreLib installs its own
+// IReferenceTrackerHost, and releases every losing reference itself.
+std::atomic<intptr_t> trackerManager{0};
+std::atomic<intptr_t> trackerCacheHandle{0};
+
+void require_tracker()
+{
+    if (!dn2cpp_ccw_tracker_vtable())
+        dn2cpp_throw_platform_not_supported("COM reference tracker support is unavailable");
+}
+
 #ifdef GC_WIND_COOPERATIVE
 using CcwCallback = Dn2CppGcCallbackScope;
 #else
@@ -241,6 +253,64 @@ intptr_t dn2cpp_ccw_tracker_vtable()
 intptr_t dn2cpp_ccw_tagged_version()
 {
     return reinterpret_cast<intptr_t>(&is_current);
+}
+
+int32_t dn2cpp_tracker_has_manager()
+{
+    require_tracker();
+    return trackerManager.load(std::memory_order_acquire) != 0;
+}
+
+int32_t dn2cpp_tracker_try_register_manager(intptr_t manager)
+{
+    require_tracker();
+    if (!manager) dn2cpp_throw_invalid_operation();
+    // SetReferenceTrackerHost can synchronously call a managed host method
+    // on a native thread, before the first ordinary CCW has been exported.
+    dn2cpp_enable_native_delegate_callback_gc_registration();
+    intptr_t empty = 0;
+    return trackerManager.compare_exchange_strong(empty, manager);
+}
+
+int32_t dn2cpp_tracker_global_pegging()
+{
+    // CoreCLR only switches global pegging off between the start and end
+    // of a coordinated external graph walk. Boehm does not provide that
+    // protocol. The root above retires when both counts reach zero,
+    // but a cycle spanning XAML and managed objects can remain alive.
+    if (dn2cpp_ccw_tracker_vtable()) return 1;
+    dn2cpp_throw_platform_not_supported("COM reference tracker support is unavailable");
+}
+
+void dn2cpp_tracker_register_cache(Dn2CppObject* cache)
+{
+    if (!dn2cpp_tracker_has_manager() || !cache) dn2cpp_throw_invalid_operation();
+    // Store the GCHandleSet itself, never the incoming stack address or a
+    // snapshot of its entries. The entries stay weak. CoreLib's host uses
+    // this same set and its modification lock to detach the RCWs matching
+    // the current COM context on NotifyEndOfReferenceTrackingOnThread.
+    intptr_t handle = dn2cpp_gchandle_internal_alloc(cache, 2);
+    intptr_t previous = 0;
+    if (!trackerCacheHandle.compare_exchange_strong(previous, handle))
+    {
+        dn2cpp_gchandle_internal_free(handle);
+        if (dn2cpp_gchandle_internal_get(previous) != cache)
+            dn2cpp_throw_invalid_operation();
+    }
+}
+
+void dn2cpp_tracker_before_release(intptr_t tracker) noexcept
+{
+    // CoreCLR does this after scanning roots. Boehm cannot safely call COM
+    // under its collector lock. Notify later on the managed finalizer thread
+    // while the wrapper still holds its native references. The HRESULT is
+    // advisory at teardown and must not prevent ReleaseFromTrackerSource.
+    using Disconnect = int32_t (DN2CPP_CCW_CALL *)(intptr_t);
+    const intptr_t* vtable;
+    std::memcpy(&vtable, reinterpret_cast<void*>(tracker), sizeof(vtable));
+    Disconnect disconnect;
+    std::memcpy(&disconnect, vtable + 4, sizeof(disconnect));
+    (void)disconnect(tracker);
 }
 
 void* dn2cpp_ccw_untracked_ref()

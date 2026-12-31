@@ -17,7 +17,10 @@ internal sealed partial class Compilation
 
     internal CcwBinding? Ccw { get; private set; }
 
-    internal static bool IsCcwOwner(ClassInfo cls, string? nested = null)
+    internal static bool IsCcwOwner(ClassInfo cls, string? nested = null) =>
+        IsComOwner(cls, "ComWrappers", nested);
+
+    internal static bool IsComOwner(ClassInfo cls, string ownerName, string? nested = null)
     {
         if (cls.Module.AssemblyName != "System.Private.CoreLib" || cls.Handle.IsNil) return false;
         var reader = cls.Module.Reader;
@@ -28,7 +31,7 @@ internal sealed partial class Compilation
             if (!reader.StringComparer.Equals(owner.Name, nested) || owner.GetDeclaringType().IsNil) return false;
             owner = reader.GetTypeDefinition(owner.GetDeclaringType());
         }
-        return owner.GetDeclaringType().IsNil && reader.StringComparer.Equals(owner.Name, "ComWrappers")
+        return owner.GetDeclaringType().IsNil && reader.StringComparer.Equals(owner.Name, ownerName)
             && reader.StringComparer.Equals(owner.Namespace, "System.Runtime.InteropServices");
     }
 
@@ -111,8 +114,22 @@ internal sealed partial class Compilation
 
 internal sealed partial class MethodCompiler
 {
+    private bool IsTrackerRelease => Method.Name == "Release" && !Method.IsStatic
+        && Method.Signature.ReturnType.IsVoid && Method.Signature.ParameterTypes.Length == 0
+        && Compilation.IsCcwOwner(Method.DeclaringClass, "ReferenceTrackerNativeObjectWrapper");
+
     private void EmitCcwGuard(StringBuilder sb)
     {
+        if (IsTrackerRelease)
+        {
+            // The weak handle is allocated only after ConnectFromTrackerSource
+            // succeeds. Capture that fact before CoreLib clears it in Release.
+            var weak = Method.DeclaringClass.Fields.FirstOrDefault(f => !f.IsStatic
+                && f.Name == "_nativeObjectWrapperWeakHandle" && IsGCHandleValue(f.Type))
+                ?? throw new NotSupportedException("Unexpected .NET 11 reference tracker weak handle");
+            sb.AppendLine($"    const bool __trackerConnected = dn2cpp_gchandle_is_allocated(a0->{weak.CppAccess});");
+            return;
+        }
         if (!Compilation.CcwExport(Method)) return;
         var binding = _c.Ccw ?? throw new NotSupportedException("Missing COM callable wrapper contract");
         // CoreLib bakes pointer strides and dispatch-block masks into this IL.
@@ -123,6 +140,27 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitCcwAcquire(MethodInfo callee)
     {
+        if (callee.Name == "DisconnectTracker" && IsTrackerRelease && callee.DeclaringClass == Method.DeclaringClass
+            && !callee.IsStatic && callee.Signature.ReturnType.IsVoid && callee.Signature.ParameterTypes.Length == 0)
+        {
+            var wrapper = Method.DeclaringClass;
+            var tracker = wrapper.Fields.FirstOrDefault(f => !f.IsStatic && f.Name == "_trackerObject"
+                && f.Type.Primitive == PrimitiveTypeCode.IntPtr);
+            var disconnected = wrapper.Fields.FirstOrDefault(f => !f.IsStatic && f.Name == "_trackerObjectDisconnected"
+                && f.Type.Primitive == PrimitiveTypeCode.Int32);
+            var proxy = wrapper.BaseClass?.Fields.FirstOrDefault(f => !f.IsStatic && f.Name == "_proxyHandle"
+                && IsGCHandleValue(f.Type));
+            if (tracker is null || disconnected is null || proxy is null)
+                throw new NotSupportedException("Unexpected .NET 11 reference tracker release layout");
+            // Release has removed this wrapper under GCHandleSet's lock, so
+            // the host can no longer race us in its per-context disconnect.
+            // A registration race loser still has a live proxy. Thread-end
+            // cleanup has already set the disconnected bit. Skip both.
+            Emit($"if (__trackerConnected && !a0->{disconnected.CppAccess} && a0->{tracker.CppAccess}");
+            Emit($"    && dn2cpp_gchandle_is_allocated(a0->{proxy.CppAccess}) && !dn2cpp_gchandle_target(a0->{proxy.CppAccess}))");
+            Emit($"    dn2cpp_tracker_before_release(a0->{tracker.CppAccess});");
+            return false; // Retain the original idempotent source/COM releases.
+        }
         if (callee.Name != "AddRef" || !Compilation.CcwExport(Method)
             || _c.Ccw is not { } b || callee.DeclaringClass != b.Holder || callee.IsStatic
             || callee.Signature.ParameterTypes.Length != 0 || callee.Signature.ReturnType.Primitive != PrimitiveTypeCode.UInt32)
@@ -160,7 +198,8 @@ internal sealed partial class MethodCompiler
 
     private bool TryEmitCcwImport(MethodInfo callee, PInvokeInfo pinv)
     {
-        if (pinv.ModuleName != "QCall" || !pinv.RawEntryPoint.StartsWith("ComWrappers_", StringComparison.Ordinal)
+        if (pinv.ModuleName != "QCall" || !(pinv.RawEntryPoint.StartsWith("ComWrappers_", StringComparison.Ordinal)
+                || pinv.RawEntryPoint.StartsWith("TrackerObjectManager_", StringComparison.Ordinal))
             || !callee.IsStatic || callee.Handle.IsNil || callee.Module.AssemblyName != "System.Private.CoreLib"
             || pinv.ImportAttributes != (MethodImportAttributes.ExactSpelling | MethodImportAttributes.CallingConventionWinApi))
             return false;
@@ -173,11 +212,40 @@ internal sealed partial class MethodCompiler
             || !reader.StringComparer.Equals(import.Name, pinv.RawEntryPoint)) return false;
         bool outer = Compilation.IsCcwOwner(callee.DeclaringClass);
         bool holder = Compilation.IsCcwOwner(callee.DeclaringClass, "ManagedObjectWrapperHolder");
-        if (!outer && !holder) return false;
+        bool tracker = Compilation.IsComOwner(callee.DeclaringClass, "TrackerObjectManager");
+        if (!outer && !holder && !tracker) return false;
         ReadOnlySpan<byte> signature = reader.GetBlobBytes(def.Signature);
         const string prefix = "<GetIUnknownImplInternal>g____PInvoke|";
         switch (pinv.RawEntryPoint)
         {
+            // The LibraryImport generator lowers the three CLR_BOOL returns
+            // to U1. Keep the managed conversion and manager ownership logic.
+            case "TrackerObjectManager_HasReferenceTrackerManager" when tracker
+                && callee.Name.StartsWith("<HasReferenceTrackerManagerInternal>g____PInvoke|", StringComparison.Ordinal)
+                && signature.SequenceEqual<byte>([0, 0, 5]):
+                Push(StackKind.I4, "int32_t", "dn2cpp_tracker_has_manager()");
+                break;
+            case "TrackerObjectManager_TryRegisterReferenceTrackerManager" when tracker
+                && callee.Name.StartsWith("<TryRegisterReferenceTrackerManager>g____PInvoke|", StringComparison.Ordinal)
+                && signature.SequenceEqual<byte>([0, 1, 5, 0x18]):
+                Push(StackKind.I4, "int32_t", $"dn2cpp_tracker_try_register_manager({Cast(Pop(), "intptr_t")})");
+                break;
+            case "TrackerObjectManager_IsGlobalPeggingEnabled" when tracker
+                && callee.Name.StartsWith("<IsGlobalPeggingEnabledInternal>g____PInvoke|", StringComparison.Ordinal)
+                && signature.SequenceEqual<byte>([0, 0, 5]):
+                Push(StackKind.I4, "int32_t", "dn2cpp_tracker_global_pegging()");
+                break;
+            case "TrackerObjectManager_RegisterNativeObjectWrapperCache" when tracker
+                && callee.Name == "RegisterNativeObjectWrapperCache" && callee.Signature.ReturnType.IsVoid
+                && callee.Signature.ParameterTypes is [{ Class: { FullName: "System.Runtime.CompilerServices.ObjectHandleOnStack" } cacheHandle }]
+                && cacheHandle.Module == callee.Module && _c.EnsureShape(cacheHandle).Fields.Where(f => !f.IsStatic).ToArray()
+                    is [{ Name: "_ptr", Type.Kind: TypeKind.Pointer } cachePointer]:
+            {
+                string cache = NewTemp("Dn2CppObject*");
+                Emit($"std::memcpy(&{cache}, ({Pop().Expr}).{cachePointer.CppAccess}, sizeof({cache}));");
+                Emit($"dn2cpp_tracker_register_cache({cache});");
+                break;
+            }
             case "ComWrappers_GetIUnknownImpl" when outer && callee.Name.StartsWith(prefix, StringComparison.Ordinal)
                 && signature.SequenceEqual<byte>([0, 3, 1, 0x0f, 0x18, 0x0f, 0x18, 0x0f, 0x18]):
             {

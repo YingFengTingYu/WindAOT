@@ -10579,6 +10579,11 @@ struct Dn2CppCcwContract
 
 void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release);
 intptr_t dn2cpp_ccw_tracker_vtable(); // null on targets without IReferenceTrackerTarget
+int32_t dn2cpp_tracker_has_manager();
+int32_t dn2cpp_tracker_try_register_manager(intptr_t manager);
+int32_t dn2cpp_tracker_global_pegging();
+void dn2cpp_tracker_register_cache(Dn2CppObject* cache);
+void dn2cpp_tracker_before_release(intptr_t tracker) noexcept;
 intptr_t dn2cpp_ccw_tagged_version();
 void* dn2cpp_ccw_untracked_ref();
 void dn2cpp_ccw_register(const Dn2CppCcwContract* contract);

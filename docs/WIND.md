@@ -431,6 +431,8 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 UWP 的 `TrackerSupport` 使用 CoreLib 的 `IReferenceTrackerTarget` 接口和独立的跟踪引用计数。`ComTrackerCalls` 验证七个虚表槽、对象身份、Peg 和 Unpeg 以及最后一个引用释放后的回收。运行库保守地保留还有跟踪引用的托管对象，尚不回收 XAML 与托管堆之间的引用环。其他目标请求 `TrackerSupport` 仍会抛出 `PlatformNotSupportedException`。
 
+反向包装由 [CoreLib ComWrappers](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/Runtime/InteropServices/ComWrappers.cs) 注册和释放。UWP 接管跟踪管理器的四个运行时调用，保留 CoreLib 的弱代理集合和按 COM 上下文清理的逻辑。`ComTrackerRcw` 使用 Windows SDK 接口并发导入同一个原生实例，在 CoreWindow 的 STA 和工作线程 MTA 上分别发出清理通知。由于 Boehm 持有收集锁时不能安全调用 COM，弱代理消失后的断开通知在终结阶段执行，晚于 CoreCLR 的根扫描。
+
 ### 动态接口与外部 COM 对象
 
 源生成的 COM 接口可通过 `ComInterfaceMarshaller<T>` 访问外部 `IUnknown`。普通接口映射不匹配时，运行库将实际对象和请求的接口交给 CoreLib 的 [`IDynamicInterfaceCastable`](https://learn.microsoft.com/dotnet/api/system.runtime.interopservices.idynamicinterfacecastable) 辅助方法。实现接口必须带有相应标记，调用时继续使用原始对象。按类型缓存的静态结果不包含实例返回的动态结果。
