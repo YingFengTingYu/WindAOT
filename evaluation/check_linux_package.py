@@ -48,6 +48,7 @@ CONSOLE_STYLES = ("templates/android/app/src/main/res/values/styles.xml",
 RUNTIME_CMAKE = "runtime/CMakeLists.txt"
 APPLE_FILES = (
     "templates/build-apple.md", "templates/AppleSdk.targets", "templates/AppleSdk.cmake",
+    "templates/AppleSdkEmbed.cmake",
     "templates/apple/Apple.cmake", "templates/apple/AppleTarget.cmake", "templates/apple/CheckMachO.cmake",
     "templates/apple/ManagedMain.m", "templates/apple/UIKitConsole.m",
     "templates/apple/PackageIPA.cmake", "templates/apple/StaticLibrary.cmake",
