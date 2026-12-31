@@ -6535,7 +6535,9 @@ internal sealed partial class Compilation
         }
         if (value is TypeDesc type)
         {
-            NoteTypeIdentityClosure(type, keep);
+            // Reading a serialized System.Type needs its identity, even when
+            // the program has no independent runtime use of that type.
+            NoteTypeIdentityClosure(type, keep && ReflectionMembers == ReflectionMemberPolicy.Default);
             // A System.Type attribute argument is itself an observable use
             // of a resolved definition. It need not have a closed instance
             // or a separate ldtoken in a method. Keep its assembly identity

@@ -36,3 +36,44 @@ non-entry method, a type attribute, an unread method attribute and a second
 attribute with an independent constructor call. Use a Release build with
 `--reflection-discovery retained --reflection-members roots` and publish
 the SDK control with `-p:EnableAggressiveTrimming=true -p:IlcTrimMetadata=true`.
+
+## Runtime type handles and abstract slots
+
+[TypeMetadataNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/TypeMetadataNode.cs)
+requires an enclosing type's metadata. A method on a nested type can have
+an invocation mapping while its enclosing type has no MethodTable.
+[RuntimeTypeInfo.TypeHandle](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/TypeInfos/RuntimeTypeInfo.cs)
+then requests a [NotSupportedException naming the type](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.Reflection.Execution/src/Internal/Reflection/Execution/PayForPlayExperience/MissingMetadataExceptionCreator.cs).
+WindAOT records the distinction in the existing activation flags of application
+types. Internal type descriptors remain available for metadata operations.
+
+The [NativeAOT MakeGenericType scanner](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs)
+roots exact instantiations when the arguments can be established locally.
+A static field may have storage without a runtime handle for the closed
+owner. WindAOT can infer a value type returned from a simple helper. The
+trimmed profiles now use this inference for the type's identity alone.
+The usage profile separately retains field accesses and called abstract
+slots. For the latter see
+[`GetDependenciesDueToVirtualMethodReflectability`](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs).
+
+[TypeHandleVisibility](../../TypeHandleVisibility/Program.cs) returned 100
+for both SDK controls and both WindAOT collectors in each profile. Use
+the [MetadataVisibility build and run options](README.md#reproduce) with
+this project. Five checks run in roots mode and six in usage mode. The
+extra check reads the static field. The test also checks the exception type
+and the type name in the diagnostic. This covers application class metadata
+and specific generic cases. It does not establish handle parity for all
+compound types, external assemblies or runtime-created generic instances.
+
+For both original Reflection projects, the converter used the unchanged
+Release assemblies from the control runner with the same pack and
+`--reflection-discovery retained`. The ordinary assembly SHA-256 was
+`88bed4f7569d0e24116afd52b10068ac0652249b13eb1ead47f0876672d03f3d`,
+and the usage build's was
+`07eb5538d081621a9d1e4adeced3becac7c2e54fbbb7b677f9464a66b2e943ef`.
+The exports were compiled with the CMake Release app target, reusing
+unchanged Ninja objects. Each native executable ran with both GC settings.
+Both progressed through TestFieldMetadata, TestContainment and
+TestInterfaceMethod. In the usage profile, before retaining abstract slots,
+the first interface lookup reported a missing method. Both then stopped
+with ArgumentException in TestByRefLikeTypeMethod.

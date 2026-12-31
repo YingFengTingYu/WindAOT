@@ -1051,7 +1051,10 @@ internal sealed partial class CppEmitter
         _emit = ComputeEmitted(final: true);
         _emittedCache = null;
         if (UseStructuralTypeNames)
+        {
             _applicationTypeNames = _c.ApplicationNameSeeds();
+            _applicationTypeHandles = _c.ApplicationTypeHandles();
+        }
         // A delegate invoker names its Invoke signature types by value or pointer; ensure
         // any class type there is at least opaquely emitted even when it is otherwise only
         // referenced through the delegate. LOOK THROUGH A BYREF: a `ref T` / `out T`
@@ -6951,6 +6954,7 @@ internal sealed partial class CppEmitter
     private bool UseStructuralTypeNames => !_hotUpdateBase && _backend is ConsoleBackend;
 
     private HashSet<ClassInfo>? _applicationTypeNames;
+    private HashSet<ClassInfo>? _applicationTypeHandles;
     private readonly Dictionary<ClassInfo, HashSet<ClassInfo>> _signatureNames = new();
 
     private void NoteSignatureName(ClassInfo? owner, ClassInfo type)

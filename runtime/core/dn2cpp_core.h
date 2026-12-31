@@ -554,6 +554,8 @@ struct Dn2CppTypeReflection
 #define DN2CPP_TA_UNRETAINED_CCTOR 0x800000
 // A class layout ends at an unloaded base type.
 #define DN2CPP_TA_UNRESOLVED_BASE 0x1000000
+// A name, signature or enclosing type may be available without a MethodTable.
+#define DN2CPP_TA_METADATA_ONLY 0x2000000
 
 constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
 
@@ -2398,6 +2400,7 @@ Dn2CppType* dn2cpp_type_get_generic_type_definition(Dn2CppType* t);
 Dn2CppArrayRef* dn2cpp_type_get_generic_arguments(Dn2CppType* t);
 Dn2CppArrayRef* dn2cpp_type_get_generic_parameter_constraints(Dn2CppType* t);
 bool dn2cpp_type_metadata_only(const Dn2CppTypeInfo* ti);
+const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type);
 void dn2cpp_type_ensure_metadata_relations(const Dn2CppTypeInfo* ti);
 const Dn2CppTypeInfo* dn2cpp_type_reflection_base(const Dn2CppTypeInfo* ti);
 void dn2cpp_type_ensure_metadata_assignability(const Dn2CppTypeInfo* ti);

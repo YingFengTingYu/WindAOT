@@ -14,6 +14,35 @@ internal sealed partial class Compilation
             && !_strippingLevel.UsesTypeWideRetention()
             ? ReferencedTypes.Where(c => c.Module == AppModule).ToHashSet() : null;
 
+    // Capture the runtime uses before metadata emission adds enclosing types,
+    // signature leaves and generic layouts. Those need a Type identity but
+    // do not by themselves make a RuntimeTypeHandle available. Likewise a
+    // static field can use storage without a MethodTable for its owner.
+    internal HashSet<ClassInfo>? ApplicationTypeHandles()
+    {
+        if (ReflectionMembers == ReflectionMemberPolicy.Default || _strippingLevel.UsesTypeWideRetention())
+            return null;
+        var handles = new HashSet<ClassInfo>();
+        foreach (var cls in Classes)
+            if (cls.Module == AppModule && (IsAllocated(cls)
+                || ReferencedTypes.Contains(cls) && !IsIdentityOnlyReference(cls)))
+                Include(cls);
+        return handles;
+
+        void Include(ClassInfo cls)
+        {
+            if (!handles.Add(cls))
+                return;
+            if (cls.BaseClass is { } parent)
+                Include(parent);
+            foreach (var contract in cls.Interfaces)
+                Include(contract);
+            foreach (var argument in cls.Context.TypeArgs)
+                if (argument.Class is { } type)
+                    Include(type);
+        }
+    }
+
     // Finish after member emission. A signature exposes its types only when
     // its owner is itself observable. Never decide by counting member rows.
     internal void CloseApplicationNames(HashSet<ClassInfo> names,

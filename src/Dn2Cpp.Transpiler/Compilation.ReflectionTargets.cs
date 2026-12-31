@@ -109,6 +109,7 @@ internal sealed partial class Compilation
         private string? _unknown;
         // A field annotation describes the required contract, not what all stores proved.
         public bool UnknownFromAnnotatedField;
+        public bool IndirectValueType;
         /// <summary>The member names and preserve-descriptor kind an unknown-owner lookup
         /// selects by exact name, so a remedy names that member instead of preserving the
         /// whole owner; null when any unknown alternative leaves the member open.</summary>
@@ -2791,8 +2792,21 @@ internal sealed partial class Compilation
                                 null, null, null);
                     }
                     var type = TypeDesc.MakeClass(cls);
-                    NoteTypeIdentityClosure(type);
-                    result.Add(TypeEntity(type));
+                    // An inferred helper result can describe the requested shape,
+                    // but NativeAOT cannot root an exact value-type instantiation
+                    // from this caller's IL. Keep the identity for MakeGenericType.
+                    // An independent token or usage may still root the handle.
+                    if (ReflectionMembers != ReflectionMemberPolicy.Default
+                        && args.Items.All(a => a.Elements?.Any(element => element.IndirectValueType) == true))
+                    {
+                        NoteTypeIdentityClosure(type, keepSeed: false);
+                        result.Unknown ??= "MakeGenericType with a value type returned by a helper";
+                    }
+                    else
+                    {
+                        NoteTypeIdentityClosure(type);
+                        result.Add(TypeEntity(type));
+                    }
                 }
             }
             if (!argsKnown)
@@ -4998,6 +5012,7 @@ internal sealed partial class Compilation
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
                 && ReturnedTypeToken(app.Method, unknown.Token) is { } returned)
             {
+                result.IndirectValueType = value.Count == 0 && !IsReferenceArg(returned);
                 AddType(result, returned, app);
                 return result;
             }
