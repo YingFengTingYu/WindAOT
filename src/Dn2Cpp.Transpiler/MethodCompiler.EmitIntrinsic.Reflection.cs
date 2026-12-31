@@ -357,8 +357,10 @@ internal sealed partial class MethodCompiler
             case ("System.Type", "get_TypeHandle"):
             {
                 var a = Pop();
+                string accessor = Comp.ReflectionMembers == ReflectionMemberPolicy.Default
+                    ? "dn2cpp_type_require" : "dn2cpp_type_handle";
                 Push(StackKind.Ptr, "const Dn2CppTypeInfo*",
-                    $"dn2cpp_type_require({Cast(a, "Dn2CppType*")})", a.TypeToken);
+                    $"{accessor}({Cast(a, "Dn2CppType*")})", a.TypeToken);
                 return true;
             }
             // Mono's Type.GetUnderlyingNativeHandle returns _impl.Value. A

@@ -69,6 +69,21 @@ int32_t dn2cpp_type_is_type_definition(const Dn2CppTypeInfo* ti)
         && !dn2cpp_type_is_constructed_generic(ti) ? 1 : 0;
 }
 
+// The runtime also uses Dn2CppTypeInfo to describe metadata-only identities.
+// Only the public TypeHandle getter requires a usable runtime handle.
+const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type)
+{
+    const auto* ti = dn2cpp_type_require(type);
+    if ((ti->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0)
+    {
+        std::string message("No runtime type handle is available for '");
+        dn2cpp_append_type_tostring(ti, message);
+        message += "'.";
+        dn2cpp_throw_of_msg(&dn2cpp_not_supported_exception_type, message.c_str());
+    }
+    return ti;
+}
+
 int32_t dn2cpp_type_contains_generic_parameters(const Dn2CppTypeInfo* ti)
 {
     if ((ti->flags & (DN2CPP_TF_GENERICDEF | DN2CPP_TF_GENERICPARAM)) != 0)

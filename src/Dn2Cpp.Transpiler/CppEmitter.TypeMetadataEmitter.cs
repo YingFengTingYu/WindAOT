@@ -3608,7 +3608,8 @@ internal sealed partial class CppEmitter
             InvalidCctor = TypeNameSnapshot.InvalidCctor,
             CtorRowsTrimmed = 0x400000, // DN2CPP_TA_CTOR_ROWS_TRIMMED
             UnretainedCctor = 0x800000, // DN2CPP_TA_UNRETAINED_CCTOR
-            UnresolvedBase = 0x1000000; // DN2CPP_TA_UNRESOLVED_BASE
+            UnresolvedBase = 0x1000000, // DN2CPP_TA_UNRESOLVED_BASE
+            MetadataOnly = 0x2000000; // DN2CPP_TA_METADATA_ONLY
 
         // Dn2CppTypeReflection::activation: the constructors without a row, declared
         // initializer visibility, and whether reflection may make an instance of the
@@ -3637,6 +3638,9 @@ internal sealed partial class CppEmitter
         private int ActivationBits(ClassInfo cls)
         {
             int bits = OmittedCtorBits(cls) | DeclaredCctorBits(cls);
+            if (_e._applicationTypeHandles is { } handles && cls.Module == _c.AppModule
+                && !cls.Handle.IsNil && !_c.KeepsConstructorRows(cls) && !handles.Contains(cls))
+                bits |= MetadataOnly;
             if (!_c.KeepsConstructorRows(cls) && DeclaresConstructor(cls, bits))
                 bits |= CtorRowsTrimmed;
             if (HasUnresolvedBaseOnChain(cls))
