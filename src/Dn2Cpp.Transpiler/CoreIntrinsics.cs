@@ -123,16 +123,6 @@ internal static partial class CoreIntrinsics
         // ThreadPool.UseWindowsThreadPool is false. Keep the portable CoreLib
         // binding, preallocated-overlapped lifetime and callbacks for pipes and files.
         [("System.Threading.ThreadPoolBoundHandle", "OnNativeIOCompleted")] = BoundedVerdict.Silent,
-        // win-x64 CoreLib's COM-interop-aware weak reference path (absent from Unix CoreLib
-        // entirely). The runtime has no built-in COM RCWs. Managed objects
-        // exposed through a CCW still use normal managed weak references.
-        // ComAwareBit is not set for them, and WeakReference's
-        // `(taggedHandle & ComAwareBit) != 0` arms never execute. They are still statically
-        // reachable from every WeakReference construction and Target access, and their
-        // leaves are bodyless QCall externs. Non-COM WeakReference behavior (the real Boehm
-        // weak-link path) never reads _comInfo/ComAwareBit at all and is untouched.
-        [("System.ComAwareWeakReference", "ComWeakRefToObject")] = BoundedVerdict.Silent,
-        [("System.ComAwareWeakReference", "ObjectToComWeakRef")] = BoundedVerdict.Silent,
         // The two managed-debugger InternalCalls. A transpiled AOT binary runs under no
         // managed debugger — there is no VM to attach one — so IsManagedDebuggerAttached's
         // false and BreakInternal's no-op are exactly what real .NET does with no debugger

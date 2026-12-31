@@ -18,6 +18,7 @@ param(
         'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback','HttpLoopback',
         'StringSearch','StringComparers','HashSeeds','OrdinalBlocks','ScalarCase','RuneCasing','ScalarConversions','SupplementaryCasing','CultureOrdering','InvariantCultures','InvariantErrors','NumberFormats','IntegerFormats','UserInterfaceCulture','CultureCalendars','WindowsDateData','WindowsCalendars','DateFormatProviders','CalendarFormats','DateConversions','DateChangeReach','ConvertObject','ConvertDispatch','BoxedDates','ConcatBoxes','DateParsing',
         'TaskContracts','DelayDispatch','AwaitInlining','BlockingPool','ThreadIds','ExecutionFlow','CultureFlow','PoolCounters','RegistrationInterfaces','CancellationDisposeAsync','CancellationEvents','CancellationSend','CancellationSendRace','ThreadCallbacks','AsyncWaits','ValueTaskContexts','ValueTaskEquality',
+        'ComWeakRcw',
         'SchedulerContexts','FactoryDefaults','NullablePromises','HandleSlots','ManagedWaits','ParallelBatch','InterfaceVersions','MethodVersions','DependencyAssets','ConsoleRouting','ConsoleWriters','ConnectionStrings',
         'FloatBoundaries','RoundDigits','FloatingFormats','FloatingSpanFormats','ConstantSpans','StackCopies','SpanCopyLengths',
         'LocaleIdentity','AlternateCulture','OffsetConstructors','PercentFormats','ReflectionInvokers','ReflectionCaches','ReflectionFlows','ConstructorFlow','TypeNameFlow','DependencyMethods','NameVisibility',
@@ -893,6 +894,7 @@ $results = foreach ($name in $Cases) {
     $probe = switch ($name) {
         'ThreadCallbacks' { 'ThreadProbe' }
         'ComWrapperCalls' { 'ComThreadProbe' }
+        'ComWeakRcw' { 'ComWeakProbe' }
         'StringArrayMarshalling' { 'array_text' }
         'NativeUnionMarshalling' { 'native_union' }
     }
@@ -1379,6 +1381,9 @@ $results = foreach ($name in $Cases) {
         if ($name -eq 'StringArrayMarshalling') {
             # Source contains UTF-16 literals. Out strings use the COM task allocator.
             $compile = @('/utf-8') + $compile + 'ole32.lib'
+        }
+        if ($name -eq 'ComWeakRcw') {
+            $compile += @('ole32.lib', 'runtimeobject.lib')
         }
         Invoke-Build "$dir/helper.log" cl.exe $compile
         Copy-Item -LiteralPath $helper -Destination "$dir/native/bin"

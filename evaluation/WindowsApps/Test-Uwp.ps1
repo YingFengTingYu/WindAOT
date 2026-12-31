@@ -4,8 +4,8 @@ param(
     [Parameter(Mandatory)][string]$Tool,
     [Parameter(Mandatory)][string]$Out,
     [ValidateSet('x86','x64','arm64')][string]$Arch = 'x64',
-    [ValidateSet('UwpFiles','ComTrackerCalls','ComTrackerRcw')]
-    [string[]]$Cases = @('UwpFiles','ComTrackerCalls','ComTrackerRcw'),
+    [ValidateSet('UwpFiles','ComTrackerCalls','ComTrackerRcw','ComWeakRcw')]
+    [string[]]$Cases = @('UwpFiles','ComTrackerCalls','ComTrackerRcw','ComWeakRcw'),
     [string]$Sdk = '10.0.26100.0',
     [string]$Minimum = '10.0.19041.0',
     [string]$Toolset = 'v145',
@@ -32,14 +32,15 @@ foreach ($case in $Cases) {
         --windows-family desktop --windows-toolset $Toolset --windows-sdk $Sdk --min-os $Minimum `
         --windows-package $id --winmd $metadata -o $project
     if ($LASTEXITCODE) { throw "$case export failed" }
-    if ($case -eq 'ComTrackerRcw') {
+    if ($case -in 'ComTrackerRcw', 'ComWeakRcw') {
         # Link the SDK mock into the test executable. No additional DLL
         # deployment, application-side registration or custom trust needed.
-        Copy-Item -LiteralPath "$dir\ComTrackerProbe.cpp" -Destination $project
+        $probe = if ($case -eq 'ComWeakRcw') { 'ComWeakProbe.cpp' } else { 'ComTrackerProbe.cpp' }
+        Copy-Item -LiteralPath "$dir\$probe" -Destination "$project\ComProbe.cpp"
         Add-Content -LiteralPath "$project\CMakeLists.txt" -Value @'
 
-target_sources(program PRIVATE "${CMAKE_CURRENT_LIST_DIR}/ComTrackerProbe.cpp")
-set_source_files_properties(ComTrackerProbe.cpp TARGET_DIRECTORY program PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+target_sources(program PRIVATE "${CMAKE_CURRENT_LIST_DIR}/ComProbe.cpp")
+set_source_files_properties(ComProbe.cpp TARGET_DIRECTORY program PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 '@
     }
     python -B "$project\windows\build.py" --diagnostics --jobs $Jobs
@@ -53,6 +54,7 @@ set_source_files_properties(ComTrackerProbe.cpp TARGET_DIRECTORY program PROPERT
         UwpFiles { 'PASS UwpFiles' }
         ComTrackerCalls { 'COM tracker ABI, identity and lifetime passed' }
         ComTrackerRcw { 'COM tracker manager, RCW identity, finalizer and thread teardown passed' }
+        ComWeakRcw { 'COM weak reference rehydration, identity and expiration passed' }
     }
     $lines = Get-Content -LiteralPath "$result\windaot-stdout.txt"
     if ($lines -cnotcontains $expected) { throw "Missing $case completion record" }
