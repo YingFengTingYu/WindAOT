@@ -104,14 +104,61 @@ internal sealed partial class Compilation
 
     private readonly Dictionary<(Module, TypeDefinitionHandle), List<(AccessedMembers, DynamicDependencyMember?)>> _dynamicDependencyTemplates = new();
 
+    // An open definition has a metadata table of its own even if no closed
+    // instantiation ever executes. Accumulate independent lookups and all
+    // dependency selectors as a union of metadata tokens in that module.
+    private readonly Dictionary<(Module, TypeDefinitionHandle), HashSet<EntityHandle>> _definitionSelections = new();
+
+    private void RecordDefinitionRows(ClassInfo owner, IEnumerable<REntity> rows)
+    {
+        if (IsReflectionRoot(owner)) return;
+        var key = (owner.Module, owner.Handle);
+        if (!_definitionSelections.TryGetValue(key, out var selected))
+            _definitionSelections.Add(key, selected = new());
+        foreach (var row in rows)
+        {
+            if (row.Owner != owner) continue;
+            if (row.Method is { } method)
+                selected.Add(method.Handle);
+            else if (row.Field is { } field)
+                selected.Add(field.Handle);
+            else if (row.Kind is REntityKind.Property or REntityKind.Event)
+                foreach (var accessor in AccessorsOf(row, ReflectionAccessor.All, includeOtherAccessors: true))
+                    selected.Add(accessor.Handle);
+        }
+    }
+
+    internal bool KeepsDefinitionRow(Module module, TypeDefinitionHandle type, EntityHandle member)
+    {
+        var key = (module, type);
+        if (!_dynamicDependencyTemplates.ContainsKey(key) || !_definitionSelections.TryGetValue(key, out var rows)
+            || rows.Contains(member) || _preservePolicies.ContainsKey((module.Index, type))
+            || _accessedGenericDefinitions.Contains(key))
+            return true;
+        if (member.Kind != HandleKind.MethodDefinition)
+            return _reflectionListedFields.Any(f => f.DeclaringClass.Module == module && f.Handle == member);
+        var method = (module, (MethodDefinitionHandle)member);
+        return _listedGenericOwnerMethods.Contains(method) || _genericLayoutMethods.Contains(method)
+            || CurrentMethodHandles.ContainsKey(method);
+    }
+
     private bool ReachDynamicDependencyTemplate(Module module, TypeDefinitionHandle handle, AccessedMembers mask, DynamicDependencyMember? member)
     {
-        if (member is { } selector && !DynamicDependencySignatures.Select(module.Reader, handle, selector).Any())
+        var matches = member is { } selector
+            ? DynamicDependencySignatures.Select(module.Reader, handle, selector).ToHashSet() : null;
+        if (matches is { Count: 0 })
             return false;
         var key = (module, handle);
         if (!_dynamicDependencyTemplates.TryGetValue(key, out var rules))
             _dynamicDependencyTemplates.Add(key, rules = new());
         rules.Add((mask, member));
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots && IsUserModule(module))
+        {
+            var definition = ReflectionDefinitionOwner(module, handle, null);
+            RecordDefinitionRows(definition, member is { } query
+                ? SelectDynamicDependencyRows(definition, query, matches!)
+                : SelectMembers(definition, null, null, 0, null, -1, accessedMembers: mask));
+        }
         // A request can select a template before the dependency's source is reached.
         if (Phase is EmitPhase.Discovery or EmitPhase.LayoutClosure or EmitPhase.Planning
             && _templateRequests.TryGetValue(GenericDefinitionKey(module, handle), out var request))

@@ -170,6 +170,7 @@ internal sealed partial class CppEmitter
             var lastBareCtor = RawConstructor.LastBareDefault(reader, owner.Handle).Handle;
             foreach (var handle in definition.GetMethods())
             {
+                if (!_c.KeepsDefinitionRow(owner.Module, owner.Handle, handle)) continue;
                 var ctor = new RawConstructor(reader, handle);
                 var method = ctor.Method;
                 string name = reader.GetString(method.Name);
@@ -264,6 +265,7 @@ internal sealed partial class CppEmitter
             if (available)
                 foreach (var handle in definition.GetFields())
                 {
+                    if (!_c.KeepsDefinitionRow(owner.Module, owner.Handle, handle)) continue;
                     var field = reader.GetFieldDefinition(handle);
                     string name = reader.GetString(field.Name);
                     var fieldAttributes = attributes ? _e.BuildAttrTable(_sb, "definition_" + stem + "_field_" + fields.Count,

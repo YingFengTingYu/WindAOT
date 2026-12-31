@@ -770,6 +770,17 @@ internal sealed partial class Compilation
         var returns = namedProperty && api.ReturnType >= 0 ? Operand(app, site, api.ReturnType) : null;
         int arity = runtimeName && api.Arity >= 0 && SingleInt(Operand(app, site, api.Arity)) is long count ? (int)count : -1;
         var memberKinds = LookupKinds(kind, memberTypes);
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots)
+            foreach (var item in owners.Items)
+                if (item is { Kind: REntityKind.Definition, Assembly: { } module } && IsUserModule(module))
+                {
+                    var definition = ReflectionDefinitionOwner(module, item.Definition, null);
+                    foreach (int flags in flagSet)
+                        foreach (string? name in (IEnumerable<string?>?)names ?? new string?[] { null })
+                            foreach (var memberKind in memberKinds)
+                                RecordDefinitionRows(definition, SelectMembers(definition, memberKind, name,
+                                    flags, lookupTypes, arity, api.Op == ReflectionOp.GetMember, returns));
+                }
         if (memberKinds.Any(k => k is null or LookupMemberKind.Property)
             && owners.Items.Any(e => e.Type?.Kind is TypeKind.SZArray or TypeKind.MDArray))
             foreach (int flags in flagSet)
