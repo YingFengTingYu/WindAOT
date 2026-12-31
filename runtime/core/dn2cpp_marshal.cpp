@@ -637,7 +637,7 @@ char* dn2cpp_pinvoke_str_to_utf8(Dn2CppString* s)
 
 // The interop allocator owns native results and replaceable ref buffers.
 // By-value string inputs remain GC-owned.
-static void dn2cpp_free_marshaled_buffer(void* result)
+void dn2cpp_free_marshaled_buffer(void* result)
 {
 #ifdef _WIN32
     ::CoTaskMemFree(result);
@@ -774,11 +774,13 @@ Dn2CppString* Dn2CppPInvokeBuffer::to_string(int32_t enc) const
     return dn2cpp_decode_marshaled_string(data, enc);
 }
 
-Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc)
+void* dn2cpp_pinvoke_field_string(Dn2CppString* value, int32_t enc)
 {
-    Dn2CppPInvokeBuffer cleanup;
-    if (result != inbuf) cleanup.data = result;
-    return dn2cpp_decode_marshaled_string(result, enc);
+    Dn2CppPInvokeBuffer buffer;
+    buffer.from_string(value, enc);
+    void* result = buffer.data;
+    buffer.data = nullptr;
+    return result;
 }
 
 // P/Invoke scalar char marshalling under the default/Ansi CharSet: the host default

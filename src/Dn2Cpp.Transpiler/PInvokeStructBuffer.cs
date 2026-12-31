@@ -59,6 +59,59 @@ internal static class PInvokeStructBuffer
 
 internal sealed partial class Compilation
 {
+    internal void NoteInlineLayoutClass(ClassInfo cls)
+    {
+        NoteReferencedType(cls);
+        ReachAllocatedType(cls);
+    }
+
+    // Preserve typed fields in the native aggregate so that the C++ compiler
+    // still classifies a by-value argument using its actual ABI. Padding belongs
+    // in the declaration only. Conversions continue to follow metadata order.
+    internal sealed class NativeRecordLayout
+    {
+        internal readonly List<(FieldInfo Field, (int Wide, int Narrow) Gap)> Fields = new();
+        internal (int Wide, int Narrow) Tail;
+    }
+
+    internal void NoteNativeRecordLayout(ClassInfo cls)
+    {
+        var layout = new NativeRecordLayout();
+        PInvokeMarshalStructs.Add(cls, layout);
+        var fields = cls.Fields.Where(f => !f.IsStatic && !f.IsLiteral);
+        if (!cls.IsExplicitLayout && cls.LayoutSize == 0)
+        {
+            foreach (var f in fields) layout.Fields.Add((f, default));
+            return;
+        }
+
+        if (cls.IsExplicitLayout) fields = fields.OrderBy(f => f.ExplicitOffset);
+        var wide = MarshalMemberLayout(cls, PointerWidth.Bytes64);
+        var narrow = MarshalMemberLayout(cls, PointerWidth.Bytes32);
+        if (wide is null || narrow is null || wide.Extent.Size % wide.Extent.Align != 0
+            || narrow.Extent.Size % narrow.Extent.Align != 0)
+            throw new NotSupportedException($"Cannot represent the native size and alignment of {cls.FullName}.");
+        int end64 = 0, end32 = 0;
+        foreach (var f in fields)
+        {
+            int Gap(MarshalLayoutInfo model, int ptr, ref int end)
+            {
+                var extent = MarshalFieldExtent(f, cls.LayoutCharSetUnicode, ptr);
+                int offset = model.Offsets[f];
+                int alignment = Math.Min(extent.Align, cls.LayoutPack > 0 ? cls.LayoutPack : DefaultMarshalPack);
+                if (offset < end || offset % alignment != 0)
+                    throw new NotSupportedException(
+                        $"Cannot marshal overlapping or unaligned native field {cls.FullName}.{f.Name} in a typed record.");
+                int gap = offset - end;
+                end = offset + extent.Size;
+                return gap;
+            }
+            layout.Fields.Add((f, (Gap(wide, PointerWidth.Bytes64, ref end64),
+                Gap(narrow, PointerWidth.Bytes32, ref end32))));
+        }
+        layout.Tail = (wide.Extent.Size - end64, narrow.Extent.Size - end32);
+    }
+
     internal Dictionary<ClassInfo, MarshalLayoutText> PInvokeStructBuffers { get; } = new();
 
     internal MarshalLayoutText NoteStructBuffer(ClassInfo cls)

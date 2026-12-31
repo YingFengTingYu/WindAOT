@@ -684,7 +684,7 @@ internal sealed partial class CppEmitter
             Add(c);
         foreach (var signature in _c.ReflectionTypeTokens.Values.ToList())
             NoteReflectionSignatureLeaves(signature, type => AddType(type));
-        foreach (var owner in _c.PInvokeMarshalStructs.ToList())
+        foreach (var owner in _c.PInvokeMarshalStructs.Keys.ToList())
             foreach (var field in owner.Fields)
                 if (CppTypes.IsByValArrayField(field) && IsSignatureArray(field.Type))
                     NoteReflectionSignatureLeaves(ReflectionFieldSignature(field).Binding, type => AddType(type));
@@ -1266,6 +1266,7 @@ internal sealed partial class CppEmitter
         // names tn_<Name>): emit the native marshalling structs (-> header) + their
         // field-by-field marshal-in/out helpers (-> data).
         EmitPInvokeMarshalStructs(o);
+        if (_c.UsesAsAny) EmitAsAny(o);
         EmitPInvokeStructBuffers(o);
         EmitPInvokeDeclarations(o.Header);
         // Every symbol declared from here to the end of the header is defined by this
@@ -9130,10 +9131,9 @@ internal sealed partial class CppEmitter
     /// <c>tn_&lt;Name&gt;</c> differ field for field, so the helpers translate between them:
     /// a string field is encoded to / decoded from a NUL-terminated buffer (UTF-8 or UTF-16
     /// per the struct's <c>[StructLayout].CharSet</c>, fixed per struct type), a bool to/from
-    /// the 4-byte Win32 BOOL, a sub-word integer to/from its real native width, and a nested
-    /// blittable struct copied as-is. The marshal-out string write-back frees a pointer only
-    /// when the native REPLACED our [In] buffer (which is GC memory) — the same discipline as
-    /// a byref string, keyed off the IN snapshot.</summary>
+    /// the 4-byte Win32 BOOL, a sub-word integer to/from its real native width. Like
+    /// NativeAOT's StructMarshallingThunk, nested conversions include cleanup. Readback
+    /// borrows the native pointers and leaves their lifetime to the caller.</summary>
     internal void EmitPInvokeMarshalStructs(CppOutput o)
     {
         if (_c.PInvokeMarshalStructs.Count == 0)
@@ -9143,10 +9143,20 @@ internal sealed partial class CppEmitter
         // the helper prototypes go in the header, the helper bodies in the data TU.
         o.Header.AppendLine("// ---- P/Invoke non-blittable struct marshalling ----");
         o.Data.AppendLine("// ---- P/Invoke non-blittable struct marshalling ----");
-        foreach (var cls in _c.PInvokeMarshalStructs.OrderBy(c => c.CppName, StringComparer.Ordinal))
+        var emitted = new HashSet<ClassInfo>();
+        foreach (var cls in _c.PInvokeMarshalStructs.Keys.OrderBy(c => c.CppName, StringComparer.Ordinal))
+            EmitRecord(cls);
+        o.Header.AppendLine();
+        o.Data.AppendLine();
+
+        void EmitRecord(ClassInfo cls)
         {
+            if (!emitted.Add(cls)) return;
             bool unicode = StructCharSetUnicode(cls);
             var fields = cls.Fields.Where(f => !f.IsStatic && !f.IsLiteral).ToList();
+            foreach (var f in fields)
+                if (CppTypes.IsRecordField(f.Type))
+                    EmitRecord(f.Type.Class!);
             string tn = CppTypes.MarshalStructName(cls);
             string tm = cls.CppStructName;
 
@@ -9162,12 +9172,17 @@ internal sealed partial class CppEmitter
                 o.Header.AppendLine($"#pragma pack(push, {cls.LayoutPack})");
             o.Header.AppendLine($"struct {tn}");
             o.Header.AppendLine("{");
-            foreach (var f in fields)
+            var layout = _c.PInvokeMarshalStructs[cls];
+            foreach (var (f, gap) in layout.Fields)
+            {
+                EmitLayoutGap(o.Header, "pad_" + f.CppName, gap, copy: false);
                 o.Header.AppendLine(CppTypes.IsByValArrayField(f)
                     ? $"    {CppTypes.ByValArrayElemNative(f)} {f.CppName}[{f.ByValArraySize}];"
                     : CppTypes.IsInlineString(f)
                         ? $"    {(unicode ? "char16_t" : "char")} {f.CppName}[{f.MarshalSizeConst}];"
                     : $"    {CppTypes.PInvokeStructFieldNativeType(f.Type)!} {f.CppName};");
+            }
+            EmitLayoutGap(o.Header, "pad_end", layout.Tail, copy: false);
             o.Header.AppendLine("};");
             if (tnPacked)
                 o.Header.AppendLine("#pragma pack(pop)");
@@ -9199,15 +9214,16 @@ internal sealed partial class CppEmitter
             }
             o.Header.AppendLine($"void dn2cpp_marshalin_{cls.CppName}({tm}* src, {tn}* dst);");
             o.Header.AppendLine($"void dn2cpp_marshalout_{cls.CppName}({tn}* src, {tm}* dst, {tn}* insnap);");
+            o.Header.AppendLine($"void dn2cpp_cleanup_{cls.CppName}({tn}* src);");
 
-            // marshal-in: managed -> native (string -> GC-allocated NUL-terminated buffer).
+            // marshal-in: managed -> zero-initialized native record.
             o.Data.AppendLine($"void dn2cpp_marshalin_{cls.CppName}({tm}* src, {tn}* dst)");
             o.Data.AppendLine("{");
             foreach (var f in fields)
                 o.Data.AppendLine("    " + MarshalInField(f, unicode));
             o.Data.AppendLine("}");
 
-            // marshal-out: native -> managed (string decoded; a native-replaced pointer freed).
+            // marshal-out: native -> managed.
             o.Data.AppendLine($"void dn2cpp_marshalout_{cls.CppName}({tn}* src, {tm}* dst, {tn}* insnap)");
             o.Data.AppendLine("{");
             foreach (var f in fields)
@@ -9217,9 +9233,17 @@ internal sealed partial class CppEmitter
                     o.Data.AppendLine("    dn2cpp_gc_write_barrier_if_heap((void*)dst);");
             }
             o.Data.AppendLine("}");
+            o.Data.AppendLine($"void dn2cpp_cleanup_{cls.CppName}({tn}* src)");
+            o.Data.AppendLine("{");
+            foreach (var f in fields)
+            {
+                if (f.Type.IsString && !CppTypes.IsInlineString(f))
+                    o.Data.AppendLine($"    dn2cpp_free_marshaled_buffer(src->{f.CppName});");
+                else if (CppTypes.IsRecordField(f.Type))
+                    o.Data.AppendLine($"    dn2cpp_cleanup_{f.Type.Class!.CppName}(&src->{f.CppName});");
+            }
+            o.Data.AppendLine("}");
         }
-        o.Header.AppendLine();
-        o.Data.AppendLine();
     }
 
     /// <summary>One cross-check of the marshalled-layout model against the C++ compiler's own
@@ -9255,20 +9279,17 @@ internal sealed partial class CppEmitter
                 + $"src->{f.CppAccess} == nullptr ? 0 : src->{f.CppAccess}->length);";
         if (ft.IsString)
         {
-            // Temporary P/Invoke buffers are rooted by the native local. A
-            // per-field encoding takes precedence over the structure's CharSet.
-            string encoder = CppTypes.StringMarshalEncoding(f.MarshalAs, unicode) switch
-            {
-                CppTypes.PInvokeStrEnc.Unicode => "dn2cpp_pinvoke_str_to_utf16",
-                CppTypes.PInvokeStrEnc.Utf8 => "dn2cpp_pinvoke_str_to_utf8",
-                _ => "dn2cpp_pinvoke_str_to_ansi"
-            };
-            return $"dst->{fn} = (void*){encoder}(src->{f.CppAccess});";
+            int enc = (int)CppTypes.StringMarshalEncoding(f.MarshalAs, unicode);
+            return $"dst->{fn} = dn2cpp_pinvoke_field_string(src->{f.CppAccess}, {enc});";
         }
         if (ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean)
             return $"dst->{fn} = (src->{f.CppAccess} != 0) ? 1 : 0;";
         if (CppTypes.IsBlittableStruct(ft))
             return $"dst->{fn} = src->{f.CppAccess};";
+        if (CppTypes.IsMarshalableNonBlittableStruct(ft))
+            return $"dn2cpp_marshalin_{ft.Class!.CppName}(&src->{f.CppAccess}, &dst->{fn});";
+        if (CppTypes.IsFormattedClassArgument(ft))
+            return $"if (src->{f.CppAccess}) dn2cpp_marshalin_{ft.Class!.CppName}(src->{f.CppAccess}, &dst->{fn});";
         return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(ft)!})(src->{f.CppAccess});";
     }
 
@@ -9302,13 +9323,23 @@ internal sealed partial class CppEmitter
             return $"if (src->{fn} != insnap->{fn}) {{ if (src->{fn}) "
                 + $"dn2cpp_throw_platform_not_supported(\"Native callback replacement is unsupported.\"); dst->{f.CppAccess} = nullptr; }}";
         if (ft.IsString)
-            // Decode the current native pointer; free it only when the native replaced our
-            // [In] buffer (result != insnap) — our buffer is GC memory, never free()d.
-            return $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_pinvoke_byref_str_result(src->{fn}, insnap->{fn}, {(int)CppTypes.StringMarshalEncoding(f.MarshalAs, unicode)}));";
+            return $"dn2cpp_store_release(&dst->{f.CppAccess}, dn2cpp_decode_marshaled_string(src->{fn}, {(int)CppTypes.StringMarshalEncoding(f.MarshalAs, unicode)}));";
         if (ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean)
             return $"dst->{f.CppAccess} = (src->{fn} != 0) ? 1 : 0;";
         if (CppTypes.IsBlittableStruct(ft))
             return $"dst->{f.CppAccess} = src->{fn};";
+        if (CppTypes.IsMarshalableNonBlittableStruct(ft))
+            return $"dn2cpp_marshalout_{ft.Class!.CppName}(&src->{fn}, &dst->{f.CppAccess}, &insnap->{fn});";
+        if (CppTypes.IsFormattedClassArgument(ft))
+        {
+            // EmitMarshalFieldNativeToManaged starts with a fresh managed
+            // local. Only the outer call's instance is supplied by the caller.
+            var cls = ft.Class!;
+            return $"{{ auto* item = ({cls.CppStructName}*)dn2cpp_get_uninitialized_object("
+                + $"dn2cpp_get_type_from_handle(&{cls.CppTypeInfoName})); "
+                + $"dn2cpp_marshalout_{cls.CppName}(&src->{fn}, item, &insnap->{fn}); "
+                + $"dn2cpp_store_release(&dst->{f.CppAccess}, item); }}";
+        }
         return $"dst->{f.CppAccess} = ({CppTypes.Of(ft)})(src->{fn});";
     }
 
@@ -10042,12 +10073,14 @@ internal sealed partial class CppEmitter
     }
 
     private static void EmitTaskResultCacheGap(StringBuilder sb, int index, (int Wide, int Narrow) gap, bool copy)
+        => EmitLayoutGap(sb, $"__task_cache_pad_{index}", gap, copy);
+
+    private static void EmitLayoutGap(StringBuilder sb, string name, (int Wide, int Narrow) gap, bool copy)
     {
         if (gap.Wide == 0 && gap.Narrow == 0)
             return;
         if (gap.Wide == 0 || gap.Narrow == 0)
             sb.AppendLine(gap.Wide > 0 ? "#if INTPTR_MAX == INT64_MAX" : "#if INTPTR_MAX == INT32_MAX");
-        string name = $"__task_cache_pad_{index}";
         if (copy)
             sb.AppendLine($"        std::memcpy(bits + (reinterpret_cast<const uint8_t*>(&value.{name}) - static_cast<const uint8_t*>(root)), value.{name}, sizeof(value.{name}));");
         else

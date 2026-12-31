@@ -1957,14 +1957,13 @@ internal sealed partial class Compilation
     /// delegate through that row.</summary>
     public bool NeedsDelegateInvokeRows { get; set; }
 
-    /// <summary>Non-blittable but marshalable value structs (string/bool/blittable/
-    /// nested-blittable fields) passed to a P/Invoke by value or by ref. Each needs a
+    /// <summary>Marshalled records passed by value, by ref, in arrays or as fields. Each needs a
     /// generated native-layout <c>tn_&lt;Name&gt;</c> plus field-by-field marshal-in/out
     /// helpers (<see cref="CppEmitter.EmitPInvokeMarshalStructs"/>); the call site
     /// (<c>MethodCompiler.EmitPInvokeCall</c>) registers the type here when it lowers such
     /// an argument. The owning managed struct is also force-emitted (its <c>t_&lt;Name&gt;</c>
     /// layout backs the marshallers).</summary>
-    public HashSet<ClassInfo> PInvokeMarshalStructs { get; } = new();
+    internal Dictionary<ClassInfo, NativeRecordLayout> PInvokeMarshalStructs { get; } = new();
 
     /// <summary>Resolves a cross-assembly TypeRef to a TypeDef/Template in a
     /// loaded module, or null when the target assembly is not loaded (in which
