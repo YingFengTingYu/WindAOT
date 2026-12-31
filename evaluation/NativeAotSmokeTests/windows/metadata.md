@@ -255,3 +255,27 @@ The address-based fallback and default member policy are unchanged.
 checks under both SDK and WindAOT profiles with both WindAOT GC modes.
 The original Reflection passed TestStackTraces and reached the same
 Test105034Regression activation failure as Reflection_FromUsage.
+
+## Generic activation through a projected Type
+
+In the SDK control object for Reflection_FromUsage, MSVC dumpbin showed
+OptionFactory<System.__Canon> constructor and Make symbols, the shared
+interface dispatch map and a constructor for Gen<Atom>. The SDK can use
+a shared template here. [HandleCallAction](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs)
+describes this fallback for reference-type instantiations.
+
+WindAOT now recognizes a static helper returning a constant slot of
+`typeof(T).GetGenericArguments()` in its closed context. It follows up to
+four simple helper bodies and keeps any unknown alternative. This supplies
+an exact instantiation without widening template eligibility. The compiler
+and ILDiet also follow [FlowAnnotations.GetMemberTypesForConstraints](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/FlowAnnotations.cs)
+when applying the public parameterless constructor requirement of `new()`.
+ILDiet retained one additional body in Reflection_FromUsage.
+
+[ProjectedActivation](../../ProjectedActivation/Program.cs) selects the
+second generic argument through a forwarding helper and dispatches through
+an interface. Both SDK profiles and both WindAOT profiles and GC modes
+returned 100. The SDK reports IL2071 for an unannotated input. WindAOT
+continues to report the unresolved alternative at the generic activation
+site. Reflection_FromUsage passed Test105034Regression and next reported
+an unmatched MethodInfo in TestMethodsNeededFromNativeLayout.
