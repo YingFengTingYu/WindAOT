@@ -6,6 +6,7 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private string? _typeMapEntry;
+    private bool _defaultTypeMapEntry;
     internal bool TypeMappingEnabled => _typeMapEntry is not null;
     private readonly HashSet<(string Group, bool External)> _typeMapRequests = new();
     private readonly HashSet<string> _typeMapUsed = new(StringComparer.Ordinal);
@@ -29,6 +30,29 @@ internal sealed partial class Compilation
     private void ConfigureTypeMappings(IReadOnlyList<string> _, TranspileOptions options)
     {
         _typeMapEntry = options.TypeMapEntryAssembly;
+    }
+
+    private void ConfigureDefaultTypeMappings()
+    {
+        if (_typeMapEntry is not null || EntryPoint is null || _targetOS != "windows"
+            || WindowsAppModel != null || _backend is not (null or ConsoleBackend)) return;
+
+        // Track evidence from the start only when application metadata
+        // references the map API or its declaration attributes. Explicit
+        // SDK entry points retain their activation and export policies.
+        var reader = AppModule.Reader;
+        foreach (var handle in reader.TypeReferences)
+        {
+            var type = reader.GetTypeReference(handle);
+            if (reader.StringComparer.Equals(type.Namespace, "System.Runtime.InteropServices")
+                && reader.GetString(type.Name) is "TypeMapping" or "TypeMapAttribute`1"
+                    or "TypeMapAssociationAttribute`1" or "TypeMapAssemblyTargetAttribute`1")
+            {
+                _typeMapEntry = AppModule.AssemblyName;
+                _defaultTypeMapEntry = true;
+                return;
+            }
+        }
     }
 
     private void NoteTypeMappingRequest(MethodInfo method)
@@ -173,7 +197,7 @@ internal sealed partial class Compilation
             NoteTypeMappingUse(row.Target);
             // This is a Type-based Activator call. A direct constructor edge
             // alone would keep the IL but omit its reflection invoker.
-            if (row.Target.Class is { IsAbstract: false, IsInterface: false } owner
+            if (!_defaultTypeMapEntry && row.Target.Class is { IsAbstract: false, IsInterface: false } owner
                 && PublicParameterlessCtor(owner) is { Rva: not 0 } ctor)
                 ConstructSelected(ctor);
         }
