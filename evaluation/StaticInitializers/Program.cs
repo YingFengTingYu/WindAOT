@@ -544,6 +544,65 @@ static class LiveLevel
     static LiveLevel() => Value = Levels.Read<DynamicLevel>();
 }
 
+interface IStep
+{
+    int Change(int amount);
+}
+
+struct Step : IStep
+{
+    public int Value;
+    int IStep.Change(int amount)
+    {
+        Value += amount;
+        return Value * 2;
+    }
+}
+
+struct LiveStep : IStep
+{
+    public int Value;
+    public int Change(int amount)
+    {
+        Value += amount;
+        return ++External.Effects;
+    }
+}
+
+static class Steps
+{
+    public static int Apply<T>(ref T value, int amount) where T : IStep => value.Change(amount);
+}
+
+static class AppliedStep
+{
+    public static Step First;
+    public static Step Last;
+    public static int Sum;
+
+    static AppliedStep()
+    {
+        Step step = default;
+        int first = Steps.Apply(ref step, 4);
+        First = step;
+        Sum = first + Steps.Apply(ref step, 7);
+        Last = step;
+    }
+}
+
+static class AppliedLiveStep
+{
+    public static LiveStep Saved;
+    public static int Result;
+
+    static AppliedLiveStep()
+    {
+        LiveStep step = default;
+        Result = Steps.Apply(ref step, 9);
+        Saved = step;
+    }
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -764,6 +823,10 @@ static class Program
         if (HasConstructor(typeof(Levels)) != lazy || Levels.Value != 23) return 59;
         if (!HasConstructor(typeof(LiveLevel)) || External.Effects != 10 || LiveLevel.Value != 25
             || External.Effects != 11) return 60;
+        if (HasConstructor(typeof(AppliedStep)) != lazy || AppliedStep.Sum != 30
+            || AppliedStep.First.Value != 4 || AppliedStep.Last.Value != 11) return 61;
+        if (!HasConstructor(typeof(AppliedLiveStep)) || External.Effects != 11 || AppliedLiveStep.Result != 12
+            || External.Effects != 12 || AppliedLiveStep.Saved.Value != 9) return 62;
         return 100;
     }
 }

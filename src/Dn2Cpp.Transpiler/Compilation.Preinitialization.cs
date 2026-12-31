@@ -265,23 +265,23 @@ internal sealed partial class Compilation
                 ?? throw new NotSupportedException("unsupported static address"));
         }
 
-        // Helpers can share an address only when it belongs to the initializer's
-        // own static storage. In particular a local can never escape its frame.
-        private static ConstValue StaticReference(ClassInfo? expected, ConstValue address)
+        // A constrained helper can borrow its caller's local while that
+        // frame is live. Results still require a static storage address.
+        private static ConstValue StructReference(ClassInfo? expected, ConstValue address, bool allowLocal)
         {
-            if (address.Kind != StackKind.Ptr || address.Struct is not { StaticStorage: true } value
-                || value.Type != expected)
-                throw new NotSupportedException("expected a managed reference to a static struct");
+            if (address.Kind != StackKind.Ptr || address.Struct is not { } value
+                || value.Type != expected || !allowLocal && !value.StaticStorage)
+                throw new NotSupportedException("unexpected type or lifetime of managed structure reference");
             return address;
         }
 
-        private ConstValue StoreCallValue(TypeDesc type, ConstValue value)
+        private ConstValue StoreCallValue(TypeDesc type, ConstValue value, bool allowLocal = false)
         {
             if (initializer is not null && type.Kind == TypeKind.ByRef)
             {
                 if (value is { Kind: StackKind.Ptr, Data.Type: { } payload } && type.Element?.Class == payload)
                     return value;
-                return StaticReference(type.Element?.Class, value);
+                return StructReference(type.Element?.Class, value, allowLocal);
             }
             if (initializer is not null && IsReadOnlySpan(type))
             {

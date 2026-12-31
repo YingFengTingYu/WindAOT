@@ -271,11 +271,11 @@ internal sealed partial class Compilation
             Spend(body.GetILReader().Length);
             Spend(body.MaxStack + args.Length);
             if (valueMethod)
-                StaticReference(method.DeclaringClass, args[0]);
+                StructReference(method.DeclaringClass, args[0], allowLocal: resolvedCall);
             for (int i = firstArg; i < args.Length; i++)
             {
                 var type = signature.ParameterTypes[i - firstArg];
-                args[i] = StoreCallValue(type, args[i]);
+                args[i] = StoreCallValue(type, args[i], allowLocal: method.Context.MethodArgs.Length != 0);
             }
             var locals = CreateLocals(module, body, out var types, out var typedLocals);
             var code = ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat())
@@ -495,7 +495,7 @@ internal sealed partial class Compilation
                         Push(operand.Kind == StackKind.I4 ? ConstValue.I4(bits) : ConstValue.I8(bits));
                         break;
                     case ILOpCode.Constrained when initializer is not null && receiver is null
-                        && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
+                        && pc < code.Count && code[pc].OpCode is ILOpCode.Call or ILOpCode.Callvirt:
                         var direct = ResolveConstrainedCall(method, insn, code[pc++]);
                         if (InvokeHelper(direct, stack, ref top, depth, resolvedCall: true) is { } directResult)
                             Push(directResult);
