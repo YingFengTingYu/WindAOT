@@ -352,7 +352,7 @@ internal sealed class ReflectionSummary
             return RValue.None;
         var t = Terms[term];
         if (t.Kind == TermKind.Set)
-            return new RValue(t.Children, (int)t.Number, t.OwnerParameters);
+            return new RValue(t.Children, (int)t.Number, t.OwnerParameters, t.MemberSources);
         return new RValue(new[] { term }, -1);
     }
 
@@ -3161,7 +3161,8 @@ internal sealed class SummaryInterpreter
 
     private RValue InitialArgument(int position) =>
         new(null, UnknownIndex(UnknownReason.Parameter, 0, position),
-            _sink is null && ReflectionSummarizer.TypeArgument(_parameterTypes[position]) ? [position] : null,
+            (_sink is null && ReflectionSummarizer.TypeArgument(_parameterTypes[position])
+             || _canCaptureMember && ReflectionSummarizer.TypeCarrier(_parameterTypes[position])) ? [position] : null,
             _sink is null && (ReflectionSummarizer.MemberParameter(_parameterTypes[position])
                 || _parameterTypes[position] == "System.Reflection.ConstructorInfo&") ? [new(0, position)]
                 : _canCaptureMember && ReflectionSummarizer.MemberParameter(_parameterTypes[position])
@@ -4013,6 +4014,12 @@ internal sealed class SummaryInterpreter
         }
         int self = shape.Array ? _sink.Table.IndexOf(shape.Key) : -1;
         var kept = new RValue(null, value.Unknown, memberParameters: value.MemberParameters);
+        // The display-class field stores the parameter of the enclosing
+        // method. The lambda reading it has its own argument numbering.
+        if (_canCaptureMember && shape is { Model: ReflectionSummarizer.FieldModel.Compiler, Static: false }
+            && ReflectionSummarizer.TypeCarrier(shape.Type) && value.TypeParameters is { } inputs)
+            kept = Join(kept, new RValue(null, value.Unknown,
+                memberParameters: inputs.Select(p => new MemberSource(_method, p)).ToArray()));
         for (int k = 0; k < value.Count; k++)
         {
             int id = value.Alternatives![k];
@@ -5196,7 +5203,8 @@ internal sealed class SummaryInterpreter
     private int Child(RValue value, bool captureMember)
     {
         value = Snapshot(value);
-        var members = captureMember ? value.MemberParameters : null;
+        var members = captureMember || value.MemberParameters?.Any(p => p.MethodToken != 0) == true
+            ? value.MemberParameters : null;
         if (value.Count == 1 && value.Unknown < 0 && members is null)
             return value.Alternatives![0];
         return Term(TermKind.Set, 0, null, value.Unknown, value.Alternatives ?? Array.Empty<int>(), value.TypeParameters, members);

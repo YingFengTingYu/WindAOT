@@ -1,0 +1,7 @@
+<Directives>
+  <Application>
+    <Assembly Name="CapturedTypeArguments">
+      <Type Name="Pair`2[[System.Object, System.Runtime],[System.Object, System.Runtime]]" Dynamic="Required All" />
+    </Assembly>
+  </Application>
+</Directives>
