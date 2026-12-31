@@ -6328,6 +6328,9 @@ void dn2cpp_pin_native_library();
 #if defined(__APPLE__)
 void dn2cpp_apple_configure_process();
 void dn2cpp_apple_shutdown_process();
+int32_t dn2cpp_apple_nw_init(int32_t (*initialize)(void*, void*, void*), void* status, void* write, void* challenge);
+int32_t dn2cpp_apple_nw_start(int32_t (*start)(intptr_t, intptr_t), intptr_t connection, intptr_t context);
+void dn2cpp_apple_nw_cancel(void (*cancel)(intptr_t), intptr_t connection);
 #endif
 
 // NativeAOT-style native-library binding. Resolver registrations are keyed by the

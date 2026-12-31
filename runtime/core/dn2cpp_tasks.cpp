@@ -2286,6 +2286,10 @@ void dn2cpp_native_task_leave()
     dn2cpp_principal_left(g_inflight_async_tasks);
 }
 
+#if defined(WINDAOT_LOCKED_APPLE_PAL)
+#include "dn2cpp_apple_network.inc"
+#endif
+
 // A detached continuation may already be running; removing only a still-linked
 // node leaves that callback's immutable state intact for its losing completion.
 static void dn2cpp_task_remove_continuation_locked(Dn2CppTask* task, void (*fn)(void*), void* state)

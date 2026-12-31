@@ -9628,12 +9628,35 @@ internal sealed partial class CppEmitter
                     && pinv.EntryPoint.StartsWith("CryptoNative_", StringComparison.Ordinal)
                     && IsBareCIdentifier(pinv.EntryPoint)
                     ? EmitCryptoProviderImport(pinv, alias, ret, ps)
+                    : _c.TargetsApple && m.Module.IsTargetFramework && m.Module.AssemblyName == "System.Net.Security"
+                        && pinv.ModuleName is "libSystem.Security.Cryptography.Native.Apple" or "System.Security.Cryptography.Native.Apple"
+                    ? EmitAppleCryptoImport(pinv, alias, ret, ps)
                     : EmitPInvokeDecl(pinv, alias, ret, ps);
         }
         sb.AppendLine("// ---- P/Invoke native entry points ----");
         foreach (var kv in decls.OrderBy(kv => kv.Key, StringComparer.Ordinal))
             sb.AppendLine(kv.Value);
         sb.AppendLine();
+    }
+
+    // Network.framework dispatches cancellation asynchronously, even when
+    // the managed caller is synchronously disposing its connection. Keep the
+    // original symbol in the import contract and pass it to the scheduler.
+    private static string EmitAppleCryptoImport(PInvokeInfo pinv, string alias, string ret, string[] parameters)
+    {
+        string? adapter = pinv.EntryPoint switch
+        {
+            "AppleCryptoNative_Init" when ret == "int32_t" && parameters is ["void*", "void*", "void*"] => "init",
+            "AppleCryptoNative_NwConnectionStart" when ret == "int32_t" && parameters is ["intptr_t", "intptr_t"] => "start",
+            "AppleCryptoNative_NwConnectionCancel" when ret == "void" && parameters is ["intptr_t"] => "cancel",
+            _ => null
+        };
+        if (adapter == null) return EmitPInvokeDecl(pinv, alias, ret, parameters);
+        string raw = alias + "_pal";
+        string signature = string.Join(", ", parameters.Select((p, i) => p + " arg" + i));
+        string args = string.Join(", ", parameters.Select((_, i) => "arg" + i));
+        return EmitPInvokeDecl(pinv, raw, ret, parameters) + "\n"
+            + $"inline {ret} {alias}({signature}) {{ return dn2cpp_apple_nw_{adapter}(&{raw}, {args}); }}";
     }
 
     // WindAOT pins this choice to the managed provider in the exported project.
