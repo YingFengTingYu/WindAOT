@@ -7,7 +7,7 @@ namespace Dn2Cpp;
 // The span itself is a value. Copies and slices share storage, and a
 // managed pointer to a local refers to its slot even after reassignment.
 internal readonly record struct InitialSpanType(PrimitiveTypeCode Element, bool ReadOnly);
-internal sealed record InitialSpan(InitialArray Data, int Start, int Length, bool[]? Written, bool ReadOnly)
+internal sealed record InitialSpan(InitialArray Data, int Start, int Length, bool[]? Written, bool ReadOnly, byte[]? Rva = null)
 {
     internal InitialSpanType Type => new(Data.Element.Primitive, ReadOnly);
 }
@@ -133,6 +133,17 @@ internal sealed partial class Compilation
             if (count > top)
                 throw new NotSupportedException("missing span arguments");
             top -= count;
+            if (construct && type.ReadOnly && element == PrimitiveTypeCode.Byte
+                && method.Name == ".ctor" && !method.IsStatic && result.IsVoid
+                && parameters is [{ Kind: TypeKind.Pointer, Element.IsVoid: true }, { Primitive: PrimitiveTypeCode.Int32 }]
+                && stack[top] is { Kind: StackKind.Ptr, Data: { Type: null, Bytes: var bytes } })
+            {
+                int length = SpanIndex(stack[top + 1], bytes.Length);
+                Spend(length + 1);
+                var data = new InitialArray(TypeDesc.MakePrimitive(element), caller, op.Token, length);
+                CopyRvaData(data, 1, bytes);
+                return ConstValue.Value(new InitialSpan(data, 0, length, null, true, bytes));
+            }
             if (construct && !type.ReadOnly && method.Name == ".ctor" && !method.IsStatic && result.IsVoid
                 && parameters is [{ Kind: TypeKind.Pointer, Element.IsVoid: true }, { Primitive: PrimitiveTypeCode.Int32 }]
                 && stack[top].Memory is { Bound: false } allocation)

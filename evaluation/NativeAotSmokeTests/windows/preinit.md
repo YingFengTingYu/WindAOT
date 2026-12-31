@@ -289,3 +289,17 @@ Both the default span and an invalid index retain lazy initializers that throw o
 CoreCLR, SDK NativeAOT, WindAOT x64 with the switch on and off and x86 with it on returned 100.
 The WindAOT results were unchanged under CPU masking. The original passed `TestReadOnlySpan`
 and failed at `TestRvaDataReads.GuidReader` line 1326 (0xC0000409) in both x64 runs.
+
+## Structures loaded from readonly image data
+
+An address of a static init-only RVA field can back a bounded byte span. The evaluator checks
+the CoreLib `MemoryMarshal.GetReference` and `Unsafe.As` signatures, the remaining view length
+and the exact type requested by `ldobj`. Only padding-free sequential payloads of fixed-width
+integer fields are eligible. Generated C++ verifies the target size and copies the original bytes.
+The compiler host never reinterprets the bytes as a native structure.
+
+The fixture uses a user-defined eight-byte payload twice, mutates one copy independently, and
+checks that a failing slice in a second field triggers a runtime initialization exception.
+CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100, with both WindAOT CPU
+modes agreeing. Both x64 upstream runs validated the two GUIDs and stopped at
+`TestStaticInterfaceMethod.SimpleStaticInterfaceMethodCall` line 1356 (0xC0000409).

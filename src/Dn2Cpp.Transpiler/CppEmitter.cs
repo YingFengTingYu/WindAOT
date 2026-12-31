@@ -10644,6 +10644,18 @@ internal sealed partial class CppEmitter
     {
         foreach (var (member, data) in fields)
         {
+            if (data.Data is { } payload)
+            {
+                // ldobj copies the bytes as represented on the target. Never
+                // reinterpret the data using the compiler host's endianness.
+                string destination = prefix.TrimStart() + member.CppAccess;
+                sb.AppendLine("    {");
+                sb.AppendLine($"        static const uint8_t bytes[] = {{ {string.Join(", ", payload.Bytes)} }};");
+                sb.AppendLine($"        static_assert(sizeof({destination}) == sizeof(bytes), \"RVA payload size mismatch\");");
+                sb.AppendLine($"        std::memcpy(&{destination}, bytes, sizeof(bytes));");
+                sb.AppendLine("    }");
+                continue;
+            }
             string literal = data.Kind == StackKind.R8 ? CppTypes.FloatLiteral(data.Number)
                 : $"UINT64_C(0x{data.Unsigned:X})";
             sb.AppendLine($"{prefix}{member.CppAccess} = ({CppTypes.StorageOf(member.Type)}){literal};");
