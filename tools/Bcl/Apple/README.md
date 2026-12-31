@@ -26,6 +26,8 @@ python3 -B tools/Bcl/Apple/build.py "${args[@]}" --min-os 15.0 \
 
 脚本先校验源码包摘要，按需提取源码。上游 [configurecompiler.cmake](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/eng/native/configurecompiler.cmake) 将 macOS 最低版本设为 14.0。[父工程](CMakeLists.txt) 加载上游配置后、在 PAL 功能探测前恢复请求的版本。上游的 [minipal](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/minipal/CMakeLists.txt) 和 [原生库](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/CMakeLists.txt) 工程负责实际编译 C、Objective-C 和 Swift。跨 CPU 和移动端构建使用上游对应的 CMake 探测缓存。全程保留原始源码和 Mach-O 版本信息。
 
+x64 上的 `gss_OID_desc` 结构在偏移 4 处存放指针。[上游的 GSS 实现](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/native/libs/System.Net.Security.Native/pal_gssapi.c#L253-L256) 使用静态描述符，ld 需要对这个非对齐指针执行重定位。仅在 x64 构建目录的副本中，CMake 将此处改为引用 Apple GSS 提供的同一个 Kerberos 主体名称 OID（`GSS_KRB5_NT_PRINCIPAL_NAME`）。脚本检查原生归档确实引用了系统符号，在包来源中标注 `system-gss-oid`。这个操作不改动下载的源码包或微软发布的二进制归档。
+
 脚本调用 [External](../External/Program.cs) 的 `stage`、`seal` 和 `verify`，保留经过校验的托管程序集和许可证，替换五个原生静态库。打包前还会核对每个对象的 SDK 与部署版本，检查目标架构、设备或模拟器平台以及 PAL 符号。全部通过后才移出临时目录。新包具有独立的来源标识和文件摘要，使用时需要显式指定外部包。更换 Xcode、SDK 或头文件后应重新封装和验证。
 
 ## 用同一份应用 IL 验证

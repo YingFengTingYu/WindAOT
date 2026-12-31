@@ -120,6 +120,10 @@ def build(rid, options, source, target, root, actual):
             f"Unexpected PAL set in {rid} bundle")
     for path in archives:
         check_versions(sdk, path, options.min_os, actual)
+        if arch == "x86_64" and path.name == "libSystem.Net.Security.Native.a":
+            imports = xcrun(sdk, "nm", "-uj", path).splitlines()
+            require("___gss_krb5_nt_principal_name_oid_desc" in imports,
+                    f"Expected the system Kerberos principal name OID in {rid}")
         shutil.copyfile(path, native / path.name)
     for name in NOTICES:
         require((source / name).read_bytes() == (target / "notices" / name).read_bytes(),
@@ -162,6 +166,8 @@ def main():
         for rid in args.target:
             build(rid, args, source, pack / "targets" / rid, *sdks[rid])
         publisher = f"local-dotnet-runtime-{LOCK['runtimeCommit']}-apple-min-{args.min_os}"
+        if any(TARGETS[rid][1] == "x86_64" for rid in args.target):
+            publisher += "-system-gss-oid"
         subprocess.run([*producer, "seal", pack, publisher, LOCK["version"]], check=True)
         subprocess.run([*producer, "verify", pack], check=True)
         require(not os.path.lexists(args.out), f"Output already exists: {args.out}")

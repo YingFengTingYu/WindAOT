@@ -79,12 +79,14 @@ check=(python3 -B evaluation/ApplePal/check_transport.py "$work/fixtures/Fixture
 | RID | 原生编译 | 链接 | 运行 |
 | --- | --- | --- | --- |
 | osx-arm64 | 通过 | 含严格链接通过 | macOS 27.2 主探针通过 |
-| osx-x64 | 通过 | 常规通过，严格失败 | 当前主机不能执行 x86_64 镜像 |
+| osx-x64 | 通过 | 原包常规通过，重建包严格通过 | 当前主机不能执行 x86_64 镜像 |
 | iossimulator-arm64 | 通过 | 含严格链接通过 | iOS 27.2 模拟器进程通过 |
-| iossimulator-x64 | 通过 | 常规通过，严格失败 | 未在 Intel 模拟器运行 |
+| iossimulator-x64 | 通过 | 原包常规通过，重建包严格通过 | 未在 Intel 模拟器运行 |
 | ios-arm64 | 通过 | 含严格链接通过 | 未签名，未在真机运行 |
 
-严格链接使用 `-Wl,-fatal_warnings`。两个 x64 目标的微软 11.0.1 `libSystem.Net.Security.Native.a` 中，GSS 的静态 `gss_krb5_nt_principal_name_desc` 存在非对齐指针。当前 ld 在常规模式下警告并停用 chained fixups。显式改用旧版 fixup 格式，或换用[上游源码重建的五个归档](../../tools/Bcl/Apple/) 独立重链，仍然报告对齐警告。复验这两个目标的常规链接时去掉上述额外参数。
+严格链接使用 `-Wl,-fatal_warnings`。两个 x64 目标的微软 11.0.1 `libSystem.Net.Security.Native.a` 中，GSS 的静态 `gss_krb5_nt_principal_name_desc` 存在非对齐指针。当前 ld 在常规模式下警告并停用 chained fixups。使用原包复验这两个目标的常规链接时去掉上述额外参数，严格链接会失败。
+
+[源码重建脚本](../../tools/Bcl/Apple/) 对 x64 改用系统 GSS 提供的同一个 Kerberos 主体名称 OID。用 `--external-runtime-pack` 分别指定重建的 macOS 12.0 和 iOS 模拟器 15.0 包，两个 ApplePal 镜像均通过严格链接。用 `xcrun nm -uj` 核对了两份最终镜像对系统描述符的引用。两份 x64 产物都未执行。
 
 两个 ARM64 运行目标分别通过 13 组处理器配置、18 项证书链、4 项私钥、48 项 TLS 1.2 和连续 12 轮 TLS 1.3 客户端检查，每端共 192 项 TLS 1.3 检查。此前发现的关闭竞态发生在收到 `close_notify` 后，Network.framework 仍在异步投递取消完成通知。原生回归覆盖启动失败、空闲连接、同步重入、重复取消和并发关闭。两端 [ThreadCallbacks](../ThreadCallbacks/) 的 `--promises` 正常完成，`--empty` 均报告预期的 9 次无法完成的等待。该模式只适用于 WindAOT。
 
