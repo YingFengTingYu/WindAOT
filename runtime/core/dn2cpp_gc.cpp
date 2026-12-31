@@ -498,7 +498,11 @@ static bool dn2cpp_gc_register_own_image_roots()
         || info.dli_fbase == nullptr)
         return false;
     bool found = false;
+#if defined(__LP64__)
     const auto* hdr = static_cast<const struct mach_header_64*>(info.dli_fbase);
+#else
+    const auto* hdr = static_cast<const struct mach_header*>(info.dli_fbase);
+#endif
     for (const char* seg : { "__DATA", "__DATA_DIRTY" })
     {
         unsigned long size = 0;
@@ -2188,6 +2192,9 @@ bool dn2cpp_suppress_set_take_locked(Dn2CppObject* obj, bool* restore)
 // the second unreachability its re-registration waits for.
 DN2CPP_NOINLINE void dn2cpp_run_finalizer_body(Dn2CppObject* obj)
 {
+#ifdef WINDAOT_LOCKED_APPLE_PAL
+    Dn2CppAutoreleasePool autorelease;
+#endif
     g_suppress_dequeues.fetch_add(1, std::memory_order_relaxed);
     // The one place every queued entry passes through, so the one place a
     // suppress that arrived after the enqueue can still cancel the body. The

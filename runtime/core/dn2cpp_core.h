@@ -6317,7 +6317,7 @@ int32_t dn2cpp_marshal_get_last_error(void);
 // way. Reached from Path.GetTempPath's win-x64 GetTempPath2W feature probe (via
 // NativeLibrary.TryGetExport/GetExport).
 void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName);
-#if defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)
+#if (defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)) || defined(__APPLE__)
 void dn2cpp_pin_native_library();
 #endif
 
@@ -7438,7 +7438,8 @@ int32_t dn2cpp_semaphore_remove_async_waiter(Dn2CppObject* semaphore, Dn2CppTask
     size_t previousOffset, size_t nextOffset);
 Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2CppTypeInfo* ti);
 void dn2cpp_event_init(Dn2CppObject* receiver, int32_t initial, int32_t manualReset);
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
+#define DN2CPP_UNIX_WAIT_HANDLES 1
 // These callbacks enter the same CoreLib that allocated the Unix wait handle.
 // Only the managed factory can register a new raw handle with the runtime.
 struct Dn2CppUnixWaitCallbacks
@@ -8142,7 +8143,7 @@ void        dn2cpp_http2_call_free(Dn2CppHttp2Call* c);
 // null when unset (matching .NET). CurrentDirectory get/set map to getcwd/chdir;
 // Directory.Exists is true only for a directory (false for missing/file/null).
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name);
-#if defined(__linux__)
+#if defined(__linux__) || defined(__APPLE__)
 char16_t* dn2cpp_env_block();
 int32_t dn2cpp_env_free_block(void* data);
 int32_t dn2cpp_env_set_wide(const char16_t* name, const char16_t* value);

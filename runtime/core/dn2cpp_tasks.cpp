@@ -2897,8 +2897,13 @@ static void dn2cpp_deadline_post_worker()
             --g_deadline_post_available;
             dn2cpp_deadline_offer_post_locked();
             lock.unlock();
-            dn2cpp_sched_invoke_cont(c);
-            dn2cpp_sync_ctx_set(nullptr);
+            {
+#ifdef WINDAOT_LOCKED_APPLE_PAL
+                Dn2CppAutoreleasePool autorelease;
+#endif
+                dn2cpp_sched_invoke_cont(c);
+                dn2cpp_sync_ctx_set(nullptr);
+            }
             dn2cpp_timer_principal_leave();
             lock.lock();
             ++g_deadline_post_available;
@@ -2955,7 +2960,12 @@ static void dn2cpp_deadline_worker_run()
             void* state = node->state;
             node->state = nullptr;
             lock.unlock();
-            finish(state);
+            {
+#ifdef WINDAOT_LOCKED_APPLE_PAL
+                Dn2CppAutoreleasePool autorelease;
+#endif
+                finish(state);
+            }
             dn2cpp_timer_principal_leave();
             lock.lock();
             if (fire)
@@ -6195,6 +6205,9 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
 #ifndef GC_WIND_COOPERATIVE
     Dn2CppGCThread guard;        // register this thread with the GC for its lifetime
 #endif
+#ifdef WINDAOT_LOCKED_APPLE_PAL
+    Dn2CppAutoreleasePool autorelease;
+#endif
     g_current_thread = t;        // Thread.CurrentThread inside the body
     t_on_user_thread = true;     // this thread is its own deadlock-test exemption
     try
@@ -7154,6 +7167,9 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
         }
         if (successor != nullptr)
             successor->pool_cv.notify_one();
+#ifdef WINDAOT_LOCKED_APPLE_PAL
+        Dn2CppAutoreleasePool autorelease;
+#endif
         localWake = Dn2CppTaskClock::time_point::min();
         if (runLocal)
         {

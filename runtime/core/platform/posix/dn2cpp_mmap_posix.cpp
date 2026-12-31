@@ -18,6 +18,7 @@
 #include <sys/mman.h> // mmap / munmap / msync / PROT_* / MAP_*
 #include "dn2cpp_posix_stat.h"
 
+#if !defined(WINDAOT_LOCKED_APPLE_PAL)
 // SafeMemoryMappedViewHandle.ReleaseHandle retains the real SafeBuffer lease count.
 extern "C" int32_t SystemNative_MUnmap(void* address, uint64_t length)
 {
@@ -28,6 +29,8 @@ extern "C" int32_t SystemNative_MUnmap(void* address, uint64_t length)
     }
     return ::munmap(address, static_cast<size_t>(length));
 }
+
+#endif
 
 #if defined(__linux__)
 // MemoryMappedView.Flush passes the managed MemoryMappedSyncFlags values.

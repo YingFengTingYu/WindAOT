@@ -19,10 +19,8 @@
 #if defined(__linux__) && defined(__GLIBC__)
 #include <gnu/lib-names.h>
 #endif
-#if defined(DN2CPP_USE_BOEHM_GC) && defined(__APPLE__)
-#include <dlfcn.h>          // dladdr — locate the image holding the runtime
-#include <mach-o/getsect.h> // getsegmentdata — its __DATA segment bounds
-#include <mach-o/loader.h>  // mach_header_64
+#if defined(__APPLE__)
+#include <mach-o/loader.h>
 #endif
 #include <cstdio>   // File read/write (fopen/fread/fwrite)
 #include <cerrno>   // File.Delete errno/ENOENT
@@ -1126,6 +1124,23 @@ void dn2cpp_pin_native_library()
     HMODULE module;
     if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
             &address, &module))
+        dn2cpp_fail("Could not pin the managed native library");
+}
+#elif defined(__APPLE__)
+// A library export may be linked into an executable or loaded as a dylib.
+// Only the latter needs an extra dyld reference. Hold it for process life,
+// since background threads and the collector outlive the caller's handle.
+void dn2cpp_pin_native_library()
+{
+    static const bool pinned = [] {
+        Dl_info info{};
+        if (!::dladdr(reinterpret_cast<void*>(&dn2cpp_pin_native_library), &info) || !info.dli_fbase)
+            return false;
+        if (static_cast<const mach_header*>(info.dli_fbase)->filetype == MH_EXECUTE)
+            return true;
+        return info.dli_fname && ::dlopen(info.dli_fname, RTLD_LAZY | RTLD_LOCAL | RTLD_NOLOAD);
+    }();
+    if (!pinned)
         dn2cpp_fail("Could not pin the managed native library");
 }
 #endif
