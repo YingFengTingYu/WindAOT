@@ -442,6 +442,230 @@ static class InvalidSlice
     }
 }
 
+static class ReadOnlyValues
+{
+    static ReadOnlySpan<int> Numbers => new int[] { -7, 3, 10, 18 };
+    static ReadOnlySpan<char> Text => "A\u2603Z";
+    public static int Value;
+    public static char Symbol;
+
+    static ReadOnlyValues()
+    {
+        ReadOnlySpan<int> data = Numbers;
+        Value = data[0] + data.Slice(1, 2)[1] + data.Length + Text.Length;
+        Symbol = Text[1];
+    }
+}
+
+static class InvalidReadOnlyIndex
+{
+    static ReadOnlySpan<int> Numbers => new int[] { 17, 23, 29, 33 };
+    public static int Value;
+    static InvalidReadOnlyIndex() => Value = Numbers[4];
+}
+
+static class EmptyReadOnlyIndex
+{
+    public static int Value;
+    static EmptyReadOnlyIndex()
+    {
+        ReadOnlySpan<int> data = default;
+        Value = data[0];
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct Packet
+{
+    public uint Number;
+    public short First;
+    public short Second;
+}
+
+struct Message
+{
+    public Packet Left;
+    public Packet Right;
+}
+
+static class PacketSource
+{
+    public static ref readonly Packet Read()
+    {
+        ReadOnlySpan<byte> bytes = [0x11, 0x22, 0x33, 0x44, 1, 2, 0xFF, 0xFF];
+        return ref Unsafe.As<byte, Packet>(ref MemoryMarshal.GetReference(bytes));
+    }
+
+    public static ref readonly Packet BadSlice()
+    {
+        ReadOnlySpan<byte> bytes = [1, 2, 3, 4, 5, 6, 7, 8];
+        return ref Unsafe.As<byte, Packet>(ref MemoryMarshal.GetReference(bytes.Slice(9)));
+    }
+}
+
+static class Packets
+{
+    public static Message Value = new Message { Left = PacketSource.Read(), Right = PacketSource.Read() };
+}
+
+static class InvalidPackets
+{
+    public static Message Value;
+    static InvalidPackets() => Value = new Message { Left = PacketSource.Read(), Right = PacketSource.BadSlice() };
+}
+
+interface ILevel
+{
+    static virtual int Read() => 3;
+    static virtual int Read(int value) => value * 2;
+    static abstract int Scale(int value);
+}
+
+struct Level : ILevel
+{
+    static int ILevel.Read(int value) => value * 3;
+    public static int Scale(int value) => value + 5;
+}
+
+struct DynamicLevel : ILevel
+{
+    public static int Scale(int value) => value + ++External.Effects;
+}
+
+static class Levels
+{
+    public static int Read<T>() where T : ILevel => T.Read() + T.Read(4) + T.Scale(3);
+    public static int Value = Read<Level>();
+}
+
+static class LiveLevel
+{
+    public static int Value;
+    static LiveLevel() => Value = Levels.Read<DynamicLevel>();
+}
+
+interface IStep
+{
+    int Change(int amount);
+}
+
+struct Step : IStep
+{
+    public int Value;
+    int IStep.Change(int amount)
+    {
+        Value += amount;
+        return Value * 2;
+    }
+}
+
+struct LiveStep : IStep
+{
+    public int Value;
+    public int Change(int amount)
+    {
+        Value += amount;
+        return ++External.Effects;
+    }
+}
+
+static class Steps
+{
+    public static int Apply<T>(ref T value, int amount) where T : IStep => value.Change(amount);
+}
+
+static class AppliedStep
+{
+    public static Step First;
+    public static Step Last;
+    public static int Sum;
+
+    static AppliedStep()
+    {
+        Step step = default;
+        int first = Steps.Apply(ref step, 4);
+        First = step;
+        Sum = first + Steps.Apply(ref step, 7);
+        Last = step;
+    }
+}
+
+static class AppliedLiveStep
+{
+    public static LiveStep Saved;
+    public static int Result;
+
+    static AppliedLiveStep()
+    {
+        LiveStep step = default;
+        Result = Steps.Apply(ref step, 9);
+        Saved = step;
+    }
+}
+
+static class TypeFlags<T>
+{
+    public static bool Match = typeof(T) == typeof(short);
+    public static bool Wide = typeof(T) == typeof(long);
+}
+
+static class TypeSource
+{
+    class Pair<T, U> { }
+    public static readonly Type Number = typeof(short);
+    public static readonly Type Definition = typeof(Pair<,>);
+}
+
+static unsafe class TypePredicates
+{
+    public static readonly Type Alias = TypeSource.Number;
+    public static bool Match = TypeSource.Number == typeof(short);
+    public static bool Value = typeof(double).IsValueType;
+    public static bool Reference = typeof(object).IsValueType;
+    public static bool Pointer = typeof(short*).IsValueType;
+}
+
+static class MutableType { public static Type Value = typeof(short); }
+static class LateType
+{
+    public static bool Match;
+    static LateType() => Match = MutableType.Value == typeof(short);
+}
+
+static unsafe class IntegerReads
+{
+    static sbyte Signed(byte value) => *(sbyte*)&value;
+    static ushort Unsigned(short value) => *(ushort*)&value;
+    static int Narrow(uint value) => *(int*)&value;
+    static long Wide(ulong value) => *(long*)&value;
+
+    public static sbyte ByteValue = Signed(0x80);
+    public static ushort ShortValue = Unsigned(-2);
+    public static int IntValue = Narrow(0x80000002U);
+    public static long LongValue = Wide(0xC000000000000003UL);
+    public static byte Local;
+
+    static IntegerReads()
+    {
+        sbyte value = -5;
+        Local = *(byte*)&value;
+    }
+}
+
+static unsafe class LiveIntegerRead
+{
+    public static short Value;
+
+    static short Read(ushort value)
+    {
+        short result = *(short*)&value;
+        External.Effects++;
+        return result;
+    }
+
+    static LiveIntegerRead() => Value = Read(0x8001);
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -632,6 +856,54 @@ static class Program
             return 51;
         }
         catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(ReadOnlyValues)) != lazy || ReadOnlyValues.Value != 10
+            || ReadOnlyValues.Symbol != '\u2603') return 52;
+        if (!HasConstructor(typeof(InvalidReadOnlyIndex)) || !HasConstructor(typeof(EmptyReadOnlyIndex))) return 53;
+        try
+        {
+            _ = InvalidReadOnlyIndex.Value;
+            return 54;
+        }
+        catch (TypeInitializationException) { }
+        try
+        {
+            _ = EmptyReadOnlyIndex.Value;
+            return 55;
+        }
+        catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(Packets)) != lazy || Packets.Value.Left.Number !=
+                (BitConverter.IsLittleEndian ? 0x44332211u : 0x11223344u)
+            || Packets.Value.Right.First != (BitConverter.IsLittleEndian ? 0x0201 : 0x0102)
+            || Packets.Value.Right.Second != -1) return 56;
+        Packets.Value.Left.Number = 0;
+        if (Packets.Value.Right.Number == 0 || !HasConstructor(typeof(InvalidPackets))) return 57;
+        try
+        {
+            _ = InvalidPackets.Value;
+            return 58;
+        }
+        catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(Levels)) != lazy || Levels.Value != 23) return 59;
+        if (!HasConstructor(typeof(LiveLevel)) || External.Effects != 10 || LiveLevel.Value != 25
+            || External.Effects != 11) return 60;
+        if (HasConstructor(typeof(AppliedStep)) != lazy || AppliedStep.Sum != 30
+            || AppliedStep.First.Value != 4 || AppliedStep.Last.Value != 11) return 61;
+        if (!HasConstructor(typeof(AppliedLiveStep)) || External.Effects != 11 || AppliedLiveStep.Result != 12
+            || External.Effects != 12 || AppliedLiveStep.Saved.Value != 9) return 62;
+        if (HasConstructor(typeof(TypeFlags<short>)) != lazy || !TypeFlags<short>.Match || TypeFlags<short>.Wide
+            || HasConstructor(typeof(TypeFlags<long>)) != lazy || TypeFlags<long>.Match || !TypeFlags<long>.Wide)
+            return 63;
+        if (HasConstructor(typeof(TypeSource)) != lazy || HasConstructor(typeof(TypePredicates)) != lazy
+            || !ReferenceEquals(TypeSource.Number, typeof(short)) || !ReferenceEquals(TypePredicates.Alias, TypeSource.Number)
+            || !TypePredicates.Match || !TypePredicates.Value || TypePredicates.Reference || TypePredicates.Pointer
+            || TypeSource.Definition.Name != "Pair`2") return 64;
+        MutableType.Value = typeof(byte);
+        if (!HasConstructor(typeof(LateType)) || LateType.Match) return 65;
+        if (HasConstructor(typeof(IntegerReads)) != lazy || IntegerReads.ByteValue != -128
+            || IntegerReads.ShortValue != 65534 || IntegerReads.IntValue != int.MinValue + 2
+            || IntegerReads.LongValue != -0x3FFFFFFFFFFFFFFDL || IntegerReads.Local != 251) return 66;
+        if (!HasConstructor(typeof(LiveIntegerRead)) || External.Effects != 12
+            || LiveIntegerRead.Value != -32767 || External.Effects != 13) return 67;
         return 100;
     }
 }

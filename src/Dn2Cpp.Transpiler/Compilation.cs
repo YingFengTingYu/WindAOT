@@ -615,7 +615,6 @@ internal sealed partial class Compilation
         _tlsRoute = options.VerifiedFramework?.Tls ?? ManagedCryptoRoute.Framework;
         ClosureReport = options.ClosureReport;
         _backend = options.Backend;
-        ConfigureTypeMappings(assemblyPaths, options);
         if (options.TypeMapEntryAssembly != null || options.UnmanagedEntryPointAssemblies.Count != 0)
             _unmanagedEntryPointAssemblies = new HashSet<string>(options.UnmanagedEntryPointAssemblies,
                 StringComparer.OrdinalIgnoreCase);
@@ -725,6 +724,9 @@ internal sealed partial class Compilation
             + $" dispatch-identities {_dependencyGraph.Identities} active-slots {_dependencyGraph.ActiveUses}"
             + $" waiting-slots {_dependencyGraph.PendingUses} gvm-candidates {_genericVirtualCandidatePairs}";
         var loadSet = options.ResolvedLoadSet ?? AssemblyLoadSet.Resolve(assemblyPaths, options);
+        _typeMapEntry = options.TypeMapEntryAssembly;
+        _useEntryPointTypeMaps = options.UseEntryPointTypeMaps;
+        _hasTypeMapDeclarations = _typeMapEntry is not null || loadSet.HasEntryPointTypeMaps;
         OriginalAssemblyPaths = loadSet.Paths.ToArray();
         foreach (var status in loadSet.DefaultRefStatus)
             _defaultRefStatus.Add(status.Key, status.Value);
@@ -2907,7 +2909,6 @@ internal sealed partial class Compilation
         var epHandle = ManagedEntryToken(AppModule);
         if (!epHandle.IsNil)
             EntryPoint = AppModule.MethodMap.TryGetValue(epHandle, out var ep) ? ep : null;
-        ConfigureDefaultTypeMappings();
         Timing.Mark("build-vtables");
 
         // The ISA-surface dump reads the model as built — every TypeDef of every loaded
@@ -5263,9 +5264,9 @@ internal sealed partial class Compilation
     }
 
     /// <summary>Once <see cref="NoteRuntimeArrayInitialize"/> armed it, keeps the constructor
-    /// table of every value type that declares a parameterless constructor with a body, whose
-    /// row <c>dn2cpp_array_initialize</c> invokes. User value layouts retain their bodies
-    /// eagerly. Framework-named libraries can supply elements too; consult the runtime
+    /// table of value array elements that declare a parameterless constructor with a body,
+    /// whose row <c>dn2cpp_array_initialize</c> invokes. Lowering can supply additional
+    /// array layouts. Framework-named libraries can supply elements too; consult the runtime
     /// array candidates rather than rooting every internal struct loaded from CoreLib.</summary>
     public bool ReachRuntimeArrayInitializeCtors()
     {
@@ -5288,11 +5289,15 @@ internal sealed partial class Compilation
             var ctor = ParameterlessCtorHandle(cls);
             if (ctor.IsNil || cls.Module.Reader.GetMethodDefinition(ctor).RelativeVirtualAddress == 0)
                 continue;
-            _reflectionConstructedOwners.Add(cls);
-            if (IsUserModule(cls.Module))
+            bool user = IsUserModule(cls.Module);
+            if (user && HasArrayLayout(cls))
                 reached |= ReachArrayInitializeCtor(cls, ctor);
             else
+            {
+                if (!user)
+                    _reflectionConstructedOwners.Add(cls);
                 _pendingArrayInitializeCtors.Add((cls, ctor));
+            }
         }
         if (_pendingArrayInitializeCtors.Count != 0)
         {
@@ -5300,7 +5305,7 @@ internal sealed partial class Compilation
             for (int i = _pendingArrayInitializeCtors.Count - 1; i >= 0; i--)
             {
                 var (cls, ctor) = _pendingArrayInitializeCtors[i];
-                if (!_arraySearchCandidateClasses.Contains(cls))
+                if (IsUserModule(cls.Module) ? !HasArrayLayout(cls) : !_arraySearchCandidateClasses.Contains(cls))
                     continue;
                 _pendingArrayInitializeCtors.RemoveAt(i);
                 reached |= ReachArrayInitializeCtor(cls, ctor);
@@ -5309,14 +5314,27 @@ internal sealed partial class Compilation
         if (reached)
             DrainReachability();
         return reached;
+
+        // A Type for a struct alone does not construct an array of that
+        // struct. Only keep its constructor when an array layout is possible.
+        bool HasArrayLayout(ClassInfo cls) => !ValueVectorRestrictions(cls).Unallocated
+            || MdArrayTypes.Values.Any(array => array.Element?.Class == cls);
     }
 
     private bool ReachArrayInitializeCtor(ClassInfo cls, MethodDefinitionHandle ctor)
     {
+        _reflectionConstructedOwners.Add(cls);
         EnsureCompleted(cls);
         foreach (var m in cls.Methods)
-            if (m.Handle == ctor && !Reachable.Contains(m) && _backend?.ShouldSkipMethodBody(cls, m) != true)
+            if (m.Handle == ctor && _backend?.ShouldSkipMethodBody(cls, m) != true)
             {
+                // An erased System.Array receiver invokes the element's
+                // default constructor through its reflection row, even
+                // when another site already reached the constructor body.
+                if (ReflectionMembers == ReflectionMemberPolicy.Roots && IsUserModule(cls.Module))
+                    ListReflectionRow(m);
+                if (Reachable.Contains(m))
+                    return false;
                 // The row runs the initializer the constructor triggers.
                 ReachEntered(m);
                 return true;
@@ -6280,9 +6298,8 @@ internal sealed partial class Compilation
         return Reachable.Count != reached || _allocatedRefTypes.Count != allocated;
     }
 
-    /// <summary><see cref="NoteReflectionBoxed(TypeDesc)"/> for each value invoking
-    /// <paramref name="m"/> through reflection boxes: its return value and each by-ref
-    /// argument it writes back.</summary>
+    /// <summary>Retain the values boxed on return or by-ref writeback, and
+    /// the layouts an application reflection invoker exposes in its signature.</summary>
     private void NoteReflectionInvokeBoxes(MethodInfo m)
     {
         var sig = m.Signature;
@@ -6290,6 +6307,33 @@ internal sealed partial class Compilation
         foreach (var p in sig.ParameterTypes)
             if (p.Kind == TypeKind.ByRef)
                 NoteReflectionBoxed(p);
+        if (ReflectionMembers == ReflectionMemberPolicy.Default || !IsUserModule(m.Module))
+            return;
+        NoteSignatureLayout(sig.ReturnType);
+        foreach (var p in sig.ParameterTypes)
+            NoteSignatureLayout(p);
+
+        // NativeAOT's ReflectionInvokeMapNode requests metadata type
+        // symbols for inputs. A visible value type supports RuntimeHelpers.Box
+        // and a visible array supports Array.CreateInstanceFromArrayType.
+        void NoteSignatureLayout(TypeDesc type)
+        {
+            if (type.Kind == TypeKind.ByRef)
+                type = type.Element!;
+            if (ContainsGenericVar(type) || ContainsCanonPlaceholder(type))
+                return;
+            if (type.Kind == TypeKind.SZArray)
+            {
+                NoteArrayToken(type, dictionary: false);
+                NoteTypeIdentityClosure(type);
+            }
+            else if (type is { Kind: TypeKind.Class, Class: { } cls } && cls.Module == AppModule
+                && EnsureShape(cls) is { IsValueType: true, IsByRefLike: false })
+            {
+                NoteTypeIdentityClosure(type);
+                NoteReflectionBoxed(type);
+            }
+        }
     }
 
     /// <summary>The System.Reflection.Pointer class reflection boxes an unmanaged pointer

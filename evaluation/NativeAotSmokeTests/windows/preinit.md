@@ -276,3 +276,88 @@ initializer and produces `TypeInitializationException` at first use. CoreCLR, SD
 WindAOT x64 with the switch on and off and WindAOT x86 with it on returned 100. The CPU mask
 did not change the results. Both upstream x64 runs passed `TestSpan` and stopped at
 `TestReadOnlySpan.SimpleReadOnlySpanAccess` line 1269 (0xC0000409).
+
+## Read-only spans
+
+The evaluator recognizes CoreLib `RuntimeHelpers.CreateSpan<T>` over a bounded primitive RVA
+field and `MemoryExtensions.AsSpan(string)` over a literal. It validates the view's element type
+and read-only status through local copies and helper returns. A returned span may not point to
+stack storage. Both array and span initialization decode CLI data in little-endian order.
+
+The probe reads signed integers through a slice and a non-ASCII UTF-16 character from a literal.
+Both the default span and an invalid index retain lazy initializers that throw on first access.
+CoreCLR, SDK NativeAOT, WindAOT x64 with the switch on and off and x86 with it on returned 100.
+The WindAOT results were unchanged under CPU masking. The original passed `TestReadOnlySpan`
+and failed at `TestRvaDataReads.GuidReader` line 1326 (0xC0000409) in both x64 runs.
+
+## Structures loaded from readonly image data
+
+An address of a static init-only RVA field can back a bounded byte span. The evaluator checks
+the CoreLib `MemoryMarshal.GetReference` and `Unsafe.As` signatures, the remaining view length
+and the exact type requested by `ldobj`. Only padding-free sequential payloads of fixed-width
+integer fields are eligible. Generated C++ verifies the target size and copies the original bytes.
+The compiler host never reinterprets the bytes as a native structure.
+
+The fixture uses a user-defined eight-byte payload twice, mutates one copy independently, and
+checks that a failing slice in a second field triggers a runtime initialization exception.
+CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100, with both WindAOT CPU
+modes agreeing. Both x64 upstream runs validated the two GUIDs and stopped at
+`TestStaticInterfaceMethod.SimpleStaticInterfaceMethodCall` line 1356 (0xC0000409).
+
+## Constrained static interface calls
+
+[TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L486)
+requires a direct resolution with no runtime lookup. The evaluator checks a local helper's
+single concrete value-type argument and its generic constraints, then asks WindAOT's interface
+resolver for the exact implementation. It checks both parameter and result types. A default
+static method or the value type's own implementation can pass. Ambiguous dispatch and
+unverified type initialization keep the runtime path.
+
+The probe checks a default method, an explicitly implemented overload, an abstract static slot
+and a runtime-only implementation that increments an external counter. CoreCLR, SDK NativeAOT,
+WindAOT x64 on and off and x86 on returned 100. Both WindAOT CPU modes agreed. Upstream x64
+passed the static interface calls and stopped at `TestConstrainedCall.ConstrainedCall` line 1397
+(0xC0000409) in both CPU modes.
+
+## Unboxed constrained instance calls
+
+A constrained generic helper can borrow a caller's local structure for a direct instance call.
+The resolved method must belong to the exact value type. An interface default that could
+require boxing is ineligible. Borrowed addresses may not escape via a helper result.
+
+The probe mutates one local twice, retains snapshots with different values and checks that a
+method with an observable side effect runs once at first access. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the option on and off and x86 with it enabled returned 100. CPU masking
+preserved the results. Upstream passed the constrained mutation and stopped at
+`TestTypeHandles.Foo<char>` line 1423 (0xC0000409) in both x64 runs.
+
+## Type handles
+
+As in `TypePreinit.cs` for `Type.GetTypeFromHandle`, `Type.op_Equality` and
+`Type.get_IsValueType`, exact type tokens can supply interned type values and predicates.
+Primitive arguments on proven static call paths participate in the existing generic policy.
+Primitive and local open generic definition fields use the runtime's usual type object
+lookup, including its scoped definition identity. A pointer to a primitive can participate
+in predicates. Pointer type objects, unknown arguments and mutable dependencies stay lazy.
+
+The fixture checks two closed generic types, a readonly dependency, object identity,
+an open definition used only through the stored type, value/reference/pointer predicates
+and a mutable dependency whose value changes before first access. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the option on and off and x86 with it enabled returned 100. The CPU mask
+preserved the results. Both upstream x64 runs passed the type tests, then stopped at
+`TestIndirectLoads.LdindTester` line 1488 (0xC0000409).
+
+## Integer loads through local and parameter addresses
+
+The evaluator keeps the slot index and storage for `ldloca` and `ldarga` of fixed-width
+integers. An address can be converted to a native pointer and read by a same-width
+integer `ldind`. Like the load in `TypePreinit.cs`, the opcode controls extension to stack
+width. Cross-width loads and addresses escaping the frame are unsupported.
+
+An initial negative probe queried only the constructor of an otherwise unused type.
+SDK NativeAOT omitted the row, so it could not establish whether the evaluator had
+accepted the body. The negative probe now reads a field and checks that a method with an
+observable side effect still runs once at first access. The positive probe checks both
+directions of extension and four integer widths. CoreCLR, SDK NativeAOT, WindAOT x64
+on and off and x86 on returned 100. Upstream x64 passed these indirect loads and stopped
+at `TestInitBlock.Simple` line 1523 (0xC0000409). CPU masking preserved the results.

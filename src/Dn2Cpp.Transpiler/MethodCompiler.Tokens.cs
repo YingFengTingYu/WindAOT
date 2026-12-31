@@ -246,10 +246,13 @@ internal sealed partial class MethodCompiler
         // IsValueType/IsSealed answer, and its parameter names so ToString spells the
         // bracket group. All three are facts about the definition's own metadata.
         string? key = _c.OpenGenericDefinitionKey(target);
-        if (key is null)
-            return null;
-        var def = _c.OpenGenericDefFactsByName(key);
-        _c.NoteTypeofOpenGenericDef(key, def.Kind, def.ParamNames);
+        return key is null ? null : OpenGenericDefTypeInfoExpr(_c, key);
+    }
+
+    internal static string OpenGenericDefTypeInfoExpr(Compilation compilation, string key)
+    {
+        var def = compilation.OpenGenericDefFactsByName(key);
+        compilation.NoteTypeofOpenGenericDef(key, def.Kind, def.ParamNames);
         return "&gendef_" + CppNaming.GenericDefinitionStem(key);
     }
 

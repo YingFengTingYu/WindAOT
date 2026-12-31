@@ -1395,7 +1395,7 @@ internal sealed partial class CppEmitter
         AssertNamedStructsDefined();
         Timing.Mark("emit-typeinfos");
         var compiledAssemblies = _c.NeedsCompiledAssemblies ? new HashSet<string>(StringComparer.Ordinal) : null;
-        EmitTypeRegistry(o.BeginDataBlock(), compiledAssemblies);
+        var forwardingScopes = EmitTypeRegistry(o.BeginDataBlock(), compiledAssemblies);
         if (compiledAssemblies is not null)
             EmitCompiledAssemblies(o, compiledAssemblies, compiledMethods);
         EmitBindingStandIns(o.Data);
@@ -1463,7 +1463,7 @@ internal sealed partial class CppEmitter
             baseAbiJson = AbiContract.ManifestJson(abiHash, vtableClasses, itfClasses,
                 genericInstantiations, _c.DefaultRefRecord);
         }
-        EmitAssemblyRegistry(o);
+        EmitAssemblyRegistry(o, forwardingScopes);
         _c.ValidateReflectionMetadataFormats();
         FinishMetadataEncoding(o);
         EmitStringLiterals(o);
@@ -7051,7 +7051,7 @@ internal sealed partial class CppEmitter
     /// <summary>Assembly-scoped names resolve leaves and generic definitions.
     /// Handles without a name (constructed types, structurally named arrays) live in a
     /// pointer-only identity index for structural lookup and enumeration.</summary>
-    private void EmitTypeRegistry(StringBuilder sb, HashSet<string>? compiledAssemblies)
+    private string[] EmitTypeRegistry(StringBuilder sb, HashSet<string>? compiledAssemblies)
     {
         sb.AppendLine("// ---- type name registry (Type.GetType) ----");
         var seen = new HashSet<(string Name, string? Assembly)>();
@@ -7212,6 +7212,7 @@ internal sealed partial class CppEmitter
             _typeRegistryIndices.Add(handle, position >= 0 ? position : rows.Count + ~position);
         _typeRegistryHandleCount = rows.Count + identity.Count;
         BuildAotGenericRegistryRanges(rows, identity);
+        return forwarders.Select(row => row.Source).Distinct(StringComparer.Ordinal).ToArray();
     }
 
     private List<int>? _aotGenericRegistryRanges;
@@ -7646,7 +7647,7 @@ internal sealed partial class CppEmitter
     /// conditional bound as the member tables: an attribute renders only when its ctor
     /// was reached (a recognized attribute read selects it), so a program that never
     /// reflects attributes gets name-only rows.</summary>
-    private void EmitAssemblyRegistry(CppOutput output)
+    private void EmitAssemblyRegistry(CppOutput output, string[] forwardingScopes)
     {
         if (_c.AssemblyReferencesUsed) EmitAssemblyReferences(output);
         var sb = output.Data;
@@ -7709,6 +7710,25 @@ internal sealed partial class CppEmitter
             string imageVersion = CppUtf8Literal(module.Reader.MetadataVersion);
             rows.Add($"{{ \"{name}\", {ca.Expr}, {ca.Count}, {version}, {culture}, {pkt}, {imageVersion}{tail} }}");
         }
+        // A retained type forwarder has a source assembly identity even
+        // when the linked program needs no IL from its facade. Read only
+        // the manifest from the same target pack used for type resolution.
+        if (_c.ReflectionMembers != ReflectionMemberPolicy.Default)
+            foreach (string source in forwardingScopes)
+            {
+                if (!seen.Add(source) || _c.FrameworkScopePath(source) is not { } path)
+                    continue;
+                using var image = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(path));
+                var reader = image.GetMetadataReader();
+                var manifest = reader.GetAssemblyDefinition();
+                string name = reader.GetString(manifest.Name);
+                if (!string.Equals(name, source, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string culture = reader.GetString(manifest.Culture);
+                string token = PublicKeyTokenOf(reader, manifest) is { } key ? CppUtf8Literal(key) : "nullptr";
+                rows.Add($"{{ {CppUtf8Literal(name)}, nullptr, 0, {CppUtf8Literal(manifest.Version.ToString())}, "
+                    + $"{CppUtf8Literal(culture.Length == 0 ? "neutral" : culture)}, {token}, {CppUtf8Literal(reader.MetadataVersion)} }}");
+            }
         sb.AppendLine($"const Dn2CppAssemblyRegEntry dn2cpp_assembly_registry[] = {{ {string.Join(", ", rows)} }};");
         sb.AppendLine($"const int32_t dn2cpp_assembly_registry_count = {rows.Count};");
         sb.AppendLine();
@@ -10676,6 +10696,18 @@ internal sealed partial class CppEmitter
     {
         foreach (var (member, data) in fields)
         {
+            if (data.Data is { } payload)
+            {
+                // ldobj copies the bytes as represented on the target. Never
+                // reinterpret the data using the compiler host's endianness.
+                string destination = prefix.TrimStart() + member.CppAccess;
+                sb.AppendLine("    {");
+                sb.AppendLine($"        static const uint8_t bytes[] = {{ {string.Join(", ", payload.Bytes)} }};");
+                sb.AppendLine($"        static_assert(sizeof({destination}) == sizeof(bytes), \"RVA payload size mismatch\");");
+                sb.AppendLine($"        std::memcpy(&{destination}, bytes, sizeof(bytes));");
+                sb.AppendLine("    }");
+                continue;
+            }
             string literal = data.Kind == StackKind.R8 ? CppTypes.FloatLiteral(data.Number)
                 : $"UINT64_C(0x{data.Unsigned:X})";
             sb.AppendLine($"{prefix}{member.CppAccess} = ({CppTypes.StorageOf(member.Type)}){literal};");
@@ -10802,6 +10834,8 @@ internal sealed partial class CppEmitter
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
             else if (value.Scalar.Kind == StackKind.R8)
                 return $"({storageType}){CppTypes.FloatLiteral(value.Scalar.Number)}";
+            else if (value.Scalar.Object is InitialType type)
+                (_staticFixups ??= new()).AppendLine($"    dn2cpp_gc_store_ref(&{field.CppStaticName}, ({storageType})dn2cpp_get_type_from_handle({type.TypeInfo}));");
             else if (value.Scalar.Object is { } instance)
                 EmitInitialObject(field, instance);
             else if (value.Scalar.Struct is { } valueType)

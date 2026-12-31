@@ -774,7 +774,7 @@ internal sealed partial class AssemblyDiet
                         if (_maps is not null && Resolve(type)?.IsValueType == true) NoteTypeMapAllocation(type);
                     }
                     if (dep.Op is Code.Ldtoken or Code.Isinst or Code.Castclass or Code.Newarr or Code.Unbox or Code.Unbox_Any)
-                        NoteTypeMapUse(type);
+                        NoteTypeMapUse(type, metadata: dep.Op is Code.Ldtoken or Code.Newarr);
                     // A named ref struct token exposes metadata, not an instance's
                     // virtual bodies. Direct and constrained operands remain executable.
                     if (dep.Op == Code.Ldtoken && IsNamedByRefLikeToken(type)) NotePreservedReference(type);

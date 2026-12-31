@@ -1,0 +1,83 @@
+# Windows x64 reachability checks
+
+The complete [DeadCodeElimination.cs](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/TrimmingBehaviors/DeadCodeElimination.cs)
+at SHA-256 `9cce38fd2085e6ba68030a76698e678d7d92c360ba8e101b83ba2915bc46e221`
+runs separately with a one-line driver, `return DeadCodeElimination.Run();`.
+The project uses net11.0 Release, assembly name TrimmingBehaviors, unsafe code,
+preview language features, aggressive trimming, unmanaged exports and disabled
+NullabilityInfoContext support. The SDK NativeAOT 11.0.1 control returned
+100. CoreCLR saw the untrimmed nested type in SanityTest. Use the same
+WindAOT options as the original TrimmingBehaviors project, including
+`--reflection-discovery retained --reflection-members roots`, plus
+`--stack-trace-line-numbers` with its matching PDB to identify the first
+unmet assertion. This file is one of the six upstream entry points.
+
+## Instance methods
+
+The upstream [tentative instance method node](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/TentativeInstanceMethodNode.cs)
+links a callable body to construction of its receiver type.
+[MethodExtensions](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/MethodExtensions.cs#L146-L156)
+excludes value types, interfaces and shared generic methods.
+
+For ordinary application reference classes in roots and usage modes, a
+nonvirtual callvirt uses the existing allocation and dispatch graph. Its body
+becomes reachable when a compatible receiver is allocated. Virtual calls use
+the actual slot implementation. Direct calls, explicit roots and address
+loads still have independent edges. For an unallocated receiver the native
+call site evaluates its arguments before throwing NullReferenceException.
+
+The [ConditionalReceivers](../../ConditionalReceivers/Program.cs) control
+checks receiver and argument side effects in order, an inherited body,
+an override, a reflected constructor and the absence of a nested type used
+only inside an unreachable method. CoreCLR returned 5 at the last check.
+SDK NativeAOT and WindAOT returned 100. The latter was repeated with
+`DN2CPP_GC_INCREMENTAL=0` and `=1`.
+
+The unchanged original driver previously failed in
+`TestInstanceMethodOptimization` at line 136. It now runs through
+`TestUnusedDefaultInterfaceMethod` and reaches the constant-returning helper
+tests at line 335. Both GC modes reached the same assertion.
+The same compiler ran the original DynamicGenerics (77/77) and UnitTests
+(9/9) with the SDK's sequence of test names and exit 100 in all three runs.
+
+## Constant results on normal return
+
+The [NativeAOT substitution provider](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/SubstitutedILProvider.cs#L677-L828)
+can prune an edge when a helper always returns the same scalar. The helper
+can still throw. WindAOT leaves the producers in place and folds only the
+branch. The bounded analysis accepts direct application definitions with a
+bool, int, uint or local int-backed enum result. It skips EH, virtual dispatch,
+open owners, no-inline and no-optimization bodies. A constrained static
+interface call can dispatch to a different implementation even with IL
+`call`. Assuming the slot's default body initially regressed the original
+`Test110932Regression` at line 99. Both the call analysis and the fast path
+for nullary substitutions now exclude this case.
+
+[BranchConstants](../../BranchConstants/Program.cs) exercises both static
+interface outcomes, a throwing receiver, field writes, finally, a comparison
+with an argument-consuming helper, nested calls, a no-inline guard and
+three type-retention checks. SDK NativeAOT and WindAOT (default and both GC
+modes) returned 100. CoreCLR returned 5 at the first negative metadata
+check. The unchanged DeadCodeElimination driver then passed its first
+twelve groups including both inline-helper groups, array elements and
+static virtuals. All three WindAOT runs stopped at the `TestTypeIs`
+`Canary1` check at line 498.
+
+## Conditional instance tests
+
+The [ILC pattern analyzer](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/IL/IsInstCheckPatternAnalyzer.cs)
+and [construction checks](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/SubstitutedILProvider.cs#L1081-L1114)
+guide the `isinst` optimization. An ordinary local class test in a
+nongeneric method observes its receiver family. If a later allocation or
+reflection demand makes the successful arm possible, the first such
+receiver invalidates the cached verdict and queues a fresh scan. The
+producer and its side effects remain live. Arrays, interfaces, generic
+definitions and value types take the normal path.
+
+[ConditionalTypeTests](../../ConditionalTypeTests/Program.cs) checks a
+derived receiver created by a separate factory, an activated class, a
+construction later in the same method, throwing input, side effects and
+an unreachable nested type. CoreCLR returned 6 at the metadata check.
+SDK NativeAOT and WindAOT returned 100, including both WindAOT GC modes.
+The original driver passed `TestTypeIs` and reached the `Never` metadata
+check in `TestTypeEquals` at line 554 in all three native runs.

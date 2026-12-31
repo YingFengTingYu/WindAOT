@@ -86,7 +86,8 @@ internal sealed class BodySubstitutions
                             if (member.Attr("body") != "stub" || method.RelativeVirtualAddress == 0)
                                 throw new NotSupportedException($"{origin}: unsupported body substitution for {name}.{signature}");
                             var decoded = method.DecodeSignature(RawSignatureProvider.ILLink, null);
-                            if (!decoded.Header.IsInstance && decoded.ParameterTypes.Length == 0)
+                            if (!decoded.Header.IsInstance && decoded.ParameterTypes.Length == 0
+                                && (method.Attributes & MethodAttributes.Virtual) == 0)
                                 _nullary.Add(handle);
                             string result = decoded.ReturnType;
                             _methods[handle] = result == "System.Void" ? null : Constant(result, member.Attr("value"));
@@ -145,7 +146,7 @@ internal sealed class BodySubstitutions
         return default;
     }
 
-    private static bool IsInt32Enum(MetadataReader reader, TypeDefinitionHandle handle)
+    internal static bool IsInt32Enum(MetadataReader reader, TypeDefinitionHandle handle)
     {
         var type = reader.GetTypeDefinition(handle);
         if (type.BaseType.Kind != HandleKind.TypeReference) return false;

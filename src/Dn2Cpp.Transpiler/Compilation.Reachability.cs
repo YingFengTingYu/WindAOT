@@ -7092,7 +7092,7 @@ internal sealed partial class Compilation
             if (NoteVersionedImport(m, body, insns, liveness)) return;
             // A typed handler tests the exception against its catch type.
             // The CLR stores its type token in the exception table.
-            if (TypeMappingEnabled && liveness?.OmitExceptionRegions != true)
+            if (_hasTypeMapDeclarations && liveness?.OmitExceptionRegions != true)
                 foreach (var region in body.ExceptionRegions)
                     if (region.Kind == ExceptionRegionKind.Catch && !region.CatchType.IsNil)
                         NoteTypeMappingUse(ResolveTypeTokenForScan(module, region.CatchType, m.Context));
@@ -7138,6 +7138,7 @@ internal sealed partial class Compilation
                         {
                             lastLdtokenType = ResolveTypeTokenForScan(module, handle, m.Context);
                             NoteTypeLoad(m, lastLdtokenType);
+                            NoteArrayToken(lastLdtokenType, dictionary: false);
                             if (TracksTypeMapUses)
                                 NoteTypeMappingUse(lastLdtokenType, typeToken: true);
                             RetainFrameworkTokenConstructor(module, lastLdtokenType);
@@ -7195,7 +7196,7 @@ internal sealed partial class Compilation
                         // there before this case existed, and still is).
                         // A cast alone only requires a type symbol. Conditional
                         // exports require metadata or construction evidence.
-                        if (TypeMappingEnabled || TracksTypeMapUses && insn.OpCode == ILOpCode.Newarr)
+                        if (_hasTypeMapDeclarations || TracksTypeMapUses && insn.OpCode == ILOpCode.Newarr)
                             NoteTypeMappingUse(ResolveTypeTokenForScan(module, handle, m.Context),
                                 insn.OpCode == ILOpCode.Newarr);
                         if (trimUserSite)
@@ -7557,7 +7558,7 @@ internal sealed partial class Compilation
                             if (insn.OpCode == ILOpCode.Call
                                 || insn.OpCode == ILOpCode.Ldftn && IsReflectedTemplateInstanceTarget(m, t))
                                 ReachCallFromReflectedTemplateBody(m, t);
-                            else
+                            else if (insn.OpCode != ILOpCode.Callvirt || constrained is not null || !DeferReceiverCall(t))
                                 Reach(t);
                             if ((insn.OpCode == ILOpCode.Ldftn
                                     || insn.OpCode == ILOpCode.Ldvirtftn && (!t.IsVirtual || BindsOwnBody(t)))

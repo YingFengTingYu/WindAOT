@@ -14,10 +14,12 @@ internal readonly struct ConstValue
     internal InitialArray? Array => _data as InitialArray;
     internal InitialStruct? Struct => _data as InitialStruct;
     internal InitialMember? Member => _data as InitialMember;
+    internal InitialIntegerSlot? IntegerSlot => _data as InitialIntegerSlot;
     internal InitialSpan? Span => _data as InitialSpan;
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
     internal InitialStackMemory? Memory => _data as InitialStackMemory;
+    internal InitialData? Data => _data as InitialData;
     internal bool IsNative => Kind == StackKind.Ptr && _data is null;
 
     private ConstValue(StackKind kind, long bits, object? data = null)
@@ -39,11 +41,14 @@ internal readonly struct ConstValue
     internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
     internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
     internal static ConstValue Address(InitialMember member) => new(StackKind.Ptr, 0, member);
+    internal static ConstValue Address(InitialIntegerSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
     internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Address(InitialSpanItem item) => new(StackKind.Ptr, 0, item);
     internal static ConstValue Address(InitialStackMemory memory) => new(StackKind.Ptr, 0, memory);
+    internal static ConstValue Address(InitialData data) => new(StackKind.Ptr, 0, data);
+    internal static ConstValue Value(InitialData data) => new(StackKind.Struct, 0, data);
     internal ulong Unsigned => Kind == StackKind.I4 ? unchecked((uint)Bits) : unchecked((ulong)Bits);
     internal bool IsTrue => Kind switch
     {
@@ -143,13 +148,14 @@ internal sealed partial class Compilation
             _remaining -= amount;
         }
 
-        private MethodBodyBlock CheckMethod(MethodInfo method, bool instance)
+        private MethodBodyBlock CheckMethod(MethodInfo method, bool instance, bool resolvedCall)
         {
             var owner = method.DeclaringClass;
-            if (method.IsStatic == instance || method.IsVirtual
+            bool generic = method.Context.MethodArgs.Length != 0;
+            if (method.IsStatic == instance || (method.IsVirtual && !resolvedCall)
                 || method.Name == ".cctor" && method != initializer || method.Rva == 0
-                || method.Context.MethodArgs.Length != 0 || (owner.GenericArity != 0 && method != initializer)
-                || method.Signature.Header.RawValue != (instance ? 0x20 : 0) || method.IsRuntimeAsync
+                || generic && (initializer is null || instance) || (owner.GenericArity != 0 && method != initializer)
+                || method.Signature.Header.RawValue != (instance ? 0x20 : generic ? 0x10 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("expected a supported ordinary IL method");
             if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer)
@@ -219,7 +225,7 @@ internal sealed partial class Compilation
                 if (initializer is not null && (byte)types[i] == 0x11) // ELEMENT_TYPE_VALUETYPE
                     locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle()).Class!));
                 else if (initializer is not null && (byte)types[i] == 0x15) // ELEMENT_TYPE_GENERICINST
-                    locals[i] = ConstValue.Local(new InitialSpanSlot(SpanElement(module, ref blob)
+                    locals[i] = ConstValue.Local(new InitialSpanSlot(ReadSpanType(module, ref blob)
                         ?? throw new NotSupportedException("unsupported generic local")));
                 else if (initializer is not null && (byte)types[i] == 0x10 && blob.ReadByte() == 0x11) // BYREF VALUETYPE
                     (typedLocals ??= new TypeDesc?[count])[i] = TypeDesc.MakeByRef(ValueElement(module, blob.ReadTypeHandle()));
@@ -245,15 +251,17 @@ internal sealed partial class Compilation
             return locals;
         }
 
-        internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth, InitialInstance? receiver = null)
+        internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth,
+            InitialInstance? receiver = null, bool resolvedCall = false)
         {
             if (depth >= 32)
                 throw new NotSupportedException("constant evaluation exceeded its call depth limit");
             bool valueMethod = initializer is not null && !method.IsStatic && method.DeclaringClass.IsValueType;
-            var body = CheckMethod(method, receiver is not null || valueMethod);
+            var body = CheckMethod(method, receiver is not null || valueMethod, resolvedCall);
             var module = method.Module;
             var signature = method.Signature;
-            bool refResult = initializer is not null && signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray;
+            bool refResult = initializer is not null
+                && (signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray || IsReadOnlySpan(signature.ReturnType));
             var resultType = refResult ? default : ScalarType(signature.ReturnType);
             int firstArg = method.IsStatic ? 0 : 1;
             bool baseCalled = false;
@@ -265,11 +273,11 @@ internal sealed partial class Compilation
             Spend(body.GetILReader().Length);
             Spend(body.MaxStack + args.Length);
             if (valueMethod)
-                StaticReference(method.DeclaringClass, args[0]);
+                StructReference(method.DeclaringClass, args[0], allowLocal: resolvedCall);
             for (int i = firstArg; i < args.Length; i++)
             {
                 var type = signature.ParameterTypes[i - firstArg];
-                args[i] = StoreCallValue(type, args[i]);
+                args[i] = StoreCallValue(type, args[i], allowLocal: method.Context.MethodArgs.Length != 0);
             }
             var locals = CreateLocals(module, body, out var types, out var typedLocals);
             var code = ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat())
@@ -317,7 +325,7 @@ internal sealed partial class Compilation
                             Push(ConstValue.Address(slot));
                         else if (ILDecoder.IsStoreLocal(op))
                         {
-                            if (Pop().Span is not { } view || view.Data.Element.Primitive != slot.Element)
+                            if (Pop().Span is not { } view || view.Type != slot.Type)
                                 throw new NotSupportedException("expected a span of the declared element type");
                             slot.Value = view;
                         }
@@ -333,6 +341,9 @@ internal sealed partial class Compilation
                         else
                             Push(StoreCallValue(expected, locals[local]));
                     }
+                    else if (initializer is not null && op is (ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                        && types[local] is >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64)
+                        Push(ConstValue.Address(new InitialIntegerSlot(types[local], locals, local)));
                     else if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
                         Push(ConstValue.Address(locals[local].Struct
                             ?? throw new NotSupportedException("unsupported local address")));
@@ -367,6 +378,14 @@ internal sealed partial class Compilation
                 else switch (op)
                 {
                     case ILOpCode.Nop: break;
+                    case ILOpCode.Ldarga or ILOpCode.Ldarga_s when initializer is not null:
+                        int arg = (int)insn.Operand;
+                        if (arg < firstArg || arg >= args.Length
+                            || signature.ParameterTypes[arg - firstArg] is not { Kind: TypeKind.Primitive,
+                                Primitive: >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64 } parameter)
+                            throw new NotSupportedException("unsupported argument address");
+                        Push(ConstValue.Address(new InitialIntegerSlot(parameter.Primitive, args, arg)));
+                        break;
                     case ILOpCode.Stsfld when initializer is not null:
                         StoreStatic(insn, Pop());
                         break;
@@ -374,7 +393,10 @@ internal sealed partial class Compilation
                         Push(LoadStatic(insn, depth));
                         break;
                     case ILOpCode.Ldsflda when initializer is not null && receiver is null:
-                        Push(AddressStatic(insn));
+                        Push(AddressRva(method, insn) ?? AddressStatic(insn));
+                        break;
+                    case ILOpCode.Ldobj when initializer is not null && receiver is null:
+                        Push(LoadPayload(method, insn, Pop()));
                         break;
                     case ILOpCode.Ldfld when initializer is not null:
                         Push(ReadInstanceField(StructField(module, insn, Pop())));
@@ -387,6 +409,7 @@ internal sealed partial class Compilation
                         or ILOpCode.Ldind_r4 or ILOpCode.Ldind_r8 when initializer is not null:
                         var source = Pop();
                         Push(source.SpanItem is { } read ? LoadSpanItem(read, op)
+                            : source.IntegerSlot is { } slot ? LoadInteger(slot, op)
                             : ReadInstanceField(IndirectField(source, op)));
                         break;
                     case ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4 or ILOpCode.Stind_i8
@@ -403,6 +426,11 @@ internal sealed partial class Compilation
                         break;
                     case ILOpCode.Conv_i or ILOpCode.Conv_u when initializer is not null:
                         var integer = Pop();
+                        if (integer.IntegerSlot is not null)
+                        {
+                            Push(integer);
+                            break;
+                        }
                         if (integer.Kind is not (StackKind.I4 or StackKind.I8))
                             throw new NotSupportedException("expected a constant integer for a pointer");
                         Push(ConstValue.Native(op == ILOpCode.Conv_i ? integer.Bits : unchecked((long)integer.Unsigned)));
@@ -421,7 +449,13 @@ internal sealed partial class Compilation
                         Push(NewDelegate(method, insn, code[pc++], Pop()));
                         break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
-                        InitializeArray(method, insn, code[pc++], Pop());
+                        if (SRME.EntityHandle(insn.Token).Kind is HandleKind.TypeDefinition
+                            or HandleKind.TypeReference or HandleKind.TypeSpecification)
+                            Push(TypeFromHandle(method, insn, code[pc++]));
+                        else if (SRME.EntityHandle(code[pc].Token).Kind == HandleKind.MethodSpecification)
+                            Push(RvaSpan(method, insn, code[pc++]));
+                        else
+                            InitializeArray(method, insn, code[pc++], Pop());
                         break;
                     case ILOpCode.Ldlen when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Conv_i4:
                         Push(ConstValue.I4(Pop().Array?.Bits.Length
@@ -482,6 +516,12 @@ internal sealed partial class Compilation
                         long bits = op == ILOpCode.Not ? ~operand.Bits : unchecked(~operand.Bits + 1);
                         Push(operand.Kind == StackKind.I4 ? ConstValue.I4(bits) : ConstValue.I8(bits));
                         break;
+                    case ILOpCode.Constrained when initializer is not null && receiver is null
+                        && pc < code.Count && code[pc].OpCode is ILOpCode.Call or ILOpCode.Callvirt:
+                        var direct = ResolveConstrainedCall(method, insn, code[pc++]);
+                        if (InvokeHelper(direct, stack, ref top, depth, resolvedCall: true) is { } directResult)
+                            Push(directResult);
+                        break;
                     case ILOpCode.Call or ILOpCode.Callvirt when receiver is not null:
                         if (op != ILOpCode.Call || baseCalled || !IsObjectConstructor(module, insn)
                             || Pop().Object != receiver)
@@ -531,12 +571,21 @@ internal sealed partial class Compilation
         {
             var module = caller.Module;
             var handle = SRME.EntityHandle(insn.Token);
+            if (initializer is not null && insn.OpCode == ILOpCode.Call && handle.Kind == HandleKind.MethodSpecification
+                && top > 0 && (stack[top - 1].Span?.Rva is not null || stack[top - 1].SpanItem?.View.Rva is not null))
+                return DataReference(caller, insn, stack[--top]);
             if (handle.Kind == HandleKind.MemberReference)
             {
                 var member = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+                if (initializer is not null && member.Parent.Kind == HandleKind.TypeReference
+                    && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "Type"))
+                    return TypePredicate(caller, insn, stack, ref top);
                 if (initializer is not null && insn.OpCode == ILOpCode.Call
                     && SpanCall(caller, insn, stack, ref top) is { } span)
                     return span;
+                if (initializer is not null && insn.OpCode == ILOpCode.Call && top > 0
+                    && member.Parent.Kind == HandleKind.TypeReference && module.Reader.StringComparer.Equals(member.Name, "AsSpan"))
+                    return StringSpan(caller, insn, stack[--top]);
                 if (member.Parent.Kind == HandleKind.TypeReference
                     && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "String"))
                 {
@@ -563,8 +612,7 @@ internal sealed partial class Compilation
             MethodInfo? target;
             if (initializer is not null)
             {
-                if (insn.OpCode != ILOpCode.Call || handle.Kind != HandleKind.MethodDefinition
-                    || !module.MethodMap.TryGetValue((MethodDefinitionHandle)handle, out target)
+                if (insn.OpCode != ILOpCode.Call || (target = InitializerCall(caller, handle)) is null
                     || target.Name is ".ctor" or ".cctor"
                     || (target.IsStatic
                         ? target.DeclaringClass != initializer.DeclaringClass
@@ -578,6 +626,12 @@ internal sealed partial class Compilation
                 || (target = compilation.ResolveMethodHandle(module, handle, caller.Context)) is null
                 || target.ConstantMode == ConstantMode.None)
                 throw UnsupportedCall(module, handle, insn);
+            return InvokeHelper(target, stack, ref top, depth);
+        }
+
+        private ConstValue? InvokeHelper(MethodInfo target, ConstValue[] stack, ref int top, int depth,
+            bool resolvedCall = false)
+        {
             int count = target.Signature.ParameterTypes.Length + (target.IsStatic ? 0 : 1);
             if (count > top)
                 throw new NotSupportedException("missing constant helper arguments");
@@ -585,7 +639,7 @@ internal sealed partial class Compilation
             top -= count;
             Array.Copy(stack, top, args, 0, count);
             NoteHelper(target);
-            var result = Execute(target, args, depth + 1);
+            var result = Execute(target, args, depth + 1, resolvedCall: resolvedCall);
             return target.Signature.ReturnType.IsVoid ? null : result;
         }
 

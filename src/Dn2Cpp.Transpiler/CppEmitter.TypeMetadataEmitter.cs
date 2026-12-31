@@ -3666,7 +3666,9 @@ internal sealed partial class CppEmitter
             CtorRowsTrimmed = 0x400000, // DN2CPP_TA_CTOR_ROWS_TRIMMED
             UnretainedCctor = 0x800000, // DN2CPP_TA_UNRETAINED_CCTOR
             UnresolvedBase = 0x1000000, // DN2CPP_TA_UNRESOLVED_BASE
-            MetadataOnly = 0x2000000; // DN2CPP_TA_METADATA_ONLY
+            MetadataOnly = 0x2000000, // DN2CPP_TA_METADATA_ONLY
+            VectorMetadataOnly = 0x4000000, // DN2CPP_TA_VECTOR_METADATA_ONLY
+            VectorUnallocated = 0x8000000; // DN2CPP_TA_VECTOR_UNALLOCATED
 
         // Dn2CppTypeReflection::activation: the constructors without a row, declared
         // initializer visibility, and whether reflection may make an instance of the
@@ -3699,6 +3701,11 @@ internal sealed partial class CppEmitter
         private int ActivationBits(ClassInfo cls)
         {
             int bits = OmittedCtorBits(cls) | DeclaredCctorBits(cls) | MetadataOnlyBits(cls);
+            var vector = _c.ValueVectorRestrictions(cls);
+            if (vector.MissingHandle)
+                bits |= VectorMetadataOnly;
+            if (vector.Unallocated)
+                bits |= VectorUnallocated;
             if (!_c.KeepsConstructorRows(cls) && DeclaresConstructor(cls, bits))
                 bits |= CtorRowsTrimmed;
             if (HasUnresolvedBaseOnChain(cls))
@@ -5340,7 +5347,7 @@ internal sealed partial class CppEmitter
             var seenCtor = new HashSet<string>(System.StringComparer.Ordinal);
             var ctors = cls.Methods
                 .Where(m => (IsRuntimeConstructor(m)
-                    && (_c.ReflectionMembers != ReflectionMemberPolicy.Roots || !_c.FiltersApplicationMembers(cls)
+                    && (!_c.FiltersApplicationMembers(cls)
                         || _c.KeepsSelectedMethod(m) || _e._activationConstructorRows.Contains(m))
                     || IsRuntimeInitializer(m)
                     && (cls.PreinitializedFields is null || !_c.FiltersApplicationMembers(cls)

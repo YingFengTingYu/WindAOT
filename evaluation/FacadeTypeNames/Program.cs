@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 
 static class Program
 {
@@ -15,6 +16,12 @@ static class Program
         Check(Type.GetType("System.DateOnly, System.Runtime", true) == typeof(DateOnly), "System.Runtime");
         Check(Type.GetType("System.DateOnly, mscorlib") == null, "retained type outside facade");
         Check(Type.GetType("System.Guid, Unknown.Assembly") == null, "unknown assembly");
+        var facade = Assembly.Load("mscorlib, PublicKeyToken=cccccccccccccccc");
+        Check(facade.GetName().Name == "mscorlib" && facade != typeof(Guid).Assembly,
+            "forwarding assembly identity");
+        Check(facade.GetType("System.Guid") == typeof(Guid), "forwarded lookup");
+        Check(facade.GetType("System.DateOnly") == null, "forwarding boundary");
+        Console.WriteLine(facade.FullName);
         return 100;
     }
 }

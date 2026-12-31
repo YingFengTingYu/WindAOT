@@ -42,6 +42,12 @@ It re-emits selected attributes in original order. Use
 identities, including rewritten tokens. Consumers that already loaded
 the result can call `TypeMappingCatalog.Read` on their own resolver instead.
 
+For an executable whose map values need only a type identity, use
+`DietRequest.UseEntryPointTypeMaps` (v2 XML `useEntryPointTypeMaps="true"`).
+An explicit `TypeMapEntryAssembly` takes precedence. The executable
+option leaves the export scope unchanged. See the
+[Windows x64 map checks](../NativeAotSmokeTests/windows/type-mapping.md).
+
 | Direction | Condition inside requested map | Result |
 | --- | --- | --- |
 | External, two arguments | Always | String to target type metadata |

@@ -77,7 +77,9 @@ const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type)
     while (element->elementType != nullptr
         && ((element->flags & DN2CPP_TF_ARRAY) != 0 || dn2cpp_signature_kind(element) == 1))
         element = element->elementType;
-    if ((element->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0)
+    if ((element->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0
+        || (ti->elementType != nullptr && (ti->flags & DN2CPP_TF_ARRAY) != 0 && !dn2cpp_is_md_array(ti)
+            && (ti->elementType->reflection().activation & DN2CPP_TA_VECTOR_METADATA_ONLY) != 0))
     {
         std::string message("No runtime type handle is available for '");
         dn2cpp_append_type_tostring(ti, message);
@@ -12591,14 +12593,13 @@ Dn2CppType* dn2cpp_assembly_get_type(const char* asmName, Dn2CppString* name,
         for (const Dn2CppDynTypeReg* e = dn2cpp_type_registry_dynamic_head(); e != nullptr; e = e->next)
             if (owned(e->type) && matches(e->name))
                 return dn2cpp_get_type_from_handle(dn2cpp_validate_type_load(e->type));
-        // A closed generic spelled the way FullName spells it matches no registry
-        // name; unqualified definitions and arguments stay in the receiver assembly.
-        // An argument's explicit assembly qualification overrides that scope.
+        // Search from the receiver's scope, including its linked type
+        // forwarders. A forwarded type is defined in another assembly.
+        // Only a generic argument may override the receiver's scope.
         if (const Dn2CppTypeInfo* ti = dn2cpp_resolve_type_name(
-                key.data(), key.size(), 0, ignoreCase, asmName, asmName, asmName, asmName,
+                key.data(), len, 0, ignoreCase, asmName, asmName, asmName, nullptr,
                 throwOnError ? &failure : nullptr))
-            if (owned(ti))
-                return dn2cpp_get_type_from_handle(ti);
+            return dn2cpp_get_type_from_handle(ti);
     }
     if (failure != nullptr)
         dn2cpp_throw(failure);

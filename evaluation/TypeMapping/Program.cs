@@ -160,6 +160,23 @@ static void TrimSynthetic(string output)
     Check(original.TypeMapEntryAssembly is null, "default request should not change type map policy");
     Console.WriteLine("PASS named/unnamed UCO roots, assembly scope, digest and opt-out behavior");
 
+    request.UseEntryPointTypeMaps = true;
+    Check(request.GetContractDigest() != original.Contract, "entry point maps missing from request digest");
+    request.Output = Path.Combine(output, "entrypoint");
+    var executable = DietRunner.Run(request, log: TextWriter.Null);
+    CheckExports(executable, true, true);
+    // The legacy export policy independently seeds First.Callback. Scope
+    // exports to named methods to isolate the map's own dependencies.
+    request.UnmanagedEntryPointAssemblies.Add("TrimProbe");
+    request.Output = Path.Combine(output, "entrypoint-scoped");
+    var named = DietRunner.Run(request, log: TextWriter.Null);
+    CheckExports(named, false, false);
+    using var executableMaps = named.OpenTypeMappings();
+    var entry = executableMaps.Groups.Values.Single(g => g.Group is GenericInstanceType);
+    Check(entry.External.ContainsKey("always") && !entry.External.ContainsKey("dead"), "executable map filtering");
+    Check(entry.Proxies.Keys.All(k => k.Name != "ConstructedLater"), "metadata-only map activated a constructor");
+    Console.WriteLine("PASS executable maps, metadata-only targets and legacy export scope");
+
     static void CheckExports(DietResult result, bool named, bool callback)
     {
         using var provider = AssemblyDefinition.ReadAssembly(result.Assemblies.Single(a => a.Name == "Provider").Path);

@@ -327,3 +327,121 @@ Both original executables passed TestGetUninitializedObject and subsequent
 reflection invocation cases through TestCovariantReturnInvoke. They next
 stopped at TypeConstructionTest. Narrowing the contract check to
 constructor flags left the original exported sources unchanged.
+
+## Value-type vectors
+
+[HandleCallAction](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs#L237-L246)
+requests a canonical array template for Array.CreateInstance. A value-type
+vector needs an exact layout. A reflection-visible array token has its own
+[construction dependency](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/MetadataEETypeNode.cs#L55-L57).
+
+For application structs, the roots and usage policies now distinguish an
+array shape, an array handle needed in a generic method dictionary and an
+array that can be allocated. A reachable vector token or allocation
+supplies the latter. The change is confined to single-dimensional,
+zero-based arrays of application structs. Enum and framework arrays keep
+their existing runtime contracts. An inferred value type in a mutable
+static Type field also no longer forces a generic instantiation's handle
+solely because the field can hold null before initialization.
+
+[ArrayConstructionHandles](../../ArrayConstructionHandles/Program.cs)
+checks missing generic and array layouts, a dictionary-only array handle,
+the direct factory over a struct, a vector token and an allocated vector.
+Both SDK profiles and all four WindAOT profile and GC combinations returned
+100. Before the fix WindAOT allowed all four operations in the original
+negative cases.
+
+Both original projects passed TypeConstructionTest, TestThreadStaticFields
+and TestByRefReturnInvoke in both GC modes. The next call to Assembly.Load
+failed for the mscorlib forwarding assembly.
+
+## Assembly identity of retained forwarders
+
+[AssemblyBinderImplementation](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Reflection/Execution/AssemblyBinderImplementation.cs)
+binds against linked scopes and ignores strong names. The SDK's
+[assembly type lookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/NativeFormat/NativeFormatRuntimeAssembly.GetTypeCore.CaseSensitive.cs)
+follows a matching forwarder to the defining assembly.
+
+The roots and usage registries now use the locked framework manifests for
+the source scopes of emitted forwarders. No runtime file lookup is added.
+Assembly.GetType begins in the receiver scope and accepts the target of
+its retained forwarder. This supplies identity metadata for a facade,
+without its resources or custom attributes.
+
+The extended [FacadeTypeNames](../../FacadeTypeNames/Program.cs)
+passed eight checks in both SDK profiles and both WindAOT profiles and
+GC modes. The SDK and WindAOT returned the same mscorlib 4.0.0.0 neutral
+identity and public key token b77a5c561934e089. Guid was visible through
+the facade while DateOnly remained outside its forwarding surface.
+
+## Activation from reflection-invokable signatures
+
+Both original projects passed TestAssemblyLoad, TestEntryPoint and
+TestLdtokenWithSignaturesDifferingInModifiers before reporting a missing
+structure type handle in TestActivatingThingsInSignature.
+
+The SDK's [ReflectionInvokeMapNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/ReflectionInvokeMapNode.cs#L83-L117)
+requests signature dependencies for callable methods. Metadata type
+symbols for structs and arrays allow boxing and array construction.
+WindAOT now records these dependencies when retaining an application
+reflection invoker. A method's generic dictionary arguments continue
+to be tracked separately.
+
+[SignatureActivation](../../SignatureActivation/Program.cs) checks
+delegate binding and invocation, RuntimeHelpers.Box and
+Array.CreateInstanceFromArrayType from the parameters of a method
+selected by name. It returned 100 for both SDK profiles and all four
+WindAOT profile and GC combinations. The original roots build printed
+the delegate, struct and array identities and reached TestArrayInitialize.
+
+## Array initializers and event delegates
+
+Microsoft's [UsageBasedMetadataManager](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs#L296-L328)
+roots the default constructor of a reflectable array's value-type element
+and the Invoke method of a reflectable delegate.
+
+An erased System.Array receiver needs the element constructor's invocation
+row even if the constructor already has a body. WindAOT now retains that
+row when an array layout is available. The usage profile also applies
+member selection to application constructors, keeping reached bodies and
+explicitly selected members. An unrelated struct's Type alone cannot make
+its constructor visible. For a selected event, the compiler resolves the
+handler type before freezing the member tables so that Invoke remains
+visible through EventInfo.EventHandlerType.
+
+[RuntimeMemberDependencies](../../RuntimeMemberDependencies/Program.cs)
+checks empty and nonempty arrays, the Invoke signature of an event's
+closed generic delegate and the absence of an unrelated constructor.
+Both SDK profiles and all four WindAOT profile and GC combinations
+returned 100. The diagnostics still report the indirect Type lookups as
+unrecognized. These dependencies come from the array and event, without
+inferring a precise value for the helper's Type parameter.
+
+## Windows x64 entry points after the fixes
+
+These are incremental MSVC builds using the runner's original Release IL,
+the locked source pack, `--reflection-discovery retained` and the profile
+shown below. The tests ran as native executables with
+`DN2CPP_GC_INCREMENTAL` set to 0 and 1. The same CMake build directory
+was reused for successive exports. The two roots binaries were tested
+before narrowing the array dependency. Re-exporting with the narrower
+rule reproduced their C++ sources and headers byte for byte. The usage
+binary was rebuilt after the additional constructor selection change.
+
+| Project | Profile | GC 0 | GC 1 | Native executable SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| AttributeTrimming | roots | 100 | 100 | `ecc7d301f59180359b60470962623b7afc6c8a8ee8a77fed6c9c0ec7036c9acf` |
+| Reflection | roots | 100 | 100 | `e589a12c32c50faaf1890b6614186850cf86de097fe9d1d31fdd07f295caf0a2` |
+| Reflection_FromUsage | usage | 100 | 100 | `f759d3020804fad05384b821ffc35119208e86e92f32144f58ef56f6676ab03d` |
+
+The untrimmed CoreCLR controls threw at the method attribute check,
+TestSimpleDelegateTargets and TestFieldMetadata respectively. The SDK
+NativeAOT controls at the top of this report supply the comparison for
+trimmed metadata. WindAOT still reported 116 unrecognized reflection
+sites for Reflection and 114 for Reflection_FromUsage. The tests cover
+only the paths exercised by those programs.
+
+Three additional usage regressions returned 100 in both GC modes after
+the constructor filter changed. They cover [named calls](../../NamedInvocation/Program.cs),
+[uninitialized allocation](../../NecessaryAllocation/Program.cs) and
+[generic activation](../../ProjectedActivation/Program.cs).

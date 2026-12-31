@@ -147,10 +147,12 @@ internal sealed partial class AssemblyDiet
                 assembly.Assembly.Name.Name, Path.Combine(generationDirectory, files[i]),
                 assembly.Copy ? "copied" : "rewritten", hashes[i], assembly.RegistryRewritten)
                 { OriginalMethodTokens = methodMaps?[i] });
+            var app = _assemblies[0].Assembly;
             var published = new DietResult(assemblies, Path.Combine(generationDirectory, "preservation.xml"),
                 generation, _request.Contract, _fallback, _cutsValidated, _constructorRegistriesRewritten,
                 GraphCounters(), _registryDiagnostics.Select(item => new DietDiagnostic("registry", item.Scope, item.Reason)),
-                _request.TypeMapEntryAssembly);
+                _request.TypeMapEntryAssembly ?? (_request.UseEntryPointTypeMaps && app.MainModule.EntryPoint is not null
+                    ? app.Name.Name : null));
             pointerTemporary = pointer + "." + Guid.NewGuid().ToString("N") + ".tmp";
             WriteText(pointerTemporary, published.ManifestText);
             // Different spellings may name distinct files on a case-sensitive volume.

@@ -52,7 +52,8 @@ internal sealed partial class AssemblyDiet
         try
         {
             if (_attributeAllocationParameters.Contains(node.Parameter)) NoteAttributeAllocation(argument);
-            if (_maps?.UsedParameters.Contains(node.Parameter) == true) NoteTypeMapUse(argument);
+            if (_maps?.UsedParameters.Contains(node.Parameter) == true)
+                NoteTypeMapUse(argument, _maps.MetadataParameters.Contains(node.Parameter));
             ObserveArrayInitializerReference(argument);
             CopiedLayoutBindingChanged(node.Parameter);
             ReplayAttributeIdentityBinding(node.Parameter, argument);

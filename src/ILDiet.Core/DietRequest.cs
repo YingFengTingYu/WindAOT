@@ -23,8 +23,10 @@ public sealed class DietRequest
     public long? WorkBudget { get; set; }
     public string? FrameworkAssets { get; set; }
     public TargetFrameworkSelection? VerifiedFramework { get; init; }
-    /// <summary>Seed attribute traversal here and trim maps on demand. Null keeps the ordinary attribute policy.</summary>
+    /// <summary>Seed attribute traversal here and trim maps on demand. Overrides UseEntryPointTypeMaps.</summary>
     public string? TypeMapEntryAssembly { get; set; }
+    /// <summary>Filter executable type maps without changing the export or constructor policy.</summary>
+    public bool UseEntryPointTypeMaps { get; set; }
     /// <summary>
     /// Additional assemblies exporting named UnmanagedCallersOnly methods. Selecting a type map entry or any
     /// export assembly scopes exports to these names plus Input. Otherwise the legacy seed policy is unchanged.
@@ -138,6 +140,7 @@ public sealed class DietRequest
             FrameworkAssets = FrameworkAssets,
             VerifiedFramework = VerifiedFramework,
             TypeMapEntryAssembly = TypeMapEntryAssembly,
+            UseEntryPointTypeMaps = UseEntryPointTypeMaps,
             TargetOS = _targetSpelling,
             InvariantGlobalization = InvariantGlobalization,
             PredefinedCulturesOnly = PredefinedCulturesOnly,
@@ -191,6 +194,7 @@ public sealed class DietRequest
         if (_targetSpelling is { } target) root.Attributes.Add("targetOS", target);
         if (TypeMapEntryAssembly is { } entry)
             root.Attributes.Add("typeMapEntryAssembly", Required("ildiet", "typeMapEntryAssembly", entry));
+        if (UseEntryPointTypeMaps) root.Attributes.Add("useEntryPointTypeMaps", "true");
         if (InvariantGlobalization is bool invariant)
             root.Attributes.Add("invariantGlobalization", invariant ? "true" : "false");
         if (PredefinedCulturesOnly is bool predefined)
@@ -237,7 +241,7 @@ public sealed class DietRequest
         var root = Dn2Cpp.LinkXml.Parse(path);
         Check(root, "ildiet", "version", "input", "output", "copyAll", "workBudget", "strippingLevel",
             "frameworkAssets", "targetOS", "invariantGlobalization", "predefinedCulturesOnly", "typeMapEntryAssembly",
-            "rootNamedMethods");
+            "rootNamedMethods", "useEntryPointTypeMaps");
         if (Required(root, "version") != "2")
             throw new NotSupportedException("unsupported ILDiet request version");
         bool? Flag(string name) => root.Attr(name) switch
@@ -257,6 +261,7 @@ public sealed class DietRequest
             Contract = ILDietProtocol.ContractDigest(root),
             FrameworkAssets = root.Attr("frameworkAssets"),
             TypeMapEntryAssembly = root.Attr("typeMapEntryAssembly"),
+            UseEntryPointTypeMaps = Flag("useEntryPointTypeMaps") ?? false,
             TargetOS = root.Attr("targetOS"),
             InvariantGlobalization = invariant,
             PredefinedCulturesOnly = Flag("predefinedCulturesOnly"),

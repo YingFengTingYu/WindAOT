@@ -11,11 +11,10 @@ internal sealed partial class BranchLiveness
     private static readonly BranchLiveness s_notApplicable = new(new(), new(), null);
 
     /// <summary><see cref="Compute"/> memoized per method on
-    /// <see cref="MethodInfo.LivenessCache"/> — the sole reader and writer of that field. The
-    /// reachability scan fills it; the planning and emission compiles hit it.
+    /// <see cref="MethodInfo.LivenessCache"/>. The reachability scan fills it.
+    /// Planning and emission reuse the decisions after reachability converges.
     ///
-    /// <para>A hit equals a recompute because the result is a pure function of inputs fixed
-    /// for the run: the IL bytes at <see cref="MethodInfo.Rva"/> (immutable PE),
+    /// <para>The local proofs depend on inputs fixed for the run: the IL bytes,
     /// <see cref="MethodInfo.Context"/> (fixed at construction), and the three callbacks'
     /// answers — token classification reads metadata and the type test
     /// resolves tokens in that same context over an assembly set closed before any body
@@ -39,5 +38,9 @@ internal sealed partial class BranchLiveness
         m.LivenessCache = result ?? s_notApplicable;
         return result;
     }
+
+    // A negative receiver test is provisional. When a compatible receiver
+    // appears, discard the whole verdict before reimporting the method.
+    internal static void Invalidate(MethodInfo method) => method.LivenessCache = null;
 
 }

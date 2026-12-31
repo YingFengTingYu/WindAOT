@@ -14,9 +14,12 @@ internal sealed partial class AssemblyDiet
         internal readonly Dictionary<TypeMappingGroup, List<CustomAttribute>> Rows = new();
         internal readonly HashSet<(TypeReference Group, bool External)> Requests = new();
         internal readonly HashSet<TypeReference> Necessary = new(TypeMappingCatalog.TypeIdentity);
+        internal readonly HashSet<TypeReference> Metadata = new(TypeMappingCatalog.TypeIdentity);
         internal readonly HashSet<TypeReference> Constructed = new(TypeMappingCatalog.TypeIdentity);
         internal readonly HashSet<GenericParameter> UsedParameters = new();
+        internal readonly HashSet<GenericParameter> MetadataParameters = new();
         internal readonly Dictionary<TypeDefinition, HashSet<TypeReference>> OpenUses = new();
+        internal readonly Dictionary<TypeDefinition, HashSet<TypeReference>> OpenMetadata = new();
         internal readonly Dictionary<TypeDefinition, HashSet<TypeReference>> OpenAllocations = new();
         internal readonly Dictionary<IGenericParameterProvider, HashSet<IList<TypeReference>>> Bindings = new();
     }
@@ -30,7 +33,7 @@ internal sealed partial class AssemblyDiet
         var app = _assemblies[0].Assembly;
         // NativeAOT defaults to the executable assembly. Skip the graph and
         // catalog entirely for ordinary applications without assembly maps.
-        bool implicitEntry = _request.TypeMapEntryAssembly is null && _request.TargetOS == "windows"
+        bool implicitEntry = _request.TypeMapEntryAssembly is null && _request.UseEntryPointTypeMaps
             && app.MainModule.EntryPoint is not null && app.HasCustomAttributes
             && app.CustomAttributes.Any(TypeMappingCatalog.IsMapAttribute);
         if (!HasExplicitExportPolicy && !implicitEntry) return;
@@ -74,7 +77,7 @@ internal sealed partial class AssemblyDiet
 
     private void FinishTypeMappings()
     {
-        if (_maps is not { } state || state.Original.Count == 0) return;
+        if (_maps is not { } state || _request.TypeMapEntryAssembly is null && state.Original.Count == 0) return;
         if (_fallback != "none")
             throw new NotSupportedException("Cannot publish filtered type maps under ILDiet fallback: " + _fallback);
         foreach (var (assembly, original) in state.Original)
@@ -141,17 +144,22 @@ internal sealed partial class AssemblyDiet
         }
     }
 
-    private void NoteTypeMapUse(TypeReference type)
+    private void NoteTypeMapUse(TypeReference type, bool metadata = false)
     {
         if (_maps is not { } state || _passiveAttributeMetadataDepth != 0 || _observingOriginalModel != 0) return;
+        metadata &= state.ConditionalExports.Count != 0 && _request.TargetOS == "windows";
         if (type is GenericParameter parameter)
         {
-            if (state.UsedParameters.Add(parameter) && _parameters.TryGetValue(parameter, out var node))
-                foreach (var bound in node.Bound) NoteTypeMapUse(bound);
+            bool changed = state.UsedParameters.Add(parameter);
+            if (metadata) changed |= state.MetadataParameters.Add(parameter);
+            if (changed && _parameters.TryGetValue(parameter, out var node))
+                foreach (var bound in node.Bound) NoteTypeMapUse(bound, metadata);
             return;
         }
-        if (type is ArrayType or PointerType or ByReferenceType) NoteTypeMapUse(((TypeSpecification)type).ElementType);
+        if (type is ArrayType or PointerType or ByReferenceType)
+            NoteTypeMapUse(((TypeSpecification)type).ElementType, metadata);
         RecordMapUse(type, state.Necessary, state.OpenUses);
+        if (metadata) RecordMapUse(type, state.Metadata, state.OpenMetadata);
     }
 
     private bool RecordMapUse(TypeReference type, HashSet<TypeReference> closed,
@@ -171,7 +179,7 @@ internal sealed partial class AssemblyDiet
         while (RecordMapUse(type, state.Constructed, state.OpenAllocations))
         {
             Spend();
-            NoteTypeMapUse(type);
+            NoteTypeMapUse(type, metadata: true);
             if (type is ArrayType || Resolve(type)?.BaseType is not { } parent
                 || CloseAttributeArgument(parent, type as GenericInstanceType) is not { } closed) break;
             type = closed;
@@ -183,18 +191,23 @@ internal sealed partial class AssemblyDiet
         // RuntimeConstructableTypeDependencies: a reference array, MD array,
         // pointer or byref can be made from the element type alone. SZ arrays
         // of value types still require evidence of the array itself.
+        bool metadata = false;
         while (unwrap && type is ArrayType or ByReferenceType or PointerType)
         {
             var element = ((TypeSpecification)type).ElementType;
             if (type is ArrayType { IsVector: true } && element is not (ArrayType or PointerType or FunctionPointerType)
                 && Resolve(element)?.IsValueType == true) break;
             type = element;
+            // Unwrapping lowers an export condition to MetadataTypeSymbol.
+            // External map conditions still accept NecessaryTypeSymbol.
+            metadata |= constructed && _request.TargetOS == "windows";
             constructed = false;
         }
         var state = _maps!;
-        if ((constructed ? state.Constructed : state.Necessary).Contains(type)) return true;
+        if ((constructed ? state.Constructed : metadata ? state.Metadata : state.Necessary).Contains(type)) return true;
+        var open = constructed ? state.OpenAllocations : metadata ? state.OpenMetadata : state.OpenUses;
         return type is GenericInstanceType or ArrayType && Resolve(type) is { } owner
-            && (constructed ? state.OpenAllocations : state.OpenUses).TryGetValue(owner, out var patterns)
+            && open.TryGetValue(owner, out var patterns)
             && patterns.Any(pattern => MatchesMapGroup(pattern, type, new()));
     }
 
@@ -248,9 +261,12 @@ internal sealed partial class AssemblyDiet
                 foreach (var arg in args)
                     if (arg.Value is TypeReference type) MarkSignatureType(type);
                 if (value is null) continue;
-                NoteTypeMapUse(value);
+                NoteTypeMapUse(value, metadata: true);
+                // Application rows require a metadata identity. Only the
+                // explicit SDK loader uses these targets for activation.
+                if (_request.TypeMapEntryAssembly is null) continue;
                 MarkType(value);
-                if (_request.TypeMapEntryAssembly is not null && Resolve(value) is { IsAbstract: false } owner)
+                if (Resolve(value) is { IsAbstract: false } owner)
                     foreach (var constructor in owner.Methods)
                         if (IsRuntimeInstanceCtor(constructor) && !constructor.HasParameters)
                             MarkMethod(constructor);
