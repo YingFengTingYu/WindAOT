@@ -277,7 +277,7 @@ def probe(options, name, runtime):
     pack = ["--runtime-pack", options.runtime_pack] if options.runtime_pack else []
     globalization = ["--invariant-globalization", "true"] if options.invariant_globalization else []
     run(directory, "export", [*tool, app, "--platform", "linux", "--target", options.target,
-                              *minimum, *pack, *globalization, "--jobs", str(options.jobs), "-o", project])
+                              *minimum, *pack, *globalization, "--jobs", str(options.jobs), "-o", project], timeout=options.export_timeout)
     manifest = json.loads((project / "windaot.json").read_text(encoding="utf-8"))
     bits, order, _, _, suffix = TARGETS[options.target]
     profile = manifest["targetProfile"]
@@ -323,12 +323,12 @@ def probe(options, name, runtime):
     elif options.gc_backend == "upstream":
         require((project / "native/third_party/bdwgc-upstream/extra/gc.c").is_file(),
                 "This export does not bundle upstream GC. Use a matching development --runtime-export.")
-    run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags])
+    run(directory, "configure", ["cmake", "-S", project, "-B", build, "-G", "Ninja", *flags], timeout=options.configure_timeout)
     runtime = runtime or (build / "dn2cpp-targets.cmake").resolve(strict=True)
     check_runtime(runtime, options.gc_backend)
     cache = dict(re.findall(r"^(CMAKE_\w+):\w+=(.+)$", (build / "CMakeCache.txt").read_text(), re.M))
     run(directory, "compile", ["cmake", "--build", build, "--target", "app", "--parallel", str(options.jobs)],
-        timeout=1800)
+        timeout=options.compile_timeout)
     if options.min_os:
         # Use the export's deployment check, including nonnumeric GLIBC_ABI_DT_RELR.
         result = re.search(r"WindAOT ELF: Linux (\w+), highest direct requirement GLIBC_([\d.]+), requested ([\d.]+)",
@@ -380,7 +380,11 @@ def main():
                         help="Build jobs (1 to 16, default 2)")
     parser.add_argument("--repeat", default=3, type=int, choices=range(1, 65), metavar="N",
                         help="Runs per image (1 to 64, default 3)")
+    parser.add_argument("--export-timeout", type=int, default=600, metavar="SECONDS", help="Maximum export duration for each probe")
+    parser.add_argument("--configure-timeout", type=int, default=600, metavar="SECONDS", help="Maximum CMake configure duration for each probe")
+    parser.add_argument("--compile-timeout", type=int, default=1800, metavar="SECONDS", help="Maximum native compile duration for each probe")
     options = parser.parse_args()
+    require(min(options.export_timeout, options.configure_timeout, options.compile_timeout) > 0, "Stage timeouts must be positive")
     require(len(set(options.cases)) == len(options.cases), "Duplicate test case")
     require(sys.platform == "linux" and platform.machine() == "x86_64", "Run on x64 Linux")
     runtime = None
