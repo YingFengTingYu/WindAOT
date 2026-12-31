@@ -8405,7 +8405,7 @@ internal sealed partial class CppEmitter
             // managed-ABI forwarder over a raw native pointer, plus the wrapper factory.
             var forward = new CallbackArguments(invoke, inputs, false, NativeOf);
             string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", forward.NativeTypes)})";
-            string fwdCall = $"fp({string.Join(", ", forward.Arguments)})";
+            string fwdCall = NativeImportCall("fp", forward.Arguments, CppTypes.DelegateSetsLastError(cls));
             sb.AppendLine(forwarder);
             sb.AppendLine("{");
             sb.AppendLine("    // __target is the boxed IntPtr the factory below built; the raw native");
@@ -9345,6 +9345,11 @@ internal sealed partial class CppEmitter
 
     // Keep the generated layout and Marshal.SizeOf on the same effective character width.
     private static bool StructCharSetUnicode(ClassInfo cls) => cls.LayoutCharSetUnicode;
+
+    internal static string NativeImportCall(string function, IEnumerable<string> args, bool setLastError) =>
+        setLastError
+            ? $"dn2cpp_pinvoke_with_last_error({string.Join(", ", args.Prepend(function))})"
+            : $"{function}({string.Join(", ", args)})";
 
     // A native callback and a call through a native pointer must agree on
     // who pops arguments on Win32. An unannotated delegate uses Winapi.

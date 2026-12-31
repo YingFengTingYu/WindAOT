@@ -6250,6 +6250,20 @@ void** dn2cpp_pinvoke_ptrarr_dup(void** buf, int32_t n);
 //   dn2cpp_pinvoke_set_last_error(int32_t e) — Marshal.SetLastPInvokeError's direct
 //     write of an explicit managed value (no platform capture involved).
 void dn2cpp_pinvoke_capture_last_error(void);
+void dn2cpp_pinvoke_clear_last_error(void);
+
+// Evaluate and marshal all arguments before clearing the platform error.
+// Capture it before any return conversion, write-back or handle cleanup.
+template <class Fn, class... Args>
+inline auto dn2cpp_pinvoke_with_last_error(Fn function, Args... args) -> decltype(function(args...))
+{
+    struct Capture
+    {
+        ~Capture() { dn2cpp_pinvoke_capture_last_error(); }
+    } capture;
+    dn2cpp_pinvoke_clear_last_error();
+    return function(args...);
+}
 void dn2cpp_pinvoke_set_last_error(int32_t e);
 int32_t dn2cpp_marshal_get_last_error(void);
 
@@ -11079,15 +11093,15 @@ void dn2cpp_sb_set_char(Dn2CppStringBuilder* sb, int32_t index, char16_t value);
 int32_t dn2cpp_sb_ensure_capacity(Dn2CppStringBuilder* sb, int32_t capacity);
 
 // P/Invoke StringBuilder marshalling. A StringBuilder argument
-// is a caller-allocated [In,Out] buffer the native fills (the Win32 idiom, e.g.
-// GetWindowText(sb, sb.Capacity)). _to_buffer copies the builder's current
+// defaults to a caller-allocated [In,Out] buffer the native fills (e.g.
+// GetWindowText(sb, sb.Capacity)). For input, _to_buffer copies the current
 // content into a GC-allocated, NUL-terminated native buffer sized for its
 // Capacity (so the native can write up to Capacity chars); _from_buffer reads
 // the (possibly mutated) buffer back up to its NUL and replaces the builder's
 // content. Ansi (unicode == 0) marshals as UTF-8 on Unix, CharSet.Unicode
 // (unicode != 0) as UTF-16, mirroring the string codecs. The buffer is
 // GC-scanned, so no caller free; null builder -> null pointer.
-void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode);
+void* dn2cpp_pinvoke_sb_to_buffer(Dn2CppStringBuilder* sb, int32_t unicode, bool copyIn);
 void dn2cpp_pinvoke_sb_from_buffer(Dn2CppStringBuilder* sb, void* buf, int32_t unicode);
 
 // Hot update: load a Baked Patch Image (docs/BPI-FORMAT.md) and run its entry
