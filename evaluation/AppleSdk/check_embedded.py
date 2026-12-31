@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from check import ROOT, call, require_booted
+from check import JOBS, ROOT, call, require_booted
 from check_references import SLICES
 
 IDENTIFIER = "org.windaot.bindings.embedded"
@@ -174,7 +174,7 @@ def check(args, work):
     mac = args.target == "macos"
     device = args.target == "device"
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
-    command = [*tool, "--apple-sdk-project", work / "App/Embedded.csproj", "--target", args.arch, "--jobs", "2"]
+    command = [*tool, "--apple-sdk-project", work / "App/Embedded.csproj", "--target", args.arch, "--jobs", JOBS]
     command += ["--platform", "macos"] if mac else ["--platform", "ios", "--abi", args.target]
     if args.pack:
         command += ["--runtime-pack", args.pack]
@@ -185,7 +185,7 @@ def check(args, work):
     build = project / ("xcode" if args.xcode else "build")
     if not args.xcode:
         call("cmake", "-G", "Ninja", "-S", project, "-B", build, "-DCMAKE_BUILD_TYPE=Release")
-    call("cmake", "--build", build, "--target", "ipa" if device else "app", "--config", "Release", "--parallel", "2")
+    call("cmake", "--build", build, "--target", "ipa" if device else "app", "--config", "Release", "--parallel", JOBS)
     bundle = build / "bin" / ("Release" if args.xcode else "") / "Embedded.app"
     contents = bundle / "Contents" if mac else bundle
     main = contents / ("MacOS/Embedded" if mac else "Embedded")

@@ -7,7 +7,7 @@ import plistlib
 import subprocess
 import tempfile
 
-from check import ROOT, call, require_booted
+from check import JOBS, ROOT, call, require_booted
 
 # Each slice has the same CPU and symbol, but a different ABI and return value.
 SLICES = {
@@ -115,7 +115,7 @@ def check(args, work):
     options = ["--platform", "macos"] if mac else ["--platform", "ios", "--abi", args.target]
     if args.pack:
         options.extend(["--runtime-pack", args.pack])
-    call(*tool, "--apple-sdk-project", work / "References.csproj", *options, "--target", "arm64", "--jobs", "2",
+    call(*tool, "--apple-sdk-project", work / "References.csproj", *options, "--target", "arm64", "--jobs", JOBS,
          "--xcode-project" if args.xcode else "-o", project)
 
     target = json.loads((project / "windaot.json").read_text())
@@ -131,7 +131,7 @@ def check(args, work):
     build = project / ("xcode" if args.xcode else "build")
     if not args.xcode:
         call("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
-    call("cmake", "--build", build, "--config", "Release", "--target", "app", "--parallel", "2")
+    call("cmake", "--build", build, "--config", "Release", "--target", "app", "--parallel", JOBS)
     bundle = build / "bin" / ("Release" if args.xcode else "") / "References.app"
     if any(bundle.rglob("*.framework")):
         raise RuntimeError("A static framework was embedded.")

@@ -7,7 +7,7 @@ import plistlib
 import subprocess
 import tempfile
 
-from check import ROOT, call, require_booted, simulator
+from check import JOBS, ROOT, call, require_booted, simulator
 
 RUNTIME = "deae2e32bf0e018e09d64597b7c59b62b73bb3ce"
 MACIOS = "34b3b25d471c22f2a62c36ec0971b021d0a0e000"
@@ -98,7 +98,7 @@ def check(args, work):
     build = project / ("xcode" if args.xcode else "build")
     target = ["--platform", "macos"] if mac else ["--platform", "ios", "--abi", "simulator"]
     command = [*tool, *inputs, *target, "--target", args.arch,
-               "--jobs", "2", "--xcode-project" if args.xcode else "-o", project]
+               "--jobs", JOBS, "--xcode-project" if args.xcode else "-o", project]
     if args.pack:
         command.extend(["--runtime-pack", args.pack])
     print("+", *command, flush=True)
@@ -106,11 +106,11 @@ def check(args, work):
     if args.xcode:
         destination = "macOS" if mac else "iOS Simulator"
         call("xcodebuild", "-project", build / "WindApplication.xcodeproj", "-scheme", "program",
-             "-derivedDataPath", work / "derived", "-jobs", "2", "-configuration", "Release",
+             "-derivedDataPath", work / "derived", "-jobs", JOBS, "-configuration", "Release",
              "-destination", "generic/platform=" + destination, "build")
     else:
         call("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
-        call("cmake", "--build", build, "--target", "app", "--parallel", "2")
+        call("cmake", "--build", build, "--target", "app", "--parallel", JOBS)
     bundle = build / ("bin/Release" if args.xcode else "bin") / (args.app + ".app")
     call("codesign", "--verify", "--strict", bundle)
     if mac:

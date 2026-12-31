@@ -18,7 +18,7 @@ python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --arch
 python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
 ```
 
-默认只构建。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受已启动实例的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
+默认只构建。设置 `CMAKE_BUILD_PARALLEL_LEVEL=1` 可串行编译。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受唯一已启动的 iOS 模拟器的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
 
 ## 未修改的上游程序
 
@@ -49,6 +49,8 @@ python3 evaluation/AppleSdk/check_references.py device --pack artifacts/apple-bc
 
 执行 macOS 和模拟器程序时，脚本会分别检查原生函数的返回值 53 和 52。设备构建只验证切片和链接。
 
+独立 Objective-C 绑定项目、动态 Framework 的资源、相对加载路径、嵌入和签名验证见[动态 Framework](EMBEDDED.md)。
+
 ## 导出到 Xcode
 
 ```sh
@@ -63,4 +65,4 @@ open artifacts/palette/xcode/WindApplication.xcodeproj
 
 WindAOT 保留项目的非空 `CodesignEntitlements`，有 `CustomEntitlements` 时使用工作负载合并。显式传入 `--apple-entitlements` 可覆盖该结果。开发团队、证书与描述文件需要在导出时另行指定。涉及配置文件前缀的权限应在正式签名前核对最终取值。
 
-工作负载有独立的最低系统和架构要求。旧工具链可以从普通 `net11.0` 的 DLL 导出，再指定相应部署版本。原生库或控制台也可沿用 DLL 入口。带扩展、动态嵌入式 Framework 或额外签名步骤的工程尚未纳入本组验证。包含依赖反射的绑定时，应核查导出目录中的 `generated/reflection-unrecognized.tsv` 并按需要声明保留项。
+工作负载有独立的最低系统和架构要求。旧工具链可以从普通 `net11.0` 的 DLL 导出，再指定相应部署版本。原生库或控制台也可沿用 DLL 入口。带扩展或额外签名步骤的工程尚未纳入本组验证。包含依赖反射的绑定时，应核查导出目录中的 `generated/reflection-unrecognized.tsv` 并按需要声明保留项。

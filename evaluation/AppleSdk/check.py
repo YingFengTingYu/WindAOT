@@ -2,6 +2,7 @@
 """Build real macios projects. Running them is opt-in and never boots a simulator."""
 import argparse
 import json
+import os
 from pathlib import Path
 import plistlib
 import subprocess
@@ -10,6 +11,7 @@ import time
 import zipfile
 
 HERE = Path(__file__).resolve().parent
+JOBS = os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or "2"
 ROOT = HERE.parents[1]
 MARKER = "Palette selected Tide"
 
@@ -44,9 +46,10 @@ def launch(command, logfile, stop=None, marker=MARKER):
 
 def require_booted(udid):
     command = ["xcrun", "simctl"]
-    devices = json.loads(subprocess.check_output([*command, "list", "devices", "--json"]))["devices"]
-    if not any(d["udid"] == udid and d["state"] == "Booted" for group in devices.values() for d in group):
-        raise RuntimeError("Select the UDID of an already booted simulator.")
+    devices = json.loads(subprocess.check_output([*command, "list", "devices", "booted", "--json"]))["devices"]
+    active = [(runtime, d["udid"]) for runtime, group in devices.items() for d in group if d["state"] == "Booted"]
+    if len(active) != 1 or active[0][1] != udid or ".iOS-" not in active[0][0]:
+        raise RuntimeError("Select the UDID of the only booted iOS simulator.")
 
 
 def simulator(udid, bundle, identifier, log, marker=MARKER):
@@ -71,7 +74,7 @@ def check(args, work):
     platform, name = ("macos", "Desk") if mac else ("ios", "Mobile")
     project = work / ("Tracker" if tracker else name)
     tool = ["dotnet", args.tool] if args.tool.suffix == ".dll" else [args.tool]
-    options = ["--platform", platform, "--target", args.arch, "--jobs", "2",
+    options = ["--platform", platform, "--target", args.arch, "--jobs", JOBS,
                "--xcode-project" if args.xcode else "-o", project]
     if tracker:
         managed = work / "managed"
@@ -94,7 +97,7 @@ def check(args, work):
     if not args.xcode:
         call("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
     call("cmake", "--build", build, "--config", "Release", "--target",
-         "ipa" if args.target == "device" else "app", "--parallel", "2")
+         "ipa" if args.target == "device" else "app", "--parallel", JOBS)
     product = build / "bin" / ("Release" if args.xcode else "")
     if tracker:
         if args.run:
