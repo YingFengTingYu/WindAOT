@@ -51,7 +51,7 @@ python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/mac12-cpp
 
 | RID | 部署版本 | 五库对象与外部包 | BclAbi 编译和链接 | 执行 |
 | --- | --- | --- | --- | --- |
-| osx-arm64 | 12.0 | 90 个对象通过 | 通过 | 当前 ARM64 主机通过 |
+| osx-arm64 | 12.0 | 90 个对象通过 | 通过 | macOS 27.2 主机和 12.5.1 虚拟机通过 |
 | osx-x64 | 12.0 | 90 个对象通过 | 通过 | 未运行，无 Rosetta |
 | ios-arm64 | 15.0 | 77 个对象通过 | 通过 | 未运行 |
 | iossimulator-arm64 | 15.0 | 77 个对象通过 | 通过 | 未运行 |
@@ -61,4 +61,4 @@ python3 -B evaluation/RuntimePacks/check_native.py --project artifacts/mac12-cpp
 
 使用官方 CoreCLR 对照包时，也在含空格和中文的目录内重建并封装了 `osx-arm64` 和 `ios-arm64`，二者共用 15.0 部署目标。该组合通过 `--check`，仅作静态对照。
 
-同一 SDK 支持的最低版本、编译器接受的版本、应用依赖的 API 和操作系统实测是不同的条件。以上记录不代表已在 macOS 12 或 iOS 15 上执行。历史 32 位工具链需要配套的 SDK、平台源码和静态库，参阅[历史目标说明](../README.md#apple-平台与-portable-bcl)。
+SDK 支持的最低版本、应用依赖的 API 和操作系统实测是不同的条件。[Monterey 运行记录](../../../evaluation/Apple/README.md#macos-monterey) 列出同一组二进制文件在两版 macOS 上的结果。未在 macOS 12.0 或 iOS 15 上执行。历史 32 位工具链需要配套的 SDK、平台源码和静态库，参阅[历史目标说明](../README.md#apple-平台与-portable-bcl)。

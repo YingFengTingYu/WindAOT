@@ -6,7 +6,7 @@
 
 | RID | 原生编译 | 链接和镜像检查 | 实际运行 |
 | --- | --- | --- | --- |
-| `osx-arm64` | CLI、.app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | macOS 27.2，进程、AppKit 窗口和原生宿主通过 |
+| `osx-arm64` | CLI、.app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | macOS 27.2，进程、AppKit 窗口和原生宿主通过。macOS 12.5.1 另测 CLI 和 .app |
 | `osx-x64` | 同上 | x86_64 Mach-O，常规链接通过 | 未运行，本机不支持执行 Intel 切片 |
 | `iossimulator-arm64` | .app、静态库、动态库 | Ninja、Xcode、ad hoc 签名 | iOS 27.2，UIKit 安装启动和独立进程通过 |
 | `iossimulator-x64` | .app、静态库、动态库 | x86_64 IOSSIMULATOR，常规链接通过 | 未运行 |
@@ -35,6 +35,20 @@ python3 -B "$probe" --tool "$tool" --pack "$pack" --rid ios-arm64 \
 ```
 
 `--sdk` 指定已安装的 SDK 版本。本次以 27.3 明确选择 SDK，另验证了 macOS 15.2 和 iOS 16.1 部署设置。错误的 CMake 架构、SDK 与部署版本会在配置阶段失败。`check_inputs.py` 还会拒绝选错的归档、过高的原生库部署要求及不合规的签名选项。自动与手动签名只核对生成的工程配置，没有访问开发者账户。
+
+### macOS Monterey
+
+使用普通 `net11.0`、源码 portable CoreLib 和[按 12.0 重建的外部 PAL](../../tools/Bcl/Apple/README.md)。四个 ARM64 程序均用 macOS SDK 27.3、Ninja Release、`-Wl,-fatal_warnings` 构建。先在开发机执行，再把同一份可执行文件或完整应用包复制到 macOS **12.5.1 (21G83)**。在客机重新校验 Mach-O 文件 SHA-256 和签名后直接执行。下面每项分别设置 `DN2CPP_GC_INCREMENTAL=0` 和 `1`，检查运行时报告的 GC 模式、退出码和输出。
+
+| 程序 | 验证内容 | macOS 27.2 | macOS 12.5.1 |
+| --- | --- | --- | --- |
+| [BclAbi](../BclAbi/) | LP64、结构布局、向量与字节序 | 两种通过 | 两种通过 |
+| [Bundle](Bundle/) | NSBundle、UTF-8 内容、带空格参数和独立的 stdout、stderr | 两种通过 | 两种通过 |
+| [Counter](Counter/) | `--check-ui` 创建可见 AppKit 窗口，执行两次按钮操作并在托管主线程更新计数 | 两种通过 | 两种通过 |
+| [ApplePal](../ApplePal/) | Unicode、线程、异常、反射、文件时间、排序、时区、DNS、RSA、X.509 及 TLS 1.2 回环 | 两种通过 | 两种通过 |
+| ApplePal `--watch` | FileSystemWatcher 的超时及文件事件 | 另见 PAL 回归 | 两种通过 |
+
+使用 [Tart](https://tart.run/quick-start/) 的 macOS ARM64 虚拟机，2 个虚拟 CPU、4 GiB 内存，仅使用主机网络。镜像为 `ghcr.io/cirruslabs/macos-monterey-base@sha256:77a2fbbf0e533200cb6b5585bbc0898e6f7f8aadd0e6e385fd0ea86b0bb2a9b4`。这些结果只覆盖实测的 12.5.1，12.0 是构建参数。测试未使用 Rosetta，也未降低原版平台项目的部署要求。
 
 ## .NET NativeAOT 原始回归
 
