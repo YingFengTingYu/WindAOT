@@ -42,6 +42,16 @@ internal static class Program
                 throw new IOException("Do not place project output inside a content directory.");
         }
 
+        if (options.AppleProject is { } appleProject)
+        {
+            string scratch = Directory.CreateTempSubdirectory("WindAOT-Apple-").FullName;
+            try
+            {
+                options.BindAppleSdk(appleProject.Capture(scratch, options.Profile, options.Verbose));
+                return Compile(options, Inputs.Resolve(options));
+            }
+            finally { Staging.Clean(scratch); }
+        }
         if (options.Uwp is { } uwp)
         {
             string scratch = Directory.CreateTempSubdirectory("WindAOT-Uwp-").FullName;
@@ -101,11 +111,14 @@ internal static class Program
                 TargetOS = options.Platform,
                 TargetFrameworkPaths = framework.Assemblies,
                 VerifiedFramework = framework.Selection(options.Profile, options.Crypto, options.TlsProvider),
-                DirectPInvokes = options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
+                DirectPInvokes = options.Apple != null ? options.AppleSdk?.DirectPInvokes ?? ["__Internal"] :
+                    options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
                 UnmanagedEntryPointAssemblies = options.Sdk is { } sourceSdk
-                    ? sourceSdk.Exports : options.UnmanagedEntryPointAssemblies,
+                    ? sourceSdk.Exports : options.AppleSdk != null
+                        ? options.AppleSdk.Exports.Concat(options.UnmanagedEntryPointAssemblies).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+                        : options.UnmanagedEntryPointAssemblies,
                 RuntimeProperties = options.RuntimeProperties,
                 JavaMarshalEnabled = options.Sdk != null,
                 RootAssemblies = options.Sdk?.RootAssemblies ?? options.WindowsApp?.Source?.RootAssemblies ?? [],
@@ -131,8 +144,7 @@ internal static class Program
                 CompactTypeof = options.CompactTypeof,
                 MaxDegreeOfParallelism = options.Jobs,
                 SplitBytes = checked(options.CppUnitKiB * 1024),
-                // The generated CMake project supports native Windows and
-                // Linux toolchains. Neither uses Binaryen's pointer spiller.
+                // Native targets do not use Binaryen's pointer spiller.
                 EmitWebGcLiveness = false,
                 Verbose = options.Verbose,
                 Measure = options.Check
@@ -144,6 +156,8 @@ internal static class Program
             inputs.Verify();
             if (options.Profile.System == TargetSystem.Linux && framework.Bundled)
                 LinuxPalRequirements.Validate(work, framework, options);
+            if (options.Profile.IsApple)
+                framework.ValidateApplePal(work, options.Profile);
             if (options.Profile.System == TargetSystem.Android && framework.Origin != "legacy")
                 framework.ValidateAndroidCrypto(work, options.Profile);
             if (options.Check)
@@ -174,6 +188,7 @@ internal static class Program
             Project.Write(project, inputs, options, runtimePackVersion, options.Archive ? archive : null);
             Staging.Publish(options.Archive ? archive : project, output!, options.Archive);
             if (options.Android == null) Console.WriteLine($"C++11 AOT project: {output}");
+            if (options.Apple is { Xcode: true }) AppleExport.ConfigureXcode(output!);
             return 0;
         }
         finally
@@ -197,6 +212,8 @@ internal static class Program
                     sdk.AssemblyName, sdk.TypeName, sdk.Lifecycle, out runtimePackVersion);
             if (options.AndroidLibrary != null)
                 return TranspileDriver.RunAndroidLibrary(job, out runtimePackVersion);
+            if (options.Apple is { } apple)
+                return TranspileDriver.RunAppleHost(job, apple.Library, out runtimePackVersion);
             if (options.CustomNativeMain != null)
                 return TranspileDriver.RunCustomNativeMain(job, out runtimePackVersion);
             if (options.WindowsLibrary)

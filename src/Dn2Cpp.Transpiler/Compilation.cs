@@ -7213,13 +7213,8 @@ internal sealed partial class Compilation
         string rawEntryPoint = import.Name.IsNil ? reader.GetString(md.Name) : reader.GetString(import.Name);
         string entryPoint = rawEntryPoint;
 
-        // Darwin [f]setattrlist take a `struct attrlist*` whose leading u_short
-        // pair the emitted managed AttrList layout cannot reproduce (sub-int32
-        // struct fields are emitted at int32 width), so a direct libc bind would
-        // hand the kernel a misaligned attribute bitmap (EINVAL — FileStatus's
-        // macOS creation-time restore hits it on every mtime set that predates
-        // the file's birthtime). Route them to runtime shims that convert the
-        // layout (runtime/core/platform/posix/dn2cpp_system_native.cpp).
+        // Centralize the Darwin attrlist ABI, including its two 16-bit
+        // fields and the size_t/options widths, in the POSIX bridge.
         if (moduleName == "libc" && entryPoint is "setattrlist" or "fsetattrlist")
             entryPoint = "dn2cpp_" + entryPoint;
 

@@ -1578,6 +1578,11 @@ if(DN2CPP_APP_DIR)
         # hand-authored, not derived. DN2CPP_APP_NAME stays the target name only.
         set_target_properties(${DN2CPP_APP_NAME} PROPERTIES OUTPUT_NAME dn2cpp)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE dn2cpp::dn2cpp_runtime dn2cpp::dn2cpp_godot)
+    elseif(WINDAOT_LOCKED_APPLE_PAL AND WINDAOT_APPLE_STATIC)
+        # The Apple export combines these objects and the selected runtime
+        # archives for a native host. A static image must not dlopen itself.
+        add_library(${DN2CPP_APP_NAME} STATIC ${DN2CPP_APP_SRCS})
+        target_link_libraries(${DN2CPP_APP_NAME} PRIVATE dn2cpp::dn2cpp_runtime)
     elseif(DN2CPP_SHARED)
         # Plain shared library (no Godot runtime): a native host dlopens it, runs
         # the generated `main` once to initialize the runtime, and calls the
@@ -2373,7 +2378,13 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     # ── Strip the symbol table ────────────────────────────────────────────────
     # ELF needs the dynamic symbol and unwind tables even after stripping.
     # Apple shared libraries must keep their linker-generated signature.
-    if(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MSVC)
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        # Signing is owned by the application target. Never strip a signed
+        # bundle or replace a development identity with an ad-hoc signature.
+        if(WINDAOT_SYMBOLS STREQUAL "strip" AND NOT WINDAOT_APPLE_STATIC)
+            target_link_options(${DN2CPP_APP_NAME} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:-Wl,-x>")
+        endif()
+    elseif(ANDROID OR CMAKE_SYSTEM_NAME STREQUAL "Linux" OR MSVC)
         windaot_finalize_symbols(${DN2CPP_APP_NAME})
     elseif(WINDAOT_SYMBOLS STREQUAL "strip" AND NOT EMSCRIPTEN
             AND (DN2CPP_GDEXTENSION OR DN2CPP_SHARED OR DN2CPP_DOTNET_MODULE))

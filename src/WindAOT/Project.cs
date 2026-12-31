@@ -45,10 +45,10 @@ internal static class Project
             files.Add(so, "pal/" + AndroidPackPal.CryptoLibrary, cryptoHash);
             files.Add(jar, "pal/" + AndroidPackPal.CryptoJar, javaHash);
         }
-        if (options.Profile.System == Dn2Cpp.TargetSystem.Linux)
+        if (options.Profile.System == TargetSystem.Linux || options.Profile.IsApple)
             foreach (string file in inputs.Framework.NativeLibraries)
                 files.Add(file, "pal/" + Path.GetFileName(file), inputs.Framework.AssetHash(file));
-        if (!shared && (globalization != null || options.LegacyAndroid || options.Profile.UsesPrivateAndroidPack ||
+        if (!shared && (options.Profile.IsApple || globalization != null || options.LegacyAndroid || options.Profile.UsesPrivateAndroidPack ||
             inputs.Framework.Bundled))
             files.AddPackNotices([inputs.Framework], "runfiles");
 
@@ -60,6 +60,10 @@ internal static class Project
             if (name.Length == 0 || name.Equals("licenses", StringComparison.OrdinalIgnoreCase) ||
                 content.Contains(name, StringComparer.OrdinalIgnoreCase))
                 throw new IOException($"Content requires a distinct top-level name: {item}");
+            if (options.Apple is { Bundle: true } && (name.Equals("Info.plist", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("_CodeSignature", StringComparison.OrdinalIgnoreCase)
+                || name.Equals("embedded.mobileprovision", StringComparison.OrdinalIgnoreCase)))
+                throw new IOException($"Reserved bundle resource path: {name}");
             if (!shared) files.Add(item, "runfiles/" + name);
             content.Add(name);
         }
@@ -74,7 +78,9 @@ internal static class Project
             windows.Source?.AddFiles(files);
             files.Add(Path.Combine(local, "templates", "windows"), "windows");
         }
-        string binary = app + (options.WindowsDll ? ".dll" : options.Platform == "windows" ? ".exe" : "");
+        options.Apple?.Write(folder, files, options, app);
+        string binary = options.Apple is { Library: true } library ? "lib" + app + (library.Product == "static" ? ".a" : ".dylib")
+            : app + (options.WindowsDll ? ".dll" : options.Platform == "windows" ? ".exe" : "");
         if (content.Any(s => string.Equals(s, binary, StringComparison.OrdinalIgnoreCase)))
             throw new IOException(options.WindowsDll ? "Content basename conflicts with the native DLL."
                 : "Content basename conflicts with the native executable.");
@@ -107,7 +113,8 @@ internal static class Project
         void Template(string name) => files.Add(Path.Combine(local, "templates", name), name);
         Template("Deployment.cmake");
         if (options.LegacyAndroid) Template("AndroidLegacy.cmake");
-        Template(options.Profile.System == Dn2Cpp.TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
+        if (!options.Profile.IsApple)
+            Template(options.Profile.System == TargetSystem.Windows ? "CheckWindows.cmake" : "CheckElf.cmake");
         if (options.Activity != null)
         {
             string activity = Path.Combine(local, "templates", "activity");
@@ -123,7 +130,7 @@ internal static class Project
                 files.Add(Path.Combine(local, "templates", "window", "AndroidWindow.cpp"), "AndroidWindow.cpp");
         }
         string instructions = File.ReadAllText(Path.Combine(local, "templates", "BUILD.md"));
-        string help = options.WindowsApp != null ? "windows-app" :
+        string help = options.Apple != null ? "apple" : options.WindowsApp != null ? "windows-app" :
             options.AndroidLibrary == null ? options.Platform : "android-library";
         string nativeHelp = File.ReadAllText(Path.Combine(local, "templates", $"build-{help}.md"));
         instructions = instructions.Replace("@NATIVE_BUILD@", nativeHelp.TrimEnd(), StringComparison.Ordinal)
@@ -148,7 +155,7 @@ internal static class Project
                 json.WriteString("app", app);
                 if (options.AndroidLibrary != null)
                     json.WriteString("library", options.AndroidLibrary);
-                json.WriteBoolean("gui", inputs.Main.Gui || options.WindowsApp != null);
+                json.WriteBoolean("gui", options.Apple?.Bundle ?? (inputs.Main.Gui || options.WindowsApp != null));
                 json.WriteNumber("win32Resources", resources?.Count ?? 0);
                 json.WriteBoolean("ilDiet", options.Trim);
                 json.WriteString("httpTransport", options.FrameworkHttp ? "framework" : "portable");

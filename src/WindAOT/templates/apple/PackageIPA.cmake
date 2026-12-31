@@ -1,0 +1,21 @@
+# Only a device .app has this target. Package the finished bundle byte for
+# byte, including the embedded profile and signature when Xcode supplied one.
+if(NOT IS_DIRECTORY "${bundle}" OR NOT EXISTS "${bundle}/Info.plist")
+    message(FATAL_ERROR "Missing iOS device bundle: ${bundle}")
+endif()
+if(sign STREQUAL "off" OR sign STREQUAL "-")
+    message(WARNING "This IPA has no provisioning identity and is not a device installation or distribution build.")
+else()
+    if(NOT EXISTS "${bundle}/embedded.mobileprovision")
+        message(FATAL_ERROR "Missing embedded device provisioning profile.")
+    endif()
+    execute_process(COMMAND /usr/bin/codesign --verify --strict "${bundle}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
+set(payload "${output}/Payload")
+file(REMOVE_RECURSE "${payload}")
+file(MAKE_DIRECTORY "${payload}")
+execute_process(COMMAND /usr/bin/ditto "${bundle}" "${payload}/${name}.app" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND /usr/bin/ditto -c -k --norsrc --keepParent "${payload}" "${output}/${name}.ipa"
+    COMMAND_ERROR_IS_FATAL ANY)
+file(REMOVE_RECURSE "${payload}")
+message(STATUS "IPA: ${output}/${name}.ipa")
