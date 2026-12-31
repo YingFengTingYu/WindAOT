@@ -40,7 +40,50 @@ For the latest Windows work see the focused reports on
 [exception events](exceptions.md), [startup hooks](startup-hook.md),
 [native hosts](custom-main.md), [shared libraries](shared-library.md),
 [conditional exports](conditional-exports.md), [Windows resources](win32resources.md),
-[descriptors](descriptors.md) and [linker substitutions](substitutions.md).
+[interop type maps](type-mapping.md), [descriptors](descriptors.md) and
+[linker substitutions](substitutions.md).
+
+## Windows interop entry points
+
+From the repository root use the same x64 developer shell, locked archive
+`$archive` and offline package cache as above. These examples use one
+build job and fresh output directories.
+
+```powershell
+$inputs = @('--archive', $archive, '--tool', 'artifacts/tool/windaot.exe',
+            '--runtime-pack', 'artifacts/bcl/source', '--jobs', '1',
+            '--nativeaot-packages', "$HOME/.nuget/packages")
+python -B evaluation/NativeAotSmokeTests/windows.py @inputs --out artifacts/interop-smoke --project PInvoke/PInvoke --project Win32Resources/Win32Resources
+python -B evaluation/NativeAotSmokeTests/windows_hosts.py @inputs --out artifacts/interop-hosts
+python -B evaluation/NativeAotSmokeTests/windows_hosts.py @inputs --out artifacts/interop-exports --project SharedLibrary --explicit-exports
+```
+
+The first command runs the existing smoke harness. Check the individual
+CoreCLR, SDK NativeAOT and WindAOT exits in the reports. The
+[PInvoke control](pinvoke.md) records a separate CoreCLR heap failure.
+The [native host runner](../windows_hosts.py) requires the SDK control
+and selects CustomMain, CustomMainWithStubExe and SharedLibrary by default.
+Use repeated `--project` arguments to run a subset. It builds the original
+host once for each selected project, reads the MSBuild host settings and
+executes the same native entry point against both compilers' images.
+The final command selects named exports explicitly in library mode.
+See [conditional exports](conditional-exports.md) for the isolated
+TrimmingBehaviors method and the independent export probe.
+
+The host output contains `report.json`, the original source tree,
+evaluated properties, compile logs, `sdk-exports.log` and `wind-exports.log`.
+The executables under each project's `sdk` and `native/bin` directories
+can be rerun directly. The runner requires exit 100 on SDK NativeAOT
+and on WindAOT with default GC and `DN2CPP_GC_INCREMENTAL` set to 0 and 1.
+
+Both host commands were verified with WindAOT `bae3e5c8`, fresh Ninja
+build directories and one job. All four SDK runs and twelve WindAOT
+runs returned 100. A separate check verified the original file hashes,
+driver copies and all entries in each export's `SHA256SUMS`. The two
+custom host SDK response files included `--splitinit`. The two shared
+library configurations retained six application exports and no Main
+entry point. The stub EXE configuration exposed `IncrementExitCode` and
+`__managed__Main` on both compilers.
 
 ## Native export selection
 

@@ -12,6 +12,10 @@ bypassed the native call and returned 39 for each project.
 
 ## Reproduction
 
+The [Windows interop commands](README.md#windows-interop-entry-points)
+run both hosts. For just these cases pass `--project CustomMain --project CustomMainWithStubExe`
+to [windows_hosts.py](../windows_hosts.py).
+
 Use the SDK, locked runtime pack and SHA-256 pinned archive in the
 [Windows instructions](README.md). Extract `CustomMain` and
 `CustomMainWithStubExe` from `src/tests/nativeaot` at dotnet/runtime
