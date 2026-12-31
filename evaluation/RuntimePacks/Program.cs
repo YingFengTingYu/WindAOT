@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
@@ -87,6 +88,51 @@ static void CheckApple(string root)
 if (args is ["--apple", var appleRoot])
 {
     CheckApple(Path.GetFullPath(appleRoot));
+    return;
+}
+
+if (args is ["--apple-objects"])
+{
+    // Exercise legacy LC_VERSION_MIN_* records with actual compiler output.
+    // These freestanding objects need no headers, SDK or runtime library.
+    var tmp = Directory.CreateTempSubdirectory("WindAOT-MachO-");
+    try
+    {
+        void Xcrun(params string[] arguments)
+        {
+            var command = new ProcessStartInfo("xcrun") { WorkingDirectory = tmp.FullName };
+            foreach (var arg in arguments) command.ArgumentList.Add(arg);
+            using var process = Process.Start(command)!;
+            process.WaitForExit();
+            Require(process.ExitCode == 0, "Failed to run xcrun " + string.Join(" ", arguments));
+        }
+        const string archive = "libSystem.Native.a";
+        File.WriteAllText(Path.Combine(tmp.FullName, "width.c"),
+            "unsigned SystemNative_MeasurePointerWidth(void) { return sizeof(void *); }\n");
+        var fixtures = new[]
+        {
+            ("osx-x86", "i386-apple-macos10.9", "10.9.0"),
+            ("ios-armv6", "armv6-apple-ios4.2", "4.2.0"),
+            ("ios-arm", "armv7-apple-ios8.0", "8.0.0"),
+            ("iossimulator-x64", "x86_64-apple-ios8.0-simulator", "8.0.0")
+        };
+        foreach (var (rid, triple, floor) in fixtures)
+        {
+            Xcrun("clang", "-target", triple, "-ffreestanding", "-nostdinc", "-isysroot", "/",
+                "-c", "width.c", "-o", "width.o");
+            Xcrun("ar", "-rcs", archive, "width.o");
+            var bytes = File.ReadAllBytes(Path.Combine(tmp.FullName, archive));
+            var pal = ApplePackPal.Read(bytes, archive, RuntimePack.ExternalProfile(rid));
+            Require(pal.Minimum == Version.Parse(floor) && pal.Symbols.Contains("SystemNative_MeasurePointerWidth"),
+                "Wrong Mach-O version or missing test export for " + rid);
+            foreach (var (other, _, _) in fixtures)
+                if (rid != other)
+                    Reject(() => ApplePackPal.Read(bytes, archive, RuntimePack.ExternalProfile(other)), "Mach-O ABI");
+            File.Delete(Path.Combine(tmp.FullName, archive));
+            Console.WriteLine($"PASS {rid} Mach-O object and archive, min {floor} (no link or execution)");
+        }
+    }
+    finally { tmp.Delete(recursive: true); }
     return;
 }
 
