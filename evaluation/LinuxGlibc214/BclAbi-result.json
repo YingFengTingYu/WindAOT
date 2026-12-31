@@ -1,0 +1,128 @@
+{
+  "native": {
+    "name": "BclAbi",
+    "implementation": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+    "target": {
+      "abi": "sysv-amd64",
+      "dataModel": "LP64",
+      "libc": "glibc",
+      "architectureCode": 1,
+      "cLongBits": 64,
+      "nFloatBits": 64,
+      "runtimeIdentifier": "linux-x64",
+      "pointerBits": 64,
+      "byteOrder": "little",
+      "instructionSet": "x86-64",
+      "baseline": "glibc",
+      "minOS": "2.12",
+      "experimental": false
+    },
+    "runtime_pack": {
+      "rid": "linux-x64",
+      "version": "11.0.1-windaot.coreclr.linux-x64",
+      "flavor": "CoreCLR",
+      "availableAssemblies": 181,
+      "origin": "source",
+      "baseVersion": "11.0.1",
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+      "contract": "windaot-v1",
+      "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+      "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+      "palMode": "bundled",
+      "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+      "palSha256": {
+        "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+        "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+      }
+    },
+    "input_sha256": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "expected_sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+    "image_sha256": "1de53880dc3b3accad37ce1293b2472813d108fc180540b3cfea73ad258d8962",
+    "bytes": 2453392,
+    "glibc": "2.9",
+    "glibc_target": "2.12",
+    "execution_environment": "native host kernel",
+    "loader": "\tlinux-vdso.so.1 =>  (0x00007f356dc39000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007f356da75000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007f356da60000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007f356d600000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x00007f356da00000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007f356d200000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007f356ce00000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007f356ca00000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007f356c600000)\n",
+    "results": [
+      {
+        "mode": "default-0",
+        "exit": -11,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "matches": false
+      },
+      {
+        "mode": "default-1",
+        "exit": -11,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "matches": false
+      }
+    ],
+    "pass": false
+  },
+  "qemu": {
+    "name": "BclAbi",
+    "implementation": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+    "target": {
+      "abi": "sysv-amd64",
+      "dataModel": "LP64",
+      "libc": "glibc",
+      "architectureCode": 1,
+      "cLongBits": 64,
+      "nFloatBits": 64,
+      "runtimeIdentifier": "linux-x64",
+      "pointerBits": 64,
+      "byteOrder": "little",
+      "instructionSet": "x86-64",
+      "baseline": "glibc",
+      "minOS": "2.12",
+      "experimental": false
+    },
+    "runtime_pack": {
+      "rid": "linux-x64",
+      "version": "11.0.1-windaot.coreclr.linux-x64",
+      "flavor": "CoreCLR",
+      "availableAssemblies": 181,
+      "origin": "source",
+      "baseVersion": "11.0.1",
+      "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+      "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+      "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+      "contract": "windaot-v1",
+      "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+      "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+      "palMode": "bundled",
+      "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+      "palSha256": {
+        "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+        "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+        "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+      }
+    },
+    "input_sha256": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "expected_sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+    "image_sha256": "1de53880dc3b3accad37ce1293b2472813d108fc180540b3cfea73ad258d8962",
+    "bytes": 2453392,
+    "glibc": "2.9",
+    "glibc_target": "2.12",
+    "execution_environment": "qemu x86-64 user",
+    "loader": "\tlinux-vdso.so.1 =>  (0x00007f03689d9000)\n\tlibstdc++.so.6 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libstdc++.so.6 (0x00007f0366a53000)\n\tlibgcc_s.so.1 => /workspace/scratch/b2aa4140656f/glibc214/cxx-kit/lib/libgcc_s.so.1 (0x00007f03689c0000)\n\tlibc.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libc.so.6 (0x00007f0366600000)\n\t/lib64/ld-linux-x86-64.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/ld-linux-x86-64.so.2 (0x0000555555400000)\n\tlibm.so.6 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libm.so.6 (0x00007f0366200000)\n\tlibpthread.so.0 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libpthread.so.0 (0x00007f0365e00000)\n\tlibrt.so.1 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/librt.so.1 (0x00007f0365a00000)\n\tlibdl.so.2 => /workspace/scratch/b2aa4140656f/glibc214/x86_64-conda-linux-gnu/sysroot/lib64/libdl.so.2 (0x00007f0365600000)\n",
+    "results": [
+      {
+        "mode": "default-0",
+        "exit": 0,
+        "sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+        "matches": true
+      },
+      {
+        "mode": "default-1",
+        "exit": 0,
+        "sha256": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+        "matches": true
+      }
+    ],
+    "pass": true
+  }
+}
