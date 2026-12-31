@@ -12577,14 +12577,13 @@ Dn2CppType* dn2cpp_assembly_get_type(const char* asmName, Dn2CppString* name,
         for (const Dn2CppDynTypeReg* e = dn2cpp_type_registry_dynamic_head(); e != nullptr; e = e->next)
             if (owned(e->type) && matches(e->name))
                 return dn2cpp_get_type_from_handle(dn2cpp_validate_type_load(e->type));
-        // A closed generic spelled the way FullName spells it matches no registry
-        // name; unqualified definitions and arguments stay in the receiver assembly.
-        // An argument's explicit assembly qualification overrides that scope.
+        // Search from the receiver's scope, including its linked type
+        // forwarders. A forwarded type is defined in another assembly.
+        // Only a generic argument may override the receiver's scope.
         if (const Dn2CppTypeInfo* ti = dn2cpp_resolve_type_name(
-                key.data(), key.size(), 0, ignoreCase, asmName, asmName, asmName, asmName,
+                key.data(), len, 0, ignoreCase, asmName, asmName, asmName, nullptr,
                 throwOnError ? &failure : nullptr))
-            if (owned(ti))
-                return dn2cpp_get_type_from_handle(ti);
+            return dn2cpp_get_type_from_handle(ti);
     }
     if (failure != nullptr)
         dn2cpp_throw(failure);

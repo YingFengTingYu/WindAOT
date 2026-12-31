@@ -350,3 +350,26 @@ the direct factory over a struct, a vector token and an allocated vector.
 Both SDK profiles and all four WindAOT profile and GC combinations returned
 100. Before the fix WindAOT allowed all four operations in the original
 negative cases.
+
+Both original projects passed TypeConstructionTest, TestThreadStaticFields
+and TestByRefReturnInvoke in both GC modes. The next call to Assembly.Load
+failed for the mscorlib forwarding assembly.
+
+## Assembly identity of retained forwarders
+
+[AssemblyBinderImplementation](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Reflection/Execution/AssemblyBinderImplementation.cs)
+binds against linked scopes and ignores strong names. The SDK's
+[assembly type lookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/NativeFormat/NativeFormatRuntimeAssembly.GetTypeCore.CaseSensitive.cs)
+follows a matching forwarder to the defining assembly.
+
+The roots and usage registries now use the locked framework manifests for
+the source scopes of emitted forwarders. No runtime file lookup is added.
+Assembly.GetType begins in the receiver scope and accepts the target of
+its retained forwarder. This supplies identity metadata for a facade,
+without its resources or custom attributes.
+
+The extended [FacadeTypeNames](../../FacadeTypeNames/Program.cs)
+passed eight checks in both SDK profiles and both WindAOT profiles and
+GC modes. The SDK and WindAOT returned the same mscorlib 4.0.0.0 neutral
+identity and public key token b77a5c561934e089. Guid was visible through
+the facade while DateOnly remained outside its forwarding surface.

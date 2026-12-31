@@ -5,6 +5,7 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private TypeNameSnapshot? _originalTypeNames;
+    internal string? FrameworkScopePath(string name) => _bclResourcePaths?.GetValueOrDefault(name);
     private bool _hasInvalidInitializers;
     internal readonly record struct TypeLoadError(Module Module, TypeDefinitionHandle Handle, bool IsEnum,
         bool ExplicitGenericLayout = false);
