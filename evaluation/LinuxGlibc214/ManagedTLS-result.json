@@ -82,5 +82,6 @@
     "native-policy.err": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "wire-qemu-modern-sync.log": "7e3555842bdb634a7a92a87178d6432e0488d809481d693d25d86c3b45ac627c",
     "wire-modern-async.log": "4c5892f539f99b0c280a410225bb7d6b614ea0e7bcd2e2d6789d34988c67b444"
-  }
+  },
+  "next_fault_scope": "Original Streams.cs:135 or :142 AuthenticateAsServer/ClientAsync().GetAwaiter().GetResult() for async; after complete payload at :189, sync client next calls ShutdownAsync().GetAwaiter().GetResult() at :200 then ReadByte() at :201. Logs locate this region, not exact faulting machine instruction. Modern libc controls both routes pass. Investigate shared Task/awaiter/native thread/TLS interaction before changing crypto or cert validation."
 }
