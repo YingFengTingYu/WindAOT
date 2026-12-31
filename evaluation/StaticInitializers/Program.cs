@@ -685,6 +685,40 @@ static class RuntimeBlockWrite
     static RuntimeBlockWrite() => Unsafe.InitBlockUnaligned(ref Value, 9, FillLength.Count);
 }
 
+static class NumericCasts
+{
+    static float Negative() => -130.75f;
+    static double Positive() => 65536.75;
+    static nint Native() => -129;
+    static long Exact() => 16777217;
+
+    public static sbyte Small = unchecked((sbyte)Negative());
+    public static byte Zero = unchecked((byte)Negative());
+    public static short Short = unchecked((short)Positive());
+    public static ushort UnsignedShort = unchecked((ushort)Positive());
+    public static int Truncated = unchecked((int)Negative());
+    public static uint Unsigned = unchecked((uint)Negative());
+    public static ulong UnsignedWide = unchecked((ulong)Negative());
+    public static nint NativeValue = unchecked((nint)Negative());
+    public static nuint UnsignedNative = unchecked((nuint)Negative());
+    public static long Wide = (long)Native();
+    public static float Rounded = (float)Exact();
+    public static double ExactValue = (double)Exact();
+    public static double NativeDouble = (double)Native();
+}
+
+static class NativeWidth
+{
+    static long Large() => 0x100000001;
+    public static long Signed = (long)unchecked((nint)Large());
+}
+
+static class CheckedCast
+{
+    static double TooLarge() => 256.1;
+    public static byte Value = checked((byte)TooLarge());
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -927,6 +961,20 @@ static class Program
             return 68;
         FillLength.Count = 1;
         if (!HasConstructor(typeof(RuntimeBlockWrite)) || RuntimeBlockWrite.Value != 9) return 69;
+        if (HasConstructor(typeof(NumericCasts)) != lazy || NumericCasts.Small != -128 || NumericCasts.Zero != 0
+            || NumericCasts.Short != 32767 || NumericCasts.UnsignedShort != 65535
+            || NumericCasts.Truncated != -130 || NumericCasts.Unsigned != 0 || NumericCasts.UnsignedWide != 0
+            || NumericCasts.NativeValue != -130 || NumericCasts.UnsignedNative != 0 || NumericCasts.Wide != -129
+            || NumericCasts.Rounded != 16777216f || NumericCasts.ExactValue != 16777217d
+            || NumericCasts.NativeDouble != -129d) return 70;
+        if (NativeWidth.Signed != (IntPtr.Size == 8 ? 0x100000001L : 1L)) return 71;
+        if (!HasConstructor(typeof(CheckedCast))) return 72;
+        try
+        {
+            _ = CheckedCast.Value;
+            return 73;
+        }
+        catch (TypeInitializationException ex) when (ex.InnerException is OverflowException) { }
         return 100;
     }
 }

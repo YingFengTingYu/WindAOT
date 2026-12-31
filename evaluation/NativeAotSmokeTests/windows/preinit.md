@@ -375,3 +375,18 @@ The fixture checks zero and one byte plus a length supplied by a mutable depende
 CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100. The original
 passed both block tests and `TestDataflow`, then stopped at `TestConversions.IntConversions`
 line 1708 (0xC0000409) in both x64 CPU modes.
+
+## Unchecked conversions
+
+Following `TypePreinit.cs`, signed integer to floating-point conversions round at
+the requested precision. Finite floating-point to integer conversions saturate at
+the destination width, including byte and short. Native integers are modeled with
+their wide bits and the narrow truncation. If these produce different fixed-width
+results or cannot represent both native results, evaluation falls back to runtime IL.
+This also preserves the exception path for checked overflow.
+
+The fixture exercises saturation, truncation, rounding, a pointer-width-dependent
+round trip through `nint` and a checked overflow. SDK NativeAOT, CoreCLR, WindAOT x64 on
+and off and x86 on returned 100. CPU masking preserved the results. Upstream x64 passed
+all five conversion groups and stopped at `TestVTables.IUnknownImpl` line 1872
+(0xC0000409) in both CPU modes.

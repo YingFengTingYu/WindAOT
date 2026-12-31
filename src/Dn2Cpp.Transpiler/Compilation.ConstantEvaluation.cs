@@ -429,16 +429,11 @@ internal sealed partial class Compilation
                     case ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8 when initializer is not null:
                         Push(ConstValue.Real(insn.FloatOperand));
                         break;
-                    case ILOpCode.Conv_i or ILOpCode.Conv_u when initializer is not null:
-                        var integer = Pop();
-                        if (integer.IntegerSlot is not null)
-                        {
-                            Push(integer);
-                            break;
-                        }
-                        if (integer.Kind is not (StackKind.I4 or StackKind.I8))
-                            throw new NotSupportedException("expected a constant integer for a pointer");
-                        Push(ConstValue.Native(op == ILOpCode.Conv_i ? integer.Bits : unchecked((long)integer.Unsigned)));
+                    case ILOpCode.Conv_i or ILOpCode.Conv_u or ILOpCode.Conv_r4 or ILOpCode.Conv_r8
+                        or ILOpCode.Conv_i1 or ILOpCode.Conv_i2 or ILOpCode.Conv_i4 or ILOpCode.Conv_i8
+                        or ILOpCode.Conv_u1 or ILOpCode.Conv_u2 or ILOpCode.Conv_u4 or ILOpCode.Conv_u8
+                        when initializer is not null:
+                        Push(ConvertInitializer(op, Pop()));
                         break;
                     case ILOpCode.Newarr when initializer is not null:
                         Push(NewArray(method, insn, Pop()));
@@ -570,6 +565,59 @@ internal sealed partial class Compilation
                 }
             }
             throw new NotSupportedException("constant method did not return a value");
+        }
+
+        private static ConstValue ConvertInitializer(ILOpCode op, ConstValue input)
+        {
+            if (op is ILOpCode.Conv_i or ILOpCode.Conv_u && (input.IsNative || input.IntegerSlot is not null))
+                return input;
+            if (input.IsNative)
+            {
+                // Native constants hold the wide bits. The emitted uintptr_t
+                // cast supplies the narrow bits on a 32-bit target. A subsequent
+                // conversion to a fixed type must agree at both widths.
+                var wide = ConvertInitializer(op, ConstValue.I8(input.Bits));
+                var narrow = ConvertInitializer(op, ConstValue.I4(input.Bits));
+                return wide.Bits == narrow.Bits ? wide
+                    : throw new NotSupportedException("pointer-width-dependent conversion");
+            }
+            if (input.Kind is StackKind.I4 or StackKind.I8)
+            {
+                if (TryConvertConstant(op, input, out var value))
+                    return value;
+                return op switch
+                {
+                    ILOpCode.Conv_i => ConstValue.Native(input.Bits),
+                    ILOpCode.Conv_u => ConstValue.Native(unchecked((long)input.Unsigned)),
+                    ILOpCode.Conv_r4 => ConstValue.Real((float)input.Bits),
+                    ILOpCode.Conv_r8 => ConstValue.Real(input.Bits),
+                    _ => throw new NotSupportedException("unsupported integer conversion"),
+                };
+            }
+            if (input.Kind != StackKind.R8)
+                throw new NotSupportedException("expected a numeric conversion operand");
+
+            // Unchecked floating conversions saturate at the destination width.
+            // ConstValue.Real rejects non-finite input and output.
+            double number = input.Number;
+            return op switch
+            {
+                ILOpCode.Conv_i1 => ConstValue.I4(sbyte.CreateSaturating(number)),
+                ILOpCode.Conv_u1 => ConstValue.I4(byte.CreateSaturating(number)),
+                ILOpCode.Conv_i2 => ConstValue.I4(short.CreateSaturating(number)),
+                ILOpCode.Conv_u2 => ConstValue.I4(ushort.CreateSaturating(number)),
+                ILOpCode.Conv_i4 => ConstValue.I4(int.CreateSaturating(number)),
+                ILOpCode.Conv_u4 => ConstValue.I4(uint.CreateSaturating(number)),
+                ILOpCode.Conv_i8 => ConstValue.I8(long.CreateSaturating(number)),
+                ILOpCode.Conv_u8 => ConstValue.I8(unchecked((long)ulong.CreateSaturating(number))),
+                ILOpCode.Conv_r4 => ConstValue.Real((float)number),
+                ILOpCode.Conv_r8 => input,
+                ILOpCode.Conv_i when unchecked((int)long.CreateSaturating(number)) == int.CreateSaturating(number)
+                    => ConstValue.Native(long.CreateSaturating(number)),
+                ILOpCode.Conv_u when unchecked((uint)ulong.CreateSaturating(number)) == uint.CreateSaturating(number)
+                    => ConstValue.Native(unchecked((long)ulong.CreateSaturating(number))),
+                _ => throw new NotSupportedException("unsupported or pointer-width-dependent floating conversion"),
+            };
         }
 
         private ConstValue? Call(MethodInfo caller, Instruction insn, ConstValue[] stack, ref int top, int depth)
