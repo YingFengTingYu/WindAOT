@@ -125,3 +125,60 @@ After both musl-only collector changes, rebuilt the actual frozen RuntimePlatfor
 The unchanged UnixCrypto managed input was also exported and built with the final CLI using `--crypto-backend portable --invariant-globalization true`. The Bootlin x64 musl sysroot has no libssl/libcrypto DSOs. All original SHA256/IncrementalHash and ephemeral RSA signature/verification/tamper assertions passed twice under QEMU and once on the native CPU through the actual musl loader. The generated policy is `provider=mbedtls`; the actual native executable requires only musl and its C++ compiler-runtime libraries (no OpenSSL nor glibc dependency). [Evidence](x64/UnixCrypto-portable.json), [output](x64/UnixCrypto-portable.out). Exact generated policies and globalization selection are included in both crypto reports. This configuration did not select a TLS provider, so its manifest specifies `chainPal=unavailable`, `sslStreamPal=unavailable`, `nativeTls=unavailable`. It validates portable cryptographic primitives, not a full TLS/X509/SslStream handshake. The explicit Mbed TLS handshake suite is separate and is not claimed passed on musl here.
 
 **Completed verification:** 25/25 core managed probe configurations across 5 architectures, with explicit STW/incremental Unity GC checks on every target. Additional x64 ThreadLocalValues, LoadMessages, standard named-culture, AUTO/system RSA/SHA and portable/Mbed TLS RSA/SHA configurations passed; x64 also ran each on the native CPU using the real target musl loader. One UnixSockets test was blocked before WindAOT conversion by the host's CoreCLR socket permission error. Default glibc x64 remained independently verified. SH4 was not admitted as a supported musl target. No decision on a minimum musl version or static musl linking is implied.
+
+## Phase 2: actual managed TLS and static-link feasibility (x64)
+
+Used the existing, **unchanged** `evaluation/PortableTLS/Managed/Fixtures`,
+`Probe`, and `check_wire.py`: .NET 11.0.1 local stock runtime builds the
+disposable certificates and the input assembly; WindAOT emits 8,873 reachable
+methods in 19 C++ translation units with
+`--platform linux --linux-libc musl --target x64 --crypto-backend portable
+--tls-provider mbedtls --invariant-globalization true` and the locked source
+pack. GCC 12.3.0 musl builds the Release app. The generated crypto, chain,
+SslStream and native TLS policy are all Mbed TLS. No original assertions or
+fixtures changed. No network ports, test roots installed in a trust store, or
+external services; anonymous pipes carry actual encrypted TLS records.
+
+The native CPU used the real Alpine 3.21.3 musl loader. Direct and transitive
+ELF dependencies are recorded in [summary.json](x64-tls/summary.json): musl,
+libstdc++ and libgcc only, no glibc or mandatory OpenSSL DSO.
+
+- X509Chain checks: **27/27** ([log](x64-tls/chain.err)).
+- TLS unsupported-policy admission, cancellation and transport checks:
+  **27/27** ([log](x64-tls/policy.err)).
+- RSA and EC key identity/import/export checks: **4/4** ([log](x64-tls/keys.err)).
+- TLS 1.2 and 1.3, RSA and EC, sync/async, stock client/native server,
+  native client/stock server, and native/native: **24/24** actual authenticated
+  handshakes, payload and close_notify ([log](x64-tls/wire-positive.log)).
+  Stock/stock positive control was 8/8.
+- Full strict wire harness: **92/112**, including all 40 native-client/stock-server
+  and all 40 native-native cases. The remaining 20 are stock-client/native-server
+  name/root/expired cases where both processes exit 0, the stock client asserts
+  certificate rejection and the native server asserts the peer ended the
+  handshake, but Linux CoreCLR's outer exception Message is only
+  "Authentication failed, see inner exception." The original harness demands
+  detailed reason tokens. Stock/stock negative controls reproduce that same
+  diagnostic mismatch (strict 8/32, all 24 negatives rejected but missing the
+  expected outer-message token; [control log](x64-tls/wire-stock-all.log)). We neither weaken the test nor mark these 20 as complete
+  harness passes. [Full log](x64-tls/wire-all.log).
+  All 24 positive wire cases passed independently; native-client strict
+  negative checks included the exact certificate status flags.
+
+### Fully static musl feasibility, not a default or admitted product mode
+
+Reused the exact generated Release objects and static libraries from the
+verified dynamic program, adding only GCC `-static` for an independently named
+experimental ELF. See [link method](x64-tls/static-link-method.txt) and
+[readelf](x64-tls/static-elf.txt). The ELF has **no PT_INTERP, DT_NEEDED, dynamic
+section or version requirements**, and a nonexecutable stack. Actual direct CPU
+execution of that static ELF passed 27 chain checks, four key checks, and
+24/24 positive cross-provider/dual-native wire tests
+([log](x64-tls/wire-static-positive.log)). This proves feasibility for this
+explicit portable, invariant, x64 application; not full static application
+compatibility. Runtime dynamic library loading, arbitrarily chosen .so P/Invoke,
+system OpenSSL or ICU/other DSO providers cannot be assumed available in a
+static musl process. The normal product deployment checker still requires
+dynamic musl and static linking has not been enabled as a product mode. A
+future opt-in must validate compatible provider/feature selections and preserve
+the behavior of default dynamic musl; never silently change the export from
+glibc or dynamic musl to static.

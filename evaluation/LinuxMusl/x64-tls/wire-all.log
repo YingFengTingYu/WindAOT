@@ -1,0 +1,313 @@
+PASS native-stock rsa TLS1.2 ok sync
+PASS native-stock rsa TLS1.2 ok async
+PASS native-stock rsa TLS1.2 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock rsa TLS1.2 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock rsa TLS1.2 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock rsa TLS1.2 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock rsa TLS1.2 expired sync | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-stock rsa TLS1.2 expired async | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-stock rsa TLS1.2 eku sync | PASS certificate rejected eku Mbed TLS failed (native -9984, certificate flags 4096).
+PASS native-stock rsa TLS1.2 eku async | PASS certificate rejected eku Mbed TLS failed (native -9984, certificate flags 4096).
+PASS native-stock rsa TLS1.2 truncate sync
+PASS native-stock rsa TLS1.2 truncate async
+PASS native-stock rsa TLS1.3 ok sync
+PASS native-stock rsa TLS1.3 ok async
+PASS native-stock rsa TLS1.3 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock rsa TLS1.3 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock rsa TLS1.3 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock rsa TLS1.3 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock rsa TLS1.3 expired sync | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-stock rsa TLS1.3 expired async | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-stock rsa TLS1.3 eku sync | PASS certificate rejected eku Mbed TLS failed (native -9984, certificate flags 4096).
+PASS native-stock rsa TLS1.3 eku async | PASS certificate rejected eku Mbed TLS failed (native -9984, certificate flags 4096).
+PASS native-stock rsa TLS1.3 truncate sync
+PASS native-stock rsa TLS1.3 truncate async
+PASS native-stock ec TLS1.2 ok sync
+PASS native-stock ec TLS1.2 ok async
+PASS native-stock ec TLS1.2 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock ec TLS1.2 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock ec TLS1.2 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock ec TLS1.2 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock ec TLS1.2 truncate sync
+PASS native-stock ec TLS1.2 truncate async
+PASS native-stock ec TLS1.3 ok sync
+PASS native-stock ec TLS1.3 ok async
+PASS native-stock ec TLS1.3 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock ec TLS1.3 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-stock ec TLS1.3 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock ec TLS1.3 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-stock ec TLS1.3 truncate sync
+PASS native-stock ec TLS1.3 truncate async
+PASS stock-native rsa TLS1.2 ok sync
+PASS stock-native rsa TLS1.2 ok async
+FAIL stock-native rsa TLS1.2 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.2 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.2 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.2 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.2 expired sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.2 expired async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS stock-native rsa TLS1.2 eku sync | server refused unsuitable identity
+PASS stock-native rsa TLS1.2 eku async | server refused unsuitable identity
+PASS stock-native rsa TLS1.3 ok sync
+PASS stock-native rsa TLS1.3 ok async
+FAIL stock-native rsa TLS1.3 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.3 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.3 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.3 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.3 expired sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native rsa TLS1.3 expired async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected expired Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS stock-native rsa TLS1.3 eku sync | server refused unsuitable identity
+PASS stock-native rsa TLS1.3 eku async | server refused unsuitable identity
+PASS stock-native ec TLS1.2 ok sync
+PASS stock-native ec TLS1.2 ok async
+FAIL stock-native ec TLS1.2 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native ec TLS1.2 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native ec TLS1.2 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native ec TLS1.2 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS stock-native ec TLS1.3 ok sync
+PASS stock-native ec TLS1.3 ok async
+FAIL stock-native ec TLS1.3 name sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native ec TLS1.3 name async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected name Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native ec TLS1.3 root sync client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+FAIL stock-native ec TLS1.3 root async client=0 server=0
+client
+PASS before handshake
+PASS certificate rejected root Authentication failed, see inner exception.
+PASS 2 managed checks
+
+server
+PASS before handshake
+PASS peer ended handshake
+PASS 2 managed checks
+
+PASS native-native rsa TLS1.2 ok sync
+PASS native-native rsa TLS1.2 ok async
+PASS native-native rsa TLS1.2 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native rsa TLS1.2 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native rsa TLS1.2 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native rsa TLS1.2 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native rsa TLS1.2 expired sync | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-native rsa TLS1.2 expired async | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-native rsa TLS1.2 eku sync | server refused unsuitable identity
+PASS native-native rsa TLS1.2 eku async | server refused unsuitable identity
+PASS native-native rsa TLS1.2 truncate sync
+PASS native-native rsa TLS1.2 truncate async
+PASS native-native rsa TLS1.3 ok sync
+PASS native-native rsa TLS1.3 ok async
+PASS native-native rsa TLS1.3 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native rsa TLS1.3 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native rsa TLS1.3 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native rsa TLS1.3 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native rsa TLS1.3 expired sync | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-native rsa TLS1.3 expired async | PASS certificate rejected expired Mbed TLS failed (native -9984, certificate flags 1).
+PASS native-native rsa TLS1.3 eku sync | server refused unsuitable identity
+PASS native-native rsa TLS1.3 eku async | server refused unsuitable identity
+PASS native-native rsa TLS1.3 truncate sync
+PASS native-native rsa TLS1.3 truncate async
+PASS native-native ec TLS1.2 ok sync
+PASS native-native ec TLS1.2 ok async
+PASS native-native ec TLS1.2 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native ec TLS1.2 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native ec TLS1.2 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native ec TLS1.2 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native ec TLS1.2 truncate sync
+PASS native-native ec TLS1.2 truncate async
+PASS native-native ec TLS1.3 ok sync
+PASS native-native ec TLS1.3 ok async
+PASS native-native ec TLS1.3 name sync | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native ec TLS1.3 name async | PASS certificate rejected name Mbed TLS failed (native -9984, certificate flags 4).
+PASS native-native ec TLS1.3 root sync | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native ec TLS1.3 root async | PASS certificate rejected root Mbed TLS failed (native -9984, certificate flags 8).
+PASS native-native ec TLS1.3 truncate sync
+PASS native-native ec TLS1.3 truncate async
+Public SslStream 92/112

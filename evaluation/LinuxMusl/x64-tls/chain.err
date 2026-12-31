@@ -1,0 +1,28 @@
+PASS RSA explicit root
+PASS full path and aggregate
+PASS path order and DER
+PASS independent element and reset
+PASS ECDSA explicit root
+PASS missing issuer
+PASS incomplete path element status
+PASS wrong trust root
+PASS ExtraStore cannot grant trust
+PASS bad leaf signature
+PASS expired leaf
+PASS time rejection status
+PASS expired element status
+PASS explicit historical verification time
+PASS before notBefore
+PASS at notBefore
+PASS after notAfter
+PASS exclusive notAfter
+PASS clock scope restored
+PASS issuer must be a CA
+PASS anchor self-signature
+PASS online revocation
+PASS offline revocation
+PASS ignore-time policy
+PASS certificate downloads
+PASS application policy
+PASS system trust
+PASS 27 managed checks

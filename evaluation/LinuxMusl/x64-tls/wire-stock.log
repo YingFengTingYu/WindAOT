@@ -1,0 +1,9 @@
+PASS stock-stock rsa TLS1.2 ok sync
+PASS stock-stock rsa TLS1.2 ok async
+PASS stock-stock rsa TLS1.3 ok sync
+PASS stock-stock rsa TLS1.3 ok async
+PASS stock-stock ec TLS1.2 ok sync
+PASS stock-stock ec TLS1.2 ok async
+PASS stock-stock ec TLS1.3 ok sync
+PASS stock-stock ec TLS1.3 ok async
+Public SslStream 8/8

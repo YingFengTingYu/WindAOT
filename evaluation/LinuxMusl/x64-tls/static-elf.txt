@@ -1,0 +1,48 @@
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00 
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              EXEC (Executable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x41ccde
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          8777216 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         9
+  Size of section headers:           64 (bytes)
+  Number of section headers:         29
+  Section header string table index: 28
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x000000 0x0000000000400000 0x0000000000400000 0x000268 0x000268 R   0x1000
+  LOAD           0x001000 0x0000000000401000 0x0000000000401000 0x2de016 0x2de016 R E 0x1000
+  LOAD           0x2e0000 0x00000000006e0000 0x00000000006e0000 0x2079c9 0x2079c9 R   0x1000
+  LOAD           0x4e79e0 0x00000000008e89e0 0x00000000008e89e0 0x0f0b70 0x32f750 RW  0x1000
+  NOTE           0x000238 0x0000000000400238 0x0000000000400238 0x000030 0x000030 R   0x8
+  TLS            0x4e79e0 0x00000000008e89e0 0x00000000008e89e0 0x000000 0x000168 R   0x10
+  GNU_PROPERTY   0x000238 0x0000000000400238 0x0000000000400238 0x000030 0x000030 R   0x8
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0x10
+  GNU_RELRO      0x4e79e0 0x00000000008e89e0 0x00000000008e89e0 0x0d8620 0x0d8620 R   0x1
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .note.gnu.property 
+   01     .init .text .fini 
+   02     .rodata .eh_frame .gcc_except_table 
+   03     .init_array .fini_array .data.rel.ro .got .data .bss 
+   04     .note.gnu.property 
+   05     .tbss 
+   06     .note.gnu.property 
+   07     
+   08     .init_array .fini_array .data.rel.ro .got 
+
+There is no dynamic section in this file.
+
+No version information found in this file.
