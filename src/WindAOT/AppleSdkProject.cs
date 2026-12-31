@@ -21,9 +21,6 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '.' or ' ')))
             throw new ArgumentException("Use a simple MSBuild configuration name.");
         string prefix = RuntimeBaseline.Tfm + "-" + profile.Platform;
-        if (TargetFramework != null && (!TargetFramework.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-            || (TargetFramework.Length != prefix.Length && !Version.TryParse(TargetFramework[prefix.Length..], out _))))
-            throw new ArgumentException($"Select a {prefix} project framework with --apple-tfm.");
 
         // macios computes resource destinations relative to the real project
         // location. /var and /tmp are symlinks on macOS. Mixing a physical
@@ -34,6 +31,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         string report = Path.Combine(scratch, "msbuild.json");
         if (new[] { FileName, targets, scratch }.Any(path => path.IndexOfAny([';', ',', '%']) >= 0))
             throw new ArgumentException("Use project, tool and temporary paths without MSBuild list or escape characters.");
+        string framework = SelectFramework(project, scratch, prefix, rid);
         var build = new ProcessStartInfo("dotnet")
         {
             UseShellExecute = false, WorkingDirectory = project,
@@ -44,6 +42,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 "-p:ArtifactsPath=" + Path.Combine(scratch, "artifacts"), "-p:BuildInParallel=false",
                 "-p:Configuration=" + Configuration, "-p:RuntimeIdentifier=" + rid,
                 "-p:PublishAot=true", "-p:_IsPublishing=true", "-p:Registrar=managed-static",
+                "-p:_LibXamarinLinkMode=static",
                 "-p:EnableCodeSigning=false", "-p:CodesignRequireProvisioningProfile=false",
                 // Let ILLink perform the managed rewrite. Leave dlopen/class
                 // lookup to the SDK IL instead of the ILC-specific inliner.
@@ -54,13 +53,14 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 "-getResultOutputFile:" + report,
                 "-getProperty:TargetFramework,TargetFrameworkVersion,TargetPlatformIdentifier,RuntimeIdentifier,OutputType," +
                     "_XamarinRuntime,_XamarinNativeLibraryDirectory,_XamarinIncludeDirectory,_MinimumOSVersion,_SdkVersion," +
-                    "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath",
+                    "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath,_WindHasSigningSettings,_WindEntitlements",
                 "-getItem:IlcReference,IlcCompileInput,RuntimeHostConfigurationOption,DirectPInvoke,_CompileNativeExecutableFile," +
-                    "_LinkerFrameworks,_MainLinkWith,_BindingLibraryLinkWith,_BindingLibraryFrameworks,_AssemblyLinkerFlags," +
-                    "_DynamicLibraryToPublish,_FrameworkToPublish,_ResolvedAppExtensionReferences,NativeReference"
+                    "_NativeExecutableFrameworks,_XamarinMainLibraries,_NativeReferences,_MainLinkWith,_BindingLibraryLinkWith," +
+                    "_BindingLibraryFrameworks,_AssemblyLinkerFlags,_MainLinkerFlags,LinkerArgument,_DynamicLibraryToPublish,_FrameworkToPublish," +
+                    "_ResolvedAppExtensionReferences"
             }
         };
-        if (TargetFramework != null) build.ArgumentList.Add("-p:TargetFramework=" + TargetFramework);
+        build.ArgumentList.Add("-p:TargetFramework=" + framework);
         if (Invariant is { } invariant) build.ArgumentList.Add("-p:InvariantGlobalization=" + (invariant ? "true" : "false"));
         if (Predefined is { } predefined) build.ArgumentList.Add("-p:PredefinedCulturesOnly=" + (predefined ? "true" : "false"));
         if (apple.SdkVersion != null)
@@ -75,6 +75,35 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         {
             throw new InvalidDataException("The .NET Apple SDK returned an incomplete compiler handoff.", e);
         }
+    }
+
+    // A global TargetFramework property overrides even a single-target
+    // project's declaration. Select a real framework before invoking Build.
+    private string SelectFramework(string project, string scratch, string prefix, string rid)
+    {
+        string report = Path.Combine(scratch, "frameworks.json");
+        Execute(new ProcessStartInfo("dotnet")
+        {
+            UseShellExecute = false, WorkingDirectory = project,
+            ArgumentList =
+            {
+                "msbuild", Path.Combine(project, Path.GetFileName(FileName)), "-nologo", "-m:1",
+                "-p:Configuration=" + Configuration, "-p:RuntimeIdentifier=" + rid,
+                "-getProperty:TargetFramework,TargetFrameworks", "-getResultOutputFile:" + report
+            }
+        }, "Cannot evaluate the Apple SDK project's target frameworks.");
+        using var document = JsonDocument.Parse(File.ReadAllBytes(report));
+        var props = document.RootElement.GetProperty("Properties");
+        var declared = props.GetProperty("TargetFrameworks").GetString()!;
+        if (string.IsNullOrWhiteSpace(declared)) declared = props.GetProperty("TargetFramework").GetString()!;
+        var matches = declared.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(tfm => tfm.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && (tfm.Length == prefix.Length || Version.TryParse(tfm[prefix.Length..], out _))
+                && (TargetFramework == null || tfm.Equals(TargetFramework, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (matches is not [var selected])
+            throw new ArgumentException($"Select one declared {prefix} framework with --apple-tfm. Project frameworks: {declared}.");
+        return selected;
     }
 
     private static string PhysicalDirectory(string path)
@@ -112,15 +141,16 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         static string Identity(JsonElement row) => Item(row, "Identity");
         static string FullPath(JsonElement row) => Item(row, "FullPath");
         static bool Flag(JsonElement row, string key) =>
-            row.TryGetProperty(key, out var raw) && string.Equals(raw.GetString(), "true", StringComparison.OrdinalIgnoreCase);
+            row.TryGetProperty(key, out var raw) && bool.TryParse(raw.GetString(), out bool value) && value;
         if (Property("TargetFrameworkVersion") != "v11.0" ||
             !profile.Platform.Equals(Property("TargetPlatformIdentifier"), StringComparison.OrdinalIgnoreCase) ||
             Property("RuntimeIdentifier") != rid || Property("_XamarinRuntime") != "NativeAOT" ||
             Property("OutputType") is not ("Exe" or "WinExe") || Items("IlcCompileInput").ToArray() is not [var main])
             throw new InvalidDataException($"Expected one net11.0-{profile.Platform} executable for {rid}. Use --apple-tfm for multi-target projects.");
         string sdk = Property("_SdkVersion");
+        var sdkVersion = AppleTarget.VersionNumber(sdk, "SDK version");
         if (profile.Apple!.SdkVersion is { } requested &&
-            AppleTarget.VersionNumber(requested, "--apple-sdk") != AppleTarget.VersionNumber(sdk, "SDK version"))
+            AppleTarget.VersionNumber(requested, "--apple-sdk") != sdkVersion)
             throw new InvalidDataException($"The Apple workload selected SDK {sdk}, expected {requested}.");
         string minimum = Property("_MinimumOSVersion");
         AppleTarget.VersionNumber(minimum, "SDK deployment target");
@@ -148,44 +178,96 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         if (properties.GetValueOrDefault("ObjCRuntime.Runtime.IsManagedStaticRegistrar") != "true")
             throw new InvalidDataException("The .NET Apple SDK did not select the managed static registrar.");
 
-        string manifest = Path.Combine(scratch, "Info.plist");
-        Execute(new ProcessStartInfo("/usr/bin/plutil")
+        System.Xml.Linq.XElement ReadPlist(string source, string output)
         {
-            UseShellExecute = false,
-            ArgumentList = { "-convert", "xml1", "-o", manifest, PathOf("_AppBundleManifestPath") }
-        }, "Cannot read the SDK-generated Info.plist.");
-        var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
-        using var reader = System.Xml.XmlReader.Create(manifest, settings);
-        var dict = System.Xml.Linq.XDocument.Load(reader).Root?.Element("dict");
-        string? identifier = dict?.Elements("key").FirstOrDefault(k => k.Value == "CFBundleIdentifier")
+            Execute(new ProcessStartInfo("/usr/bin/plutil")
+            {
+                UseShellExecute = false,
+                ArgumentList = { "-convert", "xml1", "-o", output, source }
+            }, $"Cannot read Apple property list {source}.");
+            var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
+            using var reader = System.Xml.XmlReader.Create(output, settings);
+            return System.Xml.Linq.XDocument.Load(reader).Root?.Element("dict")
+                ?? throw new InvalidDataException($"Expected a property list dictionary in {source}.");
+        }
+        string manifest = Path.Combine(scratch, "Info.plist");
+        var dict = ReadPlist(PathOf("_AppBundleManifestPath"), manifest);
+        string? identifier = dict.Elements("key").FirstOrDefault(k => k.Value == "CFBundleIdentifier")
             ?.ElementsAfterSelf().FirstOrDefault()?.Value;
         if (string.IsNullOrEmpty(identifier))
             throw new InvalidDataException("The SDK-generated Info.plist is missing CFBundleIdentifier.");
-
-        var frameworks = new HashSet<string>(StringComparer.Ordinal) { "Security", "Foundation" };
-        if (profile.System == TargetSystem.IOS) frameworks.Add("CFNetwork");
-        var weak = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in Items("_LinkerFrameworks").Concat(Items("_BindingLibraryFrameworks")))
+        string? entitlements = null;
+        if (!string.IsNullOrWhiteSpace(Property("_WindEntitlements")))
         {
-            string name = Identity(row);
+            string path = Path.Combine(scratch, "Entitlements.plist");
+            if (ReadPlist(PathOf("_WindEntitlements"), path).HasElements)
+                entitlements = path;
+        }
+
+        // Match macios LinkNativeCode's actual item groups. In particular the
+        // SDK has already resolved XCFramework platform, variant and CPU here.
+        var frameworks = new HashSet<string>(StringComparer.Ordinal);
+        var weak = new HashSet<string>(StringComparer.Ordinal);
+        var flags = new HashSet<string>(StringComparer.Ordinal);
+        void AddFramework(string name, bool isWeak)
+        {
             if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
                 throw new InvalidDataException($"Expected an Apple system framework name, got '{name}'.");
-            (Flag(row, "IsWeak") ? weak : frameworks).Add(name);
+            (isWeak ? weak : frameworks).Add(name);
         }
-        weak.ExceptWith(frameworks);
-        foreach (string group in new[] { "_DynamicLibraryToPublish", "_FrameworkToPublish", "_ResolvedAppExtensionReferences" })
+        static string[] Words(JsonElement row, string name) =>
+            row.TryGetProperty(name, out var value)
+                ? value.GetString()!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) : [];
+        void AddFlags(IEnumerable<string> tokens)
+        {
+            using var arguments = tokens.GetEnumerator();
+            while (arguments.MoveNext())
+            {
+                var flag = arguments.Current;
+                if (flag is "-framework" or "-weak_framework" && arguments.MoveNext())
+                    AddFramework(arguments.Current, flag == "-weak_framework");
+                else if (flag is "-dead_strip" or "-ObjC" or "-all_load" ||
+                    flag.StartsWith("-l", StringComparison.Ordinal) && flag.Length > 2 &&
+                    flag.Skip(2).All(c => char.IsAsciiLetterOrDigit(c) || c is '+' or '-' or '.' or '_'))
+                    flags.Add(flag);
+                else throw new NotSupportedException($"Unsupported Apple SDK linker flag: {flag}");
+            }
+        }
+        var archives = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var row in Items("_NativeExecutableFrameworks").Concat(Items("_BindingLibraryFrameworks")))
+        {
+            if (Identity(row).EndsWith(".framework", StringComparison.OrdinalIgnoreCase))
+                archives.TryAdd(Library(row), Flag(row, "ForceLoad"));
+            else AddFramework(Identity(row), Flag(row, "IsWeak"));
+        }
+        // The SDK's symbol list belongs to ILC. WindAOT owns the final exports.
+        AddFlags(Items("_MainLinkerFlags").Select(Identity).Where(flag => flag.StartsWith("-l", StringComparison.Ordinal)));
+        AddFlags(Items("_AssemblyLinkerFlags").Concat(Items("LinkerArgument")).Select(Identity));
+        foreach (string group in new[] { "_DynamicLibraryToPublish", "_ResolvedAppExtensionReferences" })
             if (Items(group).FirstOrDefault() is { ValueKind: JsonValueKind.Object } unsupported)
                 throw new NotSupportedException($"The SDK project contains an unsupported embedded product: {Identity(unsupported)}.");
-        foreach (var flag in Items("_AssemblyLinkerFlags").Select(Identity))
-            if (flag != "-dead_strip") throw new NotSupportedException($"Unsupported Apple SDK linker flag: {flag}");
-        var archives = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var row in Items("_MainLinkWith").Concat(Items("_BindingLibraryLinkWith")).Concat(Items("NativeReference")))
+
+        static string Library(JsonElement row)
         {
-            string file = FullPath(row);
-            if (!file.EndsWith(".a", StringComparison.Ordinal) || !File.Exists(file))
-                throw new NotSupportedException($"Expected a static Apple SDK native reference, got '{Identity(row)}'.");
-            archives[file] = archives.GetValueOrDefault(file) || Flag(row, "ForceLoad");
+            string path = FullPath(row);
+            return path.EndsWith(".framework", StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(path, Path.GetFileNameWithoutExtension(path)) : path;
         }
+        foreach (var row in Items("_XamarinMainLibraries").Concat(Items("_MainLinkWith"))
+                     .Concat(Items("_BindingLibraryLinkWith")).Concat(Items("_NativeReferences")))
+        {
+            string file = Library(row);
+            archives[file] = archives.GetValueOrDefault(file) || Flag(row, "ForceLoad");
+            foreach (var name in Words(row, "Frameworks")) AddFramework(name, false);
+            foreach (var name in Words(row, "WeakFrameworks")) AddFramework(name, true);
+            AddFlags(Words(row, "LinkerFlags"));
+        }
+        // FrameworkToPublish may also list static framework binaries. Never
+        // embed a framework or copy executable code as an unsigned resource.
+        foreach (var row in Items("_FrameworkToPublish"))
+            if (!archives.ContainsKey(Library(row)))
+                throw new NotSupportedException($"Cannot embed Apple framework '{Identity(row)}'.");
+        weak.ExceptWith(frameworks);
         var sources = Items("_CompileNativeExecutableFile").Select(FullPath).ToArray();
         if (sources.Length == 0 || sources.Any(file => Path.GetExtension(file) is not (".mm" or ".m")))
             throw new InvalidDataException("Expected Apple SDK Objective-C application and registrar sources.");
@@ -195,12 +277,48 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             Main = input, References = references,
             Exports = references.Select(path => Path.GetFileNameWithoutExtension(path)).ToArray(),
             DirectPInvokes = Items("DirectPInvoke").Select(Identity).Append("__Internal").Distinct().ToArray(),
-            Minimum = minimum, InfoPlist = manifest, BundleIdentifier = identifier, RuntimeProperties = properties,
+            SdkVersion = sdk, Minimum = minimum, InfoPlist = manifest, BundleIdentifier = identifier, RuntimeProperties = properties,
+            Entitlements = entitlements, HasSigningSettings = Property("_WindHasSigningSettings") == "true",
             Frameworks = frameworks.ToArray(), WeakFrameworks = weak.Order(StringComparer.Ordinal).ToArray(),
             NativeSources = sources, Include = PathOf("_XamarinIncludeDirectory"),
-            NativeDirectory = PathOf("_XamarinNativeLibraryDirectory"), Archives = archives,
+            NativeDirectory = PathOf("_XamarinNativeLibraryDirectory"),
+            Archives = StaticArchives(archives, scratch, profile.Apple.NativeArchitecture), LinkerFlags = flags.ToArray(),
             Resources = profile.System == TargetSystem.MacOS ? Path.Combine(bundle, "Contents", "Resources") : bundle
         };
+    }
+
+    // File names alone cannot tell a static framework from a dylib. Check the
+    // archive magic of the requested CPU, including universal framework files.
+    private static Dictionary<string, bool> StaticArchives(Dictionary<string, bool> files, string scratch, string architecture)
+    {
+        var result = new Dictionary<string, bool>(StringComparer.Ordinal);
+        Span<byte> header = stackalloc byte[8];
+        foreach (var (file, force) in files)
+        {
+            string path = file;
+            using (var source = File.OpenRead(path))
+                source.ReadExactly(header);
+            if (header[..4] is [0xca, 0xfe, 0xba, 0xbe or 0xbf])
+            {
+                path = Path.Combine(scratch, $"slice-{result.Count}.a");
+                Execute(new ProcessStartInfo("/usr/bin/lipo")
+                {
+                    UseShellExecute = false,
+                    ArgumentList = { file, "-thin", architecture, "-output", path }
+                }, $"Expected an {architecture} slice in {file}.");
+                using var slice = File.OpenRead(path);
+                slice.ReadExactly(header);
+            }
+            if (!header.SequenceEqual("!<arch>\n"u8))
+                throw new NotSupportedException($"Only static Apple SDK archives and static frameworks can be linked: {file}.");
+            Execute(new ProcessStartInfo("/usr/bin/lipo")
+            {
+                UseShellExecute = false,
+                ArgumentList = { path, "-verify_arch", architecture }
+            }, $"Expected an {architecture} static archive in {file}.");
+            result.Add(path, force);
+        }
+        return result;
     }
 }
 
@@ -210,11 +328,15 @@ internal sealed class AppleSdkInput
     internal required string[] References { get; init; }
     internal required string[] Exports { get; init; }
     internal required string[] DirectPInvokes { get; init; }
+    internal required string SdkVersion { get; init; }
+    internal string? Entitlements { get; init; }
+    internal bool HasSigningSettings { get; init; }
     internal required string Minimum { get; init; }
     internal required string InfoPlist { get; init; }
     internal required string BundleIdentifier { get; init; }
     internal required string[] Frameworks { get; init; }
     internal required string[] WeakFrameworks { get; init; }
+    internal required string[] LinkerFlags { get; init; }
     internal required Dictionary<string, string> RuntimeProperties { get; init; }
     internal required string[] NativeSources { get; init; }
     internal required string Include { get; init; }
@@ -228,7 +350,7 @@ internal sealed class AppleSdkInput
         string native = Directory.CreateDirectory(Path.Combine(sdk, "native")).FullName;
         File.Copy(Path.Combine(AppContext.BaseDirectory, "templates", "AppleSdk.cmake"), Path.Combine(sdk, "AppleSdk.cmake"));
         File.WriteAllLines(Path.Combine(sdk, "weak-frameworks.txt"), WeakFrameworks);
-        File.Copy(Path.Combine(NativeDirectory, "libxamarin-dotnet-nativeaot.a"), Path.Combine(sdk, "libxamarin.a"));
+        File.WriteAllLines(Path.Combine(sdk, "linker-flags.txt"), LinkerFlags);
         string license = Path.GetFullPath("../../../LICENSE", NativeDirectory);
         if (File.Exists(license))
         {

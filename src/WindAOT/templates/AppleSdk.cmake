@@ -7,8 +7,25 @@ function(wind_apple_sdk target)
     target_sources(${target} PRIVATE ${_sources})
     set_source_files_properties(${_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_OPTIONS -fno-objc-arc)
     target_include_directories(${target} PRIVATE "${_root}/native")
-    target_link_directories(${target} PRIVATE "${_wind_sdk_path}/usr/lib/swift")
-    target_link_libraries(${target} PRIVATE "${_root}/libxamarin.a")
+    # A static SDK or binding archive can pull in Swift compatibility objects.
+    # Resolve them in the active toolchain for this SDK, including simulators.
+    execute_process(COMMAND "${_wind_xcrun}" --sdk "${_wind_sdk}" --find swiftc
+        OUTPUT_VARIABLE _swiftc OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+    get_filename_component(_swift_bin "${_swiftc}" DIRECTORY)
+    target_link_directories(${target} PRIVATE
+        "${_swift_bin}/../lib/swift/${_wind_sdkName}" "${_wind_sdk_path}/usr/lib/swift")
+    file(STRINGS "${_root}/linker-flags.txt" _flags)
+    get_target_property(_linked ${target} LINK_LIBRARIES)
+    foreach(_flag IN LISTS _flags)
+        if(_flag MATCHES "^-l(.+)$")
+            set(_library "${CMAKE_MATCH_1}")
+            if(NOT _library IN_LIST _linked)
+                target_link_libraries(${target} PRIVATE "${_library}")
+            endif()
+        elseif(NOT _flag STREQUAL "-dead_strip") # Controlled by DN2CPP_DEAD_STRIP
+            target_link_options(${target} PRIVATE "${_flag}")
+        endif()
+    endforeach()
     file(STRINGS "${_root}/weak-frameworks.txt" _weak)
     foreach(_framework IN LISTS _weak)
         target_link_options(${target} PRIVATE "LINKER:-weak_framework,${_framework}")

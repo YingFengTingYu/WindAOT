@@ -1,4 +1,14 @@
 <Project>
+  <!-- ResolveNativeReferences enumerates a reference's parent directory.
+       Keep a reference in the project root from losing that directory. -->
+  <Target Name="WindAOTAbsoluteNativeReferences" BeforeTargets="_ExpandNativeReferences"
+          Condition="'@(NativeReference)' != ''">
+    <ItemGroup>
+      <_WindNativeReference Include="@(NativeReference->'%(FullPath)')" />
+      <NativeReference Remove="@(NativeReference)" />
+      <NativeReference Include="@(_WindNativeReference)" />
+    </ItemGroup>
+  </Target>
   <!-- Stop at the macios handoff to the native compiler. Retain its source
        generators, resource compilers, ILLink steps and managed registrar. -->
   <Target Name="WindAOTAppleCapture" DependsOnTargets="
@@ -23,8 +33,32 @@
       ComputeFilesToPublish;
       _LoadLinkerOutput;
       _ComputeNativeExecutableInputs;
-      _XamarinComputeIlcCompileInputs">
-    <Error Condition="'$(_XamarinRuntime)' != 'NativeAOT' or '@(IlcCompileInput)' == '' or '@(_CompileNativeExecutableFile)' == ''"
+      _XamarinComputeIlcCompileInputs;
+      _ComputeLinkerProperties;
+      _ComputeLinkNativeExecutableInputs">
+    <Error Condition="'$(_XamarinRuntime)' != 'NativeAOT' or '@(IlcCompileInput)' == '' or '@(_CompileNativeExecutableFile)' == '' or '@(_XamarinMainLibraries)' == ''"
            Text="The .NET Apple SDK did not provide the managed registrar and native application entry." />
+    <!-- Leave profile selection to the exported project. A plain entitlement
+         template must retain variables such as $(AppIdentifierPrefix). Use
+         the SDK merger for projects that also declare CustomEntitlements. -->
+    <PropertyGroup>
+      <_WindHasSigningSettings Condition="'$(_SpecifiedCodesignKey)$(CodesignProvision)$(DevelopmentTeam)$(CodesignTeamIdentifier)$(CodesignKeychain)$(ProvisioningType)' != ''">true</_WindHasSigningSettings>
+      <_WindEntitlements>$(CodesignEntitlements)</_WindEntitlements>
+    </PropertyGroup>
+    <CompileEntitlements Condition="'@(CustomEntitlements)' != ''"
+        AppBundleDir="$(IntermediateOutputPath)windaot-signing/preview.app"
+        BundleIdentifier="$(_BundleIdentifier)" CustomEntitlements="@(CustomEntitlements)"
+        Entitlements="$(CodesignEntitlements)" InjectDefaultPlatformEntitlements="false"
+        CompiledEntitlements="$(IntermediateOutputPath)windaot-signing/compiled.plist"
+        SdkDevPath="$(_SdkDevPath)" SdkIsSimulator="$(_SdkIsSimulator)" SdkPlatform="$(_SdkPlatform)"
+        SdkVersion="$(_SdkVersion)" TargetFrameworkMoniker="$(_ComputedTargetFrameworkMoniker)"
+        Debug="$(_BundlerDebug)" ValidateEntitlements="disable">
+      <Output TaskParameter="EntitlementsInExecutable" PropertyName="_WindEntitlementsInExecutable" />
+      <Output TaskParameter="EntitlementsInSignature" PropertyName="_WindEntitlementsInSignature" />
+    </CompileEntitlements>
+    <PropertyGroup>
+      <_WindEntitlements Condition="'$(_WindEntitlementsInSignature)' != ''">$(_WindEntitlementsInSignature)</_WindEntitlements>
+      <_WindEntitlements Condition="'$(_WindEntitlementsInExecutable)' != ''">$(_WindEntitlementsInExecutable)</_WindEntitlements>
+    </PropertyGroup>
   </Target>
 </Project>
