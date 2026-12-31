@@ -3668,7 +3668,8 @@ internal sealed partial class CppEmitter
             UnresolvedBase = 0x1000000, // DN2CPP_TA_UNRESOLVED_BASE
             MetadataOnly = 0x2000000, // DN2CPP_TA_METADATA_ONLY
             VectorMetadataOnly = 0x4000000, // DN2CPP_TA_VECTOR_METADATA_ONLY
-            VectorUnallocated = 0x8000000; // DN2CPP_TA_VECTOR_UNALLOCATED
+            VectorUnallocated = 0x8000000, // DN2CPP_TA_VECTOR_UNALLOCATED
+            ObjectiveCTracked = 0x10000000; // DN2CPP_TA_OBJC_TRACKED
 
         // Dn2CppTypeReflection::activation: the constructors without a row, declared
         // initializer visibility, and whether reflection may make an instance of the
@@ -3701,6 +3702,14 @@ internal sealed partial class CppEmitter
         private int ActivationBits(ClassInfo cls)
         {
             int bits = OmittedCtorBits(cls) | DeclaredCctorBits(cls) | MetadataOnlyBits(cls);
+            if (_c.TargetsApple && !cls.IsValueType && !cls.Handle.IsNil)
+            {
+                var reader = cls.Module.Reader;
+                foreach (var attribute in reader.GetTypeDefinition(cls.Handle).GetCustomAttributes())
+                    if (Compilation.AttributeTypeName(reader, reader.GetCustomAttribute(attribute)) ==
+                        "System.Runtime.InteropServices.ObjectiveC.ObjectiveCTrackedTypeAttribute")
+                        bits |= ObjectiveCTracked;
+            }
             var vector = _c.ValueVectorRestrictions(cls);
             if (vector.MissingHandle)
                 bits |= VectorMetadataOnly;

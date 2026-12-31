@@ -764,6 +764,7 @@ internal sealed partial class Compilation
                     NoteObfuscationMethod(resolved);
                 if (resolved is not null
                     && (resolved.DeclaringClass.FullName == "System.Runtime.InteropServices.NativeLibrary"
+                        || CoreIntrinsics.IsObjectiveCMarshal(resolved)
                         || CoreIntrinsics.IsCachedReflectionInvoker(resolved)
                         || CoreIntrinsics.IsCultureInfoBaseConstructor(resolved)
                         || CoreIntrinsics.IsAppContextDirectoryPrimitive(resolved)

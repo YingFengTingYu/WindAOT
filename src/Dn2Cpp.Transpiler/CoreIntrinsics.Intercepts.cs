@@ -1016,6 +1016,7 @@ internal static partial class CoreIntrinsics
             || IsMonoGcCollectionLeaf(mi)
             || IsMonoSpanMemset(mi)
             || IsMonoDiagnosticsLeaf(mi)
+            || IsObjectiveCMarshal(mi)
             || IsCoreClrFinalizerWorker(mi)
             || IsCoreClrGcSettingsLeaf(mi)
             || IsCoreClrIntroducedMethodEnumeration(mi)
@@ -3903,6 +3904,7 @@ internal static partial class CoreIntrinsics
         new(CallableBody.CutReplay, extra: IsCoreClrGcMemoryQuery),
         new(CallableBody.CutReplay, extra: IsMonoGcCollectionLeaf),
         new(CallableBody.CutReplay, extra: IsMonoDiagnosticsLeaf),
+        new(CallableBody.CutReplay, extra: IsObjectiveCMarshal),
         new(CallableBody.CutReplay, extra: IsCoreClrFinalizerWorker),
         new(CallableBody.CutReplay, extra: IsCoreClrGcSettingsLeaf),
         new(CallableBody.CutReplay, nameGate: "get_CurrentManagedThreadId", extra: IsCurrentManagedThreadIdInternalCall),

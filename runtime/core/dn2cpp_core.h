@@ -560,6 +560,8 @@ struct Dn2CppTypeReflection
 // Value-type vector retention is independent of the element's own layout.
 #define DN2CPP_TA_VECTOR_METADATA_ONLY 0x4000000
 #define DN2CPP_TA_VECTOR_UNALLOCATED 0x8000000
+// ObjectiveCTrackedTypeAttribute on this declaration. Subclasses inherit tracking.
+#define DN2CPP_TA_OBJC_TRACKED 0x10000000
 
 constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
 
@@ -4809,8 +4811,11 @@ inline TTo dn2cpp_convert_to_integer_native(TFrom v)
     if (sizeof(TTo) >= 4)
     {
         // The compiler folds a constant through the checks, not through an instruction.
+        // C++11 instantiates both branches even for byte and short targets.
+        // Instantiate a valid instruction width for their unreachable branch.
+        using Width = typename std::conditional<(sizeof(TTo) >= 4), TTo, int32_t>::type;
         if (!DN2CPP_IS_KNOWN_CONSTANT(v))
-            return dn2cpp_trunc_sat<TTo>(v);
+            return static_cast<TTo>(dn2cpp_trunc_sat<Width>(v));
     }
 #endif
     // 2^(bits-1) for signed / 2^bits for unsigned targets: TTo's max itself may

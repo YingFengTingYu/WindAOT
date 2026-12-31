@@ -68,6 +68,9 @@ thread_local bool Dn2CppGCThread::active = false;
 #include <gc.h>
 #include <gc_inline.h> // GC_I_PTRFREE
 #include <gc_mark.h>
+#ifdef __APPLE__
+#include "dn2cpp_objc_marshal.inc"
+#endif
 
 static void dn2cpp_install_dependent_marker();
 static void dn2cpp_finish_dependents_locked();
@@ -109,6 +112,9 @@ std::chrono::steady_clock::time_point g_resume_world_at;
 
 void GC_CALLBACK dn2cpp_gc_event(GC_EventType ev)
 {
+#ifdef __APPLE__
+    dn2cpp_objc::event_locked(ev);
+#endif
 #ifdef DN2CPP_JAVA_MARSHAL
     // Both collectors call this before resuming mutators and processing
     // disappearing links. The bridge cannot acquire a mutator lock here.
@@ -1788,6 +1794,9 @@ Dn2CppObject* dn2cpp_finalizer_spill_pop()
 
 void GC_CALLBACK dn2cpp_finalizer_callback(void* obj, void* /* clientData */)
 {
+#ifdef __APPLE__
+    dn2cpp_objc::queued(static_cast<Dn2CppObject*>(obj));
+#endif
     // Fast path: claim a ring slot only when there is room (a CAS claim, not a
     // blind fetch_add — a full ring must leave head untouched so the overflow
     // entry is not double-counted by the ring's own accounting). The room
@@ -3297,6 +3306,9 @@ static GC_ms_entry* GC_CALLBACK dn2cpp_mark_dependents(GC_ms_entry* top, GC_ms_e
 {
     if (g_previous_empty_marker)
         top = g_previous_empty_marker(top, limit);
+#ifdef __APPLE__
+    top = dn2cpp_objc::mark_locked(top, limit);
+#endif
     if (!g_dependent_head) return top;
     GC_ms_entry* start = top;
     bool changed;
@@ -3669,6 +3681,10 @@ void dn2cpp_gchandle_cell_release(Dn2CppGCHandleCell* cell)
         kind = cell->kind;
         if (kind == Dn2CppHandleKind::Released)
             return;
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+        if (kind == Dn2CppHandleKind::WeakTrackResurrection && cell->dataAddr)
+            dn2cpp_objc::release(cell->dataAddr);
+#endif
         weak = cell->weakCell;
         if (cell->claim) leave = cell->claim->detach();
         cell->kind = Dn2CppHandleKind::Released;
@@ -3742,6 +3758,17 @@ Dn2CppGCHandle dn2cpp_gchandle_alloc(Dn2CppObject* target, void* dataAddr, int32
     }
     return Dn2CppGCHandle{cell};
 }
+
+#if defined(__APPLE__) && defined(DN2CPP_USE_BOEHM_GC)
+intptr_t dn2cpp_objc_tracking_handle(Dn2CppObject* target)
+{
+    auto* peer = dn2cpp_objc::get(target);
+    auto handle = dn2cpp_gchandle_alloc(target, nullptr, 1);
+    handle.cell->dataAddr = peer;
+    dn2cpp_objc::locked([&] { ++peer->handles; });
+    return dn2cpp_gchandle_to_intptr(handle);
+}
+#endif
 
 Dn2CppObject* dn2cpp_gchandle_target(Dn2CppGCHandle h)
 {

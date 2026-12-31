@@ -2384,6 +2384,12 @@ internal sealed partial class MethodCompiler
                 PushAssemblyReference(sig.ReturnType, $"dn2cpp_memberinfo_module({Cast(a, "Dn2CppObject*")})");
                 return true;
             }
+            // Every loaded assembly has a single manifest module. Its Module
+            // table has precisely one row (ECMA-335 II.22.30).
+            case ("System.Reflection.Module", "get_MetadataToken") when sig.ParameterTypes.Length == 0:
+                Emit($"(void)dn2cpp_null_check<Dn2CppObject>({Cast(Pop(), "Dn2CppObject*")});");
+                Push(StackKind.I4, "int32_t", "1");
+                return true;
             case ("System.Reflection.Module", "get_Assembly"):
             {
                 var m = Pop();

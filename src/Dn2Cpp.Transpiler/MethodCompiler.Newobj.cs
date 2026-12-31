@@ -110,6 +110,7 @@ internal sealed partial class MethodCompiler
         if (absentQCall && !callee.IsSynthetic && callee.Module == callee.DeclaringClass.Module
             && pinv.ReturnMarshalAs is null && pinv.ParamMarshalAs.Count == 0)
         {
+            if (TryEmitObjectiveCImport(callee, pinv)) return;
             if (TryEmitJavaMarshal(callee, pinv)) return;
             if (TryEmitUnixEnvironment(callee, pinv)) return;
             if (TryEmitCcwImport(callee, pinv)) return;
@@ -714,6 +715,11 @@ internal sealed partial class MethodCompiler
             if (pts[i].IsFunctionPointer)
                 Emit($"dn2cpp_native_task_submit((void*)({args[i]}));");
 
+        if (_c.TargetsApple && ObjectiveCMessageSend(pinv) is >= 0 and var send)
+        {
+            function = $"dn2cpp_objc_message_send({send}, {function})";
+            WriteBack("dn2cpp_objc_throw_pending();");
+        }
         bool setLastError = (pinv.ImportAttributes
             & System.Reflection.MethodImportAttributes.SetLastError) != 0;
         string call = CppEmitter.NativeImportCall(function, args, setLastError);
