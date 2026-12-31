@@ -261,3 +261,18 @@ with a real side effect. CoreCLR, SDK NativeAOT, WindAOT x64 with the option on 
 it on all returned 100. The enabled runs passed with both CPU masks and both incremental GC modes.
 The original passed `TestSharedCode` and stopped at `TestSpan.StackAlloc` line 1196 (0xC0000409)
 in both x64 configurations.
+
+## Local spans
+
+The evaluator models a primitive `Span<T>` as a bounded view over an array or a stack allocation.
+The [TypePreinit stack limit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L707)
+is 8192 bytes. Stack memory can be bound once, reads require an earlier store and addresses
+cannot escape. Local copies and nested slices retain their aliasing. Loads and stores share
+the array evaluator's width and signedness checks.
+
+The probe checks stack writes through a slice, a nested slice updating the original character
+array and a range error after an earlier static write. The range error retains the complete
+initializer and produces `TypeInitializationException` at first use. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the switch on and off and WindAOT x86 with it on returned 100. The CPU mask
+did not change the results. Both upstream x64 runs passed `TestSpan` and stopped at
+`TestReadOnlySpan.SimpleReadOnlySpanAccess` line 1269 (0xC0000409).

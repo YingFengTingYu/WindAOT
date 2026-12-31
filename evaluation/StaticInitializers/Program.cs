@@ -408,6 +408,40 @@ static class DelayedCache<T>
     public static int Count = ++External.Effects;
 }
 
+static class SpanValues
+{
+    public static int StackSum;
+    public static char[] Text;
+    public static char Letter;
+
+    static SpanValues()
+    {
+        Span<int> stack = stackalloc int[5];
+        Span<int> slice = stack.Slice(1, 3);
+        slice[0] = -5;
+        slice[slice.Length - 1] = 73;
+        StackSum = stack[1] + stack[3];
+
+        var data = new char[6];
+        Span<char> all = data;
+        Span<char> inner = all.Slice(2, 3);
+        inner.Slice(1, 1)[0] = 'Z';
+        Text = data;
+        Letter = all[3];
+    }
+}
+
+static class InvalidSlice
+{
+    public static int Value;
+    static InvalidSlice()
+    {
+        Value = 17;
+        Span<byte> bytes = stackalloc byte[3];
+        Value = bytes.Slice(2, 2).Length;
+    }
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -588,6 +622,16 @@ static class Program
         }
         finally { pin.Free(); }
         if (!CheckCaches(lazy)) return 46;
+        if (HasConstructor(typeof(SpanValues)) != lazy || SpanValues.StackSum != 68
+            || SpanValues.Letter != 'Z' || SpanValues.Text[3] != 'Z' || SpanValues.Text[2] != 0)
+            return 49;
+        if (!HasConstructor(typeof(InvalidSlice))) return 50;
+        try
+        {
+            _ = InvalidSlice.Value;
+            return 51;
+        }
+        catch (TypeInitializationException) { }
         return 100;
     }
 }
