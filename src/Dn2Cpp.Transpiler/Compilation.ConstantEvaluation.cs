@@ -219,7 +219,7 @@ internal sealed partial class Compilation
                 if (initializer is not null && (byte)types[i] == 0x11) // ELEMENT_TYPE_VALUETYPE
                     locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle()).Class!));
                 else if (initializer is not null && (byte)types[i] == 0x15) // ELEMENT_TYPE_GENERICINST
-                    locals[i] = ConstValue.Local(new InitialSpanSlot(SpanElement(module, ref blob)
+                    locals[i] = ConstValue.Local(new InitialSpanSlot(ReadSpanType(module, ref blob)
                         ?? throw new NotSupportedException("unsupported generic local")));
                 else if (initializer is not null && (byte)types[i] == 0x10 && blob.ReadByte() == 0x11) // BYREF VALUETYPE
                     (typedLocals ??= new TypeDesc?[count])[i] = TypeDesc.MakeByRef(ValueElement(module, blob.ReadTypeHandle()));
@@ -253,7 +253,8 @@ internal sealed partial class Compilation
             var body = CheckMethod(method, receiver is not null || valueMethod);
             var module = method.Module;
             var signature = method.Signature;
-            bool refResult = initializer is not null && signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray;
+            bool refResult = initializer is not null
+                && (signature.ReturnType.Kind is TypeKind.ByRef or TypeKind.SZArray || IsReadOnlySpan(signature.ReturnType));
             var resultType = refResult ? default : ScalarType(signature.ReturnType);
             int firstArg = method.IsStatic ? 0 : 1;
             bool baseCalled = false;
@@ -317,7 +318,7 @@ internal sealed partial class Compilation
                             Push(ConstValue.Address(slot));
                         else if (ILDecoder.IsStoreLocal(op))
                         {
-                            if (Pop().Span is not { } view || view.Data.Element.Primitive != slot.Element)
+                            if (Pop().Span is not { } view || view.Type != slot.Type)
                                 throw new NotSupportedException("expected a span of the declared element type");
                             slot.Value = view;
                         }
@@ -421,7 +422,10 @@ internal sealed partial class Compilation
                         Push(NewDelegate(method, insn, code[pc++], Pop()));
                         break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
-                        InitializeArray(method, insn, code[pc++], Pop());
+                        if (SRME.EntityHandle(code[pc].Token).Kind == HandleKind.MethodSpecification)
+                            Push(RvaSpan(method, insn, code[pc++]));
+                        else
+                            InitializeArray(method, insn, code[pc++], Pop());
                         break;
                     case ILOpCode.Ldlen when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Conv_i4:
                         Push(ConstValue.I4(Pop().Array?.Bits.Length
@@ -537,6 +541,9 @@ internal sealed partial class Compilation
                 if (initializer is not null && insn.OpCode == ILOpCode.Call
                     && SpanCall(caller, insn, stack, ref top) is { } span)
                     return span;
+                if (initializer is not null && insn.OpCode == ILOpCode.Call && top > 0
+                    && member.Parent.Kind == HandleKind.TypeReference && module.Reader.StringComparer.Equals(member.Name, "AsSpan"))
+                    return StringSpan(caller, insn, stack[--top]);
                 if (member.Parent.Kind == HandleKind.TypeReference
                     && IsRuntimeSystemTypeReference(module, (TypeReferenceHandle)member.Parent, "String"))
                 {
