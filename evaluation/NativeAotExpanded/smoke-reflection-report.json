@@ -1,0 +1,173 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "Reflection/Reflection",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "Reflection/Reflection.cs": "b02540a143379e838de379fa74029e18151840aa9c2b16254f85aedf9a641ace",
+    "Reflection/Reflection.csproj": "2c86cb058c8661b4fba8d9cde4ff6de6c6fa40475408026cd5e9901ef9d32158"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 2.69,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 6.27,
+      "stdout_sha256": "41d3041495d333bd3d4f5afc429cb4b256b792009660340c30f26de60209e59f",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 12.65,
+      "stdout_sha256": "515a9f89b013495ac0501a9d48a70877ef58001babcbb859d1ebe6530a1fb3eb",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.32,
+      "stdout_sha256": "9ecf7529071881358f525c14e4af084b1f7728ed51715eeea5d097058a924f4a",
+      "stderr_sha256": "d2f64131bf6d882b507f135aee684a28a9c9340e4693e4ead8445d52716a9f5f",
+      "log_tail": "Testing delegate targets are reflectable...\n",
+      "err_tail": "Unhandled exception. System.Exception: Exception of type 'System.Exception' was thrown.\n   at ReflectionTest.Assert.Equal[T](T expected, T actual) in /_/SmokeTests/Reflection/Reflection.cs:line 3188\n   at ReflectionTest.TestSimpleDelegateTargets.Run() in /_/SmokeTests/Reflection/Reflection.cs:line 2308\n   at ReflectionTest.Main() in /_/SmokeTests/Reflection/Reflection.cs:line 31\n"
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 64.8,
+      "stdout_sha256": "1e334210fbd78b9d6edbb6887c666dd500d388c89c7a55b2bd84c96320e24e06",
+      "stderr_sha256": "2a4be52f8458ea9fb571717b381ac23cda819014fd8c8a41dca1fae034c23d75",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | Reflection | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=False (default), PredefinedCulturesOnly=False (default)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=2252 types.runtime=2232 types.members=264 types.explicit=1 methods.metadata=17135 methods.body=16977 methods.evidence-body=0 methods.stub=158 methods.removed=0 decode.signature=29043 decode.body=15844 decode.max-per-method=1 summary.methods=1929 summary.unknown=874 summary.budget=1 rules.reflection=4668 rules.demand=4272 rules.opaque=23 scope.unknown-members.types=291 scope.unknown-types.types=263 work=2681204 work.budget=181747712 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\ndn2cpp: 62 assemblies, 12909 types, 8907 reachable methods -> <workspace>/nativeaot-expanded/Smoke-Reflection/generated/generated/generated.cpp (+18 split TUs, generated.h)\ndn2cpp: shared-generics: 1838 instantiations in 722 groups, 2225/2338 bodies shared, 394 rgctx slots in 353 tables, 221 forwarders\ndn2cpp: shared-generics fallbacks: type-identity=28 enum-tostring=8 enum-tryformat=7 ldftn=4 rgctx-fill=3 array-enumerator=2 fixed-vector-value-element=2 newobj=2 statics=2 typeinfo=2 comparer-default=1 fixed-vector-element=1 gvm=1 newarr=1 unsupported=1\nC++11 AOT project: <workspace>/nativeaot-expanded/Smoke-Reflection/generated\n",
+      "err_tail": "n2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestGenericMethodOnGenericType::Run() IL_0043 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from static field ReflectionTest+TestGenericMethodOnGenericType::s_genericMethod2 \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestGenericMethodsHaveSameReflectability::Run() IL_0027 System.Reflection.MethodInfo.MakeGenericMethod(Type[]): the type arguments come from static field ReflectionTest+TestGenericMethodsHaveSameReflectability::s_someStructOverAtom1; only instantiations of TestGenericMethodsHaveSameReflectability::TakeAGuess the program names resolve\n  fix: name the closed generic instantiation statically\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestGenericMethodsHaveSameReflectability::Run() IL_0032 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from static field ReflectionTest+TestGenericMethodsHaveSameReflectability::s_someStructOverAtom1 \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestILScanner::GetTotallyUnreferencedMethod(System.Type) IL_0010 System.Type.GetMethod(String): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestInterfaceLists::Run() IL_0005 System.Type.GetInterfaces(): the reflected value comes from static field ReflectionTest+TestInterfaceLists::s_hidden\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodConsistency::Run() IL_0007 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from the result of ReflectionTest+TestMethodConsistency::<Run>g__Grab|2_0<ReflectionTest+TestMethodConsistency+Atom> \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodsNeededFromNativeLayout::Run() IL_0037 System.Type.GetMethod(String): the reflected value comes from the result of ReflectionTest::GetTestType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodsNeededFromNativeLayout::Run() IL_005c System.Reflection.MemberInfo.GetCustomAttributes(Boolean): attribute owner comes from GetMethod(\"GenericMethod\") on a Type that comes from the result of ReflectionTest::GetTestType\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodsNeededFromNativeLayout::Run() IL_0099 System.Reflection.MethodInfo.MakeGenericMethod(Type[]): the generic method comes from GetMethod(\"GenericMethod\") on a Type that comes from the result of ReflectionTest::GetTestType; only instantiations the program names resolve\n  fix: name the closed generic instantiation statically\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodsNeededFromNativeLayout::Run() IL_00a5 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"GenericMethod\") on a Type that comes from the result of ReflectionTest::GetTestType \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodsNeededFromNativeLayout::Run() IL_00ba System.Reflection.MethodBase.GetParameters(): the reflected value comes from GetMethod(\"GenericMethod\") on a Type that comes from the result of ReflectionTest::GetTestType\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestMethodsNeededFromNativeLayout::Run() IL_00fd System.Reflection.ParameterInfo.GetCustomAttributes(Boolean): attribute owner comes from GetMethod(\"GenericMethod\") on a Type that comes from the result of ReflectionTest::GetTestType\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestNotReflectedIsNotReflectable::Run() IL_0036 System.Type.GetMethod(String): the reflected value comes from static field ReflectionTest+TestNotReflectedIsNotReflectable::s_type\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestNotReflectedIsNotReflectable::Run() IL_0053 System.Type.GetMethod(String): the reflected value comes from static field ReflectionTest+TestNotReflectedIsNotReflectable::s_type\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestRunClassConstructor::<Run>g__RunTheCctor|7_0(System.Type) IL_0006 System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(RuntimeTypeHandle): Type comes from parameter 1 declaring DynamicallyAccessedMembers(NonPublicConstructors) \u2014 no type initializer retained\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\".cctor\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestRuntimeLab929Regression::Run() IL_0018 System.Type.MakeGenericType(Type[]): the type arguments come from static field ReflectionTest+TestRuntimeLab929Regression::s_atom, and ReflectionTest+TestRuntimeLab929Regression+Gen`1 has no runtime-instantiation template; only instantiations the program names resolve\n  fix: name the closed generic instantiation statically\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestRuntimeLab929Regression::Run() IL_0022 System.Type.GetMethod(String): the reflected value comes from MakeGenericType over static field ReflectionTest+TestRuntimeLab929Regression::s_atom\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestRuntimeLab929Regression::Run() IL_002d System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod(\"GetTheThing\") on a Type that comes from MakeGenericType over static field ReflectionTest+TestRuntimeLab929Regression::s_atom \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\"GetTheThing\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestSimpleDelegateTargets::CheckGeneric() IL_001b System.Reflection.RuntimeReflectionExtensions.GetMethodInfo(Delegate): the reflected value comes from static field ReflectionTest+TestSimpleDelegateTargets+<CheckGeneric>O__2_0`1<!!0>::<0>__StaticMethod\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestTypeHandlesVisibleFromIDynamicInterfaceCastable+Foo::IsInterfaceImplemented(System.RuntimeTypeHandle,System.Boolean) IL_0006 System.Reflection.CustomAttributeExtensions.GetCustomAttribute(MemberInfo): attribute owner comes from parameter 1\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TestVTableOfNullableUnderlyingTypes::Run() IL_0005 System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(Type): Type comes from static field ReflectionTest+TestVTableOfNullableUnderlyingTypes::s_hidden \u2014 no type allocated\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\"><method name=\".ctor\" /></type></assembly>\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest+TypeConstructionTest::Run() IL_001e System.Type.MakeGenericType(Type[]): the type arguments come from static field ReflectionTest+TypeConstructionTest::s_atom, and ReflectionTest+TypeConstructionTest+Gen`1 has no runtime-instantiation template; only instantiations the program names resolve\n  fix: name the closed generic instantiation statically\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest::CountMethods(System.Type) IL_0003 System.Type.GetMethods(BindingFlags): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest::InvokeTestMethod(System.Type,System.String,System.Object,System.Object[]) IL_0002 System.Type.GetMethod(String): the reflected value comes from parameter 1\n  fix: --reflection-root TYPE\ndn2cpp: warning: reflection target not recognized: Reflection ReflectionTest::InvokeTestMethod(System.Type,System.String,System.Object,System.Object[]) IL_0051 System.Reflection.MethodBase.Invoke(Object, Object[]): MethodInfo comes from GetMethod() on a Type that comes from parameter 1 \u2014 no method body retained by this site for the unknown alternative\n  fix: [Preserve] on the target, or link.xml <assembly fullname=\"ASSEMBLY\"><type fullname=\"TYPE\" preserve=\"all\" /></assembly>\ndn2cpp: reflection: 115 unrecognized sites (55 user, 60 framework, 0 backend-covered) -> <workspace>/nativeaot-expanded/Smoke-Reflection/generated/generated/reflection-unrecognized.tsv\n"
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 3.88,
+      "stdout_sha256": "1d96d8b5d76ae8c3a4ca3f9f877bbdde8c264a01177f8186aa1757a48528dad9",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 464.61,
+      "stdout_sha256": "4f2b24f89e6740bd9e51791a94e629ed1421529e89eb4a4d966fe0db7cad76f6",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": -6,
+      "seconds": 0.04,
+      "stdout_sha256": "c00baea63ce339a9df8e762e214c2f8d53f25de922a88d7ce65a9267925bb550",
+      "stderr_sha256": "0a884f65a03f980e386abf8fde86e7f69897213230281f0189229f37a0046b23",
+      "log_tail": "Testing delegate targets are reflectable...\nTesting virtual delegate targets are reflectable...\n",
+      "err_tail": "Unhandled exception. System.Exception: Exception of type 'System.Exception' was thrown.\n   at ReflectionTest+TestFieldMetadata.Run()\n   at ReflectionTest.Main()\n"
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "properties": {
+    "AssemblyName": "Reflection",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "Reflection.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": []
+  },
+  "managed_sha256": "3f49ff9e833bc2c85192fab19306d6e55fd762c9698995bb46b810163a05012f",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "roots",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "",
+    "IlcArg": []
+  },
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "translation_units": 20,
+  "runtime_directives": [],
+  "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+  "native_sha256": "64a13b5b6904cac5f6181744e542754e8f76c8f83adf7b00fdd116a865f0abef",
+  "native_bytes": 9674320,
+  "native_matches_expected": false,
+  "original_sources_unchanged": true,
+  "classification": "native-execution-failed"
+}
