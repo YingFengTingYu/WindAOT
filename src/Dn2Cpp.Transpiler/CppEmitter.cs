@@ -9591,7 +9591,8 @@ internal sealed partial class CppEmitter
             // One C++11 local static for the whole image. The Unix CoreLib
             // settings initializer would terminate the process on a missing ICU.
             sb.AppendLine("#if defined(DN2CPP_HAS_GLOBALIZATION_PAL)");
-            string loader = _c.TargetsAndroid ? "dn2cpp_android_load_icu" : "GlobalizationNative_LoadICU";
+            string loader = _c.TargetsAndroid ? "dn2cpp_android_load_icu"
+                : _c.TargetsApple && _c.UseIcuDateData ? "dn2cpp_apple_load_icu" : "GlobalizationNative_LoadICU";
             sb.AppendLine($"extern \"C\" int32_t {loader}();");
             sb.AppendLine("inline bool dn2cpp_calendar_icu_available() {");
             sb.AppendLine($"    static const bool available = {loader}() != 0;");

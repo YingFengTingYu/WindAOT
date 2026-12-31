@@ -29,6 +29,7 @@ internal sealed partial class Compilation
     internal bool UseIcuDateData { get; private set; }
     internal bool UseAppleHybridDateData { get; private set; }
     internal bool UseAndroidIcu => TargetsAndroid && UseIcuDateData;
+    internal bool UseBclNormalization => UseAndroidIcu || (TargetsApple && UseNamedDateData);
     internal bool UseNamedDateData => UseWindowsDateData || UseIcuDateData || UseAppleHybridDateData;
     internal bool NeedsCalendarIcuProbe { get; set; }
     internal bool NeedsCalendarNlsProbe { get; set; }

@@ -6,6 +6,9 @@
 #include "dn2cpp_core.h"
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#if defined(WINDAOT_LOCKED_APPLE_PAL) && !defined(DN2CPP_INVARIANT_GLOBALIZATION) && !TARGET_OS_IPHONE
+extern "C" int32_t dn2cpp_apple_load_icu();
+#endif
 #endif
 #ifdef DN2CPP_JAVA_MARSHAL
 #include "dn2cpp_java_marshal.h"
@@ -604,6 +607,12 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     // app-specific detector TU. Resolution still happens once at startup.
     if (initCpuFeatures != nullptr)
         initCpuFeatures();
+#if defined(WINDAOT_LOCKED_APPLE_PAL) && !defined(DN2CPP_INVARIANT_GLOBALIZATION) && !TARGET_OS_IPHONE
+    // Normalization can be the first managed operation. macOS PAL entry
+    // points require ICU function pointers before any direct CoreLib call.
+    if (!dn2cpp_apple_load_icu())
+        dn2cpp_fail("Unable to initialize macOS ICU");
+#endif
 #ifdef _WIN32
     // Windows CRT stdio defaults to text mode, translating every outgoing '\n' —
     // including newlines INSIDE a written string — to "\r\n". Real .NET writes a

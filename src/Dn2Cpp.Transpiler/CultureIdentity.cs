@@ -21,7 +21,7 @@ internal static partial class CoreIntrinsics
         var compilation = caller.Module.Owner;
         if (compilation.InvariantGlobalization)
             return fallback;
-        if (compilation.UseAndroidIcu && owner == "System.Globalization.GlobalizationMode"
+        if (compilation.UseBclNormalization && owner == "System.Globalization.GlobalizationMode"
             && name == "get_Invariant" && caller.Module.AssemblyName == "System.Private.CoreLib"
             && caller.DeclaringClass.FullName == "System.Globalization.Normalization")
             return false;

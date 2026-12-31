@@ -35,6 +35,16 @@ int32_t GlobalizationNative_GetSortKey(void*, const char16_t*, int32_t, uint8_t*
 #endif
 }
 
+#if !TARGET_OS_IPHONE
+// LoadICU writes process-wide function pointers in the target PAL. Use the
+// same initialization guard for startup, calendar probes and locale queries.
+extern "C" int32_t dn2cpp_apple_load_icu()
+{
+    static const int32_t available = GlobalizationNative_LoadICU();
+    return available;
+}
+#endif
+
 namespace dn2cpp_icu_locale
 {
 namespace
@@ -50,12 +60,6 @@ bool validLocale(const char16_t* name, int32_t length)
 }
 
 #if !TARGET_OS_IPHONE
-bool loadIcu()
-{
-    static const bool available = GlobalizationNative_LoadICU() != 0;
-    return available;
-}
-
 bool resourceName(std::u16string& id)
 {
     if (id.empty()) return true;
@@ -86,7 +90,7 @@ Status localeInfo(const char16_t* name, int32_t length, bool displayName, std::u
     result.resize(static_cast<size_t>(bytes) + 1);
     result.resize(static_cast<size_t>(dn2cpp_utf8_to_utf16(text.get(), bytes, &result[0])));
 #else
-    if (!loadIcu()) return Status::unavailable;
+    if (!dn2cpp_apple_load_icu()) return Status::unavailable;
     std::u16string id(name, static_cast<size_t>(length));
     if (displayName && !resourceName(id)) return Status::invalid;
     char16_t text[100] = {};
@@ -119,7 +123,7 @@ Status collate(const char16_t* name, int32_t nameLength,
         return GlobalizationNative_GetSortKeyNative(name, nameLength, left, leftLength, out, length, options);
     };
 #else
-    if (!loadIcu()) return Status::unavailable;
+    if (!dn2cpp_apple_load_icu()) return Status::unavailable;
     // The PAL stores option-specific collators inside each SortHandle. In
     // particular, constructing an ICU tailoring for every calendar token
     // comparison can make even a single date parse take several minutes.
@@ -159,7 +163,7 @@ Status predefined(const char16_t* name, int32_t length, bool& result)
     const std::string id(name, name + length);
     result = GlobalizationNative_IsPredefinedLocaleNative(id.c_str()) != 0;
 #else
-    if (!loadIcu()) return Status::unavailable;
+    if (!dn2cpp_apple_load_icu()) return Status::unavailable;
     const std::u16string id(name, static_cast<size_t>(length));
     result = GlobalizationNative_IsPredefinedLocale(id.c_str()) != 0;
 #endif
@@ -199,7 +203,7 @@ uint32_t supplementaryCase(uint32_t scalar, bool upper, uint32_t fallback)
 #if TARGET_OS_IPHONE
     if (GlobalizationNative_ChangeCaseInvariantNative(input, 2, output, 2, upper) != 0) return fallback;
 #else
-    if (!loadIcu()) return fallback;
+    if (!dn2cpp_apple_load_icu()) return fallback;
     GlobalizationNative_ChangeCaseInvariant(input, 2, output, 2, upper);
 #endif
     if ((output[0] & 0xfc00) != 0xd800 || (output[1] & 0xfc00) != 0xdc00) return fallback;
