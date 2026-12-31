@@ -22,6 +22,12 @@ internal sealed partial class Compilation
                 return;
             NoteDynamicDependencySource(owner, field);
             UnsafeAccessorTargets.Add(accessor, (null, slot));
+            if (slot.IsStatic)
+            {
+                NoteTypeContracts(owner);
+                NoteTypeContracts(slot.Type);
+                ReachCctor(ReflectionStaticFieldOwner(owner, slot.Name));
+            }
         }
         else
         {

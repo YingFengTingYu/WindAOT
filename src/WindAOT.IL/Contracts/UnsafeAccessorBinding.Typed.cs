@@ -28,7 +28,7 @@ internal static partial class UnsafeAccessorBinding
             if (kind != null || data.ReadUInt16() != 1) return null;
             kind = (UnsafeAccessorKind)data.ReadInt32();
             if (kind is not (UnsafeAccessorKind.Constructor or UnsafeAccessorKind.Method or
-                UnsafeAccessorKind.StaticMethod or UnsafeAccessorKind.Field)) return null;
+                UnsafeAccessorKind.StaticMethod or UnsafeAccessorKind.Field or UnsafeAccessorKind.StaticField)) return null;
             int named = data.ReadUInt16();
             if (named == 0)
                 name = kind == UnsafeAccessorKind.Constructor ? ".ctor" : reader.GetString(method.Name);
@@ -41,8 +41,8 @@ internal static partial class UnsafeAccessorBinding
         }
         if (kind == null || name == null) return null;
         bool constructor = kind == UnsafeAccessorKind.Constructor;
-        bool isStatic = kind == UnsafeAccessorKind.StaticMethod;
-        bool field = kind == UnsafeAccessorKind.Field;
+        bool isStatic = kind is UnsafeAccessorKind.StaticMethod or UnsafeAccessorKind.StaticField;
+        bool field = kind is UnsafeAccessorKind.Field or UnsafeAccessorKind.StaticField;
         if (!constructor && name is ".ctor" or ".cctor") return null;
         // Parameter metadata uses slot 0 for the return (the constructed type
         // for a .ctor). Other slots are independent, including the receiver.
@@ -62,7 +62,7 @@ internal static partial class UnsafeAccessorBinding
                 // A marked byref return is not a supported replacement.
                 if (p.SequenceNumber > parameterCount || (field && p.SequenceNumber == 0)) return null;
                 // The existing enum-field path verifies custom modifiers as well.
-                if (field && !FieldEnum(reader.GetBlobReader(method.Signature)).IsNil) return null;
+                if (kind == UnsafeAccessorKind.Field && !FieldEnum(reader.GetBlobReader(method.Signature)).IsNil) return null;
                 var data = reader.GetBlobReader(attr.Value);
                 if (data.ReadUInt16() != 1) return null;
                 if (data.ReadSerializedString() is not { } text || data.ReadUInt16() != 0 || data.RemainingBytes != 0
@@ -80,13 +80,13 @@ internal static partial class UnsafeAccessorBinding
         if (result == null) return null;
         if (!constructor) ownerSig = sig;
         var code = (SignatureTypeCode)ownerSig.ReadByte();
-        // A struct instance field requires an addressable receiver. Do not
-        // accept a copy of the value, a byref to a class, or a named marker.
-        bool valueReceiver = field && marker == null && code == SignatureTypeCode.ByReference;
-        if (valueReceiver)
+        // An instance field on a struct requires a byref receiver. A static
+        // field only uses the first parameter to identify its declaring type.
+        bool byRefReceiver = field && marker == null && code == SignatureTypeCode.ByReference;
+        if (byRefReceiver)
         {
             code = (SignatureTypeCode)ownerSig.ReadByte();
-            if ((byte)code != (byte)SignatureTypeKind.ValueType) return null;
+            if (!isStatic && (byte)code != (byte)SignatureTypeKind.ValueType) return null;
         }
         (TModule Module, TypeDefinitionHandle Type)? type;
         if (marker != null)
@@ -97,7 +97,7 @@ internal static partial class UnsafeAccessorBinding
         else if (code == SignatureTypeCode.Object && !constructor)
             type = findOwner("System.Private.CoreLib", "System.Object");
         else if ((byte)code == (byte)SignatureTypeKind.Class ||
-            ((constructor || valueReceiver) && (byte)code == (byte)SignatureTypeKind.ValueType))
+            ((constructor || byRefReceiver || kind == UnsafeAccessorKind.StaticField) && (byte)code == (byte)SignatureTypeKind.ValueType))
             type = resolve(source, ownerSig.ReadTypeHandle(), true);
         else return null;
         var expected = (byte)code == (byte)SignatureTypeKind.ValueType ? TypeShape.Value : TypeShape.Reference;
@@ -114,7 +114,8 @@ internal static partial class UnsafeAccessorBinding
             {
                 var f = target.GetFieldDefinition(token);
                 if (!target.StringComparer.Equals(f.Name, name)) continue;
-                if (!found.IsNil || (f.Attributes & (FieldAttributes.Static | FieldAttributes.HasFieldRVA | FieldAttributes.Literal)) != 0)
+                if (!found.IsNil || (f.Attributes & (FieldAttributes.Static | FieldAttributes.HasFieldRVA | FieldAttributes.Literal))
+                    != (isStatic ? FieldAttributes.Static : 0))
                     return null;
                 var candidate = target.GetBlobReader(f.Signature);
                 if (candidate.ReadByte() != (byte)SignatureKind.Field ||
