@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 from check_linux import ROOT, check_run, digest, require, run
@@ -157,6 +158,10 @@ def probe(options, case, runtime):
     require(input_files(directory / "input") == files, "Managed inputs changed")
     (directory / "result.json").write_text(json.dumps(info, indent=2) + "\n")
     print(f"PASS musl {options.target} {case} ({options.repeat} guest executions)", flush=True)
+    if options.cleanup_objects:
+        # This is only the completed application's reproducible object/PCH
+        # cache. Retain the ELF, runtime archives, generated sources and logs.
+        shutil.rmtree(build / "native/runtime/CMakeFiles/program.dir", ignore_errors=True)
     return runtime, info
 
 
@@ -180,6 +185,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=4, choices=range(1, 17))
     parser.add_argument("--repeat", type=int, default=2, choices=range(1, 65))
     parser.add_argument("--timeout", type=int, default=1800)
+    parser.add_argument("--cleanup-objects", action="store_true", help="Delete each completed app object/PCH cache, retaining evidence")
     options = parser.parse_args()
     for key in ("tool", "runtime_pack", "wrong_pack", "sysroot", "emulator", "readelf", "toolchain_file", "runtime_export", "inputs", "out"):
         path = getattr(options, key)
