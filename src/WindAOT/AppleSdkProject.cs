@@ -285,40 +285,28 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             Frameworks = frameworks.ToArray(), WeakFrameworks = weak.Order(StringComparer.Ordinal).ToArray(),
             NativeSources = sources, Include = PathOf("_XamarinIncludeDirectory"),
             NativeDirectory = PathOf("_XamarinNativeLibraryDirectory"),
-            Archives = StaticArchives(archives, scratch, profile.Apple.NativeArchitecture), LinkerFlags = flags.ToArray(),
+            Archives = StaticArchives(archives, scratch, profile), LinkerFlags = flags.ToArray(),
             Resources = profile.System == TargetSystem.MacOS ? Path.Combine(bundle, "Contents", "Resources") : bundle
         };
     }
 
     // File names alone cannot tell a static framework from a dylib. Check the
     // archive magic of the requested CPU, including universal framework files.
-    private static Dictionary<string, bool> StaticArchives(Dictionary<string, bool> files, string scratch, string architecture)
+    private static Dictionary<string, bool> StaticArchives(Dictionary<string, bool> files, string scratch, TargetProfile profile)
     {
         var result = new Dictionary<string, bool>(StringComparer.Ordinal);
-        Span<byte> header = stackalloc byte[8];
         foreach (var (file, force) in files)
         {
+            var data = File.ReadAllBytes(file);
+            var slice = AppleStaticArchive.SelectSlice(data, file, profile);
+            if (!slice.StartsWith("!<arch>\n"u8))
+                throw new NotSupportedException($"Only static Apple SDK archives and static frameworks can be linked: {file}.");
             string path = file;
-            using (var source = File.OpenRead(path))
-                source.ReadExactly(header);
-            if (header[..4] is [0xca, 0xfe, 0xba, 0xbe or 0xbf])
+            if (slice.Length != data.Length)
             {
                 path = Path.Combine(scratch, $"slice-{result.Count}.a");
-                Execute(new ProcessStartInfo("/usr/bin/lipo")
-                {
-                    UseShellExecute = false,
-                    ArgumentList = { file, "-thin", architecture, "-output", path }
-                }, $"Expected an {architecture} slice in {file}.");
-                using var slice = File.OpenRead(path);
-                slice.ReadExactly(header);
+                File.WriteAllBytes(path, slice);
             }
-            if (!header.SequenceEqual("!<arch>\n"u8))
-                throw new NotSupportedException($"Only static Apple SDK archives and static frameworks can be linked: {file}.");
-            Execute(new ProcessStartInfo("/usr/bin/lipo")
-            {
-                UseShellExecute = false,
-                ArgumentList = { path, "-verify_arch", architecture }
-            }, $"Expected an {architecture} static archive in {file}.");
             result.Add(path, force);
         }
         return result;
