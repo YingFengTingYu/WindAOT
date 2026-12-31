@@ -443,6 +443,7 @@ internal sealed partial class Compilation
         NoteConditionalPreservationUse(method.DeclaringClass);
         NoteMethodContracts(method);
         NoteSharedMethodReach(method);
+        NoteGenericLayoutMethod(method);
         return true;
     }
 

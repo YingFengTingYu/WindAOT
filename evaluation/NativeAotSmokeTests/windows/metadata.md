@@ -279,3 +279,28 @@ returned 100. The SDK reports IL2071 for an unannotated input. WindAOT
 continues to report the unresolved alternative at the generic activation
 site. Reflection_FromUsage passed Test105034Regression and next reported
 an unmatched MethodInfo in TestMethodsNeededFromNativeLayout.
+
+## Method definitions required by native layout
+
+The SDK's [GenericMethodsHashtableNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/GenericMethodsHashtableNode.cs)
+requests [limited method metadata](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs#L247-L253).
+The minimal [MethodMetadataNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/MethodMetadataNode.cs)
+keeps the declaring type and signature. Parameter details and attributes
+have independent dependencies.
+
+WindAOT records reached application generic methods by MethodDef. The
+roots policy can now describe the method on another owner instantiation
+without giving it an invoker, parameter names, default values or custom
+attributes. A lookup through a mutable Type field has the same visibility
+when another reflection API consumes its result. With usage retention,
+mapping an opaque lookup by an exact name to a closed owner can discover
+an already used MethodDef even if its body was reached later. An unresolved
+alternative still produces a diagnostic.
+
+[NativeLayoutMetadata](../../NativeLayoutMetadata/Program.cs) returned
+100 for both SDK profiles and all four WindAOT profile and GC combinations.
+The original Reflection and Reflection_FromUsage executables passed
+TestMethodsNeededFromNativeLayout, TestActivationWithoutConstructor,
+TestNestedMakeGeneric and TestCreateDelegate in both GC modes. Both
+stopped in TestGetUninitializedObject. The final change to mutable field
+consumers left both original C++ exports byte-identical.

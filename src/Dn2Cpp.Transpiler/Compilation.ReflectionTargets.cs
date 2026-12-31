@@ -587,6 +587,29 @@ internal sealed partial class Compilation
     private bool SharesListedDefinition(MethodInfo method) =>
         _listedGenericOwnerMethods.Contains((method.Module, method.Handle));
 
+    // The generic method dictionary refers to a MethodDef. As in NativeAOT's
+    // LimitedMethodMetadata, that makes the name and signature visible on
+    // every instantiation, without granting an invoker or parameter details.
+    private readonly HashSet<(Module, MethodDefinitionHandle)> _genericLayoutMethods = new();
+    private readonly List<(int Module, int Token)> _pendingLayoutMethods = new();
+    private int _layoutMethodCursor;
+
+    private void NoteGenericLayoutMethod(MethodInfo method)
+    {
+        if (ReflectionMembers == ReflectionMemberPolicy.Default || method.Context.MethodArgs.Length == 0
+            || method.Handle.IsNil || method.IsSynthetic || !IsUserModule(method.Module))
+            return;
+        if (_genericLayoutMethods.Add((method.Module, method.Handle)) && ReflectionMembers == ReflectionMemberPolicy.Usage)
+            _pendingLayoutMethods.Add((method.Module.Index, SRME.GetToken(method.Handle)));
+    }
+
+    internal bool HasLayoutMethodDefinition(MethodInfo method) =>
+        method.Context.MethodArgs.Length == 0 && _genericLayoutMethods.Contains((method.Module, method.Handle));
+
+    internal bool HasLimitedMethodMetadata(Module module, MethodDefinitionHandle method) =>
+        ReflectionMembers == ReflectionMemberPolicy.Roots && _genericLayoutMethods.Contains((module, method))
+        && !_listedGenericOwnerMethods.Contains((module, method));
+
     // A shared body can have a canonical owner with no metadata of its
     // own. Its trace still uses the retained MethodDef parameter names.
     internal bool KeepsTraceParameters(MethodInfo method) =>
@@ -667,6 +690,23 @@ internal sealed partial class Compilation
             t.Kind == TypeKind.Primitive && !t.IsCanonPlaceholder && t.Primitive != PrimitiveTypeCode.TypedReference;
     }
 
+    // A mutable field is not a promise about a lookup's receiver. Apply the
+    // same rule when the result flows into a subsequent reflection API. Keep
+    // annotated fields and explicit typeof alternatives at a control-flow join.
+    private RResolved DirectLookupOwners(ReflectionApplication app, RValue receiver, RResolved owners)
+    {
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots && receiver.Unknown >= 0
+            && app.Summary.Unknowns[receiver.Unknown] is { Reason: UnknownReason.StaticField, MultipleOrigins: false } field
+            && !IsAnnotatedFieldRead(app.Method.Module, field) && receiver.Alternatives is { } alternatives)
+        {
+            var direct = alternatives.Where(id => app.Summary.Terms[id] is not
+                { Kind: TermKind.TypeToken, Number: ReflectionSummary.MutableFieldType }).ToArray();
+            if (direct.Length != alternatives.Length)
+                return Resolve(app, new RValue(direct, receiver.Unknown, receiver.TypeParameters, receiver.MemberParameters));
+        }
+        return owners;
+    }
+
     /// <summary>Lists the method and constructor rows a lookup or enumeration site reads on
     /// its known owners, however its result is consumed.</summary>
     private void NoteListedSiteRows(ReflectionApplication app, RSite site, RResolved owners)
@@ -693,19 +733,7 @@ internal sealed partial class Compilation
             if ((runtimeName || api.Op == ReflectionOp.GetMethods)
                 && app.TypeInputs is not null && site.Receiver.TypeParameters is not null)
                 return;
-            // A mutable field's initializer may guide a subsequent Invoke, but
-            // only its contract guarantees metadata at an opaque field read.
-            // Retain explicit typeof alternatives even when the paths merge.
-            var receiver = site.Receiver;
-            if (ReflectionMembers == ReflectionMemberPolicy.Roots && receiver.Unknown >= 0
-                && app.Summary.Unknowns[receiver.Unknown] is { Reason: UnknownReason.StaticField, MultipleOrigins: false } field
-                && !IsAnnotatedFieldRead(app.Method.Module, field) && receiver.Alternatives is { } alternatives)
-            {
-                var direct = alternatives.Where(id => app.Summary.Terms[id] is not
-                    { Kind: TermKind.TypeToken, Number: ReflectionSummary.MutableFieldType }).ToArray();
-                if (direct.Length != alternatives.Length)
-                    owners = Resolve(app, new RValue(direct, receiver.Unknown, receiver.TypeParameters, receiver.MemberParameters));
-            }
+            owners = DirectLookupOwners(app, site.Receiver, owners);
         }
         int? memberTypes = api.Op == ReflectionOp.GetMember && api.MemberTypes >= 0
             ? MemberTypesMask(Operand(app, site, api.MemberTypes)) : null;
@@ -4026,6 +4054,7 @@ internal sealed partial class Compilation
         if (_pendingReflectionSelections.Count == 0 && _accessedGenericDefinitions.Count == 0 && _accessedGenericMethods.Count == 0)
         {
             _pendingSelectionClassCursor = Classes.Count;
+            _layoutMethodCursor = _pendingLayoutMethods.Count;
             _accessedMethodCursor = _methodInstanceOrder.Count;
             return false;
         }
@@ -4043,10 +4072,22 @@ internal sealed partial class Compilation
                 ReachAccessedMembers(cls, AccessedMembers.All);
                 applied = true;
             }
-            int token = SRME.GetToken(cls.Handle);
+            Reapply(cls.Module.Index, SRME.GetToken(cls.Handle));
+        }
+        while (_layoutMethodCursor < _pendingLayoutMethods.Count)
+        {
+            var (module, token) = _pendingLayoutMethods[_layoutMethodCursor++];
+            Reapply(module, token);
+        }
+        if (applied)
+            DrainReachability();
+        return Reachable.Count != reached;
+
+        void Reapply(int module, int token)
+        {
             foreach (var pending in _pendingReflectionSelections.ToList())
             {
-                if (pending.Module != cls.Module.Index || pending.Definition != token)
+                if (pending.Module != module || pending.Definition != token)
                     continue;
                 var m = pending.Method;
                 if (!m.Module.ReflectionSummaries.TryGetValue(m.Handle, out var summary))
@@ -4066,9 +4107,6 @@ internal sealed partial class Compilation
                 applied = true;
             }
         }
-        if (applied)
-            DrainReachability();
-        return Reachable.Count != reached;
     }
 
     /// <summary>The finite closed argument tuples among a <c>Type[]</c> operand's
@@ -5240,6 +5278,33 @@ internal sealed partial class Compilation
         foreach (var receiver in receivers.Items)
             if (receiver.Kind == REntityKind.Template && ExactTemplateType(receiver)?.Class is { } closed)
                 classes.Add(closed);
+        // An opaque lookup can still supply an exact method name. Under
+        // reflection-from-usage, project only a MethodDef already required by
+        // an actual generic instantiation. Keep the unknown alternative.
+        if (ReflectionMembers == ReflectionMemberPolicy.Usage && sources.UnknownMemberKind == "method"
+            && sources.UnknownMembers is { } names)
+            foreach (var receiver in classes)
+                foreach (var level in BaseChain(receiver))
+                {
+                    if (level.GenericArity == 0 || !IsUserModule(level.Module)
+                        || ContainsCanonPlaceholder(level) || ContainsGenericVar(level))
+                        continue;
+                    var reader = level.Module.Reader;
+                    foreach (var handle in reader.GetTypeDefinition(level.Handle).GetMethods())
+                    {
+                        var definition = reader.GetMethodDefinition(handle);
+                        if (definition.GetGenericParameters().Count == 0 || !names.Contains(reader.GetString(definition.Name)))
+                            continue;
+                        if (!_genericLayoutMethods.Contains((level.Module, handle)))
+                        {
+                            NoteGrowingSelection(app, level.Module.Index, SRME.GetToken(handle));
+                            continue;
+                        }
+                        NoteReflectionMetadataOwner(level);
+                        result.Add(new REntity { Kind = REntityKind.Method, Owner = level,
+                            Method = GenericMethodDefinition(level, handle) });
+                    }
+                }
         foreach (var item in sources.Items)
         {
             var source = item.Metadata ?? item;
@@ -6280,6 +6345,9 @@ internal sealed partial class Compilation
     {
         var op = (ReflectionOp)t.Number;
         var owners = knownOwners ?? Child(app, t, ReflectionSummary.LookupOwner);
+        if (knownOwners is null && op is ReflectionOp.GetMethod or ReflectionOp.GetMethods
+            && t.Children.Length > ReflectionSummary.LookupOwner)
+            owners = DirectLookupOwners(app, app.Summary.ValueOf(t.Children[ReflectionSummary.LookupOwner]), owners);
         var nameValue = t.Children.Length > ReflectionSummary.LookupName && t.Children[ReflectionSummary.LookupName] >= 0
             ? Child(app, t, ReflectionSummary.LookupName) : null;
         var flagSet = FlagAlternatives(Child(app, t, ReflectionSummary.LookupFlags), ReflectionApis.DefaultLookup,
