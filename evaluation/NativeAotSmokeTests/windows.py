@@ -166,6 +166,13 @@ def execute(args, key, files):
     line_numbers = cfg["StackTraceLineNumberSupport"].lower() == "true" and cfg["StackTraceSupport"].lower() != "false"
     if line_numbers:
         options.append("--stack-trace-line-numbers")
+    order_hash = None
+    if cfg["IlcOrderFile"]:
+        order = (project.parent / cfg["IlcOrderFile"]).resolve()
+        if not order.is_relative_to(src) or inputs.get(order.relative_to(src).as_posix()) != sha(order):
+            return finish("method-order-input-mismatch")
+        order_hash = sha(order)
+        options.extend(["--order", str(order)])
     directives = []
     for item in items["RdXmlFile"]:
         path = (project.parent / item).resolve()
@@ -181,6 +188,9 @@ def execute(args, key, files):
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
         return finish("windaot-export-failed")
     emitted = json.loads((gen / "windaot.json").read_bytes())
+    report["method_order"] = emitted.get("methodOrder")
+    if (report["method_order"] or {}).get("sha256") != order_hash:
+        return finish("method-order-input-mismatch")
     report["runtime_directives"] = emitted.get("runtimeDirectives", [])
     if [f["sha256"] for f in report["runtime_directives"]] != directives:
         return finish("rdxml-input-mismatch")

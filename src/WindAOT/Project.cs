@@ -81,6 +81,7 @@ internal static class Project
             .Replace("@RUNTIME_ROOT@", shared ? ".." : "native")
             .Replace("@ABI@", options.Profile.Abi).Replace("@MIN_OS@", options.Profile.MinOS ?? "")
             .Replace("@WINDOWS_MODEL@", options.WindowsApp == null ? "" : options.Profile.Windows!.Model)
+            .Replace("@CUSTOM_NATIVE_MAIN@", options.CustomNativeMain ?? "")
             .Replace("@WINDOWS_SDK@", options.Profile.Windows?.Sdk ?? "")
             .Replace("@WINDOWS_TOOLSET@", options.Profile.Windows?.Toolset ?? "")
             .Replace("@WINDOWS_PE@", options.Profile.Windows?.Subsystem ?? "")

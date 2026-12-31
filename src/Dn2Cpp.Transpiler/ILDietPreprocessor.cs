@@ -31,7 +31,7 @@ internal static class ILDietPreprocessor
             InvariantGlobalization = options.InvariantGlobalization,
             PredefinedCulturesOnly = options.PredefinedCulturesOnly,
             TokenMap = options.ILDietTokenMap,
-            MapMethodBodies = options.StackTraceLineNumbers,
+            MapMethodBodies = options.StackTraceLineNumbers || options.MethodOrder is not null,
             RootNamedMethods = options.ReflectionMembers != ReflectionMemberPolicy.Default,
             WorkBudget = options.ILDietWorkBudget,
             ShowOutputPath = options.ShowILDietOutputPath,

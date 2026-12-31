@@ -720,6 +720,10 @@ internal sealed partial class MethodCompiler : IEvalStack
             MethodInlining.ForceInline => inForceInlineCycle ? "inline " : ForceInlineQualifier,
             _ => "",
         };
+        // COFF concatenates .text$ subsections in lexical order across all
+        // translation units. Only numeric ranks are included in native code.
+        if (m.Module.MethodOrder is { } order && order.TryGetValue(m.Handle, out int rank))
+            qual += $"DN2CPP_CODE_SEG(\".text$0{rank:X8}\") ";
         string convention = m.IsUnmanagedCallersOnly ? m.Module.Owner.CallbackConvention(m) : "";
         return $"{qual}{ret} {convention}{m.CppName}({string.Join(", ", ps)})";
     }

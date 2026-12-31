@@ -146,3 +146,51 @@ and the different exception wrapping of ConstructorInfo and ConstructorInvoker.
 Both original projects passed TestStringConstructor and
 TestAssemblyAndModuleAttributes. They next reported NullReferenceException
 in TestAttributeExpressions.
+
+## Compound types in custom attributes
+
+[CustomAttributeBasedDependencyAlgorithm](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs)
+distinguishes the type of an attribute argument from a serialized Type value.
+WindAOT now rebuilds pointer and array layers in order. TypeHandle checks
+follow the element chain while reporting the full compound name. Speculative
+boxing support for RuntimeHelpers.Box or array access can require struct
+layout and synthetic helpers without granting a public handle.
+
+[AttributeTypeExpressions](../../AttributeTypeExpressions/Program.cs) passed
+seven checks in roots and usage on SDK NativeAOT and WindAOT with both GC
+modes. Both originals passed TestAttributeExpressions, TestParameterAttributes,
+TestPropertyAndEventAttributes and TestNecessaryEETypeReflection. The next
+failures were TestNotReflectedIsNotReflectable under roots and
+TestVTableOfNullableUnderlyingTypes under usage.
+
+## Uninitialized nullable allocations
+
+[RuntimeHelpers.GetUninitializedObject](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/CompilerServices/RuntimeHelpers.NativeAot.cs)
+validates a closed Nullable<T> and allocates its underlying T recursively.
+The runtime now uses T's initializer checks, payload size and virtual table.
+[NullableAllocation](../../NullableAllocation/Program.cs) passed all five
+checks under roots and usage on SDK NativeAOT and both WindAOT GC modes,
+including a large struct with a nontrivial public constructor.
+
+After integration with c40ab725, Reflection_FromUsage export stopped at a
+separate missing ILDiet body for GenericMethod1 in TestGenericMethodOnGenericType.
+This prevented a new full-project run at this step.
+
+## Generic invocation inputs in ILDiet
+
+NativeAOT [handles MakeGenericMethod](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs)
+using concrete or runtime-determined dependencies.
+[RootingHelpers](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingHelpers.cs)
+also attempts constraint-compatible instantiations of reflected definitions.
+WindAOT could already admit an exact generic invocation after forwarding
+Type arguments from a helper's callers. ILDiet now observes these same
+inputs for a constructed method used by Invoke. It binds each formal to
+its possible types, leaving exact tuples to the compiler. Unresolved type
+arguments alone do not grant a body.
+
+[GenericInvocationInputs](../../GenericInvocationInputs/Program.cs) passed
+direct and forwarded calls on SDK NativeAOT and both WindAOT GC modes
+under roots and usage. SDK NativeAOT emitted IL3050 for the runtime Type
+argument. Both originals exported successfully. Reflection_FromUsage
+next failed TestILScanner because a helper with a runtime-computed method
+name exposed a previously unreferenced member.

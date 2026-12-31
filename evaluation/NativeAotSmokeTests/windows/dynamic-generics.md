@@ -96,3 +96,24 @@ array and keeps the escape diagnostic. Aliased or repeated allocations are
 excluded from this transfer. The original project then completed the
 single-threaded part of `ThreadLocalStatics_Test`, with the remaining failure
 in a task reading captured Type arguments. This stage still returned 1.
+
+## Captured arguments
+
+[CapturedTypeArguments](../../CapturedTypeArguments/Program.cs) passes two
+different pairs of Type values to a task and reverses a third pair inside
+a returned delegate. The compiler records the enclosing MethodDef and
+parameter position when a non-generic method stores a Type in a compiler
+generated instance field. A lambda's own arguments have separate identities.
+The analysis does not assume that the field is immutable.
+
+CoreCLR, SDK NativeAOT and WindAOT each returned 100. The WindAOT export
+contained closed Read forwarders for First/Second, Second/Third and
+Third/First, without a cross product of unrelated inputs. The original
+[thread statics test](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/DynamicGenerics/threadstatics.cs)
+then completed its parallel section. All 77 original tests passed, exit
+100, on the default run and with incremental GC disabled and enabled.
+The only change in the list of passing names from the previous run was
+`ThreadLocalStatics.TLSTesting.ThreadLocalStatics_Test`. This image built
+on `26d2bf9a` with the capture change had SHA-256
+`c021ce78b1fa67747c765fddc385d91b6d72fb3bb21caa46c6f9c57200e6a1a1`.
+Discovery still reports alternatives it cannot statically resolve.

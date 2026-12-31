@@ -11,17 +11,20 @@ internal sealed partial class Compilation
     }
 
     private sealed record ReflectionCall(TypeParameterFlow<MethodInfo>.Call Call, HashSet<int> Positions,
-        ReflectionCall? Next);
+        int OwnerToken, ReflectionCall? Next);
 
     private readonly Queue<(ReflectionConsumer Consumer, ReflectionCall Path)> _genericReflectionCalls = new();
 
     // A projection (e.g. Type.GetElementType) can keep the same unknown
     // reason as its source. Only substitute an argument where its identity
     // still appears in the expression tree.
-    private static void AddInputs(ReflectionSummary summary, RValue value, HashSet<int> positions, HashSet<int> seen)
+    private static void AddInputs(ReflectionSummary summary, RValue value, HashSet<MemberSource> positions, HashSet<int> seen)
     {
+        if (value.MemberParameters is { } captures)
+            foreach (var captured in captures)
+                if (captured.MethodToken != 0) positions.Add(captured);
         if (value.TypeParameters is { } parameters)
-            positions.UnionWith(parameters);
+            foreach (int position in parameters) positions.Add(new(0, position));
         if (value.Count == 0) return;
         var pending = new Stack<int>(value.Alternatives!);
         while (pending.TryPop(out int id))
@@ -29,9 +32,9 @@ internal sealed partial class Compilation
             if (id < 0 || !seen.Add(id)) continue;
             var term = summary.Terms[id];
             if (term is { Kind: TermKind.Set, OwnerParameters: { } sources })
-                positions.UnionWith(sources);
-            if (term is { Kind: TermKind.Element, MemberSources: { } arrays })
-                foreach (var array in arrays) positions.Add(array.Position);
+                foreach (int position in sources) positions.Add(new(0, position));
+            if (term is { Kind: TermKind.Element or TermKind.Set, MemberSources: { } members })
+                positions.UnionWith(members);
             foreach (int child in term.Children) pending.Push(child);
         }
     }
@@ -44,7 +47,7 @@ internal sealed partial class Compilation
 
         // Include the consumers of the constructed type or method. Discovering
         // a method definition alone does not give an Invoke site a callable body.
-        var positions = new HashSet<int>();
+        var positions = new HashSet<MemberSource>();
         var sites = new List<int>();
         for (int i = 0; i < summary.Sites.Length; ++i)
         {
@@ -53,7 +56,7 @@ internal sealed partial class Compilation
                 or ReflectionOpKind.Enumerate or ReflectionOpKind.Construct or ReflectionOpKind.Execute
                 or ReflectionOpKind.Bind) || liveness is not null && !liveness.LiveAt(site.Offset))
                 continue;
-            var used = new HashSet<int>();
+            var used = new HashSet<MemberSource>();
             var seen = new HashSet<int>();
             AddInputs(summary, site.Receiver, used, seen);
             foreach (var operand in site.Operands) AddInputs(summary, operand, used, seen);
@@ -65,22 +68,28 @@ internal sealed partial class Compilation
             WatchInputs(new ReflectionConsumer(method, summary, sites.ToArray()), method, positions, null);
     }
 
-    private void WatchInputs(ReflectionConsumer consumer, MethodInfo target, HashSet<int> positions, ReflectionCall? next)
+    private void WatchInputs(ReflectionConsumer consumer, MethodInfo target, HashSet<MemberSource> sources, ReflectionCall? next)
     {
-        _typeParameterFlow.WatchCalls(target, call =>
+        foreach (var source in sources.GroupBy(s => s.MethodToken))
         {
-            if (!IsUserModule(call.Caller.Module) || ContextIsCanonical(call.Caller.Context)
-                || consumer.Paths >= ReflectionSummarizer.MaxTerms)
-                return;
-            for (int i = call.Start; i < call.End; i++)
+            if (_typeParameterFlow.Owner(target, source.First()) is not { } owner) continue;
+            int token = source.Key;
+            var positions = source.Select(p => p.Position).ToHashSet();
+            _typeParameterFlow.WatchCalls(owner, call =>
             {
-                var input = call.Summary.TypeArgumentSites[i];
-                if (!input.CanSubstitute || !positions.Contains(input.Parameter)) continue;
-                ++consumer.Paths;
-                _genericReflectionCalls.Enqueue((consumer, new ReflectionCall(call, positions, next)));
-                break;
-            }
-        });
+                if (!IsUserModule(call.Caller.Module) || ContextIsCanonical(call.Caller.Context)
+                    || consumer.Paths >= ReflectionSummarizer.MaxTerms)
+                    return;
+                for (int i = call.Start; i < call.End; i++)
+                {
+                    var input = call.Summary.TypeArgumentSites[i];
+                    if (!input.CanSubstitute || !positions.Contains(input.Parameter)) continue;
+                    ++consumer.Paths;
+                    _genericReflectionCalls.Enqueue((consumer, new ReflectionCall(call, positions, token, next)));
+                    break;
+                }
+            });
+        }
     }
 
     private bool ReplayGenericReflectionCalls()
@@ -93,7 +102,7 @@ internal sealed partial class Compilation
             // which itself needs arguments. Follow direct calls back to the
             // producer and apply the substitutions in forward order.
             var source = first.Call;
-            var required = new HashSet<int>();
+            var required = new HashSet<MemberSource>();
             var seen = new HashSet<int>();
             for (int i = source.Start; i < source.End; ++i)
             {
@@ -107,7 +116,7 @@ internal sealed partial class Compilation
             var app = new ReflectionApplication { Method = source.Caller, Summary = source.Summary, Canonical = false };
             for (var node = first; node is not null; node = node.Next)
             {
-                var inputs = new Dictionary<int, RResolved>();
+                var inputs = new Dictionary<MemberSource, RResolved>();
                 var call = node.Call;
                 for (int i = call.Start; i < call.End; ++i)
                 {
@@ -116,7 +125,7 @@ internal sealed partial class Compilation
                     try
                     {
                         var value = Resolve(app, input.Argument);
-                        if (value.Items.Count > 0) inputs[input.Parameter] = value;
+                        if (value.Items.Count > 0) inputs[new(node.OwnerToken, input.Parameter)] = value;
                     }
                     catch (NotSupportedException e) when (!IsMustEscape(e)) { }
                 }

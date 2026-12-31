@@ -273,7 +273,7 @@ internal sealed partial class Compilation
         public required MethodInfo Method;
         public required ReflectionSummary Summary;
         public required bool Canonical;
-        public Dictionary<int, RResolved>? TypeInputs;
+        public Dictionary<MemberSource, RResolved>? TypeInputs;
         /// <summary>The alternatives the resolved terms hold together.</summary>
         public int Resolved;
         public readonly Dictionary<int, RResolved> Terms = new();
@@ -805,7 +805,7 @@ internal sealed partial class Compilation
     /// <summary>A site re-applied when its finite template alternative gains a static
     /// instantiation.</summary>
     private readonly record struct PendingSelection(int Module, int Definition, MethodInfo Method, int Site,
-        Dictionary<int, RResolved>? TypeInputs);
+        Dictionary<MemberSource, RResolved>? TypeInputs);
 
     private readonly List<PendingSelection> _pendingReflectionSelections = new();
     private readonly HashSet<PendingSelection> _pendingReflectionSelectionsSeen = new();
@@ -5099,10 +5099,15 @@ internal sealed partial class Compilation
         var result = new RResolved();
         for (int i = 0; i < value.Count; i++)
             result.Merge(ResolveTerm(app, value.Alternatives![i]));
-        if (app.TypeInputs is { } inputs && value.TypeParameters is { } parameters)
-            foreach (int position in parameters)
-                if (inputs.TryGetValue(position, out var input))
+        if (app.TypeInputs is { } inputs)
+        {
+            foreach (int position in value.TypeParameters ?? [])
+                if (inputs.TryGetValue(new(0, position), out var input))
                     result.AddRange(input.Items);
+            foreach (var captured in value.MemberParameters ?? [])
+                if (captured.MethodToken != 0 && inputs.TryGetValue(captured, out var argument))
+                    result.AddRange(argument.Items);
+        }
         if (value.Unknown >= 0)
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
@@ -5531,7 +5536,7 @@ internal sealed partial class Compilation
                 var of = Child(app, t, 0);
                 if (app.TypeInputs is { } inputs && t.MemberSources is { } sources)
                     foreach (var source in sources)
-                        if (inputs.TryGetValue(source.Position, out var argument))
+                        if (inputs.TryGetValue(source, out var argument))
                             of.AddRange(argument.Items);
                 foreach (var e in of.Items)
                     if (e.Kind == REntityKind.TypeArray && e.Elements is { } elements)

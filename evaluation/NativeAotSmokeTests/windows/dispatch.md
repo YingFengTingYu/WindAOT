@@ -239,3 +239,28 @@ the stack trace as unavailable. `dumpbin /exports` found both
 `FoldableMethod1` and `FoldableMethod2` in all four native images.
 In the stripped WindAOT build these two empty exports shared an address.
 The other three images assigned different addresses.
+
+## Method order
+
+The original project supplies `IlcOrderFile`. The Windows runner now
+checks this input against the pinned archive, passes it to `--order`
+and verifies its SHA-256 in `windaot.json`. The implementation follows
+[FileLayoutOptimizer](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/FileLayoutOptimizer.cs#L209-L235)
+for exact line matching, unknown symbols and duplicate entries.
+[NativeAotNameMangler](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/NativeAotNameMangler.cs)
+assigns collision suffixes before unreachable methods disappear. WindAOT
+uses the original MethodDef map when ILDiet rewrites a module. Listed
+non-generic application methods use numbered COFF text subsections, so
+the linker orders them across translation units. Ordering does not add
+roots. Generic instantiations, framework code, synthetic entry points
+and code folded by the linker are outside this mapping.
+
+[MethodOrdering](../../MethodOrdering/Program.cs) checks five real function
+pointers, including overloaded methods on a nested type and a non-ASCII
+name. Its [order file](../../MethodOrdering/order.txt) includes an unused
+symbol, a repeated symbol and a line with leading whitespace. SDK NativeAOT
+11.0.1 and MSVC WindAOT x64 returned 100. Both explicit GC modes repeated
+the result. The ordinary CoreCLR run threw at address comparison 3.
+Missing input, a duplicate option and a non-Windows target each gave CLI
+exit 2. The probe used `--order evaluation/MethodOrdering/order.txt`
+without requesting a line table.

@@ -22,3 +22,23 @@ pwsh -NoProfile -File .\Build.ps1 -Jobs 2
 cmake -S . -B vs-arm64 -G "Visual Studio 18 2026" -A ARM64 -T host=x64
 cmake --build vs-arm64 --config Release --target app --parallel 2
 ```
+
+## 自定义原生入口
+
+Windows x64 桌面控制台程序可在导出时指定 `--custom-native-main executable` 或
+`--custom-native-main shared`。导出器直接读取程序集，需按项目的
+`CustomNativeMain` 和 `NativeLib` 配置显式选择模式。生成的 `windaot.json`
+用 `customNativeMain` 记录该选项。
+
+- `executable` 对应 `CustomNativeMain=true` 且 `NativeLib` 为空。用
+  `pwsh -NoProfile -File .\Build.ps1 -NativeMainLibrary C:\host\entry.lib`
+  指定含 `wmain` 的静态库。也可在 CMake 配置时传入
+  `-DWINDAOT_NATIVE_MAIN_LIBRARY:FILEPATH=C:/host/entry.lib`。使用与工程匹配的
+  CPU 和 CRT，Release 默认使用 `/MT`。
+- `shared` 对应 `CustomNativeMain=true` 且 `NativeLib=Shared`。
+  正常构建得到 DLL，由原生程序加载，并在进程存续期间保留。
+
+宿主通过 C 链接的 `int __managed__Main(int argc, wchar_t** argv)` 调用托管入口一次，
+将程序名放入 `argv[0]`。托管 `Main(string[] args)` 收到后续参数。
+原生宿主也可以先调用带有明确 `EntryPoint` 的 `UnmanagedCallersOnly` 方法。
+首次进入时运行模块初始化，托管入口正常结束后将退出值返回给宿主。

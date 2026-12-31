@@ -705,6 +705,10 @@ internal sealed partial class AssemblyDiet
     private SummaryValue SummaryValueOf(MethodDefinition caller, ReflectionSummary summary, RValue value)
     {
         var result = new SummaryValue { Unknown = value.Unknown >= 0 };
+        if (_invokedTypeInputs is not null && value.TypeParameters is { } parameters)
+            foreach (int position in parameters)
+                if (_invokedTypeInputs.TryGetValue(position, out var inputs))
+                    result.Types.AddRange(inputs);
         if (value.Unknown >= 0 && summary.Unknowns[value.Unknown] is
             { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 } source
             && SummaryToken(caller, source.Token) is MethodReference producer
@@ -1671,6 +1675,64 @@ internal sealed partial class AssemblyDiet
                 if (member is MethodDefinition method) BindSummaryArguments(method.GenericParameters, arguments);
     }
 
+    // A MakeGenericMethod call can bind a Type supplied by the caller of a
+    // helper. Keep IL for the selected MethodDef when the constructed method
+    // is actually invoked. A lookup or a signature alone needs no body.
+    private sealed record GenericInvocation(MethodDefinition Caller, ReflectionSummary Summary, RSite Site)
+    {
+        internal readonly Dictionary<int, HashSet<TypeReference>> Inputs = new();
+    }
+
+    private readonly Queue<(GenericInvocation Invocation, int Position, TypeParameterFlow<MethodDefinition>.Input Source)>
+        _genericInvocations = new();
+    private Dictionary<int, HashSet<TypeReference>>? _invokedTypeInputs;
+
+    private void WatchGenericInvocation(MethodDefinition caller, ReflectionSummary summary, RSite site)
+    {
+        if (site.Api.Op != ReflectionOp.MethodInvoke || IsFrameworkModule(caller.Module)) return;
+        GenericInvocation? invocation = null;
+        foreach (var id in SiteOperand(site, site.Api.Target).Alternatives ?? [])
+        {
+            if (summary.Terms[id] is not { Kind: TermKind.MadeGenericMethod, Children: [_, var args] }) continue;
+            foreach (var array in summary.ValueOf(args).Alternatives ?? [])
+            {
+                if (summary.Terms[array] is not { Kind: TermKind.TypeArray } vector) continue;
+                foreach (int slot in vector.Children)
+                    foreach (int position in summary.ValueOf(slot).TypeParameters ?? [])
+                    {
+                        invocation ??= new(caller, summary, site);
+                        if (invocation.Inputs.TryAdd(position, new()))
+                            _typeParameterFlow.Watch(caller, position,
+                                input => _genericInvocations.Enqueue((invocation, position, input)));
+                    }
+            }
+        }
+    }
+
+    private void ReplayGenericInvocations()
+    {
+        while (_genericInvocations.TryDequeue(out var request))
+        {
+            Spend();
+            var (invocation, position, source) = request;
+            _summaryValues.Clear();
+            var supplied = SummaryValueOf(source.Caller, source.Summary, source.Argument);
+            _summaryValues.Clear();
+            var inputs = invocation.Inputs[position];
+            int count = inputs.Count;
+            inputs.UnionWith(supplied.Types);
+            if (inputs.Count == count) continue;
+            // ILDiet binds each generic parameter to its possible types. The
+            // compiler retains the individual call tuples for exact admission.
+            _invokedTypeInputs = invocation.Inputs;
+            var api = invocation.Site.Api;
+            var target = SummaryValueOf(invocation.Caller, invocation.Summary, SiteOperand(invocation.Site, api.Target));
+            _invokedTypeInputs = null;
+            _summaryValues.Clear();
+            ApplyReflectedTarget(target, api, executes: true);
+        }
+    }
+
     private void ApplySummary(MethodDefinition caller, ReflectionSummary summary)
     {
         // Register provider metadata before lookup work can visit its attributes.
@@ -1678,6 +1740,7 @@ internal sealed partial class AssemblyDiet
         foreach (var site in summary.Sites)
         {
             _typeParameterFlow.NoteIntrinsic(caller, GetReflectionSummarizer(caller.Module), summary, site);
+            WatchGenericInvocation(caller, summary, site);
             if (site.Api.Recognized && ReflectionRoutes.ReadsReflectedAttributes(site.Api.Kind))
                 RegisterSelectedAttributeSite(caller, summary, site);
         }
@@ -1703,6 +1766,7 @@ internal sealed partial class AssemblyDiet
             MarkAccessedValue(caller.Module, SummaryValueOf(caller, summary, site.Argument), demand);
         }
         ReplayTypeParameters();
+        ReplayGenericInvocations();
         while (_typeParameterFlow.TryReadActivation(out var activation))
             ActivateFactory(activation.Method, activation.Factory, activation.Source);
         while (_typeParameterFlow.TryReadMember(out var invocation))

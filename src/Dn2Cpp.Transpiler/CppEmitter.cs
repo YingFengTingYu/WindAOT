@@ -1226,6 +1226,14 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
+        if (_c.Modules.Any(m => m.MethodOrder is not null))
+        {
+            o.Header.AppendLine("#if defined(_MSC_VER)");
+            o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __declspec(code_seg(name))");
+            o.Header.AppendLine("#else");
+            o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __attribute__((section(name)))");
+            o.Header.AppendLine("#endif");
+        }
         if (usesAsyncBox)
         {
             // Keep one copy of the boxing sequence per C++ state layout.
@@ -3474,6 +3482,9 @@ internal sealed partial class CppEmitter
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
         {
+            if (_backend is ConsoleBackend { CustomNativeMain: true } &&
+                (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
+                throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");
             if (!m.IsStatic)
                 throw new NotSupportedException(
                     $"{m.DeclaringClass.FullName}.{m.Name}: [UnmanagedCallersOnly] on an instance method is invalid");
@@ -3495,6 +3506,9 @@ internal sealed partial class CppEmitter
         if (exports.Count == 0)
             return;
         var library = _backend as AndroidLibraryBackend;
+        bool host = _backend is ConsoleBackend { CustomNativeMain: true };
+        if (host)
+            sb.AppendLine("static void dn2cpp_initialize_host();");
         if (library != null)
             sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int32_t windaot_runtime_init(void);");
         sb.AppendLine("// ---- [UnmanagedCallersOnly] exports ----");
@@ -3522,6 +3536,17 @@ internal sealed partial class CppEmitter
             if (library != null)
             {
                 library.EmitExport(sb, m, ret, string.Join(", ", ps), guard, call);
+                continue;
+            }
+            if (host)
+            {
+                sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)})");
+                sb.AppendLine("{");
+                sb.AppendLine("    dn2cpp_initialize_host();");
+                sb.AppendLine("    try {");
+                sb.AppendLine($"        {guard}{(m.Signature.ReturnType.IsVoid ? "" : "return ")}{call};");
+                ConsoleBackend.EmitHostFailure(sb);
+                sb.AppendLine("}");
                 continue;
             }
             sb.AppendLine($"DN2CPP_UCO_EXPORT {ret} {m.UnmanagedEntryPoint}({string.Join(", ", ps)}) "
@@ -3881,15 +3906,8 @@ internal sealed partial class CppEmitter
         sb.AppendLine("    dn2cpp_init_strings();");
         if (_staticFixups is not null)
             sb.Append(_staticFixups);
-        if (CommandLineSlot is { } commandLineSlot)
-        {
-            // NativeAOT publishes argv before module initializers. Main gets a
-            // separate array of the same strings, excluding the executable.
-            var ti = MethodCompiler.PreciseArrayTypeInfoExprOf(TypeDesc.MakePrimitive(PrimitiveTypeCode.String));
-            string nativeArgs = _backend is AndroidLibraryBackend ? "0, nullptr" : "argc, argv";
-            sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args({nativeArgs}, {ti});");
-            sb.AppendLine($"    dn2cpp_gc_store_ref(&{commandLineSlot}, commandLine);");
-        }
+        if (_backend is not ConsoleBackend { CustomNativeMain: true })
+            EmitCommandLine(sb);
         if (_c.AppContextDataSetter is { } setter)
         {
             // Seed the real CoreLib data store before any module initializer.
@@ -3925,6 +3943,17 @@ internal sealed partial class CppEmitter
             SetProperty("System.Globalization.PredefinedCulturesOnly", _c.AppContextGlobalization.Predefined);
         }
         EmitModuleInitializerCalls(sb, cctors);
+    }
+
+    // Custom native hosts can call an unmanaged export before passing argv
+    // to __managed__Main. Only the latter owns the command-line snapshot.
+    internal void EmitCommandLine(StringBuilder sb)
+    {
+        if (CommandLineSlot is not { } commandLineSlot) return;
+        var ti = MethodCompiler.PreciseArrayTypeInfoExprOf(TypeDesc.MakePrimitive(PrimitiveTypeCode.String));
+        string nativeArgs = _backend is AndroidLibraryBackend ? "0, nullptr" : "argc, argv";
+        sb.AppendLine($"    auto* commandLine = dn2cpp_command_line_args({nativeArgs}, {ti});");
+        sb.AppendLine($"    dn2cpp_gc_store_ref(&{commandLineSlot}, commandLine);");
     }
 
     /// <summary>Emits the startup pass over the module initializers in
@@ -4105,8 +4134,10 @@ internal sealed partial class CppEmitter
             if (bodiless)
                 o.Data.AppendLine(
                     $"[[noreturn]] void {cc.CppName}__bodiless() {{ dn2cpp_throw_platform_not_supported({CppUtf8Literal(typeName + "::.cctor has no IL body")}); }}");
+            string failureType = _backend is ConsoleBackend { CustomNativeMain: true } && cc.DeclaringClass.Name == "<Module>"
+                ? "nullptr" : CppUtf8Literal(typeName);
             o.Data.AppendLine($"DN2CPP_NOINLINE void {cc.CppName}__ensure_slow() "
-                + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {CppUtf8Literal(typeName)}); }}");
+                + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {failureType}); }}");
         }
         o.Header.AppendLine("#undef DN2CPP_CCTOR_SLOW_COLD");
         o.Header.AppendLine();
@@ -6236,6 +6267,17 @@ internal sealed partial class CppEmitter
     /// declares an array's precise handle and keeps a class's own.</summary>
     private string? AttrTypeHandle(TypeDesc td)
     {
+        // Pointer arrays use the runtime's structural signature cache. No
+        // statically declared array handle exists for these element types.
+        if (td.Kind == TypeKind.Pointer || IsSignatureArray(td))
+        {
+            if (AttrTypeHandle(td.Element!) is not { } element)
+                return null;
+            return td.Kind == TypeKind.Pointer
+                ? $"dn2cpp_type_require(dn2cpp_type_make_compound(dn2cpp_get_type_from_handle({element}), 1))"
+                : td.Kind == TypeKind.SZArray ? $"dn2cpp_array_ti({element}, 1)"
+                : $"dn2cpp_array_ti({element}, {td.Rank}, true)";
+        }
         switch (td.Kind)
         {
             case TypeKind.Primitive:
@@ -10583,6 +10625,61 @@ internal sealed partial class CppEmitter
     private StringBuilder? _staticFixups;
     private Dictionary<InitialObject, string>? _initialObjectOwners;
 
+    private static void EmitNumericFields(StringBuilder sb, string prefix, Dictionary<FieldInfo, ConstValue> fields)
+    {
+        foreach (var (member, data) in fields)
+        {
+            string literal = data.Kind == StackKind.R8 ? CppTypes.FloatLiteral(data.Number)
+                : $"UINT64_C(0x{data.Unsigned:X})";
+            sb.AppendLine($"{prefix}{member.CppAccess} = ({CppTypes.StorageOf(member.Type)}){literal};");
+        }
+    }
+
+    private static void EmitInstanceAllocation(StringBuilder sb, InitialInstance? value)
+    {
+        string type = value?.Type.CppStructName ?? "Dn2CppObject";
+        string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
+        sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
+        sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
+        if (value is not null)
+            EmitNumericFields(sb, "        obj->", value.Fields);
+    }
+
+    private void EmitInitialDelegate(StringBuilder sb, string target, InitialDelegate binding)
+    {
+        var method = binding.Method;
+        string entry = method.Emittable.CppName;
+        if (method.IsStatic)
+        {
+            var adapter = new DelegateAdapter(method.Emittable, Closed: false);
+            if (!_c.DelegateAdapters.Contains(adapter))
+                _c.DelegateAdapters.Add(adapter);
+            entry = adapter.CppName;
+        }
+        var identity = _c.NoteDelegateIdentity(method, isVirtual: false);
+        string type = binding.Type.CppStructName;
+        sb.AppendLine("    {");
+        sb.AppendLine($"        auto* dg = ({type}*)dn2cpp_alloc(sizeof({type}));");
+        sb.AppendLine($"        ((Dn2CppObject*)dg)->type = &{binding.Type.CppTypeInfoName};");
+        if (binding.Target is not { } receiver)
+            sb.AppendLine("        dg->f_target = nullptr;");
+        else if (_initialObjectOwners!.TryGetValue(receiver, out var existing))
+            sb.AppendLine($"        dg->f_target = (Dn2CppObject*){existing};");
+        else
+        {
+            // An independent static owning this instance can come later in
+            // declaration order. Keep exactly one shared target either way.
+            EmitInstanceAllocation(sb, receiver);
+            sb.AppendLine("        dg->f_target = (Dn2CppObject*)obj;");
+            _initialObjectOwners.Add(receiver, $"(({receiver.Type.CppStructName}*){target}->f_target)");
+        }
+        sb.AppendLine($"        dg->f_method = (void*)&{entry};");
+        sb.AppendLine($"        dg->f_identity = &{identity};");
+        sb.AppendLine("        dn2cpp_gc_write_barrier((void*)dg);");
+        sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, dg);");
+        sb.AppendLine("    }");
+    }
+
     private void EmitInitialObject(FieldInfo field, InitialObject instance)
     {
         var sb = _staticFixups ??= new();
@@ -10593,11 +10690,15 @@ internal sealed partial class CppEmitter
             return;
         }
         _initialObjectOwners.Add(instance, target);
+        if (instance is InitialDelegate binding)
+        {
+            EmitInitialDelegate(sb, target, binding);
+            return;
+        }
         if (instance is not InitialArray array)
         {
             sb.AppendLine("    {");
-            sb.AppendLine("        auto* obj = (Dn2CppObject*)dn2cpp_alloc(sizeof(Dn2CppObject));");
-            sb.AppendLine("        obj->type = &dn2cpp_object_type;");
+            EmitInstanceAllocation(sb, instance as InitialInstance);
             sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
             sb.AppendLine("    }");
             return;
@@ -10616,8 +10717,7 @@ internal sealed partial class CppEmitter
             {
                 sb.AppendLine("        {");
                 sb.AppendLine($"            {storage} item = {{}};");
-                foreach (var (member, bits) in item.Fields)
-                    sb.AppendLine($"            item.{member.CppAccess} = ({CppTypes.StorageOf(member.Type)})UINT64_C(0x{bits:X});");
+                EmitNumericFields(sb, "            item.", item.Fields);
                 sb.AppendLine($"            std::memcpy((uint8_t*)array->data + {index} * sizeof(item), &item, sizeof(item));");
                 sb.AppendLine("        }");
             }
@@ -10640,10 +10740,12 @@ internal sealed partial class CppEmitter
         {
             if (value.Capability is { } isa)
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
-            else if (value.Floating is { } number)
-                return $"({storageType}){CppTypes.FloatLiteral(number)}";
+            else if (value.Scalar.Kind == StackKind.R8)
+                return $"({storageType}){CppTypes.FloatLiteral(value.Scalar.Number)}";
             else if (value.Scalar.Object is { } instance)
                 EmitInitialObject(field, instance);
+            else if (value.Scalar.Struct is { } valueType)
+                EmitNumericFields(_staticFixups ??= new(), $"    {field.CppStaticName}.", valueType.Fields);
             else if (value.Scalar.Kind == StackKind.Ptr)
                 return $"({storageType})(uintptr_t)UINT64_C(0x{value.Scalar.Unsigned:X})";
             else if (value.Scalar.Kind != StackKind.Ref)

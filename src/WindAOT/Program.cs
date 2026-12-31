@@ -63,6 +63,8 @@ internal static class Program
 
     private static int Compile(Arguments options, Inputs inputs)
     {
+        if (options.CustomNativeMain != null && inputs.Main.Gui)
+            throw new ArgumentException("--custom-native-main requires a console entry assembly.");
         string? output = options.Check ? options.Report : options.Output;
         string parent = output == null ? Path.GetTempPath() : Path.GetDirectoryName(output)!;
         Directory.CreateDirectory(parent);
@@ -114,6 +116,7 @@ internal static class Program
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
                 ReflectionRoots = options.ReflectionRoots,
                 RuntimeDirectives = options.RuntimeDirectives,
+                MethodOrder = options.MethodOrder,
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 DiscoverRetainedMembers = options.DiscoverRetainedMembers,
                 ReflectionMembers = options.ReflectionMembers,
@@ -191,6 +194,8 @@ internal static class Program
                     sdk.AssemblyName, sdk.TypeName, sdk.Lifecycle, out runtimePackVersion);
             if (options.AndroidLibrary != null)
                 return TranspileDriver.RunAndroidLibrary(job, out runtimePackVersion);
+            if (options.CustomNativeMain != null)
+                return TranspileDriver.RunCustomNativeMain(job, out runtimePackVersion);
             return TranspileDriver.RunConsole(job, out runtimePackVersion);
         }
         finally
