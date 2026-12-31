@@ -37,18 +37,22 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             UseShellExecute = false, WorkingDirectory = project,
             ArgumentList =
             {
-                "msbuild", Path.Combine(project, Path.GetFileName(FileName)), "-nologo", "-m:1", "-restore", "-target:Build",
+                // dotnet build -f keeps the selected app TFM out of restore's
+                // global properties. ProjectReference may target plain net11.0.
+                "build", Path.Combine(project, Path.GetFileName(FileName)), "-f", framework,
+                "-nologo", "-m:1", "-nr:false", "-target:Build",
                 verbose ? "-v:normal" : "-v:minimal",
                 "-p:ArtifactsPath=" + Path.Combine(scratch, "artifacts"), "-p:BuildInParallel=false",
                 "-p:Configuration=" + Configuration, "-p:RuntimeIdentifier=" + rid,
-                "-p:PublishAot=true", "-p:_IsPublishing=true", "-p:Registrar=managed-static",
+                "-p:_WindAppleProject=" + Path.Combine(project, Path.GetFileName(FileName)),
+                "-p:_WindAppleFramework=" + framework, "-p:Registrar=managed-static",
                 "-p:_LibXamarinLinkMode=static",
                 "-p:EnableCodeSigning=false", "-p:CodesignRequireProvisioningProfile=false",
                 // Let ILLink perform the managed rewrite. Leave dlopen/class
                 // lookup to the SDK IL instead of the ILC-specific inliner.
                 "-p:PrepareAssemblies=false", "-p:PostProcessAssemblies=false",
                 "-p:InlineDlfcnMethods=", "-p:InlineClassGetHandle=",
-                "-p:CustomAfterMicrosoftCommonTargets=" + targets,
+                "-p:BeforeMicrosoftNETSdkTargets=" + targets,
                 "-p:CreateAppBundleDependsOn=WindAOTAppleCapture",
                 "-getResultOutputFile:" + report,
                 "-getProperty:TargetFramework,TargetFrameworkVersion,TargetPlatformIdentifier,RuntimeIdentifier,OutputType," +
@@ -60,7 +64,6 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                     "_ResolvedAppExtensionReferences"
             }
         };
-        build.ArgumentList.Add("-p:TargetFramework=" + framework);
         if (Invariant is { } invariant) build.ArgumentList.Add("-p:InvariantGlobalization=" + (invariant ? "true" : "false"));
         if (Predefined is { } predefined) build.ArgumentList.Add("-p:PredefinedCulturesOnly=" + (predefined ? "true" : "false"));
         if (apple.SdkVersion != null)
@@ -87,7 +90,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             UseShellExecute = false, WorkingDirectory = project,
             ArgumentList =
             {
-                "msbuild", Path.Combine(project, Path.GetFileName(FileName)), "-nologo", "-m:1",
+                "msbuild", Path.Combine(project, Path.GetFileName(FileName)), "-nologo", "-m:1", "-nr:false",
                 "-p:Configuration=" + Configuration, "-p:RuntimeIdentifier=" + rid,
                 "-getProperty:TargetFramework,TargetFrameworks", "-getResultOutputFile:" + report
             }
