@@ -4860,16 +4860,25 @@ internal sealed partial class Compilation
             return false;
         if (to.IsObject)
             return true;
-        if (from.Kind is TypeKind.SZArray or TypeKind.MDArray && to.Kind is TypeKind.SZArray or TypeKind.MDArray)
+        if (from.Kind is TypeKind.SZArray or TypeKind.MDArray)
         {
+            // Arrays nested inside a variant argument still implement System.Array,
+            // the six shared interfaces and, for vectors, the five generic ones.
+            if (to.Kind == TypeKind.Class && to.Class is { } target)
+            {
+                if (target.FullName == "System.Array" || IsMdArrayMapInterface(target))
+                    return true;
+                return from.Kind == TypeKind.SZArray && IsGenericArrayInterface(target)
+                    && ArrayElementAssignable(from.Element!, target.Context.TypeArgs[0]);
+            }
+            if (to.Kind is not (TypeKind.SZArray or TypeKind.MDArray))
+                return false;
             // T[] converts to a rank-one T[*], but not the reverse.
             int sourceRank = from.Kind == TypeKind.SZArray ? 1 : from.Rank;
             int targetRank = to.Kind == TypeKind.SZArray ? 1 : to.Rank;
             if (sourceRank != targetRank || (from.Kind == TypeKind.MDArray && to.Kind == TypeKind.SZArray))
                 return false;
-            var se = from.Element!;
-            var de = to.Element!;
-            return RefAssignable(se, de) || (ReducedArrayInteger(se) is { } code && code == ReducedArrayInteger(de));
+            return ArrayElementAssignable(from.Element!, to.Element!);
         }
         // String signatures use a primitive descriptor; its interfaces live on the
         // CoreLib class just like those of other reference types.
@@ -4896,6 +4905,13 @@ internal sealed partial class Compilation
         }
         return false;
     }
+
+    private static bool IsGenericArrayInterface(ClassInfo type) =>
+        type.IsInterface && type.Context.TypeArgs.Length == 1 && !type.Handle.IsNil
+        && IsArrayGenericItfDef(BacktickFullName(type.Module, type.Handle));
+
+    private bool ArrayElementAssignable(TypeDesc from, TypeDesc to) =>
+        RefAssignable(from, to) || ReducedArrayInteger(from) is { } code && code == ReducedArrayInteger(to);
 
     // Mirrors dn2cpp_prim_elem_class: signed/unsigned pairs (including an enum's
     // underlying type) are interchangeable only as array elements, not as generic arguments.

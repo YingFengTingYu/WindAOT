@@ -4565,10 +4565,9 @@ internal sealed partial class Compilation
                 return toClass.FullName == "System.Array";
             if (IsMdArrayMapInterface(toClass))
                 return true;
-            if (from.Kind != TypeKind.SZArray || toClass.Context.TypeArgs is not [var item] || toClass.Handle.IsNil
-                || !IsArrayGenericItfDef(BacktickFullName(toClass.Module, toClass.Handle)))
+            if (from.Kind != TypeKind.SZArray || !IsGenericArrayInterface(toClass))
                 return false;
-            return ArrayElementAssignableKnown(item, from.Element!);
+            return ArrayElementAssignableKnown(toClass.Context.TypeArgs[0], from.Element!);
         }
         var fromClass = from.Kind == TypeKind.Class ? from.Class! : FindClassByFullName("System." + from.Primitive);
         if (fromClass is null || !HierarchyFinal(fromClass))
@@ -4582,8 +4581,11 @@ internal sealed partial class Compilation
         }
         else if (RefAssignable(from, to))
             return true;
-        // A primitive-backing argument may close an instantiation identity reads as distinct.
-        return toClass.GenericArity > 0 && HasInstantiationOf(fromClass, toClass) ? null : false;
+        // A shared generic definition alone does not make a mismatch unknown.
+        // In particular IOut<R[,]> and IOut<R[,][]> have provably distinct
+        // ranks. Preserve the unknown result for incomplete argument shapes,
+        // alternate primitive representations or boxed interface conversions.
+        return toClass.GenericArity > 0 && UnresolvedInstantiation(fromClass, toClass) ? null : false;
     }
 
     // Match CastingHelper.CanCastParamTo and dn2cpp_array_elem_covariant. Only
@@ -4599,22 +4601,7 @@ internal sealed partial class Compilation
             return AssignableKnown(to, from);
         if (!sourceValue || !targetValue)
             return false;
-        return IntegralClass(from) is { } code && IntegralClass(to) == code;
-
-        static PrimitiveTypeCode? IntegralClass(TypeDesc element)
-        {
-            PrimitiveTypeCode? code = element.Class is { IsEnum: true } e ? e.EnumUnderlying
-                : element.Kind == TypeKind.Primitive ? element.Primitive : null;
-            return code switch
-            {
-                PrimitiveTypeCode.SByte or PrimitiveTypeCode.Byte => PrimitiveTypeCode.SByte,
-                PrimitiveTypeCode.Int16 or PrimitiveTypeCode.UInt16 => PrimitiveTypeCode.Int16,
-                PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 => PrimitiveTypeCode.Int32,
-                PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => PrimitiveTypeCode.Int64,
-                PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr => PrimitiveTypeCode.IntPtr,
-                _ => null
-            };
-        }
+        return ReducedArrayInteger(from) is { } code && ReducedArrayInteger(to) == code;
     }
 
     private bool AdmitsAccessorMember(ClassInfo c, string name, LookupMemberKind kind, int flags, bool declared,
@@ -4868,14 +4855,28 @@ internal sealed partial class Compilation
         return true;
     }
 
-    /// <summary>Whether <paramref name="cls"/>, a base of it or an interface it implements
-    /// instantiates the generic definition of <paramref name="instance"/>.</summary>
-    private bool HasInstantiationOf(ClassInfo cls, ClassInfo instance)
+    private bool UnresolvedInstantiation(ClassInfo cls, ClassInfo instance)
     {
         for (var b = cls; b is not null; b = b.BaseClass)
-            if (b.Module == instance.Module && b.Handle == instance.Handle)
+            if (Unresolved(b))
                 return true;
-        return instance.IsInterface && ImplementsInterfaceDefinition(cls, instance);
+        return instance.IsInterface && GetInterfaceClosure(cls).Ordered.Any(Unresolved);
+
+        bool Unresolved(ClassInfo have) =>
+            have.Module == instance.Module && have.Handle == instance.Handle
+            && (cls.IsValueType || instance.GenericArity > MaxVarianceParams
+                || have.Context.TypeArgs.Length != instance.GenericArity
+                || !have.Context.TypeArgs.All(Final) || !instance.Context.TypeArgs.All(Final));
+
+        bool Final(TypeDesc arg)
+        {
+            if (!BinderDecides(arg))
+                return false;
+            if (arg.Kind is TypeKind.SZArray or TypeKind.MDArray)
+                return Final(arg.Element!);
+            return arg.Kind != TypeKind.Class || (WellKnownPrimitive(arg.Class!.FullName) == null
+                && arg.Class.ShapeReady && HierarchyFinal(arg.Class) && arg.Class.Context.TypeArgs.All(Final));
+        }
     }
 
     /// <summary>The methods behind a property or event entity, as RuntimeType associates

@@ -38,6 +38,42 @@
           <GenericArgument Name="System.String[][], System.Runtime" />
           <GenericArgument Name="System.Object[][], System.Runtime" />
         </Method>
+        <Method Name="Project">
+          <GenericArgument Name="Leaf[,,][]" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Root[,,]]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Leaf[,,]]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Root[,,]]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Leaf[,,][]]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Root[,,]]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Root[,,]]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Leaf[,,]]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Leaf[]]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Array, System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[Leaf[]]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Collections.Generic.IEnumerable`1[[Root]], System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Int32[], System.Runtime]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Collections.Generic.IEnumerable`1[[System.Object, System.Runtime]], System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Int32[,], System.Runtime]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Collections.Generic.IEnumerable`1[[System.Int32, System.Runtime]], System.Runtime]], System.Runtime" />
+        </Method>
+        <Method Name="Project">
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.UInt32[], System.Runtime]], System.Runtime" />
+          <GenericArgument Name="System.Collections.Generic.IEnumerable`1[[System.Collections.Generic.IList`1[[System.Int32, System.Runtime]], System.Runtime]], System.Runtime" />
+        </Method>
       </Type>
     </Assembly>
   </Application>

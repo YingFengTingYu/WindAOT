@@ -1,6 +1,8 @@
 using System.Reflection;
 
 enum Count : int { Zero }
+class Root { }
+sealed class Leaf : Root { }
 
 static class Program
 {
@@ -37,6 +39,15 @@ static class Program
         Test(typeof(float[]), typeof(int[]), false, "single");
         Test(typeof(int[]), typeof(long[]), false, "no widening");
         Test(typeof(int[]), typeof(IEnumerator<int>), false, "enumerator");
+        Test(typeof(Leaf[][,,]), typeof(IEnumerable<Root[,,]>), true, "nested rectangular covariance");
+        Test(typeof(IEnumerable<Leaf[,,]>), typeof(IEnumerable<Root[,,]>), true, "variant rectangular");
+        Test(typeof(IEnumerable<Leaf[][,,]>), typeof(IEnumerable<Root[,,]>), false, "variant rank mismatch");
+        Test(typeof(IEnumerable<Root[,,]>), typeof(IEnumerable<Leaf[,,]>), false, "variant reverse");
+        Test(typeof(IEnumerable<Leaf[]>), typeof(IEnumerable<Array>), true, "array as base argument");
+        Test(typeof(IEnumerable<Leaf[]>), typeof(IEnumerable<IEnumerable<Root>>), true, "array as variant argument");
+        Test(typeof(IEnumerable<int[]>), typeof(IEnumerable<IEnumerable<object>>), false, "no nested boxing");
+        Test(typeof(IEnumerable<int[,]>), typeof(IEnumerable<IEnumerable<int>>), false, "no rectangular list");
+        Test(typeof(IEnumerable<uint[]>), typeof(IEnumerable<IList<int>>), true, "array reduced argument");
         return 100;
     }
 }

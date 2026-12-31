@@ -1131,9 +1131,9 @@ static int32_t dn2cpp_array_elem_assignable(const Dn2CppTypeInfo* se, const Dn2C
         return 0;
     if (de == &dn2cpp_object_type)
         return 1; // every reference element is assignable to object
-    // An array is a reference argument: its shape and element compatibility are
-    // the same inside a variant interface as in a standalone array cast.
-    if ((se->flags & DN2CPP_TF_ARRAY) != 0 && (de->flags & DN2CPP_TF_ARRAY) != 0)
+    // An array is a reference argument. Its rank, element compatibility,
+    // System.Array base and collection interfaces apply inside variance too.
+    if ((se->flags & DN2CPP_TF_ARRAY) != 0)
         return dn2cpp_typeinfo_assignable(se, de);
     for (const Dn2CppTypeInfo* t = se; t != nullptr; t = t->base)
         if (t == de || dn2cpp_rows_carry(t, de))
