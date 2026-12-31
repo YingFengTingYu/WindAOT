@@ -9,6 +9,11 @@ returned 100 under all three settings after the shared startup changes.
 
 ## Original inputs and reproduction
 
+The [Windows interop commands](README.md#windows-interop-entry-points)
+cover the DLL with its original driver and with explicit export selection.
+To run just the DLL, pass `--project SharedLibrary` to
+[windows_hosts.py](../windows_hosts.py).
+
 Use the [locked archive and Windows setup](README.md). All four
 [SharedLibrary files](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/SharedLibrary)
 were compared byte for byte with the archive after the run.

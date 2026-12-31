@@ -13,6 +13,63 @@ and a file containing only
 `AllowUnsafeBlocks=true`, `IlcExportUnmanagedEntrypoints=true` and
 `NullabilityInfoContextSupport=false` as in the original project.
 
+## Reproduce both executable controls
+
+Run from the repository root in the x64 developer PowerShell from
+[the Windows setup](README.md). Set `$archive` to the pinned tarball and
+`$pack` to the locked source pack. Use a fresh `$root`. The first project
+uses the probe's project file as a standalone wrapper for the original
+source. The second project runs the independent probe itself.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$root = Join-Path $env:TEMP 'windaot-conditional-exports'
+$original = Join-Path $root 'original'
+$feed = Join-Path $root 'empty-feed'
+New-Item -ItemType Directory -Path $root, $original, $feed | Out-Null
+$commit = 'ee358105ac01d75539f3b08a5afd8230664af4ff'
+$file = 'UnmanagedCallersOnlyAssociatedSourceType.cs'
+$member = "runtime-$commit/src/tests/nativeaot/SmokeTests/TrimmingBehaviors/$file"
+if ((Get-FileHash $archive).Hash -ne 'ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86') {
+    throw 'Wrong runtime archive'
+}
+tar -xzf $archive -C $original --strip-components=6 $member
+if ($LASTEXITCODE -or (Get-FileHash "$original/$file").Hash -ne '1b5cc452a5a56060eaf15274ee74113d5ded75f27826a98211fff79a665d5b07') {
+    throw 'Unexpected input'
+}
+$probe = 'evaluation/ExportEvidence/ExportEvidence.csproj'
+Copy-Item $probe "$original/OriginalConditions.csproj"
+Set-Content "$original/Program.cs" 'return UnmanagedCallersOnlyAssociatedSourceType.Run();'
+$options = @('-m:1', '-c', 'Release', '-p:NuGetAudit=false', '--source', $feed)
+foreach ($project in "$original/OriginalConditions.csproj", $probe) {
+    $name = [IO.Path]::GetFileNameWithoutExtension($project)
+    $out = Join-Path $root $name
+    $properties = @()
+    if ($name -eq 'OriginalConditions') { $properties += '-p:NullabilityInfoContextSupport=false' }
+    dotnet build $project @options @properties -o "$out/managed"
+    if ($LASTEXITCODE) { throw "Managed build failed for $name" }
+    dotnet publish $project @options @properties -o "$out/sdk" -r win-x64 -p:PublishAot=true -p:RuntimeFrameworkVersion=11.0.1 -p:IlcSingleThreaded=true
+    if ($LASTEXITCODE) { throw "SDK publish failed for $name" }
+    & "$out/sdk/$name.exe"
+    if ($LASTEXITCODE -ne 100) { throw "SDK exited $LASTEXITCODE" }
+    & artifacts/tool/windaot.exe "$out/managed/$name.dll" --runtime-pack $pack --platform windows --target x64 --jobs 1 --reflection-discovery retained --reflection-members roots --generateunmanagedentrypoints $name -o "$out/generated"
+    if ($LASTEXITCODE) { throw "Export failed for $name" }
+    cmake -S "$out/generated" -B "$out/native" -G Ninja -DCMAKE_BUILD_TYPE=Release -DWINDAOT_BUILD_ARCH=x64
+    if ($LASTEXITCODE) { throw "CMake configuration failed for $name" }
+    cmake --build "$out/native" --target app --parallel 1
+    if ($LASTEXITCODE) { throw "Native build failed for $name" }
+    & "$out/native/bin/$name.exe"
+    if ($LASTEXITCODE -ne 100) { throw "WindAOT exited $LASTEXITCODE" }
+    dumpbin /exports "$out/sdk/$name.exe"
+    dumpbin /exports "$out/native/bin/$name.exe"
+}
+```
+
+For the [shared-library case](shared-library.md), run
+[windows_hosts.py with explicit exports](README.md#windows-interop-entry-points).
+
+## Configuration and observed results
+
 For each input, publish a control with
 `-p:PublishAot=true -p:RuntimeFrameworkVersion=11.0.1 -r win-x64`.
 Export the ordinary IL build with
