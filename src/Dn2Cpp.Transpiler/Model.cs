@@ -1355,6 +1355,10 @@ internal sealed class ClassInfo
     // original MethodDef available for independent reflection or direct calls.
     internal Dictionary<FieldInfo, InitialFieldValue>? PreinitializedFields;
 
+    // A preinitialized callback address still needs the runtime's idempotent
+    // registration barrier at the point where the type first publishes it.
+    internal string? StaticPublicationGuard;
+
     /// <summary>The class's loader-selected runtime static constructor — the last valid
     /// <c>RTSpecialName</c> bare static <c>void ()</c> <c>.cctor</c> row when it has an IL
     /// body and no invalid <c>.cctor</c> was declared — or null. Reads

@@ -371,6 +371,8 @@ internal sealed partial class MethodCompiler
     private string GuardEnteredCall(MethodInfo target, string call)
     {
         var owner = target.DeclaringClass;
+        if (owner.StaticPublicationGuard is { } publication && _c.IsInitializerTrigger(target))
+            return $"({publication}(), {call})";
         if (!_c.IsInitializerTrigger(target) || owner.DeclaredStaticCctor is not { } cc
             || (ReferenceEquals(owner, _method.DeclaringClass) && _method.IsStatic && _method.Name == ".cctor"
                 && (_method.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0))

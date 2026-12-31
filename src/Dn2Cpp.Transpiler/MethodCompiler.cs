@@ -1351,6 +1351,8 @@ internal sealed partial class MethodCompiler : IEvalStack
     private string? InitializerEntryGuard(MethodInfo method)
     {
         var owner = method.DeclaringClass;
+        if (owner.StaticPublicationGuard is { } publication && _c.IsInitializerTrigger(method))
+            return publication;
         if (_c.BodyEntryInitializer(method) is not { } cc)
             return null;
         RequireCoordinator("an entry initializer guard");
@@ -2733,6 +2735,11 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (ReferenceEquals(cls, _method.DeclaringClass) && _method.IsStatic && _method.Name == ".cctor"
             && (_method.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0)
             return; // the initializing cctor's own statics: currently initializing
+        if (cls.StaticPublicationGuard is { } publication)
+        {
+            EmitCctorGuard($"{publication}();");
+            return;
+        }
         var cc = cls.DeclaredStaticCctor;
         if (cc is null)
             return; // no static constructor — nothing to order

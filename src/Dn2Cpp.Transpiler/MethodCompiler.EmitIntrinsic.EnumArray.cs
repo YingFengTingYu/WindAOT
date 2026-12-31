@@ -501,6 +501,8 @@ internal sealed partial class MethodCompiler
                     // Statics (and their initialization) stay per real
                     // instantiation — a shared body must not run the owner's.
                     TaintIfCanonical(rc, "statics");
+                    if (rc.StaticPublicationGuard is { } publication)
+                        EmitCctorGuard($"{publication}();");
                     var cc = rc.DeclaredStaticCctor;
                     if (cc is not null)
                     {

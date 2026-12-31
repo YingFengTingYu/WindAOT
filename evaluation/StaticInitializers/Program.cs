@@ -1149,6 +1149,13 @@ static class Program
                 || NativeCallbacks.Values.Member(&count, &count, &guidAddress) != i + 4 || count != i + 4) return 82;
         }
         if ((nuint)ReinterpretedCallback.Values.Standard != (nuint)NativeCallbacks.Values.C) return 83;
+        if (HasConstructor(typeof(CopiedUnknown)) != lazy || HasConstructor(typeof(UnknownMethods)) != lazy)
+            return 84;
+        var methods = CopiedUnknown.Values;
+        ComWrappers.GetIUnknownImpl(out nint query, out nint addRef, out nint release);
+        if (query == 0 || addRef == 0 || release == 0 || (nint)methods.Query != query
+            || (nint)methods.Add != addRef || (nint)methods.Release != release
+            || (nint)UnknownMethods.Values.Query != query) return 85;
         return 100;
     }
 }

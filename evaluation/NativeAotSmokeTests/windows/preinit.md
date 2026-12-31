@@ -437,3 +437,34 @@ calls each 2,048 times, including pointer arguments. An intentionally mismatched
 only compares the address and retained its runtime initializer in generated C++.
 CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100. The CPU mask
 preserved results. Both upstream x64 runs still stop at line 1872 (0xC0000409).
+
+## Publishing CCW callbacks
+
+In Microsoft's `nativeaot/System.Private.CoreLib/src/System/Runtime/InteropServices/ComWrappers.NativeAot.cs`,
+`GetIUnknownImpl` writes three function addresses. The locked CoreCLR library forwards
+to a runtime call. WindAOT uses the same three CCW implementations for a runtime call
+and a statically initialized table. The shared address helper does no registration.
+Dynamic calls still enable callback registration before publishing the addresses.
+For preinitialized tables on nongeneric classes with precise initialization, the
+original first-use sites enable the same registration, including readonly consumers.
+Running the global registration action at startup could affect unrelated host threads.
+
+`evaluation/StaticCallbackPublication` exercises publication separately. From an MSVC
+x64 shell, build its Release project. Compile `Host.cpp` with `cl /EHsc /O2 /MT /c`
+and put the resulting object into a static library with `lib /OUT:Host.lib Host.obj`.
+Export the managed DLL with the fixture options above and `--custom-native-main executable`.
+Pass the absolute library path as `-DWINDAOT_NATIVE_MAIN_LIBRARY:FILEPATH=...` to
+the generated CMake project. Use the default threaded GC. Run the executable once
+per argument in a fresh process with `field`, `copy`, `method`, `reflection`, `direct`
+or `handle`. The last two exercise both forms of `RunClassConstructor`.
+
+With and without preinitialization, incremental GC 0 and 1, and default and masked
+CPU features, all 48 x64 processes returned 100. On fresh native threads, the callback
+prologue left an unregistered thread unregistered before first use and registered it
+afterward. The host explicitly disabled its own opt-in before each probe.
+
+The cumulative fixture compared all three addresses to an ordinary runtime call.
+CoreCLR, SDK NativeAOT, WindAOT x64 on and off and x86 on returned 100. Both CPU modes
+agreed. Upstream x64 now passed the three vtables, copies, negative scenarios and
+address equality. It stopped at `TestComInterfaceEntry.VtableEntries` line 2168
+(0xC0000409) in both runs.

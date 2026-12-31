@@ -18,6 +18,7 @@ internal readonly struct ConstValue
     internal FieldInfo? StaticByte => _data as FieldInfo;
     internal MethodInfo? MethodAddress => _data as MethodInfo;
     internal InitialFieldAddress? FieldAddress => _data as InitialFieldAddress;
+    internal InitialIUnknownSlot? IUnknownSlot => _data as InitialIUnknownSlot?;
     internal InitialSpan? Span => _data as InitialSpan;
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
@@ -48,6 +49,7 @@ internal readonly struct ConstValue
     internal static ConstValue Address(FieldInfo field) => new(StackKind.Ptr, 0, field);
     internal static ConstValue Address(MethodInfo method) => new(StackKind.Ptr, 0, method);
     internal static ConstValue Address(InitialFieldAddress address) => new(StackKind.Ptr, 0, address);
+    internal static ConstValue Address(InitialIUnknownSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
     internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
@@ -157,6 +159,8 @@ internal sealed partial class Compilation
         private MethodBodyBlock CheckMethod(MethodInfo method, bool instance, bool resolvedCall)
         {
             var owner = method.DeclaringClass;
+            if (owner.StaticPublicationGuard is not null && compilation.IsInitializerTrigger(method))
+                RequireCallbackPublication();
             bool generic = method.Context.MethodArgs.Length != 0;
             if (method.IsStatic == instance || (method.IsVirtual && !resolvedCall)
                 || method.Name == ".cctor" && method != initializer || method.Rva == 0
@@ -427,7 +431,9 @@ internal sealed partial class Compilation
                         Push(ReadInstanceField(StructField(module, insn, Pop())));
                         break;
                     case ILOpCode.Ldflda when initializer is not null:
-                        Push(ConstValue.Address(StructField(module, insn, Pop())));
+                        var container = Pop();
+                        Push(ConstValue.Address(StructField(module, insn, container.FieldAddress is { Native: true } native
+                            ? WritableTable(native) : container)));
                         break;
                     case ILOpCode.Ldind_i1 or ILOpCode.Ldind_u1 or ILOpCode.Ldind_i2 or ILOpCode.Ldind_u2
                         or ILOpCode.Ldind_i4 or ILOpCode.Ldind_u4 or ILOpCode.Ldind_i8
@@ -596,7 +602,8 @@ internal sealed partial class Compilation
 
         private static ConstValue ConvertInitializer(ILOpCode op, ConstValue input)
         {
-            if (op is ILOpCode.Conv_i or ILOpCode.Conv_u && (input.IsNative || input.IntegerSlot is not null))
+            if (op is ILOpCode.Conv_i or ILOpCode.Conv_u && (input.IsNative || input.IntegerSlot is not null
+                || input.Member is { Field.Type.IsFunctionPointer: true, Value.Storage: not null }))
                 return input;
             if (input.IsNative)
             {
@@ -663,6 +670,13 @@ internal sealed partial class Compilation
             if (handle.Kind == HandleKind.MemberReference)
             {
                 var member = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
+                if (initializer is not null && insn.OpCode == ILOpCode.Call && top >= 3
+                    && stack[top - 3].Member is { Field.Type.IsFunctionPointer: true }
+                    && module.Reader.StringComparer.Equals(member.Name, "GetIUnknownImpl"))
+                {
+                    InitializeIUnknown(caller, handle, stack, ref top);
+                    return null;
+                }
                 if (initializer is not null && insn.OpCode == ILOpCode.Call && top >= 3
                     && stack[top - 3].StaticByte is not null
                     && compilation.ResolveMethodHandle(module, handle, caller.Context) is
