@@ -1570,6 +1570,8 @@ internal sealed partial class ReflectionSummarizer
         /// <summary>The TypeDef whose nest table holds the field.</summary>
         public int Root;
         public TypeDefinitionHandle CacheOwner;
+        public int ContextArity;
+        public bool PossibleValuesOnly;
         public string Key = "";
         public bool Static;
         public string Type = "";
@@ -1611,7 +1613,12 @@ internal sealed partial class ReflectionSummarizer
             return Unmodeled;
         var field = Reader.GetFieldDefinition(handle);
         if (CompilerClass(owner) == 0)
-            return CacheShape(ownerHandle, ownerType, name, field);
+        {
+            var cache = CacheShape(ownerHandle, ownerType, name, field);
+            if (cache.ContextArity != 0 && !IdentityFieldOwner(token, ownerHandle, cache.ContextArity))
+                return Unmodeled;
+            return cache;
+        }
         return new FieldShape
         {
             Model = FieldModel.Compiler, Root = SRME.GetToken(ownerType.GetDeclaringType()),
@@ -1623,6 +1630,24 @@ internal sealed partial class ReflectionSummarizer
         };
     }
 
+    // Importing the initializer into another method preserves !n only when
+    // each field-owner argument is the reader's corresponding type parameter.
+    private bool IdentityFieldOwner(int token, TypeDefinitionHandle owner, int arity)
+    {
+        if (SRME.EntityHandle(token) is not { Kind: HandleKind.MemberReference } handle
+            || Reader.GetMemberReference((MemberReferenceHandle)handle).Parent is not { Kind: HandleKind.TypeSpecification } parent)
+            return false;
+        var blob = Reader.GetBlobReader(Reader.GetTypeSpecification((TypeSpecificationHandle)parent).Signature);
+        if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance
+            || blob.ReadSignatureTypeCode() != SignatureTypeCode.TypeHandle
+            || blob.ReadTypeHandle() != owner || blob.ReadCompressedInteger() != arity)
+            return false;
+        for (int i = 0; i < arity; i++)
+            if (blob.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeParameter || blob.ReadCompressedInteger() != i)
+                return false;
+        return blob.RemainingBytes == 0;
+    }
+
     // A private field is accessible from its declaring nest. An internal
     // field on a private nested class is accessible from the enclosing nest.
     // Scan that full scope for address escapes in addition to initializer
@@ -1630,10 +1655,29 @@ internal sealed partial class ReflectionSummarizer
     private static FieldShape CacheShape(TypeDefinitionHandle owner, TypeDefinition type,
         string name, FieldDefinition field)
     {
-        if ((field.Attributes & FieldAttributes.InitOnly) == 0 || type.GetGenericParameters().Count != 0)
-            return Unmodeled;
+        bool readOnly = (field.Attributes & FieldAttributes.InitOnly) != 0;
+        bool generic = type.GetGenericParameters().Count != 0;
+        bool isStatic = (field.Attributes & FieldAttributes.Static) != 0;
         bool nested = (type.Attributes & TypeAttributes.VisibilityMask) == TypeAttributes.NestedPrivate;
         var access = field.Attributes & FieldAttributes.FieldAccessMask;
+        bool contextual = generic && readOnly && !isStatic;
+        bool mutable = !generic && !readOnly && isStatic && access == FieldAttributes.Private;
+        if (generic && !contextual || !readOnly && !mutable) return Unmodeled;
+        string fieldType = field.DecodeSignature(RawSignatureProvider.Instance, null);
+        if (contextual || mutable)
+        {
+            if (fieldType is not ("System.Type" or "System.Reflection.TypeInfo" or "System.Reflection.MethodInfo")
+                || SummaryInterpreter.FieldDefault(field) != SummaryInterpreter.CliDefault.Null)
+                return Unmodeled;
+            return new FieldShape
+            {
+                Model = FieldModel.Cache, Root = SRME.GetToken(owner), CacheOwner = owner,
+                Key = ClosureKey(SRME.GetToken(owner), name), Static = isStatic, Type = fieldType,
+                ContextArity = type.GetGenericParameters().Count,
+                PossibleValuesOnly = mutable || access != FieldAttributes.Private,
+                Default = SummaryInterpreter.CliDefault.Null,
+            };
+        }
         var root = access switch
         {
             FieldAttributes.Private => owner,
@@ -1641,8 +1685,6 @@ internal sealed partial class ReflectionSummarizer
             _ => default,
         };
         if (root.IsNil) return Unmodeled;
-        string fieldType = field.DecodeSignature(RawSignatureProvider.Instance, null);
-        bool isStatic = (field.Attributes & FieldAttributes.Static) != 0;
         // A private, non-generic cache may expose a readonly parameter list
         // to its containing type. The normal write and escape rules apply.
         bool parameters = nested && !isStatic && fieldType == "System.Reflection.ParameterInfo[]";
@@ -1814,6 +1856,10 @@ internal sealed partial class ReflectionSummarizer
                         && insn.OpCode != (shape.Static ? ILOpCode.Ldsfld : ILOpCode.Ldfld)
                         && (insn.OpCode != (shape.Static ? ILOpCode.Stsfld : ILOpCode.Stfld) || shape.CacheOwner != type
                             || !Reader.StringComparer.Equals(method.Name, shape.Static ? ".cctor" : ".ctor"));
+                    // Only import initializer evidence for a mutable static.
+                    // The read keeps an unknown alternative for later writes.
+                    if (unexpectedAccess && shape.PossibleValuesOnly && shape.Static && insn.OpCode == ILOpCode.Stsfld)
+                        continue;
                     if (insn.OpCode is ILOpCode.Ldflda or ILOpCode.Ldsflda || unexpectedAccess)
                     {
                         table.Pinned.Add(shape.Key);
@@ -3831,6 +3877,12 @@ internal sealed class SummaryInterpreter
         var shape = _s.ShapeOf(token);
         if (shape.Model == ReflectionSummarizer.FieldModel.None)
             return Unknown(reason, token);
+        if (shape.ContextArity != 0)
+        {
+            var reader = _r.GetMethodDefinition((MethodDefinitionHandle)SRME.EntityHandle(_method)).GetDeclaringType();
+            if (_r.GetTypeDefinition(reader).GetGenericParameters().Count < shape.ContextArity)
+                return Unknown(reason, token);
+        }
         if (_fieldReads.TryGetValue(shape.Key, out var cached))
             return cached;
         // The table holds every store the field admits, so its union covers every read
@@ -3863,8 +3915,8 @@ internal sealed class SummaryInterpreter
             else if (building)
                 value = Join(value, Unknown(reason, token));
         }
-        if (value.IsEmpty)
-            value = Unknown(reason, token);
+        if (value.IsEmpty || shape.PossibleValuesOnly)
+            value = Join(value, Unknown(reason, token));
         // For an unresolved alternative, keep the contract of the field
         // actually read. A source field's annotation cannot be transferred
         // to another field just because its initializer copies the value.
