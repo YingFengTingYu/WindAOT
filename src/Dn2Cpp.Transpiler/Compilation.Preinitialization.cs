@@ -150,10 +150,7 @@ internal sealed partial class Compilation
         {
             var field = StaticField(op);
             if (field.Type.Kind == TypeKind.SZArray)
-            {
-                if (value.Array is not { } array || IdentityMangle(field.Type.Element!) != IdentityMangle(array.Element))
-                    throw new NotSupportedException("expected an array of the declared element type");
-            }
+                value = StoreCallValue(field.Type, value);
             else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
             {
                 if (value.Object is null or InitialArray or InitialInstance or InitialDelegate)
@@ -245,10 +242,18 @@ internal sealed partial class Compilation
             return address;
         }
 
-        private ConstValue StoreCallValue(TypeDesc type, ConstValue value) =>
-            initializer is not null && type.Kind == TypeKind.ByRef
-                ? StaticReference(type.Element?.Class, value)
-                : Store(ScalarType(type), value);
+        private ConstValue StoreCallValue(TypeDesc type, ConstValue value)
+        {
+            if (initializer is not null && type.Kind == TypeKind.ByRef)
+                return StaticReference(type.Element?.Class, value);
+            if (initializer is not null && type.Kind == TypeKind.SZArray)
+            {
+                if (value.Array is not { } array || IdentityMangle(type.Element!) != IdentityMangle(array.Element))
+                    throw new NotSupportedException("expected an array of the declared element type");
+                return value;
+            }
+            return Store(ScalarType(type), value);
+        }
 
         private FieldInfo StaticField(Instruction op, bool read = false)
         {
