@@ -2563,10 +2563,21 @@ internal sealed partial class Compilation
             return;
         }
         foreach (var row in rows)
-            if (construct && Admits(admitted, row.AttrClass, construct: true)
+            if (Admits(admitted, row.AttrClass, construct)
                 && (declared || (AttributeUsageFlags(row.AttrClass) & 1) == 0
                     && ((AttributeUsageFlags(row.AttrClass) & 2) != 0 || seen is null || !seen.Contains(row.AttrClass))))
-                ConstructAttributeRow(row);
+            {
+                var parent = module.Reader.GetCustomAttribute(row.Handle).Parent;
+                if (parent.Kind == HandleKind.TypeDefinition)
+                {
+                    var key = (module.Index, (TypeDefinitionHandle)parent);
+                    if (!_selectedTypeAttributes.TryGetValue(key, out var selected))
+                        _selectedTypeAttributes.Add(key, selected = new());
+                    selected.Add(row.Handle);
+                }
+                if (construct)
+                    ConstructAttributeRow(row);
+            }
         if (seen is not null)
             foreach (var row in rows)
                 seen.Add(row.AttrClass);

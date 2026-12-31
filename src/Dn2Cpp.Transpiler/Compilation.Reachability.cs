@@ -5995,6 +5995,7 @@ internal sealed partial class Compilation
     /// nullability reader.</summary>
     internal sealed class DecodedAttribute
     {
+        public required CustomAttributeHandle Handle;
         public required Module ProviderModule;
         public required ClassInfo AttrClass;
         public required MethodInfo Ctor;
@@ -6058,7 +6059,8 @@ internal sealed partial class Compilation
             || (!IsUserModule(ctor.DeclaringClass.Module)
                 && !fieldNullability && !scopedFrameworkRow && !IsUserTypeofNamedFrameworkType(ctor.DeclaringClass.FullName))
             || filter == AttributeRows.ReachedConstructors && !Reachable.Contains(ctor)
-            || (filter == AttributeRows.Bound || filter == AttributeRows.FieldNullabilityOrBound && !fieldNullability)
+            || (filter == AttributeRows.Bound || filter == AttributeRows.FieldNullabilityOrBound
+                && !fieldNullability && !SelectedTypeAttribute(module, ca.Parent, handle))
                 && !Admits(_boundAttributeFilters, ctor.DeclaringClass))
             return null;
         CustomAttributeValue<TypeDesc> val;
@@ -6066,6 +6068,7 @@ internal sealed partial class Compilation
         catch (Exception e) when (!IsMustEscape(e)) { return null; }
         return new DecodedAttribute
         {
+            Handle = handle,
             ProviderModule = module,
             AttrClass = ctor.DeclaringClass,
             Ctor = ctor,

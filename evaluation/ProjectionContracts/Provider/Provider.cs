@@ -34,3 +34,35 @@ internal sealed class Details : IValue
 public sealed class Projected { }
 
 public sealed class Other { }
+
+// No method requests the open handle and no closed instance exists.
+public sealed class DefinitionAttribute(Type definition) : Attribute
+{
+    public Type Definition { get; } = definition;
+    public Type[]? Related { get; set; }
+}
+
+internal interface IBinding<T> { }
+internal sealed class Pair<TKey, TValue> { }
+
+[Definition(typeof(IBinding<>), Related = new[] { typeof(Pair<,>) })]
+public sealed class Mapping { }
+
+// The helper's definition sorts after the provider and is only present in
+// this definition's attribute blob. Neither type needs a closed instance.
+internal sealed class ZHelper<T> { }
+
+[Definition(typeof(ZHelper<>))]
+public sealed class GenericMapping<T> { }
+
+// The only producer of this attribute is a definition; a bound reader
+// still has to construct the row when the provider is passed as a Type.
+public sealed class RuntimeMappingAttribute(Type helper) : Attribute
+{
+    public Type Helper { get; } = helper;
+}
+
+internal interface IRuntimeHelper<T> { }
+
+[RuntimeMapping(typeof(IRuntimeHelper<>))]
+public interface IRuntimeMapping<T> { }

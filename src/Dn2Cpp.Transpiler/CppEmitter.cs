@@ -6195,18 +6195,13 @@ internal sealed partial class CppEmitter
                 && Compilation.OpenGenericDefBacktickNameOf(td) is not null;
             if (!unresolvedOpenView && AttrTypeHandle(td) is { } handle)
                 return $"dn2cpp_get_type_from_handle({handle})";
-            // An open definition with no emitted instantiation has no handle, so it
-            // stays unrenderable — and dropping it drops the WHOLE attribute. Keep
-            // that all-or-nothing contract (packing a shorter Type[] would silently
-            // change what a consumer like LookupScriptsInAssembly iterates), but make
-            // the drop visible. Scoped to open definition names (a backtick, no
-            // argument list) so an ordinary tree-shaken typeof stays a quiet
-            // IL2CPP-style strip.
+            // An unresolved open definition drops the entire attribute. Packing a
+            // shorter Type[] would silently change the value observed by a caller.
             string? openName = Compilation.OpenGenericDefBacktickNameOf(td);
             if (openName is not null && !openName.Contains('['))
                 Console.Error.WriteLine(
                     $"warning: dropping a custom attribute whose typeof({openName}) argument " +
-                    "names an open generic definition with no emitted instantiation (no reflectable type handle)");
+                    "has no reflectable open definition handle");
             return null;
         }
         if (target.IsString)
@@ -6252,9 +6247,15 @@ internal sealed partial class CppEmitter
                 return MethodCompiler.TypeInfoExprOf(td);
             case TypeKind.Template:
             case TypeKind.External:
-                // Open definitions use their owner-scoped handle, not a ClassInfo.
-                // EmitTypeInfos precedes the attribute passes and completes this map.
-                return _genericDefSyms.TryGetValue(_c.OpenGenericDefinitionKey(td) ?? td.ExternalName!, out var defSym) ? "&" + defSym : null;
+                // An attribute on an open definition can point forward to
+                // another definition still waiting for its turn in EmitTypeInfos.
+                string? key = _c.OpenGenericDefinitionKey(td) ?? td.ExternalName;
+                if (key is null)
+                    return null;
+                if (_genericDefSyms.TryGetValue(key, out var defSym))
+                    return "&" + defSym;
+                return td.Kind == TypeKind.Template && _c.TypeofOpenGenericDefs.ContainsKey(key)
+                    ? "&gendef_" + CppNaming.GenericDefinitionStem(key) : null;
         }
         return null;
     }

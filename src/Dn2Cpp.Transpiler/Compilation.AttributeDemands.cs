@@ -173,9 +173,20 @@ internal sealed partial class Compilation
     }
 
     private readonly HashSet<(int Module, TypeDefinitionHandle Type)> _boundAttributeProviders = new();
+    // A read with a known provider can select a different attribute from
+    // any read with an unknown provider. Keep that selection local to the
+    // exact metadata row, including on a type carried only for its identity.
+    private readonly Dictionary<(int Module, TypeDefinitionHandle Type), HashSet<CustomAttributeHandle>>
+        _selectedTypeAttributes = new();
     private int _appliedBoundAttributeFilters;
     internal bool ReadsBoundAttributesOn(ClassInfo owner) =>
-        _boundAttributeProviders.Contains((owner.Module.Index, owner.Handle));
+        _boundAttributeProviders.Contains((owner.Module.Index, owner.Handle))
+        || _selectedTypeAttributes.ContainsKey((owner.Module.Index, owner.Handle));
+
+    private bool SelectedTypeAttribute(Module module, EntityHandle parent, CustomAttributeHandle handle) =>
+        parent.Kind == HandleKind.TypeDefinition
+        && _selectedTypeAttributes.TryGetValue((module.Index, (TypeDefinitionHandle)parent), out var rows)
+        && rows.Contains(handle);
 
     private void NoteBoundAttributeReader(MethodInfo target)
     {

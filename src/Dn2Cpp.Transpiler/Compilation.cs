@@ -6319,12 +6319,22 @@ internal sealed partial class Compilation
     private void NoteUnwalkedAttributeRows()
     {
         ReachAssemblyAttributes(reach: false);
-        if (FieldNullabilityDataUsed)
-            foreach (string name in _typeofOpenGenericDefNames.Concat(TypeofOpenGenericDefs.Keys).Distinct().ToList())
-                if (OpenGenericDefHandleByName(name) is { } owner && IsUserModule(owner.Module))
-                    NoteFieldNullabilityDefinition(owner.Module, owner.Handle);
+        // A definition can carry its own attributes without a single
+        // instantiation in Classes. A Type argument may in turn name a
+        // further open definition. Visit each carried definition once.
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        int definitions;
         do
         {
+            definitions = TypeofOpenGenericDefs.Count;
+            foreach (string name in _typeofOpenGenericDefNames.Concat(TypeofOpenGenericDefs.Keys).ToList())
+                if (visited.Add(name) && OpenGenericDefHandleByName(name) is { } owner && IsUserModule(owner.Module))
+                {
+                    if (FieldNullabilityDataUsed)
+                        NoteFieldNullabilityDefinition(owner.Module, owner.Handle);
+                    ReachAttributesOf(owner.Module, owner.Module.Reader.GetTypeDefinition(owner.Handle).GetCustomAttributes(),
+                        reach: false, AttributeRows.ReachedConstructors);
+                }
             for (; _unwalkedAttributeCursor < Classes.Count; _unwalkedAttributeCursor++)
             {
                 var cls = Classes[_unwalkedAttributeCursor];
@@ -6333,7 +6343,7 @@ internal sealed partial class Compilation
             }
             DrainReachability();
         }
-        while (_unwalkedAttributeCursor != Classes.Count);
+        while (_unwalkedAttributeCursor != Classes.Count || definitions != TypeofOpenGenericDefs.Count);
     }
 
     /// <summary>Whether the image carries <paramref name="cls"/>'s unretained attribute rows:
@@ -6521,7 +6531,19 @@ internal sealed partial class Compilation
             return;
         }
         if (value is TypeDesc type)
+        {
             NoteTypeIdentityClosure(type, keep);
+            // A System.Type attribute argument is itself an observable use
+            // of a resolved definition. It need not have a closed instance
+            // or a separate ldtoken in a method. Keep its assembly identity
+            // through the same handle table as typeof(Generic<>).
+            if (type is { Kind: TypeKind.Template, TemplateModule: { } owner })
+            {
+                var handle = type.TemplateHandle;
+                NoteTypeofOpenGenericDef(GenericDefinitionKey(owner, handle),
+                    ResolveOpenGenericDefKind(owner, handle), GenericParamNames(owner, handle));
+            }
+        }
         else if (boxed && value is not null && encoded is { Kind: TypeKind.Class, Class: { IsEnum: true } })
             NoteTypeIdentityClosure(encoded, keep);
     }

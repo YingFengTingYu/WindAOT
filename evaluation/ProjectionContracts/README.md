@@ -6,4 +6,8 @@ The original .NET UWP projects already had the [CsWinRT AOT annotations](https:/
 
 WindAOT performs another reachability analysis after ILLink. Its two gaps were independent. Assembly-name prefixes hid metadata from SDK packages outside the locked framework. A closed attribute filter with a run-time provider could also preserve a row without making the constructor and its argument contracts executable. The compiler now uses verified pack membership and replays typed instance reads on carried providers. ILDiet applies the same rule before removing bodies. This enables the existing `DynamicallyAccessedMembers` processing on attribute arguments without a list of projection names or a generated roots file.
 
+The same program also selects a different attribute on a known type. That exact row must survive alongside the run-time filter even when the type has no compiled methods. Its fixed and named arguments contain a generic interface and a generic class with no closed instances. The probe checks the assembly, kind, names and arity of those definitions.
+
+An open definition can itself carry an attribute naming a different open definition, including one emitted later. Both direct and run-time provider reads are exercised. On the SDK CoreWindow project this preserves the existing `WindowsRuntimeHelperTypeAttribute` factory and the ABI helper handle it references. The test does not depend on a particular WinRT projection or on the order of the C++ definitions.
+
 The comparison uses [.NET 11 metadata handling](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs#L795-L804) as a reference. The probe has no Windows SDK, CsWinRT, rd.xml or ILC dependency.
