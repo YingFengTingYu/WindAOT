@@ -4474,7 +4474,7 @@ internal static partial class CoreIntrinsics
     public static readonly MemberRefIntercept MrMarshalInterop = new(
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
         typeGate: "System.Runtime.InteropServices.Marshal",
-        extra: static (_, n, _) => n is "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
+        extra: static (_, n, _) => n is "SizeOf" or "PtrToStructure" or "StructureToPtr" or "DestroyStructure" or "OffsetOf"
             or "GetLastWin32Error" or "GetLastPInvokeError" or "SetLastPInvokeError"
             or "PtrToStringUTF8" or "PtrToStringAnsi" or "PtrToStringUni"
             or "ReadByte" or "ReadInt16" or "ReadInt32" or "ReadInt64" or "ReadIntPtr"

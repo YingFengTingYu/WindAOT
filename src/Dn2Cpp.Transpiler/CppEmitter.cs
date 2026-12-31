@@ -1002,6 +1002,8 @@ internal sealed partial class CppEmitter
             _c.ResetRgctxForEmission();
             _c.ResetLazyPInvokeCallsForEmission();
             _c.MarshalOffsetLookups.Clear();
+            _c.MarshalLayoutRoots.Clear();
+            _c.UsesRuntimeMarshalOffset = false;
             _c.ResetSharedPlanningState();
             Timing.Mark("finalize-shared");
         }
@@ -8287,6 +8289,27 @@ internal sealed partial class CppEmitter
 
     private void EmitMarshalOffsetLookups(CppOutput o)
     {
+        if (_c.UsesRuntimeMarshalOffset)
+        {
+            // A Type token alone doesn't root interop data. Include the
+            // owners named by marshalling operations across all live bodies.
+            const string signature = "intptr_t dn2cpp_marshal_offset_of(Dn2CppType* type, Dn2CppString* name)";
+            o.Header.AppendLine(signature + ";");
+            var sb = o.BeginDataBlock();
+            sb.AppendLine(signature);
+            sb.AppendLine("{");
+            sb.AppendLine("    if (!type) dn2cpp_throw_argument_null_param(\"t\");");
+            sb.AppendLine("    if (!name || !name->length) dn2cpp_throw_argument_null_param(\"fieldName\");");
+            sb.AppendLine("    const Dn2CppTypeInfo* ti = dn2cpp_type_require(type);");
+            sb.AppendLine("    if (dn2cpp_type_is_generic_type_definition(ti)) dn2cpp_throw_argument_msg(\"The specified Type must not be a generic type.\");");
+            foreach (var cls in _c.MarshalLayoutRoots.OrderBy(c => c.CppName, StringComparer.Ordinal))
+            {
+                _c.NoteMarshalOffsetLookup(cls);
+                sb.AppendLine($"    if (ti == &{cls.CppTypeInfoName}) return {Compilation.MarshalOffsetLookupSymbol(cls)}(name);");
+            }
+            sb.AppendLine("    dn2cpp_throw_not_supported_msg(\"No marshalling data is available for this type.\");");
+            sb.AppendLine("}");
+        }
         foreach (var (owner, lookup) in _c.MarshalOffsetLookups.OrderBy(x => x.Key.CppName, StringComparer.Ordinal))
         {
             string symbol = Compilation.MarshalOffsetLookupSymbol(owner);
@@ -9244,7 +9267,7 @@ internal sealed partial class CppEmitter
                     ? $"    {CppTypes.ByValArrayElemNative(f)} {f.CppName}[{f.ByValArraySize}];"
                     : CppTypes.IsInlineString(f)
                         ? $"    {(unicode ? "char16_t" : "char")} {f.CppName}[{f.MarshalSizeConst}];"
-                    : $"    {CppTypes.PInvokeStructFieldNativeType(f.Type)!} {f.CppName};");
+                    : $"    {CppTypes.PInvokeStructFieldNativeType(f)!} {f.CppName};");
             }
             EmitLayoutGap(o.Header, "pad_end", layout.Tail, copy: false);
             o.Header.AppendLine("};");
@@ -9354,7 +9377,9 @@ internal sealed partial class CppEmitter
             return $"dn2cpp_marshalin_{ft.Class!.CppName}(&src->{f.CppAccess}, &dst->{fn});";
         if (CppTypes.IsFormattedClassArgument(ft))
             return $"if (src->{f.CppAccess}) dn2cpp_marshalin_{ft.Class!.CppName}(src->{f.CppAccess}, &dst->{fn});";
-        return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(ft)!})(src->{f.CppAccess});";
+        if (ft is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char } && !CppTypes.IsWideCharField(f))
+            return $"dst->{fn} = dn2cpp_pinvoke_char_to_ansi(src->{f.CppAccess});";
+        return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(f)!})(src->{f.CppAccess});";
     }
 
     /// <summary>The marshal-out statement for one struct field (native src -> managed dst).</summary>
@@ -9404,6 +9429,8 @@ internal sealed partial class CppEmitter
                 + $"dn2cpp_marshalout_{cls.CppName}(&src->{fn}, item, &insnap->{fn}); "
                 + $"dn2cpp_store_release(&dst->{f.CppAccess}, item); }}";
         }
+        if (ft is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char } && !CppTypes.IsWideCharField(f))
+            return $"dst->{f.CppAccess} = dn2cpp_pinvoke_char_from_ansi(src->{fn});";
         return $"dst->{f.CppAccess} = ({CppTypes.Of(ft)})(src->{fn});";
     }
 

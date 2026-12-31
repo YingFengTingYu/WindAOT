@@ -1883,6 +1883,10 @@ internal sealed partial class Compilation
                         _reflectionSelectionCount++;
                         NoteReflectionBoxed(TypeDesc.MakeClass(cls));
                     }
+                    else if (CppTypes.IsFormattedClassArgument(TypeDesc.MakeClass(cls))
+                        && cls.EnsureMembers().Methods.FirstOrDefault(m => m.Name == ".ctor" && !m.IsStatic
+                            && m.Signature.ParameterTypes.Length == 0) is { } ctor)
+                        ConstructSelected(ctor);
                 }
                 if (unknown is not null)
                     RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.Execution,
