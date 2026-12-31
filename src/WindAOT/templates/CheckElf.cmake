@@ -198,20 +198,25 @@ if(WINDAOT_PLATFORM STREQUAL "linux" AND WINDAOT_LIBC STREQUAL "musl")
     set(musl_arm64 aarch64)
     set(musl_arm32 armhf)
     set(musl_riscv64 riscv64)
+    set(musl_s390x s390x)
     if(NOT DEFINED musl_${cpu} OR NOT loader MATCHES "/ld-musl-${musl_${cpu}}[.]so[.]1$"
        OR "libc.so.6" IN_LIST needed)
         message(FATAL_ERROR "Expected dynamic musl ELF for ${cpu}, got interpreter '${loader}', dependencies '${needed}'.")
     endif()
-    # GCC's libgcc_s, independently of libc, uses GLIBC_2.0 on some
+    # GCC's libgcc_s, independently of libc, uses GLIBC_2.0/2.2 on some
     # architectures for the historical weak frame-registration interfaces.
     # Distinguish that compiler runtime ABI from a glibc version requirement.
+    set(gcc_frame_alias "GLIBC_2.0")
+    if(cpu STREQUAL "s390x")
+        set(gcc_frame_alias "GLIBC_2.2")
+    endif()
     string(REPLACE "\n" ";" version_lines "${elf}")
     set(version_provider "")
     foreach(line IN LISTS version_lines)
         if(line MATCHES "File:[ \t]+([^ \t]+)")
             set(version_provider "${CMAKE_MATCH_1}")
         elseif(line MATCHES "Name:[ \t]+(GLIBC_[^ \t]+)")
-            if(NOT (version_provider STREQUAL "libgcc_s.so.1" AND CMAKE_MATCH_1 STREQUAL "GLIBC_2.0"))
+            if(NOT (version_provider STREQUAL "libgcc_s.so.1" AND CMAKE_MATCH_1 STREQUAL gcc_frame_alias))
                 message(FATAL_ERROR "Unexpected ${CMAKE_MATCH_1} requirement from '${version_provider}' in musl ELF.")
             endif()
         endif()

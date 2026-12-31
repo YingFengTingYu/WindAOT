@@ -2137,8 +2137,13 @@ EXTERN_C_BEGIN
 #     endif
 #   endif
 #   ifdef LINUX
-        extern int __data_start[] __attribute__((__weak__));
-#       define DATASTART ((ptr_t)(__data_start))
+#       if defined(GC_WIND_MUSL)
+          /* musl CRT need not export __data_start. Use ELF discovery. */
+#         define SEARCH_FOR_DATA_START
+#       else
+          extern int __data_start[] __attribute__((__weak__));
+#         define DATASTART ((ptr_t)(__data_start))
+#       endif
         extern int _end[] __attribute__((__weak__));
 #       define DATAEND ((ptr_t)(_end))
 #       define CACHE_LINE_SIZE 256

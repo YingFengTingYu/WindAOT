@@ -17,21 +17,22 @@ from check_linux import ROOT, check_run, digest, require, run
 from check_linux_targets import (TARGETS, check_gc_modes, check_runtime, elf_target,
                                  expected_output, input_files, prepare_input)
 
-MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64"}
+MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x"}
 DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixLibrary", "UnixSockets")
 
 
-def glibc_imports(elf):
+def glibc_imports(elf, target=None):
     """Find actual libc version dependencies; libgcc frame aliases are not glibc."""
     needs = elf.partition("Version needs section")[2]
     provider = None
     imports = []
+    gcc_frame_alias = "GLIBC_2.2" if target == "s390x" else "GLIBC_2.0"
     for line in needs.splitlines():
         match = re.search(r"File:\s+(\S+)", line)
         if match:
             provider = match[1]
         match = re.search(r"Name:\s+(GLIBC_\S+)", line)
-        if match and (provider, match[1]) != ("libgcc_s.so.1", "GLIBC_2.0"):
+        if match and (provider, match[1]) != ("libgcc_s.so.1", gcc_frame_alias):
             imports.append((provider, match[1]))
     return imports
 
@@ -48,7 +49,7 @@ def dependency_closure(options, directory, image, interpreter, needed):
     result = {}
     for path in [loader]:
         info = subprocess.check_output([options.readelf, "-W", "-d", "-V", path], text=True)
-        require(not glibc_imports(info), "Target loader imports glibc")
+        require(not glibc_imports(info, options.target), "Target loader imports glibc")
     while pending:
         name = pending.pop()
         if name in result:
@@ -61,7 +62,7 @@ def dependency_closure(options, directory, image, interpreter, needed):
             path = next((p.resolve(strict=True) for p in paths if p.is_file()), None)
             require(path is not None and path.is_relative_to(options.sysroot), f"Missing target root dependency {name}")
         output = subprocess.check_output([options.readelf, "-W", "-d", "-V", path], text=True)
-        require(not glibc_imports(output), f"glibc imports in {path}")
+        require(not glibc_imports(output, options.target), f"glibc imports in {path}")
         children = re.findall(r"\(NEEDED\).*?\[(.*?)\]", output)
         pending.extend(children)
         result[name] = {"path": str(path.relative_to(options.sysroot)), "sha256": digest(path), "needed": children}
@@ -122,7 +123,7 @@ def probe(options, case, runtime):
     loader = re.search(r"Requesting program interpreter: ([^]]+)\]", elf)
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf)
     require(loader and loader[1] == f"/lib/ld-musl-{MUSL[options.target]}.so.1" and "libc.so.6" not in needed
-        and not glibc_imports(elf) and not any(re.search(r"lib(?:coreclr|hostfxr|hostpolicy|clrjit|System\.)", n) for n in needed),
+        and not glibc_imports(elf, options.target) and not any(re.search(r"lib(?:coreclr|hostfxr|hostpolicy|clrjit|System\.)", n) for n in needed),
         f"Wrong libc/dependencies in {image}: {needed}")
     require([line.split()[-2] for line in elf.splitlines() if line.lstrip().startswith("GNU_STACK ")] == ["RW"], "Executable stack")
     require(".debug_info" not in elf and ".gnu_debuglink" not in elf, "Expected stripped Release")

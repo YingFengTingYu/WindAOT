@@ -105,6 +105,7 @@
     "linux-musl-arm": "b4b0e9054864dac3f116ec276ff9ff78274550673610d45eec6dd52ea0aeace2",
     "linux-musl-arm64": "7873c295c6ef0ba179d80aa9f41be9ba5286fe6a1168a47ced3aa5acb18fa947",
     "linux-musl-riscv64": "45e0a5e78158f4544c56f01b85d417e5bda8ba2749351480e02b48b0613275d4",
+    "linux-musl-s390x": "3d14f9d4feb540ffed8024551931e2072595832fedb17cefc5d4ae4ade04e30d",
     "linux-musl-x64": "aaa9b8aa4f06b255961b24cbb24de67a727b4b84aadb0aea55456f30d4a831cb",
     "linux-musl-x86": "17e49d9ec147ed9eab4e503a09104fad9726531353376ca8f3a2a1f90dc6beb7",
     "linux-ppc32": "11681e91cc757d2c6e9398df45e85e6ba2faf0f75aa528eb6703462256f368ee",

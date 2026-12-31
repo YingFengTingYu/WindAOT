@@ -4,7 +4,7 @@ Linux libc is a target dimension, not a host preference. Existing `--platform li
 
 ## Verified core matrix (current checkpoint)
 
-All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all five introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All five Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all six introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All six Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
 
 | Target | Core matrix | Actual execution environment | Source runtime pack |
 | --- | ---: | --- | --- |
@@ -13,6 +13,7 @@ All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64
 | linux-musl-arm | 5/5 | Alpine 3.24 ARMv7 real Linux kernel, QEMU system | Locked source CoreLib + official musl PAL |
 | linux-musl-x86 | 5/5 | Alpine 3.24 i386 real Linux kernel, QEMU system | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-riscv64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-s390x | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 
 x64 also passed ThreadLocalValues, LoadMessages, standard named-culture ICU, and standard AUTO managed RSA/SHA. UnixSockets was environment-blocked at the stock CoreCLR oracle. SH4 below is only an isolated toolchain preflight, not a supported target.
 
@@ -182,3 +183,22 @@ dynamic musl and static linking has not been enabled as a product mode. A
 future opt-in must validate compatible provider/feature selections and preserve
 the behavior of default dynamic musl; never silently change the export from
 glibc or dynamic musl to static.
+
+
+## Phase 2: s390x (big-endian LP64)
+
+Bootlin `s390x-z13--musl--stable-2025.08-1`, GCC 14.3.0 / musl 1.2.5, verified archive SHA256 `23f536ff2bf1a9d3b93210465471996bc7c918fbb5702a277d8e1e42ffab8559`. The independent C++11 worker/atomic and standalone main-thread pthread stack probes executed successfully using QEMU. Original exact output in [thread-atomic.out](s390x/thread-atomic.out) and [stack-probe.out](s390x/stack-probe.out). The target ELF uses `/lib/ld-musl-s390x.so.1`; libgcc_s provides the historical GLIBC_2.2 weak frame-registration version label (only `__register_frame_info` and `__deregister_frame_info` in the preflight and libstdc++). This is not a glibc libc dependency. The checker admits that compiler-runtime label **only for s390x** and still rejects a real glibc x64 ELF.
+
+The source-built CoreLib, 1,859 source files against the locked .NET 11.0.1 inputs and target metadata, verified SHA256 `3d14f9d4feb540ffed8024551931e2072595832fedb17cefc5d4ae4ade04e30d`; [receipt](s390x/corelib.json). Created and verified the 184-file builtin-PAL, two-layer source pack. The CLI wrong-pack control rejects selecting the original glibc-only pack for s390x musl. Invariant, builtin PAL subset; no claim of a complete official PAL.
+
+The first real application linked but [aborted](s390x/pre-fix.err) because the vendored S390 collector branches assume the weak symbol `__data_start` denotes the executable start. Musl's CRT need not export it. For **GC_WIND_MUSL only**, select the existing ELF data-start discovery path in both collectors, retaining explicit image-root handling and leaving glibc untouched. Relinking the original frozen input immediately fixed the failure, then a fresh CLI export of each input through the same verified runtime archive passed:
+
+| Test | Guest executions | Evidence |
+| --- | ---: | --- |
+| RuntimePlatform | 2/2 | [ELF and output](s390x/RuntimePlatform.json) |
+| BclAbi | 2/2 | [64-bit ptr/CLong/NFloat, big endian](s390x/BclAbi.json) |
+| Portability | 2/2, plus 2 GC modes | [layout/GC evidence](s390x/Portability.json) |
+| LinuxFileTime64 | 2/2 | [actual large-file/time64](s390x/LinuxFileTime64.json) |
+| UnixLibrary | 2/2 | [real musl libc P/Invoke and NativeLibrary](s390x/UnixLibrary.json) |
+
+Both GC modes explicitly logged Unity collectors 7.7.0, six collections each ([STW](s390x/GC-stop-the-world.err), [incremental](s390x/GC-incremental.err)). All original assertions, ELF interpreter/needed/closure checks and exact frozen input digest checks retained. Musl input-reuse harness now accepts its own prior report schema without weakening the full inventory check. Core matrix is now **30/30 across six actual Linux musl targets** (first-stage 25 preserved, new s390x 5). 

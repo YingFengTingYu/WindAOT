@@ -61,7 +61,7 @@ cmake --build artifacts/build --target app --parallel 2
 | 32 位目标 | 指针宽度、结构体布局、原生调用约定和系统接口 |
 | 大端目标 | 静态初始化数据、窄整数取址、序列化和字节顺序 |
 | Android | 默认四种 ABI，r16b 可选七种。主线另有[实验性 riscv64](evaluation/AndroidRiscv64/README.md)，要求单独的 .NET 11 实现包与 API 35 工具链 |
-| Linux musl（实验） | `--linux-libc musl`，x64、ARM64、ARM32、x86、RISC-V64 的五项核心运行测试已全部通过；需匹配的 musl 工具链与目标 BCL |
+| Linux musl（实验） | `--linux-libc musl`，x64、ARM64、ARM32、x86、RISC-V64、s390x 的五项核心运行测试已全部通过；需匹配的 musl 工具链与目标 BCL |
 
 程序按入口分析可达方法，尽量沿用微软框架的原始 IL。动态反射、运行时构造的泛型、系统接口和平台相关 ABI 仍有覆盖限制。`--check` 通过后还需要实际构建和运行。MSVC 使用其可用的最低标准模式，严格 C++11 兼容性另用 GCC 验证。
 
