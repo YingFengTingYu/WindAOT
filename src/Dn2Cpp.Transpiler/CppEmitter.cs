@@ -10723,7 +10723,13 @@ internal sealed partial class CppEmitter
         // The evaluator only admits arrays with no GC reference slots. Keep
         // writable storage in the image, using the target's layout and alignment.
         string storage = array.Element.Kind == TypeKind.Pointer ? "uintptr_t" : CppTypes.StorageOf(array.Element);
-        string shape = CppTypes.ArrayRepOf(array.Element) == ArrRep.I4 ? "Dn2CppArrayI4" : "Dn2CppArrayN";
+        string shape = CppTypes.ArrayRepOf(array.Element) switch
+        {
+            ArrRep.Ref when array.Bits.Length == 0 => "Dn2CppArrayRef",
+            ArrRep.Ref => throw new InvalidOperationException("A static array cannot contain managed references"),
+            ArrRep.I4 => "Dn2CppArrayI4",
+            _ => "Dn2CppArrayN",
+        };
         string slot = $"staticArray{_staticArrayCount++}";
         (_staticArrayStorage ??= new()).AppendLine(
             $"    alignas({shape}) static unsigned char {slot}[sizeof({shape}) + {array.Bits.Length} * sizeof({storage})];");

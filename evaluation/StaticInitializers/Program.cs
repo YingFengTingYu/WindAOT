@@ -392,8 +392,55 @@ static class Partial
     }
 }
 
+sealed class DirectItem { }
+sealed class ReflectedItem { }
+sealed class InvokedItem { }
+
+static class Cache<T>
+{
+    public static int Count = 7;
+    public static T[] Items = new T[0];
+}
+
+static class DelayedCache<T>
+{
+    public static T[] Items = new T[0];
+    public static int Count = ++External.Effects;
+}
+
 static class Program
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static object ReadCache<T>() => Cache<T>.Items;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Type FieldItem() => typeof(ReflectedItem);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Type MethodItem() => typeof(InvokedItem);
+
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050")]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool CheckCaches(bool lazy)
+    {
+        var items = (DirectItem[])ReadCache<DirectItem>();
+        if ((GC.GetGeneration(items) == int.MaxValue) == lazy || items.Length != 0
+            || !ReferenceEquals(items, Cache<DirectItem>.Items) || Cache<DirectItem>.Count++ != 7)
+            return false;
+        var type = typeof(Cache<>).MakeGenericType(FieldItem());
+        var field = type.GetField("Items");
+        var reflected = field.GetValue(null);
+        var method = typeof(Program).GetMethod(nameof(ReadCache)).MakeGenericMethod(MethodItem());
+        var invoked = method.Invoke(null, null);
+        return GC.GetGeneration(reflected) != int.MaxValue && GC.GetGeneration(invoked) != int.MaxValue
+            && reflected.GetType().GetElementType() == FieldItem() && invoked.GetType().GetElementType() == MethodItem()
+            && ReferenceEquals(reflected, field.GetValue(null)) && ReferenceEquals(invoked, method.Invoke(null, null))
+            && (int)type.GetField("Count").GetValue(null) == 7 && Cache<DirectItem>.Count == 8
+            && GC.GetGeneration(items.Clone()) != int.MaxValue
+            && GC.GetGeneration(DelayedCache<DirectItem>.Items) != int.MaxValue
+            && DelayedCache<DirectItem>.Count == 10 && External.Effects == 10;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Read(IReading reading) => reading.Read();
 
@@ -540,6 +587,7 @@ static class Program
             }
         }
         finally { pin.Free(); }
+        if (!CheckCaches(lazy)) return 46;
         return 100;
     }
 }

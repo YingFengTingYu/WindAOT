@@ -11,7 +11,7 @@ It does not infer NativeAOT's optimization defaults or map unrelated ILC switche
   distinguishes static data, eager constructors and lazy constructors.
   [TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs)
   interprets IL with a budget and can reject an entire attempt. WindAOT reuses its bounded constant
-  evaluator for non-generic application types on the console backend. It never loads the application into
+  evaluator for supported application types on the console backend. It never loads the application into
   the compiler process. Unsupported instructions, finally regions, thread-static accesses, writes to
   another type and annotated fields leave the complete initializer on the normal lazy path.
 * Integer computation, same-type static helpers, direct finite floating-point stores and interned string
@@ -242,3 +242,22 @@ Each `__managed__Main` entry checked generation, clone, alignment, identity and 
 a collection, then returned the old first element while incrementing it. Loading two DLL copies
 and the first DLL again in one process gave 100, 100, 101, 102, 101, 103 in both GC modes.
 This exercised repeated entry and independent images. Unloading a live image was not tested.
+
+## Closed generic statics on direct call paths
+
+The NativeAOT preinitialization manager distinguishes concrete types from definitions and
+canonical sharing forms. In WindAOT a concrete metadata row can also come from reflection
+analysis. A closed generic `beforefieldinit` type with ordinary reference arguments now needs a
+static field access on a chain of direct static IL calls from the entry point to be eligible.
+Open types, template arguments, constructors already reached for runtime execution and failed
+evaluations keep their ordinary behavior. Self-references through a generic field token require
+a unique matching field on the exact instantiation. Empty reference arrays have zero GC slots.
+
+A shared body reads its initializer guard from the per-instantiation dictionary. A null guard
+indicates that this instantiation is already initialized. Other instantiations retain their own
+lazy initialization guards. The probe compares direct access, reflected fields and invoked generic
+methods, including element types, object identity, independent mutable statics and a constructor
+with a real side effect. CoreCLR, SDK NativeAOT, WindAOT x64 with the option on and off and x86 with
+it on all returned 100. The enabled runs passed with both CPU masks and both incremental GC modes.
+The original passed `TestSharedCode` and stopped at `TestSpan.StackAlloc` line 1196 (0xC0000409)
+in both x64 configurations.
