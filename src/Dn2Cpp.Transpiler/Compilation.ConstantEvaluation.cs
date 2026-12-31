@@ -10,6 +10,7 @@ internal readonly struct ConstValue
     internal readonly long Bits;
     private readonly object? _data;
     internal string? Text => _data as string;
+    internal InitialObject? Object => _data as InitialObject;
     internal InitialArray? Array => _data as InitialArray;
     internal InitialStruct? Struct => _data as InitialStruct;
 
@@ -23,7 +24,7 @@ internal readonly struct ConstValue
     internal static ConstValue I4(long bits) => new(StackKind.I4, unchecked((int)bits));
     internal static ConstValue I8(long bits) => new(StackKind.I8, bits);
     internal static ConstValue String(string? text) => new(StackKind.Ref, 0, text);
-    internal static ConstValue Vector(InitialArray array) => new(StackKind.Ref, 0, array);
+    internal static ConstValue Reference(InitialObject instance) => new(StackKind.Ref, 0, instance);
     internal static ConstValue Native(long bits) => new(StackKind.Ptr, bits);
     internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
     internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
@@ -163,7 +164,7 @@ internal sealed partial class Compilation
                 }
             }
             if (value.Kind == StackKind.I8 && type is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
-                || value.Kind == StackKind.Ref && value.Array is null && type == PrimitiveTypeCode.String
+                || value.Kind == StackKind.Ref && value.Object is null && type == PrimitiveTypeCode.String
                 || value.Kind == StackKind.Ptr && value.Struct is null
                     && type is PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr)
                 return value;
@@ -306,6 +307,9 @@ internal sealed partial class Compilation
                     case ILOpCode.Newarr when initializer is not null:
                         Push(NewArray(method, insn, Pop()));
                         break;
+                    case ILOpCode.Newobj when initializer is not null && IsObjectConstructor(module, insn):
+                        Push(ConstValue.Reference(new InitialObject()));
+                        break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
                         InitializeArray(method, insn, code[pc++], Pop());
                         break;
@@ -374,10 +378,10 @@ internal sealed partial class Compilation
                             throw new NotSupportedException($"unsupported instruction {op} at IL_{insn.Offset:X4}");
                         var right = Pop();
                         var left = Pop();
-                        // LiteralPool interns strings. Each newarr is a distinct object.
+                        // LiteralPool interns strings. Each allocation has distinct identity.
                         var result = initializer is not null && left.Kind == StackKind.Ref && right.Kind == StackKind.Ref
                             && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un
-                            ? ConstValue.I4((left.Text == right.Text && left.Array == right.Array)
+                            ? ConstValue.I4((left.Text == right.Text && left.Object == right.Object)
                                 == (op != ILOpCode.Bne_un) ? 1 : 0)
                             : Binary(op, left, right);
                         if (!ILDecoder.IsBranch(op))

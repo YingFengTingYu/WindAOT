@@ -87,3 +87,13 @@ array type identity and repeated `RuntimeHelpers.RunClassConstructor` calls. It 
 CoreCLR, SDK NativeAOT and both x64 WindAOT modes, including the masked runs. The original DLL
 completed `TestArray`, the out-of-range case and the multidimensional array check before failing
 at `TestSimpleObject` line 352 (0xC0000409) under both CPU configurations.
+
+## Plain object identity
+
+The evaluator recognizes the parameterless constructor on the runtime's `System.Object` using
+the owner and complete signature. Each allocation is distinct and aliases share a single GC object.
+The original project now passed the plain object, finalizable object, cross-type store and cycle checks
+on Windows x64. The next failed assertion was `TestReferenceTypeAllocation` at line 435 (0xC0000409)
+in both normal and masked runs. The independent probe checks allocation identity, equality computed
+inside the initializer, type identity and lazy initialization of a finalizable class. It returned
+100 in all four configurations and in both masked WindAOT runs.
