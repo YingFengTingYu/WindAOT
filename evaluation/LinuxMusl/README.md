@@ -4,13 +4,14 @@ Linux libc is a target dimension, not a host preference. Existing `--platform li
 
 ## Verified core matrix (current checkpoint)
 
-All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all ten introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All ten Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all eleven introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All eleven Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
 
 | Target | Core matrix | Actual execution environment | Source runtime pack |
 | --- | ---: | --- | --- |
 | linux-musl-x64 | 5/5 | Alpine 3.21.3 native loader and QEMU | Locked source CoreLib + official musl PAL |
 | linux-musl-arm64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib + official musl PAL |
 | linux-musl-armv5 | 5/5 | ARMv7-compatible Linux kernel, QEMU system, exact ARMv5 soft-float musl | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-armv6 | 5/5 | ARMv7-compatible Linux kernel, QEMU system, exact ARMv6 soft-float executable | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-arm | 5/5 | Alpine 3.24 ARMv7 real Linux kernel, QEMU system | Locked source CoreLib + official musl PAL |
 | linux-musl-x86 | 5/5 | Alpine 3.24 i386 real Linux kernel, QEMU system | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-riscv64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
@@ -236,3 +237,10 @@ Bootlin `armv5-eabi--musl--stable-2025.08-1`, GCC 14.3.0 / musl 1.2.5, verified 
 The independent [main-thread stack probe](armv5/stack.c) timed out under user-mode QEMU also without WindAOT, but passed in an actual Linux 6.18.71 ARMv7-compatible guest ([output](armv5/stack-probe.out)). The guest shell is stock Alpine hard-float BusyBox with its own separate libc SONAME; the tested executables load only the exact soft-float ARMv5 interpreter and library closure from the verified toolchain, not the shell's hard-float libc. ELF32 EABI5, Tag_CPU_arch v5TE/v5TEJ, soft-float flags and full dependency closure checked. Source-built and audited CoreLib SHA256 `a5efe49570f9843cec7e2001060e83b4c91f335d9d66e5414cf305f2f94388fe` ([receipt](armv5/corelib.json)); 184-file builtin-PAL pack verified.
 
 Five freshly exported unchanged managed applications passed twice each in the full guest: [RuntimePlatform](armv5/RuntimePlatform.json), [BclAbi](armv5/BclAbi.json), [Portability](armv5/Portability.json) ([STW](armv5/GC-stop-the-world.err) and [incremental](armv5/GC-incremental.err), six actual Unity GC collections each), [LinuxFileTime64](armv5/LinuxFileTime64.json), [UnixLibrary](armv5/UnixLibrary.json). [Serial record](armv5/serial.log). Native ARM926 atomic control plus actual managed ELF execution on a compatible ARMv7 full kernel proves this soft-float target on that guest, not on physical ARMv5 hardware or ancient kernels. **50/50** basic test configurations across ten actual musl targets.
+
+
+## Phase 2: ARMv6 (little-endian EABI5 soft-float)
+
+Same checksum-verified Bootlin soft-float toolchain as ARMv5 with `CFLAGS=CXXFLAGS="-march=armv6 -mfloat-abi=soft"`; ARMv5-compatible musl/libstdc++ dependencies are valid on ARMv6. Independent [word atomic probe](armv6/atomic.out) used the original [probe source](armv5/atomic.cpp), real QEMU ARM1176, two-worker 20,000 increments and pointer exchange. GCC reports always-lock-free pointer/int atomics at ARMv6, so no ARMv5 helper exception is applied. ELF32 EABI5, CPU attribute v6, soft-float ABI, `/lib/ld-musl-arm.so.1`. Locked source CoreLib SHA256 `bf8d1b2fa23a37ff2db6e14255def8652e2b8a71d73605e90543a59ee340c56a` ([receipt](armv6/corelib.json)); verified 184-file builtin-PAL pack.
+
+All five unchanged managed test applications passed twice each in the actual Linux 6.18.71 ARMv7-compatible guest: [RuntimePlatform](armv6/RuntimePlatform.json), [BclAbi](armv6/BclAbi.json), [Portability](armv6/Portability.json) ([STW](armv6/GC-stop-the-world.err), [incremental](armv6/GC-incremental.err), six actual Unity GC collections each), [LinuxFileTime64](armv6/LinuxFileTime64.json), [UnixLibrary](armv6/UnixLibrary.json). RuntimePlatform correctly identifies the process as Armv6 and the separate ARMv7 Linux kernel as Arm. The system-mode harness records the distinct, predetermined kernel oracle, verifies the kernel's uname, and retains the original link-only digest. No managed assertion or input was changed. [Serial record](armv6/serial.log). No claim of actual physical ARMv6 hardware validation. **55/55** basic test configurations across eleven actual musl targets.

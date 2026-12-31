@@ -9,6 +9,7 @@ The guest captures the unchanged executable's status, stdout and stderr.
 import argparse
 import base64
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -121,7 +122,7 @@ def init_script(cases, repeat, stack_probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target", choices=("arm32", "armv5", "x86"), required=True)
+    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86"), required=True)
     ap.add_argument("--sysroot", type=Path, required=True, help="Verified Alpine guest root")
     ap.add_argument("--kernel", type=Path, required=True)
     ap.add_argument("--qemu", type=Path, required=True)
@@ -147,6 +148,17 @@ def main():
     entries = {}
     for directory in args.case_dir:
         image, expected, info = case_info(args, directory)
+        # The fixed ARM full-system machine boots an ARMv7 Linux kernel on a
+        # Cortex-A15 even for older soft-float process ISAs. The declared
+        # process oracle remains the ELF/BCL target; OSArchitecture is the
+        # guest kernel, not necessarily the application's CPU contract.
+        if args.target in ("arm32", "armv5", "armv6"):
+            info["guestKernelArchitecture"] = "armv7l"
+        if args.target == "armv6" and directory.name == "RuntimePlatform":
+            require(expected.count(b"\nos=Armv6\n") == 1, "Unexpected linked process oracle")
+            info["linkExpected"] = info["expected"]
+            expected = expected.replace(b"\nos=Armv6\n", b"\nos=Arm\n")
+            info["expected"] = hashlib.sha256(expected).hexdigest()
         entries["probes/" + directory.name] = image.read_bytes()
         cases.append((directory.name, expected, info))
     if args.stack_probe:
@@ -158,7 +170,7 @@ def main():
                "-m", "512M", "-smp", "2", "-display", "none", "-serial", "stdio",
                "-monitor", "none", "-nic", "none", "-no-reboot",
                "-kernel", args.kernel, "-initrd", initrd]
-    if args.target in ("arm32", "armv5"):
+    if args.target in ("arm32", "armv5", "armv6"):
         command += ["-M", "virt", "-cpu", "cortex-a15", "-append", "console=ttyAMA0 rdinit=/init panic=1 loglevel=4"]
     else:
         command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
@@ -170,6 +182,8 @@ def main():
     serial = (args.out / "serial.log").read_bytes().replace(b"\r\n", b"\n")
     require(result.returncode == 0 and b"WINDAOT-GUEST-START" in serial and b"WINDAOT-GUEST-END" in serial,
             f"Guest did not complete, inspect {args.out / 'serial.log'}")
+    if args.target in ("arm32", "armv5", "armv6"):
+        require(b"WINDAOT-GUEST-START\narmv7l\n" in serial, "Unexpected ARM guest kernel architecture")
     captures = {}
     for tag, rc, out, err in re.findall(rb"(?m)^WIND ([A-Za-z0-9-]+) (\d+)\nOUT=([A-Za-z0-9+/=]*)\nERR=([A-Za-z0-9+/=]*)$", serial):
         name = tag.decode()

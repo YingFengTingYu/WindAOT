@@ -1,0 +1,8 @@
+process=Armv6
+os=Arm
+process64=False
+system64=False
+ridData=linux-musl-armv6
+rid=linux-musl-armv6
+width=4
+target=linux
