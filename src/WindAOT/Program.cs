@@ -80,8 +80,11 @@ internal static class Program
             foreach (string file in apple.NativeFiles.Where(p => p.EndsWith(".a", StringComparison.Ordinal)))
                 AppleStaticArchive.Validate(file, options.Profile);
             if (options.AppleSdk is { } sdk)
+            {
                 foreach (string file in sdk.Archives.Keys)
                     AppleStaticArchive.Validate(file, options.Profile);
+                sdk.ValidateFrameworks(options.Profile, apple);
+            }
         }
         if (options.CustomNativeMain != null && inputs.Main.Gui)
             throw new ArgumentException("--custom-native-main requires a console entry assembly.");

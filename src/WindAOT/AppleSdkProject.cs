@@ -56,7 +56,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 "-p:CreateAppBundleDependsOn=WindAOTAppleCapture",
                 "-getResultOutputFile:" + report,
                 "-getProperty:TargetFramework,TargetFrameworkVersion,TargetPlatformIdentifier,RuntimeIdentifier,OutputType," +
-                    "_XamarinRuntime,_XamarinNativeLibraryDirectory,_XamarinIncludeDirectory,_MinimumOSVersion,_SdkVersion," +
+                    "_XamarinRuntime,_XamarinNativeLibraryDirectory,_XamarinIncludeDirectory,_MinimumOSVersion,_SdkVersion,_SdkRoot," +
                     "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath,_WindHasSigningSettings,_WindEntitlements",
                 "-getItem:IlcReference,IlcCompileInput,RuntimeHostConfigurationOption,DirectPInvoke,_CompileNativeExecutableFile," +
                     "_NativeExecutableFrameworks,_XamarinMainLibraries,_NativeReferences,_MainLinkWith,_BindingLibraryLinkWith," +
@@ -120,7 +120,7 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         return current;
     }
 
-    private static void Execute(ProcessStartInfo start, string error)
+    internal static void Execute(ProcessStartInfo start, string error)
     {
         try
         {
@@ -133,6 +133,19 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         {
             throw new InvalidOperationException($"{error} {e.Message}", e);
         }
+    }
+
+    internal static System.Xml.Linq.XElement ReadPlist(string source, string output)
+    {
+        Execute(new ProcessStartInfo("/usr/bin/plutil")
+        {
+            UseShellExecute = false,
+            ArgumentList = { "-convert", "xml1", "-o", output, source }
+        }, $"Cannot read Apple property list {source}.");
+        var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
+        using var reader = System.Xml.XmlReader.Create(output, settings);
+        return System.Xml.Linq.XDocument.Load(reader).Root?.Element("dict")
+            ?? throw new InvalidDataException($"Expected a property list dictionary in {source}.");
     }
 
     private static AppleSdkInput Read(JsonElement report, string scratch, string project, TargetProfile profile, string rid)
@@ -181,18 +194,6 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         if (properties.GetValueOrDefault("ObjCRuntime.Runtime.IsManagedStaticRegistrar") != "true")
             throw new InvalidDataException("The .NET Apple SDK did not select the managed static registrar.");
 
-        System.Xml.Linq.XElement ReadPlist(string source, string output)
-        {
-            Execute(new ProcessStartInfo("/usr/bin/plutil")
-            {
-                UseShellExecute = false,
-                ArgumentList = { "-convert", "xml1", "-o", output, source }
-            }, $"Cannot read Apple property list {source}.");
-            var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Ignore, XmlResolver = null };
-            using var reader = System.Xml.XmlReader.Create(output, settings);
-            return System.Xml.Linq.XDocument.Load(reader).Root?.Element("dict")
-                ?? throw new InvalidDataException($"Expected a property list dictionary in {source}.");
-        }
         string manifest = Path.Combine(scratch, "Info.plist");
         var dict = ReadPlist(PathOf("_AppBundleManifestPath"), manifest);
         string? identifier = dict.Elements("key").FirstOrDefault(k => k.Value == "CFBundleIdentifier")
@@ -212,8 +213,13 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         var frameworks = new HashSet<string>(StringComparer.Ordinal);
         var weak = new HashSet<string>(StringComparer.Ordinal);
         var flags = new HashSet<string>(StringComparer.Ordinal);
+        var published = Items("_FrameworkToPublish").Select(Library).ToHashSet(StringComparer.Ordinal);
+        var provided = published.Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
         void AddFramework(string name, bool isWeak)
         {
+            // macios can derive a bare -framework from a binding or
+            // [DllImport("@rpath/F.framework/F")]. Use the selected binary.
+            if (provided.Contains(name)) return;
             if (name.Length == 0 || name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_'))
                 throw new InvalidDataException($"Expected an Apple system framework name, got '{name}'.");
             (isWeak ? weak : frameworks).Add(name);
@@ -265,11 +271,33 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             foreach (var name in Words(row, "WeakFrameworks")) AddFramework(name, true);
             AddFlags(Words(row, "LinkerFlags"));
         }
-        // FrameworkToPublish may also list static framework binaries. Never
-        // embed a framework or copy executable code as an unsigned resource.
-        foreach (var row in Items("_FrameworkToPublish"))
-            if (!archives.ContainsKey(Library(row)))
-                throw new NotSupportedException($"Cannot embed Apple framework '{Identity(row)}'.");
+        var embedded = new List<AppleSdkFramework>();
+        var libraries = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var (file, force) in archives)
+        {
+            var layout = AppleSdkFramework.Layout.Resolve(file, profile);
+            if (layout != null && Directory.Exists(Path.Combine(PathOf("_SdkRoot"), "System", "Library", "Frameworks", layout.Name + ".framework")))
+                throw new InvalidDataException($"Native reference shadows an SDK framework: {layout.Name}.");
+            var data = File.ReadAllBytes(layout?.Executable ?? file);
+            var slice = AppleStaticArchive.SelectSlice(data, file, profile);
+            if (slice.StartsWith("!<arch>\n"u8))
+            {
+                string path = file;
+                if (slice.Length != data.Length)
+                {
+                    path = Path.Combine(scratch, $"slice-{libraries.Count}.a");
+                    File.WriteAllBytes(path, slice);
+                }
+                libraries.Add(path, force);
+            }
+            else if (layout != null && published.Contains(file))
+                embedded.Add(AppleSdkFramework.Capture(layout, slice, scratch, profile));
+            else throw new NotSupportedException($"Expected a static archive or a framework selected for embedding: {file}.");
+        }
+        foreach (string file in published)
+            if (!archives.ContainsKey(file))
+                throw new NotSupportedException($"Cannot embed an unlinked Apple framework: {file}.");
+        AppleSdkFramework.Prepare(embedded, profile);
         weak.ExceptWith(frameworks);
         var sources = Items("_CompileNativeExecutableFile").Select(FullPath).ToArray();
         if (sources.Length == 0 || sources.Any(file => Path.GetExtension(file) is not (".mm" or ".m")))
@@ -285,31 +313,9 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             Frameworks = frameworks.ToArray(), WeakFrameworks = weak.Order(StringComparer.Ordinal).ToArray(),
             NativeSources = sources, Include = PathOf("_XamarinIncludeDirectory"),
             NativeDirectory = PathOf("_XamarinNativeLibraryDirectory"),
-            Archives = StaticArchives(archives, scratch, profile), LinkerFlags = flags.ToArray(),
+            Archives = libraries, Embedded = embedded.ToArray(), LinkerFlags = flags.ToArray(),
             Resources = profile.System == TargetSystem.MacOS ? Path.Combine(bundle, "Contents", "Resources") : bundle
         };
-    }
-
-    // File names alone cannot tell a static framework from a dylib. Check the
-    // archive magic of the requested CPU, including universal framework files.
-    private static Dictionary<string, bool> StaticArchives(Dictionary<string, bool> files, string scratch, TargetProfile profile)
-    {
-        var result = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var (file, force) in files)
-        {
-            var data = File.ReadAllBytes(file);
-            var slice = AppleStaticArchive.SelectSlice(data, file, profile);
-            if (!slice.StartsWith("!<arch>\n"u8))
-                throw new NotSupportedException($"Only static Apple SDK archives and static frameworks can be linked: {file}.");
-            string path = file;
-            if (slice.Length != data.Length)
-            {
-                path = Path.Combine(scratch, $"slice-{result.Count}.a");
-                File.WriteAllBytes(path, slice);
-            }
-            result.Add(path, force);
-        }
-        return result;
     }
 }
 
@@ -333,7 +339,22 @@ internal sealed class AppleSdkInput
     internal required string Include { get; init; }
     internal required string NativeDirectory { get; init; }
     internal required Dictionary<string, bool> Archives { get; init; }
+    internal required AppleSdkFramework[] Embedded { get; init; }
     internal required string Resources { get; init; }
+
+    internal void ValidateFrameworks(TargetProfile profile, AppleExport app)
+    {
+        var identifiers = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { app.Identifier ?? BundleIdentifier };
+        foreach (var framework in Embedded)
+        {
+            if (!identifiers.Add(framework.Identifier))
+                throw new InvalidDataException($"Duplicate Apple bundle identifier: {framework.Identifier}.");
+            if (framework.Minimum > AppleTarget.VersionNumber(profile.MinOS!, "--min-os"))
+                throw new InvalidDataException($"{framework.Name}.framework requires --min-os {framework.Minimum} or later.");
+            if (app.Frameworks.Concat(WeakFrameworks).Contains(framework.Name, StringComparer.OrdinalIgnoreCase))
+                throw new InvalidDataException($"Embedded framework shadows a system framework: {framework.Name}.");
+        }
+    }
 
     internal void Write(string projectDirectory)
     {
@@ -357,6 +378,11 @@ internal sealed class AppleSdkInput
         string headers = Directory.CreateDirectory(Path.Combine(native, "xamarin")).FullName;
         foreach (string file in Directory.EnumerateFiles(Path.Combine(Include, "xamarin"), "*.h"))
             File.Copy(file, Path.Combine(headers, Path.GetFileName(file)));
+        if (Embedded.Length != 0)
+        {
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "templates", "AppleSdkEmbed.cmake"), Path.Combine(sdk, "AppleSdkEmbed.cmake"));
+            File.WriteAllLines(Path.Combine(sdk, "embedded.txt"), Embedded.Select(f => f.Write(sdk)));
+        }
         int index = 0;
         foreach (var (file, force) in Archives)
         {

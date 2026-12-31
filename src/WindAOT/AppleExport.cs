@@ -117,7 +117,7 @@ internal sealed partial class AppleExport
             throw new ArgumentException($"Invalid Xcode build setting for {flag}.");
     }
 
-    private static void ValidateIdentifier(string value)
+    internal static void ValidateIdentifier(string value)
     {
         if (value.Length > 255 || value.Split('.').Any(s => s.Length == 0 ||
             !s.All(c => char.IsAsciiLetterOrDigit(c) || c == '-')))

@@ -75,13 +75,28 @@ internal static class AppleStaticArchive
                 continue;
             }
             first = false;
-            uint version = InspectObject(member, profile.Cpu, target.MachPlatform, symbols, imports);
+            uint version = InspectImage(member, profile.Cpu, target.MachPlatform, 1, symbols, imports, null);
             if (version == 0) throw Invalid();
             minimum = Math.Max(version, minimum);
         }
         if (minimum == 0) throw Invalid();
-        return new Version((int)(minimum >> 16), (int)(minimum >> 8 & 255), (int)(minimum & 255));
+        return Deployment(minimum);
     }
+
+    internal delegate void LoadCommand(uint kind, ReadOnlySpan<byte> command);
+
+    // The same Mach-O platform and deployment checks apply to every member
+    // of an archive (MH_OBJECT) and the image in a dynamic framework (MH_DYLIB).
+    internal static Version InspectDylib(ReadOnlySpan<byte> data, string file, TargetProfile profile, LoadCommand inspect)
+    {
+        uint version = InspectImage(data, profile.Cpu, profile.Apple!.MachPlatform, 6, null, null, inspect);
+        if (version == 0)
+            throw new InvalidDataException($"Expected an MH_DYLIB image for {profile.ImplementationIdentifier}: {file}.");
+        return Deployment(version);
+    }
+
+    private static Version Deployment(uint value) =>
+        new((int)(value >> 16), (int)(value >> 8 & 255), (int)(value & 255));
 
     private static (int Type, int Subtype) Cpu(TargetCpu cpu) => cpu switch
     {
@@ -94,14 +109,14 @@ internal static class AppleStaticArchive
     private static uint U32(ReadOnlySpan<byte> bytes, int offset) =>
         BinaryPrimitives.ReadUInt32LittleEndian(bytes[offset..]);
 
-    private static uint InspectObject(ReadOnlySpan<byte> member, TargetCpu cpu, int platform,
-        HashSet<string>? symbols, HashSet<string>? imports)
+    private static uint InspectImage(ReadOnlySpan<byte> member, TargetCpu cpu, int platform, uint fileType,
+        HashSet<string>? symbols, HashSet<string>? imports, LoadCommand? inspect)
     {
         var (type, subtype) = Cpu(cpu);
         bool wide = (type & 0x01000000) != 0;
         int header = wide ? 32 : 28;
         if (member.Length < header || U32(member, 0) != (wide ? 0xfeedfacf : 0xfeedface) ||
-            U32(member, 4) != type || U32(member, 8) != subtype || U32(member, 12) != 1 ||
+            U32(member, 4) != type || U32(member, 8) != subtype || U32(member, 12) != fileType ||
             U32(member, 20) > member.Length - header) return 0;
         var commands = member.Slice(header, (int)U32(member, 20));
         uint minimum = 0;
@@ -112,6 +127,7 @@ internal static class AppleStaticArchive
             if (length < 8 || length > commands.Length || length % (wide ? 8 : 4) != 0) return 0;
             var command = commands[..(int)length];
             commands = commands[(int)length..];
+            inspect?.Invoke(U32(command, 0), command);
             switch (U32(command, 0))
             {
                 case 0x32: // LC_BUILD_VERSION
