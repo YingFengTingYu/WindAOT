@@ -1513,8 +1513,8 @@ internal sealed partial class MethodCompiler : IEvalStack
     /// what <c>Dn2CppTypeInfo.name</c> carries; decode-free, so this mints no
     /// closed generic), the method name the simple name (<c>.ctor</c>/<c>.cctor</c>
     /// as-is — <c>Ns.Type..ctor()</c>; a generic-method instantiation keeps its
-    /// simple name, no NameSuffix mangling), and <c>()</c> is baked with no
-    /// parameter list — the same declared degrade as the throw-time trace render.
+    /// simple name, no NameSuffix mangling). The trimmed member policies
+    /// include parameter names when the application kept the method row.
     /// <para>A canonical shared body serves every instantiation in its group and
     /// cannot name its placeholder class in a user-facing line: it names the
     /// Ordinal-least <see cref="ClassInfo.SharedUsers"/> reflection name instead —
@@ -1551,7 +1551,9 @@ internal sealed partial class MethodCompiler : IEvalStack
         {
             typeName = Compilation.ReflectionTypeName(cls);
         }
-        return CppEmitter.CppUtf8Literal(typeName + "." + _method.Name + "()" + mark);
+        string parameters = _method.Signature.ParameterTypes.Length != 0 && _c.KeepsTraceParameters(_method)
+            ? CppEmitter.TraceParameters(_method) : "";
+        return CppEmitter.CppUtf8Literal(typeName + "." + _method.Name + "(" + parameters + ")" + mark);
     }
 
     private StackTraceLocation[]? _tracePoints;

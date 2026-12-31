@@ -2,6 +2,16 @@ namespace Dn2Cpp;
 
 internal sealed partial class CppEmitter
 {
+    internal static string TraceParameters(MethodInfo method)
+    {
+        var parameters = ClrSignatureParameters(method.DeclaringClass, method);
+        var names = Compilation.InlineCppParameterNames(method);
+        for (int i = 0; i < parameters.Length && i < names.Length; ++i)
+            if (!string.IsNullOrEmpty(names[i]))
+                parameters[i] += " " + names[i];
+        return string.Join(", ", parameters);
+    }
+
     // NativeAOT diagnostic identities describe a definition, never the representative
     // generic instantiation, an ICF winner or a reflection row kept for invocation.
     internal static string DiagnosticMethodLiteral(MethodInfo method)
