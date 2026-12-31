@@ -1,0 +1,170 @@
+{
+  "implementationBaseline": "9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "adapter": {
+    "commit": "db45faca2267ec2887146e8939d1aedef2d64cf9",
+    "sha256": "28c026e5557553158278e6813f9ace572b190e139452639ebd0c97f31252cab9"
+  },
+  "compiler": {
+    "windaot.dll": {
+      "sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196"
+    },
+    "WindAOT.IL.dll": {
+      "sha256": "b55286b9421a3cda34bce4f7af30d01bb456fc8254d7838dbb202108eee2b54a"
+    },
+    "Dn2Cpp.Transpiler.dll": {
+      "sha256": "4e765863135bcb11ca8eea45b1e02f390690374aeb5aff3a11ab53e4af4e0b6c"
+    },
+    "ILDiet.Core.dll": {
+      "sha256": "945c40f08babe678948febfb3aed80af5c352d8defad1298af2958a96e443b2f"
+    }
+  },
+  "sdk": "11.0.101",
+  "coreclr": "11.0.1",
+  "host": "Linux x86_64 Debian 13 glibc 2.41",
+  "target": "riscv64",
+  "executionMode": "qemu-user",
+  "compilerToolchain": {
+    "cc": {
+      "name": "riscv64-buildroot-linux-gnu-gcc",
+      "sha256": "8383cf88707dd12f5d81c0cdfa3d794c4d0f2ed191469475d999ee32f29e8a58",
+      "version": "riscv64-buildroot-linux-gnu-gcc.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "triplet": "riscv64-buildroot-linux-gnu",
+      "realBinarySha256": "c47637bc795aefe335898d15d50b63aa6aa44de5e83c68373f2025f61bded3fb"
+    },
+    "cxx": {
+      "name": "riscv64-buildroot-linux-gnu-g++",
+      "sha256": "8383cf88707dd12f5d81c0cdfa3d794c4d0f2ed191469475d999ee32f29e8a58",
+      "version": "riscv64-buildroot-linux-gnu-g++.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "realBinarySha256": "b62c6cf74e50baf9e88607b36c8e1715507f914d253d0dfdf35e6f405043f01e"
+    },
+    "libc": {
+      "name": "libc.so.6",
+      "sha256": "9b0d696bc67915a891dd46dac80bafec69223581b5d4ccd364dad15e4db8ecae"
+    },
+    "loader": {
+      "name": "ld-linux-riscv64-lp64d.so.1",
+      "sha256": "e99b4e236dc636f2544a022a4225bbbbfe865f5dc73d54d72e7153406c28e847"
+    },
+    "sysrootFingerprintMethod": "actual libc and ELF-declared interpreter when resolvable",
+    "publisherArchiveSha256": "3caf08a0fa2447698a4fb51d61c0af9fcfda0c6245509bb00499309ee09cf422"
+  },
+  "emulator": {
+    "name": "qemu-riscv64",
+    "cpu": "rv64",
+    "sha256": "f2bb9b35eb97fc6b67c43a65d944ea9dcd7b1908df95faf28cea68511e762dc5",
+    "version": "qemu-riscv64 version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+  },
+  "runtimePack": {
+    "rid": "linux-riscv64",
+    "version": "11.0.1-windaot.coreclr.linux-riscv64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "C916D0E4CD7CE29BFF83715D5045AD27649FB7D6D1C33F1F6FD56AB6E11FA689",
+    "contract": "windaot-v1",
+    "managedSha256": "fbc959d9dbd25ae0d5de60ada8e3ad51609895af7332a8796cdf4b369e749e91",
+    "coreLibSha256": "C8905E03902A8E678F66E4EA3489275FA62A9C1232D1C6260B3283158ADF7340",
+    "palMode": "builtin"
+  },
+  "profile": {
+    "abi": "lp64d",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 9,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-riscv64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "riscv64",
+    "baseline": "glibc",
+    "minOS": "2.39",
+    "experimental": true
+  },
+  "inputDlls": {
+    "BclAbi": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "RuntimePlatform": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+    "Portability": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+    "LinuxFileTime64": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4"
+  },
+  "passCount": 1,
+  "totalProbes": 4,
+  "complete": false,
+  "probes": [
+    {
+      "name": "BclAbi",
+      "input": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+      "inputFiles": {
+        "BclAbi.deps.json": "4c5837f97573ccbc9ec9f41e59b7ac877e04b1cae643452136dc42f9bdd46c42",
+        "BclAbi.dll": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+        "BclAbi.runtimeconfig.json": "20e76d2e2065b43853a5f71d57a873d338c0fa4cce1949b62d854208b5f29ff9"
+      },
+      "image": "4b2d1b59a35fcc708ab0f10482e6464c5d50ca5c8f6f825376aa57d0edf0c35c",
+      "elf": {
+        "bits": 64,
+        "byteOrder": "little",
+        "machine": 243,
+        "flags": 4,
+        "stack": "RW",
+        "needed": [
+          "libatomic.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-riscv64-lp64d.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "expected": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "stdout": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "manifest": "54cb1f9aeee16ab0586920a9f769cd01d2f42a422678e0ec176c1b235578487b",
+      "runtimePack": {
+        "rid": "linux-riscv64",
+        "version": "11.0.1-windaot.coreclr.linux-riscv64",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "C916D0E4CD7CE29BFF83715D5045AD27649FB7D6D1C33F1F6FD56AB6E11FA689",
+        "contract": "windaot-v1",
+        "managedSha256": "fbc959d9dbd25ae0d5de60ada8e3ad51609895af7332a8796cdf4b369e749e91",
+        "coreLibSha256": "C8905E03902A8E678F66E4EA3489275FA62A9C1232D1C6260B3283158ADF7340",
+        "palMode": "builtin"
+      },
+      "nativeBytes": 3075336,
+      "directGlibc": "2.38",
+      "gcModes": null,
+      "reachableMethods": 2501,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass",
+      "validatedOutput": [
+        "abi ptr=8 long=8 nfloat=8 little=True",
+        "PASS BCL ABI"
+      ]
+    }
+  ],
+  "originalFailureReceiptCommit": "5334c1d49b20c4cb7f0c664d293a116ad66fba5c",
+  "originalImplementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "buildProvenance": {
+    "sourceRevision": "9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+    "freshManagedBuild": true,
+    "restoreMetadata": "Rebased existing local-cache NuGet metadata from byte-identical project definitions; no original compiler binary reused",
+    "compilerBuildLogSha256": "d96766803a02652bce4b8c34b96dfaa5dd007359a6b15fdc2bf2ce6e9c220694"
+  },
+  "atomicLinkCapability": {
+    "BclAbi": {
+      "linkedLibatomic": true,
+      "directCheck": false,
+      "withLibraryCheck": true,
+      "reusedRuntime": false
+    }
+  }
+}
