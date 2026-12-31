@@ -1092,7 +1092,7 @@ struct Dn2CppExcTrace
     int32_t kind;     // 0 = entries, 1 = shadow names, 2 = GC-scanned serialized trace wrapper
     int32_t dropped;  // kind 1: innermost frames lost to shadow-stack capacity at capture
     int32_t count;
-    void* entries[1]; // count entries innermost first. Kind 1 appends count static diagnostic pointers.
+    void* entries[1]; // count entries innermost first. Kind 1 appends count static trace sites.
 };
 
 // A message-carrying managed exception object: the object header plus message,
@@ -5140,10 +5140,18 @@ struct Dn2CppTraceMethod
     const char* assembly;
     bool hidden;
 };
+// An immutable site can be copied into an exception trace with a single
+// pointer. No stack locals or managed strings outlive the original frame.
+struct Dn2CppTraceSite
+{
+    const Dn2CppTraceMethod* diagnostic;
+    const char* file;
+    int32_t line;
+};
 struct Dn2CppShadowEntry
 {
     const char* text;
-    const Dn2CppTraceMethod* diagnostic;
+    const Dn2CppTraceSite* site;
 };
 struct Dn2CppShadowStack
 {
@@ -5174,15 +5182,20 @@ bool dn2cpp_shadow_stack_is_enabled();
 struct Dn2CppShadowFrame
 {
     Dn2CppShadowStack* s;
-    explicit Dn2CppShadowFrame(const char* name, const Dn2CppTraceMethod* diagnostic = nullptr)
+    explicit Dn2CppShadowFrame(const char* name, const Dn2CppTraceSite* site = nullptr)
     {
         Dn2CppShadowStack* st = dn2cpp_shadow_tls;
         if (st == nullptr)
             st = dn2cpp_shadow_stack_acquire();
         if (st->depth < st->cap)
-            st->frames[st->depth] = { name, diagnostic };
+            st->frames[st->depth] = { name, site };
         st->depth++;
         s = st;
+    }
+    void location(const Dn2CppTraceSite* site)
+    {
+        if (s->depth <= s->cap)
+            s->frames[s->depth - 1].site = site;
     }
     ~Dn2CppShadowFrame() { s->depth--; }
 };
@@ -5374,7 +5387,7 @@ struct Dn2CppStackFrame : Dn2CppObject
 {
     const Dn2CppTraceMethod* diagnostic;
     bool hidden;
-    Dn2CppString* fileName;   // null unless a (fileName, line[, column]) ctor supplied one
+    Dn2CppString* fileName;   // null unless requested and mapped or supplied by the caller
     int32_t lineNumber;       // 0 when unknown
     int32_t columnNumber;     // 0 when unknown
     Dn2CppString* methodDesc; // rendered "Ns.Type.Method()[ [shared generic]]" text for a
@@ -5410,7 +5423,7 @@ extern const Dn2CppTypeInfo dn2cpp_diagnostic_method_type;
 void dn2cpp_set_delegate_diagnostics(const Dn2CppDelegateDiagnostic* rows, int32_t count);
 Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_frame(Dn2CppStackFrame* frame);
 Dn2CppDiagnosticMethodInfo* dn2cpp_diagnostic_from_delegate(Dn2CppDelegate* d);
-Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames);
+Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames, bool needFileInfo = false);
 // new StackTrace() / (bool) / (int) / (int, bool) — the current-stack capture. With no
 // live shadow frames (flag-off, or a thread that has run no guarded body): the
 // degraded zero-frame object. Otherwise the live shadow stack's names, innermost first;
@@ -5419,7 +5432,8 @@ Dn2CppStackFrame* dn2cpp_stackframe_capture(int32_t skipFrames);
 // trace (real .NET throws ArgumentOutOfRangeException on negative — declared
 // divergence, this family never throws). `frameArrTi` is the emitted per-element
 // handle for StackFrame[] (ti_arr_…), which GetFrames() hands back.
-Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames);
+Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_t skipFrames,
+                                       bool needFileInfo = false);
 // new StackTrace(Exception[, skipFrames]) — materializes the trace stamped into the
 // exception at throw, UNCONDITIONALLY of --shadow-stack: the stamp exists flag-off too
 // (kind 0) and ex.StackTrace already renders it there, so answering "unavailable"
@@ -5429,7 +5443,7 @@ Dn2CppStackTrace* dn2cpp_stacktrace_new(const Dn2CppTypeInfo* frameArrTi, int32_
 // for a kind-0 trace it counts RESOLVED frames (an entry the fn table cannot resolve is
 // dropped exactly as the render drops it, so skip counts only observable frames).
 Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrTi,
-                                                 Dn2CppObject* ex, int32_t skipFrames);
+                                                 Dn2CppObject* ex, int32_t skipFrames, bool needFileInfo = false);
 // new StackTrace(StackFrame) — a trace over the ONE frame the caller supplied (kept
 // verbatim, null included: real .NET stores it and reports FrameCount 1).
 Dn2CppStackTrace* dn2cpp_stacktrace_of_frame(const Dn2CppTypeInfo* frameArrTi, Dn2CppObject* frame);

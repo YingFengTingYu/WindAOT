@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <StackTraceLineNumberSupport>true</StackTraceLineNumberSupport>
+    <!-- Keep separate sequence points for adjacent captures across JIT and AOT. -->
+    <Optimize>false</Optimize>
+  </PropertyGroup>
+</Project>

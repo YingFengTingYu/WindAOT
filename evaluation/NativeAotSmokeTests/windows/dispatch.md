@@ -133,3 +133,34 @@ handle and fails that AOT-specific check. The original Interfaces group
 passed. Generics passed `Test99198Regression`, `TestInterfaceGenericCornerCase`
 and `Test115442Regression`, then failed to bind a parameter array in
 `TestInvokeMemberCornerCaseInGenerics`.
+
+## Stack source locations
+
+The Windows runner maps the original project's
+`StackTraceLineNumberSupport=true` to `--stack-trace-line-numbers`.
+This opt-in embeds source paths and line numbers in C++ and the native
+image. Use a managed build with path mapping if local file names are
+sensitive. WindAOT matches the original app and reference PEs to adjacent
+or embedded portable PDBs and maps MethodDef tokens across ILDiet.
+Removed methods, replacement stubs and incompatible IL offsets are skipped.
+The feature does not read framework PDBs or Windows native PDBs.
+
+[PortablePdbSymbolReader](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/Ecma/SymbolReader/PortablePdbSymbolReader.cs)
+uses visible sequence points. [StackTraceMetadata](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.StackTraceMetadata/src/Internal/StackTraceMetadata/StackTraceMetadata.cs)
+resolves file and line only on request. WindAOT saves an immutable
+location pointer with the method identity on the shadow stack and in
+the captured exception trace. Native offsets and columns remain unavailable.
+
+[TraceLocations](../../TraceLocations/Program.cs) returned 100 on
+CoreCLR, SDK NativeAOT and WindAOT. The focused project disables C#
+optimization because the two Microsoft controls associated adjacent
+captures with different neighboring lines when optimized. The original
+UnitTests Release IL stayed unchanged. WindAOT also returned 100 with
+an embedded PDB, with a mismatched PDB and with line numbers off. The
+last two runs used the test's no-symbols mode. The generated C++ in both
+omitted the mapped source names. TraceVisibility still returned 100
+with line numbers on.
+
+In UnitTests both the hidden-frame and direct file/line checks passed.
+The invocation through an opaque helper then reported a retained
+MethodInfo without a body at `StackTraces.cs` line 124.
