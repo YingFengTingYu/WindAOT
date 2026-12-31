@@ -1,0 +1,173 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "AttributeTrimming/AttributeTrimming",
+  "source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "AttributeTrimming/AttributeTrimming.cs": "9d3c28277a8de3327b1f17857576c14c474201ead4f6124b12477b804a4cbeb2",
+    "AttributeTrimming/AttributeTrimming.csproj": "04fba6e945257df92fbf115596e52b3a8c253d41056de84b042bcdda60af25d4"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "evaluate": {
+      "exit": 0,
+      "seconds": 2.59,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "restore": {
+      "exit": 0,
+      "seconds": 5.5,
+      "stdout_sha256": "0d233e6faef4831413fb3dfd66549068b5c50f99262f12bdaa0ddcda1222c84a",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 10.15,
+      "stdout_sha256": "d43fd8cdd77a97e8df47c38d74b0fe5ea9ca09fb59405a4cad12d926508b2c4c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": -6,
+      "seconds": 0.12,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "273b8c4d3f8047703e36e9d428aee9ccff9887c6b3ecd26c9dba66811973f554",
+      "log_tail": "",
+      "err_tail": "Unhandled exception. System.Exception: Method\n   at Program.Main() in /_/SmokeTests/AttributeTrimming/AttributeTrimming.cs:line 25\n"
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 31.8,
+      "stdout_sha256": "476cc69167199c4b76cb9e33e254c6ba4a22871a4b395a54ee5b0475e9f6a22e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "WindAOT 0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b | AttributeTrimming | 0 local references\nApplication requests Microsoft.NETCore.App 11.0.0, compiling against 11.0.1.\nTarget linux-x64 | sysv-amd64 LP64 | source CoreCLR 11.0.1-windaot.coreclr.linux-x64\nInvariantGlobalization=False (default), PredefinedCulturesOnly=False (default)\nILDiet: removed 0 types and 0 methods\nILDiet: counters types.metadata=634 types.runtime=634 types.members=5 types.explicit=1 methods.metadata=7657 methods.body=7656 methods.evidence-body=0 methods.stub=1 methods.removed=0 decode.signature=22553 decode.body=7021 decode.max-per-method=1 summary.methods=312 summary.unknown=66 summary.budget=0 rules.reflection=2313 rules.demand=2953 rules.opaque=0 scope.unknown-members.types=0 scope.unknown-types.types=4 work=1596839 work.budget=179689472 fallback=0 fallback.assemblies=0 registry.factories.kept=0 registry.factories.redirected=0 registry.factories.unknown=0 registry.scripts.kept=0 registry.scripts.filtered=0\ndn2cpp: 61 assemblies, 10651 types, 2 reachable methods -> <workspace>/nativeaot-expanded/Smoke-AttributeTrimming/generated/generated/generated.cpp (+3 split TUs, generated.h)\ndn2cpp: shared-generics: 618 instantiations in 335 groups, 0/0 bodies shared, 0 rgctx slots in 0 tables, 0 forwarders\nC++11 AOT project: <workspace>/nativeaot-expanded/Smoke-AttributeTrimming/generated\n",
+      "err_tail": ""
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 2.83,
+      "stdout_sha256": "d91559f393e4c278faf0eb9ef673159afc9fadcf5735b680fd4b5b26fc04c345",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 9.55,
+      "stdout_sha256": "464b481e2829d8e305a838399f1244b164f6f1458e859aaff9576586f8b4e04e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "native": {
+      "exit": -6,
+      "seconds": 0.01,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "edb4775a68a2f0045dadc94b1b923c91227095846bddfa315fdee8593628e3a4",
+      "log_tail": "",
+      "err_tail": "Unhandled exception. System.Exception: Method\n   at Program.Main()\n"
+    }
+  },
+  "official_nativeaot_linux_control": "not attempted on this constrained host; use separate verified Windows NativeAOT control only as cross-platform context, not Linux oracle",
+  "build_only_policy": {
+    "precompiled_headers": false,
+    "reason": "conserve disk; code and assertion configuration unchanged"
+  },
+  "compiler_assembly_sha256": "135a1b4545682b299b31298f327560746698129053a3a5c87050d57fd5874196",
+  "properties": {
+    "AssemblyName": "AttributeTrimming",
+    "TargetFramework": "net11.0",
+    "TargetArchitecture": "x64",
+    "TargetsWindows": "false",
+    "CLRTestTargetUnsupported": "",
+    "DefineConstants": "TRACE;RELEASE",
+    "AllowUnsafeBlocks": "true",
+    "Features": "",
+    "ServerGarbageCollection": "",
+    "UseSystemResourceKeys": "",
+    "InvariantGlobalization": "",
+    "IlcTrimMetadata": "",
+    "StackTraceSupport": "",
+    "StackTraceLineNumberSupport": "",
+    "IlcOrderFile": "",
+    "Win32Resource": "",
+    "EnableAggressiveTrimming": "true",
+    "Optimize": "true",
+    "EmbedUntrackedSources": "false",
+    "DebugType": "portable"
+  },
+  "items": {
+    "Compile": [
+      "AttributeTrimming.cs"
+    ],
+    "CMakeProjectReference": [],
+    "RdXmlFile": [],
+    "IlcArg": []
+  },
+  "managed_sha256": "1a9f6ffdb64a69455506bc39ec993ce84634ccc86611721209cb9c734b9b8419",
+  "runtime_config": {
+    "tfm": "net11.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "11.0.0"
+    },
+    "configProperties": {
+      "System.Reflection.Metadata.MetadataUpdater.IsSupported": false,
+      "System.Runtime.Serialization.EnableUnsafeBinaryFormatterSerialization": false
+    }
+  },
+  "coreclr_matches_expected": false,
+  "converter_options_policy": {
+    "reflectionDiscovery": "retained",
+    "reflectionMembers": "roots",
+    "rdXmlSha256": []
+  },
+  "unmapped_optimization_contracts": {
+    "IlcOrderFile": "",
+    "IlcArg": []
+  },
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "translation_units": 4,
+  "runtime_directives": [],
+  "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+  "native_sha256": "999d0a771a862e9c91a710bd136e038d86b29fcbc275f254d191e5a1ddfb5de9",
+  "native_bytes": 857464,
+  "native_matches_expected": false,
+  "original_sources_unchanged": true,
+  "classification": "native-execution-failed"
+}
