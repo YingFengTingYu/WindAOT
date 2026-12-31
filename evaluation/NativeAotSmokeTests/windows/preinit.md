@@ -318,3 +318,15 @@ and a runtime-only implementation that increments an external counter. CoreCLR, 
 WindAOT x64 on and off and x86 on returned 100. Both WindAOT CPU modes agreed. Upstream x64
 passed the static interface calls and stopped at `TestConstrainedCall.ConstrainedCall` line 1397
 (0xC0000409) in both CPU modes.
+
+## Unboxed constrained instance calls
+
+A constrained generic helper can borrow a caller's local structure for a direct instance call.
+The resolved method must belong to the exact value type. An interface default that could
+require boxing is ineligible. Borrowed addresses may not escape via a helper result.
+
+The probe mutates one local twice, retains snapshots with different values and checks that a
+method with an observable side effect runs once at first access. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the option on and off and x86 with it enabled returned 100. CPU masking
+preserved the results. Upstream passed the constrained mutation and stopped at
+`TestTypeHandles.Foo<char>` line 1423 (0xC0000409) in both x64 runs.

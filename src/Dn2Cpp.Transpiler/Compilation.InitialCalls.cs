@@ -38,15 +38,18 @@ internal sealed partial class Compilation
                 || compilation.ResolveTypeTokenForScan(module, SRME.EntityHandle(prefix.Token), caller.Context)?.Class != self
                 || token.Kind != HandleKind.MethodDefinition
                 || !module.MethodMap.TryGetValue((MethodDefinitionHandle)token, out var slot)
-                || slot is not { IsStatic: true, IsVirtual: true, DeclaringClass: { IsInterface: true, GenericArity: 0 } owner }
+                || slot is not { IsVirtual: true, DeclaringClass: { IsInterface: true, GenericArity: 0 } owner }
+                || slot.IsStatic != (call.OpCode == ILOpCode.Call)
                 || GenericParameterCount(slot) != 0 || owner.DeclaredStaticCctor is not null || !self.Interfaces.Contains(owner))
                 throw new NotSupportedException("expected a direct local interface constraint");
 
             // Use the dispatch resolver's exact implementation, including a
-            // static default. Unknown, ambiguous and inherited targets stay lazy.
+            // static default. An instance method must run directly on the
+            // unboxed value. An interface default may need a boxed receiver.
             var target = compilation.MapInterfaceImplementation(self, owner, slot);
-            if (target is not { IsStatic: true, IsAbstract: false, ConstantMode: ConstantMode.None }
-                || target != slot && target.DeclaringClass != self || target.Module != module
+            if (target is not { IsAbstract: false, ConstantMode: ConstantMode.None }
+                || target.IsStatic != slot.IsStatic || target.Module != module
+                || target.DeclaringClass != self && !(slot.IsStatic && target == slot)
                 || GenericParameterCount(target) != 0
                 || IdentityMangle(slot.Signature.ReturnType) != IdentityMangle(target.Signature.ReturnType)
                 || !slot.Signature.ParameterTypes.Select(IdentityMangle)
