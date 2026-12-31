@@ -98,6 +98,52 @@ static class NeedsFinalizer
     public static object Token = new Tracked();
 }
 
+interface IReading { int Read(); }
+
+static class Readings
+{
+    public sealed class Sample : IReading
+    {
+        public int Count;
+        public readonly double Scale;
+        public readonly float Sign;
+
+        public Sample(int count, double scale, float sign)
+        {
+            Count = count;
+            Scale = scale;
+            Sign = sign;
+        }
+
+        public int Read() => Count;
+    }
+
+    public static readonly Sample First = new(42, 0.125, -0.0f);
+    public static readonly Sample Alias = First;
+    public static readonly Sample Other = new(42, 0.125, -0.0f);
+}
+
+static class NeedsReference
+{
+    public sealed class Box
+    {
+        public string Text;
+        public Box(string text) => Text = text;
+    }
+    public static readonly Box Item = new("before");
+}
+
+static class NeedsSideEffect
+{
+    public sealed class Counter
+    {
+        public int Value;
+        public Counter() => Value = ++External.Effects;
+    }
+    public static readonly Counter Item;
+    static NeedsSideEffect() => Item = new Counter();
+}
+
 static class External
 {
     public static int Effects;
@@ -115,6 +161,9 @@ static class Partial
 
 static class Program
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static int Read(IReading reading) => reading.Read();
+
     [UnconditionalSuppressMessage("ReflectionAnalysis", "IL2070")]
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool HasConstructor(Type type) => type.GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
@@ -168,6 +217,15 @@ static class Program
             || ReferenceEquals(Tokens.Left, Tokens.Right)) return 16;
         if (!HasConstructor(typeof(NeedsFinalizer)) || NeedsFinalizer.Token.GetType() != typeof(NeedsFinalizer.Tracked))
             return 17;
+        if (HasConstructor(typeof(Readings)) != lazy || Readings.First.GetType() != typeof(Readings.Sample)
+            || Read(Readings.First) != 42 || Readings.First.Scale != 0.125
+            || BitConverter.SingleToInt32Bits(Readings.First.Sign) != int.MinValue) return 18;
+        Readings.Alias.Count++;
+        if (Read(Readings.First) != 43 || Read(Readings.Other) != 42) return 19;
+        if (!HasConstructor(typeof(NeedsReference)) || NeedsReference.Item.Text != "before") return 20;
+        NeedsReference.Item.Text = "after";
+        if (NeedsReference.Item.Text != "after" || !HasConstructor(typeof(NeedsSideEffect))
+            || External.Effects != 1 || NeedsSideEffect.Item.Value != 2 || External.Effects != 2) return 21;
         return 100;
     }
 }

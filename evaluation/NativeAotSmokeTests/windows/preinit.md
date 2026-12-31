@@ -97,3 +97,18 @@ on Windows x64. The next failed assertion was `TestReferenceTypeAllocation` at l
 in both normal and masked runs. The independent probe checks allocation identity, equality computed
 inside the initializer, type identity and lazy initialization of a finalizable class. It returned
 100 in all four configurations and in both masked WindAOT runs.
+
+## Numeric reference types
+
+For direct subclasses of `System.Object`, the same interpreter can execute a local instance
+constructor with primitive numeric parameters and fields. It requires a direct base constructor
+call, retains the allocated type's interface and virtual dispatch dependencies, and emits data
+for a normal GC object. Finalizers, mutable reference fields, nested allocations, external calls,
+class initializers and static field effects in the constructor fall back to runtime execution.
+
+The independent probe covers interface calls, a mutable alias, two distinct instances with identical
+contents, floating-point negative zero, reference storage and an externally visible increment.
+It returned 100 for CoreCLR, SDK NativeAOT and the x64 WindAOT builds with and without the option,
+including CPU masking. The upstream project completed `TestReferenceTypeAllocation` and
+`TestReferenceTypeWithGCPointerAllocation` and then failed in `TestRelationalOperators` at line 511
+(0xC0000409) in both CPU configurations.

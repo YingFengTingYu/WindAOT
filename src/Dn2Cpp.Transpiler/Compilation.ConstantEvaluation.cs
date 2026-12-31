@@ -26,13 +26,17 @@ internal readonly struct ConstValue
     internal static ConstValue String(string? text) => new(StackKind.Ref, 0, text);
     internal static ConstValue Reference(InitialObject instance) => new(StackKind.Ref, 0, instance);
     internal static ConstValue Native(long bits) => new(StackKind.Ptr, bits);
+    internal static ConstValue Real(double value) => double.IsFinite(value)
+        ? new(StackKind.R8, BitConverter.DoubleToInt64Bits(value))
+        : throw new NotSupportedException("non-finite initial value");
+    internal double Number => BitConverter.Int64BitsToDouble(Bits);
     internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
     internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
     internal ulong Unsigned => Kind == StackKind.I4 ? unchecked((uint)Bits) : unchecked((ulong)Bits);
     internal bool IsTrue => Kind switch
     {
         StackKind.Ref => _data is not null,
-        StackKind.Ptr or StackKind.Struct => throw new NotSupportedException("unsupported branch operand"),
+        StackKind.Ptr or StackKind.Struct or StackKind.R8 => throw new NotSupportedException("unsupported branch operand"),
         _ => Bits != 0,
     };
 }
@@ -126,14 +130,15 @@ internal sealed partial class Compilation
             _remaining -= amount;
         }
 
-        private MethodBodyBlock CheckMethod(MethodInfo method)
+        private MethodBodyBlock CheckMethod(MethodInfo method, bool instanceConstructor)
         {
             var owner = method.DeclaringClass;
-            if (!method.IsStatic || method.IsVirtual || method.Name == ".cctor" && method != initializer || method.Rva == 0
+            if (method.IsStatic == instanceConstructor || method.IsVirtual
+                || method.Name == ".cctor" && method != initializer || method.Rva == 0
                 || method.Context.MethodArgs.Length != 0 || owner.GenericArity != 0
-                || method.Signature.Header.RawValue != 0 || method.IsRuntimeAsync
+                || method.Signature.Header.RawValue != (instanceConstructor ? 0x20 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
-                throw new NotSupportedException("constant evaluation requires an ordinary static non-generic IL method");
+                throw new NotSupportedException("expected an ordinary static method or instance constructor");
             if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer)
                 throw new NotSupportedException($"calling {owner.FullName}.{method.Name} triggers a type initializer");
             if (method.InlineCppBody is not null || method.IsObfuscationTarget || method.FeatureGuardValue is not null
@@ -206,24 +211,28 @@ internal sealed partial class Compilation
             return locals;
         }
 
-        internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth)
+        internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth, InitialInstance? receiver = null)
         {
             if (depth >= 32)
                 throw new NotSupportedException("constant evaluation exceeded its call depth limit");
-            var body = CheckMethod(method);
+            var body = CheckMethod(method, receiver is not null);
             var module = method.Module;
             var signature = method.Signature;
             var resultType = ScalarType(signature.ReturnType);
-            if (args.Length != signature.ParameterTypes.Length
+            int firstArg = receiver is null ? 0 : 1;
+            bool baseCalled = false;
+            if (args.Length != signature.ParameterTypes.Length + firstArg
                 || resultType is (< PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64)
                     && !(initializer is not null && (resultType is PrimitiveTypeCode.String
-                        or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr || method == initializer && depth == 0)))
+                        or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr || method == initializer && depth == 0
+                        || receiver is not null && resultType == PrimitiveTypeCode.Void)))
                 throw new NotSupportedException("expected constant arguments and a fixed-width integer result");
             Spend(body.GetILReader().Length);
             Spend(body.MaxStack + args.Length);
-            for (int i = 0; i < args.Length; i++)
+            for (int i = firstArg; i < args.Length; i++)
             {
-                args[i] = Store(ScalarType(signature.ParameterTypes[i]), args[i]);
+                var type = signature.ParameterTypes[i - firstArg];
+                args[i] = receiver is null ? Store(ScalarType(type), args[i]) : StoreInstanceScalar(type, args[i]);
             }
             var locals = CreateLocals(module, body, out var types);
             var code = ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat())
@@ -247,7 +256,10 @@ internal sealed partial class Compilation
                 Spend(1);
                 var insn = code[pc++];
                 var op = ILDecoder.CanonicalBranch(insn.OpCode);
-                if (initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Stsfld
+                if (receiver is not null && op is (ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Newobj
+                    or ILOpCode.Starg or ILOpCode.Starg_s))
+                    throw new NotSupportedException("unsupported constructor operation");
+                if (receiver is null && initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Stsfld
                     && TryStoreSpecial(method, insn, code[pc]))
                     pc++;
                 else if (op == ILOpCode.Ldstr && _strings.TryGetValue((module, insn.Token), out var cached))
@@ -298,6 +310,9 @@ internal sealed partial class Compilation
                     case ILOpCode.Ldsfld when initializer is not null:
                         Push(LoadStatic(insn));
                         break;
+                    case ILOpCode.Ldc_r4 or ILOpCode.Ldc_r8 when initializer is not null:
+                        Push(ConstValue.Real(insn.FloatOperand));
+                        break;
                     case ILOpCode.Conv_i or ILOpCode.Conv_u when initializer is not null:
                         var integer = Pop();
                         if (integer.Kind is not (StackKind.I4 or StackKind.I8))
@@ -307,8 +322,8 @@ internal sealed partial class Compilation
                     case ILOpCode.Newarr when initializer is not null:
                         Push(NewArray(method, insn, Pop()));
                         break;
-                    case ILOpCode.Newobj when initializer is not null && IsObjectConstructor(module, insn):
-                        Push(ConstValue.Reference(new InitialObject()));
+                    case ILOpCode.Newobj when initializer is not null:
+                        Push(NewObject(method, insn, stack, ref top, depth));
                         break;
                     case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
                         InitializeArray(method, insn, code[pc++], Pop());
@@ -323,7 +338,11 @@ internal sealed partial class Compilation
                         break;
                     case ILOpCode.Stfld when initializer is not null:
                         var fieldValue = Pop();
-                        StoreInstanceField(module, insn, Pop(), fieldValue);
+                        var address = Pop();
+                        if (receiver is not null && address.Object == receiver)
+                            StoreObjectField(receiver, insn, fieldValue);
+                        else
+                            StoreInstanceField(module, insn, address, fieldValue);
                         break;
                     case ILOpCode.Ldelem_i1 or ILOpCode.Ldelem_u1 or ILOpCode.Ldelem_i2 or ILOpCode.Ldelem_u2
                         or ILOpCode.Ldelem_i4 or ILOpCode.Ldelem_u4 or ILOpCode.Ldelem_i8 when initializer is not null:
@@ -364,10 +383,22 @@ internal sealed partial class Compilation
                         long bits = op == ILOpCode.Not ? ~operand.Bits : unchecked(~operand.Bits + 1);
                         Push(operand.Kind == StackKind.I4 ? ConstValue.I4(bits) : ConstValue.I8(bits));
                         break;
+                    case ILOpCode.Call or ILOpCode.Callvirt when receiver is not null:
+                        if (op != ILOpCode.Call || baseCalled || !IsObjectConstructor(module, insn)
+                            || Pop().Object != receiver)
+                            throw new NotSupportedException("expected a direct System.Object constructor call");
+                        baseCalled = true;
+                        break;
                     case ILOpCode.Call or ILOpCode.Callvirt:
                         Push(Call(method, insn, stack, ref top, depth));
                         break;
                     case ILOpCode.Ret:
+                        if (receiver is not null)
+                        {
+                            if (top != 0 || !baseCalled)
+                                throw new NotSupportedException("invalid constructor return");
+                            return default;
+                        }
                         if (method == initializer && depth == 0 && top == 0)
                             return default;
                         if (top != 1)
@@ -444,9 +475,14 @@ internal sealed partial class Compilation
             var args = new ConstValue[count];
             top -= count;
             Array.Copy(stack, top, args, 0, count);
+            NoteHelper(target);
+            return Execute(target, args, depth + 1);
+        }
+
+        private void NoteHelper(MethodInfo target)
+        {
             if ((_seenHelpers ??= new()).Add(target))
                 (Helpers ??= new()).Add(target);
-            return Execute(target, args, depth + 1);
         }
 
         private NotSupportedException UnsupportedCall(Module module, EntityHandle handle, Instruction insn)

@@ -18,6 +18,12 @@ internal sealed class InitialStruct(ClassInfo type)
 // contents match. A plain System.Object has no instance data to serialize.
 internal class InitialObject { }
 
+internal sealed class InitialInstance(ClassInfo type) : InitialObject
+{
+    internal readonly ClassInfo Type = type;
+    internal readonly Dictionary<FieldInfo, ConstValue> Fields = new();
+}
+
 internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length) : InitialObject
 {
     internal readonly TypeDesc Element = element;
@@ -61,6 +67,13 @@ internal sealed partial class Compilation
         NoteForceEmit(owner);
         foreach (var field in owner.PreinitializedFields.Values)
         {
+            if (field.Scalar.Object is InitialInstance instance)
+            {
+                // A folded newobj still needs virtual dispatch and interface
+                // metadata, exactly as an allocation reached from runtime IL.
+                ReachAllocatedType(instance.Type);
+                continue;
+            }
             if (field.Scalar.Array is not { TypeInfo: null } array)
                 continue;
             // Keep the same exact SZArray identity and interface dependencies as
@@ -106,8 +119,13 @@ internal sealed partial class Compilation
             }
             else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
             {
-                if (value.Object is null or InitialArray)
+                if (value.Object is null or InitialArray or InitialInstance)
                     throw new NotSupportedException("expected a System.Object instance");
+            }
+            else if (value.Object is InitialInstance instance)
+            {
+                if (field.Type.Class != instance.Type)
+                    throw new NotSupportedException("expected a reference of the declared class");
             }
             else
                 value = Store(ScalarType(field.Type), value);
@@ -156,6 +174,60 @@ internal sealed partial class Compilation
             var signature = reader.GetBlobReader(member.Signature);
             return signature.Length == 3 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
                 && signature.ReadSignatureTypeCode() == SignatureTypeCode.Void;
+        }
+
+        private ConstValue NewObject(MethodInfo caller, Instruction op, ConstValue[] stack, ref int top, int depth)
+        {
+            var module = caller.Module;
+            if (IsObjectConstructor(module, op))
+                return ConstValue.Reference(new InitialObject());
+
+            // No nested object graph, finalizer, managed field, custom base or
+            // class initializer. Interpret only a local ordinary constructor.
+            var token = SRME.EntityHandle(op.Token);
+            if (token.Kind != HandleKind.MethodDefinition
+                || compilation.ResolveMethodHandle(module, token, caller.Context) is not
+                    { Name: ".ctor", IsStatic: false, Signature.ReturnType.IsVoid: true } ctor
+                || ctor.DeclaringClass is not { GenericArity: 0, IsAbstract: false, IsExplicitLayout: false } owner
+                || !HasRuntimeObjectBase(owner) || owner.Module != module
+                || module.Reader.GetTypeDefinition(owner.Handle).GetMethodImplementations().Count != 0
+                || module.Reader.GetMethodDefinition(ctor.Handle).GetCustomAttributes().Count != 0)
+                throw new NotSupportedException("unsupported instance constructor");
+            int count = ctor.Signature.ParameterTypes.Length;
+            Spend(owner.Fields.Count + owner.Methods.Count + count + 1);
+            if (count > top || owner.Methods.Any(m => m.Name is "Finalize" or ".cctor")
+                || owner.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
+                    || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
+                throw new NotSupportedException("unsupported constructor or instance layout");
+            var receiver = new InitialInstance(owner);
+            var args = new ConstValue[count + 1];
+            args[0] = ConstValue.Reference(receiver);
+            top -= count;
+            Array.Copy(stack, top, args, 1, count);
+            NoteHelper(ctor);
+            Execute(ctor, args, depth + 1, receiver);
+            return args[0];
+        }
+
+        private static bool IsInstanceScalar(TypeDesc type) => type.Kind == TypeKind.Primitive
+            && type.Primitive is >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.Double;
+
+        private static ConstValue StoreInstanceScalar(TypeDesc type, ConstValue value)
+        {
+            if (!IsInstanceScalar(type))
+                throw new NotSupportedException("expected an ordinary numeric instance value");
+            if (value.Kind == StackKind.R8 && type.Primitive is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
+                return type.Primitive == PrimitiveTypeCode.Single ? ConstValue.Real((float)value.Number) : value;
+            return Store(type.Primitive, value);
+        }
+
+        private static void StoreObjectField(InitialInstance receiver, Instruction op, ConstValue value)
+        {
+            var handle = SRME.EntityHandle(op.Token);
+            if (handle.Kind != HandleKind.FieldDefinition || receiver.Type.Fields.FirstOrDefault(
+                f => f.Handle == (FieldDefinitionHandle)handle) is not { IsStatic: false } field)
+                throw new NotSupportedException("expected an instance field on the receiver");
+            receiver.Fields[field] = StoreInstanceScalar(field.Type, value);
         }
 
         // Limit speculative value types to non-generic local definitions with

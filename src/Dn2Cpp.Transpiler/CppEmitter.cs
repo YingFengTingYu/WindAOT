@@ -10545,8 +10545,20 @@ internal sealed partial class CppEmitter
         if (instance is not InitialArray array)
         {
             sb.AppendLine("    {");
-            sb.AppendLine("        auto* obj = (Dn2CppObject*)dn2cpp_alloc(sizeof(Dn2CppObject));");
-            sb.AppendLine("        obj->type = &dn2cpp_object_type;");
+            var value = instance as InitialInstance;
+            string type = value?.Type.CppStructName ?? "Dn2CppObject";
+            string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
+            sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
+            sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
+            if (value is not null)
+            {
+                foreach (var (member, data) in value.Fields)
+                {
+                    string literal = data.Kind == StackKind.R8 ? CppTypes.FloatLiteral(data.Number)
+                        : $"UINT64_C(0x{data.Unsigned:X})";
+                    sb.AppendLine($"        obj->{member.CppAccess} = ({CppTypes.StorageOf(member.Type)}){literal};");
+                }
+            }
             sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
             sb.AppendLine("    }");
             return;
