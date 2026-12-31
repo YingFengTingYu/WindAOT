@@ -270,3 +270,30 @@ compiler returned 8. SDK NativeAOT and the updated WindAOT compiler
 returned 100. The original project passed both invisible argument
 checks and continued to `TestMetadataMethodTables` line 1238 (exit 1,
 5/6). The WindAOT results include all three GC settings.
+
+## Metadata and uninitialized allocation
+
+[RuntimeHelpers.GetUninitializedObject](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/CompilerServices/RuntimeHelpers.NativeAot.cs#L282-L358)
+asks for constructor metadata so its method table is safe to allocate.
+[MetadataEETypeNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/MetadataEETypeNode.cs#L42-L59)
+also treats visible value types, delegates and arrays as constructed.
+WindAOT can infer the identity of an ordinary class from a static helper
+returning `typeof(T)`. When that return has no constructor annotation,
+the inferred identity alone no longer roots its constructors or an
+allocation. Direct tokens, annotated returns, value types and independent
+construction still enable their respective allocations.
+
+[MetadataOnlyAllocation](../../MetadataOnlyAllocation/Program.cs)
+returned 6 on CoreCLR and the old WindAOT compiler. SDK NativeAOT
+returned 100 with IL2072 warnings. WindAOT returned 100 with both
+`roots` and `usage`, reporting four unrecognized reflection sites.
+[NecessaryAllocation](../../NecessaryAllocation/Program.cs) also passed
+on SDK NativeAOT and WindAOT. All WindAOT checks used default GC and
+both explicit modes.
+
+The original managed assembly at SHA-256
+`d01f31b843ee90d2c37da271fb6fc27a4763f624167b71d22ed1dff9aec52e1f`
+now runs through both unallocated class cases, both value type cases
+and the subsequent interop type map checks. All six original entry
+points passed in each WindAOT process with exit 100. The export reported
+36 unrecognized reflection sites, including 4 in framework code.

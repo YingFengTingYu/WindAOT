@@ -47,9 +47,9 @@ internal sealed partial class Compilation
         public TypeDesc[]? Tuple;
         public TemplateLookup? Lookup;
         public REntity? Metadata;
-        // A definition inferred without a constructor contract can identify a
-        // closed type without making its method table safe to allocate.
-        public bool IndirectDefinition;
+        // Inferring a returned Type can identify a class or an open
+        // definition without making its method table safe to allocate.
+        public bool MissingConstructorContract;
         /// <summary>A closed base whose members a template's clone inherits: an owner for
         /// lookups, never the constructed type.</summary>
         public bool Inherited;
@@ -202,7 +202,7 @@ internal sealed partial class Compilation
             if (a is null || b is null)
                 return false;
             return a.Kind == b.Kind && a.Number == b.Number && a.Inherited == b.Inherited
-                && a.IndirectDefinition == b.IndirectDefinition
+                && a.MissingConstructorContract == b.MissingConstructorContract
                 && a.InheritedMember == b.InheritedMember && a.PublicAccessors == b.PublicAccessors
                 && a.Definition == b.Definition && a.Member == b.Member
                 && ReferenceEquals(a.Owner, b.Owner) && ReferenceEquals(a.Method, b.Method)
@@ -1162,7 +1162,7 @@ internal sealed partial class Compilation
             }
             var type = entity.Kind == REntityKind.Template ? ExactTemplateType(entity)
                 : entity.Kind == REntityKind.Type ? entity.Type : null;
-            ReachAccessedType(type, entity.IndirectDefinition ? members & ~ConstructorMembers : members);
+            ReachAccessedType(type, entity.MissingConstructorContract ? members & ~ConstructorMembers : members);
         }
     }
 
@@ -1974,11 +1974,11 @@ internal sealed partial class Compilation
                 foreach (var e in allocated.Items)
                     if (e.Kind == REntityKind.Template)
                         unknown ??= "a runtime-instantiated generic type";
-                    else if (e.IndirectDefinition)
-                        unknown ??= "a generic type definition returned without a constructor contract";
+                    else if (e.MissingConstructorContract)
+                        unknown ??= "a type returned without a constructor contract";
                 foreach (var e in allocated.Items)
                 {
-                    if (e is not { Kind: REntityKind.Type, Type: { Kind: TypeKind.Class, Class: { } cls }, IndirectDefinition: false }
+                    if (e is not { Kind: REntityKind.Type, Type: { Kind: TypeKind.Class, Class: { } cls }, MissingConstructorContract: false }
                         || ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls))
                         continue;
                     _reflectionSelectionCount++;
@@ -3025,7 +3025,7 @@ internal sealed partial class Compilation
                             result.Add(new REntity
                             {
                                 Kind = REntityKind.Template, Assembly = module, Definition = e.Definition, Tuple = tuple,
-                                IndirectDefinition = e.IndirectDefinition,
+                                MissingConstructorContract = e.MissingConstructorContract,
                             });
                             if (ClosedTemplateBase(module, e.Definition, tuple, noteContracts: true) is { } inherited)
                             {
@@ -3071,7 +3071,7 @@ internal sealed partial class Compilation
                     else
                     {
                         NoteTypeIdentityClosure(type);
-                        result.Add(new REntity { Kind = REntityKind.Type, Type = type, IndirectDefinition = e.IndirectDefinition });
+                        result.Add(new REntity { Kind = REntityKind.Type, Type = type, MissingConstructorContract = e.MissingConstructorContract });
                     }
                 }
             }
@@ -5338,12 +5338,14 @@ internal sealed partial class Compilation
                 && result.Items.All(e => e.Kind == REntityKind.Null || e.Type is { } type && !IsReferenceArg(type)))
                 result.IndirectValueType = true;
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
-                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected, out bool indirectDefinition) is { } returned)
+                && ReturnedTypeToken(app.Method, unknown.Token, out bool projected, out bool missingContract) is { } returned)
             {
                 result.IndirectValueType = value.Count == 0 && !IsReferenceArg(returned);
-                if (indirectDefinition && returned.TemplateModule is { } module)
+                if (missingContract && returned.TemplateModule is { } module)
                     result.Add(new REntity { Kind = REntityKind.Definition, Assembly = module,
-                        Definition = returned.TemplateHandle, IndirectDefinition = true });
+                        Definition = returned.TemplateHandle, MissingConstructorContract = true });
+                else if (missingContract)
+                    result.Add(new REntity { Kind = REntityKind.Type, Type = returned, MissingConstructorContract = true });
                 else
                     AddType(result, returned, app);
                 // Keep any unresolved alternative alongside a projected input.
@@ -5364,11 +5366,11 @@ internal sealed partial class Compilation
     // A static helper returning typeof(T) is a type source even when it cannot
     // be inlined. Decode the token in the producer's module and closed context.
     // Never execute the helper or assume a value from one of several paths.
-    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, out bool indirectDefinition,
+    private TypeDesc? ReturnedTypeToken(MethodInfo caller, int token, out bool projected, out bool missingContract,
         int depth = 0)
     {
         projected = false;
-        indirectDefinition = false;
+        missingContract = false;
         if (depth >= 4) return null;
         var reader = caller.Module.Reader;
         var operand = SRME.EntityHandle(token);
@@ -5394,7 +5396,9 @@ internal sealed partial class Compilation
         code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
         if (code is [{ OpCode: ILOpCode.Call } forward, { OpCode: ILOpCode.Ret }])
         {
-            var target = ReturnedTypeToken(producer, forward.Token, out _, out indirectDefinition, depth + 1);
+            var target = ReturnedTypeToken(producer, forward.Token, out _, out missingContract, depth + 1);
+            if ((GetReflectionSummarizer(producer.Module).ReturnMembers(producer.Handle) & ConstructorMembers) != 0)
+                missingContract = false;
             projected = true;
             return target;
         }
@@ -5407,7 +5411,16 @@ internal sealed partial class Compilation
         if (code.Count == 3)
         {
             var typeToken = ResolveTypeTokenForScan(producer.Module, handle, producer.Context);
-            indirectDefinition = ReflectionMembers != ReflectionMemberPolicy.Default && typeToken?.Kind == TypeKind.Template
+            // MetadataEETypeNode treats reflection-visible value types,
+            // arrays and delegates as constructed. For an ordinary class
+            // GetUninitializedObject needs an independent construction
+            // edge or a constructor annotation on the Type producer.
+            missingContract = ReflectionMembers != ReflectionMemberPolicy.Default
+                && (typeToken?.Kind == TypeKind.Template
+                    || typeToken is { Kind: TypeKind.Class, Class: { } cls } && IsUserModule(cls.Module)
+                    && !ContainsCanonPlaceholder(cls) && !ContainsGenericVar(cls)
+                    && !EnsureShape(cls).IsValueType && !cls.IsEnum && !cls.IsDelegate && !cls.IsInterface
+                    && !cls.IsIntrinsicType && cls.IntrinsicCppName is null)
                 && (GetReflectionSummarizer(producer.Module).ReturnMembers(producer.Handle) & ConstructorMembers) == 0;
             return typeToken;
         }
