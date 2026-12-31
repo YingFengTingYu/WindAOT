@@ -9,6 +9,9 @@ internal sealed partial class Compilation
     private readonly Dictionary<(Module, TypeDefinitionHandle), AccessedMembers> _typeMemberContracts = new();
     private readonly HashSet<ClassInfo> _contractTypes = new();
     private readonly Queue<ClassInfo> _pendingContractTypes = new();
+    private readonly HashSet<ClassInfo> _getTypeReceivers = new();
+    private readonly HashSet<ClassInfo> _appliedTypeContracts = new();
+    private int _typeAllocationCursor;
     private readonly HashSet<(ClassInfo, AccessedMembers, bool)> _genericMemberDemands = new();
     private readonly Queue<(ClassInfo Owner, AccessedMembers Members, bool Inherited)> _pendingGenericParameterContracts = new();
 
@@ -115,6 +118,70 @@ internal sealed partial class Compilation
             NoteTypeContracts(element);
     }
 
+    // Object.GetType applies the annotation of its static receiver to
+    // allocated implementations. A typeof, field or signature alone does
+    // not imply that a class or one of its subtypes was instantiated.
+    private void NoteGetTypeReceiver(ReflectionApplication app, RSite site)
+    {
+        var method = app.Method;
+        if (ReflectionMembers != ReflectionMemberPolicy.Roots
+            || !GetReflectionSummarizer(method.Module).IsCoreCall(site.Token, "Object")) return;
+        // Like NativeAOT's IntrinsicId.Object_GetType, a bare identity helper
+        // does not itself request a reflection scan. A member operation (e.g.
+        // Type.BaseType), a type argument or an annotated output can do so.
+        var summary = app.Summary;
+        if (summary.TypeArgumentSites.Length == 0 && summary.TypeWrites.Length == 0
+            && !summary.Sites.Any(s => s.Api.Op is not (ReflectionOp.ObjectGetType
+                or ReflectionOp.GetTypeFromHandle or ReflectionOp.MemberFromHandle)))
+            return;
+        void Observe(ClassInfo? receiver)
+        {
+            // Sealed static types already have an exact typeof-style result.
+            if (receiver is { Handle.IsNil: false, IsSealed: false }
+                && TypeMemberContract(receiver.Module, receiver.Handle) != AccessedMembers.None
+                && _getTypeReceivers.Add(receiver))
+                _typeAllocationCursor = 0;
+        }
+        void ObserveToken(int token)
+        {
+            if (token != 0)
+                Observe(ResolveTypeTokenForScan(method.Module, System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token),
+                    method.Context)?.Class);
+        }
+        ObserveToken(site.StaticReceiverType);
+        if (site.Receiver.Unknown >= 0 && app.Summary.Unknowns[site.Receiver.Unknown].Reason == UnknownReason.ThisType)
+            Observe(method.DeclaringClass);
+        foreach (int id in site.Receiver.Alternatives ?? [])
+            if (app.Summary.Terms[id] is { Kind: TermKind.ExactObject, Token: var token })
+                ObserveToken(token);
+    }
+
+    private bool ApplyGetTypeContracts()
+    {
+        if (_getTypeReceivers.Count == 0) return false;
+        int before = _appliedTypeContracts.Count;
+        int end = _allocatedTypeOrder.Count;
+        while (_typeAllocationCursor < end)
+        {
+            var type = _allocatedTypeOrder[_typeAllocationCursor++];
+            if (type.Handle.IsNil || !IsUserModule(type.Module) || _appliedTypeContracts.Contains(type)
+                || TypeMemberContract(type.Module, type.Handle) == AccessedMembers.None)
+                continue;
+            var bases = BaseChain(type);
+            if (!bases.Any(_getTypeReceivers.Contains) && !ReflectedInterfaces(type).Any(_getTypeReceivers.Contains))
+                continue;
+            // GetType never returns an interface. Its annotation flows to
+            // the concrete class. Annotated bases have their own private rows.
+            foreach (var owner in bases)
+                if (!owner.Handle.IsNil && IsUserModule(owner.Module) && _appliedTypeContracts.Add(owner))
+                {
+                    var members = TypeMemberContract(owner.Module, owner.Handle);
+                    if (members != AccessedMembers.None) ReachAccessedMembers(owner, members);
+                }
+        }
+        return before != _appliedTypeContracts.Count;
+    }
+
     internal bool ApplyPendingMemberContracts()
     {
         bool appliedDependencies = ApplyPendingDynamicDependencies();
@@ -125,6 +192,7 @@ internal sealed partial class Compilation
         appliedDependencies |= ReplayInterfaceMaps();
         appliedDependencies |= ReplayGenericReflectionCalls();
         appliedDependencies |= ApplyPendingServiceCalls();
+        appliedDependencies |= ApplyGetTypeContracts();
         if (_pendingContractTypes.Count == 0 && _pendingGenericParameterContracts.Count == 0)
             return appliedDependencies;
         while (_pendingContractTypes.Count > 0)
@@ -141,7 +209,8 @@ internal sealed partial class Compilation
             foreach (var contract in type.Interfaces)
                 NoteTypeContracts(contract);
             var members = TypeMemberContract(type.Module, type.Handle);
-            if (members != AccessedMembers.None)
+            if (members != AccessedMembers.None
+                && (ReflectionMembers != ReflectionMemberPolicy.Roots || !IsUserModule(type.Module)))
                 ReachAccessedMembers(type, members);
         }
         while (_pendingGenericParameterContracts.Count > 0)
