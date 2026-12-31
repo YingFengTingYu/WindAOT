@@ -2796,7 +2796,7 @@ internal sealed partial class MethodCompiler
     {
         TaintIfCanonical(t, "call");
         if (t.Kind != TypeKind.Class || t.Class is not { IsDelegate: true } dgCls
-            || !CppTypes.IsBlittableCallbackDelegate(t) && (!import || CppTypes.ImportedDelegateInputs(dgCls) is null))
+            || !(import ? CppTypes.CanImportDelegate(t) : CppTypes.CanExportDelegate(t)))
             throw new NotSupportedException(
                 $"{Method.DeclaringClass.FullName}.{Method.Name}: unsupported {(import ? "imported" : "callback")} "
                 + $"delegate <{t}>: {CppTypes.CallbackDelegateRejectReason(t)}");

@@ -8317,14 +8317,35 @@ internal sealed partial class CppEmitter
             string thunks = $"g_dn2cpp_fnptr_thunks_{cls.CppName}";
             var inputs = CppTypes.IsBlittableCallbackDelegate(TypeDesc.MakeClass(cls)) ? null
                 : CppTypes.ImportedDelegateInputs(cls) ?? throw new InvalidOperationException($"Unsupported import: {cls.FullName}");
-            if (inputs is null)
+            string managedRet = rt.IsVoid ? "void" : CppTypes.Of(rt);
+            var fwdSigParams = new List<string> { "Dn2CppObject* __target" };
+            for (int i = 0; i < ps.Length; i++)
+                fwdSigParams.Add($"{CppTypes.Of(ps[i])} a{i}");
+            string forwarder = $"static {managedRet} dn2cpp_fpfwd_{cls.CppName}({string.Join(", ", fwdSigParams)})";
+            bool hasThunks = CppTypes.CanExportDelegate(TypeDesc.MakeClass(cls));
+            if (hasThunks)
             {
+                sb.AppendLine(forwarder + ";");
                 var sigParams = new List<string>();
                 var callArgs = new List<string> { "dg" };
                 for (int i = 0; i < ps.Length; i++)
                 {
-                    sigParams.Add($"{NativeOf(ps[i], isRet: false)} a{i}");
-                    callArgs.Add($"({CppTypes.Of(ps[i])})a{i}");
+                    var kind = inputs?[i] ?? CppTypes.DelegateInput.Direct;
+                    if (kind == CppTypes.DelegateInput.Direct)
+                    {
+                        sigParams.Add($"{NativeOf(ps[i], isRet: false)} a{i}");
+                        callArgs.Add($"({CppTypes.Of(ps[i])})a{i}");
+                        continue;
+                    }
+                    string encoding = kind switch
+                    {
+                        CppTypes.DelegateInput.Utf16 => "DN2CPP_STRENC_UNICODE",
+                        CppTypes.DelegateInput.Utf8 => "DN2CPP_STRENC_UTF8",
+                        CppTypes.DelegateInput.Ansi => "DN2CPP_STRENC_ANSI",
+                        _ => throw new InvalidOperationException($"Unsupported callback argument {kind}")
+                    };
+                    sigParams.Add($"void* a{i}");
+                    callArgs.Add($"dn2cpp_decode_marshaled_string(a{i}, {encoding})");
                 }
                 string poolLock = $"g_dn2cpp_fnptr_lock_{cls.CppName}";
                 sb.AppendLine($"// {MethodCompiler.SingleLineComment(cls.FullName)}: {poolSize}-slot delegate pool + per-slot C-ABI thunks.");
@@ -8356,6 +8377,11 @@ internal sealed partial class CppEmitter
                 sb.AppendLine("{");
                 sb.AppendLine("    if (dg == nullptr)");
                 sb.AppendLine("        dn2cpp_throw_argument_null_param(\"d\");");
+                // A single wrapper for a native function already has a native
+                // entry point. A multicast delegate still needs a full thunk.
+                sb.AppendLine($"    auto* typed = ({cls.CppStructName}*)dg;");
+                sb.AppendLine($"    if (!typed->f_prev && typed->f_method == (void*)&dn2cpp_fpfwd_{cls.CppName})");
+                sb.AppendLine("        return (void*)*(intptr_t*)(typed->f_target + 1);");
                 sb.AppendLine("    // A callback can arrive on a native executor thread as soon as the pointer");
                 sb.AppendLine("    // is published. Enable its collector-registration prologue before publishing.");
                 sb.AppendLine("    dn2cpp_enable_native_delegate_callback_gc_registration();");
@@ -8385,13 +8411,10 @@ internal sealed partial class CppEmitter
 
             // The reverse direction (Marshal.GetDelegateForFunctionPointer<T>): a
             // managed-ABI forwarder over a raw native pointer, plus the wrapper factory.
-            string managedRet = rt.IsVoid ? "void" : CppTypes.Of(rt);
-            var fwdSigParams = new List<string> { "Dn2CppObject* __target" };
             var fwdNativeParamTypes = new List<string>();
             var fwdCallArgs = new List<string>();
             for (int i = 0; i < ps.Length; i++)
             {
-                fwdSigParams.Add($"{CppTypes.Of(ps[i])} a{i}");
                 var kind = inputs?[i] ?? CppTypes.DelegateInput.Direct;
                 string nativeType = kind == CppTypes.DelegateInput.Direct ? NativeOf(ps[i], isRet: false) : "void*";
                 fwdNativeParamTypes.Add(nativeType);
@@ -8406,7 +8429,7 @@ internal sealed partial class CppEmitter
             }
             string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", fwdNativeParamTypes)})";
             string fwdCall = $"fp({string.Join(", ", fwdCallArgs)})";
-            sb.AppendLine($"static {managedRet} dn2cpp_fpfwd_{cls.CppName}({string.Join(", ", fwdSigParams)})");
+            sb.AppendLine(forwarder);
             sb.AppendLine("{");
             sb.AppendLine("    // __target is the boxed IntPtr the factory below built; the raw native");
             sb.AppendLine("    // function pointer is its payload (right after the object header).");
@@ -8420,7 +8443,7 @@ internal sealed partial class CppEmitter
             sb.AppendLine("{");
             sb.AppendLine("    if (p == nullptr)");
             sb.AppendLine("        dn2cpp_throw_argument_null_param(\"ptr\");");
-            if (inputs is null)
+            if (hasThunks)
             {
                 sb.AppendLine("    // A pointer minted by GetFunctionPointerForDelegate round-trips to the");
                 sb.AppendLine("    // ORIGINAL parked delegate (the .NET managed round-trip identity).");

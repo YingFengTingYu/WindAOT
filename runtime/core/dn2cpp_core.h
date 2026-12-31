@@ -6126,6 +6126,8 @@ struct Dn2CppPInvokeBuffer
 // Struct fields retain their original GC-backed input buffer. Only free
 // an independently allocated result when the native pointer changed.
 Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc);
+// Reverse callbacks borrow their native string arguments for the call.
+Dn2CppString* dn2cpp_decode_marshaled_string(void* result, int32_t enc);
 
 // P/Invoke scalar char marshalling under the default/Ansi CharSet. On Unix that
 // charset is UTF-8, and .NET marshals a single managed char to

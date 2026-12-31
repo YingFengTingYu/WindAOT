@@ -745,7 +745,7 @@ Dn2CppString* dn2cpp_pinvoke_str_from_utf16(char16_t* p)
     return s;
 }
 
-static Dn2CppString* dn2cpp_decode_marshaled_string(void* result, int32_t enc)
+Dn2CppString* dn2cpp_decode_marshaled_string(void* result, int32_t enc)
 {
     Dn2CppString* s;
     if (result == nullptr)

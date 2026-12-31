@@ -35,7 +35,7 @@ internal sealed partial class CppEmitter
         foreach (var cls in _delegateInvokerClasses.OrderBy(c => c.CppName, StringComparer.Ordinal))
         {
             if (cls.GenericArity != 0 || cls.IsAbstract || IsOpaque(cls)
-                || !CppTypes.IsBlittableCallbackDelegate(TypeDesc.MakeClass(cls)))
+                || !CppTypes.CanExportDelegate(TypeDesc.MakeClass(cls)))
                 continue;
             _c.MarshalFnPtrDelegates.Add(cls);
             sb.AppendLine($"    if (dg->type == {TypeInfoRef(cls, "runtime delegate callback")})");

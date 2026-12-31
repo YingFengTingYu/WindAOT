@@ -289,8 +289,27 @@ internal sealed partial class MethodCompiler
                 (handles ??= new()).Add(borrow);
                 args[i] = borrow.Raw;
             }
-            else if (pts[i].Kind == TypeKind.Class && pts[i].Class!.IsDelegate
-                && CppTypes.IsBlittableCallbackDelegate(pts[i]))
+            else if (pts[i] is { Kind: TypeKind.ByRef, Element: { } callback } && CppTypes.CanExportDelegate(callback))
+            {
+                var (input, output) = PInvokeParamInOut(callee, i);
+                var cls = MarshalFnPtrDelegateClass(callback);
+                string slot = NewTemp("Dn2CppObject**");
+                string ptr = NewTemp("void*");
+                Emit($"{slot} = dn2cpp_null_check((Dn2CppObject**)({SlotAddressForAccess(e, "Dn2CppObject*")}));");
+                if (input || !output)
+                {
+                    string target = NewTemp("Dn2CppObject*");
+                    Emit($"{target} = dn2cpp_byref_load_ref({slot});");
+                    Emit($"{ptr} = {target} ? dn2cpp_fnptr_for_delegate_{cls.CppName}({target}) : nullptr;");
+                }
+                else
+                    Emit($"{ptr} = nullptr;");
+                args[i] = "&" + ptr;
+                if (output || !input)
+                    WriteBack($"dn2cpp_store_release({slot}, {ptr} ? dn2cpp_delegate_for_fnptr_{cls.CppName}({ptr}) : nullptr); "
+                        + $"dn2cpp_gc_write_barrier_if_heap({slot});");
+            }
+            else if (CppTypes.CanExportDelegate(pts[i]))
             {
                 // A managed delegate -> a native C function pointer, routed through the
                 // persistent, GC-rooted per-delegate-type thunk pool — the SAME machinery
@@ -674,10 +693,16 @@ internal sealed partial class MethodCompiler
             call = raw;
         }
 
-        // A string return: the native call yields a NUL-terminated buffer (declared
-        // void*); decode it to a managed string and free it — UTF-16 under CharSet.Unicode,
-        // UTF-8 otherwise. EmitCallResult then pushes the result.
-        if (ret.IsString)
+        // P/Invoke converts null function pointers to null delegates. The
+        // explicit Marshal API instead rejects a null address.
+        if (CppTypes.CanImportDelegate(ret))
+        {
+            var cls = MarshalFnPtrDelegateClass(ret, import: true);
+            string ptr = NewTemp("void*");
+            Emit($"{ptr} = {call};");
+            call = $"({cls.CppStructName}*)({ptr} ? dn2cpp_delegate_for_fnptr_{cls.CppName}({ptr}) : nullptr)";
+        }
+        else if (ret.IsString)
         {
             // The return decode mirrors the arg encoding: [MarshalAs] forces it (LPWStr =
             // UTF-16, LPStr = Ansi, LPUTF8Str = UTF-8), else the method CharSet.

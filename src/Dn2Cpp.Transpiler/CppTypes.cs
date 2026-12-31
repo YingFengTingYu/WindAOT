@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using CharSet = System.Runtime.InteropServices.CharSet;
 using UnmanagedType = System.Runtime.InteropServices.UnmanagedType;
 
 namespace Dn2Cpp;
@@ -18,7 +19,7 @@ internal enum ArrRep { I4, Ref, N }
 internal static class CppTypes
 {
     internal static bool IsCallbackField(TypeDesc t) =>
-        t is { Kind: TypeKind.Class, Class.IsDelegate: true } && IsBlittableCallbackDelegate(t);
+        t is { Kind: TypeKind.Class, Class.IsDelegate: true } && CanExportDelegate(t);
 
     internal static bool IsInlineString(FieldInfo f) =>
         f.Type.IsString &&
@@ -291,6 +292,12 @@ internal static class CppTypes
             return !isReturn && marshalAs is null ? "intptr_t*" : null;
         if (!isReturn && ByRefArrayElement(t, marshalAs) is not null)
             return "void**";
+        if (marshalAs is null or UnmanagedType.FunctionPtr)
+        {
+            if (isReturn && CanImportDelegate(t)) return "void*";
+            if (!isReturn && t is { Kind: TypeKind.ByRef, Element: { } callback } && CanExportDelegate(callback))
+                return "void**";
+        }
         // NativeAOT's BlittableValueClassByRefReturn exposes native storage
         // directly. A copy or a conversion buffer would not outlive the call.
         if (isReturn && t is { Kind: TypeKind.ByRef, Element: { } value })
@@ -340,17 +347,14 @@ internal static class CppTypes
         // to NativeAbiType, which is null for a class = carve-out). The buffer alloc /
         // content copy / write-back is woven at the call site (EmitPInvokeCall).
         : !isReturn && t.Kind == TypeKind.Class && t.Class?.FullName == "System.Text.StringBuilder" ? "void*"
-        // A managed delegate with a blittable Invoke signature -> void* (a native C
+        // A managed delegate with a supported Invoke signature -> void* (a native C
         // function pointer). The call site parks the delegate in the persistent,
         // GC-rooted per-delegate-type thunk pool (the same machinery
         // Marshal.GetFunctionPointerForDelegate<T> uses) and passes the stable pool
         // pointer, so the native may STORE it and invoke it after the call returns (the
         // collision-filter / error-callback idiom) — a lifetime the transpiler cannot
-        // statically rule out. Parameter position only: a delegate-typed RETURN of a
-        // P/Invoke is still a carve-out — a native that hands back a function pointer
-        // returns it as IntPtr and the explicit Marshal.GetDelegateForFunctionPointer<T>
-        // intrinsic wraps it.
-        : !isReturn && IsBlittableCallbackDelegate(t) ? "void*"
+        // statically rule out. Returned delegates use the import path above.
+        : !isReturn && CanExportDelegate(t) ? "void*"
         // A byref/[Out] string (out string / ref string) -> void**: the
         // native takes a pointer-to-pointer and writes the allocated string through it.
         // dn2cpp passes &tmp (a void* temp); the decode / conditional-free / store back
@@ -411,7 +415,7 @@ internal static class CppTypes
         if (t is { Kind: TypeKind.Pointer, IsFunctionPointer: true }
             && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr)
             return "void*";
-        if (!isReturn && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr && IsBlittableCallbackDelegate(t))
+        if (!isReturn && u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr && CanExportDelegate(t))
             return "void*";
         if (!isReturn && IsGuidPointerArgument(t, u))
             return t.Class!.CppStructName + "*";
@@ -845,6 +849,28 @@ internal static class CppTypes
 
     internal enum DelegateInput { Direct, Array, Utf16, Utf8, Ansi }
 
+    internal static bool CanImportDelegate(TypeDesc t) => t is { Kind: TypeKind.Class, Class.IsDelegate: true }
+        && (IsBlittableCallbackDelegate(t) || ImportedDelegateInputs(t.Class!) is not null);
+
+    internal static bool CanExportDelegate(TypeDesc t) => t is { Kind: TypeKind.Class, Class.IsDelegate: true }
+        && (IsBlittableCallbackDelegate(t)
+            || ImportedDelegateInputs(t.Class!) is { } inputs && !inputs.Contains(DelegateInput.Array));
+
+    private static bool DelegateUsesUnicode(ClassInfo type)
+    {
+        var reader = type.Module.Reader;
+        foreach (var handle in reader.GetTypeDefinition(type.Handle).GetCustomAttributes())
+        {
+            var attr = reader.GetCustomAttribute(handle);
+            if (Compilation.AttributeTypeName(reader, attr) != "System.Runtime.InteropServices.UnmanagedFunctionPointerAttribute")
+                continue;
+            foreach (var arg in attr.DecodeValue(type.Module.Owner.AttrProvider).NamedArguments)
+                if (arg.Name == "CharSet" && arg.Value is int set)
+                    return (CharSet)set == CharSet.Unicode || (CharSet)set == CharSet.Auto && type.Module.Owner.UseWindowsMarshalling;
+        }
+        return false;
+    }
+
     // A managed caller knows the extent of each array it supplies to an
     // imported function. A reverse callback would need separate size metadata.
     internal static DelegateInput[]? ImportedDelegateInputs(ClassInfo type)
@@ -870,8 +896,8 @@ internal static class CppTypes
         for (int i = 0; i < ps.Length; ++i)
         {
             var p = ps[i];
-            if (p.IsString && IsStringPointerDescriptor(descriptors[i]))
-                inputs[i] = StringMarshalEncoding(descriptors[i], methodUnicode: false) switch
+            if (p.IsString && (descriptors[i] is null || IsStringPointerDescriptor(descriptors[i])))
+                inputs[i] = StringMarshalEncoding(descriptors[i], DelegateUsesUnicode(type)) switch
                 {
                     PInvokeStrEnc.Unicode => DelegateInput.Utf16,
                     PInvokeStrEnc.Utf8 => DelegateInput.Utf8,
