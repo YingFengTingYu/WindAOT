@@ -28,7 +28,6 @@ internal sealed partial class AppleExport
     internal void Write(string directory, ProjectFiles files, Arguments options, string app)
     {
         var profile = options.Profile;
-        var target = profile.Apple!;
         var templates = Path.Combine(AppContext.BaseDirectory, "templates", "apple");
         void Copy(string file) => files.Add(Path.Combine(templates, file), "apple/" + file);
         Copy("Apple.cmake");
@@ -38,12 +37,13 @@ internal sealed partial class AppleExport
         {
             if (Entry == "console")
             {
-                Copy("UIKitConsole.m");
-                Frameworks.Add("UIKit");
+                var console = Model.ConsoleHost!;
+                files.Add(Path.Combine(templates, console.Source), "apple/ConsoleMain.m");
+                Frameworks.AddRange(console.Frameworks);
             }
             else Copy("ManagedMain.m");
         }
-        if (Bundle && profile.System == TargetSystem.IOS && !target.Simulator)
+        if (Bundle && Model.DeviceIpa)
             Copy("PackageIPA.cmake");
         if (Product == "static")
             Copy("StaticLibrary.cmake");
@@ -116,20 +116,18 @@ internal sealed partial class AppleExport
         Set("CFBundleExecutable", Text(app));
         Set("CFBundleInfoDictionaryVersion", Text("6.0"));
         Set("CFBundlePackageType", Text("APPL"));
+        values.Remove("MinimumOSVersion");
+        values.Remove("LSMinimumSystemVersion");
+        Set(Model.MinimumKey, Text(profile.MinOS!));
+        Set("CFBundleSupportedPlatforms", new XElement("array", Text(Model.PlatformName)));
         if (profile.System == TargetSystem.MacOS)
         {
-            values.Remove("MinimumOSVersion");
             values.Remove("UIDeviceFamily");
-            Set("LSMinimumSystemVersion", Text(profile.MinOS!));
-            Set("CFBundleSupportedPlatforms", new XElement("array", Text("MacOSX")));
             values.TryAdd("NSHighResolutionCapable", new XElement("true"));
         }
         else if (profile.System == TargetSystem.IOS)
         {
-            values.Remove("LSMinimumSystemVersion");
-            Set("MinimumOSVersion", Text(profile.MinOS!));
             Set("LSRequiresIPhoneOS", new XElement("true"));
-            Set("CFBundleSupportedPlatforms", new XElement("array", Text(profile.Apple!.Simulator ? "iPhoneSimulator" : "iPhoneOS")));
             values.TryAdd("UIDeviceFamily", new XElement("array", new XElement("integer", 1), new XElement("integer", 2)));
             var families = values["UIDeviceFamily"].Elements().ToArray();
             if (values["UIDeviceFamily"].Name != "array" || families.Length == 0 ||

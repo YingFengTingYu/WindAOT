@@ -4,6 +4,26 @@ using Dn2Cpp;
 
 namespace WindAOT;
 
+// SDK slices know the ABI. Application models own the process, packaging
+// and bundle conventions. A new Apple SDK cannot implicitly acquire UIKit,
+// the iPhone plist keys or an IPA target merely by having a simulator.
+internal sealed record AppleApplicationModel(string PlatformName, string MinimumKey,
+    bool Standalone = false, AppleConsoleHost? ConsoleHost = null, bool DeviceIpa = false)
+{
+    private static readonly AppleConsoleHost UIKit = new("UIKitConsole.m", ["UIKit", "CoreGraphics"]);
+
+    internal static AppleApplicationModel For(TargetProfile profile) => profile.System switch
+    {
+        TargetSystem.MacOS => new("MacOSX", "LSMinimumSystemVersion", Standalone: true),
+        TargetSystem.IOS when profile.Apple!.Simulator =>
+            new("iPhoneSimulator", "MinimumOSVersion", ConsoleHost: UIKit),
+        TargetSystem.IOS => new("iPhoneOS", "MinimumOSVersion", ConsoleHost: UIKit, DeviceIpa: true),
+        _ => throw new NotSupportedException($"No application model for {profile.Platform}.")
+    };
+}
+
+internal sealed record AppleConsoleHost(string Source, string[] Frameworks);
+
 // The application contract is deliberately separate from the CPU/RID. A
 // library has no process entry, a managed Apple SDK app owns its native host,
 // and a portable Main needs a platform-specific owner for the event loop.
@@ -15,6 +35,7 @@ internal sealed partial class AppleExport
     internal string? Entry { get; set; }
     internal string? Identifier { get; set; }
     private string? DeviceFamily { get; set; }
+    private AppleApplicationModel Model { get; set; } = null!;
     internal string? InfoPlist { get; set; }
     internal string? Entitlements { get; set; }
     internal string? Team { get; set; }
@@ -29,11 +50,11 @@ internal sealed partial class AppleExport
 
     internal void Resolve(TargetProfile target, bool sdkProject)
     {
-        bool mac = target.System == TargetSystem.MacOS;
+        Model = AppleApplicationModel.For(target);
         if (Xcode && !OperatingSystem.IsMacOS())
             throw new PlatformNotSupportedException("Use -o to export portable sources, then run cmake -G Xcode on macOS.");
-        Product ??= mac && !sdkProject ? "executable" : "app";
-        if (Product is not ("executable" or "app" or "dylib" or "static") || !mac && Product == "executable")
+        Product ??= Model.Standalone && !sdkProject ? "executable" : "app";
+        if (Product is not ("executable" or "app" or "dylib" or "static") || !Model.Standalone && Product == "executable")
             throw new ArgumentException("Use --apple-output app, dylib, static or (on macOS) executable.");
         if (sdkProject)
         {
@@ -47,20 +68,20 @@ internal sealed partial class AppleExport
         }
         else
         {
-            Entry ??= mac ? "managed" : "console";
-            if (Entry != "managed" && !(Entry == "console" && !mac))
+            Entry ??= Model.ConsoleHost == null ? "managed" : "console";
+            if (Entry != "managed" && !(Entry == "console" && Model.ConsoleHost != null))
                 throw new ArgumentException("Use --apple-entry managed for a managed entry or console for a portable Main on iOS.");
         }
         if (!Bundle && (Identifier ?? InfoPlist ?? Entitlements ?? Provisioning) != null)
             throw new ArgumentException("Bundle identity, Info.plist, entitlements and provisioning require --apple-output app.");
-        if (Product == "static" && (Team ?? Signing) != null)
+        if (Product == "static" && (Team != null || Signing is not (null or "off")))
             throw new ArgumentException("A static library is signed by its consuming application.");
         if (Provisioning != null && target.Apple!.Simulator)
             throw new ArgumentException("A simulator app cannot use a provisioning profile.");
         if (Team != null && (Team.Length != 10 || !Team.All(char.IsAsciiLetterOrDigit)))
             throw new ArgumentException("--apple-team expects a ten-character Apple Developer Team ID.");
         Signing ??= Provisioning != null ? "Apple Development" : Team != null ? "automatic"
-            : !mac && !target.Apple!.Simulator || Product == "static" ? "off" : "-";
+            : Model.DeviceIpa || Product == "static" ? "off" : "-";
         if (Signing == "off" && (Entitlements ?? Team ?? Provisioning) != null
             || Signing is "-" or "automatic" && Provisioning != null
             || Signing == "automatic" && Team == null)
@@ -116,6 +137,7 @@ internal sealed partial class AppleExport
         json.WriteString("entry", Entry ?? "");
         json.WriteString("bundleIdentifier", Identifier ?? "");
         json.WriteString("deviceFamily", DeviceFamily ?? "");
+        json.WriteBoolean("ipa", Bundle && Model.DeviceIpa);
         json.WriteString("team", Team ?? "");
         json.WriteString("sign", Signing);
         json.WriteString("provision", Provisioning ?? "");

@@ -95,6 +95,13 @@ internal sealed record AppleTarget(string SdkName, string? SdkVersion, string Na
 {
     internal string Sdk => SdkName + SdkVersion;
 
+    internal static TargetSystem? SystemFor(string? platform) => platform switch
+    {
+        "osx" or "macos" => TargetSystem.MacOS,
+        "ios" or "iossimulator" => TargetSystem.IOS,
+        _ => null
+    };
+
     internal static Version VersionNumber(string text, string option)
     {
         if (!Version.TryParse(text, out var value) || value.ToString() != text ||
@@ -221,8 +228,8 @@ internal sealed class TargetProfile
     {
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
             throw new ArgumentException("Windows deployment options require --platform windows.");
-        if (platform is "macos" or "osx" or "ios" or "iossimulator")
-            return ResolveApple(platform, architecture, abi, minOS, appleSdk);
+        if (AppleTarget.SystemFor(platform) is { } appleSystem)
+            return ResolveApple(appleSystem, platform, architecture, abi, minOS, appleSdk);
         if (appleSdk != null) throw new ArgumentException("--apple-sdk requires an Apple platform.");
         if (platform == "android") return Android(architecture, abi, minOS);
         if (abi != null) throw new ArgumentException("--abi selects an Android or Apple ABI. Use --target for desktop architectures.");
@@ -287,10 +294,10 @@ internal sealed class TargetProfile
         return new TargetProfile(os, cpu, nativeAbi, isa, minOS, windows: deployment);
     }
 
-    private static TargetProfile ResolveApple(string platform, string? architecture, string? abi,
+    private static TargetProfile ResolveApple(TargetSystem system, string platform, string? architecture, string? abi,
         string? minimum, string? sdk)
     {
-        bool mac = platform is "macos" or "osx";
+        bool mac = system == TargetSystem.MacOS;
         bool simulator = platform == "iossimulator";
         static string? CpuName(string? name) => name switch
         {
@@ -349,11 +356,14 @@ internal sealed class TargetProfile
         if (sdk != null && version > AppleTarget.VersionNumber(sdk, "--apple-sdk"))
             throw new ArgumentException($"The Apple SDK {sdk} is older than the deployment target {minimum}.");
 
-        AppleTarget apple = mac
-            ? new("macosx", sdk, native, "osx", "Darwin", 1, false)
-            : simulator ? new("iphonesimulator", sdk, native, "iossimulator", "iOS", 7, true)
-            : new("iphoneos", sdk, native, "ios", "iOS", 2, false);
-        return new TargetProfile(mac ? TargetSystem.MacOS : TargetSystem.IOS, cpu,
+        AppleTarget apple = (system, simulator) switch
+        {
+            (TargetSystem.MacOS, false) => new("macosx", sdk, native, "osx", "Darwin", 1, false),
+            (TargetSystem.IOS, false) => new("iphoneos", sdk, native, "ios", "iOS", 2, false),
+            (TargetSystem.IOS, true) => new("iphonesimulator", sdk, native, "iossimulator", "iOS", 7, true),
+            _ => throw new ArgumentException($"Unsupported Apple SDK for {platform}.")
+        };
+        return new TargetProfile(system, cpu,
             (mac ? "macos" : apple.RidOS) + "-" + native, isa, minimum, apple: apple);
     }
 

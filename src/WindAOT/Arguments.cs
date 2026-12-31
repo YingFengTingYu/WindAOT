@@ -484,7 +484,7 @@ internal sealed class Arguments
         }
         if (appleProject != null)
         {
-            if (result.Input.Length != 0 || platform is not ("macos" or "osx" or "ios" or "iossimulator")
+            if (result.Input.Length != 0 || AppleTarget.SystemFor(platform) == null
                 || !Path.GetExtension(appleProject).Equals(".csproj", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("--apple-sdk-project requires a trusted .csproj and an explicit Apple platform, without another input.");
             result.Input = appleProject;
@@ -506,7 +506,7 @@ internal sealed class Arguments
             throw new ArgumentException("--uwp-* options require a .csproj input and --windows-model uwp.");
         string host = OperatingSystem.IsWindows() ? "windows" : OperatingSystem.IsLinux() ? "linux"
             : OperatingSystem.IsMacOS() ? "macos" : throw new PlatformNotSupportedException("Use a Windows, Linux or macOS .NET 11 host.");
-        bool isApple = !android && (platform ?? host) is "macos" or "osx" or "ios" or "iossimulator";
+        bool isApple = !android && AppleTarget.SystemFor(platform ?? host) != null;
         if (!isApple && (apple.Specified || result.AppleProject != null))
             throw new ArgumentException("Apple options require --platform macos or ios.");
         result.LegacyAndroid = ndk == AndroidProject.LegacyRevision;
@@ -648,17 +648,27 @@ internal sealed class Arguments
     {
         if (AppleProject == null || Apple == null || Profile.Apple == null)
             throw new InvalidOperationException("Missing Apple SDK project.");
-        if (AppleTarget.VersionNumber(Profile.MinOS!, "--min-os") < AppleTarget.VersionNumber(source.Minimum, "project minimum"))
+        string minimum = Profile.MinOS!;
+        if (AppleTarget.VersionNumber(minimum, "--min-os") < AppleTarget.VersionNumber(source.Minimum, "project minimum"))
         {
             if (ExplicitMinimum)
                 throw new ArgumentException($"The Apple SDK project requires at least --min-os {source.Minimum}.");
-            Profile = TargetProfile.Resolve(Platform, Target, Profile.Abi, source.Minimum, appleSdk: Apple.Sdk);
+            minimum = source.Minimum;
         }
+        // Generated registrar sources and compiled assets belong to the
+        // workload's selected SDK, even if it came from a project default.
+        Apple.Sdk = source.SdkVersion;
+        Profile = TargetProfile.Resolve(Platform, Target, Profile.Abi, minimum, appleSdk: Apple.Sdk);
         AppleSdk = source;
         Input = source.Main;
         References.AddRange(source.References);
         Apple.Identifier ??= source.BundleIdentifier;
         Apple.InfoPlist = source.InfoPlist;
+        Apple.Entitlements ??= source.Entitlements;
+        if (source.HasSigningSettings && Apple.Signing is "off" or "-")
+            Console.Error.WriteLine("warning: SDK signing credentials are not imported. Select --apple-team or --apple-sign and --apple-provision to sign the exported target.");
+        if (Apple.Signing == "off" && Apple.Entitlements != null)
+            Console.Error.WriteLine("warning: preserving apple/Entitlements.plist for a later signing step. This export is unsigned.");
         Apple.Frameworks.AddRange(source.Frameworks);
         foreach (var pair in source.RuntimeProperties)
             RuntimeProperties.Add(pair.Key, pair.Value);
