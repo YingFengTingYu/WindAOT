@@ -1773,9 +1773,14 @@ EXTERN_C_BEGIN
 #   define MACH_TYPE "LoongArch"
 #   ifdef LINUX
 #     define OS_TYPE "LINUX"
-#     pragma weak __data_start
-      extern int __data_start[];
-#     define DATASTART ((ptr_t)(__data_start))
+#     if defined(GC_WIND_MUSL)
+        /* musl CRT need not export __data_start. Use ELF discovery. */
+#       define SEARCH_FOR_DATA_START
+#     else
+#       pragma weak __data_start
+        extern int __data_start[];
+#       define DATASTART ((ptr_t)(__data_start))
+#     endif
 #     if defined(_LOONGARCH_SZPTR)
 #       define CPP_WORDSZ _LOONGARCH_SZPTR
 #       define ALIGNMENT (_LOONGARCH_SZPTR/8)

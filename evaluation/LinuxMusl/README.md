@@ -4,7 +4,7 @@ Linux libc is a target dimension, not a host preference. Existing `--platform li
 
 ## Verified core matrix (current checkpoint)
 
-All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all eight introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All eight Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all nine introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All nine Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
 
 | Target | Core matrix | Actual execution environment | Source runtime pack |
 | --- | ---: | --- | --- |
@@ -14,6 +14,7 @@ All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64
 | linux-musl-x86 | 5/5 | Alpine 3.24 i386 real Linux kernel, QEMU system | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-riscv64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-s390x | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-loongarch64 | 5/5 | musl-cross GCC QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-ppc64 | 5/5 | Bootlin musl QEMU user (ELFv2 big-endian) | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-ppc64le | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 
@@ -218,3 +219,10 @@ Five unchanged real managed applications independently passed twice each: [Runti
 Bootlin `powerpc64-power8--musl--stable-2025.08-1`, GCC 14.3.0 / musl 1.2.5, archive SHA256 `37b16e86732696c6d30f4ac41ac6e279567ed1014c05dc44899600a9c8ada8ab`. Independent [thread/atomic](ppc64/thread-atomic.out) and [main stack](ppc64/stack-probe.out) controls passed under QEMU. Big-endian musl uses **ELFv2**, unlike the existing big-endian glibc ELFv1 target. The ABI profile, compiler macro check and ELF flag check enforce this distinction for musl, preserving the original glibc policy. The old glibc image was independently rejected as musl. Source-built and verified CoreLib SHA256 `1725ef6b1ed8e6fda375a34fa8dbf3f8b686d74c683d48da7a1093ec680b95df` ([receipt](ppc64/corelib.json)); 184-file builtin-PAL pack verified.
 
 Five managed applications passed twice each: [RuntimePlatform](ppc64/RuntimePlatform.json), [BclAbi](ppc64/BclAbi.json) (64-bit pointer/C long/NFloat, big endian), [Portability](ppc64/Portability.json) ([STW](ppc64/GC-stop-the-world.err) and [incremental](ppc64/GC-incremental.err) both six actual Unity GC collections), [LinuxFileTime64](ppc64/LinuxFileTime64.json), [UnixLibrary](ppc64/UnixLibrary.json). Exact original frozen inputs, target oracle, interpreter and dependency closure were checked. Invariant builtin PAL subset only. **40/40** basic configurations across eight actual musl architectures.
+
+
+## Phase 2: LoongArch64 (little-endian LP64D)
+
+Loong64 cross-tools 20260519 musl GCC 14.3.0 / musl 1.2.5, archive SHA256 `5a9dcc249f824d23da32b386323d5a6e6208b6dc98d7190aa0e0ad5fcec7822a`. Independent [thread/atomic](loongarch64/thread-atomic.out) and [main stack](loongarch64/stack-probe.out) controls passed under QEMU. ELF64 little-endian double-float OBJ-v1, `/lib/ld-musl-loongarch64.so.1`. Locked source CoreLib SHA256 `ff59d4932ea6b7cf85456cbd24bb7ce643256c809b6bea5b2b1f176c653b78e6` ([receipt](loongarch64/corelib.json)); 184-file builtin-PAL pack verified. The initial managed application [aborted](loongarch64/pre-fix.err) because both collectors assumed the CRT provided the weak `__data_start` symbol. The musl-only path now selects the existing ELF data-start discovery; the original glibc policy is unchanged.
+
+All five managed applications passed twice each after fresh CLI exports using the corrected runtime archive: [RuntimePlatform](loongarch64/RuntimePlatform.json), [BclAbi](loongarch64/BclAbi.json), [Portability](loongarch64/Portability.json) ([STW](loongarch64/GC-stop-the-world.err) and [incremental](loongarch64/GC-incremental.err), six actual Unity GC collections each), [LinuxFileTime64](loongarch64/LinuxFileTime64.json), [UnixLibrary](loongarch64/UnixLibrary.json). Immutable inputs, target oracle, actual ELF and complete dependency closure were checked; no actual glibc dependency. Invariant builtin PAL subset only. **45/45** basic test configurations across nine actual musl architectures.
