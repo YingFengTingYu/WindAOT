@@ -1,0 +1,176 @@
+"""Rebuild the pinned .NET PAL for an Apple deployment and seal an external BCL."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from pack import APPLE, FORMAT, HEADER, LOCK as LOCK_PATH, NOTICES, read, require
+
+LOCK = read(LOCK_PATH)
+ARCHIVE = read(HERE.parent / "CoreLib/toolchain.json")["archive"]
+TARGETS = {
+    "osx-arm64": ("macosx", "arm64", "11.0"),
+    "osx-x64": ("macosx", "x86_64", "10.5"),
+    "ios-arm64": ("iphoneos", "arm64", "7.0"),
+    "iossimulator-arm64": ("iphonesimulator", "arm64", "14.0"),
+    "iossimulator-x64": ("iphonesimulator", "x86_64", "7.0"),
+}
+LIBS = tuple(name[3:-2] for name in APPLE if name != "libaotminipal.a")
+
+
+def version(text):
+    require(re.fullmatch(r"[0-9]+\.[0-9]+(?:\.[0-9]+)?", text), f"Invalid Apple version {text!r}")
+    return (tuple(map(int, text.split("."))) + (0,))[:3]
+
+
+def xcrun(sdk, *command):
+    return subprocess.check_output(["xcrun", "--sdk", sdk, *command], text=True).strip()
+
+
+def sdk_info(rid, requested, minimum):
+    name, arch, floor = TARGETS[rid]
+    sdk = name + requested
+    actual = xcrun(sdk, "--show-sdk-version")
+    root = Path(xcrun(sdk, "--show-sdk-path"))
+    require(not requested or version(requested) == version(actual), f"{sdk} resolved to SDK {actual}")
+    settings = root / "SDKSettings.json"
+    if settings.is_file():
+        target = json.loads(settings.read_bytes())["SupportedTargets"][name]
+        require(arch in target.get("Archs", [arch]), f"{sdk} does not support {arch}")
+        floor = max(floor, target.get("MinimumDeploymentTarget", floor), key=version)
+    require(version(floor) <= version(minimum) <= version(actual),
+            f"{rid} with {name}{actual} requires --min-os between {floor} and {actual}")
+    return root, actual
+
+
+def unpack(archive, root):
+    prefix = "runtime-" + LOCK["runtimeCommit"] + "/"
+    dirs = ("eng/native/", "src/native/libs/", "src/native/minipal/",
+            "src/native/inc/", "src/native/external/")
+    with archive.open("rb") as stream:
+        digest = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+        require(digest.hexdigest() == ARCHIVE, f"Unexpected dotnet/runtime archive. Expected SHA-256 {ARCHIVE}")
+        stream.seek(0)
+        with tarfile.open(fileobj=stream, mode="r|gz") as tar:
+            for item in tar:
+                if not item.isfile() or not item.name.startswith(prefix):
+                    continue
+                name = item.name[len(prefix):]
+                if name not in NOTICES and not name.startswith(dirs):
+                    continue
+                require(".." not in name.split("/") and "\\" not in name, name)
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tar.extractfile(item) as src, path.open("xb") as dest:
+                    shutil.copyfileobj(src, dest)
+                if name.endswith(".sh") and item.mode & 0o100:
+                    path.chmod(0o700)
+
+
+def check_versions(sdk, path, minimum, actual):
+    # External seal checks every object for platform, CPU/subtype and PAL symbols.
+    # Also ensure that Clang and Swift both honored the requested SDK and minimum.
+    output = xcrun(sdk, "otool", "-l", path)
+    objects = output.count("Load command 0\n")
+    require(objects > 0, f"Missing Mach-O objects in {path}")
+    for field, expected in (("minos|version", minimum), ("sdk", actual)):
+        values = re.findall(rf"^ +(?:{field}) (\S+)$", output, re.MULTILINE)
+        require(len(values) == objects and all(version(x) == version(expected) for x in values),
+                f"Expected {field} {expected} for every object in {path}, got {sorted(set(values))}")
+    print(f"PASS {path.name} ({objects} objects, minimum {minimum}, SDK {actual})", flush=True)
+
+
+def build(rid, options, source, target, root, actual):
+    name, arch, _ = TARGETS[rid]
+    sdk = name + options.sdk
+    work = source.parent / rid
+    env = dict(os.environ, TARGET_BUILD_ARCH=rid.split("-")[1],
+               __CMakeBinDir=str(work / "install"), CMAKE_BUILD_PARALLEL_LEVEL="1")
+    command = ["cmake", "-S", HERE, "-B", work, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+               f"-DWINDAOT_RUNTIME={source}", "-DCMAKE_C_COMPILER=" + xcrun(sdk, "--find", "clang"),
+               f"-DCMAKE_OSX_SYSROOT={root}", f"-DCMAKE_OSX_ARCHITECTURES={arch}",
+               f"-DCMAKE_OSX_DEPLOYMENT_TARGET={options.min_os}"]
+    if name == "macosx":
+        if options.icu_include:
+            command += ["-DUCURR_H=" + ";".join(str(path.resolve()) for path in options.icu_include)]
+        if arch != platform.machine():
+            command += ["-DCMAKE_SYSTEM_NAME=Darwin", f"-DCMAKE_SYSTEM_PROCESSOR={arch}",
+                        "-C", source / "eng/native/tryrun.cmake"]
+    else:
+        command += ["-DCMAKE_SYSTEM_NAME=iOS", "-C", source / "eng/native/tryrun_ios_tvos.cmake"]
+    print(f"Building {rid} with {root.name} for {options.min_os}", flush=True)
+    subprocess.run(command, env=env, check=True)
+    subprocess.run(["cmake", "--build", work, "--parallel", "1", "--target", "aotminipal",
+                    *(lib + "-Static" for lib in LIBS)], env=env, check=True)
+    archives = [work / "minipal/libaotminipal.a", *(work / "libs" / lib / f"lib{lib}.a" for lib in LIBS)]
+    native = target / "native"
+    require({p.name for p in native.iterdir()} == {p.name for p in archives},
+            f"Unexpected PAL set in {rid} bundle")
+    for path in archives:
+        check_versions(sdk, path, options.min_os, actual)
+        shutil.copyfile(path, native / path.name)
+    for name in NOTICES:
+        require((source / name).read_bytes() == (target / "notices" / name).read_bytes(),
+                f"Runtime notices differ in {rid}/{name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", required=True, type=Path, help="Pinned dotnet/runtime .tar.gz")
+    parser.add_argument("--bundle", required=True, type=Path, help="Locked WindAOT BCL")
+    parser.add_argument("--producer", required=True, type=Path, help="tools/Bcl/External External.dll")
+    parser.add_argument("--target", action="append", choices=TARGETS, required=True)
+    parser.add_argument("--min-os", required=True, help="Deployment target such as 12.0")
+    parser.add_argument("--sdk", default="", help="Installed SDK version, defaults to Xcode's current SDK")
+    parser.add_argument("--icu-include", type=Path, action="append", help="macOS ICU header root, repeatable")
+    parser.add_argument("--out", required=True, type=Path, help="New external pack directory")
+    args = parser.parse_args()
+    require(sys.platform == "darwin", "Run this tool on macOS with Xcode")
+    require(not os.path.lexists(args.out), f"Output already exists: {args.out}")
+    require(len(set(args.target)) == len(args.target), "Duplicate target")
+    version(args.min_os)
+    if args.sdk:
+        version(args.sdk)
+    if args.icu_include and any(rid.startswith("osx-") for rid in args.target):
+        for header in ("unicode/ucurr.h", "unicode/ucol.h"):
+            require(any((path / header).is_file() for path in args.icu_include),
+                    f"Missing {header} in --icu-include directories")
+    bundle = read(args.bundle / "windaot-runtime.json")
+    require(bundle.get("format") == FORMAT and all(bundle.get(k) == LOCK[k] for k in HEADER),
+            "Use a locked WindAOT BCL matching the pinned runtime")
+    for rid in args.target:
+        require(rid in bundle["targets"], f"Missing {rid} in the input BCL")
+    sdks = {rid: sdk_info(rid, args.sdk, args.min_os) for rid in args.target}
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".apple-pal-", dir=args.out.parent.resolve()) as directory:
+        source, pack = Path(directory) / "runtime", Path(directory) / "pack"
+        unpack(args.archive, source)
+        producer = ["dotnet", args.producer]
+        subprocess.run([*producer, "stage", args.bundle, pack, *args.target], check=True)
+        for rid in args.target:
+            build(rid, args, source, pack / "targets" / rid, *sdks[rid])
+        publisher = f"local-dotnet-runtime-{LOCK['runtimeCommit']}-apple-min-{args.min_os}"
+        subprocess.run([*producer, "seal", pack, publisher, LOCK["version"]], check=True)
+        subprocess.run([*producer, "verify", pack], check=True)
+        require(not os.path.lexists(args.out), f"Output already exists: {args.out}")
+        pack.rename(args.out)
+    print("Verified external runtime pack", args.out)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(str(exc))

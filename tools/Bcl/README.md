@@ -100,6 +100,8 @@ dotnet artifacts/tool/windaot.dll artifacts/input/BclAbi.dll --runtime-pack "$bu
 
 五个目标按各自 RID 提取 NativeAOT 的 `libSystem.Native.a`、`libaotminipal.a`、`libSystem.Globalization.Native.a`、`libSystem.Net.Security.Native.a` 和 `libSystem.Security.Cryptography.Native.Apple.a`。外部包可在 `targets/<rid>/native/` 中提供所需子集。`libSystem.Native.a` 始终需要，必须导出安全随机数及自动释放池入口。若引用 `minipal_*`，则所链接的档案必须提供实现，可放在 `libaotminipal.a` 或同一静态库。其余能力按 `generated/apple-pal-imports.txt` 的实际导入检查。缺少全球化实现时可显式选择 `--invariant-globalization true`。每个存档须为单架构 BSD ar，逐个检查 Mach-O 对象的 CPU、子型、平台及最低版本，并核对已定义的外部符号。切换到更早部署目标时需提供相应的外部 PAL，不能只修改部署标记。
 
+需要部署到 macOS 12 等早于官方 PAL 下限的系统时，可用[Apple PAL 重建脚本](Apple/README.md)从同一份固定的 .NET 源码生成五个静态库，搭配 portable BCL 封装成外部包。部署版本须在所选 SDK 支持范围内。脚本也可独立重建 iOS 真机或模拟器的五个静态库。
+
 历史目标 `osx-x86`、`ios-arm`（Armv7）、`ios-armv6` 可作为附加的 `--target` 生成源码包。它们只有 IL 和许可证。用 `External stage` 提取后，在 `seal` 前补齐匹配的 32 位 PAL。未补齐时 `--check` 会报告缺少 `libSystem.Native.a`，矩阵脚本将其单列为 `missingPal`。在具有 Apple Clang 和 ar 的 Mac 上，运行 `dotnet run --project evaluation/RuntimePacks -c Release -- --apple-objects` 可检查旧版 Mach-O 对象和存档。该探针不链接系统库。完整应用仍需兼容这些架构的历史 SDK、编译器和设备。
 
 ### 本地工具包验证
