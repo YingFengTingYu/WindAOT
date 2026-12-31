@@ -1721,6 +1721,8 @@ internal sealed partial class MethodCompiler
 
     private void EmitManagedCall(MethodInfo callee, bool isCallvirt)
     {
+        if (Compilation.IsDelegateMethodExtension(callee))
+            _c.NoteDelegateMethodRead(_method, Top.StaticType, extension: true);
         if (CoreIntrinsics.IsVectorManagedCountCandidate(callee.DeclaringClass, callee.Name)
             && !CoreIntrinsics.IsVectorManagedCount(callee))
             throw new NotSupportedException("Vector<T>.Count requires an exact supported declaration");

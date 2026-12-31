@@ -2479,7 +2479,7 @@ internal sealed partial class MethodCompiler
                     {
                         foreach (var arg in method.Context.MethodArgs)
                             _c.NoteTypeIdentityClosure(arg, keepSeed: false);
-                        Emit($"    {dg}->f_identity = &{_c.NoteDelegateIdentity(method, isVirtual)};");
+                        Emit($"    {dg}->f_identity = &{_c.NoteDelegateIdentity(method, isVirtual, cls)};");
                         identityEmitted = literal;
                     }
                     Emit("}");
@@ -2511,11 +2511,11 @@ internal sealed partial class MethodCompiler
                     _c.NoteTypeIdentityClosure(arg, keepSeed: false);
                 string identity = _emitDelegateRegistryRow ? RegistryTarget + ".identity"
                     : closed is not null ? closed.Pair + "->identity"
-                    : "&" + _c.NoteDelegateIdentity(delegateMethod, fnPtr.DelegateVirtual);
+                    : "&" + _c.NoteDelegateIdentity(delegateMethod, fnPtr.DelegateVirtual, cls);
                 Emit($"{dg}->f_identity = {identity};");
             }
             Emit($"dn2cpp_gc_write_barrier((void*)({dg}));");
-            _stack.Add(new StackEntry(dg, StackKind.Ref, cls.CppStructName + "*"));
+            _stack.Add(new StackEntry(dg, StackKind.Ref, cls.CppStructName + "*", StaticType: TypeDesc.MakeClass(cls)));
             return;
         }
 

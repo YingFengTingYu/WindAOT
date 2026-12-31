@@ -3457,6 +3457,8 @@ internal sealed partial class Compilation
     /// (<see cref="ReachReplayedCallEffects"/>).</summary>
     internal bool NoteCallableBody(MethodInfo method, bool address, bool row = false)
     {
+        if (address && IsDelegateMethodExtension(method))
+            _unknownDelegateRead = true;
         int reachable = Reachable.Count;
         bool handled = TryNoteBackendCallable(method, address, out bool refused)
             || !IsOpenGenericMethod(method) && (TryNoteIntrinsicCallable(method, address) || TryNoteCutCallable(method));

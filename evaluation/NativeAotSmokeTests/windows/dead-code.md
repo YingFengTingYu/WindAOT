@@ -191,3 +191,32 @@ and GC1 for WindAOT.
 with 36 identical lines. Five invalid signatures were rejected at
 export. SDK NativeAOT reports those errors at runtime (three missing
 fields and two invalid signatures). Exception timing remains different.
+
+## Delegate method rows
+
+Microsoft [identifies the receiver of Delegate.Method and GetMethodInfo](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs#L355-L385)
+and [makes the corresponding delegate targets reflectable](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs#L580-L629).
+WindAOT still emits the callable identities used for equality and
+invocation. Under aggressive roots-only trimming it joins the delegate
+types bound to each identity to the reads of those types. The extension
+method contributes its caller's argument. An unknown receiver retains
+the conservative set. For a generic delegate read inside specialized
+generic code the implementation conservatively includes the definition.
+
+With the same Release x64 settings as the field tests,
+[DelegateMethodRoots](../../DelegateMethodRoots/Program.cs) initially
+returned 9 because a second delegate type made its target visible.
+A check for a second instantiation of an open delegate exposed the
+opposite error (13). After both changes the two uninspected delegate
+types and a distinct closed value-type instantiation lacked method
+rows, while the six expected targets remained. Both delegate equality
+and invocation were exercised. CoreCLR returned 9. SDK NativeAOT and
+WindAOT returned 100. [DelegateMethodUnknown](../../DelegateMethodUnknown/Program.cs)
+passed with 100 on all three engines. The WindAOT results include both
+GC modes.
+
+In the original project the target rows for methods 1, 3 and 5
+remained and the rows for 2 and 4 disappeared. All five delegate
+checks executed successfully. The next failure was the closed generic
+comparison in `TestTypeOfCodegenBranchElimination` line 1068,
+exit 1 and 5/6 in each WindAOT process.

@@ -81,7 +81,7 @@ internal sealed partial class Compilation
         if (!PlainDelegateTarget(impl) || impl.RgctxParam
             || impl.DeclaringClass.CppStructName != load.Target.DeclaringClass.CppStructName)
             throw new NotSupportedException("rgctx: incompatible delegate entry ABI");
-        string identity = NoteDelegateIdentity(load.Target, false);
+        string identity = NoteDelegateIdentity(load.Target, false, load.Delegate);
         if (Phase == EmitPhase.Emission)
         {
             if (RgctxDelegateEntries.TryGetValue(identity, out var prior) && prior.CppName != impl.CppName)

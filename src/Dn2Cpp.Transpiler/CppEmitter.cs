@@ -10785,7 +10785,7 @@ internal sealed partial class CppEmitter
                 _c.DelegateAdapters.Add(adapter);
             entry = adapter.CppName;
         }
-        var identity = _c.NoteDelegateIdentity(method, isVirtual: false);
+        var identity = _c.NoteDelegateIdentity(method, isVirtual: false, binding.Type);
         string type = binding.Type.CppStructName;
         sb.AppendLine("    {");
         sb.AppendLine($"        auto* dg = ({type}*)dn2cpp_alloc(sizeof({type}));");

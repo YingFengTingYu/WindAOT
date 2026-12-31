@@ -620,9 +620,9 @@ internal sealed partial class MethodCompiler
             // The logical method identity survives static adapters and shared bodies.
             case ("System.Delegate", "get_Method"):
             {
-                Comp.NoteDelegateMethodRead();
                 NoteValueTypeRows();
                 var d = Pop();
+                Comp.NoteDelegateMethodRead(Method, d.StaticType);
                 Push(StackKind.Ref, "Dn2CppObject*", $"dn2cpp_delegate_get_method({DelegateReceiver(d)})");
                 return true;
             }

@@ -1290,7 +1290,7 @@ internal sealed partial class Compilation
 
     /// <summary>The identity symbol a delegate over <paramref name="m"/> points at; one
     /// definition per (method, binding) whichever body names it.</summary>
-    internal string NoteDelegateIdentity(MethodInfo m, bool isVirtual)
+    internal string NoteDelegateIdentity(MethodInfo m, bool isVirtual, ClassInfo? delegateType = null)
     {
         string sym = (isVirtual ? "dgidv_" : "dgid_") + m.CppName;
         if (Phase != EmitPhase.Emission)
@@ -1298,20 +1298,14 @@ internal sealed partial class Compilation
         if (_delegateIdentitiesFrozen)
             throw new InvalidOperationException(
                 $"emit protocol: delegate identity {sym} named after the identity table was emitted");
-        if (!_delegateIdentities.ContainsKey(sym))
-        {
-            _delegateIdentities.Add(sym, (m, isVirtual));
+        _delegateIdentities.TryAdd(sym, (m, isVirtual));
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots && _reflectionTrimLevel == ReflectionTrimLevel.Aggressive
+            && !_strippingLevel.UsesTypeWideRetention() && _backend is ConsoleBackend
+            && delegateType is { IsDelegate: true, IsSealed: true, Handle.IsNil: false })
+            NoteDelegateBinding(sym, delegateType);
+        else
             _delegateIdentityTargets.Add(m.CppName);
-        }
         return sym;
-    }
-
-    /// <summary>Records that a shipped body reads <c>Delegate.Method</c>: only then do
-    /// its known selected declarations need their method rows.</summary>
-    internal void NoteDelegateMethodRead()
-    {
-        if (Phase == EmitPhase.Emission)
-            _delegateMethodRead = true;
     }
 
     /// <summary>Whether a shipped body reads <c>Delegate.Method</c>.</summary>
