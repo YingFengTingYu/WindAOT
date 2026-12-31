@@ -793,6 +793,23 @@ internal sealed class MethodInfo
     }
 
     public bool IsNoInlining => (ImplAttributes & MethodImplAttributes.NoInlining) != 0;
+
+    public bool IsStackTraceHidden
+    {
+        get
+        {
+            const string hidden = "System.Diagnostics.StackTraceHiddenAttribute";
+            if (Handle.IsNil || DeclaringClass.Handle.IsNil || Module is null)
+                return false;
+            if (HasMethodAttribute(hidden))
+                return true;
+            var reader = Module.Reader;
+            foreach (var handle in reader.GetTypeDefinition(DeclaringClass.Handle).GetCustomAttributes())
+                if (Compilation.AttributeTypeName(reader, reader.GetCustomAttribute(handle)) == hidden)
+                    return true;
+            return false;
+        }
+    }
     public bool IsAggressiveInlining => (ImplAttributes & MethodImplAttributes.AggressiveInlining) != 0;
 
     // Tiny unmarked methods include field accessors and one-op arithmetic wrappers.

@@ -1539,7 +1539,8 @@ internal sealed partial class MethodCompiler : IEvalStack
         if (!_c.ShadowStackEnabled)
             return;
         string detail = "";
-        if (_c.NeedsDiagnosticMethods && !_method.Handle.IsNil && !_method.DeclaringClass.Handle.IsNil)
+        if ((_c.NeedsDiagnosticMethods || _method.IsStackTraceHidden)
+            && !_method.Handle.IsNil && !_method.DeclaringClass.Handle.IsNil)
         {
             sb.AppendLine($"    static const Dn2CppTraceMethod __traceMethod = {CppEmitter.DiagnosticMethodLiteral(_method)};");
             detail = ", &__traceMethod";

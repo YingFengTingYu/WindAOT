@@ -1457,6 +1457,7 @@ struct Dn2CppExcFrameEntry
     const char* typeName;
     const char* methodName;
     bool collapsed; // distinct names share this fnPtr (shared generics / ICF)
+    bool hidden;
 };
 
 static bool dn2cpp_exc_same_name(const Dn2CppExcFrameEntry& a, const Dn2CppExcFrameEntry& b)
@@ -1494,7 +1495,7 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
             {
                 const auto* owner = mi->declaringType;
                 rows.push_back({ reinterpret_cast<uintptr_t>(mi->fnPtr),
-                    owner, nullptr, mi->name, false });
+                    owner, nullptr, mi->name, false, false });
             }
         };
         auto add = [&addMethod](Dn2CppMetadataTable<Dn2CppMethodInfo> table, int32_t count)
@@ -1516,6 +1517,7 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
         {
             static constexpr uint32_t extraTag = 0x80000000u;
             constexpr uint32_t collapsedTag = 0x40000000u;
+            constexpr uint32_t hiddenTag = 0x40000000u;
             const auto nameAt = [image](uint32_t ref)
             {
                 return (ref & extraTag) != 0
@@ -1534,8 +1536,8 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
                     const auto* owner = typeIndex < static_cast<uint32_t>(handleCount)
                         ? dn2cpp_type_registry_handle(static_cast<int32_t>(typeIndex)) : nullptr;
                     rows.push_back({ reinterpret_cast<uintptr_t>(row.entry), owner,
-                        owner == nullptr ? nameAt(typeRef) : nullptr, nameAt(row.methodOffset),
-                        (row.typeOffset & collapsedTag) != 0 });
+                        owner == nullptr ? nameAt(typeRef) : nullptr, nameAt(row.methodOffset & ~hiddenTag),
+                        (row.typeOffset & collapsedTag) != 0, (row.methodOffset & hiddenTag) != 0 });
                 }
             }
         }
@@ -1549,6 +1551,7 @@ static std::vector<Dn2CppExcFrameEntry>& dn2cpp_exc_fn_index()
                 // A reflection row or a linker-folded body can win over a
                 // name-only row; still propagate its pre-folded aliases.
                 auto& representative = state.entries.back();
+                representative.hidden = representative.hidden || rows[i].hidden;
                 representative.collapsed = representative.collapsed
                     || rows[i].collapsed || !dn2cpp_exc_same_name(representative, rows[i]);
                 continue;
@@ -1591,10 +1594,14 @@ static const Dn2CppExcFrameEntry* dn2cpp_exc_resolve_entry(void* fnEntry)
 // materialization so the two cannot drift: a frame the render prints
 // and the materialization drops (or renders differently) would be a silent
 // inconsistency.
-static bool dn2cpp_exc_frame_text(void* fnEntry, std::string& out)
+static bool dn2cpp_exc_frame_text(void* fnEntry, std::string& out, bool* hidden = nullptr)
 {
     const Dn2CppExcFrameEntry* e = dn2cpp_exc_resolve_entry(fnEntry);
     if (e == nullptr)
+        return false;
+    if (hidden != nullptr)
+        *hidden = e->hidden;
+    else if (e->hidden)
         return false;
     if (e->owner != nullptr)
         out += dn2cpp_diagnostic_type_name(e->owner, "<unknown>");
@@ -1639,6 +1646,9 @@ static bool dn2cpp_exc_trace_render(Dn2CppObject* ex, std::string& out)
         }
         for (int32_t i = 0; i < trace->count; i++)
         {
+            const auto* method = static_cast<const Dn2CppTraceMethod*>(trace->entries[trace->count + i]);
+            if (method != nullptr && method->hidden)
+                continue;
             if (any)
                 out += '\n';
             out += "   at ";
@@ -2081,6 +2091,7 @@ Dn2CppStackFrame* dn2cpp_stackframe_new(Dn2CppString* fileName, int32_t line, in
     auto* f = static_cast<Dn2CppStackFrame*>(dn2cpp_alloc(sizeof(Dn2CppStackFrame)));
     f->type = &dn2cpp_stackframe_type;
     f->diagnostic = nullptr;
+    f->hidden = false;
     dn2cpp_gc_store_ref(&f->fileName, fileName);
     f->lineNumber = line;
     f->columnNumber = column;
@@ -2096,6 +2107,7 @@ static Dn2CppStackFrame* dn2cpp_stackframe_of_text(const char* text, size_t len,
 {
     Dn2CppStackFrame* f = dn2cpp_stackframe_new(nullptr, 0, 0);
     f->diagnostic = diagnostic;
+    f->hidden = diagnostic != nullptr && diagnostic->hidden;
     dn2cpp_gc_store_ref(&f->methodDesc,
         dn2cpp_string_from_utf8(text, static_cast<int32_t>(len)));
     return f;
@@ -2252,12 +2264,13 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
     // what does not resolve exactly as the render drops it — so skip counts only
     // frames a caller could observe (FrameCount and ToString stay consistent
     // under skip), never the capture machinery's own unresolvable entries.
-    std::vector<std::string> lines;
+    std::vector<std::pair<std::string, bool>> lines;
     for (int32_t i = 0; i < trace->count; i++)
     {
         std::string line;
-        if (dn2cpp_exc_frame_text(trace->entries[i], line))
-            lines.push_back(std::move(line));
+        bool hidden = false;
+        if (dn2cpp_exc_frame_text(trace->entries[i], line, &hidden))
+            lines.emplace_back(std::move(line), hidden);
     }
     size_t start = static_cast<size_t>(skip) < lines.size()
         ? static_cast<size_t>(skip) : lines.size();
@@ -2266,9 +2279,10 @@ Dn2CppStackTrace* dn2cpp_stacktrace_of_exception(const Dn2CppTypeInfo* frameArrT
                                    : dn2cpp_array_empty_ref(frameArrTi);
     for (int32_t i = 0; i < n; i++)
     {
-        const std::string& line = lines[start + static_cast<size_t>(i)];
-        dn2cpp_gc_store_ref(&frames->data[i],
-            reinterpret_cast<Dn2CppObject*>(dn2cpp_stackframe_of_text(line.c_str(), line.size())));
+        const auto& line = lines[start + static_cast<size_t>(i)];
+        auto* frame = dn2cpp_stackframe_of_text(line.first.c_str(), line.first.size());
+        frame->hidden = line.second;
+        dn2cpp_gc_store_ref(&frames->data[i], reinterpret_cast<Dn2CppObject*>(frame));
     }
     return dn2cpp_stacktrace_wrap(frames, 0);
 }
@@ -2329,8 +2343,11 @@ Dn2CppString* dn2cpp_stacktrace_tostring(Dn2CppObject* obj)
     }
     for (int32_t i = 0; i < st->frames->length; i++)
     {
+        auto* frame = reinterpret_cast<Dn2CppStackFrame*>(st->frames->data[i]);
+        if (frame != nullptr && frame->hidden)
+            continue;
         s += "   at ";
-        dn2cpp_stackframe_render(s, reinterpret_cast<Dn2CppStackFrame*>(st->frames->data[i]));
+        dn2cpp_stackframe_render(s, frame);
     }
     return dn2cpp_string_from_utf8(s.c_str(), static_cast<int32_t>(s.size()));
 }

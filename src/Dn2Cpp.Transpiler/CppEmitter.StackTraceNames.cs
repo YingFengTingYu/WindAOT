@@ -10,10 +10,12 @@ internal sealed partial class CppEmitter
         var module = owner.Module;
         string assembly = module.AssemblyName + ", Version=" + module.Reader.GetAssemblyDefinition().Version;
         string name = module.Reader.GetString(module.Reader.GetMethodDefinition(method.Handle).Name);
-        return $"{{ {CppUtf8Literal(name)}, {CppUtf8Literal(TypeDefinitionDiagnosticName(owner))}, {CppUtf8Literal(assembly)} }}";
+        string hidden = method.IsStackTraceHidden ? "true" : "false";
+        return $"{{ {CppUtf8Literal(name)}, {CppUtf8Literal(TypeDefinitionDiagnosticName(owner))}, {CppUtf8Literal(assembly)}, {hidden} }}";
     }
 
     private readonly HashSet<(string Body, ClassInfo Owner, string Method)> _strippedStackNames = new();
+    private readonly HashSet<string> _hiddenStackBodies = new(StringComparer.Ordinal);
 
     // Names the frames of `members`, whose metadata rows trimming dropped.
     private void NoteStrippedStackNames(ClassInfo cls, IEnumerable<MethodInfo> members)
@@ -28,7 +30,11 @@ internal sealed partial class CppEmitter
                 continue;
             string body = m.Emittable.CppName;
             if (_definedBodySymbols!.Contains(body))
+            {
                 _strippedStackNames.Add((body, cls, m.Name));
+                if (m.IsStackTraceHidden)
+                    _hiddenStackBodies.Add(body);
+            }
         }
     }
 
@@ -39,6 +45,7 @@ internal sealed partial class CppEmitter
 
         const uint extraTag = 0x80000000u;
         const uint collapsedTag = 0x40000000u;
+        const uint hiddenTag = 0x40000000u; // methodOffset, independent of the typeOffset tags
         int OwnerIndex(ClassInfo owner) => UseStructuralTypeNames && owner.Context.TypeArgs.Length != 0
             && _typeRegistryIndices.TryGetValue("&" + owner.CppTypeInfoName, out int index) ? index : -1;
         string OwnerLiteral(ClassInfo owner) => UseStructuralTypeNames && owner.Context.TypeArgs.Length != 0
@@ -150,7 +157,12 @@ internal sealed partial class CppEmitter
             for (int i = start; i < start + count; i++)
             {
                 var row = rows[i];
-                sb.AppendLine($"    {{ (const void*)&{row.Body}, {OwnerRef(row.Owner, collapsed[i])}u, {NameRef(row.Method)}u }},");
+                uint methodRef = NameRef(row.Method);
+                if ((methodRef & hiddenTag) != 0)
+                    throw new InvalidOperationException("Native stack method name exceeds the 30-bit reference range.");
+                if (_hiddenStackBodies.Contains(row.Body))
+                    methodRef |= hiddenTag;
+                sb.AppendLine($"    {{ (const void*)&{row.Body}, {OwnerRef(row.Owner, collapsed[i])}u, {methodRef}u }},");
             }
             sb.AppendLine("};");
             sb.AppendLine("#endif");
