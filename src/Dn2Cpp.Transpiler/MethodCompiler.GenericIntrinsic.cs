@@ -305,6 +305,8 @@ internal sealed partial class MethodCompiler
         if (declType == "System.Runtime.InteropServices.Marshal")
         {
             var t = methodArgs[0];
+            if (name is "SizeOf" or "OffsetOf" or "PtrToStructure" or "DestroyStructure" or "StructureToPtr")
+                NoteMarshalLayoutRoot(t);
             switch (name)
             {
                 case "StructureToPtr":

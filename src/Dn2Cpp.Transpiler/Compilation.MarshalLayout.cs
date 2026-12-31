@@ -56,6 +56,8 @@ internal sealed partial class Compilation
 {
     // Populated by bodies that query a runtime field name, not by reflection retention.
     internal Dictionary<ClassInfo, MarshalOffsetLookup> MarshalOffsetLookups { get; } = new();
+    internal HashSet<ClassInfo> MarshalLayoutRoots { get; } = new();
+    internal bool UsesRuntimeMarshalOffset { get; set; }
 
     internal static string MarshalOffsetLookupSymbol(ClassInfo cls) => "dn2cpp_marshal_offset_" + cls.CppName;
 
