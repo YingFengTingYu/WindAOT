@@ -298,8 +298,9 @@ def probe(options, name, runtime):
         catalogue = json.loads((options.runtime_pack / "windaot-runtime.json").read_text(encoding="utf-8"))
         selected = catalogue["targets"]["linux-" + suffix]
         actual_pack = manifest["runtimePack"]
-        require(actual_pack["origin"] == selected["origin"]
-                and actual_pack["coreLibSha256"] == selected["coreLib"],
+        require(bytes.fromhex(actual_pack["manifestSha256"]) == bytes.fromhex(digest(options.runtime_pack / "windaot-runtime.json"))
+                and actual_pack["origin"] == selected["origin"]
+                and bytes.fromhex(actual_pack["coreLibSha256"]) == bytes.fromhex(selected["coreLib"]),
                 f"Unexpected CoreLib provenance: {actual_pack}")
     require(digest(app) == before and (project / "CMakeLists.txt").is_file()
             and (project / "generated/generated.cpp").is_file(), f"Incomplete export for {name}")
