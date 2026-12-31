@@ -8,11 +8,14 @@ namespace Dn2Cpp;
 // never read on the compiler host.
 internal readonly record struct InitialFieldValue(ConstValue Scalar, IsaFamily? Capability = null);
 
-internal sealed class InitialStruct(ClassInfo type)
+internal sealed class InitialStruct(ClassInfo type, bool staticStorage = false)
 {
     internal readonly ClassInfo Type = type;
-    internal Dictionary<FieldInfo, ulong> Fields = new();
+    internal readonly bool StaticStorage = staticStorage;
+    internal Dictionary<FieldInfo, ConstValue> Fields = new();
 }
+
+internal sealed record InitialMember(InitialStruct Value, FieldInfo Field);
 
 // An allocation site in the evaluated path. Identity is by reference even if the
 // contents match. A plain System.Object has no instance data to serialize.
@@ -146,8 +149,43 @@ internal sealed partial class Compilation
                 };
             if (stored.Capability is not null)
                 throw new NotSupportedException("static field lacks a known scalar value");
-            return stored.Scalar;
+            return stored.Scalar.Struct is { } value ? CopyValue(value) : stored.Scalar;
         }
+
+        private ConstValue CopyValue(InitialStruct value)
+        {
+            Spend(value.Fields.Count + 1);
+            return ConstValue.Value(new InitialStruct(value.Type) { Fields = new(value.Fields) });
+        }
+
+        private ConstValue AddressStatic(Instruction op)
+        {
+            var field = StaticField(op);
+            if (!Fields!.TryGetValue(field, out var stored))
+            {
+                if (field.Type.Class is not { IsValueType: true, GenericArity: 0 } cls
+                    || cls.Module != initializer!.Module || ValueElement(cls.Module, cls.Handle).Class != cls)
+                    throw new NotSupportedException("expected a local numeric struct");
+                Fields[field] = stored = new(ConstValue.Value(new InitialStruct(cls, staticStorage: true)));
+            }
+            return ConstValue.Address(stored.Scalar.Struct
+                ?? throw new NotSupportedException("unsupported static address"));
+        }
+
+        // Helpers can share an address only when it belongs to the initializer's
+        // own static storage. In particular a local can never escape its frame.
+        private static ConstValue StaticReference(ClassInfo? expected, ConstValue address)
+        {
+            if (address.Kind != StackKind.Ptr || address.Struct is not { StaticStorage: true } value
+                || value.Type != expected)
+                throw new NotSupportedException("expected a managed reference to a static struct");
+            return address;
+        }
+
+        private ConstValue StoreCallValue(TypeDesc type, ConstValue value) =>
+            initializer is not null && type.Kind == TypeKind.ByRef
+                ? StaticReference(type.Element?.Class, value)
+                : Store(ScalarType(type), value);
 
         private FieldInfo StaticField(Instruction op)
         {
@@ -224,7 +262,7 @@ internal sealed partial class Compilation
         }
 
         // Limit speculative value types to non-generic local definitions with
-        // ordinary sequential integer fields. No GC pointers, unions or nested
+        // ordinary sequential numeric fields. No GC pointers, unions or nested
         // structs. The target compiler, not this evaluator, lays out the fields.
         private TypeDesc ValueElement(Module module, EntityHandle token)
         {
@@ -244,9 +282,11 @@ internal sealed partial class Compilation
             }
             if (cls.IsExplicitLayout || cls.IsAutoLayout || cls.InlineArrayLength > 0
                 || cls.Methods.Any(m => m.Name == ".cctor")
-                || cls.Fields.Any(f => !f.IsStatic && (f.Type.Kind != TypeKind.Primitive
-                    || f.Type.Primitive is < PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64
-                    || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
+                || cls.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
+                    || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Any(h =>
+                        AttributeTypeName(module.Reader, module.Reader.GetCustomAttribute(h)) is not
+                            ("System.Runtime.CompilerServices.CompilerGeneratedAttribute"
+                            or "System.Diagnostics.DebuggerBrowsableAttribute")))))
                 throw new NotSupportedException("unsupported value type layout");
             return type;
         }
@@ -259,14 +299,47 @@ internal sealed partial class Compilation
             return local;
         }
 
-        private static void StoreInstanceField(Module module, Instruction op, ConstValue address, ConstValue value)
+        private static InitialMember StructField(Module module, Instruction op, ConstValue address)
         {
             var local = AddressedLocal(module, address, op);
             var handle = SRME.EntityHandle(op.Token);
             if (handle.Kind != HandleKind.FieldDefinition || local.Type.Fields.FirstOrDefault(
                 f => f.Handle == (FieldDefinitionHandle)handle) is not { IsStatic: false } field)
                 throw new NotSupportedException("expected an ordinary instance field");
-            local.Fields[field] = Store(field.Type.Primitive, value).Unsigned;
+            return new InitialMember(local, field);
+        }
+
+        private static InitialMember IndirectField(ConstValue address, ILOpCode op)
+        {
+            if (address.Member is not { } member)
+                throw new NotSupportedException("expected an address of a numeric field");
+            bool compatible = member.Field.Type.Primitive switch
+            {
+                PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Byte => op is ILOpCode.Ldind_u1 or ILOpCode.Stind_i1,
+                PrimitiveTypeCode.SByte => op is ILOpCode.Ldind_i1 or ILOpCode.Stind_i1,
+                PrimitiveTypeCode.Char or PrimitiveTypeCode.UInt16 => op is ILOpCode.Ldind_u2 or ILOpCode.Stind_i2,
+                PrimitiveTypeCode.Int16 => op is ILOpCode.Ldind_i2 or ILOpCode.Stind_i2,
+                PrimitiveTypeCode.Int32 or PrimitiveTypeCode.UInt32 => op is ILOpCode.Ldind_i4 or ILOpCode.Ldind_u4 or ILOpCode.Stind_i4,
+                PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => op is ILOpCode.Ldind_i8 or ILOpCode.Stind_i8,
+                PrimitiveTypeCode.Single => op is ILOpCode.Ldind_r4 or ILOpCode.Stind_r4,
+                PrimitiveTypeCode.Double => op is ILOpCode.Ldind_r8 or ILOpCode.Stind_r8,
+                _ => false,
+            };
+            return compatible ? member : throw new NotSupportedException("indirect access type mismatch");
+        }
+
+        private static void StoreInstanceField(InitialMember member, ConstValue value) =>
+            member.Value.Fields[member.Field] = Store(member.Field.Type.Primitive, value);
+
+        private static ConstValue ReadInstanceField(InitialMember member)
+        {
+            var (instance, field) = member;
+            return instance.Fields.TryGetValue(field, out var value) ? value : field.Type.Primitive switch
+            {
+                PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
+                PrimitiveTypeCode.Single or PrimitiveTypeCode.Double => ConstValue.Real(0),
+                _ => ConstValue.I4(0),
+            };
         }
 
         private ConstValue NewArray(MethodInfo method, Instruction op, ConstValue count)

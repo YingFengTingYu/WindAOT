@@ -79,6 +79,42 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class Totals
+{
+    public struct Bucket
+    {
+        public int Count { get; set; }
+        public double Weight { get; set; }
+        public short Tag;
+    }
+
+    public static Bucket Left;
+    public static Bucket Right;
+
+    static ref Bucket Select(bool left)
+    {
+        if (left) return ref Left;
+        return ref Right;
+    }
+
+    static void Update(ref Bucket value, int amount, double weight)
+    {
+        value.Count += amount;
+        value.Weight = weight;
+        value.Tag = -7;
+    }
+
+    static Totals()
+    {
+        ref Bucket current = ref Select(true);
+        Update(ref current, 3, -2.5);
+        Left.Count++;
+        Update(ref Select(false), current.Count, 0.5);
+        current.Tag++;
+        Right.Count++;
+    }
+}
+
 static class Decisions
 {
     public static double Low = -1.25;
@@ -272,6 +308,9 @@ static class Program
         if (HasConstructor(typeof(Decisions)) != lazy || !Decisions.Valid) return 22;
         if (!HasConstructor(typeof(Caught)) || Caught.Value != 23) return 23;
         if (!HasConstructor(typeof(RequiresFinally)) || RequiresFinally.Value != 2) return 24;
+        if (HasConstructor(typeof(Totals)) != lazy || Totals.Left.Count != 4 || Totals.Left.Weight != -2.5
+            || Totals.Right.Count != 5 || Totals.Right.Weight != 0.5
+            || Totals.Left.Tag != -6 || Totals.Right.Tag != -7) return 25;
         return 100;
     }
 }

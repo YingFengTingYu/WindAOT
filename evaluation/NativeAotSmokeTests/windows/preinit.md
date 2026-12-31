@@ -124,3 +124,16 @@ After integrating the [generic layout validation](dispatch.md) in `8fb5c7a5`, th
 DLL passed the relational, finally, catch and invalid layout cases in both runs. The first failure
 was `TestRefs` at line 642 (0xC0000409). The probe now tests normal and exceptional paths through
 a catch and a required finally. All four configurations and both masked runs returned 100.
+
+## Managed references to numeric structs
+
+Static fields with sequential numeric struct types can serve as the backing storage for references
+passed to, returned by or aliased inside local helpers. The evaluator checks each address against
+the declared struct, and refuses to let a local address escape its frame. It reads and writes numeric
+fields by their metadata tokens and admits only matching indirect load and store opcodes. This
+also covers auto-property accessors. Generated startup assignments use the target's named fields.
+
+The probe uses two structs, shared references, direct and property writes, and an Int16 increment
+through a field address. Both x64 WindAOT modes returned 100 with and without masking, as did
+CoreCLR and SDK NativeAOT. The upstream program passed `TestRefs` and failed at `TestDelegate` line
+659 (0xC0000409) with both CPU configurations.
