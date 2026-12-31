@@ -63,5 +63,7 @@
       "stdout": "ordinary startup: 42\nRNG PASS\n",
       "matches_stock": true
     }
-  ]
+  ],
+  "dependency_audit": "Old loader --list shows only target libc/libstdc++/libgcc_s/librt/libpthread/libdl/libm/loader. No libssl/libcrypto.",
+  "qemu_rsa_syscall_trace": "Original RSA operation re-run exit0, actual open(/dev/urandom,O_RDONLY|O_CLOEXEC) repeated; no libssl/libcrypto paths in trace."
 }
