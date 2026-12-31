@@ -13,28 +13,29 @@ static char **managedArgv;
     NSMutableString *output;
     BOOL refreshScheduled;
 }
-@property(nonatomic, strong) UITextView *terminal;
 @end
 
 @implementation WindConsole
 - (void)loadView
 {
-    self.terminal = [[UITextView alloc] initWithFrame:CGRectZero];
-    self.terminal.editable = NO;
-    self.terminal.alwaysBounceVertical = YES;
-#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 70000
-    if ([self.terminal respondsToSelector:@selector(setTextContainerInset:)])
-        self.terminal.textContainerInset = UIEdgeInsetsMake(16, 12, 16, 12);
+    UITextView *terminal = [[UITextView alloc] initWithFrame:CGRectZero];
+    terminal.editable = NO;
+    terminal.alwaysBounceVertical = YES;
+#if __IPHONE_OS_VERSION_MIN_REQUIRED >= 70000
+    terminal.textContainerInset = UIEdgeInsetsMake(16, 12, 16, 12);
 #endif
-    self.terminal.font = [UIFont fontWithName:@"Menlo-Regular" size:14];
-    self.view = self.terminal;
+    terminal.font = [UIFont fontWithName:@"Menlo-Regular" size:14];
     self.title = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleDisplayName"]
         ?: [[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleName"];
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000
     if (@available(iOS 13.0, *)) {
-        self.terminal.textColor = UIColor.labelColor;
-        self.terminal.backgroundColor = UIColor.systemBackgroundColor;
+        terminal.textColor = UIColor.labelColor;
+        terminal.backgroundColor = UIColor.systemBackgroundColor;
     }
+#endif
+    self.view = terminal;
+#if !__has_feature(objc_arc)
+    [terminal release];
 #endif
 }
 
@@ -51,16 +52,20 @@ static char **managedArgv;
         if (refreshScheduled) return;
         refreshScheduled = YES;
     }
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *snapshot;
-        @synchronized (self) {
-            snapshot = [NSString stringWithString:output];
-            refreshScheduled = NO;
-        }
-        self.terminal.text = snapshot;
-        if (snapshot.length)
-            [self.terminal scrollRangeToVisible:NSMakeRange(snapshot.length - 1, 1)];
-    });
+    [self performSelectorOnMainThread:@selector(refresh:) withObject:nil waitUntilDone:NO];
+}
+
+- (void)refresh:(id)unused
+{
+    NSString *snapshot;
+    @synchronized (self) {
+        snapshot = [NSString stringWithString:output];
+        refreshScheduled = NO;
+    }
+    UITextView *terminal = (UITextView *)self.view;
+    terminal.text = snapshot;
+    if (snapshot.length)
+        [terminal scrollRangeToVisible:NSMakeRange(snapshot.length - 1, 1)];
 }
 
 // Tee each stream separately. The original descriptors receive the original
@@ -85,7 +90,18 @@ static char **managedArgv;
     }
     close(descriptors[1]);
     setvbuf(stream, NULL, _IONBF, 0);
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    // Use dedicated threads for blocking reads. These selectors also
+    // work on pre-GCD systems and do not consume global queue workers.
+    NSArray *handles = [NSArray arrayWithObjects:[NSNumber numberWithInt:reader],
+                        [NSNumber numberWithInt:original], nil];
+    [NSThread detachNewThreadSelector:@selector(readStream:) toTarget:self withObject:handles];
+}
+
+- (void)readStream:(NSArray *)handles
+{
+    @autoreleasepool {
+        int reader = [[handles objectAtIndex:0] intValue];
+        int original = [[handles objectAtIndex:1] intValue];
         NSMutableData *pending = [NSMutableData data];
         unsigned char bytes[4096];
         for (;;) {
@@ -116,12 +132,31 @@ static char **managedArgv;
                 if (text) {
                     [pending replaceBytesInRange:NSMakeRange(0, end) withBytes:NULL length:0];
                     [self appendText:text];
+#if !__has_feature(objc_arc)
+                    [text release];
+#endif
                 }
             }
         }
         close(reader);
         close(original);
-    });
+    }
+}
+
+- (void)showResult:(NSNumber *)code
+{
+    self.navigationItem.prompt = [NSString stringWithFormat:@"Exit code %d", code.intValue];
+}
+
+- (void)runManaged:(id)unused
+{
+    @autoreleasepool {
+        int code = __managed__Main(managedArgc, managedArgv);
+        fflush(NULL);
+        fprintf(stderr, "\n[WindAOT] Main returned %d\n", code);
+        [self performSelectorOnMainThread:@selector(showResult:)
+              withObject:[NSNumber numberWithInt:code] waitUntilDone:NO];
+    }
 }
 
 - (void)start
@@ -129,29 +164,36 @@ static char **managedArgv;
     output = [NSMutableString new];
     [self capture:stdout];
     [self capture:stderr];
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        @autoreleasepool {
-            int code = __managed__Main(managedArgc, managedArgv);
-            fflush(NULL);
-            fprintf(stderr, "\n[WindAOT] Main returned %d\n", code);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                self.navigationItem.prompt = [NSString stringWithFormat:@"Exit code %d", code];
-            });
-        }
-    });
+    [NSThread detachNewThreadSelector:@selector(runManaged:) toTarget:self withObject:nil];
 }
+
+#if !__has_feature(objc_arc)
+- (void)dealloc
+{
+    [output release];
+    [super dealloc];
+}
+#endif
 @end
 
 static void showConsole(UIWindow *window)
 {
+    // Both delegate callbacks execute on the UIKit main thread.
     static UINavigationController *host;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
+    if (!host) {
         WindConsole *console = [WindConsole new];
         host = [[UINavigationController alloc] initWithRootViewController:console];
         [console start];
-    });
+#if !__has_feature(objc_arc)
+        [console release];
+#endif
+    }
+#if __IPHONE_OS_VERSION_MIN_REQUIRED >= 40000
     window.rootViewController = host;
+#else
+    host.view.frame = window.bounds;
+    [window addSubview:host.view];
+#endif
     [window makeKeyAndVisible];
 }
 
@@ -177,13 +219,29 @@ API_AVAILABLE(ios(13.0))
 @end
 
 @implementation WindConsoleDelegate
+- (void)installConsole
+{
+    UIWindow *window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+    self.window = window;
+    showConsole(window);
+#if !__has_feature(objc_arc)
+    [window release];
+#endif
+}
+
+#if __IPHONE_OS_VERSION_MIN_REQUIRED < 30000
+- (void)applicationDidFinishLaunching:(UIApplication *)application
+{
+    [self installConsole];
+}
+#endif
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)options
 {
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 130000
     if (@available(iOS 13.0, *)) return YES;
 #endif
-    self.window = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
-    showConsole(self.window);
+    [self installConsole];
     return YES;
 }
 @end

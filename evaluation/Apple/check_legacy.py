@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and inspect an unsigned iPhoneOS IPA with an existing SDK and external PAL."""
+"""Inspect iPhoneOS host objects or an unsigned IPA built with a standalone SDK."""
 import argparse
 import json
 from pathlib import Path
@@ -14,6 +14,25 @@ from check import HERE, JOBS, require, run, version
 TARGETS = {"armv6": ("ios-armv6", 32), "armv7": ("ios-arm", 32), "arm64": ("ios-arm64", 64)}
 
 
+def hosts(opt, root, sdk, sdk_version):
+    templates = HERE.parents[1] / "src/WindAOT/templates/apple"
+    for name in ("UIKitConsole", "ManagedMain"):
+        console = name == "UIKitConsole"
+        obj = root / (name + ".o")
+        arc = ["-fobjc-arc"] if console and version(opt.min_os) >= (5, 0, 0) else []
+        run("xcrun", "--sdk", "iphoneos", "clang", "-target", f"{opt.target}-apple-ios{opt.min_os}",
+            "-isysroot", sdk, "-Werror=unguarded-availability", *arc, "-c", templates / (name + ".m"), "-o", obj)
+        run("cmake", f"-Dimage={obj}", f"-Darch={opt.target}", "-Dplatform=2",
+            f"-Dminimum={opt.min_os}", f"-Dsdk={sdk_version}", "-P", templates / "CheckMachO.cmake")
+        imports = run("xcrun", "nm", "-uj", obj).stdout.splitlines()
+        require("___managed__Main" in imports and ("_UIApplicationMain" in imports) == console,
+                f"Wrong entry point in {name}")
+        if version(opt.min_os) < (4, 0, 0):
+            require(not any(symbol.startswith(("_dispatch_", "__Block_")) for symbol in imports),
+                    f"{name} depends on blocks or GCD")
+    print(f"PASS {opt.target}, iOS {opt.min_os}, SDK {sdk_version}, both entry objects only")
+
+
 def check(opt, root):
     sdk = opt.sysroot.resolve(strict=True)
     settings = sdk / "SDKSettings.json"
@@ -21,6 +40,8 @@ def check(opt, root):
                 else plistlib.loads((sdk / "SDKSettings.plist").read_bytes()))
     sdk_version = metadata["Version"]
     require(metadata["CanonicalName"] == "iphoneos" + sdk_version, "Expected a device SDK")
+    if opt.hosts_only:
+        return hosts(opt, root, sdk, sdk_version)
     managed, src, build = root / "managed", root / "project", root / "build"
     run("dotnet", "build", HERE.parent / "BclAbi", "-c", "Release", "-o", managed,
         "-m:1", "-nr:false", "--artifacts-path", root / "msbuild", "-p:NuGetAudit=false")
@@ -83,12 +104,15 @@ def check(opt, root):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tool", type=Path, required=True)
-    parser.add_argument("--external", type=Path, required=True)
+    parser.add_argument("--hosts-only", action="store_true", help="Compile the two Objective-C entries without linking.")
+    parser.add_argument("--tool", type=Path)
+    parser.add_argument("--external", type=Path)
     parser.add_argument("--sysroot", type=Path, required=True)
     parser.add_argument("--libcxx", type=Path, help="Override missing C++ headers, keeping the SDK's own libraries")
     parser.add_argument("--target", choices=TARGETS, required=True)
     parser.add_argument("--min-os", required=True)
     args = parser.parse_args()
+    if not args.hosts_only and not (args.tool and args.external):
+        parser.error("IPA validation requires --tool and --external")
     with tempfile.TemporaryDirectory(prefix="wind-apple-legacy-") as tmp:
         check(args, Path(tmp).resolve())

@@ -40,6 +40,15 @@ python3 -B evaluation/Apple/check_legacy.py --tool "$tool" --external "$pack" \
 
 [脚本](check_legacy.py) 从 SDK 元数据读取版本并显式传给 `--apple-sdk`，随后将 `-DCMAKE_OSX_SYSROOT="$sysroot"` 传给 Ninja 生成器。它检查外部包、指针宽度、UIKit 入口、CPU、设备平台、部署版本、实际链接的 SDK、Info.plist 及 IPA 内容。运行结束删除本次导出与编译目录。检查不触发签名、安装或设备启动。
 
+如果只有 SDK 和编译器，可以单独检查两个 Objective-C 入口。下例对 ARMv6 生成目标文件，并检查 Mach-O 版本、CPU、入口和导入。该模式不需要 PAL，也不编译 C++ 运行时或链接应用。
+
+```sh
+python3 -B evaluation/Apple/check_legacy.py --hosts-only --sysroot "$sysroot" \
+  --target armv6 --min-os 3.1
+```
+
+UIKit 控制台把两个阻塞读取器和托管入口分配给独立的 `NSThread`，通过主线程更新界面。部署版本早于 iOS 4 时直接把控制器的视图挂载到窗口上。使用 iPhoneOS 9.3 SDK 并启用 `-Werror=unguarded-availability`，ARMv6 的 iOS 2.0、3.1、4.2 两种入口均通过目标文件检查。缺少 ARMv6 的匹配 PAL 与链接库，尚未验证完整应用。
+
 ## 线程存储
 
 [Clang 的 Darwin 目标](https://github.com/llvm/llvm-project/blob/main/clang/lib/Basic/Targets/OSTargets.h) 按系统、架构和设备类型分别决定是否支持原生线程局部变量。CMake 使用实际选定的 CPU、部署版本和 SDK 编译、链接一个 `thread_local` 探针。支持时沿用编译器提供的存储。缺少支持时，自带 GC 选择 pthread 接口，运行时与生成的标量 `[ThreadStatic]` 共用[每个映像一个 pthread 键的实现](../../runtime/core/dn2cpp_thread_local.h)。

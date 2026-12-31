@@ -12,7 +12,9 @@ function(_wind_apple_sources target)
     if(_host)
         target_sources(${target} PRIVATE "${_host}")
         set_source_files_properties("${_host}" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
-        if(_wind_cmakeSystem STREQUAL "Darwin" OR NOT _wind_minOS VERSION_LESS 5.0)
+        # ManagedMain only uses an autorelease pool. Forcing ARC there
+        # also excludes macOS 10.5 and the legacy Objective-C runtime.
+        if(_wind_entry STREQUAL "console" AND NOT _wind_minOS VERSION_LESS 5.0)
             set_source_files_properties("${_host}" PROPERTIES COMPILE_OPTIONS -fobjc-arc)
         endif()
     endif()
