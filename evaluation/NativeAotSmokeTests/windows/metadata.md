@@ -175,3 +175,22 @@ including a large struct with a nontrivial public constructor.
 After integration with c40ab725, Reflection_FromUsage export stopped at a
 separate missing ILDiet body for GenericMethod1 in TestGenericMethodOnGenericType.
 This prevented a new full-project run at this step.
+
+## Generic invocation inputs in ILDiet
+
+NativeAOT [handles MakeGenericMethod](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs)
+using concrete or runtime-determined dependencies.
+[RootingHelpers](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/RootingHelpers.cs)
+also attempts constraint-compatible instantiations of reflected definitions.
+WindAOT could already admit an exact generic invocation after forwarding
+Type arguments from a helper's callers. ILDiet now observes these same
+inputs for a constructed method used by Invoke. It binds each formal to
+its possible types, leaving exact tuples to the compiler. Unresolved type
+arguments alone do not grant a body.
+
+[GenericInvocationInputs](../../GenericInvocationInputs/Program.cs) passed
+direct and forwarded calls on SDK NativeAOT and both WindAOT GC modes
+under roots and usage. SDK NativeAOT emitted IL3050 for the runtime Type
+argument. Both originals exported successfully. Reflection_FromUsage
+next failed TestILScanner because a helper with a runtime-computed method
+name exposed a previously unreferenced member.
