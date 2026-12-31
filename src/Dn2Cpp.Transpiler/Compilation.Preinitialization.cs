@@ -277,6 +277,13 @@ internal sealed partial class Compilation
         {
             if (initializer is not null && type.Kind == TypeKind.ByRef)
                 return StaticReference(type.Element?.Class, value);
+            if (initializer is not null && IsReadOnlySpan(type))
+            {
+                if (value.Span is not { ReadOnly: true, Written: null } span
+                    || span.Type.Element != type.Class!.Context.TypeArgs[0].Primitive)
+                    throw new NotSupportedException("expected a readonly span with non-stack storage");
+                return value;
+            }
             if (initializer is not null && type.Kind == TypeKind.SZArray)
             {
                 if (value.Array is not { } array || IdentityMangle(type.Element!) != IdentityMangle(array.Element))
@@ -595,6 +602,11 @@ internal sealed partial class Compilation
                 throw new NotSupportedException("expected a static RVA field");
             Spend(array.Bits.Length);
             var data = MethodCompiler.FieldRvaBlob(compilation, method, (FieldDefinitionHandle)field, width * array.Bits.Length);
+            CopyRvaData(array, width, data);
+        }
+
+        private static void CopyRvaData(InitialArray array, int width, byte[] data)
+        {
             // Metadata stores the initializer bytes in little-endian order.
             for (int i = 0; i < array.Bits.Length; i++)
             {

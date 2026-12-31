@@ -276,3 +276,16 @@ initializer and produces `TypeInitializationException` at first use. CoreCLR, SD
 WindAOT x64 with the switch on and off and WindAOT x86 with it on returned 100. The CPU mask
 did not change the results. Both upstream x64 runs passed `TestSpan` and stopped at
 `TestReadOnlySpan.SimpleReadOnlySpanAccess` line 1269 (0xC0000409).
+
+## Read-only spans
+
+The evaluator recognizes CoreLib `RuntimeHelpers.CreateSpan<T>` over a bounded primitive RVA
+field and `MemoryExtensions.AsSpan(string)` over a literal. It validates the view's element type
+and read-only status through local copies and helper returns. A returned span may not point to
+stack storage. Both array and span initialization decode CLI data in little-endian order.
+
+The probe reads signed integers through a slice and a non-ASCII UTF-16 character from a literal.
+Both the default span and an invalid index retain lazy initializers that throw on first access.
+CoreCLR, SDK NativeAOT, WindAOT x64 with the switch on and off and x86 with it on returned 100.
+The WindAOT results were unchanged under CPU masking. The original passed `TestReadOnlySpan`
+and failed at `TestRvaDataReads.GuidReader` line 1326 (0xC0000409) in both x64 runs.

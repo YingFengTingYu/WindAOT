@@ -442,6 +442,38 @@ static class InvalidSlice
     }
 }
 
+static class ReadOnlyValues
+{
+    static ReadOnlySpan<int> Numbers => new int[] { -7, 3, 10, 18 };
+    static ReadOnlySpan<char> Text => "A\u2603Z";
+    public static int Value;
+    public static char Symbol;
+
+    static ReadOnlyValues()
+    {
+        ReadOnlySpan<int> data = Numbers;
+        Value = data[0] + data.Slice(1, 2)[1] + data.Length + Text.Length;
+        Symbol = Text[1];
+    }
+}
+
+static class InvalidReadOnlyIndex
+{
+    static ReadOnlySpan<int> Numbers => new int[] { 17, 23, 29, 33 };
+    public static int Value;
+    static InvalidReadOnlyIndex() => Value = Numbers[4];
+}
+
+static class EmptyReadOnlyIndex
+{
+    public static int Value;
+    static EmptyReadOnlyIndex()
+    {
+        ReadOnlySpan<int> data = default;
+        Value = data[0];
+    }
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -630,6 +662,21 @@ static class Program
         {
             _ = InvalidSlice.Value;
             return 51;
+        }
+        catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(ReadOnlyValues)) != lazy || ReadOnlyValues.Value != 10
+            || ReadOnlyValues.Symbol != '\u2603') return 52;
+        if (!HasConstructor(typeof(InvalidReadOnlyIndex)) || !HasConstructor(typeof(EmptyReadOnlyIndex))) return 53;
+        try
+        {
+            _ = InvalidReadOnlyIndex.Value;
+            return 54;
+        }
+        catch (TypeInitializationException) { }
+        try
+        {
+            _ = EmptyReadOnlyIndex.Value;
+            return 55;
         }
         catch (TypeInitializationException) { }
         return 100;
