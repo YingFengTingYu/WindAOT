@@ -161,6 +161,7 @@ internal static class ReportJson
         json.WriteEndArray();
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteString("reflectionDiscovery", options.DiscoverRetainedMembers ? "retained" : "strict");
+        json.WriteString("reflectionMembers", options.ReflectionMembers.ToString().ToLowerInvariant());
         json.WriteBoolean("compactConsole", options.CompactConsole);
         json.WriteBoolean("compactTypeof", options.CompactTypeof);
         if (options.FeatureSwitches.Count != 0)

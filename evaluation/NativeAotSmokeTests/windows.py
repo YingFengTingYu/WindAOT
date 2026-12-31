@@ -156,8 +156,10 @@ def execute(args, key, files):
     # NativeAOT discovers the surviving rows. WindAOT normally diagnoses
     # incomplete discovery. Apply the same policy to every original project.
     options = report["converter_options"] = ["--reflection-discovery", args.reflection_discovery]
-    if cfg["IlcTrimMetadata"].lower() == "false":
-        options.extend(["--reflection-trim-level", "none"])
+    members = "usage" if cfg["IlcTrimMetadata"].lower() == "false" else "roots"
+    if args.reflection_members != "project":
+        members = args.reflection_members
+    options.extend(["--reflection-members", members])
     directives = []
     for item in items["RdXmlFile"]:
         path = (project.parent / item).resolve()
@@ -179,6 +181,9 @@ def execute(args, key, files):
     report["reflection_discovery"] = emitted.get("reflectionDiscovery")
     if report["reflection_discovery"] != args.reflection_discovery:
         return finish("reflection-discovery-policy-mismatch")
+    report["reflection_members"] = emitted.get("reflectionMembers")
+    if report["reflection_members"] != members:
+        return finish("reflection-member-policy-mismatch")
     report["stack_trace_support"] = emitted.get("stackTraceSupport")
     report["use_system_resource_keys"] = emitted.get("useSystemResourceKeys")
     if cfg["UseSystemResourceKeys"].lower() == "true" and (
@@ -220,6 +225,8 @@ def main():
     ap.add_argument("--nativeaot-packages", type=Path, help="Offline .NET 11.0.1 SDK NativeAOT control cache")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--reflection-discovery", choices=("strict", "retained"), default="retained")
+    ap.add_argument("--reflection-members", choices=("project", "default", "roots", "usage"), default="project",
+                    help="Map IlcTrimMetadata for every project or use an explicit comparison policy")
     ap.add_argument("--project", action="append", choices=WINDOWS)
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--export-only", action="store_true")

@@ -7900,6 +7900,11 @@ internal sealed partial class Compilation
                                 }
                                 NoteTypeContracts(field.Type);
                                 NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
+                                if (ReflectionMembers == ReflectionMemberPolicy.Usage && !fc.Module.IsTargetFramework)
+                                {
+                                    NoteReflectionMetadataOwner(field.DeclaringClass);
+                                    ReachReflectedField(field, reads: true);
+                                }
                             }
                             if (isStatic)
                                 ReachCctor(ReflectionStaticFieldOwner(fc, name));

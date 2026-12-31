@@ -8,6 +8,15 @@ public enum ReflectionTrimLevel
     Aggressive,
 }
 
+/// <summary>How aggressively trimmed application tables expose ordinary
+/// method and field uses, in addition to reflection roots.</summary>
+public enum ReflectionMemberPolicy
+{
+    Default,
+    Roots,
+    Usage,
+}
+
 internal static class ReflectionTrimLevelPolicy
 {
     internal static bool IsValid(this ReflectionTrimLevel level) =>

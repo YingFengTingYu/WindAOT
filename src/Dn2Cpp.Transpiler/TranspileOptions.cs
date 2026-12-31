@@ -227,6 +227,8 @@ public sealed record TranspileOptions
     /// rules for invoking a row or the validity of handles and signatures.</summary>
     public bool DiscoverRetainedMembers { get; init; }
 
+    public ReflectionMemberPolicy ReflectionMembers { get; init; }
+
     /// <summary>Types whose reflection metadata is kept when trimming is enabled
     /// (<c>--reflection-root</c>, repeatable). A root
     /// matching no loaded type is a hard error.</summary>

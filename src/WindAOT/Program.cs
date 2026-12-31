@@ -99,6 +99,7 @@ internal static class Program
                 RuntimeDirectives = options.RuntimeDirectives,
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 DiscoverRetainedMembers = options.DiscoverRetainedMembers,
+                ReflectionMembers = options.ReflectionMembers,
                 CompactConsole = options.CompactConsole,
                 CompactTypeof = options.CompactTypeof,
                 MaxDegreeOfParallelism = options.Jobs,

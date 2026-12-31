@@ -578,6 +578,18 @@ internal sealed partial class Compilation
     /// <summary>Generic method definitions a lookup or enumeration lists, by owner and
     /// definition: each metadata view of a definition is its own object.</summary>
     private readonly HashSet<(ClassInfo Owner, MethodDefinitionHandle Handle)> _reflectionListedDefinitions = new();
+    private readonly HashSet<FieldInfo> _reflectionListedFields = new();
+
+    internal bool KeepsSelectedField(FieldInfo field) =>
+        _reflectionListedFields.Contains(field) || KeepsNamedStaticFieldRow(field);
+
+    internal bool KeepsSelectedMethod(MethodInfo method) =>
+        // Delegate.CreateDelegate and expression trees use the Invoke signature
+        // as the delegate's calling contract even when it has no managed IL.
+        method.DeclaringClass.IsDelegate && !method.IsStatic && method.Name == "Invoke"
+        || KeepsUnreachedRow(method) || _reflectionNamedSelections.Contains(method)
+        || _reflectionListedDefinitions.Contains((method.DeclaringClass, method.Handle))
+        || ReflectionMembers == ReflectionMemberPolicy.Usage && Reachable.Contains(method);
 
     internal bool IsReflectionListedRow(MethodInfo m) => _reflectionListedRows.Contains(m)
         || m.Context.MethodArgs.Length == 0 && !m.Handle.IsNil
@@ -751,6 +763,8 @@ internal sealed partial class Compilation
                     && _reflectionListedDefinitions.Add((method.DeclaringClass, method.Handle)))
                     KeepReflectionBaseChain(method);
             }
+            else if (e.Kind == REntityKind.Field && e.Field is { } field)
+                _reflectionListedFields.Add(field);
             else if (e.Kind == REntityKind.Property && e.Text == "IsCollectible")
             {
                 foreach (var getter in AccessorsOf(e, ReflectionAccessor.Getter))
@@ -1114,6 +1128,7 @@ internal sealed partial class Compilation
 
     private void ReachReflectedField(FieldInfo field, bool reads)
     {
+        _reflectionListedFields.Add(field);
         NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
         // Literal fields answer from metadata and never run a class initializer.
         if (field.IsLiteral) return;

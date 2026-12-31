@@ -728,6 +728,9 @@ internal sealed partial class CppEmitter
         if (ctor ? !_c.KeepsConstructorRows(cls)
             : !_c.KeepsReflectionMetadata(cls) || !HasReflectableMethodArguments(method))
             return false;
+        if (_c.FiltersApplicationMembers(cls) && !_c.KeepsSelectedMethod(method)
+            && !_activationConstructorRows.Contains(method) && !propertyAccessors.Contains(method.Handle))
+            return false;
         // A dependency on one method must not expose every overload of its
         // declaring type. A listed open definition or metadata-only lookup
         // still has a row even when there is no directly callable body.
@@ -4312,7 +4315,11 @@ internal sealed partial class CppEmitter
             if (cls.IsEnum || cls.Fields.Count == 0 || _e.IsCanonicalWorld(cls))
                 return null;
             if (_c.KeepsReflectionMetadata(cls))
-                return cls.Fields;
+            {
+                if (!_c.FiltersApplicationMembers(cls)) return cls.Fields;
+                var selected = cls.Fields.Where(_c.KeepsSelectedField).ToArray();
+                return selected.Length == 0 ? null : selected;
+            }
             HashSet<string>? names = null;
             foreach (var f in cls.Fields)
                 if (_c.KeepsNamedStaticFieldRow(f))

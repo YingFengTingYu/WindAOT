@@ -626,6 +626,10 @@ internal sealed partial class Compilation
             throw new NotSupportedException("Unknown reflection trim level: " + reflectionTrimLevel);
         _reflectionTrimLevel = _hotUpdatePosture ? ReflectionTrimLevel.None : reflectionTrimLevel;
         DiscoverRetainedMembers = options.DiscoverRetainedMembers;
+        if (!Enum.IsDefined(options.ReflectionMembers))
+            throw new NotSupportedException("Unknown reflection member policy: " + options.ReflectionMembers);
+        ReflectionMembers = _reflectionTrimLevel == ReflectionTrimLevel.Aggressive
+            ? options.ReflectionMembers : ReflectionMemberPolicy.Default;
         _reflectionRoots = (options.ReflectionRoots ?? Array.Empty<string>()).Distinct(StringComparer.Ordinal)
             .Select(text => (text, Dn2Cpp.ReflectionTypeName.Parse(text)
                 ?? throw new NotSupportedException("--reflection-root: invalid CLR type name " + text))).ToArray();
@@ -1340,6 +1344,7 @@ internal sealed partial class Compilation
 
     private readonly ReflectionTrimLevel _reflectionTrimLevel;
     internal bool DiscoverRetainedMembers { get; }
+    internal ReflectionMemberPolicy ReflectionMembers { get; }
 
     /// <summary><c>--reflection-root</c>: the escape hatch. See
     /// <see cref="MatchesReflectionRoot"/> for what a root matches.</summary>
@@ -1383,6 +1388,10 @@ internal sealed partial class Compilation
     // untrimmed mode), leave the application's lookup surface intact.
     internal bool TrimsApplicationMethods(ClassInfo owner) =>
         _wholeMethodOwners is { } whole && !whole.Contains(owner);
+
+    internal bool FiltersApplicationMembers(ClassInfo owner) =>
+        ReflectionMembers != ReflectionMemberPolicy.Default && !owner.Module.IsTargetFramework
+        && TrimsApplicationMethods(owner);
 
     /// <summary>Whether the emit closure leaves out an interface definition that only
     /// implementers' interface lists name: no instantiation of it gets a type-info, so no
@@ -1524,6 +1533,10 @@ internal sealed partial class Compilation
             // individual rows. Do not promote it to a whole-table root.
             _wholeMethodOwners = new(keep);
             keep.UnionWith(_reflectionMemberMetadataOwners);
+            if (ReflectionMembers == ReflectionMemberPolicy.Usage)
+                foreach (var method in Reachable)
+                    if (!method.Module.IsTargetFramework)
+                        keep.Add(method.DeclaringClass);
         }
         // A root matching no loaded type is a hard error: a typo silently becoming a no-op
         // root would surface as a PlatformNotSupportedException in a shipped game, which is

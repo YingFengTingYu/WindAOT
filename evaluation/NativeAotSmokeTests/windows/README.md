@@ -8,6 +8,12 @@ Each evaluated `RdXmlFile` must be in the pinned input set. The runner supplies 
 
 The runner requests `--reflection-discovery retained` across all projects and verifies the generated setting. This makes discovery search the members left after trimming, as in NativeAOT's RuntimeTypeInfo queries. Use `--reflection-discovery strict` on the runner to compare WindAOT's normal diagnostic for incomplete tables. Trimming warnings remain visible in both runs. The baseline predates this option and used strict discovery.
 
+Under aggressive trimming the runner also requests `--reflection-members roots` for regular projects and `--reflection-members usage` when MSBuild evaluates `IlcTrimMetadata=false`. This follows the distinction in NativeAOT's `UsageBasedMetadataManager.GetDependenciesDueToMethodCodePresence`. Both profiles keep explicit roots, recognized reflection selections, delegate targets and the delegate Invoke signature. Usage additionally exposes compiled application methods and fields accessed in reachable IL. The CLI default keeps WindAOT's previous behavior. Pass `--reflection-members default` to the runner for a comparison. Reports record the emitted profile.
+
+The policy controls ordinary application method and field rows. Framework tables, property and event accessor contracts, generic type handles and custom attributes have separate retention rules. Full NativeAOT metadata equivalence is unverified. In particular, `--reflection-trim-level none` can expose a field that was never used.
+
+Use [MetadataVisibility](../../MetadataVisibility/Program.cs) to compare the same IL with both modes. Publish the SDK controls with `-p:PublishAot=true -p:IlcTrimMetadata=true` and `-p:PublishAot=true -p:IlcTrimMetadata=false` respectively. Run the former with no arguments and the latter with `usage`. Export the Release assembly with `--reflection-discovery retained` and each member policy, then run the native programs with those same arguments. The expected return code is 100 for all four programs.
+
 Use an x64 MSVC developer PowerShell with CMake, Ninja, Python 3.11+, .NET SDK 11.0.101, the [locked source pack](../../../tools/Bcl/README.md) and a WindAOT build. Use fresh directories. The optional Microsoft NativeAOT control requires the 11.0.1 Windows x64 runtime and ILCompiler packages in an offline NuGet cache.
 
 ```powershell
