@@ -5,17 +5,20 @@ using System.Runtime.CompilerServices;
 unsafe static class Program
 {
     struct Item { }
-    class Holder<T> { }
+    class Holder<T> { public enum Nested { First } }
+    class Constrained<T> where T : struct { }
     enum State { Set }
 
     sealed class ShapeAttribute(Type type) : Attribute
     {
         public Type Type { get; } = type;
         public Type? Generic { get; set; }
+        public Type? Nested { get; set; }
         public State[]? States;
     }
 
-    [Shape(typeof(Item*[,]), Generic = typeof(Holder<Item>), States = new[] { State.Set })]
+    [Shape(typeof(Item*[,]), Generic = typeof(Holder<Item>), Nested = typeof(Holder<int>.Nested),
+        States = new[] { State.Set })]
     class Source { }
 
     [Shape(typeof(int*[]))]
@@ -45,6 +48,8 @@ unsafe static class Program
         Check(shape.Generic!.ToString() == "Program+Holder`1[Program+Item]" && !HasHandle(shape.Generic),
             "metadata-only generic");
         Check(shape.States![0] == State.Set && HasHandle(shape.States.GetType()), "enum array");
+        Check(!HasHandle(shape.Nested!) && shape.Nested!.IsValueType, "metadata-only nested enum");
+        Check(typeof(Constrained<>).GetGenericArguments()[0].IsValueType, "generic value constraint");
         var other = typeof(Other).GetCustomAttribute<ShapeAttribute>()!;
         Check(other.Type == typeof(int*[]) && HasHandle(other.Type), "independent runtime use");
         return 100;
