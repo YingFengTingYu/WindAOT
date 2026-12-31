@@ -217,6 +217,7 @@ internal sealed partial class MethodCompiler
         sb.AppendLine($"// {SingleLineComment(_method.DeclaringClass.FullName)}::{SingleLineComment(_method.Name)}");
         sb.AppendLine(signature);
         sb.AppendLine("{");
+        AppendArrayComponentChecks(sb);
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         if (_c.EmitCooperativeGcPolls)
