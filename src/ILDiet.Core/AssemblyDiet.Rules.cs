@@ -705,6 +705,14 @@ internal sealed partial class AssemblyDiet
     private SummaryValue SummaryValueOf(MethodDefinition caller, ReflectionSummary summary, RValue value)
     {
         var result = new SummaryValue { Unknown = value.Unknown >= 0 };
+        if (value.Unknown >= 0 && summary.Unknowns[value.Unknown] is
+            { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 } source
+            && SummaryToken(caller, source.Token) is MethodReference producer
+            && ReturnedTypeToken(producer) is { } returned)
+        {
+            result.Types.Add(returned);
+            result.Unknown = false;
+        }
         var seen = new HashSet<int>();
         foreach (int id in value.Alternatives ?? Array.Empty<int>()) result.Add(SummaryTerm(caller, summary, id, seen));
         return result;

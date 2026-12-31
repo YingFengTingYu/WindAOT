@@ -96,32 +96,8 @@ internal sealed partial class AssemblyDiet
         path.Remove(reference);
     }
 
-    private TypeReference? CloseAttributeArgument(TypeReference reference, GenericInstanceType? context)
-    {
-        if (IsClosedAttributeType(reference)) return reference;
-        if (context is null) return null;
-        if (reference is GenericParameter parameter)
-            return parameter.Type == GenericParameterType.Type && (uint)parameter.Position < (uint)context.GenericArguments.Count
-                ? context.GenericArguments[parameter.Position] : null;
-        if (reference is GenericInstanceType generic)
-        {
-            var closed = new GenericInstanceType(generic.ElementType);
-            foreach (var argument in generic.GenericArguments)
-            {
-                if (CloseAttributeArgument(argument, context) is not { } actual) return null;
-                closed.GenericArguments.Add(actual);
-            }
-            return closed;
-        }
-        if (reference is ArrayType array && CloseAttributeArgument(array.ElementType, context) is { } element)
-        {
-            if (array.IsVector) return new ArrayType(element);
-            var closed = new ArrayType(element, array.Rank);
-            for (int i = 0; i < array.Rank; i++) closed.Dimensions[i] = array.Dimensions[i];
-            return closed;
-        }
-        return null;
-    }
+    private TypeReference? CloseAttributeArgument(TypeReference reference, GenericInstanceType? context) =>
+        SubstituteTypeToken(reference, context, null);
 
     private void ReplayAttributeIdentityBinding(GenericParameter parameter, TypeReference argument)
     {
