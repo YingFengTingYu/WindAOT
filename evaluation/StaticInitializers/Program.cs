@@ -38,6 +38,24 @@ static class ExplicitlyReferenced
     public static int Value = 17;
 }
 
+static unsafe class Buffers
+{
+    public static int* Pointer = (int*)(-1);
+    public static void* Alias = AsVoid(Pointer);
+    public static int*[] Addresses = { (int*)0x123, (int*)0x456 };
+    public static int*[] More = Addresses;
+    public static int[] Left = { -7, 13 };
+    public static int[] Right = { -7, 13 };
+    public static ushort[] Words = { 0x1234, 0xfffe };
+    static void* AsVoid(int* p) => p;
+}
+
+static class OutOfRange
+{
+    public static readonly int[] Data = new int[1];
+    static OutOfRange() => Data[1] = 13;
+}
+
 static class WritesThread
 {
     [ThreadStatic] public static int Count = 42;
@@ -65,7 +83,7 @@ static class Program
     static bool HasConstructor(Type type) => type.GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
         null, Type.EmptyTypes, null) != null;
 
-    static int Main(string[] args)
+    static unsafe int Main(string[] args)
     {
         bool lazy = args.Length == 1 && args[0] == "lazy";
         if (HasConstructor(typeof(Numbers)) != lazy) return 1;
@@ -86,6 +104,21 @@ static class Program
         ExplicitlyReferenced.Value++;
         RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
         if (!HasConstructor(typeof(ExplicitlyReferenced)) || ExplicitlyReferenced.Value != 18) return 9;
+        if (HasConstructor(typeof(Buffers)) != lazy || Buffers.Pointer != (int*)(-1)
+            || Buffers.Alias != Buffers.Pointer || Buffers.Addresses.Length != 2
+            || Buffers.Addresses.GetType() != typeof(int*[]) || Buffers.Addresses[0] != (int*)0x123
+            || Buffers.Addresses[1] != (int*)0x456) return 10;
+        Buffers.Addresses[0] = (int*)42;
+        if (!ReferenceEquals(Buffers.More, Buffers.Addresses) || Buffers.More[0] != (int*)42
+            || ReferenceEquals(Buffers.Left, Buffers.Right) || Buffers.Left[0] != -7 || Buffers.Right[1] != 13
+            || Buffers.Words[0] != 0x1234 || Buffers.Words[1] != 0xfffe) return 11;
+        if (!HasConstructor(typeof(OutOfRange))) return 12;
+        try
+        {
+            _ = OutOfRange.Data[0];
+            return 13;
+        }
+        catch (TypeInitializationException) { }
         return 100;
     }
 }
