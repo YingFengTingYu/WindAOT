@@ -1,6 +1,22 @@
 # Linux musl (experimental)
 
-Linux libc is a target dimension, not a host preference. Existing `--platform linux` exports use glibc. Choose `--linux-libc musl` (MSBuild: `WindAOTLinuxLibc=musl`) and a CPU for a separate `linux-musl-*` runtime pack. The portable Linux BCL layer is shared only after auditing the signed Microsoft packages' IL, metadata (ignoring MVID), resources and FieldRVA data. The native PAL and CoreLib remain target-specific. `--min-os` describes glibc's symbol-version baseline and cannot be used for musl; the ELF must use the musl dynamic loader and not depend on GLIBC versions. This stage does not claim support for static linking or an arbitrary minimum musl version.
+Linux libc is a target dimension, not a host preference. Existing `--platform linux` exports use glibc. Choose `--linux-libc musl` (MSBuild: `WindAOTLinuxLibc=musl`) and a CPU for a separate `linux-musl-*` runtime pack. The portable Linux BCL layer is shared only after auditing the signed Microsoft packages' IL, metadata (ignoring MVID), resources and FieldRVA data. The native PAL and CoreLib remain target-specific. `--min-os` describes glibc's symbol-version baseline and cannot be used for musl; the ELF must use the musl dynamic loader and not depend on actual glibc libc versions (the narrow compiler-runtime version alias exception is documented below). This stage does not claim support for static linking or an arbitrary minimum musl version.
+
+## Verified core matrix (current checkpoint)
+
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all five introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All five Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+
+| Target | Core matrix | Actual execution environment | Source runtime pack |
+| --- | ---: | --- | --- |
+| linux-musl-x64 | 5/5 | Alpine 3.21.3 native loader and QEMU | Locked source CoreLib + official musl PAL |
+| linux-musl-arm64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib + official musl PAL |
+| linux-musl-arm | 5/5 | Alpine 3.24 ARMv7 real Linux kernel, QEMU system | Locked source CoreLib + official musl PAL |
+| linux-musl-x86 | 5/5 | Alpine 3.24 i386 real Linux kernel, QEMU system | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-riscv64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
+
+x64 also passed ThreadLocalValues, LoadMessages, standard named-culture ICU, and standard AUTO managed RSA/SHA. UnixSockets was environment-blocked at the stock CoreCLR oracle. SH4 below is only an isolated toolchain preflight, not a supported target.
+
+The 32-bit full-kernel tests are intentional: both musl 1.2.5/1.2.6 and QEMU 7.2/10.0's user-mode main-thread stack query reproduce a timeout without any WindAOT code. The real guest kernel proves actual managed execution without weakening the collector.
 
 ## x64 initial checkpoint
 
@@ -97,3 +113,5 @@ RISC-V64 [LinuxFileTime64](riscv64/LinuxFileTime64.json) passed two actual musl 
 ### SH4 exploratory toolchain preflight (not WindAOT support)
 
 The official Bootlin `sh-sh4--musl--stable-2025.08-1.tar.xz` SHA-256 `cd08c2335b4676c3f51a8dd3b1b43cb02a8148b5c118b9c439f481ddb51bacf6` was independently verified. GCC 14.3.0 compiled a standalone C++11 [worker thread/atomic control](sh4-preflight/thread-atomic.cpp), linked with libatomic. The SH little-endian ELF32 has interpreter `/lib/ld-musl-sh.so.1` and ran on qemu-sh4/sh7750r, exit 0: 4-byte pointer/long, concurrent exact 2000/4000 atomic results, atomic32 lock-free / atomic64 not lock-free, worker pthread stack query successful. [Raw output](sh4-preflight/thread-atomic.out). The standalone main-thread stack control used for ARM32/i386 timed out on QEMU SH4 too. The executable's `GLIBC_2.2` version need is solely from libgcc_s.so.1, for its weak `__register_frame_info` / `__deregister_frame_info` symbols; it does not import glibc libc. No support selector, checker exception, BCL lock or runtime claim has been added for SH4. A real system-mode guest kernel and managed target/GC matrix are still required; this is a toolchain-only exploratory result.
+
+RISC-V64 [UnixLibrary](riscv64/UnixLibrary.json) completed the five-case matrix with two actual guest executions of the original managed libc import and NativeLibrary lookup assertions. [Output](riscv64/UnixLibrary.out). All five target architectures are now verified for this core matrix; the optional portable crypto and default-glibc final check remain separate.
