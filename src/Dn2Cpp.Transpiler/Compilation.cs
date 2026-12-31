@@ -66,6 +66,10 @@ internal sealed class Module
     public required string Path;
     public bool IsTargetFramework;
     public bool IsILDietRewritten;
+    public Dictionary<MethodDefinitionHandle, int>? MethodOrder;
+    internal BodySubstitutions? Substitutions;
+    internal MethodBodyBlock GetBody(MethodDefinitionHandle handle, int rva) =>
+        Substitutions?.Body(handle) ?? PE.GetMethodBody(rva);
     public Dictionary<MethodDefinitionHandle, StackTraceLocation[]>? StackTraceLocations;
     public NumberBigIntegerLayout? NumberBigInteger;
     /// <summary>The compilation this module belongs to; a <see cref="ClassInfo"/> reaches it
@@ -644,6 +648,7 @@ internal sealed partial class Compilation
         ConfigureReflectionMetadata(options.ReflectionMetadataFormats);
         _projectRoots = options.ProjectRoots;
         _linkXmlFiles = options.LinkXmlFiles;
+        _trimmerRootDescriptors = options.TrimmerRootDescriptors;
         _hasEffectiveILDietPreservation = options.ILDietAssemblyModes.Count != 0;
         _cutMethodsValidated = options.CutMethodsValidated;
         _linkFeatures = new HashSet<string>(options.LinkFeatures, StringComparer.Ordinal);
@@ -729,6 +734,9 @@ internal sealed partial class Compilation
             // substitution; the flat generation directory grants no provenance.
             LoadModule(path, loadSet.TargetFrameworkIndexes.Contains(Modules.Count),
                 _hasEffectiveILDietPreservation && options.ILDietAssemblyModes[Modules.Count].Mode == "rewritten");
+        foreach (var module in Modules)
+            RegisterSubstitutions(module, options.Substitutions);
+        options.MethodOrder?.Apply(this, options.ILDietAssemblyModes);
         if (StackTraceSupported && options.StackTraceLineNumbers)
             foreach (var module in Modules)
                 if (!module.IsTargetFramework)
@@ -2828,7 +2836,7 @@ internal sealed partial class Compilation
                     module.GenericMethodTemplates.Add(mdh);
                     continue;
                 }
-                var (isUco, ucoEntryPoint, nativeImpl) = ReadMethodInteropAttributes(module, md);
+                var (isUco, ucoEntryPoint, source, nativeImpl) = ReadMethodInteropAttributes(module, md);
                 ModelCensus.MethodsPass2++;
                 var mi = new MethodInfo
                 {
@@ -2848,6 +2856,9 @@ internal sealed partial class Compilation
                 if (isUco)
                     _callbackConventions.Add(mi, ReadImportAttributes(module, md, MethodImportAttributes.CallingConventionWinApi,
                         "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute"));
+                if (source is not null && ucoEntryPoint is not null && _targetOS == "windows"
+                    && _unmanagedEntryPointAssemblies is not null && SuppliesNativeExports(module))
+                    _unmanagedSources.Add(mi, source);
                 if (nativeImpl is { } ni)
                     RegisterNativeImpl(ni, mi);
             }
@@ -2896,6 +2907,7 @@ internal sealed partial class Compilation
         var epHandle = ManagedEntryToken(AppModule);
         if (!epHandle.IsNil)
             EntryPoint = AppModule.MethodMap.TryGetValue(epHandle, out var ep) ? ep : null;
+        ConfigureDefaultTypeMappings();
         Timing.Mark("build-vtables");
 
         // The ISA-surface dump reads the model as built — every TypeDef of every loaded
@@ -5978,6 +5990,11 @@ internal sealed partial class Compilation
                     && (_unmanagedEntryPointAssemblies == null || m.UnmanagedEntryPoint != null)
                     && _backend?.ShouldSkipMethodBody(cls, m) is not true)
                 {
+                    if (_unmanagedSources.TryGetValue(m, out var source))
+                    {
+                        DeferNativeExport(m, source);
+                        continue;
+                    }
                     Reach(m);
                     ReachRootInitializer(m);
                 }
@@ -6937,7 +6954,7 @@ internal sealed partial class Compilation
             return null;
         ClassInfo? cls = null;
         foreach (var insn in ILDecoder.Decode(
-                     lambda.Module.PE.GetMethodBody(lambda.Rva).GetILBytes()!.ToImmutableArrayCompat()))
+                     lambda.GetBody().GetILBytes()!.ToImmutableArrayCompat()))
         {
             switch (insn.OpCode)
             {
@@ -7096,7 +7113,7 @@ internal sealed partial class Compilation
             List<Instruction> insns;
             try
             {
-                insns = ILDecoder.Decode(m.Module.PE.GetMethodBody(m.Rva).GetILBytes()!.ToImmutableArrayCompat());
+                insns = ILDecoder.Decode(m.GetBody().GetILBytes()!.ToImmutableArrayCompat());
             }
             catch (Exception e) when (!IsMustEscape(e))
             {

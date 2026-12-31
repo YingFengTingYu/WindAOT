@@ -720,6 +720,10 @@ internal sealed partial class MethodCompiler : IEvalStack
             MethodInlining.ForceInline => inForceInlineCycle ? "inline " : ForceInlineQualifier,
             _ => "",
         };
+        // COFF concatenates .text$ subsections in lexical order across all
+        // translation units. Only numeric ranks are included in native code.
+        if (m.Module.MethodOrder is { } order && order.TryGetValue(m.Handle, out int rank))
+            qual += $"DN2CPP_CODE_SEG(\".text$0{rank:X8}\") ";
         string convention = m.IsUnmanagedCallersOnly ? m.Module.Owner.CallbackConvention(m) : "";
         return $"{qual}{ret} {convention}{m.CppName}({string.Join(", ", ps)})";
     }
@@ -880,7 +884,7 @@ internal sealed partial class MethodCompiler : IEvalStack
                 $"{_method.DeclaringClass.FullName}.{_method.Name}: [HotPath] bodies compile per instantiation");
         if (_method.IsRuntimeAsync)
             ValidateRuntimeAsyncBody();
-        var bodyBlock = _module.PE.GetMethodBody(_method.Rva);
+        var bodyBlock = _method.GetBody();
         List<Instruction> insns;
         try
         {
@@ -2912,7 +2916,11 @@ internal sealed partial class MethodCompiler : IEvalStack
             && !(ReferenceEquals(fld.DeclaringClass, _method.DeclaringClass) && _method.IsStatic
                 && _method.Name == ".cctor"
                 && (_method.Attributes & System.Reflection.MethodAttributes.RTSpecialName) != 0))
-            EmitCctorGuard($"((void(*)()){RgctxSlotAccess(RgctxSlotKind.CctorEnsureFn, token, "statics", fld.Name)})();");
+        {
+            string ensure = RgctxSlotAccess(RgctxSlotKind.CctorEnsureFn, token, "statics", fld.Name);
+            string check = _c.MayPreinitializeGenericStatics(fld.DeclaringClass.Module) ? $"if ({ensure}) " : "";
+            EmitCctorGuard($"{check}((void(*)()){ensure})();");
+        }
         if (fld.IsThreadStatic)
         {
             string member = RgctxSlotAccess(RgctxSlotKind.GcThreadStaticMember, token, "statics", fld.Name);
@@ -3596,6 +3604,12 @@ internal sealed partial class MethodCompiler : IEvalStack
                 break;
             }
             case ILOpCode.Rethrow:
+                // A managed rethrow starts a new handler search. Continuing
+                // an unwind through a finally is separate and does not.
+                foreach (var (group, _) in _catchGroups.SelectMany(g => g.Clauses.Select(c => (g, c)))
+                             .Where(t => insn.Offset >= t.c.Start && insn.Offset < t.c.End)
+                             .OrderBy(t => t.c.End - t.c.Start).Take(1))
+                    Emit($"dn2cpp_notify_first_chance_exception(__ex{group.Index}.obj);");
                 Emit("throw;");
                 _unreachable = true;
                 break;

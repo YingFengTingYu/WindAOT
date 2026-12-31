@@ -12,7 +12,7 @@ param(
     [switch]$PortableHttp,
     [ValidateSet('Desktop','Strict','Names','Only','Disabled','BothOff','LimitOff','Text')]
     [string]$Globalization,
-    [string[]]$Cases = @('ExceptionSource','LoadMessages','NumericFactories','NativeBitWidths','RuntimePlatform','Utf8Words','SpanWordWidths','VectorMasks','VectorConversions','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
+    [string[]]$Cases = @('ExceptionSource','ExceptionEvents','LoadMessages','NumericFactories','NativeBitWidths','RuntimePlatform','Utf8Words','SpanWordWidths','VectorMasks','VectorConversions','Accessors','TypeOwners','PrivateBcl','AppContextStore','DynamicResources',
         'ArrayThunks','ArrayReadBoxes','ArrayArguments','PointerArrays','StringArrayMarshalling','NativeUnionMarshalling','MarshalDirectives','ReflectedSZ','ReflectedVariants','ReflectedFactories','FactoryArguments',
         'ArrayCursors','ArrayEnumerationStates','ArrayEnumeratorIdentity','ArrayListSemantics','ArrayCallbackIdentity','MethodSpecArrays',
         'SignedEnumeration','ForwardedMethods','ReceiverLookups','ProcessExitEvents','HttpCallback','HttpLoopback',
@@ -30,7 +30,8 @@ param(
         'GenericOwners','ClosureCases','DispatchReachability','DispatchFamilies','InterfaceColdProbe','VirtualTables','SyntheticProbe','ObjectOverrides',
         'TypeGuards','PlatformRoots','DeadExceptionRegions','ReflectionBaseMethods','DeclaredOverrides','JsonCollections',
         'WindowsRuntime','WindowsApartments','WindowsInterop','WindowsPipes','WindowsOverlappedFiles','SocketEvents','AsyncFiles','SyncFileCancellation','ProcessTimes','FileWatch',
-        'WindowsImagePaths','WindowsFilePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','MappedFilePortable','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','BitCastContracts','GeneratedIdentifiers')
+        'WindowsImagePaths','WindowsFilePaths','SafeHandleCalls','NamedMutexHandles','MappedFiles','MappedFilePortable','WindowsMarshalling','NativeTextFields','ComWrapperCalls','GeneratedComCalls','WindowsStringOwnership','WindowsHResults','UnalignedVariants','BitCastContracts','GeneratedIdentifiers'),
+    [string]$RuntimePack
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'These contracts use Win32. Run from an x64 Visual Studio shell.' }
@@ -46,6 +47,7 @@ $Out = [IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) { throw "Choose a new directory: $Out" }
 $null = New-Item -ItemType Directory -Path $Out
 if ($RuntimeExport) { $RuntimeExport = (Resolve-Path -LiteralPath $RuntimeExport).ProviderPath }
+if ($RuntimePack) { $RuntimePack = (Resolve-Path -LiteralPath $RuntimePack).ProviderPath }
 
 function Invoke-Build([string]$Log, [string]$Exe, [string[]]$Options) {
     & $Exe @Options *> $Log
@@ -982,6 +984,7 @@ $results = foreach ($name in $Cases) {
         throw "The managed entry for $name no longer matches the baseline."
     }
     $conversion = @($Tool,$dll,'--platform','windows','--target','x64','--jobs',"$Jobs",'-o',"$dir/project")
+    if ($RuntimePack) { $conversion += @('--runtime-pack', $RuntimePack) }
     if ($name -in 'MiddlewareDispatch','ServiceProjection','ServiceConstructors','ServiceSlices','ServiceReceivers') {
         # With a framework reference these implementations live outside the output directory.
         $shared = @(dotnet --list-runtimes | ForEach-Object {

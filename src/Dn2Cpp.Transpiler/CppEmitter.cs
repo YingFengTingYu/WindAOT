@@ -1002,6 +1002,8 @@ internal sealed partial class CppEmitter
             _c.ResetRgctxForEmission();
             _c.ResetLazyPInvokeCallsForEmission();
             _c.MarshalOffsetLookups.Clear();
+            _c.MarshalLayoutRoots.Clear();
+            _c.UsesRuntimeMarshalOffset = false;
             _c.ResetSharedPlanningState();
             Timing.Mark("finalize-shared");
         }
@@ -1226,6 +1228,14 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
+        if (_c.Modules.Any(m => m.MethodOrder is not null))
+        {
+            o.Header.AppendLine("#if defined(_MSC_VER)");
+            o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __declspec(code_seg(name))");
+            o.Header.AppendLine("#else");
+            o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __attribute__((section(name)))");
+            o.Header.AppendLine("#endif");
+        }
         if (usesAsyncBox)
         {
             // Keep one copy of the boxing sequence per C++ state layout.
@@ -2469,7 +2479,7 @@ internal sealed partial class CppEmitter
             foreach (var parameter in signature.ParameterTypes)
                 if (!IsParallelScalarPrimitive(parameter))
                     return _parallelBodyPureShape[m] = false;
-            var body = m.Module.PE.GetMethodBody(m.Rva);
+            var body = m.GetBody();
             if (body.ExceptionRegions.Length != 0
                 || !HasOnlyParallelScalarPrimitiveLocals(m.Module, body.LocalSignature))
                 return _parallelBodyPureShape[m] = false;
@@ -3394,7 +3404,7 @@ internal sealed partial class CppEmitter
         // byte of both would be built, retained for the length of the pass, and dropped
         // unread.
         CompileReachableBodies(new LiteralPool(), null, compiledMethods, diagnostics);
-        if (_backend is AndroidLibraryBackend)
+        if (_backend is AndroidLibraryBackend or ConsoleBackend { Hosted: true })
         {
             // --check does not emit the metadata TU. Check the same native
             // boundary here, including duplicates and a missing export.
@@ -3470,11 +3480,13 @@ internal sealed partial class CppEmitter
             .ToList();
         if (_backend is AndroidLibraryBackend library)
             library.ValidateExports(exports);
+        if (_backend is ConsoleBackend { WindowsLibrary: true } && exports.Count == 0)
+            throw new NotSupportedException("A Windows library requires a named [UnmanagedCallersOnly(EntryPoint = ...)] method.");
 
         var byName = new Dictionary<string, MethodInfo>();
         foreach (var m in exports)
         {
-            if (_backend is ConsoleBackend { CustomNativeMain: true } &&
+            if (_backend is ConsoleBackend { Hosted: true } &&
                 (!IsBareCIdentifier(m.UnmanagedEntryPoint!) || m.UnmanagedEntryPoint is "__managed__Main" or "main" or "wmain"))
                 throw new NotSupportedException($"Invalid or reserved native host export '{m.UnmanagedEntryPoint}'.");
             if (!m.IsStatic)
@@ -3498,7 +3510,7 @@ internal sealed partial class CppEmitter
         if (exports.Count == 0)
             return;
         var library = _backend as AndroidLibraryBackend;
-        bool host = _backend is ConsoleBackend { CustomNativeMain: true };
+        bool host = _backend is ConsoleBackend { Hosted: true };
         if (host)
             sb.AppendLine("static void dn2cpp_initialize_host();");
         if (library != null)
@@ -3514,10 +3526,13 @@ internal sealed partial class CppEmitter
         sb.AppendLine("#else");
         sb.AppendLine("#define DN2CPP_UCO_EXPORT extern \"C\" __attribute__((visibility(\"default\")))");
         sb.AppendLine("#endif");
+        // The managed stack promotes sub-word values to int32. A native
+        // host passes the actual width, including the sign of small integers.
+        string ExportType(TypeDesc type) => host ? CppTypes.StorageOf(type) : CppTypes.Of(type);
         foreach (var m in exports)
         {
-            var ps = m.Signature.ParameterTypes.Select((p, i) => $"{CppTypes.Of(p)} a{i}").ToList();
-            string ret = m.Signature.ReturnType.IsVoid ? "void" : CppTypes.Of(m.Signature.ReturnType);
+            var ps = m.Signature.ParameterTypes.Select((p, i) => $"{ExportType(p)} a{i}").ToList();
+            string ret = m.Signature.ReturnType.IsVoid ? "void" : ExportType(m.Signature.ReturnType);
             string args = string.Join(", ", Enumerable.Range(0, ps.Count).Select(i => $"a{i}"));
             string call = $"{m.CppName}({args})";
             // Native code enters with no managed call site to run the initializer. It runs
@@ -3591,6 +3606,8 @@ internal sealed partial class CppEmitter
         sb.AppendLine(_c.UsesPlatformIsa
             ? "    dn2cpp_runtime_init(&dn2cpp_cpu_features_resolve);"
             : "    dn2cpp_runtime_init();");
+        if (_c.AppContextUnhandledException is { } unhandled)
+            sb.AppendLine($"    dn2cpp_set_unhandled_exception_handler(&{unhandled.Emittable.CppName});");
         if (_c.ThreadWaitExit is { } onExit)
             sb.AppendLine($"    dn2cpp_set_thread_wait_exit([](Dn2CppObject* info) {{ {onExit.Emittable.CppName}(({onExit.DeclaringClass.CppStructName}*)info); }});");
         if (_c.ExecutionContextCallbacks is not null)
@@ -3896,9 +3913,20 @@ internal sealed partial class CppEmitter
             sb.AppendLine("    dn2cpp_install_aot_generic_ranges(aotGenericRanges);");
         }
         sb.AppendLine("    dn2cpp_init_strings();");
+        if (_staticArrayStorage is not null)
+            sb.Append(_staticArrayStorage);
         if (_staticFixups is not null)
             sb.Append(_staticFixups);
-        if (_backend is not ConsoleBackend { CustomNativeMain: true })
+        if (_staticArrayCount > 0)
+        {
+            sb.AppendLine("    static const void* arrayStarts[] = {");
+            for (int i = 0; i < _staticArrayCount; i++)
+                sb.AppendLine($"        staticArray{i},");
+            sb.AppendLine("    };");
+            sb.AppendLine($"    static Dn2CppStaticArrayTable arrays = {{ arrayStarts, {_staticArrayCount}, nullptr }};");
+            sb.AppendLine("    dn2cpp_register_static_arrays(&arrays);");
+        }
+        if (_backend is not ConsoleBackend { Hosted: true })
             EmitCommandLine(sb);
         if (_c.AppContextDataSetter is { } setter)
         {
@@ -4126,8 +4154,10 @@ internal sealed partial class CppEmitter
             if (bodiless)
                 o.Data.AppendLine(
                     $"[[noreturn]] void {cc.CppName}__bodiless() {{ dn2cpp_throw_platform_not_supported({CppUtf8Literal(typeName + "::.cctor has no IL body")}); }}");
+            string failureType = _backend is ConsoleBackend { Hosted: true } && cc.DeclaringClass.Name == "<Module>"
+                ? "nullptr" : CppUtf8Literal(typeName);
             o.Data.AppendLine($"DN2CPP_NOINLINE void {cc.CppName}__ensure_slow() "
-                + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {CppUtf8Literal(typeName)}); }}");
+                + $"{{ dn2cpp_cctor_run_once(&{cc.CppName}__done, {body}, {failureType}); }}");
         }
         o.Header.AppendLine("#undef DN2CPP_CCTOR_SLOW_COLD");
         o.Header.AppendLine();
@@ -7722,8 +7752,8 @@ internal sealed partial class CppEmitter
             // directory costs the module its resources, never the transpile.
             return ("nullptr", 0, false);
         }
-        if (_c.UseSystemResourceKeys)
-            blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
+        // Application ILLink removals are independent of the framework SR switch.
+        blobs.RemoveAll(b => _c.OmitsResource(module, b.Name));
         if (blobs.Count == 0)
             return ("nullptr", 0, false);
         bool dropped = _c.DropsManifestResources(module);
@@ -8270,6 +8300,27 @@ internal sealed partial class CppEmitter
 
     private void EmitMarshalOffsetLookups(CppOutput o)
     {
+        if (_c.UsesRuntimeMarshalOffset)
+        {
+            // A Type token alone doesn't root interop data. Include the
+            // owners named by marshalling operations across all live bodies.
+            const string signature = "intptr_t dn2cpp_marshal_offset_of(Dn2CppType* type, Dn2CppString* name)";
+            o.Header.AppendLine(signature + ";");
+            var sb = o.BeginDataBlock();
+            sb.AppendLine(signature);
+            sb.AppendLine("{");
+            sb.AppendLine("    if (!type) dn2cpp_throw_argument_null_param(\"t\");");
+            sb.AppendLine("    if (!name || !name->length) dn2cpp_throw_argument_null_param(\"fieldName\");");
+            sb.AppendLine("    const Dn2CppTypeInfo* ti = dn2cpp_type_require(type);");
+            sb.AppendLine("    if (dn2cpp_type_is_generic_type_definition(ti)) dn2cpp_throw_argument_msg(\"The specified Type must not be a generic type.\");");
+            foreach (var cls in _c.MarshalLayoutRoots.OrderBy(c => c.CppName, StringComparer.Ordinal))
+            {
+                _c.NoteMarshalOffsetLookup(cls);
+                sb.AppendLine($"    if (ti == &{cls.CppTypeInfoName}) return {Compilation.MarshalOffsetLookupSymbol(cls)}(name);");
+            }
+            sb.AppendLine("    dn2cpp_throw_not_supported_msg(\"No marshalling data is available for this type.\");");
+            sb.AppendLine("}");
+        }
         foreach (var (owner, lookup) in _c.MarshalOffsetLookups.OrderBy(x => x.Key.CppName, StringComparer.Ordinal))
         {
             string symbol = Compilation.MarshalOffsetLookupSymbol(owner);
@@ -9227,7 +9278,7 @@ internal sealed partial class CppEmitter
                     ? $"    {CppTypes.ByValArrayElemNative(f)} {f.CppName}[{f.ByValArraySize}];"
                     : CppTypes.IsInlineString(f)
                         ? $"    {(unicode ? "char16_t" : "char")} {f.CppName}[{f.MarshalSizeConst}];"
-                    : $"    {CppTypes.PInvokeStructFieldNativeType(f.Type)!} {f.CppName};");
+                    : $"    {CppTypes.PInvokeStructFieldNativeType(f)!} {f.CppName};");
             }
             EmitLayoutGap(o.Header, "pad_end", layout.Tail, copy: false);
             o.Header.AppendLine("};");
@@ -9337,7 +9388,9 @@ internal sealed partial class CppEmitter
             return $"dn2cpp_marshalin_{ft.Class!.CppName}(&src->{f.CppAccess}, &dst->{fn});";
         if (CppTypes.IsFormattedClassArgument(ft))
             return $"if (src->{f.CppAccess}) dn2cpp_marshalin_{ft.Class!.CppName}(src->{f.CppAccess}, &dst->{fn});";
-        return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(ft)!})(src->{f.CppAccess});";
+        if (ft is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char } && !CppTypes.IsWideCharField(f))
+            return $"dst->{fn} = dn2cpp_pinvoke_char_to_ansi(src->{f.CppAccess});";
+        return $"dst->{fn} = ({CppTypes.PInvokeStructFieldNativeType(f)!})(src->{f.CppAccess});";
     }
 
     /// <summary>The marshal-out statement for one struct field (native src -> managed dst).</summary>
@@ -9387,6 +9440,8 @@ internal sealed partial class CppEmitter
                 + $"dn2cpp_marshalout_{cls.CppName}(&src->{fn}, item, &insnap->{fn}); "
                 + $"dn2cpp_store_release(&dst->{f.CppAccess}, item); }}";
         }
+        if (ft is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char } && !CppTypes.IsWideCharField(f))
+            return $"dst->{f.CppAccess} = dn2cpp_pinvoke_char_from_ansi(src->{fn});";
         return $"dst->{f.CppAccess} = ({CppTypes.Of(ft)})(src->{fn});";
     }
 
@@ -10613,6 +10668,8 @@ internal sealed partial class CppEmitter
     };
 
     private StringBuilder? _staticFixups;
+    private StringBuilder? _staticArrayStorage;
+    private int _staticArrayCount;
     private Dictionary<InitialObject, string>? _initialObjectOwners;
 
     private static void EmitNumericFields(StringBuilder sb, string prefix, Dictionary<FieldInfo, ConstValue> fields)
@@ -10625,6 +10682,53 @@ internal sealed partial class CppEmitter
         }
     }
 
+    private static void EmitInstanceAllocation(StringBuilder sb, InitialInstance? value)
+    {
+        string type = value?.Type.CppStructName ?? "Dn2CppObject";
+        string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
+        sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
+        sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
+        if (value is not null)
+            EmitNumericFields(sb, "        obj->", value.Fields);
+    }
+
+    private void EmitInitialDelegate(StringBuilder sb, string target, InitialDelegate binding)
+    {
+        var method = binding.Method;
+        string entry = method.Emittable.CppName;
+        if (method.IsStatic)
+        {
+            var adapter = new DelegateAdapter(method.Emittable, Closed: false);
+            if (!_c.DelegateAdapters.Contains(adapter))
+                _c.DelegateAdapters.Add(adapter);
+            entry = adapter.CppName;
+        }
+        var identity = _c.NoteDelegateIdentity(method, isVirtual: false);
+        string type = binding.Type.CppStructName;
+        sb.AppendLine("    {");
+        sb.AppendLine($"        auto* dg = ({type}*)dn2cpp_alloc(sizeof({type}));");
+        sb.AppendLine($"        ((Dn2CppObject*)dg)->type = &{binding.Type.CppTypeInfoName};");
+        if (binding.Target.Text is { } literal)
+            sb.AppendLine($"        dg->f_target = (Dn2CppObject*){_literals.GetOrAdd(literal)};");
+        else if (binding.Target.Object is not InitialInstance receiver)
+            sb.AppendLine("        dg->f_target = nullptr;");
+        else if (_initialObjectOwners!.TryGetValue(receiver, out var existing))
+            sb.AppendLine($"        dg->f_target = (Dn2CppObject*){existing};");
+        else
+        {
+            // An independent static owning this instance can come later in
+            // declaration order. Keep exactly one shared target either way.
+            EmitInstanceAllocation(sb, receiver);
+            sb.AppendLine("        dg->f_target = (Dn2CppObject*)obj;");
+            _initialObjectOwners.Add(receiver, $"(({receiver.Type.CppStructName}*){target}->f_target)");
+        }
+        sb.AppendLine($"        dg->f_method = (void*)&{entry};");
+        sb.AppendLine($"        dg->f_identity = &{identity};");
+        sb.AppendLine("        dn2cpp_gc_write_barrier((void*)dg);");
+        sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, dg);");
+        sb.AppendLine("    }");
+    }
+
     private void EmitInitialObject(FieldInfo field, InitialObject instance)
     {
         var sb = _staticFixups ??= new();
@@ -10635,28 +10739,38 @@ internal sealed partial class CppEmitter
             return;
         }
         _initialObjectOwners.Add(instance, target);
+        if (instance is InitialDelegate binding)
+        {
+            EmitInitialDelegate(sb, target, binding);
+            return;
+        }
         if (instance is not InitialArray array)
         {
             sb.AppendLine("    {");
-            var value = instance as InitialInstance;
-            string type = value?.Type.CppStructName ?? "Dn2CppObject";
-            string info = value?.Type.CppTypeInfoName ?? "dn2cpp_object_type";
-            sb.AppendLine($"        auto* obj = ({type}*)dn2cpp_alloc(sizeof({type}));");
-            sb.AppendLine($"        ((Dn2CppObject*)obj)->type = &{info};");
-            if (value is not null)
-                EmitNumericFields(sb, "        obj->", value.Fields);
+            EmitInstanceAllocation(sb, instance as InitialInstance);
             sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
             sb.AppendLine("    }");
             return;
         }
-        // The compiler knows the data, the target compiler knows integer and
-        // pointer widths and byte order. Copy into normal mutable GC storage.
+        // The evaluator only admits arrays with no GC reference slots. Keep
+        // writable storage in the image, using the target's layout and alignment.
         string storage = array.Element.Kind == TypeKind.Pointer ? "uintptr_t" : CppTypes.StorageOf(array.Element);
-        string alloc = CppTypes.ArrayRepOf(array.Element) == ArrRep.I4
-            ? $"dn2cpp_newarr_i4_t({array.Bits.Length}, {array.TypeInfo})"
-            : $"dn2cpp_newarr_n_atomic_t({array.Bits.Length}, (int32_t)sizeof({storage}), {array.TypeInfo})";
+        string shape = CppTypes.ArrayRepOf(array.Element) switch
+        {
+            ArrRep.Ref when array.Bits.Length == 0 => "Dn2CppArrayRef",
+            ArrRep.Ref => throw new InvalidOperationException("A static array cannot contain managed references"),
+            ArrRep.I4 => "Dn2CppArrayI4",
+            _ => "Dn2CppArrayN",
+        };
+        string slot = $"staticArray{_staticArrayCount++}";
+        (_staticArrayStorage ??= new()).AppendLine(
+            $"    alignas({shape}) static unsigned char {slot}[sizeof({shape}) + {array.Bits.Length} * sizeof({storage})];");
         sb.AppendLine("    {");
-        sb.AppendLine($"        auto* array = {alloc};");
+        sb.AppendLine($"        auto* array = ::new ((void*){slot}) {shape}{{}};");
+        sb.AppendLine($"        array->type = {array.TypeInfo};");
+        sb.AppendLine($"        array->length = static_cast<Dn2CppLength>({array.Bits.Length});");
+        if (shape == "Dn2CppArrayN")
+            sb.AppendLine($"        array->elemSize = (int32_t)sizeof({storage});");
         if (array.Structs is { } structs)
         {
             foreach (var (index, item) in structs)

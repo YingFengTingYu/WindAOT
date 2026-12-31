@@ -104,11 +104,13 @@ internal static class Program
                 DirectPInvokes = options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
-                UnmanagedEntryPointAssemblies = options.Sdk?.Exports ?? [],
+                UnmanagedEntryPointAssemblies = options.Sdk is { } sourceSdk
+                    ? sourceSdk.Exports : options.UnmanagedEntryPointAssemblies,
                 RuntimeProperties = options.RuntimeProperties,
                 JavaMarshalEnabled = options.Sdk != null,
                 RootAssemblies = options.Sdk?.RootAssemblies ?? options.WindowsApp?.Source?.RootAssemblies ?? [],
                 LinkXmlFiles = options.WindowsApp?.Source?.Descriptors ?? [],
+                TrimmerRootDescriptors = options.TrimmerRootDescriptors,
                 UseFrameworkHttp = options.FrameworkHttp,
                 ShowILDietOutputPath = false,
                 ILDietTokenMap = tokenMap,
@@ -116,6 +118,8 @@ internal static class Program
                 ILDietOutput = options.Trim ? Path.Combine(temp, "il") : null,
                 ReflectionRoots = options.ReflectionRoots,
                 RuntimeDirectives = options.RuntimeDirectives,
+                Substitutions = options.Substitutions,
+                MethodOrder = options.MethodOrder,
                 ReflectionTrimLevel = options.ReflectionPolicy,
                 DiscoverRetainedMembers = options.DiscoverRetainedMembers,
                 ReflectionMembers = options.ReflectionMembers,
@@ -195,6 +199,8 @@ internal static class Program
                 return TranspileDriver.RunAndroidLibrary(job, out runtimePackVersion);
             if (options.CustomNativeMain != null)
                 return TranspileDriver.RunCustomNativeMain(job, out runtimePackVersion);
+            if (options.WindowsLibrary)
+                return TranspileDriver.RunWindowsLibrary(job, out runtimePackVersion);
             return TranspileDriver.RunConsole(job, out runtimePackVersion);
         }
         finally

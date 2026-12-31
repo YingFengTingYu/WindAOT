@@ -7,6 +7,8 @@ namespace Dn2Cpp;
 internal sealed class ConsoleBackend : IEmitBackend
 {
     internal bool CustomNativeMain { get; init; }
+    internal bool WindowsLibrary { get; init; }
+    internal bool Hosted => CustomNativeMain || WindowsLibrary;
 
     public string RuntimeHeader => "dn2cpp.h";
 
@@ -16,6 +18,13 @@ internal sealed class ConsoleBackend : IEmitBackend
 
     public void EmitEpilogue(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
     {
+        if (WindowsLibrary)
+        {
+            if (emitter.EntryPoint != null)
+                throw new NotSupportedException("A Windows library cannot have a managed Main.");
+            EmitHostInitialization(emitter, sb, cctors);
+            return;
+        }
         var ep = emitter.EntryPoint
             ?? throw new NotSupportedException("Input assembly has no managed entry point (must be an exe)");
         bool returnsInt = !ep.Signature.ReturnType.IsVoid;
@@ -38,7 +47,10 @@ internal sealed class ConsoleBackend : IEmitBackend
             : $"dn2cpp_argv_to_string_array(argc, argv, &ti_arr_{Compilation.ArrayElemMangle(ps[0].Element!)})";
 
         if (CustomNativeMain)
-            EmitHostEntry(emitter, sb, cctors);
+        {
+            EmitHostInitialization(emitter, sb, cctors);
+            sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
+        }
         else
             EmitConsoleSignature(emitter, sb, sta, needsArgv);
 
@@ -83,8 +95,10 @@ internal sealed class ConsoleBackend : IEmitBackend
         {
             // StartupCodeMain returns the latched exit code to native code.
             // The native host owns process termination and its CRT shutdown.
-            sb.AppendLine("        dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
-            sb.AppendLine("        dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);");
+            if (returnsInt)
+                sb.AppendLine("        dn2cpp_environment_exit_code().store(__rc, std::memory_order_relaxed);");
+            sb.AppendLine("        dn2cpp_thread_wait_for_foreground();");
+            sb.AppendLine("        __rc = dn2cpp_environment_exit_code().load(std::memory_order_relaxed);");
             if (emitter.HasProcessExit)
                 sb.AppendLine("        __rc = dn2cpp_notify_process_exit(__rc);");
             sb.AppendLine("        dn2cpp_thread_finish_waits();");
@@ -112,14 +126,14 @@ internal sealed class ConsoleBackend : IEmitBackend
         sb.AppendLine("}");
     }
 
-    internal static void EmitHostFailure(StringBuilder sb)
+    internal static void EmitHostFailure(StringBuilder sb, string indent = "    ")
     {
-        sb.AppendLine("    } catch (Dn2CppException& ex) {");
-        sb.AppendLine("        dn2cpp_report_unhandled_exception(ex.obj);");
-        sb.AppendLine("        dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
-        sb.AppendLine("    } catch (...) {");
-        sb.AppendLine("        dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
-        sb.AppendLine("    }");
+        sb.Append(indent).AppendLine("} catch (Dn2CppException& ex) {");
+        sb.Append(indent).AppendLine("    dn2cpp_report_unhandled_exception(ex.obj);");
+        sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled managed exception at a native entry point\");");
+        sb.Append(indent).AppendLine("} catch (...) {");
+        sb.Append(indent).AppendLine("    dn2cpp_fail(\"Unhandled native exception at a managed entry point\");");
+        sb.Append(indent).AppendLine("}");
     }
 
     private void EmitStartup(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
@@ -136,14 +150,19 @@ internal sealed class ConsoleBackend : IEmitBackend
         emitter.EmitModuleInitializerCalls(sb, cctors, propagateFailure: true);
     }
 
-    private void EmitHostEntry(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
+    private void EmitHostInitialization(CppEmitter emitter, StringBuilder sb, IReadOnlyList<MethodInfo> cctors)
     {
         // NativeAOT --splitinit runs module initializers on the first transition,
         // even when the native host calls an exported method before managed Main.
         sb.AppendLine("static void dn2cpp_initialize_image()");
         sb.AppendLine("{");
+        sb.AppendLine("#ifdef DN2CPP_SHARED");
+        sb.AppendLine("    dn2cpp_pin_native_library();");
+        sb.AppendLine("#endif");
         sb.AppendLine("    Dn2CppTaskEntryScope scope;");
         sb.AppendLine("    dn2cpp_set_native_callback_gc_registration(1);");
+        if (CustomNativeMain)
+            sb.AppendLine("    dn2cpp_thread_enable_foreground_wait();");
         emitter.EmitInitCalls(sb, Array.Empty<MethodInfo>());
         EmitStartup(emitter, sb, cctors);
         sb.AppendLine("}");
@@ -153,18 +172,19 @@ internal sealed class ConsoleBackend : IEmitBackend
                 // A module initializer can call back into the same image.
                 static thread_local bool starting = false;
                 if (starting) return;
-                try {
-                    static const bool ready = []() {
-                        starting = true;
+                static const bool ready = []() {
+                    starting = true;
+                    try {
                         dn2cpp_initialize_image();
-                        starting = false;
-                        return true;
-                    }();
-                    (void)ready;
             """);
-        EmitHostFailure(sb);
+        // Handle failure before releasing the initialization guard, so a
+        // second native caller cannot retry a partially initialized image.
+        EmitHostFailure(sb, "        ");
+        sb.AppendLine("        starting = false;");
+        sb.AppendLine("        return true;");
+        sb.AppendLine("    }();");
+        sb.AppendLine("    (void)ready;");
         sb.AppendLine("}");
-        sb.AppendLine("extern \"C\" DN2CPP_RT_EXPORT int __cdecl __managed__Main(int argc, wchar_t** argv)");
     }
 
     private static void EmitConsoleSignature(CppEmitter emitter, StringBuilder sb, bool sta, bool needsArgv)

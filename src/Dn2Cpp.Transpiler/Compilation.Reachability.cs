@@ -26,6 +26,8 @@ internal sealed partial class Compilation
             NoteAppContextReader(m);
         if (m.Name == "add_ProcessExit")
             NoteProcessExit(m);
+        if (m.Name == "add_UnhandledException")
+            NoteUnhandledException(m);
         if (m.Name == "NewHandle")
             NoteUnixWaitFactory(m);
         if (CoreIntrinsics.IsManagedTaskEvent(m))
@@ -604,6 +606,22 @@ internal sealed partial class Compilation
         ReachRootInitializer(m);
         if (Reachable.Count != before)
             DrainReachability();
+    }
+
+    internal MethodInfo? AppContextUnhandledException { get; private set; }
+
+    private void NoteUnhandledException(MethodInfo add)
+    {
+        if (AppContextUnhandledException != null || !add.IsStatic
+            || add.Module.AssemblyName != "System.Private.CoreLib" || add.DeclaringClass.Module != add.Module
+            || add.DeclaringClass.FullName != "System.AppContext" || !add.Signature.ReturnType.IsVoid
+            || add.Signature.ParameterTypes is not [{ Class.FullName: "System.UnhandledExceptionEventHandler" }])
+            return;
+        AppContextUnhandledException = add.DeclaringClass.EnsureMembers().Methods.SingleOrDefault(m =>
+            m.Name == "OnUnhandledException" && m.IsStatic && m.Rva != 0 && m.Signature.Header.RawValue == 0
+            && m.Signature.ParameterTypes is [{ IsObject: true }] && m.Signature.ReturnType.IsVoid)
+            ?? throw new NotSupportedException("UnhandledException requires AppContext.OnUnhandledException(object)");
+        ReachEntered(AppContextUnhandledException);
     }
 
     internal MethodInfo? AppContextDataSetter { get; private set; }
@@ -5913,12 +5931,13 @@ internal sealed partial class Compilation
     /// the (module, entry point) P/Invoke import this method is the managed
     /// implementation of (see <see cref="NativeImpls"/>); the entry point defaults to
     /// the method's own name, mirroring [DllImport]'s default.</summary>
-    private (bool IsUco, string? EntryPoint, (string Module, string Entry)? NativeImpl)
+    private (bool IsUco, string? EntryPoint, TypeDesc? AssociatedSource, (string Module, string Entry)? NativeImpl)
         ReadMethodInteropAttributes(Module module, MethodDefinition md)
     {
         var reader = module.Reader;
         bool isUco = false;
         string? ucoEntryPoint = null;
+        TypeDesc? source = null;
         (string Module, string Entry)? nativeImpl = null;
         foreach (var cah in md.GetCustomAttributes())
         {
@@ -5933,6 +5952,8 @@ internal sealed partial class Compilation
                         foreach (var na in val.NamedArguments)
                             if (na.Name == "EntryPoint" && na.Value is string s)
                                 ucoEntryPoint = s;
+                            else if (na.Name == "AssociatedSourceType")
+                                source = na.Value as TypeDesc;
                     }
                     catch (Exception e) when (!IsMustEscape(e))
                     {
@@ -5950,7 +5971,7 @@ internal sealed partial class Compilation
                     break;
             }
         }
-        return (isUco, ucoEntryPoint, nativeImpl);
+        return (isUco, ucoEntryPoint, source, nativeImpl);
     }
 
     /// <summary>A field's decoded <c>[MarshalAs]</c> descriptor: the
@@ -7037,7 +7058,7 @@ internal sealed partial class Compilation
         bool trimUserSite = _godotClassTrim is not null && m.Module != _trimRegistryModule;
         var module = m.Module;
         var reader = module.Reader;
-        var body = module.PE.GetMethodBody(m.Rva);
+        var body = m.GetBody();
         // Both IL decode and edge resolution can surface unsupported constructs;
         // report them with the offending method and its predecessor (reachability)
         // chain so a failure deep in the BCL points back at the app call site.
@@ -7118,8 +7139,8 @@ internal sealed partial class Compilation
                             lastLdtokenType = ResolveTypeTokenForScan(module, handle, m.Context);
                             NoteTypeLoad(m, lastLdtokenType);
                             NoteArrayToken(lastLdtokenType, dictionary: false);
-                            if (TypeMappingEnabled)
-                                NoteTypeMappingUse(lastLdtokenType);
+                            if (TracksTypeMapUses)
+                                NoteTypeMappingUse(lastLdtokenType, typeToken: true);
                             RetainFrameworkTokenConstructor(module, lastLdtokenType);
                             if (lastLdtokenType is { Kind: TypeKind.Class, Class: { } tokenOwner }
                                 && IsUserModule(module) && IsUserModule(tokenOwner.Module)
@@ -7173,7 +7194,9 @@ internal sealed partial class Compilation
                         // Resolved only when the trim is armed; the discovery switch
                         // below then runs unchanged (a TypeSpec token was decoded
                         // there before this case existed, and still is).
-                        if (TypeMappingEnabled)
+                        // A cast alone only requires a type symbol. Conditional
+                        // exports require metadata or construction evidence.
+                        if (TypeMappingEnabled || TracksTypeMapUses && insn.OpCode == ILOpCode.Newarr)
                             NoteTypeMappingUse(ResolveTypeTokenForScan(module, handle, m.Context),
                                 insn.OpCode == ILOpCode.Newarr);
                         if (trimUserSite)
@@ -7530,6 +7553,8 @@ internal sealed partial class Compilation
                         }
                         if (t is not null)
                         {
+                            if (_preinitializeStatics && insn.OpCode == ILOpCode.Call && constrained is null)
+                                NoteDirectStaticCall(m, t);
                             if (insn.OpCode == ILOpCode.Call
                                 || insn.OpCode == ILOpCode.Ldftn && IsReflectedTemplateInstanceTarget(m, t))
                                 ReachCallFromReflectedTemplateBody(m, t);
@@ -7923,6 +7948,8 @@ internal sealed partial class Compilation
                         bool isStatic = insn.OpCode is ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld;
                         if (ResolveFieldClass(m, handle) is { } fc)
                         {
+                            if (_preinitializeStatics && isStatic)
+                                NoteDirectGenericStatic(m, fc);
                             string name = handle.Kind == HandleKind.MemberReference
                                 ? reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name)
                                 : reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name);

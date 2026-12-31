@@ -6,10 +6,14 @@ namespace Dn2Cpp;
 internal sealed partial class Compilation
 {
     private string? _typeMapEntry;
+    private bool _defaultTypeMapEntry;
     internal bool TypeMappingEnabled => _typeMapEntry is not null;
     private readonly HashSet<(string Group, bool External)> _typeMapRequests = new();
     private readonly HashSet<string> _typeMapUsed = new(StringComparer.Ordinal);
     private readonly HashSet<string> _typeMapConstructed = new(StringComparer.Ordinal);
+    private readonly Dictionary<MethodInfo, TypeDesc> _unmanagedSources = new();
+    private readonly List<(MethodInfo Method, string Key, bool Constructed)> _pendingNativeExports = new();
+    private bool TracksTypeMapUses => TypeMappingEnabled || _pendingNativeExports.Count != 0;
     private int _mapAllocationCursor;
     private bool _mapDirty;
     private readonly List<TypeMappingEntry> _mapCandidates = new();
@@ -28,6 +32,29 @@ internal sealed partial class Compilation
         _typeMapEntry = options.TypeMapEntryAssembly;
     }
 
+    private void ConfigureDefaultTypeMappings()
+    {
+        if (_typeMapEntry is not null || EntryPoint is null || _targetOS != "windows"
+            || WindowsAppModel != null || _backend is not (null or ConsoleBackend)) return;
+
+        // Track evidence from the start only when application metadata
+        // references the map API or its declaration attributes. Explicit
+        // SDK entry points retain their activation and export policies.
+        var reader = AppModule.Reader;
+        foreach (var handle in reader.TypeReferences)
+        {
+            var type = reader.GetTypeReference(handle);
+            if (reader.StringComparer.Equals(type.Namespace, "System.Runtime.InteropServices")
+                && reader.GetString(type.Name) is "TypeMapping" or "TypeMapAttribute`1"
+                    or "TypeMapAssociationAttribute`1" or "TypeMapAssemblyTargetAttribute`1")
+            {
+                _typeMapEntry = AppModule.AssemblyName;
+                _defaultTypeMapEntry = true;
+                return;
+            }
+        }
+    }
+
     private void NoteTypeMappingRequest(MethodInfo method)
     {
         if (!TypeMappingEnabled || method.Module.AssemblyName != "System.Private.CoreLib"
@@ -37,16 +64,41 @@ internal sealed partial class Compilation
         _mapDirty |= _typeMapRequests.Add((MangleArg(group), method.Name == "GetOrCreateExternalTypeMapping"));
     }
 
-    private void NoteTypeMappingUse(TypeDesc? type, bool newArray = false)
+    private bool MapValueType(TypeDesc type) => type.Kind == TypeKind.Primitive
+        ? !type.IsObject && !type.IsString : type.Class is { } cls && EnsureShape(cls).IsValueType;
+
+    private void DeferNativeExport(MethodInfo method, TypeDesc source)
     {
-        if (!TypeMappingEnabled || type is null || ContainsGenericVar(type) || ContainsCanonPlaceholder(type)) return;
+        // RuntimeConstructableTypeDependencies.GetEffectiveTrimTargetType.
+        // The loader can construct a reference array or MD array from its
+        // element handle. Value type vectors need their own MethodTable.
+        // An open generic definition can only have a metadata symbol.
+        bool constructed = source.Kind != TypeKind.Template;
+        while (source.Element is { } element)
+        {
+            if (source.Kind == TypeKind.SZArray && MapValueType(element)) break;
+            source = element;
+            constructed = false;
+        }
+        _pendingNativeExports.Add((method, MangleArg(source), constructed));
+    }
+
+    private void NoteTypeMappingUse(TypeDesc? type, bool newArray = false, bool typeToken = false)
+    {
+        if (!TracksTypeMapUses || type is null || ContainsGenericVar(type) || ContainsCanonPlaceholder(type)) return;
         if (newArray)
         {
             string array = MangleArg(TypeDesc.MakeSZArray(type));
             _mapDirty |= _typeMapConstructed.Add(array);
             _mapDirty |= _typeMapUsed.Add(array);
         }
-        _mapDirty |= _typeMapUsed.Add(MangleArg(type));
+        var key = MangleArg(type);
+        _mapDirty |= _typeMapUsed.Add(key);
+        // MetadataEETypeNode upgrades reflection-visible value types,
+        // delegates and arrays to constructable types.
+        if (typeToken && _pendingNativeExports.Count != 0
+            && (MapValueType(type) || type.Class is { IsDelegate: true } || type.Kind is TypeKind.SZArray or TypeKind.MDArray))
+            _mapDirty |= _typeMapConstructed.Add(key);
         if (type.Element is { } element) NoteTypeMappingUse(element);
     }
 
@@ -102,7 +154,8 @@ internal sealed partial class Compilation
 
     private bool ReachPendingTypeMappings()
     {
-        if (!HasTypeMapRequests || !_mapDirty && _mapAllocationCursor == _allocatedTypeOrder.Count) return false;
+        if ((!HasTypeMapRequests && _pendingNativeExports.Count == 0)
+            || !_mapDirty && _mapAllocationCursor == _allocatedTypeOrder.Count) return false;
         ImportTypeMappings();
         while (_mapAllocationCursor < _allocatedTypeOrder.Count)
         {
@@ -119,6 +172,17 @@ internal sealed partial class Compilation
         if (!_mapDirty) return false;
         _mapDirty = false;
         bool changed = false;
+        // Revisit these roots after each drain. An export can construct
+        // another source, and an ldftn can reach a method independently.
+        for (int i = _pendingNativeExports.Count - 1; i >= 0; i--)
+        {
+            var (method, key, constructed) = _pendingNativeExports[i];
+            if (!(constructed ? _typeMapConstructed : _typeMapUsed).Contains(key)) continue;
+            _pendingNativeExports.RemoveAt(i);
+            Reach(method);
+            ReachRootInitializer(method);
+            changed = true;
+        }
         foreach (var row in _mapCandidates)
         {
             bool external = row.Name is not null;
@@ -133,7 +197,7 @@ internal sealed partial class Compilation
             NoteTypeMappingUse(row.Target);
             // This is a Type-based Activator call. A direct constructor edge
             // alone would keep the IL but omit its reflection invoker.
-            if (row.Target.Class is { IsAbstract: false, IsInterface: false } owner
+            if (!_defaultTypeMapEntry && row.Target.Class is { IsAbstract: false, IsInterface: false } owner
                 && PublicParameterlessCtor(owner) is { Rva: not 0 } ctor)
                 ConstructSelected(ctor);
         }

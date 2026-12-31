@@ -1,0 +1,8 @@
+<linker>
+  <assembly fullname="LinkerSubstitutions">
+    <resource name="C" action="remove" />
+    <type fullname="Probe">
+      <method signature="System.Int32 Read(System.Int32)" body="stub" value="17" feature="Sample.Blue" featurevalue="false" />
+    </type>
+  </assembly>
+</linker>

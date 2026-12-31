@@ -57,6 +57,14 @@ public static class TranspileDriver
         return Run(options with { Backend = new ConsoleBackend { CustomNativeMain = true } }, out runtimePackVersion);
     }
 
+    /// <summary>A process-lifetime Windows DLL with exported methods and no Main.</summary>
+    public static int RunWindowsLibrary(TranspileOptions options, out string? runtimePackVersion)
+    {
+        if (options.TargetOS != "windows")
+            throw new ArgumentException("Windows library export requires a Windows target.");
+        return Run(options with { Backend = new ConsoleBackend { WindowsLibrary = true } }, out runtimePackVersion);
+    }
+
     /// <summary>Export a library with named unmanaged entry points and no application host.</summary>
     public static int RunAndroidLibrary(TranspileOptions options, out string? runtimePackVersion)
     {
@@ -277,6 +285,7 @@ public static class TranspileDriver
                 options = options with
                 {
                     LinkXmlFiles = new[] { preservation },
+                    TrimmerRootDescriptors = [],
                     ProjectRoots = Array.Empty<string>(),
                     CutMethodsValidated = cutsValidated,
                     ILDietRegistriesRewritten = dietState.RegistriesRewritten,

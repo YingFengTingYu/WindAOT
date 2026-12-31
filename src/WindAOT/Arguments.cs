@@ -50,6 +50,8 @@ internal sealed class Arguments
     internal TargetProfile Profile { get; private set; } = null!;
     internal WindowsPackage? WindowsApp { get; private set; }
     internal string? CustomNativeMain { get; private set; }
+    internal bool WindowsLibrary { get; private set; }
+    internal bool WindowsDll => WindowsLibrary || CustomNativeMain == "shared";
     internal UwpProject? Uwp { get; private set; }
     internal string? RuntimePack { get; private set; }
     internal bool ExternalRuntimePack { get; private set; }
@@ -65,10 +67,14 @@ internal sealed class Arguments
     internal string Platform => Profile.Platform;
     internal Dictionary<string, bool> FeatureSwitches { get; } = new(StringComparer.Ordinal);
     internal List<string> References { get; } = [];
+    internal List<string> UnmanagedEntryPointAssemblies { get; } = [];
     internal List<string> Content { get; } = [];
     internal List<string> AndroidArguments { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
     internal List<RuntimeDirectiveFile> RuntimeDirectives { get; } = new();
+    internal List<TrimmingDescriptorFile> TrimmerRootDescriptors { get; } = new();
+    internal List<SubstitutionFile> Substitutions { get; } = new();
+    internal MethodOrderFile? MethodOrder { get; private set; }
 
     internal const string Usage = """
         WindAOT 0.3 | dn2cpp | C++11
@@ -88,6 +94,7 @@ internal sealed class Arguments
                                          mips32, mips32le, mips64, mips64le, s390x, loongarch32, loongarch64, sparc64 and sh4.
         --platform <windows|linux|android> Select the target OS. Default is the conversion host.
         --custom-native-main <mode>       Windows x64 desktop host calls __managed__Main (executable or shared).
+        --windows-library                 Windows x64 DLL with named UnmanagedCallersOnly exports and no Main.
         --windows-model <model>           desktop (default), uwp (uap), store, phone81 (WinRT), phone80 (native).
         --windows-sdk <version>           Windows 10 SDK build (e.g. 10.0.26100.0) or historical 8.0 / 8.1 SDK.
         --windows-toolset <toolset>       MSVC toolset family, e.g. v143. Historical targets pin their Store CRT.
@@ -125,6 +132,12 @@ internal sealed class Arguments
         --preinitstatics                  Evaluate supported application static initializers during export.
         --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
+        --descriptor <file>               Read an ILLink root descriptor. Repeatable.
+        --substitution <file>             Apply application ILLink substitutions. Repeatable.
+        --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
+        --generateunmanagedentrypoints <assembly>
+                                          Export named unmanaged entries only from the main assembly and
+                                          listed application assemblies. Repeatable on Windows desktop.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
         --reflection-members <mode>       Application method/field rows under aggressive trimming:
@@ -258,6 +271,7 @@ internal sealed class Arguments
                     if (result.CustomNativeMain is not ("executable" or "shared"))
                         throw new ArgumentException("--custom-native-main expects executable or shared.");
                     break;
+                case "--windows-library" when !result.WindowsLibrary: result.WindowsLibrary = true; break;
                 case "--windows-model" when model == null: model = Next(); break;
                 case "--windows-sdk" when windowsSdk == null: windowsSdk = Next(); break;
                 case "--windows-toolset" when toolset == null: toolset = Next(); break;
@@ -305,6 +319,23 @@ internal sealed class Arguments
                     result.CppUnitKiB = size;
                     break;
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
+                case "--generateunmanagedentrypoints":
+                    string assembly = Next();
+                    if (string.IsNullOrWhiteSpace(assembly) || assembly != assembly.Trim()
+                        || assembly.IndexOfAny(['/', '\\', ':', '\0', ',']) >= 0)
+                        throw new ArgumentException("--generateunmanagedentrypoints expects a simple assembly name.");
+                    if (!result.UnmanagedEntryPointAssemblies.Contains(assembly, StringComparer.OrdinalIgnoreCase))
+                        result.UnmanagedEntryPointAssemblies.Add(assembly);
+                    break;
+                case "--order" when result.MethodOrder == null:
+                    result.MethodOrder = new MethodOrderFile(Path.GetFullPath(Next()));
+                    break;
+                case "--descriptor":
+                    result.TrimmerRootDescriptors.Add(new TrimmingDescriptorFile(Next()));
+                    break;
+                case "--substitution":
+                    result.Substitutions.Add(new SubstitutionFile(Path.GetFullPath(Next())));
+                    break;
                 case "--rdxml":
                     directivePaths.Add(Path.GetFullPath(Next()));
                     result.RuntimeDirectives.Add(new RuntimeDirectiveFile(directivePaths[^1]));
@@ -483,9 +514,17 @@ internal sealed class Arguments
         }
         if (result.Archive && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--windows-project requires a Windows target.");
-        if (result.CustomNativeMain != null && (result.Profile.System != TargetSystem.Windows ||
+        if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows)
+            throw new ArgumentException("--order requires a Windows target.");
+        if (result.UnmanagedEntryPointAssemblies.Count != 0 &&
+            (result.Profile.System != TargetSystem.Windows || result.WindowsApp != null || result.Uwp != null))
+            throw new ArgumentException("--generateunmanagedentrypoints requires a Windows desktop target.");
+        if (result.WindowsLibrary && result.CustomNativeMain != null)
+            throw new ArgumentException("--windows-library and --custom-native-main select different entry point contracts.");
+        if ((result.WindowsLibrary || result.CustomNativeMain != null) && (result.Profile.System != TargetSystem.Windows ||
             result.Profile.Cpu != TargetCpu.X64 || result.WindowsApp != null || result.Uwp != null))
-            throw new ArgumentException("--custom-native-main requires a Windows x64 desktop target.");
+            throw new ArgumentException((result.WindowsLibrary ? "--windows-library" : "--custom-native-main") +
+                " requires a Windows x64 desktop target.");
         if (result.CompactConsole && result.Platform != "windows")
             throw new ArgumentException("--compact-console is only applicable to Windows.");
         if (result.Check && (result.Content.Count > 0 || result.Output != null))

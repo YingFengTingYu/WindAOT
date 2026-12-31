@@ -125,8 +125,17 @@ public sealed record TranspileOptions
     /// <summary>Explicit linker descriptor files, in addition to project discovery.</summary>
     public IReadOnlyList<string> LinkXmlFiles { get; init; } = Array.Empty<string>();
 
+    /// <summary>External ILLink descriptors using the same selectors as ILLink.Descriptors.xml.</summary>
+    public IReadOnlyList<TrimmingDescriptorFile> TrimmerRootDescriptors { get; init; } = [];
+
     /// <summary>Explicit runtime directives, including closed generic reflection roots.</summary>
     public IReadOnlyList<RuntimeDirectiveFile> RuntimeDirectives { get; init; } = Array.Empty<RuntimeDirectiveFile>();
+
+    /// <summary>Application ILLink substitutions, applied in command-line order after embedded XML.</summary>
+    public IReadOnlyList<SubstitutionFile> Substitutions { get; init; } = Array.Empty<SubstitutionFile>();
+
+    /// <summary>Optional explicit method layout for Windows COFF output.</summary>
+    public MethodOrderFile? MethodOrder { get; init; }
 
     /// <summary>A closed load set must never resolve references beside its rewritten DLLs.</summary>
     internal AssemblyLoadSet? ResolvedLoadSet { get; init; }

@@ -38,21 +38,80 @@ internal sealed partial class ReflectionSummarizer
         return stores.TryGetValue((field.Token, name), out var tokens) ? tokens : null;
     }
 
-    private bool IsTypeDictionaryAccess(int token, bool write)
+    // Keep the association between the two Type arguments of a registry
+    // write. Neither a pair of unrelated typeofs nor a DAM annotation alone
+    // establishes which generic definition supplies an implementation.
+    internal (FieldDefinitionHandle Field, int Key, int Value)? TypeMapStore(MethodDefinitionHandle handle)
+    {
+        var method = Reader.GetMethodDefinition(handle);
+        if (!HasLocalBody(method, isStatic: false)) return null;
+        var body = _pe.GetMethodBody(method.RelativeVirtualAddress);
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
+            || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
+            return null;
+        code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
+        if (code is not [{ OpCode: ILOpCode.Ldarg_0 }, { OpCode: ILOpCode.Ldfld } field, var key, var value,
+                { OpCode: ILOpCode.Callvirt or ILOpCode.Call } write, { OpCode: ILOpCode.Ret }]
+            || SummaryInterpreter.LoadArgIndex(key) is not int k || k <= 0
+            || SummaryInterpreter.LoadArgIndex(value) is not int v || v <= 0 || v == k
+            || !IsTypeDictionaryAccess(write.Token, write: true, typeKey: true)
+            || SRME.EntityHandle(field.Token) is not { Kind: HandleKind.FieldDefinition } token)
+            return null;
+        var definition = Reader.GetFieldDefinition((FieldDefinitionHandle)token);
+        return definition.GetDeclaringType() == method.GetDeclaringType()
+            && (definition.Attributes & FieldAttributes.FieldAccessMask) == FieldAttributes.Private
+            ? ((FieldDefinitionHandle)token, k - 1, v - 1) : null;
+    }
+
+    // A resolver may delegate the lookup to a local function. Only follow
+    // direct calls on the same declaring type, once, to find the read field.
+    internal IEnumerable<FieldDefinitionHandle> TypeMapReads(MethodDefinitionHandle handle, bool follow = true)
+    {
+        var method = Reader.GetMethodDefinition(handle);
+        if (!HasLocalBody(method, isStatic: false)
+            || ILDecoder.TryDecode(_pe.GetMethodBody(method.RelativeVirtualAddress).GetILContent()) is not { } code)
+            yield break;
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (follow && code[i].OpCode == ILOpCode.Call
+                && SRME.EntityHandle(code[i].Token) is { Kind: HandleKind.MethodDefinition } callee
+                && Reader.GetMethodDefinition((MethodDefinitionHandle)callee).GetDeclaringType() == method.GetDeclaringType())
+                foreach (var field in TypeMapReads((MethodDefinitionHandle)callee, follow: false))
+                    yield return field;
+            if (i + 2 >= code.Count || code[i].OpCode != ILOpCode.Ldfld
+                || SRME.EntityHandle(code[i].Token) is not { Kind: HandleKind.FieldDefinition } token
+                || SummaryInterpreter.LoadArgIndex(code[i + 1]) is null && ILDecoder.LocalIndex(code[i + 1]) is null)
+                continue;
+            int call = i + 2;
+            if (code[call].OpCode is ILOpCode.Call or ILOpCode.Callvirt && IsCoreCall(code[call].Token, "Type")
+                && Call(code[call].Token)?.Api?.Op == ReflectionOp.GetGenericTypeDefinition)
+                call++;
+            if (call < code.Count && code[call].OpCode is ILOpCode.Ldloca or ILOpCode.Ldloca_s) call++;
+            if (call < code.Count && code[call].OpCode is ILOpCode.Call or ILOpCode.Callvirt
+                && IsTypeDictionaryAccess(code[call].Token, write: false, typeKey: true))
+                yield return (FieldDefinitionHandle)token;
+        }
+    }
+
+    private bool IsTypeDictionaryAccess(int token, bool write, bool typeKey = false)
     {
         if (_contracts is null || SRME.EntityHandle(token) is not { Kind: HandleKind.MemberReference } handle)
             return false;
         var member = Reader.GetMemberReference((MemberReferenceHandle)handle);
         if (member.Parent.Kind != HandleKind.TypeSpecification
             || (write ? !Reader.StringComparer.Equals(member.Name, "set_Item") && !Reader.StringComparer.Equals(member.Name, "Add")
-                      : !Reader.StringComparer.Equals(member.Name, "get_Item")))
+                      : !Reader.StringComparer.Equals(member.Name, "get_Item")
+                          && !(typeKey && Reader.StringComparer.Equals(member.Name, "TryGetValue"))))
             return false;
         var owner = Reader.GetTypeSpecification((TypeSpecificationHandle)member.Parent);
         var sig = Reader.GetBlobReader(owner.Signature);
         return sig.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance
             && sig.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle
             && _contracts.IsCoreType(Reader, sig.ReadTypeHandle(), "Dictionary`2", "System.Collections.Generic")
-            && sig.ReadCompressedInteger() == 2 && sig.ReadSignatureTypeCode() == SignatureTypeCode.String
+            && sig.ReadCompressedInteger() == 2
+            && (typeKey ? sig.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle
+                         && _contracts.IsCoreType(Reader, sig.ReadTypeHandle(), "Type")
+                        : sig.ReadSignatureTypeCode() == SignatureTypeCode.String)
             && sig.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle
             && _contracts.IsCoreType(Reader, sig.ReadTypeHandle(), "Type") && sig.RemainingBytes == 0;
     }

@@ -5882,6 +5882,7 @@ struct Dn2CppThread : Dn2CppObject
     // CoreLib marks a dedicated wait thread before starting it. Membership
     // is independent of liveness, background status and scheduler ownership.
     std::atomic<bool> isThreadPool{false};
+    bool countedForeground = false; // protected by g_thread_start_mtx
     std::atomic<Dn2CppThreadLife> life{Dn2CppThreadLife::Unstarted};
     int32_t parameterized; // built over a ParameterizedThreadStart
     int32_t priorityDelta; // zero-initialized Normal, protected by g_thread_start_mtx
@@ -5929,8 +5930,43 @@ Dn2CppThreadWaitScope::~Dn2CppThreadWaitScope()
 static std::mutex& g_thread_start_mtx = dn2cpp_never_destroyed<std::mutex>();
 static Dn2CppThreadSync& g_completed_waiter = *new Dn2CppThreadSync(true);
 
+// Only native hosts opt in, before runtime startup creates any threads.
+// Keep this separate from g_live_user_threads. Background threads can
+// settle tasks but must not delay the host's return from managed Main.
+struct Dn2CppForegroundThreads
+{
+    Dn2CppCondition drained;
+    unsigned running = 0;
+};
+static Dn2CppForegroundThreads* g_foreground_threads = nullptr;
+
+void dn2cpp_thread_enable_foreground_wait()
+{
+    g_foreground_threads = &dn2cpp_never_destroyed<Dn2CppForegroundThreads>();
+}
+
+// Called under g_thread_start_mtx. Count accepted starts before spawning,
+// including threads whose entry trampoline has not run yet. Failed spawns
+// release their claim through the same completion path as returning threads.
+static void dn2cpp_thread_count_foreground(Dn2CppThread* t, bool count)
+{
+    if (!g_foreground_threads || t->countedForeground == count) return;
+    t->countedForeground = count;
+    if (count)
+        ++g_foreground_threads->running;
+    else if (--g_foreground_threads->running == 0)
+        g_foreground_threads->drained.notify_all();
+}
+
+void dn2cpp_thread_wait_for_foreground()
+{
+    dn2cpp_thread_set_background(dn2cpp_thread_current(), 1);
+    std::unique_lock<std::mutex> lock(g_thread_start_mtx);
+    g_foreground_threads->drained.wait(lock, [] { return g_foreground_threads->running == 0; });
+}
+
 // Mark the thread complete and wake any timed Join waiting on it.
-static void dn2cpp_thread_signal_done(Dn2CppThread* t)
+static void dn2cpp_thread_signal_done(Dn2CppThread* t, bool abortPending = false)
 {
     if (t->life.exchange(Dn2CppThreadLife::Stopped, std::memory_order_acq_rel) == Dn2CppThreadLife::Stopped)
         return;
@@ -5960,6 +5996,13 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t)
         s->done = true;
     }
     s->cv.notify_all();
+    // A fatal managed exception still wakes Join. It must not wake a
+    // waiting Main into normal ProcessExit while the fault is reported.
+    if (g_foreground_threads && !abortPending)
+    {
+        std::lock_guard<std::mutex> lock(g_thread_start_mtx);
+        dn2cpp_thread_count_foreground(t, false);
+    }
 }
 
 static std::atomic<int> g_next_thread_id{2}; // main thread is id 1
@@ -6219,7 +6262,7 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
     catch (const Dn2CppException& exception)
     {
         // An unhandled exception on a thread terminates the process in .NET.
-        dn2cpp_thread_signal_done(t); // release any timed Join before we bail out
+        dn2cpp_thread_signal_done(t, true);
         dn2cpp_abort_unhandled_exception(exception.obj);
     }
     dn2cpp_thread_signal_done(t);
@@ -6310,6 +6353,7 @@ static void dn2cpp_thread_claim_start(Dn2CppThread* t, bool withArg, Dn2CppObjec
             auto* sync = new Dn2CppThreadSync();
             sync->poolWaiter = t->isThreadPool.load(std::memory_order_acquire);
             t->sync = sync;
+            dn2cpp_thread_count_foreground(t, !t->isBackground.load(std::memory_order_acquire));
         }
     }
     if (refusedAs != nullptr)
@@ -6564,8 +6608,34 @@ static void dn2cpp_thread_materialize_current(int32_t managedId, bool background
     g_current_thread = t;
 }
 
+// NativeAOT snapshots the process affinity during startup. Use it for both
+// Environment.ProcessorCount and the initial worker count. On a system with
+// multiple processor groups the current mask may be empty.
+static unsigned dn2cpp_process_concurrency()
+{
+#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+    static const unsigned available = []() -> unsigned {
+        DWORD_PTR mask, system;
+        if (!GetProcessAffinityMask(GetCurrentProcess(), &mask, &system))
+            return 1u;
+        if (!mask)
+            return std::thread::hardware_concurrency();
+        unsigned count = 0;
+        for (; mask; mask &= mask - 1)
+            ++count;
+        return count;
+    }();
+    return available;
+#else
+    return std::thread::hardware_concurrency();
+#endif
+}
+
 void dn2cpp_thread_materialize_main()
 {
+#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+    (void)dn2cpp_process_concurrency();
+#endif
     // Called once from dn2cpp_runtime_init, on the main thread by construction
     // (every backend's entry runs init before anything else), claiming id 1.
     if (g_current_thread == nullptr)
@@ -6646,9 +6716,17 @@ int32_t dn2cpp_thread_get_background(Dn2CppThread* t)
 }
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v)
 {
-    if (dn2cpp_thread_is_dead(t))
-        dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, DN2CPP_SR_THREAD_DEAD_STATE);
-    t->isBackground.store(v != 0, std::memory_order_release);
+    std::unique_lock<std::mutex> lock(g_thread_start_mtx, std::defer_lock);
+    if (g_foreground_threads) lock.lock();
+    if (!dn2cpp_thread_is_dead(t))
+    {
+        t->isBackground.store(v != 0, std::memory_order_release);
+        if (g_foreground_threads && t->sync != nullptr)
+            dn2cpp_thread_count_foreground(t, v == 0);
+        return;
+    }
+    if (lock.owns_lock()) lock.unlock();
+    dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, DN2CPP_SR_THREAD_DEAD_STATE);
 }
 Dn2CppString* dn2cpp_thread_get_name(Dn2CppThread* t) { return t->name; }
 void dn2cpp_thread_set_name(Dn2CppThread* t, Dn2CppString* n)
@@ -7002,7 +7080,7 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
         if (g_current_thread != nullptr && dn2cpp_thread_pool_flag(g_current_thread))
         {
             if (!g_current_thread->isBackground.load(std::memory_order_relaxed))
-                g_current_thread->isBackground.store(1, std::memory_order_release);
+                dn2cpp_thread_set_background(g_current_thread, 1);
 #if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
             // A materialized worker has no externally addressable native
             // handle. Only this thread can change its managed priority.
@@ -7275,7 +7353,7 @@ static void dn2cpp_pool_ensure_started_locked()
 {
     if (g_pool_running || g_pool_stop)
         return; // do not respawn between stopping the pool and joining other runtime threads
-    unsigned n = std::thread::hardware_concurrency();
+    unsigned n = dn2cpp_process_concurrency();
     if (n == 0)
         n = 4;
     g_pool_running = true;
@@ -7367,12 +7445,10 @@ void dn2cpp_pool_resume()
     g_pool_stop = false;
 }
 
-// Environment.ProcessorCount (its GetProcessorCount InternalCall): the available
-// hardware concurrency, clamped to >= 1. Used as ConcurrentDictionary's default
-// concurrency level (a sizing hint — any positive value is correct).
+// Environment.ProcessorCount (its GetProcessorCount InternalCall) is always positive.
 int32_t dn2cpp_environment_processor_count()
 {
-    unsigned n = std::thread::hardware_concurrency();
+    unsigned n = dn2cpp_process_concurrency();
     return n == 0 ? 1 : static_cast<int32_t>(n);
 }
 

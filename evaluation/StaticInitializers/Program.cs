@@ -3,6 +3,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics.X86;
+using System.Runtime.InteropServices;
 
 static class Numbers
 {
@@ -36,6 +37,17 @@ static class Capabilities
 static class ExplicitlyReferenced
 {
     public static int Value = 17;
+}
+
+static class DirectLookup
+{
+    public static int Value = 19;
+}
+
+sealed class Constructible
+{
+    public static int Instances;
+    private Constructible() => Instances++;
 }
 
 static unsafe class Buffers
@@ -77,6 +89,99 @@ static class Tables
 static class WritesThread
 {
     [ThreadStatic] public static int Count = 42;
+}
+
+static class Series
+{
+    public static readonly byte[] Data = SeriesBuilder.Create(16);
+    public static readonly byte[] Alias = Data;
+}
+
+static class SeriesBuilder
+{
+    public static byte[] Create(int count)
+    {
+        byte[] data = new byte[count];
+        Fill(data);
+        return data;
+    }
+
+    static void Fill(byte[] data)
+    {
+        for (int i = 0; i < data.Length; i++)
+            data[i] = (byte)(i * i + 1);
+    }
+}
+
+static class DelayedSeries
+{
+    static class Builder
+    {
+        static Builder() => External.Effects++;
+        public static byte[] Create() => new byte[] { 4, 9 };
+    }
+    public static readonly byte[] Data;
+    static DelayedSeries() => Data = Builder.Create();
+}
+
+static class Callbacks
+{
+    public static readonly Func<int, int> Static = new Func<int, int>(Twice);
+    public static readonly Func<int> Bound = CallbackTarget.Instance.Read;
+    public static readonly Func<int> Again = CallbackTarget.Instance.Read;
+    public static readonly Func<int> Lambda = () => 73;
+    public static int Twice(int value) => value * 2;
+}
+
+sealed class CallbackTarget
+{
+    public static readonly CallbackTarget Instance = new CallbackTarget();
+    public int Calls;
+    public int Read() => ++Calls;
+}
+
+static class VirtualCallback
+{
+    public class Receiver
+    {
+        public virtual int Read() => 7;
+    }
+    public static readonly Receiver Instance = new Receiver();
+    public static readonly Func<int> Call = Instance.Read;
+}
+
+static class LinkedCallbacks
+{
+    public static readonly Func<int> Read = Meter.Shared;
+    public static readonly Func<Type> Inspect = ReadonlyValues.Inspect;
+    public static readonly Func<Type> Direct = ReadonlyValues.Label.GetType;
+}
+
+sealed class Meter
+{
+    public static readonly Func<int> Shared = ReadonlyValues.Instance.Read;
+    readonly int _count;
+    public Meter(int count) => _count = count;
+    public int Read() => _count;
+}
+
+static class ReadonlyValues
+{
+    public static readonly Meter Instance = new Meter(23);
+    public static readonly string Label = "value";
+    public static readonly Func<Type> Inspect = Label.GetType;
+}
+
+static class TriggerOwner
+{
+    public sealed class Trigger
+    {
+        static Trigger() => External.Effects++;
+        public int Count = 4;
+    }
+
+    public static readonly Trigger Item;
+    static TriggerOwner() => Item = new Trigger();
 }
 
 static class DerivedValues
@@ -287,8 +392,121 @@ static class Partial
     }
 }
 
+sealed class DirectItem { }
+sealed class ReflectedItem { }
+sealed class InvokedItem { }
+
+static class Cache<T>
+{
+    public static int Count = 7;
+    public static T[] Items = new T[0];
+}
+
+static class DelayedCache<T>
+{
+    public static T[] Items = new T[0];
+    public static int Count = ++External.Effects;
+}
+
+static class SpanValues
+{
+    public static int StackSum;
+    public static char[] Text;
+    public static char Letter;
+
+    static SpanValues()
+    {
+        Span<int> stack = stackalloc int[5];
+        Span<int> slice = stack.Slice(1, 3);
+        slice[0] = -5;
+        slice[slice.Length - 1] = 73;
+        StackSum = stack[1] + stack[3];
+
+        var data = new char[6];
+        Span<char> all = data;
+        Span<char> inner = all.Slice(2, 3);
+        inner.Slice(1, 1)[0] = 'Z';
+        Text = data;
+        Letter = all[3];
+    }
+}
+
+static class InvalidSlice
+{
+    public static int Value;
+    static InvalidSlice()
+    {
+        Value = 17;
+        Span<byte> bytes = stackalloc byte[3];
+        Value = bytes.Slice(2, 2).Length;
+    }
+}
+
+static class ReadOnlyValues
+{
+    static ReadOnlySpan<int> Numbers => new int[] { -7, 3, 10, 18 };
+    static ReadOnlySpan<char> Text => "A\u2603Z";
+    public static int Value;
+    public static char Symbol;
+
+    static ReadOnlyValues()
+    {
+        ReadOnlySpan<int> data = Numbers;
+        Value = data[0] + data.Slice(1, 2)[1] + data.Length + Text.Length;
+        Symbol = Text[1];
+    }
+}
+
+static class InvalidReadOnlyIndex
+{
+    static ReadOnlySpan<int> Numbers => new int[] { 17, 23, 29, 33 };
+    public static int Value;
+    static InvalidReadOnlyIndex() => Value = Numbers[4];
+}
+
+static class EmptyReadOnlyIndex
+{
+    public static int Value;
+    static EmptyReadOnlyIndex()
+    {
+        ReadOnlySpan<int> data = default;
+        Value = data[0];
+    }
+}
+
 static class Program
 {
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static object ReadCache<T>() => Cache<T>.Items;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Type FieldItem() => typeof(ReflectedItem);
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static Type MethodItem() => typeof(InvokedItem);
+
+    [UnconditionalSuppressMessage("ReflectionAnalysis", "IL3050")]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static bool CheckCaches(bool lazy)
+    {
+        var items = (DirectItem[])ReadCache<DirectItem>();
+        if ((GC.GetGeneration(items) == int.MaxValue) == lazy || items.Length != 0
+            || !ReferenceEquals(items, Cache<DirectItem>.Items) || Cache<DirectItem>.Count++ != 7)
+            return false;
+        var type = typeof(Cache<>).MakeGenericType(FieldItem());
+        var field = type.GetField("Items");
+        var reflected = field.GetValue(null);
+        var method = typeof(Program).GetMethod(nameof(ReadCache)).MakeGenericMethod(MethodItem());
+        var invoked = method.Invoke(null, null);
+        return GC.GetGeneration(reflected) != int.MaxValue && GC.GetGeneration(invoked) != int.MaxValue
+            && reflected.GetType().GetElementType() == FieldItem() && invoked.GetType().GetElementType() == MethodItem()
+            && ReferenceEquals(reflected, field.GetValue(null)) && ReferenceEquals(invoked, method.Invoke(null, null))
+            && (int)type.GetField("Count").GetValue(null) == 7 && Cache<DirectItem>.Count == 8
+            && GC.GetGeneration(items.Clone()) != int.MaxValue
+            && GC.GetGeneration(DelayedCache<DirectItem>.Items) != int.MaxValue
+            && DelayedCache<DirectItem>.Count == 10 && External.Effects == 10;
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static int Read(IReading reading) => reading.Read();
 
@@ -296,6 +514,10 @@ static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     static bool HasConstructor(Type type) => type.GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
         null, Type.EmptyTypes, null) != null;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static object Create([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicConstructors)] Type type)
+        => type.GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic, null, Type.EmptyTypes, null).Invoke(null);
 
     static unsafe int Main(string[] args)
     {
@@ -319,6 +541,9 @@ static class Program
         RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
         if (!HasConstructor(typeof(ExplicitlyReferenced)) || ExplicitlyReferenced.Value != 18) return 9;
+        if (DirectLookup.Value != 19 || typeof(DirectLookup).GetConstructor(BindingFlags.Static | BindingFlags.NonPublic,
+            null, Type.EmptyTypes, null) == null) return 47;
+        if (Create(typeof(Constructible)) is not Constructible || Constructible.Instances != 1) return 48;
         if (HasConstructor(typeof(Buffers)) != lazy || Buffers.Pointer != (int*)(-1)
             || Buffers.Alias != Buffers.Pointer || Buffers.Addresses.Length != 2
             || Buffers.Addresses.GetType() != typeof(int*[]) || Buffers.Addresses[0] != (int*)0x123
@@ -372,6 +597,88 @@ static class Program
         if (LateRead.Value != 16) return 29;
         if (HasConstructor(typeof(DirectComparison)) != lazy || !DirectComparison.Same
             || DirectComparison.Count != 11 || !ReferenceEquals(DirectComparison.Gate, Source.Gate)) return 30;
+        if (HasConstructor(typeof(Callbacks)) != lazy || CallbackTarget.Instance.Calls != 0) return 31;
+        var direct = new Func<int, int>(Callbacks.Twice);
+        if (Callbacks.Static.Target != null || !Callbacks.Static.Equals(direct)
+            || Callbacks.Static.Method != direct.Method || Callbacks.Static.Method.Name != nameof(Callbacks.Twice)
+            || Callbacks.Static(5) != 10) return 32;
+        var bound = new Func<int>(CallbackTarget.Instance.Read);
+        if (!ReferenceEquals(Callbacks.Bound.Target, CallbackTarget.Instance)
+            || !Callbacks.Bound.Equals(bound) || !Callbacks.Bound.Equals(Callbacks.Again)
+            || ReferenceEquals(Callbacks.Bound, Callbacks.Again) || Callbacks.Bound.Method != bound.Method
+            || Callbacks.Bound.Method.Name != nameof(CallbackTarget.Read)) return 33;
+        if (Callbacks.Bound() != 1 || bound() != 2 || Callbacks.Again() != 3 || Callbacks.Lambda() != 73)
+            return 34;
+        if (!HasConstructor(typeof(VirtualCallback)) || VirtualCallback.Call() != 7) return 35;
+        if (HasConstructor(typeof(LinkedCallbacks)) != lazy || LinkedCallbacks.Read() != 23
+            || !ReferenceEquals(LinkedCallbacks.Read.Target, ReadonlyValues.Instance)
+            || !ReferenceEquals(LinkedCallbacks.Read, Meter.Shared)) return 36;
+        if (!ReferenceEquals(LinkedCallbacks.Inspect, ReadonlyValues.Inspect)
+            || !ReferenceEquals(LinkedCallbacks.Direct.Target, ReadonlyValues.Label)
+            || !LinkedCallbacks.Direct.Equals(LinkedCallbacks.Inspect)
+            || LinkedCallbacks.Inspect() != typeof(string) || LinkedCallbacks.Direct() != typeof(string))
+            return 37;
+        if (!HasConstructor(typeof(TriggerOwner)) || External.Effects != 7
+            || TriggerOwner.Item.Count != 4 || External.Effects != 8) return 38;
+        if (HasConstructor(typeof(Series)) != lazy || Series.Data.Length != 16
+            || !ReferenceEquals(Series.Data, Series.Alias)) return 39;
+        for (int i = 0; i < Series.Data.Length; i++)
+            if (Series.Data[i] != i * i + 1) return 40;
+        if (!HasConstructor(typeof(DelayedSeries)) || External.Effects != 8
+            || DelayedSeries.Data[1] != 9 || External.Effects != 9) return 41;
+        var deltas = Tables.Deltas;
+        if ((GC.GetGeneration(deltas) == int.MaxValue) == lazy
+            || (GC.GetGeneration(Buffers.Left) == int.MaxValue) == lazy
+            || (GC.GetGeneration(Tables.Pairs) == int.MaxValue) == lazy) return 42;
+        var copy = (short[])deltas.Clone();
+        if (ReferenceEquals(copy, deltas) || GC.GetGeneration(copy) == int.MaxValue
+            || copy[0] != -500 || copy[4] != 300) return 43;
+        var weak = new WeakReference(deltas);
+        var pin = GCHandle.Alloc(deltas, GCHandleType.Pinned);
+        try
+        {
+            lock (deltas)
+            {
+                fixed (short* data = deltas)
+                {
+                    if ((IntPtr)data != pin.AddrOfPinnedObject()) return 44;
+                    data[0] = 37;
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    if (!ReferenceEquals(weak.Target, deltas) || (GC.GetGeneration(weak) == int.MaxValue) == lazy
+                        || Tables.Deltas[0] != 37 || copy[0] != -500 || (IntPtr)data != pin.AddrOfPinnedObject())
+                        return 45;
+                }
+            }
+        }
+        finally { pin.Free(); }
+        if (!CheckCaches(lazy)) return 46;
+        if (HasConstructor(typeof(SpanValues)) != lazy || SpanValues.StackSum != 68
+            || SpanValues.Letter != 'Z' || SpanValues.Text[3] != 'Z' || SpanValues.Text[2] != 0)
+            return 49;
+        if (!HasConstructor(typeof(InvalidSlice))) return 50;
+        try
+        {
+            _ = InvalidSlice.Value;
+            return 51;
+        }
+        catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(ReadOnlyValues)) != lazy || ReadOnlyValues.Value != 10
+            || ReadOnlyValues.Symbol != '\u2603') return 52;
+        if (!HasConstructor(typeof(InvalidReadOnlyIndex)) || !HasConstructor(typeof(EmptyReadOnlyIndex))) return 53;
+        try
+        {
+            _ = InvalidReadOnlyIndex.Value;
+            return 54;
+        }
+        catch (TypeInitializationException) { }
+        try
+        {
+            _ = EmptyReadOnlyIndex.Value;
+            return 55;
+        }
+        catch (TypeInitializationException) { }
         return 100;
     }
 }

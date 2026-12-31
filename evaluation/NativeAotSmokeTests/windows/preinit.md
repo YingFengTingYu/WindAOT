@@ -11,7 +11,7 @@ It does not infer NativeAOT's optimization defaults or map unrelated ILC switche
   distinguishes static data, eager constructors and lazy constructors.
   [TypePreinit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs)
   interprets IL with a budget and can reject an entire attempt. WindAOT reuses its bounded constant
-  evaluator for non-generic application types on the console backend. It never loads the application into
+  evaluator for supported application types on the console backend. It never loads the application into
   the compiler process. Unsupported instructions, finally regions, thread-static accesses, writes to
   another type and annotated fields leave the complete initializer on the normal lazy path.
 * Integer computation, same-type static helpers, direct finite floating-point stores and interned string
@@ -152,3 +152,140 @@ in `ceq` and restricts its two-operand conditional branches to numeric operands.
 checks both cases, value and object identity, late reads of mutable fields and a two-type cycle.
 All four configurations and both masked runs returned 100. The original project still failed at
 `TestDelegate` line 659 (0xC0000409) in both CPU modes. Its later dependency cases had not run yet.
+
+## Direct managed delegates
+
+A direct `ldftn` and delegate construction can bind a static method or a nonvirtual method on
+a supported numeric instance. This reuses WindAOT's static adapters, method identity table, normal
+allocation and GC barriers. An object serving both as a delegate target and a static field keeps
+one identity regardless of field declaration order. Taking a method address never executes its body.
+
+The probe compares `Target`, `Method`, equality and calls against delegates created at runtime.
+It checks two distinct bindings to one object, a lambda and virtual dispatch on the lazy path.
+All four configurations and both masked runs returned 100. The upstream program completed both
+delegate tests, including reflection on a private method, and all three intervening readonly
+dependency tests. The first failure was `TestDelegateToOtherClass` at line 794 (0xC0000409) with
+both CPU configurations.
+
+## Readonly delegates on literal receivers
+
+Binding a public nonvirtual CoreLib object method to a string literal reuses the interned string
+and the ordinary callable-body registration path. This matters even if the method has no normal
+emitted IL body. A first MSVC build exposed a missing `Object.GetType` declaration. Restoring the
+same address registration as `ldftn` fixed it with the same managed DLL. Constructing a numeric
+`beforefieldinit` class can also proceed if its instance constructor cannot observe any statics.
+An explicit initializer on another class still blocks that construction.
+
+The probe checks the string receiver and return type, shared delegates across classes, and the
+timing of a required static constructor. It returned 100 in all four configurations and both masked
+runs. The original project passed `TestDelegateToOtherClass`, both loop budget cases and switch
+boundaries. The next failure was `TestDrawCircle` at line 924 (0xC0000409) in both CPU modes.
+
+## Arrays in local helpers
+
+The evaluator can pass and return a single-dimensional array of the exact declared element
+type, carry primitive vectors in locals and call a local static helper on another type with no
+initializer. Helpers on types requiring initialization stay on the runtime path. A probe of an
+array filled in a helper loop, alias identity and a required static side effect returned 100
+in all four configurations and both masked runs.
+
+The upstream project now passed the computed circle, value duplication, function pointer fallback,
+GC interaction, duplicated fields, instance delegates and string cases. Both x64 runs failed at
+`TestSharedCode` line 1129 (0xC0000409). The directly instantiated generic type's array reported
+generation 0. The original assertion expects `int.MaxValue` for a frozen object.
+
+## Constructor metadata through a Type parameter
+
+After integrating reflection call replay, the unchanged x64 program regressed to line 108.
+The initializer body was still absent and its values had been emitted. A compiler trace showed
+`ReplayGenericReflectionCalls` calling `NoteListedSiteRows` for the forwarded `Type` parameter.
+This added the initializer to the constructor table during a later pass.
+
+[GetConstructorsOnType](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/Dataflow/DynamicallyAccessedMembersBinder.cs)
+allows an explicit static lookup to select a type initializer. An independent SDK 11.0.1 probe
+of three types with the same scalar initializer confirmed the distinction. A direct
+`typeof(T).GetConstructor` found it, a helper taking an unannotated `Type` did not (IL2070),
+and the same helper found it after an explicit `RunClassConstructor` dependency.
+
+With selective metadata, replay of a constructor lookup through a forwarded parameter no longer
+creates an extra metadata root. Direct selections, annotated parameter contracts and invocation
+analysis remain independent. The focused test also calls a private instance constructor through
+a `NonPublicConstructors` parameter contract and checks its side effect.
+The WindAOT diagnostic still reports an unknown alternative for the parameter. The emitted
+private constructor and its call both worked. CoreCLR, SDK NativeAOT, WindAOT x64 with the
+switch on and off, and WindAOT x86 with it on all returned 100. Both WindAOT CPU modes agreed.
+The unchanged application returned to its previous first failure at line 1129 in both x64 runs.
+
+## Writable image arrays
+
+[RhGetGeneration](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/Runtime/GCHelpers.cpp)
+consults [GCHeap::WhichGeneration](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/gc/interface.cpp#L894)
+for the frozen-object distinction. WindAOT now places eligible arrays with no managed element
+references in aligned writable image storage. Constants are written in the target layout before
+managed startup. Each image registers a sorted table of its exact array object addresses. The
+generation query and atomic clone allocation consult these tables. Ordinary allocation does
+no table lookup. Heap objects still use the collector's single generation.
+
+The first MSVC build caught an implicit conversion to the runtime's `Dn2CppLength` enum. The
+emitter now uses the same explicit conversion as the existing array allocators. The probe checks
+generation on packed, integer and struct arrays, independent heap cloning, pinning, fixed-address
+writes, locking and weak references through two collections.
+
+The probe returned 100 on CoreCLR, SDK NativeAOT and WindAOT x64 with the switch on and off.
+With the switch enabled, x64 and x86 returned 100 in all four combinations of incremental GC
+on or off and CPU features detected or masked. An initial incremental x86 link had reused an
+older runtime object. After checking both source digests and rebuilding the affected objects,
+the x86 PE machine was 0x14c. The upstream first failure was still line 1129 in both x64 runs.
+
+A separate `--custom-native-main shared` x64 probe used an image array containing 100 and 42.
+Each `__managed__Main` entry checked generation, clone, alignment, identity and locking across
+a collection, then returned the old first element while incrementing it. Loading two DLL copies
+and the first DLL again in one process gave 100, 100, 101, 102, 101, 103 in both GC modes.
+This exercised repeated entry and independent images. Unloading a live image was not tested.
+
+## Closed generic statics on direct call paths
+
+The NativeAOT preinitialization manager distinguishes concrete types from definitions and
+canonical sharing forms. In WindAOT a concrete metadata row can also come from reflection
+analysis. A closed generic `beforefieldinit` type with ordinary reference arguments now needs a
+static field access on a chain of direct static IL calls from the entry point to be eligible.
+Open types, template arguments, constructors already reached for runtime execution and failed
+evaluations keep their ordinary behavior. Self-references through a generic field token require
+a unique matching field on the exact instantiation. Empty reference arrays have zero GC slots.
+
+A shared body reads its initializer guard from the per-instantiation dictionary. A null guard
+indicates that this instantiation is already initialized. Other instantiations retain their own
+lazy initialization guards. The probe compares direct access, reflected fields and invoked generic
+methods, including element types, object identity, independent mutable statics and a constructor
+with a real side effect. CoreCLR, SDK NativeAOT, WindAOT x64 with the option on and off and x86 with
+it on all returned 100. The enabled runs passed with both CPU masks and both incremental GC modes.
+The original passed `TestSharedCode` and stopped at `TestSpan.StackAlloc` line 1196 (0xC0000409)
+in both x64 configurations.
+
+## Local spans
+
+The evaluator models a primitive `Span<T>` as a bounded view over an array or a stack allocation.
+The [TypePreinit stack limit](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/TypePreinit.cs#L707)
+is 8192 bytes. Stack memory can be bound once, reads require an earlier store and addresses
+cannot escape. Local copies and nested slices retain their aliasing. Loads and stores share
+the array evaluator's width and signedness checks.
+
+The probe checks stack writes through a slice, a nested slice updating the original character
+array and a range error after an earlier static write. The range error retains the complete
+initializer and produces `TypeInitializationException` at first use. CoreCLR, SDK NativeAOT,
+WindAOT x64 with the switch on and off and WindAOT x86 with it on returned 100. The CPU mask
+did not change the results. Both upstream x64 runs passed `TestSpan` and stopped at
+`TestReadOnlySpan.SimpleReadOnlySpanAccess` line 1269 (0xC0000409).
+
+## Read-only spans
+
+The evaluator recognizes CoreLib `RuntimeHelpers.CreateSpan<T>` over a bounded primitive RVA
+field and `MemoryExtensions.AsSpan(string)` over a literal. It validates the view's element type
+and read-only status through local copies and helper returns. A returned span may not point to
+stack storage. Both array and span initialization decode CLI data in little-endian order.
+
+The probe reads signed integers through a slice and a non-ASCII UTF-16 character from a literal.
+Both the default span and an invalid index retain lazy initializers that throw on first access.
+CoreCLR, SDK NativeAOT, WindAOT x64 with the switch on and off and x86 with it on returned 100.
+The WindAOT results were unchanged under CPU masking. The original passed `TestReadOnlySpan`
+and failed at `TestRvaDataReads.GuidReader` line 1326 (0xC0000409) in both x64 runs.

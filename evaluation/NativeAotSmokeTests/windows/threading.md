@@ -81,4 +81,32 @@ and successful unload. CoreCLR, SDK NativeAOT and the standalone WindAOT tests p
 The unchanged UnitTests threading groups passed again in both modes. OS thread creation failure was reviewed in code
 and was not fault-injected. Ordinary user-thread signal lifetime is unchanged.
 
-Only Windows x64 was exercised here. Other targets and the upstream disabled outer-loop cases remain unverified.
+These host runs exercised Windows x64. The upstream disabled outer-loop cases remain unverified.
+
+## Windows process affinity and x86
+
+MSVC Hostx64/x86 and the locked win-x86 pack built ThreadIds, BlockingPool and RegisteredWaits.
+All 18 runs passed, three per GC setting for each application. `dumpbin /headers` identified all three as
+`14C machine (x86)`. This was a targeted WindAOT check. The SDK controls used Windows x64.
+
+The desktop runtime now snapshots the Windows process affinity mask at startup, following
+[InitializeCurrentProcessCpuCount](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/Runtime/windows/PalMinWin.cpp#L94-L172).
+Environment.ProcessorCount and the initial Task worker count use that value. An empty processor-group mask
+falls back to hardware concurrency. This does not implement NativeAOT's processor-count configuration override,
+full CPU-group policy or job-object rate limits. Legacy, CE and packaged Windows retain their existing path.
+
+For the follow-up runs a separate PowerShell process set its own ProcessorAffinity before starting each
+child, checked the mask, then restored the starting affinity in a finally block. The masks were `0x01`,
+`0x05` and the full `0xff`. No environment override was set. BlockingPool's optional first argument checked
+counts 1, 2 and 8 respectively before exercising the pool. CoreCLR and SDK NativeAOT passed on x64.
+WindAOT passed all three masks under both GC settings on x64 and x86. RegisteredWaits also passed both
+x86 GC settings again at full affinity.
+
+The original [Exceptions](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/Exceptions)
+entry point explicitly returns 42 on multiple processors without Server GC. CoreCLR and SDK NativeAOT
+11.0.1 returned 100 with each mask. The previous WindAOT executable returned 42 even with a one-processor mask.
+After the affinity change, both multi-processor configurations still returned 42. The one-processor case
+reached exception filters and finally blocks, then failed on the missing AppContext_SetFirstChanceExceptionHandler
+QCall in both GC modes. The GC implementation and Server GC setting were unchanged.
+The [exception event follow-up](exceptions.md) covers the subsequent one-processor pass and the remaining
+multi-processor prerequisite.

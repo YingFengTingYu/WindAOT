@@ -1,0 +1,11 @@
+<linker>
+  <assembly fullname="LinkerSubstitutions">
+    <type fullname="Probe">
+      <method signature="System.Int32 Read()" body="stub" value="456" />
+    </type>
+    <resource name="B" action="remove" />
+  </assembly>
+  <assembly fullname="System.Runtime">
+    <resource name="Source" action="remove" />
+  </assembly>
+</linker>

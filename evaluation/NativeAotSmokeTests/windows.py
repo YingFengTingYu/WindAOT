@@ -5,26 +5,40 @@ import ctypes
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tarfile
 
 from check import ARCHIVE_SHA256, COMMIT, EXPECTED_EXIT, PREFIX, PROJECTS, run, sha
 
-WINDOWS = {**PROJECTS, "Win32Resources/Win32Resources":
-           ["Win32Resources/" + n for n in ("Win32Resources.csproj", "Win32Resources.cs", "test.res")]}
+SMOKE = {**PROJECTS, "Win32Resources/Win32Resources":
+         ["Win32Resources/" + n for n in ("Win32Resources.csproj", "Win32Resources.cs", "test.res")]}
+FACTS = {"GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints":
+         ["GenerateUnmanagedEntryPoints/" + path + suffix
+          for path in ("GenerateUnmanagedEntryPoints", "ReferencedAssembly1/ReferencedAssembly1",
+                       "ReferencedAssembly2/ReferencedAssembly2") for suffix in (".csproj", ".cs")]}
+RUNNER = ["XUnitWrapperGenerator/" + name for name in (
+    "CodeBuilder.cs", "Descriptors.cs", "ImmutableDictionaryValueComparer.cs", "ITestInfo.cs",
+    "OptionsHelper.cs", "RoslynUtils.cs", "RuntimeConfiguration.cs", "RuntimeTestModes.cs",
+    "SymbolExtensions.cs", "TargetFrameworkMonikers.cs", "TestPlatforms.cs", "TestRuntimes.cs",
+    "XUnitWrapperGenerator.cs", "XUnitWrapperGenerator.props")] + ["XUnitWrapperLibrary/TestFilter.cs"]
 PROPERTIES = ("AssemblyName", "TargetFramework", "TargetArchitecture", "TargetsWindows",
               "CLRTestTargetUnsupported", "DefineConstants", "AllowUnsafeBlocks", "Features",
               "ServerGarbageCollection", "UseSystemResourceKeys", "InvariantGlobalization",
               "IlcTrimMetadata", "StackTraceSupport", "StackTraceLineNumberSupport",
               "IlcOrderFile", "Win32Resource", "EnableAggressiveTrimming", "Optimize",
-              "EmbedUntrackedSources", "DebugType")
-ITEMS = ("Compile", "CMakeProjectReference", "RdXmlFile", "IlcArg")
+              "EmbedUntrackedSources", "DebugType", "IlcExportUnmanagedEntrypoints")
+ITEMS = ("Compile", "CMakeProjectReference", "RdXmlFile", "IlcArg", "UnmanagedEntryPointsAssembly")
 
 
 def read_sources(archive, names):
     if sha(archive) != ARCHIVE_SHA256:
         raise ValueError("Wrong runtime archive digest")
-    paths = {PREFIX + item: item for name in names for item in WINDOWS[name]}
+    paths = {PREFIX + item: item for name in names for item in SMOKE.get(name, ())}
+    if any(name in FACTS for name in names):
+        paths.update({f"runtime-{COMMIT}/src/tests/nativeaot/{item}": item
+                      for name in names for item in FACTS.get(name, ())})
+        paths.update({f"runtime-{COMMIT}/src/tests/Common/{item}": "Common/" + item for item in RUNNER})
     paths.update({f"runtime-{COMMIT}/{n}": n for n in ("LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT")})
     files = {}
     with tarfile.open(archive, "r|gz") as stream:
@@ -41,6 +55,45 @@ def read_sources(archive, names):
     return files
 
 
+def build_fact_generator(out, step):
+    # Use the upstream standalone generator with the selected SDK's Roslyn.
+    # It discovers the Facts and owns Main, exception handling and exit codes.
+    generator = out / "Generator.csproj"
+    generator.write_text("""<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>XUnitWrapperGenerator</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Nullable>enable</Nullable>
+    <IsRoslynComponent>true</IsRoslynComponent>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Microsoft.CodeAnalysis" HintPath="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.dll" Private="false" />
+    <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(RoslynTargetsPath)/bincore/Microsoft.CodeAnalysis.CSharp.dll" Private="false" />
+    <Compile Include="src/Common/XUnitWrapperGenerator/*.cs" />
+    <Compile Include="src/Common/XUnitWrapperLibrary/TestFilter.cs" />
+  </ItemGroup>
+</Project>
+""", encoding="utf-8")
+    (out / "src/Directory.Build.targets").write_text("""<Project>
+  <PropertyGroup>
+    <TestBinDir>$(MSBuildThisFileDirectory)bin</TestBinDir>
+    <BuildAsStandalone>true</BuildAsStandalone>
+    <RuntimeFlavor>coreclr</RuntimeFlavor>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OutputType)' == 'Exe'">
+    <PackageReference Include="xunit.v3.assert" Version="4.0.2" />
+    <PackageReference Include="xunit.v3.extensibility.core" Version="4.0.2" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)../generator/XUnitWrapperGenerator.dll" />
+  </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)Common/XUnitWrapperGenerator/XUnitWrapperGenerator.props" />
+</Project>
+""", encoding="utf-8")
+    return step("generator", ["dotnet", "build", generator, "-c", "Release", "-m:1",
+                              "--source", out / "feed", "-p:NuGetAudit=false", "-o", out / "generator",
+                              "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false"])
+
+
 def execute(args, key, files):
     out = args.out / Path(key).name
     out.mkdir()
@@ -50,7 +103,8 @@ def execute(args, key, files):
     src, managed = out / "src", out / "managed"
     project = src / (key + ".csproj")
     inputs = {}
-    for name in [*WINDOWS[key], "LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"]:
+    sources = [*FACTS[key], *("Common/" + n for n in RUNNER)] if key in FACTS else SMOKE[key]
+    for name in [*sources, "LICENSE.TXT", "THIRD-PARTY-NOTICES.TXT"]:
         source = src / name
         source.parent.mkdir(parents=True, exist_ok=True)
         source.write_bytes(files[name])
@@ -88,7 +142,17 @@ def execute(args, key, files):
               "-p:EmbedUntrackedSources=false", f"-p:PathMap={src}=/_/SmokeTests",
               "-p:EnableAggressiveTrimming=true", "-p:NuGetAudit=false", "-p:Configuration=Release",
               "-p:TargetArchitecture=x64", "-p:TargetsWindows=true", "-p:TargetOS=windows",
-              "-p:ImportDirectoryBuildProps=false", "-p:ImportDirectoryBuildTargets=false"]
+              "-p:ImportDirectoryBuildProps=false"]
+    if key in FACTS:
+        if build_fact_generator(out, step):
+            return finish("fact-generator-build-failed")
+        host["NUGET_PACKAGES"] = str(args.nativeaot_packages or os.environ.get("NUGET_PACKAGES")
+                                     or Path.home() / ".nuget/packages")
+        host["TargetFramework"] = "net11.0"
+        common.extend(["-p:EmitCompilerGeneratedFiles=true",
+                       "-p:DirectoryBuildTargetsPath=" + str(src / "Directory.Build.targets")])
+    else:
+        common.append("-p:ImportDirectoryBuildTargets=false")
     props = [*common, "-p:PublishAot=false"]
     if step("restore", ["dotnet", "restore", project, *props, "--source", out / "feed"]):
         return finish("managed-restore-failed")
@@ -99,6 +163,20 @@ def execute(args, key, files):
                       "-getResultOutputFile:" + str(evaluated)]):
         return finish("managed-build-failed")
     evaluation = json.loads(evaluated.read_bytes())
+    if key in FACTS:
+        runners = list((project.parent / "obj").rglob("SimpleRunner.g.cs"))
+        if len(runners) != 1:
+            return finish("missing-standalone-runner")
+        # Reject an empty or filtered runner even if its generated Main returns 100.
+        tests = project.with_suffix(".cs").read_text(encoding="utf-8-sig")
+        facts = re.findall(r"\[Fact\]\s+public\s+void\s+(\w+)\(\)", tests)
+        generated = runners[0].read_text(encoding="utf-8-sig")
+        if not facts or len(facts) != tests.count("[Fact]") or any(
+                generated.count(f".{name}();") != 1 for name in facts):
+            return finish("incomplete-fact-discovery")
+        report["facts"] = facts
+        report["generated_runner_sha256"] = sha(runners[0])
+        report["generator_sha256"] = sha(out / "generator/XUnitWrapperGenerator.dll")
     cfg = report["properties"] = evaluation["Properties"]
     items = report["items"] = {k: [v["Identity"] for v in evaluation["Items"][k]] for k in ITEMS}
     if cfg["CLRTestTargetUnsupported"].lower() == "true":
@@ -145,6 +223,10 @@ def execute(args, key, files):
         if not step("nativeaot-build", ["dotnet", "publish", project, *sdk_props, "-p:PublishAot=true",
                                          "-p:RuntimeFrameworkVersion=11.0.1", "-r", "win-x64", "-m:1",
                                          "--source", out / "feed", "-o", control], sdk, timeout=3600):
+            if key in FACTS:
+                generated = list((project.parent / "obj").rglob("SimpleRunner.g.cs"))
+                if not generated or any(sha(p) != report["generated_runner_sha256"] for p in generated):
+                    return finish("fact-runner-mismatch")
             image = control / (name + ".exe")
             report["nativeaot_sha256"] = sha(image)
             code = step("nativeaot", [image], sdk, 180)
@@ -160,12 +242,24 @@ def execute(args, key, files):
     if args.reflection_members != "project":
         members = args.reflection_members
     options.extend(["--reflection-members", members])
+    export_assemblies = items["UnmanagedEntryPointsAssembly"]
+    if export_assemblies and cfg["IlcExportUnmanagedEntrypoints"].lower() != "true":
+        return finish("unsupported-native-export-policy")
+    for assembly in export_assemblies:
+        options.extend(["--generateunmanagedentrypoints", assembly])
     preinit = "--preinitstatics" in items["IlcArg"] and "--nopreinitstatics" not in items["IlcArg"]
     if preinit:
         options.append("--preinitstatics")
     line_numbers = cfg["StackTraceLineNumberSupport"].lower() == "true" and cfg["StackTraceSupport"].lower() != "false"
     if line_numbers:
         options.append("--stack-trace-line-numbers")
+    order_hash = None
+    if cfg["IlcOrderFile"]:
+        order = (project.parent / cfg["IlcOrderFile"]).resolve()
+        if not order.is_relative_to(src) or inputs.get(order.relative_to(src).as_posix()) != sha(order):
+            return finish("method-order-input-mismatch")
+        order_hash = sha(order)
+        options.extend(["--order", str(order)])
     directives = []
     for item in items["RdXmlFile"]:
         path = (project.parent / item).resolve()
@@ -181,6 +275,11 @@ def execute(args, key, files):
                        "--runtime-pack", args.runtime_pack, "--jobs", args.jobs, *options, "-o", gen], wind, 3600):
         return finish("windaot-export-failed")
     emitted = json.loads((gen / "windaot.json").read_bytes())
+    if emitted.get("unmanagedEntryPointAssemblies", []) != export_assemblies:
+        return finish("native-export-policy-mismatch")
+    report["method_order"] = emitted.get("methodOrder")
+    if (report["method_order"] or {}).get("sha256") != order_hash:
+        return finish("method-order-input-mismatch")
     report["runtime_directives"] = emitted.get("runtimeDirectives", [])
     if [f["sha256"] for f in report["runtime_directives"]] != directives:
         return finish("rdxml-input-mismatch")
@@ -239,7 +338,8 @@ def main():
     ap.add_argument("--reflection-discovery", choices=("strict", "retained"), default="retained")
     ap.add_argument("--reflection-members", choices=("project", "default", "roots", "usage"), default="project",
                     help="Map IlcTrimMetadata for every project or use an explicit comparison policy")
-    ap.add_argument("--project", action="append", choices=WINDOWS)
+    ap.add_argument("--project", action="append", choices=[*SMOKE, *FACTS],
+                    help="Run a selected project. By default run the SmokeTests projects only.")
     modes = ap.add_mutually_exclusive_group()
     modes.add_argument("--export-only", action="store_true")
     modes.add_argument("--controls-only", action="store_true")
@@ -251,7 +351,7 @@ def main():
     for key in ("archive", "tool", "runtime_pack", "out", "nativeaot_packages"):
         if path := getattr(args, key):
             setattr(args, key, path.resolve())
-    keys = args.project or list(WINDOWS)
+    keys = args.project or list(SMOKE)
     if len(keys) != len(set(keys)):
         ap.error("Duplicate project selection")
     args.out.mkdir(parents=True)

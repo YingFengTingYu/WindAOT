@@ -5351,7 +5351,7 @@ internal sealed partial class MethodCompiler
         {
             // The callee may live in a different module than the current method,
             // so decode against its own owning module's PE image.
-            body = callee.Module.PE.GetMethodBody(callee.Rva);
+            body = callee.GetBody();
         }
         catch (Exception e) when (!Compilation.IsMustEscape(e))
         {

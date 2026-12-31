@@ -781,6 +781,7 @@ internal sealed partial class AssemblyDiet
                     else MarkType(type);
                     if (dep.Op == Code.Ldtoken)
                     {
+                        NoteNativeExportToken(type);
                         NoteNamedTypeContracts(type);
                         if (!IsFrameworkModule(method.Module))
                             QueueDemand(type, Demand.UserTypeToken);

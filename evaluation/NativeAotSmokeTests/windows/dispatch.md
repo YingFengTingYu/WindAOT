@@ -192,3 +192,122 @@ nine groups. Generics completed through `TestFunctionPointerLoading`,
 Interfaces and StackTraces both passed, and the only remaining failure
 was `Ordering.Run` throwing `System.Exception: 0` at Ordering.cs line 32.
 The original process returned 1.
+
+## Stack metadata regression checks
+
+Each of the eight focused projects above returned 100 again in separate
+processes with `DN2CPP_GC_INCREMENTAL=0` and `1`. These reruns used the
+individual stage binaries. `DN2CPP_GC_STATS=1` confirmed the collector
+mode. With `--stack-trace-line-numbers` enabled,
+[StackTracePolicy](../../StackTracePolicy/Program.cs) also passed all 19
+checks with stack traces enabled and all 16 with them disabled, in both
+collector modes. The disabled CoreCLR control still exposed the current
+trace, as in the [earlier controls](progress.md).
+
+The original [StackTraceMetadata](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/StackTraceMetadata/StackTraceMetadata.cs)
+checks both frame names and boxed delegates. Its unrecognized
+`GetMethodSecretly` lookup must not acquire reflection metadata from
+the diagnostic name. NativeAOT's [DiagnosticMethodInfo.Create](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Diagnostics/DiagnosticMethodInfo.NativeAot.cs)
+uses stack trace callbacks for a frame. [Delegate.GetDiagnosticMethodInfo](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Delegate.cs#L262-L310)
+also consults the callbacks for a closed delegate after resolving its
+target address. The regular CoreCLR build threw at line 106 when
+reflection found the first such method.
+
+The [Windows runner](../windows.py) built both original projects into
+new directories at `66c00bc5` (the merge of `26d2bf9a` and `1927ef19`).
+It used `--jobs 1`, `DOTNET_PROCESSOR_COUNT=1`, the locked source pack
+and the offline SDK NativeAOT 11.0.1 cache. Both projects use retained
+discovery and roots. Neither requests source locations. Both SDK builds
+warned IL3050 at BodyFoldingTest.cs line 394. WindAOT still warned about
+the opaque name in the regular project.
+
+| Project | Managed SHA-256 | SDK NativeAOT SHA-256 |
+| --- | --- | --- |
+| StackTraceMetadata | `2641efcdbead731f1d25e8394903e3eb80a874c0f160a34f083113cc1a85d975` | `40d84903934acca1440e79e440abdd25c399bb4eb773f1d94e5384cff634d30c` |
+| StackTraceMetadata_Stripped | `25e87b1ac90bd7e4d280ddd170dd8fcf19aea30b52ca8e12d9a9c5455a2b81b5` | `25dabf0c3f42e422136ff0104601f957a0fbd0aae1f66c9d62ba692b2d52108e` |
+
+| Project | CoreCLR | SDK NativeAOT | WindAOT | WindAOT SHA-256 |
+| --- | --- | --- | --- | --- |
+| StackTraceMetadata | 0xE0434352 | 100 | 100 | `eb682daad2e9ab3174402754e09073376fbf0763053622ae99c089dc2b6d3fb2` |
+| StackTraceMetadata_Stripped | 1 | 100 | 100 | `a4dce243377a34483240df6d52270cbb8db3fa167d14476b7176701ecad7f400` |
+
+The runner returned 0 and verified all original inputs after execution.
+The same two WindAOT images returned 100 with both collector modes
+confirmed. The stripped CoreCLR build printed managed method names.
+The stripped SDK executable printed image offsets, and WindAOT reported
+the stack trace as unavailable. `dumpbin /exports` found both
+`FoldableMethod1` and `FoldableMethod2` in all four native images.
+In the stripped WindAOT build these two empty exports shared an address.
+The other three images assigned different addresses.
+
+An incremental MSVC build at `6b9cc7e2` (same implementation as
+`6fc58c64`) used the same two verified managed images. Both native
+programs returned 100 by default and with each collector mode.
+
+## Reflection lookup across helper calls
+
+The [shared trim analysis](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tools/illink/src/ILLink.Shared/TrimAnalysis/HandleCallAction.cs#L611-L647)
+treats a known type, name and supported binding flags as a named
+lookup. [ProcessGetMethodByName](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tools/illink/src/ILLink.Shared/TrimAnalysis/HandleCallAction.cs#L1643-L1651)
+marks every matching method on that hierarchy. The trim analysis does
+not filter those roots by the runtime overload's parameter types or
+generic arity.
+
+[TestStackTraceHidden](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/UnitTests/StackTraces.cs#L46-L52)
+passes both type and name through an unannotated helper. Replaying
+the caller's type argument with an unknown name had listed both
+hidden methods in the reflection table. The original UnitTests
+executable then threw at line 50 although its hidden-frame checks had
+passed. After `cedc34c8`, that table contained only
+`HiddenMethodWithMetadata`, the explicit dynamic dependency. Both
+methods still had diagnostic names and the lookup warning remained.
+
+### Complete UnitTests rerun
+
+WindAOT `8ed1d52f` combined the `6fc58c64` implementation with
+`cedc34c8`. The original Windows x64 UnitTests entry point passed **all
+nine groups and returned 100**. This includes Generics, Interfaces,
+Threading, StackTraces and Ordering in the same process. The same
+native executable passed all nine again with `DN2CPP_GC_INCREMENTAL=0`
+(9.38 s) and `1` (8.97 s), with each mode confirmed by GC diagnostics.
+
+This incremental Release MSVC build used a fresh runner input set
+shared with the failing line 50 run. All pinned source hashes, the
+ordinary managed files, PDB and original order file were rechecked.
+The SDK NativeAOT control returned 100. The WindAOT export used
+`--reflection-discovery retained --reflection-members roots`,
+`--stack-trace-line-numbers` and `--order` with the project's order.txt.
+It reported 59 unresolved reflection sites, including the opaque helper.
+
+| Verified artifact | SHA-256 |
+| --- | --- |
+| Managed UnitTests.dll | `6cac66952515992989f15c206c823faf424f4cf64d8221ee3c49a149b746c9ab` |
+| Original order.txt | `4ef61b897f99b3edebad52394209efa3294c1e01d5e5a9d98c0ba06daecaf350` |
+| Locked runtime manifest | `e842fb7a55cf9ae41a8b322c78dd567833495b433fba36f393703664048a0f2c` |
+| SDK NativeAOT control | `fe6059ffe4e6a568e34c92e19cd267b924afad026e0612e548d193261640fcd2` |
+| WindAOT native image | `0ed9f1cdf79338817163c484ce11c765e7bee7b0536d8d1458ecde0619afa394` |
+
+## Method order
+
+The original project supplies `IlcOrderFile`. The Windows runner now
+checks this input against the pinned archive, passes it to `--order`
+and verifies its SHA-256 in `windaot.json`. The implementation follows
+[FileLayoutOptimizer](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.ReadyToRun/Compiler/FileLayoutOptimizer.cs#L209-L235)
+for exact line matching, unknown symbols and duplicate entries.
+[NativeAotNameMangler](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/NativeAotNameMangler.cs)
+assigns collision suffixes before unreachable methods disappear. WindAOT
+uses the original MethodDef map when ILDiet rewrites a module. Listed
+non-generic application methods use numbered COFF text subsections, so
+the linker orders them across translation units. Ordering does not add
+roots. Generic instantiations, framework code, synthetic entry points
+and code folded by the linker are outside this mapping.
+
+[MethodOrdering](../../MethodOrdering/Program.cs) checks five real function
+pointers, including overloaded methods on a nested type and a non-ASCII
+name. Its [order file](../../MethodOrdering/order.txt) includes an unused
+symbol, a repeated symbol and a line with leading whitespace. SDK NativeAOT
+11.0.1 and MSVC WindAOT x64 returned 100. Both explicit GC modes repeated
+the result. The ordinary CoreCLR run threw at address comparison 3.
+Missing input, a duplicate option and a non-Windows target each gave CLI
+exit 2. The probe used `--order evaluation/MethodOrdering/order.txt`
+without requesting a line table.

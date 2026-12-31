@@ -22,10 +22,18 @@ internal sealed partial class AssemblyDiet
     }
 
     private MapState? _maps;
+    private bool HasExplicitExportPolicy =>
+        _request.TypeMapEntryAssembly is not null || _request.UnmanagedEntryPointAssemblies.Count != 0;
 
     private void InitializeTypeMappings()
     {
-        if (_request.TypeMapEntryAssembly is null && _request.UnmanagedEntryPointAssemblies.Count == 0) return;
+        var app = _assemblies[0].Assembly;
+        // NativeAOT defaults to the executable assembly. Skip the graph and
+        // catalog entirely for ordinary applications without assembly maps.
+        bool implicitEntry = _request.TypeMapEntryAssembly is null && _request.TargetOS == "windows"
+            && app.MainModule.EntryPoint is not null && app.HasCustomAttributes
+            && app.CustomAttributes.Any(TypeMappingCatalog.IsMapAttribute);
+        if (!HasExplicitExportPolicy && !implicitEntry) return;
         var state = _maps = new MapState();
         state.ExportAssemblies.Add(_assemblies[0].Assembly.Name.Name);
         foreach (string name in _request.UnmanagedEntryPointAssemblies)
@@ -34,9 +42,9 @@ internal sealed partial class AssemblyDiet
                 throw new NotSupportedException("Unmanaged entry point assembly is not loaded: " + name);
             state.ExportAssemblies.Add(name);
         }
-        if (_request.TypeMapEntryAssembly is null) return;
+        if (_request.TypeMapEntryAssembly is null && !implicitEntry) return;
 
-        using var catalog = TypeMappingCatalog.ReadCore(null, _resolver, _request.TypeMapEntryAssembly,
+        using var catalog = TypeMappingCatalog.ReadCore(app, _resolver, _request.TypeMapEntryAssembly,
             (group, attribute) =>
             {
                 if (!state.Rows.TryGetValue(group, out var rows)) state.Rows.Add(group, rows = new());
@@ -66,7 +74,7 @@ internal sealed partial class AssemblyDiet
 
     private void FinishTypeMappings()
     {
-        if (_maps is not { } state || _request.TypeMapEntryAssembly is null) return;
+        if (_maps is not { } state || state.Original.Count == 0) return;
         if (_fallback != "none")
             throw new NotSupportedException("Cannot publish filtered type maps under ILDiet fallback: " + _fallback);
         foreach (var (assembly, original) in state.Original)
@@ -82,7 +90,7 @@ internal sealed partial class AssemblyDiet
     private bool IsUnmanagedEntryPointSeed(MethodDefinition method)
     {
         const string name = "System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute";
-        if (_maps is null) return HasAttribute(method, name);
+        if (_maps is null || !HasExplicitExportPolicy) return HasAttribute(method, name);
         if (!_maps.ExportAssemblies.Contains(method.Module.Assembly.Name.Name) || !method.HasCustomAttributes)
             return false;
         foreach (var attribute in method.CustomAttributes)
@@ -111,6 +119,26 @@ internal sealed partial class AssemblyDiet
             || method.Name is not ("GetOrCreateExternalTypeMapping" or "GetOrCreateProxyTypeMapping")
             || Resolve(method.DeclaringType)?.Module.Assembly.Name.Name != "System.Private.CoreLib") return;
         _maps.Requests.Add((method.GenericArguments[0], method.Name == "GetOrCreateExternalTypeMapping"));
+    }
+
+    private void NoteNativeExportToken(TypeReference type)
+    {
+        if (_maps is not { ConditionalExports.Count: > 0 } state || _request.TargetOS != "windows"
+            || _passiveAttributeMetadataDepth != 0 || _observingOriginalModel != 0) return;
+        // NativeAOT MetadataEETypeNode upgrades these reflection-visible
+        // types. An open definition's maximum level is its metadata symbol.
+        if (type is ArrayType)
+            NoteTypeMapAllocation(type);
+        else if (type is not (PointerType or ByReferenceType or GenericParameter) && Resolve(type) is { } definition)
+        {
+            if (type is not TypeSpecification && definition.HasGenericParameters)
+            {
+                state.Constructed.Add(type);
+                state.Necessary.Add(type);
+            }
+            else if (definition.IsValueType || IsDelegate(definition))
+                NoteTypeMapAllocation(type);
+        }
     }
 
     private void NoteTypeMapUse(TypeReference type)
@@ -222,7 +250,7 @@ internal sealed partial class AssemblyDiet
                 if (value is null) continue;
                 NoteTypeMapUse(value);
                 MarkType(value);
-                if (Resolve(value) is { IsAbstract: false } owner)
+                if (_request.TypeMapEntryAssembly is not null && Resolve(value) is { IsAbstract: false } owner)
                     foreach (var constructor in owner.Methods)
                         if (IsRuntimeInstanceCtor(constructor) && !constructor.HasParameters)
                             MarkMethod(constructor);

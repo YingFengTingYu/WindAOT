@@ -1058,6 +1058,7 @@ internal static partial class CoreIntrinsics
             || IsVectorValueMethod(mi)
             || IsAppContextDirectoryPrimitive(mi)
             || IsCoreClrAppContextHostPropertyImport(mi)
+            || IsFirstChanceExceptionImport(mi)
             || IsAppContextOnProcessExit(mi)
             || IsRuntimeTypeHandleFunctionPointerArguments(mi)
             || IsRuntimeTypeHandleFields(mi)
@@ -2721,6 +2722,14 @@ internal static partial class CoreIntrinsics
             if (IsCore(reader.GetMethodDefinition(handle))) return false;
         return true;
     }
+
+    internal static bool IsFirstChanceExceptionImport(MethodInfo method) =>
+        method.PInvoke is { ModuleName: "QCall", RawEntryPoint: "AppContext_SetFirstChanceExceptionHandler",
+            PreserveSig: true }
+        && method.Module.AssemblyName == "System.Private.CoreLib" && method.DeclaringClass.Module == method.Module
+        && method.DeclaringClass.FullName == "System.AppContext" && method.Name == "SetFirstChanceExceptionHandlerInternal"
+        && method.IsStatic && method.IsPrivate && method.Rva == 0
+        && method.Signature is { Header.RawValue: 0, ParameterTypes.Length: 0, ReturnType.IsVoid: true };
 
     // Match the CoreCLR binder QCall, independently of the LibraryImport generator's stub name.
     internal static bool IsCoreClrAppContextHostPropertyImport(MethodInfo method)
@@ -4465,7 +4474,7 @@ internal static partial class CoreIntrinsics
     public static readonly MemberRefIntercept MrMarshalInterop = new(
         InterceptCutKind.Cut, InterceptEmitArm.IntrinsicUnderDeclType,
         typeGate: "System.Runtime.InteropServices.Marshal",
-        extra: static (_, n, _) => n is "SizeOf" or "PtrToStructure" or "StructureToPtr" or "OffsetOf"
+        extra: static (_, n, _) => n is "SizeOf" or "PtrToStructure" or "StructureToPtr" or "DestroyStructure" or "OffsetOf"
             or "GetLastWin32Error" or "GetLastPInvokeError" or "SetLastPInvokeError"
             or "PtrToStringUTF8" or "PtrToStringAnsi" or "PtrToStringUni"
             or "ReadByte" or "ReadInt16" or "ReadInt32" or "ReadInt64" or "ReadIntPtr"

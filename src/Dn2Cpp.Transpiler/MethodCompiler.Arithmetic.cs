@@ -1629,7 +1629,7 @@ internal sealed partial class MethodCompiler
     private byte[] FieldRvaBlob(FieldDefinitionHandle fdh) => FieldRvaBlob(_c, _method, fdh);
 
     internal static byte[] FieldRvaBlob(Compilation compilation, MethodInfo method,
-        FieldDefinitionHandle fdh, int? expectedSize = null)
+        FieldDefinitionHandle fdh, int? expectedSize = null, int? maxSize = null)
     {
         var module = method.Module;
         var fd = module.Reader.GetFieldDefinition(fdh);
@@ -1644,6 +1644,8 @@ internal sealed partial class MethodCompiler
         };
         if (expectedSize is { } bytes && size != bytes)
             throw new NotSupportedException("RVA size does not match the array payload");
+        if (maxSize is { } maximum && (size <= 0 || size > maximum))
+            throw new NotSupportedException("unsupported RVA size in constant evaluation");
         var reader = module.PE.GetSectionData(rva).GetReader();
         return reader.ReadBytes(size);
     }
@@ -2433,6 +2435,15 @@ internal sealed partial class MethodCompiler
     {
         var b = Pop();
         var a = Pop();
+        if (_liveness?.VerdictAt(insn.Offset) is { } fold)
+        {
+            if (fold.Taken)
+            {
+                BranchTo((int)insn.Operand, emitGoto: true);
+                _unreachable = true;
+            }
+            return;
+        }
         NfiCompareFixup(ref a, ref b);
         BranchTo((int)insn.Operand, emitGoto: true, CompareCond(a, b, op, unsigned));
     }

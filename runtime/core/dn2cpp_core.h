@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <new> // placement construction in aligned image storage
 #include <cstddef> // offsetof — the decimal layout assertions below
 #include <cstdlib>
 #include <cstring>
@@ -4432,9 +4433,9 @@ void dn2cpp_reflective_slot_check(const void* slotFn, const Dn2CppTypeInfo* rece
 // close a cycle (a re-entrant call from the initializing thread itself, or
 // threads each blocked on another's init): it then returns at once and
 // observes the partially-initialized statics, like real .NET.
-// A throwing body does NOT mark the flag: the failure is recorded against the flag's
-// address as a TypeInitializationException; the initial caller and every later call
-// receive that same wrapper, with the original failure as InnerException.
+// A throwing body does NOT mark the flag. Named types cache a
+// TypeInitializationException. A native startup module passes a null type
+// name and caches the original exception thrown from its initializer.
 // A half-initialized type is never read as ready and the cctor is never retried.
 // `body` is null for a tree-shaken cctor (the guard then only latches the flag).
 void dn2cpp_cctor_run_once(std::atomic<int8_t>* flag, void (*body)(), const char* typeName);
@@ -5311,10 +5312,12 @@ Dn2CppObject* dn2cpp_exception_get_base(Dn2CppObject* ex);
 Dn2CppString* dn2cpp_exception_base_tostring(Dn2CppObject* ex);
 // Built-in exception formatting, including the other branches of an AggregateException.
 Dn2CppString* dn2cpp_exception_tostring(Dn2CppObject* ex);
-// The console main wrapper's last-resort diagnostic: "Unhandled managed
-// exception: <type>: <Message>" on stderr (Message via dn2cpp_exception_message,
-// so a never-stored message prints the .NET-style base fallback), followed by
-// the trace captured at throw when one resolves.
+using Dn2CppExceptionObserver = void (*)(Dn2CppObject*);
+void dn2cpp_set_first_chance_exception_handler(Dn2CppExceptionObserver observer);
+void dn2cpp_set_unhandled_exception_handler(Dn2CppExceptionObserver observer);
+void dn2cpp_notify_first_chance_exception(Dn2CppObject* ex);
+// Notify subscribers before the console main wrapper's last-resort
+// diagnostic on stderr and the trace captured at throw when one resolves.
 void dn2cpp_report_unhandled_exception(Dn2CppObject* ex);
 
 // ---- the host boundary: ONE definition of what a managed fault costs ----
@@ -5574,6 +5577,17 @@ void* dn2cpp_alloc_atomic(size_t size);
 // Whether a block, given by its first byte, came from dn2cpp_alloc_atomic. The calloc
 // fallback cannot tell and has no collector that would scan: false.
 bool dn2cpp_gc_is_atomic(const void* block);
+
+// Writable process-lifetime arrays without managed element references.
+// Registration sorts the image-owned addresses once before publishing them.
+struct Dn2CppStaticArrayTable
+{
+    const void** starts;
+    size_t count;
+    const Dn2CppStaticArrayTable* next;
+};
+void dn2cpp_register_static_arrays(Dn2CppStaticArrayTable* table);
+int32_t dn2cpp_gc_get_generation(const void* object);
 
 // Pinned (uncollectable but scanned) allocation for objects whose only
 // reference lives outside the GC heap (e.g. inside Godot engine objects).
@@ -6303,6 +6317,9 @@ int32_t dn2cpp_marshal_get_last_error(void);
 // way. Reached from Path.GetTempPath's win-x64 GetTempPath2W feature probe (via
 // NativeLibrary.TryGetExport/GetExport).
 void* dn2cpp_native_library_get_symbol(void* handle, Dn2CppString* symbolName);
+#if defined(_WIN64) && !defined(DN2CPP_WINDOWS_APP)
+void dn2cpp_pin_native_library();
+#endif
 
 // NativeAOT-style native-library binding. Resolver registrations are keyed by the
 // declaring assembly's simple-name handle and retain the managed delegate as a GC
@@ -7071,6 +7088,8 @@ int32_t dn2cpp_thread_pool_flag(Dn2CppThread* t);                // Thread._isTh
 void dn2cpp_thread_set_pool_flag(Dn2CppThread* t, bool value);
 int32_t dn2cpp_thread_get_background(Dn2CppThread* t);           // IsBackground (get)
 void dn2cpp_thread_set_background(Dn2CppThread* t, int32_t v);   // IsBackground (set)
+void dn2cpp_thread_enable_foreground_wait();
+void dn2cpp_thread_wait_for_foreground();
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority);
 int32_t dn2cpp_thread_apartment(Dn2CppThread* t, bool set, int32_t state);
 #if defined(_WIN32) && !defined(_WIN32_WCE)

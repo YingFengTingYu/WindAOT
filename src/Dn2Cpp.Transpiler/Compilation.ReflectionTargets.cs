@@ -731,16 +731,17 @@ internal sealed partial class Compilation
         bool runtimeName = false;
         if (api.Name >= 0)
             names = LookupNames(Operand(app, site, api.Name), out runtimeName);
+        // Replaying a forwarded Type can establish an invocation. An opaque
+        // name, enumeration or constructor lookup in the helper does not
+        // itself root members on each caller's type. Direct owners were
+        // selected on the first pass. Parameter contracts and actual
+        // invocations retain their own rows independently.
+        if (ReflectionMembers != ReflectionMemberPolicy.Default
+            && app.TypeInputs is not null && site.Receiver.TypeParameters is not null
+            && (runtimeName || api.Kind == ReflectionOpKind.Enumerate || api.Op == ReflectionOp.GetConstructor))
+            return;
         if (api.Op is ReflectionOp.GetMethod or ReflectionOp.GetMethods && ReflectionMembers != ReflectionMemberPolicy.Default)
-        {
-            // Replaying a helper argument can establish a concrete invocation.
-            // An enumeration or unknown name on a forwarded Type doesn't request
-            // every method. The original pass already selected direct owners.
-            if ((runtimeName || api.Op == ReflectionOp.GetMethods)
-                && app.TypeInputs is not null && site.Receiver.TypeParameters is not null)
-                return;
             owners = DirectLookupOwners(app, site.Receiver, owners);
-        }
         int? memberTypes = api.Op == ReflectionOp.GetMember && api.MemberTypes >= 0
             ? MemberTypesMask(Operand(app, site, api.MemberTypes)) : null;
         bool flagsKnown = true;
@@ -860,6 +861,13 @@ internal sealed partial class Compilation
             }
             if (namedProperty && e.Kind == REntityKind.Property)
                 NoteNamedIntrinsicProperty(e);
+            // Keep both sides of a selected property or event. Its table
+            // refers to their MethodDefs, independently of invocation.
+            if (ReflectionMembers == ReflectionMemberPolicy.Roots
+                && e.Kind is REntityKind.Property or REntityKind.Event
+                && e.Owner is { } declaring && IsUserModule(declaring.Module))
+                foreach (var accessor in AccessorsOf(e, ReflectionAccessor.All, includeOtherAccessors: true))
+                    ListReflectionRow(accessor);
             if (e.Kind is REntityKind.Method or REntityKind.Field or REntityKind.Property or REntityKind.Event
                 && e.Owner is { } owner)
                 EmitRowOwnerInFull(owner);
@@ -1339,7 +1347,10 @@ internal sealed partial class Compilation
                 if (api.Kind != ReflectionOpKind.TypeIdentity)
                     NoteReflectionDefinitionOwners(owner, members: true);
                 else if (api.Op == ReflectionOp.GetGenericArguments)
+                {
                     NoteReflectionDefinitionOwners(owner, members: false);
+                    NoteTypeMapResolver(app, site);
+                }
                 if (api.Kind is ReflectionOpKind.Lookup or ReflectionOpKind.Enumerate)
                     NoteListedSiteRows(app, site, owner);
                 if (api.Op == ReflectionOp.GetMethod)
@@ -1920,6 +1931,10 @@ internal sealed partial class Compilation
                         _reflectionSelectionCount++;
                         NoteReflectionBoxed(TypeDesc.MakeClass(cls));
                     }
+                    else if (CppTypes.IsFormattedClassArgument(TypeDesc.MakeClass(cls))
+                        && cls.EnsureMembers().Methods.FirstOrDefault(m => m.Name == ".ctor" && !m.IsStatic
+                            && m.Signature.ParameterTypes.Length == 0) is { } ctor)
+                        ConstructSelected(ctor);
                 }
                 if (unknown is not null)
                     RecordReflectionDiagnostic(app, site, ReflectionDiagnosticKind.Execution,
@@ -2219,6 +2234,8 @@ internal sealed partial class Compilation
             || ctor.Signature.Header.CallingConvention == SignatureCallingConvention.VarArgs)
             return;
         _reflectionConstructedOwners.Add(cls);
+        if (ReflectionMembers == ReflectionMemberPolicy.Roots && IsUserModule(cls.Module))
+            ListReflectionRow(ctor);
         _reflectionSelectionCount++;
         if (CoreIntrinsics.IsTaskLifecycle(ctor) || ctor.Rva != 0 && cls.IntrinsicCppName is null)
             Reach(ctor);
@@ -3752,7 +3769,7 @@ internal sealed partial class Compilation
             mentions |= p;
         if ((mentions & TemplateAbiProbe.Value) != 0)
             return false;
-        foreach (var insn in ILDecoder.Decode(m.PE.GetMethodBody(md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
+        foreach (var insn in ILDecoder.Decode(m.GetBody(h, md.RelativeVirtualAddress).GetILBytes()!.ToImmutableArrayCompat()))
         {
             if ((mentions & TemplateAbiProbe.ReferenceToBare) != 0 && insn.OpCode is ILOpCode.Ldind_ref or ILOpCode.Stind_ref)
                 return false;
@@ -3789,7 +3806,7 @@ internal sealed partial class Compilation
     {
         if (!m.ReflectionSummaries.TryGetValue(h, out var summary))
         {
-            var body = m.PE.GetMethodBody(md.RelativeVirtualAddress);
+            var body = m.GetBody(h, md.RelativeVirtualAddress);
             summary = GetReflectionSummarizer(m).Summarize(h, body, ILDecoder.Decode(body.GetILBytes()!.ToImmutableArrayCompat()));
         }
         var reader = m.Reader;
@@ -5260,7 +5277,7 @@ internal sealed partial class Compilation
             || ResolveCallTarget(caller.Module, operand, caller.Context) is not
                 { IsStatic: true, IsVirtual: false, IsAbstract: false, Rva: not 0 } producer)
             return null;
-        var body = producer.Module.PE.GetMethodBody(producer.Rva);
+        var body = producer.GetBody();
         if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
             || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
             return null;

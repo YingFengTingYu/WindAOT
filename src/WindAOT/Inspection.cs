@@ -157,6 +157,18 @@ internal static class ReportJson
     internal static void Reflection(Utf8JsonWriter json, Arguments options)
     {
         Strings(json, "reflectionRoots", options.ReflectionRoots);
+        if (options.TrimmerRootDescriptors.Count != 0)
+        {
+            json.WriteStartArray("trimmerRootDescriptors");
+            foreach (var file in options.TrimmerRootDescriptors)
+            {
+                json.WriteStartObject();
+                json.WriteString("name", file.FileName);
+                json.WriteString("sha256", file.Sha256);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+        }
         json.WriteStartArray("runtimeDirectives");
         foreach (var file in options.RuntimeDirectives)
         {
@@ -172,6 +184,18 @@ internal static class ReportJson
         json.WriteString("reflectionTrimLevel", options.ReflectionPolicy.ToString().ToLowerInvariant());
         json.WriteString("reflectionDiscovery", options.DiscoverRetainedMembers ? "retained" : "strict");
         json.WriteString("reflectionMembers", options.ReflectionMembers.ToString().ToLowerInvariant());
+        if (options.Substitutions.Count != 0)
+        {
+            json.WriteStartArray("substitutions");
+            foreach (var file in options.Substitutions)
+            {
+                json.WriteStartObject();
+                json.WriteString("name", file.FileName);
+                json.WriteString("sha256", file.Sha256);
+                json.WriteEndObject();
+            }
+            json.WriteEndArray();
+        }
         json.WriteBoolean("preinitializeStatics", options.PreinitializeStatics);
         json.WriteBoolean("compactConsole", options.CompactConsole);
         json.WriteBoolean("compactTypeof", options.CompactTypeof);
@@ -187,7 +211,18 @@ internal static class ReportJson
     internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
         options.WindowsApp?.Describe(json);
+        if (options.UnmanagedEntryPointAssemblies.Count != 0)
+            Strings(json, "unmanagedEntryPointAssemblies", options.UnmanagedEntryPointAssemblies);
         if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
+        if (options.MethodOrder is { } order)
+        {
+            json.WriteStartObject("methodOrder");
+            json.WriteString("name", order.FileName);
+            json.WriteString("sha256", order.Sha256);
+            json.WriteNumber("symbols", order.SymbolCount);
+            json.WriteEndObject();
+        }
+        if (options.WindowsDll) json.WriteString("nativeLib", "Shared");
         if (options.RequestedFramework is { } requested) json.WriteString("requestedFramework", requested.Version);
         if (options.Platform == "windows" && options.WindowsApp == null)
             json.WriteBoolean("startupHookSupport", options.StartupHookSupport);
