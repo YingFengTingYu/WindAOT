@@ -538,6 +538,7 @@ static const char* dn2cpp_default_message_key(const Dn2CppTypeInfo* ti)
     if (ti == &dn2cpp_invalid_cast_exception_type) return DN2CPP_SR_INVALID_CAST;
     if (ti == &dn2cpp_array_type_mismatch_exception_type) return DN2CPP_SR_ARRAY_TYPE_MISMATCH;
     if (ti == &dn2cpp_type_load_exception_type) return DN2CPP_SR_TYPE_LOAD;
+    if (ti == &dn2cpp_not_implemented_exception_type) return DN2CPP_SR_NOT_IMPLEMENTED;
     if (ti == &dn2cpp_not_supported_exception_type) return DN2CPP_SR_NOT_SUPPORTED;
     if (ti == &dn2cpp_platform_not_supported_exception_type) return DN2CPP_SR_PLATFORM_NOT_SUPPORTED;
     if (ti == &dn2cpp_format_exception_type) return DN2CPP_SR_FORMAT;
@@ -1237,6 +1238,7 @@ static int32_t dn2cpp_exception_default_hresult(const Dn2CppTypeInfo* ti)
         { &dn2cpp_type_load_exception_type, 0x80131522u },
         { &dn2cpp_dll_not_found_exception_type, 0x80131524u },
         { &dn2cpp_entry_point_not_found_exception_type, 0x80131523u },
+        { &dn2cpp_not_implemented_exception_type, 0x80004001u },
         { &dn2cpp_not_supported_exception_type, 0x80131515u },
         { &dn2cpp_format_exception_type, 0x80131537u },
         { &dn2cpp_platform_not_supported_exception_type, 0x80131539u },
@@ -1322,6 +1324,7 @@ Dn2CppObject* dn2cpp_exception_for_hresult(int32_t hresult)
     const Dn2CppTypeInfo* ti = &dn2cpp_com_exception_type;
     switch (static_cast<uint32_t>(hresult))
     {
+        case 0x80004001u: ti = &dn2cpp_not_implemented_exception_type; break;
         case 0x80004002u: ti = &dn2cpp_invalid_cast_exception_type; break;
         case 0x80004003u: ti = &dn2cpp_null_reference_exception_type; break;
         case 0x80070057u: ti = &dn2cpp_argument_exception_type; break;

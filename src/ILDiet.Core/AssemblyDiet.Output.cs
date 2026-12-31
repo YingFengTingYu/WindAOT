@@ -114,7 +114,7 @@ internal sealed partial class AssemblyDiet
             }
             tokens?.Dispose();
             var typeNames = TypeNameSnapshot.Capture(_assemblies.Select(assembly =>
-                (assembly.Assembly.Name.Name, assembly.Path)).ToArray());
+                (assembly.Assembly.Name.Name, assembly.Path)).ToArray(), _request.VerifiedFramework?.Paths);
             foreach (var (assemblyName, typeKey) in strippedSelectedDefaultCtors)
                 typeNames.MarkStrippedSelectedDefaultCtor(assemblyName, typeKey);
             byte[] descriptor = new UTF8Encoding(false).GetBytes((_originalPreservationText

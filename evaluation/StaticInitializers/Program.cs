@@ -56,9 +56,46 @@ static class OutOfRange
     static OutOfRange() => Data[1] = 13;
 }
 
+static class Tables
+{
+    public enum Mode : short { Min = -2, Max = 32000 }
+    public struct Record
+    {
+        public byte Tag;
+        public long Value;
+    }
+
+    public static readonly short[] Deltas = { -500, -42, 12, 127, 300 };
+    public static readonly int Sum = Deltas.Length + Deltas[0] + Deltas[4];
+    public static readonly Mode[] Modes = { Mode.Max, Mode.Min };
+    public static readonly Record[] Pairs = {
+        new Record { Tag = 129, Value = long.MinValue },
+        new Record { Value = 99 }
+    };
+}
+
 static class WritesThread
 {
     [ThreadStatic] public static int Count = 42;
+}
+
+static class Tokens
+{
+    public static readonly object Left = new();
+    public static readonly object Alias = Left;
+    public static readonly object Right = new();
+    public static readonly bool Same = ReferenceEquals(Left, Alias);
+    public static readonly bool Different = !ReferenceEquals(Left, Right);
+}
+
+static class NeedsFinalizer
+{
+    public sealed class Tracked
+    {
+        ~Tracked() => External.Effects++;
+    }
+
+    public static object Token = new Tracked();
 }
 
 static class External
@@ -103,6 +140,7 @@ static class Program
         if (Partial.Value != 1 || External.Effects != 1) return 8;
         ExplicitlyReferenced.Value++;
         RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
+        RuntimeHelpers.RunClassConstructor(typeof(ExplicitlyReferenced).TypeHandle);
         if (!HasConstructor(typeof(ExplicitlyReferenced)) || ExplicitlyReferenced.Value != 18) return 9;
         if (HasConstructor(typeof(Buffers)) != lazy || Buffers.Pointer != (int*)(-1)
             || Buffers.Alias != Buffers.Pointer || Buffers.Addresses.Length != 2
@@ -119,6 +157,17 @@ static class Program
             return 13;
         }
         catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(Tables)) != lazy || Tables.Deltas[1] != -42 || Tables.Sum != -195
+            || Tables.Modes.GetType() != typeof(Tables.Mode[]) || Tables.Modes[0] != Tables.Mode.Max
+            || Tables.Modes[1] != Tables.Mode.Min) return 14;
+        if (Tables.Pairs.GetType() != typeof(Tables.Record[]) || Tables.Pairs[0].Tag != 129
+            || Tables.Pairs[0].Value != long.MinValue || Tables.Pairs[1].Tag != 0
+            || Tables.Pairs[1].Value != 99) return 15;
+        if (HasConstructor(typeof(Tokens)) != lazy || Tokens.Left.GetType() != typeof(object)
+            || !Tokens.Same || !Tokens.Different || !ReferenceEquals(Tokens.Left, Tokens.Alias)
+            || ReferenceEquals(Tokens.Left, Tokens.Right)) return 16;
+        if (!HasConstructor(typeof(NeedsFinalizer)) || NeedsFinalizer.Token.GetType() != typeof(NeedsFinalizer.Tracked))
+            return 17;
         return 100;
     }
 }

@@ -337,6 +337,8 @@ internal sealed partial class Compilation
     public bool ShadowStackEnabled { get; private set; }
     internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
+    private bool StartupHookSupport { get; }
+    internal MethodInfo? ProcessStartupHooks { get; private set; }
     internal bool EmitWebGcLiveness { get; }
     internal bool EmitCooperativeGcPolls { get; }
     internal string? WindowsAppModel { get; }
@@ -677,6 +679,8 @@ internal sealed partial class Compilation
         StackTraceSupported = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StackTraceSwitch,
             true, options.FeatureSwitches, options.RuntimeProperties);
         UseSystemResourceKeys = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.ResourceKeysSwitch,
+            false, options.FeatureSwitches, options.RuntimeProperties);
+        StartupHookSupport = FeatureGuardMetadata.NativeSetting(FeatureGuardMetadata.StartupHookSwitch,
             false, options.FeatureSwitches, options.RuntimeProperties);
         ShadowStackEnabled = StackTraceSupported && (options.ShadowStack || options.StackTraceLineNumbers);
         EmitWebGcLiveness = options.EmitWebGcLiveness;
@@ -1436,7 +1440,14 @@ internal sealed partial class Compilation
         foreach (var array in MdArrayTypes.Values)
             VisitNamedInterfaces(array, Use);
         var owners = new List<ClassInfo>(_explicitReflectionKeep);
-        owners.AddRange(_reflectionMemberMetadataOwners);
+        // A signature can reveal the receiver of GetInterfaces without the
+        // application ever naming that type. Its metadata alone must not turn
+        // the whole interface ancestry into independent definition uses.
+        foreach (var owner in _reflectionMemberMetadataOwners)
+            if (ReflectionMembers == ReflectionMemberPolicy.Default || owner.Module != AppModule
+                || owner.IsInterface || IsAllocated(owner)
+                || ReferencedTypes.Contains(owner) && !IsIdentityOnlyReference(owner))
+                owners.Add(owner);
         if (_backend is not null)
             owners.AddRange(_backend.ReflectionMemberMetadataRoots);
         if (_reflectionRoots.Length > 0)
@@ -5872,6 +5883,15 @@ internal sealed partial class Compilation
         {
             Reach(EntryPoint);
             ReachRootInitializer(EntryPoint);
+            if (StartupHookSupport && _targetOS == "windows" && WindowsAppModel == null
+                && _backend is null or ConsoleBackend)
+            {
+                var core = Modules.FirstOrDefault(m => m.AssemblyName == "System.Private.CoreLib")
+                    ?? throw new NotSupportedException("Startup hooks require System.Private.CoreLib.");
+                ProcessStartupHooks = ReachIntrinsicStaticMethod(core, "System", "StartupHookProvider",
+                    "ProcessStartupHooks", m => m.Signature.ReturnType.IsVoid
+                        && m.Signature.ParameterTypes is [{ IsString: true }]);
+            }
         }
         SeedExportContract();
         if (_hotUpdateBase && FindClassByFullName("System.Object") is { } obj)

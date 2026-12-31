@@ -911,8 +911,9 @@ internal static class CppTypes
         && type.Primitive is not (PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
         && NativeAbiType(type) is not null;
 
-    private static bool DelegateUsesUnicode(ClassInfo type)
+    private static object? DelegateOption(ClassInfo type, string name)
     {
+        if (type.Handle.IsNil) return null;
         var reader = type.Module.Reader;
         foreach (var handle in reader.GetTypeDefinition(type.Handle).GetCustomAttributes())
         {
@@ -920,11 +921,17 @@ internal static class CppTypes
             if (Compilation.AttributeTypeName(reader, attr) != "System.Runtime.InteropServices.UnmanagedFunctionPointerAttribute")
                 continue;
             foreach (var arg in attr.DecodeValue(type.Module.Owner.AttrProvider).NamedArguments)
-                if (arg.Name == "CharSet" && arg.Value is int set)
-                    return (CharSet)set == CharSet.Unicode || (CharSet)set == CharSet.Auto && type.Module.Owner.UseWindowsMarshalling;
+                if (arg.Name == name)
+                    return arg.Value;
         }
-        return false;
+        return null;
     }
+
+    private static bool DelegateUsesUnicode(ClassInfo type) =>
+        DelegateOption(type, "CharSet") is int set
+        && ((CharSet)set == CharSet.Unicode || (CharSet)set == CharSet.Auto && type.Module.Owner.UseWindowsMarshalling);
+
+    internal static bool DelegateSetsLastError(ClassInfo type) => DelegateOption(type, "SetLastError") is true;
 
     // Interpret direction and encoding once for both directions of the bridge.
     internal static DelegateInput[]? ImportedDelegateInputs(ClassInfo type)

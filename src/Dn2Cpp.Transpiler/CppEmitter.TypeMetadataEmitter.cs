@@ -1530,6 +1530,7 @@ internal sealed partial class CppEmitter
             _pendingClosedSignatureIdentities = null;
             foreach (var signature in pending)
                 TryNoteSignatureIdentity(signature);
+            NoteDeclaringTypeIdentities();
             _e._referencedIntrinsicTis = ReferencedIntrinsicTypeInfos(includeSignatureRelations: true);
             NoteReferencedIntrinsicArguments(includeSignatureRelations: true);
             if (_c.PlantUnmappedArrayGenericItfRows().Count > 0)
@@ -1851,6 +1852,8 @@ internal sealed partial class CppEmitter
                     if (HasUnresolvedBaseOnChain(c))
                         activation |= UnresolvedBase;
                 }
+                var (nestedTypes, nestedCount) = genericCount == 0 && _c.IsUserModule(c.Module) && !c.Handle.IsNil
+                    ? NestedTypeTable(c.Module, c.Handle, c.CppName) : ("nullptr", 0);
                 var metadata = new TypeMetadata {
                     Native = _c.UsesNativeReflectionMetadata(c),
                     Name = _e.UseStructuralTypeNames && genericCount > 0 ? null : displayName,
@@ -1858,6 +1861,7 @@ internal sealed partial class CppEmitter
                     Interfaces = interfaces, InterfaceCount = interfaceCount,
                     Flags = flags,
                     GenericDef = genericDef, GenericArgs = genericArgs, GenericArgCount = genericCount,
+                    NestedTypes = nestedTypes, NestedCount = nestedCount,
                     Methods = helperTable?.Expr ?? "nullptr", MethodCount = helperTable?.Count ?? 0,
                     Ctors = helperConstructors?.Expr ?? "nullptr", CtorCount = helperConstructors?.Count ?? 0,
                     Props = helperProperties?.Expr ?? "nullptr", PropCount = helperProperties?.Count ?? 0,
@@ -2095,6 +2099,15 @@ internal sealed partial class CppEmitter
                 if (_emittedGenericDefinitions.Add((cls.Module, cls.Handle)))
                     definitions.Add((cls, info));
             }
+            // Signature-only handles are emitted after the enclosing definitions.
+            foreach (var cls in _e._referencedIntrinsicTis)
+                if (_c.IsUserModule(cls.Module) && IsNestedType(cls))
+                {
+                    if (_e.GenericDefInfo(cls) is not null)
+                        _emittedGenericDefinitions.Add((cls.Module, cls.Handle));
+                    else
+                        _nestedIdentities.Add(cls);
+                }
             foreach (var (cls, gi) in definitions)
             {
                 if (_e._genericDefSyms.ContainsKey(gi.DefName))
@@ -2499,11 +2512,53 @@ internal sealed partial class CppEmitter
         // MethodDef identities, including the constructor used by Activator.
         private readonly List<(ClassInfo Type, string Reflection, List<MethodInfo> Methods, List<MethodInfo> Ctors)> _runtimeObjectDefinitions = new();
 
+        // String constructors use the allocators behind newobj. Their public
+        // metadata still describes instance constructors returning void.
+        private static string? StringAllocator(MethodInfo method) => method.Signature.ParameterTypes switch
+        {
+            [{ Primitive: PrimitiveTypeCode.Char }, { Primitive: PrimitiveTypeCode.Int32 }] =>
+                "dn2cpp_string_repeat_char",
+            [{ Kind: TypeKind.SZArray, Element.Primitive: PrimitiveTypeCode.Char }] =>
+                "dn2cpp_string_from_chararray",
+            [{ Kind: TypeKind.SZArray, Element.Primitive: PrimitiveTypeCode.Char },
+                { Primitive: PrimitiveTypeCode.Int32 }, { Primitive: PrimitiveTypeCode.Int32 }] =>
+                "dn2cpp_string_from_chararray_slice",
+            _ => null,
+        };
+
+        private string EmitStringAllocatorThunk(MethodInfo method, string target)
+        {
+            // Call through the actual native signature. The managed Char stack
+            // representation is Int32, while the allocator takes char16_t.
+            string name = "inv_" + target;
+            var args = method.Signature.ParameterTypes.Select((p, i) =>
+                p.Kind == TypeKind.SZArray ? $"reinterpret_cast<Dn2CppArrayN*>(args[{i}])"
+                    : p.Primitive == PrimitiveTypeCode.Char ? $"static_cast<char16_t>(args[{i}] ? *dn2cpp_boxed<int32_t>(args[{i}]) : 0)"
+                    : $"(args[{i}] ? *dn2cpp_boxed<int32_t>(args[{i}]) : 0)");
+            _sb.AppendLine($"static Dn2CppObject* {name}(void*, Dn2CppObject*, Dn2CppObject** args, const Dn2CppTypeInfo*) "
+                + $"{{ return reinterpret_cast<Dn2CppObject*>({target}({string.Join(", ", args)})); }}");
+            return name;
+        }
+
         private void NoteRuntimeObjectDefinitions()
         {
             foreach (var cls in _c.Classes.ToList())
             {
                 if (cls.Module.AssemblyName is not ("System.Private.CoreLib" or "mscorlib")) continue;
+                if (cls.FullName == "System.String" && _c.KeepsConstructorRows(cls))
+                {
+                    _c.EnsureCompleted(cls);
+                    var constructors = cls.Methods.Where(m => IsRuntimeConstructor(m)
+                        && _c.KeepsSelectedMethod(m) && StringAllocator(m) is not null).ToList();
+                    if (constructors.Count == 0) continue;
+                    foreach (var ctor in constructors)
+                        foreach (var parameter in ctor.Signature.ParameterTypes)
+                            NoteReflectedType(parameter);
+                    _e._runtimeObjectMetadata.Add("static Dn2CppTypeReflection stringMembers = dn2cpp_string_type.reflection();");
+                    _e._runtimeObjectMetadata.Add("dn2cpp_string_type.reflectionData = &stringMembers;");
+                    _runtimeObjectDefinitions.Add((cls, "stringMembers", new(), constructors));
+                    continue;
+                }
                 string? reflection = cls.FullName switch
                 {
                     "System.Threading.Tasks.TaskScheduler" => "dn2cpp_taskscheduler_reflection",
@@ -4787,6 +4842,7 @@ internal sealed partial class CppEmitter
                 {
                     string? target = (cls.FullName, m.Name) switch
                     {
+                        ("System.String", ".ctor") => StringAllocator(m),
                         ("System.Threading.Tasks.ThreadPoolTaskScheduler", ".ctor") when m.Handle == lastBareCtor => "dn2cpp_threadpooltaskscheduler_ctor",
                         ("System.Threading.Tasks.ThreadPoolTaskScheduler", "TryDequeue") when !m.IsStatic && ps.Length == 1
                             && ps[0].Class?.FullName == "System.Threading.Tasks.Task" => "dn2cpp_taskscheduler_default_try_dequeue",
@@ -4799,7 +4855,9 @@ internal sealed partial class CppEmitter
                     if (target is not null)
                     {
                         fnPtr = "(void*)&" + target;
-                        invoker = "(void*)&" + _e.EmitInvokerThunk(_sb, m, _unit.InvokerThunks);
+                        invoker = "(void*)&" + (cls.FullName == "System.String"
+                            ? EmitStringAllocatorThunk(m, target)
+                            : _e.EmitInvokerThunk(_sb, m, _unit.InvokerThunks));
                     }
                 }
                 else if (delegateInvoke)

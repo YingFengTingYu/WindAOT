@@ -92,3 +92,57 @@ above. It checks mutation of the original receiver, rejection of a by-value
 receiver and a distinct generic instantiation, and a value type argument.
 Both original projects now pass TestByRefLikeTypeMethod. They next failed
 the mscorlib-qualified lookup in TestILScanner.
+
+## Forwarded types in layered runtime packs
+
+[NativeFormatRuntimeAssembly.GetTypeCoreCaseSensitive](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/NativeFormat/NativeFormatRuntimeAssembly.GetTypeCore.CaseSensitive.cs)
+searches the requested assembly and follows a matching exported type.
+The locked pack stores CoreLib and the framework facades in separate
+directories. The original type-name snapshot looked only beside CoreLib
+and missed forwarders in facades without a direct assembly reference.
+Both snapshot paths now consult the selected target framework inventory.
+The adjacent-file lookup remains available for builds without an inventory.
+
+[FacadeTypeNames](../../FacadeTypeNames/Program.cs) returned 100 on SDK
+NativeAOT and both WindAOT GC modes with the roots options. All five checks
+passed, including two misses. A retained DateOnly resolves in System.Runtime
+and remains absent in mscorlib. The original projects both passed
+TestILScanner and TestUnreferencedEnum. The next assertion failure occurred
+in TestTypesInMethodSignatures. This step covers Type.GetType lookups.
+Assembly.Load uses a separate registry.
+
+## Interfaces of a type reached through a signature
+
+NativeAOT records [interface uses by definition](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceUseNode.cs).
+[UsageBasedMetadataManager.GeneratesInterfaceImpl](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs)
+consults this set for metadata rows. WindAOT was counting both preliminary
+application layouts and interface ancestry discovered through a signature
+as independent uses. Trimmed profiles now use the existing deferred interface
+closure for application layouts and keep the ancestry of independently
+referenced and allocated owners. Explicit roots and dispatch uses still
+participate.
+
+The expanded TypeHandleVisibility returned 100 on the SDK and both WindAOT
+GC modes in roots (9 checks) and usage (10 checks). The additions check
+base types, one absent interface, one referenced directly and one whose
+definition is used with a different type argument. Both original Reflection
+executables passed TestTypesInMethodSignatures, TestAttributeInheritance
+and Test113750Regression. The first failure moved to a NullReferenceException
+in TestStringConstructor.
+
+## Reflectively constructing strings
+
+[CustomMethodMapper.String](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/MethodInfos/CustomMethodMapper.String.cs)
+maps constructors to operations that return a new string. WindAOT attaches
+selected CoreLib MethodDefs to the existing String type and routes the
+managed character overloads through the same variable-sized allocators as
+`newobj`. This covers character repetition, a character array and an array
+slice. Pointer and span overloads remain outside this change.
+
+[StringConstructorReflection](../../StringConstructorReflection/Program.cs)
+passed seven checks on the SDK and both WindAOT GC modes in roots. The
+tests include copying a range with an embedded null, metadata identity,
+and the different exception wrapping of ConstructorInfo and ConstructorInvoker.
+Both original projects passed TestStringConstructor and
+TestAssemblyAndModuleAttributes. They next reported NullReferenceException
+in TestAttributeExpressions.

@@ -8,27 +8,31 @@ internal readonly struct ConstValue
 {
     internal readonly StackKind Kind;
     internal readonly long Bits;
-    internal readonly string? Text;
-    internal readonly InitialArray? Array;
+    private readonly object? _data;
+    internal string? Text => _data as string;
+    internal InitialObject? Object => _data as InitialObject;
+    internal InitialArray? Array => _data as InitialArray;
+    internal InitialStruct? Struct => _data as InitialStruct;
 
-    private ConstValue(StackKind kind, long bits, string? text = null, InitialArray? array = null)
+    private ConstValue(StackKind kind, long bits, object? data = null)
     {
         Kind = kind;
         Bits = bits;
-        Text = text;
-        Array = array;
+        _data = data;
     }
 
     internal static ConstValue I4(long bits) => new(StackKind.I4, unchecked((int)bits));
     internal static ConstValue I8(long bits) => new(StackKind.I8, bits);
     internal static ConstValue String(string? text) => new(StackKind.Ref, 0, text);
-    internal static ConstValue Vector(InitialArray array) => new(StackKind.Ref, 0, array: array);
+    internal static ConstValue Reference(InitialObject instance) => new(StackKind.Ref, 0, instance);
     internal static ConstValue Native(long bits) => new(StackKind.Ptr, bits);
+    internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
+    internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
     internal ulong Unsigned => Kind == StackKind.I4 ? unchecked((uint)Bits) : unchecked((ulong)Bits);
     internal bool IsTrue => Kind switch
     {
-        StackKind.Ref => Text is not null || Array is not null,
-        StackKind.Ptr => throw new NotSupportedException("cannot branch on a target-width pointer"),
+        StackKind.Ref => _data is not null,
+        StackKind.Ptr or StackKind.Struct => throw new NotSupportedException("unsupported branch operand"),
         _ => Bits != 0,
     };
 }
@@ -160,29 +164,46 @@ internal sealed partial class Compilation
                 }
             }
             if (value.Kind == StackKind.I8 && type is PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64
-                || value.Kind == StackKind.Ref && value.Array is null && type == PrimitiveTypeCode.String
-                || value.Kind == StackKind.Ptr && type is PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr)
+                || value.Kind == StackKind.Ref && value.Object is null && type == PrimitiveTypeCode.String
+                || value.Kind == StackKind.Ptr && value.Struct is null
+                    && type is PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr)
                 return value;
             throw new NotSupportedException("expected a fixed-width integer or string of the declared type");
         }
 
-        private static PrimitiveTypeCode[] LocalTypes(Module module, MethodBodyBlock body)
+        private ConstValue[] CreateLocals(Module module, MethodBodyBlock body, out PrimitiveTypeCode[] types)
         {
+            types = Array.Empty<PrimitiveTypeCode>();
             if (body.LocalSignature.IsNil)
-                return Array.Empty<PrimitiveTypeCode>();
-            // Only bare primitives are admissible. Decoding arbitrary local types would
-            // instantiate unrelated types while speculating on a call.
+                return Array.Empty<ConstValue>();
+            // Only bare primitives and direct value-type definitions are admissible.
+            // Do not instantiate generic types while speculating on a call.
             var signature = module.Reader.GetStandaloneSignature(body.LocalSignature);
             var blob = module.Reader.GetBlobReader(signature.Signature);
             if (!body.LocalVariablesInitialized || blob.ReadSignatureHeader().Kind != SignatureKind.LocalVariables)
                 throw new NotSupportedException("constant evaluation requires initialized locals");
             int count = blob.ReadCompressedInteger();
-            if (count > 1024 || count != blob.RemainingBytes)
-                throw new NotSupportedException("expected a bounded set of primitive locals");
-            var types = new PrimitiveTypeCode[count];
+            if ((uint)count > 1024 || count > blob.RemainingBytes)
+                throw new NotSupportedException("expected a bounded set of locals");
+            Spend(count);
+            types = new PrimitiveTypeCode[count];
+            var locals = new ConstValue[count];
             for (int i = 0; i < count; i++)
+            {
                 types[i] = (PrimitiveTypeCode)blob.ReadByte();
-            return types;
+                if (initializer is not null && (byte)types[i] == 0x11) // ELEMENT_TYPE_VALUETYPE
+                    locals[i] = ConstValue.Value(new InitialStruct(ValueElement(module, blob.ReadTypeHandle()).Class!));
+                else
+                    locals[i] = types[i] switch
+                    {
+                        PrimitiveTypeCode.String => ConstValue.String(null),
+                        PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
+                        _ => Store(types[i], ConstValue.I4(0)),
+                    };
+            }
+            if (blob.RemainingBytes != 0)
+                throw new NotSupportedException("unsupported local signature");
+            return locals;
         }
 
         internal ConstValue Execute(MethodInfo method, ConstValue[] args, int depth)
@@ -204,16 +225,7 @@ internal sealed partial class Compilation
             {
                 args[i] = Store(ScalarType(signature.ParameterTypes[i]), args[i]);
             }
-            var types = LocalTypes(module, body);
-            Spend(types.Length);
-            var locals = new ConstValue[types.Length];
-            for (int i = 0; i < types.Length; i++)
-                locals[i] = types[i] switch
-                {
-                    PrimitiveTypeCode.String => ConstValue.String(null),
-                    PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
-                    _ => Store(types[i], ConstValue.I4(0)),
-                };
+            var locals = CreateLocals(module, body, out var types);
             var code = ILDecoder.TryDecode(body.GetILBytes()!.ToImmutableArrayCompat())
                 ?? throw new NotSupportedException("unsupported IL encoding in constant method");
             var index = ILDecoder.IndexByOffset(code);
@@ -246,12 +258,21 @@ internal sealed partial class Compilation
                         _strings.Add((module, insn.Token), literal);
                     Push(literal);
                 }
-                else if (ILDecoder.LocalIndex(insn) is int local && op is not (ILOpCode.Ldloca or ILOpCode.Ldloca_s))
+                else if (ILDecoder.LocalIndex(insn) is int local)
                 {
                     if ((uint)local >= (uint)locals.Length)
                         throw new NotSupportedException("invalid local index in constant method");
-                    if (ILDecoder.IsStoreLocal(op))
+                    if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                        Push(ConstValue.Address(locals[local].Struct
+                            ?? throw new NotSupportedException("unsupported local address")));
+                    else if (ILDecoder.IsStoreLocal(op))
                         locals[local] = Store(types[local], Pop());
+                    else if (locals[local].Struct is { } item)
+                    {
+                        // A loaded value never aliases its local's subsequent writes.
+                        Spend(item.Fields.Count + 1);
+                        Push(ConstValue.Value(new InitialStruct(item.Type) { Fields = new(item.Fields) }));
+                    }
                     else
                         Push(locals[local]);
                 }
@@ -286,11 +307,34 @@ internal sealed partial class Compilation
                     case ILOpCode.Newarr when initializer is not null:
                         Push(NewArray(method, insn, Pop()));
                         break;
+                    case ILOpCode.Newobj when initializer is not null && IsObjectConstructor(module, insn):
+                        Push(ConstValue.Reference(new InitialObject()));
+                        break;
+                    case ILOpCode.Ldtoken when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Call:
+                        InitializeArray(method, insn, code[pc++], Pop());
+                        break;
+                    case ILOpCode.Ldlen when initializer is not null && pc < code.Count && code[pc].OpCode == ILOpCode.Conv_i4:
+                        Push(ConstValue.I4(Pop().Array?.Bits.Length
+                            ?? throw new NotSupportedException("expected an array")));
+                        pc++;
+                        break;
+                    case ILOpCode.Initobj when initializer is not null:
+                        AddressedLocal(module, Pop(), insn).Fields.Clear();
+                        break;
+                    case ILOpCode.Stfld when initializer is not null:
+                        var fieldValue = Pop();
+                        StoreInstanceField(module, insn, Pop(), fieldValue);
+                        break;
+                    case ILOpCode.Ldelem_i1 or ILOpCode.Ldelem_u1 or ILOpCode.Ldelem_i2 or ILOpCode.Ldelem_u2
+                        or ILOpCode.Ldelem_i4 or ILOpCode.Ldelem_u4 or ILOpCode.Ldelem_i8 when initializer is not null:
+                        var offset = Pop();
+                        Push(LoadElement(op, Pop(), offset));
+                        break;
                     case ILOpCode.Stelem_i or ILOpCode.Stelem_i1 or ILOpCode.Stelem_i2
-                        or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 when initializer is not null:
+                        or ILOpCode.Stelem_i4 or ILOpCode.Stelem_i8 or ILOpCode.Stelem when initializer is not null:
                         var value = Pop();
                         var subscript = Pop();
-                        StoreElement(op, Pop(), subscript, value);
+                        StoreElement(module, insn, Pop(), subscript, value);
                         break;
                     case ILOpCode.Pop: Pop(); break;
                     case ILOpCode.Dup:
@@ -334,10 +378,10 @@ internal sealed partial class Compilation
                             throw new NotSupportedException($"unsupported instruction {op} at IL_{insn.Offset:X4}");
                         var right = Pop();
                         var left = Pop();
-                        // LiteralPool interns strings. Each newarr is a distinct object.
+                        // LiteralPool interns strings. Each allocation has distinct identity.
                         var result = initializer is not null && left.Kind == StackKind.Ref && right.Kind == StackKind.Ref
                             && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un
-                            ? ConstValue.I4((left.Text == right.Text && left.Array == right.Array)
+                            ? ConstValue.I4((left.Text == right.Text && left.Object == right.Object)
                                 == (op != ILOpCode.Bne_un) ? 1 : 0)
                             : Binary(op, left, right);
                         if (!ILDecoder.IsBranch(op))

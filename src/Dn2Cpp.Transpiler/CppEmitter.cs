@@ -652,7 +652,15 @@ internal sealed partial class CppEmitter
         foreach (var c in _c.Classes)
             if (c.Module == _c.AppModule && !Compilation.ContainsGenericVar(c)
                 && (!_recursiveFieldLeaves.Contains(c) || _c.IsAllocated(c) || !_c.IsIdentityOnlyReference(c)))
-                Add(c);
+            {
+                // Seeding an application layout is not an interface use. Let
+                // the same TypeDef use set as for referenced assemblies decide
+                // which instantiations can be observed in trimmed profiles.
+                if (c.IsInterface && _c.ReflectionMembers != ReflectionMemberPolicy.Default)
+                    AddImplemented(c);
+                else
+                    Add(c);
+            }
         foreach (var m in _c.Reachable)
         {
             Add(m.DeclaringClass);
@@ -4108,6 +4116,7 @@ internal sealed partial class CppEmitter
     /// <summary>The program entry point, exposed so a backend epilogue (e.g. the
     /// console backend's <c>main</c>) can reference it.</summary>
     internal MethodInfo? EntryPoint => _c.EntryPoint;
+    internal MethodInfo? ProcessStartupHooks => _c.ProcessStartupHooks;
     internal bool TargetsAndroid => _c.TargetsAndroid;
 
     /// <summary>All loaded types, exposed so a backend epilogue can discover the
@@ -8411,7 +8420,7 @@ internal sealed partial class CppEmitter
             // managed-ABI forwarder over a raw native pointer, plus the wrapper factory.
             var forward = new CallbackArguments(invoke, inputs, false, NativeOf);
             string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", forward.NativeTypes)})";
-            string fwdCall = $"fp({string.Join(", ", forward.Arguments)})";
+            string fwdCall = NativeImportCall("fp", forward.Arguments, CppTypes.DelegateSetsLastError(cls));
             sb.AppendLine(forwarder);
             sb.AppendLine("{");
             sb.AppendLine("    // __target is the boxed IntPtr the factory below built; the raw native");
@@ -9351,6 +9360,11 @@ internal sealed partial class CppEmitter
 
     // Keep the generated layout and Marshal.SizeOf on the same effective character width.
     private static bool StructCharSetUnicode(ClassInfo cls) => cls.LayoutCharSetUnicode;
+
+    internal static string NativeImportCall(string function, IEnumerable<string> args, bool setLastError) =>
+        setLastError
+            ? $"dn2cpp_pinvoke_with_last_error({string.Join(", ", args.Prepend(function))})"
+            : $"{function}({string.Join(", ", args)})";
 
     // A native callback and a call through a native pointer must agree on
     // who pops arguments on Win32. An unannotated delegate uses Winapi.
@@ -10567,18 +10581,27 @@ internal sealed partial class CppEmitter
     };
 
     private StringBuilder? _staticFixups;
-    private Dictionary<InitialArray, string>? _initialArrayOwners;
+    private Dictionary<InitialObject, string>? _initialObjectOwners;
 
-    private void EmitInitialArray(FieldInfo field, InitialArray array)
+    private void EmitInitialObject(FieldInfo field, InitialObject instance)
     {
         var sb = _staticFixups ??= new();
         string target = field.CppStaticName;
-        if ((_initialArrayOwners ??= new()).TryGetValue(array, out var first))
+        if ((_initialObjectOwners ??= new()).TryGetValue(instance, out var first))
         {
             sb.AppendLine($"    dn2cpp_gc_store_ref(&{target}, {first});");
             return;
         }
-        _initialArrayOwners.Add(array, target);
+        _initialObjectOwners.Add(instance, target);
+        if (instance is not InitialArray array)
+        {
+            sb.AppendLine("    {");
+            sb.AppendLine("        auto* obj = (Dn2CppObject*)dn2cpp_alloc(sizeof(Dn2CppObject));");
+            sb.AppendLine("        obj->type = &dn2cpp_object_type;");
+            sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, obj);");
+            sb.AppendLine("    }");
+            return;
+        }
         // The compiler knows the data, the target compiler knows integer and
         // pointer widths and byte order. Copy into normal mutable GC storage.
         string storage = array.Element.Kind == TypeKind.Pointer ? "uintptr_t" : CppTypes.StorageOf(array.Element);
@@ -10587,7 +10610,19 @@ internal sealed partial class CppEmitter
             : $"dn2cpp_newarr_n_atomic_t({array.Bits.Length}, (int32_t)sizeof({storage}), {array.TypeInfo})";
         sb.AppendLine("    {");
         sb.AppendLine($"        auto* array = {alloc};");
-        if (array.Bits.Any(bits => bits != 0))
+        if (array.Structs is { } structs)
+        {
+            foreach (var (index, item) in structs)
+            {
+                sb.AppendLine("        {");
+                sb.AppendLine($"            {storage} item = {{}};");
+                foreach (var (member, bits) in item.Fields)
+                    sb.AppendLine($"            item.{member.CppAccess} = ({CppTypes.StorageOf(member.Type)})UINT64_C(0x{bits:X});");
+                sb.AppendLine($"            std::memcpy((uint8_t*)array->data + {index} * sizeof(item), &item, sizeof(item));");
+                sb.AppendLine("        }");
+            }
+        }
+        else if (array.Bits.Any(bits => bits != 0))
         {
             sb.AppendLine($"        static const {storage} data[] = {{");
             foreach (ulong bits in array.Bits)
@@ -10607,8 +10642,8 @@ internal sealed partial class CppEmitter
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
             else if (value.Floating is { } number)
                 return $"({storageType}){CppTypes.FloatLiteral(number)}";
-            else if (value.Scalar.Array is { } array)
-                EmitInitialArray(field, array);
+            else if (value.Scalar.Object is { } instance)
+                EmitInitialObject(field, instance);
             else if (value.Scalar.Kind == StackKind.Ptr)
                 return $"({storageType})(uintptr_t)UINT64_C(0x{value.Scalar.Unsigned:X})";
             else if (value.Scalar.Kind != StackKind.Ref)

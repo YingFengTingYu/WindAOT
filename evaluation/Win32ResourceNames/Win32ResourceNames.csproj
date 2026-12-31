@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <Target Name="CompileResources" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <Win32Resource>$(IntermediateOutputPath)names.res</Win32Resource>
+    </PropertyGroup>
+    <Exec Command="rc.exe /nologo /fo &quot;$(Win32Resource)&quot; names.rc" />
+  </Target>
+</Project>

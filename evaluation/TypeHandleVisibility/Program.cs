@@ -18,6 +18,13 @@ static class Program
     }
     struct Key { }
 
+    interface IUnused { }
+    interface IUsed { }
+    interface IContract<T> { }
+    class Parent : IUnused, IUsed, IContract<string> { }
+    class Child : Parent { }
+    static void Accept(Child child) { }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     static Type Argument() => typeof(Key);
 
@@ -52,6 +59,17 @@ static class Program
         if (usage)
             Check((int)closed.GetField("Value")!.GetValue(null)! == 31, "static field value");
         Check(HasHandle(Argument()), "type token handle");
+
+        var parameter = typeof(Program).GetMethod(nameof(Accept),
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .GetParameters()[0].ParameterType;
+        Check(parameter.BaseType!.BaseType == typeof(object), "signature ancestry");
+        var interfaces = parameter.GetInterfaces();
+        Check(interfaces.Length == 2, "unused interface removed");
+        Check(Array.IndexOf(interfaces, typeof(IUsed)) >= 0, "used interface retained");
+        var contract = interfaces[0] == typeof(IUsed) ? interfaces[1] : interfaces[0];
+        Check(contract.HasSameMetadataDefinitionAs(typeof(IContract<object>)),
+            "interface retained across instantiations");
         return 100;
     }
 }

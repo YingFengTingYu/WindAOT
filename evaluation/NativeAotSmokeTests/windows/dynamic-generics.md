@@ -57,3 +57,42 @@ Default and both explicit GC modes returned the same named results at each
 stage, with no previous pass lost. The remaining failures were
 `TemplateDependencyFromGenArgsTest`, `TestInstanceFieldsOnDerivedType`,
 `TestInstanceFields` and `ThreadLocalStatics_Test`.
+
+## Enclosing TypeDefs and forwarded TypeInfo values
+
+[RuntimeConstructedGenericTypeInfo](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/TypeInfos/RuntimeConstructedGenericTypeInfo.cs#L197-L203)
+uses the definition's declaring type. In WindAOT an enclosing generic definition
+can lack any closed instance. Its identity, ancestry and formal parameter records
+are now emitted even in that case. An enclosing identity alone does not select
+any method bodies. [RuntimeType.NativeAot](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/RuntimeType.NativeAot.cs#L434-L466)
+distinguishes the actual arguments of a constructed type from the formal
+parameters returned by GetGenericArguments on a definition.
+
+[NestedTypeOwners](../../NestedTypeOwners/Program.cs) returned 100 with 17
+checks on CoreCLR, SDK NativeAOT and WindAOT in both GC modes. All reported
+two formal parameters and zero actual arguments on the open enclosing type.
+
+The original project gained `TemplateDependencyFromGenArgsTest` at 74/77.
+Both instance-field tests passed after following the constructed TypeInfo to
+the next direct helper. The replay follows the inputs actually present in the
+live reflection expressions, stops on recursive call chains and retains the
+unknown alternatives. The integrated image after the argument distinction
+had SHA-256 `9ff2da0a2fc9297d6331983676f71878bd8152013d25eadac3abf5a1b34b4969`.
+It reached 76/77 in the default and both explicit GC modes, with the sole
+failure in `ThreadLocalStatics_Test` at an invocation through a MethodInfo array.
+
+## Member arrays
+
+[MemberArrayCalls](../../MemberArrayCalls/Program.cs) passes MethodBase and
+MethodInfo vectors to helper methods. It covers loop reads, a constant index
+and two distinct generic static field owners. Before the change the original
+lookup succeeded, then invoking the first setter failed. CoreCLR and SDK
+NativeAOT returned 100. WindAOT now also returned 100 by default and in both
+GC modes. The new closed mappings on each supplied type were Set, Add and
+Show. The constant-index read did not select the unrelated Unused method.
+
+The compiler records the stores preceding a single transfer of a local member
+array and keeps the escape diagnostic. Aliased or repeated allocations are
+excluded from this transfer. The original project then completed the
+single-threaded part of `ThreadLocalStatics_Test`, with the remaining failure
+in a task reading captured Type arguments. This stage still returned 1.

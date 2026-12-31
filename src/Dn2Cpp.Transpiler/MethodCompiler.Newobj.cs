@@ -593,15 +593,16 @@ internal sealed partial class MethodCompiler
             else if (pts[i].Kind == TypeKind.Class
                 && pts[i].Class?.FullName == "System.Text.StringBuilder")
             {
-                // StringBuilder -> a caller-allocated native buffer holding the current
-                // content. Spill the builder and the buffer pointer to temps:
-                // the buffer is the native arg, and both feed the post-call write-back.
+                // NativeAOT defaults StringBuilder to [In, Out] only when
+                // neither direction is explicit.
+                var (input, output) = PInvokeParamInOut(callee, i);
                 string sbTmp = NewTemp("Dn2CppStringBuilder*");
                 Emit($"{sbTmp} = {Cast(e, "Dn2CppStringBuilder*")};");
                 string buf = NewTemp("void*");
-                Emit($"{buf} = dn2cpp_pinvoke_sb_to_buffer({sbTmp}, {(charUnicode ? 1 : 0)});");
+                Emit($"{buf} = dn2cpp_pinvoke_sb_to_buffer({sbTmp}, {(charUnicode ? 1 : 0)}, {(input || !output ? "true" : "false")});");
                 args[i] = buf;
-                WriteBack($"dn2cpp_pinvoke_sb_from_buffer({sbTmp}, {buf}, {(charUnicode ? 1 : 0)});");
+                if (output || !input)
+                    WriteBack($"dn2cpp_pinvoke_sb_from_buffer({sbTmp}, {buf}, {(charUnicode ? 1 : 0)});");
             }
             else if (pts[i].Kind == TypeKind.ByRef && pts[i].Element!.IsString)
             {
@@ -669,10 +670,10 @@ internal sealed partial class MethodCompiler
                 args[^1] = "&" + swappedResult;
             }
         }
-        string call;
+        string function;
         if (direct)
         {
-            call = $"{pinv.CppAlias(callee.Signature)}({string.Join(", ", args)})";
+            function = pinv.CppAlias(callee.Signature);
         }
         else
         {
@@ -706,21 +707,16 @@ internal sealed partial class MethodCompiler
                     "DN2CPP_WIN32_STDCALL ",
                 _ => ""
             };
-            call = $"((({nativeRet} ({convention}*)({nativeParams})){fp})({string.Join(", ", args)}))";
+            function = $"(({nativeRet} ({convention}*)({nativeParams})){fp})";
         }
 
         for (int i = 0; i < pts.Length; ++i)
             if (pts[i].IsFunctionPointer)
                 Emit($"dn2cpp_native_task_submit((void*)({args[i]}));");
 
-        // SetLastError=true: capture the platform error (errno on POSIX, GetLastError() on
-        // Windows — dn2cpp_pinvoke_capture_last_error picks the right one internally, see
-        // runtime/core/dn2cpp_runtime.cpp) immediately after the native call, before any
-        // post-processing (string decode / bool normalize) or later managed code can perturb
-        // it, into the per-thread slot Marshal.GetLastWin32Error reads. The capture
-        // call's first statement reads the value, so nothing it does can perturb it.
         bool setLastError = (pinv.ImportAttributes
             & System.Reflection.MethodImportAttributes.SetLastError) != 0;
+        string call = CppEmitter.NativeImportCall(function, args, setLastError);
 
         // Saving the last error must precede any conversion or free.
         void EmitPostCallWritebacks()
@@ -732,7 +728,7 @@ internal sealed partial class MethodCompiler
 
         if (handles is not null || CppTypes.IsOwnedHandle(ret) || swappedResult is not null)
         {
-            call = EmitProtectedNativeCall(ret, call, handles, setLastError, charUnicode, retMa, swappedResult);
+            call = EmitProtectedNativeCall(ret, call, handles, charUnicode, retMa, swappedResult);
             EmitPostCallWritebacks();
             if (ret.IsVoid)
                 return;
@@ -742,17 +738,12 @@ internal sealed partial class MethodCompiler
             if (ret.IsVoid)
             {
                 Emit(call + ";");
-                if (setLastError)
-                    Emit("dn2cpp_pinvoke_capture_last_error();");
                 EmitPostCallWritebacks();
                 return;
             }
-            // Spill the raw native result so the last-error capture is the very next
-            // statement, then run the write-backs, then post-process the captured temp below.
+            // The call must finish before write-backs and return conversion.
             string raw = NewTemp(CppTypes.PInvokeNativeType(ret, isReturn: true, charUnicode, retMa)!);
             Emit($"{raw} = {call};");
-            if (setLastError)
-                Emit("dn2cpp_pinvoke_capture_last_error();");
             EmitPostCallWritebacks();
             call = raw;
         }
