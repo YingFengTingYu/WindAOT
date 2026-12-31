@@ -79,7 +79,11 @@ EXPECTED_EXIT = 100
 
 def sha(path):
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        # Apple's command-line tools may supply Python 3.9.
+        digest = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+        return digest.hexdigest()
 
 def run(args, log, env, cwd, timeout):
     started = time.monotonic()
