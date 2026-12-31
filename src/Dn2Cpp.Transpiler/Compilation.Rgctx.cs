@@ -2183,11 +2183,13 @@ internal sealed partial class Compilation
     /// shape receives the context as the hidden trailing parameter (no
     /// receiver-derivable source): generic-method instantiations whose context
     /// may depend on method arguments (the receiver type determines class
-    /// arguments only), statics, value-type receivers, and reference receivers
-    /// of classes with no open-definition anchor (nested generics).</summary>
+    /// arguments only), statics, value-type receivers, default interface
+    /// bodies and classes with no open-definition anchor (nested generics).
+    /// A class's base chain never identifies which of several instantiations
+    /// of an interface owns the selected default body.</summary>
     internal bool WouldNeedRgctxParam(MethodInfo m) =>
         KeysMethodRgctxSlots(m) || m.IsStatic || m.DeclaringClass.IsValueType
-        || RgctxAnchorSym(m.DeclaringClass) is null;
+        || m.DeclaringClass.IsInterface || RgctxAnchorSym(m.DeclaringClass) is null;
 
     /// <summary>Whether <paramref name="m"/>'s rgctx slots live in its own
     /// method registry rather than its declaring class's. Every slot keying

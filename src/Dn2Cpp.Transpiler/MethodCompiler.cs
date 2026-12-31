@@ -799,6 +799,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             if (_c.InvalidTypeLoad(_method) is { } invalid)
             {
                 // A failed import precedes execution of this method's own EH regions.
+                if (invalid.ExplicitGenericLayout)
+                    return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n    dn2cpp_throw_type_load();\n}}\n";
                 return _c.Phase == EmitPhase.Planning ? "" : $"{Signature(_method)}\n{{\n"
                     + $"    dn2cpp_throw_invalid_initializer({CppEmitter.InvalidInitializerArguments(invalid)});\n}}\n";
             }

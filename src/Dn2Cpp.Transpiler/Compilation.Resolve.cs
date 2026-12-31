@@ -1102,14 +1102,8 @@ internal sealed partial class Compilation
             : null;
     }
 
-    // MetadataVirtualMethodAlgorithm searches each class level in turn. A
-    // derived MethodImpl for a variant interface beats even an exact base
-    // MethodImpl. A same-named static overload alone never implements a slot.
-    private MethodInfo? ResolveVariantStaticImpl(ClassInfo receiver, MethodInfo slot, int mask, out bool ambiguous)
+    private static List<ClassInfo> RuntimeInterfaceOrder(ClassInfo receiver)
     {
-        ambiguous = false;
-        var want = slot.DeclaringClass;
-        var args = slot.Context.MethodArgs;
         var ordered = new List<ClassInfo>();
         var visited = new HashSet<ClassInfo>();
         // RuntimeInterfaces uses base-first, post-order interface traversal.
@@ -1122,7 +1116,18 @@ internal sealed partial class Compilation
             if (type.IsInterface) ordered.Add(type);
         }
         Visit(receiver);
+        return ordered;
+    }
 
+    // MetadataVirtualMethodAlgorithm searches each class level in turn. A
+    // derived MethodImpl for a variant interface beats even an exact base
+    // MethodImpl. A same-named static overload alone never implements a slot.
+    private MethodInfo? ResolveVariantStaticImpl(ClassInfo receiver, MethodInfo slot, int mask, out bool ambiguous)
+    {
+        ambiguous = false;
+        var want = slot.DeclaringClass;
+        var args = slot.Context.MethodArgs;
+        var ordered = RuntimeInterfaceOrder(receiver);
         var variants = new List<MethodInfo>();
         foreach (var have in ordered)
         {

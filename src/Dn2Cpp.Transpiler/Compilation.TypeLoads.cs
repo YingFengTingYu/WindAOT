@@ -6,7 +6,46 @@ internal sealed partial class Compilation
 {
     private TypeNameSnapshot? _originalTypeNames;
     private bool _hasInvalidInitializers;
-    internal readonly record struct TypeLoadError(Module Module, TypeDefinitionHandle Handle, bool IsEnum);
+    internal readonly record struct TypeLoadError(Module Module, TypeDefinitionHandle Handle, bool IsEnum,
+        bool ExplicitGenericLayout = false);
+
+    // ECMA-335 I.9.5. An invalid generic layout can also be inherited by a
+    // non-generic receiver. Consult declarations without expanding the
+    // offending hierarchy or allocating a runtime type for the bad operand.
+    private HashSet<(Module, TypeDefinitionHandle)>? _explicitGenericLayouts;
+    private readonly Dictionary<(Module, TypeDefinitionHandle), TypeLoadError?> _layoutErrors = new();
+
+    private bool RejectInvalidLayoutImport(MethodInfo caller, EntityHandle operand, int offset)
+    {
+        var module = caller.Module;
+        var owner = operand.Kind switch
+        {
+            HandleKind.TypeSpecification or HandleKind.TypeDefinition or HandleKind.TypeReference =>
+                TypeDefinitionOf(module, operand),
+            HandleKind.FieldDefinition =>
+                (module, module.Reader.GetFieldDefinition((FieldDefinitionHandle)operand).GetDeclaringType()),
+            _ => DeclaringDefinitionOf(module, operand),
+        };
+        if (owner is not { } type || InvalidLayout(type.Module, type.Handle) is not { } error)
+            return false;
+        if ((_methodTypeLoadErrors ??= new()).TryAdd(caller, error))
+            Console.Error.WriteLine($"dn2cpp: warning: {caller.DeclaringClass.FullName}.{caller.Name} will throw " +
+                $"TypeLoadException on entry (IL_{offset:x4}, generic type with explicit layout)");
+        return true;
+
+        TypeLoadError? InvalidLayout(Module source, TypeDefinitionHandle handle)
+        {
+            var key = (source, handle);
+            if (_layoutErrors.TryGetValue(key, out var known))
+                return known;
+            if (_explicitGenericLayouts!.Contains(key))
+                return _layoutErrors[key] = new TypeLoadError(source, handle, false, ExplicitGenericLayout: true);
+            _layoutErrors[key] = null;
+            var parent = source.Reader.GetTypeDefinition(handle).BaseType;
+            return _layoutErrors[key] = !parent.IsNil && TypeDefinitionOf(source, parent) is { } ancestor
+                ? InvalidLayout(ancestor.Module, ancestor.Handle) : null;
+        }
+    }
 
     private Dictionary<MethodInfo, TypeLoadError>? _methodTypeLoadErrors;
     private Dictionary<(Module, TypeDefinitionHandle), TypeLoadError?>? _declarationLoadErrors;
