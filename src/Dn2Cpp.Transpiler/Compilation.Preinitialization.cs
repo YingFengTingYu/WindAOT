@@ -8,12 +8,19 @@ namespace Dn2Cpp;
 // to a target CPU capability. The latter is never read on the compiler host.
 internal readonly record struct InitialFieldValue(ConstValue Scalar, double? Floating = null, IsaFamily? Capability = null);
 
+internal sealed class InitialStruct(ClassInfo type)
+{
+    internal readonly ClassInfo Type = type;
+    internal Dictionary<FieldInfo, ulong> Fields = new();
+}
+
 internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length)
 {
     internal readonly TypeDesc Element = element;
     internal readonly MethodInfo Method = method;
     internal readonly int Token = token;
     internal readonly ulong[] Bits = new ulong[length];
+    internal Dictionary<int, InitialStruct>? Structs;
     internal string? TypeInfo;
 }
 
@@ -127,6 +134,52 @@ internal sealed partial class Compilation
             return field;
         }
 
+        // Limit speculative value types to non-generic local definitions with
+        // ordinary sequential integer fields. No GC pointers, unions or nested
+        // structs. The target compiler, not this evaluator, lays out the fields.
+        private TypeDesc ValueElement(Module module, EntityHandle token)
+        {
+            if (token.Kind != HandleKind.TypeDefinition)
+                throw new NotSupportedException("expected a local value type definition");
+            var type = compilation.GetTypeDescForDefinition(module, (TypeDefinitionHandle)token);
+            if (type.Class is not { GenericArity: 0, IsByRefLike: false, IntrinsicCppName: null,
+                IsIntrinsicType: false } cls || !cls.IsValueType && !cls.IsEnum)
+                throw new NotSupportedException("unsupported value type");
+            compilation.EnsureCompleted(cls);
+            Spend(cls.Fields.Count + 1);
+            if (cls.IsEnum)
+            {
+                if (cls.EnumUnderlying is < PrimitiveTypeCode.SByte or > PrimitiveTypeCode.UInt64)
+                    throw new NotSupportedException("unsupported enum underlying type");
+                return type;
+            }
+            if (cls.IsExplicitLayout || cls.IsAutoLayout || cls.InlineArrayLength > 0
+                || cls.Methods.Any(m => m.Name == ".cctor")
+                || cls.Fields.Any(f => !f.IsStatic && (f.Type.Kind != TypeKind.Primitive
+                    || f.Type.Primitive is < PrimitiveTypeCode.Boolean or > PrimitiveTypeCode.UInt64
+                    || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
+                throw new NotSupportedException("unsupported value type layout");
+            return type;
+        }
+
+        private static InitialStruct AddressedLocal(Module module, ConstValue address, Instruction op)
+        {
+            if (address.Kind != StackKind.Ptr || address.Struct is not { } local || local.Type.Module != module
+                || local.Type.IsEnum || op.OpCode == ILOpCode.Initobj && SRME.EntityHandle(op.Token) != local.Type.Handle)
+                throw new NotSupportedException("expected an address of the declared local type");
+            return local;
+        }
+
+        private static void StoreInstanceField(Module module, Instruction op, ConstValue address, ConstValue value)
+        {
+            var local = AddressedLocal(module, address, op);
+            var handle = SRME.EntityHandle(op.Token);
+            if (handle.Kind != HandleKind.FieldDefinition || local.Type.Fields.FirstOrDefault(
+                f => f.Handle == (FieldDefinitionHandle)handle) is not { IsStatic: false } field)
+                throw new NotSupportedException("expected an ordinary instance field");
+            local.Fields[field] = Store(field.Type.Primitive, value).Unsigned;
+        }
+
         private ConstValue NewArray(MethodInfo method, Instruction op, ConstValue count)
         {
             // Match TypePreinit's per-array limit and charge allocations to the
@@ -151,18 +204,83 @@ internal sealed partial class Compilation
                 if (type is { Kind: TypeKind.Pointer, IsFunctionPointer: false, Element.Kind: TypeKind.Primitive })
                     element = type;
             }
-            if (element is null || ScalarType(element) is not (>= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64
+            else if (handle.Kind == HandleKind.TypeDefinition)
+                element = ValueElement(module, handle);
+            if (element is null || element.Kind != TypeKind.Class
+                && ScalarType(element) is not (>= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64
                 or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr))
                 throw new NotSupportedException("unsupported constant array element type");
             return ConstValue.Vector(new InitialArray(element, method, op.Token, (int)count.Bits));
         }
 
-        private void StoreElement(ILOpCode op, ConstValue instance, ConstValue index, ConstValue value)
+        private static PrimitiveTypeCode IntegerElement(InitialArray array) => array.Element switch
+        {
+            { Kind: TypeKind.Primitive } type => type.Primitive,
+            { Class.IsEnum: true } type => type.Class.EnumUnderlying,
+            _ => throw new NotSupportedException("expected an integer vector"),
+        };
+
+        private void InitializeArray(MethodInfo method, Instruction token, Instruction call, ConstValue instance)
+        {
+            var module = method.Module;
+            var field = SRME.EntityHandle(token.Token);
+            if (instance.Array is not { } array || field.Kind != HandleKind.FieldDefinition
+                || MethodCompiler.PrimitiveByteWidth(IntegerElement(array)) is not { } width
+                || compilation.ResolveMethodHandle(module, SRME.EntityHandle(call.Token), method.Context) is not
+                    { Name: "InitializeArray", IsStatic: true, Module.AssemblyName: "System.Private.CoreLib",
+                        DeclaringClass.FullName: "System.Runtime.CompilerServices.RuntimeHelpers",
+                        Signature.ParameterTypes.Length: 2, Signature.ReturnType.Primitive: PrimitiveTypeCode.Void })
+                throw new NotSupportedException("unsupported field token use");
+            var definition = module.Reader.GetFieldDefinition((FieldDefinitionHandle)field);
+            if ((definition.Attributes & FieldAttributes.Static) == 0 || definition.GetRelativeVirtualAddress() == 0)
+                throw new NotSupportedException("expected a static RVA field");
+            Spend(array.Bits.Length);
+            var data = MethodCompiler.FieldRvaBlob(compilation, method, (FieldDefinitionHandle)field, width * array.Bits.Length);
+            // Metadata stores the initializer bytes in little-endian order.
+            for (int i = 0; i < array.Bits.Length; i++)
+            {
+                ulong bits = 0;
+                for (int j = 0; j < width; j++)
+                    bits |= (ulong)data[i * width + j] << (8 * j);
+                array.Bits[i] = bits;
+            }
+        }
+
+        private static InitialArray CheckIndex(ConstValue instance, ConstValue index)
         {
             if (instance.Array is not { } array || index.Kind != StackKind.I4
                 || (uint)index.Bits >= (uint)array.Bits.Length)
-                throw new NotSupportedException("invalid constant array store");
-            var type = ScalarType(array.Element);
+                throw new NotSupportedException("invalid constant array access");
+            return array;
+        }
+
+        private static ConstValue LoadElement(ILOpCode op, ConstValue instance, ConstValue index)
+        {
+            var array = CheckIndex(instance, index);
+            var bits = unchecked((long)array.Bits[(int)index.Bits]);
+            return (MethodCompiler.PrimitiveByteWidth(IntegerElement(array)), op) switch
+            {
+                (1, ILOpCode.Ldelem_i1) => ConstValue.I4(unchecked((sbyte)bits)),
+                (1, ILOpCode.Ldelem_u1) => ConstValue.I4(unchecked((byte)bits)),
+                (2, ILOpCode.Ldelem_i2) => ConstValue.I4(unchecked((short)bits)),
+                (2, ILOpCode.Ldelem_u2) => ConstValue.I4(unchecked((ushort)bits)),
+                (4, ILOpCode.Ldelem_i4 or ILOpCode.Ldelem_u4) => ConstValue.I4(bits),
+                (8, ILOpCode.Ldelem_i8) => ConstValue.I8(bits),
+                _ => throw new NotSupportedException("unsupported constant array load"),
+            };
+        }
+
+        private static void StoreElement(Module module, Instruction op, ConstValue instance, ConstValue index, ConstValue value)
+        {
+            var array = CheckIndex(instance, index);
+            if (op.OpCode == ILOpCode.Stelem && value is { Kind: StackKind.Struct, Struct: { } item }
+                && item.Type == array.Element.Class && !item.Type.IsEnum && item.Type.Module == module
+                && SRME.EntityHandle(op.Token) == item.Type.Handle)
+            {
+                (array.Structs ??= new())[(int)index.Bits] = item;
+                return;
+            }
+            var type = array.Element.Kind == TypeKind.Pointer ? PrimitiveTypeCode.UIntPtr : IntegerElement(array);
             var expected = type switch
             {
                 PrimitiveTypeCode.Boolean or PrimitiveTypeCode.Byte or PrimitiveTypeCode.SByte => ILOpCode.Stelem_i1,
@@ -171,7 +289,7 @@ internal sealed partial class Compilation
                 PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ILOpCode.Stelem_i8,
                 _ => ILOpCode.Stelem_i,
             };
-            if (op != expected)
+            if (op.OpCode != expected)
                 throw new NotSupportedException("array store width disagrees with its element type");
             array.Bits[(int)index.Bits] = Store(type, value).Unsigned;
         }

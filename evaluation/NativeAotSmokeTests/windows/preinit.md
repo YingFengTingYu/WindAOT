@@ -68,3 +68,22 @@ or all CPU features masked. The expanded independent probe checks signed pointer
 pointer-array type identity, mutable aliases, distinct arrays, packed sub-word storage and a failing
 initializer that must throw on first access. All four configurations above returned 100 again,
 including both masked WindAOT runs. The original project still fails. No later assertions are counted.
+
+The opt-in probe at `9c137941` was also exported with `--target x86`, the locked win-x86 CoreLib
+and the x86 MSVC tools. The native PE machine field was 0x14c. Both normal and masked runs returned
+100, including the negative integer to native pointer conversion. The x86 check covers this stage only.
+
+## RVA data and arrays of value types
+
+The evaluator now recognizes the CoreLib `RuntimeHelpers.InitializeArray` call with a static RVA
+field and an exact payload size. Loads use the IL operation's sign extension and reject bad indices.
+Enum storage follows the underlying width. For non-generic structs the evaluator admits only
+sequential layouts with ordinary integer fields. A load snapshots the local, so later writes or
+`initobj` cannot change previously stored elements. Struct data is copied using the target's layout.
+Explicit, automatic, inline and GC-containing layouts remain on the lazy path.
+
+The probe now includes a packed Int16 blob, a signed short enum, two records that reuse the same local,
+array type identity and repeated `RuntimeHelpers.RunClassConstructor` calls. It returned 100 on
+CoreCLR, SDK NativeAOT and both x64 WindAOT modes, including the masked runs. The original DLL
+completed `TestArray`, the out-of-range case and the multidimensional array check before failing
+at `TestSimpleObject` line 352 (0xC0000409) under both CPU configurations.
