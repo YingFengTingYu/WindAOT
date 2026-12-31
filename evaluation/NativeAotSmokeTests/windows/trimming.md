@@ -88,3 +88,32 @@ python -B $runner @common --out artifacts/trimming-no-preinit --no-preinitstatic
   it lacks trimming and native exports. The wrapper exits zero only
   for the recorded CoreCLR baseline plus all six successes and exit
   100 in the SDK control and all three WindAOT runs.
+
+## Clean build at e1efb28e
+
+The default command ran with one build job, SDK 11.0.101 and NativeAOT
+11.0.1. All five processes completed the six original calls. The GC logs
+confirmed stop-the-world and incremental collection. All 32 source
+hashes matched after execution.
+
+| Runtime | Passed | Exit | Failed groups |
+| --- | --- | --- | --- |
+| CoreCLR | 1/6 | 1 | All except DependencyInjectionPattern |
+| SDK NativeAOT | 6/6 | 100 | None |
+| WindAOT default | 5/6 | 1 | DeadCodeElimination |
+| WindAOT GC 0 | 5/6 | 1 | DeadCodeElimination |
+| WindAOT GC 1 | 5/6 | 1 | DeadCodeElimination |
+
+The wrapper returned 1. Each WindAOT trace reached
+[TestTypeEquals.Run line 554](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/SmokeTests/TrimmingBehaviors/DeadCodeElimination.cs#L553-L554).
+The Release check found the nested type `Never` and ThrowIfPresent
+threw at line 1495. Later checks within DeadCodeElimination did not
+execute. The four subsequent groups ran successfully. FeatureSwitches
+listed only `KeptResource`. The WindAOT export still reported 34
+unrecognized reflection sites, including 30 in application code.
+
+| Image from this run | SHA-256 |
+| --- | --- |
+| Managed TrimmingBehaviors.dll | `5ff14d4d88eda8097c81c29c86a5018aa22642ea6399e2e0890cd0b8551ab8b4` |
+| SDK NativeAOT executable | `db9017f7632537d4a406c5ae64c23866c1c8d9420d5daf018b78b8d263527da0` |
+| WindAOT executable | `bbc6635f5e0004abfacf270d5e684db50b732a559cd986a931b6b50fe46197eb` |
