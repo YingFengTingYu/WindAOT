@@ -31,3 +31,29 @@ The original DynamicGenerics image
 `ac552557e3f7c1a593f585c8b91ec9b19239d3ca359d652c4698e49404dbd66c`
 reached 61/77, exit 16. Only `ArrayTests.ArrayTests.TestArrays` changed.
 The same named result repeated with incremental GC disabled and enabled.
+
+## Generic construction through local helpers
+
+[NativeAOT's HandleCallAction](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs#L62-L190)
+checks the supplied instantiation and its constraints, and records dependencies
+whose exact types still depend on the calling context. WindAOT's existing
+closure and member selection now also see the Type inputs of a direct call.
+Each call supplies a separate tuple. A known positive alternative in a mutable
+dictionary does not erase the diagnostic for other possible values.
+
+[GenericReflectionCalls](../../GenericReflectionCalls/Program.cs) covers two
+different closed owners and methods, a rejected constraint and both public
+and nonpublic lookups returned by local helpers. Its SDK directive names the
+reference-sharing shape over Object. The SDK reported trim and dynamic-code
+warnings. CoreCLR, SDK NativeAOT and WindAOT returned 100 on all seven checks.
+Before replaying the original arguments during late member selection, the
+WindAOT run stopped at the second closed owner's constructor.
+
+The original project progressed from 61 to 66 with direct calls and to 67 with
+the returned lookup. Reapplying selections in the same calling context reached
+73/77, exit 4, on the integrated `ebc003ba` base. The last image SHA-256 was
+`650dd43ce0bdfa1d37b88014d0d17d443f7d47ec16b4dd5a16148a45bd380813`.
+Default and both explicit GC modes returned the same named results at each
+stage, with no previous pass lost. The remaining failures were
+`TemplateDependencyFromGenArgsTest`, `TestInstanceFieldsOnDerivedType`,
+`TestInstanceFields` and `ThreadLocalStatics_Test`.

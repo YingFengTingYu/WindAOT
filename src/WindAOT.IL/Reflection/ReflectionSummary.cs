@@ -348,7 +348,7 @@ internal sealed class ReflectionSummary
             return RValue.None;
         var t = Terms[term];
         if (t.Kind == TermKind.Set)
-            return new RValue(t.Children, (int)t.Number);
+            return new RValue(t.Children, (int)t.Number, t.OwnerParameters);
         return new RValue(new[] { term }, -1);
     }
 
@@ -1074,6 +1074,7 @@ internal sealed partial class ReflectionSummarizer
         public int ReturnedTypeArgument = -1;
         public int ReturnedTypeField;
         public IReadOnlyList<int>? PossibleTypeTokens;
+        public MethodLookup? ReturnedMethod;
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
@@ -1105,6 +1106,40 @@ internal sealed partial class ReflectionSummarizer
             | MethodImplAttributes.InternalCall | MethodImplAttributes.ForwardRef;
         return (method.Attributes & shape) == (isStatic ? MethodAttributes.Static : 0)
             && (method.ImplAttributes & impl) == 0 && method.RelativeVirtualAddress != 0;
+    }
+
+    internal sealed record MethodLookup(int Owner, string Name, int? Flags, int Token);
+
+    // A local helper can return a named method without exposing the lookup
+    // to the caller's IL. Reuse the normal lookup rules at its consumers.
+    // Both tokens are local, and neither may require a different generic context.
+    private MethodLookup? ReturnedMethodLookup(MethodDefinition method)
+    {
+        if (_contracts is null || !HasLocalBody(method, isStatic: true)
+            || method.GetGenericParameters().Count != 0
+            || Reader.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count != 0)
+            return null;
+        var body = _pe.GetMethodBody(method.RelativeVirtualAddress);
+        if (!body.ExceptionRegions.IsEmpty || body.GetILReader().Length > 32
+            || ILDecoder.TryDecode(body.GetILContent()) is not { } code)
+            return null;
+        code.RemoveAll(static insn => insn.OpCode == ILOpCode.Nop);
+        if (code.Count is not (5 or 6) || code[0].OpCode != ILOpCode.Ldtoken
+            || SRME.EntityHandle(code[0].Token).Kind is not (HandleKind.TypeDefinition or HandleKind.TypeReference or HandleKind.TypeSpecification)
+            || code[1].OpCode != ILOpCode.Call || code[2].OpCode != ILOpCode.Ldstr
+            || code[^2].OpCode is not (ILOpCode.Call or ILOpCode.Callvirt) || code[^1].OpCode != ILOpCode.Ret
+            || SRME.EntityHandle(code[1].Token).Kind != HandleKind.MemberReference
+            || SRME.EntityHandle(code[^2].Token).Kind != HandleKind.MemberReference
+            || !IsCoreCall(code[1].Token, "Type") || Call(code[1].Token)?.Api?.Op != ReflectionOp.GetTypeFromHandle
+            || !IsCoreCall(code[^2].Token, "Type")
+            || Call(code[^2].Token) is not { Api: { Recognized: true, Op: ReflectionOp.GetMethod } } lookup)
+            return null;
+        int? flags = code.Count == 6 ? ILDecoder.Int32Constant(code[3]) : null;
+        if (code.Count == 5 ? lookup.Parameters is not ["System.String"]
+            : flags is null || lookup.Parameters is not ["System.String", "System.Reflection.BindingFlags"])
+            return null;
+        return new(code[0].Token, Reader.GetUserString(SRME.UserStringHandle(code[2].Token & 0x00FFFFFF)),
+            flags, code[^2].Token);
     }
 
     // Carry identity only for a local static body equivalent to ldarg; ret.
@@ -1195,6 +1230,8 @@ internal sealed partial class ReflectionSummarizer
             info.ReturnedTypeField = ReturnedTypeField(method, signature);
             if (!signature.Header.IsInstance && signature.ReturnType == "System.Type" && signature.ParameterTypes.IsEmpty)
                 info.PossibleTypeTokens = ReturnedDictionaryTypes(method);
+            if (!signature.Header.IsInstance && signature.ReturnType == "System.Reflection.MethodInfo" && signature.ParameterTypes.IsEmpty)
+                info.ReturnedMethod = ReturnedMethodLookup(method);
         }
         else if (handle.Kind == HandleKind.MemberReference)
         {
@@ -3293,6 +3330,14 @@ internal sealed class SummaryInterpreter
             foreach (int type in possible)
                 answer = Join(answer, Known(Term(TermKind.TypeToken, type)));
             return answer;
+        }
+        if (call.ReturnedMethod is { } lookup)
+        {
+            var owner = Known(Term(TermKind.TypeToken, lookup.Owner));
+            var name = Known(Term(TermKind.Str, 0, lookup.Name));
+            var getter = _s.Call(lookup.Token)!;
+            return Apply(getter.Api!.Value, getter, lookup.Token, _code[i].Offset, owner,
+                lookup.Flags is int flags ? [name, IntValue(flags)] : [name]);
         }
         // Keep the producer of a receiver returned by an instance call
         // with one Type input. Index zero denotes an unknown call site.
