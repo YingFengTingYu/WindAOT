@@ -62,6 +62,8 @@ internal static class ILDietProtocol
         }
         if (request.Attr("rootNamedMethods") == "true")
             hash.AddText("rootNamedMethods");
+        if (request.Attr("useEntryPointTypeMaps") == "true")
+            hash.AddText("useEntryPointTypeMaps");
         if (request.Attr("typeMapEntryAssembly") is { } mapEntry)
         {
             hash.AddText("typeMapEntryAssembly");

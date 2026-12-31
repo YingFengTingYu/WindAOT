@@ -44,6 +44,10 @@ public sealed record TranspileOptions
     /// Other reference assemblies supply maps only through explicit target edges.</summary>
     public string? TypeMapEntryAssembly { get; init; }
 
+    internal bool UseEntryPointTypeMaps => TypeMapEntryAssembly is null && !HotupdateBase
+        && TargetOS?.ToLowerInvariant() is "win" or "windows"
+        && WindowsAppModel is null && Backend is null or ConsoleBackend;
+
     /// <summary>Additional assemblies with native exports. In an explicit export
     /// contract, only named UnmanagedCallersOnly methods in these assemblies and
     /// the primary input are roots. Unnamed callbacks are discovered by ldftn.</summary>

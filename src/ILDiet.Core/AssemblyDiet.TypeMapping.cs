@@ -30,7 +30,7 @@ internal sealed partial class AssemblyDiet
         var app = _assemblies[0].Assembly;
         // NativeAOT defaults to the executable assembly. Skip the graph and
         // catalog entirely for ordinary applications without assembly maps.
-        bool implicitEntry = _request.TypeMapEntryAssembly is null && _request.TargetOS == "windows"
+        bool implicitEntry = _request.TypeMapEntryAssembly is null && _request.UseEntryPointTypeMaps
             && app.MainModule.EntryPoint is not null && app.HasCustomAttributes
             && app.CustomAttributes.Any(TypeMappingCatalog.IsMapAttribute);
         if (!HasExplicitExportPolicy && !implicitEntry) return;
@@ -74,7 +74,7 @@ internal sealed partial class AssemblyDiet
 
     private void FinishTypeMappings()
     {
-        if (_maps is not { } state || state.Original.Count == 0) return;
+        if (_maps is not { } state || _request.TypeMapEntryAssembly is null && state.Original.Count == 0) return;
         if (_fallback != "none")
             throw new NotSupportedException("Cannot publish filtered type maps under ILDiet fallback: " + _fallback);
         foreach (var (assembly, original) in state.Original)
@@ -249,8 +249,11 @@ internal sealed partial class AssemblyDiet
                     if (arg.Value is TypeReference type) MarkSignatureType(type);
                 if (value is null) continue;
                 NoteTypeMapUse(value);
+                // Application rows require a metadata identity. Only the
+                // explicit SDK loader uses these targets for activation.
+                if (_request.TypeMapEntryAssembly is null) continue;
                 MarkType(value);
-                if (_request.TypeMapEntryAssembly is not null && Resolve(value) is { IsAbstract: false } owner)
+                if (Resolve(value) is { IsAbstract: false } owner)
                     foreach (var constructor in owner.Methods)
                         if (IsRuntimeInstanceCtor(constructor) && !constructor.HasParameters)
                             MarkMethod(constructor);
