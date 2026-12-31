@@ -55,11 +55,12 @@ def check(tool, pack, root):
     run(*sim, "--apple-native", fat, "--check")
     run(*ios, "--abi", "iossimulator-x64", "--apple-native", fat, "--check")
 
-    assets = root / "Resources"
-    assets.mkdir()
-    (assets / "text").write_text("flat iOS bundle")
-    run(*sim, "--content", assets, "-o", root / "reserved", expect_error="Reserved bundle resource")
-    require(not (root / "reserved").exists(), "A rejected project was committed to the destination")
+    for name in ("Resources", "Frameworks"):
+        assets = root / name
+        assets.mkdir()
+        (assets / "text").write_text("flat iOS bundle")
+        run(*sim, "--content", assets, "-o", root / "reserved", expect_error="Reserved bundle resource")
+        require(not (root / "reserved").exists(), "A rejected project was committed to the destination")
 
     # Configure Xcode with placeholder values only. Building a device profile
     # or invoking -allowProvisioningUpdates would have external side effects.

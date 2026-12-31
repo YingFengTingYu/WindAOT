@@ -14,7 +14,7 @@ internal sealed partial class AppleExport
         var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (profile.System == TargetSystem.IOS)
             reserved.UnionWith([app, "Info.plist", "PkgInfo", "embedded.mobileprovision", "_CodeSignature",
-                "Contents", "Resources"]);
+                "Contents", "Resources", "Frameworks"]);
         foreach (string path in runfiles)
         {
             if (path.IndexOfAny([';', '$', '"']) >= 0)
