@@ -1,0 +1,97 @@
+# Apple PAL 回归
+
+这个普通 `net11.0` 程序先调用 CoreLib 规范化 API，再检查 RID、libc、线程优先级、GC 栈根、异常栈、反射、UTF-8 路径、文件与句柄的创建时间、德语与瑞典语排序以及中日文日期往返。最后在回环地址上运行一次 `HttpClient` 到 `SslStream` 的 HTTPS 请求。测试先确认系统不信任新生成的自签名身份，再仅在本次请求的 `X509ChainPolicy` 中指定锚点。测试不会更改系统信任库。
+
+## 构建与执行
+
+在仓库根目录使用 Bash，设定 `WINDAOT` 为 CLI 程序路径、`PACK` 为含对应 RID 的锁定包目录。设置 `UDID` 为一台已启动的 ARM64 iOS 模拟器。以下命令不启动模拟器，不安装应用。iOS 使用 `--apple-entry managed` 验证控制台进程，UIKit 安装与启动另见 [Apple 工程测试](../Apple/)。
+
+```bash
+work=$(mktemp -d)
+export DOTNET_PROCESSOR_COUNT=2
+
+build_apple_probe() {
+    local project="$1" name="${1##*/}" rid="$2"
+    shift 2
+    local root="$work/$rid/$name"
+    dotnet build "$project" -c Release -m:2 -o "$root/managed" \
+        -p:ArtifactsPath="$work/dotnet" &&
+    "$WINDAOT" "$root/managed/$name.dll" --runtime-pack "$PACK" \
+        --target arm64 --jobs 2 "$@" -o "$root/source" &&
+    cmake -S "$root/source" -B "$root/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_EXE_LINKER_FLAGS=-Wl,-fatal_warnings &&
+    cmake --build "$root/build" --target app --parallel 2
+}
+
+build_apple_probe evaluation/ApplePal osx-arm64 --platform macos
+build_apple_probe evaluation/ApplePal iossimulator-arm64 --platform ios --abi simulator --apple-entry managed
+mac="$work/osx-arm64/ApplePal/build/bin/ApplePal"
+sim="$work/iossimulator-arm64/ApplePal/build/bin/ApplePal.app/ApplePal"
+"$mac"
+"$mac" --watch
+xcrun simctl spawn "$UDID" "$sim"
+```
+
+成功时最后一行是 `PASS Apple PAL`。模拟器测试依赖 `simctl spawn` 能访问的宿主路径。真机需要对应的 SDK、签名与设备，跨编译不能验证实际运行。
+
+## 进程与终端
+
+`check_process.py` 逐个启动进程检查默认、有效及无效的 `DOTNET_PROCESSOR_COUNT`，并在托管代码首次读取前修改变量以检查启动快照。可选的 `--console` 参数使用 [UnixConsole](../UnixConsole/) 核对重定向输出、SIGINT 取消与移除、窗口尺寸变化以及退出后的终端恢复。脚本会创建独立的伪终端，仅向子进程发送信号。
+
+```bash
+build_apple_probe evaluation/UnixConsole osx-arm64 --platform macos
+python3 -B evaluation/ApplePal/check_process.py "$mac" \
+    --console "$work/osx-arm64/UnixConsole/managed/UnixConsole.dll" \
+    --console "$work/osx-arm64/UnixConsole/build/bin/UnixConsole"
+python3 -B evaluation/ApplePal/check_process.py "$sim" --simulator "$UDID"
+c++ -std=c++11 evaluation/ApplePal/variations.cpp -o "$work/variations"
+"$work/variations"
+c++ -std=c++11 -pthread evaluation/ApplePal/network_callbacks.cpp -o "$work/network-callbacks"
+"$work/network-callbacks"
+```
+
+## 证书和 TLS
+
+`check_transport.py` 复用 [PortableTLS](../PortableTLS/Managed/) 的原始测试程序和临时证书生成器。测试使用匿名管道传递 TLS 数据，运行结束后自动删除测试私钥。需要 Node.js，已用 Node 24.24.0 验证。
+
+```bash
+suite=evaluation/PortableTLS/Managed
+dotnet build "$suite/Fixtures" -c Release -m:2 -o "$work/fixtures" -p:ArtifactsPath="$work/dotnet"
+build_apple_probe "$suite/Probe" osx-arm64 --platform macos
+build_apple_probe "$suite/Probe" iossimulator-arm64 --platform ios --abi simulator --apple-entry managed
+check=(python3 -B evaluation/ApplePal/check_transport.py "$work/fixtures/Fixtures.dll" \
+    "$work/osx-arm64/Probe/managed/Probe.dll")
+"${check[@]}" "$work/osx-arm64/Probe/build/bin/Probe" --tls13-rounds 12
+"${check[@]}" "$work/iossimulator-arm64/Probe/build/bin/Probe.app/Probe" --simulator "$UDID" --tls13-rounds 12
+```
+
+每个平台应通过 18 项证书链检查和 4 项 RSA/ECDSA 私钥往返检查。
+
+- TLS 1.2 使用默认系统实现，运行 `check_wire.py --native-mode stock` 的 48 组互操作测试，包括同步与异步、原生和托管客户端及服务端、错误名称、未知锚点、过期证书和错误 EKU。
+- TLS 1.3 的 16 组测试只在客户端进程中设置 `DOTNET_SYSTEM_NET_SECURITY_USENETWORKFRAMEWORK=1`。Node 的独立服务端检查 SNI、35,119 字节回传及连接关闭，并确认拒绝证书时未收到应用数据。客户端通过不表示默认提供程序或 Apple 服务端的 TLS 1.3 已通过。
+
+测试完可删除本次创建的临时目录 `$work`。
+
+## 本轮验证范围
+
+在 Apple Silicon 上使用 .NET 11.0.1 的目标包、Apple SDK 27.3 和 C++11。矩阵使用 Ninja、Release 配置和 `-O0 -DNDEBUG`。macOS 最低版本为 14.0，iOS 为 15.0。部署目标只说明链接产物携带的最低版本。
+
+| RID | 原生编译 | 链接 | 运行 |
+| --- | --- | --- | --- |
+| osx-arm64 | 通过 | 含严格链接通过 | macOS 27.2 主探针通过 |
+| osx-x64 | 通过 | 常规通过，严格失败 | 当前主机不能执行 x86_64 镜像 |
+| iossimulator-arm64 | 通过 | 含严格链接通过 | iOS 27.2 模拟器进程通过 |
+| iossimulator-x64 | 通过 | 常规通过，严格失败 | 未在 Intel 模拟器运行 |
+| ios-arm64 | 通过 | 含严格链接通过 | 未签名，未在真机运行 |
+
+严格链接使用 `-Wl,-fatal_warnings`。两个 x64 目标的微软 11.0.1 `libSystem.Net.Security.Native.a` 中，GSS 的静态 `gss_krb5_nt_principal_name_desc` 存在非对齐指针。当前 ld 在常规模式下警告并停用 chained fixups。显式改用旧版 fixup 格式，或换用[上游源码重建的五个归档](../../tools/Bcl/Apple/) 独立重链，仍然报告对齐警告。复验这两个目标的常规链接时去掉上述额外参数。
+
+两个 ARM64 运行目标分别通过 13 组处理器配置、18 项证书链、4 项私钥、48 项 TLS 1.2 和连续 12 轮 TLS 1.3 客户端检查，每端共 192 项 TLS 1.3 检查。此前发现的关闭竞态发生在收到 `close_notify` 后，Network.framework 仍在异步投递取消完成通知。原生回归覆盖启动失败、空闲连接、同步重入、重复取消和并发关闭。两端 [ThreadCallbacks](../ThreadCallbacks/) 的 `--promises` 正常完成，`--empty` 均报告预期的 9 次无法完成的等待。该模式只适用于 WindAOT。
+
+两端都运行了 AsyncFiles、UnixLinks、ThreadIds、ThreadLocalValues、ExceptionEvents、ExceptionSource、MappedFilePortable、CultureOrdering 和 CultureCalendars。跨线程设置活跃线程池工作线程优先级的附加检查在这两个 ARM64 运行目标上验证。macOS 另通过 ProcessTimes、UnixProcess 和 UnixConsole。用 `--invariant-globalization true` 生成 [AndroidGlobalization](../AndroidGlobalization/) 并传入 `invariant`，两端均通过，生成清单没有依赖全球化归档。
+
+以下差异保留为独立结果。
+
+- 原版 [FileWatch](../FileWatch/) 在监听前先写文件，macOS 宿主 `dotnet` 和原生程序都在首次超时断言失败。`ApplePal --watch` 从空目录开始，连续 5 次通过超时恢复、创建、修改、重命名和删除。
+- iOS 使用 Foundation 混合全球化。系统语言目录和部分旧文化名称的显示结果与 macOS ICU 存在差异。测试会检查符号过滤，并验证当前 iOS CoreLib 对 `NumericOrdering` 抛出平台不支持异常。
+- 系统默认提供程序对显式 TLS 1.3 请求抛出平台不支持异常。在启用 Network.framework 的原版 `dotnet` 双端探针中，TLS 1.3 协商成功，但服务端的 `TargetHostName` 未通过 SNI 断言。上表所用 HTTPS 回环请求限定 TLS 1.2，独立 Node 服务端验证启用 Network.framework 的客户端。
