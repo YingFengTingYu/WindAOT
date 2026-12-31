@@ -8,10 +8,10 @@ namespace Dn2Cpp;
 // never read on the compiler host.
 internal readonly record struct InitialFieldValue(ConstValue Scalar, IsaFamily? Capability = null);
 
-internal sealed class InitialStruct(ClassInfo type, bool staticStorage = false)
+internal sealed class InitialStruct(ClassInfo type, FieldInfo? storage = null)
 {
     internal readonly ClassInfo Type = type;
-    internal readonly bool StaticStorage = staticStorage;
+    internal readonly FieldInfo? Storage = storage;
     internal Dictionary<FieldInfo, ConstValue> Fields = new();
 }
 
@@ -205,7 +205,16 @@ internal sealed partial class Compilation
             if (field.Type.Kind == TypeKind.SZArray)
                 value = StoreCallValue(field.Type, value);
             else if (value is { Kind: StackKind.Struct, Struct: { } item } && field.Type.Class == item.Type)
-                value = CopyValue(item);
+            {
+                if (Fields!.TryGetValue(field, out var previous) && previous.Scalar.Struct is { } storage)
+                {
+                    Spend(item.Fields.Count + 1);
+                    storage.Fields = new(item.Fields);
+                    value = ConstValue.Value(storage);
+                }
+                else
+                    value = CopyValue(item, field);
+            }
             else if (value.Object is InitialType type)
             {
                 if (field.Type.Class is not { FullName: "System.Type", Module.AssemblyName: "System.Private.CoreLib" }
@@ -268,20 +277,23 @@ internal sealed partial class Compilation
                 throw new NotSupportedException("static field lacks a known scalar value");
             // InitOnly guards a reference, not the contents of an array or
             // mutable struct. Never let speculative stores modify a dependency.
-            if (foreign && (stored.Scalar.Array is not null || stored.Scalar.Struct is not null))
+            if (foreign && (stored.Scalar.Array is not null
+                || stored.Scalar.Struct is { } item && !IsFunctionTable(item.Type)))
                 throw new NotSupportedException("unsupported shared mutable data");
             return stored.Scalar.Struct is { } value ? CopyValue(value) : stored.Scalar;
         }
 
-        private ConstValue CopyValue(InitialStruct value)
+        private ConstValue CopyValue(InitialStruct value, FieldInfo? storage = null)
         {
             Spend(value.Fields.Count + 1);
-            return ConstValue.Value(new InitialStruct(value.Type) { Fields = new(value.Fields) });
+            return ConstValue.Value(new InitialStruct(value.Type, storage) { Fields = new(value.Fields) });
         }
 
-        private ConstValue AddressStatic(Instruction op)
+        private ConstValue AddressStatic(Instruction op, int depth)
         {
-            var field = StaticField(op);
+            var field = StaticField(op, read: true);
+            if (field.DeclaringClass != initializer!.DeclaringClass)
+                return AddressDependency(field, depth);
             if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Byte })
                 return ConstValue.Address(field);
             if (!Fields!.TryGetValue(field, out var stored))
@@ -289,7 +301,7 @@ internal sealed partial class Compilation
                 if (field.Type.Class is not { IsValueType: true, GenericArity: 0 } cls
                     || cls.Module != initializer!.Module || ValueElement(cls.Module, cls.Handle, allowTable: true).Class != cls)
                     throw new NotSupportedException("expected a local numeric struct");
-                Fields[field] = stored = new(ConstValue.Value(new InitialStruct(cls, staticStorage: true)));
+                Fields[field] = stored = new(ConstValue.Value(new InitialStruct(cls, field)));
             }
             return ConstValue.Address(stored.Scalar.Struct
                 ?? throw new NotSupportedException("unsupported static address"));
@@ -312,13 +324,15 @@ internal sealed partial class Compilation
         private static ConstValue StructReference(ClassInfo? expected, ConstValue address, bool allowLocal)
         {
             if (address.Kind != StackKind.Ptr || address.Struct is not { } value
-                || value.Type != expected || !allowLocal && !value.StaticStorage)
+                || value.Type != expected || !allowLocal && value.Storage is null)
                 throw new NotSupportedException("unexpected type or lifetime of managed structure reference");
             return address;
         }
 
         private ConstValue StoreCallValue(TypeDesc type, ConstValue value, bool allowLocal = false)
         {
+            if (initializer is not null && value.FieldAddress is { Native: true } && IsAddressType(type))
+                return value;
             if (initializer is not null && value is { Kind: StackKind.Struct, Struct: { } table }
                 && type.Class == table.Type && IsFunctionTable(table.Type))
                 return CopyValue(table);

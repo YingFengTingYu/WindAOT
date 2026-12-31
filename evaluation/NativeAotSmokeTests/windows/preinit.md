@@ -405,3 +405,20 @@ WindAOT x64 on and off and x86 on returned 100. Both CPU modes agreed. The upstr
 executable still stops at `TestVTables.IUnknownImpl` line 1872 (0xC0000409). Emitted C++
 contains the method addresses for the subsequent simple and cleared tables. Those
 upstream assertions have yet to execute.
+
+## Readonly static addresses and table copies
+
+An initialized readonly field with a known value can supply an address to
+`Unsafe.AsRef` and `Unsafe.AsPointer`. As in Microsoft's `ByRefValue`, equality at
+offset zero compares storage identity. Foreign addresses never allow writes.
+For `ldobj` and `stobj` a function table prefix must fit and match each slot's
+signature. Copying preserves the other slots and does not share a mutable table.
+An address helper with a required initializer first evaluates that dependency in
+the same tentative plan. A side effect or cycle prevents the commit.
+
+The fixture checks a prefix overwrite, an independent copy followed by a clear,
+pointer identity for two distinct fields holding equal values, and an address
+helper whose constructor must run once at first use. CoreCLR, SDK NativeAOT,
+WindAOT x64 on and off and x86 on returned 100. CPU masking preserved the results.
+The emitted upstream copies retain all expected method symbols, but both x64
+runs still stop before these assertions at line 1872 (0xC0000409).

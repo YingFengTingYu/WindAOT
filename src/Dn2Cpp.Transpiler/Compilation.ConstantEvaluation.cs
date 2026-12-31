@@ -17,6 +17,7 @@ internal readonly struct ConstValue
     internal InitialIntegerSlot? IntegerSlot => _data as InitialIntegerSlot;
     internal FieldInfo? StaticByte => _data as FieldInfo;
     internal MethodInfo? MethodAddress => _data as MethodInfo;
+    internal InitialFieldAddress? FieldAddress => _data as InitialFieldAddress;
     internal InitialSpan? Span => _data as InitialSpan;
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
@@ -46,6 +47,7 @@ internal readonly struct ConstValue
     internal static ConstValue Address(InitialIntegerSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Address(FieldInfo field) => new(StackKind.Ptr, 0, field);
     internal static ConstValue Address(MethodInfo method) => new(StackKind.Ptr, 0, method);
+    internal static ConstValue Address(InitialFieldAddress address) => new(StackKind.Ptr, 0, address);
     internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
     internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
@@ -162,7 +164,10 @@ internal sealed partial class Compilation
                 || method.Signature.Header.RawValue != (instance ? 0x20 : generic ? 0x10 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("expected a supported ordinary IL method");
-            if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer)
+            if (compilation.BodyEntryInitializer(method) is { } trigger && trigger != initializer
+                && !(initializer is not null && IsAddressHelper(method)
+                    && (trigger.DeclaringClass.PreinitializedFields is not null
+                        || dependencies!.TryGetValue(trigger, out var ready) && ready is not null)))
                 throw new NotSupportedException($"calling {owner.FullName}.{method.Name} triggers a type initializer");
             if (method.InlineCppBody is not null || method.IsObfuscationTarget || method.FeatureGuardValue is not null
                 || owner.IntrinsicCppName is not null || owner.IsIntrinsicType
@@ -398,13 +403,25 @@ internal sealed partial class Compilation
                         Push(LoadStatic(insn, depth));
                         break;
                     case ILOpCode.Ldsflda when initializer is not null && receiver is null:
-                        Push(AddressRva(method, insn) ?? AddressStatic(insn));
+                        Push(AddressRva(method, insn) ?? AddressStatic(insn, depth));
                         break;
                     case ILOpCode.Initblk when initializer is not null:
                         FillStaticByte(stack, ref top);
                         break;
                     case ILOpCode.Ldobj when initializer is not null && receiver is null:
-                        Push(LoadPayload(method, insn, Pop()));
+                        var location = Pop();
+                        Push(location.FieldAddress is { Native: true } readAddress
+                            ? LoadTable(method, insn, readAddress, depth) : LoadPayload(method, insn, location));
+                        break;
+                    case ILOpCode.Stobj when initializer is not null && receiver is null:
+                        var contents = Pop();
+                        StoreTable(method, insn, Pop(), contents);
+                        break;
+                    case ILOpCode.Ceq when initializer is not null && top >= 2
+                        && stack[top - 2].FieldAddress is { Native: true } first
+                        && stack[top - 1].FieldAddress is { Native: true } second:
+                        top -= 2;
+                        Push(ConstValue.I4(first.Field == second.Field ? 1 : 0));
                         break;
                     case ILOpCode.Ldfld when initializer is not null:
                         Push(ReadInstanceField(StructField(module, insn, Pop())));
@@ -635,6 +652,12 @@ internal sealed partial class Compilation
             var module = caller.Module;
             var handle = SRME.EntityHandle(insn.Token);
             if (initializer is not null && insn.OpCode == ILOpCode.Call && handle.Kind == HandleKind.MethodSpecification
+                && top > 0 && TablePointer(caller, handle, stack[top - 1]) is { } pointer)
+            {
+                top--;
+                return pointer;
+            }
+            if (initializer is not null && insn.OpCode == ILOpCode.Call && handle.Kind == HandleKind.MethodSpecification
                 && top > 0 && (stack[top - 1].Span?.Rva is not null || stack[top - 1].SpanItem?.View.Rva is not null))
                 return DataReference(caller, insn, stack[--top]);
             if (handle.Kind == HandleKind.MemberReference)
@@ -691,10 +714,14 @@ internal sealed partial class Compilation
                     || target.Name is ".ctor" or ".cctor"
                     || (target.IsStatic
                         ? target.DeclaringClass != initializer.DeclaringClass
-                            && (target.DeclaringClass.IsInterface || target.DeclaringClass.DeclaredStaticCctor is not null)
+                            && (target.DeclaringClass.IsInterface || target.DeclaringClass.DeclaredStaticCctor is not null
+                                && !IsAddressHelper(target))
                         : !target.DeclaringClass.IsValueType)
                     || target.ConstantMode != ConstantMode.None)
                     throw UnsupportedCall(module, handle, insn);
+                if (compilation.BodyEntryInitializer(target) is { } trigger && trigger != initializer
+                    && IsAddressHelper(target))
+                    ReadOnlyFields(target.DeclaringClass, depth);
             }
             else if (insn.OpCode != ILOpCode.Call || handle.Kind is not (HandleKind.MethodDefinition or HandleKind.MemberReference)
                 || compilation.DeclaringDefinitionOf(module, handle)?.Module.ConstantModes is null
