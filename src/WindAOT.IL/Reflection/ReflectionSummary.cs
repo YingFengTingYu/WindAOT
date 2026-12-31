@@ -220,8 +220,10 @@ internal readonly struct RSite
     public readonly RValue Receiver;
     public readonly RValue[] Operands;
     public readonly RValue TypeArgument;
+    public readonly int StaticReceiverType;
 
-    public RSite(int offset, int token, ReflectionApi api, RValue receiver, RValue[] operands, RValue typeArgument)
+    public RSite(int offset, int token, ReflectionApi api, RValue receiver, RValue[] operands, RValue typeArgument,
+        int staticReceiverType = 0)
     {
         Offset = offset;
         Token = token;
@@ -229,6 +231,7 @@ internal readonly struct RSite
         Receiver = receiver;
         Operands = operands;
         TypeArgument = typeArgument;
+        StaticReceiverType = staticReceiverType;
     }
 }
 
@@ -3766,7 +3769,7 @@ internal sealed class SummaryInterpreter
         for (int k = 0; k < args.Length; k++)
             operands[k] = Snapshot(args[k]);
         _recorded[i] = new RSite(insn.Offset, insn.Token, api, call.HasThis ? Snapshot(receiver) : RValue.None,
-            operands, TypeArgument(insn.Token));
+            operands, TypeArgument(insn.Token), api.Op == ReflectionOp.ObjectGetType ? ReceiverTypeToken(i) : 0);
     }
 
     private RValue ParameterArrayInput(int call, RValue array)

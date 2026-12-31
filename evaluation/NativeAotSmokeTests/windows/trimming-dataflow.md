@@ -84,3 +84,35 @@ method. SDK NativeAOT and WindAOT in both GC modes returned 100. CoreCLR
 saw all four methods. The standalone Dataflow driver passed all six
 generic dependency assertions and next stopped at line 570 in
 TestObjectGetTypeDataflow.
+
+### Object.GetType and type annotations
+
+[NativeAOT](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/UsageBasedMetadataManager.cs#L426-L488)
+combines an allocation with a call on an annotated static receiver.
+[The call handler](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs#L393-L483)
+uses exact type information for a sealed receiver.
+[Object_GetType](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tools/illink/src/ILLink.Shared/TrimAnalysis/IntrinsicId.cs#L28-L59)
+also falls below the [threshold for scanning a method body](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/ReflectionMethodBodyScanner.cs#L37-L52).
+In SDK probes a bare helper returning value.GetType() retained zero
+methods. A GetMethod lookup in that helper triggered analysis and kept
+the annotated method. The result held across all eight combinations
+of parameter or field, sealed or extensible implementation, and direct
+or indirect interface.
+
+Under roots, WindAOT defers application type annotations until a
+receiver and an allocated implementation meet. It applies the annotation
+to the concrete type and annotated bases. The existing type flow
+summary distinguishes bare identity helpers from methods that also
+query members or carry type arguments or outputs. This approximation
+does not model every SDK trigger, such as a call carrying a diagnostic
+attribute.
+
+[GetTypeContracts](../../GetTypeContracts/Program.cs) checks the runtime
+base, invocation of the single retained method and five negative paths.
+CoreCLR listed both methods. SDK NativeAOT returned 100 with an IL2070
+warning on the deliberately opaque Type parameter. The control and
+the unchanged Dataflow.Run driver both returned 100 in WindAOT default,
+stop-the-world and incremental modes. The driver executed all 18 calls,
+including the marshal intrinsics. Its export still reported ten unresolved
+reflection sites. This isolated driver does not exercise the full Main
+or its XML configuration.
