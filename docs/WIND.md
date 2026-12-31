@@ -233,6 +233,27 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 [`HashSeeds`](../evaluation/HashSeeds/Program.cs) 检查 `HashCode` 在同一进程内的稳定性，以及应用自定义的同名 `Interop.GetRandomBytes` 能否直接调用和通过委托调用。CoreLib 从平台获取种子并管理其生命周期。跨进程比较请使用字典查找等可观察行为，哈希值本身可能变化。
 
+### Linux musl（实验目标）
+
+默认 `--platform linux` 仍然使用 glibc，只有显式设置 `--linux-libc musl` 才选择不同的 libc ABI。目标包按 RID 分开：`linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv64`。其中 ARM32 对应 ARMv7 hard-float。MSBuild 使用 `WindAOTLinuxLibc=musl`。
+
+先根据[源码 BCL 构建](../tools/Bcl/CoreLib/README.md)和[目标包验证](../evaluation/LinuxMusl/README.md)准备目标匹配的实现包；可打进工具的 `packs/`，也可以用 `--runtime-pack` 指定。以下是 x64 的动态链接工程示例：
+
+```sh
+windaot App.dll --platform linux --target x64 --linux-libc musl \
+  --runtime-pack /path/to/musl-pack -o artifacts/musl-cpp
+export CC=/path/to/x86_64-linux-musl-gcc CXX=/path/to/x86_64-linux-musl-g++
+export WINDAOT_TARGET=x64
+cmake -S artifacts/musl-cpp -B artifacts/musl-build -G Ninja \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/artifacts/musl-cpp/LinuxMuslToolchain.cmake"
+cmake --build artifacts/musl-build --target app --parallel 2
+```
+
+生成的 ELF 必须使用目标 musl 动态加载器；错误的 glibc 工具链、目标 BCL 或预编译原生运行时会被拒绝。`--min-os` 是 glibc 符号版本上限，不能作为 musl 最低版本。当前不承诺静态链接或任意旧版 musl 兼容。
+
+五个目标均已实际通过 RuntimePlatform、BclAbi、Portability、LinuxFileTime64、UnixLibrary；x64 额外验证命名区域文化和默认加密。ARM64/ARM32/x64 有锁定的官方 musl PAL，x86/RISC-V64 没有相应版本的微软包，使用源码 CoreLib 与内置 PAL，先验证 invariant 子集。ARM32/i386 使用真正的 Linux guest kernel 验证，避免 QEMU 用户模式的独立 musl 栈查询问题。具体工具链、BCL 哈希、ELF 及运行验证证据见[Linux musl 矩阵](../evaluation/LinuxMusl/README.md)。
+
 ### 进程内裁剪
 
 WindAOT 默认直接调用 [ILDiet.Core](../src/ILDiet.Core/DietRunner.cs)。转换阶段在同一进程里完成引用解析、IL 裁剪和 C++ 生成。独立的 `ILDiet` 命令保留给单独的裁剪任务和对照测试。安装 WindAOT 时无需再准备 `ildiet/` 子目录。托管版仍需要相应的 .NET 运行时及发布目录中的依赖文件。
