@@ -10530,6 +10530,37 @@ internal sealed partial class CppEmitter
     };
 
     private StringBuilder? _staticFixups;
+    private Dictionary<InitialArray, string>? _initialArrayOwners;
+
+    private void EmitInitialArray(FieldInfo field, InitialArray array)
+    {
+        var sb = _staticFixups ??= new();
+        string target = field.CppStaticName;
+        if ((_initialArrayOwners ??= new()).TryGetValue(array, out var first))
+        {
+            sb.AppendLine($"    dn2cpp_gc_store_ref(&{target}, {first});");
+            return;
+        }
+        _initialArrayOwners.Add(array, target);
+        // The compiler knows the data, the target compiler knows integer and
+        // pointer widths and byte order. Copy into normal mutable GC storage.
+        string storage = array.Element.Kind == TypeKind.Pointer ? "uintptr_t" : CppTypes.StorageOf(array.Element);
+        string alloc = CppTypes.ArrayRepOf(array.Element) == ArrRep.I4
+            ? $"dn2cpp_newarr_i4_t({array.Bits.Length}, {array.TypeInfo})"
+            : $"dn2cpp_newarr_n_atomic_t({array.Bits.Length}, (int32_t)sizeof({storage}), {array.TypeInfo})";
+        sb.AppendLine("    {");
+        sb.AppendLine($"        auto* array = {alloc};");
+        if (array.Bits.Any(bits => bits != 0))
+        {
+            sb.AppendLine($"        static const {storage} data[] = {{");
+            foreach (ulong bits in array.Bits)
+                sb.AppendLine($"            ({storage})UINT64_C(0x{bits:X}),");
+            sb.AppendLine("        };");
+            sb.AppendLine("        std::memcpy(array->data, data, sizeof(data));");
+        }
+        sb.AppendLine($"        dn2cpp_gc_store_ref(&{target}, array);");
+        sb.AppendLine("    }");
+    }
 
     private string StaticInitialValue(FieldInfo field, string storageType)
     {
@@ -10539,6 +10570,10 @@ internal sealed partial class CppEmitter
                 (_staticFixups ??= new()).AppendLine($"    {field.CppStaticName} = ({storageType}){CoreIntrinsics.IsaSupportedToken(isa)};");
             else if (value.Floating is { } number)
                 return $"({storageType}){CppTypes.FloatLiteral(number)}";
+            else if (value.Scalar.Array is { } array)
+                EmitInitialArray(field, array);
+            else if (value.Scalar.Kind == StackKind.Ptr)
+                return $"({storageType})(uintptr_t)UINT64_C(0x{value.Scalar.Unsigned:X})";
             else if (value.Scalar.Kind != StackKind.Ref)
                 return $"({storageType})UINT64_C(0x{value.Scalar.Unsigned:X})";
             else if (value.Scalar.Text is { } literal)
