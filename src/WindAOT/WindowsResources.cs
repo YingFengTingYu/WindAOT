@@ -150,6 +150,10 @@ internal sealed record WindowsResources(byte[] Data, bool Manifest, int Count)
             add_custom_command(OUTPUT "${res_obj}"
                 COMMAND "${CMAKE_RC_COMPILER}" -J res -O coff -i "${app_res}" -o "${res_obj}"
                 DEPENDS "${app_res}" VERBATIM)
+            # program belongs to the runtime subdirectory. A generator such
+            # as Ninja needs a consumer of this rule in its own directory.
+            add_custom_target(windaot_resources DEPENDS "${res_obj}")
+            add_dependencies(program windaot_resources)
             set_source_files_properties("${res_obj}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
             target_sources(program PRIVATE "${res_obj}")
         endif()
