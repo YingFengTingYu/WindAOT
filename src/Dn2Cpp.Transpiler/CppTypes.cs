@@ -601,14 +601,29 @@ internal static class CppTypes
     /// type (it lays out as <c>&lt;elem&gt;[N]</c>) — it is handled separately via
     /// <see cref="IsByValArrayField"/> / <see cref="ByValArrayElemNative"/>, so this returns
     /// null for it and the field loop branches on the ByValArray case.</summary>
-    public static string? PInvokeStructFieldNativeType(TypeDesc ft, HashSet<ClassInfo>? active = null) =>
-        ft.IsString ? "void*"
-        : IsCallbackField(ft) ? "void*"
-        : ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean ? "int32_t"
-        : NativeAbiType(ft) is { } n ? n
-        : IsBlittableStruct(ft) ? ft.Class!.CppStructName
-        : IsRecordField(ft, active) ? MarshalStructName(ft.Class!)
-        : null;
+    public static string? PInvokeStructFieldNativeType(FieldInfo field, HashSet<ClassInfo>? active = null)
+    {
+        var ft = field.Type;
+        if (ft is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Char })
+            return IsWideCharField(field) ? "char16_t" : "uint8_t";
+        return ft.IsString ? "void*"
+            : IsCallbackField(ft) ? "void*"
+            : ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean ? "int32_t"
+            : NativeAbiType(ft) is { } n ? n
+            : IsBlittableStruct(ft) ? ft.Class!.CppStructName
+            : IsRecordField(ft, active) ? MarshalStructName(ft.Class!)
+            : null;
+    }
+
+    internal static bool IsWideCharField(FieldInfo field) => field.MarshalAs switch
+    {
+        UnmanagedType.I1 or UnmanagedType.U1 => false,
+        UnmanagedType.I2 or UnmanagedType.U2 => true,
+        _ => field.DeclaringClass.LayoutCharSetUnicode
+    };
+
+    internal static bool NeedsNativeCleanup(ClassInfo cls) => cls.Fields.Any(f => !f.IsStatic && !f.IsLiteral
+        && (f.Type.IsString && !IsInlineString(f) || IsRecordField(f.Type) && NeedsNativeCleanup(f.Type.Class!)));
 
     /// <summary>True when a struct field is a <c>[MarshalAs(UnmanagedType.ByValArray,
     /// SizeConst = N)]</c> inline fixed-length array over a blittable scalar, enum or value struct
@@ -684,7 +699,7 @@ internal static class CppTypes
             if (f.IsStatic || f.IsLiteral)
                 continue;
             anyField = true;
-            if ((PInvokeStructFieldNativeType(f.Type, active) is null && !IsByValArrayField(f))
+            if ((PInvokeStructFieldNativeType(f, active) is null && !IsByValArrayField(f))
                 || !StructFieldDescriptorSupported(f))
             {
                 active.Remove(cls);
@@ -723,6 +738,8 @@ internal static class CppTypes
             return u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr;
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)
             return u == System.Runtime.InteropServices.UnmanagedType.Bool;
+        if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Char)
+            return u is UnmanagedType.I1 or UnmanagedType.U1 or UnmanagedType.I2 or UnmanagedType.U2;
         return MatchesBlittableDescriptor(t, u);
     }
 

@@ -2204,16 +2204,20 @@ internal sealed partial class MethodCompiler
                 Emit($"*({ct}*)({addr}) = ({ct})({val.Expr});");
                 return true;
             }
-            // Only a TypeToken identifies the owner here; the name may be a runtime string.
+            // A dynamic owner may use interop rows rooted at another call site.
             case "OffsetOf" when sig.ParameterTypes is [{ } tp, { IsString: true }] && IsSystemTypeParam(tp)
                 && sig.ReturnType is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr }:
             {
                 var field = Pop();
                 var typeArg = Pop();
                 if (typeArg.TypeToken is not { } tt)
-                    throw new NotSupportedException(
-                        $"{Method.DeclaringClass.FullName}.{Method.Name}: Marshal.OffsetOf(Type, …) "
-                        + "requires a typeof(T) literal (a runtime Type value is carved out)");
+                {
+                    RequireCoordinator("a runtime marshalling type lookup");
+                    _c.UsesRuntimeMarshalOffset = true;
+                    Push(StackKind.I8, "intptr_t", $"dn2cpp_marshal_offset_of({Cast(typeArg, "Dn2CppType*")}, {Cast(field, "Dn2CppString*")})");
+                    return true;
+                }
+                NoteMarshalLayoutRoot(tt);
                 Push(StackKind.I8, "intptr_t", $"(intptr_t)({MarshalFieldOffset(tt, field)})");
                 return true;
             }
@@ -2225,6 +2229,7 @@ internal sealed partial class MethodCompiler
             case "SizeOf" when sig.ParameterTypes is [{ } stp] && IsSystemTypeParam(stp):
             {
                 var t = Pop();
+                NoteMarshalLayoutRoot(t.TypeToken);
                 Push(StackKind.I4, "int32_t", $"dn2cpp_marshal_sizeof({Cast(t, "Dn2CppType*")})");
                 return true;
             }
@@ -2234,8 +2239,25 @@ internal sealed partial class MethodCompiler
             {
                 var t = Pop();
                 var ptr = Pop();
+                NoteMarshalLayoutRoot(t.TypeToken);
+                if (t.TypeToken is { } layout && CppTypes.IsFormattedClassArgument(layout))
+                {
+                    EmitFormattedClassRead(layout, ptr, t);
+                    return true;
+                }
                 Push(StackKind.Ref, "Dn2CppObject*",
                     $"dn2cpp_marshal_ptr_to_structure((void*)({ptr.Expr}), {Cast(t, "Dn2CppType*")})");
+                return true;
+            }
+            case "DestroyStructure" when sig.ParameterTypes is [{ Primitive: PrimitiveTypeCode.IntPtr }, { } dtp]
+                && IsSystemTypeParam(dtp) && sig.ReturnType.IsVoid:
+            {
+                var t = Pop();
+                if (t.TypeToken is not { } target)
+                    throw new NotSupportedException("Marshal.DestroyStructure requires a statically known layout.");
+                NoteMarshalLayoutRoot(target);
+                TaintIfCanonical(target, "marshalled layout");
+                EmitStructureCopyCore(target, name, store: false, destroy: true, populate: false);
                 return true;
             }
             // StructureToPtr(object structure, IntPtr ptr, bool fDeleteOld) -> void:

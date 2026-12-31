@@ -4,6 +4,36 @@ namespace Dn2Cpp;
 
 internal sealed partial class MethodCompiler
 {
+    private void NoteMarshalLayoutRoot(TypeDesc? type)
+    {
+        if (type?.Class is not { GenericArity: 0, Handle.IsNil: false, IntrinsicCppName: null } cls
+            || !cls.IsValueType && !Compilation.HasRuntimeObjectBase(cls)) return;
+        RequireCoordinator("an interop layout root");
+        if (_c.MarshalLayoutRoots.Add(cls))
+            _c.NoteReferencedType(cls);
+    }
+
+    // PtrToStructure(IntPtr, Type) creates a real instance (nonPublic:
+    // true). Neither its object header nor managed field offsets describe
+    // the bytes at the native address. Reuse the P/Invoke record converter.
+    private void EmitFormattedClassRead(TypeDesc type, StackEntry ptr, StackEntry owner)
+    {
+        var cls = type.Class!;
+        if (CppTypes.HasCallbackField(cls))
+            throw new NotSupportedException($"Unsupported delegate field in Marshal.PtrToStructure({cls.FullName})");
+        NotePInvokeMarshalStruct(cls);
+        string native = CppTypes.MarshalStructName(cls);
+        string address = Cast(ptr, "void*");
+        string result = NewTemp("Dn2CppObject*");
+        Emit($"{result} = nullptr;");
+        Emit($"if ({address}) {{");
+        Emit($"    {result} = dn2cpp_activator_create_instance_nonpublic({Cast(owner, "Dn2CppType*")}, 1);");
+        Emit($"    {native} input; std::memcpy(&input, {address}, sizeof(input));");
+        Emit($"    dn2cpp_marshalout_{cls.CppName}(&input, ({cls.CppStructName}*){result}, &input);");
+        Emit("}");
+        Push(StackKind.Ref, "Dn2CppObject*", result);
+    }
+
     // Marshal accepts an arbitrary native byte address. Use an aligned local
     // for the copy even if managed and native layouts are identical. BOOL and
     // the default ANSI char use their marshalled width, not their IL width.
@@ -62,6 +92,11 @@ internal sealed partial class MethodCompiler
             || (store || destroy || populate ? !sig.ReturnType.IsVoid : !Compilation.SameTypeArg(type, sig.ReturnType)))
             throw new NotSupportedException($"Unsupported Marshal.{operation} overload for {type}");
 
+        EmitStructureCopyCore(type, operation, store, destroy, populate);
+    }
+
+    private void EmitStructureCopyCore(TypeDesc type, string operation, bool store, bool destroy, bool populate)
+    {
         if (type.Class is { IsEnum: false, IntrinsicCppName: null } declared)
             declared.EnsureMembers();
         bool layoutClass = CppTypes.IsFormattedClassArgument(type);
@@ -90,7 +125,7 @@ internal sealed partial class MethodCompiler
                     throw UnsupportedLayout($"array field '{f.Name}' requires a positive SizeConst and blittable elements");
                 if (!CppTypes.StructFieldDescriptorSupported(f))
                     throw UnsupportedLayout($"field '{f.Name}' uses unsupported MarshalAs({f.MarshalAs})");
-                if (CppTypes.IsCallbackField(f.Type) || CppTypes.PInvokeStructFieldNativeType(f.Type) is null)
+                if (CppTypes.IsCallbackField(f.Type) || CppTypes.PInvokeStructFieldNativeType(f) is null)
                     throw UnsupportedLayout($"field '{f.Name}' has unsupported type '{f.Type}'");
             }
             throw UnsupportedLayout("unable to represent all fields");
@@ -138,8 +173,11 @@ internal sealed partial class MethodCompiler
         Emit($"dn2cpp_marshalin_{cls.CppName}({instance ?? "&source"}, &buffer);");
         // Conversion can throw after earlier fields have been allocated.
         // Keep ownership until all fields are ready to commit.
-        Emit($"if ({deleteOld!.Expr})");
-        ReleaseOld();
+        if (CppTypes.NeedsNativeCleanup(cls))
+        {
+            Emit($"if ({deleteOld!.Expr})");
+            ReleaseOld();
+        }
         Emit($"std::memcpy({address}, &buffer, sizeof(buffer)); guard.count = 0; }}");
 
         NotSupportedException UnsupportedLayout(string reason) =>
@@ -147,6 +185,9 @@ internal sealed partial class MethodCompiler
 
         void ReleaseOld()
         {
+            // A blittable payload has no owned substructures. In particular
+            // DestroyStructure must not dereference its address in that case.
+            if (!CppTypes.NeedsNativeCleanup(cls)) return;
             Emit($"{{ {native} old; std::memcpy(&old, {address}, sizeof(old));");
             Emit($"dn2cpp_cleanup_{cls.CppName}(&old); }}");
         }
