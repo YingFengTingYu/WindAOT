@@ -10696,6 +10696,11 @@ internal sealed partial class CppEmitter
     {
         foreach (var (member, data) in fields)
         {
+            if (data.MethodAddress is { } method)
+            {
+                sb.AppendLine($"{prefix}{member.CppAccess} = (void*)&{method.CppName};");
+                continue;
+            }
             if (data.Data is { } payload)
             {
                 // ldobj copies the bytes as represented on the target. Never
