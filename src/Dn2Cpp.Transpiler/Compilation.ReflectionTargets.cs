@@ -529,7 +529,7 @@ internal sealed partial class Compilation
     private void NoteNamedIntrinsicProperty(REntity property)
     {
         if (property.Owner is not { } owner || owner.IsInterface || _reflectionMetadataViews.Contains(owner)
-            || owner.IntrinsicCppName is null && !CoreIntrinsics.RuntimeOwnsTypeInfo(owner)
+            || owner.IntrinsicCppName is null && !owner.IsIntrinsicType && !CoreIntrinsics.RuntimeOwnsTypeInfo(owner)
             || ContainsCanonPlaceholder(owner) || ContainsGenericVar(owner))
             return;
         var handle = (PropertyDefinitionHandle)property.Member;
@@ -711,6 +711,19 @@ internal sealed partial class Compilation
         return owners;
     }
 
+    // Arrays have synthetic constructors, but their inherited properties
+    // come from the ordinary System.Array PropertyDefs. Keep the derived
+    // owner's lookup flags so DeclaredOnly and private accessors stay out.
+    private List<REntity> ArrayPropertyRows(string? name, int flags, RResolved? types = null,
+        RResolved? returns = null, bool prefix = false)
+    {
+        if ((flags & ReflectionApis.DeclaredOnly) != 0 || FindClassByFullName("System.Array") is not { } owner)
+            return new();
+        NoteReflectionMetadataOwner(owner);
+        return NoteListedRows(SelectMembers(owner, LookupMemberKind.Property, name, flags, types, -1,
+            prefix, returns, inheritedOwner: true), namedProperty: true);
+    }
+
     /// <summary>Lists the method and constructor rows a lookup or enumeration site reads on
     /// its known owners, however its result is consumed.</summary>
     private void NoteListedSiteRows(ReflectionApplication app, RSite site, RResolved owners)
@@ -757,6 +770,11 @@ internal sealed partial class Compilation
         var returns = namedProperty && api.ReturnType >= 0 ? Operand(app, site, api.ReturnType) : null;
         int arity = runtimeName && api.Arity >= 0 && SingleInt(Operand(app, site, api.Arity)) is long count ? (int)count : -1;
         var memberKinds = LookupKinds(kind, memberTypes);
+        if (memberKinds.Any(k => k is null or LookupMemberKind.Property)
+            && owners.Items.Any(e => e.Type?.Kind is TypeKind.SZArray or TypeKind.MDArray))
+            foreach (int flags in flagSet)
+                foreach (string? name in (IEnumerable<string?>?)names ?? new string?[] { null })
+                    ArrayPropertyRows(name, flags, lookupTypes, returns, api.Op == ReflectionOp.GetMember);
         foreach (var cls in ClassesOf(owners))
         {
             RResolved? types = lookupTypes;
@@ -6504,6 +6522,10 @@ internal sealed partial class Compilation
                         continue;
                     }
                     var type = e.Kind == REntityKind.Type ? e.Type : null;
+                    if (type?.Kind is TypeKind.SZArray or TypeKind.MDArray
+                        && memberKinds.Any(k => k is null or LookupMemberKind.Property))
+                        foreach (string? name in alternatives)
+                            result.AddRange(ArrayPropertyRows(name, flags, types, returns, op == ReflectionOp.GetMember));
                     if (type is not { Kind: TypeKind.Class, Class: { } cls })
                         continue;
                     NoteReflectionMetadataOwner(cls);
@@ -6843,6 +6865,11 @@ internal sealed partial class Compilation
             if (e.Inherited && (kind == LookupMemberKind.Constructor || op == ReflectionOp.GetGenericArguments))
                 continue;
             var type = e.Kind == REntityKind.Type ? e.Type : null;
+            if (type?.Kind is TypeKind.SZArray or TypeKind.MDArray && memberEnumeration
+                && kind is null or LookupMemberKind.Property)
+                foreach (int flags in flagSet)
+                    foreach (string? name in (IEnumerable<string?>?)names ?? new string?[] { null })
+                        result.AddRange(ArrayPropertyRows(name, flags));
             if (type is not { Kind: TypeKind.Class, Class: { } cls })
                 continue;
             NoteReflectionMetadataOwner(cls, identityOnly: op == ReflectionOp.GetGenericArguments);

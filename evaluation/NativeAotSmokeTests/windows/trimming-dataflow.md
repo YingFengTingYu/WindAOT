@@ -64,3 +64,13 @@ ILDiet now process those contracts for listed methods even without
 an explicit attribute read. The first seven Dataflow groups ran in
 both GC modes. The next failure was TestArrayDataflow line 337, which
 expected seven public array properties and observed zero.
+
+The [NativeAOT binder](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/Dataflow/DynamicallyAccessedMembersBinder.cs)
+starts an array property lookup at its managed base and treats those
+members as inherited. WindAOT now retains the selected System.Array
+properties and walks that base for array member discovery. The
+[ArrayProperties control](../../ArrayProperties/Program.cs) checks
+vector and multidimensional arrays, DeclaredOnly, DeclaringType,
+ReflectedType and invocation. CoreCLR, SDK NativeAOT and both WindAOT
+GC modes returned 100. The original Dataflow driver continued through
+TestDynamicDependency to line 478 in TestDynamicDependencyWithGenerics.

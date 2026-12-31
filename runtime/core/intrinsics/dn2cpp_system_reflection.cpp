@@ -2392,6 +2392,22 @@ static void dn2cpp_require_metadata(const Dn2CppTypeInfo* ti, Dn2CppMetadataRows
 
 static const Dn2CppTypeInfo* dn2cpp_reflection_base(const Dn2CppTypeInfo* ti)
 {
+    // SZ and multidimensional arrays omit the physical base pointer. Walk
+    // the retained System.Array metadata without replacing the reflected
+    // type or introducing a runtime dependency on its public name.
+    if (ti->flags & DN2CPP_TF_ARRAY)
+    {
+        static const Dn2CppTypeInfo* const arrayBase = []() -> const Dn2CppTypeInfo* {
+            for (int32_t i = 0; i < dn2cpp_type_registry_handle_count(); ++i)
+            {
+                const auto* type = dn2cpp_type_registry_handle(i);
+                if ((type->flags & (DN2CPP_TF_SYSTEM_ARRAY | DN2CPP_TF_METADATA_STRIPPED)) == DN2CPP_TF_SYSTEM_ARRAY)
+                    return type;
+            }
+            return nullptr;
+        }();
+        return arrayBase;
+    }
     // DeclaredOnly reads its own rows without resolving unrelated constraints.
     return dn2cpp_type_reflection_base(ti);
 }
