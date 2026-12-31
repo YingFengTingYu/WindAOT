@@ -1,0 +1,107 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "test": "src/tests/nativeaot/Regressions/Runtime112629/Runtime112629.csproj",
+  "original_source_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "AssemblyWithDot/AssemblyWithDot.csproj": "ed6eea0697538d0fabc648e9a32f5c5f21d7a2bedf3f7d3c473f46fab1c0c5a0",
+    "AssemblyWithDot/TestType.cs": "165114ddbe97740b4051376ebb3405893ca634d1bb1fe117f0dd82d8573b055f",
+    "AssemblyWithUnderscore/AssemblyWithUnderscore.csproj": "3509a0179bb6aac6c5a5ba6963bc01f2cda48f6be0d45b452359d7a14f3214be",
+    "AssemblyWithUnderscore/TestType.cs": "2b1ba3a5938633a5f61ec37d5c20d1641c51cac83f6fd0315e40b8e74fcdff76",
+    "Runtime112629.cs": "1441c5657d3e522b626eedd9105ad3cac7dfacd5681e6f2186dce4e2755b5a71",
+    "Runtime112629.csproj": "665b9c88f49f5df12abfb092785a8671f33db301f84e60d04a38d2d8923590cf"
+  },
+  "adapter_props_sha256": "202a6d2b76be0c4e23258d8485d6c5493a81e1eb4c9335c68867343a2dbeacac",
+  "assert_package": {
+    "version": "3.2.2-beta.26257.113",
+    "sha256": "ed5e94b5fd726cf3a737e393ce46453cf479003ad46b13fecc4c4c19a892b699",
+    "source": "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-eng/nuget/v3/flat2/microsoft.dotnet.xunitassert/3.2.2-beta.26257.113/microsoft.dotnet.xunitassert.3.2.2-beta.26257.113.nupkg"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "target": "linux-x64",
+  "expected_exit": 100,
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 4.55
+    },
+    "managed-build": {
+      "exit": 0,
+      "seconds": 17.67
+    },
+    "coreclr": {
+      "exit": 100,
+      "seconds": 0.07
+    },
+    "export": {
+      "exit": 0,
+      "seconds": 28.28
+    },
+    "configure": {
+      "exit": 0,
+      "seconds": 29.82
+    },
+    "compile": {
+      "exit": 0,
+      "seconds": 254.29
+    },
+    "native-0": {
+      "exit": 100,
+      "seconds": 0.02
+    },
+    "native-1": {
+      "exit": 100,
+      "seconds": 0.02
+    }
+  },
+  "managed_hashes": {
+    "A_B.dll": "7dfc0f74f11ea7a2b31100e6b88b251c8ff9bd3f6c91652d39f6b91125101235",
+    "Runtime112629.dll": "4d1afd6f69a8bdbf0af1578f7dddfa7e04eca0712885f3e0b88dba281556b9b2",
+    "xunit.assert.dll": "b96b9214f6e1e24013848ce729153c0f0751d9673fdb22fbe1dab3516a0ce0f6",
+    "A.B.dll": "4b220234553efa4f5581dcddae0a9c2dfd1fcd0f33203b9a54fefb784ce5065e"
+  },
+  "coreclr_matches_expected": true,
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "runtime_pack": {
+    "rid": "linux-x64",
+    "version": "11.0.1-windaot.coreclr.linux-x64",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "139332AD0B27E808E6C140A4EF2E76D7480A6B66698017BC3D73EB3C60462EF9",
+    "contract": "windaot-v1",
+    "managedSha256": "3ec1311ad97ee7c5c165d58b1a6f51bba01ed5363f63b3df276aef761334113d",
+    "coreLibSha256": "2E5433BFA80A3DB4491A85C4DC41B2C65339EC67E7EB6975C7B8C080683E5764",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f0666deb050b1e16c5ace6c395ad7b2787d924b76eda11ed39bd54ee4e13df5d",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "378cf6d915aa3a9354b03154b8948f049b75a2b22aafe1a7f785d87cc1e2c9f7",
+      "libSystem.Native.a": "ea26cd0932b1c865d57d3dd0c070c68bf64f0ee2d04eb5c82d2f200e19177416",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "88e8c4e7391906c1ebc791f7a72ca843289ca5e943530e740443f40703ec0e45"
+    }
+  },
+  "target_profile": {
+    "abi": "sysv-amd64",
+    "dataModel": "LP64",
+    "libc": "glibc",
+    "architectureCode": 1,
+    "cLongBits": 64,
+    "nFloatBits": 64,
+    "runtimeIdentifier": "linux-x64",
+    "pointerBits": 64,
+    "byteOrder": "little",
+    "instructionSet": "x86-64",
+    "baseline": "glibc",
+    "minOS": null,
+    "experimental": false
+  },
+  "native_sha256": "20a2b6ac62434b115bc42a3aa6687c1d90a99c63ba0469d9613660ee73690c39",
+  "native_bytes": 2922160,
+  "native_matches_expected": true,
+  "classification": "pass",
+  "original_sources_unchanged": true
+}
