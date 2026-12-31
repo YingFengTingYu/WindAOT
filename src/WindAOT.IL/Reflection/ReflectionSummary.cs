@@ -843,7 +843,7 @@ internal sealed class SummaryRenderer
 
 /// <summary>Summarizes the method bodies of one module. Holds the per-module caches: call
 /// token classification, field shapes, and the field tables a compiler-field read consults.</summary>
-internal sealed class ReflectionSummarizer
+internal sealed partial class ReflectionSummarizer
 {
     internal const int MaxAlternatives = 16;
     internal const int MaxTerms = 4096;
@@ -1073,6 +1073,7 @@ internal sealed class ReflectionSummarizer
         public int CopyDestination = -1;
         public int ReturnedTypeArgument = -1;
         public int ReturnedTypeField;
+        public IReadOnlyList<int>? PossibleTypeTokens;
         public bool DefaultScheduler;
         public bool CoreTypeConstructorLookup;
         public bool TracksTypeArguments;
@@ -1192,6 +1193,8 @@ internal sealed class ReflectionSummarizer
             signature = method.DecodeSignature(RawSignatureProvider.Instance, null);
             info.ReturnedTypeArgument = ReturnedTypeArgument(method, signature);
             info.ReturnedTypeField = ReturnedTypeField(method, signature);
+            if (!signature.Header.IsInstance && signature.ReturnType == "System.Type" && signature.ParameterTypes.IsEmpty)
+                info.PossibleTypeTokens = ReturnedDictionaryTypes(method);
         }
         else if (handle.Kind == HandleKind.MemberReference)
         {
@@ -3236,6 +3239,15 @@ internal sealed class SummaryInterpreter
         if (call.ReturnedTypeArgument >= 0 && args[call.ReturnedTypeArgument] is { } selected
             && (selected.Count > 0 || selected.TypeParameters is not null || selected.MemberParameters is not null))
             return selected;
+        if (call.PossibleTypeTokens is { } possible)
+        {
+            // The object can be mutated or replaced. Never fold its value or
+            // discard diagnostics concerning an unobserved alternative.
+            var answer = Unknown(UnknownReason.CallResult, token);
+            foreach (int type in possible)
+                answer = Join(answer, Known(Term(TermKind.TypeToken, type)));
+            return answer;
+        }
         // Keep the producer of a receiver returned by an instance call
         // with one Type input. Index zero denotes an unknown call site.
         if (call.HasThis && !call.ReturnsVoid && !call.ReturnsString && call.Parameters is ["System.Type"])
@@ -5251,7 +5263,7 @@ internal sealed class ReflectionCoreContracts
         foreach (var reader in readers) IndexTypeNameInputs(reader);
         _resolver = new RawAssemblyTypeResolver<MetadataReader>(readers.Select(m => (m, m.GetString(m.GetAssemblyDefinition().Name), m)));
         foreach (string name in new[] { "Object", "String", "Type", "RuntimeType", "Activator", "ParamArrayAttribute", "TaskScheduler",
-                                       "Func`2", "ConcurrentDictionary`2", "Delegate", "MemberInfo", "MethodBase", "MethodInfo", "MethodInvoker", "PropertyInfo" })
+                                       "Func`2", "Dictionary`2", "ConcurrentDictionary`2", "Delegate", "MemberInfo", "MethodBase", "MethodInfo", "MethodInvoker", "PropertyInfo" })
         {
             var candidates = new List<(MetadataReader, TypeDefinitionHandle)>();
             foreach (var reader in readers)
@@ -5262,6 +5274,7 @@ internal sealed class ReflectionCoreContracts
                         && reader.StringComparer.Equals(type.Namespace, name switch
                         {
                             "TaskScheduler" => "System.Threading.Tasks",
+                            "Dictionary`2" => "System.Collections.Generic",
                             "ConcurrentDictionary`2" => "System.Collections.Concurrent",
                             "MemberInfo" or "MethodBase" or "MethodInfo" or "MethodInvoker" or "PropertyInfo" => "System.Reflection",
                             _ => "System",
