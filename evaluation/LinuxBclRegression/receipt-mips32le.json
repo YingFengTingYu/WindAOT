@@ -1,0 +1,154 @@
+{
+  "implementationBaseline": "f002ff30072c489cecad6f9305c4bf7b8669a321",
+  "adapter": {
+    "commit": "db45faca2267ec2887146e8939d1aedef2d64cf9",
+    "sha256": "28c026e5557553158278e6813f9ace572b190e139452639ebd0c97f31252cab9"
+  },
+  "compiler": {
+    "windaot.dll": {
+      "sha256": "dd626e911951bd3f8cd348242f072d582f2b99f91df0d78995938440eff75372"
+    },
+    "WindAOT.IL.dll": {
+      "sha256": "b44780b526f9ecf2ddb5a0a3ca5e44cefcd461683c956d8d592e70af28c89034"
+    },
+    "Dn2Cpp.Transpiler.dll": {
+      "sha256": "c4cf540debd7aeeabca6dba0d8f96a71c97850dd376a7054d1d47aa7e20928d2"
+    },
+    "ILDiet.Core.dll": {
+      "sha256": "ed384df9357908f122042fa460d8011ddd8d248aea561bf2de38498c93a2363a"
+    }
+  },
+  "sdk": "11.0.101",
+  "coreclr": "11.0.1",
+  "host": "Linux x86_64 Debian 13 glibc 2.41",
+  "target": "mips32le",
+  "executionMode": "qemu-user",
+  "compilerToolchain": {
+    "cc": {
+      "name": "mipsel-buildroot-linux-gnu-gcc",
+      "sha256": "dcf10236bcb6a558cb7800ec8250e656dd503fcf4b6d23bd053145eb669d198b",
+      "version": "mipsel-buildroot-linux-gnu-gcc.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "triplet": "mipsel-buildroot-linux-gnu",
+      "realBinarySha256": "3c66640459732043db170a9bd80ab31c0bd7039ab92182bac8190092d1008d69"
+    },
+    "cxx": {
+      "name": "mipsel-buildroot-linux-gnu-g++",
+      "sha256": "dcf10236bcb6a558cb7800ec8250e656dd503fcf4b6d23bd053145eb669d198b",
+      "version": "mipsel-buildroot-linux-gnu-g++.br_real (Buildroot 2021.11-11272-ge2962af) 12.3.0",
+      "realBinarySha256": "305794e31352be847bcbd6bea29578d235959c3ce16e680911701eca3a66e730"
+    },
+    "libc": {
+      "name": "libc.so.6",
+      "sha256": "26956c160987c8aae2951cb7cedcabc808c02a9a5e45a6485197b35a23b34ad1"
+    },
+    "loader": {
+      "name": "ld.so.1",
+      "sha256": "21e8a49367c56220786ba9d140314527b5e4f2123bce9997695c79589f29e4a0"
+    },
+    "sysrootFingerprintMethod": "actual libc and ELF-declared interpreter when resolvable",
+    "publisherArchiveSha256": "d92f8531fd703bc7b25f3d70ffac49ee7536171c8d854967312e3c98d8641c57"
+  },
+  "emulator": {
+    "name": "qemu-mipsel",
+    "cpu": "24Kf",
+    "sha256": "40be2a933d47494134ddc8947ce09c41af6ea29056a4e552da8e8cd8375f2229",
+    "version": "qemu-mipsel version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)"
+  },
+  "runtimePack": {
+    "rid": "linux-mips32le",
+    "version": "11.0.1-windaot.coreclr.linux-mips32le",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "26E6117680FAF15F6E680C7531A9E9C25318BBC09F340C078B335D60B5A367EA",
+    "contract": "windaot-v1",
+    "managedSha256": "fb5e19f52800cee20d721db22fd05b0099763b526643d5ae7596ef71d65d4681",
+    "coreLibSha256": "E0FAC8FB91003E710C25D3615C38B3503C0F349E96E72301BCF1B30AED2A4DA8",
+    "palMode": "builtin"
+  },
+  "profile": {
+    "abi": "o32",
+    "dataModel": "ILP32",
+    "libc": "glibc",
+    "architectureCode": -1,
+    "cLongBits": 32,
+    "nFloatBits": 32,
+    "runtimeIdentifier": "linux-mips32le",
+    "pointerBits": 32,
+    "byteOrder": "little",
+    "instructionSet": "mips32",
+    "baseline": "glibc",
+    "minOS": "2.39",
+    "experimental": true
+  },
+  "inputDlls": {
+    "BclAbi": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+    "RuntimePlatform": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+    "Portability": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+    "LinuxFileTime64": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4"
+  },
+  "passCount": 1,
+  "totalProbes": 4,
+  "complete": false,
+  "probes": [
+    {
+      "name": "BclAbi",
+      "input": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+      "inputFiles": {
+        "BclAbi.deps.json": "4c5837f97573ccbc9ec9f41e59b7ac877e04b1cae643452136dc42f9bdd46c42",
+        "BclAbi.dll": "0af44084599ad3a7ccd19492f92b931d6e4d2dcf4016588dbe96b0b698edfae4",
+        "BclAbi.runtimeconfig.json": "20e76d2e2065b43853a5f71d57a873d338c0fa4cce1949b62d854208b5f29ff9"
+      },
+      "image": "350b511f3aaa2192feb2cd99042a07ccff42020d5506f0207e77ed7f08c16d5f",
+      "elf": {
+        "bits": 32,
+        "byteOrder": "little",
+        "machine": 8,
+        "flags": 1342181383,
+        "stack": "RW",
+        "needed": [
+          "libatomic.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "eb127677dcc083dc8a6233464cd94a627b7ad4c9933ca22ec1f2b6793901174b",
+      "expected": "1be8f1edf2a155beb66cd14b9b736e3981349a543eef29f3575de53d44436883",
+      "stdout": "1be8f1edf2a155beb66cd14b9b736e3981349a543eef29f3575de53d44436883",
+      "manifest": "81e2fc1914b587055339489e54dac5391f2c70d1065075741dad873a7e10feee",
+      "runtimePack": {
+        "rid": "linux-mips32le",
+        "version": "11.0.1-windaot.coreclr.linux-mips32le",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "26E6117680FAF15F6E680C7531A9E9C25318BBC09F340C078B335D60B5A367EA",
+        "contract": "windaot-v1",
+        "managedSha256": "fb5e19f52800cee20d721db22fd05b0099763b526643d5ae7596ef71d65d4681",
+        "coreLibSha256": "E0FAC8FB91003E710C25D3615C38B3503C0F349E96E72301BCF1B30AED2A4DA8",
+        "palMode": "builtin"
+      },
+      "nativeBytes": 2713324,
+      "directGlibc": "2.38",
+      "gcModes": null,
+      "reachableMethods": 2387,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass",
+      "validatedOutput": [
+        "abi ptr=4 long=4 nfloat=4 little=True",
+        "PASS BCL ABI"
+      ]
+    }
+  ]
+}
