@@ -116,6 +116,11 @@ function(wind_apple_target target)
     if(WINDAOT_APPLE_STATIC)
         return()
     endif()
+    set(_order "${_wind_root}/generated/apple-order.txt")
+    if(EXISTS "${_order}")
+        set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_order}")
+        target_link_options(${target} PRIVATE "LINKER:-order_file,${_order}")
+    endif()
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" "-Dimage=$<TARGET_FILE:${target}>" "-Darch=${_wind_nativeArchitecture}"
             "-Dplatform=${_wind_machPlatform}" "-Dminimum=${_wind_minOS}" "-Dsdk=${_wind_sdk_version}"

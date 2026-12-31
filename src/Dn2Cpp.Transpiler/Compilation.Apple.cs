@@ -23,6 +23,7 @@ internal sealed partial class Compilation
     }
 
     internal string[]? AppleExports { get; set; }
+    internal SortedDictionary<int, string> AppleMethodOrder { get; } = new();
 
     internal void WriteAppleImports(string directory)
     {
@@ -47,5 +48,7 @@ internal sealed partial class Compilation
         File.WriteAllLines(Path.Combine(directory, "apple-frameworks.txt"), frameworks.Order(StringComparer.Ordinal));
         if (AppleExports != null)
             File.WriteAllLines(Path.Combine(directory, "apple-exports.txt"), AppleExports);
+        if (AppleMethodOrder.Count != 0)
+            File.WriteAllLines(Path.Combine(directory, "apple-order.txt"), AppleMethodOrder.Values);
     }
 }

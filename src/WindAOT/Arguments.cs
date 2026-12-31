@@ -158,7 +158,7 @@ internal sealed class Arguments
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
         --descriptor <file>               Read an ILLink root descriptor. Repeatable.
         --substitution <file>             Apply application ILLink substitutions. Repeatable.
-        --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
+        --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows, Apple).
         --generateunmanagedentrypoints <assembly>
                                           Export named unmanaged entries only from the main assembly and
                                           listed application assemblies. Repeatable on Windows desktop and Apple.
@@ -574,8 +574,9 @@ internal sealed class Arguments
         }
         if (result.Archive && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--windows-project requires a Windows target.");
-        if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows)
-            throw new ArgumentException("--order requires a Windows target.");
+        if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows &&
+            (!isApple || result.Apple?.Product == "static"))
+            throw new ArgumentException("--order requires a Windows target or a linked Apple image.");
         if (result.UnmanagedEntryPointAssemblies.Count != 0 && !isApple &&
             (result.Profile.System != TargetSystem.Windows || result.WindowsApp != null || result.Uwp != null))
             throw new ArgumentException("--generateunmanagedentrypoints requires an Apple or Windows desktop target.");

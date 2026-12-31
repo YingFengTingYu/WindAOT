@@ -1229,7 +1229,7 @@ internal sealed partial class CppEmitter
         o.Header.AppendLine("#pragma once");
         o.Header.AppendLine($"#include \"{_backend.RuntimeHeader}\"");
         o.Header.AppendLine("#include \"dn2cpp_endian.h\"");
-        if (_c.Modules.Any(m => m.MethodOrder is not null))
+        if (!_c.TargetsApple && _c.Modules.Any(m => m.MethodOrder is not null))
         {
             o.Header.AppendLine("#if defined(_MSC_VER)");
             o.Header.AppendLine("#define DN2CPP_CODE_SEG(name) __declspec(code_seg(name))");
@@ -1313,7 +1313,16 @@ internal sealed partial class CppEmitter
         {
             bool custom = _factoryPrototypes.TryGetValue(m, out var pooledGvmPrototype);
             string prototype = custom ? pooledGvmPrototype! : MethodCompiler.Signature(m, inlineCycles.Contains(m.CppName));
-            if (declarations is null || custom || m.InlineCppBody is not null || m.IsUnmanagedCallersOnly)
+            if (_c.TargetsApple && m.Module.MethodOrder is { } order && order.TryGetValue(m.Handle, out int rank))
+            {
+                // Give ld a stable Mach-O name independent of C++ mangling.
+                // The numeric rank comes from the original MethodDef, before
+                // trimming. Order files never root unreachable methods.
+                string label = $"wind$ordered${rank:X8}";
+                _c.AppleMethodOrder.Add(rank, "_" + label);
+                o.Header.Append(prototype).Append(" DN2CPP_PINVOKE_ASM(\"").Append(label).AppendLine("\");");
+            }
+            else if (declarations is null || custom || m.InlineCppBody is not null || m.IsUnmanagedCallersOnly)
                 o.Header.Append(prototype).AppendLine(";");
             else
                 declarations.Add(o.Header, m.CppName, prototype, MethodCompiler.EmitsInline(m),
