@@ -4274,6 +4274,9 @@ struct Dn2CppGcCollectionPause
 // finalizer thread; does not itself block on managed Finalize() bodies —
 // see dn2cpp_gc_wait_for_pending_finalizers for that).
 void dn2cpp_gc_collect();
+#ifdef GC_WIND_COOPERATIVE
+void dn2cpp_gc_poll();
+#endif
 void dn2cpp_gc_note_external(uint64_t bytes, bool adding);
 // System.GC.WaitForPendingFinalizers(): blocks the calling thread until every
 // finalizer queued so far (by a prior Collect or organic collection) has
@@ -4666,14 +4669,14 @@ inline TTo dn2cpp_create_checked(TFrom v)
     static_assert(std::is_integral<TTo>::value, "dn2cpp_create_checked targets integers only");
     if (std::is_floating_point<TFrom>::value)
     {
-        if (std::isnan(v))
+        if (std::isnan(static_cast<double>(v)))
             dn2cpp_overflow();
         TFrom tv = std::trunc(v);
         // 2^(bits-1) for signed / 2^bits for unsigned targets: the valid truncated
         // range is [-bound, bound) / [0, bound).
         // C++11 also instantiates this branch for integral sources, which
         // cannot necessarily represent the bound. A double holds 2^64 exactly.
-        constexpr double bound =
+        const double bound =
             static_cast<double>(std::numeric_limits<TTo>::max() / 2 + 1) * 2.0;
         if (tv >= bound)
             dn2cpp_overflow();
@@ -4790,7 +4793,7 @@ inline TTo dn2cpp_convert_to_integer_native(TFrom v)
 #endif
     // 2^(bits-1) for signed / 2^bits for unsigned targets: TTo's max itself may
     // round when converted to TFrom, but a power of two is always exact.
-    constexpr TFrom bound =
+    const TFrom bound =
         static_cast<TFrom>(std::numeric_limits<TTo>::max() / 2 + 1) * static_cast<TFrom>(2);
     if (std::isnan(v))
         return static_cast<TTo>(0);
@@ -10329,8 +10332,8 @@ template <typename T>
 inline T dn2cpp_decimal_to_integer(Dn2CppDecimal a)
 {
     using Limits = std::numeric_limits<T>;
-    constexpr uint64_t positiveLimit = Limits::max();
-    constexpr uint64_t negativeLimit = Limits::is_signed ? positiveLimit + 1 : 0;
+    const uint64_t positiveLimit = Limits::max();
+    const uint64_t negativeLimit = Limits::is_signed ? positiveLimit + 1 : 0;
     a = dn2cpp_decimal_truncate(a);
     if (a._hi32 != 0 || a._lo64 > (a.sign() ? negativeLimit : positiveLimit))
     {

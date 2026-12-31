@@ -944,7 +944,7 @@ struct Dn2CppScheduler
     std::atomic<bool> pool_local_principal{false}; // transitions under mtx; read by pool wait
     // An idle worker sleeps on its own variable under g_pool_mtx. Targeted
     // wakes include owner-affine work and changes to this worker's timers.
-    std::condition_variable pool_cv;
+    Dn2CppCondition pool_cv;
     unsigned pool_replacement = 0;          // zero for a base worker
     bool pool_asleep = false;            // guarded by g_pool_mtx: listed in g_pool_sleepers
     bool pool_item_left = false;         // guarded by g_pool_mtx: woken for an item another worker left
@@ -1059,7 +1059,7 @@ static void dn2cpp_sched_wake_all(Dn2CppScheduler* except = nullptr)
 }
 
 static std::mutex& g_entry_mtx = dn2cpp_never_destroyed<std::mutex>();
-static std::condition_variable& g_entry_cv = dn2cpp_never_destroyed<std::condition_variable>();
+static Dn2CppCondition& g_entry_cv = dn2cpp_never_destroyed<Dn2CppCondition>();
 static Dn2CppTaskEntryScope* g_entries;
 static thread_local Dn2CppTaskEntryScope* t_entry = nullptr;
 static std::atomic<int> g_parked_entries{0};
@@ -2830,7 +2830,7 @@ struct Dn2CppWallDeadline
 };
 
 static std::mutex& g_deadline_mtx = dn2cpp_never_destroyed<std::mutex>();
-static std::condition_variable& g_deadline_cv = dn2cpp_never_destroyed<std::condition_variable>();
+static Dn2CppCondition& g_deadline_cv = dn2cpp_never_destroyed<Dn2CppCondition>();
 static std::thread& g_deadline_worker = dn2cpp_never_destroyed<std::thread>();
 static DN2CPP_GC_STATIC_ROOT Dn2CppWallDeadline* g_deadline_head = nullptr;
 static DN2CPP_GC_STATIC_ROOT Dn2CppWallDeadline* g_deadline_tail = nullptr;
@@ -2842,8 +2842,8 @@ static bool g_deadline_stop = false, g_deadline_exited = false, g_deadline_firin
 // No callback worker is needed for ordinary waits; reuse idle workers and only
 // add one when queued managed posts would otherwise have no available worker.
 static DN2CPP_GC_STATIC_ROOT Dn2CppJoinDrain::Queue g_deadline_posts{};
-static std::condition_variable& g_deadline_post_cv = dn2cpp_never_destroyed<std::condition_variable>();
-static std::condition_variable& g_deadline_idle_cv = dn2cpp_never_destroyed<std::condition_variable>();
+static Dn2CppCondition& g_deadline_post_cv = dn2cpp_never_destroyed<Dn2CppCondition>();
+static Dn2CppCondition& g_deadline_idle_cv = dn2cpp_never_destroyed<Dn2CppCondition>();
 static std::vector<std::thread>& g_deadline_post_threads = dn2cpp_never_destroyed<std::vector<std::thread>>();
 static size_t g_deadline_post_available = 0, g_deadline_post_outstanding = 0, g_deadline_post_live = 0;
 
@@ -3626,7 +3626,7 @@ extern const Dn2CppType dn2cpp_operation_canceled_exception_type_obj;
 static const Dn2CppTypeInfo dn2cpp_operation_canceled_exception_type =
     dn2cpp_ti_with_typeobject({ "System.OperationCanceledException", &dn2cpp_exception_type, nullptr, nullptr, nullptr, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, dn2cpp_default_ctor_reflection }, &dn2cpp_operation_canceled_exception_type_obj);
 const Dn2CppType dn2cpp_operation_canceled_exception_type_obj = { { &dn2cpp_type_type }, &dn2cpp_operation_canceled_exception_type };
-static std::atomic<const Dn2CppTypeInfo*> s_canceled_exc_type{
+static Dn2CppAtomicConstPtr<Dn2CppTypeInfo> s_canceled_exc_type{
     &dn2cpp_operation_canceled_exception_type };
 
 static std::atomic<size_t> s_canceled_token_offset{SIZE_MAX};
@@ -3659,7 +3659,7 @@ Dn2CppCancelSource* dn2cpp_canceled_exception_source(Dn2CppObject* exception)
 // Task.Delay / TCS.SetCanceled all do), while the token-side throw keeps the plain
 // OperationCanceledException. Null until registered — the fallback is the OCE identity
 // above, so a program whose CoreLib never carried the type still works.
-static std::atomic<const Dn2CppTypeInfo*> s_task_canceled_exc_type{ nullptr };
+static Dn2CppAtomicConstPtr<Dn2CppTypeInfo> s_task_canceled_exc_type{ nullptr };
 static std::atomic<size_t> s_canceled_task_offset{SIZE_MAX};
 
 void dn2cpp_set_task_canceled_exception_type(const Dn2CppTypeInfo* ti, size_t taskOffset)
@@ -4160,7 +4160,7 @@ static void dn2cpp_cancel_delegate_task(Dn2CppCancelReg* registration)
 // source keeps Dn2CppCancelSource a plain GC block with no members needing a constructor
 // (contrast Dn2CppManagedTimer, which is placement-new'd for exactly that reason); the
 // spurious wakeups cost a predicate re-test on a handful of threads.
-static std::condition_variable& g_cts_timer_cv = dn2cpp_never_destroyed<std::condition_variable>();
+static Dn2CppCondition& g_cts_timer_cv = dn2cpp_never_destroyed<Dn2CppCondition>();
 
 extern const Dn2CppType dn2cpp_cancel_source_type_obj;
 Dn2CppTypeInfo dn2cpp_cancel_source_type =
@@ -4245,7 +4245,7 @@ struct Dn2CppCancelSend : Dn2CppObject
     std::thread::id sender, executor; // protected by g_cts_mtx
 };
 
-static std::condition_variable& g_cts_send_done = dn2cpp_never_destroyed<std::condition_variable>();
+static Dn2CppCondition& g_cts_send_done = dn2cpp_never_destroyed<Dn2CppCondition>();
 
 // Both callback guards release on normal return and on exception. Dispose
 // observes the invocation ending, irrespective of the outcome of Cancel.
@@ -5757,13 +5757,13 @@ Dn2CppObject* dn2cpp_task_exception(Dn2CppTask* t)
         return nullptr; // SUCCEEDED / PENDING / CANCELED: null, matching real .NET
     if (dn2cpp_task_holder_for_observation(t) != nullptr)
         return dn2cpp_aggregate_exception_new(dn2cpp_task_fault_snapshot(t));
-    if (t->exceptionAggregate == nullptr)
+    if (t->exceptionAggregate.load() == nullptr)
     {
         Dn2CppArrayRef* inner = dn2cpp_newarr_ref(1);
         dn2cpp_gc_store_ref(&inner->data[0], t->exception);
         Dn2CppObject* agg = dn2cpp_aggregate_exception_new(inner);
         std::lock_guard<std::mutex> lk(g_task_mtx);
-        if (t->exceptionAggregate == nullptr)
+        if (t->exceptionAggregate.load() == nullptr)
             dn2cpp_gc_store_ref(&t->exceptionAggregate, agg);
     }
     return t->exceptionAggregate;
@@ -5993,7 +5993,7 @@ int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
     dn2cpp_null_check(t);
     if (set && static_cast<uint32_t>(priority) > 4u)
         dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, "value");
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
     std::lock_guard<std::mutex> claim(g_thread_start_mtx);
     if (auto* s = static_cast<Dn2CppThreadSync*>(t->sync))
     {
@@ -6133,8 +6133,10 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
         int32_t apartment;
         {
             std::lock_guard<std::mutex> claim(g_thread_start_mtx);
+#ifndef DN2CPP_LEGACY_WINDOWS
             if (t->priorityDelta && !SetThreadPriority(GetCurrentThread(), t->priorityDelta))
                 dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_Dead");
+#endif
             apartment = t->apartment;
         }
         struct ApartmentScope
@@ -6369,10 +6371,14 @@ void dn2cpp_thread_sleep(int32_t ms)
         return;
     }
     if (ms > 0)
+#ifdef GC_WIND_COOPERATIVE
+        dn2cpp_gc_wait([&] { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); });
+#else
         std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+#endif
     else
     {
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
         // Use the zero-timeout sleep primitive explicitly. MSVC implements
         // std::this_thread::yield with the processor-local SwitchToThread.
         ::Sleep(0);
@@ -6384,7 +6390,7 @@ void dn2cpp_thread_sleep(int32_t ms)
 
 int32_t dn2cpp_thread_yield()
 {
-#if defined(_WIN32) && !defined(_WIN32_WCE) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0501)
+#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_LEGACY_WINDOWS) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0501)
     return ::SwitchToThread() ? 1 : 0;
 #else
     // Portable C++11 yield has no result indicating whether a switch occurred.
@@ -6562,7 +6568,7 @@ struct Dn2CppWorkItem
 };
 
 static std::mutex& g_pool_mtx = dn2cpp_never_destroyed<std::mutex>();
-static std::condition_variable& g_pool_cv = dn2cpp_never_destroyed<std::condition_variable>(); // the quiescer waits here
+static Dn2CppCondition& g_pool_cv = dn2cpp_never_destroyed<Dn2CppCondition>(); // the quiescer waits here
 static std::deque<Dn2CppWorkItem>& g_pool_q = dn2cpp_never_destroyed<std::deque<Dn2CppWorkItem>>();
 // Worker handles are retained, not detached: a host that unloads this library
 // (dlclose unmaps the code the workers execute) must be able to stop and join

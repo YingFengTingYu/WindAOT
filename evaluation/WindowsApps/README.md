@@ -4,16 +4,16 @@ Windows 仍使用 `--platform windows`。默认 `desktop` 保留已有的 Win32 
 
 ## 已验证范围
 
-[2026-12-31 对照和 UWP 记录](verified-20261231.json) 的 `stock` 是微软随工具链提供的 Direct3D 模板，`windaot` 是从同一份 net11.0 DLL 导出的原生程序。`activation: null` 表示没有运行结果。系统版本来自实际运行主机。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
+[2026-12-31 构建与激活记录](verified-20261231.json) 的 `stock` 包含 14 个微软 Direct3D 模板包，`windaot` 包含从同一份 net11.0 DLL 导出的 16 个原生包。每组在 Windows 11 上各激活了 6 个包。`activation: null` 表示没有运行结果。没有使用 Windows 8、8.1、RT 或 Phone 设备。未完成商店认证。
 
 | 模型 | SDK 和工具集 | 模板编译与打包 | WindAOT 验证 |
 | --- | --- | --- | --- |
 | `uwp` 或同义的 `uap` | 10.0.26100.0 / v145 | x86、x64、ARM64 | Windows 11 x86、x64 激活和测试通过，ARM64 交叉构建 |
 | `uwp` | 10.0.22621.0 / v143 | ARM32 | ARM32 Universal 使用显式外部 BCL，Mobile 使用内置 BCL，均交叉构建 |
 | `uwp --windows-family mobile` | 10.0.26100.0 / v145 | 同 UWP | x86 模拟器目标交叉构建。ARM32 对应移动设备 |
-| `store` | 8.0 / v110、8.1 / v120 | 两代 x86、x64 都在 Windows 11 激活，ARM32 交叉构建 | 历史运行时移植中 |
-| `phone81` | 8.1 / v120_wp81 | x86 和 ARM32 WinRT AppX | 历史运行时移植中 |
-| `phone80` | 8.0 / v110_wp80 | x86 和 ARM32 Modern Native XAP | 历史运行时移植中 |
+| `store` | 8.0 / v110、8.1 / v120 | 两代 x86、x64 都在 Windows 11 激活，ARM32 交叉构建 | 两代 x86、x64 在 Windows 11 激活和测试通过，ARM32 交叉构建 |
+| `phone81` | 8.1 / v120_wp81 | x86 和 ARM32 WinRT AppX | x86 模拟器与 ARM32 实机目标交叉构建 |
+| `phone80` | 8.0 / v110_wp80 | x86 和 ARM32 Modern Native XAP | x86 模拟器与 ARM32 实机目标交叉构建 |
 
 Windows RT 8/8.1 对应 Store ARM32。Phone 8.1 使用独立的 PhoneIdentity、6.3.1 先决条件和 Phone VCLibs。Phone 8.0 使用原生 Direct3D、WMAppManifest.xml 和系统 CRT，范围不含 Silverlight、XNA 或手机 CLR。AppX 用 SDK 的 MakeAppx 打包，XAP 用微软原生 VC 项目使用的清单验证与 XapPackager 任务。包内不需要托管运行库。
 
@@ -40,7 +40,27 @@ pwsh -NoProfile -File evaluation/WindowsApps/Activate.ps1 -Probe `
 - UWP 使用四段最低版本，PE 使用 10.0，AppX 单独记录 MinVersion、MaxVersionTested 和设备族。支持 `universal`、`desktop` 和 `mobile`。8.0 与 8.1 分别使用 6.2 和 6.3 的 PE 基线。目标 SDK 的 API 导入检查无法保证所有 API 在更早系统上存在。
 - MSBuild 的 `WindAOT` 目标支持 `WindAOTWindowsModel`、`WindAOTWindowsSdk`、`WindAOTWindowsToolset`、`WindAOTWindowsFamily`、`WindAOTMinOS`、`WindAOTWinMD` 和包身份属性。配置名与 CLI 逐项对应，例如 `WindAOTWindowsPackage` 对应 `--windows-package`。
 - 生成的包未签名。脚本用 MakeAppx 解包后执行 [开发注册](https://learn.microsoft.com/en-us/powershell/module/appx/add-appxpackage?view=windows-11)，再通过 [IApplicationActivationManager](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-iapplicationactivationmanager-activateapplication) 激活。请使用独立身份、开启开发模式的非提升交互用户。脚本拒绝覆盖已有包，测试完成后撤销本次注册。缺失的微软框架可通过 `-Framework` 指定。不会安装签名证书。
-- `-Probe` 核对原生进程包身份、启动参数、指针宽度、WinRT、Direct3D 日志以及 Main 返回值。探针还在独立线程触发和捕获异常，然后调用 GC。测试用 `https://example.org:8443/path?q=2` 只构造 URI。未请求网络。
+- `-Probe` 核对原生进程包身份、启动参数、指针宽度、WinRT、Direct3D 日志以及 Main 返回值。探针还在独立线程触发和捕获异常，检查工作线程运行和等待期间的实际 GC 次数与存活引用。测试用 `https://example.org:8443/path?q=2` 只构造 URI。未请求网络。
+
+## 8.x 目标
+
+先按下文准备对应的历史工具集。下面的例子复用同一个工具和探针 DLL。Phone 的模型与 SDK 分别选 `phone80` / `8.0` 或 `phone81` / `8.1`，使用相应 Windows Phone Kits 下的 Windows.winmd。Phone 8.0 元数据位于 `Windows MetaData`，8.1 位于 `References\CommonConfiguration\Neutral`。
+
+```powershell
+$metadata = Join-Path $kitParent 'Windows Kits\8.1\References\CommonConfiguration\Neutral\Windows.winmd'
+dotnet "$dest\tool\windaot.dll" "$dest\probe\WindowsProbe.dll" --platform windows --target x64 `
+  --windows-model store --windows-sdk 8.1 --windows-package WindAOT.Test.s81.x64.universal `
+  --winmd $metadata -o "$dest\store81"
+python -B "$dest\store81\windows\build.py" --kits $kitParent --clang $clangCl --direct3d --diagnostics --jobs 4
+pwsh -NoProfile -File evaluation/WindowsApps/Activate.ps1 -Probe `
+  -Appx "$dest\store81\build-x64\WindowsProbe-x64.appx" -Framework $matchingSignedVCLibs -Out "$dest\store81-run"
+```
+
+- 微软模板用各代原配的 VC 编译器。WindAOT 输出的 C++11 需要更新的前端。x86 和 x64 使用 clang-cl 18.0.4，ARM32 将 `--clang` 改成 `--arm-compiler` 并传入 v143 的 `Hostx64\arm\cl.exe`。两条路径均使用各代头文件、SDK、CRT、链接器和打包工具。VC11 ARM 在包含 yvals.h 时单独允许前端版本差异，保留 release DLL CRT 与迭代器模式检查。这个组合有 ABI 风险，ARM 实机运行尚未验证。
+- 所有包核对目标 PE、导入库及 CRT，依赖框架的包还检查 VCLibs 导出。Store 使用 WACK 的 `SupportedAPIsXML-6.2.0.xml` 和 `SupportedAPIsXML-6.3.0.xml`。Phone 8.0 使用 Marketplace 的 `AllowList.xml`，Phone 8.1 使用 WACK 的 `AllowList81.xml`，只读取 PublicAPI。可用 `--api-list` 指定对应文件。UWP x86/x64 使用可用的 WACK 目标列表，ARM 使用目标 SDK 导入库。
+- 8.x 使用协作式 GC，只在注册线程已停靠或安全等待时扫描。遇到长时间不返回的原生调用可能推迟收集。Phone 的文件映射等缺少目标 API 的操作会报告不支持。静态导入检查和 Windows 11 测试无法验证旧系统上的 ABI、内存预算及设备行为。
+
+Phone 8.1 记录采用 VS 2013 Update 5 的 `packages/Win81_SDK/Windows App Certification Kit x64-x86_en-us.msp` 中的 WACK 3.3 清单。使用 7-Zip 提取 `fil4d261269fd3899d87e07d0614c84245a` 与 `cat1de82860db02f762c5f65a73daa31f3e`，分别命名为 `AllowList81.xml`、`wack.cat`，用 `signtool verify /pa /c wack.cat AllowList81.xml` 核验后通过 `--api-list` 指定。另用本机 WACK 10 同名文件核过两份导入表。
 
 ## 原生入口与 ABI
 

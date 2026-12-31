@@ -66,7 +66,7 @@ if(MSVC)
         link_directories(BEFORE "${_store_crt}")
         add_compile_definitions(DN2CPP_WINDOWS_APP)
         if(WIND_WINDOWS_MODEL MATCHES "^phone")
-            add_compile_definitions(WINAPI_FAMILY=WINAPI_FAMILY_PHONE_APP PSAPI_VERSION=2 _UITHREADCTXT_SUPPORT=0)
+            add_compile_definitions(DN2CPP_WINDOWS_PHONE WINAPI_FAMILY=WINAPI_FAMILY_PHONE_APP PSAPI_VERSION=2 _UITHREADCTXT_SUPPORT=0)
         else()
             add_compile_definitions(WINAPI_FAMILY=WINAPI_FAMILY_APP)
         endif()
@@ -412,6 +412,10 @@ if(EMSCRIPTEN)
                        "named transport failure — see the Web-lane carve-out in runtime/CMakeLists.txt)")
     endif()
     set(DN2CPP_USE_CURL OFF)
+elseif(WIND_WINDOWS_MODEL)
+    # The cross-compile toolchain tests static libraries only. FindThreads
+    # would accept -lpthreads even though these packages use the VC CRT.
+    set(_dn2cpp_threads "")
 else()
     find_package(Threads REQUIRED)
     set(_dn2cpp_threads Threads::Threads)
@@ -721,6 +725,16 @@ else()
                 PRIVATE GC_BUILTIN_ATOMIC NO_EXECUTE_PERMISSION _GNU_SOURCE)
         else()
             target_compile_definitions(dn2cpp_gc PRIVATE GC_THREADS GC_BUILTIN_ATOMIC NO_EXECUTE_PERMISSION)
+        endif()
+        if(WIND_WINDOWS_MODEL AND NOT WIND_WINDOWS_MODEL STREQUAL "uwp")
+            if(NOT DN2CPP_GC_BACKEND STREQUAL "unity")
+                message(FATAL_ERROR "8.x packages require the cooperative Win32 collector in the bundled GC.")
+            endif()
+            # Only the main image and registered stacks are scanned. No
+            # unloading DLL mappings or SEH recovery during marking (clang
+            # cannot compile a Windows ARM32 __try block).
+            target_compile_definitions(dn2cpp_gc PUBLIC GC_WIND_COOPERATIVE GC_DISABLE_INCREMENTAL GC_NO_THREAD_REDIRECTS
+                PRIVATE GC_NO_THREADS_DISCOVERY NO_WRAP_MARK_SOME)
         endif()
         if(DN2CPP_GC_BACKEND STREQUAL "upstream")
             # The fork forces MANUAL_VDB unconditionally in its private gcconfig.h;

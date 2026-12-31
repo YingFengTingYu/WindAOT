@@ -1167,9 +1167,14 @@ static void* dn2cpp_native_load_exact(const std::string& name, uint32_t flags = 
 #endif
 }
 
+#ifdef DN2CPP_WINDOWS_APP
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+#endif
 static void* dn2cpp_native_load_self()
 {
-#ifdef _WIN32
+#ifdef DN2CPP_WINDOWS_APP
+    return &__ImageBase;
+#elif defined(_WIN32)
     return static_cast<void*>(::GetModuleHandleW(nullptr));
 #else
     return ::dlopen(nullptr, RTLD_LAZY | RTLD_LOCAL);
@@ -1180,10 +1185,10 @@ static void* dn2cpp_native_load_self()
 static std::vector<std::string> dn2cpp_native_candidates(const std::string& name)
 {
     if (name.find('/') != std::string::npos)
-        return { name };
+        return std::vector<std::string>(1, name);
 #ifdef _WIN32
     if (name.find('\\') != std::string::npos || (name.size() >= 2 && name[1] == ':'))
-        return { name };
+        return std::vector<std::string>(1, name);
 #endif
 
     std::vector<std::string> candidates;

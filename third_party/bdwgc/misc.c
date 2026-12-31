@@ -930,7 +930,10 @@ GC_API void GC_CALL GC_init(void)
 #     ifndef SPIN_COUNT
 #       define SPIN_COUNT 4000
 #     endif
-#     ifdef MSWINRT_FLAVOR
+#     ifdef GC_WIND_COOPERATIVE
+        if (!InitializeCriticalSectionEx(&GC_allocate_ml, SPIN_COUNT, 0))
+          ABORT("Failed to initialize allocation lock");
+#     elif defined(MSWINRT_FLAVOR)
         InitializeCriticalSectionAndSpinCount(&GC_allocate_ml, SPIN_COUNT);
 #     else
         {
@@ -956,7 +959,12 @@ GC_API void GC_CALL GC_init(void)
 #     endif
 #   endif /* GC_WIN32_THREADS */
 #   if (defined(MSWIN32) || defined(MSWINCE)) && defined(THREADS)
-      InitializeCriticalSection(&GC_write_cs);
+#     ifdef GC_WIND_COOPERATIVE
+        if (!InitializeCriticalSectionEx(&GC_write_cs, 0, 0))
+          ABORT("Failed to initialize output lock");
+#     else
+        InitializeCriticalSection(&GC_write_cs);
+#     endif
 #   endif
     GC_setpagesize();
 #   ifdef MSWIN32

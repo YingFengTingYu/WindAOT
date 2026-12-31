@@ -571,6 +571,15 @@ GC_INNER GC_bool GC_try_to_collect_inner(GC_stop_func stop_func)
             /* TODO: Notify GC_EVENT_ABANDON */
             return(FALSE);
         }
+#   ifdef GC_WIND_COOPERATIVE
+      /* Never clear marks while an uncooperative thread could still
+         hold the only reference to an object.  Abort before modifying
+         the mark state, even for a normally non-abortable collection. */
+      if (!GC_wind_pause()) {
+        GC_unpromote_black_lists();
+        return FALSE;
+      }
+#   endif
     GC_invalidate_mark_state();  /* Flush mark stack.   */
     GC_clear_marks();
 #   ifdef SAVE_CALL_CHAIN
@@ -759,7 +768,7 @@ STATIC GC_bool GC_stopped_mark(GC_stop_func stop_func)
 #   endif
 
     GC_ASSERT(I_HOLD_LOCK());
-#   if !defined(REDIRECT_MALLOC) && defined(USE_WINALLOC)
+#   if !defined(REDIRECT_MALLOC) && defined(USE_WINALLOC) && !defined(GC_WIND_COOPERATIVE)
         GC_add_current_malloc_heap();
 #   endif
 #   if defined(REGISTER_LIBRARIES_EARLY)

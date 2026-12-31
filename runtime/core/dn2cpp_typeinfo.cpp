@@ -1193,7 +1193,7 @@ uint32_t dn2cpp_reg_name_hash(const char* s, size_t len)
 }
 }
 
-static std::atomic<const Dn2CppTypeRegIndex*> g_type_registry_index{nullptr};
+static Dn2CppAtomicConstPtr<Dn2CppTypeRegIndex> g_type_registry_index{nullptr};
 
 static const Dn2CppTypeRegIndex* dn2cpp_type_registry_index()
 {

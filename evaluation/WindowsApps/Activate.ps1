@@ -142,7 +142,8 @@ try {
         if ($Probe) {
             $log = [IO.File]::ReadAllLines((Join-Path $Out 'windaot-stdout.txt'))
             $width = if ($arch -eq 'x86') { '32-bit' } else { '64-bit' }
-            foreach ($line in 'Launch arguments OK',$width,'WinRT ABI OK','Direct3D present OK','PASS WindowsProbe') {
+            foreach ($line in 'Launch arguments OK',$width,'GC active and waiting roots OK',
+                               'WinRT ABI OK','Direct3D present OK','PASS WindowsProbe') {
                 if ($log -cnotcontains $line) { throw "Missing test output $line." }
             }
             $run.stdout = $log
@@ -151,6 +152,14 @@ try {
     $run.passed = $true
 } catch {
     $run.error = $_.Exception.Message
+    # Main can fail before the activation broker returns a PID. Copy any
+    # diagnostic output while the just-registered package still exists.
+    if ($package -and $local) {
+        foreach ($file in 'windaot-result.txt','windaot-stdout.txt','windaot-stderr.txt') {
+            $log = Join-Path $local $file
+            if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $Out -Force }
+        }
+    }
     throw
 } finally {
     $run | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Out 'activation.json') -Encoding UTF8

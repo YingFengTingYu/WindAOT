@@ -554,7 +554,7 @@ EXTERN_C_BEGIN
 #       define MSWIN_XBOX1
 #     else
 #       define MSWIN32  /* or Win64 */
-#       if defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP)
+#       if defined(GC_WIND_COOPERATIVE) || (defined(WINAPI_FAMILY) && (WINAPI_FAMILY == WINAPI_FAMILY_APP))
 #         define MSWINRT_FLAVOR
 #       endif
 #     endif
@@ -1590,8 +1590,10 @@ EXTERN_C_BEGIN
 #   endif
 #   ifdef MSWIN32
 #       define OS_TYPE "MSWIN32"
+#     ifndef GC_WIND_COOPERATIVE
 #       define WOW64_THREAD_CONTEXT_WORKAROUND
 #       define RETRY_GET_THREAD_CONTEXT
+#     endif
                 /* STACKBOTTOM and DATASTART are handled specially in   */
                 /* os_dep.c.                                            */
 #       define MPROTECT_VDB

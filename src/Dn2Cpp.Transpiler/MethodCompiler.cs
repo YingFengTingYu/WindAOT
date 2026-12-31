@@ -1165,6 +1165,8 @@ internal sealed partial class MethodCompiler : IEvalStack
                     _async?.Tries.Add(new RuntimeAsyncTry(tryStart, tryEnd, openAt, _body.Length));
                 }
             if (labelInsideTry) _body.AppendLine($"IL_{insn.Offset:X4}:;");
+            if (_c.EmitCooperativeGcPolls && _backwardBranchTargets.Contains(insn.Offset))
+                _body.AppendLine("    dn2cpp_gc_poll();");
 
             if (_unreachable)
                 continue;
@@ -1389,6 +1391,8 @@ internal sealed partial class MethodCompiler : IEvalStack
             sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
+        if (_c.EmitCooperativeGcPolls)
+            sb.AppendLine("    dn2cpp_gc_poll();");
         // The shadow frame brackets the body and its synchronized exit.
         // The name is a raw C string literal, NOT a LiteralPool entry: the pool
         // is numbered during the planning pass, and pooling the name would perturb

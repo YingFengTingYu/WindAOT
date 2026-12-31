@@ -16,7 +16,7 @@
 namespace
 {
 using Contract = Dn2CppCcwContract;
-std::atomic<const Contract*> callbacks{nullptr};
+Dn2CppAtomicConstPtr<Contract> callbacks{nullptr};
 
 // Projected CCW references occupy the low 31 bits. Destruction and tracker
 // state have separate bits in the same word. Unsupported tracker requests

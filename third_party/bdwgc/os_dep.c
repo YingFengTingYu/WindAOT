@@ -720,7 +720,11 @@ GC_INNER size_t GC_page_size = 0;
 
   GC_INNER void GC_setpagesize(void)
   {
+#   ifdef GC_WIND_COOPERATIVE
+      GetNativeSystemInfo(&GC_sysinfo);
+#   else
     GetSystemInfo(&GC_sysinfo);
+#   endif
 #   if defined(CYGWIN32) && defined(USE_MUNMAP)
       /* Allocations made with mmap() are aligned to the allocation     */
       /* granularity, which (at least on 64-bit Windows OS) is not the  */
@@ -760,10 +764,14 @@ GC_INNER size_t GC_page_size = 0;
   }
 
 # ifndef CYGWIN32
+#   ifdef GC_WIND_COOPERATIVE
+#     define is_writable(prot) ((prot) == PAGE_READWRITE || (prot) == PAGE_WRITECOPY)
+#   else
 #   define is_writable(prot) ((prot) == PAGE_READWRITE \
                             || (prot) == PAGE_WRITECOPY \
                             || (prot) == PAGE_EXECUTE_READWRITE \
                             || (prot) == PAGE_EXECUTE_WRITECOPY)
+#   endif
     /* Return the number of bytes that are writable starting at p.      */
     /* The pointer p is assumed to be page aligned.                     */
     /* If base is not 0, *base becomes the beginning of the             */
@@ -1742,7 +1750,7 @@ void GC_register_data_segments(void)
 
   GC_INNER void GC_init_win32(void)
   {
-#   if defined(_WIN64) || (defined(_MSC_VER) && _MSC_VER >= 1800)
+#   if defined(GC_WIND_COOPERATIVE) || defined(_WIN64) || (defined(_MSC_VER) && _MSC_VER >= 1800)
       /* MS Visual Studio 2013 deprecates GetVersion, but on the other  */
       /* hand it cannot be used to target pre-Win2K.                    */
       GC_wnt = TRUE;
@@ -2432,6 +2440,12 @@ void * os2_alloc(size_t bytes)
         /* available.  Otherwise we waste resources or possibly */
         /* cause VirtualAlloc to fail (observed in Windows 2000 */
         /* SP2).                                                */
+#       ifdef GC_WIND_COOPERATIVE
+          /* App-family VC11/12 CRT memory is non-executable.  Unlike
+             VirtualAlloc, the CRT does not promise zero-filled pages. */
+          result = (ptr_t)_aligned_malloc(bytes, HBLKSIZE);
+          if (result != NULL) memset(result, 0, bytes);
+#       else
         result = (ptr_t) VirtualAlloc(NULL,
                             SIZET_SAT_ADD(bytes, VIRTUAL_ALLOC_PAD),
                             GetWriteWatch_alloc_flag
@@ -2439,6 +2453,7 @@ void * os2_alloc(size_t bytes)
                                 | GC_mem_top_down,
                             GC_pages_executable ? PAGE_EXECUTE_READWRITE :
                                                   PAGE_READWRITE);
+#       endif
 #       undef IGNORE_PAGES_EXECUTABLE
     }
 # endif /* USE_WINALLOC */
@@ -2471,7 +2486,11 @@ void * os2_alloc(size_t bytes)
 #   ifndef CYGWIN32
       /* Avoiding VirtualAlloc leak. */
       while (GC_n_heap_bases > 0) {
-        VirtualFree(GC_heap_bases[--GC_n_heap_bases], 0, MEM_RELEASE);
+#       ifdef GC_WIND_COOPERATIVE
+          _aligned_free(GC_heap_bases[--GC_n_heap_bases]);
+#       else
+          VirtualFree(GC_heap_bases[--GC_n_heap_bases], 0, MEM_RELEASE);
+#       endif
         GC_heap_bases[GC_n_heap_bases] = 0;
       }
 #   endif

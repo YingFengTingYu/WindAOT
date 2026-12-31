@@ -181,6 +181,9 @@ public sealed record TranspileOptions
     /// The general-purpose emitter keeps them for portable exports.</summary>
     public bool EmitWebGcLiveness { get; init; } = true;
 
+    /// <summary>Poll at managed entries and loop headers on platforms without preemptive GC suspension.</summary>
+    public bool EmitCooperativeGcPolls { get; init; }
+
     /// <summary>Use the smaller fixed UTF-8 console path on Windows. The default
     /// routes text through the managed writers and follows the console code page.
     /// Standard byte streams are independent of this choice.</summary>

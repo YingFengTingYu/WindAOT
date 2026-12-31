@@ -377,7 +377,7 @@ static inline uint64_t dn2cpp_isa_udivrem128(uint64_t lo, uint64_t hi, uint64_t 
     unsigned __int128 n = ((unsigned __int128)hi << 64) | lo;
     *rem = (uint64_t)(n % divisor);
     return (uint64_t)(n / divisor);
-#elif defined(_MSC_VER) && defined(_M_X64)
+#elif defined(_MSC_VER) && _MSC_VER >= 1920 && defined(_M_X64) && !defined(DN2CPP_PORTABLE_WIDE)
     return _udiv128(hi, lo, divisor, rem);
 #else
     if (hi == 0)

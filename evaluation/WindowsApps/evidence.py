@@ -43,6 +43,7 @@ def image_record(folder, stock):
         exe_hash, package_hash = source['image']['sha256'], source['sha256']
         pack = project['runtimePack']
         detail = dict(minimum=target['minOS'], device=target['device'], family=target['deviceFamily'],
+                      frontend=source['frontend'],
                       runtime={k: pack[k] for k in ('rid', 'origin', 'manifestSha256', 'coreLibSha256')},
                       inputSha256=project['assemblies'][0]['Sha256'], winmd=source['winmd'],
                       bindingsSha256=fingerprint(project['windowsPackage'].get('bindings', [])),
@@ -51,6 +52,7 @@ def image_record(folder, stock):
         if 'vclibs' in source:
             detail['vclibsSha256'] = source['vclibs']['sha256']
         if 'apiListSha256' in source['image']:
+            detail['apiList'] = source['image']['apiList']
             detail['apiListSha256'] = source['image']['apiListSha256']
     require(digest(exe) == exe_hash and digest(package) == package_hash, f'Changed artifact in {folder}')
     with zipfile.ZipFile(package) as archive:

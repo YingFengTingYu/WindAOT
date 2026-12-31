@@ -360,6 +360,34 @@ void dn2cpp_native_callback_prologue()
 #endif
 }
 
+#ifdef GC_WIND_COOPERATIVE
+void dn2cpp_gc_poll()
+{
+    GC_wind_poll();
+}
+
+void dn2cpp_gc_blocking_call(void (*fn)(void*), void* state)
+{
+    if (!GC_is_init_called() || !GC_thread_is_registered())
+        return fn(state);
+    struct Wait
+    {
+        void (*call)(void*);
+        void* state;
+        std::exception_ptr failure;
+    } wait = {fn, state, {}};
+    GC_do_blocking([](void* data) -> void* {
+        Wait& wait = *static_cast<Wait*>(data);
+        // Never unwind through the C collector. It must restore the
+        // registered stack before C++ can handle a failed wait.
+        try { wait.call(wait.state); }
+        catch (...) { wait.failure = std::current_exception(); }
+        return nullptr;
+    }, &wait);
+    if (wait.failure) std::rethrow_exception(wait.failure);
+}
+#endif
+
 void dn2cpp_gc_ensure_thread_registered()
 {
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
@@ -396,14 +424,34 @@ void dn2cpp_gc_ensure_thread_registered()
 #endif
 }
 
-#if defined(DN2CPP_USE_BOEHM_GC) && (defined(__APPLE__) || defined(__linux__))
-// The static roots on Apple and ELF targets: the writable data of the image this code is in.
+#if defined(DN2CPP_USE_BOEHM_GC) && (defined(__APPLE__) || defined(__linux__) || defined(GC_WIND_COOPERATIVE))
+// The static roots on Apple, ELF and 8.x packages are the writable data of this image.
 // The runtime and the generated code are always linked into one image, and no static data
 // elsewhere holds a managed reference. The collector's own scan would add every loaded
 // library to each pause, and in a windowed process on Apple the system frameworks overflow
 // its root-set table ("Too many root sets").
 #define DN2CPP_GC_OWN_IMAGE_ROOTS
-#ifdef __APPLE__
+#ifdef GC_WIND_COOPERATIVE
+extern "C" IMAGE_DOS_HEADER __ImageBase;
+static bool dn2cpp_gc_register_own_image_roots()
+{
+    auto* base = reinterpret_cast<unsigned char*>(&__ImageBase);
+    auto* pe = reinterpret_cast<IMAGE_NT_HEADERS*>(base + __ImageBase.e_lfanew);
+    auto* section = IMAGE_FIRST_SECTION(pe);
+    bool found = false;
+    for (unsigned i = 0; i < pe->FileHeader.NumberOfSections; ++i, ++section)
+    {
+        constexpr DWORD data = IMAGE_SCN_MEM_READ | IMAGE_SCN_MEM_WRITE;
+        if ((section->Characteristics & (data | IMAGE_SCN_MEM_DISCARDABLE)) != data ||
+            section->Misc.VirtualSize == 0)
+            continue;
+        auto* start = base + section->VirtualAddress;
+        GC_add_roots(start, start + section->Misc.VirtualSize);
+        found = true;
+    }
+    return found;
+}
+#elif defined(__APPLE__)
 static bool dn2cpp_gc_register_own_image_roots()
 {
     Dl_info info;
@@ -605,6 +653,10 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
     bool incremental = dn2cpp_env_bool("DN2CPP_GC_INCREMENTAL", g_gc_incremental_default != 0);
     if (g_gc_incremental_startup_override >= 0)
         incremental = g_gc_incremental_startup_override != 0;
+#ifdef GC_WIND_COOPERATIVE
+    // Only full collections use the app-family pause protocol.
+    incremental = false;
+#endif
 #ifdef __EMSCRIPTEN__
     // wasm has no mprotect/signal VDB, so bdwgc would fall back to DEFAULT_VDB
     // (every page reported always-dirty) — the incremental machinery then costs
@@ -2214,6 +2266,9 @@ void dn2cpp_finalizer_thread_main()
                 dn2cpp_scrub_stack();
                 ranSinceIdle = false;
             }
+#ifdef GC_WIND_COOPERATIVE
+            GC_wind_poll();
+#endif
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
             continue;
         }

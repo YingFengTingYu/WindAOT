@@ -219,6 +219,8 @@ internal sealed partial class MethodCompiler
         sb.AppendLine("{");
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
+        if (_c.EmitCooperativeGcPolls)
+            sb.AppendLine("    dn2cpp_gc_poll();");
         foreach (var (name, initializer) in body.ArgumentCells)
             sb.AppendLine($"    Dn2CppObject* {name} = {initializer};");
         if (resumable)

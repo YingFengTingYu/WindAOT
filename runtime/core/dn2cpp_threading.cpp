@@ -270,14 +270,14 @@ void dn2cpp_paramthread_invoke_state(Dn2CppObject* del, Dn2CppObject* arg, Dn2Cp
 struct Dn2CppParallelJob;
 struct Dn2CppParallelHelper
 {
-    std::condition_variable wake;
+    Dn2CppCondition wake;
     Dn2CppParallelJob* job = nullptr;     // from the recruiting until the arrival
     Dn2CppParallelHelper* next = nullptr; // in g_parallel_idle or in its job's recruits
     std::thread thread;
 };
 
 static std::mutex& g_parallel_mtx = dn2cpp_never_destroyed<std::mutex>();
-static std::condition_variable& g_parallel_cv = dn2cpp_never_destroyed<std::condition_variable>(); // the quiescer waits here
+static Dn2CppCondition& g_parallel_cv = dn2cpp_never_destroyed<Dn2CppCondition>(); // the quiescer waits here
 // All guarded by g_parallel_mtx. The handles are retained for dn2cpp_runtime_quiesce.
 static std::vector<Dn2CppParallelHelper*>& g_parallel_helpers =
     dn2cpp_never_destroyed<std::vector<Dn2CppParallelHelper*>>();
@@ -1568,7 +1568,13 @@ Dn2CppObject* dn2cpp_event_new(int32_t initial, int32_t manualReset, const Dn2Cp
         || handle->type == &dn2cpp_autoresetevent_type)
     {
         auto* safe = static_cast<Dn2CppSafeWaitHandle*>(dn2cpp_safewaithandle_new(0, 0));
+#ifdef DN2CPP_WINDOWS_APP
+        HANDLE token = ::CreateEventExW(nullptr, nullptr,
+            (manualReset ? CREATE_EVENT_MANUAL_RESET : 0) | (initial ? CREATE_EVENT_INITIAL_SET : 0),
+            SYNCHRONIZE | EVENT_MODIFY_STATE);
+#else
         HANDLE token = ::CreateEventW(nullptr, manualReset != 0, initial != 0, nullptr);
+#endif
         if (!token)
             dn2cpp_throw_invalid_operation();
         safe->hiddenHandle = ~reinterpret_cast<intptr_t>(token);
@@ -1969,6 +1975,11 @@ static int32_t dn2cpp_external_wait(Dn2CppSafeWaitHandle* safe, int32_t ms)
 #if !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP)
     DWORD result = dn2cpp_windows_is_sta() ? dn2cpp_sta_wait(&handle, 1, timeout)
                                           : ::WaitForSingleObject(handle, timeout);
+#elif defined(GC_WIND_COOPERATIVE)
+    DWORD result;
+    dn2cpp_gc_wait([&] { result = ::WaitForSingleObjectEx(handle, timeout, FALSE); });
+#elif defined(DN2CPP_WINDOWS_APP)
+    DWORD result = ::WaitForSingleObjectEx(handle, timeout, FALSE);
 #else
     DWORD result = ::WaitForSingleObject(handle, timeout);
 #endif
@@ -2345,7 +2356,11 @@ struct MultiWait
         if (n != 0)
         {
 #ifdef _WIN32
+#ifdef DN2CPP_WINDOWS_APP
+            DWORD result = ::WaitForMultipleObjectsEx(static_cast<DWORD>(n), external, all, 0, FALSE);
+#else
             DWORD result = ::WaitForMultipleObjects(static_cast<DWORD>(n), external, all, 0);
+#endif
             if (result == WAIT_TIMEOUT)
             {
                 if (all)

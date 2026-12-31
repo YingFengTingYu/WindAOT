@@ -127,6 +127,10 @@ struct Dn2CppGCThread
         struct GC_stack_base sb;
         if (GC_get_stack_base(&sb) == GC_SUCCESS)
             registered = (GC_register_my_thread(&sb) == GC_SUCCESS);
+#ifdef GC_WIND_COOPERATIVE
+        if (!registered && !GC_thread_is_registered())
+            dn2cpp_fail("failed to register a cooperative GC thread");
+#endif
 #endif
     }
     ~Dn2CppGCThread()

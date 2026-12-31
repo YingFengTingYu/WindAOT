@@ -3,10 +3,12 @@
 #include <windows.h>
 #include <roapi.h>
 #include <windows.applicationmodel.core.h>
+#include <windows.applicationmodel.h>
 #include <windows.ui.core.h>
 #include <windows.storage.h>
 #include <wrl.h>
 #include <wrl/wrappers/corewrappers.h>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -27,8 +29,37 @@ HRESULT wind_create_surface(ICoreWindow* window);
 
 #define WIND_TRY(expr) do { HRESULT status_ = (expr); if (FAILED(status_)) return status_; } while (0)
 
+#ifdef DN2CPP_LEGACY_WINDOWS
+// 8.x has no Win32 current-directory or module filename APIs for apps.
+// Resolve the installed folder on an initialized apartment, before Main.
+static std::wstring packageRoot;
+static std::wstring packageImage;
+static HRESULT locate_package()
+{
+    ComPtr<ABI::Windows::ApplicationModel::IPackageStatics> factory;
+    ComPtr<ABI::Windows::ApplicationModel::IPackage> package;
+    ComPtr<IStorageFolder> folder;
+    ComPtr<IStorageItem> item;
+    HString path;
+    WIND_TRY(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Package").Get(),
+                                   IID_PPV_ARGS(&factory)));
+    WIND_TRY(factory->get_Current(&package));
+    WIND_TRY(package->get_InstalledLocation(&folder));
+    WIND_TRY(folder.As(&item));
+    WIND_TRY(item->get_Path(path.GetAddressOf()));
+    packageRoot = path.GetRawBuffer(nullptr);
+    packageImage = packageRoot + L"\\" + WIND_EXECUTABLE;
+    return S_OK;
+}
+
+extern "C" const wchar_t* windaot_package_path(bool image)
+{
+    return image ? packageImage.c_str() : packageRoot.c_str();
+}
+#endif
+
 namespace {
-volatile LONG exitCode = 1;
+std::atomic<int> exitCode{1};
 
 #ifdef WIND_DIAGNOSTICS
 // The package owns this directory. Do not use the current directory or
@@ -62,6 +93,9 @@ void run_main(std::wstring activation)
     // may initialize the MTA, but cannot initialize a desktop STA in this API family.
     bool worker = !windaot_windows_sta();
     if (worker && FAILED(RoInitialize(RO_INIT_MULTITHREADED))) std::_Exit(1);
+#ifdef DN2CPP_LEGACY_WINDOWS
+    (void)locate_package();
+#endif
     int code = 1;
 #ifdef WIND_DIAGNOSTICS
     std::wstring path;
@@ -83,7 +117,7 @@ void run_main(std::wstring activation)
         std::fclose(result);
     }
 #endif
-    InterlockedExchange(&exitCode, code);
+    exitCode.store(code, std::memory_order_release);
     ComPtr<ICoreApplicationExit> shutdown;
     if (FAILED(RoGetActivationFactory(HStringReference(L"Windows.ApplicationModel.Core.CoreApplication").Get(),
                                       IID_PPV_ARGS(&shutdown))) || FAILED(shutdown->Exit()))
@@ -175,5 +209,5 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     HRESULT hr = app->Run(source.Get());
     // Runtime workers live for the process lifetime. Avoid static teardown
     // racing them, just as on the desktop console path.
-    std::_Exit(FAILED(hr) ? static_cast<int>(hr) : static_cast<int>(exitCode));
+    std::_Exit(FAILED(hr) ? static_cast<int>(hr) : exitCode.load(std::memory_order_acquire));
 }

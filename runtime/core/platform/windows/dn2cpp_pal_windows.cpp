@@ -37,6 +37,10 @@
 #include <io.h>     // _unlink
 #include <malloc.h> // _msize
 
+#ifdef DN2CPP_LEGACY_WINDOWS
+extern "C" const wchar_t* windaot_package_path(bool image);
+#endif
+
 // Both path queries feed the runtime UTF-8 decoder. A narrow CRT or Win32
 // path would instead use the process code page and can lose characters.
 static bool dn2cpp_pal_path_utf8(const wchar_t* path, char* buf, size_t size)
@@ -57,10 +61,16 @@ char* dn2cpp_pal_getcwd(char* buf, size_t size)
         errno = buf ? ERANGE : EINVAL;
         return nullptr;
     }
+#ifdef DN2CPP_LEGACY_WINDOWS
+    const wchar_t* path = windaot_package_path(false);
+    if (!*path) { errno = ENOENT; return nullptr; }
+    return dn2cpp_pal_path_utf8(path, buf, size) ? buf : nullptr;
+#else
     std::vector<wchar_t> path(size < 32768 ? size : 32768);
     if (!::_wgetcwd(path.data(), static_cast<int>(path.size())))
         return nullptr;
     return dn2cpp_pal_path_utf8(path.data(), buf, size) ? buf : nullptr;
+#endif
 }
 
 int dn2cpp_pal_unlink(const char* path)
@@ -70,7 +80,13 @@ int dn2cpp_pal_unlink(const char* path)
 
 int dn2cpp_pal_chdir(const char* path)
 {
+#ifdef DN2CPP_LEGACY_WINDOWS
+    (void)path;
+    errno = EACCES;
+    return -1;
+#else
     return ::_chdir(path);
+#endif
 }
 
 int dn2cpp_pal_path_kind(const char* path)
@@ -83,7 +99,18 @@ int dn2cpp_pal_path_kind(const char* path)
     // (it does not need to be separately dereferenced), matching the POSIX
     // side's stat() (which follows symlinks) exactly. Only a genuine device
     // (NUL, CON, ...) buckets as OTHER.
+#ifdef DN2CPP_LEGACY_WINDOWS
+    int size = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+    if (!size) return DN2CPP_PAL_PATH_MISSING;
+    std::vector<wchar_t> wide(size);
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide.data(), size) ||
+        !::GetFileAttributesExW(wide.data(), GetFileExInfoStandard, &data))
+        return DN2CPP_PAL_PATH_MISSING;
+    DWORD attrs = data.dwFileAttributes;
+#else
     DWORD attrs = ::GetFileAttributesA(path);
+#endif
     if (attrs == INVALID_FILE_ATTRIBUTES)
         return DN2CPP_PAL_PATH_MISSING;
     if (attrs & FILE_ATTRIBUTE_DIRECTORY)
@@ -95,7 +122,12 @@ int dn2cpp_pal_path_kind(const char* path)
 
 const char* dn2cpp_pal_getenv(const char* name)
 {
+#ifdef DN2CPP_LEGACY_WINDOWS
+    (void)name;
+    return nullptr;
+#else
     return ::getenv(name);
+#endif
 }
 
 #ifndef DN2CPP_INVARIANT_GLOBALIZATION
@@ -248,12 +280,17 @@ int dn2cpp_pal_executable_path(char* buf, size_t size)
     if (buf == nullptr || size == 0)
         return -1;
 
+#ifdef DN2CPP_LEGACY_WINDOWS
+    const wchar_t* path = windaot_package_path(true);
+    return *path && dn2cpp_pal_path_utf8(path, buf, size) ? 0 : -1;
+#else
     std::vector<wchar_t> path(size < 32768 ? size : 32768);
     DWORD written = ::GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
     // On older Windows a truncated image name may lack a terminator.
     if (!written || written >= path.size())
         return -1;
     return dn2cpp_pal_path_utf8(path.data(), buf, size) ? 0 : -1;
+#endif
 }
 
 void dn2cpp_pal_membarrier_processwide(void)
@@ -291,6 +328,9 @@ int32_t dn2cpp_pal_backtrace(void** buf, int32_t max)
     // frames; the consumer drops the PAL's own frame with everything else it
     // cannot name. (The FramesToSkip + FramesToCapture < 64 ceiling was
     // Server 2003-era; current Windows accepts the full requested depth.)
+#if defined(DN2CPP_LEGACY_WINDOWS) && (defined(DN2CPP_WINDOWS_PHONE) || WIND_CRT_VERSION < 1800)
+    return 0; // No native capture API in these partitions.
+#else
     USHORT written = ::RtlCaptureStackBackTrace(0, static_cast<ULONG>(max), buf, nullptr);
 #if defined(_M_X64) || defined(_M_ARM64)
     // Convert each return address to its function's ENTRY address, per the
@@ -339,6 +379,7 @@ int32_t dn2cpp_pal_backtrace(void** buf, int32_t max)
     written = 0;
 #endif
     return static_cast<int32_t>(written);
+#endif
 }
 
 // ── Console ──────────────────────────────────────────────────────────────────

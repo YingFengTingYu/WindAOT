@@ -54,7 +54,11 @@ static int64_t dn2cpp_mmap_allocation_granularity()
 {
     static const int64_t granularity = [] {
         SYSTEM_INFO si;
+#ifdef DN2CPP_WINDOWS_APP
+        ::GetNativeSystemInfo(&si);
+#else
         ::GetSystemInfo(&si);
+#endif
         return si.dwAllocationGranularity > 0
             ? static_cast<int64_t>(si.dwAllocationGranularity)
             : static_cast<int64_t>(65536);
@@ -66,6 +70,9 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_file(Dn2CppString* path, Dn2CppString*
                                               int32_t fileMode, int32_t access, int64_t capacity)
 {
     dn2cpp_mmap_validate_path_create(path, fileMode, mapName, capacity, access);
+#ifdef DN2CPP_WINDOWS_PHONE
+    dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+#endif
     // Named sections are outside the file-backed subset on Windows.
     if (mapName != nullptr)
         dn2cpp_throw_of(&dn2cpp_not_supported_exception_type);
@@ -140,9 +147,19 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_handle(intptr_t handle, Dn2CppString* 
                                                 int64_t validationLength, int32_t hasValidationLength)
 {
     HANDLE source = reinterpret_cast<HANDLE>(handle);
+#if defined(DN2CPP_WINDOWS_PHONE)
+    dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+#elif defined(DN2CPP_WINDOWS_APP)
+    FILE_STANDARD_INFO info;
+    if (!::GetFileInformationByHandleEx(source, FileStandardInfo, &info, sizeof(info)))
+        dn2cpp_throw_of(&dn2cpp_io_exception_type);
+    int64_t length = info.EndOfFile.QuadPart;
+#else
     LARGE_INTEGER size;
     if (!::GetFileSizeEx(source, &size)) dn2cpp_throw_of(&dn2cpp_io_exception_type);
     int64_t length = size.QuadPart;
+#endif
+#ifndef DN2CPP_WINDOWS_PHONE
     int64_t checkedLength = hasValidationLength ? validationLength : length;
     dn2cpp_mmap_validate_capacity(checkedLength,
         capacity, access, inheritability);
@@ -176,6 +193,7 @@ Dn2CppMappedFile* dn2cpp_mmap_create_from_handle(intptr_t handle, Dn2CppString* 
     f->access = access;
     f->length = mapLength;
     return f;
+#endif
 }
 
 // A mapping the OS refused, raised as .NET's Win32Marshal raises it: Windows refuses
@@ -211,10 +229,15 @@ Dn2CppMappedView dn2cpp_mmap_create_view(Dn2CppMappedFile* f, int64_t offset, in
     uint64_t mapSize = size != 0 ? static_cast<uint64_t>(size) + static_cast<uint64_t>(extra) : 0;
     if (sizeof(void*) == 4 && mapSize > 0xFFFFFFFFull)
         dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_MMF_SIZE_PAST_ADDRESS_SPACE, "size");
+#ifndef DN2CPP_LEGACY_WINDOWS
     MEMORYSTATUSEX memory;
     memory.dwLength = static_cast<DWORD>(sizeof(memory));
     if (::GlobalMemoryStatusEx(&memory) && mapSize >= memory.ullTotalVirtual)
         dn2cpp_throw_sr0(&dn2cpp_io_exception_type, DN2CPP_SR_MMF_NOT_ENOUGH_MEMORY);
+#endif
+#ifdef DN2CPP_WINDOWS_PHONE
+    dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+#else
 
     Dn2CppMonitorGuard guard(f->sync);
     if (f->fd < 0) dn2cpp_throw_object_disposed();
@@ -242,10 +265,15 @@ Dn2CppMappedView dn2cpp_mmap_create_view(Dn2CppMappedFile* f, int64_t offset, in
         dn2cpp_mmap_throw_win32(::GetLastError());
 
     DWORD desiredAccess = (access == 1) ? FILE_MAP_READ : FILE_MAP_WRITE; // WRITE implies READ
+#ifdef DN2CPP_WINDOWS_APP
+    void* m = ::MapViewOfFileFromApp(hMap, desiredAccess, static_cast<ULONG64>(alignedOffset),
+                                     static_cast<SIZE_T>(mapSize));
+#else
     void* m = ::MapViewOfFile(hMap, desiredAccess,
         static_cast<DWORD>(static_cast<uint64_t>(alignedOffset) >> 32),
         static_cast<DWORD>(static_cast<uint64_t>(alignedOffset) & 0xFFFFFFFFu),
         static_cast<SIZE_T>(mapSize));
+#endif
     DWORD mapError = ::GetLastError();
     // Safe to close the mapping-object handle now regardless of outcome: once a
     // view is mapped, Windows keeps the underlying section alive on its own until
@@ -285,16 +313,25 @@ Dn2CppMappedView dn2cpp_mmap_create_view(Dn2CppMappedFile* f, int64_t offset, in
     v.capacity = capacity;
     v.access = access;
     return v;
+#endif
 }
 
 void dn2cpp_mmap_view_flush(Dn2CppMappedView v)
 {
     if (v.mapBase != nullptr && v.mapLen > 0)
+#ifdef DN2CPP_WINDOWS_PHONE
+        dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+#else
         ::FlushViewOfFile(v.mapBase, static_cast<SIZE_T>(v.mapLen));
+#endif
 }
 
 void dn2cpp_mmap_view_dispose(Dn2CppMappedView v)
 {
     if (v.mapBase != nullptr && v.mapLen > 0)
+#ifdef DN2CPP_WINDOWS_PHONE
+        dn2cpp_throw_platform_not_supported("The Phone API partition does not provide file mapping.");
+#else
         ::UnmapViewOfFile(v.mapBase);
+#endif
 }

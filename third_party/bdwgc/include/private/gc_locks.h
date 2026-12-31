@@ -64,6 +64,12 @@
      EXTERN_C_BEGIN
 #    define NO_THREAD (DWORD)(-1)
      GC_EXTERN CRITICAL_SECTION GC_allocate_ml;
+#    ifdef GC_WIND_COOPERATIVE
+       GC_INNER void GC_wind_lock(void);
+#      define GC_ENTER_ALLOC_LOCK() GC_wind_lock()
+#    else
+#      define GC_ENTER_ALLOC_LOCK() EnterCriticalSection(&GC_allocate_ml)
+#    endif
 #    ifdef GC_ASSERTIONS
        GC_EXTERN DWORD GC_lock_holder;
 #      define SET_LOCK_HOLDER() GC_lock_holder = GetCurrentThreadId()
@@ -78,13 +84,13 @@
 #      endif
 #      define UNCOND_LOCK() \
                 { GC_ASSERT(I_DONT_HOLD_LOCK()); \
-                  EnterCriticalSection(&GC_allocate_ml); \
+                  GC_ENTER_ALLOC_LOCK(); \
                   SET_LOCK_HOLDER(); }
 #      define UNCOND_UNLOCK() \
                 { GC_ASSERT(I_HOLD_LOCK()); UNSET_LOCK_HOLDER(); \
                   LeaveCriticalSection(&GC_allocate_ml); }
 #    else
-#      define UNCOND_LOCK() EnterCriticalSection(&GC_allocate_ml)
+#      define UNCOND_LOCK() GC_ENTER_ALLOC_LOCK()
 #      define UNCOND_UNLOCK() LeaveCriticalSection(&GC_allocate_ml)
 #    endif /* !GC_ASSERTIONS */
 #  elif defined(GC_PTHREADS)

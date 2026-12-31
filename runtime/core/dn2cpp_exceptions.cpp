@@ -1439,7 +1439,7 @@ Dn2CppString* dn2cpp_exception_message(Dn2CppObject* ex)
 //   - Interpreted (hot-update patch) frames have no native fnPtr and are
 //     invisible; the AOT frames around them still resolve.
 
-static std::atomic<const Dn2CppStackNameImage*> g_stack_names{ nullptr };
+static Dn2CppAtomicConstPtr<Dn2CppStackNameImage> g_stack_names{ nullptr };
 
 void dn2cpp_stack_names_install(const Dn2CppStackNameImage* image)
 {
@@ -2487,7 +2487,7 @@ Dn2CppObject* dn2cpp_aggregate_exception_flatten(Dn2CppObject* ex)
 {
     auto* aggregate = dn2cpp_require_aggregate(ex);
     std::vector<Dn2CppObject*> flattened;
-    std::vector<Dn2CppAggregateExceptionObject*> pending{aggregate};
+    std::vector<Dn2CppAggregateExceptionObject*> pending(1, aggregate);
     // Aggregate nesting is breadth-first; repeated exception references remain repeated.
     for (size_t next = 0; next < pending.size(); next++)
     {

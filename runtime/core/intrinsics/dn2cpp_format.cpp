@@ -85,7 +85,8 @@ static void dn2cpp_isb_ensure(Dn2CppISB* h, int32_t needed)
     if (needed <= h->capacity - h->length)
         return;
     const int32_t wanted = dn2cpp_string_checked_length(static_cast<int64_t>(h->length) + needed);
-    const int32_t newCap = std::max({ wanted, 64, h->capacity > INT32_MAX / 2 ? INT32_MAX : h->capacity * 2 });
+    const int32_t newCap = std::max(std::max<int32_t>(wanted, 64),
+        h->capacity > INT32_MAX / 2 ? INT32_MAX : h->capacity * 2);
     // char16_t scratch — no managed pointers, so allocate unscanned.
     char16_t* newBuf = static_cast<char16_t*>(
         dn2cpp_alloc_atomic(static_cast<size_t>(newCap) * sizeof(char16_t)));

@@ -3,6 +3,40 @@
 #include <atomic>
 #include <type_traits>
 
+// VC 11/12's atomic<T*> stores through void*, discarding const when T
+// is qualified. Preserve the pointee qualification at the runtime boundary.
+#if defined(DN2CPP_LEGACY_WINDOWS)
+template<class T>
+class Dn2CppAtomicConstPtr
+{
+    std::atomic<T*> ptr;
+public:
+    Dn2CppAtomicConstPtr() : ptr(nullptr) {}
+    explicit Dn2CppAtomicConstPtr(const T* value) : ptr(const_cast<T*>(value)) {}
+    const T* load(std::memory_order order) const { return ptr.load(order); }
+    void store(const T* value, std::memory_order order) { ptr.store(const_cast<T*>(value), order); }
+    bool compare_exchange_strong(const T*& expected, const T* value,
+                                 std::memory_order success = std::memory_order_seq_cst,
+                                 std::memory_order failure = std::memory_order_seq_cst)
+    {
+        T* prior = const_cast<T*>(expected);
+        bool result = ptr.compare_exchange_strong(prior, const_cast<T*>(value), success, failure);
+        expected = prior;
+        return result;
+    }
+    bool compare_exchange_weak(const T*& expected, const T* value,
+                               std::memory_order success, std::memory_order failure)
+    {
+        T* prior = const_cast<T*>(expected);
+        bool result = ptr.compare_exchange_weak(prior, const_cast<T*>(value), success, failure);
+        expected = prior;
+        return result;
+    }
+};
+#else
+template<class T> using Dn2CppAtomicConstPtr = std::atomic<const T*>;
+#endif
+
 // Only for slots whose contract requires an always lock-free scalar.
 // ARMv5 GCC reports "sometimes" even for aligned words. The verified
 // Bionic r16b and GNU/Linux EABI toolchains lower their ARMv5 __sync
@@ -76,8 +110,14 @@ public:
     }
 };
 #else
+#if defined(DN2CPP_LEGACY_WINDOWS)
+template<class T> struct Dn2CppAtomicStorage { using type = std::atomic<T>; };
+template<class T> struct Dn2CppAtomicStorage<const T*> { using type = Dn2CppAtomicConstPtr<T>; };
+template<class T> using Dn2CppAtomicWord = typename Dn2CppAtomicStorage<T>::type;
+#else
 template<class T>
 using Dn2CppAtomicWord = std::atomic<T>;
+#endif
 
 template<class T>
 struct Dn2CppWordLockFree : std::integral_constant<bool,

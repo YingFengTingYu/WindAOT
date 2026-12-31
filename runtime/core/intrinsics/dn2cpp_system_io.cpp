@@ -316,6 +316,55 @@ Dn2CppString* dn2cpp_path_get_full_path(Dn2CppString* p)
     for (int32_t i = 0; i < p->length; i++)
         in[static_cast<size_t>(i)] = static_cast<wchar_t>(p->chars[i]);
     in[static_cast<size_t>(p->length)] = L'\0';
+#ifdef DN2CPP_LEGACY_WINDOWS
+    // The 8.x app API partition has neither GetFullPathNameW nor a
+    // process-wide current directory. Resolve relative paths against
+    // Package.InstalledLocation. Access remains subject to the sandbox.
+    std::wstring path(in.data());
+    std::replace(path.begin(), path.end(), L'/', L'\\');
+    bool unc = path.compare(0, 2, L"\\\\") == 0;
+    bool drive = path.size() >= 2 && path[1] == L':';
+    if (!unc && !(drive && path.size() >= 3 && path[2] == L'\\'))
+    {
+        Dn2CppString* cwd = dn2cpp_env_get_current_directory();
+        std::wstring base(reinterpret_cast<const wchar_t*>(cwd->chars), cwd->length);
+        if (drive)
+        {
+            if (base.size() < 2 || base[1] != L':' || (path[0] | 32) != (base[0] | 32))
+                dn2cpp_throw_full_path_failure(ERROR_INVALID_DRIVE, p);
+            path.erase(0, 2);
+        }
+        if (!path.empty() && path[0] == L'\\')
+            path = base.substr(0, 2) + path;
+        else
+            path = base + L"\\" + path;
+        unc = path.compare(0, 2, L"\\\\") == 0;
+    }
+    std::wstring result = path.substr(0, unc ? 2 : 3);
+    std::vector<std::wstring> parts;
+    for (size_t i = result.size(); i < path.size(); )
+    {
+        size_t end = path.find(L'\\', i);
+        if (end == std::wstring::npos) end = path.size();
+        std::wstring part = path.substr(i, end - i);
+        if (part == L"..")
+        {
+            if (parts.size() > (unc ? 2u : 0u)) parts.pop_back();
+        }
+        else if (!part.empty() && part != L".")
+            parts.push_back(part);
+        i = end + 1;
+    }
+    for (const auto& part : parts)
+    {
+        if (result.back() != L'\\') result += L'\\';
+        result += part;
+    }
+    if (path.back() == L'\\' && result.back() != L'\\') result += L'\\';
+    if (result.size() >= 32768) dn2cpp_throw_full_path_failure(ERROR_FILENAME_EXCED_RANGE, p);
+    return dn2cpp_string_from_chars(reinterpret_cast<const char16_t*>(result.c_str()),
+                                    static_cast<int32_t>(result.size()));
+#else
     SetLastError(0);
     DWORD need = GetFullPathNameW(in.data(), 0, nullptr, nullptr);
     if (need == 0)
@@ -417,6 +466,7 @@ Dn2CppString* dn2cpp_path_get_full_path(Dn2CppString* p)
             reinterpret_cast<const char16_t*>(out.data()), static_cast<int32_t>(got));
     }
     dn2cpp_throw_full_path_failure(0u, p);
+#endif
 }
 #else
 Dn2CppString* dn2cpp_path_get_full_path(Dn2CppString* p)
@@ -501,11 +551,20 @@ static std::vector<wchar_t> dn2cpp_path_to_wide(Dn2CppString* path)
 }
 #endif
 
+#if defined(_WIN32)
+static DWORD dn2cpp_windows_attributes(const wchar_t* path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    return ::GetFileAttributesExW(path, GetFileExInfoStandard, &data)
+        ? data.dwFileAttributes : INVALID_FILE_ATTRIBUTES;
+}
+#endif
+
 static int dn2cpp_file_path_kind(Dn2CppString* path)
 {
 #if defined(_WIN32)
     std::vector<wchar_t> wide = dn2cpp_path_to_wide(path);
-    DWORD attributes = ::GetFileAttributesW(wide.data());
+    DWORD attributes = dn2cpp_windows_attributes(wide.data());
     if (attributes == INVALID_FILE_ATTRIBUTES) return DN2CPP_PAL_PATH_MISSING;
     if (attributes & FILE_ATTRIBUTE_DIRECTORY) return DN2CPP_PAL_PATH_DIR;
     if (attributes & FILE_ATTRIBUTE_DEVICE) return DN2CPP_PAL_PATH_OTHER;
@@ -572,7 +631,7 @@ static bool dn2cpp_file_parent_exists(Dn2CppString* full)
     for (int32_t i = 0; i <= separator; i++)
         parent[static_cast<size_t>(i)] = static_cast<wchar_t>(full->chars[i]);
     parent[static_cast<size_t>(separator + 1)] = L'\0';
-    DWORD attributes = ::GetFileAttributesW(parent.data());
+    DWORD attributes = dn2cpp_windows_attributes(parent.data());
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 #else
     std::string normalized = dn2cpp_path_to_utf8(full, "path");
@@ -765,7 +824,12 @@ extern "C" int32_t SystemNative_GetOSArchitecture(void);
 int32_t dn2cpp_env_is_64_bit_os()
 {
     if (sizeof(void*) == 8) return 1;
-#if defined(DN2CPP_WINDOWS_APP)
+#if defined(DN2CPP_LEGACY_WINDOWS)
+    SYSTEM_INFO system;
+    ::GetNativeSystemInfo(&system);
+    return system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_AMD64 ||
+           system.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_IA64;
+#elif defined(DN2CPP_WINDOWS_APP)
     BOOL wow = FALSE;
     return ::IsWow64Process(::GetCurrentProcess(), &wow) && wow;
 #elif defined(_WIN32)
@@ -890,7 +954,7 @@ uint32_t dn2cpp_env_get_wide(const char16_t* name, char16_t* output, uint32_t ca
 
 Dn2CppString* dn2cpp_env_get_variable(Dn2CppString* name)
 {
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
     if (!name) dn2cpp_throw_argument_null_param("variable");
     std::vector<wchar_t> key = dn2cpp_path_to_wide(name);
     std::vector<wchar_t> value(128);
@@ -935,7 +999,7 @@ Dn2CppString* dn2cpp_env_get_current_directory()
     return dn2cpp_string_from_utf8(cwd.data(), static_cast<int32_t>(std::strlen(cwd.data())));
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
 [[noreturn]] static void dn2cpp_throw_current_directory_failure(DWORD error, Dn2CppString* path)
 {
     const Dn2CppTypeInfo* type = &dn2cpp_io_exception_type;
@@ -998,7 +1062,9 @@ void dn2cpp_env_set_current_directory(Dn2CppString* value)
         dn2cpp_throw_argument_param(DN2CPP_SR_EMPTY_STRING, "value");
     if (value == nullptr)
         dn2cpp_throw_argument_null_param("value");
-#if defined(_WIN32)
+#if defined(DN2CPP_LEGACY_WINDOWS)
+    dn2cpp_throw_platform_not_supported("This package has no mutable process directory.");
+#elif defined(_WIN32)
     // Win32 supplies the error and consumes UTF-16; the exception retains the input.
     std::vector<wchar_t> path(static_cast<size_t>(value->length) + 1);
     for (int32_t i = 0; i < value->length; i++)
@@ -1032,7 +1098,7 @@ void dn2cpp_directory_set_current_directory(Dn2CppString* path)
     dn2cpp_env_set_current_directory(dn2cpp_path_get_full_path(path));
 }
 
-#if defined(_WIN32)
+#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
 // Environment.GetEnvironmentVariable(name, User|Machine): the Windows body reaches
 // the Advapi32 registry P/Invokes through Internal.Win32.RegistryKey (a
 // SafeRegistryHandle wrapper) — no intrinsic mapping. The seam is this one private

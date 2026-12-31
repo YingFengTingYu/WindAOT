@@ -1033,9 +1033,13 @@ GC_INNER void GC_register_dynamic_libraries(void)
             new_limit = (char *)p + buf.RegionSize;
             protect = buf.Protect;
             if (buf.State == MEM_COMMIT
-                && (protect == PAGE_EXECUTE_READWRITE
+                && (
+#                   ifndef GC_WIND_COOPERATIVE
+                    protect == PAGE_EXECUTE_READWRITE
                     || protect == PAGE_EXECUTE_WRITECOPY
-                    || protect == PAGE_READWRITE
+                    ||
+#                   endif
+                    protect == PAGE_READWRITE
                     || protect == PAGE_WRITECOPY)
                 && (buf.Type == MEM_IMAGE
 #                   ifdef GC_REGISTER_MEM_PRIVATE

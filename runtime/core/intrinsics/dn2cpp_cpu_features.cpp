@@ -188,7 +188,11 @@ uint64_t dn2cpp_cpu_detect()
 #if defined(_WIN32)
     const DWORD64 enabledState = ::GetEnabledXStateFeatures();
     const bool vnniVexState = (enabledState & XSTATE_MASK_AVX) != 0;
+#ifdef XSTATE_MASK_AVX512
     const bool vnniEvexState = vnniVexState && (enabledState & XSTATE_MASK_AVX512) != 0;
+#else
+    constexpr bool vnniEvexState = false;
+#endif
 #else
     constexpr bool vnniVexState = true, vnniEvexState = true;
 #endif

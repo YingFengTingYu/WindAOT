@@ -178,17 +178,31 @@ def verify(tools, exe, allowlist=None):
     crt = {dll for dll in info['imports'] if re.fullmatch(r'(?:msvc[pr]|vcruntime|concrt)\d+(?:_\d+)?(?:_app)?\.dll', dll)}
     suffix = '140_app.dll' if tools.modern else '120_app.dll' if tools.sdk == '8.1' else '110.dll'
     require('msvcp' + suffix in crt, f'Expected Store CRT msvcp{suffix}, found {sorted(crt)}')
+    kit = Path(os.environ['ProgramFiles(x86)']) / 'Windows Kits/10/App Certification Kit'
     if tools.model in ('uwp', 'store'):
-        kit = Path(os.environ['ProgramFiles(x86)']) / 'Windows Kits/10/App Certification Kit'
         if not tools.modern and allowlist is None:
             allowlist = kit / f'SupportedAPIsXML-{tools.subsystem}.0.xml'
         elif allowlist is None and tools.cpu in ('x86', 'x64'):
             candidate = kit / f'SupportedAPIs-{tools.cpu}.xml'
             if candidate.is_file():
                 allowlist = candidate
+    elif tools.model == 'phone80' and allowlist is None:
+        allowlist = tools.kits / 'Microsoft SDKs/Windows Phone/v8.0/Tools/Marketplace/AllowList.xml'
+    elif tools.model == 'phone81' and allowlist is None:
+        allowlist = kit / 'AllowList81.xml'
     if allowlist is not None:
-        allowed = {(api.get('ModuleName').lower(), api.get('Name')) for api in ET.parse(allowlist).iter('API')}
-        disallowed = {(dll, name) for dll, name in imports if dll not in crt} - allowed
+        rules = ET.parse(allowlist)
+        if tools.phone:
+            # Public and restricted entries can name the same DLL. Never
+            # merge the two sections. VC11 on Phone 8.0 is an OS component.
+            libraries = rules.findall('./PublicAPI/Library')
+            allowed = {(lib.get('Name').lower(), fn.get('Name')) for lib in libraries
+                       for fn in lib.findall('Export')}
+            whole = {lib.get('Name').lower() for lib in libraries if lib.get('AcceptAll') == 'true'}
+            disallowed = {(dll, name) for dll, name in imports if dll not in whole} - allowed
+        else:
+            allowed = {(api.get('ModuleName').lower(), api.get('Name')) for api in rules.iter('API')}
+            disallowed = {(dll, name) for dll, name in imports if dll not in crt} - allowed
         require(not disallowed, f'Outside the {tools.model} {tools.sdk} API list: {sorted(disallowed)}')
         info['apiList'] = allowlist.name
         info['apiListSha256'] = digest(allowlist)

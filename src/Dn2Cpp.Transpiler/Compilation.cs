@@ -337,6 +337,7 @@ internal sealed partial class Compilation
     internal bool NeedsDiagnosticMethods { get; private set; }
     internal bool StackTraceSupported { get; }
     internal bool EmitWebGcLiveness { get; }
+    internal bool EmitCooperativeGcPolls { get; }
 
     // Generic support (shared across modules).
     private readonly Dictionary<MetadataReader, Module> _byReader = new();
@@ -675,6 +676,7 @@ internal sealed partial class Compilation
             false, options.FeatureSwitches, options.RuntimeProperties);
         ShadowStackEnabled = StackTraceSupported && options.ShadowStack;
         EmitWebGcLiveness = options.EmitWebGcLiveness;
+        EmitCooperativeGcPolls = options.EmitCooperativeGcPolls;
         // Otherwise select the console path lazily from the loaded reference pack.
         _compactConsole = options.CompactConsole;
         // Set before the first LoadModule, which already asks ConstFoldedGetter.

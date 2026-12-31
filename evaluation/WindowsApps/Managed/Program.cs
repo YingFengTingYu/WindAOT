@@ -75,6 +75,47 @@ internal static unsafe class Program
         return 0;
     }
 
+    private static int phase;
+    private static byte[]? root;
+
+    private static int Collection()
+    {
+        // Keep disjoint roots in the image and on a different thread. Make
+        // sure a collection really completes while the worker is busy and
+        // while it is waiting. An aborted attempt must not count as a pass.
+        root = new byte[14000];
+        root[13999] = 45;
+        using var wake = new ManualResetEventSlim();
+        int observed = 0;
+        var worker = new Thread(() =>
+        {
+            var local = new byte[16000];
+            local[15999] = 73;
+            Volatile.Write(ref phase, 1);
+            while (Volatile.Read(ref phase) == 1) { }
+            Volatile.Write(ref phase, 3);
+            wake.Wait();
+            observed = local[15999];
+        });
+        worker.Start();
+        while (Volatile.Read(ref phase) == 0) Thread.Yield();
+        int start = GC.CollectionCount(0);
+        for (int i = 0; i < 4; i++) GC.Collect();
+        int busy = GC.CollectionCount(0);
+        Volatile.Write(ref phase, 2);
+        while (Volatile.Read(ref phase) != 3) Thread.Yield();
+        Thread.Sleep(20);
+        int waiting = GC.CollectionCount(0);
+        GC.Collect();
+        int end = GC.CollectionCount(0);
+        wake.Set();
+        worker.Join();
+        if (busy - start < 4 || end <= waiting) return 14;
+        if (observed != 73 || root[13999] != 45) return 15;
+        Console.WriteLine("GC active and waiting roots OK");
+        return 0;
+    }
+
     private static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "WindAOT activation") Console.WriteLine("Launch arguments OK");
@@ -93,7 +134,9 @@ internal static unsafe class Program
         thread.Join();
         GC.Collect();
         if (state != 1) return 13;
-        int status = WinRT();
+        int status = Collection();
+        if (status != 0) return status;
+        status = WinRT();
         if (status != 0) return status;
         status = Frame();
         if (status == 0) Console.WriteLine("PASS WindowsProbe");

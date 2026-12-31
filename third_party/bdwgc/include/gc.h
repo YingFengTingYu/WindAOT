@@ -1520,6 +1520,9 @@ GC_API void * GC_CALL GC_call_with_stack_base(GC_stack_base_func /* fn */,
 /* "inactive" state are not scanned during garbage collections).  It is */
 /* allowed for fn to call GC_call_with_gc_active() (even recursively),  */
 /* thus temporarily toggling the collector's state back to "active".    */
+#ifdef GC_WIND_COOPERATIVE
+  GC_API void GC_CALL GC_wind_poll(void);
+#endif
 GC_API void * GC_CALL GC_do_blocking(GC_fn_type /* fn */,
                                 void * /* client_data */) GC_ATTR_NONNULL(1);
 

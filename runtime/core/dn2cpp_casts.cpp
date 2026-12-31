@@ -264,8 +264,8 @@ struct Dn2CppTypePairCache
     {
         // Invariant: callers pass non-null query keys — a claimed-but-unpublished
         // entry's query == nullptr doubles as the "not yet published" marker.
-        std::atomic<const Dn2CppTypeInfo*> type{nullptr};
-        std::atomic<const Dn2CppTypeInfo*> query{nullptr};
+        Dn2CppAtomicConstPtr<Dn2CppTypeInfo> type{nullptr};
+        Dn2CppAtomicConstPtr<Dn2CppTypeInfo> query{nullptr};
         std::atomic<V> value{V{}};
     };
     Entry entries[kSize];

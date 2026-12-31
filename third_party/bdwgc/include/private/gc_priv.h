@@ -551,6 +551,9 @@ EXTERN_C_BEGIN
 #   if defined(NN_PLATFORM_CTR) || defined(NINTENDO_SWITCH) || defined(NINTENDO_SWITCH2) \
        || defined(GC_WIN32_THREADS) || defined(GC_PTHREADS)
       GC_INNER void GC_stop_world(void);
+#     ifdef GC_WIND_COOPERATIVE
+        GC_INNER GC_bool GC_wind_pause(void);
+#     endif
       GC_INNER void GC_start_world(void);
 #     define STOP_WORLD() GC_stop_world()
 #     define START_WORLD() GC_start_world()

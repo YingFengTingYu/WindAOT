@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -101,20 +102,32 @@ def build(args):
         '-DWIND_DIRECT3D=' + ('ON' if args.direct3d else 'OFF')]
     compiler = tools.bin / 'cl.exe'
     if not tools.modern:
-        clang = args.clang or shutil.which('clang-cl.exe')
-        require(clang, 'The 8.x CRT needs a C++11 frontend. Supply --clang <path to clang-cl.exe>.')
-        compiler = Path(clang).resolve()
-        triple = {'x86': 'i686', 'x64': 'x86_64', 'arm32': 'armv7'}[arch] + '-pc-windows-msvc'
-        msc = '17.00' if tools.sdk == '8.0' else '18.00'
         options += ['-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY', '-DCMAKE_LINKER=' + str(tools.bin / 'link.exe'),
                     '-DCMAKE_AR=' + str(tools.bin / 'lib.exe')]
-        for lang in ('C', 'CXX'):
-            options += [f'-DCMAKE_{lang}_COMPILER_TARGET={triple}',
-                        f'-DCMAKE_{lang}_FLAGS_INIT=-fms-compatibility-version={msc}']
+        if arch == 'arm32':
+            # LLVM's Windows ARM32 backend cannot lower C++ cleanupret.
+            # Use cl for code generation only, without changing SDK or CRT.
+            require(args.arm_compiler and args.arm_compiler.is_file(), 'Supply --arm-compiler <v143 Hostx64/arm/cl.exe>')
+            compiler = args.arm_compiler.resolve()
+        else:
+            clang = args.clang or shutil.which('clang-cl.exe')
+            require(clang, 'The 8.x CRT needs a C++11 frontend. Supply --clang <path to clang-cl.exe>.')
+            compiler = Path(clang).resolve()
+            triple = {'x86': 'i686', 'x64': 'x86_64'}[arch] + '-pc-windows-msvc'
+            msc = '17.00' if tools.sdk == '8.0' else '18.00'
+            for lang in ('C', 'CXX'):
+                options += [f'-DCMAKE_{lang}_COMPILER_TARGET={triple}',
+                            f'-DCMAKE_{lang}_FLAGS_INIT=-fms-compatibility-version={msc}']
     for lang in ('C', 'CXX'):
         options.append(f'-DCMAKE_{lang}_COMPILER={compiler}')
 
-    info = dict(arch=arch, model=tools.model, sdk=tools.sdk, toolset=tools.toolset,
+    using_clang = not tools.modern and arch != 'arm32'
+    banner = subprocess.run([compiler, *(['--version'] if using_clang else [])],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=tools.env).stdout
+    version = re.search(rb'clang version (\d+\.\d+\.\d+)' if using_clang else rb'\b(19\.\d+\.\d+)', banner)
+    require(version, f'Unrecognized C++ compiler: {compiler.name}')
+    frontend = ('clang-cl ' if using_clang else 'cl ') + version[1].decode('ascii')
+    info = dict(arch=arch, model=tools.model, sdk=tools.sdk, toolset=tools.toolset, frontend=frontend,
                 compiler=digest(compiler), linker=digest(tools.bin / 'link.exe'), winmd=digest(tools.winmd),
                 crt=digest(tools.crt / 'msvcrt.lib'), manifest=digest(manifest),
                 framework=project['runtimePack']['rid'], runtimePack=project['runtimePack'],
@@ -161,7 +174,8 @@ if __name__ == '__main__':
     tool_arguments(parser)
     parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--build-dir', type=Path)
-    parser.add_argument('--clang', type=Path, help='C++11 frontend for the historical toolsets')
+    parser.add_argument('--clang', type=Path, help='C++11 frontend for historical x86/x64 targets')
+    parser.add_argument('--arm-compiler', type=Path, help='Microsoft ARM32 cl.exe for historical ARM targets')
     parser.add_argument('--diagnostics', action='store_true', help='Capture stdout, stderr and Main result in LocalState')
     parser.add_argument('--direct3d', action='store_true', help='Create a Direct3D surface at activation')
     parser.add_argument('--api-list', type=Path, help='Matching Windows App Certification Kit SupportedAPIs XML')

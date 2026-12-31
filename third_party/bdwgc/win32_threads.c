@@ -237,6 +237,9 @@ struct GC_Thread_Rep {
     ptr_t backing_store_ptr;
 # endif
 
+# ifdef GC_WIND_COOPERATIVE
+  ptr_t wind_parked_sp;         /* Protected by GC_wind_gate.           */
+# endif
   ptr_t thread_blocked_sp;      /* Protected by GC lock.                */
                                 /* NULL value means thread unblocked.   */
                                 /* If set to non-NULL, thread will      */
@@ -840,7 +843,11 @@ STATIC void GC_wait_for_gc_completion(GC_bool wait_for_all)
       EXIT_GC();
 
       UNLOCK();
-      Sleep(0); /* yield */
+#     ifdef GC_WIND_COOPERATIVE
+        GC_wind_poll();
+#     else
+        Sleep(0); /* yield */
+#     endif
       LOCK();
     } while (GC_incremental && GC_collection_in_progress()
              && (wait_for_all || old_gc_no == GC_gc_no));
@@ -1212,6 +1219,9 @@ void GC_push_thread_structures(void)
 # define GET_THREAD_CONTEXT_FLAGS (CONTEXT_INTEGER | CONTEXT_CONTROL)
 #endif /* !WOW64_THREAD_CONTEXT_WORKAROUND */
 
+#ifdef GC_WIND_COOPERATIVE
+# include "win32_cooperative.h"
+#else
 /* Suspend the given thread, if it's still active.      */
 STATIC void GC_suspend(GC_thread t)
 {
@@ -1385,6 +1395,7 @@ GC_INNER void GC_start_world(void)
     GC_please_stop = FALSE;
 # endif
 }
+#endif /* !GC_WIND_COOPERATIVE */
 
 #ifdef MSWINCE
   /* The VirtualQuery calls below won't work properly on some old WinCE */
@@ -1512,6 +1523,10 @@ STATIC word GC_push_stack_for(GC_thread thread, DWORD me)
     GC_ASSERT(thread -> thread_blocked_sp == NULL);
     sp = GC_approx_sp();
   } else if ((sp = thread -> thread_blocked_sp) == NULL) {
+#   ifdef GC_WIND_COOPERATIVE
+      sp = thread->wind_parked_sp;
+      if (NULL == sp) ABORT("Unparked thread in cooperative GC");
+#   else
               /* Use saved sp value for blocked threads. */
     int i = 0;
 #   ifdef RETRY_GET_THREAD_CONTEXT
@@ -1611,6 +1626,7 @@ STATIC word GC_push_stack_for(GC_thread thread, DWORD me)
 #       endif
       }
 #   endif /* WOW64_THREAD_CONTEXT_WORKAROUND */
+#   endif /* !GC_WIND_COOPERATIVE */
   } /* ! current thread */
 
   /* Set stack_min to the lowest address in the thread stack,   */
@@ -2346,6 +2362,7 @@ GC_INNER void GC_get_next_stack(char *start, char *limit,
 
 #endif /* PARALLEL_MARK */
 
+#ifndef GC_WIND_COOPERATIVE /* The app host registers threads explicitly. */
   /* We have no DllMain to take care of new threads.  Thus we   */
   /* must properly intercept thread creation.                   */
 
@@ -2500,6 +2517,8 @@ GC_INNER void GC_get_next_stack(char *start, char *limit,
       _endthreadex(retval);
     }
 # endif /* !CYGWIN32 && !MSWINCE && !MSWIN_XBOX1 */
+
+#endif /* !GC_WIND_COOPERATIVE */
 
 #ifdef GC_WINMAIN_REDIRECT
   /* This might be useful on WinCE.  Shouldn't be used with GC_DLL.     */

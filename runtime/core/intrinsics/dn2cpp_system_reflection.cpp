@@ -8,6 +8,7 @@
 #include "dn2cpp_core.h"
 #include "dn2cpp_itf_impl_index.h"
 #include "dn2cpp_metadata_native.h"
+#include "platform/dn2cpp_pal.h"
 
 #include <algorithm>
 #include <array>
@@ -317,7 +318,7 @@ DN2CPP_NOINLINE const void* const* dn2cpp_rgctx_inherited(const Dn2CppTypeInfo* 
     return nullptr;
 }
 
-static std::atomic<const uint32_t*> g_aot_generic_ranges{nullptr};
+static Dn2CppAtomicConstPtr<uint32_t> g_aot_generic_ranges{nullptr};
 
 void dn2cpp_install_aot_generic_ranges(const uint32_t* ranges)
 {
@@ -4706,7 +4707,8 @@ static bool dn2cpp_argument_constraint(const Dn2CppTypeInfo* argument, const Dn2
         std::vector<const Dn2CppTypeInfo*> types;
         if (argument->genericArgs != nullptr)
             types.assign(argument->genericArgs, argument->genericArgs + argument->genericArgCount);
-        for (const auto* declaration : {supplement, metadata})
+        const Dn2CppGenericTypeMetadata* declarations[] = {supplement, metadata};
+        for (const auto* declaration : declarations)
         {
             if (declaration == nullptr) continue;
             if ((constraint->flags & DN2CPP_TF_INTERFACE) != 0)
@@ -7105,9 +7107,9 @@ struct Dn2CppPublishedPlan
 // Prepend-only lists: a node is complete before the release that links it, and a
 // reader acquires the head it walks from.
 constexpr int32_t kInvokePlanBucketBits = 12;
-static std::atomic<const Dn2CppPublishedPlan*> g_invoke_plans[std::size_t{ 1 } << kInvokePlanBucketBits]{};
+static Dn2CppAtomicConstPtr<Dn2CppPublishedPlan> g_invoke_plans[std::size_t{ 1 } << kInvokePlanBucketBits]{};
 
-static std::atomic<const Dn2CppPublishedPlan*>& dn2cpp_invoke_plan_bucket(const void* identity)
+static Dn2CppAtomicConstPtr<Dn2CppPublishedPlan>& dn2cpp_invoke_plan_bucket(const void* identity)
 {
     const uint64_t key = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(identity));
     return g_invoke_plans[(key * 0x9E3779B97F4A7C15ull) >> (64 - kInvokePlanBucketBits)];
@@ -7117,7 +7119,7 @@ static std::atomic<const Dn2CppPublishedPlan*>& dn2cpp_invoke_plan_bucket(const 
 // first, so each row holds at most one node. The plan carries the parameter types
 // whatever their count.
 DN2CPP_NOINLINE static const Dn2CppInvokePlan& dn2cpp_invoke_plan_publish(
-    std::atomic<const Dn2CppPublishedPlan*>& bucket, const void* identity,
+    Dn2CppAtomicConstPtr<Dn2CppPublishedPlan>& bucket, const void* identity,
     const Dn2CppMethodInfo& row)
 {
     const Dn2CppTypeInfo** list = nullptr;
@@ -7150,7 +7152,7 @@ DN2CPP_NOINLINE static const Dn2CppInvokePlan& dn2cpp_invoke_plan_publish(
 // constructor-table extent proves a packed record's lifetime: locally encoded
 // records are planned into `local` per call.
 DN2CPP_NOINLINE static const Dn2CppInvokePlan& dn2cpp_invoke_plan_miss(
-    std::atomic<const Dn2CppPublishedPlan*>& bucket, Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
+    Dn2CppAtomicConstPtr<Dn2CppPublishedPlan>& bucket, Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
     bool withParamTypes, Dn2CppInvokePlan& local)
 {
     if (const Dn2CppMethodInfo* row = mi.native())
@@ -7379,7 +7381,7 @@ static Dn2CppObject* dn2cpp_invoke_row(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi
 static const Dn2CppInvokePlan& dn2cpp_invoke_plan_of(Dn2CppMetadataHandle<Dn2CppMethodInfo> mi,
     bool withParamTypes, Dn2CppInvokePlan& local)
 {
-    std::atomic<const Dn2CppPublishedPlan*>& bucket = dn2cpp_invoke_plan_bucket(mi.identity());
+    Dn2CppAtomicConstPtr<Dn2CppPublishedPlan>& bucket = dn2cpp_invoke_plan_bucket(mi.identity());
     for (const Dn2CppPublishedPlan* n = bucket.load(std::memory_order_acquire); n != nullptr;
          n = n->next)
         if (n->identity == mi.identity())
@@ -12335,7 +12337,7 @@ static std::string dn2cpp_manifest_resource_key(Dn2CppType* scope, Dn2CppString*
 // real game reads cannot be derived statically, so it is measured here.
 static bool dn2cpp_manifest_trace_on()
 {
-    static const bool on = std::getenv("DN2CPP_MANIFEST_TRACE") != nullptr;
+    static const bool on = dn2cpp_pal_getenv("DN2CPP_MANIFEST_TRACE") != nullptr;
     return on;
 }
 
