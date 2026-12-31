@@ -621,6 +621,7 @@ internal static partial class CoreIntrinsics
         ["System.TypeInitializationException"] = "&dn2cpp_type_initialization_exception_type",
         ["System.DllNotFoundException"] = "&dn2cpp_dll_not_found_exception_type",
         ["System.EntryPointNotFoundException"] = "&dn2cpp_entry_point_not_found_exception_type",
+        ["System.NotImplementedException"] = "&dn2cpp_not_implemented_exception_type",
         ["System.NotSupportedException"] = "&dn2cpp_not_supported_exception_type",
         ["System.PlatformNotSupportedException"] = "&dn2cpp_platform_not_supported_exception_type",
         ["System.FormatException"] = "&dn2cpp_format_exception_type",

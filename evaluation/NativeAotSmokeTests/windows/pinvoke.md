@@ -1,5 +1,8 @@
 # Windows x64 PInvoke
 
+**Pass.** The original application returned 100 with the default collector
+and with `DN2CPP_GC_INCREMENTAL=0` and `1` on Windows x64.
+
 The [Windows runner](README.md) extracted `PInvoke/PInvoke` from dotnet/runtime
 `ee358105ac01d75539f3b08a5afd8230664af4ff`. The Release managed assembly SHA-256
 was `35de8b3a0b275ba60e76028222ec7a1d3215f2ad2d39eeb36b96cfb39e53a31c`.
@@ -88,3 +91,33 @@ the final check for preservation of the managed slot after an unmarked
 delegate call. This fixture obtains two delegate types over the same address.
 The original project advanced through the delegate, struct and Marshal API
 checks and reached an HRESULT mapping failure in `TestWithoutPreserveSig`.
+
+## HRESULT conversion and full application
+
+[Marshal.cs](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/libraries/System.Private.CoreLib/src/System/Runtime/InteropServices/Marshal.cs)
+maps E_NOTIMPL to NotImplementedException. Both the exception factory used by
+imports with `PreserveSig=false` and `Marshal.GetExceptionForHR` now use that
+mapping. [HResultMappings](../../HResultMappings/Program.cs) needs no companion.
+Build and run the Release application, SDK NativeAOT publish and WindAOT
+export without arguments. All seven checks returned 100 in the Microsoft
+controls and both WindAOT GC modes.
+
+To repeat the complete upstream test, run the [Windows runner](README.md)
+with `--project PInvoke/PInvoke`. The recorded test used its managed assembly
+and native companion with a separate WindAOT CLI export using the same
+`--reflection-discovery retained --reflection-members roots` options. A
+Release Ninja build reused unchanged object files. Every file listed in
+the fresh export's SHA256SUMS was checked against the active build tree.
+The upstream files, IL and companion hashes were checked again after both
+GC runs. The last printed marker was `Testing Decimals`. Subsequent
+function pointer checks are silent and the original entry point returned 100.
+
+| Input or image | SHA-256 |
+| --- | --- |
+| Runtime catalogue | `e842fb7a55cf9ae41a8b322c78dd567833495b433fba36f393703664048a0f2c` |
+| PInvokeNative.dll | `e260e7e4ebd5a445796c8b1104ab285d669d7e9d51a0fff0e073762a9cc88b06` |
+| SDK NativeAOT PInvoke.exe | `92f37474757d55fc4892cc63370d6b5ddcb550344036a27ae00f791d9b5659b1` |
+| WindAOT PInvoke.exe | `cf6db0d764aed88dbd70901b1e629bdce632ebfbd053bcbc2b5a69bcb1275036` |
+
+Only the focused NestedRecords fixture was repeated on x86. This result
+does not establish the complete PInvoke project's behavior on other targets.
