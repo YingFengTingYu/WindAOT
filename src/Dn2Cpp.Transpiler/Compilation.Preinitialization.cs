@@ -182,6 +182,8 @@ internal sealed partial class Compilation
             var field = StaticField(op);
             if (field.Type.Kind == TypeKind.SZArray)
                 value = StoreCallValue(field.Type, value);
+            else if (value is { Kind: StackKind.Struct, Struct: { } item } && field.Type.Class == item.Type)
+                value = CopyValue(item);
             else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
             {
                 if (value.Object is null or InitialArray or InitialInstance or InitialDelegate)
@@ -276,7 +278,11 @@ internal sealed partial class Compilation
         private ConstValue StoreCallValue(TypeDesc type, ConstValue value)
         {
             if (initializer is not null && type.Kind == TypeKind.ByRef)
+            {
+                if (value is { Kind: StackKind.Ptr, Data.Type: { } payload } && type.Element?.Class == payload)
+                    return value;
                 return StaticReference(type.Element?.Class, value);
+            }
             if (initializer is not null && IsReadOnlySpan(type))
             {
                 if (value.Span is not { ReadOnly: true, Written: null } span
@@ -456,9 +462,9 @@ internal sealed partial class Compilation
             receiver.Fields[field] = Store(field.Type.Primitive, value);
         }
 
-        // Limit speculative value types to non-generic local definitions with
-        // ordinary sequential numeric fields. No GC pointers, unions or nested
-        // structs. The target compiler, not this evaluator, lays out the fields.
+        // Limit speculative value types to non-generic local definitions.
+        // Ordinary sequential numeric fields can include a checked integer
+        // payload. The target compiler lays out the fields.
         private TypeDesc ValueElement(Module module, EntityHandle token)
         {
             if (token.Kind != HandleKind.TypeDefinition)
@@ -477,7 +483,7 @@ internal sealed partial class Compilation
             }
             if (cls.IsExplicitLayout || cls.IsAutoLayout || cls.InlineArrayLength > 0
                 || cls.Methods.Any(m => m.Name == ".cctor")
-                || cls.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
+                || cls.Fields.Any(f => !f.IsStatic && ((!IsInstanceScalar(f.Type) && PayloadSize(f.Type) is null)
                     || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Any(h =>
                         AttributeTypeName(module.Reader, module.Reader.GetCustomAttribute(h)) is not
                             ("System.Runtime.CompilerServices.CompilerGeneratedAttribute"
@@ -523,12 +529,17 @@ internal sealed partial class Compilation
             return compatible ? member : throw new NotSupportedException("indirect access type mismatch");
         }
 
-        private static void StoreInstanceField(InitialMember member, ConstValue value) =>
-            member.Value.Fields[member.Field] = Store(member.Field.Type.Primitive, value);
+        private static void StoreInstanceField(InitialMember member, ConstValue value)
+        {
+            member.Value.Fields[member.Field] = value is { Kind: StackKind.Struct, Data.Type: { } type }
+                && type == member.Field.Type.Class ? value : Store(member.Field.Type.Primitive, value);
+        }
 
         private static ConstValue ReadInstanceField(InitialMember member)
         {
             var (instance, field) = member;
+            if (field.Type.Kind != TypeKind.Primitive)
+                throw new NotSupportedException("unsupported nested field read");
             return instance.Fields.TryGetValue(field, out var value) ? value : field.Type.Primitive switch
             {
                 PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),

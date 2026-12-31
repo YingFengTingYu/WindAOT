@@ -474,6 +474,46 @@ static class EmptyReadOnlyIndex
     }
 }
 
+[StructLayout(LayoutKind.Sequential)]
+struct Packet
+{
+    public uint Number;
+    public short First;
+    public short Second;
+}
+
+struct Message
+{
+    public Packet Left;
+    public Packet Right;
+}
+
+static class PacketSource
+{
+    public static ref readonly Packet Read()
+    {
+        ReadOnlySpan<byte> bytes = [0x11, 0x22, 0x33, 0x44, 1, 2, 0xFF, 0xFF];
+        return ref Unsafe.As<byte, Packet>(ref MemoryMarshal.GetReference(bytes));
+    }
+
+    public static ref readonly Packet BadSlice()
+    {
+        ReadOnlySpan<byte> bytes = [1, 2, 3, 4, 5, 6, 7, 8];
+        return ref Unsafe.As<byte, Packet>(ref MemoryMarshal.GetReference(bytes.Slice(9)));
+    }
+}
+
+static class Packets
+{
+    public static Message Value = new Message { Left = PacketSource.Read(), Right = PacketSource.Read() };
+}
+
+static class InvalidPackets
+{
+    public static Message Value;
+    static InvalidPackets() => Value = new Message { Left = PacketSource.Read(), Right = PacketSource.BadSlice() };
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -677,6 +717,18 @@ static class Program
         {
             _ = EmptyReadOnlyIndex.Value;
             return 55;
+        }
+        catch (TypeInitializationException) { }
+        if (HasConstructor(typeof(Packets)) != lazy || Packets.Value.Left.Number !=
+                (BitConverter.IsLittleEndian ? 0x44332211u : 0x11223344u)
+            || Packets.Value.Right.First != (BitConverter.IsLittleEndian ? 0x0201 : 0x0102)
+            || Packets.Value.Right.Second != -1) return 56;
+        Packets.Value.Left.Number = 0;
+        if (Packets.Value.Right.Number == 0 || !HasConstructor(typeof(InvalidPackets))) return 57;
+        try
+        {
+            _ = InvalidPackets.Value;
+            return 58;
         }
         catch (TypeInitializationException) { }
         return 100;

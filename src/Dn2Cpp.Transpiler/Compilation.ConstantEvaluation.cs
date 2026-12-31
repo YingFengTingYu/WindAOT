@@ -18,6 +18,7 @@ internal readonly struct ConstValue
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
     internal InitialStackMemory? Memory => _data as InitialStackMemory;
+    internal InitialData? Data => _data as InitialData;
     internal bool IsNative => Kind == StackKind.Ptr && _data is null;
 
     private ConstValue(StackKind kind, long bits, object? data = null)
@@ -44,6 +45,8 @@ internal readonly struct ConstValue
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Address(InitialSpanItem item) => new(StackKind.Ptr, 0, item);
     internal static ConstValue Address(InitialStackMemory memory) => new(StackKind.Ptr, 0, memory);
+    internal static ConstValue Address(InitialData data) => new(StackKind.Ptr, 0, data);
+    internal static ConstValue Value(InitialData data) => new(StackKind.Struct, 0, data);
     internal ulong Unsigned => Kind == StackKind.I4 ? unchecked((uint)Bits) : unchecked((ulong)Bits);
     internal bool IsTrue => Kind switch
     {
@@ -375,7 +378,10 @@ internal sealed partial class Compilation
                         Push(LoadStatic(insn, depth));
                         break;
                     case ILOpCode.Ldsflda when initializer is not null && receiver is null:
-                        Push(AddressStatic(insn));
+                        Push(AddressRva(method, insn) ?? AddressStatic(insn));
+                        break;
+                    case ILOpCode.Ldobj when initializer is not null && receiver is null:
+                        Push(LoadPayload(method, insn, Pop()));
                         break;
                     case ILOpCode.Ldfld when initializer is not null:
                         Push(ReadInstanceField(StructField(module, insn, Pop())));
@@ -535,6 +541,9 @@ internal sealed partial class Compilation
         {
             var module = caller.Module;
             var handle = SRME.EntityHandle(insn.Token);
+            if (initializer is not null && insn.OpCode == ILOpCode.Call && handle.Kind == HandleKind.MethodSpecification
+                && top > 0 && (stack[top - 1].Span?.Rva is not null || stack[top - 1].SpanItem?.View.Rva is not null))
+                return DataReference(caller, insn, stack[--top]);
             if (handle.Kind == HandleKind.MemberReference)
             {
                 var member = module.Reader.GetMemberReference((MemberReferenceHandle)handle);
