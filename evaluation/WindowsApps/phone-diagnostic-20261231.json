@@ -1,0 +1,64 @@
+{
+  "compatibilityLayer": "WPR 0.2.25",
+  "engineSha256": "77244d9d0d4900d7a0dc51cc55e23da5d112c146249e5f70b9aaa51e9ee3ac76",
+  "cpuSha256": "4118ef66818860b0e98f613468362591d55821d3233160871defa08575aec268",
+  "host": "26300",
+  "guest": "WP8 ARM Modern Native",
+  "deviceTest": false,
+  "storage": {
+    "packageSha256": "f2160be929291de2701a70b9f4e4f6b03dc59577b397d89fa5dee702a5731711",
+    "exeSha256": "f6a2aa20361b45a9912ea67a12a2127cf20d1e7db68fb1e5e1aeb5a5aedbe99a",
+    "outcome": "the image called CoreApplication.Exit()",
+    "guestFrames": 0,
+    "defaulted": [
+      "__wgetmainargs x1",
+      "_wfreopen_s x2"
+    ],
+    "raised": [],
+    "mainResult": 0,
+    "inputSha256": "A987C4A71D17639DDEE30DAD221289F229C358DB743271635A09452D9561D0DF",
+    "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+    "bindingsSha256": "f396cbad31860dce5b3fc98beaabe213ff714e27dd7c65179d7d7e46d8591170",
+    "activations": [
+      "Windows.ApplicationModel.Core.CoreApplication",
+      "Windows.ApplicationModel.Package",
+      "Windows.Storage.ApplicationData"
+    ],
+    "verifiedFiles": 81,
+    "contentSha256": "153c09a108df8c4a0c50e2a95dd505ef113bb2d6986926090337ec961281ab61",
+    "production": false,
+    "gcSourceSha256": "854e9af41c53bab3e70154a0acd6aa902a4e3d17bf1ee61f98ac362688dbb4d7",
+    "variant": "WPR diagnostic only, local static finalizer ring initialization",
+    "logSha256": "5e9bbb5d4101a99889362b1ea77fa32b84b182b4f408e7665e00bf7298606ba3",
+    "productionXapSha256": "063069aaccf7891852c34ffb280d82f61e926e15bd66e4ddfc0c314a5458efff"
+  },
+  "finalizers": {
+    "packageSha256": "840a8040bafdbcd69c7395250fcb3a3b105375456774ea8060097d145c7e9763",
+    "exeSha256": "c73b1b6ac50315b0cbbf656aee84a5785679463b9b7a3eee5441dea620ba3956",
+    "outcome": "the image called CoreApplication.Exit()",
+    "guestFrames": 0,
+    "defaulted": [
+      "__wgetmainargs x1",
+      "_wfreopen_s x2"
+    ],
+    "raised": [],
+    "mainResult": 0,
+    "inputSha256": "01B6511DA305316630BCB89F1DD3D60B1847272F516DAB779B5993D06C004048",
+    "fxcSha256": "cec276e751a2ed1917065f9945ba1adb4a8a343438fb1c9385252e8ae4895389",
+    "bindingsSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "activations": [
+      "Windows.ApplicationModel.Core.CoreApplication",
+      "Windows.ApplicationModel.Package",
+      "Windows.Storage.ApplicationData"
+    ],
+    "production": false,
+    "gcSourceSha256": "854e9af41c53bab3e70154a0acd6aa902a4e3d17bf1ee61f98ac362688dbb4d7",
+    "variant": "WPR diagnostic only, local static finalizer ring initialization",
+    "logSha256": "c744be5f848a192a8ca322c2a632715dddad6325fb1ea0b8ad87f2566a1e079c",
+    "productionXapSha256": "9946057da5ff0814bb083e1ed20c8ff73af76a7c0e878435c5a09810f0cc4c27"
+  },
+  "production": false,
+  "note": "Temporary local static initialization in the isolated guest. WPR 0.2.25 defaults _Call_onceEx. Production retains std::call_once. No Phone OS or original VC11 runtime execution is claimed.",
+  "productionGcSourceSha256": "5af3d43160aabaf97ea94b072f2066a41a4b33f007383627caed8736f891cfb4",
+  "diagnosticDiffSha256": "6ac63faf74a6c687f9c5e24831551bf1a8e4ae6df794c3630738cd1afb4755d7"
+}

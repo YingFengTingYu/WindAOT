@@ -1,5 +1,23 @@
 # Phone 8.0 原生 ARM XAP 运行记录
 
+## 存储与终结器的隔离诊断
+
+[这两次 WPR 记录](phone-diagnostic-20261231.json) 只适用于临时变体。VC11 和 VC12 支持 `std::call_once`，WPR 0.2.25 会将旧 CRT 的 `_Call_onceEx` 当作默认空操作。队列初始化回调因此可能缺失，单看退出码会误判结果。为分离此限制，诊断包暂时使用了 C++11 局部静态初始化。公共 GC 已恢复原来的 `std::call_once`，正式 XAP 在[正式包记录](storage-20261231.json)中只计交叉构建。
+
+- 临时 WindowsStorage 包执行两个独立目录游标、读写与删除。WPR 对目录句柄的信息查询返回错误 6，按路径查找可以枚举。宿主核对了最终目录和 81 个文件的内容。
+- 临时 WindowsFinalizers 包执行四线程终结器测试。两次都有 Main 返回 0 的文件标记及 `CoreApplication.Exit()`，无来宾绘图。WPR 仍为 `__wgetmainargs`、`_wfreopen_s` 提供默认行为。没有据此判断微软原生 CRT 或真实手机上的运行情况。
+- 两份临时包的托管输入与相应正式包相同，原生映像和包哈希不同。记录中列出 GC 源文件、原始日志和隔离差异的 SHA-256。原始日志及差异保存在本机 `artifacts/windows-apps/verification-20261231/wpr-local-static-only`，不参与生产构建。
+
+复核仅在独立导出副本中进行。对照诊断记录中的源文件哈希，在副本的 `native` 目录应用本机保存的 `diagnostic-only.diff`（以 `runtime/core/dn2cpp_gc.cpp` 为相对路径），然后用 Phone 8.0 历史工具链构建诊断 XAP。以下检查会拒绝不匹配的 GC 源文件以及未执行初始化回调的兼容层默认行为。
+
+```powershell
+python -B evaluation/WindowsApps/phone_runner.py --wpr $wprFolder `
+  --storage $storageDiagnosticExport --finalizers $finalizerDiagnosticExport `
+  --out "$dest\wp80-diagnostic"
+```
+
+## 常规验证
+
 [2026-12-31 结果](phone-runner-20261231.json) 来自 Windows 11 build 26300 上的 [Windows Phone Runtime 0.2.25](https://github.com/Bubbleshum/WPR/releases/tag/v0.2.25)。它能运行 [WP8 Modern Native ARM 程序](https://github.com/Bubbleshum/WPR/blob/1412ac8f556d544d2da7920cc43491c7b993705e/Docs/ReleaseNotes/0.2.04-full.md)。本机没有可用的微软 XDE 环境。这次只在第三方兼容层执行解包后的 ARM 映像，未验证系统安装、签名、商店、真实手机、x86 XDE、Phone 8.1 WinRT 或 Windows 10 Mobile。
 
 | 输入 | 执行结果 | 1280 × 768 宿主画面 |

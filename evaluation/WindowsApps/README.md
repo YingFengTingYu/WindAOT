@@ -106,6 +106,32 @@ pwsh -NoProfile -File evaluation/WindowsApps/Activate.ps1 -Probe `
 
 Phone 8.1 记录采用 VS 2013 Update 5 的 `packages/Win81_SDK/Windows App Certification Kit x64-x86_en-us.msp` 中的 WACK 3.3 清单。使用 7-Zip 提取 `fil4d261269fd3899d87e07d0614c84245a` 与 `cat1de82860db02f762c5f65a73daa31f3e`，分别命名为 `AllowList81.xml`、`wack.cat`，用 `signtool verify /pa /c wack.cat AllowList81.xml` 核验后通过 `--api-list` 指定。另用本机 WACK 10 同名文件核过两份导入表。
 
+## 同步文件操作和终结器
+
+[文件与 GC 实测记录](storage-20261231.json) 记录 24 个使用正式 `std::call_once` 的包，包含上面的两项类型句柄回归。Windows 11 上的 14 次激活均核对包身份、预期输出、Main 返回 0 和撤销注册。13 次进程码为 1，1 次为 0。按激活时间及包或进程身份查询应用程序日志，没有发现对应的 1000、1001、1002、1026 事件。记录还保留了修复前两次 Store x86 访问冲突的模块、偏移和哈希。那两次都没有 Main 结果。
+
+| 原始 net11.0 输入 | Windows 11 实际激活 | 只交叉构建和打包 |
+| --- | --- | --- |
+| [UwpFiles](Files/Program.cs) | UWP、Store 8.0 和 8.1 的 x86、x64 | UWP ARM32/ARM64、两代 Store ARM32、两代 Phone x86/ARM32 |
+| [WindowsStorage](Storage/Program.cs) | Store 8.0 x86、8.1 x64、UWP x64 | WP8 ARM32 |
+| [WindowsFinalizers](Finalizers/Program.cs) | Store 8.0 x86、8.1 x86、UWP x64 | WP8 ARM32 |
+| [TypeHandleTables](../TypeHandleTables/Program.cs) | Store 8.0 和 8.1 x86 | 无 |
+
+`UwpFiles` 保留了主版本 10 的断言。8.x 应用在 Windows 10 以上可查询可选的 `AnalyticsInfo` 契约。旧系统没有该契约时，版本查询报告失败，不能用构建 SDK 或最低版本充当实测版本。`WindowsStorage` 独立验证两个交错目录游标、提前释放、80 个文件的字节内容、Unicode、递归筛选和删除，不要求此版本接口。
+
+8.x 只对锁定框架中匹配签名和调用约定的导入使用适配层。同步打开使用 `CreateFile2`。优先使用句柄查询，若提供程序在首次目录查询时不支持该操作，使用同一已登记目录的 `FindFirstFileExW` 和 `FindNextFileW`。扫描中途不会切换游标。重叠文件 I/O、线程池 I/O 和设备控制仍受历史应用分区限制。直接用户导入仍要通过目标 SDK、CRT 和导入表检查。
+
+Phone 8.0、8.1 的 `minwin/memoryapi.h` 只向 PC 应用公开 `CreateFileMappingFromApp`、`MapViewOfFileFromApp`、`FlushViewOfFile` 和 `UnmapViewOfFile`。两个 SDK 的 ARM32 和 x86 预处理结果一致。即使 `WindowsPhoneCore.lib` 和 PublicAPI 表含这些名字，最终 PE 检查也拒绝它们。UWP ARM 包核查了对应 SDK 和 CRT，未套用 x86/x64 的 WACK 表。
+
+并发测试使用四个工作线程注册、抑制和重新注册终结器，断言执行 96 次、误调用 0 次。桌面 x64 另有六组 CoreCLR 对照，`DependentReachability` 按其[原始成功条件](../DependentReachability/README.md)检查退出 100 和 16 行输出，两种 GC 模式各运行三次。临时 WPR 诊断见 [Phone 运行说明](PhoneRunner.md)。
+
+```powershell
+./evaluation/WindowsApps/Test-Uwp.ps1 -Tool $tool -Out "$dest\io" -Arch x64 `
+  -Cases UwpFiles,WindowsStorage,WindowsFinalizers
+```
+
+Store 和 Phone 可用上述 DLL 导出命令替换输入，使用 `--compact-console` 与 `--diagnostics`。在 Windows 11 对 Store 包运行 `Activate.ps1` 时提供匹配的 `-Framework`，不要传入仅适用于 WindowsProbe 的 `-Probe`。
+
 ## 原生入口与 ABI
 
 `Activate.ps1 -View -Capture` 可检查持续运行的窗口。脚本核对进程包身份和可见的 CoreWindow，只采集目标窗口。可用 `-ViewAction` 传入脚本块，对参数中的窗口执行额外检查。关闭请求、进程退出码、是否由注销触发退出和包移除结果单独记录。窗口可见或帧哈希变化本身不能证明输入生效或应用正常返回。测试使用独立的包身份，遇到已安装的同名应用会中止。

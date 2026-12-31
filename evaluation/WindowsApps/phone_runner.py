@@ -13,11 +13,28 @@ import sys
 from xml.etree import ElementTree as ET
 import zipfile
 
-from evidence import digest, image_record, load, require
+from evidence import digest, fingerprint, image_record, load, require
+
+
+def check_storage(data):
+    root = data / 'storage'
+    expected = {'root.txt': b'root'}
+    expected.update({f'风🌿/nested/sample-{i}.bin': bytes([i]) for i in range(80)})
+    files = {path.relative_to(root).as_posix(): path for path in root.rglob('*') if path.is_file()}
+    require(files.keys() == expected.keys(), 'Missing or unexpected files after the guest deleted its save')
+    for name, path in files.items():
+        require(path.read_bytes() == expected[name], f'Guest content mismatch for {name}')
+    return dict(verifiedFiles=len(files), contentSha256=fingerprint({k: digest(p) for k, p in files.items()}))
 
 
 def run_host(driver, directory, source, kind):
     stock = kind == 'stock'
+    if kind in ('storage', 'finalizers'):
+        # WPR 0.2.25 does not execute VC11's _Call_onceEx callback.
+        # Keep these two experiments separate from production XAP tests.
+        gc = source / 'native/runtime/core/dn2cpp_gc.cpp'
+        require(digest(gc) == '854e9af41c53bab3e70154a0acd6aa902a4e3d17bf1ee61f98ac362688dbb4d7',
+                'Expected the isolated WPR diagnostic build. See PhoneRunner.md.')
     record = image_record(source, stock)
     require((record['model'], record['arch'], record['sdk']) == ('phone80', 'arm32', '8.0'),
             'Expected a WP8 ARM package')
@@ -66,7 +83,7 @@ def run_host(driver, directory, source, kind):
                    outcome=outcome, guestFrames=frames,
                    defaulted=defaults.split(', ') if defaults else [],
                    raised=sorted(set(re.findall(r'(\w+Exception) from 0x', summary))))
-    if kind != 'abi':
+    if kind not in ('abi', 'storage', 'finalizers'):
         require(pixels, 'No host back-buffer readback')
         w, h, colors, *center = max(pixels, key=lambda p: p[2])
         details.update(hostSamples=len(pixels), backBuffer=[w, h], maxDistinctColors=colors, centerAtMaxColors=center)
@@ -84,12 +101,21 @@ def run_host(driver, directory, source, kind):
             outcome == 'the image called CoreApplication.Exit()' and not details['raised'],
             f'Guest did not return normally. See {log}')
     details.update(mainResult=0, inputSha256=record['inputSha256'], fxcSha256=report['fxcSha256'])
-    if kind == 'abi':
-        require(frames == 0, 'The ABI tests have no guest draws')
+    if kind in ('abi', 'storage', 'finalizers'):
+        require(frames == 0, 'Nonvisual probes have no guest draws')
         details['bindingsSha256'] = record['bindingsSha256']
         details['activations'] = sorted({m[1] for line in lines if
                                          (m := re.search(r'activated: (Windows\.[.\w]+) ', line))})
-        require('Windows.Foundation.PropertyValue' in details['activations'], 'Missing WinRT factory activation')
+        if kind == 'abi':
+            require('Windows.Foundation.PropertyValue' in details['activations'], 'Missing WinRT factory activation')
+        else:
+            name = 'WindowsStorage' if kind == 'storage' else 'WindowsFinalizers'
+            require(load(source / 'windaot.json')['app'] == name, f'Expected the {name} export')
+            details.update(production=False, gcSourceSha256=digest(gc),
+                           variant='WPR diagnostic only, local static finalizer ring initialization')
+        if kind == 'storage':
+            require('Windows.Storage.ApplicationData' in details['activations'], 'Missing application data activation')
+            details.update(check_storage(directory / 'data'))
     elif kind == 'probe':
         require(frames == 1 and colors >= 256 and center[0] == 48 and center[3] == 255 and
                 all(120 <= c <= 136 for c in center[1:3]), f'Missing WindowsProbe pixels. See {log}')
@@ -110,11 +136,14 @@ def main():
         parser.add_argument('--' + option, required=True, type=Path)
     for option in ('stock', 'probe', 'mta', 'sta'):
         parser.add_argument('--' + option, type=Path)
-    parser.add_argument('--abi', type=Path, nargs='+', help='Run just the nonvisual PropertyValue probes')
+    parser.add_argument('--abi', type=Path, nargs='+', help='Run the nonvisual PropertyValue probes')
+    parser.add_argument('--storage', type=Path, help='Diagnostic variant only. Check guest storage on the host')
+    parser.add_argument('--finalizers', type=Path, help='Diagnostic variant only. Check concurrent finalizers')
     args = parser.parse_args()
     views = (args.stock, args.probe, args.mta, args.sta)
-    if (args.abi and any(views)) or (not args.abi and not all(views)):
-        parser.error('Supply --abi or all four of --stock, --probe, --mta and --sta')
+    nonvisual = args.abi or args.storage or args.finalizers
+    if (nonvisual and any(views)) or (not nonvisual and not all(views)):
+        parser.error('Supply nonvisual probes or all four of --stock, --probe, --mta and --sta')
     require(sys.platform == 'win32', 'Use a Windows x64 development machine')
     engine = args.wpr.resolve()
     runner = digest(engine / 'WPR.Engine.Wp8Native.dll')
@@ -130,6 +159,12 @@ def main():
     report = dict(compatibilityLayer='WPR 0.2.25', engineSha256=runner, cpuSha256=cpu,
                   host=str(sys.getwindowsversion().build), guest='WP8 ARM Modern Native', deviceTest=False)
     host = dest / 'host/ProbeHost.dll'
+    for kind in ('storage', 'finalizers'):
+        source = getattr(args, kind)
+        if source:
+            run = run_host(host, dest / kind, source.resolve(), kind)
+            report[kind] = run
+            print(kind, run['outcome'], 'Main', run['mainResult'])
     if args.abi:
         report['abi'] = {}
         for i, export in enumerate(args.abi):
@@ -138,7 +173,7 @@ def main():
             run = run_host(host, dest / f'abi-{i}', export.resolve(), 'abi')
             print(name, run['outcome'], 'Main', run['mainResult'])
             report['abi'][name] = run
-    else:
+    if not nonvisual:
         for kind in ('stock', 'probe', 'mta', 'sta'):
             run = run_host(host, dest / kind, getattr(args, kind).resolve(), kind)
             print(kind, run['guestFrames'], 'guest frames,', run['outcome'])
