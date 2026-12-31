@@ -44,10 +44,12 @@ def main():
     if step('companion-configure',['cmake','-S',wrapper,'-B',companion,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release'],300):return finish('native-companion-configure-failed')
     if step('companion-build',['cmake','--build',companion,'--target',case+'Native','--parallel',x.jobs],300):return finish('native-companion-build-failed')
     image=companion/'native'/('libCustomMainNative.a' if case=='CustomMain' else 'CustomMainWithStubExeNative');report['original_native_companion_sha256']=digest(image)
+    if step('companion-symbols',['nm','-u',image],60)==0: report['original_native_companion_undefined_symbols']=(out/'companion-symbols.log').read_text().splitlines()
     if step('export-default-contract',[tool,dll,'--platform','linux','--target','x64','--runtime-pack',pack,'--jobs',x.jobs,'-o',generated],3600):return finish('windaot-export-failed')
     manifest=json.loads((generated/'windaot.json').read_text());report['implementation_version']=manifest['version'];report['runtime_pack']=manifest['runtimePack'];report['target_profile']=manifest['targetProfile']
     emitted='\n'.join(p.read_text(errors='replace') for p in (generated/'generated').glob('*.cpp'))
-    report['default_generated_contract']={'has_managed_entrypoint_symbol':'__managed__Main' in emitted,'has_increment_export':bool(re.search(r'extern\s+"C"[^;\n]*\bIncrementExitCode\b',emitted)),'has_default_main':bool(re.search(r'\bint\s+main\s*\(',emitted))}
+    report['default_generated_contract']={'has_managed_entrypoint_symbol':'__managed__Main' in emitted,'has_increment_export':bool(re.search(r'(?:extern\s+"C"|DN2CPP_UCO_EXPORT)[^;\n]*\bIncrementExitCode\s*\(',emitted)),'has_default_main':bool(re.search(r'\bint\s+main\s*\(',emitted))}
+    report['default_generated_contract']['generated_main_source_sha256']=digest(generated/'generated/generated.cpp')
     # An ordinary managed-main executable is not the original test. Do not substitute one,
     # or generate a fake ABI shim. This is an actual export diagnostic, not native execution.
     report['native_executed']=False
