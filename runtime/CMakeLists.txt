@@ -421,21 +421,16 @@ else()
     set(_dn2cpp_threads Threads::Threads)
 endif()
 
-# ── iOS arm ───────────────────────────────────────────────────────────────────
-# The iOS target needs no source-level divergence: the POSIX PAL, pthreads and
-# the vendored Boehm GC (TARGET_OS_IPHONE arms in gcconfig.h, Mach stop-world)
-# all compile and run unchanged, so the caller only retargets the configure
-# with -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos|iphonesimulator.
-# Two constraints live with the caller / here:
-#   - CMAKE_OSX_DEPLOYMENT_TARGET must be >= 16.3: the formatting core uses the
-#     floating-point std::to_chars overloads, which Apple's libc++ marks
-#     unavailable before iOS 16.3 (the gates' iOS axis passes 16.3).
-#   - Console executables must stay plain Mach-O binaries — CMake wraps
-#     add_executable into an .app bundle on iOS by default, but app packaging
-#     is the Godot export's concern, and `simctl spawn` runs a plain binary on
-#     a simulator directly.
+# Ordinary iOS console builds are suitable for simctl spawn. Applications
+# explicitly enable MACOSX_BUNDLE on their own target in the export.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set(CMAKE_MACOSX_BUNDLE OFF)
+endif()
+if(WINDAOT_LOCKED_APPLE_PAL)
+    if(NOT APPLE OR DN2CPP_PAL_REFERENCE)
+        message(FATAL_ERROR "The Apple runtime pack requires the target Apple PAL.")
+    endif()
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/dn2cpp_apple_pal.cmake")
 endif()
 
 # ── ELF dead-strip prerequisite ───────────────────────────────────────────────
@@ -591,7 +586,7 @@ set(_dn2cpp_explicit_runtime OFF)
 if(DN2CPP_RUNTIME_EXPORT)
     set(_dn2cpp_explicit_runtime ON)
 elseif(DN2CPP_CRYPTO_BACKEND STREQUAL "AUTO" AND DN2CPP_TLS_PROVIDER STREQUAL "SYSTEM" AND NOT DN2CPP_INVARIANT_GLOBALIZATION AND NOT DN2CPP_PREDEFINED_CULTURES_ONLY AND NOT DN2CPP_OPENSSL_PAL
-       AND NOT DN2CPP_JAVA_MARSHAL AND NOT _dn2cpp_android_crypto)
+       AND NOT DN2CPP_JAVA_MARSHAL AND NOT _dn2cpp_android_crypto AND NOT WINDAOT_LOCKED_APPLE_PAL)
     dn2cpp_use_prebuilt_runtime(DN2CPP_RUNTIME_EXPORT)
 endif()
 if(DN2CPP_RUNTIME_EXPORT)
@@ -627,7 +622,8 @@ if(DN2CPP_RUNTIME_EXPORT)
         message(FATAL_ERROR "Imported runtime has a different Android crypto PAL. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
     endif()
     get_target_property(_runtime_defs dn2cpp::dn2cpp_runtime INTERFACE_COMPILE_DEFINITIONS)
-    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY DN2CPP_JAVA_MARSHAL)
+    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY DN2CPP_JAVA_MARSHAL
+                           WINDAOT_LOCKED_APPLE_PAL)
         if((${_flag} AND NOT "${_flag}" IN_LIST _runtime_defs)
            OR (NOT ${_flag} AND "${_flag}" IN_LIST _runtime_defs))
             message(FATAL_ERROR "Imported runtime has a different ${_flag}. Build a matching runtime or omit DN2CPP_RUNTIME_EXPORT.")
@@ -1177,7 +1173,18 @@ else()
     # cannot decide that per app.
     list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS
         "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_cpu_features.cpp")
-    if(DN2CPP_PAL_REFERENCE)
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        # The target pack supplies SystemNative_* and AppleCryptoNative_*.
+        # Only WindAOT's own POSIX abstractions and layout bridges are needed.
+        list(REMOVE_ITEM DN2CPP_INTRINSIC_SRCS
+            "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_apple_crypto_digest.cpp"
+            "${DN2CPP_ROOT}/runtime/core/intrinsics/dn2cpp_openssl_crypto_digest.cpp")
+        set(DN2CPP_PLATFORM_SRCS
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_pal_posix.cpp"
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_file_write_posix.cpp"
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_mmap_posix.cpp"
+            "${DN2CPP_ROOT}/runtime/core/platform/posix/dn2cpp_setattrlist.cpp")
+    elseif(DN2CPP_PAL_REFERENCE)
         # The reference PAL: platform/reference/ replaces the host's PAL
         # implementation and NOTHING ELSE changes — the exact claim
         # docs/PORTING.md makes to a porter ("add platform/<target>/ plus a
@@ -1251,7 +1258,7 @@ else()
     else()
         target_sources(dn2cpp_runtime PRIVATE "${DN2CPP_ROOT}/runtime/core/dn2cpp_interp.cpp")
     endif()
-    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY)
+    foreach(_flag IN ITEMS DN2CPP_INVARIANT_GLOBALIZATION DN2CPP_PREDEFINED_CULTURES_ONLY WINDAOT_LOCKED_APPLE_PAL)
         if(${_flag})
             target_compile_definitions(dn2cpp_runtime PUBLIC ${_flag})
         endif()
@@ -2278,6 +2285,9 @@ extern "C" const PfnDliHook __pfnDliNotifyHook2 = dn2cpp_delay_hook;
     # order, after the pinvoke-libs.txt tokens above.
     if(DN2CPP_APP_LINK_LIBS_LIST)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE ${DN2CPP_APP_LINK_LIBS_LIST})
+    endif()
+    if(WINDAOT_LOCKED_APPLE_PAL)
+        dn2cpp_apple_pal(${DN2CPP_APP_NAME})
     endif()
     if(_dn2cpp_system_pal)
         target_link_libraries(${DN2CPP_APP_NAME} PRIVATE "${_dn2cpp_system_pal}")
