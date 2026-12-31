@@ -11,6 +11,10 @@ static class Program
 
     static void Main()
     {
+        // In a shared host the previous idle WaitThread's change event has
+        // become unreachable. Collect it before sampling native handle counts.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
         using var start = new AutoResetEvent(false);
         using var done = new AutoResetEvent(false);
         using var removed = new AutoResetEvent(false);

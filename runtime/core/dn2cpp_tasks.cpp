@@ -38,6 +38,7 @@
 #include <thread>              // real OS threads (Thread, worker pool)
 #include <system_error>
 #include <mutex>               // scheduler run-queue + task-completion + console locks
+#include <memory>
 #include <condition_variable> // task_block sleeps until a cross-thread completion
 #include <atomic>             // g_inflight_async_tasks, real Interlocked
 #include <deque>             // Task.Run worker-pool work queue
@@ -5841,14 +5842,23 @@ const Dn2CppType dn2cpp_thread_type_obj = { { &dn2cpp_type_type }, &dn2cpp_threa
 
 // Native completion signal for a timed Join. Lives on the native heap (so its
 // mutex/condition_variable get real ctors) and is reachable from the GC-allocated
-// Dn2CppThread via a plain pointer; it outlives the program like the monitor table.
+// Dn2CppThread via a plain pointer. Ordinary threads retain their signal for
+// later Joins. Dedicated pool threads share one completed signal after exit.
 struct Dn2CppThreadSync
 {
+    explicit Dn2CppThreadSync(bool completed = false) : done(completed) {}
     std::mutex m;
     Dn2CppWaitCondition cv;
-    bool done = false;
+    bool done;
     std::thread* handle = nullptr;
     Dn2CppThreadSync* nextWaiter = nullptr;
+    bool poolWaiter = false;
+    std::atomic<unsigned> owners{1};
+    void release()
+    {
+        if (poolWaiter && owners.fetch_sub(1, std::memory_order_acq_rel) == 1)
+            delete this;
+    }
 };
 
 enum class Dn2CppThreadLife : int32_t { Unstarted, Running, Stopped };
@@ -5916,6 +5926,9 @@ Dn2CppThreadWaitScope::~Dn2CppThreadWaitScope()
     if (thread) thread->waitSleepJoin.store(previous, std::memory_order_release);
 }
 
+static std::mutex& g_thread_start_mtx = dn2cpp_never_destroyed<std::mutex>();
+static Dn2CppThreadSync& g_completed_waiter = *new Dn2CppThreadSync(true);
+
 // Mark the thread complete and wake any timed Join waiting on it.
 static void dn2cpp_thread_signal_done(Dn2CppThread* t)
 {
@@ -5935,6 +5948,13 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t)
     auto* s = static_cast<Dn2CppThreadSync*>(t->sync);
     if (s == nullptr)
         return;
+    if (s->poolWaiter)
+    {
+        // Stop publishing this signal before its owner can reap it. A Join
+        // which already acquired the old signal keeps its own reference.
+        std::lock_guard<std::mutex> lock(g_thread_start_mtx);
+        t->sync = &g_completed_waiter;
+    }
     {
         std::lock_guard<std::mutex> lk(s->m);
         s->done = true;
@@ -5943,7 +5963,6 @@ static void dn2cpp_thread_signal_done(Dn2CppThread* t)
 }
 
 static std::atomic<int> g_next_thread_id{2}; // main thread is id 1
-static std::mutex& g_thread_start_mtx = dn2cpp_never_destroyed<std::mutex>();
 static Dn2CppThreadSync* g_pool_waiters = nullptr; // guarded by g_thread_start_mtx
 static std::atomic<bool> g_stop_pool_waiters{false};
 
@@ -6225,6 +6244,8 @@ Dn2CppThread* dn2cpp_thread_new(Dn2CppObject* start, int32_t parameterized, int3
     return t;
 }
 
+static void dn2cpp_track_pool_waiter(Dn2CppThreadSync* s);
+
 // Spawn the trampoline, keeping the settler set honest across a failed spawn. The count
 // goes up BEFORE the OS thread exists — a caller that hands this thread a task and
 // immediately blocks on it must never observe an empty set, and the trampoline has not
@@ -6253,11 +6274,15 @@ static void dn2cpp_thread_spawn(Dn2CppThread* t)
     {
         dn2cpp_principal_left(g_live_user_threads);
         dn2cpp_thread_signal_done(t); // no body will run: release a Join instead of stranding it
+        s->release();
         throw;
     }
     // A fast delegate can already have finished by the time Start wakes.
     std::unique_lock<std::mutex> lock(s->m);
     s->cv.wait(lock, [t] { return t->life.load(std::memory_order_acquire) != Dn2CppThreadLife::Unstarted; });
+    lock.unlock();
+    if (s->poolWaiter)
+        dn2cpp_track_pool_waiter(s);
 }
 
 // A thread starts once. The claim is atomic, so neither a second Start nor two racing
@@ -6283,14 +6308,8 @@ static void dn2cpp_thread_claim_start(Dn2CppThread* t, bool withArg, Dn2CppObjec
         {
             dn2cpp_gc_store_ref(&t->arg, arg);
             auto* sync = new Dn2CppThreadSync();
+            sync->poolWaiter = t->isThreadPool.load(std::memory_order_acquire);
             t->sync = sync;
-            // Unlike application-created threads, CoreLib's dedicated pool
-            // threads have no public Join owner. Keep only their native state.
-            if (t->isThreadPool.load(std::memory_order_acquire))
-            {
-                sync->nextWaiter = g_pool_waiters;
-                g_pool_waiters = sync;
-            }
         }
     }
     if (refusedAs != nullptr)
@@ -6315,16 +6334,24 @@ void dn2cpp_thread_start_param(Dn2CppThread* t, Dn2CppObject* arg, bool flow)
     dn2cpp_thread_start_core(t, true, arg, flow);
 }
 
-static Dn2CppThreadSync* dn2cpp_thread_started_sync(Dn2CppThread* t)
+struct Dn2CppReleaseThreadSync
+{
+    void operator()(Dn2CppThreadSync* s) const { s->release(); }
+};
+using Dn2CppJoinSignal = std::unique_ptr<Dn2CppThreadSync, Dn2CppReleaseThreadSync>;
+
+static Dn2CppJoinSignal dn2cpp_thread_started_sync(Dn2CppThread* t)
 {
     Dn2CppThreadSync* s;
     {
         std::lock_guard<std::mutex> lk(g_thread_start_mtx);
         s = static_cast<Dn2CppThreadSync*>(t->sync);
+        if (s && s->poolWaiter)
+            s->owners.fetch_add(1, std::memory_order_relaxed);
     }
     if (s == nullptr)
         dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, DN2CPP_SR_THREAD_NOT_STARTED);
-    return s;
+    return Dn2CppJoinSignal(s);
 }
 
 // Joiners wait on the done signal, and the first one to see it takes the OS handle, so
@@ -6344,6 +6371,38 @@ static void dn2cpp_thread_reap(Dn2CppThreadSync* s)
     if (th->joinable())
         dn2cpp_gc_wait([&] { th->join(); });
     delete th;
+}
+
+// CoreLib can retire idle wait threads and start fresh ones many times
+// without a host shutdown. Keep at most the last idle cohort until the
+// next start or quiesce. Never join or wait for GC under the list lock.
+static void dn2cpp_track_pool_waiter(Dn2CppThreadSync* s)
+{
+    Dn2CppThreadSync* retired = nullptr;
+    {
+        std::lock_guard<std::mutex> list(g_thread_start_mtx);
+        auto** next = &g_pool_waiters;
+        while (auto* item = *next)
+        {
+            std::lock_guard<std::mutex> lock(item->m);
+            if (item->done)
+            {
+                *next = item->nextWaiter;
+                item->nextWaiter = retired;
+                retired = item;
+            }
+            else
+                next = &item->nextWaiter;
+        }
+        s->nextWaiter = g_pool_waiters;
+        g_pool_waiters = s;
+    }
+    while (auto* item = retired)
+    {
+        retired = item->nextWaiter;
+        dn2cpp_thread_reap(item);
+        item->release();
+    }
 }
 
 bool dn2cpp_pool_waiter_stopping()
@@ -6375,6 +6434,7 @@ int32_t dn2cpp_pool_waiters_quiesce(std::chrono::steady_clock::time_point deadli
         }
         lock.unlock();
         dn2cpp_thread_reap(s);
+        s->release();
         ++joined;
         list.lock();
     }
@@ -6384,13 +6444,14 @@ int32_t dn2cpp_pool_waiters_quiesce(std::chrono::steady_clock::time_point deadli
 
 void dn2cpp_thread_join(Dn2CppThread* t)
 {
-    auto* s = dn2cpp_thread_started_sync(t);
+    auto signal = dn2cpp_thread_started_sync(t);
+    auto* s = signal.get();
     Dn2CppThreadWaitScope waiting(true);
     {
         std::unique_lock<std::mutex> lk(s->m);
         s->cv.wait(lk, [s] { return s->done; });
     }
-    dn2cpp_thread_reap(s);
+    if (!s->poolWaiter) dn2cpp_thread_reap(s);
 }
 
 // Thread.Join(int)/Join(TimeSpan): wait up to ms for the body to finish. Returns 1 if it
@@ -6402,12 +6463,13 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
     if (ms < -1)
         dn2cpp_throw_argument_out_of_range_bound(DN2CPP_SR_MUST_BE_GREATER_OR_EQUAL,
             "millisecondsTimeout", ms, -1, 4);
-    auto* s = dn2cpp_thread_started_sync(t);
     if (ms < 0)
     {
         dn2cpp_thread_join(t);
         return 1;
     }
+    auto signal = dn2cpp_thread_started_sync(t);
+    auto* s = signal.get();
     Dn2CppThreadWaitScope waiting(ms != 0);
     bool done;
     {
@@ -6416,7 +6478,7 @@ int32_t dn2cpp_thread_join_timeout(Dn2CppThread* t, int32_t ms)
     }
     if (!done)
         return 0; // timeout — leave the thread running, do not join
-    dn2cpp_thread_reap(s);
+    if (!s->poolWaiter) dn2cpp_thread_reap(s);
     return 1;
 }
 
