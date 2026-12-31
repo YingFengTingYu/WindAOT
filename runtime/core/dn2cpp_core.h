@@ -556,6 +556,9 @@ struct Dn2CppTypeReflection
 #define DN2CPP_TA_UNRESOLVED_BASE 0x1000000
 // A name, signature or enclosing type may be available without a MethodTable.
 #define DN2CPP_TA_METADATA_ONLY 0x2000000
+// Value-type vector retention is independent of the element's own layout.
+#define DN2CPP_TA_VECTOR_METADATA_ONLY 0x4000000
+#define DN2CPP_TA_VECTOR_UNALLOCATED 0x8000000
 
 constexpr Dn2CppTypeReflection dn2cpp_empty_type_reflection{};
 

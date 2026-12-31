@@ -77,7 +77,9 @@ const Dn2CppTypeInfo* dn2cpp_type_handle(const Dn2CppType* type)
     while (element->elementType != nullptr
         && ((element->flags & DN2CPP_TF_ARRAY) != 0 || dn2cpp_signature_kind(element) == 1))
         element = element->elementType;
-    if ((element->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0)
+    if ((element->reflection().activation & DN2CPP_TA_METADATA_ONLY) != 0
+        || (ti->elementType != nullptr && (ti->flags & DN2CPP_TF_ARRAY) != 0 && !dn2cpp_is_md_array(ti)
+            && (ti->elementType->reflection().activation & DN2CPP_TA_VECTOR_METADATA_ONLY) != 0))
     {
         std::string message("No runtime type handle is available for '");
         dn2cpp_append_type_tostring(ti, message);

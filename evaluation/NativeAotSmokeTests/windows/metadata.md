@@ -327,3 +327,26 @@ Both original executables passed TestGetUninitializedObject and subsequent
 reflection invocation cases through TestCovariantReturnInvoke. They next
 stopped at TypeConstructionTest. Narrowing the contract check to
 constructor flags left the original exported sources unchanged.
+
+## Value-type vectors
+
+[HandleCallAction](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs#L237-L246)
+requests a canonical array template for Array.CreateInstance. A value-type
+vector needs an exact layout. A reflection-visible array token has its own
+[construction dependency](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/MetadataEETypeNode.cs#L55-L57).
+
+For application structs, the roots and usage policies now distinguish an
+array shape, an array handle needed in a generic method dictionary and an
+array that can be allocated. A reachable vector token or allocation
+supplies the latter. The change is confined to single-dimensional,
+zero-based arrays of application structs. Enum and framework arrays keep
+their existing runtime contracts. An inferred value type in a mutable
+static Type field also no longer forces a generic instantiation's handle
+solely because the field can hold null before initialization.
+
+[ArrayConstructionHandles](../../ArrayConstructionHandles/Program.cs)
+checks missing generic and array layouts, a dictionary-only array handle,
+the direct factory over a struct, a vector token and an allocated vector.
+Both SDK profiles and all four WindAOT profile and GC combinations returned
+100. Before the fix WindAOT allowed all four operations in the original
+negative cases.

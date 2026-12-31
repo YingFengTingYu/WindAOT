@@ -603,6 +603,8 @@ internal sealed partial class Compilation
         if (ReflectionMembers == ReflectionMemberPolicy.Default || method.Context.MethodArgs.Length == 0
             || method.Handle.IsNil || method.IsSynthetic || !IsUserModule(method.Module))
             return;
+        foreach (var argument in method.Context.MethodArgs)
+            NoteArrayToken(argument, dictionary: true);
         if (_genericLayoutMethods.Add((method.Module, method.Handle)) && ReflectionMembers == ReflectionMemberPolicy.Usage)
             _pendingLayoutMethods.Add((method.Module.Index, SRME.GetToken(method.Handle)));
     }
@@ -2927,7 +2929,7 @@ internal sealed partial class Compilation
                                 null, null, null);
                     }
                     var type = TypeDesc.MakeClass(cls);
-                    // An inferred helper result can describe the requested shape,
+                    // An inferred helper or field can describe the requested shape,
                     // but NativeAOT cannot root an exact value-type instantiation
                     // from this caller's IL. Keep the identity for MakeGenericType.
                     // An independent token or usage may still root the handle.
@@ -2937,7 +2939,7 @@ internal sealed partial class Compilation
                     {
                         NoteTypeIdentityClosure(type, keepSeed: false);
                         NoteGrowingSelection(app, module.Index, SRME.GetToken(e.Definition));
-                        result.Unknown ??= "MakeGenericType with a value type returned by a helper";
+                        result.Unknown ??= "MakeGenericType with an indirectly supplied value type";
                     }
                     else
                     {
@@ -5200,6 +5202,14 @@ internal sealed partial class Compilation
         if (value.Unknown >= 0)
         {
             var unknown = app.Summary.Unknowns[value.Unknown];
+            // The default null in a static field cannot be a successful
+            // generic argument. Keep any directly named alternative.
+            if (unknown.Reason == UnknownReason.StaticField && value.Alternatives is { Length: > 0 } alternatives
+                && alternatives.All(id => app.Summary.Terms[id] is
+                    { Kind: TermKind.Null } or { Kind: TermKind.TypeToken, Number: ReflectionSummary.MutableFieldType })
+                && result.Items.Any(e => e.Type is not null)
+                && result.Items.All(e => e.Kind == REntityKind.Null || e.Type is { } type && !IsReferenceArg(type)))
+                result.IndirectValueType = true;
             if (unknown is { Reason: UnknownReason.CallResult, MultipleOrigins: false, Token: not 0 }
                 && ReturnedTypeToken(app.Method, unknown.Token, out bool projected, out bool indirectDefinition) is { } returned)
             {
