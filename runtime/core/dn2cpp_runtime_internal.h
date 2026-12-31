@@ -54,6 +54,8 @@ struct Dn2CppThreadWaitScope
 // (dn2cpp_tasks.cpp) Drain the worker pool — called from dn2cpp_runtime_quiesce
 // (dn2cpp_gc.cpp).
 int32_t dn2cpp_pool_quiesce(std::chrono::steady_clock::time_point deadline, bool infinite);
+int32_t dn2cpp_pool_waiters_quiesce(std::chrono::steady_clock::time_point deadline, bool infinite);
+bool dn2cpp_pool_waiter_stopping();
 void dn2cpp_pool_resume();
 // (dn2cpp_threading.cpp) The same for the threads kept for Parallel loops. From then on a
 // loop spawns threads of its own and joins them, so a finalizer that runs one before the
