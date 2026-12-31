@@ -6,7 +6,8 @@ namespace WindAOT;
 
 // The macios SDK is the authority for application projections, generated
 // callbacks and resources. Its trimmed framework is never a WindAOT BCL.
-internal sealed record AppleSdkProject(string FileName, string Configuration = "Release", string? TargetFramework = null)
+internal sealed record AppleSdkProject(string FileName, string Configuration = "Release", string? TargetFramework = null,
+    bool? Invariant = null, bool? Predefined = null)
 {
     internal AppleSdkInput Capture(string scratch, TargetProfile profile, bool verbose)
     {
@@ -24,7 +25,11 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             || (TargetFramework.Length != prefix.Length && !Version.TryParse(TargetFramework[prefix.Length..], out _))))
             throw new ArgumentException($"Select a {prefix} project framework with --apple-tfm.");
 
-        string project = Path.GetDirectoryName(FileName)!;
+        // macios computes resource destinations relative to the real project
+        // location. /var and /tmp are symlinks on macOS. Mixing a physical
+        // base and a logical intermediate path can misplace bundle resources.
+        scratch = PhysicalDirectory(scratch);
+        string project = PhysicalDirectory(Path.GetDirectoryName(FileName)!);
         string targets = Path.Combine(AppContext.BaseDirectory, "templates", "AppleSdk.targets");
         string report = Path.Combine(scratch, "msbuild.json");
         if (new[] { FileName, targets, scratch }.Any(path => path.IndexOfAny([';', ',', '%']) >= 0))
@@ -34,7 +39,8 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             UseShellExecute = false, WorkingDirectory = project,
             ArgumentList =
             {
-                "msbuild", FileName, "-nologo", "-m:1", "-restore", "-target:Build", verbose ? "-v:normal" : "-v:minimal",
+                "msbuild", Path.Combine(project, Path.GetFileName(FileName)), "-nologo", "-m:1", "-restore", "-target:Build",
+                verbose ? "-v:normal" : "-v:minimal",
                 "-p:ArtifactsPath=" + Path.Combine(scratch, "artifacts"), "-p:BuildInParallel=false",
                 "-p:Configuration=" + Configuration, "-p:RuntimeIdentifier=" + rid,
                 "-p:PublishAot=true", "-p:_IsPublishing=true", "-p:Registrar=managed-static",
@@ -48,13 +54,15 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 "-getResultOutputFile:" + report,
                 "-getProperty:TargetFramework,TargetFrameworkVersion,TargetPlatformIdentifier,RuntimeIdentifier,OutputType," +
                     "_XamarinRuntime,_XamarinNativeLibraryDirectory,_XamarinIncludeDirectory,_MinimumOSVersion,_SdkVersion," +
-                    "_AppBundleManifestPath,AppBundleDir",
+                    "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath",
                 "-getItem:IlcReference,IlcCompileInput,RuntimeHostConfigurationOption,DirectPInvoke,_CompileNativeExecutableFile," +
                     "_LinkerFrameworks,_MainLinkWith,_BindingLibraryLinkWith,_BindingLibraryFrameworks,_AssemblyLinkerFlags," +
                     "_DynamicLibraryToPublish,_FrameworkToPublish,_ResolvedAppExtensionReferences,NativeReference"
             }
         };
         if (TargetFramework != null) build.ArgumentList.Add("-p:TargetFramework=" + TargetFramework);
+        if (Invariant is { } invariant) build.ArgumentList.Add("-p:InvariantGlobalization=" + (invariant ? "true" : "false"));
+        if (Predefined is { } predefined) build.ArgumentList.Add("-p:PredefinedCulturesOnly=" + (predefined ? "true" : "false"));
         if (apple.SdkVersion != null)
             build.ArgumentList.Add((profile.System == TargetSystem.MacOS ? "-p:MacOSXSdkVersion=" : "-p:MtouchSdkVersion=") + apple.SdkVersion);
         Execute(build, "Apple SDK capture failed. Check the workload, selected Xcode and --apple-tfm for multi-target projects.");
@@ -69,13 +77,25 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         }
     }
 
+    private static string PhysicalDirectory(string path)
+    {
+        string current = Path.GetPathRoot(path)!;
+        foreach (string part in path[current.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current = Path.Combine(current, part);
+            current = Directory.ResolveLinkTarget(current, returnFinalTarget: true)?.FullName ?? current;
+        }
+        return current;
+    }
+
     private static void Execute(ProcessStartInfo start, string error)
     {
         try
         {
             using var child = Process.Start(start) ?? throw new InvalidOperationException(error);
             child.WaitForExit();
-            if (child.ExitCode != 0) throw new InvalidOperationException(error);
+            if (child.ExitCode != 0)
+                throw new InvalidOperationException($"{start.FileName} exited with code {child.ExitCode}. {error}");
         }
         catch (System.ComponentModel.Win32Exception e)
         {
@@ -115,6 +135,10 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             return output;
         }
         string input = CopyAssembly(FullPath(main));
+        // Feed the normal runtimeconfig reader. This also checks the exact
+        // Microsoft.NETCore.App version requested by a self-contained SDK.
+        if (Property("ProjectRuntimeConfigFilePath") is { Length: > 0 } config)
+            File.Copy(Path.GetFullPath(config, project), Path.ChangeExtension(input, ".runtimeconfig.json"));
         var references = Items("IlcReference").Select(FullPath)
             .Where(path => !RuntimeBaseline.IsFrameworkName(Path.GetFileNameWithoutExtension(path)))
             .Distinct(StringComparer.OrdinalIgnoreCase).Select(CopyAssembly).ToArray();
@@ -206,7 +230,12 @@ internal sealed class AppleSdkInput
         File.WriteAllLines(Path.Combine(sdk, "weak-frameworks.txt"), WeakFrameworks);
         File.Copy(Path.Combine(NativeDirectory, "libxamarin-dotnet-nativeaot.a"), Path.Combine(sdk, "libxamarin.a"));
         string license = Path.GetFullPath("../../../LICENSE", NativeDirectory);
-        if (File.Exists(license)) File.Copy(license, Path.Combine(sdk, "LICENSE"));
+        if (File.Exists(license))
+        {
+            File.Copy(license, Path.Combine(sdk, "LICENSE"));
+            string licenses = Directory.CreateDirectory(Path.Combine(projectDirectory, "runfiles", "licenses")).FullName;
+            File.Copy(license, Path.Combine(licenses, "macios.txt"));
+        }
         foreach (string file in NativeSources)
             File.Copy(file, Path.Combine(native, Path.GetFileName(file)));
         foreach (string dir in NativeSources.Select(path => Path.GetDirectoryName(path)!).Distinct())

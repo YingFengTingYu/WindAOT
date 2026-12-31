@@ -486,7 +486,7 @@ internal sealed class Arguments
                 || !Path.GetExtension(appleProject).Equals(".csproj", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("--apple-sdk-project requires a trusted .csproj and an explicit Apple platform, without another input.");
             result.Input = appleProject;
-            result.AppleProject = new AppleSdkProject(appleProject, appleConfiguration ?? "Release", appleTfm);
+            result.AppleProject = new AppleSdkProject(appleProject, appleConfiguration ?? "Release", appleTfm, invariant, predefined);
             result.ExplicitMinimum = minimum != null;
             result.AppleGlobalization = (invariant, predefined);
         }
