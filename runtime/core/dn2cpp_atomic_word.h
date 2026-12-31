@@ -39,11 +39,11 @@ template<class T> using Dn2CppAtomicConstPtr = std::atomic<const T*>;
 
 // Only for slots whose contract requires an always lock-free scalar.
 // ARMv5 GCC reports "sometimes" even for aligned words. The verified
-// Bionic r16b and GNU/Linux EABI toolchains lower their ARMv5 __sync
+// Bionic r16b and Linux glibc/musl EABI GCC toolchains lower their ARMv5 __sync
 // routines to Linux's kuser_cmpxchg and kuser_memory_barrier, which the
 // target libc also relies on. Unlike a generic libatomic fallback, neither may
 // take a lock held by a suspended thread or an interrupted signal handler.
-#if defined(__linux__) && (defined(__BIONIC__) || defined(__GLIBC__)) && defined(__arm__) \
+#if defined(__linux__) && (defined(__BIONIC__) || defined(__GLIBC__) || defined(DN2CPP_LINUX_MUSL)) && defined(__arm__) \
     && (defined(__ARM_ARCH_5TE__) || defined(__ARM_ARCH_5TEJ__)) && defined(__ARM_EABI__) \
     && defined(__ARMEL__) && defined(__GNUC__) && !defined(__ARM_PCS_VFP)
 template<class T>

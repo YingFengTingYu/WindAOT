@@ -104,6 +104,7 @@
     "linux-mips64le": "25ff7dfb129e77c62a64f52d12950860a3a835f9e1e1594fc834c8b6b11bd0d5",
     "linux-musl-arm": "b4b0e9054864dac3f116ec276ff9ff78274550673610d45eec6dd52ea0aeace2",
     "linux-musl-arm64": "7873c295c6ef0ba179d80aa9f41be9ba5286fe6a1168a47ced3aa5acb18fa947",
+    "linux-musl-armv5": "a5efe49570f9843cec7e2001060e83b4c91f335d9d66e5414cf305f2f94388fe",
     "linux-musl-loongarch64": "ff59d4932ea6b7cf85456cbd24bb7ce643256c809b6bea5b2b1f176c653b78e6",
     "linux-musl-ppc64": "1725ef6b1ed8e6fda375a34fa8dbf3f8b686d74c683d48da7a1093ec680b95df",
     "linux-musl-ppc64le": "3e2cb0d79a086e4ee4b17abf39426d6ea1a847f8afb22a883564b6983bbfbd89",

@@ -121,7 +121,7 @@ def init_script(cases, repeat, stack_probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target", choices=("arm32", "x86"), required=True)
+    ap.add_argument("--target", choices=("arm32", "armv5", "x86"), required=True)
     ap.add_argument("--sysroot", type=Path, required=True, help="Verified Alpine guest root")
     ap.add_argument("--kernel", type=Path, required=True)
     ap.add_argument("--qemu", type=Path, required=True)
@@ -158,7 +158,7 @@ def main():
                "-m", "512M", "-smp", "2", "-display", "none", "-serial", "stdio",
                "-monitor", "none", "-nic", "none", "-no-reboot",
                "-kernel", args.kernel, "-initrd", initrd]
-    if args.target == "arm32":
+    if args.target in ("arm32", "armv5"):
         command += ["-M", "virt", "-cpu", "cortex-a15", "-append", "console=ttyAMA0 rdinit=/init panic=1 loglevel=4"]
     else:
         command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]

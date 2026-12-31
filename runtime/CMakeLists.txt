@@ -1246,6 +1246,12 @@ else()
         # semantics apply unchanged: the ~180 KB of anchors is pulled in only because
         # dn2cpp_http2_stream.cpp's object references the symbol.
         ${DN2CPP_CA_BUNDLE_SRC})
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
+        # musl does not define a public libc macro; publish the verified export
+        # target contract to runtime headers and consumers.
+        target_compile_definitions(dn2cpp_runtime PUBLIC DN2CPP_LINUX_MUSL)
+    endif()
+
     if(DN2CPP_JAVA_MARSHAL)
         if(NOT DN2CPP_USE_GC)
             message(FATAL_ERROR "Java reference tracking requires the GC.")
