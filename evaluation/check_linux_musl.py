@@ -17,7 +17,7 @@ from check_linux import ROOT, check_run, digest, require, run
 from check_linux_targets import (TARGETS, check_gc_modes, check_runtime, elf_target,
                                  expected_output, input_files, prepare_input)
 
-MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x", "ppc64le": "powerpc64le", "ppc64": "powerpc64", "loongarch64": "loongarch64", "armv5": "arm", "armv6": "arm"}
+MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x", "ppc64le": "powerpc64le", "ppc64": "powerpc64", "loongarch64": "loongarch64", "armv5": "arm", "armv6": "arm", "mips64": "mips64"}
 DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixLibrary", "UnixSockets")
 
 

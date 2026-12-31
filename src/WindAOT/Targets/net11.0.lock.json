@@ -107,6 +107,7 @@
     "linux-musl-armv5": "a5efe49570f9843cec7e2001060e83b4c91f335d9d66e5414cf305f2f94388fe",
     "linux-musl-armv6": "bf8d1b2fa23a37ff2db6e14255def8652e2b8a71d73605e90543a59ee340c56a",
     "linux-musl-loongarch64": "ff59d4932ea6b7cf85456cbd24bb7ce643256c809b6bea5b2b1f176c653b78e6",
+    "linux-musl-mips64": "2dc63e225a0220a3efc2968d65abda558f8304b05f3b91cf2c0a6b4444cac66d",
     "linux-musl-ppc64": "1725ef6b1ed8e6fda375a34fa8dbf3f8b686d74c683d48da7a1093ec680b95df",
     "linux-musl-ppc64le": "3e2cb0d79a086e4ee4b17abf39426d6ea1a847f8afb22a883564b6983bbfbd89",
     "linux-musl-riscv64": "45e0a5e78158f4544c56f01b85d417e5bda8ba2749351480e02b48b0613275d4",

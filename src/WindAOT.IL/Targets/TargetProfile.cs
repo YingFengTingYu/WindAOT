@@ -196,8 +196,8 @@ internal sealed class TargetProfile
             throw new ArgumentException("--linux-libc glibc or musl requires --platform linux.");
         if (linuxLibc == "musl" && minOS != null)
             throw new ArgumentException("--min-os sets a glibc symbol-version ceiling, not a musl version.");
-        if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le" or "ppc64" or "loongarch64" or "armv5" or "armv6"))
-            throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x, ppc64le, ppc64, loongarch64, armv5 and armv6.");
+        if (linuxLibc == "musl" && architecture is not ("x64" or "arm64" or "x86" or "arm32" or "riscv64" or "s390x" or "ppc64le" or "ppc64" or "loongarch64" or "armv5" or "armv6" or "mips64"))
+            throw new ArgumentException("The experimental musl targets are x64, arm64, x86, arm32, riscv64, s390x, ppc64le, ppc64, loongarch64, armv5, armv6 and mips64.");
         if (platform != "windows" && (windowsModel ?? windowsSdk ?? windowsToolset ?? windowsFamily) != null)
             throw new ArgumentException("Windows deployment options require --platform windows.");
         if (platform == "android") return Android(architecture, abi, minOS);

@@ -103,7 +103,7 @@ Reject("windows", "arm32", "armeabi-v7a", "10.0");
 Reject("windows", "arm64", null, "6.1");
 Reject("windows", "x64", null, "5.1");
 Reject("windows", "x86", null, "2.17");
-foreach (string cpu in new[] { "x64", "arm64", "x86", "arm32", "riscv64", "s390x", "ppc64le", "ppc64", "loongarch64", "armv5", "armv6" })
+foreach (string cpu in new[] { "x64", "arm64", "x86", "arm32", "riscv64", "s390x", "ppc64le", "ppc64", "loongarch64", "armv5", "armv6", "mips64" })
 {
     var p = TargetProfile.Resolve("linux", cpu, null, null, linuxLibc: "musl");
     Require(p is { Experimental: true, Libc: "musl", BaselineKind: "musl", Platform: "linux" });
