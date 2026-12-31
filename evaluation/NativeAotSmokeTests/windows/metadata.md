@@ -327,3 +327,49 @@ Both original executables passed TestGetUninitializedObject and subsequent
 reflection invocation cases through TestCovariantReturnInvoke. They next
 stopped at TypeConstructionTest. Narrowing the contract check to
 constructor flags left the original exported sources unchanged.
+
+## Value-type vectors
+
+[HandleCallAction](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/HandleCallAction.cs#L237-L246)
+requests a canonical array template for Array.CreateInstance. A value-type
+vector needs an exact layout. A reflection-visible array token has its own
+[construction dependency](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/MetadataEETypeNode.cs#L55-L57).
+
+For application structs, the roots and usage policies now distinguish an
+array shape, an array handle needed in a generic method dictionary and an
+array that can be allocated. A reachable vector token or allocation
+supplies the latter. The change is confined to single-dimensional,
+zero-based arrays of application structs. Enum and framework arrays keep
+their existing runtime contracts. An inferred value type in a mutable
+static Type field also no longer forces a generic instantiation's handle
+solely because the field can hold null before initialization.
+
+[ArrayConstructionHandles](../../ArrayConstructionHandles/Program.cs)
+checks missing generic and array layouts, a dictionary-only array handle,
+the direct factory over a struct, a vector token and an allocated vector.
+Both SDK profiles and all four WindAOT profile and GC combinations returned
+100. Before the fix WindAOT allowed all four operations in the original
+negative cases.
+
+Both original projects passed TypeConstructionTest, TestThreadStaticFields
+and TestByRefReturnInvoke in both GC modes. The next call to Assembly.Load
+failed for the mscorlib forwarding assembly.
+
+## Assembly identity of retained forwarders
+
+[AssemblyBinderImplementation](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.TypeLoader/src/Internal/Reflection/Execution/AssemblyBinderImplementation.cs)
+binds against linked scopes and ignores strong names. The SDK's
+[assembly type lookup](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Reflection/Runtime/Assemblies/NativeFormat/NativeFormatRuntimeAssembly.GetTypeCore.CaseSensitive.cs)
+follows a matching forwarder to the defining assembly.
+
+The roots and usage registries now use the locked framework manifests for
+the source scopes of emitted forwarders. No runtime file lookup is added.
+Assembly.GetType begins in the receiver scope and accepts the target of
+its retained forwarder. This supplies identity metadata for a facade,
+without its resources or custom attributes.
+
+The extended [FacadeTypeNames](../../FacadeTypeNames/Program.cs)
+passed eight checks in both SDK profiles and both WindAOT profiles and
+GC modes. The SDK and WindAOT returned the same mscorlib 4.0.0.0 neutral
+identity and public key token b77a5c561934e089. Guid was visible through
+the facade while DateOnly remained outside its forwarding surface.

@@ -949,6 +949,13 @@ static Dn2CppObject* dn2cpp_array_create_instance_bounds(Dn2CppType* t, const in
         dn2cpp_throw_platform_not_supported(
             "Array.CreateInstance: the element type's layout is not modeled in this image");
     bool nonSz = rank == 1 && lowerBounds != nullptr && lowerBounds[0] != 0;
+    if (rank == 1 && !nonSz && (el->reflection().activation & DN2CPP_TA_VECTOR_UNALLOCATED) != 0)
+    {
+        std::string message("No array layout is available for '");
+        dn2cpp_append_type_tostring(el, message);
+        message += "[]'.";
+        dn2cpp_throw_of_msg(&dn2cpp_not_supported_exception_type, message.c_str());
+    }
     const Dn2CppTypeInfo* arrTi = dn2cpp_array_ti(el, rank, nonSz);
     // A struct element may hold references: keep the GC scanning it.
     const bool atomic = isPointer || isEnum || code >= 0 || el == &dn2cpp_intptr_type || el == &dn2cpp_uintptr_type;

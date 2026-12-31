@@ -16,6 +16,29 @@ internal sealed partial class Compilation
     private bool _arraySearchRuntimeFactoryUsed;
     private bool _unknownArrayFactoryElement;
     private readonly HashSet<ClassInfo> _arrayFactoryElements = new();
+    private readonly HashSet<ClassInfo> _arrayTokenElements = new();
+    private readonly HashSet<ClassInfo> _arrayDictionaryElements = new();
+
+    // A value vector needs its own layout. An ldtoken of T[] or a newarr
+    // supplies a constructed array. A dictionary argument alone can supply
+    // a handle for T[], while a Type for T alone supplies neither.
+    private void NoteArrayToken(TypeDesc? type, bool dictionary)
+    {
+        if (ReflectionMembers != ReflectionMemberPolicy.Default
+            && type is { Kind: TypeKind.SZArray, Element.Class: { } cls } && cls.Module == AppModule)
+            (dictionary ? _arrayDictionaryElements : _arrayTokenElements).Add(cls);
+    }
+
+    internal (bool MissingHandle, bool Unallocated) ValueVectorRestrictions(ClassInfo cls)
+    {
+        if (ReflectionMembers == ReflectionMemberPolicy.Default || cls.Module != AppModule
+            || !cls.IsValueType || cls.IsEnum || cls.IsByRefLike || cls.Handle.IsNil
+            || ContainsCanonPlaceholder(cls) || ContainsGenericVar(cls) || _arrayTokenElements.Contains(cls)
+            || _allocatedArrayValueElements.Contains(ArrayElemMangle(TypeDesc.MakeClass(cls))))
+            return default;
+        return (!_arrayDictionaryElements.Contains(cls), true);
+    }
+
     private bool _runtimeHandleBoxUsed;
     private bool _structuralArrayDispatchUsed;
     private bool _unknownArraySearchReceiver;

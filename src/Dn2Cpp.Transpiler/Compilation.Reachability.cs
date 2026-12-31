@@ -7138,6 +7138,7 @@ internal sealed partial class Compilation
                         {
                             lastLdtokenType = ResolveTypeTokenForScan(module, handle, m.Context);
                             NoteTypeLoad(m, lastLdtokenType);
+                            NoteArrayToken(lastLdtokenType, dictionary: false);
                             if (TracksTypeMapUses)
                                 NoteTypeMappingUse(lastLdtokenType, typeToken: true);
                             RetainFrameworkTokenConstructor(module, lastLdtokenType);
