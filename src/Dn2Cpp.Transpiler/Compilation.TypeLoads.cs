@@ -133,7 +133,7 @@ internal sealed partial class Compilation
         if (_originalTypeNames is not null)
             return _originalTypeNames;
         var names = TryPreservationTypeNames() ?? TypeNameSnapshot.Capture(Modules.Select(module =>
-            (module.AssemblyName, OriginalAssemblyPaths[module.Index])).ToArray());
+            (module.AssemblyName, OriginalAssemblyPaths[module.Index])).ToArray(), _bclResourcePaths);
         foreach (var module in Modules)
         {
             names.AddMissing(module.AssemblyName, OriginalAssemblyPaths[module.Index]);
