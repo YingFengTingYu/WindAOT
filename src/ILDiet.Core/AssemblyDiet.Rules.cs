@@ -2077,6 +2077,7 @@ internal sealed partial class AssemblyDiet
 
     private void MarkReflectionCandidate(MethodDefinition method)
     {
+        MarkListedAttributeContracts(method);
         if (IsRuntimeCtor(method) && method.CallingConvention == MethodCallingConvention.VarArg)
             KeepMethodSignature(method);
         else
@@ -2198,6 +2199,7 @@ internal sealed partial class AssemblyDiet
         switch (member)
         {
             case MethodDefinition method:
+                MarkListedAttributeContracts(method);
                 if (executes)
                 {
                     MarkMethod(method);

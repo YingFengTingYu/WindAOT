@@ -2790,6 +2790,30 @@ internal sealed partial class Compilation
         return false;
     }
 
+    private int _listedAttributeCursor;
+
+    // Method metadata carries the dataflow obligations of its attribute
+    // arguments even when no GetCustomAttributes call instantiates them.
+    // A new member selection can add more rows for the next pass.
+    private bool ApplyListedAttributeContracts()
+    {
+        if (ReflectionMembers != ReflectionMemberPolicy.Roots) return false;
+        bool changed = false;
+        int end = _reflectionListedRowOrder.Count;
+        while (_listedAttributeCursor < end)
+        {
+            var method = _reflectionListedRowOrder[_listedAttributeCursor++];
+            if (method.Handle.IsNil || !IsUserModule(method.Module)) continue;
+            var attributes = method.Module.Reader.GetMethodDefinition(method.Handle).GetCustomAttributes();
+            foreach (var attribute in DecodeCustomAttributes(method.Module, attributes))
+            {
+                ApplyAttributeArguments(attribute, construct: false);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     /// <summary>The reaching half of <see cref="ReachAttributesOf"/> for one row: its
     /// constructor, named-property setters, allocated type and argument notes.</summary>
     private void ConstructAttributeRow(DecodedAttribute da)
@@ -2799,11 +2823,17 @@ internal sealed partial class Compilation
         NoteArrayElementType(TypeDesc.MakeClass(da.AttrClass));
         if (!da.AttrClass.IsValueType && !da.AttrClass.IsAbstract)
             ReachAllocatedType(da.AttrClass);
+        ApplyAttributeArguments(da, construct: true);
+    }
+
+    private void ApplyAttributeArguments(DecodedAttribute da, bool construct)
+    {
         var ps = da.Ctor.Signature.ParameterTypes;
         for (int i = 0; i < da.Fixed.Length; i++)
         {
             var argument = da.Fixed[i];
-            NoteAttrArg(argument.Type, argument.Value, i < ps.Length && ps[i].IsObject, true);
+            if (construct)
+                NoteAttrArg(argument.Type, argument.Value, i < ps.Length && ps[i].IsObject, true);
             if (argument.Value is TypeDesc or string)
                 ReachAttributeArgument(da.ProviderModule, argument.Value,
                     AttributeParameterMembers(da.Ctor, i, allowName: true));
@@ -2813,18 +2843,18 @@ internal sealed partial class Compilation
             var target = new NamedAttributeTarget(da.AttrClass, na);
             if (target.Setter is { } setter)
             {
-                Reach(setter);
+                if (construct) Reach(setter);
                 if (na.Value is TypeDesc or string)
                     ReachAttributeArgument(da.ProviderModule, na.Value, AttributePropertyMembers(setter));
             }
             else if (target.Field is { } field)
             {
-                NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
+                if (construct) NoteDynamicDependencySource(field.DeclaringClass, field.Handle);
                 if (!field.Handle.IsNil && na.Value is TypeDesc or string)
                     ReachAttributeArgument(da.ProviderModule, na.Value,
                         GetReflectionSummarizer(field.DeclaringClass.Module).AttributeFieldMembers(field.Handle));
             }
-            NoteAttrArg(na.Type, na.Value, target.BoxesValue, true);
+            if (construct) NoteAttrArg(na.Type, na.Value, target.BoxesValue, true);
         }
     }
 

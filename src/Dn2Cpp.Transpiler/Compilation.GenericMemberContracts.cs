@@ -118,6 +118,7 @@ internal sealed partial class Compilation
     internal bool ApplyPendingMemberContracts()
     {
         bool appliedDependencies = ApplyPendingDynamicDependencies();
+        appliedDependencies |= ApplyListedAttributeContracts();
         appliedDependencies |= ReplayMethodAttributeReads();
         appliedDependencies |= ReplayDescriptorAttributeReads();
         appliedDependencies |= ReplayReceiverMethodLookups();

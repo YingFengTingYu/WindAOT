@@ -45,3 +45,22 @@ sources for absence of the unused constructor sentinel. The sentinel
 and the unused constructor body were absent. CoreCLR, SDK NativeAOT
 and WindAOT in both GC modes returned 100. SDK trimming diagnostics
 include IL2055 and IL2072 for the indirectly recovered Type.
+
+## Dataflow investigation
+
+Enable `--stack-trace-line-numbers` with the matching portable PDB for
+the standalone driver. Under the roots policy, WindAOT initially exposed
+both constructors of PublicOnly at line 62. The C++ constructor table
+and property accessor rows now use the selected MethodDefs. ProjectedActivation,
+NamedInvocation, NativeLayoutMetadata and NecessaryAllocation each exited
+100 with both GC modes.
+
+Line 219 then exposed a missed attribute contract. NativeAOT's
+[MethodMetadataNode](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/MethodMetadataNode.cs)
+processes custom attributes on reflected methods.
+[AttributeDataFlow](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/AttributeDataFlow.cs)
+handles fixed arguments, named fields and property setters. WindAOT and
+ILDiet now process those contracts for listed methods even without
+an explicit attribute read. The first seven Dataflow groups ran in
+both GC modes. The next failure was TestArrayDataflow line 337, which
+expected seven public array properties and observed zero.

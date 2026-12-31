@@ -467,6 +467,18 @@ internal sealed partial class AssemblyDiet
         }
     }
 
+    private readonly HashSet<MethodDefinition> _attributeContractMethods = new();
+
+    private void MarkListedAttributeContracts(MethodDefinition method)
+    {
+        if (!_request.RootNamedMethods || !method.HasCustomAttributes || IsFrameworkModule(method.Module)
+            || !_attributeContractMethods.Add(method))
+            return;
+        foreach (var attribute in method.CustomAttributes)
+            if (SelectedAttributeEligible(attribute, out var type))
+                ApplyAttributeArguments(attribute, type!, method.Module, construct: false);
+    }
+
     private void ApplyConstructedAttribute(SelectedAttributeRow row, TypeDefinition type)
     {
         var attribute = row.Attribute;
@@ -480,12 +492,18 @@ internal sealed partial class AssemblyDiet
         MarkMethod(attribute.Constructor);
         MarkType(attribute.AttributeType);
         if (ResolveMember(attribute.Constructor) is MethodDefinition constructor) NoteReflectionInvokeBoxes(constructor);
+        ApplyAttributeArguments(attribute, type, scope, construct: true);
+    }
+
+    private void ApplyAttributeArguments(CustomAttribute attribute, TypeDefinition type, ModuleDefinition scope,
+        bool construct)
+    {
         try
         {
             int index = 0;
             foreach (var argument in EffectiveAttributeArguments(attribute))
             {
-                MarkFixedAttributeArgument(attribute, argument);
+                if (construct) MarkFixedAttributeArgument(attribute, argument);
                 if (argument.Value is TypeReference or string && index < attribute.Constructor.Parameters.Count
                     && attribute.Constructor.Parameters[index].ParameterType.FullName is "System.Type" or "System.String")
                     MarkAttributeAccessedMembers(argument, AccessedMemberDemand(attribute.Constructor, index), scope);
@@ -493,11 +511,11 @@ internal sealed partial class AssemblyDiet
             }
             foreach (var argument in attribute.Fields)
             {
-                MarkArgument(argument.Argument);
+                if (construct) MarkArgument(argument.Argument);
                 foreach (var owner in Ancestors(type!))
                     if (owner.Fields.FirstOrDefault(field => !field.IsStatic && field.Name == argument.Name) is { } field)
                     {
-                        MarkField(field);
+                        if (construct) MarkField(field);
                         if (argument.Argument.Value is TypeReference or string && _byModule.ContainsKey(field.Module)
                             && field.FieldType.FullName is "System.Type" or "System.String")
                         {
@@ -510,12 +528,15 @@ internal sealed partial class AssemblyDiet
             }
             foreach (var argument in attribute.Properties)
             {
-                MarkArgument(argument.Argument);
+                if (construct) MarkArgument(argument.Argument);
                 foreach (var owner in Ancestors(type!))
                     if (owner.Methods.FirstOrDefault(method => !method.IsStatic && method.Name == "set_" + argument.Name) is { } setter)
                     {
-                        MarkMethod(setter);
-                        NoteReflectionInvokeBoxes(setter);
+                        if (construct)
+                        {
+                            MarkMethod(setter);
+                            NoteReflectionInvokeBoxes(setter);
+                        }
                         if (argument.Argument.Value is TypeReference or string
                             && AttributeNamedProperty(type!, argument.Name) is { } property
                             && property.SetMethod == setter)
