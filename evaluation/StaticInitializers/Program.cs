@@ -79,6 +79,55 @@ static class WritesThread
     [ThreadStatic] public static int Count = 42;
 }
 
+static class DerivedValues
+{
+    public static readonly int Count = Middle.Count + 1;
+    public static readonly object Gate = Middle.Gate;
+    public static readonly bool Same;
+    static DerivedValues()
+    {
+        object other = Source.Gate;
+        Same = ReferenceEquals(Gate, other) && ReferenceEquals(other, Source.Gate);
+    }
+}
+
+static class Middle
+{
+    public static readonly int Count = Source.Count + 1;
+    public static readonly object Gate = Source.Gate;
+}
+
+static class DirectComparison
+{
+    public static readonly int Count = Middle.Count + 1;
+    public static readonly object Gate = Middle.Gate;
+    public static readonly bool Same = ReferenceEquals(Gate, Source.Gate);
+}
+
+static class Source
+{
+    public static readonly int Count = 9;
+    public static readonly object Gate = new();
+}
+
+static class CycleA
+{
+    public static readonly int Value;
+    static CycleA() => Value = CycleB.Value + 1;
+}
+
+static class CycleB
+{
+    public static readonly int Value;
+    static CycleB() => Value = CycleA.Value + 1;
+}
+
+static class LateRead
+{
+    public static readonly int Value;
+    static LateRead() => Value = Source.Count + External.Effects;
+}
+
 static class Totals
 {
     public struct Bucket
@@ -311,6 +360,18 @@ static class Program
         if (HasConstructor(typeof(Totals)) != lazy || Totals.Left.Count != 4 || Totals.Left.Weight != -2.5
             || Totals.Right.Count != 5 || Totals.Right.Weight != 0.5
             || Totals.Left.Tag != -6 || Totals.Right.Tag != -7) return 25;
+        // The short-circuit expression emits a two-object bne.un branch.
+        // NativeAOT folds ceq below but leaves this constructor lazy.
+        if (!HasConstructor(typeof(DerivedValues)) || !DerivedValues.Same || DerivedValues.Count != 11
+            || HasConstructor(typeof(Middle)) != lazy || HasConstructor(typeof(Source)) != lazy
+            || !ReferenceEquals(DerivedValues.Gate, Source.Gate)) return 26;
+        if (!HasConstructor(typeof(CycleA)) || !HasConstructor(typeof(CycleB))
+            || CycleA.Value != 2 || CycleB.Value != 1) return 27;
+        if (!HasConstructor(typeof(LateRead))) return 28;
+        External.Effects = 7;
+        if (LateRead.Value != 16) return 29;
+        if (HasConstructor(typeof(DirectComparison)) != lazy || !DirectComparison.Same
+            || DirectComparison.Count != 11 || !ReferenceEquals(DirectComparison.Gate, Source.Gate)) return 30;
         return 100;
     }
 }

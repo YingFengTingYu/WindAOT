@@ -117,7 +117,8 @@ internal sealed partial class Compilation
 
     // Never load or invoke input assemblies on the host. Only the executed path needs to
     // stay within this subset, so a guard can leave a runtime-only path in a ConstExpr.
-    private sealed partial class ConstantEvaluator(Compilation compilation, MethodInfo? initializer = null)
+    private sealed partial class ConstantEvaluator(Compilation compilation, MethodInfo? initializer = null,
+        Dictionary<MethodInfo, ConstantEvaluator?>? dependencies = null)
     {
         // One budget per call site, shared by all helper calls. Charge frame and decode
         // costs as well as instructions so a short loop cannot allocate unbounded frames.
@@ -214,6 +215,7 @@ internal sealed partial class Compilation
                     locals[i] = types[i] switch
                     {
                         PrimitiveTypeCode.String => ConstValue.String(null),
+                        PrimitiveTypeCode.Object when initializer is not null => ConstValue.String(null),
                         PrimitiveTypeCode.Int64 or PrimitiveTypeCode.UInt64 => ConstValue.I8(0),
                         PrimitiveTypeCode.Single or PrimitiveTypeCode.Double when initializer is not null => ConstValue.Real(0),
                         _ => Store(types[i], ConstValue.I4(0)),
@@ -303,7 +305,11 @@ internal sealed partial class Compilation
                         Push(ConstValue.Address(locals[local].Struct
                             ?? throw new NotSupportedException("unsupported local address")));
                     else if (ILDecoder.IsStoreLocal(op))
-                        locals[local] = Store(types[local], Pop());
+                    {
+                        var input = Pop();
+                        locals[local] = initializer is not null && types[local] == PrimitiveTypeCode.Object
+                            && input.Kind == StackKind.Ref ? input : Store(types[local], input);
+                    }
                     else if (locals[local].Struct is { } item)
                         Push(CopyValue(item));
                     else
@@ -333,7 +339,7 @@ internal sealed partial class Compilation
                         StoreStatic(insn, Pop());
                         break;
                     case ILOpCode.Ldsfld when initializer is not null:
-                        Push(LoadStatic(insn));
+                        Push(LoadStatic(insn, depth));
                         break;
                     case ILOpCode.Ldsflda when initializer is not null && receiver is null:
                         Push(AddressStatic(insn));
@@ -458,11 +464,13 @@ internal sealed partial class Compilation
                             throw new NotSupportedException($"unsupported instruction {op} at IL_{insn.Offset:X4}");
                         var right = Pop();
                         var left = Pop();
-                        // LiteralPool interns strings. Each allocation has distinct identity.
-                        var result = initializer is not null && left.Kind == StackKind.Ref && right.Kind == StackKind.Ref
-                            && op is ILOpCode.Ceq or ILOpCode.Beq or ILOpCode.Bne_un
-                            ? ConstValue.I4((left.Text == right.Text && left.Object == right.Object)
-                                == (op != ILOpCode.Bne_un) ? 1 : 0)
+                        // TypePreinit compares reference identity for ceq. Its
+                        // two-operand conditional branches only accept numbers.
+                        bool references = initializer is not null && left.Kind == StackKind.Ref && right.Kind == StackKind.Ref;
+                        if (references && op is ILOpCode.Beq or ILOpCode.Bne_un)
+                            throw new NotSupportedException("unsupported reference comparison branch");
+                        var result = references && op == ILOpCode.Ceq
+                            ? ConstValue.I4(left.Text == right.Text && left.Object == right.Object ? 1 : 0)
                             : Binary(op, left, right);
                         if (!ILDecoder.IsBranch(op))
                             Push(result);

@@ -137,3 +137,18 @@ The probe uses two structs, shared references, direct and property writes, and a
 through a field address. Both x64 WindAOT modes returned 100 with and without masking, as did
 CoreCLR and SDK NativeAOT. The upstream program passed `TestRefs` and failed at `TestDelegate` line
 659 (0xC0000409) with both CPU configurations.
+
+## Readonly dependencies
+
+Same-module reads of an ordinary `initonly` static can evaluate its owner's initializer.
+The complete dependency graph shares the work and depth bounds. Results remain private to the
+attempt until every dependency succeeds. Cycles, mutable fields, foreign addresses and foreign
+array or struct contents reject the attempt. A shared object reference keeps its identity.
+
+An initial SDK probe returned 26 because it expected a short-circuit identity expression to fold.
+Replaying the SDK response file with `ilc --verbose` showed that `Source` and `Middle` preinitialized
+but `DerivedValues` fell back at `bne.un.s`. The pinned `TypePreinit` accepts reference equality
+in `ceq` and restricts its two-operand conditional branches to numeric operands. The revised probe
+checks both cases, value and object identity, late reads of mutable fields and a two-type cycle.
+All four configurations and both masked runs returned 100. The original project still failed at
+`TestDelegate` line 659 (0xC0000409) in both CPU modes. Its later dependency cases had not run yet.

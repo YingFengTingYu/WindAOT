@@ -43,30 +43,46 @@ internal sealed partial class Compilation
     private HashSet<MethodInfo>? _preinitAttempts;
     private bool _preinitializedIsa;
 
-    private bool TryPreinitialize(MethodInfo cctor)
+    private bool CanPreinitialize(MethodInfo cctor)
     {
         var owner = cctor.DeclaringClass;
-        if (!_preinitializeStatics || !IsUserModule(owner.Module) || owner.Name == "<Module>" || owner.GenericArity != 0
-            || owner.Context.TypeArgs.Length != 0 || owner.IsInterface || owner.IsEnum || !cctor.IsPrivate
-            || cctor.Handle.IsNil || Reachable.Contains(cctor) || !(_preinitAttempts ??= new()).Add(cctor)
-            || owner.Methods.Count(m => m.Name == ".cctor") != 1
-            || PreservesMethod(owner, cctor.Handle) || KeepsUnreachedRow(cctor))
+        return owner.Name != "<Module>" && owner.GenericArity == 0
+            && owner.Context.TypeArgs.Length == 0 && !owner.IsInterface && !owner.IsEnum && cctor.IsPrivate
+            && !cctor.Handle.IsNil && !Reachable.Contains(cctor) && owner.Methods.Count(m => m.Name == ".cctor") == 1
+            && !PreservesMethod(owner, cctor.Handle) && !KeepsUnreachedRow(cctor);
+    }
+
+    private bool TryPreinitialize(MethodInfo cctor)
+    {
+        if (!_preinitializeStatics || !IsUserModule(cctor.Module) || !(_preinitAttempts ??= new()).Add(cctor)
+            || !CanPreinitialize(cctor))
             return false;
 
-        // Only commit stores after interpreting the entire executed path.
-        // A failed attempt leaves even the first assignment to the lazy body.
-        var evaluator = new ConstantEvaluator(this, cctor);
+        // A null entry is currently executing. Do not publish a nested result
+        // until the root and all its dependencies succeed without a cycle.
+        var plan = new Dictionary<MethodInfo, ConstantEvaluator?> { [cctor] = null };
         try
         {
+            var evaluator = new ConstantEvaluator(this, cctor, plan);
             evaluator.Execute(cctor, Array.Empty<ConstValue>(), 0);
+            plan[cctor] = evaluator;
         }
         catch (NotSupportedException ex) when (!IsMustEscape(ex))
         {
             return false;
         }
 
-        owner.PreinitializedFields = evaluator.Fields!;
-        _preinitializedIsa |= owner.PreinitializedFields.Values.Any(value => value.Capability is not null);
+        foreach (var (method, result) in plan)
+            method.DeclaringClass.PreinitializedFields = result!.Fields!;
+        foreach (var (method, result) in plan)
+            CommitPreinitialization(method, result!);
+        return true;
+    }
+
+    private void CommitPreinitialization(MethodInfo cctor, ConstantEvaluator evaluator)
+    {
+        var owner = cctor.DeclaringClass;
+        _preinitializedIsa |= owner.PreinitializedFields!.Values.Any(value => value.Capability is not null);
         NoteForceEmit(owner);
         foreach (var field in owner.PreinitializedFields.Values)
         {
@@ -98,7 +114,6 @@ internal sealed partial class Compilation
         if (evaluator.Helpers is { } helpers)
             foreach (var method in helpers)
                 NoteFoldedMethodUse(method);
-        return true;
     }
 
     private sealed partial class ConstantEvaluator
@@ -135,10 +150,30 @@ internal sealed partial class Compilation
             Fields![field] = new InitialFieldValue(value);
         }
 
-        private ConstValue LoadStatic(Instruction op)
+        private Dictionary<FieldInfo, InitialFieldValue> ReadOnlyFields(ClassInfo owner, int depth)
         {
-            var field = StaticField(op);
-            if (!Fields!.TryGetValue(field, out var stored))
+            if (owner.PreinitializedFields is { } ready)
+                return ready;
+            if (owner.StaticCctor is not { } cctor)
+                throw new NotSupportedException("dependency requires a runtime initializer");
+            if (dependencies!.TryGetValue(cctor, out var prior))
+                return prior?.Fields ?? throw new NotSupportedException("cyclic type initialization");
+            if (!compilation.CanPreinitialize(cctor))
+                throw new NotSupportedException("dependency is not eligible for preinitialization");
+            dependencies[cctor] = null;
+            var nested = new ConstantEvaluator(compilation, cctor, dependencies) { _remaining = _remaining };
+            nested.Execute(cctor, Array.Empty<ConstValue>(), depth + 1);
+            _remaining = nested._remaining;
+            dependencies[cctor] = nested;
+            return nested.Fields!;
+        }
+
+        private ConstValue LoadStatic(Instruction op, int depth)
+        {
+            var field = StaticField(op, read: true);
+            bool foreign = field.DeclaringClass != initializer!.DeclaringClass;
+            var fields = foreign ? ReadOnlyFields(field.DeclaringClass, depth) : Fields!;
+            if (!fields.TryGetValue(field, out var stored))
                 return ScalarType(field.Type) switch
                 {
                     PrimitiveTypeCode.String => ConstValue.String(null),
@@ -149,6 +184,10 @@ internal sealed partial class Compilation
                 };
             if (stored.Capability is not null)
                 throw new NotSupportedException("static field lacks a known scalar value");
+            // InitOnly guards a reference, not the contents of an array or
+            // mutable struct. Never let speculative stores modify a dependency.
+            if (foreign && (stored.Scalar.Array is not null || stored.Scalar.Struct is not null))
+                throw new NotSupportedException("unsupported shared mutable data");
             return stored.Scalar.Struct is { } value ? CopyValue(value) : stored.Scalar;
         }
 
@@ -187,16 +226,26 @@ internal sealed partial class Compilation
                 ? StaticReference(type.Element?.Class, value)
                 : Store(ScalarType(type), value);
 
-        private FieldInfo StaticField(Instruction op)
+        private FieldInfo StaticField(Instruction op, bool read = false)
         {
             var owner = initializer!.DeclaringClass;
             var handle = SRME.EntityHandle(op.Token);
-            if (handle.Kind != HandleKind.FieldDefinition
-                || owner.Fields.FirstOrDefault(f => f.Handle == (FieldDefinitionHandle)handle) is not
+            if (handle.Kind != HandleKind.FieldDefinition)
+                throw new NotSupportedException("expected a local field definition");
+            var definition = owner.Module.Reader.GetFieldDefinition((FieldDefinitionHandle)handle);
+            if (definition.GetDeclaringType() != owner.Handle)
+            {
+                if (!read || (definition.Attributes & FieldAttributes.InitOnly) == 0
+                    || compilation.GetTypeDescForDefinition(owner.Module, definition.GetDeclaringType()).Class is not
+                        { GenericArity: 0 } dependency)
+                    throw new NotSupportedException("expected a readonly static dependency");
+                owner = dependency;
+            }
+            if (owner.Fields.FirstOrDefault(f => f.Handle == (FieldDefinitionHandle)handle) is not
                     { IsStatic: true, IsThreadStatic: false, IsLiteral: false } field
                 || (field.Attributes & FieldAttributes.HasFieldRVA) != 0
-                || owner.Module.Reader.GetFieldDefinition(field.Handle).GetCustomAttributes().Count != 0)
-                throw new NotSupportedException("preinitialization requires an ordinary static field on the same type");
+                || definition.GetCustomAttributes().Count != 0)
+                throw new NotSupportedException("expected an ordinary static field");
             return field;
         }
 
@@ -235,7 +284,7 @@ internal sealed partial class Compilation
             int count = ctor.Signature.ParameterTypes.Length;
             Spend(owner.Fields.Count + owner.Methods.Count + count + 1);
             if (count > top || ctor.Signature.ParameterTypes.Any(t => !IsInstanceScalar(t))
-                || owner.Methods.Any(m => m.Name is "Finalize" or ".cctor")
+                || owner.Methods.Any(m => m.Name == "Finalize" || m.Name == ".cctor" && m != initializer)
                 || owner.Fields.Any(f => !f.IsStatic && (!IsInstanceScalar(f.Type)
                     || module.Reader.GetFieldDefinition(f.Handle).GetCustomAttributes().Count != 0)))
                 throw new NotSupportedException("unsupported constructor or instance layout");
