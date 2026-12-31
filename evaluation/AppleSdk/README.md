@@ -4,6 +4,12 @@
 
 `Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。
 
+## 绑定与运行时的边界
+
+1. [macios 的 MSBuild 目标](https://github.com/dotnet/macios/blob/34b3b25d471c22f2a62c36ec0971b021d0a0e000/dotnet/targets/Xamarin.Shared.Sdk.targets) 负责求值项目、选择注册器和生成平台资源。[WindAOT 的导出目标](../../src/WindAOT/templates/AppleSdk.targets) 收集这些结果，交给 CMake 编译和链接。更新工作负载后，先用下列上游项目核对生成物。
+2. [macios 的 ObjCRuntime](https://github.com/dotnet/macios/blob/34b3b25d471c22f2a62c36ec0971b021d0a0e000/src/ObjCRuntime/Runtime.CoreCLR.cs) 注册消息发送和对象跟踪回调，负责解释跟踪内存。针对同一托管对象反复创建跟踪句柄时，内存地址需保持一致。
+3. [NativeAOT 的 ObjectiveCMarshal](https://github.com/dotnet/runtime/blob/deae2e32bf0e018e09d64597b7c59b62b73bb3ce/src/coreclr/nativeaot/System.Private.CoreLib/src/System/Runtime/InteropServices/ObjectiveCMarshal.NativeAot.cs) 定义消息回调和线程上的待处理异常语义。[WindAOT 的实现](../../runtime/core/dn2cpp_objc_marshal.inc) 将这些操作接入自带 GC，在停止线程前协调原生引用计数，按回调结果保活对象，终结器入队时通知绑定层。
+
 ## 运行
 
 在安装了对应 .NET 工作负载、Xcode、Ninja 和 CMake 的 Mac 上，从仓库根目录运行下列命令。把包路径改成要验证的已锁定实现包。也可用 `--tool` 选择已构建的 WindAOT。
@@ -33,9 +39,9 @@ python3 evaluation/AppleSdk/check_upstream.py AppWithOnDemandResources \
   --source ../macios --pack artifacts/apple-source-bcl --xcode --simulator "$UDID"
 ```
 
-- `MobileSmokeTest` 取自 dotnet/runtime 提交 `deae2e32bf0e018e09d64597b7c59b62b73bb3ce`。独立构建时提供上层测试项目属性。模拟器内通过 `simctl spawn` 启动，读取空指针时应捕获托管异常并返回 100。
-- `AppWithOnDemandResources` 取自 dotnet/macios 提交 `34b3b25d471c22f2a62c36ec0971b021d0a0e000`。脚本检查标有 `MusicTag` 的资源包和清单。启动 UIKit 场景后，应用异步请求资源并用 `NSData` 读取 `SoundBank.bin`，脚本等待其成功回调。
-- `AppWithResources` 取自同一版本的 dotnet/macios。macOS 样例包含 storyboard、资产目录、字体、SceneKit 场景、纹理图集、Core ML 模型和架构专属文件。脚本检查编译后的目录结构，逐字节对照工作负载和最终应用包的内容。执行时再检查原版程序读取并输出指定的 Unicode 环境变量。该项目没有窗口，带窗口的 AppKit 验证见上面的 `Desk`。
+- [MobileSmokeTest](https://github.com/dotnet/runtime/tree/deae2e32bf0e018e09d64597b7c59b62b73bb3ce/src/tests/nativeaot/MobileSmokeTest) 取自 dotnet/runtime 提交 `deae2e32bf0e018e09d64597b7c59b62b73bb3ce`。独立构建时提供上层测试项目属性。模拟器内通过 `simctl spawn` 启动，读取空指针时应捕获托管异常并返回 100。
+- [AppWithOnDemandResources](https://github.com/dotnet/macios/tree/34b3b25d471c22f2a62c36ec0971b021d0a0e000/tests/dotnet/AppWithOnDemandResources) 取自 dotnet/macios 提交 `34b3b25d471c22f2a62c36ec0971b021d0a0e000`。脚本检查标有 `MusicTag` 的资源包和清单。启动 UIKit 场景后，应用异步请求资源并用 `NSData` 读取 `SoundBank.bin`，脚本等待其成功回调。
+- [AppWithResources](https://github.com/dotnet/macios/tree/34b3b25d471c22f2a62c36ec0971b021d0a0e000/tests/dotnet/AppWithResources) 取自同一版本的 dotnet/macios。macOS 样例包含 storyboard、资产目录、字体、SceneKit 场景、纹理图集、Core ML 模型和架构专属文件。脚本检查编译后的目录结构，逐字节对照工作负载和最终应用包的内容。执行时再检查原版程序读取并输出指定的 Unicode 环境变量。该项目没有窗口，带窗口的 AppKit 验证见上面的 `Desk`。
 
 ## 多目标项目与静态原生库
 
