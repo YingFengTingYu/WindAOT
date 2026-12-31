@@ -2902,6 +2902,7 @@ internal sealed partial class Compilation
         var epHandle = ManagedEntryToken(AppModule);
         if (!epHandle.IsNil)
             EntryPoint = AppModule.MethodMap.TryGetValue(epHandle, out var ep) ? ep : null;
+        ConfigureDefaultTypeMappings();
         Timing.Mark("build-vtables");
 
         // The ISA-surface dump reads the model as built — every TypeDef of every loaded
