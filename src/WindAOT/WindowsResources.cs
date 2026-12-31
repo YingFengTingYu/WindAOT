@@ -8,7 +8,28 @@ namespace WindAOT;
 internal sealed record WindowsResources(byte[] Data, bool Manifest, int Count)
 {
     internal const string FileName = "application.res";
-    private const ushort Icon = 3, IconGroup = 14, Version = 16, AppManifest = 24;
+    private const ushort Icon = 3, IconGroup = 14, AppManifest = 24;
+
+    // A PE string is length-prefixed. RES uses a UTF-16 terminator instead.
+    // Keep the original code units so names are independent of the host locale.
+    private readonly record struct Identifier(ushort Ordinal, ReadOnlyMemory<byte>? Name = null)
+    {
+        internal int Size => Name is { } text ? text.Length + 2 : 4;
+
+        internal void Write(BinaryWriter writer)
+        {
+            if (Name is { } text)
+            {
+                writer.Write(text.Span);
+                writer.Write((ushort)0);
+            }
+            else
+            {
+                writer.Write(ushort.MaxValue);
+                writer.Write(Ordinal);
+            }
+        }
+    }
 
     internal static WindowsResources? Read(string path)
     {
@@ -26,66 +47,92 @@ internal sealed record WindowsResources(byte[] Data, bool Manifest, int Count)
         // the data leaf contains a virtual address.
         ushort Word(int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2));
         uint DWord(int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4));
-        IEnumerable<(ushort Id, int Offset)> Entries(int start, bool branch)
+        Identifier Named(int offset)
+        {
+            if (offset > data.Length - 2)
+                throw new BadImageFormatException("Truncated PE resource name.");
+            int length = Word(offset) * 2;
+            offset += 2;
+            if (length > data.Length - offset)
+                throw new BadImageFormatException("Truncated PE resource name.");
+            for (int i = 0; i < length; i += 2)
+            {
+                ushort ch = Word(offset + i);
+                if (ch == 0 || (i == 0 && ch == ushort.MaxValue))
+                    throw new BadImageFormatException("PE resource name cannot be represented in RES.");
+            }
+            return new Identifier(0, data.AsMemory().Slice(offset, length));
+        }
+        IEnumerable<(Identifier Id, int Offset)> Entries(int start, bool branch)
         {
             if (start < 0 || start > data.Length - 16)
                 throw new BadImageFormatException("Truncated PE resource table.");
             int names = Word(start + 12), ids = Word(start + 14);
             if (names + ids > (data.Length - start - 16) / 8)
                 throw new BadImageFormatException("Truncated PE resource entries.");
-            for (int i = names; i < names + ids; ++i)
+            for (int i = 0; i < names + ids; ++i)
             {
                 int item = start + 16 + i * 8;
                 uint id = DWord(item), child = DWord(item + 4);
-                if (id > ushort.MaxValue || (child >= 0x80000000u) != branch)
+                bool named = (id & 0x80000000u) != 0;
+                if (named != (i < names) || (named ? !branch : id > ushort.MaxValue) ||
+                    (child >= 0x80000000u) != branch)
                     throw new BadImageFormatException("Unexpected PE resource identifier or depth.");
-                yield return ((ushort)id, (int)(child & 0x7fffffffu));
+                yield return (named ? Named((int)(id & 0x7fffffffu)) : new Identifier((ushort)id),
+                    (int)(child & 0x7fffffffu));
             }
         }
 
         using var sink = new MemoryStream();
         using var writer = new BinaryWriter(sink);
-        // RES starts with a zero-length header. Every following record has
-        // two numeric identifiers and starts on a four-byte boundary.
-        void Header(int size, ushort type, ushort id, ushort language, ushort flags)
+        void Align()
+        {
+            while ((sink.Position & 3) != 0) writer.Write((byte)0);
+        }
+        // Both the fixed fields after the identifiers and the next record
+        // must start on a four-byte boundary.
+        void Header(int size, Identifier type, Identifier id, ushort language, ushort flags)
         {
             writer.Write(size);
-            writer.Write(32);
-            writer.Write(ushort.MaxValue);
-            writer.Write(type);
-            writer.Write(ushort.MaxValue);
-            writer.Write(id);
+            writer.Write(24 + ((type.Size + id.Size + 3) & ~3));
+            type.Write(writer);
+            id.Write(writer);
+            Align();
             writer.Write(0);
             writer.Write(flags);
             writer.Write(language);
             writer.Write(0);
             writer.Write(0);
         }
-        Header(0, 0, 0, 0, 0);
+        Header(0, default, default, 0, 0);
         bool manifest = false;
         int count = 0;
         foreach (var type in Entries(0, true))
         {
-            if (type.Id is not (Icon or IconGroup or Version or AppManifest)) continue;
             foreach (var item in Entries(type.Offset, true))
             foreach (var lang in Entries(item.Offset, false))
             {
                 if (lang.Offset > data.Length - 16)
                     throw new BadImageFormatException("Truncated PE resource leaf.");
-                long offset = (long)DWord(lang.Offset) - directory.RelativeVirtualAddress;
+                uint rva = DWord(lang.Offset);
                 uint size = DWord(lang.Offset + 4);
-                if (offset < 0 || offset + size > data.Length)
-                    throw new BadImageFormatException("Resource data lies outside the PE resource section.");
-                if (size == 0) continue;
-                Header((int)size, type.Id, item.Id, lang.Id, type.Id switch
+                if (rva > int.MaxValue || size > int.MaxValue)
+                    throw new BadImageFormatException("Invalid PE resource data location.");
+                Header((int)size, type.Id, item.Id, lang.Id.Ordinal, type.Id.Ordinal switch
                 {
                     Icon => 0x1010,
                     IconGroup => 0x1030,
                     _ => 0x0030
                 });
-                writer.Write(data.AsSpan((int)offset, (int)size));
-                while ((sink.Position & 3) != 0) writer.Write((byte)0);
-                manifest |= type.Id == AppManifest && item.Id == 1;
+                if (size != 0)
+                {
+                    var payload = pe.GetSectionData((int)rva);
+                    if (size > payload.Length)
+                        throw new BadImageFormatException("Truncated PE resource data.");
+                    writer.Write(payload.GetContent(0, (int)size).AsSpan());
+                }
+                Align();
+                manifest |= type.Id.Ordinal == AppManifest && item.Id.Ordinal == 1;
                 count++;
             }
         }
