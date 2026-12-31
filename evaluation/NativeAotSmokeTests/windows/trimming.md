@@ -7,6 +7,33 @@ Each invocation runs six groups in order. The runner checks every start
 and result banner and the process exit. It runs both explicit GC modes
 even if the default WindAOT execution fails.
 
+## Clean build at 6c217496
+
+SDK NativeAOT and WindAOT each passed all six original groups, including
+`DeadCodeElimination`. A fresh build used two jobs and the default
+preinitialization setting described below. The [32 input hashes](trimming-controls.json)
+matched before and after the run. All five processes reached the end of Main.
+
+| Runtime | Passed | Exit |
+| --- | ---: | ---: |
+| CoreCLR | 1/6 | 1 |
+| SDK NativeAOT 11.0.1 | 6/6 | 100 |
+| WindAOT default | 6/6 | 100 |
+| WindAOT GC 0 | 6/6 | 100 |
+| WindAOT GC 1 | 6/6 | 100 |
+
+Only `DependencyInjectionPattern` passed on CoreCLR. WindAOT retained
+`KeptResource` alone in the feature switch test. The [reachability and
+metadata checks](dead-code.md) cover closed generic type tests, argument
+handles and constructor annotations. Export still reported 36 unrecognized
+reflection sites, 32 in application code and four in framework code.
+
+| Image from this run | SHA-256 |
+| --- | --- |
+| Managed TrimmingBehaviors.dll | `6ca99f31a393115897bd6a1313cf3cefcd9b89943d6accd6fbe52398c5e60cc7` |
+| SDK NativeAOT executable | `02aa10eb7e1cc583a2937e826b2bd25ee5e69b7b7401753f86625f3bb2bc208b` |
+| WindAOT executable | `778e89c1827bd7816d119876576c03faebd9e0399f9870ca9de52fc1d87842ea` |
+
 ## Reproduce
 
 Use a Windows x64 Visual Studio developer PowerShell with Python 3.11+,
@@ -89,7 +116,7 @@ python -B $runner @common --out artifacts/trimming-no-preinit --no-preinitstatic
   for the recorded CoreCLR baseline plus all six successes and exit
   100 in the SDK control and all three WindAOT runs.
 
-## Clean build at e1efb28e
+## Earlier clean build at e1efb28e
 
 The default command ran with one build job, SDK 11.0.101 and NativeAOT
 11.0.1. All five processes completed the six original calls. The GC logs
