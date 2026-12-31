@@ -1187,6 +1187,14 @@ internal sealed partial class CppEmitter
         }
         while (DeclareDelegateInvokerTypes());
 
+        // The erased callback path learns the concrete signatures from
+        // emitted invokers. Record array identities before type emission.
+        if (_c.UsesRuntimeDelegatePointers)
+            foreach (var cls in RuntimeCallbackTypes())
+                foreach (var p in cls.Methods.First(m => m.Name == "Invoke").Signature.ParameterTypes)
+                    if (p is { Kind: TypeKind.SZArray, Element: { } element })
+                        _c.NoteArrayElementType(element);
+
         // A `static Main(string[] args)` entry point's epilogue builds the args
         // array tagged with the precise ti_arr_string handle. That per-element array
         // type-info is only emitted (by EmitArrayTypeInfos, below) when its element is
@@ -8326,27 +8334,8 @@ internal sealed partial class CppEmitter
             if (hasThunks)
             {
                 sb.AppendLine(forwarder + ";");
-                var sigParams = new List<string>();
-                var callArgs = new List<string> { "dg" };
-                for (int i = 0; i < ps.Length; i++)
-                {
-                    var kind = inputs?[i] ?? CppTypes.DelegateInput.Direct;
-                    if (kind == CppTypes.DelegateInput.Direct)
-                    {
-                        sigParams.Add($"{NativeOf(ps[i], isRet: false)} a{i}");
-                        callArgs.Add($"({CppTypes.Of(ps[i])})a{i}");
-                        continue;
-                    }
-                    string encoding = kind switch
-                    {
-                        CppTypes.DelegateInput.Utf16 => "DN2CPP_STRENC_UNICODE",
-                        CppTypes.DelegateInput.Utf8 => "DN2CPP_STRENC_UTF8",
-                        CppTypes.DelegateInput.Ansi => "DN2CPP_STRENC_ANSI",
-                        _ => throw new InvalidOperationException($"Unsupported callback argument {kind}")
-                    };
-                    sigParams.Add($"void* a{i}");
-                    callArgs.Add($"dn2cpp_decode_marshaled_string(a{i}, {encoding})");
-                }
+                var reverse = new CallbackArguments(invoke, inputs, true, NativeOf);
+                var sigParams = reverse.NativeTypes.Select((type, i) => $"{type} a{i}");
                 string poolLock = $"g_dn2cpp_fnptr_lock_{cls.CppName}";
                 sb.AppendLine($"// {MethodCompiler.SingleLineComment(cls.FullName)}: {poolSize}-slot delegate pool + per-slot C-ABI thunks.");
                 sb.AppendLine($"static DN2CPP_GC_STATIC_ROOT Dn2CppObject* {pool}[{poolSize}];");
@@ -8354,14 +8343,15 @@ internal sealed partial class CppEmitter
                 var thunkAddrs = new List<string>();
                 for (int i = 0; i < poolSize; i++)
                 {
-                    string invokeCall = $"dginvoke_{cls.CppName}({string.Join(", ", callArgs)})";
+                    string invokeCall = $"dginvoke_{cls.CppName}({string.Join(", ", reverse.Arguments)})";
                     sb.AppendLine($"static {nativeRet} {convention}dn2cpp_fnptrtramp_{cls.CppName}_{i}({string.Join(", ", sigParams)})");
                     sb.AppendLine("{");
                     sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
                     sb.AppendLine($"    auto* dg = ({cls.CppStructName}*){pool}[{i}];");
                     sb.AppendLine("    try");
                     sb.AppendLine("    {");
-                    sb.AppendLine(rt.IsVoid ? $"        {invokeCall};" : $"        return ({nativeRet}){invokeCall};");
+                    foreach (string line in reverse.Body(invokeCall, nativeRet))
+                        sb.AppendLine($"        {line}");
                     sb.AppendLine("    }");
                     sb.AppendLine("    catch (Dn2CppException& __ex)");
                     sb.AppendLine("    {");
@@ -8411,32 +8401,17 @@ internal sealed partial class CppEmitter
 
             // The reverse direction (Marshal.GetDelegateForFunctionPointer<T>): a
             // managed-ABI forwarder over a raw native pointer, plus the wrapper factory.
-            var fwdNativeParamTypes = new List<string>();
-            var fwdCallArgs = new List<string>();
-            for (int i = 0; i < ps.Length; i++)
-            {
-                var kind = inputs?[i] ?? CppTypes.DelegateInput.Direct;
-                string nativeType = kind == CppTypes.DelegateInput.Direct ? NativeOf(ps[i], isRet: false) : "void*";
-                fwdNativeParamTypes.Add(nativeType);
-                fwdCallArgs.Add(kind switch
-                {
-                    CppTypes.DelegateInput.Array => $"(a{i} ? (void*)a{i}->data : nullptr)",
-                    CppTypes.DelegateInput.Utf16 => $"(void*)dn2cpp_pinvoke_str_to_utf16(a{i})",
-                    CppTypes.DelegateInput.Utf8 => $"(void*)dn2cpp_pinvoke_str_to_utf8(a{i})",
-                    CppTypes.DelegateInput.Ansi => $"(void*)dn2cpp_pinvoke_str_to_ansi(a{i})",
-                    _ => $"({nativeType})a{i}",
-                });
-            }
-            string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", fwdNativeParamTypes)})";
-            string fwdCall = $"fp({string.Join(", ", fwdCallArgs)})";
+            var forward = new CallbackArguments(invoke, inputs, false, NativeOf);
+            string fpType = $"{nativeRet} ({convention}*)({string.Join(", ", forward.NativeTypes)})";
+            string fwdCall = $"fp({string.Join(", ", forward.Arguments)})";
             sb.AppendLine(forwarder);
             sb.AppendLine("{");
             sb.AppendLine("    // __target is the boxed IntPtr the factory below built; the raw native");
             sb.AppendLine("    // function pointer is its payload (right after the object header).");
             sb.AppendLine($"    auto fp = ({fpType})*(intptr_t*)(__target + 1);");
-            sb.AppendLine(rt.IsVoid ? $"    {fwdCall};"
-                : rt.Kind == TypeKind.Primitive && rt.Primitive == PrimitiveTypeCode.Boolean
-                    ? $"    return {fwdCall} != 0 ? 1 : 0;" : $"    return ({managedRet}){fwdCall};");
+            foreach (string line in forward.Body(fwdCall, managedRet,
+                rt.Kind == TypeKind.Primitive && rt.Primitive == PrimitiveTypeCode.Boolean))
+                sb.AppendLine($"    {line}");
             sb.AppendLine("}");
             o.Header.AppendLine($"Dn2CppObject* dn2cpp_delegate_for_fnptr_{cls.CppName}(void* p);");
             sb.AppendLine($"Dn2CppObject* dn2cpp_delegate_for_fnptr_{cls.CppName}(void* p)");

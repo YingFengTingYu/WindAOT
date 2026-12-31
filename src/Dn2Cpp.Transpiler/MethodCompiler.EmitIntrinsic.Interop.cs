@@ -2800,8 +2800,7 @@ internal sealed partial class MethodCompiler
             throw new NotSupportedException(
                 $"{Method.DeclaringClass.FullName}.{Method.Name}: unsupported {(import ? "imported" : "callback")} "
                 + $"delegate <{t}>: {CppTypes.CallbackDelegateRejectReason(t)}");
-        Comp.MarshalFnPtrDelegates.Add(dgCls);
-        Comp.NoteForceEmit(dgCls);
+        Comp.NoteNativeDelegate(dgCls);
         return dgCls;
     }
 

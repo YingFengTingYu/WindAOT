@@ -214,7 +214,7 @@ internal sealed partial class MethodCompiler
         for (int i = 0; i < pts.Length; i++)
         {
             if (pts[i] is { Kind: TypeKind.SZArray, Element.IsString: true }
-                && pinv.ParamArraySubTypes?.TryGetValue(i, out var element) == true
+                && pinv.ArrayDescriptor(i).SubType is { } element
                 && element is not (UnmanagedType.LPStr or UnmanagedType.LPWStr))
                 throw new NotSupportedException(Where($"parameter {i} LPArray string[] has unsupported ArraySubType {element} "
                     + "(expected LPStr, LPWStr or the CharSet default)"));
@@ -338,8 +338,7 @@ internal sealed partial class MethodCompiler
                 // qsort/apply/reduce synchronous idiom works too (the parked pointer is valid
                 // during the call as well), at the cost of that bounded, loud capacity.
                 var dgCls = pts[i].Class!;
-                _c.MarshalFnPtrDelegates.Add(dgCls);
-                _c.NoteForceEmit(dgCls);
+                _c.NoteNativeDelegate(dgCls);
                 // A null delegate marshals as native NULL — the standard "unregister the
                 // callback" idiom — NOT the pool helper's ArgumentNullException, which is
                 // correct only for the explicit Marshal.GetFunctionPointerForDelegate<T>
@@ -381,7 +380,7 @@ internal sealed partial class MethodCompiler
                 // A by-value array uses its managed length for both directions,
                 // independent of SizeParamIndex/SizeConst. An explicit element
                 // encoding takes precedence over the importing method's CharSet.
-                bool unicode = CppTypes.StringMarshalEncoding(pinv.ParamArraySubTypes?.GetValueOrDefault(i), charUnicode)
+                bool unicode = CppTypes.StringMarshalEncoding(pinv.ArrayDescriptor(i).SubType, charUnicode)
                     == CppTypes.PInvokeStrEnc.Unicode;
                 // A string[] -> char** / char16_t**: a pointer array, each slot a
                 // NUL-terminated ANSI (UTF-8 on Unix) or UTF-16 buffer (a
@@ -2974,8 +2973,7 @@ internal sealed partial class MethodCompiler
                 _c.UsesRuntimeDelegatePointers = true;
             else if (!f.IsStatic && !f.IsLiteral && CppTypes.IsCallbackField(f.Type))
             {
-                _c.MarshalFnPtrDelegates.Add(f.Type.Class!);
-                _c.NoteForceEmit(f.Type.Class!);
+                _c.NoteNativeDelegate(f.Type.Class!);
             }
             if (f.IsStatic || f.IsLiteral || !CppTypes.IsByValArrayField(f))
                 continue;

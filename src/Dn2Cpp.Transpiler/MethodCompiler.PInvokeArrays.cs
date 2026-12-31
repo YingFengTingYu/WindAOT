@@ -11,7 +11,8 @@ internal sealed partial class MethodCompiler
         TypeDesc element, bool input, bool output, string buffer, Action<string> writeBack)
     {
         string where = $"P/Invoke {callee.DeclaringClass.FullName}.{callee.Name} parameter {index}";
-        if (pinv.ParamArraySubTypes?.TryGetValue(index, out var subtype) == true
+        var (descriptor, parameter, constant) = pinv.ArrayDescriptor(index);
+        if (descriptor is { } subtype
             && !CppTypes.MatchesBlittableDescriptor(element, subtype))
             throw new NotSupportedException($"{where} cannot use ArraySubType {subtype} with {element}.");
 
@@ -38,8 +39,6 @@ internal sealed partial class MethodCompiler
             string count = NewTemp("int32_t");
             writeBack($"{result} = nullptr;");
             writeBack($"if ({buffer}.data) {{");
-            var (parameter, constant) = pinv.ParamArraySizes?.TryGetValue(index, out var size) == true
-                ? size : ((int?)null, 1);
             if (parameter is { } position)
             {
                 var types = callee.Signature.ParameterTypes;
@@ -48,9 +47,9 @@ internal sealed partial class MethodCompiler
                 var type = types[position];
                 bool byRef = type.Kind == TypeKind.ByRef;
                 if (byRef) type = type.Element!;
-                if (type.Kind != TypeKind.Primitive || type.Primitive is PrimitiveTypeCode.Single or PrimitiveTypeCode.Double
-                    || CppTypes.NativeAbiType(type) is not { } storage)
+                if (!CppTypes.IsArraySizeType(type))
                     throw new NotSupportedException($"{where} requires an integer at SizeParamIndex {position}, got {type}.");
+                string storage = CppTypes.NativeAbiType(type)!;
                 string length = NewTemp(storage);
                 var value = values[position];
                 if (byRef)

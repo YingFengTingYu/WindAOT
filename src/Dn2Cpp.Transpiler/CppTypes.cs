@@ -851,14 +851,37 @@ internal static class CppTypes
         return null;
     }
 
-    internal enum DelegateInput { Direct, Array, Utf16, Utf8, Ansi }
+    internal enum DelegateInputKind { Direct, String, ByRefString, Array }
+    internal readonly record struct DelegateInput(DelegateInputKind Kind, PInvokeStrEnc Encoding = default,
+        bool In = true, bool Out = false, NativeArrayDescriptor Size = default);
 
     internal static bool CanImportDelegate(TypeDesc t) => t is { Kind: TypeKind.Class, Class.IsDelegate: true }
         && (IsBlittableCallbackDelegate(t) || ImportedDelegateInputs(t.Class!) is not null);
 
-    internal static bool CanExportDelegate(TypeDesc t) => t is { Kind: TypeKind.Class, Class.IsDelegate: true }
-        && (IsBlittableCallbackDelegate(t)
-            || ImportedDelegateInputs(t.Class!) is { } inputs && !inputs.Contains(DelegateInput.Array));
+    internal static bool CanExportDelegate(TypeDesc t)
+    {
+        if (t is not { Kind: TypeKind.Class, Class: { IsDelegate: true } type }) return false;
+        if (IsBlittableCallbackDelegate(t)) return true;
+        if (ImportedDelegateInputs(type) is not { } inputs) return false;
+        // A forward array argument takes its managed extent. A callback
+        // has to reconstruct that extent from valid native metadata.
+        var ps = type.Methods.First(m => m.Name == "Invoke").Signature.ParameterTypes;
+        for (int i = 0; i < inputs.Length; i++)
+        {
+            var arg = inputs[i];
+            if (arg.Kind != DelegateInputKind.Array) continue;
+            if (ps[i].Element!.Kind == TypeKind.Pointer) return false;
+            if (arg.Size.Index is not { } index) continue;
+            if ((uint)index >= (uint)ps.Length) return false;
+            var size = ps[index];
+            if (!IsArraySizeType(size.Kind == TypeKind.ByRef ? size.Element! : size)) return false;
+        }
+        return true;
+    }
+
+    internal static bool IsArraySizeType(TypeDesc type) => type.Kind == TypeKind.Primitive
+        && type.Primitive is not (PrimitiveTypeCode.Single or PrimitiveTypeCode.Double)
+        && NativeAbiType(type) is not null;
 
     private static bool DelegateUsesUnicode(ClassInfo type)
     {
@@ -875,8 +898,7 @@ internal static class CppTypes
         return false;
     }
 
-    // A managed caller knows the extent of each array it supplies to an
-    // imported function. A reverse callback would need separate size metadata.
+    // Interpret direction and encoding once for both directions of the bridge.
     internal static DelegateInput[]? ImportedDelegateInputs(ClassInfo type)
     {
         if (!type.IsDelegate || type.GenericArity != 0) return null;
@@ -886,30 +908,38 @@ internal static class CppTypes
         var ps = invoke.Signature.ParameterTypes;
         var inputs = new DelegateInput[ps.Length];
         var descriptors = new UnmanagedType?[ps.Length];
+        var flags = new System.Reflection.ParameterAttributes[ps.Length];
+        var arrays = new NativeArrayDescriptor?[ps.Length];
         var reader = type.Module.Reader;
         foreach (var handle in reader.GetMethodDefinition(invoke.Handle).GetParameters())
         {
             var parameter = reader.GetParameter(handle);
+            int i = parameter.SequenceNumber - 1;
+            if ((uint)i < (uint)ps.Length) flags[i] = parameter.Attributes;
             var descriptor = parameter.GetMarshallingDescriptor();
             if (descriptor.IsNil) continue;
             var blob = reader.GetBlobReader(descriptor);
-            int i = parameter.SequenceNumber - 1;
             if ((uint)i >= (uint)ps.Length || blob.RemainingBytes == 0) return null;
             descriptors[i] = (UnmanagedType)blob.ReadByte();
+            if (descriptors[i] == UnmanagedType.LPArray)
+                arrays[i] = NativeArrayDescriptor.Read(ref blob);
         }
         for (int i = 0; i < ps.Length; ++i)
         {
             var p = ps[i];
-            if (p.IsString && (descriptors[i] is null || IsStringPointerDescriptor(descriptors[i])))
-                inputs[i] = StringMarshalEncoding(descriptors[i], DelegateUsesUnicode(type)) switch
-                {
-                    PInvokeStrEnc.Unicode => DelegateInput.Utf16,
-                    PInvokeStrEnc.Utf8 => DelegateInput.Utf8,
-                    _ => DelegateInput.Ansi,
-                };
+            bool input = (flags[i] & System.Reflection.ParameterAttributes.In) != 0;
+            bool output = (flags[i] & System.Reflection.ParameterAttributes.Out) != 0;
+            if ((p.IsString || p is { Kind: TypeKind.ByRef, Element.IsString: true })
+                && (descriptors[i] is null || IsStringPointerDescriptor(descriptors[i])))
+                inputs[i] = new(p.IsString ? DelegateInputKind.String : DelegateInputKind.ByRefString,
+                    StringMarshalEncoding(descriptors[i], DelegateUsesUnicode(type)), input || !output, output || !input);
             else if (p is { Kind: TypeKind.SZArray, Element: { } element } && NativeAbiType(element) is not null
                 && descriptors[i] is null or UnmanagedType.LPArray)
-                inputs[i] = DelegateInput.Array;
+            {
+                var size = arrays[i] ?? NativeArrayDescriptor.Default;
+                if (size.SubType is { } subtype && !MatchesBlittableDescriptor(element, subtype)) return null;
+                inputs[i] = new(DelegateInputKind.Array, In: input || !output, Out: output, Size: size);
+            }
             else if (!IsCallbackMarshalableType(p, false) || descriptors[i] is not null)
                 return null;
         }

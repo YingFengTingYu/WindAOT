@@ -7095,8 +7095,7 @@ internal sealed partial class Compilation
         // 0-based index). A parameter with no descriptor keeps its type+CharSet default.
         System.Runtime.InteropServices.UnmanagedType? retMarshal = null;
         var paramMarshal = new System.Collections.Generic.Dictionary<int, System.Runtime.InteropServices.UnmanagedType>();
-        Dictionary<int, UnmanagedType>? arraySubTypes = null;
-        Dictionary<int, (int? Index, int Constant)>? arraySizes = null;
+        Dictionary<int, NativeArrayDescriptor>? arrays = null;
         foreach (var ph in md.GetParameters())
         {
             var p = reader.GetParameter(ph);
@@ -7113,25 +7112,8 @@ internal sealed partial class Compilation
             {
                 int index = p.SequenceNumber - 1;
                 paramMarshal[index] = u;
-                // LPArray optionally names an element type before its size fields.
-                // NATIVE_TYPE_MAX (0x50) denotes the default, not an explicit type.
-                if (u == UnmanagedType.LPArray && blob.RemainingBytes > 0)
-                {
-                    int element = blob.ReadCompressedInteger();
-                    if (element != 0x50)
-                        (arraySubTypes ??= [])[index] = (UnmanagedType)element;
-                    if (blob.RemainingBytes > 0)
-                    {
-                        // ECMA native array descriptors can use a placeholder
-                        // index to encode SizeConst alone. Index zero is also
-                        // a real argument when the final flag is nonzero.
-                        int? parameter = blob.ReadCompressedInteger();
-                        int constant = blob.RemainingBytes > 0 ? blob.ReadCompressedInteger() : 0;
-                        if (blob.RemainingBytes > 0 && blob.ReadCompressedInteger() == 0)
-                            parameter = null;
-                        (arraySizes ??= [])[index] = (parameter, constant);
-                    }
-                }
+                if (u == UnmanagedType.LPArray)
+                    (arrays ??= [])[index] = NativeArrayDescriptor.Read(ref blob);
             }
         }
 
@@ -7151,7 +7133,7 @@ internal sealed partial class Compilation
         };
         return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint, flags, unicode,
             searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0,
-            arraySubTypes, arraySizes);
+            arrays);
     }
 
     // A callback stored in a vtable must use the ABI of its unmanaged

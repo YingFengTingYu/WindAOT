@@ -958,6 +958,27 @@ internal sealed class MethodInfo
     public string SigShape => _sigShape ??= AbiContract.SigShape(Signature);
 }
 
+// The same ECMA array descriptor is used by P/Invoke and delegate Invoke.
+internal readonly record struct NativeArrayDescriptor(UnmanagedType? SubType, int? Index, int Constant)
+{
+    internal static NativeArrayDescriptor Default => new(null, null, 1);
+
+    internal static NativeArrayDescriptor Read(ref BlobReader blob)
+    {
+        // NATIVE_TYPE_MAX denotes the default element marshaller.
+        int code = blob.RemainingBytes > 0 ? blob.ReadCompressedInteger() : 0x50;
+        UnmanagedType? element = code == 0x50 ? null : (UnmanagedType)code;
+        if (blob.RemainingBytes == 0) return new(element, null, 1);
+        int? parameter = blob.ReadCompressedInteger();
+        int constant = blob.RemainingBytes > 0 ? blob.ReadCompressedInteger() : 0;
+        // SizeConst alone uses a placeholder parameter. Zero is also a
+        // valid index when the final flag is nonzero.
+        if (blob.RemainingBytes > 0 && blob.ReadCompressedInteger() == 0)
+            parameter = null;
+        return new(element, parameter, constant);
+    }
+}
+
 /// <summary>The decoded `[DllImport]` metadata of a P/Invoke method:
 /// the native module/library name (e.g. <c>"libc"</c>), the raw metadata entry-point
 /// name, the entry-point symbol after any platform rewrite, the
@@ -974,9 +995,11 @@ internal sealed record PInvokeInfo(
     UnmanagedType? ReturnMarshalAs,
     IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs,
     bool PreserveSig,
-    IReadOnlyDictionary<int, UnmanagedType>? ParamArraySubTypes = null,
-    IReadOnlyDictionary<int, (int? Index, int Constant)>? ParamArraySizes = null)
+    IReadOnlyDictionary<int, NativeArrayDescriptor>? ParamArrays = null)
 {
+    internal NativeArrayDescriptor ArrayDescriptor(int index) =>
+        ParamArrays?.TryGetValue(index, out var value) == true ? value : NativeArrayDescriptor.Default;
+
     // A non-preserved managed result is a final native out parameter.
     // Both direct declarations (including x86 decoration) and lazy function
     // pointers must use the same signature after the HRESULT transformation.
