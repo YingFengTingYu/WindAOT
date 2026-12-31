@@ -759,6 +759,64 @@ static unsafe class NumericAddress
     static NumericAddress() => Values.First = (delegate*<int, int>)0x101;
 }
 
+unsafe struct ExtendedOperations
+{
+    public delegate*<int, int> First;
+    public delegate*<int, int> Second;
+    public delegate*<int, int> Third;
+}
+
+static unsafe class MoreOperations
+{
+    [FixedAddressValueType] public static readonly ExtendedOperations Values;
+    public static nint Address() => (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in Values));
+
+    static MoreOperations()
+    {
+        Values.Second = &Operations.Change;
+        Values.Third = &Operations.Change;
+        *(OperationTable*)Unsafe.AsPointer(ref Values) = Operations.Values;
+    }
+}
+
+static unsafe class CopiedOperations
+{
+    [FixedAddressValueType] public static readonly ExtendedOperations Values;
+
+    static CopiedOperations()
+    {
+        *(ExtendedOperations*)Unsafe.AsPointer(ref Values) = *(ExtendedOperations*)MoreOperations.Address();
+        Values.First = default;
+    }
+}
+
+static unsafe class FixedData
+{
+    [FixedAddressValueType] public static readonly int First = 42;
+    [FixedAddressValueType] public static readonly int Second = 42;
+    public static nint A() => (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in First));
+    public static nint B() => (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in Second));
+}
+
+static class Addresses
+{
+    public static bool Same = FixedData.A() == FixedData.A();
+    public static bool Different = FixedData.A() == FixedData.B();
+}
+
+static unsafe class LiveAddress
+{
+    [FixedAddressValueType] static readonly int Value;
+    static LiveAddress() => Value = ++External.Effects;
+    public static nint Get() => (nint)Unsafe.AsPointer(ref Unsafe.AsRef(in Value));
+}
+
+static class AddressDependency
+{
+    public static readonly bool Same;
+    static AddressDependency() => Same = LiveAddress.Get() == LiveAddress.Get();
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -1022,6 +1080,16 @@ static class Program
         if (HasConstructor(typeof(ClearedOperations)) != lazy || ClearedOperations.Values.First != null
             || ClearedOperations.Values.Second(12) != 17) return 75;
         if (!HasConstructor(typeof(NumericAddress)) || (nuint)NumericAddress.Values.First != 0x101) return 76;
+        if (HasConstructor(typeof(MoreOperations)) != lazy || MoreOperations.Values.First(2) != 7
+            || (nuint)MoreOperations.Values.Second != (nuint)Operations.Values.Second
+            || MoreOperations.Values.Third(3) != 8) return 77;
+        if (HasConstructor(typeof(CopiedOperations)) != lazy || CopiedOperations.Values.First != null
+            || MoreOperations.Values.First(4) != 9 || CopiedOperations.Values.Second(10) != 25
+            || CopiedOperations.Values.Third(5) != 10 || External.Effects != 15) return 78;
+        if (HasConstructor(typeof(Addresses)) != lazy || !Addresses.Same || Addresses.Different
+            || FixedData.A() != FixedData.A() || FixedData.A() == FixedData.B()) return 79;
+        if (!HasConstructor(typeof(AddressDependency)) || External.Effects != 15
+            || !AddressDependency.Same || External.Effects != 16) return 80;
         return 100;
     }
 }

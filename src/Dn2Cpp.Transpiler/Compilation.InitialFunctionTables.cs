@@ -3,10 +3,96 @@ using SRME = System.Reflection.Metadata.Ecma335.MetadataTokens;
 
 namespace Dn2Cpp;
 
+internal sealed record InitialFieldAddress(FieldInfo Field, bool Native);
+
 internal sealed partial class Compilation
 {
     private sealed partial class ConstantEvaluator
     {
+        private static bool IsAddressType(TypeDesc type) => type is
+            { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr }
+            or { Kind: TypeKind.Pointer, IsFunctionPointer: false, Element.Primitive: PrimitiveTypeCode.Void };
+
+        private static bool IsAddressHelper(MethodInfo method) => method.IsStatic
+            && method.Signature.ParameterTypes.Length == 0 && IsAddressType(method.Signature.ReturnType);
+
+        private ConstValue AddressDependency(FieldInfo field, int depth)
+        {
+            var fields = ReadOnlyFields(field.DeclaringClass, depth);
+            if (!fields.TryGetValue(field, out var value) || value.Capability is not null
+                || !(value.Scalar.Struct is { } table && IsFunctionTable(table.Type)
+                    || field.Type is { Kind: TypeKind.Primitive,
+                        Primitive: >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64 }))
+                throw new NotSupportedException("unsupported readonly static address");
+            // Never lend the mutable storage of another evaluator to this one.
+            return ConstValue.Address(new InitialFieldAddress(field, Native: false));
+        }
+
+        private ConstValue? TablePointer(MethodInfo caller, EntityHandle handle, ConstValue source)
+        {
+            if (source.Kind != StackKind.Ptr || source.FieldAddress is { Native: true }
+                || (source.FieldAddress?.Field ?? source.Struct?.Storage) is not { } field)
+                return null;
+            if (compilation.ResolveMethodHandle(caller.Module, handle, caller.Context) is not
+                { IsStatic: true, DeclaringClass.FullName: "System.Runtime.CompilerServices.Unsafe",
+                    Module.AssemblyName: "System.Private.CoreLib", Context.MethodArgs: [var type],
+                    Signature.ParameterTypes: [{ Kind: TypeKind.ByRef, Element: { } argument }] } method
+                || IdentityMangle(type) != IdentityMangle(field.Type)
+                || IdentityMangle(argument) != IdentityMangle(field.Type))
+                return null;
+            if (method.Name == "AsRef" && method.Signature.ReturnType is { Kind: TypeKind.ByRef, Element: { } result }
+                && IdentityMangle(result) == IdentityMangle(type))
+                return source;
+            if (method.Name != "AsPointer" || method.Signature.ReturnType is not
+                { Kind: TypeKind.Pointer, Element.Primitive: PrimitiveTypeCode.Void })
+                return null;
+            return ConstValue.Address(new InitialFieldAddress(field, Native: true));
+        }
+
+        private ConstValue LoadTable(MethodInfo method, Instruction op, InitialFieldAddress address, int depth)
+        {
+            var field = address.Field;
+            var fields = field.DeclaringClass == initializer!.DeclaringClass ? Fields! : ReadOnlyFields(field.DeclaringClass, depth);
+            if (!fields.TryGetValue(field, out var entry) || entry.Scalar.Struct is not { } source
+                || ValueElement(method.Module, SRME.EntityHandle(op.Token), allowTable: true).Class is not { } type)
+                throw new NotSupportedException("unsupported indirect table load");
+            var result = new InitialStruct(type);
+            CopySlots(source, result, type);
+            return ConstValue.Value(result);
+        }
+
+        private void StoreTable(MethodInfo method, Instruction op, ConstValue address, ConstValue contents)
+        {
+            if (address.FieldAddress is not { Native: true, Field: { } field }
+                || field.DeclaringClass != initializer!.DeclaringClass
+                || !Fields!.TryGetValue(field, out var entry) || entry.Scalar.Struct is not { } destination
+                || contents is not { Kind: StackKind.Struct, Struct: { } source }
+                || source.Type.Module != method.Module || source.Type.Handle != SRME.EntityHandle(op.Token))
+                throw new NotSupportedException("unsupported indirect table store");
+            CopySlots(source, destination, source.Type);
+        }
+
+        private void CopySlots(InitialStruct source, InitialStruct destination, ClassInfo prefix)
+        {
+            Spend(source.Type.Fields.Count + destination.Type.Fields.Count + 1);
+            if (!IsFunctionTable(source.Type) || !IsFunctionTable(destination.Type))
+                throw new NotSupportedException("expected two function pointer tables");
+            var from = source.Type.Fields.Where(f => !f.IsStatic).ToArray();
+            var to = destination.Type.Fields.Where(f => !f.IsStatic).ToArray();
+            int count = prefix == source.Type ? from.Length : to.Length;
+            if (count > from.Length || count > to.Length)
+                throw new NotSupportedException("function pointer copy exceeds its storage");
+            for (int i = 0; i < count; i++)
+            {
+                if (IdentityMangle(from[i].Type) != IdentityMangle(to[i].Type))
+                    throw new NotSupportedException("incompatible function pointer slots");
+                if (source.Fields.TryGetValue(from[i], out var slot))
+                    destination.Fields[to[i]] = slot;
+                else
+                    destination.Fields.Remove(to[i]);
+            }
+        }
+
         private static bool SupportedStaticAttributes(Module module, FieldDefinition field)
         {
             var reader = module.Reader;
