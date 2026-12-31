@@ -287,7 +287,12 @@ static bool g_parallel_stop = false;  // for good: helpers leave, and loops recr
 
 static int64_t dn2cpp_parallel_width()
 {
+#ifdef __APPLE__
+    static const unsigned hw = std::min(static_cast<unsigned>(dn2cpp_environment_processor_count()),
+                                        std::max(1u, std::thread::hardware_concurrency()));
+#else
     static const unsigned hw = std::thread::hardware_concurrency();
+#endif
     return hw == 0 ? 4 : static_cast<int64_t>(hw);
 }
 

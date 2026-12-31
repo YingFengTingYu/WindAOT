@@ -3489,7 +3489,11 @@ int32_t dn2cpp_current_processor_id()
     // A stable per-thread round-robin id in [0, hardware_concurrency) — callers
     // (SharedArrayPoolPartitions) use it only as a partition-spreading hint.
     static std::atomic<uint32_t> next{0};
+#if defined(__APPLE__)
+    static const uint32_t ncpu = static_cast<uint32_t>(dn2cpp_environment_processor_count());
+#else
     static const uint32_t ncpu = std::max(1u, std::thread::hardware_concurrency());
+#endif
     thread_local const int32_t id =
         static_cast<int32_t>(next.fetch_add(1, std::memory_order_relaxed) % ncpu);
     return id;

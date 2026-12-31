@@ -14,6 +14,10 @@
 #ifndef _WIN32
 #include <dlfcn.h> // dlsym for dn2cpp_native_library_get_symbol
 #endif
+#ifdef __APPLE__
+#include <pthread.h>
+#include <sched.h>
+#endif
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(__APPLE__)
 #include <dlfcn.h>          // dladdr — locate the image holding the runtime
 #include <mach-o/getsect.h> // getsegmentdata — its __DATA segment bounds
@@ -6067,12 +6071,32 @@ void dn2cpp_require_current_thread(Dn2CppThread* thread)
         dn2cpp_throw_platform_not_supported("SynchronizationContext belongs to the current thread");
 }
 
+#if defined(__APPLE__)
+// CoreCLR PAL's InternalSetThreadPriority maps the Win32 [-15, 15] scale
+// onto the current pthread policy. ThreadPriority occupies its central five
+// values. Read the policy from the target and leave the scheduling class alone.
+static void dn2cpp_darwin_set_priority(pthread_t thread, int32_t delta)
+{
+    int policy;
+    sched_param parameters{};
+    if (pthread_getschedparam(thread, &policy, &parameters) != 0)
+        dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_Dead_Priority");
+    const int low = sched_get_priority_min(policy);
+    const int high = sched_get_priority_max(policy);
+    if (low < 0 || high < low)
+        dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_SetPriorityFailed");
+    parameters.sched_priority = low + (delta + 15) * (high - low) / 30;
+    if (pthread_setschedparam(thread, policy, &parameters) != 0)
+        dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_SetPriorityFailed");
+}
+#endif
+
 int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
 {
     dn2cpp_null_check(t);
     if (set && static_cast<uint32_t>(priority) > 4u)
         dn2cpp_throw_argument_out_of_range_param(DN2CPP_SR_ARGUMENT_OUT_OF_RANGE, "value");
-#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
+#if (defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)) || defined(__APPLE__)
     std::lock_guard<std::mutex> claim(g_thread_start_mtx);
     if (auto* s = static_cast<Dn2CppThreadSync*>(t->sync))
     {
@@ -6080,6 +6104,17 @@ int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
         std::lock_guard<std::mutex> guard(s->m);
         if (s->done)
             dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_Dead");
+#ifdef __APPLE__
+        if (set && t->priorityDelta != priority - 2)
+        {
+            pthread_t thread = t == g_current_thread ? pthread_self()
+                : s->handle ? s->handle->native_handle() : nullptr;
+            if (thread)
+                dn2cpp_darwin_set_priority(thread, priority - 2);
+            else if (!t->start)
+                dn2cpp_throw_platform_not_supported("No native handle for a foreign materialized thread.");
+        }
+#else
         HANDLE h = t == g_current_thread ? GetCurrentThread() : s->handle
             ? s->handle->native_handle() : nullptr;
         if (!h && !t->start)
@@ -6093,6 +6128,7 @@ int32_t dn2cpp_thread_priority(Dn2CppThread* t, bool set, int32_t priority)
                 dn2cpp_throw_sr0(&dn2cpp_thread_state_exception_type, "ThreadState_Dead");
             return p < -2 ? 0 : p > 2 ? 4 : p + 2;
         }
+#endif
     }
     if (set) t->priorityDelta = priority - 2;
     return t->priorityDelta + 2;
@@ -6212,6 +6248,13 @@ static void dn2cpp_thread_trampoline(Dn2CppThread* t)
     t_on_user_thread = true;     // this thread is its own deadlock-test exemption
     try
     {
+#if defined(__APPLE__)
+        {
+            std::lock_guard<std::mutex> claim(g_thread_start_mtx);
+            if (t->priorityDelta)
+                dn2cpp_darwin_set_priority(pthread_self(), t->priorityDelta);
+        }
+#endif
 #ifdef _WIN32
         int32_t apartment;
         {
@@ -6626,7 +6669,28 @@ static void dn2cpp_thread_materialize_current(int32_t managedId, bool background
 // multiple processor groups the current mask may be empty.
 static unsigned dn2cpp_process_concurrency()
 {
-#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+#if defined(__APPLE__)
+    // NativeAOT RhConfig::TryGetIntegerValue and PalUnix CPU initialization
+    // accept 1..65535 decimal, with at most 18 characters in the config value.
+    static const unsigned available = []() -> unsigned {
+        unsigned value = 0;
+        if (const char* setting = std::getenv("DOTNET_PROCESSOR_COUNT"))
+        {
+            for (unsigned i = 0; setting[i]; ++i)
+            {
+                const unsigned digit = static_cast<unsigned>(setting[i] - '0');
+                if (i >= 18 || digit > 9 || value * 10 + digit > 65535)
+                {
+                    value = 0;
+                    break;
+                }
+                value = value * 10 + digit;
+            }
+        }
+        return value ? value : std::max(1u, std::thread::hardware_concurrency());
+    }();
+    return available;
+#elif defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
     static const unsigned available = []() -> unsigned {
         DWORD_PTR mask, system;
         if (!GetProcessAffinityMask(GetCurrentProcess(), &mask, &system))
@@ -6646,7 +6710,7 @@ static unsigned dn2cpp_process_concurrency()
 
 void dn2cpp_thread_materialize_main()
 {
-#if defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+#if defined(__APPLE__) || (defined(_WIN32) && !defined(_WIN32_WCE) && !defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS))
     (void)dn2cpp_process_concurrency();
 #endif
     // Called once from dn2cpp_runtime_init, on the main thread by construction
@@ -7094,7 +7158,7 @@ static void dn2cpp_pool_worker(unsigned replacement, unsigned delayMs)
         {
             if (!g_current_thread->isBackground.load(std::memory_order_relaxed))
                 dn2cpp_thread_set_background(g_current_thread, 1);
-#if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
+#if (defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)) || defined(__APPLE__)
             // A materialized worker has no externally addressable native
             // handle. Only this thread can change its managed priority.
             if (g_current_thread->priorityDelta != 0)
@@ -7370,6 +7434,11 @@ static void dn2cpp_pool_ensure_started_locked()
     if (g_pool_running || g_pool_stop)
         return; // do not respawn between stopping the pool and joining other runtime threads
     unsigned n = dn2cpp_process_concurrency();
+#ifdef __APPLE__
+    // This pool eagerly creates its initial workers. An override larger
+    // than the physical host must not create thousands of threads at once.
+    n = std::min(n, std::max(1u, std::thread::hardware_concurrency()));
+#endif
     if (n == 0)
         n = 4;
     g_pool_running = true;
