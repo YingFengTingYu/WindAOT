@@ -1821,7 +1821,14 @@ internal sealed partial class AssemblyDiet
                             && (names.Unknown || names.Strings.Count == 0)) KeepMemberAncestors(type);
                     }
                 }
-                foreach (var member in selected.Members) ApplyReflectedMember(member, executes, api);
+                // A recognized GetMethod can escape to an opaque Invoke site.
+                // Match the compiler's application method retention policy.
+                bool namedLookup = _request.RootNamedMethods && api.Op == ReflectionOp.GetMethod
+                    && names.Strings.Count != 0 && !names.Unknown && !flags.Unknown;
+                foreach (var member in selected.Members)
+                    ApplyReflectedMember(member, executes || namedLookup
+                        && member is MethodDefinition { HasBody: true, HasGenericParameters: false } named
+                        && !IsFrameworkModule(named.Module), api);
                 if (api.Op == ReflectionOp.CtorInvoke)
                     foreach (var member in target.Members)
                         if (member is MethodDefinition ctor && IsRuntimeInstanceCtor(ctor)) ApplyReflectedMember(member, true, api);

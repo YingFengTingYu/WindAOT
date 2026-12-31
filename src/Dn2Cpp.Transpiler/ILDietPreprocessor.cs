@@ -32,6 +32,7 @@ internal static class ILDietPreprocessor
             PredefinedCulturesOnly = options.PredefinedCulturesOnly,
             TokenMap = options.ILDietTokenMap,
             MapMethodBodies = options.StackTraceLineNumbers,
+            RootNamedMethods = options.ReflectionMembers != ReflectionMemberPolicy.Default,
             WorkBudget = options.ILDietWorkBudget,
             ShowOutputPath = options.ShowILDietOutputPath,
         };
