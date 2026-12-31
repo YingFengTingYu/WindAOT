@@ -10190,6 +10190,9 @@ static Dn2CppObject* dn2cpp_ctor_invoke_argv(Dn2CppMetadataHandle<Dn2CppMethodIn
     if (plan.invoker == nullptr || plan.fnPtr == nullptr)
         dn2cpp_throw_invoke_unavailable(mi, plan.declaringType);
     const Dn2CppTypeInfo* ti = plan.declaringType;
+    // A String constructor allocates its variable-sized result itself.
+    if (ti == &dn2cpp_string_type)
+        return dn2cpp_invoke_target(plan.invoker, plan.fnPtr, nullptr, arguments.values, ti, wrapExceptions);
     if (dn2cpp_unallocated(ti))
     {
         const Dn2CppMethodInfo row = *mi;
