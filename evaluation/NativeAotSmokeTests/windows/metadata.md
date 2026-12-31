@@ -194,3 +194,20 @@ under roots and usage. SDK NativeAOT emitted IL3050 for the runtime Type
 argument. Both originals exported successfully. Reflection_FromUsage
 next failed TestILScanner because a helper with a runtime-computed method
 name exposed a previously unreferenced member.
+
+## Opaque method lookups
+
+[ReflectionMethodBodyScanner.HandleGetField](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/Dataflow/ReflectionMethodBodyScanner.cs)
+reads a field's annotation contract. A mutable static Type field's possible
+initializer can guide execution without guaranteeing a metadata row under
+roots. A direct typeof alternative in the same expression remains explicit.
+Replaying a Type argument into a helper also no longer requests all methods
+for an enumeration or an unknown name under either trimmed profile.
+
+[FieldLookupVisibility](../../FieldLookupVisibility/Program.cs) passed six
+checks on the SDK and WindAOT under roots and usage, both GC modes on
+WindAOT. This includes an annotated field, an explicit branch alternative
+and a computed method name. With the field and name changes,
+Reflection_FromUsage passed TestILScanner, TestVTableOfNullableUnderlyingTypes,
+TestInterfaceLists, TestMethodConsistency and TestGenericMethodOnGenericType.
+It stopped in TestIsValueTypeWithoutTypeHandle at the nested enum.
