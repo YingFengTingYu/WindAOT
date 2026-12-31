@@ -5136,6 +5136,7 @@ struct Dn2CppTraceMethod
     const char* name;
     const char* declaring;
     const char* assembly;
+    bool hidden;
 };
 struct Dn2CppShadowEntry
 {
@@ -5258,6 +5259,7 @@ struct Dn2CppStackName
     // dn2cpp_type_registry_handle order (type names only). Other entries are offsets
     // in the reflection name pool.
     // Bit 30 of typeOffset marks a distinct name folded into this entry.
+    // Bit 30 of methodOffset marks a frame hidden in formatted stack traces.
     uint32_t typeOffset;
     uint32_t methodOffset;
 };
@@ -5369,6 +5371,7 @@ Dn2CppObject* dn2cpp_aggregate_exception_flatten(Dn2CppObject* ex);
 struct Dn2CppStackFrame : Dn2CppObject
 {
     const Dn2CppTraceMethod* diagnostic;
+    bool hidden;
     Dn2CppString* fileName;   // null unless a (fileName, line[, column]) ctor supplied one
     int32_t lineNumber;       // 0 when unknown
     int32_t columnNumber;     // 0 when unknown
