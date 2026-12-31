@@ -239,6 +239,7 @@ struct GC_Thread_Rep {
 
 # ifdef GC_WIND_COOPERATIVE
   ptr_t wind_parked_sp;         /* Protected by GC_wind_gate.           */
+  GC_bool wind_callback_idle;   /* Protected by the allocation lock.    */
 # endif
   ptr_t thread_blocked_sp;      /* Protected by GC lock.                */
                                 /* NULL value means thread unblocked.   */
@@ -1519,6 +1520,12 @@ STATIC word GC_push_stack_for(GC_thread thread, DWORD me)
 
   struct GC_traced_stack_sect_s *traced_stack_sect =
                                       thread -> traced_stack_sect;
+# ifdef GC_WIND_COOPERATIVE
+  if (thread->wind_callback_idle) {
+    GC_ASSERT(thread->id != me);
+    return 0; /* The native executor has no active managed frames. */
+  }
+# endif
   if (thread -> id == me) {
     GC_ASSERT(thread -> thread_blocked_sp == NULL);
     sp = GC_approx_sp();

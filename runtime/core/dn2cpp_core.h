@@ -4276,6 +4276,17 @@ struct Dn2CppGcCollectionPause
 void dn2cpp_gc_collect();
 #ifdef GC_WIND_COOPERATIVE
 void dn2cpp_gc_poll();
+// External executors can outlive a callback indefinitely. Only a scope
+// entering from such an executor owns the transition back to native code.
+struct Dn2CppGcCallbackScope
+{
+    Dn2CppGcCallbackScope();
+    ~Dn2CppGcCallbackScope();
+    Dn2CppGcCallbackScope(const Dn2CppGcCallbackScope&) = delete;
+    Dn2CppGcCallbackScope& operator=(const Dn2CppGcCallbackScope&) = delete;
+private:
+    bool outermost;
+};
 #endif
 void dn2cpp_gc_note_external(uint64_t bytes, bool adding);
 // System.GC.WaitForPendingFinalizers(): blocks the calling thread until every
@@ -10559,6 +10570,7 @@ struct Dn2CppCcwContract
 {
     intptr_t (*handle)(void*);
     uint64_t* (*count)(void*);
+    int32_t* (*flags)(void*);
     void (*setObject)(Dn2CppObject*, Dn2CppObject*);
     intptr_t (*runtimeInterface)(void*, const void*);
     intptr_t (*userInterface)(void*, const void*);
@@ -10566,6 +10578,7 @@ struct Dn2CppCcwContract
 };
 
 void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release);
+intptr_t dn2cpp_ccw_tracker_vtable(); // null on targets without IReferenceTrackerTarget
 intptr_t dn2cpp_ccw_tagged_version();
 void* dn2cpp_ccw_untracked_ref();
 void dn2cpp_ccw_register(const Dn2CppCcwContract* contract);

@@ -1369,6 +1369,13 @@ internal sealed partial class MethodCompiler : IEvalStack
                 $"{_method.DeclaringClass.FullName}::{_method.Name}: a parallel body worker reached {write}");
     }
 
+    // Register raw UnmanagedCallersOnly entries too, even before any
+    // delegate has been marshalled. The GC scope must outlive the scheduler
+    // scope and every managed initializer or nested callback.
+    internal static string NativeCallbackEntry(Compilation c) => c.EmitCooperativeGcPolls
+        ? "Dn2CppGcCallbackScope __gcCallback; Dn2CppTaskEntryScope __entryScope;"
+        : "dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;";
+
     private string RenderBody(string signature, string? synchronizedTypeInfo, string? rgctxAnchor, string? entryGuard)
     {
         if (_async is not null)
@@ -1384,7 +1391,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         EmitCcwGuard(sb);
         if (_method.IsUnmanagedCallersOnly)
         {
-            sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
+            sb.AppendLine($"    {NativeCallbackEntry(_c)}");
             sb.AppendLine($"    Dn2CppNativeCallbackScope __nativeCallback((void*)&{_method.CppName});");
         }
         if (_nativeTask)

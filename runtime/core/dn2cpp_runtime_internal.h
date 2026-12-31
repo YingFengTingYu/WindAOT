@@ -9,6 +9,9 @@
 #include "dn2cpp_core.h"
 
 #include <chrono> // dn2cpp_pool_quiesce deadline
+#ifdef GC_WIND_COOPERATIVE
+#include <thread>
+#endif
 
 // <gc.h> must be visible before Dn2CppGCThread below: its inline ctor/dtor
 // call the GC_* thread-registration API (GC_get_stack_base et al.). GC_THREADS
@@ -150,3 +153,32 @@ struct Dn2CppGCThread
 #endif
     }
 };
+
+#ifdef GC_WIND_COOPERATIVE
+// A std::thread closure is native memory. The parent can drop its last
+// reference and collect before the child even starts registering. Publish
+// a scanned root first and release it while the child is still registered.
+template<class T>
+inline std::thread* dn2cpp_gc_spawn(T* target, void (*run)(T*))
+{
+    auto** cell = static_cast<T**>(dn2cpp_alloc_pinned(sizeof(T*)));
+    dn2cpp_gc_store_ref(cell, target);
+    try
+    {
+        return new std::thread([cell, run] {
+            Dn2CppGCThread guard;
+            struct Root
+            {
+                T** value;
+                ~Root() { dn2cpp_free_pinned(value); }
+            } root{cell};
+            run(*cell);
+        });
+    }
+    catch (...)
+    {
+        dn2cpp_free_pinned(cell);
+        throw;
+    }
+}
+#endif

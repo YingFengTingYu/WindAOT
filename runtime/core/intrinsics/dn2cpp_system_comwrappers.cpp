@@ -18,10 +18,22 @@ namespace
 using Contract = Dn2CppCcwContract;
 Dn2CppAtomicConstPtr<Contract> callbacks{nullptr};
 
-// Projected CCW references occupy the low 31 bits. Destruction and tracker
-// state have separate bits in the same word. Unsupported tracker requests
-// are rejected before construction, so neither can be a live ordinary CCW.
-constexpr uint64_t maxRefs = 0x7fffffffu;
+#ifdef GC_WIND_COOPERATIVE
+using CcwCallback = Dn2CppGcCallbackScope;
+#else
+struct CcwCallback
+{
+    CcwCallback() { dn2cpp_gc_ensure_thread_registered(); }
+};
+#endif
+
+// CoreLib ManagedObjectWrapper.RefCount packs two independent counters
+// around a destruction bit. Never carry/borrow between the three fields.
+enum class Ref { com, tracker };
+constexpr uint32_t maxCom = 0x7fffffffu;
+constexpr uint64_t destroyed = 0x80000000u;
+constexpr int64_t trackerUnit = INT64_C(1) << 32;
+constexpr int32_t accessing_ccw = static_cast<int32_t>(0x80131544u);
 constexpr int32_t e_nointerface = static_cast<int32_t>(0x80004002u);
 constexpr int32_t e_pointer = static_cast<int32_t>(0x80004003u);
 constexpr int32_t e_fail = static_cast<int32_t>(0x80004005u);
@@ -53,15 +65,20 @@ uint64_t current(int64_t* count)
     return static_cast<uint64_t>(dn2cpp_interlocked_read_i8(count));
 }
 
+uint32_t refs(uint64_t n, Ref kind)
+{
+    return kind == Ref::com ? static_cast<uint32_t>(n) & maxCom : static_cast<uint32_t>(n >> 32);
+}
+
 // Managed reactivation has a live owner to publish. A stale native pointer
 // cannot perform this transition. Never free wrapper storage on Release,
 // because the same managed object may be exported again.
-uint32_t retain(const Contract* api, void* wrapper, Dn2CppObject* holder, Dn2CppObject* instance)
+uint32_t retain(const Contract* api, void* wrapper, Dn2CppObject* holder, Dn2CppObject* instance, Ref kind = Ref::com)
 {
     std::lock_guard<std::mutex> guard(transition());
     int64_t* count = counter(api, wrapper);
     uint64_t n = current(count);
-    if (n >= maxRefs) return 0;
+    if ((n & destroyed) || refs(n, kind) == (kind == Ref::com ? maxCom : UINT32_MAX)) return 0;
     if (!n)
     {
         if (!holder || !instance) return 0;
@@ -70,37 +87,43 @@ uint32_t retain(const Contract* api, void* wrapper, Dn2CppObject* holder, Dn2Cpp
         api->setObject(holder, instance);
         dn2cpp_gchandle_internal_set(handle, holder);
     }
-    return static_cast<uint32_t>(dn2cpp_interlocked_add_i8(count, 1));
+    return refs(dn2cpp_interlocked_add_i8(count, kind == Ref::com ? 1 : trackerUnit), kind);
 }
 
+template<Ref kind>
 uint32_t DN2CPP_CCW_CALL add_ref(intptr_t dispatch) noexcept
 {
     try
     {
-        dn2cpp_gc_ensure_thread_registered();
+        CcwCallback callback;
         const auto* api = callbacks.load(std::memory_order_acquire);
-        return api && dispatch ? retain(api, owner(dispatch), nullptr, nullptr) : 0;
+        return api && dispatch ? retain(api, owner(dispatch), nullptr, nullptr, kind) : 0;
     }
     catch (...) { return 0; }
 }
 
+template<Ref kind>
 uint32_t DN2CPP_CCW_CALL release_ref(intptr_t dispatch) noexcept
 {
     try
     {
-        dn2cpp_gc_ensure_thread_registered();
+        CcwCallback callback;
         const auto* api = callbacks.load(std::memory_order_acquire);
         if (!api || !dispatch) return UINT32_MAX;
         void* wrapper = owner(dispatch);
         std::lock_guard<std::mutex> guard(transition());
         int64_t* count = counter(api, wrapper);
         uint64_t n = current(count);
-        if (n == 0 || n > maxRefs) return UINT32_MAX;
-        if (n > 1) return static_cast<uint32_t>(dn2cpp_interlocked_add_i8(count, -1));
+        if ((n & destroyed) || !refs(n, kind)) return UINT32_MAX;
+        constexpr int64_t unit = kind == Ref::com ? 1 : trackerUnit;
+        // Outside a coordinated XAML graph walk, CoreLib uses global pegging.
+        // A tracker reference can be the only edge into the managed heap.
+        // Keep the root until *both* counts reach zero, including after Unpeg.
+        if (n != unit) return refs(dn2cpp_interlocked_add_i8(count, -unit), kind);
         intptr_t handle = api->handle(wrapper);
         Dn2CppObject* holder = dn2cpp_gchandle_internal_get(handle);
         if (!holder) return UINT32_MAX;
-        dn2cpp_interlocked_add_i8(count, -1);
+        dn2cpp_interlocked_add_i8(count, -unit);
         // The CWT dependent is scanned strongly. Break its edge back to the
         // key as well as retiring the external root. Reacquisition receives
         // the live key from the original managed lookup and restores both.
@@ -111,6 +134,27 @@ uint32_t DN2CPP_CCW_CALL release_ref(intptr_t dispatch) noexcept
     catch (...) { return UINT32_MAX; }
 }
 
+template<bool peg>
+int32_t DN2CPP_CCW_CALL set_peg(intptr_t dispatch) noexcept
+{
+    if (!dispatch) return e_pointer;
+    try
+    {
+        CcwCallback callback;
+        const auto* api = callbacks.load(std::memory_order_acquire);
+        if (!api) return e_fail;
+        void* wrapper = owner(dispatch);
+        std::lock_guard<std::mutex> guard(transition());
+        uint64_t n = current(counter(api, wrapper));
+        if (!n || (n & destroyed)) return accessing_ccw;
+        // CreateComInterfaceFlagsEx.IsPegged is a bit, not another count.
+        if (peg) dn2cpp_interlocked_or_i4(api->flags(wrapper), INT32_MIN);
+        else dn2cpp_interlocked_and_i4(api->flags(wrapper), INT32_MAX);
+        return 0;
+    }
+    catch (...) { return e_fail; }
+}
+
 int32_t DN2CPP_CCW_CALL query_interface(intptr_t dispatch, const void* iid, void* result) noexcept
 {
     if (!result) return e_pointer;
@@ -119,7 +163,7 @@ int32_t DN2CPP_CCW_CALL query_interface(intptr_t dispatch, const void* iid, void
     if (!dispatch || !iid) return e_pointer;
     try
     {
-        dn2cpp_gc_ensure_thread_registered();
+        CcwCallback callback;
         Dn2CppTaskEntryScope entry;
         const auto* api = callbacks.load(std::memory_order_acquire);
         if (!api) return e_fail;
@@ -127,7 +171,7 @@ int32_t DN2CPP_CCW_CALL query_interface(intptr_t dispatch, const void* iid, void
         // The caller owns a reference. In particular, no runtime lock may
         // surround ICustomQueryInterface, which may reenter the wrapper.
         Dn2CppObject* holder = dn2cpp_gchandle_internal_get(api->handle(wrapper));
-        if (!holder) return e_fail;
+        if (!holder) return accessing_ccw;
         found = api->runtimeInterface(wrapper, iid);
         if (!found)
         {
@@ -167,11 +211,31 @@ void dn2cpp_ccw_iunknown(void* query, void* addRef, void* release)
 {
     dn2cpp_enable_native_delegate_callback_gc_registration();
     const intptr_t q = reinterpret_cast<intptr_t>(&query_interface);
-    const intptr_t a = reinterpret_cast<intptr_t>(&add_ref);
-    const intptr_t r = reinterpret_cast<intptr_t>(&release_ref);
+    const intptr_t a = reinterpret_cast<intptr_t>(&add_ref<Ref::com>);
+    const intptr_t r = reinterpret_cast<intptr_t>(&release_ref<Ref::com>);
     std::memcpy(query, &q, sizeof(q));
     std::memcpy(addRef, &a, sizeof(a));
     std::memcpy(release, &r, sizeof(r));
+}
+
+intptr_t dn2cpp_ccw_tracker_vtable()
+{
+#if defined(DN2CPP_WINDOWS_APP) && !defined(DN2CPP_LEGACY_WINDOWS)
+    // IReferenceTrackerTarget inherits IUnknown. Only slots 3 and 4 touch
+    // the tracker count. QI always hands the caller an ordinary COM ref.
+    static const intptr_t vtable[] = {
+        reinterpret_cast<intptr_t>(&query_interface),
+        reinterpret_cast<intptr_t>(&add_ref<Ref::com>),
+        reinterpret_cast<intptr_t>(&release_ref<Ref::com>),
+        reinterpret_cast<intptr_t>(&add_ref<Ref::tracker>),
+        reinterpret_cast<intptr_t>(&release_ref<Ref::tracker>),
+        reinterpret_cast<intptr_t>(&set_peg<true>),
+        reinterpret_cast<intptr_t>(&set_peg<false>)
+    };
+    return reinterpret_cast<intptr_t>(vtable);
+#else
+    return 0;
+#endif
 }
 
 intptr_t dn2cpp_ccw_tagged_version()

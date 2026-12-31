@@ -64,6 +64,12 @@ public:
 };
 #else
 using Dn2CppCondition = std::condition_variable;
+
+template<class F>
+inline void dn2cpp_gc_wait(F action)
+{
+    action();
+}
 #endif
 
 bool dn2cpp_on_entry_thread();

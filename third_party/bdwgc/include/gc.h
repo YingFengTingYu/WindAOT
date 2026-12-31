@@ -1522,6 +1522,9 @@ GC_API void * GC_CALL GC_call_with_stack_base(GC_stack_base_func /* fn */,
 /* thus temporarily toggling the collector's state back to "active".    */
 #ifdef GC_WIND_COOPERATIVE
   GC_API void GC_CALL GC_wind_poll(void);
+  /* Only for a native executor between outermost managed callbacks.
+     The executor must hold no managed pointers on its inactive stack. */
+  GC_API void GC_CALL GC_wind_set_callback_idle(int);
 #endif
 GC_API void * GC_CALL GC_do_blocking(GC_fn_type /* fn */,
                                 void * /* client_data */) GC_ATTR_NONNULL(1);

@@ -7,10 +7,31 @@ param(
     [string] $Arguments = 'WindAOT activation',
     [switch] $Stock,
     [switch] $Probe,
-    [ValidateRange(5,600)][int] $Timeout = 90
+    [ValidateRange(5,600)][int] $Timeout = 90,
+    [switch] $View,
+    [switch] $Capture,
+    # Trusted local callback. Receives the verified WindView and may return a JSON receipt.
+    [scriptblock] $ViewAction
 )
 $ErrorActionPreference = 'Stop'
 if ($Stock -and $Probe) { throw 'Select a stock template or the managed test probe.' }
+if ($View -and ($Stock -or $Probe)) { throw 'Use -View separately from -Stock and -Probe.' }
+if (!$View -and ($Capture -or $ViewAction)) { throw '-Capture and -ViewAction require -View.' }
+if ($View -and !('WindView' -as [type])) {
+    $refs = 'System.Drawing','System.Core','System'
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        $refs = (Get-ChildItem "$PSHOME\ref\*.dll","$PSHOME\System.Drawing.Common.dll","$PSHOME\System.Private.Windows*.dll").FullName
+    }
+    Add-Type -Path (Join-Path $PSScriptRoot 'View.cs') -ReferencedAssemblies $refs
+}
+
+function Copy-ActivationLogs([string] $LocalState, [string] $Destination) {
+    foreach ($file in 'windaot-result.txt','windaot-stdout.txt','windaot-stderr.txt') {
+        $log = Join-Path $LocalState $file
+        if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $Destination -Force }
+    }
+}
+
 $Appx = (Resolve-Path -LiteralPath $Appx).ProviderPath
 $Out = [IO.Path]::GetFullPath($Out)
 if (Test-Path -LiteralPath $Out) { throw 'Use a new activation evidence directory.' }
@@ -74,6 +95,8 @@ $run = [ordered]@{
 $package = $null
 $installed = $null
 $process = $null
+$target = $null
+if ($View) { $run.view = $true }
 try {
     $dependency = $xml.Package.Dependencies.PackageDependency
     if ($dependency) {
@@ -120,7 +143,36 @@ try {
         $run.processIdentity = [WindActivation]::Identity($process.Handle)
         if ($run.processIdentity -ne $run.package) { throw 'Activation returned a different package.' }
     }
-    if ($Stock) {
+    if ($View) {
+        if (!$run.processIdentity) { throw 'Process exited before package verification.' }
+        $deadline = $started.AddSeconds($Timeout)
+        do {
+            if ($process.HasExited) { throw 'Process exited before showing a CoreWindow.' }
+            $target = [WindView]::Find($process, $run.package, $local, $Out)
+            if ($target) { break }
+            Start-Sleep -Milliseconds 100
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if (!$target) { throw 'Timed out waiting for a visible CoreWindow owned by the activated process.' }
+        $run.window = [ordered]@{
+            class = 'Windows.UI.Core.CoreWindow'
+            hwnd = $target.Hwnd.ToInt64()
+            frameHosted = $target.FrameHosted
+            width = $target.Width
+            height = $target.Height
+        }
+        for ($i = 0; $i -lt 20; $i++) {
+            if ($process.WaitForExit(200)) { throw 'Process exited during the CoreWindow test.' }
+            $target.AssertVisible()
+        }
+        $run.visibleForMs = 4000
+        if ($Capture) { $run.capture = $target.Capture($false) }
+        if ($ViewAction) {
+            $target.AssertVisible()
+            $run.receipt = & $ViewAction $target
+            if ($Capture) { $run.captureAfter = $target.Capture($true) }
+        }
+        $target.AssertVisible()
+    } elseif ($Stock) {
         if (!$process -or $process.WaitForExit(4000)) { throw 'The template process exited unexpectedly.' }
         $run.aliveAfterMs = 4000
     } else {
@@ -132,17 +184,14 @@ try {
         if ((Test-Path -LiteralPath $result) -and $process -and !$process.WaitForExit(15000)) {
             throw 'The activated process did not exit.'
         }
-        foreach ($file in 'windaot-result.txt','windaot-stdout.txt','windaot-stderr.txt') {
-            $log = Join-Path $local $file
-            if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $Out }
-        }
+        Copy-ActivationLogs $local $Out
         if (!(Test-Path -LiteralPath $result)) { throw 'Missing native host result.' }
         $run.mainResult = [IO.File]::ReadAllText($result).Trim()
         if ($run.mainResult -ne '0') { throw "Main failed with result $($run.mainResult)." }
         if ($Probe) {
             $log = [IO.File]::ReadAllLines((Join-Path $Out 'windaot-stdout.txt'))
             $width = if ($arch -eq 'x86') { '32-bit' } else { '64-bit' }
-            foreach ($line in 'Launch arguments OK',$width,'GC active and waiting roots OK',
+            foreach ($line in 'Launch arguments OK',$width,'GC active and waiting roots OK','GC WaitAny and WaitAll OK',
                                'WinRT ABI OK','Direct3D present OK','PASS WindowsProbe') {
                 if ($log -cnotcontains $line) { throw "Missing test output $line." }
             }
@@ -154,16 +203,55 @@ try {
     $run.error = $_.Exception.Message
     # Main can fail before the activation broker returns a PID. Copy any
     # diagnostic output while the just-registered package still exists.
-    if ($package -and $local) {
-        foreach ($file in 'windaot-result.txt','windaot-stdout.txt','windaot-stderr.txt') {
-            $log = Join-Path $local $file
-            if (Test-Path -LiteralPath $log) { Copy-Item -LiteralPath $log -Destination $Out -Force }
-        }
-    }
+    if ($package -and $local) { Copy-ActivationLogs $local $Out }
     throw
 } finally {
-    $run | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Out 'activation.json') -Encoding UTF8
-    if ($package) { Remove-AppxPackage -Package $package.PackageFullName }
-    if ($installed) { Remove-AppxPackage -Package $installed.PackageFullName }
+    $cleanupErrors = @()
+    if ($View -and $run.processIdentity -and $run.processIdentity -eq $run.package) {
+        try {
+            # -View verifies window lifetime and any requested action. Record the
+            # shell's close outcome separately from the test or a Main result.
+            $run.cleanExit = $false
+            if ($target) { $run.closeTarget = $target.RequestClose() }
+            $run.closePosted = [bool]$run.closeTarget
+            if ($run.closePosted) { [void]$process.WaitForExit(5000) }
+            if ($process.HasExited) {
+                $run.beforeRemoval = 'exited'
+                $run.exitCode = $process.ExitCode
+                $run.cleanExit = $process.ExitCode -eq 0
+                if (!$run.closePosted -and $run.passed) { $cleanupErrors += 'Process exited before the close request.' }
+            } else {
+                $process.Refresh()
+                $threads = $process.Threads
+                $active = $threads | Where-Object { $_.ThreadState -ne 'Wait' -or $_.WaitReason -ne 'Suspended' }
+                $run.beforeRemoval = if ($threads.Count -and !$active) { 'suspended' } else { 'alive' }
+            }
+            Copy-ActivationLogs $local $Out
+        } catch { $cleanupErrors += $_.Exception.Message }
+    }
+    if ($package) {
+        try {
+            Remove-AppxPackage -Package $package.PackageFullName
+            if ($View) {
+                $remaining = Get-AppxPackage -Name $name | Where-Object { $_.PackageFullName -eq $run.package }
+                $run.packageRemoved = !$remaining
+                if ($remaining) { $cleanupErrors += 'The test package is still registered.' }
+                if ($run.beforeRemoval -in 'alive','suspended') {
+                    $run.exitedOnRemoval = $process.WaitForExit(5000)
+                    if (!$run.exitedOnRemoval) { $cleanupErrors += 'Process remained alive after package removal.' }
+                }
+            }
+        } catch { $cleanupErrors += $_.Exception.Message }
+    }
+    if ($installed) {
+        try { Remove-AppxPackage -Package $installed.PackageFullName }
+        catch { $cleanupErrors += $_.Exception.Message }
+    }
+    if ($cleanupErrors) {
+        $run.cleanupErrors = $cleanupErrors
+        $run.passed = $false
+    }
+    $run | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $Out 'activation.json') -Encoding UTF8
+    if ($cleanupErrors -and !$run.error) { throw ($cleanupErrors -join ' ') }
 }
-$run | ConvertTo-Json
+$run | ConvertTo-Json -Depth 8

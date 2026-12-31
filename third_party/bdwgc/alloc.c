@@ -1533,7 +1533,17 @@ GC_INNER GC_bool GC_collect_or_expand(word needed_blocks,
             || !GC_expand_hp_inner(needed_blocks))) {
       if (gc_not_stopped == FALSE) {
         /* Don't increment GC_fail_count here (and no warning).     */
+#       ifdef GC_WIND_COOPERATIVE
+          /* Even a non-abortable collection can time out. The caller
+             retries under the allocator lock, so claiming success here
+             would strand every thread if expansion also keeps failing. */
+          if (!GC_try_to_collect_inner(GC_never_stop_func)) {
+            RESTORE_CANCEL(cancel_state);
+            return FALSE;
+          }
+#       else
         GC_gcollect_inner();
+#       endif
         GC_ASSERT(GC_bytes_allocd == 0);
       } else if (GC_fail_count++ < GC_max_retries) {
         WARN("Out of Memory!  Trying to continue...\n", 0);

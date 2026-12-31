@@ -361,6 +361,16 @@ void dn2cpp_native_callback_prologue()
 }
 
 #ifdef GC_WIND_COOPERATIVE
+static thread_local bool t_gc_callback_idle = false;
+
+static bool dn2cpp_gc_resume_callback()
+{
+    if (!t_gc_callback_idle) return false;
+    GC_wind_set_callback_idle(0);
+    t_gc_callback_idle = false;
+    return true;
+}
+
 void dn2cpp_gc_poll()
 {
     GC_wind_poll();
@@ -388,12 +398,17 @@ void dn2cpp_gc_blocking_call(void (*fn)(void*), void* state)
 }
 #endif
 
-void dn2cpp_gc_ensure_thread_registered()
+// True only for first entry on an external thread or reentry after an
+// outermost callback returned to its native executor.
+static bool dn2cpp_gc_enter_thread()
 {
 #if defined(DN2CPP_USE_BOEHM_GC) && defined(GC_THREADS)
     thread_local bool t_registered = false;
+#ifdef GC_WIND_COOPERATIVE
+    if (dn2cpp_gc_resume_callback()) return true;
+#endif
     if (t_registered || !GC_is_init_called())
-        return;
+        return false;
     if (!GC_thread_is_registered())
     {
         struct GC_stack_base sb;
@@ -408,6 +423,10 @@ void dn2cpp_gc_ensure_thread_registered()
             {
                 ~ForeignThreadGuard()
                 {
+#ifdef GC_WIND_COOPERATIVE
+                    // Managed wait abandonment can run code on thread exit.
+                    dn2cpp_gc_resume_callback();
+#endif
                     dn2cpp_thread_materialized_exit();
                     dn2cpp_threadstatic_release();
                     dn2cpp_sync_ctx_release();
@@ -416,13 +435,32 @@ void dn2cpp_gc_ensure_thread_registered()
                 }
             };
             thread_local ForeignThreadGuard guard;
+            t_registered = true;
+            return true;
         }
         else if (!GC_thread_is_registered())
             dn2cpp_fail("failed to register the foreign thread with the GC");
     }
     t_registered = true;
 #endif
+    return false;
 }
+
+void dn2cpp_gc_ensure_thread_registered()
+{
+    (void)dn2cpp_gc_enter_thread();
+}
+
+#ifdef GC_WIND_COOPERATIVE
+Dn2CppGcCallbackScope::Dn2CppGcCallbackScope() : outermost(dn2cpp_gc_enter_thread()) {}
+
+Dn2CppGcCallbackScope::~Dn2CppGcCallbackScope()
+{
+    if (!outermost) return;
+    GC_wind_set_callback_idle(1);
+    t_gc_callback_idle = true;
+}
+#endif
 
 #if defined(DN2CPP_USE_BOEHM_GC) && (defined(__APPLE__) || defined(__linux__) || defined(GC_WIND_COOPERATIVE))
 // The static roots on Apple, ELF and 8.x packages are the writable data of this image.
@@ -2266,10 +2304,7 @@ void dn2cpp_finalizer_thread_main()
                 dn2cpp_scrub_stack();
                 ranSinceIdle = false;
             }
-#ifdef GC_WIND_COOPERATIVE
-            GC_wind_poll();
-#endif
-            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            dn2cpp_gc_wait([] { std::this_thread::sleep_for(std::chrono::milliseconds(2)); });
             continue;
         }
         // Clear the slot before running the finalizer: a wrapped producer can
@@ -2350,9 +2385,9 @@ int32_t dn2cpp_finalizer_quiesce(std::chrono::steady_clock::time_point deadline,
             g_finalizer_thread.detach();
             return -1; // running + stop stay set: dead, not respawnable
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        dn2cpp_gc_wait([] { std::this_thread::sleep_for(std::chrono::milliseconds(1)); });
     }
-    g_finalizer_thread.join();
+    dn2cpp_gc_wait([] { g_finalizer_thread.join(); });
     std::lock_guard<std::mutex> lk(g_finalizer_thread_mtx);
     g_finalizer_exited.store(0, std::memory_order_relaxed);
     g_finalizer_thread_running.store(0, std::memory_order_release);
@@ -2794,7 +2829,7 @@ void dn2cpp_gc_wait_for_pending_finalizers()
             && g_finalizer_spill_drained.load(std::memory_order_acquire) >= spillTarget)
             break;
         entry.park_if_unchanged(sample);
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        dn2cpp_gc_wait([] { std::this_thread::sleep_for(std::chrono::milliseconds(1)); });
     }
 #endif
 }

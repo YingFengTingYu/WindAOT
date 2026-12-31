@@ -3506,7 +3506,7 @@ internal sealed partial class CppEmitter
             // on a thread the prologue registered, and what it throws leaves the export as
             // an exception from the body does; the body's own prologue is then a no-op.
             string guard = InitializerGuard(m) is { } ensure
-                ? $"dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope; {ensure}(); " : "";
+                ? $"{MethodCompiler.NativeCallbackEntry(_c)} {ensure}(); " : "";
             if (library != null)
             {
                 library.EmitExport(sb, m, ret, string.Join(", ", ps), guard, call);
@@ -8346,7 +8346,7 @@ internal sealed partial class CppEmitter
                     string invokeCall = $"dginvoke_{cls.CppName}({string.Join(", ", reverse.Arguments)})";
                     sb.AppendLine($"static {nativeRet} {convention}dn2cpp_fnptrtramp_{cls.CppName}_{i}({string.Join(", ", sigParams)})");
                     sb.AppendLine("{");
-                    sb.AppendLine("    dn2cpp_native_callback_prologue(); Dn2CppTaskEntryScope __entryScope;");
+                    sb.AppendLine($"    {MethodCompiler.NativeCallbackEntry(_c)}");
                     sb.AppendLine($"    auto* dg = ({cls.CppStructName}*){pool}[{i}];");
                     sb.AppendLine("    try");
                     sb.AppendLine("    {");

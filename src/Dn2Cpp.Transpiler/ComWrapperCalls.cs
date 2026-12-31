@@ -12,7 +12,7 @@ internal sealed partial class Compilation
     // This is a private contract of the .NET 11 CoreLib. Resolve helpers
     // through that module, not the short names of unrelated nested types.
     internal sealed record CcwBinding(ClassInfo Holder, FieldInfo Wrapper, FieldInfo Instance,
-        FieldInfo Releaser, FieldInfo Handle, FieldInfo Count, MethodInfo RuntimeLookup, MethodInfo UserLookup,
+        FieldInfo Releaser, FieldInfo Handle, FieldInfo Count, FieldInfo Flags, MethodInfo RuntimeLookup, MethodInfo UserLookup,
         MethodInfo CustomLookup, ClassInfo Guid, int PointerBytes);
 
     internal CcwBinding? Ccw { get; private set; }
@@ -78,9 +78,12 @@ internal sealed partial class Compilation
         var releaser = Field(holder, "_releaser");
         var handleField = Field(wrapper, "HolderHandle");
         var count = Field(wrapper, "RefCount");
+        var flags = Field(wrapper, "Flags");
         if (size == 0 || native.Type.Kind != TypeKind.Pointer || native.Type.Element?.Class != wrapper
             || releaser.Type.Class != Nested("ManagedObjectWrapperReleaser")
             || !instance.Type.IsObject || handleField.Type.Primitive != PrimitiveTypeCode.IntPtr
+            || flags.Type.Class != Nested("CreateComInterfaceFlagsEx")
+            || flags.Type.Class is not { IsEnum: true, EnumUnderlying: PrimitiveTypeCode.Int32 }
             || count.Type.Primitive != PrimitiveTypeCode.UInt64 || Field(dispatch, "_thisPtr").Type.Element?.Class != wrapper)
             throw new NotSupportedException("Unexpected .NET 11 COM callable wrapper layout");
 
@@ -96,7 +99,7 @@ internal sealed partial class Compilation
             && m.Signature.ParameterTypes is [{ Kind: TypeKind.ByRef, Element.Class: var g }] && g == guid)
             ?? throw new NotSupportedException($"CoreLib COM lookup signature {name}");
 
-        var binding = new CcwBinding(holder, native, instance, releaser, handleField, count, Lookup("AsRuntimeDefined"),
+        var binding = new CcwBinding(holder, native, instance, releaser, handleField, count, flags, Lookup("AsRuntimeDefined"),
             Lookup("AsUserDefined"), custom, guid, size);
         Ccw = binding;
         // Native QueryInterface calls back into the original CoreLib IL.
@@ -114,7 +117,8 @@ internal sealed partial class MethodCompiler
         var binding = _c.Ccw ?? throw new NotSupportedException("Missing COM callable wrapper contract");
         // CoreLib bakes pointer strides and dispatch-block masks into this IL.
         sb.AppendLine($"    if (a1 != nullptr && sizeof(void*) != {binding.PointerBytes}) dn2cpp_throw_platform_not_supported(\"COM callable wrappers require a CoreLib matching the target pointer width\");");
-        sb.AppendLine("    if (a1 != nullptr && (a2 & 2) != 0) dn2cpp_throw_platform_not_supported(\"COM reference tracker support is unavailable\");");
+        sb.AppendLine("    if (a1 != nullptr && (a2 & 2) != 0 && !dn2cpp_ccw_tracker_vtable()) dn2cpp_throw_platform_not_supported(\"COM reference tracker support is unavailable\");");
+        sb.AppendLine("    if (a1 != nullptr && (a2 & 3) == 3) dn2cpp_throw_platform_not_supported(\"TrackerSupport requires the runtime IUnknown implementation\");");
     }
 
     private bool TryEmitCcwAcquire(MethodInfo callee)
@@ -189,9 +193,7 @@ internal sealed partial class MethodCompiler
                 break;
             case "ComWrappers_GetIReferenceTrackerTargetVftbl" when outer
                 && callee.Name == "GetDefaultIReferenceTrackerTargetVftbl" && signature.SequenceEqual<byte>([0, 0, 0x18]):
-                // Absence is a capability, not an empty callable vtable.
-                // The export guard rejects TrackerSupport before allocation.
-                Push(StackKind.I8, "intptr_t", "0");
+                Push(StackKind.I8, "intptr_t", "dn2cpp_ccw_tracker_vtable()");
                 break;
             case "ComWrappers_GetUntrackedAddRefRelease" when outer && callee.Name == "GetUntrackedAddRefRelease"
                 && callee.Signature.ReturnType.IsFunctionPointer && callee.Signature.ParameterTypes.Length == 0:
@@ -238,6 +240,7 @@ internal sealed partial class MethodCompiler
         Emit("    static const Dn2CppCcwContract ccw = {");
         Emit($"        [](void* p) -> intptr_t {{ return static_cast<{wrapper}*>(p)->{b.Handle.CppAccess}; }},");
         Emit($"        [](void* p) -> uint64_t* {{ return &static_cast<{wrapper}*>(p)->{b.Count.CppAccess}; }},");
+        Emit($"        [](void* p) -> int32_t* {{ return &static_cast<{wrapper}*>(p)->{b.Flags.CppAccess}; }},");
         Emit($"        [](Dn2CppObject* h, Dn2CppObject* o) {{ dn2cpp_gc_store_ref(&static_cast<{holder}*>(h)->{b.Instance.CppAccess}, o); }},");
         Emit($"        [](void* p, const void* iid) -> intptr_t {{ {copy} return {DirectCallSym(b.RuntimeLookup)}(static_cast<{wrapper}*>(p), &key); }},");
         Emit($"        [](void* p, const void* iid) -> intptr_t {{ {copy} return {DirectCallSym(b.UserLookup)}(static_cast<{wrapper}*>(p), &key); }},");

@@ -427,7 +427,9 @@ Windows 上的 `CharSet.Auto` 同时决定字符串编码、字符宽度和带�
 
 在 Windows 上，`ComWrappers.GetOrCreateComInterfaceForObject` 沿用 .NET 11 CoreLib 的接口表、对象身份缓存和释放逻辑。运行库提供 `IUnknown` 的查询和引用计数回调。首次导出或重新取得引用时，运行库为托管对象建立强引用。最后一个原生引用释放时解除强引用，存活的托管对象仍可再次导出。
 
-`ComWrapperCalls` 检查八个接口、重复查询、原生线程回调、重入和托管对象的回收。`GeneratedComCalls` 使用 .NET 的源生成器，验证接口身份、方法调用与异常返回值。生成代码保留 `UnmanagedCallersOnly` 声明的调用约定。导出包装时，CoreLib 的指针位宽必须与目标一致。请求 `TrackerSupport` 会抛出 `PlatformNotSupportedException`。内建 COM 互操作和 `IDispatch` 仍在此范围之外。
+`ComWrapperCalls` 检查八个接口、重复查询、原生线程回调、重入和托管对象的回收。`GeneratedComCalls` 使用 .NET 的源生成器，验证接口身份、方法调用与异常返回值。生成代码保留 `UnmanagedCallersOnly` 声明的调用约定。导出包装时，CoreLib 的指针位宽必须与目标一致。内建 COM 互操作和 `IDispatch` 仍在此范围之外。
+
+UWP 的 `TrackerSupport` 使用 CoreLib 的 `IReferenceTrackerTarget` 接口和独立的跟踪引用计数。`ComTrackerCalls` 验证七个虚表槽、对象身份、Peg 和 Unpeg 以及最后一个引用释放后的回收。运行库保守地保留还有跟踪引用的托管对象，尚不回收 XAML 与托管堆之间的引用环。其他目标请求 `TrackerSupport` 仍会抛出 `PlatformNotSupportedException`。
 
 ### 动态接口与外部 COM 对象
 

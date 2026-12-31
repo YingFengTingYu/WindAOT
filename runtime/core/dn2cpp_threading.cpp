@@ -547,7 +547,7 @@ int32_t dn2cpp_parallel_quiesce(std::chrono::steady_clock::time_point deadline, 
     {
         if (helper->thread.joinable())
         {
-            helper->thread.join();
+            dn2cpp_gc_wait([&] { helper->thread.join(); });
             joined++;
         }
         delete helper;
@@ -611,7 +611,7 @@ static void dn2cpp_parallel_run(int64_t count, void* ctx, void (*fn)(void*, int6
         job.finished.wait(lock, [&] { return job.working == 0; });
         lock.unlock();
         for (std::thread& thread : job.threads)
-            thread.join();
+            dn2cpp_gc_wait([&] { thread.join(); });
     }
 
     // A matching token only collapses the aggregate when every fault is
@@ -2479,7 +2479,9 @@ static int32_t dn2cpp_event_wait_multiple(Dn2CppArrayRef* handles, int32_t ms, b
             entry.park_if_unchanged(sample);
         auto next = Clock::now() + std::chrono::milliseconds(1);
         Dn2CppThreadWaitScope waiting(true);
-        std::this_thread::sleep_until(ms < 0 ? next : std::min(next, deadline));
+        // Only the sleep is inactive. The next poll can touch managed
+        // events and run continuations on the waiting thread.
+        dn2cpp_gc_wait([&] { std::this_thread::sleep_until(ms < 0 ? next : std::min(next, deadline)); });
     }
 }
 
@@ -3356,7 +3358,9 @@ static void dn2cpp_timer_sync_principal(Dn2CppManagedTimer* t)
 // goes idle (a one-shot fires exactly once until a later Change).
 static void dn2cpp_timer_thread(Dn2CppManagedTimer* t)
 {
+#ifndef GC_WIND_COOPERATIVE
     Dn2CppGCThread guard; // it invokes managed callbacks -> must be GC-registered
+#endif
     dn2cpp_timer_principal_mark_self(); // a blocking TimerCallback is not its own principal
     std::unique_lock<std::mutex> lk(t->m);
     while (!t->disposed)
@@ -3451,12 +3455,6 @@ static Dn2CppObject* dn2cpp_timer_new_with_type(Dn2CppTypeInfo* type,
     // No lock: nothing else can reach `t` yet. A timer born idle (dueMs < 0, the 1-arg
     // ctor) counts for nothing until a Change arms it.
     dn2cpp_timer_sync_principal(t);
-    // Capturing the GC-allocated `t` (see dn2cpp_cts_cancel_after in dn2cpp_tasks.cpp):
-    // a std::thread closure block is `operator new` memory, not a GC
-    // root. It is sound here because the timer loop re-reads `t`'s fields around every
-    // wait, so `t` itself stays in a callee-saved register the collector scans — not
-    // because capturing it is safe. A timer whose thread ever went to sleep holding
-    // nothing but the capture would need CancelAfter's pinned cell.
     // Publish threadId/handle under t->m with the spawn in the same critical section: the
     // timer thread's first act is to take t->m, so an immediate (dueMs == 0) fire cannot
     // see them unset and self-Dispose against a stale identity test — which would join its
@@ -3466,7 +3464,11 @@ static Dn2CppObject* dn2cpp_timer_new_with_type(Dn2CppTypeInfo* type,
         std::lock_guard<std::mutex> lk(t->m);
         try
         {
+#ifdef GC_WIND_COOPERATIVE
+            th = dn2cpp_gc_spawn(t, dn2cpp_timer_thread);
+#else
             th = new std::thread([t] { dn2cpp_timer_thread(t); });
+#endif
         }
         catch (...)
         {
@@ -3602,7 +3604,7 @@ int32_t dn2cpp_timer_dispose(Dn2CppObject* o)
         if (std::this_thread::get_id() == tid)
             th->detach(); // Dispose() called from the callback — cannot join self
         else
-            th->join();
+            dn2cpp_gc_wait([&] { th->join(); });
         delete th;
     }
     return 1;

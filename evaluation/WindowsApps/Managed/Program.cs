@@ -116,6 +116,31 @@ internal static unsafe class Program
         return 0;
     }
 
+    private static bool CollectDuringMultiWait(bool all)
+    {
+        using var first = new ManualResetEvent(false);
+        using var second = new ManualResetEvent(false);
+        WaitHandle[] handles = [first, second];
+        bool signaled = false;
+        var worker = new Thread(() =>
+        {
+            signaled = all ? WaitHandle.WaitAll(handles, 5000)
+                           : WaitHandle.WaitAny(handles, 5000) == 1;
+        });
+        worker.Start();
+        // Observe a real blocking wait before collecting. A timeout that
+        // eventually lets the collector run must not count as success.
+        while ((worker.ThreadState & (ThreadState.WaitSleepJoin | ThreadState.Stopped)) == 0)
+            Thread.Sleep(1);
+        int start = GC.CollectionCount(0);
+        GC.Collect();
+        bool collected = GC.CollectionCount(0) > start;
+        second.Set();
+        if (all) first.Set();
+        worker.Join();
+        return collected && signaled;
+    }
+
     private static int Main(string[] args)
     {
         if (args.Length == 1 && args[0] == "WindAOT activation") Console.WriteLine("Launch arguments OK");
@@ -136,6 +161,9 @@ internal static unsafe class Program
         if (state != 1) return 13;
         int status = Collection();
         if (status != 0) return status;
+        if (!CollectDuringMultiWait(false)) return 16;
+        if (!CollectDuringMultiWait(true)) return 17;
+        Console.WriteLine("GC WaitAny and WaitAll OK");
         status = WinRT();
         if (status != 0) return status;
         status = Frame();

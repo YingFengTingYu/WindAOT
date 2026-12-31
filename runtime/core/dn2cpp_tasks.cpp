@@ -3051,9 +3051,13 @@ int32_t dn2cpp_deadlines_quiesce(Dn2CppTaskClock::time_point deadline, bool infi
     // Quiesces are serialized. Admission stays closed until all handles have
     // joined, so nothing else can mutate the handle vector while unlocked.
     lock.unlock();
-    g_deadline_worker.join();
+    dn2cpp_gc_wait([] { g_deadline_worker.join(); });
     int32_t joined = 1;
-    for (auto& worker : g_deadline_post_threads) { worker.join(); ++joined; }
+    for (auto& worker : g_deadline_post_threads)
+    {
+        dn2cpp_gc_wait([&] { worker.join(); });
+        ++joined;
+    }
     g_deadline_post_threads.clear();
     return joined;
 }
@@ -6123,7 +6127,9 @@ void dn2cpp_paramthread_invoke(Dn2CppObject* del, Dn2CppObject* arg)
 
 static void dn2cpp_thread_trampoline(Dn2CppThread* t)
 {
+#ifndef GC_WIND_COOPERATIVE
     Dn2CppGCThread guard;        // register this thread with the GC for its lifetime
+#endif
     g_current_thread = t;        // Thread.CurrentThread inside the body
     t_on_user_thread = true;     // this thread is its own deadlock-test exemption
     t->life.store(Dn2CppThreadLife::Running, std::memory_order_release);
@@ -6209,13 +6215,6 @@ Dn2CppThread* dn2cpp_thread_new(Dn2CppObject* start, int32_t parameterized, int3
     return t;
 }
 
-// `dn2cpp_thread_spawn` captures the GC-allocated `t` into the std::thread closure block,
-// which is NOT a GC root (see dn2cpp_cts_cancel_after). It is sound here only because the
-// trampoline takes `t` as an argument and uses it on both sides of the user body, so it
-// stays in a callee-saved register the collector scans for the whole exposure window. If
-// a start ever grows a stretch where `t` is dead but later used, root it in a pinned cell
-// as CancelAfter does.
-
 // Spawn the trampoline, keeping the settler set honest across a failed spawn. The count
 // goes up BEFORE the OS thread exists — a caller that hands this thread a task and
 // immediately blocks on it must never observe an empty set, and the trampoline has not
@@ -6234,7 +6233,11 @@ static void dn2cpp_thread_spawn(Dn2CppThread* t)
     try
     {
         std::lock_guard<std::mutex> lk(s->m);
+#ifdef GC_WIND_COOPERATIVE
+        t->handle = dn2cpp_gc_spawn(t, dn2cpp_thread_trampoline);
+#else
         t->handle = new std::thread([t] { dn2cpp_thread_trampoline(t); });
+#endif
     }
     catch (...)
     {
@@ -6315,8 +6318,10 @@ static void dn2cpp_thread_reap(Dn2CppThread* t, Dn2CppThreadSync* s)
     }
     if (th == nullptr)
         return;
+    // A worker can still be waiting on the allocator lock to unregister
+    // after publishing done. Its joiner must allow that collection to run.
     if (th->joinable())
-        th->join();
+        dn2cpp_gc_wait([&] { th->join(); });
     delete th;
 }
 
@@ -6371,11 +6376,7 @@ void dn2cpp_thread_sleep(int32_t ms)
         return;
     }
     if (ms > 0)
-#ifdef GC_WIND_COOPERATIVE
         dn2cpp_gc_wait([&] { std::this_thread::sleep_for(std::chrono::milliseconds(ms)); });
-#else
-        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-#endif
     else
     {
 #if defined(_WIN32) && !defined(DN2CPP_LEGACY_WINDOWS)
@@ -7147,7 +7148,7 @@ int32_t dn2cpp_pool_quiesce(std::chrono::steady_clock::time_point deadline, bool
     {
         if (t.joinable())
         {
-            t.join();
+            dn2cpp_gc_wait([&] { t.join(); });
             joined++;
         }
     }
@@ -8710,6 +8711,9 @@ static bool dn2cpp_vts_hold(Dn2CppVtsBridge* b)
             return true;
         if (expected != DN2CPP_VTS_HELD)
             return false;
+#ifdef GC_WIND_COOPERATIVE
+        GC_wind_poll();
+#endif
         std::this_thread::yield();
     }
 }
