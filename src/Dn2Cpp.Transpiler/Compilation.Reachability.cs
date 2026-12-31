@@ -7552,6 +7552,8 @@ internal sealed partial class Compilation
                         }
                         if (t is not null)
                         {
+                            if (_preinitializeStatics && insn.OpCode == ILOpCode.Call && constrained is null)
+                                NoteDirectStaticCall(m, t);
                             if (insn.OpCode == ILOpCode.Call
                                 || insn.OpCode == ILOpCode.Ldftn && IsReflectedTemplateInstanceTarget(m, t))
                                 ReachCallFromReflectedTemplateBody(m, t);
@@ -7945,6 +7947,8 @@ internal sealed partial class Compilation
                         bool isStatic = insn.OpCode is ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Stsfld;
                         if (ResolveFieldClass(m, handle) is { } fc)
                         {
+                            if (_preinitializeStatics && isStatic)
+                                NoteDirectGenericStatic(m, fc);
                             string name = handle.Kind == HandleKind.MemberReference
                                 ? reader.GetString(reader.GetMemberReference((MemberReferenceHandle)handle).Name)
                                 : reader.GetString(reader.GetFieldDefinition((FieldDefinitionHandle)handle).Name);

@@ -139,7 +139,7 @@ internal sealed partial class Compilation
             var owner = method.DeclaringClass;
             if (method.IsStatic == instance || method.IsVirtual
                 || method.Name == ".cctor" && method != initializer || method.Rva == 0
-                || method.Context.MethodArgs.Length != 0 || owner.GenericArity != 0
+                || method.Context.MethodArgs.Length != 0 || (owner.GenericArity != 0 && method != initializer)
                 || method.Signature.Header.RawValue != (instance ? 0x20 : 0) || method.IsRuntimeAsync
                 || method.IsSynchronized || method.IsUnmanagedCallersOnly)
                 throw new NotSupportedException("expected a supported ordinary IL method");

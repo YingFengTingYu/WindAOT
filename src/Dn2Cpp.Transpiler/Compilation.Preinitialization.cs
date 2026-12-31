@@ -49,12 +49,43 @@ internal sealed partial class Compilation
     private readonly bool _preinitializeStatics;
     private HashSet<MethodInfo>? _preinitAttempts;
     private bool _preinitializedIsa;
+    private HashSet<MethodInfo>? _directStaticCalls;
+    private HashSet<ClassInfo>? _directGenericStatics;
+
+    // A reflection recipe can create concrete MethodInfo/ClassInfo rows at compile
+    // time even though the constructed type only comes into existence at runtime.
+    // Require evidence from direct static IL edges starting at the entry point.
+    // A late edge never reconsiders a constructor already reached for runtime use.
+    private bool OnDirectStaticPath(MethodInfo caller) =>
+        caller == EntryPoint || _directStaticCalls?.Contains(caller) == true;
+
+    private void NoteDirectStaticCall(MethodInfo caller, MethodInfo target)
+    {
+        if (target.IsStatic && !target.IsVirtual && IsUserModule(target.Module) && OnDirectStaticPath(caller)
+            && target.DeclaringClass.Context.TypeArgs.Length == target.DeclaringClass.GenericArity
+            && !IsCanonicalMethod(target) && !ContainsGenericVar(target.DeclaringClass)
+            && !target.Context.MethodArgs.Any(ContainsGenericVar) && !IsOpenGenericMethod(target))
+            (_directStaticCalls ??= new()).Add(target);
+    }
+
+    private void NoteDirectGenericStatic(MethodInfo caller, ClassInfo owner)
+    {
+        if (owner.GenericArity > 0 && IsUserModule(owner.Module) && OnDirectStaticPath(caller)
+            && owner.IsBeforeFieldInit && owner.Context.TypeArgs.Length == owner.GenericArity
+            && !ContainsCanonPlaceholder(owner) && !ContainsGenericVar(owner)
+            && owner.Context.TypeArgs.All(t => t is { Kind: TypeKind.Class,
+                Class: { GenericArity: 0, IsValueType: false, IsEnum: false } }))
+            (_directGenericStatics ??= new()).Add(owner);
+    }
+
+    internal bool MayPreinitializeGenericStatics(Module module) => _preinitializeStatics && IsUserModule(module);
 
     private bool CanPreinitialize(MethodInfo cctor)
     {
         var owner = cctor.DeclaringClass;
-        return owner.Name != "<Module>" && owner.GenericArity == 0
-            && owner.Context.TypeArgs.Length == 0 && !owner.IsInterface && !owner.IsEnum && cctor.IsPrivate
+        return owner.Name != "<Module>" && (owner.GenericArity == 0 && owner.Context.TypeArgs.Length == 0
+            || _directGenericStatics?.Contains(owner) == true)
+            && !owner.IsInterface && !owner.IsEnum && cctor.IsPrivate
             && !cctor.Handle.IsNil && !Reachable.Contains(cctor) && owner.Methods.Count(m => m.Name == ".cctor") == 1
             && !PreservesMethod(owner, cctor.Handle) && !KeepsUnreachedRow(cctor);
     }
@@ -259,6 +290,23 @@ internal sealed partial class Compilation
         {
             var owner = initializer!.DeclaringClass;
             var handle = SRME.EntityHandle(op.Token);
+            if (handle.Kind == HandleKind.MemberReference && owner.GenericArity > 0
+                && compilation.ResolveFieldClass(initializer, handle) == owner)
+            {
+                // Within G<T> the token for G<T>.Field is a MemberRef on a
+                // TypeSpec. Only use the unique exact field of this instance.
+                var reader = owner.Module.Reader;
+                var member = reader.GetMemberReference((MemberReferenceHandle)handle);
+                if (member.GetKind() != MemberReferenceKind.Field)
+                    throw new NotSupportedException("expected a field reference");
+                string name = reader.GetString(member.Name);
+                var matches = owner.Fields.Where(f => f.Name == name).Take(2).ToArray();
+                if (matches.Length != 1 || matches[0].Handle.IsNil
+                    || IdentityMangle(member.DecodeFieldSignature(compilation.SigProvider, initializer.Context))
+                        != IdentityMangle(matches[0].Type))
+                    throw new NotSupportedException("expected a unique field of this instantiation");
+                handle = matches[0].Handle;
+            }
             if (handle.Kind != HandleKind.FieldDefinition)
                 throw new NotSupportedException("expected a local field definition");
             var definition = owner.Module.Reader.GetFieldDefinition((FieldDefinitionHandle)handle);
@@ -503,16 +551,25 @@ internal sealed partial class Compilation
             {
                 var type = module.Reader.GetTypeSpecification((TypeSpecificationHandle)handle)
                     .DecodeSignature(compilation.SigProvider, method.Context);
-                if (type is { Kind: TypeKind.Pointer, IsFunctionPointer: false, Element.Kind: TypeKind.Primitive })
+                if (type is { Kind: TypeKind.Pointer, IsFunctionPointer: false, Element.Kind: TypeKind.Primitive }
+                    || count.Bits == 0 && IsConcreteReference(type))
                     element = type;
             }
             else if (handle.Kind == HandleKind.TypeDefinition)
-                element = ValueElement(module, handle);
+            {
+                var type = compilation.GetTypeDescForDefinition(module, (TypeDefinitionHandle)handle);
+                element = count.Bits == 0 && IsConcreteReference(type) ? type : ValueElement(module, handle);
+            }
             if (element is null || element.Kind != TypeKind.Class
                 && ScalarType(element) is not (>= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64
                 or PrimitiveTypeCode.IntPtr or PrimitiveTypeCode.UIntPtr))
                 throw new NotSupportedException("unsupported constant array element type");
             return ConstValue.Reference(new InitialArray(element, method, op.Token, (int)count.Bits));
+
+            // A zero-length reference array contains no GC slots.
+            static bool IsConcreteReference(TypeDesc type) =>
+                type is { Kind: TypeKind.Class, Class: { GenericArity: 0, IsValueType: false, IsEnum: false,
+                    IsIntrinsicType: false, IntrinsicCppName: null } } && !ContainsCanonPlaceholder(type);
         }
 
         private static PrimitiveTypeCode IntegerElement(InitialArray array) => array.Element switch

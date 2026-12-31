@@ -2515,6 +2515,10 @@ internal sealed partial class Compilation
             case RgctxSlotKind.CctorEnsureFn:
             {
                 var (cls, _) = RgctxResolveField(module, handle, ctx, scope);
+                // Other instantiations sharing this body may still have a
+                // lazy .cctor. This slot only describes the current instance.
+                if (cls.PreinitializedFields is not null)
+                    return "nullptr";
                 var cc = cls.EnsureMembers().DeclaredStaticCctor   // its .cctor is a member
                     ?? throw new NotSupportedException($"rgctx: {cls.FullName} has no static constructor");
                 NoteForceEmit(cls);

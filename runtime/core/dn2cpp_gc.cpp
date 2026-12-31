@@ -9,6 +9,7 @@
 #endif
 #include "dn2cpp_wait_condition.h"
 #include <algorithm>
+#include <functional>
 #include <chrono>  // DateTime.Now/UtcNow wall clock
 #include <ctime>   // localtime_r for DateTime.Now local components
 #include <string>  // Path/File/Environment helpers
@@ -1277,8 +1278,44 @@ Dn2CppMDArray* dn2cpp_raw_md_owner(const void* slot)
 #endif
 }
 
+// Each image owns both its array storage and this fixed list of object starts.
+// Registers only process-lifetime data. Readers need no lock or allocation.
+static std::atomic<const Dn2CppStaticArrayTable*> g_static_arrays{nullptr};
+
+void dn2cpp_register_static_arrays(Dn2CppStaticArrayTable* table)
+{
+    static std::mutex registration;
+    std::lock_guard<std::mutex> guard(registration);
+    const auto* head = g_static_arrays.load(std::memory_order_relaxed);
+    for (const auto* prior = head; prior; prior = prior->next)
+        if (prior == table)
+            return;
+    std::sort(table->starts, table->starts + table->count, std::less<const void*>());
+    table->next = head;
+    g_static_arrays.store(table, std::memory_order_release);
+}
+
+static bool dn2cpp_is_static_array(const void* object)
+{
+    for (const auto* table = g_static_arrays.load(std::memory_order_acquire); table; table = table->next)
+        if (std::binary_search(table->starts, table->starts + table->count, object, std::less<const void*>()))
+            return true;
+    return false;
+}
+
+int32_t dn2cpp_gc_get_generation(const void* object)
+{
+    // NativeAOT GCHeap::WhichGeneration reports INT32_MAX for frozen objects.
+    // Ordinary allocations still use the collector's single generation.
+    return dn2cpp_is_static_array(object) ? INT32_MAX : 0;
+}
+
 bool dn2cpp_gc_is_atomic(const void* block)
 {
+    // GC_get_kind_and_size requires a Boehm allocation base. A clone or
+    // slice of an image array needs a fresh pointer-free heap allocation.
+    if (dn2cpp_is_static_array(block))
+        return true;
 #ifdef DN2CPP_USE_BOEHM_GC
     return GC_get_kind_and_size(block, nullptr) == GC_I_PTRFREE;
 #else
