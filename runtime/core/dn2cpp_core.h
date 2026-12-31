@@ -6338,6 +6338,7 @@ void dn2cpp_pin_native_library();
 #endif
 #if defined(__APPLE__)
 void dn2cpp_apple_configure_process();
+// macOS exports supply this per image, according to the reachable PAL imports.
 void dn2cpp_apple_shutdown_process();
 int32_t dn2cpp_apple_nw_init(int32_t (*initialize)(void*, void*, void*), void* status, void* write, void* challenge);
 int32_t dn2cpp_apple_nw_start(int32_t (*start)(intptr_t, intptr_t), intptr_t connection, intptr_t context);

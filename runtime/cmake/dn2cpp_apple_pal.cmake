@@ -49,6 +49,17 @@ function(dn2cpp_apple_pal target)
         list(APPEND _needed "${CMAKE_MATCH_1}")
         list(APPEND _symbols_${CMAKE_MATCH_1} "${CMAKE_MATCH_2}")
     endforeach()
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        # A weak import still needs a provider at static link time on Darwin.
+        # Keep this choice out of the reusable runtime archive.
+        set(_shutdown "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../core/platform/apple/dn2cpp_apple_terminal.cpp")
+        target_sources(${target} PRIVATE "${_shutdown}")
+        if("SystemNative_InitializeTerminalAndSignalHandling" IN_LIST _symbols_libSystem.Native OR
+           "SystemNative_UninitializeTerminal" IN_LIST _symbols_libSystem.Native)
+            list(APPEND _symbols_libSystem.Native SystemNative_UninitializeTerminal)
+            set_source_files_properties("${_shutdown}" PROPERTIES COMPILE_DEFINITIONS DN2CPP_APPLE_TERMINAL=1)
+        endif()
+    endif()
     # Link one implementation per module. Check each archive's own symbols
     # instead of accepting a symbol that happens to exist in a different PAL.
     foreach(_module IN ITEMS ${_modules} libaotminipal)

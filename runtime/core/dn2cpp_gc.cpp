@@ -822,7 +822,9 @@ void dn2cpp_runtime_init(Dn2CppCpuFeaturesInit initCpuFeatures)
 extern "C" void SystemNative_UninitializeTerminal() __attribute__((weak, visibility("hidden")));
 #endif
 
-#ifdef __APPLE__
+// A locked macOS PAL can be a subset without console support. Its shutdown
+// hook is supplied by the application, even with a prebuilt runtime.
+#if defined(__APPLE__) && (!defined(WINDAOT_LOCKED_APPLE_PAL) || TARGET_OS_IPHONE)
 #if !TARGET_OS_IPHONE
 extern "C" void SystemNative_UninitializeTerminal() __attribute__((weak_import));
 #endif
