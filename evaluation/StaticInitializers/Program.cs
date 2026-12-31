@@ -632,6 +632,40 @@ static class LateType
     static LateType() => Match = MutableType.Value == typeof(short);
 }
 
+static unsafe class IntegerReads
+{
+    static sbyte Signed(byte value) => *(sbyte*)&value;
+    static ushort Unsigned(short value) => *(ushort*)&value;
+    static int Narrow(uint value) => *(int*)&value;
+    static long Wide(ulong value) => *(long*)&value;
+
+    public static sbyte ByteValue = Signed(0x80);
+    public static ushort ShortValue = Unsigned(-2);
+    public static int IntValue = Narrow(0x80000002U);
+    public static long LongValue = Wide(0xC000000000000003UL);
+    public static byte Local;
+
+    static IntegerReads()
+    {
+        sbyte value = -5;
+        Local = *(byte*)&value;
+    }
+}
+
+static unsafe class LiveIntegerRead
+{
+    public static short Value;
+
+    static short Read(ushort value)
+    {
+        short result = *(short*)&value;
+        External.Effects++;
+        return result;
+    }
+
+    static LiveIntegerRead() => Value = Read(0x8001);
+}
+
 static class Program
 {
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -865,6 +899,11 @@ static class Program
             || TypeSource.Definition.Name != "Pair`2") return 64;
         MutableType.Value = typeof(byte);
         if (!HasConstructor(typeof(LateType)) || LateType.Match) return 65;
+        if (HasConstructor(typeof(IntegerReads)) != lazy || IntegerReads.ByteValue != -128
+            || IntegerReads.ShortValue != 65534 || IntegerReads.IntValue != int.MinValue + 2
+            || IntegerReads.LongValue != -0x3FFFFFFFFFFFFFFDL || IntegerReads.Local != 251) return 66;
+        if (!HasConstructor(typeof(LiveIntegerRead)) || External.Effects != 12
+            || LiveIntegerRead.Value != -32767 || External.Effects != 13) return 67;
         return 100;
     }
 }
