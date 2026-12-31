@@ -58,7 +58,8 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
                 "-getProperty:TargetFramework,TargetFrameworkVersion,TargetPlatformIdentifier,RuntimeIdentifier,OutputType," +
                     "_XamarinRuntime,_XamarinNativeLibraryDirectory,_XamarinIncludeDirectory,_MinimumOSVersion,_SdkVersion,_SdkRoot," +
                     "_AppBundleManifestPath,AppBundleDir,ProjectRuntimeConfigFilePath,_WindHasSigningSettings,_WindEntitlements",
-                "-getItem:IlcReference,IlcCompileInput,RuntimeHostConfigurationOption,DirectPInvoke,_CompileNativeExecutableFile," +
+                "-getItem:IlcReference,IlcCompileInput,RuntimeHostConfigurationOption,_TrimmerFeatureSettings," +
+                    "DirectPInvoke,_CompileNativeExecutableFile," +
                     "_NativeExecutableFrameworks,_XamarinMainLibraries,_NativeReferences,_MainLinkWith,_BindingLibraryLinkWith," +
                     "_BindingLibraryFrameworks,_AssemblyLinkerFlags,_MainLinkerFlags,LinkerArgument,_DynamicLibraryToPublish,_FrameworkToPublish," +
                     "_ResolvedAppExtensionReferences"
@@ -191,6 +192,18 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
         var properties = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var row in Items("RuntimeHostConfigurationOption"))
             properties[Identity(row)] = Item(row, "Value");
+        // Microsoft.NETCore.Native.targets passes these to ILC as --feature,
+        // separately from --runtimeknob. The linked binding assemblies have
+        // already lost members behind branches disabled by these switches.
+        // Apply the same contract to the untrimmed target BCL.
+        var features = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var row in Items("_TrimmerFeatureSettings"))
+        {
+            string name = Identity(row);
+            if (!bool.TryParse(Item(row, "Value"), out bool value) ||
+                !features.TryAdd(name, value) && features[name] != value)
+                throw new InvalidDataException($"Expected a single boolean value for Apple SDK feature '{name}'.");
+        }
         if (properties.GetValueOrDefault("ObjCRuntime.Runtime.IsManagedStaticRegistrar") != "true")
             throw new InvalidDataException("The .NET Apple SDK did not select the managed static registrar.");
 
@@ -308,7 +321,8 @@ internal sealed record AppleSdkProject(string FileName, string Configuration = "
             Main = input, References = references,
             Exports = references.Select(path => Path.GetFileNameWithoutExtension(path)).ToArray(),
             DirectPInvokes = Items("DirectPInvoke").Select(Identity).Append("__Internal").Distinct().ToArray(),
-            SdkVersion = sdk, Minimum = minimum, InfoPlist = manifest, BundleIdentifier = identifier, RuntimeProperties = properties,
+            SdkVersion = sdk, Minimum = minimum, InfoPlist = manifest, BundleIdentifier = identifier,
+            RuntimeProperties = properties, Features = features,
             Entitlements = entitlements, HasSigningSettings = Property("_WindHasSigningSettings") == "true",
             Frameworks = frameworks.ToArray(), WeakFrameworks = weak.Order(StringComparer.Ordinal).ToArray(),
             NativeSources = sources, Include = PathOf("_XamarinIncludeDirectory"),
@@ -335,6 +349,7 @@ internal sealed class AppleSdkInput
     internal required string[] WeakFrameworks { get; init; }
     internal required string[] LinkerFlags { get; init; }
     internal required Dictionary<string, string> RuntimeProperties { get; init; }
+    internal required Dictionary<string, bool> Features { get; init; }
     internal required string[] NativeSources { get; init; }
     internal required string Include { get; init; }
     internal required string NativeDirectory { get; init; }

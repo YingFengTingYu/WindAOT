@@ -431,9 +431,7 @@ internal sealed class Arguments
             {
                 if (key == "System.Globalization.Invariant") { CheckSetting(ref invariant, value, key); continue; }
                 if (key == "System.Globalization.PredefinedCulturesOnly") { CheckSetting(ref predefined, value, key); continue; }
-                FeatureGuardMetadata.ValidateSwitch(key, value);
-                if (!result.FeatureSwitches.TryAdd(key, value) && result.FeatureSwitches[key] != value)
-                    throw new ArgumentException($"--feature {key} conflicts with the SDK capture.");
+                result.AddSdkFeature(key, value);
             }
             static void CheckSetting(ref bool? setting, bool value, string name)
             {
@@ -644,6 +642,13 @@ internal sealed class Arguments
         ReadRuntimeSettings(request.Invariant, request.Predefined);
     }
 
+    private void AddSdkFeature(string key, bool value)
+    {
+        FeatureGuardMetadata.ValidateSwitch(key, value);
+        if (!FeatureSwitches.TryAdd(key, value) && FeatureSwitches[key] != value)
+            throw new ArgumentException($"--feature {key} conflicts with the SDK capture.");
+    }
+
     internal void BindAppleSdk(AppleSdkInput source)
     {
         if (AppleProject == null || Apple == null || Profile.Apple == null)
@@ -672,7 +677,17 @@ internal sealed class Arguments
         Apple.Frameworks.AddRange(source.Frameworks);
         foreach (var pair in source.RuntimeProperties)
             RuntimeProperties.Add(pair.Key, pair.Value);
+        // The workload evaluates globalization with the requested command-line
+        // overrides. Use the ordinary runtimeconfig reader for those options.
+        foreach (var (key, value) in source.Features)
+            if (key is not ("System.Globalization.Invariant" or "System.Globalization.PredefinedCulturesOnly"))
+                AddSdkFeature(key, value);
         ReadRuntimeSettings(AppleGlobalization.Invariant, AppleGlobalization.Predefined);
+        if (source.Features.TryGetValue("System.Globalization.Invariant", out bool invariant)
+                && invariant != InvariantGlobalization ||
+            source.Features.TryGetValue("System.Globalization.PredefinedCulturesOnly", out bool predefined)
+                && predefined != PredefinedCulturesOnly)
+            throw new ArgumentException("The requested globalization options conflict with the Apple SDK capture.");
     }
 
     private void ReadRuntimeSettings(bool? invariant, bool? predefined)

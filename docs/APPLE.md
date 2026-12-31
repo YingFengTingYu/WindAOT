@@ -123,6 +123,8 @@ open artifacts/mac-xcode/WindApplication.xcodeproj
 
 [SDK 交接目标](../src/WindAOT/templates/AppleSdk.targets) 保留工作负载生成的 Objective-C 入口和注册器、托管绑定、静态和动态 Framework、XCFramework 所选切片、强弱 Framework 依赖及原生库。独立绑定项目可用 `ProjectReference` 引入。[动态 Framework](../evaluation/AppleSdk/EMBEDDED.md) 在打包时重建 macOS 版本目录，按 `@rpath` 解析依赖，并在应用签名前分别签名。最终 CoreLib 和平台 BCL 由选定的 WindAOT 包提供。动态反射仍应检查 `generated/reflection-unrecognized.tsv` 和项目裁剪警告。应用扩展有各自的入口与签名，当前不支持。
 
+工作负载已经对平台绑定执行过裁剪。WindAOT 从同一次构建取得 ILLink 的布尔功能开关，在目标 BCL 中应用相同的分支选择。比如 iOS 项目默认使用原生 HTTP 处理器，可在原项目中设置 `<UseNativeHttpHandler>false</UseNativeHttpHandler>` 选择托管处理器。不要用冲突的 `--feature` 试图恢复已经裁掉的成员。仅供 `AppContext` 使用的运行时配置仍单独传递。可在 `windaot.json` 的 `featureSwitches` 中复核实际选择，全球化选项由专用字段记录。
+
 ### MSBuild
 
 可从项目导入工具目录中的 `WindAOT.targets`，也可通过 `CustomAfterMicrosoftCommonTargets` 只对当前命令导入。`WindAOT` 是显式目标，常规 `Build` 保持原流程。普通 TFM 先生成 DLL。Apple TFM 从原始项目进入独立的工作负载构建，不会先部署到设备。
