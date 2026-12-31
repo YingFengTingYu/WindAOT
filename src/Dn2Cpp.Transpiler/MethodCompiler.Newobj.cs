@@ -253,13 +253,23 @@ internal sealed partial class MethodCompiler
         // Every normal path drains writebacks and C++ exceptions unwind the
         // same block. Hoisted result temporaries survive beyond the block.
         bool bufferScope = false;
-        string NativeBuffer(int index)
+        void OpenBufferScope()
         {
             if (!bufferScope) Emit("{");
             bufferScope = true;
+        }
+        string NativeBuffer(int index)
+        {
+            OpenBufferScope();
             string buffer = $"pinvoke_buffer_{index}";
             Emit($"Dn2CppPInvokeBuffer {buffer};");
             return buffer;
+        }
+        void GuardRecord(ClassInfo sc, int index, string ptr, string count = "1")
+        {
+            OpenBufferScope();
+            Emit($"Dn2CppPInvokeFields<{CppTypes.MarshalStructName(sc)}> fields_{index}"
+                + $"{{ {ptr}, {count}, dn2cpp_cleanup_{sc.CppName} }};");
         }
         List<HandleArgument>? handles = null;
         var args = new string[pts.Length + (!pinv.PreserveSig && !ret.IsVoid ? 1 : 0)];
@@ -374,6 +384,45 @@ internal sealed partial class MethodCompiler
                 var (input, output) = PInvokeParamInOut(callee, i);
                 args[i] = MarshalStructBuffer(structure, e, array, input || !output,
                     output || (!array && !input), ref writebacks);
+            }
+            else if (pts[i].Kind == TypeKind.SZArray && CppTypes.IsMarshalableNonBlittableStruct(pts[i].Element!))
+            {
+                var sc = pts[i].Element!.Class!;
+                NotePInvokeMarshalStruct(sc);
+                var (input, output) = PInvokeParamInOut(callee, i);
+                string tn = CppTypes.MarshalStructName(sc);
+                string arr = NewTemp("Dn2CppArrayN*");
+                string count = NewTemp("size_t");
+                string records = NewTemp(tn + "*");
+                string buffer = NativeBuffer(i);
+                Emit($"{arr} = {Cast(e, "Dn2CppArrayN*")};");
+                Emit($"{count} = {arr} ? (size_t){arr}->length : 0;");
+                Emit($"if ({count} > (size_t)INT32_MAX / sizeof({tn})) dn2cpp_overflow();");
+                Emit($"if ({arr}) {buffer}.allocate({count} * sizeof({tn}));");
+                Emit($"{records} = ({tn}*){buffer}.data;");
+                Emit($"if ({records}) std::memset({records}, 0, {count} * sizeof({tn}));");
+                GuardRecord(sc, i, records, count);
+                string loop = $"for (size_t i = 0; i < {count}; ++i)";
+                string managed = $"(({sc.CppStructName}*){arr}->data) + i";
+                if (input || !output)
+                    Emit($"{loop} dn2cpp_marshalin_{sc.CppName}({managed}, {records} + i);");
+                if (output)
+                {
+                    string snapshot = records;
+                    if (HasCallback(sc))
+                    {
+                        string saved = $"saved_callbacks_{i}";
+                        Emit($"Dn2CppPInvokeBuffer {saved};");
+                        Emit($"if ({count}) {{ {saved}.allocate({count} * sizeof({tn})); "
+                            + $"std::memcpy({saved}.data, {records}, {count} * sizeof({tn})); }}");
+                        snapshot = $"(({tn}*){saved}.data)";
+                    }
+                    WriteBack($"{loop} dn2cpp_marshalout_{sc.CppName}({records} + i, {managed}, {snapshot} + i);");
+                }
+                args[i] = records;
+                static bool HasCallback(ClassInfo type) => type.Fields.Any(f => !f.IsStatic && !f.IsLiteral &&
+                    (CppTypes.IsCallbackField(f.Type) || CppTypes.IsMarshalableNonBlittableStruct(f.Type)
+                        && HasCallback(f.Type.Class!)));
             }
             else if (pts[i].Kind == TypeKind.SZArray && pts[i].Element!.IsString)
             {
@@ -507,13 +556,14 @@ internal sealed partial class MethodCompiler
                 // struct. (Sub-word integers are at their real width on both sides.) Spill
                 // the managed value to an addressable local, marshal it field by field into
                 // a native tn_<Name> local, and pass that by value. No write-back (a by-value
-                // struct is [In]). Any string field's GC buffer stays rooted across the call
-                // through the native local on the conservatively scanned stack.
+                // struct is [In]). The caller cleans up every converted field.
                 var sc = pts[i].Class!;
                 NotePInvokeMarshalStruct(sc);
                 string mloc = NewTemp(sc.CppStructName);
                 Emit($"{mloc} = {Cast(e, sc.CppStructName)};");
                 string nloc = NewTemp(CppTypes.MarshalStructName(sc));
+                Emit($"{nloc} = {{}};");
+                GuardRecord(sc, i, "&" + nloc);
                 Emit($"dn2cpp_marshalin_{sc.CppName}(&{mloc}, &{nloc});");
                 args[i] = nloc;
             }
@@ -570,7 +620,7 @@ internal sealed partial class MethodCompiler
             {
                 // A formatted class defaults to [In]. A byref struct
                 // defaults to [In, Out]. Use a separate native buffer and
-                // snapshot input string pointers before any possible replacement.
+                // snapshot input callback pointers before any possible replacement.
                 bool referenceType = pts[i].Kind == TypeKind.Class;
                 var sc = (referenceType ? pts[i] : pts[i].Element!).Class!;
                 NotePInvokeMarshalStruct(sc);
@@ -581,16 +631,12 @@ internal sealed partial class MethodCompiler
                 Emit($"{mptr} = {Cast(e, sc.CppStructName + "*")};");
                 string nloc = NewTemp(CppTypes.MarshalStructName(sc));
                 string insnap = NewTemp(CppTypes.MarshalStructName(sc));
+                Emit($"{nloc} = {{}};");
+                GuardRecord(sc, i, "&" + nloc);
                 if (copyIn)
-                    Emit(referenceType
-                        ? $"if ({mptr}) dn2cpp_marshalin_{sc.CppName}({mptr}, &{nloc}); else {nloc} = {{}};"
-                        : $"dn2cpp_marshalin_{sc.CppName}({mptr}, &{nloc});");
-                else
-                    // [Out]-only: zero the native struct (string fields null, blittable 0) so
-                    // the IN snapshot is empty and the native fills it from scratch.
-                    Emit($"{nloc} = {{}};");
+                    Emit($"if ({mptr}) dn2cpp_marshalin_{sc.CppName}({mptr}, &{nloc});");
                 Emit($"{insnap} = {nloc};");
-                args[i] = referenceType ? $"({mptr} ? &{nloc} : nullptr)" : $"&{nloc}";
+                args[i] = $"({mptr} ? &{nloc} : nullptr)";
                 if (writeBack)
                     WriteBack($"if ({mptr}) dn2cpp_marshalout_{sc.CppName}(&{nloc}, {mptr}, &{insnap});");
             }
@@ -2965,10 +3011,14 @@ internal sealed partial class MethodCompiler
     /// the emitter names no handle for it.</para></summary>
     private void NotePInvokeMarshalStruct(ClassInfo sc)
     {
-        _c.PInvokeMarshalStructs.Add(sc);
+        if (_c.PInvokeMarshalStructs.ContainsKey(sc))
+            return;
+        _c.NoteNativeRecordLayout(sc);
         _c.NoteForceEmit(sc);
         foreach (var f in sc.Fields)
         {
+            if (!f.IsStatic && !f.IsLiteral && CppTypes.IsMarshalableNonBlittableStruct(f.Type))
+                NotePInvokeMarshalStruct(f.Type.Class!);
             if (!f.IsStatic && !f.IsLiteral && CppTypes.IsErasedDelegate(f.Type))
                 _c.UsesRuntimeDelegatePointers = true;
             else if (!f.IsStatic && !f.IsLiteral && CppTypes.IsCallbackField(f.Type))

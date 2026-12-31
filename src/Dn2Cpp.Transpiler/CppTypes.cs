@@ -313,6 +313,9 @@ internal static class CppTypes
             return wide ? "uint16_t*" : "uint8_t*";
         if (!isReturn && PInvokeStructBuffer.Element(t, marshalAs) is not null)
             return "void*";
+        if (!isReturn && t.Kind == TypeKind.SZArray && marshalAs is null or UnmanagedType.LPArray
+            && IsMarshalableNonBlittableStruct(t.Element!))
+            return "void*";
         // An explicit [MarshalAs(UnmanagedType.*)] overrides the native width / shape for
         // this parameter or return, taking precedence over the type + CharSet
         // default below. Only the supported subset yields a non-null type; any other
@@ -581,8 +584,8 @@ internal static class CppTypes
     /// native width (<see cref="NativeAbiType"/>); a nested blittable value struct ->
     /// that struct copied as-is (<c>t_&lt;Nested&gt;</c> — under the real-storage-width
     /// field-layout policy a value type's
-    /// managed layout IS the packed native layout, so no per-field check remains). A
-    /// <c>char</c> field, an array field, or a nested non-blittable struct returns null. A
+    /// managed layout IS the packed native layout, so no per-field check remains).
+    /// Nested non-blittable structs embed their own converted native type. A
     /// <c>[MarshalAs(ByValArray)]</c> inline fixed-length array field is NOT a single native
     /// type (it lays out as <c>&lt;elem&gt;[N]</c>) — it is handled separately via
     /// <see cref="IsByValArrayField"/> / <see cref="ByValArrayElemNative"/>, so this returns
@@ -593,6 +596,7 @@ internal static class CppTypes
         : ft.Kind == TypeKind.Primitive && ft.Primitive == PrimitiveTypeCode.Boolean ? "int32_t"
         : NativeAbiType(ft) is { } n ? n
         : IsBlittableStruct(ft) ? ft.Class!.CppStructName
+        : IsMarshalableNonBlittableStruct(ft) ? MarshalStructName(ft.Class!)
         : null;
 
     /// <summary>True when a struct field is a <c>[MarshalAs(UnmanagedType.ByValArray,

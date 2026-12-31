@@ -76,7 +76,8 @@ internal sealed partial class MethodCompiler
         if (cls.IsExplicitLayout || cls.IsAutoLayout || cls.LayoutSize > 0)
             throw UnsupportedLayout("non-blittable fields require sequential layout without explicit size");
         if (!CppTypes.IsMarshalableNonBlittableStruct(type)
-            || cls.Fields.Any(f => !f.IsStatic && CppTypes.IsCallbackField(f.Type)))
+            || cls.Fields.Any(f => !f.IsStatic && (CppTypes.IsCallbackField(f.Type)
+                || CppTypes.IsMarshalableNonBlittableStruct(f.Type))))
         {
             foreach (var f in cls.Fields)
             {
@@ -86,7 +87,8 @@ internal sealed partial class MethodCompiler
                     throw UnsupportedLayout($"array field '{f.Name}' requires a positive SizeConst and blittable elements");
                 if (!CppTypes.StructFieldDescriptorSupported(f))
                     throw UnsupportedLayout($"field '{f.Name}' uses unsupported MarshalAs({f.MarshalAs})");
-                if (CppTypes.IsCallbackField(f.Type) || CppTypes.PInvokeStructFieldNativeType(f.Type) is null)
+                if (CppTypes.IsCallbackField(f.Type) || CppTypes.IsMarshalableNonBlittableStruct(f.Type)
+                    || CppTypes.PInvokeStructFieldNativeType(f.Type) is null)
                     throw UnsupportedLayout($"field '{f.Name}' has unsupported type '{f.Type}'");
             }
             throw UnsupportedLayout("unable to represent all fields");

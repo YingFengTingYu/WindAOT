@@ -6143,9 +6143,21 @@ struct Dn2CppPInvokeBuffer
     void from_string(Dn2CppString* value, int32_t enc);
     Dn2CppString* to_string(int32_t enc) const;
 };
-// Struct fields retain their original GC-backed input buffer. Only free
-// an independently allocated result when the native pointer changed.
-Dn2CppString* dn2cpp_pinvoke_byref_str_result(void* result, void* inbuf, int32_t enc);
+// Native field pointers can also be replaced. Initialize the entire record
+// before converting the first field so partial conversion can unwind safely.
+void* dn2cpp_pinvoke_field_string(Dn2CppString* value, int32_t enc);
+void dn2cpp_free_marshaled_buffer(void* result);
+template<class T>
+struct Dn2CppPInvokeFields
+{
+    T* records;
+    size_t count;
+    void (*cleanup)(T*);
+    ~Dn2CppPInvokeFields()
+    {
+        for (size_t i = 0; i != count; ++i) cleanup(records + i);
+    }
+};
 // Reverse callbacks borrow their native string arguments for the call.
 Dn2CppString* dn2cpp_decode_marshaled_string(void* result, int32_t enc);
 
