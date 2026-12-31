@@ -146,3 +146,19 @@ and the different exception wrapping of ConstructorInfo and ConstructorInvoker.
 Both original projects passed TestStringConstructor and
 TestAssemblyAndModuleAttributes. They next reported NullReferenceException
 in TestAttributeExpressions.
+
+## Compound types in custom attributes
+
+[CustomAttributeBasedDependencyAlgorithm](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/CustomAttributeBasedDependencyAlgorithm.cs)
+distinguishes the type of an attribute argument from a serialized Type value.
+WindAOT now rebuilds pointer and array layers in order. TypeHandle checks
+follow the element chain while reporting the full compound name. Speculative
+boxing support for RuntimeHelpers.Box or array access can require struct
+layout and synthetic helpers without granting a public handle.
+
+[AttributeTypeExpressions](../../AttributeTypeExpressions/Program.cs) passed
+seven checks in roots and usage on SDK NativeAOT and WindAOT with both GC
+modes. Both originals passed TestAttributeExpressions, TestParameterAttributes,
+TestPropertyAndEventAttributes and TestNecessaryEETypeReflection. The next
+failures were TestNotReflectedIsNotReflectable under roots and
+TestVTableOfNullableUnderlyingTypes under usage.

@@ -6236,6 +6236,17 @@ internal sealed partial class CppEmitter
     /// declares an array's precise handle and keeps a class's own.</summary>
     private string? AttrTypeHandle(TypeDesc td)
     {
+        // Pointer arrays use the runtime's structural signature cache. No
+        // statically declared array handle exists for these element types.
+        if (td.Kind == TypeKind.Pointer || IsSignatureArray(td))
+        {
+            if (AttrTypeHandle(td.Element!) is not { } element)
+                return null;
+            return td.Kind == TypeKind.Pointer
+                ? $"dn2cpp_type_require(dn2cpp_type_make_compound(dn2cpp_get_type_from_handle({element}), 1))"
+                : td.Kind == TypeKind.SZArray ? $"dn2cpp_array_ti({element}, 1)"
+                : $"dn2cpp_array_ti({element}, {td.Rank}, true)";
+        }
         switch (td.Kind)
         {
             case TypeKind.Primitive:
