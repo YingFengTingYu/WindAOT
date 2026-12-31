@@ -14,6 +14,7 @@ import uuid
 import zipfile
 
 HERE = Path(__file__).resolve().parent
+JOBS = os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or "2"
 PLATFORMS = {
     "osx": ("macosx", "MACOS", 1, "14.0", "macOS"),
     "ios": ("iphoneos", "IOS", 2, "15.0", "iOS"),
@@ -21,7 +22,7 @@ PLATFORMS = {
 }
 RIDS = ("osx-arm64", "osx-x64", "ios-arm64", "iossimulator-arm64", "iossimulator-x64")
 ARGUMENTS = ["two words", "雪"]
-LIBRARY = "WindowsNativeLibrary"  # Same managed input as the Windows UCO test.
+LIBRARY = "AppleLibrary"
 
 
 def require(value, message):
@@ -123,12 +124,12 @@ class Slice:
         if self.xcode:
             mode = (["-scheme", "program", "-derivedDataPath", build / "DerivedData"]
                     if target == "app" else ["-target", target])
-            run("xcodebuild", "-project", build / "WindApplication.xcodeproj", *mode, "-jobs", "2",
+            run("xcodebuild", "-project", build / "WindApplication.xcodeproj", *mode, "-jobs", JOBS,
                 "-configuration", "Release", "-destination", "generic/platform=" + self.destination, "build")
             return build / "bin/Release"
         if configure:
             run("cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release")
-        run("cmake", "--build", build, "--target", target, "--parallel", "2")
+        run("cmake", "--build", build, "--target", target, "--parallel", JOBS)
         return build / "bin"
 
     def conflict_checks(self, project):
@@ -208,13 +209,21 @@ class Slice:
 
     def libraries(self):
         managed = self.root / "managed"
-        run("dotnet", "build", HERE.parent / LIBRARY / (LIBRARY + ".csproj"), "-o", managed,
+        run("dotnet", "build", HERE / "Library" / (LIBRARY + ".csproj"), "-o", managed,
             "-c", "Release", "-m:1", "-nr:false", "-p:NuGetAudit=false",
             "--artifacts-path", self.root / "msbuild")
+        minimum = {"osx": "macosx", "ios": "iphoneos", "iossimulator": "ios-simulator"}[self.os]
+        slice_flags = ["-arch", self.arch, f"-m{minimum}-version-min={self.minimum}"]
+        native = self.root / "libPlatform.a"
+        compile_c = ("xcrun", "--sdk", self.sdk, "clang", *slice_flags, "-c", HERE / "Library/Platform.c",
+                     "-o", self.root / "Platform.o")
+        run(*compile_c)
+        run("xcrun", "libtool", "-static", "-o", native, self.root / "Platform.o")
         for product, extension in (("static", "a"), ("dylib", "dylib")):
             project = self.root / product
             run(self.tool, managed / (LIBRARY + ".dll"), "--platform", self.os, "--abi", self.options.rid,
-                "--min-os", self.minimum, "--jobs", "2", "--apple-output", product,
+                "--min-os", self.minimum, "--jobs", JOBS, "--apple-output", product,
+                "--apple-native", native,
                 "--runtime-pack" if self.options.pack else "--external-runtime-pack", self.pack,
                 *(["--apple-sdk", self.options.sdk] if self.options.sdk else []),
                 "--xcode-project" if self.xcode else "-o", project)
@@ -222,15 +231,23 @@ class Slice:
             require(run("xcrun", "lipo", "-archs", library).stdout.strip() == self.arch,
                     "Wrong library slice")
             flags = [library, "@" + str(library.with_suffix(".rsp"))]
-            if product == "dylib":
+            if product == "static":
+                # Only a dependent archive changed. The generated objects
+                # remain up to date, but the delivered .a must be repacked.
+                replacement = project / "apple/native" / native.name
+                run(*compile_c, "-DWIND_ARCHIVE_UPDATED")
+                run("xcrun", "libtool", "-static", "-o", replacement, self.root / "Platform.o")
+                self.build(project, configure=False)
+                names = run("xcrun", "nm", "-gUj", library).stdout.splitlines()
+                require("_AppleArchiveUpdated" in names, "Static library kept stale native objects")
+            else:
                 self.image(library)
                 names = set(run("xcrun", "nm", "-gUj", library).stdout.splitlines())
-                require(names == {"_Visit", "_VisitCount", "_Echo"}, f"Unexpected exports: {names}")
+                require(names == {"_Visit", "_VisitCount", "_Echo", "_VerifyPlatform"}, f"Unexpected exports: {names}")
                 flags = ["-DWIND_DYNAMIC"]
             host = self.root / ("host-" + product)
-            minimum = {"osx": "macosx", "ios": "iphoneos", "iossimulator": "ios-simulator"}[self.os]
-            compiler = ["xcrun", "--sdk", self.sdk, "clang++", "-std=c++11", "-arch", self.arch,
-                        f"-m{minimum}-version-min={self.minimum}", HERE / "NativeHost.cpp"]
+            compiler = ["xcrun", "--sdk", self.sdk, "clang++", "-std=c++11", *slice_flags,
+                        f"-DWIND_EXPECT_PLATFORM={self.mach}", HERE / "NativeHost.cpp"]
             run(*compiler, *flags, "-o", host)
             self.image(host)
             if product == "dylib":

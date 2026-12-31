@@ -63,13 +63,25 @@ function(wind_apple_static target)
     string(JOIN "\n" options ${system_flags})
     file(GENERATE OUTPUT "${inputs}" CONTENT "${files}\n")
     file(GENERATE OUTPUT "${flags}" CONTENT "${options}\n")
-    # Attach to the native target so building the Xcode scheme also
-    # produces the complete archive, including imported runtime targets.
-    add_custom_command(TARGET ${target} POST_BUILD
+    if(CMAKE_GENERATOR STREQUAL "Xcode")
+        # The scheme builds the native target directly. Xcode runs this
+        # phase even if only a dependent archive has changed.
+        set(rule TARGET ${target} POST_BUILD BYPRODUCTS "${output}" "${response}")
+    else()
+        # A STATIC target only has order-only dependencies on its linked
+        # archives. Repackage changed PAL, runtime and user inputs even if
+        # no generated C++ object needs to be compiled again.
+        file(GLOB_RECURSE runfiles CONFIGURE_DEPENDS LIST_DIRECTORIES false "${_wind_root}/runfiles/*")
+        set(rule OUTPUT "${output}" "${response}"
+            DEPENDS ${target} ${archives} ${runfiles} "${inputs}" "${flags}" "${CMAKE_CURRENT_FUNCTION_LIST_FILE}")
+    endif()
+    add_custom_command(${rule}
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${bin}"
         COMMAND "${CMAKE_COMMAND}" "-Dxcrun=${_wind_xcrun}" "-Darch=${_wind_nativeArchitecture}"
             "-Dinputs=${inputs}" "-Doutput=${output}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${flags}" "${response}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_wind_root}/runfiles" "${bin}"
-        BYPRODUCTS "${output}" "${response}" VERBATIM)
+        COMMAND "${CMAKE_COMMAND}" -E copy "${flags}" "${response}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_wind_root}/runfiles" "${bin}" VERBATIM)
+    if(NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        add_custom_target(wind_apple_archive DEPENDS "${output}" "${response}")
+    endif()
 endfunction()

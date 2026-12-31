@@ -9,6 +9,9 @@
 extern "C" int32_t Visit(char16_t*);
 extern "C" int32_t VisitCount();
 extern "C" char16_t Echo(uint8_t, int8_t, uint16_t, int16_t, uint8_t, char16_t);
+#ifdef WIND_EXPECT_PLATFORM
+extern "C" int32_t VerifyPlatform();
+#endif
 #endif
 
 int main(int argc, char** argv)
@@ -23,6 +26,10 @@ int main(int argc, char** argv)
     auto Echo = reinterpret_cast<char16_t(*)(uint8_t, int8_t, uint16_t, int16_t, uint8_t, char16_t)>(
         dlsym(handle, "Echo"));
     if (!Visit || !VisitCount || !Echo) return 4;
+#ifdef WIND_EXPECT_PLATFORM
+    auto VerifyPlatform = reinterpret_cast<int32_t(*)()>(dlsym(handle, "VerifyPlatform"));
+    if (!VerifyPlatform) return 9;
+#endif
 #else
     (void)argc;
     (void)argv;
@@ -37,6 +44,9 @@ int main(int argc, char** argv)
     if (VisitCount() != 2) return 6;
     if (Echo(240, -9, 51000, -1800, 1, u'雪') != u'雪' ||
         Echo(240, -9, 51000, -1800, 0, u'雪') != 0) return 7;
+#ifdef WIND_EXPECT_PLATFORM
+    if (VerifyPlatform() != WIND_EXPECT_PLATFORM) return 10;
+#endif
 #ifdef WIND_DYNAMIC
     if (dlclose(handle)) return 8;
 #endif
