@@ -112,6 +112,26 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack
                 throw new BadImageFormatException($"'{file}' defines '{next.Name}', expected '{name}'.");
             Add(next);
         }
+        bool TryAddLocal(string name)
+        {
+            if (images.ContainsKey(name)) return true;
+            foreach (string dir in directories)
+            {
+                string path = Path.Combine(dir, name + ".dll");
+                if (!File.Exists(path)) continue;
+                var next = ImageInfo.Read(path, options);
+                if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
+                    throw new BadImageFormatException($"'{path}' defines '{next.Name}', expected '{name}'.");
+                Add(next);
+                return true;
+            }
+            return false;
+        }
+        // A library called only by native code may have no incoming AssemblyRef.
+        // Resolve the explicit names before walking their managed dependencies.
+        foreach (string name in options.UnmanagedEntryPointAssemblies)
+            if (pack.Assemblies.ContainsKey(name) || !TryAddLocal(name))
+                throw new ArgumentException($"Cannot resolve application assembly '{name}' for unmanaged entry points. Supply a reference with -r.");
         while (pending.TryDequeue(out var caller))
         {
             foreach (var reference in caller.References)
@@ -128,16 +148,7 @@ internal sealed record Inputs(ImageInfo Main, ImageInfo[] Libraries, RuntimePack
                     throw new InvalidDataException($"External {pack.Rid} pack lacks dependency '{name}' used by '{caller.Name}'.");
                 if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(['/', '\\', ':', '\0']) >= 0)
                     throw new BadImageFormatException($"Invalid assembly name referenced by {caller.File}.");
-                foreach (string dir in directories)
-                {
-                    string path = Path.Combine(dir, name + ".dll");
-                    if (!File.Exists(path)) continue;
-                    var next = ImageInfo.Read(path, options);
-                    if (!name.Equals(next.Name, StringComparison.OrdinalIgnoreCase))
-                        throw new BadImageFormatException($"'{path}' defines '{next.Name}', expected '{name}'.");
-                    Add(next);
-                    break;
-                }
+                TryAddLocal(name);
             }
         }
         var resolved = new Inputs(main, images.Values.Where(v => v != main).OrderBy(v => v.Name, StringComparer.Ordinal).ToArray(), pack);

@@ -104,7 +104,8 @@ internal static class Program
                 DirectPInvokes = options.Sdk != null ? AndroidSdkInput.DirectPInvokes :
                     options.AndroidWindow ? AndroidWindowHost.DirectPInvokes : options.WindowsApp?.Bindings.DirectPInvokes,
                 TypeMapEntryAssembly = options.Sdk?.TypeMapEntry,
-                UnmanagedEntryPointAssemblies = options.Sdk?.Exports ?? [],
+                UnmanagedEntryPointAssemblies = options.Sdk is { } sourceSdk
+                    ? sourceSdk.Exports : options.UnmanagedEntryPointAssemblies,
                 RuntimeProperties = options.RuntimeProperties,
                 JavaMarshalEnabled = options.Sdk != null,
                 RootAssemblies = options.Sdk?.RootAssemblies ?? options.WindowsApp?.Source?.RootAssemblies ?? [],

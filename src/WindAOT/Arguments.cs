@@ -65,6 +65,7 @@ internal sealed class Arguments
     internal string Platform => Profile.Platform;
     internal Dictionary<string, bool> FeatureSwitches { get; } = new(StringComparer.Ordinal);
     internal List<string> References { get; } = [];
+    internal List<string> UnmanagedEntryPointAssemblies { get; } = [];
     internal List<string> Content { get; } = [];
     internal List<string> AndroidArguments { get; } = [];
     internal List<string> ReflectionRoots { get; } = ["System.Enum, System.Private.CoreLib"];
@@ -127,6 +128,9 @@ internal sealed class Arguments
         --stack-trace-line-numbers        Embed file paths and lines from matching application portable PDBs.
         --rdxml <file>                    Read NativeAOT runtime directives. Repeatable.
         --order <file>                    Order non-generic application methods by NativeAOT symbol (Windows).
+        --generateunmanagedentrypoints <assembly>
+                                          Export named unmanaged entries only from the main assembly and
+                                          listed application assemblies. Repeatable on Windows desktop.
         --reflection-trim-level <mode>    aggressive (default), conservative, or none.
         --reflection-discovery <mode>     strict (default) or retained for lookups on trimmed types.
         --reflection-members <mode>       Application method/field rows under aggressive trimming:
@@ -307,6 +311,14 @@ internal sealed class Arguments
                     result.CppUnitKiB = size;
                     break;
                 case "--reflection-root": result.ReflectionRoots.Add(Next()); break;
+                case "--generateunmanagedentrypoints":
+                    string assembly = Next();
+                    if (string.IsNullOrWhiteSpace(assembly) || assembly != assembly.Trim()
+                        || assembly.IndexOfAny(['/', '\\', ':', '\0', ',']) >= 0)
+                        throw new ArgumentException("--generateunmanagedentrypoints expects a simple assembly name.");
+                    if (!result.UnmanagedEntryPointAssemblies.Contains(assembly, StringComparer.OrdinalIgnoreCase))
+                        result.UnmanagedEntryPointAssemblies.Add(assembly);
+                    break;
                 case "--order" when result.MethodOrder == null:
                     result.MethodOrder = new MethodOrderFile(Path.GetFullPath(Next()));
                     break;
@@ -490,6 +502,9 @@ internal sealed class Arguments
             throw new ArgumentException("--windows-project requires a Windows target.");
         if (result.MethodOrder != null && result.Profile.System != TargetSystem.Windows)
             throw new ArgumentException("--order requires a Windows target.");
+        if (result.UnmanagedEntryPointAssemblies.Count != 0 &&
+            (result.Profile.System != TargetSystem.Windows || result.WindowsApp != null || result.Uwp != null))
+            throw new ArgumentException("--generateunmanagedentrypoints requires a Windows desktop target.");
         if (result.CustomNativeMain != null && (result.Profile.System != TargetSystem.Windows ||
             result.Profile.Cpu != TargetCpu.X64 || result.WindowsApp != null || result.Uwp != null))
             throw new ArgumentException("--custom-native-main requires a Windows x64 desktop target.");

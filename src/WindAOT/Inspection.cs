@@ -187,6 +187,8 @@ internal static class ReportJson
     internal static void TargetOptions(Utf8JsonWriter json, Arguments options)
     {
         options.WindowsApp?.Describe(json);
+        if (options.UnmanagedEntryPointAssemblies.Count != 0)
+            Strings(json, "unmanagedEntryPointAssemblies", options.UnmanagedEntryPointAssemblies);
         if (options.CustomNativeMain != null) json.WriteString("customNativeMain", options.CustomNativeMain);
         if (options.MethodOrder is { } order)
         {

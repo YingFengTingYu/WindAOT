@@ -40,6 +40,49 @@ For the latest Windows work see the focused reports on
 [startup hooks](startup-hook.md), [native hosts](custom-main.md) and
 [Windows resources](win32resources.md).
 
+## Native export selection
+
+To run the additional
+[GenerateUnmanagedEntryPoints project](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/nativeaot/GenerateUnmanagedEntryPoints)
+use the same shell as above. This project is outside the default SmokeTests set.
+The offline cache also needs `xunit.v3.assert`, `xunit.v3.extensibility.core`
+and their dependencies at 4.0.2.
+
+```powershell
+python -B $runner @common --out artifacts/export-selection --nativeaot-packages "$HOME/.nuget/packages" --project GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints
+```
+
+The adapter compiles the pinned runtime's
+[XUnitWrapperGenerator](https://github.com/dotnet/runtime/tree/ee358105ac01d75539f3b08a5afd8230664af4ff/src/tests/Common/XUnitWrapperGenerator)
+sources against the SDK's Roslyn libraries for net11.0. Its standalone runner
+owns the entry point and exit status. The project, both referenced projects,
+the three test methods and the generator sources remain unchanged. The
+adapter checks that all three Facts are called and that the SDK control
+and the ordinary build use the same generated source.
+
+The CLI option `--generateunmanagedentrypoints <assembly>` takes the
+simple name of an application assembly. Listing one or more names limits
+named exports to the primary assembly and those references. It follows
+[ILCompiler's input and export roots](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler/Program.cs#L285-L298).
+The default WindAOT desktop behavior is unchanged. This option does not
+accept the ILC internal `,HIDDEN` qualifier.
+
+CoreCLR returned 101 at the first required native export. With no assembly
+selection WindAOT returned 101 at the third test because the second
+reference also contributed an export. Applying the project's
+`UnmanagedEntryPointsAssembly` item returned 100 with the same managed input.
+The PE export table contained MainAssemblyMethod and ReferencedAssembly1Method.
+Both reference DLLs remained in the input closure.
+
+The clean runner build returned 100 on SDK NativeAOT 11.0.1 and MSVC x64
+WindAOT with the default and both explicit GC modes. The two generated
+runner sources had SHA-256
+`7a07773563a3be967cfe07c9a6da6acc9116f27049b6d4729679806d11f4241b`.
+The WindAOT executable had SHA-256
+`a1ecd3391122da95990c858037539c08abaae0f3fdc5e36e4c146e6bb66f3ce6`.
+The SDK reported xUnit trim and AOT analysis warnings. WindAOT reported
+61 unresolved reflection sites in the initial focused export.
+
 ## Frozen first run
 
 See the [Windows repair log](progress.md) for subsequent focused checks and original-project reruns.
