@@ -17,6 +17,10 @@ internal sealed class InitialStruct(ClassInfo type, bool staticStorage = false)
 
 internal sealed record InitialMember(InitialStruct Value, FieldInfo Field);
 
+// A managed frame slot stays live only within the evaluating call. Keep its
+// storage and index so a later starg or stloc is visible through the address.
+internal sealed record InitialIntegerSlot(PrimitiveTypeCode Type, ConstValue[] Values, int Index);
+
 // An allocation site in the evaluated path. Identity is by reference even if the
 // contents match. A plain System.Object has no instance data to serialize.
 internal class InitialObject { }
@@ -541,6 +545,25 @@ internal sealed partial class Compilation
                 _ => false,
             };
             return compatible ? member : throw new NotSupportedException("indirect access type mismatch");
+        }
+
+        private static ConstValue LoadInteger(InitialIntegerSlot slot, ILOpCode op)
+        {
+            var target = op switch
+            {
+                ILOpCode.Ldind_i1 => PrimitiveTypeCode.SByte,
+                ILOpCode.Ldind_u1 => PrimitiveTypeCode.Byte,
+                ILOpCode.Ldind_i2 => PrimitiveTypeCode.Int16,
+                ILOpCode.Ldind_u2 => PrimitiveTypeCode.UInt16,
+                ILOpCode.Ldind_i4 or ILOpCode.Ldind_u4 => PrimitiveTypeCode.Int32,
+                ILOpCode.Ldind_i8 => PrimitiveTypeCode.Int64,
+                _ => throw new NotSupportedException("expected an integer load"),
+            };
+            // A same-width load changes only the extension to stack width.
+            // Narrower reads would need the target's byte order.
+            if (MethodCompiler.PrimitiveByteWidth(slot.Type) != MethodCompiler.PrimitiveByteWidth(target))
+                throw new NotSupportedException("indirect load width mismatch");
+            return Store(target, slot.Values[slot.Index]);
         }
 
         private static void StoreInstanceField(InitialMember member, ConstValue value)

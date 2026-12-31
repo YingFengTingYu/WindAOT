@@ -346,3 +346,18 @@ and a mutable dependency whose value changes before first access. CoreCLR, SDK N
 WindAOT x64 with the option on and off and x86 with it enabled returned 100. The CPU mask
 preserved the results. Both upstream x64 runs passed the type tests, then stopped at
 `TestIndirectLoads.LdindTester` line 1488 (0xC0000409).
+
+## Integer loads through local and parameter addresses
+
+The evaluator keeps the slot index and storage for `ldloca` and `ldarga` of fixed-width
+integers. An address can be converted to a native pointer and read by a same-width
+integer `ldind`. Like the load in `TypePreinit.cs`, the opcode controls extension to stack
+width. Cross-width loads and addresses escaping the frame are unsupported.
+
+An initial negative probe queried only the constructor of an otherwise unused type.
+SDK NativeAOT omitted the row, so it could not establish whether the evaluator had
+accepted the body. The negative probe now reads a field and checks that a method with an
+observable side effect still runs once at first access. The positive probe checks both
+directions of extension and four integer widths. CoreCLR, SDK NativeAOT, WindAOT x64
+on and off and x86 on returned 100. Upstream x64 passed these indirect loads and stopped
+at `TestInitBlock.Simple` line 1523 (0xC0000409). CPU masking preserved the results.

@@ -14,6 +14,7 @@ internal readonly struct ConstValue
     internal InitialArray? Array => _data as InitialArray;
     internal InitialStruct? Struct => _data as InitialStruct;
     internal InitialMember? Member => _data as InitialMember;
+    internal InitialIntegerSlot? IntegerSlot => _data as InitialIntegerSlot;
     internal InitialSpan? Span => _data as InitialSpan;
     internal InitialSpanSlot? SpanSlot => _data as InitialSpanSlot;
     internal InitialSpanItem? SpanItem => _data as InitialSpanItem;
@@ -40,6 +41,7 @@ internal readonly struct ConstValue
     internal static ConstValue Value(InitialStruct value) => new(StackKind.Struct, 0, value);
     internal static ConstValue Address(InitialStruct local) => new(StackKind.Ptr, 0, local);
     internal static ConstValue Address(InitialMember member) => new(StackKind.Ptr, 0, member);
+    internal static ConstValue Address(InitialIntegerSlot slot) => new(StackKind.Ptr, 0, slot);
     internal static ConstValue Value(InitialSpan view) => new(StackKind.Struct, 0, view);
     internal static ConstValue Local(InitialSpanSlot slot) => new(StackKind.Struct, 0, slot);
     internal static ConstValue Address(InitialSpanSlot slot) => new(StackKind.Ptr, 0, slot);
@@ -339,6 +341,9 @@ internal sealed partial class Compilation
                         else
                             Push(StoreCallValue(expected, locals[local]));
                     }
+                    else if (initializer is not null && op is (ILOpCode.Ldloca or ILOpCode.Ldloca_s)
+                        && types[local] is >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64)
+                        Push(ConstValue.Address(new InitialIntegerSlot(types[local], locals, local)));
                     else if (op is ILOpCode.Ldloca or ILOpCode.Ldloca_s)
                         Push(ConstValue.Address(locals[local].Struct
                             ?? throw new NotSupportedException("unsupported local address")));
@@ -373,6 +378,14 @@ internal sealed partial class Compilation
                 else switch (op)
                 {
                     case ILOpCode.Nop: break;
+                    case ILOpCode.Ldarga or ILOpCode.Ldarga_s when initializer is not null:
+                        int arg = (int)insn.Operand;
+                        if (arg < firstArg || arg >= args.Length
+                            || signature.ParameterTypes[arg - firstArg] is not { Kind: TypeKind.Primitive,
+                                Primitive: >= PrimitiveTypeCode.Boolean and <= PrimitiveTypeCode.UInt64 } parameter)
+                            throw new NotSupportedException("unsupported argument address");
+                        Push(ConstValue.Address(new InitialIntegerSlot(parameter.Primitive, args, arg)));
+                        break;
                     case ILOpCode.Stsfld when initializer is not null:
                         StoreStatic(insn, Pop());
                         break;
@@ -396,6 +409,7 @@ internal sealed partial class Compilation
                         or ILOpCode.Ldind_r4 or ILOpCode.Ldind_r8 when initializer is not null:
                         var source = Pop();
                         Push(source.SpanItem is { } read ? LoadSpanItem(read, op)
+                            : source.IntegerSlot is { } slot ? LoadInteger(slot, op)
                             : ReadInstanceField(IndirectField(source, op)));
                         break;
                     case ILOpCode.Stind_i1 or ILOpCode.Stind_i2 or ILOpCode.Stind_i4 or ILOpCode.Stind_i8
@@ -412,6 +426,11 @@ internal sealed partial class Compilation
                         break;
                     case ILOpCode.Conv_i or ILOpCode.Conv_u when initializer is not null:
                         var integer = Pop();
+                        if (integer.IntegerSlot is not null)
+                        {
+                            Push(integer);
+                            break;
+                        }
                         if (integer.Kind is not (StackKind.I4 or StackKind.I8))
                             throw new NotSupportedException("expected a constant integer for a pointer");
                         Push(ConstValue.Native(op == ILOpCode.Conv_i ? integer.Bits : unchecked((long)integer.Unsigned)));
