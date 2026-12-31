@@ -90,7 +90,7 @@
     "Portability": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
     "LinuxFileTime64": "7e1b2097fcf64bf9cb8e7c9c2ff7bacf5ce081a03b8849d7dfd80242175e51a4"
   },
-  "passCount": 2,
+  "passCount": 3,
   "totalProbes": 4,
   "complete": false,
   "probes": [
@@ -211,6 +211,69 @@
         "width=4",
         "target=linux"
       ]
+    },
+    {
+      "name": "Portability",
+      "input": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+      "inputFiles": {
+        "Portability.deps.json": "5539476923d27b3baf9728d41b3f74bf2cc4961b57253587c57e6266de4d4fc4",
+        "Portability.dll": "e5683336dd3a9813b95a9f7fc0eec0c884e837b7e45645f01cc45c6e88435c4a",
+        "Portability.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+      },
+      "image": "f23c8851954349045ab148118cddee8c54ac84b8081967dea50eb13a5c76084f",
+      "elf": {
+        "bits": 32,
+        "byteOrder": "big",
+        "machine": 8,
+        "flags": 1342181383,
+        "stack": "RW",
+        "needed": [
+          "libatomic.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld.so.1"
+        ],
+        "debug": null
+      },
+      "coreclr": "2682e8379dd30140f7436a057e4c710211546e0e51c3820fb961eec1dbd9a587",
+      "expected": "42172d6d6ebb6f8f88f354ef9eba68016bf7bee20ee861b6b9f015af2227c63b",
+      "stdout": "42172d6d6ebb6f8f88f354ef9eba68016bf7bee20ee861b6b9f015af2227c63b",
+      "manifest": "c84235aea6eaab0bb780e17c5900d5046a2090a35aad804e5d8d54b6fa3c209f",
+      "runtimePack": {
+        "rid": "linux-mips32",
+        "version": "11.0.1-windaot.coreclr.linux-mips32",
+        "flavor": "CoreCLR",
+        "availableAssemblies": 181,
+        "origin": "source",
+        "baseVersion": "11.0.1",
+        "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+        "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+        "manifestSha256": "446B78283927395228FC497889A1B1B02B1B4A6C986B882FF220E4210CA8C926",
+        "contract": "windaot-v1",
+        "managedSha256": "07d102691af26e9fb89f893711418fe1d2adfab4856abd4ad7d970dce87d0915",
+        "coreLibSha256": "723DB76357DA64FAD32599C0BFF3C26236EB88BA49D37D8AFFADAF59233A13C0",
+        "palMode": "builtin"
+      },
+      "nativeBytes": 2780240,
+      "directGlibc": "2.38",
+      "gcModes": [
+        {
+          "mode": "stop-the-world",
+          "version": "7.7.0",
+          "collections": 6
+        },
+        {
+          "mode": "incremental",
+          "version": "7.7.0",
+          "collections": 6
+        }
+      ],
+      "reachableMethods": 2544,
+      "translationUnits": 8,
+      "repeat": 2,
+      "caseStatus": "pass"
     }
   ]
 }
