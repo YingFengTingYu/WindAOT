@@ -80,7 +80,7 @@ def case_info(options, directory):
     loader = re.search(r"Requesting program interpreter: ([^]]+)\]", elf)
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf)
     require(actual == options.target and loader and loader[1] == f"/lib/ld-musl-{MUSL[options.target]}.so.1"
-            and not glibc_imports(elf) and "libc.so.6" not in needed, "Wrong target ELF")
+            and not glibc_imports(elf, options.target) and "libc.so.6" not in needed, "Wrong target ELF")
     require([x.split()[-2] for x in elf.splitlines() if x.lstrip().startswith("GNU_STACK ")] == ["RW"]
             and ".debug_info" not in elf and ".gnu_debuglink" not in elf, "Non-release or executable stack")
     expected = (directory / "expected.out").read_bytes()
@@ -122,7 +122,7 @@ def init_script(cases, repeat, stack_probe):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le", "mips32", "riscv32", "ppc32"), required=True)
+    ap.add_argument("--target", choices=("arm32", "armv5", "armv6", "x86", "mips32le", "mips32", "riscv32", "ppc32", "sh4"), required=True)
     ap.add_argument("--sysroot", type=Path, required=True, help="Verified guest root; Alpine or a minimal static-shell root with exact target musl DSOs")
     ap.add_argument("--kernel", type=Path, required=True)
     ap.add_argument("--qemu", type=Path, required=True)
@@ -141,7 +141,7 @@ def main():
             setattr(args, key, value.resolve(strict=key != "out"))
     args.case_dir = [p.resolve(strict=True) for p in args.case_dir]
     require(len({p.name for p in args.case_dir}) == len(args.case_dir), "Duplicate case")
-    if args.target.startswith("mips32") or args.target in ("riscv32", "ppc32"):
+    if args.target.startswith("mips32") or args.target in ("riscv32", "ppc32", "sh4"):
         # Minimal guest uses a verified static BusyBox strictly for
         # orchestration. Managed processes use only the verified target
         # musl loader/closure; no dynamic host shell libc is installed.
@@ -175,10 +175,10 @@ def main():
     entries["init"] = init_script(cases, args.repeat, bool(args.stack_probe))
     initrd = args.out / "guest.cpio.gz"
     write_initramfs(args.sysroot, initrd, entries)
-    command = [args.qemu, "-L", args.qemu_data, "-accel", "tcg,thread=single" if args.target == "ppc32" else "tcg,thread=multi",
-               "-m", "256M" if args.target.startswith("mips32") else "512M",
-               "-smp", "1" if args.target.startswith("mips32") or args.target == "ppc32" else "2",
-               "-display", "none", "-serial", "stdio",
+    command = [args.qemu, "-L", args.qemu_data, "-accel", "tcg,thread=single" if args.target in ("ppc32", "sh4") else "tcg,thread=multi",
+               "-m", "64M" if args.target == "sh4" else "256M" if args.target.startswith("mips32") else "512M",
+               "-smp", "1" if args.target.startswith("mips32") or args.target in ("ppc32", "sh4") else "2",
+               "-display", "none", "-serial", "null" if args.target == "sh4" else "stdio",
                "-monitor", "none", "-nic", "none", "-no-reboot",
                "-kernel", args.kernel, "-initrd", initrd]
     if args.target in ("arm32", "armv5", "armv6"):
@@ -191,6 +191,9 @@ def main():
     elif args.target == "ppc32":
         command += ["-M", "mac99", "-cpu", "750", "-serial", "null", "-prom-env", "output-device=ttya",
                     "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
+    elif args.target == "sh4":
+        command += ["-M", "r2d", "-cpu", "sh7751r", "-serial", "stdio",
+                    "-append", "console=ttySC1,115200 rdinit=/init panic=1 loglevel=4"]
     else:
         command += ["-M", "pc", "-cpu", "max", "-vga", "none", "-append", "console=ttyS0 rdinit=/init panic=1 loglevel=4"]
     if args.bios:
@@ -209,6 +212,8 @@ def main():
         require(b"WINDAOT-GUEST-START\nriscv32\n" in serial, "Unexpected RV32 guest kernel architecture")
     if args.target == "ppc32":
         require(b"WINDAOT-GUEST-START\nppc\n" in serial, "Unexpected PPC32 guest kernel architecture")
+    if args.target == "sh4":
+        require(b"WINDAOT-GUEST-START\nsh4\n" in serial, "Unexpected SH4 guest kernel architecture")
     captures = {}
     for tag, rc, out, err in re.findall(rb"(?m)^WIND ([A-Za-z0-9-]+) (\d+)\nOUT=([A-Za-z0-9+/=]*)\nERR=([A-Za-z0-9+/=]*)$", serial):
         name = tag.decode()

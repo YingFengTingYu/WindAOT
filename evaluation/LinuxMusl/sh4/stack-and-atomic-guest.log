@@ -1,0 +1,11 @@
+long read to SH7750_WCR1_A7 (0x000000001f800008) ignored
+long read to SH7750_WCR2_A7 (0x000000001f80000c) ignored
+long read to SH7750_WCR3_A7 (0x000000001f800010) ignored
+long read to SH7750_MCR_A7 (0x000000001f800014) ignored
+long read to SH7750_MCR_A7 (0x000000001f800014) ignored
+Linux (none) 6.6.93 #1 Thu Dec 31 15:28:33 PST 2026 sh4
+ret=0 stack=0x7beac000 size=135168
+STACK_EXIT=0
+ptr=4 long=4 a=2000 b=4000 atomic32=1 atomic64=0 worker-stack=0 size=134512
+ATOMIC_EXIT=0
+reboot: Power down

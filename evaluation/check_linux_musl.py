@@ -17,7 +17,7 @@ from check_linux import ROOT, check_run, digest, require, run
 from check_linux_targets import (TARGETS, check_gc_modes, check_runtime, elf_target,
                                  expected_output, input_files, prepare_input)
 
-MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x", "ppc64le": "powerpc64le", "ppc64": "powerpc64", "loongarch64": "loongarch64", "armv5": "arm", "armv6": "arm", "mips64": "mips64", "mips64le": "mips64el", "mips32le": "mipsel", "mips32": "mips", "riscv32": "riscv32", "ppc32": "powerpc"}
+MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "riscv64": "riscv64", "s390x": "s390x", "ppc64le": "powerpc64le", "ppc64": "powerpc64", "loongarch64": "loongarch64", "armv5": "arm", "armv6": "arm", "mips64": "mips64", "mips64le": "mips64el", "mips32le": "mipsel", "mips32": "mips", "riscv32": "riscv32", "ppc32": "powerpc", "sh4": "sh"}
 DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixLibrary", "UnixSockets")
 
 
@@ -26,7 +26,7 @@ def glibc_imports(elf, target=None):
     needs = elf.partition("Version needs section")[2]
     provider = None
     imports = []
-    gcc_frame_alias = "GLIBC_2.2" if target == "s390x" else "GLIBC_2.0"
+    gcc_frame_alias = "GLIBC_2.2" if target in ("s390x", "sh4") else "GLIBC_2.0"
     for line in needs.splitlines():
         match = re.search(r"File:\s+(\S+)", line)
         if match:

@@ -235,7 +235,7 @@ python3 evaluation/check_linux_targets.py --tool ./artifacts/tool/windaot \
 
 ### Linux musl（实验目标）
 
-默认 `--platform linux` 仍然使用 glibc，只有显式设置 `--linux-libc musl` 才选择不同的 libc ABI。目标包按 RID 分开：`linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv64`、`linux-musl-s390x`、`linux-musl-ppc64`（ELFv2）、`linux-musl-ppc64le`、`linux-musl-loongarch64`、`linux-musl-armv5`、`linux-musl-armv6`（soft-float）、`linux-musl-mips64`、`linux-musl-mips64le`（N64 hard-float）、`linux-musl-mips32`、`linux-musl-mips32le`（O32 hard-float）。其中 ARM32 对应 ARMv7 hard-float。MSBuild 使用 `WindAOTLinuxLibc=musl`。
+默认 `--platform linux` 仍然使用 glibc，只有显式设置 `--linux-libc musl` 才选择不同的 libc ABI。目标包按 RID 分开：`linux-musl-x64`、`linux-musl-arm64`、`linux-musl-arm`、`linux-musl-x86`、`linux-musl-riscv32`、`linux-musl-riscv64`、`linux-musl-s390x`、`linux-musl-ppc32`（大端 ILP32）、`linux-musl-ppc64`（ELFv2）、`linux-musl-ppc64le`、`linux-musl-loongarch64`、`linux-musl-armv5`、`linux-musl-armv6`（soft-float）、`linux-musl-mips64`、`linux-musl-mips64le`（N64 hard-float）、`linux-musl-mips32`、`linux-musl-mips32le`（O32 hard-float）、`linux-musl-sh4`（小端、双精度硬件浮点）。其中 ARM32 对应 ARMv7 hard-float；ARMv5/v6 对应 soft-float。MSBuild 使用 `WindAOTLinuxLibc=musl`。
 
 先根据[源码 BCL 构建](../tools/Bcl/CoreLib/README.md)和[目标包验证](../evaluation/LinuxMusl/README.md)准备目标匹配的实现包；可打进工具的 `packs/`，也可以用 `--runtime-pack` 指定。以下是 x64 的动态链接工程示例：
 
@@ -252,7 +252,9 @@ cmake --build artifacts/musl-build --target app --parallel 2
 
 生成的 ELF 必须使用目标 musl 动态加载器；错误的 glibc 工具链、目标 BCL 或预编译原生运行时会被拒绝。`--min-os` 是 glibc 符号版本上限，不能作为 musl 最低版本。当前不承诺静态链接或任意旧版 musl 兼容。
 
-五个目标均已实际通过 RuntimePlatform、BclAbi、Portability、LinuxFileTime64、UnixLibrary；x64 额外验证命名区域文化和默认加密。ARM64/ARM32/x64 有锁定的官方 musl PAL，x86/RISC-V64 没有相应版本的微软包，使用源码 CoreLib 与内置 PAL，先验证 invariant 子集。ARM32/i386 使用真正的 Linux guest kernel 验证，避免 QEMU 用户模式的独立 musl 栈查询问题。具体工具链、BCL 哈希、ELF 及运行验证证据见[Linux musl 矩阵](../evaluation/LinuxMusl/README.md)。
+十八个目标均实际通过 RuntimePlatform、BclAbi、Portability、LinuxFileTime64、UnixLibrary（90/90，每项至少两次），各目标还验证了 Unity GC 两种模式。x64 额外验证命名区域文化、默认加密、Portable/Mbed TLS 和实际 TLS1.2/1.3 握手。ARM64/ARM32/x64 有锁定的官方 musl PAL，其余目标使用源码 CoreLib 与内置 PAL（只承诺已验证的 invariant 子集）。x86、ARM32/v5/v6、MIPS32 大小端、RISC-V32、PPC32 和 SH4 使用真正的 Linux guest kernel 验证，避免 QEMU 用户模式的独立 musl 栈查询问题。PPC32 使用 Bootlin e300c3 常规硬浮点依赖闭包，应用以 `-mcpu=750` 构建，在实际 QEMU PowerMac 750 Linux 内核下完成测试；不涵盖所有 PPC CPU 变体。SH4 仅验证小端 SH7751R/R2D+ 64 MiB guest，仍为实验目标。
+
+RISC-V32 需要包含上游修复 [a9ad73295cc1](https://kernel.googlesource.com/pub/scm/linux/kernel/git/kpsingh/linux/+/a9ad73295cc1e3af0253eee7d08943b2419444c4) 的 Linux syscall wrapper。实际验证的 Linux 6.6.93 缺少该修复，独立原生 C `pwrite` 会丢失64位文件偏移的高32位；同一原生程序及五个原托管程序在含修复的未修改 Linux 6.12.60 guest 全通过。这是 RV32 内核 ABI 的要求，并不是给所有 Linux 目标设置统一最低内核版本；不能仅凭内核版本字符串推断是否含该修复。具体工具链、BCL 哈希、ELF 及运行验证证据见[Linux musl 矩阵](../evaluation/LinuxMusl/README.md)。
 
 ### 进程内裁剪
 
