@@ -74,3 +74,13 @@ vector and multidimensional arrays, DeclaredOnly, DeclaringType,
 ReflectedType and invocation. CoreCLR, SDK NativeAOT and both WindAOT
 GC modes returned 100. The original Dataflow driver continued through
 TestDynamicDependency to line 478 in TestDynamicDependencyWithGenerics.
+
+The [NativeAOT dependency node](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/DynamicDependencyAttributesOnEntityNode.cs)
+selects by documentation signature or member mask. On open definitions
+the roots policy now combines those selections with direct lookups.
+[OpenMemberDependencies](../../OpenMemberDependencies/Program.cs) selects
+a single overload and a field by attribute, plus an independent named
+method. SDK NativeAOT and WindAOT in both GC modes returned 100. CoreCLR
+saw all four methods. The standalone Dataflow driver passed all six
+generic dependency assertions and next stopped at line 570 in
+TestObjectGetTypeDataflow.
