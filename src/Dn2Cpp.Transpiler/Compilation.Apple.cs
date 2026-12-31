@@ -44,6 +44,18 @@ internal sealed partial class Compilation
         }
         if (NeedsCalendarIcuProbe || PInvokeCalls.Any(IsOptionalCalendarImport))
             imports.Add("libSystem.Globalization.Native\tGlobalizationNative_LoadICU");
+        // Projected CultureInfo and string operations also call this PAL from
+        // the C++ runtime. CoreLib's managed P/Invoke list cannot see them.
+        if (!InvariantGlobalization)
+        {
+            string[] localeImports = _targetOS == "ios"
+                ? ["IsPredefinedLocaleNative", "GetLocaleInfoStringNative", "ChangeCaseInvariantNative",
+                   "CompareStringNative", "GetSortKeyNative"]
+                : ["LoadICU", "GetLocaleName", "IsPredefinedLocale", "GetLocaleInfoString", "ChangeCaseInvariant",
+                   "GetSortHandle", "CloseSortHandle", "CompareString", "GetSortKey"];
+            foreach (string symbol in localeImports)
+                imports.Add("libSystem.Globalization.Native\tGlobalizationNative_" + symbol);
+        }
         File.WriteAllLines(Path.Combine(directory, "apple-pal-imports.txt"), imports.Order(StringComparer.Ordinal));
         File.WriteAllLines(Path.Combine(directory, "apple-frameworks.txt"), frameworks.Order(StringComparer.Ordinal));
         if (AppleExports != null)

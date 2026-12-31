@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-// The locale queries share the system ICU ABI. A missing library is distinct
-// from ICU rejecting a name or resolving it through a fallback resource.
+// Locale queries use system ICU or the target BCL's native globalization PAL.
+// An unavailable provider is distinct from a rejected name.
 namespace dn2cpp_icu_locale
 {
 enum class Status { ok, invalid, unavailable };
@@ -18,13 +18,13 @@ Status english(const char16_t* requested, int32_t length, std::u16string& result
 uint32_t supplementaryCase(uint32_t scalar, bool upper, uint32_t fallback);
 
 // Culture sort names use native UTF-16. An empty name selects invariant
-// collation. Only CompareOptions.None and IgnoreCase are supported here.
+// collation. Additional comparison options depend on the provider.
 // The caller handles null ordering and unavailable providers.
 Status compare(const char16_t* name, int32_t nameLength,
                const char16_t* left, int32_t leftLength, const char16_t* right, int32_t rightLength,
                int32_t options, int32_t& result);
-// Includes the terminating zero. Keys are valid only with the same backend,
-// sort name, options and collation version.
+// Binary keys are valid only with the same provider, sort name, options and
+// collation version. Foundation keys can contain embedded zero bytes.
 Status sortKey(const char16_t* name, int32_t nameLength, const char16_t* text, int32_t length,
                int32_t options, std::vector<uint8_t>& result);
 }
