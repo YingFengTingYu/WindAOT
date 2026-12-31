@@ -125,6 +125,9 @@ public sealed record TranspileOptions
     /// <summary>Explicit linker descriptor files, in addition to project discovery.</summary>
     public IReadOnlyList<string> LinkXmlFiles { get; init; } = Array.Empty<string>();
 
+    /// <summary>External ILLink descriptors using the same selectors as ILLink.Descriptors.xml.</summary>
+    public IReadOnlyList<TrimmingDescriptorFile> TrimmerRootDescriptors { get; init; } = [];
+
     /// <summary>Explicit runtime directives, including closed generic reflection roots.</summary>
     public IReadOnlyList<RuntimeDirectiveFile> RuntimeDirectives { get; init; } = Array.Empty<RuntimeDirectiveFile>();
 

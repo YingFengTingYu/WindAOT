@@ -6,6 +6,9 @@ internal sealed partial class PreservationReader
 {
     private const string DescriptorResource = "ILLink.Descriptors.xml";
 
+    internal IReadOnlyList<TrimmingDescriptorFile> TrimmerRootDescriptors { get; init; } = [];
+    internal IReadOnlyDictionary<string, bool>? DescriptorFeatures { get; init; }
+
     private readonly Dictionary<int, ManifestResourceHandle> _embeddedResources = new();
     internal sealed class EmbeddedDiagnostics
     {
@@ -94,6 +97,7 @@ internal sealed partial class PreservationReader
         var reader = new PreservationReader(Modules, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>())
         {
             EffectiveLinkXmlPath = EffectiveLinkXmlPath,
+            DescriptorFeatures = DescriptorFeatures,
             _embeddedWarnings = diagnostics?.Warnings,
             WarningWriter = WarningWriter,
             _warnings = _warnings,
@@ -114,8 +118,7 @@ internal sealed partial class PreservationReader
                 using var stream = new MemoryStream(EmbeddedDescriptorBytes(module, resource, origin));
                 using var input = new StreamReader(stream);
                 var root = LinkXml.Parse(origin, input, maxDepth: 32);
-                if (root.Name == "linker" && EmbeddedFeatureEnabled(root, origin))
-                    reader.ApplyEmbeddedDescriptor(module, root, origin);
+                reader.ApplyDescriptor(module, root, origin);
             }
             catch (NotSupportedException error) when (diagnostics is not null)
             {
@@ -147,21 +150,21 @@ internal sealed partial class PreservationReader
         return block.GetReader(offset, (int)size).ReadBytes((int)size);
     }
 
-    private void ApplyEmbeddedDescriptor(PreservationModule owner, LinkNode root, string origin)
+    private void ApplyDescriptor(PreservationModule? owner, LinkNode root, string origin)
     {
-        // ILLink permits type and namespace selectors directly under the root for the owner.
-        ApplyEmbeddedAssembly(owner, root, origin);
+        if (root.Name != "linker" || !DescriptorFeatureEnabled(root, origin))
+            return;
 
         foreach (var assembly in root.Children)
         {
-            if (assembly.Name != "assembly" || !EmbeddedFeatureEnabled(assembly, origin))
+            if (assembly.Name != "assembly" || !DescriptorFeatureEnabled(assembly, origin))
                 continue;
             string name = Required(assembly, origin, "fullname");
             int comma = name.IndexOf(',');
             name = (comma < 0 ? name : name.Substring(0, comma)).Trim();
             if (name.Contains('*'))
             {
-                Warn(origin, $"assembly wildcard '{name}' is not supported in an embedded descriptor");
+                Warn(origin, $"assembly wildcard '{name}' is not supported in an ILLink descriptor");
                 continue;
             }
             var target = Modules.FirstOrDefault(m => m.AssemblyName.Equals(name, StringComparison.OrdinalIgnoreCase));
@@ -170,11 +173,15 @@ internal sealed partial class PreservationReader
                 Warn(origin, $"assembly '{name}' was not loaded");
                 continue;
             }
-            ApplyEmbeddedAssembly(target, assembly, origin);
+            ApplyDescriptorAssembly(target, assembly, origin);
         }
+        // Only embedded descriptors have an implicit owner for root-level
+        // type and namespace selectors.
+        if (owner is not null)
+            ApplyDescriptorAssembly(owner, root, origin);
     }
 
-    private void ApplyEmbeddedAssembly(PreservationModule module, LinkNode scope, string origin)
+    private void ApplyDescriptorAssembly(PreservationModule module, LinkNode scope, string origin)
     {
         string? preserve = scope.Attr("preserve");
         if (string.Equals(preserve, "all", StringComparison.OrdinalIgnoreCase)
@@ -188,9 +195,9 @@ internal sealed partial class PreservationReader
         }
         foreach (var selector in scope.Children)
         {
-            if (selector.Name == "type" && EmbeddedFeatureEnabled(selector, origin))
+            if (selector.Name == "type" && DescriptorFeatureEnabled(selector, origin))
                 ApplyLinkType(origin, module, EmbeddedType(selector, origin), embedded: true);
-            else if (selector.Name == "namespace" && EmbeddedFeatureEnabled(selector, origin))
+            else if (selector.Name == "namespace" && DescriptorFeatureEnabled(selector, origin))
                 ApplyEmbeddedNamespace(module, Required(selector, origin, "fullname"), origin);
         }
     }
@@ -234,7 +241,7 @@ internal sealed partial class PreservationReader
     private IEnumerable<(PreservationModule, TypeDefinitionHandle)> DescriptorTypeCandidates(string ns, string name) =>
         TypeIndex().TryGetValue((ns, name), out var candidates) ? candidates : [];
 
-    private static LinkNode EmbeddedType(LinkNode type, string origin)
+    private LinkNode EmbeddedType(LinkNode type, string origin)
     {
         var normalized = new LinkNode { Name = "type" };
         normalized.Attributes.Add("fullname", Required(type, origin, "fullname"));
@@ -253,7 +260,7 @@ internal sealed partial class PreservationReader
         foreach (var member in type.Children)
         {
             if (member.Name is not ("field" or "method" or "property" or "event")
-                || !EmbeddedFeatureEnabled(member, origin))
+                || !DescriptorFeatureEnabled(member, origin))
                 continue;
             if (member.Attr("signature") is { Length: > 0 } signature)
                 AddEmbeddedMember(normalized, member, "signature", signature);
@@ -335,17 +342,18 @@ internal sealed partial class PreservationReader
         return NamedGenericParameters(reader, declaring, method, signature) == selector;
     }
 
-    // No ILLink feature settings are supplied; --link-feature belongs to external link.xml.
-    private static bool EmbeddedFeatureEnabled(LinkNode node, string origin)
+    // --link-feature names belong to link.xml. ILLink selectors instead use
+    // the target's boolean feature switches and their per-selector defaults.
+    private bool DescriptorFeatureEnabled(LinkNode node, string origin)
     {
         if (node.Attr("feature") is not { Length: > 0 } feature)
             return true;
-        if (!bool.TryParse(node.Attr("featurevalue"), out _))
+        if (!bool.TryParse(node.Attr("featurevalue"), out bool required))
             throw LinkError(origin, $"feature '{feature}' requires a boolean featurevalue");
-        if (node.Attr("featuredefault") is not { Length: > 0 } fallback)
-            return false;
-        if (!bool.TryParse(fallback, out bool enabled) || !enabled)
+        bool enabled = false;
+        if (node.Attr("featuredefault") is { Length: > 0 } fallback
+            && (!bool.TryParse(fallback, out enabled) || !enabled))
             throw LinkError(origin, $"feature '{feature}' has an invalid featuredefault (expected true)");
-        return true;
+        return DescriptorFeatures?.TryGetValue(feature, out bool value) == true ? value == required : enabled;
     }
 }

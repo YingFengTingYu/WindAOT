@@ -670,14 +670,15 @@ internal sealed partial class Compilation
         bool runtimeName = false;
         if (api.Name >= 0)
             names = LookupNames(Operand(app, site, api.Name), out runtimeName);
+        // Replaying a forwarded Type can establish an invocation. An opaque
+        // name or enumeration in the helper does not root every member on
+        // each caller's type. Direct owners were selected on the first pass.
+        if (ReflectionMembers != ReflectionMemberPolicy.Default
+            && app.TypeInputs is not null && site.Receiver.TypeParameters is not null
+            && (runtimeName || api.Kind == ReflectionOpKind.Enumerate))
+            return;
         if (api.Op is ReflectionOp.GetMethod or ReflectionOp.GetMethods && ReflectionMembers != ReflectionMemberPolicy.Default)
         {
-            // Replaying a helper argument can establish a concrete invocation.
-            // An enumeration or unknown name on a forwarded Type doesn't request
-            // every method. The original pass already selected direct owners.
-            if ((runtimeName || api.Op == ReflectionOp.GetMethods)
-                && app.TypeInputs is not null && site.Receiver.TypeParameters is not null)
-                return;
             // A mutable field's initializer may guide a subsequent Invoke, but
             // only its contract guarantees metadata at an opaque field read.
             // Retain explicit typeof alternatives even when the paths merge.

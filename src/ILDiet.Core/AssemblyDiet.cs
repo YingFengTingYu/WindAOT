@@ -240,6 +240,8 @@ internal sealed partial class AssemblyDiet : IDisposable
         _preservationReader = new PreservationReader(modules, _request.ProjectRoots, _request.LinkXml, _request.Features)
         {
             WarningWriter = _error,
+            TrimmerRootDescriptors = _request.TrimmerRootDescriptors,
+            DescriptorFeatures = _request.FeatureSwitches,
         };
         foreach (var (key, policy) in _preservationReader.Read())
         {
