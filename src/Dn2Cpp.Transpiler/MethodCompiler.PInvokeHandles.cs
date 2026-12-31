@@ -13,6 +13,25 @@ internal sealed partial class MethodCompiler
     {
         const string owner = "System.Runtime.InteropServices.SafeHandle";
         string raw = NewTemp("intptr_t");
+        if (CppTypes.IsHandleRef(parameter))
+        {
+            // NativeAOT's HandleRefMarshaller passes only the native word and
+            // keeps the original wrapper alive in the managed cleanup scope.
+            // This is a lifetime barrier without SafeHandle reference counting.
+            var handleType = parameter.Class!;
+            Comp.EnsureCompleted(handleType);
+            var fields = handleType.Fields.Where(f => !f.IsStatic).ToArray();
+            if (fields is not [{ Name: "_wrapper", Type.IsObject: true } wrapper,
+                { Name: "_handle", Type: { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.IntPtr } } handle])
+                throw new NotSupportedException("Unexpected System.Runtime.InteropServices.HandleRef layout.");
+            string temp = NewTemp(handleType.CppStructName);
+            Emit($"{temp} = {StructLValue(value)};");
+            string keep = NewTemp("Dn2CppObject*");
+            return new HandleBorrow(raw,
+                $"{keep} = (Dn2CppObject*){temp}.{wrapper.CppAccess};",
+                $"{raw} = (intptr_t){temp}.{handle.CppAccess};",
+                $"dn2cpp_keep_alive({keep});");
+        }
         string added = NewTemp("uint8_t");
         if (CppTypes.IsWaitHandle(parameter))
         {

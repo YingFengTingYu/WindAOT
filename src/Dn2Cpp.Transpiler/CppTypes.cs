@@ -25,7 +25,11 @@ internal static class CppTypes
         f.MarshalAs == System.Runtime.InteropServices.UnmanagedType.ByValTStr &&
         f.MarshalSizeConst is > 0 and <= int.MaxValue / 2;
 
-    internal static bool IsBorrowedHandle(TypeDesc t) => IsWaitHandle(t) || IsManagedHandle(t);
+    internal static bool IsHandleRef(TypeDesc t) => t is
+        { Kind: TypeKind.Class, Class: { Module.AssemblyName: "System.Private.CoreLib",
+            FullName: "System.Runtime.InteropServices.HandleRef", IsValueType: true } };
+
+    internal static bool IsBorrowedHandle(TypeDesc t) => IsWaitHandle(t) || IsManagedHandle(t) || IsHandleRef(t);
     internal static bool IsOwnedHandle(TypeDesc t) => IsManagedHandle(t) && !t.Class!.IsAbstract;
 
     private static bool IsManagedHandle(TypeDesc type)
@@ -279,6 +283,8 @@ internal static class CppTypes
     public static string? PInvokeNativeType(TypeDesc t, bool isReturn = false, bool charUnicode = false,
         System.Runtime.InteropServices.UnmanagedType? marshalAs = null)
     {
+        if (IsHandleRef(t))
+            return !isReturn && marshalAs is null ? "intptr_t" : null;
         // NativeAOT's BlittableValueClassByRefReturn exposes native storage
         // directly. A copy or a conversion buffer would not outlive the call.
         if (isReturn && t is { Kind: TypeKind.ByRef, Element: { } value })
