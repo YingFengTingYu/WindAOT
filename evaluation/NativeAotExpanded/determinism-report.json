@@ -1,0 +1,196 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "project": "src/tests/nativeaot/SmokeTests/Determinism/Determinism.csproj",
+  "original_sources_sha256": {
+    "LICENSE.TXT": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "THIRD-PARTY-NOTICES.TXT": "63602f4e12a4521c80c921faf58bd2abaabb376a5895dfe87857d4547c1c1179",
+    "Determinism/Determinism.cs": "da807b6912b0606f69d538ff85910204daca9c32b54b950e1b33542945de86ff",
+    "Determinism/Determinism.csproj": "88b285b3be271a8f9495a2b54def980af25ab0366b7032675c6a208870d5d02b",
+    "UnitTests/Delegates.cs": "d81bab3b9e629b3c8f05ed4d1ced870a3b18881a2a6a513a19163fa82728804e",
+    "UnitTests/Devirtualization.cs": "3f14edf661676e6b5cfbb6d469467dc159a17cd1dd4ab9f27489524a2d6341d4",
+    "UnitTests/Generics.cs": "ce3e5d98ec91214541402dc520720992384f5c47b5ffa1603702b7741b0550df",
+    "UnitTests/Interfaces.cs": "b650d9a37487658596ffa9b42103160ee22c7cdc5cec160e38e7c7ce27d10949"
+  },
+  "tool_sha256": "8b3e4c68a5999fe6ac00317c65d5c0ab4a0503285f7dab3fbc21788a23f973ab",
+  "implementation_version": "0.3.0-preview.2+9888b37b36c0ec2997498572cb8a989dd0e53c1b",
+  "expected_exit": 100,
+  "steps": {
+    "restore": {
+      "exit": 0,
+      "seconds": 4.7,
+      "stdout_sha256": "8eb39518a35ad0186a47499feee4da32978ff8633a139e82442ae25dc07be081",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "build": {
+      "exit": 0,
+      "seconds": 14.29,
+      "stdout_sha256": "9ddcf9e13cc57c251f78fbf9038631f743397e705d42981c75087a6de2edf452",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "parallel-export": {
+      "exit": 0,
+      "seconds": 38.65,
+      "stdout_sha256": "f86c200b589178e9d8b1862f1381fa79a26ae8732afb1bec8cb1cb19bd837159",
+      "stderr_sha256": "7a1065c17ec9a63016dd640454915e375f82c531a8ae31b9cf07093f03e77114"
+    },
+    "parallel-configure": {
+      "exit": 0,
+      "seconds": 2.91,
+      "stdout_sha256": "9b94a66d451f3eebd86b1573401841396099880801de1537abd7851901cc4868",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "parallel-compile": {
+      "exit": 0,
+      "seconds": 154.91,
+      "stdout_sha256": "7f7ae3a79102d9ca8e235548a9d89273746c2db5debf57bc81a0b46c7489defa",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "parallel-combine-actual-objects": {
+      "exit": 0,
+      "seconds": 1.2,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "serial-export": {
+      "exit": 0,
+      "seconds": 38.57,
+      "stdout_sha256": "4ec04ff19e42ee0d4c647eb31292ec2a11e944ae4012adb55be6e8c19cf7f6f1",
+      "stderr_sha256": "9cd5101a041dcdd9f91aaad11be43a07942d983cd98517e330cf09978acf68dc"
+    },
+    "serial-configure": {
+      "exit": 0,
+      "seconds": 2.58,
+      "stdout_sha256": "d0904778900f7c87f51a16a154d27cbb469eaa2924ce23bd402a477a5ba50445",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "serial-compile": {
+      "exit": 0,
+      "seconds": 281.56,
+      "stdout_sha256": "7288726ec9a27a512e7f19d9cceddb415b43b0ef65e8ca65dc5deb9246c680c3",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "serial-combine-actual-objects": {
+      "exit": 0,
+      "seconds": 1.61,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "coreclr": {
+      "exit": 100,
+      "seconds": 0.67,
+      "stdout_sha256": "724c4c28b28b254ffa3a55cfb2aa12c927db4d24677d245ed36692f53d70c72c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "Baseline size: 10134984\nCompare size: 10134984\n",
+      "err_tail": ""
+    },
+    "native": {
+      "exit": 100,
+      "seconds": 0.32,
+      "stdout_sha256": "724c4c28b28b254ffa3a55cfb2aa12c927db4d24677d245ed36692f53d70c72c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "log_tail": "Baseline size: 10134984\nCompare size: 10134984\n",
+      "err_tail": ""
+    }
+  },
+  "contract": "Original unchanged comparator checks actual application object bytes; WindAOT emits multiple C++ translation units, so combine each actual object set in stable sorted relative-path order with the same ld -r command. This is a WindAOT object determinism adapter, not an ILC single-object binary equivalence claim.",
+  "build_policy": {
+    "parallel_jobs": 3,
+    "sequential_jobs": 1,
+    "PCH": false,
+    "runtime_export_sha256": "9c05fbbf1bbb7887ea70a800cbfa2e3e4ac238ae378f07ae9bd8bb4d74c1301a",
+    "path_mapping": "same virtual generated/build root for both object sets"
+  },
+  "managed_sha256": "5846b1a9b3cd211dfbb13d90a879a451f236388a8653329afb1bc0798cc10145",
+  "object_runs": {
+    "parallel": {
+      "jobs": 3,
+      "manifest_sha256": "514bfcd3f8485ffb79027dcb1266807322d6e14ae71595402f0fb5c12e2abc6f",
+      "generated_files": {
+        "generated_b2.cpp": "bc78b59afa27724564b296dd270b006fae77e17dc69d01fae4bb4a63ed68e395",
+        "generated_b5.cpp": "5d2520c1b48ffe23efc21a7657a9d21935e3e1a1581b499907584c397547b6f5",
+        "generated_data_2.cpp": "1aae164fe65b218fa1373336f016d3dba36bf5b75962eb1b71ab977d339508d3",
+        "generated_m2.cpp": "a01a9a824f9d038da11aa16df3a9c4699ebadd73bce3eb44e88042c185f45015",
+        "generated_platform_isa.cpp": "45e3929334c2929ec908ab4c5351b82b7288ba3c4cef3cfe6c64b511bab41f01",
+        "generated_data_1.cpp": "205fec79a83140aca5226b2670e29c088286fea563d03ef9cb1d108b36e9a274",
+        "generated.cpp": "81ea611e1f7c2dbec776b3a4bc175284f0899275de1990b862f1ae6230801426",
+        "generated_m1.cpp": "640cbd502ef93c96b9d0cc547a5d213dca4738ea21bb4a84a6cc1fffaf318f87",
+        "generated_b4.cpp": "f51ef758a6571273674dd0f52959a8afeff00d861fa7ef7c50f94adc6abded5d",
+        "generated_b3.cpp": "fbd5af9b1e72c1d6fa1630b89827658f22aac972f5181472cbd5543f7290e1dc",
+        "linux-pal-imports.txt": "ee22fe2f9f6a20749db37f61e7cb5b02bd79e4d1c0579a0abd2a18bcf2944e3e",
+        "generated-fp-mode.txt": "0974043862386ed7d22a83fa4dc8733d75a10d779f5742781eaf1efe5763e62e",
+        "reflection-unrecognized.tsv": "59ac65163872e2838cfed2a2440d62fbcacd2964f49f53119a5cc1509d8376ac",
+        "generated_data_3.cpp": "eb0adc62759b07f367f7672cc40b9948532054049562712f1aed37bc57fe1df9",
+        "generated_m3.cpp": "991e5eb86166457c770041cb75a265824b2952ee4381c09c968b175e79ea50f1",
+        "generated.h": "33df5c2e273cafb7ce4448c687f0b3b451dec526c26c5db488b3032b2d60bbdd",
+        "generated_b1.cpp": "d8958f5581a83e26e3bf02d593fd315e61b929543c5732317dec8a64fe05cc6f"
+      },
+      "object_hashes": {
+        "__/__/generated/generated.cpp.o": "79a159715deff10b30638bb4647954109fb7bf16371e3fd6b9d1c32a53e05ff0",
+        "__/__/generated/generated_b1.cpp.o": "7c9b18f7da2d33abc6f925afe21deb4ab67deb7a7a42ff921f7c5ea024090673",
+        "__/__/generated/generated_b2.cpp.o": "79891b743e597f1b41de3b7f7d9056bcd667395b0f3d5abc083e324d1ca0281d",
+        "__/__/generated/generated_b3.cpp.o": "9bf53698466e1aa730636893d6ec1cb467645ce44aafb50615e5baa78ba7cdd9",
+        "__/__/generated/generated_b4.cpp.o": "06d5ee8f593f7fed66f1b560066d57097d297685ef93a8d49d3f9bdceeeb9efb",
+        "__/__/generated/generated_b5.cpp.o": "60d069e6b2e75ebe79a08b9a52c54faf4dc19032007cdb665d4d991a1d805d08",
+        "__/__/generated/generated_data_1.cpp.o": "bbbaf9a30339e06c150875edbe01b019872ace1174899df1436deac1ac438894",
+        "__/__/generated/generated_data_2.cpp.o": "bb68f2ea7d229232f093e6d758d6215b4b372b9daa3601814fd0c6ee8b0e0421",
+        "__/__/generated/generated_data_3.cpp.o": "ade53457eb043d1652ef5f9b4adf97f52aae8cafcf72c29b832f7b3a4db6db51",
+        "__/__/generated/generated_m1.cpp.o": "9055d1113b1b35b24a1a58dac24398e7200be996f98496fda4a538121ad0a97f",
+        "__/__/generated/generated_m2.cpp.o": "acf765840d7988f2775905eb1917db8089025059b3af456ff06a8a7560151996",
+        "__/__/generated/generated_m3.cpp.o": "ca6826685d50a5568a54005fdf263d0ed8a49fe62208e1db4f1cded39d927900",
+        "__/__/generated/generated_platform_isa.cpp.o": "29aac522c7e92b6edb1d5d84fef101af64086aca902b651df372667ee7312119"
+      },
+      "combined_sha256": "772ca17835e8ad0b15f83503b27f7240bd44115bd1795417683914246a817abc",
+      "combined_bytes": 10134984,
+      "native_sha256": "99c6bc242c1b8e2744d8ece1a8da64fc836186e6ad78cbc36a20d2c364eb5419"
+    },
+    "serial": {
+      "jobs": 1,
+      "manifest_sha256": "514bfcd3f8485ffb79027dcb1266807322d6e14ae71595402f0fb5c12e2abc6f",
+      "generated_files": {
+        "generated_b2.cpp": "bc78b59afa27724564b296dd270b006fae77e17dc69d01fae4bb4a63ed68e395",
+        "generated_b5.cpp": "5d2520c1b48ffe23efc21a7657a9d21935e3e1a1581b499907584c397547b6f5",
+        "generated_data_2.cpp": "1aae164fe65b218fa1373336f016d3dba36bf5b75962eb1b71ab977d339508d3",
+        "generated_m2.cpp": "a01a9a824f9d038da11aa16df3a9c4699ebadd73bce3eb44e88042c185f45015",
+        "generated_platform_isa.cpp": "45e3929334c2929ec908ab4c5351b82b7288ba3c4cef3cfe6c64b511bab41f01",
+        "generated_data_1.cpp": "205fec79a83140aca5226b2670e29c088286fea563d03ef9cb1d108b36e9a274",
+        "generated.cpp": "81ea611e1f7c2dbec776b3a4bc175284f0899275de1990b862f1ae6230801426",
+        "generated_m1.cpp": "640cbd502ef93c96b9d0cc547a5d213dca4738ea21bb4a84a6cc1fffaf318f87",
+        "generated_b4.cpp": "f51ef758a6571273674dd0f52959a8afeff00d861fa7ef7c50f94adc6abded5d",
+        "generated_b3.cpp": "fbd5af9b1e72c1d6fa1630b89827658f22aac972f5181472cbd5543f7290e1dc",
+        "linux-pal-imports.txt": "ee22fe2f9f6a20749db37f61e7cb5b02bd79e4d1c0579a0abd2a18bcf2944e3e",
+        "generated-fp-mode.txt": "0974043862386ed7d22a83fa4dc8733d75a10d779f5742781eaf1efe5763e62e",
+        "reflection-unrecognized.tsv": "59ac65163872e2838cfed2a2440d62fbcacd2964f49f53119a5cc1509d8376ac",
+        "generated_data_3.cpp": "eb0adc62759b07f367f7672cc40b9948532054049562712f1aed37bc57fe1df9",
+        "generated_m3.cpp": "991e5eb86166457c770041cb75a265824b2952ee4381c09c968b175e79ea50f1",
+        "generated.h": "33df5c2e273cafb7ce4448c687f0b3b451dec526c26c5db488b3032b2d60bbdd",
+        "generated_b1.cpp": "d8958f5581a83e26e3bf02d593fd315e61b929543c5732317dec8a64fe05cc6f"
+      },
+      "object_hashes": {
+        "__/__/generated/generated.cpp.o": "79a159715deff10b30638bb4647954109fb7bf16371e3fd6b9d1c32a53e05ff0",
+        "__/__/generated/generated_b1.cpp.o": "7c9b18f7da2d33abc6f925afe21deb4ab67deb7a7a42ff921f7c5ea024090673",
+        "__/__/generated/generated_b2.cpp.o": "79891b743e597f1b41de3b7f7d9056bcd667395b0f3d5abc083e324d1ca0281d",
+        "__/__/generated/generated_b3.cpp.o": "9bf53698466e1aa730636893d6ec1cb467645ce44aafb50615e5baa78ba7cdd9",
+        "__/__/generated/generated_b4.cpp.o": "06d5ee8f593f7fed66f1b560066d57097d297685ef93a8d49d3f9bdceeeb9efb",
+        "__/__/generated/generated_b5.cpp.o": "60d069e6b2e75ebe79a08b9a52c54faf4dc19032007cdb665d4d991a1d805d08",
+        "__/__/generated/generated_data_1.cpp.o": "bbbaf9a30339e06c150875edbe01b019872ace1174899df1436deac1ac438894",
+        "__/__/generated/generated_data_2.cpp.o": "bb68f2ea7d229232f093e6d758d6215b4b372b9daa3601814fd0c6ee8b0e0421",
+        "__/__/generated/generated_data_3.cpp.o": "ade53457eb043d1652ef5f9b4adf97f52aae8cafcf72c29b832f7b3a4db6db51",
+        "__/__/generated/generated_m1.cpp.o": "9055d1113b1b35b24a1a58dac24398e7200be996f98496fda4a538121ad0a97f",
+        "__/__/generated/generated_m2.cpp.o": "acf765840d7988f2775905eb1917db8089025059b3af456ff06a8a7560151996",
+        "__/__/generated/generated_m3.cpp.o": "ca6826685d50a5568a54005fdf263d0ed8a49fe62208e1db4f1cded39d927900",
+        "__/__/generated/generated_platform_isa.cpp.o": "29aac522c7e92b6edb1d5d84fef101af64086aca902b651df372667ee7312119"
+      },
+      "combined_sha256": "772ca17835e8ad0b15f83503b27f7240bd44115bd1795417683914246a817abc",
+      "combined_bytes": 10134984,
+      "native_sha256": "99c6bc242c1b8e2744d8ece1a8da64fc836186e6ad78cbc36a20d2c364eb5419"
+    }
+  },
+  "combined_objects_identical": true,
+  "generated_files_identical": true,
+  "individual_objects_identical": true,
+  "coreclr_matches_expected": true,
+  "native_matches_expected": true,
+  "original_sources_unchanged": true,
+  "classification": "adapted-object-determinism-pass"
+}
