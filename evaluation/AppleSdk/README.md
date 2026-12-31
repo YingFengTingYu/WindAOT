@@ -1,0 +1,35 @@
+# Apple 工作负载与原生回调验证
+
+`Desk` 是 `net11.0-macos` AppKit 窗口，`Mobile` 是 `net11.0-ios` UIKit 场景。两者使用系统控件切换配色。应用从 `NSBundle` 读取随包分发的 `Palette.txt`，在完整 GC 后检查同一对象的跟踪内存和句柄，再向按钮发送原生操作。首次回调打印 `Palette selected Tide` 并更新界面。两个项目都只依赖标准 .NET 11 平台工作负载。
+
+`Tracker` 使用普通 `net11.0` 入口和原生 C++ 回调。它检查原生引用是否阻止回收、终结器入队通知、消息发送重定向、待处理异常和反向 P/Invoke 异常传播。后者同时覆盖函数指针和委托。
+
+## 运行
+
+在安装了对应 .NET 工作负载、Xcode、Ninja 和 CMake 的 Mac 上，从仓库根目录运行下列命令。把包路径改成要验证的已锁定实现包。也可用 `--tool` 选择已构建的 WindAOT。
+
+```sh
+dotnet build src/WindAOT -c Release -m:1
+python3 evaluation/AppleSdk/check.py tracker --pack artifacts/apple-bcl --run
+python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-bcl --run
+python3 evaluation/AppleSdk/check.py macos --pack artifacts/apple-source-bcl --xcode --run
+python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --xcode --simulator "$UDID"
+python3 evaluation/AppleSdk/check.py simulator --pack artifacts/apple-bcl --arch x64
+python3 evaluation/AppleSdk/check.py device --pack artifacts/apple-bcl
+```
+
+默认只构建。使用 `--run` 时，AppKit 窗口会在收到按钮回调后关闭。`--simulator` 只接受已启动实例的 UDID，不会启动或关闭模拟器。如果同一标识的应用已经存在，脚本会在安装前停止。脚本最后移除自己安装的测试应用和临时构建目录。设备路径仅检查未签名 IPA 及其资源，真机运行需要有效的签名和描述文件。
+
+## 导出到 Xcode
+
+```sh
+dotnet src/WindAOT/bin/Release/net11.0/windaot.dll \
+  --apple-sdk-project evaluation/AppleSdk/Mobile/Mobile.csproj \
+  --platform ios --abi simulator --target arm64 --apple-tfm net11.0-ios \
+  --runtime-pack artifacts/apple-bcl --xcode-project artifacts/palette
+open artifacts/palette/xcode/WindApplication.xcodeproj
+```
+
+只对可信的项目使用 `--apple-sdk-project`。WindAOT 运行项目的 MSBuild 目标、代码生成器、资源编译器及 ILLink，收集 macios 的托管静态注册器、原生入口、Framework 依赖和 Info.plist。多目标项目用 `--apple-tfm` 指定一个 TFM。工作负载的裁剪后 CoreLib 留在临时目录，最终的框架程序集仍由 WindAOT 包选择逻辑确认。
+
+工作负载有独立的最低系统和架构要求。旧工具链可以从普通 `net11.0` 的 DLL 导出，再指定相应部署版本。原生库或控制台也可沿用 DLL 入口。带扩展、动态嵌入式 Framework 或额外签名步骤的工程尚未纳入本组验证。包含依赖反射的绑定时，应核查导出目录中的 `generated/reflection-unrecognized.tsv` 并按需要声明保留项。
