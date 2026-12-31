@@ -164,3 +164,30 @@ NativeAOT, and on CoreCLR with its `lazy` argument.
 The original project passed the static field test, then all five
 instance checks. It next exposed an unrelated delegate target at
 `TestGetMethodOptimization` line 971 (5/6, exit 1 in all three runs).
+
+### Static aliases
+
+The [static dependency probe](../../ReadOnlyDependencies/Program.cs)
+uses the same flags. Its trim-unsafe lookup and allocation are separate
+calls, like the original driver. Placing the allocation at the lookup
+site let WindAOT resolve the concrete receiver and created a new
+allocation root (`ApplyConstruct` in the closure trace). The independent
+SDK still discarded that allocation. This difference remains for the
+direct pattern.
+
+With a writable field accessed through UnsafeAccessor, the final probe
+initially failed at export. Microsoft [validates the accessor](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/UnsafeAccessors.cs#L119-L147)
+and [takes the static field address](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/TypeSystem/IL/UnsafeAccessors.cs#L778-L786).
+Re-exporting the same managed DLL
+(`660f69e7610fbbe7fde42bd1bcf43021e19ee87585c495e8d97c0442a2a89bb3`)
+with `8cae8f71` preserved the runtime guards on all five dependent
+constructors, including the transitive consumer. The stable expression
+was emitted as 21. CoreCLR returned 6 at the trim check. SDK NativeAOT
+and WindAOT returned 100 with the original assertions, including GC0
+and GC1 for WindAOT.
+
+[StaticFieldAccessors](../../StaticFieldAccessors/Program.cs) returned
+100 on all three engines. The existing Accessors program returned 0
+with 36 identical lines. Five invalid signatures were rejected at
+export. SDK NativeAOT reports those errors at runtime (three missing
+fields and two invalid signatures). Exception timing remains different.
