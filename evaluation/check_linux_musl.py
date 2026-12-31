@@ -20,6 +20,21 @@ MUSL = {"x64": "x86_64", "x86": "i386", "arm64": "aarch64", "arm32": "armhf", "r
 DEFAULTS = ("RuntimePlatform", "BclAbi", "Portability", "LinuxFileTime64", "LoadMessages", "ThreadLocalValues", "UnixLibrary", "UnixSockets")
 
 
+def glibc_imports(elf):
+    """Find actual libc version dependencies; libgcc frame aliases are not glibc."""
+    needs = elf.partition("Version needs section")[2]
+    provider = None
+    imports = []
+    for line in needs.splitlines():
+        match = re.search(r"File:\s+(\S+)", line)
+        if match:
+            provider = match[1]
+        match = re.search(r"Name:\s+(GLIBC_\S+)", line)
+        if match and (provider, match[1]) != ("libgcc_s.so.1", "GLIBC_2.0"):
+            imports.append((provider, match[1]))
+    return imports
+
+
 def dependency_closure(options, directory, image, interpreter, needed):
     """Resolve each ELF SONAME in the chosen target root, not the host root.
 
@@ -32,7 +47,7 @@ def dependency_closure(options, directory, image, interpreter, needed):
     result = {}
     for path in [loader]:
         info = subprocess.check_output([options.readelf, "-W", "-d", "-V", path], text=True)
-        require(not re.search(r"Name:\s+GLIBC_", info), "Target loader imports glibc")
+        require(not glibc_imports(info), "Target loader imports glibc")
     while pending:
         name = pending.pop()
         if name in result:
@@ -45,7 +60,7 @@ def dependency_closure(options, directory, image, interpreter, needed):
             path = next((p.resolve(strict=True) for p in paths if p.is_file()), None)
             require(path is not None and path.is_relative_to(options.sysroot), f"Missing target root dependency {name}")
         output = subprocess.check_output([options.readelf, "-W", "-d", "-V", path], text=True)
-        require(not re.search(r"Name:\s+GLIBC_", output), f"glibc imports in {path}")
+        require(not glibc_imports(output), f"glibc imports in {path}")
         children = re.findall(r"\(NEEDED\).*?\[(.*?)\]", output)
         pending.extend(children)
         result[name] = {"path": str(path.relative_to(options.sysroot)), "sha256": digest(path), "needed": children}
@@ -80,6 +95,12 @@ def probe(options, case, runtime):
         and profile["baseline"] == "musl" and profile["minOS"] is None and profile["pointerBits"] == bits
         and profile["byteOrder"] == order, f"Unexpected musl profile {profile}")
     require(manifest["assemblies"][0]["Sha256"].lower() == files[app.name] and not manifest["interpreter"], "Changed IL or interpreter enabled")
+    if options.wrong_pack and case == options.cases[0]:
+        rejected = subprocess.run([*tool, app, "--platform", "linux", "--linux-libc", "musl", "--target", options.target,
+            "--runtime-pack", options.wrong_pack, *globalization, "--check"], cwd=directory, capture_output=True, timeout=120)
+        diagnostic = rejected.stdout + rejected.stderr
+        (directory / "wrong-pack.log").write_bytes(diagnostic)
+        require(rejected.returncode != 0 and rid.encode() in diagnostic, "An incompatible target BCL pack was accepted")
     build = directory / "native"
     flags = ["-DCMAKE_BUILD_TYPE=Release", "-DDN2CPP_PORTABLE_WIDE=ON", f"-DCMAKE_TOOLCHAIN_FILE={options.toolchain_file}",
              "-DWINDAOT_SYMBOLS=strip"]
@@ -100,7 +121,7 @@ def probe(options, case, runtime):
     loader = re.search(r"Requesting program interpreter: ([^]]+)\]", elf)
     needed = re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf)
     require(loader and loader[1] == f"/lib/ld-musl-{MUSL[options.target]}.so.1" and "libc.so.6" not in needed
-        and not re.search(r"Name:\s+GLIBC_", elf) and not any(re.search(r"lib(?:coreclr|hostfxr|hostpolicy|clrjit|System\.)", n) for n in needed),
+        and not glibc_imports(elf) and not any(re.search(r"lib(?:coreclr|hostfxr|hostpolicy|clrjit|System\.)", n) for n in needed),
         f"Wrong libc/dependencies in {image}: {needed}")
     require([line.split()[-2] for line in elf.splitlines() if line.lstrip().startswith("GNU_STACK ")] == ["RW"], "Executable stack")
     require(".debug_info" not in elf and ".gnu_debuglink" not in elf, "Expected stripped Release")
@@ -125,9 +146,12 @@ def probe(options, case, runtime):
         native = [options.sysroot / loader[1].lstrip("/"), "--library-path", f"{options.sysroot}/lib:{options.sysroot}/usr/lib"]
         native_trace = check_run(directory, "native-loader", [*native, "--list", image])
         for name, entry in closure.items():
-            if name in needed and not name.startswith("libc"):
-                require(str(options.sysroot).encode() in native_trace and name.encode() in native_trace,
-                        f"Native loader did not resolve {name} in target root")
+            if name in ("libc.so", f"libc.musl-{MUSL[options.target]}.so.1", Path(loader[1]).name):
+                continue
+            resolved = re.search(rb"(?m)^\s*" + re.escape(name.encode()) + rb"\s*=>\s*(\S+)", native_trace)
+            require(resolved and Path(os.fsdecode(resolved[1])).resolve().is_relative_to(options.sysroot)
+                and digest(Path(os.fsdecode(resolved[1])).resolve()) == entry["sha256"],
+                f"Native loader did not resolve {name} in target root")
         check_run(directory, "WindAOT-native", [*native, image], expected)
         info["nativeCpuRun"] = True
     require(input_files(directory / "input") == files, "Managed inputs changed")
@@ -140,6 +164,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tool", type=Path, required=True)
     parser.add_argument("--runtime-pack", type=Path, required=True)
+    parser.add_argument("--wrong-pack", type=Path, help="A mismatched locked pack which must be rejected")
     parser.add_argument("--target", choices=MUSL, required=True)
     parser.add_argument("--sysroot", type=Path, required=True)
     parser.add_argument("--emulator", type=Path, required=True)
@@ -156,7 +181,7 @@ def main():
     parser.add_argument("--repeat", type=int, default=2, choices=range(1, 65))
     parser.add_argument("--timeout", type=int, default=1800)
     options = parser.parse_args()
-    for key in ("tool", "runtime_pack", "sysroot", "emulator", "readelf", "toolchain_file", "runtime_export", "inputs", "out"):
+    for key in ("tool", "runtime_pack", "wrong_pack", "sysroot", "emulator", "readelf", "toolchain_file", "runtime_export", "inputs", "out"):
         path = getattr(options, key)
         if path is not None:
             setattr(options, key, path.resolve(strict=key != "out"))
