@@ -1398,6 +1398,7 @@ internal sealed partial class MethodCompiler : IEvalStack
         }
         if (_nativeTask)
             sb.AppendLine("    Dn2CppNativeTaskScope __nativeTask;");
+        AppendArrayComponentChecks(sb);
         if (entryGuard is not null)
             sb.AppendLine($"    {entryGuard}();");
         if (_c.EmitCooperativeGcPolls)

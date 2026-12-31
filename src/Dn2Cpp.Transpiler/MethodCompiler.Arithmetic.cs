@@ -348,6 +348,27 @@ internal sealed partial class MethodCompiler
             : value;
     }
 
+    // NativeAOT validates array component size while importing the body.
+    // A generic struct can exceed the 16-bit limit on one target and fit
+    // on another. Use the target C++ layout and check before the body's EH.
+    private List<string>? _arrayComponentTypes;
+
+    private string ArrayComponentStorage(TypeDesc element)
+    {
+        string storage = SizeofStorageType(element);
+        if (element.Class is { IsValueType: true, IsEnum: false }
+            && !(_arrayComponentTypes ??= new()).Contains(storage))
+            _arrayComponentTypes.Add(storage);
+        return storage;
+    }
+
+    private void AppendArrayComponentChecks(StringBuilder sb)
+    {
+        if (_arrayComponentTypes is not null)
+            foreach (string storage in _arrayComponentTypes)
+                sb.AppendLine($"    if (sizeof({storage}) > {ushort.MaxValue}) dn2cpp_throw_type_load();");
+    }
+
     private void EmitNewarr(TypeDesc element)
     {
         var len = PopArrayOperand();
@@ -412,7 +433,7 @@ internal sealed partial class MethodCompiler
                 {
                     // Element storage is the packed natural width (byte/sbyte -> 1), not
                     // the int32 stack-promoted type, so byte[] is a packed buffer.
-                    string st = SizeofStorageType(element);
+                    string st = token == 0 ? SizeofStorageType(element) : ArrayComponentStorage(element);
                     // Reference-free element storage (primitives, enums, ref-free structs)
                     // holds no managed pointers, so allocate it unscanned; a struct that
                     // embeds a string/object still needs the scanned allocator.

@@ -422,7 +422,7 @@ internal sealed partial class MethodCompiler
         // The slot width is the packed storage width (StorageOf), so a sub-word
         // element (short/char/bool) array packs like the single-dim path and like
         // the.NET RVA blob — not the int32-promoted Of width.
-        string st = CppTypes.StorageOf(arrayType.Element!);
+        string st = ArrayComponentStorage(arrayType.Element!);
         string lengthsInit = string.Join(", ", lengths);
         string temp = NewTemp("Dn2CppMDArray*");
         // The MD array's runtime identity: an interned per-(element, rank)

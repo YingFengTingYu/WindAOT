@@ -74,3 +74,20 @@ layout. The original `Generics.Run` passed `TestImportFailure`, the
 recursion cases and `Test105880Regression`, then failed at
 `Test130028Regression`. The complete Interfaces group still passed.
 The same Threading worker assertion terminated the process.
+
+## Array component sizes
+
+[CompilerTypeSystemContext.Validation](https://github.com/dotnet/runtime/blob/ee358105ac01d75539f3b08a5afd8230664af4ff/src/coreclr/tools/Common/Compiler/CompilerTypeSystemContext.Validation.cs)
+rejects array components larger than 65,535 bytes. For imported array
+allocations WindAOT now checks the target C++ struct layout at method
+entry, ahead of user code and exception handlers. This covers vector
+and rectangular allocations with a known storage type. Dynamic array
+creation through the runtime type loader is outside this check.
+
+[ArrayElementSize](../../ArrayElementSize/Program.cs) returned 100 under
+CoreCLR, SDK NativeAOT and WindAOT on x64. It covers the size boundary,
+zero length, rectangular arrays and reflected generic invocation.
+The original `Generics.Run` passed `Test130028Regression` and then
+reported an unavailable closed generic in `TestInterfaceGenericCornerCase`
+when a helper received the type argument for `MakeGenericType`.
+Interfaces still passed and the Threading worker assertion still fired.
