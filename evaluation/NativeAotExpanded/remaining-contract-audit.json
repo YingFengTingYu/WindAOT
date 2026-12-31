@@ -1,0 +1,338 @@
+{
+  "upstream_commit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+  "archive_sha256": "ff91e86727a1ce1cf744b25797ef7ae2046dc4c652ff8211647022d1e254fa86",
+  "target": "linux-x64",
+  "original_file_hashes": {
+    "AggregateExecutableLibrary/AggregateLibrary.csproj": "c4320fa415280c588f2bc690b4361a8a7e3f6662f48ac29210e8e9daeb2e9156",
+    "AggregateExecutableLibrary/HelloExe/HelloExe.csproj": "85eca2127a9f3125ea4531cde15fe580244e60caa0fee3baf55348a6f940360f",
+    "AggregateExecutableLibrary/ValidatorExe/ValidatorExe.csproj": "b8797b2f98f20295d27c233c6763cafd9be4c91217f0a7caf85c66749e3eb983",
+    "GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints.cs": "f9c86d33ee37706ae28cb432152f1d16ac4a94a14a8b89aacf6b287f1439f1ac",
+    "GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints.csproj": "1af2d06d6d1658ab15713fd3c56b20dc6fce3084e5a3685bbf38fd7e6954a923",
+    "GenerateUnmanagedEntryPoints/ReferencedAssembly1/ReferencedAssembly1.csproj": "1de5cae504e0ae3ab4687f9f421a0a997c9fbffe51ebf0ba1c7728f5f66348ea",
+    "GenerateUnmanagedEntryPoints/ReferencedAssembly2/ReferencedAssembly2.csproj": "57770a055ec7b56e12f70ed9073f7a6107f8fec34bea6dfb4c8d4d590672ac50",
+    "MobileSmokeTest/MobileSmokeTest.csproj": "a0793c3f60132eeef8bb727a20273682418302219e032c58b5d8650902b584be",
+    "SmokeTests/ControlFlowGuard/ControlFlowGuard.csproj": "388416a001e8d845e8a0a160c5ddad8d37e4532c7d17d86c09e6b456a7d23903",
+    "SmokeTests/DwarfDump/DwarfDump.csproj": "63369bd11dd0043a1631676e9dce23be0bb19fbf2c80d03868853a4c21fba5d9",
+    "SmokeTests/DwarfDump/Program.cs": "d8e22c8ec4a7b303557b46188ab0722767f35a699e8fa1fafc57ea0ed68e5707",
+    "SmokeTests/MultiModule/Library.csproj": "ca60696e5cb4ae6343afa1093254b2f0c81e6d3ae8e136ec9b45e66ed0172654",
+    "SmokeTests/MultiModule/MultiModule.csproj": "4c5d8d7d136c45d7f6fd55ee93fa6fda0114095e9a93fbbb9e61aaf0bfe11658",
+    "SmokeTests/SharedLibrary/CMakeLists.txt": "c2374034df05bdba72ab833adc1e55f46772f244aa5998139e34201a4717f82e",
+    "SmokeTests/SharedLibrary/SharedLibrary.cpp": "61ec4de40aacbda027b15c1d689771f3b98e2eab6d6f04c4119778e3c07f7be8",
+    "SmokeTests/SharedLibrary/SharedLibrary.cs": "5391479633b676235bdebd92e2a58cbbd54cd0ea5d77909345d4d1e3411da323",
+    "SmokeTests/SharedLibrary/SharedLibrary.csproj": "1f61c8e639e2ba24c892ee629e4c934928b71a6a2be44d70e5b48e550804f39b",
+    "SmokeTests/TrimmingBehaviors/Library.csproj": "7d1f3aeed165fa2f6148e353d71874f61544bd68a3b3171c98de75f372ebd7e9",
+    "SmokeTests/TrimmingBehaviors/ShimLibrary.csproj": "7515fde04ef15662f7eaafbd848313d903f7991270a76ff35ab0b5fa62fa3809",
+    "SmokeTests/TrimmingBehaviors/TrimmingBehaviors.csproj": "31497391cca5e074747f441b5191d053e743abb2e50fdfebff51a810bcc13f9a"
+  },
+  "cases": [
+    {
+      "project": "SmokeTests/ControlFlowGuard/ControlFlowGuard.csproj",
+      "classification": "upstream-target-excluded",
+      "reason": "Original CFG test requires Windows and a non-x86 target.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 2.4,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "true",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "",
+        "NativeLib": "",
+        "UseNativeLibPrefix": "",
+        "BuildAsStandalone": "",
+        "StackTraceSupport": "",
+        "StripSymbols": "",
+        "ControlFlowGuard": "Guard",
+        "ReferenceXUnitWrapperGenerator": "false",
+        "IlcExportUnmanagedEntrypoints": "",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [
+          "ControlFlowGuard.cs"
+        ],
+        "ProjectReference": [],
+        "TrimmerRootDescriptor": [],
+        "EmbeddedResource": [],
+        "IlcArg": [],
+        "UnmanagedEntryPointsAssembly": [],
+        "CMakeProjectReference": []
+      }
+    },
+    {
+      "project": "SmokeTests/MultiModule/MultiModule.csproj",
+      "classification": "framework-native-object-prerequisite",
+      "reason": "Original test requires BuildNativeAotFrameworkObjects=true, IlcMultiModule and separately compiled framework/reference objects.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 1.7,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "true",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "true",
+        "NativeLib": "",
+        "UseNativeLibPrefix": "",
+        "BuildAsStandalone": "",
+        "StackTraceSupport": "",
+        "StripSymbols": "",
+        "ControlFlowGuard": "",
+        "ReferenceXUnitWrapperGenerator": "false",
+        "IlcExportUnmanagedEntrypoints": "",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [
+          "MultiModule.cs"
+        ],
+        "ProjectReference": [
+          "Library.csproj"
+        ],
+        "TrimmerRootDescriptor": [],
+        "EmbeddedResource": [],
+        "IlcArg": [],
+        "UnmanagedEntryPointsAssembly": [],
+        "CMakeProjectReference": []
+      }
+    },
+    {
+      "project": "SmokeTests/DwarfDump/DwarfDump.csproj",
+      "classification": "ilc-debug-info-contract-unmapped",
+      "reason": "Original test requires SuperFileCheck llvm-dwarfdump and a DWARF unit named il.cpp, then expects 15 to 150 warnings/errors specifically in that ILC unit. WindAOT emits multiple generated C++ units, so renaming units or changing counts would not test the original contract.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 2.11,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "",
+        "NativeLib": "",
+        "UseNativeLibPrefix": "",
+        "BuildAsStandalone": "",
+        "StackTraceSupport": "",
+        "StripSymbols": "false",
+        "ControlFlowGuard": "",
+        "ReferenceXUnitWrapperGenerator": "false",
+        "IlcExportUnmanagedEntrypoints": "",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [
+          "Program.cs"
+        ],
+        "ProjectReference": [],
+        "TrimmerRootDescriptor": [],
+        "EmbeddedResource": [],
+        "IlcArg": [],
+        "UnmanagedEntryPointsAssembly": [],
+        "CMakeProjectReference": []
+      }
+    },
+    {
+      "project": "SmokeTests/SharedLibrary/SharedLibrary.csproj",
+      "classification": "desktop-shared-native-library-contract-unmapped",
+      "reason": "Original NativeLib=Shared library has no managed Main; native C++ driver requires exported functions and exact shared-library layout, StackTraceSupport=false. WindAOT CLI exposes Android library mode but no equivalent Linux desktop native-library host mode.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 4.27,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "",
+        "NativeLib": "Shared",
+        "UseNativeLibPrefix": "false",
+        "BuildAsStandalone": "false",
+        "StackTraceSupport": "false",
+        "StripSymbols": "",
+        "ControlFlowGuard": "",
+        "ReferenceXUnitWrapperGenerator": "",
+        "IlcExportUnmanagedEntrypoints": "",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [
+          "SharedLibrary.cs"
+        ],
+        "ProjectReference": [],
+        "TrimmerRootDescriptor": [],
+        "EmbeddedResource": [],
+        "IlcArg": [],
+        "UnmanagedEntryPointsAssembly": [],
+        "CMakeProjectReference": [
+          "CMakeLists.txt"
+        ]
+      }
+    },
+    {
+      "project": "SmokeTests/TrimmingBehaviors/TrimmingBehaviors.csproj",
+      "classification": "external-trimmer-descriptor-substitution-contract-unmapped",
+      "reason": "Original TestLibrary and shim project references, embedded resource descriptors, external TrimmerRootDescriptor and two --substitution XML files must all be honored; default WindAOT desktop export has no equivalent explicit external substitution interface.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 2.32,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "",
+        "NativeLib": "",
+        "UseNativeLibPrefix": "",
+        "BuildAsStandalone": "",
+        "StackTraceSupport": "",
+        "StripSymbols": "",
+        "ControlFlowGuard": "",
+        "ReferenceXUnitWrapperGenerator": "false",
+        "IlcExportUnmanagedEntrypoints": "true",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [
+          "Dataflow.cs",
+          "DeadCodeElimination.cs",
+          "DependencyInjectionPattern.cs",
+          "ILLinkDescriptor.cs",
+          "ILLinkLinkAttributes.cs",
+          "FeatureSwitches.cs",
+          "UnmanagedCallersOnlyAssociatedSourceType.cs",
+          "Main.cs"
+        ],
+        "ProjectReference": [
+          "ShimLibrary.csproj"
+        ],
+        "TrimmerRootDescriptor": [
+          "NonEmbedded.ILLink.Descriptor.xml"
+        ],
+        "EmbeddedResource": [
+          "ILLink.LinkAttributes.xml",
+          "ILLink.Substitutions.xml",
+          "ILLink.Descriptors.xml",
+          "Dataflow.cs",
+          "DeadCodeElimination.cs",
+          "FeatureSwitches.cs",
+          "Main.cs"
+        ],
+        "IlcArg": [
+          "--substitution:<upstream-source>/SmokeTests/TrimmingBehaviors/NonEmbedded.ILLink.Substitutions1.xml",
+          "--substitution:<upstream-source>/SmokeTests/TrimmingBehaviors/NonEmbedded.ILLink.Substitutions2.xml"
+        ],
+        "UnmanagedEntryPointsAssembly": [],
+        "CMakeProjectReference": []
+      }
+    },
+    {
+      "project": "GenerateUnmanagedEntryPoints/GenerateUnmanagedEntryPoints.csproj",
+      "classification": "generated-xunit-runner-and-export-list-contract-unmapped",
+      "reason": "Original Xunit Fact methods need generated upstream runner and exactly UnmanagedEntryPointsAssembly=ReferencedAssembly1. WindAOT internal compiler/ILDiet support an export assembly list but desktop CLI does not expose it.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 3.3,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "",
+        "NativeLib": "",
+        "UseNativeLibPrefix": "",
+        "BuildAsStandalone": "",
+        "StackTraceSupport": "",
+        "StripSymbols": "",
+        "ControlFlowGuard": "",
+        "ReferenceXUnitWrapperGenerator": "",
+        "IlcExportUnmanagedEntrypoints": "true",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [
+          "GenerateUnmanagedEntryPoints.cs"
+        ],
+        "ProjectReference": [
+          "<upstream-source>/GenerateUnmanagedEntryPoints/ReferencedAssembly1/ReferencedAssembly1.csproj",
+          "<upstream-source>/GenerateUnmanagedEntryPoints/ReferencedAssembly2/ReferencedAssembly2.csproj"
+        ],
+        "TrimmerRootDescriptor": [],
+        "EmbeddedResource": [],
+        "IlcArg": [],
+        "UnmanagedEntryPointsAssembly": [
+          "ReferencedAssembly1"
+        ],
+        "CMakeProjectReference": []
+      }
+    },
+    {
+      "project": "AggregateExecutableLibrary/AggregateLibrary.csproj",
+      "classification": "aggregate-executable-library-contract-unmapped",
+      "reason": "Original IncludeInAggregateExecutable references create a shared native aggregate and executable shims; ordinary separate applications do not test this.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 0,
+      "evaluation_seconds": 3.34,
+      "properties": {
+        "TargetFramework": "net11.0",
+        "TargetArchitecture": "x64",
+        "TargetOS": "linux",
+        "TargetsWindows": "false",
+        "CLRTestTargetUnsupported": "",
+        "BuildNativeAotFrameworkObjects": "",
+        "IlcMultiModule": "",
+        "NativeLib": "",
+        "UseNativeLibPrefix": "",
+        "BuildAsStandalone": "false",
+        "StackTraceSupport": "",
+        "StripSymbols": "",
+        "ControlFlowGuard": "",
+        "ReferenceXUnitWrapperGenerator": "",
+        "IlcExportUnmanagedEntrypoints": "",
+        "HasMergedInTests": "",
+        "IlcOrderFile": ""
+      },
+      "items": {
+        "Compile": [],
+        "ProjectReference": [
+          "HelloExe/HelloExe.csproj",
+          "ValidatorExe/ValidatorExe.csproj"
+        ],
+        "TrimmerRootDescriptor": [],
+        "EmbeddedResource": [],
+        "IlcArg": [],
+        "UnmanagedEntryPointsAssembly": [],
+        "CMakeProjectReference": []
+      }
+    },
+    {
+      "project": "MobileSmokeTest/MobileSmokeTest.csproj",
+      "classification": "upstream-target-excluded",
+      "reason": "Original project requires Apple mobile target and merged runner; Linux excluded.",
+      "native_executed": false,
+      "original_project_evaluation_exit": 1,
+      "evaluation_seconds": 1.78,
+      "diagnostic": ""
+    }
+  ],
+  "note": "This audit evaluates project contracts only; no execution, failure or pass is claimed.",
+  "original_files_unchanged": true
+}
