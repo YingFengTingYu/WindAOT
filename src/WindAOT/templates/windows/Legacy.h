@@ -18,7 +18,7 @@
 #pragma detect_mismatch("WindAOTArmToolchain", "v143-VC11-MD")
 #endif
 #if defined(_M_IX86) || defined(_M_X64)
-// Expose clang's per-function BMI intrinsics without raising the minimum
+// Expose clang's per-function ISA intrinsics without raising the minimum
 // instruction set of the translation unit.
 #pragma push_macro("__BMI__")
 #ifndef __BMI__
@@ -27,6 +27,7 @@
 #include <immintrin.h>
 #include <bmiintrin.h>
 #include <lzcntintrin.h>
+#include <popcntintrin.h>
 #pragma pop_macro("__BMI__")
 #endif
 #if defined(_M_IX86)

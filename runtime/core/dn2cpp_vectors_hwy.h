@@ -345,7 +345,7 @@ static inline Dn2CppVec<N> vec_round_away(const Dn2CppVec<N>& a) {
     return map1<T, N>(a, [](tag_t<T, N> d, vec_t<T, N> x) {
         // The predecessor of 0.5 moves exact ties across the integer
         // boundary without also moving the representable value below a tie.
-        constexpr T bias = T(0.5) - std::numeric_limits<T>::epsilon() * T(0.25);
+        const T bias = T(0.5) - std::numeric_limits<T>::epsilon() * T(0.25);
         return hn::Trunc(hn::Add(x, hn::CopySign(hn::Set(d, bias), x)));
     });
 }
@@ -549,7 +549,7 @@ static inline void convert_lanes(DFrom dfrom, DTo dto, V x, TTo* dst, std::true_
     // Map even unordered inputs to the exactly representable lower bound
     // before conversion. A raw out-of-range cast can be undefined.
     using TFrom = hn::TFromD<DFrom>;
-    constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
+    const TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
     const auto valid = hn::Lt(hn::Abs(x), hn::Set(dfrom, -min));
     x = hn::IfThenElse(valid, x, hn::Set(dfrom, min));
     hn::StoreU(hn::ConvertInRangeTo(dto, x), dto, dst);
@@ -668,8 +668,8 @@ static inline Dn2CppVec<N> vec_add_saturate(const Dn2CppVec<N>& a, const Dn2CppV
     } else {
         Dn2CppVec<N> r;
         const int lanes = N / (int)sizeof(T);
-        constexpr T mx = std::numeric_limits<T>::max();
-        constexpr T mn = std::numeric_limits<T>::min();
+        const T mx = std::numeric_limits<T>::max();
+        const T mn = std::numeric_limits<T>::min();
         const T* ra = reinterpret_cast<const T*>(a.b);
         const T* rb = reinterpret_cast<const T*>(b.b);
         T* rr = reinterpret_cast<T*>(r.b);
@@ -697,8 +697,8 @@ static inline Dn2CppVec<N> vec_subtract_saturate(const Dn2CppVec<N>& a, const Dn
     } else {
         Dn2CppVec<N> r;
         const int lanes = N / (int)sizeof(T);
-        constexpr T mx = std::numeric_limits<T>::max();
-        constexpr T mn = std::numeric_limits<T>::min();
+        const T mx = std::numeric_limits<T>::max();
+        const T mn = std::numeric_limits<T>::min();
         const T* ra = reinterpret_cast<const T*>(a.b);
         const T* rb = reinterpret_cast<const T*>(b.b);
         T* rr = reinterpret_cast<T*>(r.b);

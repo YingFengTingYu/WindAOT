@@ -593,6 +593,19 @@ static inline Dn2CppVec<N> dn2cpp_vec_sqrt(const Dn2CppVec<N>& v) {
     return r;
 }
 
+// An ordinary C++11 if still instantiates both branches. Keep the IEEE
+// helpers out of integer instantiations on CRTs without integer isnan
+// and signbit overloads. Native vector min/max keep their right-hand tie.
+template <bool Min, class T>
+static inline T dn2cpp_vec_minmax_lane(T a, T b, std::true_type) {
+    return Min ? dn2cpp_math_min(a, b) : dn2cpp_math_max(a, b);
+}
+
+template <bool Min, class T>
+static inline T dn2cpp_vec_minmax_lane(T a, T b, std::false_type) {
+    return (Min ? a < b : a > b) ? a : b;
+}
+
 template <class T, int N, bool Native = false>
 static inline Dn2CppVec<N> dn2cpp_vec_min(const Dn2CppVec<N>& a, const Dn2CppVec<N>& b) {
 #if defined(DN2CPP_USE_HIGHWAY)
@@ -602,10 +615,8 @@ static inline Dn2CppVec<N> dn2cpp_vec_min(const Dn2CppVec<N>& a, const Dn2CppVec
     const int lanes = N / (int)sizeof(T);
     for (int i = 0; i < lanes; ++i) {
         T av = dn2cpp_vec_get<T>(a, i), bv = dn2cpp_vec_get<T>(b, i);
-        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value && !Native)
-            dn2cpp_vec_set<T>(r, i, dn2cpp_math_min(av, bv));
-        else
-            dn2cpp_vec_set<T>(r, i, av < bv ? av : bv);
+        using Ieee = std::integral_constant<bool, std::is_floating_point<T>::value && !Native>;
+        dn2cpp_vec_set<T>(r, i, dn2cpp_vec_minmax_lane<true>(av, bv, Ieee{}));
     }
     return r;
 }
@@ -619,10 +630,8 @@ static inline Dn2CppVec<N> dn2cpp_vec_max(const Dn2CppVec<N>& a, const Dn2CppVec
     const int lanes = N / (int)sizeof(T);
     for (int i = 0; i < lanes; ++i) {
         T av = dn2cpp_vec_get<T>(a, i), bv = dn2cpp_vec_get<T>(b, i);
-        DN2CPP_IF_CONSTEXPR (std::is_floating_point<T>::value && !Native)
-            dn2cpp_vec_set<T>(r, i, dn2cpp_math_max(av, bv));
-        else
-            dn2cpp_vec_set<T>(r, i, av > bv ? av : bv);
+        using Ieee = std::integral_constant<bool, std::is_floating_point<T>::value && !Native>;
+        dn2cpp_vec_set<T>(r, i, dn2cpp_vec_minmax_lane<false>(av, bv, Ieee{}));
     }
     return r;
 }
@@ -755,8 +764,8 @@ static inline Dn2CppVec<N> dn2cpp_vec_fma(const Dn2CppVec<N>& a, const Dn2CppVec
 // computed on the non-saturating path.
 template <class T>
 static inline T dn2cpp_sat_add_int(T a, T b) {
-    constexpr T mx = std::numeric_limits<T>::max();
-    constexpr T mn = std::numeric_limits<T>::min();
+    const T mx = std::numeric_limits<T>::max();
+    const T mn = std::numeric_limits<T>::min();
     DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) {
         if (b >= 0) { if (a > (T)(mx - b)) return mx; }
         else        { if (a < (T)(mn - b)) return mn; }
@@ -770,8 +779,8 @@ static inline T dn2cpp_sat_add_int(T a, T b) {
 
 template <class T>
 static inline T dn2cpp_sat_sub_int(T a, T b) {
-    constexpr T mx = std::numeric_limits<T>::max();
-    constexpr T mn = std::numeric_limits<T>::min();
+    const T mx = std::numeric_limits<T>::max();
+    const T mn = std::numeric_limits<T>::min();
     DN2CPP_IF_CONSTEXPR (std::is_signed<T>::value) {
         if (b >= 0) { if (a < (T)(mn + b)) return mn; }
         else        { if (a > (T)(mx + b)) return mx; }
@@ -1809,7 +1818,7 @@ static inline TTo dn2cpp_vec_convert_lane(TFrom x, std::true_type, std::false_ty
 
 template <class TTo, class TFrom>
 static inline TTo dn2cpp_vec_convert_lane(TFrom x, std::true_type, std::true_type) {
-    constexpr TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
+    const TFrom min = static_cast<TFrom>(std::numeric_limits<TTo>::min());
     return x >= min && x < -min ? static_cast<TTo>(x) : std::numeric_limits<TTo>::min();
 }
 
