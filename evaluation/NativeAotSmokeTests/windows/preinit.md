@@ -152,3 +152,17 @@ in `ceq` and restricts its two-operand conditional branches to numeric operands.
 checks both cases, value and object identity, late reads of mutable fields and a two-type cycle.
 All four configurations and both masked runs returned 100. The original project still failed at
 `TestDelegate` line 659 (0xC0000409) in both CPU modes. Its later dependency cases had not run yet.
+
+## Direct managed delegates
+
+A direct `ldftn` and delegate construction can bind a static method or a nonvirtual method on
+a supported numeric instance. This reuses WindAOT's static adapters, method identity table, normal
+allocation and GC barriers. An object serving both as a delegate target and a static field keeps
+one identity regardless of field declaration order. Taking a method address never executes its body.
+
+The probe compares `Target`, `Method`, equality and calls against delegates created at runtime.
+It checks two distinct bindings to one object, a lambda and virtual dispatch on the lazy path.
+All four configurations and both masked runs returned 100. The upstream program completed both
+delegate tests, including reflection on a private method, and all three intervening readonly
+dependency tests. The first failure was `TestDelegateToOtherClass` at line 794 (0xC0000409) with
+both CPU configurations.

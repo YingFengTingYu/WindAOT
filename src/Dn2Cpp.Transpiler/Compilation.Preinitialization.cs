@@ -27,6 +27,13 @@ internal sealed class InitialInstance(ClassInfo type) : InitialObject
     internal readonly Dictionary<FieldInfo, ConstValue> Fields = new();
 }
 
+internal sealed class InitialDelegate(ClassInfo type, MethodInfo method, InitialInstance? target) : InitialObject
+{
+    internal readonly ClassInfo Type = type;
+    internal readonly MethodInfo Method = method;
+    internal readonly InitialInstance? Target = target;
+}
+
 internal sealed class InitialArray(TypeDesc element, MethodInfo method, int token, int length) : InitialObject
 {
     internal readonly TypeDesc Element = element;
@@ -86,6 +93,15 @@ internal sealed partial class Compilation
         NoteForceEmit(owner);
         foreach (var field in owner.PreinitializedFields.Values)
         {
+            if (field.Scalar.Object is InitialDelegate binding)
+            {
+                Reach(binding.Method);
+                NoteReferencedType(binding.Type);
+                ReachAllocatedType(binding.Type);
+                if (binding.Target is { } target)
+                    ReachAllocatedType(target.Type);
+                continue;
+            }
             if (field.Scalar.Object is InitialInstance instance)
             {
                 // A folded newobj still needs virtual dispatch and interface
@@ -100,8 +116,8 @@ internal sealed partial class Compilation
             if (array.Element.Kind == TypeKind.Pointer)
             {
                 var element = CppEmitter.DecodeReflectionType(this, array.Method, array.Token);
-                var binding = new CppEmitter.BindingSignature(6, children: new[] { element.Binding });
-                array.TypeInfo = NoteReflectionTypeToken(array.Method, array.Token, binding, "_array") + "()";
+                var signature = new CppEmitter.BindingSignature(6, children: new[] { element.Binding });
+                array.TypeInfo = NoteReflectionTypeToken(array.Method, array.Token, signature, "_array") + "()";
             }
             else
             {
@@ -137,8 +153,13 @@ internal sealed partial class Compilation
             }
             else if (field.Type is { Kind: TypeKind.Primitive, Primitive: PrimitiveTypeCode.Object })
             {
-                if (value.Object is null or InitialArray or InitialInstance)
+                if (value.Object is null or InitialArray or InitialInstance or InitialDelegate)
                     throw new NotSupportedException("expected a System.Object instance");
+            }
+            else if (value.Object is InitialDelegate binding)
+            {
+                if (field.Type.Class != binding.Type)
+                    throw new NotSupportedException("expected a delegate of the declared type");
             }
             else if (value.Object is InitialInstance instance)
             {
@@ -262,6 +283,47 @@ internal sealed partial class Compilation
             var signature = reader.GetBlobReader(member.Signature);
             return signature.Length == 3 && signature.ReadByte() == 0x20 && signature.ReadByte() == 0
                 && signature.ReadSignatureTypeCode() == SignatureTypeCode.Void;
+        }
+
+        private ConstValue NewDelegate(MethodInfo caller, Instruction load, Instruction create, ConstValue target)
+        {
+            // Preserve the ordinary ldftn binding. Never evaluate the body of
+            // a method merely because the initializer takes its address.
+            var module = caller.Module;
+            var token = SRME.EntityHandle(load.Token);
+            if (token.Kind != HandleKind.MethodDefinition
+                || !module.MethodMap.TryGetValue((MethodDefinitionHandle)token, out var method)
+                || method.Rva == 0 || method.IsVirtual || method.IsAbstract || method.IsUnmanagedCallersOnly
+                || method.IsRuntimeAsync || method.IsObfuscationTarget || method.InlineCppBody is not null
+                || method.Name is ".ctor" or ".cctor" || method.Signature.Header.IsGeneric
+                || method.DeclaringClass is not { GenericArity: 0, IsValueType: false, IsIntrinsicType: false }
+                || compilation.ReplacesReachableBody(method) || MethodCompiler.NeedsNfiErasedAdapter(method)
+                || target.Kind != StackKind.Ref)
+                throw new NotSupportedException("unsupported delegate target");
+            var instance = target.Object as InitialInstance;
+            if (method.IsStatic ? target.IsTrue : instance?.Type != method.DeclaringClass)
+                throw new NotSupportedException("open instance or closed static delegate");
+
+            var constructor = SRME.EntityHandle(create.Token);
+            if (constructor.Kind is not (HandleKind.MethodDefinition or HandleKind.MemberReference)
+                || compilation.ResolveMethodHandle(module, constructor, caller.Context) is not
+                    { Name: ".ctor", DeclaringClass.IsDelegate: true, Signature.ParameterTypes.Length: 2 } ctor
+                || !ctor.Signature.ParameterTypes[0].IsObject
+                || ctor.Signature.ParameterTypes[1].Primitive != PrimitiveTypeCode.IntPtr)
+                throw new NotSupportedException("expected a managed delegate constructor");
+            var type = ctor.DeclaringClass.EnsureMembers();
+            var invoke = type.Methods.FirstOrDefault(m => m.Name == "Invoke" && !m.IsStatic);
+            if (type.DeclaredStaticCctor is not null || invoke is null
+                || invoke.Signature.ParameterTypes.Length != method.Signature.ParameterTypes.Length
+                || !Exact(invoke.Signature.ReturnType, method.Signature.ReturnType))
+                throw new NotSupportedException("unsupported delegate signature");
+            for (int i = 0; i < invoke.Signature.ParameterTypes.Length; i++)
+                if (!Exact(invoke.Signature.ParameterTypes[i], method.Signature.ParameterTypes[i]))
+                    throw new NotSupportedException("delegate parameter mismatch");
+            return ConstValue.Reference(new InitialDelegate(type, method, instance));
+
+            static bool Exact(TypeDesc a, TypeDesc b) => a.Kind == TypeKind.Primitive && b.Kind == a.Kind
+                && a.Primitive == b.Primitive && a.Primitive is (>= PrimitiveTypeCode.Void and <= PrimitiveTypeCode.String);
         }
 
         private ConstValue NewObject(MethodInfo caller, Instruction op, ConstValue[] stack, ref int top, int depth)
