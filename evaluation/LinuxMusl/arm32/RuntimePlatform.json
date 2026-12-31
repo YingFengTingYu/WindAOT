@@ -1,0 +1,88 @@
+{
+  "case": "RuntimePlatform",
+  "inputFiles": {
+    "RuntimePlatform.deps.json": "5828bc4a73c72f5c4d936ea041028508a68286054cf46bc397e2e3085fdb6df9",
+    "RuntimePlatform.dll": "4e77de5ed64533fbb8a36097d06e76ad593109c481c45a24b6f51cad9be8b253",
+    "RuntimePlatform.runtimeconfig.json": "8c019e2c7c9acc0440d8b263897f7b0079b1c6895307921604be20e732900366"
+  },
+  "expected": "00a44e586068e8358880b2a868fac6dd38916f2c12d6df2dae491ae1c692ec54",
+  "runtimePack": {
+    "rid": "linux-musl-arm",
+    "version": "11.0.1-windaot.coreclr.linux-musl-arm",
+    "flavor": "CoreCLR",
+    "availableAssemblies": 181,
+    "origin": "source",
+    "baseVersion": "11.0.1",
+    "runtimeCommit": "ee358105ac01d75539f3b08a5afd8230664af4ff",
+    "vmrCommit": "d203efbcc95e6e682202de9bfe890a1bfd20a3f9",
+    "manifestSha256": "6199DCE6970964AE3BDC032C9781F803C5661A8258ACF024BE552516B78DD608",
+    "contract": "windaot-v1",
+    "managedSha256": "12f5cb26f40787cd11d1602c555f0107f9c1722cf4e509cee62d2e1c94fdf6f8",
+    "coreLibSha256": "B4B0E9054864DAC3F116EC276FF9FF78274550673610D45EEC6DD52EA0AEACE2",
+    "palMode": "bundled",
+    "openSslLibrarySha256": "f2c53a1ca9ca8e8a89f27408407ac0ec5ea69182af1f5bbe937a090877ae095c",
+    "palSha256": {
+      "libSystem.Globalization.Native.a": "48e92569df9482e144c0d46d210b4fbb2cadfbb4af309e384980fd61af79238e",
+      "libSystem.Native.a": "a415b83320528c569fdd00ccbff5eb09feb62b5e5b40faaada70e7989a4a4d80",
+      "libSystem.Security.Cryptography.Native.OpenSsl.a": "9d90fa0480eddfd043428aa44c8b3872ca21f13e089d60aa8bb73018bfa0bfb0"
+    }
+  },
+  "profile": {
+    "abi": "aapcs32",
+    "dataModel": "ILP32",
+    "libc": "musl",
+    "architectureCode": 2,
+    "cLongBits": 32,
+    "nFloatBits": 32,
+    "runtimeIdentifier": "linux-musl-arm",
+    "pointerBits": 32,
+    "byteOrder": "little",
+    "instructionSet": "arm",
+    "baseline": "musl",
+    "minOS": null,
+    "experimental": true
+  },
+  "elf": {
+    "bits": 32,
+    "byteOrder": "little",
+    "machine": 40,
+    "flags": 83887104,
+    "loader": "/lib/ld-musl-armhf.so.1",
+    "needed": [
+      "libstdc++.so.6",
+      "libgcc_s.so.1",
+      "libc.so"
+    ],
+    "sha256": "1c391c6e22b579e00fa7b2f1746fba37326095f2b32e6250b19af91885f366f1",
+    "bytes": 2541652,
+    "dependencyClosure": {
+      "libc.so": {
+        "path": "lib/ld-musl-armhf.so.1",
+        "sha256": "bd0e3f98c79aad905a50138098e19baedadea5e77a2f544afe7a181d66a30666",
+        "needed": []
+      },
+      "libgcc_s.so.1": {
+        "path": "usr/lib/libgcc_s.so.1",
+        "sha256": "5f5b5a23b61ebdda8d60c47ed3093079d78d6ba821287394cfde72be07d17744",
+        "needed": [
+          "libc.musl-armv7.so.1"
+        ]
+      },
+      "libc.musl-armv7.so.1": {
+        "path": "lib/ld-musl-armhf.so.1",
+        "sha256": "bd0e3f98c79aad905a50138098e19baedadea5e77a2f544afe7a181d66a30666",
+        "needed": []
+      },
+      "libstdc++.so.6": {
+        "path": "usr/lib/libstdc++.so.6.0.34",
+        "sha256": "8335f1f93eaf86b2d62bef62e8636202f852804415573d6c7d2c6373f17ecb8b",
+        "needed": [
+          "libc.musl-armv7.so.1",
+          "libgcc_s.so.1"
+        ]
+      }
+    }
+  },
+  "runs": 2,
+  "execution": "qemu-system-linux-kernel"
+}

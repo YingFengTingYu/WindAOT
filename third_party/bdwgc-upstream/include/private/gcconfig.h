@@ -1146,7 +1146,7 @@ EXTERN_C_BEGIN
 #         define MPROTECT_VDB
 #       endif
 #       ifdef __ELF__
-#         if defined(__GLIBC__) && __GLIBC__ >= 2
+#         if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL)
 #           define SEARCH_FOR_DATA_START
 #         else /* !GLIBC2 */
             extern char **__environ;
@@ -1514,7 +1514,7 @@ EXTERN_C_BEGIN
                 /* This encourages mmap to give us low addresses,       */
                 /* thus allowing the heap to grow to ~3 GB.             */
 #       ifdef __ELF__
-#            if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#            if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #                define SEARCH_FOR_DATA_START
 #            else
@@ -2236,7 +2236,7 @@ EXTERN_C_BEGIN
 #       if !defined(REDIRECT_MALLOC)
 #           define MPROTECT_VDB
 #       endif
-#       if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#       if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #           define SEARCH_FOR_DATA_START
 #       else

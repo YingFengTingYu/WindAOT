@@ -1,0 +1,36 @@
+load 80131621 <null>  Could not load the specified file.
+load-null 80131621 <null>  <generated>
+load-empty-file 80131621   <generated>
+load-file 80131621 folder/文档{0}.dll  <generated>
+load-inner 80131621 folder/文档{0}.dll inner <generated>
+load-empty 80131621 folder/文档{0}.dll  
+load-custom 80131621 folder/文档{0}.dll inner explicit
+missing 80070002 <null>  Unable to find the specified file.
+missing-null 80070002 <null>  <null>
+missing-file 80070002 folder/文档{0}.dll  <generated>
+missing-empty 80070002 folder/文档{0}.dll  
+missing-custom 80070002 folder/文档{0}.dll inner explicit
+image 8007000B <null>  Format of the executable (.exe) or library (.dll) is invalid.
+image-file 8007000B folder/文档{0}.dll  <generated>
+image-custom 8007000B folder/文档{0}.dll inner explicit
+type-default TypeLoadException 80131522   <generated>
+type-null TypeLoadException 80131522   <generated>
+type-empty TypeLoadException 80131522   <generated>
+type-custom TypeLoadException 80131522  inner <generated>
+type-inner TypeLoadException 80131522  inner <generated>
+type TypeLoadException 80131522 Missing.类型{0}  <generated>
+qualified TypeLoadException 80131522 Missing.类型{0}  <generated>
+assembly TypeLoadException 80131522 Missing.类型{0}  <generated>
+core TypeLoadException 80131522 Missing.类型{0}  <generated>
+array TypeLoadException 80131522 Missing.类型{0}  <generated>
+nested TypeLoadException 80131522 System.String+Missing+Inner  <generated>
+generic TypeLoadException 80131522 Missing.Argument  <generated>
+unknown-assembly FileNotFoundException 80070002   <generated>
+empty-name TypeLoadException 80131522   <generated>
+assembly-empty ArgumentException 80070057 name  <generated>
+assembly-null ArgumentNullException 80004003 name  <generated>
+miss <null>
+type-restore-default 80131522  <generated>
+type-restore-named 80131522 Missing.文{0} <generated>
+type-restore-empty 80131522 Missing.文{0} 
+type-restore-custom 80131522 Missing.文{0} explicit {0} 文

@@ -975,7 +975,7 @@ EXTERN_C_BEGIN
           EXTERN_C_END
 #         include <features.h>
           EXTERN_C_BEGIN
-#         if defined(__GLIBC__) && __GLIBC__ >= 2
+#         if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL)
 #           define SEARCH_FOR_DATA_START
 #         else /* !GLIBC2 */
             extern char **__environ;
@@ -1508,7 +1508,7 @@ EXTERN_C_BEGIN
             EXTERN_C_END
 #           include <features.h>
             EXTERN_C_BEGIN
-#            if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#            if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #                define SEARCH_FOR_DATA_START
 #            else
@@ -2431,7 +2431,7 @@ EXTERN_C_BEGIN
             EXTERN_C_END
 #           include <features.h>
             EXTERN_C_BEGIN
-#           if defined(__GLIBC__) && __GLIBC__ >= 2 \
+#           if defined(__GLIBC__) && __GLIBC__ >= 2 || defined(GC_WIND_MUSL) \
                 || defined(HOST_ANDROID) || defined(HOST_TIZEN)
 #                define SEARCH_FOR_DATA_START
 #           else

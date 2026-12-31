@@ -685,6 +685,13 @@ else()
             set(_dn2cpp_gc_root "${DN2CPP_ROOT}/third_party/bdwgc")
         endif()
         add_library(dn2cpp_gc STATIC "${_dn2cpp_gc_root}/extra/gc.c")
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND DN2CPP_LINUX_LIBC STREQUAL "musl")
+            # Older collector ports infer main-image DATASTART from __environ,
+            # which in musl resides in libc rather than the executable's crt0.
+            # Use the collector's normal ELF data-start search, including its
+            # existing GC_no_dls path for WindAOT's explicit image roots.
+            target_compile_definitions(dn2cpp_gc PRIVATE GC_WIND_MUSL)
+        endif()
         # Both collectors keep SPARC register-window flushing and stack
         # clearing in a separate assembly file. Probe the collector compiler
         # so that auto exports also work with an alias for the target CPU.

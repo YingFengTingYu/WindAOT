@@ -135,11 +135,22 @@ def probe(options, case, runtime):
     trace = check_run(directory, "loader", list_command)
     require(all(n.encode() in trace for n in needed) and b"not found" not in trace, "Unresolved target dependencies")
     closure = dependency_closure(options, directory, image, loader[1], needed)
-    for n in range(options.repeat):
-        check_run(directory, f"WindAOT-{n}", [*prefix, image], expected)
     info = {"case": case, "inputFiles": files, "expected": digest(directory / "expected.out"), "runtimePack": manifest["runtimePack"],
             "profile": profile, "elf": {"bits": bits, "byteOrder": order, "machine": machine, "flags": flags, "loader": loader[1], "needed": needed,
-                "sha256": digest(image), "bytes": image.stat().st_size, "dependencyClosure": closure}, "runs": options.repeat}
+                "sha256": digest(image), "bytes": image.stat().st_size, "dependencyClosure": closure}, "runs": 0}
+    if options.link_only:
+        # User-mode emulation can fail inside libc itself on 32-bit targets.
+        # Preserve native link and loader evidence, never mark execution passed.
+        require(input_files(directory / "input") == files, "Managed inputs changed")
+        info["linkOnly"] = True
+        (directory / "link-result.json").write_text(json.dumps(info, indent=2) + "\n")
+        print(f"LINKED musl {options.target} {case} (execution unverified)", flush=True)
+        if options.cleanup_objects:
+            shutil.rmtree(build / "native/runtime/CMakeFiles/program.dir", ignore_errors=True)
+        return runtime, info
+    for n in range(options.repeat):
+        check_run(directory, f"WindAOT-{n}", [*prefix, image], expected)
+    info["runs"] = options.repeat
     if case == "Portability":
         info["gcModes"] = check_gc_modes(directory, [*prefix, image], expected)
     if options.target == "x64":
@@ -186,6 +197,7 @@ def main():
     parser.add_argument("--repeat", type=int, default=2, choices=range(1, 65))
     parser.add_argument("--timeout", type=int, default=1800)
     parser.add_argument("--cleanup-objects", action="store_true", help="Delete each completed app object/PCH cache, retaining evidence")
+    parser.add_argument("--link-only", action="store_true", help="Verify ELF and loader closure without claiming app execution")
     options = parser.parse_args()
     for key in ("tool", "runtime_pack", "wrong_pack", "sysroot", "emulator", "readelf", "toolchain_file", "runtime_export", "inputs", "out"):
         path = getattr(options, key)
