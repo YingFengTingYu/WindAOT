@@ -199,6 +199,7 @@ if(WINDAOT_PLATFORM STREQUAL "linux" AND WINDAOT_LIBC STREQUAL "musl")
     set(musl_arm32 armhf)
     set(musl_riscv64 riscv64)
     set(musl_s390x s390x)
+    set(musl_ppc64le powerpc64le)
     if(NOT DEFINED musl_${cpu} OR NOT loader MATCHES "/ld-musl-${musl_${cpu}}[.]so[.]1$"
        OR "libc.so.6" IN_LIST needed)
         message(FATAL_ERROR "Expected dynamic musl ELF for ${cpu}, got interpreter '${loader}', dependencies '${needed}'.")

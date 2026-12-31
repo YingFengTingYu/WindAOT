@@ -4,7 +4,7 @@ Linux libc is a target dimension, not a host preference. Existing `--platform li
 
 ## Verified core matrix (current checkpoint)
 
-All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all six introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All six Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
+All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64, UnixLibrary) have actually executed successfully on all seven introduced targets. Every listed case ran at least twice, independently verified against unchanged managed inputs and its target oracle. All seven Portability cases additionally verified both STW and incremental Unity GC collections. This does not mean the full .NET API surface or all old musl versions are validated.
 
 | Target | Core matrix | Actual execution environment | Source runtime pack |
 | --- | ---: | --- | --- |
@@ -14,6 +14,7 @@ All five core regressions (RuntimePlatform, BclAbi, Portability, LinuxFileTime64
 | linux-musl-x86 | 5/5 | Alpine 3.24 i386 real Linux kernel, QEMU system | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-riscv64 | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 | linux-musl-s390x | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
+| linux-musl-ppc64le | 5/5 | Bootlin musl QEMU user | Locked source CoreLib, builtin PAL (invariant subset) |
 
 x64 also passed ThreadLocalValues, LoadMessages, standard named-culture ICU, and standard AUTO managed RSA/SHA. UnixSockets was environment-blocked at the stock CoreCLR oracle. SH4 below is only an isolated toolchain preflight, not a supported target.
 
@@ -202,3 +203,10 @@ The first real application linked but [aborted](s390x/pre-fix.err) because the v
 | UnixLibrary | 2/2 | [real musl libc P/Invoke and NativeLibrary](s390x/UnixLibrary.json) |
 
 Both GC modes explicitly logged Unity collectors 7.7.0, six collections each ([STW](s390x/GC-stop-the-world.err), [incremental](s390x/GC-incremental.err)). All original assertions, ELF interpreter/needed/closure checks and exact frozen input digest checks retained. Musl input-reuse harness now accepts its own prior report schema without weakening the full inventory check. Core matrix is now **30/30 across six actual Linux musl targets** (first-stage 25 preserved, new s390x 5). 
+
+
+## Phase 2: PPC64LE (little-endian LP64, ELFv2)
+
+Bootlin `powerpc64le-power8--musl--stable-2025.08-1` GCC 14.3.0 / musl 1.2.5, archive SHA256 `c32887d632e86da99a1c4efcc4358aa803b89d0d9651df65fb9d241c8edcd6cc`. Standalone [thread/atomic](ppc64le/thread-atomic.out) and [main stack](ppc64le/stack-probe.out) native controls passed under QEMU. ELF64 little-endian, e_flags low ABI bits 2 (ELFv2), `/lib/ld-musl-powerpc64le.so.1`; the GCC frame-registration alias GLIBC_2.0 is already covered by the existing narrow compiler-runtime exception. Source-built and audited CoreLib SHA256 `3e2cb0d79a086e4ee4b17abf39426d6ea1a847f8afb22a883564b6983bbfbd89` ([receipt](ppc64le/corelib.json)); 184-file independent builtin-PAL pack verified. No collector change was needed (PowerPC's existing ELF data-start selection is correct). Invariant, builtin PAL subset only.
+
+Five unchanged real managed applications independently passed twice each: [RuntimePlatform](ppc64le/RuntimePlatform.json), [BclAbi](ppc64le/BclAbi.json) (64-bit pointer/C long/NFloat, little endian), [Portability](ppc64le/Portability.json) ([STW](ppc64le/GC-stop-the-world.err) and [incremental](ppc64le/GC-incremental.err) both Unity GC 7.7.0 with six actual collections), [LinuxFileTime64](ppc64le/LinuxFileTime64.json), [UnixLibrary](ppc64le/UnixLibrary.json). Native images and transitive dependency closure are all musl; the original glibc pack cannot be selected for this musl target. **35/35** basic test configurations across seven actual musl architectures.
