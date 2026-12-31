@@ -85,6 +85,10 @@ if(_wind_http STREQUAL "framework")
     set(DN2CPP_USE_CURL OFF CACHE BOOL "Optional portable HTTP transport")
 endif()
 if(CMAKE_GENERATOR STREQUAL "Xcode")
+    # Each export has exactly one SDK. CMake would otherwise leak a
+    # literal ${EFFECTIVE_PLATFORM_NAME} into $<TARGET_FILE:...> for
+    # embedded targets when generating build-phase command arguments.
+    set_property(GLOBAL PROPERTY XCODE_EMIT_EFFECTIVE_PLATFORM_NAME OFF)
     # Xcode applies the prefix header to all languages in a target. Native
     # host files must not include the generated C++ header as Objective-C.
     set(DN2CPP_PCH OFF CACHE BOOL "Use generated C++ PCH" FORCE)

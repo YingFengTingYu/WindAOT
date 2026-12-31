@@ -1,6 +1,21 @@
 # An exported .a must carry the generated objects, GC, codecs, runtime and
 # matching static PAL. CMake's normal STATIC_LIBRARY target alone archives
 # just the first of these. Keep system frameworks as consumer dependencies.
+if(CMAKE_SCRIPT_MODE_FILE)
+    # Some Xcode libtool versions only warn when an input cannot be
+    # opened, producing a valid archive with the runtime silently missing.
+    file(STRINGS "${inputs}" archives ENCODING UTF-8)
+    foreach(archive IN LISTS archives)
+        if(NOT EXISTS "${archive}")
+            message(FATAL_ERROR "Missing Apple static library input: ${archive}")
+        endif()
+    endforeach()
+    execute_process(COMMAND "${xcrun}" libtool -static -arch_only "${arch}"
+        -no_warning_for_no_symbols -o "${output}" -filelist "${inputs}" COMMAND_ERROR_IS_FATAL ANY)
+    execute_process(COMMAND "${xcrun}" lipo -verify_arch "${arch}" "${output}" COMMAND_ERROR_IS_FATAL ANY)
+    return()
+endif()
+
 function(wind_apple_static target)
     set(archives "$<TARGET_FILE:${target}>")
     foreach(lib IN ITEMS dn2cpp_runtime dn2cpp_gc dn2cpp_zlib dn2cpp_brotli dn2cpp_zstd
@@ -12,11 +27,28 @@ function(wind_apple_static target)
         endif()
     endforeach()
     get_target_property(links ${target} LINK_LIBRARIES)
+    get_target_property(runtime_links dn2cpp::dn2cpp_runtime INTERFACE_LINK_LIBRARIES)
+    # Carry the actual selected system libraries (including optional crypto
+    # and globalization dependencies) in a relocatable clang response file.
+    # Use SDK-relative Swift library lookup, not the build host's SDK path.
+    set(system_flags "")
+    get_target_property(directories ${target} LINK_DIRECTORIES)
+    if("${_wind_sdk_path}/usr/lib/swift" IN_LIST directories)
+        list(APPEND system_flags "-L/usr/lib/swift")
+    endif()
+    list(APPEND links ${runtime_links})
     foreach(lib IN LISTS links)
         if(IS_ABSOLUTE "${lib}" AND lib MATCHES "[.]a$")
             list(APPEND archives "${lib}")
+        elseif(TARGET "${lib}")
+            continue()
+        elseif(lib MATCHES "^(-framework |-l)[A-Za-z0-9_]+$")
+            list(APPEND system_flags "${lib}")
+        elseif(lib MATCHES "^[A-Za-z0-9_]+$")
+            list(APPEND system_flags "-l${lib}")
         endif()
     endforeach()
+    list(REMOVE_DUPLICATES system_flags)
     list(REMOVE_DUPLICATES archives)
     get_property(multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
     set(bin "${CMAKE_BINARY_DIR}/bin")
@@ -24,12 +56,20 @@ function(wind_apple_static target)
         string(APPEND bin "/$<CONFIG>")
     endif()
     set(output "${bin}/lib${_wind_app}.a")
+    set(inputs "${CMAKE_CURRENT_BINARY_DIR}/apple-inputs-$<CONFIG>.txt")
+    set(flags "${CMAKE_CURRENT_BINARY_DIR}/apple-links-$<CONFIG>.rsp")
+    set(response "${bin}/lib${_wind_app}.rsp")
+    string(JOIN "\n" files ${archives})
+    string(JOIN "\n" options ${system_flags})
+    file(GENERATE OUTPUT "${inputs}" CONTENT "${files}\n")
+    file(GENERATE OUTPUT "${flags}" CONTENT "${options}\n")
     # Attach to the native target so building the Xcode scheme also
     # produces the complete archive, including imported runtime targets.
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${bin}"
-        COMMAND "${_wind_xcrun}" libtool -static -no_warning_for_no_symbols -o "${output}" ${archives}
-        COMMAND "${_wind_xcrun}" lipo -verify_arch "${_wind_nativeArchitecture}" "${output}"
+        COMMAND "${CMAKE_COMMAND}" "-Dxcrun=${_wind_xcrun}" "-Darch=${_wind_nativeArchitecture}"
+            "-Dinputs=${inputs}" "-Doutput=${output}" -P "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${flags}" "${response}"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory "${_wind_root}/runfiles" "${bin}"
-        BYPRODUCTS "${output}" VERBATIM)
+        BYPRODUCTS "${output}" "${response}" VERBATIM)
 endfunction()
