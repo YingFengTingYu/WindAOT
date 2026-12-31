@@ -974,7 +974,8 @@ internal sealed record PInvokeInfo(
     UnmanagedType? ReturnMarshalAs,
     IReadOnlyDictionary<int, UnmanagedType> ParamMarshalAs,
     bool PreserveSig,
-    IReadOnlyDictionary<int, UnmanagedType>? ParamArraySubTypes = null)
+    IReadOnlyDictionary<int, UnmanagedType>? ParamArraySubTypes = null,
+    IReadOnlyDictionary<int, (int? Index, int Constant)>? ParamArraySizes = null)
 {
     // A non-preserved managed result is a final native out parameter.
     // Both direct declarations (including x86 decoration) and lazy function

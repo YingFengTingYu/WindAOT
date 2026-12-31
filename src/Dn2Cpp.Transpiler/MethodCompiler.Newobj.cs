@@ -270,7 +270,13 @@ internal sealed partial class MethodCompiler
         {
             var e = values[i];
             var ma = Ma(i);
-            if (CppTypes.ByRefSafeHandle(pts[i]) is { } handleType)
+            if (CppTypes.ByRefArrayElement(pts[i], ma) is { } arrayElement)
+            {
+                var (input, output) = PInvokeParamInOut(callee, i);
+                args[i] = MarshalByRefArray(callee, pinv, values, i, arrayElement,
+                    input || !output, output || !input, NativeBuffer(i), WriteBack);
+            }
+            else if (CppTypes.ByRefSafeHandle(pts[i]) is { } handleType)
             {
                 var (input, output) = PInvokeParamInOut(callee, i);
                 var handle = PrepareByRefHandle(e, handleType, input || !output, output || !input);

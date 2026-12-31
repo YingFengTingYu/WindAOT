@@ -7096,6 +7096,7 @@ internal sealed partial class Compilation
         System.Runtime.InteropServices.UnmanagedType? retMarshal = null;
         var paramMarshal = new System.Collections.Generic.Dictionary<int, System.Runtime.InteropServices.UnmanagedType>();
         Dictionary<int, UnmanagedType>? arraySubTypes = null;
+        Dictionary<int, (int? Index, int Constant)>? arraySizes = null;
         foreach (var ph in md.GetParameters())
         {
             var p = reader.GetParameter(ph);
@@ -7119,6 +7120,17 @@ internal sealed partial class Compilation
                     int element = blob.ReadCompressedInteger();
                     if (element != 0x50)
                         (arraySubTypes ??= [])[index] = (UnmanagedType)element;
+                    if (blob.RemainingBytes > 0)
+                    {
+                        // ECMA native array descriptors can use a placeholder
+                        // index to encode SizeConst alone. Index zero is also
+                        // a real argument when the final flag is nonzero.
+                        int? parameter = blob.ReadCompressedInteger();
+                        int constant = blob.RemainingBytes > 0 ? blob.ReadCompressedInteger() : 0;
+                        if (blob.RemainingBytes > 0 && blob.ReadCompressedInteger() == 0)
+                            parameter = null;
+                        (arraySizes ??= [])[index] = (parameter, constant);
+                    }
                 }
             }
         }
@@ -7138,7 +7150,8 @@ internal sealed partial class Compilation
             _ => false,
         };
         return new PInvokeInfo(moduleName, rawEntryPoint, entryPoint, flags, unicode,
-            searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0, arraySubTypes);
+            searchPath, retMarshal, paramMarshal, (md.ImplAttributes & MethodImplAttributes.PreserveSig) != 0,
+            arraySubTypes, arraySizes);
     }
 
     // A callback stored in a vtable must use the ABI of its unmanaged

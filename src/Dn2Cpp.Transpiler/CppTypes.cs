@@ -289,6 +289,8 @@ internal static class CppTypes
             return !isReturn && marshalAs is null ? "intptr_t" : null;
         if (ByRefSafeHandle(t) is not null)
             return !isReturn && marshalAs is null ? "intptr_t*" : null;
+        if (!isReturn && ByRefArrayElement(t, marshalAs) is not null)
+            return "void**";
         // NativeAOT's BlittableValueClassByRefReturn exposes native storage
         // directly. A copy or a conversion buffer would not outlive the call.
         if (isReturn && t is { Kind: TypeKind.ByRef, Element: { } value })
@@ -426,6 +428,11 @@ internal static class CppTypes
             return BoolMarshalCType(u);
         return null;
     }
+
+    internal static TypeDesc? ByRefArrayElement(TypeDesc type, UnmanagedType? descriptor) =>
+        descriptor is null or UnmanagedType.LPArray
+        && type is { Kind: TypeKind.ByRef, Element: { Kind: TypeKind.SZArray, Element: { } element } }
+        && (NativeAbiType(element) is not null || IsBlittableStruct(element)) ? element : null;
 
     /// <summary>The native C type a bool <c>[MarshalAs]</c> width forces — <c>I1</c>/<c>U1</c>
     /// = a 1-byte C bool, <c>Bool</c> = the 4-byte Win32 BOOL (the default) — or null for any
@@ -680,6 +687,11 @@ internal static class CppTypes
             return u == System.Runtime.InteropServices.UnmanagedType.FunctionPtr;
         if (t.Kind == TypeKind.Primitive && t.Primitive == PrimitiveTypeCode.Boolean)
             return u == System.Runtime.InteropServices.UnmanagedType.Bool;
+        return MatchesBlittableDescriptor(t, u);
+    }
+
+    internal static bool MatchesBlittableDescriptor(TypeDesc t, UnmanagedType u)
+    {
         // The KIND question is one row, shared with the marshalled-layout model: a descriptor
         // this declines is one real .NET refuses, so no emitted layout may honour it.
         if (!Compilation.MarshalDescriptorKindAllows(t, u))
